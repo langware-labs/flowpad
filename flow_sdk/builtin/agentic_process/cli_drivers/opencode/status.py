@@ -59,5 +59,8 @@ def _classify(raw: dict[str, Any]) -> tuple[WorkerStatus | None, bool]:
     if event_type == "flowpad.user_prompt":
         return WorkerStatus.WORKING, False
     if event_type == "step_start":
-        return WorkerStatus.INITIALIZING, False
+        # A model step is in flight. Never INITIALIZING: the prompt line before it already said
+        # WORKING, and a running tool prints nothing until it returns, so this line can stay last
+        # for as long as the tool takes.
+        return WorkerStatus.THINKING, False
     return None, False

@@ -56,6 +56,30 @@ async def _pushing_type(name: str, verb: str):
     return stype if stype is not None and hasattr(stype.cls, verb) else None
 
 
+@router.get("/place")
+async def source_place(name: str = "", project_id: str = ""):
+    """Where a new source named ``name`` would be saved: the project's folder when ``project_id`` is
+    given, else the user scope. The add form shows it before the source exists."""
+    from flow_sdk.assets.creation import destination_in  # noqa: PLC0415
+    from flow_sdk.assets.placement import Scope  # noqa: PLC0415
+    from flow_sdk.builtin.asset_placement import resolve_default_harness, resolve_destination  # noqa: PLC0415
+    from flow_sdk.builtin.project import Project  # noqa: PLC0415
+    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+    mount = None
+    if project_id:
+        project = await Project.get_by_id(project_id)
+        mount = getattr(project, "fs_storage_mount_path", None) if project is not None else None
+        if not mount:
+            return ApiFailResponse(message="The project has no folder")
+    scope = Scope.PROJECT if mount else Scope.USER
+    folder = resolve_destination("data_source", scope, default_worker=await resolve_default_harness(), project_mount=mount)
+    if folder is None:
+        return ApiFailResponse(message="Data sources have no folder in this scope")
+    path = destination_in(folder, SchemaRegistry.get("data_source"), name or "data_source")
+    return ApiSuccessResponse(data={"path": str(path), "folder": str(folder)})
+
+
 async def _rows(name: str) -> list:
     from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
 

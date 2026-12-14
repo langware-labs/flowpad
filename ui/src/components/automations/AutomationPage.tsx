@@ -37,10 +37,12 @@ import { notify } from '@src/notifications';
 import {
   cloudAllowed,
   defaultDraft,
+  draftFromJson,
   draftFromTrigger,
   draftProblems,
   draftToCloudSchedule,
   draftToFields,
+  withRunsOn,
   type AutomationDraft,
 } from './automation-draft';
 import { RunsOnPicker } from '@src/components/assets/editor/agent-profile/RunsOnPicker';
@@ -49,6 +51,7 @@ import { isMove, type RunsOn } from '@src/components/assets/editor/agent-profile
 import { useAgentPlaces } from '@src/components/assets/editor/agent-profile/use-agent-places';
 import { useCloudLoginGate } from '@src/hooks/use-cloud-login-gate';
 import { useContext } from '@src/hooks/useContext';
+import { ContextEntityChip } from '@src/components/conversation/EntityChip';
 import { canSwitch } from './AutomationRow';
 import { recipeById } from './automation-recipes';
 import { sentenceText, useAutomationWords } from './automation-words';
@@ -112,10 +115,7 @@ function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
       // Started from the event bus: the event is already chosen.
       if (route.tag && base.kind === 'event') base = { ...base, event: { ...base.event, pattern: route.tag } };
     } else if (triggerQuery.data && automation)
-      base = {
-        ...draftFromTrigger(triggerQuery.data as ITrigger, automation.when.schedule),
-        ...(onHub ? { runsOn: { kind: 'hub' } as RunsOn } : {}),
-      };
+      base = draftFromTrigger(triggerQuery.data as ITrigger, automation.when.schedule, onHub);
     if (base) setLoaded({ key: loadKey, base, draft: base });
   }, [loadKey, loaded?.key, isNew, route.creating, route.recipe, route.tag, triggerQuery.data, automation, onHub]);
 
@@ -130,6 +130,10 @@ function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
   const [jsonError, setJsonError] = useState<string | null>(null);
 
   const readOnly = !!automation?.read_only;
+  // The session that set this rule (a callback) — it stays in the rule's context after the rule ends.
+  const createdThrough = (triggerQuery.data?.sharedContextEntities ?? []).filter(
+    (tid) => tid.type === 'agentic_process',
+  );
   const isRuleFolder = !!(triggerQuery.data as ITrigger | undefined)?.path && automation?.kind === 'agent_hook';
   const tab = route.tab ?? 'setup';
   const runs = useAutomationRuns({ triggerId, limit: 100 }, { enabled: !!triggerId && tab === 'runs' });
@@ -264,6 +268,17 @@ function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
             <span className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
               <Lock className="size-3" aria-hidden />
               <Trans>Built into Flowpad</Trans>
+            </span>
+          )}
+          {createdThrough.length > 0 && (
+            <span
+              className="inline-flex items-center gap-1 text-xs text-muted-foreground"
+              data-testid="automation-created-through"
+            >
+              <Trans>Created through</Trans>
+              {createdThrough.map((tid) => (
+                <ContextEntityChip key={String(tid)} typeId={tid} />
+              ))}
             </span>
           )}
           <span className="flex-1" />
@@ -510,11 +525,7 @@ function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
                             onClick={() => {
                               try {
                                 const parsed = JSON.parse(jsonText) as ITrigger;
-                                const next = draftFromTrigger(parsed, null);
-                                // A schedule's preset comes from the backend's reading; JSON is the raw form.
-                                if (next.kind === 'schedule')
-                                  next.schedule = { ...next.schedule, preset: 'cron', cron: parsed.expr ?? '' };
-                                setDraft(next);
+                                setDraft(draftFromJson(parsed, draft));
                                 setJsonError(null);
                               } catch (e) {
                                 setJsonError(errorMessage(e, t`That is not valid JSON.`));
@@ -558,18 +569,15 @@ function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
         confirmLabel={t`Delete`}
         variant="destructive"
         onConfirm={() =>
-          remove.mutate(
-            triggerId as string,
-            {
-              onSuccess: () => navigation.openDock(DockPointer.forAutomations()),
-              onError: (e) =>
-                notify.error({
-                  title: t`Could not delete`,
-                  message: errorMessage(e, t`Delete failed`),
-                  forceToast: true,
-                }),
-            },
-          )
+          remove.mutate(triggerId as string, {
+            onSuccess: () => navigation.openDock(DockPointer.forAutomations()),
+            onError: (e) =>
+              notify.error({
+                title: t`Could not delete`,
+                message: errorMessage(e, t`Delete failed`),
+                forceToast: true,
+              }),
+          })
         }
       />
     </div>
@@ -698,7 +706,7 @@ function RunsOnBlock({
     >
       <RunsOnPicker
         value={draft.runsOn}
-        onChange={(runsOn) => onChange({ ...draft, runsOn })}
+        onChange={(runsOn) => onChange(withRunsOn(draft, runsOn, places ?? []))}
         places={places ?? []}
         cloudAllowed={cloudAllowed(draft)}
         saved={saved}

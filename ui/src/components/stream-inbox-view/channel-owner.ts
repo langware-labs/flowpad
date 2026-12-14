@@ -1,6 +1,7 @@
 import {
   Agent,
   Conversation,
+  ConversationKind,
   type DataSource,
   EVERY_ROW,
   ExpressionNode,
@@ -42,7 +43,7 @@ export function streamInboxConversationsRequest(owner: TypeId): QueryRequest {
   return conversationsPageRequest({ owner }, 'all', null);
 }
 
-/** The conversations matching `clauses`, newest first (`updated_date`), at most `limit` — a list that
+/** The conversations matching `clauses`, newest first, at most `limit` — a list that
  *  shows only its most recent rows asks the server for just those. */
 export function recentConversationsRequest(clauses: ExpressionNode[], limit?: number, name?: string): QueryRequest {
   return new QueryRequest({
@@ -50,7 +51,7 @@ export function recentConversationsRequest(clauses: ExpressionNode[], limit?: nu
     name,
     query: new QueryFilter({
       match: allOf(clauses) ?? new ExpressionNode(EVERY_ROW),
-      order_by: [{ updated_date: 'desc' }, { id: 'asc' }],
+      order_by: [{ [Conversation.recencyField]: 'desc' }, { id: 'asc' }],
       ...(limit ? { limit } : {}),
     }),
   });
@@ -62,9 +63,17 @@ export const allOf = (clauses: ExpressionNode[]): ExpressionNode | undefined =>
 
 function ownerMatch(owner: TypeId): ExpressionNode {
   const owned = new ExpressionNode({ op: '$EQ', operands: ['owner', owner.toString()] });
-  return owner.type === Agent.type
-    ? owned
-    : new ExpressionNode({ op: '$OR', operands: [owned, new ExpressionNode({ op: '$IS_NULL', operands: ['owner'] })] });
+  if (owner.type === Agent.type) return owned;
+  // The user's also holds the tickets of the help desks on this machine: an agent of the desk may own the ticket it
+  // answers, and the desk's owner still has to see it arrive.
+  return new ExpressionNode({
+    op: '$OR',
+    operands: [
+      owned,
+      new ExpressionNode({ op: '$IS_NULL', operands: ['owner'] }),
+      new ExpressionNode({ op: '$EQ', operands: ['kind', ConversationKind.HELPDESK] }),
+    ],
+  });
 }
 
 function sourceMatch(sourceId: string): ExpressionNode {
@@ -78,13 +87,19 @@ export function sourceConversationsRequest(sourceId: string): QueryRequest {
   return new QueryRequest({ type: Conversation.type, query: new QueryFilter({ match: sourceMatch(sourceId) }) });
 }
 
-/** Whether ONE source has delivered any conversation: a single row is enough to know. */
+/** Whether ONE source has a live (not archived, not deleted) conversation: a single row is enough to know. */
 export function sourceHasConversationRequest(sourceId: string): QueryRequest {
   return new QueryRequest({
     type: Conversation.type,
     name: `stream-inbox:source-has:${sourceId}`,
-    query: new QueryFilter({ match: allOf([sourceMatch(sourceId), notDeleted()]), limit: 1 }),
+    query: new QueryFilter({ match: allOf([sourceMatch(sourceId), notArchived(), notDeleted()]), limit: 1 }),
   });
+}
+
+/** Whether the owner has a live conversation on ONE built-in channel (Flowpad, Diagnosis, Automations). */
+export function channelHasConversationRequest(owner: TypeId, channel: string): QueryRequest {
+  const clauses = [...scopeClauses({ owner, channels: [channel] }), notArchived(), notDeleted()];
+  return recentConversationsRequest(clauses, 1, `stream-inbox:channel-has:${owner.toString()}:${channel}`);
 }
 
 /** `invites` lists every invite the user received (shares of machines, teams, projects, conversations),
@@ -161,10 +176,11 @@ const notDeleted = () => new ExpressionNode({ op: '$IS_NULL', operands: ['delete
 
 /** The view's clause, answered by the backend from the projected `archived` / `is_unread`, so a page
  *  is N rows of the view rather than N rows the browser then thins out. */
-function viewClauses(view: StreamInboxViewMode, starredIds: readonly string[] = []): ExpressionNode[] {
+function viewClauses(view: StreamInboxViewMode, among?: readonly string[]): ExpressionNode[] {
   // Starred is a list of favorites (bookmarks), not a field of the row: the starred ids ride in the
   // query. Archived rows included — a star outlives the archive, as a search hit does.
-  if (view === 'starred') return [new ExpressionNode({ op: '$IN', operands: ['id', [...starredIds]] })];
+  // A search's hits are a list of ids too, and span every view the same way.
+  if (among || view === 'starred') return [new ExpressionNode({ op: '$IN', operands: ['id', [...(among ?? [])]] })];
   if (view === 'archived') return [new ExpressionNode({ op: '$EQ', operands: ['archived', true] })];
   if (view === 'unread') return [notArchived(), new ExpressionNode({ op: '$EQ', operands: ['is_unread', true] })];
   // Every conversation that carries a share, archived or not — the record of what was shared with you.
@@ -186,48 +202,40 @@ function pageQuery(
       // An owner still reads a conversation they deleted on the hub (kept there for audit, `deleted_at`
       // set); it is gone from the Stream Inbox. A row kept here never carries the field.
       match: allOf([...scopeClauses(scope), notDeleted(), ...clauses]),
-      order_by: [{ updated_date: direction }, { id: 'asc' }],
+      order_by: [{ [Conversation.recencyField]: direction }, { id: 'asc' }],
       ...page,
     }),
   });
 }
 
 /** One page of a stream inbox, newest first: `before` null is now — the latest page — else the rows
- *  whose `updated_date` is older than it (a keyset, so new arrivals never shift an older page). */
+ *  whose newest message is older than it (a keyset, so new arrivals never shift an older page). */
 export function conversationsPageRequest(
   scope: ConversationScope,
   view: StreamInboxViewMode,
   before: string | null,
-  starredIds: readonly string[] = [],
+  among?: readonly string[],
   size: number = STREAM_INBOX_PAGE_SIZE,
 ): QueryRequest {
-  const clauses = viewClauses(view, starredIds);
-  if (before) clauses.push(new ExpressionNode({ op: '$LT', operands: ['updated_date', before] }));
+  const clauses = viewClauses(view, among);
+  if (before) clauses.push(new ExpressionNode({ op: '$LT', operands: [Conversation.recencyField, before] }));
   return pageQuery(scope, clauses, 'desc', { limit: size });
 }
 
-/** The scope's conversations among `ids` (a body search's hits), newest first — every view, archived
- *  included, as search spans them. */
-export function conversationsByIdsRequest(scope: ConversationScope, ids: string[]): QueryRequest {
-  return pageQuery(scope, [new ExpressionNode({ op: '$IN', operands: ['id', ids] })], 'desc', {
-    limit: STREAM_INBOX_PAGE_SIZE,
-  });
-}
-
 /** The rows of the page just NEWER than one whose newest row is at `newest`: the `size` rows above it,
- *  oldest first — a keyset (`updated_date > newest`), never an offset, so a row arriving meanwhile
+ *  oldest first — a keyset (newer than `newest`), never an offset, so a row arriving meanwhile
  *  cannot shift the bound. The last of them bounds the newer page (see `newerPageBefore`); fewer than
  *  a page — or no more past them — means the newer page is now. */
 export function newerBoundaryRequest(
   scope: ConversationScope,
   view: StreamInboxViewMode,
   newest: string,
-  starredIds: readonly string[] = [],
+  among?: readonly string[],
   size: number = STREAM_INBOX_PAGE_SIZE,
 ): QueryRequest {
   return pageQuery(
     scope,
-    [...viewClauses(view, starredIds), new ExpressionNode({ op: '$GT', operands: ['updated_date', newest] })],
+    [...viewClauses(view, among), new ExpressionNode({ op: '$GT', operands: [Conversation.recencyField, newest] })],
     'asc',
     { limit: size },
   );
@@ -237,12 +245,12 @@ export function newerBoundaryRequest(
  *  unless they are a full page with more past them; else just past the last of them, so the newer page
  *  — rows older than its bound, newest first — is exactly those rows. */
 export function newerPageBefore(
-  above: { updated_date?: string | Date | null }[],
+  above: { recency?: string | Date | null }[],
   hasMore: boolean,
   size: number = STREAM_INBOX_PAGE_SIZE,
 ): string | null {
   if (!hasMore || above.length < size) return null;
-  const last = above[above.length - 1]?.updated_date;
+  const last = above[above.length - 1]?.recency;
   if (!last) return null;
   const at = new Date(last).getTime();
   return Number.isNaN(at) ? null : new Date(at + 1).toISOString();

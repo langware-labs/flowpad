@@ -21,8 +21,8 @@ from flow_sdk.builtin.agentic_process import AgenticProcess
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.transcript_analyzer import AgentTranscriptFile, EntryKind
 from flow_sdk.transcript_analyzer.resolver import TranscriptNotFoundError, resolve_session_jsonl
-from tests.long_tests._model_tier import small_model_for
-from tests.long_tests._transcript_helpers import INSTRUCTION_FILES
+from tests.long_tests._llm_default import process_kwargs
+from tests.long_tests._transcript_helpers import ANALYZER_WORKER_KEY, INSTRUCTION_FILES
 from tests.test_settings import test_service_config
 
 pytestmark = [
@@ -37,23 +37,8 @@ _WORKERS = [
     pytest.param(WorkerType.CLAUDE_CODE, "claude", id="claude"),
     pytest.param(WorkerType.CODEX, "codex", id="codex"),
     pytest.param(WorkerType.COPILOT, "copilot", id="copilot"),
+    pytest.param(WorkerType.OPENCODE, "opencode", id="opencode"),
 ]
-
-_ANALYZER_NAME = {
-    WorkerType.CLAUDE_CODE: "claude",
-    WorkerType.CODEX: "codex",
-    WorkerType.COPILOT: "copilot",
-}
-
-def _small_cli_config(worker_type: WorkerType) -> dict:
-    # Persist the portable small tier for every worker. Native Copilot resolves
-    # it to vendor auto and omits --model. The test asserts only on the echoed
-    # name/time, never on the model, so this is safe.
-    config = {"permission_mode": "bypassPermissions"}
-    model = small_model_for(worker_type)
-    if model:
-        config["model"] = model
-    return config
 
 
 @pytest.mark.parametrize("worker_type, cli_name", _WORKERS)
@@ -75,7 +60,7 @@ async def test_system_prompt(worker_type, cli_name, tmp_path: Path):
         visible=False,
         pty_mode=False,
         load_flowpad_assistant=False,
-        cli_config=_small_cli_config(worker_type),
+        **await process_kwargs(worker_type, cli_config={"permission_mode": "bypassPermissions"}),
     )
     process.instructions = system_prompt
 
@@ -158,7 +143,7 @@ def _resolve_transcript(
     session_id = process.session_id
     if not session_id:
         return None
-    worker_key = _ANALYZER_NAME[worker_type]
+    worker_key = ANALYZER_WORKER_KEY[worker_type]
     try:
         path = resolve_session_jsonl(worker_key, session_id)
     except (TranscriptNotFoundError, ValueError):

@@ -5,10 +5,11 @@ worker that uses the connectors the user already authorised — how Gmail and Sl
 there is no first-class integration. Generic on purpose: ``config.connector`` names the channel,
 and a second connector is a row of ``CONNECTOR_PROFILES``, not a new source.
 
-**The worker records; this source does not.** The worker writes each message through the
-application's ingest route itself, so a traversal returns no items — they already landed — and
-only the receipt's high-water moves the cursor. The worker is a ``WorkerTransport`` the application
-supplies: launching, budgets, deadlines and prompts are the application's.
+**The worker reads; the engine saves.** The worker leaves what it read in its run's batch, and a
+fetch returns those messages like any source's page — so a run the engine stops saves nothing. The
+receipt's high-water moves the cursor. The worker is a ``WorkerTransport`` the application supplies:
+launching and prompts are the application's; how long a run may take and how many run at once are
+the manifest's ``limits``, enforced by the engine.
 
 A send's receipt may say the connector could only DRAFT (``sends_may_draft``): a draft is a real
 outcome, and it comes back with no ``sent_at``.
@@ -17,14 +18,24 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Annotated, Any, AsyncGenerator, ClassVar, Mapping, Optional, Protocol
+from typing import Annotated, Any, AsyncGenerator, ClassVar, Mapping, Optional, Protocol, Union
 
 from pydantic import StringConstraints
 
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import SourceBinding
-from flow_sdk.sources.config import SourceConfig
-from flow_sdk.sources.errors import AccessDenied, InvalidCursor, Rejected, SourceUnavailable, Unsupported
+from flow_sdk.sources.config import ChoiceEntry, SourceConfig, choice_id
+from flow_sdk.sources.base import reads_as
+from flow_sdk.sources.errors import (
+    AccessDenied,
+    AccountChanged,
+    BrowserRefused,
+    BrowserUnavailable,
+    InvalidCursor,
+    Rejected,
+    SourceUnavailable,
+    Unsupported,
+)
 from flow_sdk.sources.families import MessageSource
 from flow_sdk.sources.values.items import EmailMessageData, MessageData, MessageItem
 from flow_sdk.sources.values.origin import CloudOrigin
@@ -46,8 +57,11 @@ class ConnectorProfile:
     default_mailbox: str
     agent: str
     subagent: str
-    send_agent: str
-    send_subagent: str
+    #: Empty: the connector is read only, and a send is refused before a worker is spent.
+    send_agent: str = ""
+    send_subagent: str = ""
+    #: Read through a browser rather than a connector: the source's config names the browser driver.
+    browser: bool = False
 
 
 CONNECTOR_PROFILES: dict[str, ConnectorProfile] = {
@@ -59,7 +73,33 @@ CONNECTOR_PROFILES: dict[str, ConnectorProfile] = {
         kind="content.message.chat", mailbox_noun="channel", default_mailbox="",
         agent="slack-summarizer", subagent="slack_analyzer", send_agent="slack-poster", send_subagent="slack_sender",
     ),
+    "linkedin": ConnectorProfile(
+        kind="content.message.chat", mailbox_noun="inbox", default_mailbox="inbox",
+        agent="linkedin-reader", subagent="linkedin_analyzer", send_agent="linkedin-poster", send_subagent="linkedin_sender",
+        browser=True,
+    ),
+    # Read only: sending from a person's own number is a decision of its own.
+    "whatsapp": ConnectorProfile(
+        kind="content.message.chat", mailbox_noun="chat list", default_mailbox="chats",
+        agent="whatsapp-reader", subagent="whatsapp_analyzer", browser=True,
+    ),
+    "telegram": ConnectorProfile(
+        kind="content.message.chat", mailbox_noun="chat list", default_mailbox="chats",
+        agent="telegram-reader", subagent="telegram_analyzer", send_agent="telegram-poster", send_subagent="telegram_sender",
+        browser=True,
+    ),
 }
+
+#: What a worker's receipt reports when a person must act — the one table a fetch (parks the source)
+#: and a send (not authenticated) both read.
+PERSON_FIXES = {
+    "no_connector": "the harness has no connector for this channel in this session",
+    "no_browser": "the worker's browser is not connected",
+    "signed_out": "the browser is not signed in to this channel",
+}
+#: Of those, the ones that pass on their own — the browser comes back with Chrome — so a fetch retries
+#: on the next pass instead of parking the source.
+PASSING = {"no_browser"}
 
 
 def profile_of(config: Mapping[str, Any]) -> ConnectorProfile:
@@ -67,24 +107,90 @@ def profile_of(config: Mapping[str, Any]) -> ConnectorProfile:
     every thread in a source permanently, so refusing parks the source with the fix in the message."""
     connector = str((config or {}).get("connector") or "").strip().lower()
     if not connector:
-        raise Rejected("config.connector is required (gmail | slack)")
+        raise Rejected(f"config.connector is required ({' | '.join(sorted(CONNECTOR_PROFILES))})")
     profile = CONNECTOR_PROFILES.get(connector)
     if profile is None:
         raise Rejected(f"connector {connector!r} has no profile; supported: {' | '.join(sorted(CONNECTOR_PROFILES))}")
     return profile
 
 
+#: What ``config.browser`` holds for "the browser selected on this computer" -- the default.
+DEFAULT_BROWSER = "default"
+
+
+@dataclass(frozen=True)
+class MachineBrowsers:
+    """This computer's browsers and the one selected on it, read once and asked about every channel."""
+
+    found: tuple = ()
+    selected: str = ""
+
+    @classmethod
+    def read(cls) -> "MachineBrowsers":
+        """Blocking (the browser scan, the preferences): call it off the event loop."""
+        from flow_sdk.builtin.agentic_process.browser_choice import machine_view, selected_browser  # noqa: PLC0415
+
+        return cls(found=tuple(machine_view()), selected=selected_browser() or "")
+
+
+#: Why a read has no browser: none selected and the channel pinned to none.
+NOT_SELECTED = "no browser is selected on this computer: pick one in the footer's browser menu"
+
+
+def pinned_browser(config: Mapping[str, Any], machine: Optional[MachineBrowsers] = None) -> str:
+    """The browser a browser-read connector is pinned to, by its id; "" when it follows the default
+    (the browser selected on this computer) or the connector needs none. Read, never migrated: an
+    empty value and ``default`` are the default; an old driver name (``chrome_debug``) is the one browser
+    of that driver when this computer has exactly one, else the default."""
+    if not profile_of(config).browser:
+        return ""
+    from flow_sdk.schema.data_spec.browser_driver_spec import browser_id_of  # noqa: PLC0415
+
+    value = choice_id((config or {}).get("browser"))
+    if not value or value == DEFAULT_BROWSER:
+        return ""
+    if browser := browser_id_of(value):
+        return browser
+    found = (machine or MachineBrowsers.read()).found
+    same = [b.id for b in found if b.driver == value and b.pickable]
+    return same[0] if len(same) == 1 else ""
+
+
+def browser_of(config: Mapping[str, Any], machine: Optional[MachineBrowsers] = None) -> str:
+    """The browser a browser-read connector runs on now, by its id; "" for a connector that needs none.
+    The default is the browser selected on this computer; with none selected the read is refused
+    before a worker is spent (a worker on whatever browser it happens to get could read another
+    account)."""
+    if not profile_of(config).browser:
+        return ""
+    if pinned := pinned_browser(config, machine):
+        return pinned
+    if machine is None:
+        from flow_sdk.builtin.agentic_process.browser_choice import selected_browser  # noqa: PLC0415
+
+        selected = selected_browser()
+    else:
+        selected = machine.selected
+    if selected:
+        return selected
+    raise BrowserRefused(NOT_SELECTED, code="browser_not_selected")
+
+
 class WorkerTransport(Protocol):
     """A harness worker, as the application launches one."""
 
-    async def fetch(self, *, source_id: str, name: str, config: Mapping[str, Any], mailbox: str, since: str) -> dict:
-        """Run one fetch; the worker's receipt (``count``, ``high_water``, ``error``)."""
+    async def fetch(self, *, source_id: str, name: str, config: Mapping[str, Any], mailbox: str, since: str, account: str = "") -> dict:
+        """Run one fetch; the worker's receipt (``high_water``, ``error``) with ``items``: the messages it
+        read, as ``MessageItem``s. ``account``: what the source knows its own account by, for a worker
+        that must mark our own messages."""
         ...
 
     async def send(
-        self, *, source_id: str, config: Mapping[str, Any], channel: str, thread_key: str, to: str, text: str, subject: str, conversation_id: str
+        self, *, source_id: str, config: Mapping[str, Any], channel: str, thread_key: str, to: str, text: str, subject: str, conversation_id: str,
+        account: str = "",
     ) -> dict:
-        """Run one send; the confirmed outcome (``external_id``, ``drafted``, ``recorded``, ``artifact_id``)."""
+        """Run one send; the confirmed outcome (``external_id``, ``drafted``, ``item``: the sent copy as a
+        ``MessageItem`` with the id the reader gives it, when the worker wrote one)."""
         ...
 
 
@@ -100,13 +206,10 @@ class AgentSendData(EmailMessageData):
 
 
 class AgentSentData(EmailMessageData):
-    """A harness send's outcome: whether the worker also recorded the copy, and the deliverable it
-    registered. ``sent_at`` is ``None`` for a draft."""
+    """A harness send's outcome when the worker wrote no copy of it (a draft, or a copy it could not
+    write): ``sent_at`` is ``None`` for a draft."""
 
     spec_kind: ClassVar[str] = "ingest.message.agent.sent"
-
-    recorded: bool = False
-    artifact_id: str = ""
 
 
 class AgentConfig(SourceConfig):
@@ -120,13 +223,14 @@ class AgentConfig(SourceConfig):
     #: The ONE mailbox (gmail label) or channel id (slack) this source walks. Empty = the
     #: connector's default; a connector without one requires it.
     mailbox: str = ""
+    #: The browser a browser-read connector (linkedin) runs on: ``default`` (the browser selected on
+    #: this computer) or a browser's id; unused by the others.
+    browser: Union[str, ChoiceEntry] = DEFAULT_BROWSER
     agent: str = ""
     subagent: str = ""
     max_items: Optional[int] = None
     send_agent: str = ""
     send_subagent: str = ""
-    deadline_seconds: int = 300
-    send_deadline_seconds: int = 120
 
 
 class AgentSource(MessageSource):
@@ -153,6 +257,27 @@ class AgentSource(MessageSource):
     def message_for(self, *, thread_key: str, to: str, text: str, subject: str = "", in_reply_to: str = "", conversation_id: str = ""):
         """The worker is handed the application's arguments as they are: it addresses the connector."""
         return AgentSendData(text=text, subject=subject or None, thread_key=thread_key, to=to, conversation_id=conversation_id), None
+
+    @classmethod
+    async def choices_for(cls, row: Any, field: str) -> list:
+        """The browser a channel reads through: Default (the browser selected on this computer, by its
+        name) first, then this machine's browsers that can be used now -- the footer menu's list. One
+        that is not set up is not offered. Application state, so it is read from the application."""
+        import asyncio  # noqa: PLC0415
+
+        from flow_sdk import browsers  # noqa: PLC0415
+        from flow_sdk.builtin.agentic_process.browser_choice import selected_browser  # noqa: PLC0415
+        from flow_sdk.schema.data_spec.choice_spec import Choice  # noqa: PLC0415
+
+        if field != "browser":
+            return []
+        found, selected = await asyncio.gather(asyncio.to_thread(browsers.list_browsers), asyncio.to_thread(selected_browser))
+        usable = [b for b in found if b.pickable and not b.hidden]  # as the channel row offers them
+        named = next((b.name for b in found if b.id == selected and b.pickable), "")
+        state = lambda b: b.state.value.replace("_", " ")  # noqa: E731
+        default = Choice(id=DEFAULT_BROWSER, name=f"Default · {named}" if named else "Default",
+                         detail="selected on this computer" if named else "no browser selected on this computer")
+        return [default, *(Choice(id=b.id, name=b.name, detail=state(b)) for b in usable)]
 
     @classmethod
     def origin_kind_for(cls, config: Mapping[str, Any]) -> str:
@@ -195,31 +320,45 @@ class AgentSource(MessageSource):
             positive_int(page_size, "page_size", MAX_PAGE_SIZE)
         if cursor is not None and (not isinstance(cursor, str) or not cursor.startswith(_RESUME) or len(cursor) == len(_RESUME)):
             raise InvalidCursor("not an agent-transport cursor")
+        browser_of(self.config)  # refused before a worker is spent
         query = self.effective_query(narrow)
         since = cursor[len(_RESUME):] if cursor else (query.since.isoformat() if query.since else "")
         receipt = await self.worker.fetch(
-            source_id=self.binding.source_id, name=self.binding.name, config=self.config, mailbox=query.conversation.key, since=since
+            source_id=self.binding.source_id, name=self.binding.name, config=self.config, mailbox=query.conversation.key, since=since,
+            account=self.binding.account_key,
         )
-        reported = receipt.get("error")
+        reported = str(receipt.get("error") or "")
+        browser = str(receipt.get("browser") or "")
+        if reported == "no_browser":
+            raise BrowserUnavailable(PERSON_FIXES[reported], browser=browser)
+        if reported == "signed_out":
+            raise BrowserRefused(PERSON_FIXES[reported], code="browser_signed_out", browser=browser)
+        if reported == "account_changed":
+            raise AccountChanged(expected=self.binding.account_key, found=str(receipt.get("account") or "another account"))
         if reported:
-            if str(reported) == "no_connector":
-                raise AccessDenied("the harness has no connector for this channel in this session")
+            if fix := PERSON_FIXES.get(reported):
+                raise (SourceUnavailable if reported in PASSING else AccessDenied)(fix)
             raise SourceUnavailable(f"the ingest agent reported: {reported}")
-        high_water = str(receipt.get("high_water") or "")
-        # No items: the worker recorded them through the ingest route; returning them would ingest twice.
-        return ChangePage(items=(), resume_cursor=_RESUME + high_water if high_water else cursor)
+        # Who the page is signed in as, checked before a single message is used: two accounts never mix.
+        await reads_as(str(receipt.get("account") or ""))
+        items = tuple(receipt.get("items") or ())
+        stamps = [item.data.sent_at for item in items if getattr(item.data, "sent_at", None) is not None]
+        high_water = str(receipt.get("high_water") or "") or (max(stamps).isoformat() if stamps else "")
+        return ChangePage(items=items, resume_cursor=_RESUME + high_water if high_water else cursor)
 
     async def iterate(
         self, *, page_size: Optional[int] = None, narrow: Optional[Mapping[str, Any]] = None
     ) -> AsyncGenerator[MessageItem, None]:
-        await self.fetch(page_size=page_size, narrow=narrow)
-        return
-        yield  # pragma: no cover — an async generator that yields nothing: the worker records
+        for item in (await self.fetch(page_size=page_size, narrow=narrow)).items:
+            yield item
 
     async def send(self, data: MessageData) -> MessageItem:
         """One harness send. A refused or unconfirmed send is the APPLICATION's launch error and
         propagates as such: one failed reply must never become source health."""
         self._require_open()
+        browser_of(self.config)  # refused before a worker is spent
+        if not profile_of(self.config).send_agent:
+            raise Unsupported("this channel is read only here: answer it in the app it belongs to")
         if not isinstance(data, MessageData):
             raise TypeError(f"expected MessageData, got {type(data).__name__}")
         if not (data.text or "").strip():
@@ -229,14 +368,15 @@ class AgentSource(MessageSource):
         outcome = await self.worker.send(
             source_id=self.binding.source_id, config=self.config, channel=self.origin_kind_for(self.config),
             thread_key=thread_key, to=to, text=data.text or "", subject=getattr(data, "subject", None) or "",
-            conversation_id=getattr(data, "conversation_id", ""),
+            conversation_id=getattr(data, "conversation_id", ""), account=self.binding.account_key,
         )
         drafted = bool(outcome.get("drafted"))
+        if not drafted and isinstance(copy := outcome.get("item"), MessageItem):
+            return copy  # the worker's copy, keyed as the reader keys it: the engine records it once
         external_id = str(outcome.get("external_id") or "")
         sent = AgentSentData(
             text=data.text, subject=getattr(data, "subject", None), conversation=data.conversation,
             sent_at=None if drafted else datetime.now(timezone.utc),
-            recorded=bool(outcome.get("recorded")), artifact_id=str(outcome.get("artifact_id") or ""),
         )
         return MessageItem(origin=self.origin(external_id or "unconfirmed", thread_key or "sent"), data=sent)
 
@@ -244,4 +384,4 @@ class AgentSource(MessageSource):
         raise Unsupported("the agent transport replies into a thread; send to the conversation instead")
 
 
-__all__ = ["CONNECTOR_PROFILES", "AgentSendData", "AgentSentData", "AgentSource", "ConnectorProfile", "WorkerTransport", "profile_of"]
+__all__ = ["CONNECTOR_PROFILES", "DEFAULT_BROWSER", "MachineBrowsers", "NOT_SELECTED", "PERSON_FIXES", "browser_of", "pinned_browser", "AgentSendData", "AgentSentData", "AgentSource", "ConnectorProfile", "WorkerTransport", "profile_of"]

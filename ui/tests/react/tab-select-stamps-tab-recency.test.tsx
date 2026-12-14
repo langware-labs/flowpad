@@ -95,7 +95,7 @@ function processPayload(processId: string, shellId: string | null = null) {
     type: AgenticProcess.type,
     id: processId,
     name: 'New Claude',
-    status: 'running',
+    status: 'ready',
     project_id: PROJECT_ID,
     workdir: '/tmp/flowpad-project',
     shell_id: shellId,
@@ -111,7 +111,7 @@ function shellPayload(shellId: string, processId: string) {
     type: Shell.type,
     id: shellId,
     name: 'New Claude Shell',
-    status: 'running',
+    status: 'ready',
     project_id: PROJECT_ID,
     workdir: '/tmp/flowpad-project',
     agentic_process_id: processId,
@@ -285,7 +285,7 @@ describe('selecting a tab stamps recency on the Tab entity', () => {
           shell_id: NEW_SHELL_ID,
           pty_id: `pty-${NEW_SHELL_ID}`,
           session_id: null,
-          status: 'running',
+          status: 'ready',
           shell: shellPayload(NEW_SHELL_ID, NEW_PROCESS_ID),
         } as never;
       }

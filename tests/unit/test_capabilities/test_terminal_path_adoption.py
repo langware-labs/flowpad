@@ -84,6 +84,20 @@ def test_a_check_finds_a_tool_only_the_login_shell_puts_on_path(dotfile_shell):
     assert _check("fakenode --version") == 0
 
 
+def test_a_tool_installed_after_startup_into_a_folder_that_did_not_exist_is_found(dotfile_shell, tmp_path, monkeypatch):
+    # A fresh cloud machine: no ~/.local/bin at boot, so the profile adds none; the install creates it later.
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    adopt_terminal_path(start_terminal_path_capture())
+    user_bin = tmp_path / "home" / ".local" / "bin"
+    assert not user_bin.exists()
+
+    user_bin.mkdir(parents=True)
+    (user_bin / "fakegcloud").write_text("#!/bin/sh\nexit 0\n")
+    (user_bin / "fakegcloud").chmod(0o755)
+
+    assert _check("fakegcloud") == 0
+
+
 def test_the_running_interpreter_stays_first_and_launch_entries_stay(dotfile_shell):
     adopt_terminal_path(start_terminal_path_capture())
 
@@ -123,7 +137,8 @@ def test_a_hanging_dotfile_is_cut_off_with_its_children_and_says_so(launched_bar
 
     assert time.monotonic() - started < 2
     assert "did not finish" in why
-    assert added == [os.path.dirname(sys.executable)]  # launch PATH kept, own build still first
+    # launch PATH kept, own build still first; the install folder is always kept
+    assert added == [os.path.dirname(sys.executable), os.path.expanduser("~/.local/bin")]
 
 
 def test_a_failing_dotfile_reports_its_own_error(launched_bare, tmp_path, monkeypatch):

@@ -2,16 +2,16 @@
 
 export const COLORS = ['#ef4444', '#eab308', '#22c55e', '#3b82f6', '#111827', '#ffffff'] as const;
 
-export type Tool = 'pen' | 'arrow' | 'text';
+export type Tool = 'pen' | 'arrow' | 'rect' | 'text';
 
 export interface Point {
   x: number;
   y: number;
 }
 
-/** A pen or arrow stroke, in natural-canvas coordinates. */
+/** A pen, arrow or rectangle stroke, in natural-canvas coordinates. */
 export interface Stroke {
-  tool: 'pen' | 'arrow';
+  tool: 'pen' | 'arrow' | 'rect';
   color: string;
   width: number;
   points: Point[];

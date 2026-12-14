@@ -55,9 +55,11 @@ export function LiveSessionsChip() {
 
   // Not memoized: Date.now() must be read each render for the expiry check.
   const now = Date.now();
-  const live = sessions.filter((s) => isLiveSessionOpen(s, now)).sort(byWorkerSessionActivityDesc);
-
   const { cloudUser } = useAuth();
+  // Only sessions the viewer is in: a shared ticket also stores other members' sessions here.
+  const live = sessions
+    .filter((s) => isLiveSessionOpen(s, now) && sessionRole(s, cloudUser?.id) !== 'observer')
+    .sort(byWorkerSessionActivityDesc);
   // `live` is sorted newest activity first.
   const pulse = usePulse(live[0], cloudUser?.id);
 

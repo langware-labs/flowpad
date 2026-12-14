@@ -118,12 +118,14 @@ export function ThenStepsEditor({
               <span className="flex-1" />
               {!disabled && (
                 <span className="flex items-center gap-0.5">
+                  {steps.length > 1 && <>
                   <button type="button" className={iconButton} disabled={i === 0} onClick={() => move(i, -1)} aria-label={t`Move step ${number} up`} data-testid={`rule-step-up-${i}`}>
                     <ArrowUp className="size-3.5" aria-hidden />
                   </button>
                   <button type="button" className={iconButton} disabled={i === steps.length - 1} onClick={() => move(i, 1)} aria-label={t`Move step ${number} down`} data-testid={`rule-step-down-${i}`}>
                     <ArrowDown className="size-3.5" aria-hidden />
                   </button>
+                  </>}
                   <button type="button" className={iconButton} onClick={() => onChange(steps.filter((_, at) => at !== i))} aria-label={t`Remove step ${number}`} data-testid={`rule-step-remove-${i}`}>
                     <X className="size-3.5" aria-hidden />
                   </button>

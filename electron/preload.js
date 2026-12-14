@@ -134,3 +134,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
 // Heartbeat for the hung-renderer watchdog (renderer-watchdog.js): a timer on this page's main
 // thread. A render loop or any other busy main thread silences it, and main restarts the window clean.
 setInterval(() => ipcRenderer.send('renderer-heartbeat'), 1000);
+// The page's own visibility for the same watchdog: a covered window is still "visible" to Electron, but
+// Chromium marks its page hidden and throttles the timer above to about once a minute.
+const sendVisibility = () => ipcRenderer.send('renderer-visibility', document.visibilityState);
+sendVisibility();
+document.addEventListener('visibilitychange', sendVisibility);

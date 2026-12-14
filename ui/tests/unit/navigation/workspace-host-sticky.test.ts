@@ -12,6 +12,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { NavigationActions } from '@src/navigation/NavigationActions';
+import { DockLayout, resolveDockLayout } from '@src/navigation/dock-layout';
 import { ViewType } from '@src/types/ViewType';
 
 const PROJ = 'dd682350-c185-52c9-a92b-d0667141b069';
@@ -41,6 +42,17 @@ describe('workspace host stickiness', () => {
     const url = navigateFrom(hostedDoc(HOST_A), target);
 
     expect(url).toContain(`/process/${HOST_A}/display/`);
+  });
+
+  it('keeps the chat beside a deployment opened from inside the workspace', () => {
+    const row = DockPointer.forProjectDeployments(PROJ, { deploymentId: ASSET });
+
+    const url = navigateFrom(hostedDoc(HOST_A), row);
+    const dock = DockPointer.fromUrl(url);
+
+    expect(dock.hostProcessId).toBe(HOST_A);
+    expect(dock.options?.deployment).toBe(ASSET);
+    expect(resolveDockLayout({ dock, isVibe: true, hasVibeSession: true }).layout).toBe(DockLayout.VIBE_WORKSPACE);
   });
 
   it('does NOT follow the document row into another workspace', () => {

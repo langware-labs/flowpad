@@ -1,6 +1,8 @@
-/** A guest tab — content owned by another project than the tab — carries a guest note. */
+/** A guest tab — content owned by another project than the tab — carries its projects, and opens in its own. */
 import { Tab } from '@sdk';
 import { isGuestTab, tabItem } from '@src/tabs/tab-row-item';
+import { DockPointer } from '@src/navigation/DockPointer';
+import { ViewType } from '@src/types/ViewType';
 import { describe, expect, it } from 'vitest';
 
 const A = '3a6b1c5e-2f7a-4b8c-9d0e-1f2a3b4c5d6e';
@@ -25,8 +27,14 @@ describe('guest tab', () => {
     expect(isGuestTab({ project_id: A, target_project_id: null })).toBe(false);
   });
 
-  it('puts the guest note on the chip of a guest tab only', () => {
-    expect(tabItem(docTab('5a6b1c5e-2f7a-4b8c-9d0e-1f2a3b4c5d6e', A, B)).guestNote).toBe('This asset is not part of this project');
-    expect(tabItem(docTab('7a6b1c5e-2f7a-4b8c-9d0e-1f2a3b4c5d6e', A, A)).guestNote).toBeUndefined();
+  it('names both projects on the chip of a guest tab only', () => {
+    expect(tabItem(docTab('5a6b1c5e-2f7a-4b8c-9d0e-1f2a3b4c5d6e', A, B)).guest).toEqual({ projectId: B, homeProjectId: A });
+    expect(tabItem(docTab('7a6b1c5e-2f7a-4b8c-9d0e-1f2a3b4c5d6e', A, A)).guest).toBeUndefined();
+  });
+
+  it('opens a project-presented guest in its own project', () => {
+    const doc = 'editor/markdown/typeid/markdown-6a6b1c5e-2f7a-4b8c-9d0e-1f2a3b4c5d6e';
+    const presented = new DockPointer(ViewType.PROJECT, `${A}/${doc}`);
+    expect(presented.inOwnProject(B).pointer).toBe(`${B}/${doc}`);
   });
 });

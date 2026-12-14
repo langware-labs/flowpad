@@ -28,6 +28,7 @@ from .hooks import router as hooks_router
 from .ingest import router as ingest_router
 from .journeys import router as journeys_router
 from .kinds import router as kinds_router
+from .cards import router as cards_router
 from .markdown_index import router as markdown_index_router
 from .navigate import router as navigate_router
 from .network_errors import router as network_errors_router
@@ -97,6 +98,7 @@ __all__ = [
     "pty_stream_router",
     "capabilities_router",
     "kinds_router",
+    "cards_router",
     "toplog_router",
     "graph_workflows_router",
     "agents_router",

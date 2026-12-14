@@ -52,6 +52,13 @@ describe('the steps editor', () => {
     expect(screen.getByTestId('rule-step-down-2')).toHaveProperty('disabled', true);
   });
 
+  it('one step has no move arrows, only remove', () => {
+    editor([{ kind: 'mark_read' }]);
+    expect(screen.queryByTestId('rule-step-up-0')).toBeNull();
+    expect(screen.queryByTestId('rule-step-down-0')).toBeNull();
+    expect(screen.getByTestId('rule-step-remove-0')).toBeTruthy();
+  });
+
   it('says what each step still needs', () => {
     expect(missingInSteps([])).toEqual(['steps']);
     expect(missingInSteps([{ kind: 'run_agent' }, { kind: 'run_script', script: ' ' }])).toEqual(['agent', 'prompt', 'script']);

@@ -21,9 +21,8 @@ its subprocesses get the sandbox HOME and every turn fails "not logged in".
 
 from __future__ import annotations
 
-import json
-
 import asyncio
+import json
 import sys
 from pathlib import Path
 
@@ -31,11 +30,11 @@ import pytest
 
 from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import worker_is_installed
 from flow_sdk.flowpad_types.enums.worker_enums import WorkerType
 from flow_sdk.schema.data_spec.mcp_spec import McpSpec
 from tests.fixtures.dummy_mcp_server import MAGIC
-from tests.long_tests._model_tier import small_model_for
-from tests.long_tests.conftest import fund_worker_without_a_login, worker_is_installed
+from tests.long_tests._llm_default import process_kwargs
 from tests.long_tests._transcript_helpers import assert_prompt_ok, await_transcript, safe_exit
 from tests.test_settings import test_service_config
 
@@ -66,32 +65,12 @@ _WORKER_TYPE = {
 
 
 def _worker(name: str):
-    """One vendor, skipped individually when its binary is absent.
-
-    Deliberately NOT gated on ``OPENROUTER_API_KEY`` for opencode the way older
-    modules are: opencode resolves free zero-auth models, so the key is not a
-    precondition for a turn.
-    """
+    """One vendor, skipped individually when its binary is absent."""
     return pytest.param(
         name,
         marks=pytest.mark.skipif(not worker_is_installed(name), reason=f"{name} harness not installed"),
         id=name,
     )
-
-
-def _cli_config(worker: str) -> dict:
-    """Model intent per harness.
-
-    Every vendor but opencode gets the portable ``sm`` tier. OpenCode is
-    deliberately left unpinned: its ``sm`` tier resolves to an OpenRouter model,
-    which needs ``OPENROUTER_API_KEY`` and exits 1 without one — whereas an
-    unpinned opencode falls back to a bundled zero-auth model and runs. The
-    subject here is the MCP channel, not model-tier resolution, so pinning a
-    model would trade real coverage for none.
-    """
-    if worker == "opencode":
-        return {}
-    return {"model": small_model_for(worker)}
 
 
 WORKERS = [_worker(name) for name in _WORKER_TYPE]
@@ -103,11 +82,6 @@ async def _assert_worker_echoed_token(process, worker: str, failure_hint: str) -
     Shared by both hops so the staged-assertion policy — an environment gap
     SKIPS, a worker that ran and did not get the tool FAILS — is written once.
     """
-    # opencode's device login is signed out in the test HOME, and since the LLM-source gate
-    # (b866ddfee) an unfunded opencode is refused before its free zero-auth fallback is ever
-    # reached — so it is funded by key like the login-less harnesses. The subject here is the
-    # MCP channel, not funding. A no-op for every other harness with its own login.
-    await fund_worker_without_a_login(worker, even_with_device_login=(worker == "opencode"))
     try:
         assert_prompt_ok(await process.prompt(_INSTRUCTION))
         transcript = await await_transcript(
@@ -145,7 +119,7 @@ async def test_attached_mcp_server_reaches_a_real_worker(worker: str, tmp_path: 
         workdir=str(tmp_path),
         pty_mode=False,  # headless: the in-process, HTTP-free turn path
         visible=False,
-        cli_config=_cli_config(worker),
+        **await process_kwargs(worker),
     ).save()
 
     # ── the pattern under test ───────────────────────────────────────────────
@@ -208,9 +182,10 @@ async def test_agent_owned_mcp_reaches_a_real_worker(worker: str, tmp_path: Path
 
     assert [m.name for m in await agent.mcp_assets()] == ["dummy"], "the asset must be owned by the agent"
 
-    process = await agent.create_process(
-        "", workdir=str(tmp_path), pty_mode=False, visible=False
-    )
+    fields = await process_kwargs(worker)
+    config = fields.pop("cli_config")
+    process = await agent.create_process("", workdir=str(tmp_path), pty_mode=False, visible=False, **fields)
+    process.cli_config = {**process.cli_config, **config}
     assert [s.name for s in process.resolved_mcp_servers()] == ["dummy"], (
         "the agent's MCP asset did not reach the process it created"
     )

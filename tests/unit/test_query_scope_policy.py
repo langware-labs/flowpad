@@ -23,7 +23,7 @@ SKIP = ("server/static/", "rust/tests/")
 
 #: file → number of unscoped ``get_all()`` / ``get_all({})`` calls it may carry.
 ALLOWLIST: dict[str, int] = {
-    "app/actions/address_book_action.py": 1,
+    "app/actions/address_book_action.py": 2,  # + the address book itself: every contact is its content
     "app/actions/flow_message_action.py": 7,
     "app/actions/workers.py": 1,
     "app/helpdesk_resolver.py": 1,
@@ -41,16 +41,13 @@ ALLOWLIST: dict[str, int] = {
     "builtin/shell.py": 2,
     "builtin/share_target.py": 1,  # projects_checking_out: which of this instance's projects is a checkout of a shared repo
     "builtin/trigger.py": 1,  # Trigger.every(): the automations screen and the boot sweep of stale rows
-    "builtin/worker_history.py": 2,
     "core/capabilities/summary.py": 1,
     "db/drivers/sqlite/benchmark.py": 3,
-    "fs_store/indexer/roots.py": 1,
     "fs_store/operations/all_projects.py": 2,
     "graph_workflow_manager/manager.py": 2,
     "icons/registry.py": 1,  # IconRegistry.sync_indexed: an icon pack of ANY scope serves everywhere
     "system_projects/flowpad_assistant/agentic-assets/data_driver/helpdesk/source.py": 1,
     "migrations/migration_2026_09_process_persona_backfill.py": 1,
-    "server/routes/assets.py": 1,
     "server/routes/search.py": 1,
     "worldview/graph.py": 2,
 }

@@ -54,6 +54,7 @@ from flow_sdk.instances.model import utc_now_iso
 from flow_sdk.schema.data_spec.project_manifest_spec import (
     DEPS_MAIN,
     PROJECT_MANIFEST_MAIN,
+    CloudLinkSpec,
     DependenciesSpec,
     DependencySpec,
     ProjectManifestSpec,
@@ -332,21 +333,6 @@ def set_home_page(root: Path, typeid: Optional[str]) -> ProjectManifestSpec:
     return _set_field(root, "home_page", typeid, clears=typeid is None)
 
 
-def read_browser(root: Path) -> str:
-    """The project's browser (``agent`` | ``extension``). Never raises — read on every spawn."""
-    spec = _read_lenient(root)
-    return spec.browser if spec is not None else "agent"
-
-
-def set_browser(root: Path, browser: str) -> ProjectManifestSpec:
-    """Set the project's browser; ``agent`` (the default) clears the declaration."""
-    from flow_sdk.schema.data_spec.project_manifest_spec import BROWSERS  # noqa: PLC0415
-
-    if browser not in BROWSERS:
-        raise ManifestError(f"browser {browser!r} must be one of {', '.join(BROWSERS)}")
-    return _set_field(root, "browser", browser, clears=browser == "agent")
-
-
 def read_env_files(root: Path) -> list[str]:
     """The env files the manifest declares (project-relative). Never raises —
     read on every credential status and spawn."""
@@ -371,6 +357,32 @@ def read_secret_vaults(root: Path) -> dict[str, SecretVaultSpec]:
     receive of a credential."""
     spec = _read_lenient(root)
     return dict(spec.secret_vaults) if spec is not None else {}
+
+
+def read_secret_vault_setup(root: Path) -> tuple[dict[str, SecretVaultSpec], str]:
+    """The project's vaults and the one its manifest names as default ("" when none), in one read. Never raises."""
+    spec = _read_lenient(root)
+    return (dict(spec.secret_vaults), spec.default_secret_vault) if spec is not None else ({}, "")
+
+
+def set_default_secret_vault(root: Path, name: str) -> ProjectManifestSpec:
+    """Name the project's default vault ("" clears it); it must be one the project declares."""
+    name = (name or "").strip()
+    if name and name not in read_secret_vaults(root):
+        raise ManifestError(f"secret vault {name!r}: the project declares no vault by that name")
+    return _set_field(root, "default_secret_vault", name, clears=not name)
+
+
+def read_cloud_link(root: Path) -> Optional[CloudLinkSpec]:
+    """The cloud project the project is linked to, or None. Never raises."""
+    spec = _read_lenient(root)
+    return spec.cloud if spec is not None else None
+
+
+def set_cloud_link(root: Path, link: Optional[Mapping[str, Any]]) -> ProjectManifestSpec:
+    """Link the project to a cloud project (``{provider, project_id}``) or, with None, unlink it."""
+    value = CloudLinkSpec.model_validate(dict(link)).model_dump() if link is not None else None
+    return _set_field(root, "cloud", value, clears=value is None)
 
 
 def set_secret_vault(root: Path, name: str, spec: Optional[Mapping[str, Any]]) -> ProjectManifestSpec:

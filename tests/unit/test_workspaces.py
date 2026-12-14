@@ -354,7 +354,7 @@ async def test_list_projects_filters_by_workspace(db, home, monkeypatch):
         return await real_join(scanned, include_temp=True, create_missing=create_missing)
 
     monkeypatch.setattr(ap, "join_projects", join)
-    monkeypatch.setattr(project_list, "is_valid_project_cwd", lambda _cwd: True)
+    monkeypatch.setattr(project_list, "is_indexable_project_folder", lambda _cwd: True)
     monkeypatch.setattr(project_list, "_codex_activity_by_cwd", lambda: {})
     monkeypatch.setattr(project_list, "_copilot_activity_by_cwd", lambda: {})
     monkeypatch.setattr(project_list, "_index_claude_dirs_by_cwd", lambda _root: {})
@@ -401,12 +401,16 @@ async def test_last_active_project_is_scoped_to_workspace(db, home):
     from flow_sdk.builtin.workspace import Workspace
 
     workspace = await Workspace.new("Client")
+    # "mock" is the newest in each scope, but a scratch project is never the one to land in.
     for name, root, recency in [("older", Path(workspace.root_path), 10),
                                 ("recent", Path(workspace.root_path), 20),
-                                ("outside", home / "Flowpad workspace", 30)]:
+                                ("mock-in", Path(workspace.root_path), 25),
+                                ("outside", home / "Flowpad workspace", 30),
+                                ("mock-out", home / "Flowpad workspace", 40)]:
         folder = root / name
         folder.mkdir(parents=True)
-        project = Project(name=name, fs_storage_mount_path=str(folder), last_active_at=recency)
+        project = Project(name=name, fs_storage_mount_path=str(folder), last_active_at=recency,
+                          scratch=name.startswith("mock"))
         project.id = Project.allocate_id(project.model_dump())
         await project.save()
     assert (await Project.get_last_active(str(workspace.id))).name == "recent"

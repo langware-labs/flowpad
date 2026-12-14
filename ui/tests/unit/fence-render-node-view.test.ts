@@ -410,3 +410,113 @@ describe('fence NodeView with a renderer', () => {
     expect(v.dom.querySelector('pre code')?.textContent).toBe('hello');
   });
 });
+
+describe('a renderer with extra views and a tag', () => {
+  const tab = (view: EditorView, id: string) =>
+    block(view)!.querySelector<HTMLButtonElement>(`[data-testid="fence-render-tab-${id}"]`);
+  const press = (button: HTMLButtonElement) => button.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+
+  /** A block whose source lists its extra views, one word each; each view draws its own name. */
+  function register() {
+    registerFenceRenderer({
+      language: 'stub',
+      tabLabel: 'Stub',
+      render: (code, host, ctx) => {
+        host.textContent = `${ctx.view ?? 'main'}: ${code}`;
+      },
+      chrome: (code) => ({
+        tag: 'docs.stub.block',
+        views: code.split(' ').filter((word) => word !== '-').map((id, n) => ({ id, label: id, count: n + 1, tone: 'warn' as const })),
+      }),
+    });
+  }
+
+  it('leads the row with the tag, then a tab per view with its counter before Code, then the block actions', async () => {
+    register();
+    const v = mount(para('x'), fence('stub', 'issues references'));
+    await settle();
+    const row = [...block(v)!.querySelector('.fence-render-tabs')!.children].map((node) => node.className);
+    expect(row[0]).toBe('fence-render-tag');
+    expect(row.at(-1)).toBe('fence-render-actions');
+    const tabs = [...block(v)!.querySelectorAll('.fence-render-tabs > button')].map((node) => node.textContent);
+    expect(tabs).toEqual(['Stub', 'issues1', 'references2', 'Code']);
+    expect(block(v)!.querySelector('[data-testid="fence-render-tag"] [title]')!.getAttribute('title')).toBe('docs.stub.block');
+  });
+
+  const order = (v: EditorView) => {
+    const out: string[] = [];
+    v.state.doc.forEach((n) => out.push(n.type.name));
+    return out;
+  };
+  const act = (v: EditorView, id: string) =>
+    (block(v)!.querySelector(`[data-testid="${id}"]`) as HTMLButtonElement).click();
+
+  it('moves the block past its neighbour, and not past the edge', async () => {
+    register();
+    const v = mount(para('x'), fence('stub', 'issues references'), para('y'));
+    await settle();
+    act(v, 'fence-render-move-down');
+    act(v, 'fence-render-move-down');
+    expect(order(v)).toEqual(['paragraph', 'paragraph', 'code_block']);
+    act(v, 'fence-render-move-up');
+    act(v, 'fence-render-move-up');
+    expect(order(v)).toEqual(['code_block', 'paragraph', 'paragraph']);
+  });
+
+  it('deletes the block only after the inline confirm', async () => {
+    register();
+    const v = mount(para('x'), fence('stub', 'issues references'));
+    await settle();
+    act(v, 'fence-render-delete');
+    act(v, 'fence-render-delete-no');
+    expect(order(v)).toHaveLength(2);
+    act(v, 'fence-render-delete');
+    act(v, 'fence-render-delete-yes');
+    expect(order(v)).toEqual(['paragraph']);
+  });
+
+  it('shows a view when its tab is pressed, and the main one again from its own tab', async () => {
+    register();
+    const v = mount(para('x'), fence('stub', 'issues references'));
+    await settle();
+    press(tab(v, 'issues')!);
+    await settle();
+    expect(block(v)!.querySelector('.fence-render-output')!.textContent).toBe('issues: issues references');
+    expect(tab(v, 'issues')!.getAttribute('aria-selected')).toBe('true');
+    expect(tab(v, 'render')!.getAttribute('aria-selected')).toBe('false');
+    press(tab(v, 'render')!);
+    await settle();
+    expect(block(v)!.querySelector('.fence-render-output')!.textContent).toBe('main: issues references');
+  });
+
+  it('redraws the row after an edit the card makes itself', async () => {
+    let commit: (next: string) => void = () => {};
+    registerFenceRenderer({
+      language: 'stub',
+      tabLabel: 'Stub',
+      render: (_code, _host, ctx) => {
+        commit = (next) => ctx.commit(next);
+      },
+      chrome: (code) => ({ views: code.split(' ').map((id) => ({ id, label: id })) }),
+    });
+    const v = mount(para('x'), fence('stub', 'issues references'));
+    await settle();
+    commit('issues');
+    expect(tab(v, 'references')).toBeNull();
+    expect(tab(v, 'issues')).not.toBeNull();
+  });
+
+  it('falls back to the main view when the view on screen goes away', async () => {
+    register();
+    const v = mount(para('x'), fence('stub', 'issues'));
+    await settle();
+    press(tab(v, 'issues')!);
+    await settle();
+    const pos = 3; // after the paragraph
+    v.dispatch(v.state.tr.replaceWith(pos + 1, pos + 1 + 'issues'.length, schema.text('-')));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(tab(v, 'issues')).toBeNull();
+    expect(block(v)!.querySelector('.fence-render-output')!.textContent).toBe('main: -');
+    expect(tab(v, 'render')!.getAttribute('aria-selected')).toBe('true');
+  });
+});

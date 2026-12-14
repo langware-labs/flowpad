@@ -88,7 +88,7 @@ function shellTab(shellId: string, projectId: string, lastActive: number, name: 
     worktree: false,
     tab_order: 0,
     last_active_at: lastActive,
-    status: 'running',
+    status: 'ready',
     is_disabled: false,
   };
 }

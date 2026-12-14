@@ -19,6 +19,9 @@ if TYPE_CHECKING:  # pragma: no cover
 
 
 class SourceError(Exception):
+    #: A finer name for what went wrong than the class gives (``browser_not_found``); "" = the class's own.
+    code: str = ""
+
     def __init__(self, message: str = "", *, origin: Optional["CloudOrigin"] = None, provider: str = "") -> None:
         super().__init__(message)
         self.origin = origin
@@ -34,7 +37,7 @@ class SourceError(Exception):
         return f"Data source error: {self.provider} — {said}" if self.provider else f"Data source error: {said}"
 
     def __reduce__(self):  # errors cross a process boundary intact
-        return type(self), (self.message,), {"origin": self.origin, "provider": self.provider}
+        return type(self), (self.message,), dict(self.__dict__)
 
 
 class AccessDenied(SourceError, PermissionError):
@@ -69,6 +72,40 @@ class OutcomeUnknown(SourceError):
     """A write or send may have been applied; its result is unknown."""
 
 
+class BrowserUnavailable(SourceUnavailable):
+    """The browser a channel reads through is not answering now (``browser_not_connected``). It passes on its
+    own -- the window comes back -- so the next check reads again."""
+
+    code = "browser_not_connected"
+
+    def __init__(self, message: str = "", *, browser: str = "", **kw) -> None:
+        super().__init__(message, **kw)
+        self.browser = browser
+
+
+class BrowserRefused(Rejected):
+    """The browser a channel reads through cannot be used until a person acts. ``code`` says why:
+    ``browser_not_selected`` | ``browser_not_found`` | ``browser_setup_required`` |
+    ``browser_worker_cannot_use`` | ``browser_signed_out`` | ``browser_shared``."""
+
+    def __init__(self, message: str = "", *, code: str = "browser_not_found", browser: str = "", **kw) -> None:
+        super().__init__(message, **kw)
+        self.code = code
+        self.browser = browser
+
+
+class AccountChanged(Rejected):
+    """The channel is now signed in as another account than the one it reads: nothing is read, so two
+    accounts never mix in one channel."""
+
+    code = "account_changed"
+
+    def __init__(self, message: str = "", *, expected: str = "", found: str = "", **kw) -> None:
+        super().__init__(message or f"signed in as {found}; this channel reads {expected}", **kw)
+        self.expected = expected
+        self.found = found
+
+
 #: The family members a person must act on: refused access, a missing resource, an unsupported operation, a rejected
 #: input. Every other member (unavailable, outcome unknown, a stale cursor) is retried on the next tick.
 NEEDS_A_PERSON: tuple[type[SourceError], ...] = (AccessDenied, NotFound, Unsupported, Rejected)
@@ -89,11 +126,17 @@ FAMILY: tuple[type[BaseException], ...] = (
     InvalidCursor,
     Rejected,
     OutcomeUnknown,
+    BrowserUnavailable,
+    BrowserRefused,
+    AccountChanged,
 )
 
 __all__ = [
     "FAMILY",
     "AccessDenied",
+    "AccountChanged",
+    "BrowserRefused",
+    "BrowserUnavailable",
     "InvalidCursor",
     "NEEDS_A_PERSON",
     "NotFound",

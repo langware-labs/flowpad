@@ -9,7 +9,7 @@ import { AlertTriangle, LoaderCircle, PlayCircle, RefreshCw } from 'lucide-react
 import React, { useEffect, useRef, useState } from 'react';
 import InteractiveTerminal from './interactive-terminal';
 import { SessionPaneViewMode } from '@src/contexts/view-mode-context';
-import { useProcessSurface } from './interactive-terminal/use-process-surface';
+import { showPanel } from './active-panels';
 import { retryFailedStart, TerminalRuntimeErrorBanner } from './interactive-terminal/TerminalRuntimeErrorBanner';
 import { estimateCols, estimateRows } from './interactive-terminal/terminalConfig';
 import { allowRename, cleanTitle, isProgramIdentityTitle } from './rename-rules';
@@ -190,10 +190,14 @@ const ShellStartFailedState: React.FC<{ message: string; onRetry: () => void }> 
 const TerminalPanelBody: React.FC<{
   tab: Tab;
   isActive: boolean;
-}> = ({ tab, isActive }) => {
+  /** Shown as a workspace's session pane: the terminal only (`InteractiveTerminal`'s `bare`). */
+  bare?: boolean;
+  /** This panel takes the automatic focus (`panelTakesFocus`). */
+  autoFocus?: boolean;
+}> = ({ tab, isActive, bare = false, autoFocus = true }) => {
   const isProcess = tab.target_type === AgenticProcess.type;
   const targetId = tab.target_id ?? '';
-  const { data: process } = useEntity<AgenticProcess>(
+  const { data: activeProcess } = useEntity<AgenticProcess>(
     isProcess && targetId ? new TypeId(AgenticProcess.type, targetId) : null,
   );
   // Watched: the backend revives only terminals a UI has open (pty_recovery
@@ -202,16 +206,14 @@ const TerminalPanelBody: React.FC<{
     watch: true,
   });
   const [runtimeStatus, setRuntimeStatus] = useState<ProcessRuntimeStatus>('idle');
-  // Transport reconciliation belongs to the always-mounted panel, not the
-  // InteractiveTerminal child hidden by the startup gate. This records the
-  // opening mode during `/open`, retains any URL mode change made meanwhile,
-  // and performs it only after the startup mutation is ready.
-  const reconciledProcess = useProcessSurface({
-    process: isActive ? process : null,
-    canSwitch: runtimeStatus === 'ready',
-    subscribeToProcess: false,
-  });
-  const activeProcess = reconciledProcess ?? process;
+  // The session's transport follows the view mode from ONE place above every
+  // layout (`SessionTransportSync`). This panel only says that it is the one
+  // showing the session, and whether its own `/open` is done: a mode change
+  // made meanwhile is kept and acted on once startup is ready.
+  const runtimeReady = runtimeStatus === 'ready';
+  useEffect(() => {
+    if (isActive && isProcess && targetId) return showPanel(targetId, runtimeReady);
+  }, [isActive, isProcess, targetId, runtimeReady]);
   const transportShellId = isProcess ? (activeProcess?.shell_id ?? '') : targetId;
   const processRef = useRef(activeProcess);
   processRef.current = activeProcess;
@@ -363,6 +365,7 @@ const TerminalPanelBody: React.FC<{
       data-worker-session-id={isProcess ? (activeProcess?.session_id ?? '') : undefined}
       data-pty-mode={isProcess ? String(activeProcess?.pty_mode ?? '') : undefined}
       data-active={isActive ? 'true' : 'false'}
+      data-bare={bare ? 'true' : undefined}
       className="absolute inset-0 min-h-0 overflow-hidden"
       style={isActive ? { zIndex: 1 } : { visibility: 'hidden', zIndex: 0 }}
     >
@@ -378,13 +381,15 @@ const TerminalPanelBody: React.FC<{
       ) : !isProcess && shellStartError ? (
         <ShellStartFailedState message={shellStartError} onRetry={() => setShellStartAttempt((n) => n + 1)} />
       ) : transportShellId || (isProcess && activeProcess?.isHeadless) ? (
-        <SessionPaneViewMode active={isActive} pointer={tab.dockPointer?.pointer}>
+        <SessionPaneViewMode active={isActive} pointer={tab.dockPointer?.pointer} hosted={bare}>
           <InteractiveTerminal
             sessionId={transportShellId}
             className="h-full"
             active={isActive}
             process={isProcess ? (activeProcess ?? undefined) : undefined}
             onTitleChange={handleTitleChange}
+            bare={bare}
+            autoFocus={autoFocus}
           />
         </SessionPaneViewMode>
       ) : isProcess && !activeProcess ? null /* process entity still hydrating */ : (

@@ -44,17 +44,16 @@ def _badge(process) -> str:
     found in the transcript") and is NOT consulted here — reading it is what
     makes the full serializer expensive.
     """
-    from flow_sdk.builtin.process_lifecycle import ProcessStatus  # noqa: PLC0415
+    from flow_sdk.builtin.agentic_process import session_status as ss  # noqa: PLC0415
 
     if getattr(process, "start_failure", None):
         return "failed"
     status = str(getattr(process, "status", "") or "")
-    if status == ProcessStatus.FAILED.value:
+    if ss.family(status) == "error":
         return "failed"
-    if status in (ProcessStatus.NEW.value,):
+    if status == ss.READY:
         return "queued"
-    if status in (ProcessStatus.STARTING.value, ProcessStatus.RUNNING.value,
-                  ProcessStatus.STOPPING.value):
+    if ss.family(status) in ("starting", "working", "waiting", "closing"):
         return "running"
     exit_code = getattr(process, "exit_code", None)
     return "done" if exit_code in (0, None) else "failed"

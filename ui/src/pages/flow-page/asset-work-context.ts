@@ -1,6 +1,7 @@
 import { contentAssetTargetForDock, type ContentAssetTarget } from '@src/navigation/content-asset-dock';
 import type { DockPointer } from '@src/navigation/DockPointer';
 import type { TypeId } from '@sdk';
+import { t } from '@lingui/core/macro';
 import { useCallback, useLayoutEffect, useState } from 'react';
 
 export interface AssetWorkContext {
@@ -32,14 +33,16 @@ function assetWorkContextForTarget(target: ContentAssetTarget): AssetWorkContext
     target.path ? `path: ${target.path}` : null,
   ].filter(Boolean).join(', ');
 
+  const label = target.label;
+  const reference = exactTarget || target.targetVfsPath;
+
   return {
     key: target.targetVfsPath,
     label: target.label,
     typeId: target.typeId,
     path: target.path,
-    text:
-      `The active asset is ${target.label} (${exactTarget || target.targetVfsPath}). ` +
-      'Discuss this asset in the context of the user request. If the user asks for a change, edit or refactor the original asset.',
+    // Localized because it is shown to the user: it opens their own message in the chat.
+    text: t`The active asset is ${label} (${reference}). Discuss this asset in the context of the user request. If the user asks for a change, edit or refactor the original asset.`,
   };
 }
 

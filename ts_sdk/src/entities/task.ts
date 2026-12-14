@@ -1,13 +1,15 @@
 import { APIEntity, dataManager, registerEntity } from '../APIEntity';
 import { dataContext } from '../FlowSync/context';
+import { QueryFilter, QueryRequest } from '../FlowSync/query';
 import { FrontMatterFsRef } from '../fs/FrontMatterFsRef';
 import { ActionInfo } from '../models/ActionInfo';
+import { TypeId } from '../models/TypeId';
 import { DockPointerData } from '../models/DockPointer';
 import { IEntity, EntityMerge } from '../IEntity';
 import type { GitOrigin } from '../models/GitOrigin';
 import { normalizeEmail } from '../utils/utils';
 import type { ConversationParticipant } from './conversation';
-import { createAndSendConversation } from './conversation-send';
+import { createAndSendConversation, type ConversationSendPayload } from './conversation-send';
 
 export enum TaskKind {
   STANDARD = 'standard',
@@ -28,6 +30,42 @@ export interface TaskAssignOptions {
   /** Cloud-login gate for the notification send (UI passes useCloudLoginGate). */
   ensureCloudLogin?: () => Promise<{ ok: true } | { ok: false; error: string }>;
 }
+
+/** A person a task names or is shown to: their hub user id, their email, or both. */
+export interface TaskPerson {
+  user_id?: string | null;
+  email?: string | null;
+}
+
+/** Who is asking "is this mine": a person, or a bare email. */
+export type TaskViewer = TaskPerson | string | null | undefined;
+
+/** Are these one person? The ids decide when both sides have one; else the emails do. */
+export function samePerson(a: TaskViewer, b: TaskViewer): boolean {
+  const [x, y] = [a, b].map((p) => (typeof p === 'string' ? { email: p } : p));
+  if (!x || !y) return false;
+  if (x.user_id && y.user_id) return x.user_id === y.user_id;
+  const email = normalizeEmail(x.email);
+  return !!email && email === normalizeEmail(y.email);
+}
+
+type Assigned = Pick<ITask, 'assignee_id' | 'assignee'>;
+type Reported = Pick<ITask, 'reporter_id' | 'reporter'>;
+
+/** The person a task is assigned to, or null when nobody is. */
+export function taskAssignee(task: Assigned): TaskPerson | null {
+  return task.assignee_id || task.assignee ? { user_id: task.assignee_id, email: task.assignee } : null;
+}
+
+/** The person who asked for a task, or null when nobody is recorded. */
+export function taskReporter(task: Reported): TaskPerson | null {
+  return task.reporter_id || task.reporter ? { user_id: task.reporter_id, email: task.reporter } : null;
+}
+
+export const isTaskAssignee = (task: Assigned, viewer: TaskViewer) => samePerson(taskAssignee(task), viewer);
+export const isTaskReporter = (task: Reported, viewer: TaskViewer) => samePerson(taskReporter(task), viewer);
+/** The person who asked is the person who does it. */
+export const isSelfAssigned = (task: Assigned & Reported) => samePerson(taskAssignee(task), taskReporter(task));
 
 export interface TaskAssignResult {
   /** Notification conversation id; null when not sent. */
@@ -55,7 +93,11 @@ export interface ITask extends IEntity {
   ttl?: number | null;
   target_entity?: string | null;
   archived_at?: string | null;
+  /** Who does it: the hub user id is the identity, the email only an address (set when known). */
+  assignee_id?: string | null;
   assignee?: string;
+  /** Who asked, the same way. Compare people with `isTaskAssignee` / `isTaskReporter`, never the fields. */
+  reporter_id?: string | null;
   reporter?: string;
   workspace_id?: string;
   task_type?: string;
@@ -103,9 +145,6 @@ export interface ITask extends IEntity {
   // A delegated task (the task ledger): who asked, who does it, what came of it, where it lives.
   creator?: string | null;
   owner?: string | null;
-  origin_conversation?: string | null;
-  origin_message?: string | null;
-  origin_session?: string | null;
   budget_usd?: number | null;
   budget_turns?: number | null;
   cost_usd?: number | null;
@@ -135,7 +174,11 @@ export class Task extends APIEntity<Task> implements ITask {
   ttl?: number | null;
   target_entity?: string | null;
   archived_at?: string | null;
+  /** Who does it: the hub user id is the identity, the email only an address (set when known). */
+  assignee_id?: string | null;
   assignee?: string;
+  /** Who asked, the same way. Compare people with `isTaskAssignee` / `isTaskReporter`, never the fields. */
+  reporter_id?: string | null;
   reporter?: string;
   workspace_id?: string;
   task_type?: string;
@@ -178,9 +221,6 @@ export class Task extends APIEntity<Task> implements ITask {
   // A delegated task (the task ledger): who asked, who does it, what came of it, where it lives.
   creator?: string | null;
   owner?: string | null;
-  origin_conversation?: string | null;
-  origin_message?: string | null;
-  origin_session?: string | null;
   budget_usd?: number | null;
   budget_turns?: number | null;
   cost_usd?: number | null;
@@ -205,7 +245,9 @@ export class Task extends APIEntity<Task> implements ITask {
     this.ttl = entity.ttl;
     this.target_entity = entity.target_entity;
     this.archived_at = entity.archived_at;
+    this.assignee_id = entity.assignee_id;
     this.assignee = entity.assignee;
+    this.reporter_id = entity.reporter_id;
     this.reporter = entity.reporter;
     this.workspace_id = entity.workspace_id;
     this.task_type = entity.task_type;
@@ -247,9 +289,6 @@ export class Task extends APIEntity<Task> implements ITask {
     this.worker_session_id = entity.worker_session_id;
     this.creator = entity.creator;
     this.owner = entity.owner;
-    this.origin_conversation = entity.origin_conversation;
-    this.origin_message = entity.origin_message;
-    this.origin_session = entity.origin_session;
     this.budget_usd = entity.budget_usd;
     this.budget_turns = entity.budget_turns;
     this.cost_usd = entity.cost_usd;
@@ -331,10 +370,11 @@ export class Task extends APIEntity<Task> implements ITask {
    *
    * Then, unless `notify: false`, a notification conversation goes out carrying
    * the task chip and any `files` (pass `transcript` to include the session), and
-   * the task keeps it as `origin_conversation` — the conversation it lives in.
+   * the task is linked to it — the conversation it lives in.
    *
    * `person` may be a bare email or a picker participant (member / contact /
-   * free-form email). Assigning to yourself only stamps `assignee` locally.
+   * free-form email) — known by their hub user id, their email, or both. Assigning to yourself only
+   * stamps the assignee locally.
    */
   async assign(
     person: ConversationParticipant | string,
@@ -343,63 +383,102 @@ export class Task extends APIEntity<Task> implements ITask {
     const participant: ConversationParticipant =
       typeof person === 'string' ? { email: person } : person;
     const email = normalizeEmail(participant.email);
-    if (!email) throw new Error('Task.assign: a recipient email is required');
+    const userId = participant.user_id || null;
+    if (!email && !userId) throw new Error('Task.assign: a recipient is required');
 
     const info = new ActionInfo('assign-task', Task.type, this.id, 'POST');
     info.bodyParameters = {
-      email,
+      ...(userId ? { user_id: userId } : {}),
+      ...(email ? { email } : {}),
       ...(participant.name ? { name: participant.name } : {}),
       ...(opts.message?.trim() ? { message: opts.message.trim() } : {}),
     };
     const { self } = await dataManager.callAction<
       Record<string, unknown>,
-      { self: boolean; assignee: string }
+      { self: boolean; assignee_id: string | null; assignee: string | null }
     >(info);
 
-    this.assignee = email;
+    this.assignee_id = userId;
+    this.assignee = email ?? undefined;
     if (self || opts.notify === false) return { conversationId: null, self };
 
     // One ask, one task chip (plus the transcript when the caller attached one).
-    const chips = [
-      this.typeId.toString(),
-      opts.transcript?.ref,
-    ].filter(Boolean) as string[];
     const sent = await createAndSendConversation(
       {
         project_id: null, // cross-user bundle conversation
         members: [participant],
         title: this.title || 'Task',
       },
-      {
-        text: (opts.message ?? '').trim(),
-        ...(opts.transcript?.files.length ? { files: opts.transcript.files } : {}),
-        assetReferences: chips,
-        sharedContextEntities: chips,
-      },
+      this.carriedBy(
+        {
+          text: (opts.message ?? '').trim(),
+          ...(opts.transcript?.files.length ? { files: opts.transcript.files } : {}),
+        },
+        opts.transcript?.ref ? [opts.transcript.ref] : [],
+      ),
       opts.ensureCloudLogin ? { ensureCloudLogin: opts.ensureCloudLogin } : undefined,
     );
     // The task lives in that conversation from now on: whoever opens the task (the Vibe
     // "Ask for help" button, a board row) opens the conversation it was asked in. A local action,
     // not a save: the task is on the hub now, and a field save round-trips through it, dropping
     // what the hub does not model — this link is this machine's own (a PRIVATE field).
-    if (sent.conversation_id) {
-      const link = new ActionInfo('link-conversation', Task.type, this.id, 'POST');
-      link.bodyParameters = { conversation_id: sent.conversation_id };
-      await dataManager.callAction(link);
-      this.origin_conversation = sent.conversation_id;
-    }
+    if (sent.conversation_id) await this.linkConversation(sent.conversation_id);
     return { conversationId: sent.conversation_id, self };
+  }
+
+  /**
+   * `payload` carrying this task: its chip (plus `extra` refs) in the message's references AND its
+   * shared context — the chip is how the receiver's side finds the task in the conversation.
+   */
+  carriedBy(payload: ConversationSendPayload, extra: string[] = []): ConversationSendPayload {
+    const chips = [this.typeId.toString(), ...extra];
+    return {
+      ...payload,
+      assetReferences: [...(payload.assetReferences ?? []), ...chips],
+      sharedContextEntities: [...(payload.sharedContextEntities ?? []), ...chips],
+    };
+  }
+
+  /**
+   * The one conversation this task lives in: the `conversation-<id>` entry of its shared context, which
+   * travels with the task and which the backend keeps as a context edge (docs/collab/task-model.md).
+   */
+  get conversationId(): string | null {
+    return this.firstContextOfType('conversation', 'shared')?.id ?? null;
+  }
+
+  /** The message the task was made from ("Task it"), linked the same way. */
+  get messageId(): string | null {
+    return this.firstContextOfType('flow_message', 'shared')?.id ?? null;
+  }
+
+  /** The tasks of a conversation: the ones with a context edge to it. Answered by the server only. */
+  static ofConversation(conversationId: string): QueryRequest {
+    return new QueryRequest({
+      type: Task.type,
+      name: `tasksOfConversation:${conversationId}`,
+      query: new QueryFilter({
+        match: QueryFilter.edge('context', 'shared', 'out', new TypeId('conversation', conversationId)),
+      }),
+    });
+  }
+
+  /** Make `conversationId` the conversation this task lives in, on both sides. */
+  async linkConversation(conversationId: string): Promise<void> {
+    const link = new ActionInfo('link-conversation', Task.type, this.id, 'POST');
+    link.bodyParameters = { conversation_id: conversationId };
+    await dataManager.callAction(link);
   }
 
   /**
    * "Task it": the task a conversation message asks for — the one-click follow-up on a message,
    * received or sent. Assigned to `me`; the message text is the description, its first line the
-   * title. `origin_conversation` / `origin_message` point back at the message (PRIVATE local ids —
-   * a new task is not on the hub yet, so a plain save keeps them), which is how the bubble finds it.
+   * title. Its shared context names the message and its conversation, which is how the bubble and the
+   * conversation find it.
    */
   static async fromMessage(
     message: TaskableMessage,
-    opts: { me?: string | null; project?: { typeId?: import('../models/TypeId').TypeId } | null } = {},
+    opts: { me?: string | null; meId?: string | null; project?: { typeId?: TypeId } | null } = {},
   ): Promise<Task> {
     const text = (message.text ?? '').trim();
     const base = taskTitleFromText(text) || (message.sender_name ? `Message from ${message.sender_name}` : 'Message');
@@ -408,11 +487,15 @@ export class Task extends APIEntity<Task> implements ITask {
       {
         title: base,
         description: text || undefined,
+        assignee_id: opts.meId || undefined,
         assignee: opts.me || undefined,
+        reporter_id: opts.meId || undefined,
         reporter: opts.me || undefined,
         sender_name: message.sender_name ?? null,
-        origin_conversation: message.conversation_id ?? null,
-        origin_message: message.id ?? null,
+        shared_context_entities: [
+          ...(message.conversation_id ? [new TypeId('conversation', message.conversation_id).toString()] : []),
+          ...(message.id ? [new TypeId('flow_message', message.id).toString()] : []),
+        ],
       },
       scope,
     );
@@ -425,7 +508,7 @@ export class Task extends APIEntity<Task> implements ITask {
    */
   static async createWithFreeTitle(
     fields: ConstructorParameters<typeof Task>[0] & { title: string },
-    scope: import('../models/TypeId').TypeId[] = [],
+    scope: TypeId[] = [],
   ): Promise<Task> {
     for (let n = 1; ; n++) {
       const task = new Task({ ...fields, title: n === 1 ? fields.title : `${fields.title} (${n})` });
@@ -442,7 +525,7 @@ export class Task extends APIEntity<Task> implements ITask {
    * Create a file-backed task in the selected scope and optional exact destination.
    */
   static async createInProject(
-    project: { typeId?: import('../models/TypeId').TypeId } | null,
+    project: { typeId?: TypeId } | null,
     name: string,
     destination?: import('../fs/FSRef').FSRefJson,
   ): Promise<Task> {

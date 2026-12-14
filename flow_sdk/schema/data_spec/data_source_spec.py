@@ -52,6 +52,8 @@ class DataSourceSpec(AssetDocumentSpec):
     gitignored: bool = True
     read_only: bool = False
     poll_interval_seconds: Optional[int] = None
+    #: Seconds one read may take; absent = the driver's own limit (``limits.read_seconds``).
+    read_limit_seconds: Optional[int] = None
     window_days: Optional[int] = None
     #: Seconds of quiet after which a thread ends and the next message starts a new one.
     thread_timeout_seconds: Optional[int] = None

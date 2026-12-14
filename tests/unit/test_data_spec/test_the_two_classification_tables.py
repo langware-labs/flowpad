@@ -56,6 +56,7 @@ SHAPE_PACKAGES = (
     "flow_sdk.secrets",
     "flow_sdk.server",
     "flow_sdk.sources",
+    "flow_sdk.stream_inbox",
 )
 
 
@@ -225,6 +226,7 @@ def test_no_package_outside_this_list_declares_a_shape():
         f"flow_sdk.{path.relative_to(root).parts[0]}"
         for path in root.rglob("*.py")
         if len(path.relative_to(root).parts) > 1 and not _in_asset_folder(path)
+        and ".claude" not in path.parts  # a skill's script runs on its own, never imported
         and declares.search(path.read_text(encoding="utf-8", errors="ignore"))
     }
     assert found <= set(SHAPE_PACKAGES), sorted(found - set(SHAPE_PACKAGES))

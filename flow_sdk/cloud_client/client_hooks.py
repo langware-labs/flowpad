@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from functools import lru_cache
 from typing import Any
 
@@ -12,6 +14,11 @@ from flow_sdk.cloud_client.caller import current_caller
 from flow_sdk.cloud_client.constants import EXPIRY_LEEWAY_SECONDS
 from flow_sdk.cloud_client.error_reporter import hub_error_reporter
 from flow_sdk.diagnose.baseline import redact
+
+logger = logging.getLogger(__name__)
+
+#: Whether this process already looked at the stored sign-in's issuing hub (once is enough).
+_issuing_hub_checked = False
 
 
 class HubAuthExpiredError(httpx.RequestError):
@@ -120,16 +127,37 @@ async def resolve_hub_credential(request: httpx.Request | None = None) -> str | 
     from flow_sdk.cli.auth.credentials import load_credentials  # lazy: cli imports cloud_client
     from flow_sdk.cli.auth.hub_login import is_logged_in  # noqa: PLC0415
 
-    creds = load_credentials()
+    # Off the loop: a stalled disk under the login file froze every request behind one hub call.
+    creds = await asyncio.to_thread(load_credentials)
     if not creds:
         if is_logged_in():
             await invalidate_hub_login("credentials_missing")
         return None
 
+    if request is not None and not creds.issued_by(str(request.url)):
+        # This process is pointed at a hub the sign-in did not come from (a stray FLOWPAD_HUB_URL).
+        # The key is not that hub's to see, and its "unauthenticated" would wipe a good sign-in.
+        logger.warning("hub call to %s goes out without the sign-in: it was issued by %s", request.url.host, creds.hub)
+        return None
     if creds.is_expired(EXPIRY_LEEWAY_SECONDS):
         await invalidate_hub_login("expired")
         raise HubAuthExpiredError("hub auth expired", request=request)
     return creds.api_key
+
+
+def _record_issuing_hub_once(request: httpx.Request) -> None:
+    """The first accepted hub answer of this process tells a sign-in stored without its hub
+    whose it is (``record_issuing_hub``). One look per process: never on the hot path again."""
+    global _issuing_hub_checked  # noqa: PLW0603
+    if _issuing_hub_checked:
+        return
+    _issuing_hub_checked = True
+    try:
+        from flow_sdk.cli.auth.credentials import record_issuing_hub  # lazy: cli imports cloud_client
+
+        record_issuing_hub(str(request.url), request.headers.get("Authorization", "").removeprefix("Bearer "))
+    except Exception:  # noqa: BLE001 — a stamp that cannot be written leaves the sign-in as it was
+        logger.warning("could not record the sign-in's hub", exc_info=True)
 
 
 async def _on_request(request: httpx.Request) -> None:
@@ -155,6 +183,8 @@ async def _on_response(response: httpx.Response) -> None:
             # check, not a WS-handshake reject — drop login state.
             await invalidate_hub_login("rejected", detail=_auth_signal_detail(response))
             return
+        if not anonymous and not passthrough:
+            _record_issuing_hub_once(response.request)
         if hub_error_reporter.has_failing:  # skip the redaction on the common, nothing-failed path
             await hub_error_reporter.recovered(
                 method=response.request.method, path=redact(request_path(response.request.url))

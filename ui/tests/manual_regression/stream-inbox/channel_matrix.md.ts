@@ -131,7 +131,7 @@ function ownerKey(owner: Owner): string {
 }
 
 function streamInboxPath(owner: Owner): string {
-  return owner === 'user' ? '/dock/stream_inbox' : `/dock/agent/${agentId}/stream_inbox`;
+  return owner === 'user' ? '/dock/stream_inbox' : `/dock/agent/${agentId}/stream_inbox?channel=all`;
 }
 
 async function open(page: Page, route: string) {
@@ -146,14 +146,9 @@ async function open(page: Page, route: string) {
 }
 
 /** The owner's stream inbox showing EVERY channel: an agent's opens on its own mailbox
- *  (AgentStreamInboxView's initialChannel), so its filter is cleared once that pick lands. */
+ *  (AgentStreamInboxView's initialChannel) unless the URL says `channel=all`. */
 async function openStreamInbox(page: Page, owner: Owner) {
   await open(page, streamInboxPath(owner));
-  if (owner !== 'agent') return;
-  const clear = page.getByTestId('attached-channels-clear');
-  await expect(clear).toBeVisible();
-  await clear.click();
-  await expect(clear).toHaveCount(0);
 }
 
 /** The cell's source: the agent's own mailbox row for agent email, else a fresh row for the owner. */

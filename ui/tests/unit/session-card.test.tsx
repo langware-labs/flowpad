@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RemoteWorkerSession, RemoteWorkerSessionStatus } from '@sdk';
 import { SessionCard } from '@src/components/conversation/SessionCard';
 
-const openDock = vi.fn();
-vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: { openDock } }) }));
+const enterVibe = vi.fn();
+vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: { enterVibe } }) }));
 
 const SID = 'a1a1a1a1-0000-4000-8000-000000000001';
 
@@ -83,6 +83,40 @@ describe("SessionCard — the session's one line in the conversation", () => {
     expect(screen.queryByTestId('session-card-disconnect')).toBeNull();
   });
 
+  it('host + pending, more than prompts asked: one tick per kind, and Approve sends what stays ticked', async () => {
+    const onApprove = vi.fn().mockResolvedValue(undefined);
+    renderCard({
+      session: session(RemoteWorkerSessionStatus.PENDING, { requested_turn_kinds: ['prompt', 'command', 'control'] }),
+      role: 'host',
+      onApprove,
+    });
+    expect(screen.getByTestId('session-card-status').textContent).toBe('wants to run on your machine:');
+    const tick = (kind: string) => screen.getByTestId(`turn-kind-tick-${kind}`) as HTMLInputElement;
+    expect(['prompt', 'command', 'control'].map((k) => tick(k).checked)).toEqual([true, true, true]);
+
+    fireEvent.click(tick('control'));
+    fireEvent.click(tick('prompt'));
+    expect(tick('command').disabled).toBe(true); // the last tick stays: an approval runs something
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('session-card-approve'));
+    });
+    expect(onApprove).toHaveBeenCalledWith(['command']);
+  });
+
+  it('host: a guest that asks for prompts only gets no ticks, and the approved chip names more than prompts', () => {
+    renderCard({ session: session(RemoteWorkerSessionStatus.PENDING), role: 'host', onApprove: vi.fn() });
+    expect(screen.getByTestId('session-card-status').textContent).toBe('wants to run prompts on your machine');
+    expect(screen.queryByTestId('turn-kind-tick-prompt')).toBeNull();
+    cleanup();
+
+    const kinds = ['prompt', 'command', 'control'];
+    renderCard({
+      session: session(RemoteWorkerSessionStatus.IDLE, { requested_turn_kinds: kinds, turn_kinds: ['prompt', 'command'] }),
+      role: 'host',
+    });
+    expect(screen.getByTestId('live-session-permission-chip').textContent).toBe('Approved: Prompts · Commands');
+  });
+
   it('host + pending: Approve (this session only) and Decline', async () => {
     const onApprove = vi.fn().mockResolvedValue(undefined);
     const onDecline = vi.fn().mockResolvedValue(undefined);
@@ -147,7 +181,7 @@ describe("SessionCard — the session's one line in the conversation", () => {
   });
 
   it('host: an icon opens the chat the session runs in, without opening the session', () => {
-    openDock.mockClear();
+    enterVibe.mockClear();
     const { onOpen } = renderCard({
       session: session(RemoteWorkerSessionStatus.RUNNING),
       role: 'host',
@@ -155,8 +189,7 @@ describe("SessionCard — the session's one line in the conversation", () => {
     });
     fireEvent.click(screen.getByTestId('live-session-open-chat'));
     expect(onOpen).not.toHaveBeenCalled();
-    expect(openDock).toHaveBeenCalledTimes(1);
-    expect(String(openDock.mock.calls[0][0].pointer)).toContain('911219a8-bff1-4a69-9cdb-438e33a43a5c');
+    expect(enterVibe.mock.calls).toEqual([[{ processId: '911219a8-bff1-4a69-9cdb-438e33a43a5c' }]]);
   });
 
   it('a failed last prompt keeps the session live and offers the guest Retry, once', async () => {

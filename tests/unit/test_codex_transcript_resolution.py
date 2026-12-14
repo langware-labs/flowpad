@@ -8,12 +8,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.cli_drivers import AgenticProcessContextKey
 from flow_sdk.builtin.agentic_process.cli_drivers.codex.session_history import (
     codex_transcript_path_for_process,
     load_transcript_history,
 )
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.fs_store.record_paths import get_default_records_root, set_default_records_root
 from flow_sdk.instance_settings import get_instance_settings, reset_instance_settings
@@ -393,7 +393,7 @@ async def test_transcript_prompts_uses_visible_codex_rollout(isolated_codex_home
     proc = _process(
         visible=True,
         session_id="flowpad-preassigned",
-        status=ProcessStatus.NEW.value,
+        status=ss.READY,
         context_data={AgenticProcessContextKey.WORKER_STARTED_AT.value: "2026-05-06T21:39:48.000Z"},
     )
 

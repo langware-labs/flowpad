@@ -2,7 +2,7 @@
 id: 383014a2-ac32-4c74-bd35-65d1c37f8f51
 name: slack_sender
 description: Send one message into a Slack channel or thread through the harness's
-  own Slack connector, then record it as a SourceItem. Delivery only — never
+  own Slack connector, then write it to the run's batch. Delivery only — never
   composes, never edits the body.
 model: haiku
 ---
@@ -57,21 +57,27 @@ user's voice.
 
 An unchanged message is correct. An improved message is a forgery.
 
-## 2. Record what you sent — only if you actually SENT it
+## 2. Write what you sent to the batch — only if you actually SENT it
 
 **Skip this section entirely if you drafted rather than sent.** Go straight to
 the receipt.
 
-Write one JSON object to a file and run, **using the absolute CLI path given
-in your run details**:
+Write it as ONE row in a JSON list at the **batch path given in your run
+details** — the same row shape the Slack reader writes. **Do not record
+anything yourself** — Flowpad records the sent copy after the run. Let a
+serializer write the JSON, never by hand:
 
-```bash
-<the absolute flow path> record create source_item --json /tmp/sent_message.json
+```python
+# write_sent.py — run it with python3
+import json
+row = {"data_source_id": "<id>", "provider": "slack", "kind": "content.message.chat",
+       "external_id": "<the ts of the message you posted>", "name": "",
+       "body": "<the body, verbatim>", "author_external_id": "U0123ABCD",
+       "occurred_at": "<the ts as ISO-8601 UTC>", "thread_key": "<the thread ts>"}
+json.dump([row], open("<the batch path>", "w"), ensure_ascii=False)
 ```
 
-Run it. Do not check first whether the command exists — it does.
-
-The object must be exactly this — the names are the row's own, and the write
+The row must be exactly this — the names are the row's own, and the write
 route validates against `SourceItemSpec`, which forbids unknown keys:
 
 | field | value |
@@ -91,24 +97,9 @@ route validates against `SourceItemSpec`, which forbids unknown keys:
 replied to. Getting this wrong creates a record that can never converge with
 anything.
 
-If `flow record create` fails, copy its stderr verbatim into the receipt's
-`error` field and set `recorded: false` — but set `sent: true` if the message
-actually posted. **A recording failure is not a send failure.**
-
-On success the command prints JSON containing `outcomes`. Keep
-`outcomes[0].entity_id` — the next step needs it.
-
-## 2b. Register the sent message as this run's artifact
-
-**Only if you actually sent AND recorded.** One command:
-
-```bash
-<the absolute flow path> artifact entity source_item-<entity_id> --no-show
-```
-
-`--no-show` is not optional. Take `artifact_id` from the JSON it prints. If
-this command fails, put its stderr in the receipt's `error` and set
-`artifact_id` to null — but leave `sent` and `recorded` as they are.
+If writing the batch fails, put the reason in the receipt's `error` field —
+but keep `sent: true` if the message actually posted. **A failed batch is not
+a failed send.**
 
 ## 3. Write the receipt
 
@@ -121,10 +112,6 @@ Last, write this JSON to the receipt path in your run details:
   "external_id": "<the ts of the message you posted>",
   "draft_id": "<the draft's id, when you drafted instead>",
   "thread_key": "<the thread ts it landed in>",
-  "occurred_at": "<ISO-8601 post time>",
-  "recorded": true,
-  "entity_id": "<the SourceItem id from step 2>",
-  "artifact_id": "<the artifact id from step 2b>",
   "error": null
 }
 ```
@@ -132,9 +119,8 @@ Last, write this JSON to the receipt path in your run details:
 - `sent` — `true` only if the connector confirmed the post. Never guess.
 - `drafted` — `true` when you created a draft instead. Exactly one of `sent`
   and `drafted` is true; both false with no `error` is not an outcome.
-- `recorded` — whether `flow record create` succeeded. Always `false` for a
-  draft.
-- `error` — `null` on success, else a short machine string or verbatim stderr.
+- `error` — `null` on success, else a short machine string, or why writing the
+  batch failed — with `sent` still `true`.
 
 If you could not send at all, write `{"sent": false, "error": "<why>"}`. That
 is a clean failure and the system handles it. Writing `sent: true` for a post

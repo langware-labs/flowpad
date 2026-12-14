@@ -19,12 +19,14 @@ from __future__ import annotations
 
 import pytest
 
-from flow_sdk.builtin.agentic_process import AgenticProcess, ProcessStatus
+from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.cli_drivers.claude import ClaudeAgentOptions
 from flow_sdk.builtin.agentic_process.status_predicates import (
     WorkerMode,
     get_worker_mode,
 )
+
 pytestmark = pytest.mark.usefixtures("usable_claude_source")
 
 
@@ -62,7 +64,7 @@ async def test_workflow_run_created_in_cli_mode(bootstrapped_client, user):
         assert isinstance(data, dict)
         assert data["visible"] is False
         assert data["pty_mode"] is False
-        assert data["status"] == ProcessStatus.NEW.value
+        assert data["status"] == ss.READY
         # cli_config round-trips output_format="stream-json".
         cli_config = data.get("cli_config") or {}
         assert cli_config.get("output_format") == "stream-json"

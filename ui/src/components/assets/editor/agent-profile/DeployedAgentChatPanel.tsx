@@ -1,11 +1,10 @@
-import { Agent, AgentChat, type AgentChatMessage, Deployment } from '@sdk';
+import { Agent, AgentChat, type AgentChatMessage, Deployment, AgentMode } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { AgentAvatar } from '@src/components/agents/AgentAvatar';
 import { prepareAgentSession } from '@src/components/agents/use-agent-launcher';
-import { ViewMode } from '@src/contexts/view-mode-context';
 import { badgeVariants } from '@src/components/ui/badge';
 import { errorMessage } from '@src/lib/error-message';
 import { Button } from '@src/components/ui/button';
@@ -70,7 +69,7 @@ export function DeployedAgentChatPanel({ agent, deployment }: DeployedAgentChatP
     queryKey: ['agent-chat', deployment.id],
     // A private deployment answers each person on their own machine: the agent's Chat API, routed by who calls.
     queryFn: () =>
-      deployment.agent_mode === 'private' ? AgentChat.forAgent(agent.id) : AgentChat.forDeployment(deployment),
+      deployment.agent_mode === AgentMode.Private ? AgentChat.forAgent(agent.id) : AgentChat.forDeployment(deployment),
   });
 
   // The conversation remembered when the panel opened is shown as it stands. Only
@@ -138,7 +137,7 @@ export function DeployedAgentChatPanel({ agent, deployment }: DeployedAgentChatP
   const openSession = async () => {
     const receipt = await agent.useDeployment(deployment.id, true);
     await prepareAgentSession(receipt.process_id);
-    void navigation.openShellProcess(receipt.process_id, { viewMode: ViewMode.Vibe });
+    void navigation.enterVibe({ processId: receipt.process_id });
   };
 
   return (

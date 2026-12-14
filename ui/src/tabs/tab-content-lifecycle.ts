@@ -1,4 +1,6 @@
-import { Tab, TabLifecycleState, perfTime, tabForDockKey, tabKey, tabManager, toplog } from '@sdk';
+import { Tab, TabLifecycleState, ViewModeEvent, perfTime, tabForDockKey, tabKey, tabManager, toplog } from '@sdk';
+import { ViewMode } from '@src/contexts/view-mode-context';
+import { isEmbeddedView } from '@src/tabs/embedded-tab';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { isContentAssetDock } from '@src/navigation/content-asset-dock';
@@ -53,6 +55,8 @@ function shouldMaterializeDock(dock: DockPointer): boolean {
   // materialize a persisted dock. Views render directly from the DockPointer.
   if (isHubOnly()) return false;
   if (!dock.tabHash) return false;
+  // A framed view (forkit's terminal) runs a tab of its own page, never a saved one (embedded-tab.ts).
+  if (isEmbeddedView(dock)) return false;
   if (dock.viewType === ViewType.AGENTIC_PROCESS) return false;
   return !(dock.viewType === ViewType.SHELL && dock.pointer === 'new_terminal');
 }
@@ -87,7 +91,12 @@ async function materializeTab(
   // judged non-adoptable and silently dropped out of the workspace.
   // Anything opened inside a workspace is a tab of it, except an Assets list (one tab per scope).
   const addressesAdoptable = isAdoptableChildDock(dock) || isWorkspaceChildDock(dock);
-  const hostTabId = hostTabIdFromDock(dock);
+  const hostTab = hostTabFromDock(dock);
+  const hostTabId = hostTab?.id ?? null;
+  // A tab shown INSIDE a workspace says its host is in Vibe, whether or not the host's
+  // own dock was loaded on the way: Back, Forward and a reload land on the nested tab
+  // directly. Without this the host row stays a terminal's, and leaving Vibe then moves nothing.
+  if (hostTab && addressesAdoptable) makeVibeTab(hostTab);
   const parentTabId = addressesAdoptable ? (options.parentTabId ?? hostTabId) : null;
   // Mirror the backend's self-parent guard: a tab can never adopt itself, and
   // would otherwise re-resolve on every return navigation forever.
@@ -186,18 +195,10 @@ async function materializeTab(
     // Vibe dock's tabHash folds onto the shell's). The row's stored pointer is what
     // its chip reopens, so when the presentation changed, re-point it — in the
     // background: the row's identity, label and project are unchanged, so nothing
-    // on screen waits for it (I4: a warm visit asks the backend for nothing).
-    // `new_tab` broadcasts `tabs_changed`, which refreshes the snapshot by itself;
-    // until it lands the row still reads the old presentation, so a re-point in
-    // flight is not sent twice.
-    const key = dock.tabHash!;
-    if (presentationChanged(existingTab, dock) && !repointsInFlight.has(key)) {
-      repointsInFlight.add(key);
-      void tabManager
-        .ensureDock(dock, { viewMode: dock.viewMode })
-        .catch((err: unknown) => console.warn('[tabs] re-pointing a process tab failed', err))
-        .finally(() => repointsInFlight.delete(key));
-    }
+    // on screen waits for it (I4: a warm visit asks the backend for nothing). The
+    // row reads the new presentation at once (`tabManager.repoint`), so a visit
+    // made before the backend answered is compared with what was shown last.
+    if (presentationChanged(existingTab, dock)) tabManager.repoint(dock);
     return { tab: existingTab, tabs: existing };
   }
 
@@ -222,9 +223,6 @@ async function materializeTab(
   return { tab: tabForDockKey(all, dock.tabHash) ?? scopedTab, tabs: all };
 }
 
-/** Background presentation re-points in flight, by tabHash (see `materializeTab`). */
-const repointsInFlight = new Set<string>();
-
 /** Is `dock` a session shown in another presentation (Vibe host ⇄ shell) than the
  *  one `tab` last stored? Only those two fold onto one identity. */
 function presentationChanged(tab: Tab, dock: DockPointer): boolean {
@@ -244,11 +242,22 @@ function presentationChanged(tab: Tab, dock: DockPointer): boolean {
  * (a cold open from a shared link) — the caller falls back, and the mounted
  * workspace's adoption pass still stamps the edge.
  */
-function hostTabIdFromDock(dock: DockPointer): string | null {
+function hostTabFromDock(dock: DockPointer): Tab | null {
   const host = dock.hostProcessId;
   if (!host) return null;
   const hostKey = DockPointer.forShell(host).tabHash;
-  return tabForDockKey(tabManager.getSnapshot(), hostKey)?.id ?? null;
+  return tabForDockKey(tabManager.getSnapshot(), hostKey);
+}
+
+/**
+ * Make a session's open tab a Vibe tab without putting it on screen — a tab shown inside it
+ * was loaded directly, or its agent's first show arrived while it sat on Vibe `auto`. The
+ * session also remembers Vibe: it reopens in the mode it remembers, and would otherwise leave.
+ */
+export function makeVibeTab(sessionTab: Tab): void {
+  if (sessionTab.dockPointer?.viewType === ViewType.VIBE || !sessionTab.target_id) return;
+  tabManager.repoint(DockPointer.forVibeSession(sessionTab.target_id));
+  tabManager.recordViewModeEvent(sessionTab, ViewModeEvent.ModeSwitch, ViewMode.Vibe);
 }
 
 function adapterFor(dock: DockPointer, options: SetupTabOptions): TabContentAdapter {
@@ -301,7 +310,7 @@ export async function setupTab(dock: DockPointer, options: SetupTabOptions = {})
   // backend has to hear, and the cheap path never would. A pure store read.
   const opened = tabManager.lifecycle.get(key);
   const row = tabForDockKey(tabManager.getSnapshot(), key);
-  const hostTabId = hostTabIdFromDock(dock);
+  const hostTabId = hostTabFromDock(dock)?.id ?? null;
   const hostEdgeStale = !!hostTabId && !!row && row.id !== hostTabId && row.parent_tab_id !== hostTabId;
   if (
     isContentAssetDock(dock) &&
@@ -472,7 +481,6 @@ export async function setupTabAndAdopt(
 
 export function resetTabContentLifecycleForTests(): void {
   setupInFlight.clear();
-  repointsInFlight.clear();
   adapters.clear();
   tabManager.lifecycle.resetForTests();
 }

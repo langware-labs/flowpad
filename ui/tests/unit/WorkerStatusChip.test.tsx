@@ -1,23 +1,19 @@
 /**
- * Footer worker-status chip — view-mode gating, filter toggles, rich rows.
+ * Footer worker-status chip — the running sessions (working or starting, from their saved
+ * status), the Chat / Background filter, and how a row opens.
  *
- * Drives the pending-actions store through its real WS-op callback (only
- * `subscribeToEntityOps` is mocked, to capture it) and mocks navigation so the
- * chip renders without a router. Asserts: Standard hides error/external toggles,
- * Advanced shows them, toggling the filter changes the badge count, a rich row
- * renders its mode + status label, and External is an empty-state in v1.
+ * The live query is mocked to a list the test owns, and navigation is mocked so the chip
+ * renders without a router.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-let captured: ((typeId: unknown, op: string, data: unknown) => void) | null = null;
+// The chip lists what the live "running sessions" query returns; the test owns that list.
+let sessions: AgenticProcess[] = [];
 vi.mock('@sdk/react/hooks', () => ({
-  subscribeToEntityOps: (_t: string, cb: (t: unknown, op: string, d: unknown) => void) => {
-    captured = cb;
-    return () => {};
-  },
+  useEntitiesQuery: () => ({ data: sessions }),
 }));
 
 const openShellProcess = vi.fn(() => Promise.resolve(true));
@@ -31,24 +27,15 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
 // separately and must not race these synthetic worker fixtures.
 vi.mock('@src/store/activity-store', () => ({ useActivities: () => [] }));
 
-import { AgenticProcess, ProcessStatus, WorkerStatus } from '@sdk';
+import { AgenticProcess, SessionStatus, WorkerStatus } from '@sdk';
 import { PendingActionsChip } from '@src/components/footer/PendingActionsChip';
 
-const createdIds = new Set<string>();
-const uid = () => crypto.randomUUID();
-
-function emit(id: string, fields: { status?: ProcessStatus; worker_status?: WorkerStatus; visible?: boolean; process_type?: string; worker_status_detail?: string }): void {
-  createdIds.add(id);
-  act(() => {
-    captured?.({ toString: () => `${AgenticProcess.type}-${id}` }, 'update', fields);
-  });
+function session(over: Record<string, unknown>): AgenticProcess {
+  return new AgenticProcess({ id: crypto.randomUUID(), status: SessionStatus.WORKING, ...over });
 }
 
 afterEach(() => {
-  for (const id of createdIds) {
-    act(() => captured?.({ toString: () => `${AgenticProcess.type}-${id}` }, 'delete', {}));
-  }
-  createdIds.clear();
+  sessions = [];
 });
 
 beforeEach(() => {
@@ -56,35 +43,36 @@ beforeEach(() => {
   openLens.mockClear();
 });
 
-describe('PendingActionsChip — worker status list', () => {
-  it('hides entirely when no live workers', () => {
+describe('PendingActionsChip — running sessions', () => {
+  it('hides entirely when nothing runs', () => {
     const { container } = render(<PendingActionsChip />);
     expect(container.querySelector('[data-testid="pending-actions-chip"]')).toBeNull();
   });
 
-  it('shows simple overview counters', async () => {
-    emit(uid(), { status: ProcessStatus.RUNNING, worker_status: WorkerStatus.THINKING, process_type: 'chat' });
-    emit(uid(), { status: ProcessStatus.RUNNING, worker_status: WorkerStatus.IDLE, process_type: 'execution' });
-    emit(uid(), { status: ProcessStatus.RUNNING, worker_status: WorkerStatus.ERROR, process_type: 'execution' });
+  it('lists every running session, with what its worker is doing', async () => {
+    sessions = [
+      session({ worker_status: WorkerStatus.THINKING, process_type: 'chat' }),
+      session({ status: SessionStatus.STARTING, process_type: 'execution' }),
+    ];
 
     render(<PendingActionsChip />);
     const chip = await screen.findByTestId('pending-actions-chip');
-    expect(chip).toHaveTextContent('3');
+    expect(chip).toHaveTextContent('2');
 
     await userEvent.click(chip);
     const popover = await screen.findByTestId('pending-actions-popover');
     expect(within(popover).getByTestId('activity-count-running')).toHaveTextContent('2');
-    expect(within(popover).getByTestId('activity-count-waiting-for-you')).toHaveTextContent('0');
-    expect(within(popover).getByTestId('activity-count-errors')).toHaveTextContent('1');
+    const rows = within(within(popover).getByTestId('activity-overview')).getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('Thinking');
+    expect(rows[1]).toHaveTextContent('Starting');
   });
 
   it('filters Processes by semantic Chat and Background categories', async () => {
-    emit(uid(), { status: ProcessStatus.RUNNING, worker_status: WorkerStatus.THINKING, process_type: 'chat' });
-    emit(uid(), { status: ProcessStatus.RUNNING, worker_status: WorkerStatus.IDLE, process_type: 'execution' });
+    sessions = [session({ process_type: 'chat' }), session({ process_type: 'execution' })];
 
     render(<PendingActionsChip />);
-    const chip = await screen.findByTestId('pending-actions-chip');
-    await userEvent.click(chip);
+    await userEvent.click(await screen.findByTestId('pending-actions-chip'));
     const popover = await screen.findByTestId('pending-actions-popover');
     await userEvent.click(within(popover).getByRole('tab', { name: 'processes' }));
     expect(within(popover).getAllByRole('listitem')).toHaveLength(2);
@@ -93,46 +81,31 @@ describe('PendingActionsChip — worker status list', () => {
     expect(within(popover).getByRole('listitem')).toHaveTextContent('Chat');
   });
 
-  it('shows error details on the Errors tab', async () => {
-    emit(uid(), { status: ProcessStatus.RUNNING, worker_status: WorkerStatus.ERROR, process_type: 'execution', worker_status_detail: 'Credentials expired' });
-
-    render(<PendingActionsChip />);
-    await userEvent.click(await screen.findByTestId('pending-actions-chip'));
-    const popover = await screen.findByTestId('pending-actions-popover');
-    await userEvent.click(within(popover).getByRole('tab', { name: /Errors/ }));
-    const row = within(popover).getByRole('listitem');
-    expect(row).toHaveTextContent('Credentials expired');
-  });
-
   it('clicking an interactive row attaches its terminal, not the transcript', async () => {
-    const id = uid();
-    emit(id, { status: ProcessStatus.RUNNING, worker_status: WorkerStatus.THINKING, visible: true, process_type: 'chat' });
+    const proc = session({ pty_mode: true, visible: true, process_type: 'chat' });
+    sessions = [proc];
 
     render(<PendingActionsChip />);
     await userEvent.click(await screen.findByTestId('pending-actions-chip'));
     const popover = await screen.findByTestId('pending-actions-popover');
-    await userEvent.click(within(popover).getByRole('tab', { name: 'processes' }));
     const row = within(popover).getByRole('listitem');
-    await userEvent.click(within(row).getByRole('button', { name: new RegExp(id.slice(0, 8), 'i') }));
+    await userEvent.click(within(row).getByRole('button', { name: new RegExp(proc.id.slice(0, 8), 'i') }));
 
-    expect(openShellProcess).toHaveBeenCalledWith(id);
+    expect(openShellProcess).toHaveBeenCalledWith(proc.id);
     expect(openLens).not.toHaveBeenCalled();
   });
 
   it('clicking a background (headless) row does not start a terminal', async () => {
-    const id = uid();
-    emit(id, { status: ProcessStatus.RUNNING, worker_status: WorkerStatus.IDLE, process_type: 'execution' });
+    const proc = session({ pty_mode: false, process_type: 'execution' });
+    sessions = [proc];
 
     render(<PendingActionsChip />);
     await userEvent.click(await screen.findByTestId('pending-actions-chip'));
     const popover = await screen.findByTestId('pending-actions-popover');
-    await userEvent.click(within(popover).getByRole('tab', { name: 'processes' }));
     const row = within(popover).getByRole('listitem');
-    await userEvent.click(within(row).getByRole('button', { name: new RegExp(id.slice(0, 8), 'i') }));
+    await userEvent.click(within(row).getByRole('button', { name: new RegExp(proc.id.slice(0, 8), 'i') }));
 
     // Background → transcript branch (openLens), never the terminal-attach path.
-    // (openLens resolution needs a cached session_id, exercised in the browser;
-    // here we assert the critical invariant: no PTY is started for a headless run.)
     expect(openShellProcess).not.toHaveBeenCalled();
   });
 });

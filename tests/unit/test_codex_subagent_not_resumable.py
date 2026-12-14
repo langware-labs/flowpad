@@ -34,10 +34,10 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import AgenticProcessContextKey
 from flow_sdk.builtin.agentic_process.cli_drivers.codex.session_history import find_latest_codex_session_jsonl
 from flow_sdk.builtin.agentic_process.transcript_subscriber import _route_to_ap
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.fs_store.indexer.functions.codex_sessions import get_codex_session
 from flow_sdk.instance_settings import get_instance_settings, reset_instance_settings
@@ -154,9 +154,9 @@ def _running_codex(started_at: str = B_LAUNCH, **kwargs):
     return AgenticProcess(
         id=str(uuid.uuid4()),
         worker_type=WorkerType.CODEX,
-        workdir=CWD,
+        workdir=kwargs.pop("workdir", CWD),
         visible=True,
-        status=ProcessStatus.RUNNING.value,
+        status=ss.READY,
         context_data={AgenticProcessContextKey.WORKER_STARTED_AT.value: started_at},
         **kwargs,
     )
@@ -195,6 +195,24 @@ async def test_process_never_adopts_a_session_another_process_owns(codex_session
 
     assert await idle.adopt_discovered_session() is None
     assert not idle.session_id
+
+
+async def test_fast_scan_adopts_the_session_a_process_minted_after_launch(codex_sessions, initialize_test_db):
+    """Codex names its session after launch: the scan asks the process's driver, so the new file is
+    found without a file event and without walking the folder."""
+    from flow_sdk.builtin.agentic_process import transcript_scan
+
+    own_id, own_cwd = "01a07500-0000-7000-8000-000000000001", "/Users/alice/other-project"
+    meta = _user_meta()
+    meta["payload"].update(session_id=own_id, id=own_id, cwd=own_cwd)
+    day = get_instance_settings().codex_sessions_dir / "2026" / "09" / "06"
+    _write_rollout(day, "2026-09-05T23-43-36", own_id, meta)
+    fresh = _running_codex(started_at="2026-09-05T23:43:00Z", workdir=own_cwd, pty_mode=True)  # launched, then it began
+    await fresh._db.save(fresh)
+
+    await transcript_scan.fast_scan()
+
+    assert (await AgenticProcess.get_by_id(fresh.id)).session_id == own_id
 
 
 def test_stamped_subagent_id_launches_fresh(codex_sessions):

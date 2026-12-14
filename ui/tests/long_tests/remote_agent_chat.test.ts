@@ -15,7 +15,7 @@
  *
  * Backend = FLOW_INSTANCE. Spawns no local worker — the turn runs on the box.
  */
-import { Agent, AgenticProcess, QueryRequest, isBusy } from '@sdk';
+import { Agent, AgenticProcess, QueryRequest, isWorking } from '@sdk';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { apiTestSetup, getTestSignupInfo } from '../utils/test-utils';
 
@@ -75,7 +75,7 @@ describe.skipIf(!AGENT_ID || !DEPLOYMENT_ID)('remote agent chat — the same ver
           .join('\n');
       await vi.waitFor(() => expect(replies()).toContain(token), { timeout: TURN_MS, interval: 500 });
       // the projection refresh after the stream is the WS data_op the panel keys on
-      await vi.waitFor(() => expect(isBusy(ap!)).toBe(false), { timeout: TURN_MS, interval: 500 });
+      await vi.waitFor(() => expect(isWorking(ap!)).toBe(false), { timeout: TURN_MS, interval: 500 });
 
       const liveChat = ap!.flowDataStream.items.filter((i: any) => i.elementType === 'chat').length;
       await ap!.loadHistory({ force: true });

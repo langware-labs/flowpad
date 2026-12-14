@@ -59,7 +59,9 @@ MARKERS: dict[L, str] = {
     L.AGENTS: "<<agents-block>>",  # resolved per row: persona header or catalogue header
     L.AUTO_OPEN: "# Opened for you at session start",
     L.LANGUAGE: "# Language\nAlways respond in Hebrew.",
+    L.BROWSER: "# Your browser",
     L.CREDENTIALS: "Credentials:\n",
+    L.SECRET_MANAGER: "1Password — vault `team`",
     L.SUBJECT: "The user opened this chat from the file `/w/docs/report/index.html`.",
 }
 PERSONA_HEADER = "# You are the '{name}' agent"
@@ -77,6 +79,8 @@ def shipped_layers(tmp_path, monkeypatch):
     root.mkdir()
     (root / "common.md").write_text(f"---\nid: {uuid.uuid4()}\n---\n{MARKERS[L.COMMON]}\n", encoding="utf-8")
     (root / "common_ui.md").write_text(MARKERS[L.COMMON_UI] + "\n", encoding="utf-8")
+    for name in ("browser", "browser_none"):  # a session with a browser, and one with none
+        (root / f"{name}.md").write_text(MARKERS[L.BROWSER] + "\n", encoding="utf-8")
     monkeypatch.setattr(system_prompt, "SHIPPED_INSTRUCTIONS_DIR", root)
     return root
 
@@ -145,6 +149,10 @@ class Row:
     #: The flow_sdk files whose process-creation sites this row stands for.
     sites: tuple[str, ...] = ()
 
+    def __post_init__(self):
+        # Every session is told its browser, or that it has none: every row carries the block.
+        object.__setattr__(self, "layers", tuple(sorted({*self.layers, L.BROWSER}, key=list(L).index)))
+
 
 async def _sdk_process(e: Env) -> AgenticProcess:
     return await AgenticProcess(worker_type=e.worker_type, workdir=e.workdir(), pty_mode=False,
@@ -193,6 +201,14 @@ async def _live_session(e: Env) -> AgenticProcess:
     return await process.save()
 
 
+async def _remote_control_chat(e: Env) -> AgenticProcess:
+    from flow_sdk.core.compute.remote_control_chat import _assistant_process
+
+    process = await _assistant_process(f"conversation-{uuid.uuid4()}")
+    process.worker_type = e.worker_type
+    return await process.save()
+
+
 async def _graph_workflow_agent(e: Env) -> AgenticProcess:
     # ``GraphWorkflowManager`` agent node — mirrored: the node's definition rides the PTY instruction.
     return await AgenticProcess(worker_type=e.worker_type, workdir=e.workdir(), visible=False,
@@ -217,6 +233,15 @@ async def _project_credentials(e: Env) -> AgenticProcess:
     project = await e.project()
     await declare_credential({"name": "xhostd", "setup": "manual", "vars": {"XHOSTD_TOKEN": {}}},
                              project_id=str(project.id), require_setup=False)
+    return await AgenticProcess(worker_type=e.worker_type, workdir=project.fs_storage_mount_path,
+                                project_id=project.id, pty_mode=False).save()
+
+
+async def _project_secret_vault(e: Env) -> AgenticProcess:
+    from flow_sdk.assets.project_manifest import set_secret_vault  # noqa: PLC0415
+
+    project = await e.project()
+    set_secret_vault(Path(project.fs_storage_mount_path), "team", {"manager": "onepassword", "config": {"vault": "Team"}})
     return await AgenticProcess(worker_type=e.worker_type, workdir=project.fs_storage_mount_path,
                                 project_id=project.id, pty_mode=False).save()
 
@@ -315,11 +340,13 @@ ROWS: tuple[Row, ...] = (
     Row("chief_of_staff", partial(_agent_deployment, chief_of_staff=True), (L.COMMON, L.INSTRUCTIONS, L.COS_TASKS)),
     Row("task_dispatch", _task_dispatch, (L.COMMON, L.INSTRUCTIONS), sites=("flow_sdk/tasks/dispatch.py",)),
     Row("live_session", _live_session, (L.COMMON,), sites=("flow_sdk/app/actions/execute_prompt.py",)),
+    Row("remote_control_chat", _remote_control_chat, (L.COMMON,), sites=("flow_sdk/core/compute/remote_control_chat.py",)),
     Row("graph_workflow_agent", _graph_workflow_agent, (L.COMMON,),
         sites=("flow_sdk/graph_workflow_manager/manager.py",)),
     Row("trigger", _trigger, (L.COMMON,), sites=("flow_sdk/automations/compat.py",)),
     Row("project_language", _project_language, (L.COMMON, L.LANGUAGE)),
     Row("project_credentials", _project_credentials, (L.COMMON, L.CREDENTIALS)),
+    Row("project_secret_vault", _project_secret_vault, (L.COMMON, L.SECRET_MANAGER)),
     Row("project_always_use_skills", _project_always_use_skills, (L.COMMON, L.ALWAYS_USE_SKILLS)),
     Row("ts_sdk_script", _ts_sdk_script, (L.COMMON,), sites=("flow_sdk/builtin/faas/scan_actions.py",)),
     Row("app_vibe", _app_vibe, (L.COMMON, L.COMMON_UI, L.AGENTS), persona="vibe"),
@@ -495,6 +522,7 @@ async def test_the_shipped_layers_load_from_the_wheel_path(monkeypatch):
     common_ui = system_prompt.shipped_layer("common_ui")
     assert common and not common.startswith("---")
     assert common_ui and "**Language:**" in common_ui and "flow show" in common_ui
+    assert all(system_prompt.shipped_layer(name).startswith(MARKERS[L.BROWSER]) for name in ("browser", "browser_none"))
 
 
 async def test_session_adopted_from_the_app_is_an_app_launch(tmp_path, monkeypatch, tmp_records_root):
@@ -513,7 +541,7 @@ async def test_session_adopted_from_the_app_is_an_app_launch(tmp_path, monkeypat
     assert resp.status == "SUCCESS", getattr(resp, "message", resp)
     process = await AgenticProcess.get_by_id(resp.data["id"])
     assert (process.context_data or {}).get("launch_surface") == "app"
-    assert (await process.prepare_system_instruction_assets()).layers == ["common", "common_ui"]
+    assert (await process.prepare_system_instruction_assets()).layers == ["common", "common_ui", "browser"]
 
 
 def test_a_request_cannot_invent_a_surface():

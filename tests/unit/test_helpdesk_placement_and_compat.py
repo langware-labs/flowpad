@@ -34,7 +34,7 @@ from flow_sdk.builtin.conversation import ConversationKind
 from flow_sdk.builtin.helpdesk import Helpdesk
 from flow_sdk.builtin.project import HelpdeskConfig, Project
 from flow_sdk.config import helpdesk_project_dir, helpdesk_root, is_system_project_path
-from flow_sdk.fs_store.path_utils import is_protected_path, is_valid_project_cwd
+from flow_sdk.fs_store.path_utils import is_protected_path, is_valid_project_folder
 from flow_sdk.responses.response import ApiResponseStatus
 from tests.unit._project_deps import link_context_dirs
 
@@ -66,7 +66,7 @@ def test_slot_is_deletable_by_the_dev_reset() -> None:
     # here: under pytest the instance home is redirected beneath the system
     # temp dir, so the bare predicate would reject the slot for a reason that
     # never applies to a real user's `~/Flowpad workspace`.
-    assert is_valid_project_cwd(slot, include_temp=True) is True
+    assert is_valid_project_folder(slot) is True
 
 
 def test_slot_is_not_mistaken_for_a_shipped_system_project() -> None:
@@ -111,7 +111,7 @@ def test_conversation_kind_values_are_exactly_the_stored_contract() -> None:
     lets stale values live on forever. Changing either value is therefore a
     breaking change that requires migrating existing rows.
     """
-    assert {k.value for k in ConversationKind} == {"direct", "helpdesk", "it", "monitoring"}
+    assert {k.value for k in ConversationKind} == {"direct", "helpdesk", "it", "monitoring", "helpdesk_team", "remote_control"}
 
 
 def test_conversation_kind_rejects_any_other_value() -> None:

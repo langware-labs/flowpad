@@ -2,9 +2,12 @@
 
 `journey-bar.js` is pasted inline, last in `<body>`, in every mock. It is the reviewer's control strip:
 
-**🎯 · ⟲ Restart · ‹ Back · <step title / app trail · n of N> · Next › · ☰ screens · ▶ Execute (n) · –**
+**🎯 · ⟲ Restart · ‹ Back · Next › · <step title / app trail · n of N> · ☰ screens · ▶ Execute (n) · –**
 
-Every popup (☰ screens, feedback, review, save) opens with the same toolbar: **💬 Feedback · Review · 💾 Save to repo**.
+**Back and Next never move.** They sit side by side, before everything whose width changes (the title, the changes
+switch, the Execute count), and the bar is held by its left edge — so repeated clicks on Next land on Next.
+
+Every popup (☰ screens, feedback, review, approve, save) opens with the same toolbar: **💬 Feedback · Review · ✓ Approve · 💾 Save to repo**, then a muted "Last updated <time> · <ago>" line (the page's `document.lastModified`).
 
 ## What the page defines (before the script)
 
@@ -21,7 +24,7 @@ window.MOCK_BAR_AT = 'bottom';
 
 `build_mock.py` validates the row's `tree` (`scripts/tree.py`), compiles it and writes it into the page as
 `MOCKIFY.tree`: the screens **in DFS order**, each with `num`, `depth`, `parent`, `via` / `via_kind`, `when` and
-`state`. It inlines `assets/mock-tree.js` before the bar, which exposes the walk:
+`state`. It inlines `assets/mock-tree.js` and the flow-js skill's `assets/session-link.js` (send to the session, copy) before the bar. The first exposes the walk:
 
 ```js
 mock.next()   mock.back()   mock.reset()   mock.go('<screen id>')   // each returns false when it cannot move
@@ -57,7 +60,7 @@ also stamps `data-persona` on each section.
 
 ## Data, through the Flowpad SDK
 
-The bar imports `/sdk/flowpad-sdk.js` (the page must be served by Flowpad — `flow app serve`), runs
+SDK rules for the bar's code: the **flow-js** skill. The bar imports `/sdk/flowpad-sdk.js` (the page must be served by Flowpad — `flow app serve`), runs
 `initSdk()`, resolves the project from its own URL (`resolveAppHost`), and finds the datasets by kind:
 `Dataset.forKind('mockify.mock' | 'mockify.feedback', projectId)`. It never computes an id or writes files.
 
@@ -115,3 +118,27 @@ today element `[data-change="<id>"]` and its suggested version `<template data-c
 - **Changes out of view**: "↓ N changes below" / "↑ N changes above" scrolls to the nearest one; the `N changes`
   counter walks them one by one. Execute sends the rows; a change with no row is approved.
   Next and Back walk the EXISTING screens; a NEW screen is reached through its change's card or a `data-next`.
+
+## Approve
+
+- **✓ Approve** shows what approving means (screens, changes to build, changes rejected) and is disabled while a
+  comment that says something is not `addressed` — a verdict with no words (Approved / Yes / the option picked) asks
+  nothing of the builder and never blocks.
+- On confirm it puts the mock row with `status: approved` and `approved_at` (now, ISO), then sends the session one
+  line: `Mock "<slug>" is approved: … build_list.py make, then mockify plan (SKILL.md "Approve")`.
+- An approved mock shows `· ✓ approved` in the bar. Saving a comment or a change verdict on it puts the row back
+  to `in_review` and removes `approved_at`; the feedback panel says so before the save.
+
+## Guide mode (`MOCKIFY.guide`)
+
+`build_mock.py` sets `MOCKIFY.guide` from the row's `guide`. The page is then a guide someone follows:
+
+**⋮⋮ · ‹ Back · Next › · <the screen's `do` / n of N> · <skip> · ☰ steps · –**
+
+- The title is the screen's `do`; the reviewer's controls, the EXISTING / NEW tags and the persona chip are not drawn.
+- The control that goes on still glows, and a callout — the step number and `do` — sits beside it: on the side
+  with room, or just above a control as wide as the screen.
+- A screen with `skip` shows "<skip> Skip to n": the next screen that has none.
+- The last screen has no Next.
+- The bar never imports the SDK: no row, no feedback, no Execute. It is not pinned by its left edge, because its
+  width changes with every instruction.

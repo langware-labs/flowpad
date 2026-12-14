@@ -10,6 +10,16 @@ does to this machine through the same frames:
   us → hub   ``response_msg``  ``{response_message_id, content | error}``
   us → hub   ``cmd_status_msg`` streamed stdout/stderr/exit_code of a ``run``
   us → hub   ``pty_output_msg`` streamed terminal bytes of a PTY session
+  us → hub   ``rc_event_msg``   what the assistant says during a Remote control message
+
+Remote control (``rc_*`` requests, see :data:`RC_ALWAYS`): the owner's phone asks for an unlock challenge, answers
+it with a passkey, talks to the Flowpad Assistant and locks -- all checked HERE, the hub only carries the frames.
+The phone must be a device on this machine's list: it names itself (``device_id``) and signs the challenge with
+its own key beside the passkey's answer. ``rc_device_offer`` lets a device ask to be on the list; it is put there
+only at the machine (``server/routes/remote_control``), never by a request on this socket.
+A node set up from Remote control is **locked** (``access_keys.is_locked_node``): it refuses every other request,
+always, and ``rc_message`` whenever the window is not open. A node from ``flow connect`` is not locked and serves
+everything as before.
 
 Commands and PTYs execute as the user who ran ``flow connect``, from that user's
 home directory, with ``flow`` on PATH so the hub's own workspace bootstrap
@@ -43,16 +53,44 @@ from flow_sdk.cloud_client.ws_client import (
 )
 from flow_sdk.compute.user_machine.control_shell import ControlShells, command_script
 from flow_sdk.config import PLATFORM_WIN32
+from flow_sdk.core.compute import access_keys, remote_control_ops
 
 logger = logging.getLogger(__name__)
 
 NODE_ACTION = "compute-node"
+
+#: Served on every node, whatever the window: reading the state, unlocking, locking.
+RC_ALWAYS = frozenset({"rc_status", "rc_challenge", "rc_unlock", "rc_lock", "rc_device_offer", "machine_status"})
+#: The Remote control conversation: served only while the window is open.
+RC_MESSAGE = "rc_message"
+RC_EVENT = "rc_event_msg"
+
+ONLY_REMOTE_CONTROL = "this machine accepts only the Remote control conversation"
+LOCKED = "locked"
 RECONNECT_MIN = 1.0
 RECONNECT_MAX = 30.0
 
 
 class WorkerAuthRejected(RuntimeError):
     """The hub refused our credentials or our claim to this node — do not retry."""
+
+
+class Refused(Exception):
+    """A request this machine refuses; its text is the whole answer the hub gets."""
+
+
+def gate(sub_path: str, *, locked_node: bool, open_now: bool) -> str | None:
+    """Why ``sub_path`` is refused on this machine right now, or None when it is served. Pure.
+
+    * the Remote control conversation needs the window open, on any node;
+    * a locked node serves nothing else but :data:`RC_ALWAYS`;
+    * a node that is not locked serves everything else as it always did.
+    """
+    if sub_path in RC_ALWAYS:
+        return None
+    if sub_path == RC_MESSAGE:
+        return None if open_now else LOCKED
+    return ONLY_REMOTE_CONTROL if locked_node else None
 
 
 def build_hub_node_ws_url(api_base_url: str, node_id: str) -> str:
@@ -112,7 +150,18 @@ class UserMachineWorker:
         home_dir: str | None = None,
         on_connected: Callable[[], None] | None = None,
         on_activity: Callable[[str], None] | None = None,
+        remote_control_store: Path | None = None,
+        remote_chat: Any = None,
+        web_origin: Callable[[], tuple[str, str, str] | None] | None = None,
+        report_state: Callable[[tuple[bool, int], dict], Awaitable[None]] | None = None,
     ) -> None:
+        # Remote control's seams: the store file, the assistant chat, the hub's web origin (the passkey's RP) and
+        # the report of a changed window to the hub node. Each defaults to this machine's own.
+        self._rc_store = remote_control_store
+        self._rc_chat = remote_chat
+        self._web_origin = web_origin
+        self._report_state = report_state
+        self._rc_seen: tuple[tuple[int, int] | None, dict] | None = None
         self.node_id = node_id
         self.machine_id = machine_id
         self.ws_url = ws_url
@@ -148,6 +197,12 @@ class UserMachineWorker:
             "pty_close": self._op_pty_close,
             "machine_status": self._op_machine_status,
             "shutdown": self._op_shutdown,
+            "rc_status": self._op_rc_status,
+            "rc_challenge": self._op_rc_challenge,
+            "rc_unlock": self._op_rc_unlock,
+            "rc_lock": self._op_rc_lock,
+            "rc_device_offer": self._op_rc_device_offer,
+            RC_MESSAGE: self._op_rc_message,
         }
 
     # ------------------------------------------------------------------ hello
@@ -305,12 +360,19 @@ class UserMachineWorker:
         if handler is None:
             await self._reply(request_id, error=f"unsupported sub_path {sub_path!r}")
             return
+        refused = self._gate(sub_path)
+        if refused is not None:
+            await self._reply(request_id, error=refused)
+            return
         # Shown as it arrives (a run's exit line follows it); a PTY start once it has a pid.
         line = describe_command(sub_path, body)
         if line and sub_path != "pty_start":
             self._activity(line)
         try:
             content = await handler(body)
+        except (Refused, remote_control_ops.Refused) as exc:
+            await self._reply(request_id, error=str(exc))
+            return
         except Exception as exc:  # noqa: BLE001 — every failure is reported to the hub, never swallowed
             logger.warning("[connect] %s failed: %s", sub_path, exc)
             if line:
@@ -525,6 +587,134 @@ class UserMachineWorker:
 
     async def _op_shutdown(self, body: dict[str, Any]) -> dict[str, Any]:
         return {"stopping": True}
+
+    # ------------------------------------------------------------------ remote control
+    def _rc_state(self) -> dict:
+        """The Remote control store as it is now, a window past its deadline recorded as closed."""
+        state, _ = access_keys.expire_if_due(access_keys.utc_now(), path=self._rc_store)
+        return state
+
+    def _gate(self, sub_path: str) -> str | None:
+        if sub_path in RC_ALWAYS:
+            return None
+        # Every frame passes here (a terminal's keystrokes too): the store is read again only when its file moved.
+        path = self._rc_store or access_keys.store_path()
+        try:
+            stat = path.stat()
+            stamp: tuple[int, int] | None = (stat.st_mtime_ns, stat.st_size)
+        except OSError:
+            stamp = None
+        if self._rc_seen is None or self._rc_seen[0] != stamp:
+            self._rc_seen = (stamp, access_keys.read_state(path))
+        state = self._rc_seen[1]
+        return gate(
+            sub_path,
+            locked_node=access_keys.is_locked_node(state),
+            open_now=access_keys.is_on(state, access_keys.utc_now()),
+        )
+
+    def _chat(self) -> Any:
+        if self._rc_chat is None:
+            from flow_sdk.core.compute.remote_control_chat import chat
+
+            self._rc_chat = chat()
+        return self._rc_chat
+
+    def _web(self) -> tuple[str, str, str] | None:
+        if self._web_origin is not None:
+            return self._web_origin()
+        from flow_sdk.server.routes.remote_control import hub_web_origin
+
+        return hub_web_origin()
+
+    async def _report(self, before: tuple[bool, int], state: dict) -> None:
+        """Tell the hub node the window moved, as the machine's own routes do. Best effort."""
+        try:
+            if self._report_state is not None:
+                await self._report_state(before, state)
+                return
+            from flow_sdk.server.routes.remote_control import report_to_node
+
+            await report_to_node(before, state)
+        except Exception as exc:  # noqa: BLE001 — a display copy on the hub; the machine's state stands
+            logger.warning("[connect] could not report the Remote control state: %s", exc)
+
+    def _teller(self, message_id: str = "") -> Callable[[dict[str, Any]], Awaitable[None]]:
+        """Sends what the assistant says as ``rc_event_msg`` frames. No ``message_id``: nothing asked for it (the
+        greeting, a session found still working after a restart)."""
+
+        async def tell(event: dict[str, Any]) -> None:
+            await self._send({"message_type": RC_EVENT, "message_id": message_id, **event})
+
+        return tell
+
+    async def _rc_status(self, state: dict, device_id: Any = None) -> dict[str, Any]:
+        chat = await self._chat().current_status(self._teller())
+        return remote_control_ops.remote_status(state, now=access_keys.utc_now(), chat=chat, device_id=device_id)
+
+    async def _op_rc_status(self, body: dict[str, Any]) -> dict[str, Any]:
+        return await self._rc_status(self._rc_state(), body.get("device_id"))
+
+    async def _op_rc_device_offer(self, body: dict[str, Any]) -> dict[str, Any]:
+        """A device asks to be allowed. It becomes PENDING at most: approving is done at the machine, and no
+        request on this socket can do it."""
+        return remote_control_ops.device_offer(body, now=access_keys.utc_now(), path=self._rc_store)
+
+    async def _op_rc_challenge(self, body: dict[str, Any]) -> dict[str, Any]:
+        self._rc_state()
+        return remote_control_ops.challenge(
+            body.get("hours"),
+            web=self._web(),
+            now=access_keys.utc_now(),
+            device_id=body.get("device_id"),
+            remote=True,
+            path=self._rc_store,
+        )
+
+    async def _op_rc_unlock(self, body: dict[str, Any]) -> dict[str, Any]:
+        before, after = remote_control_ops.unlock(
+            body.get("assertion"),
+            self._rc_state(),
+            web=self._web(),
+            now=access_keys.utc_now(),
+            remote=True,
+            device_id=body.get("device_id"),
+            device_signature=body.get("device_signature"),
+            path=self._rc_store,
+        )
+        await self._report(before, after)
+        # The assistant's first line in a conversation nothing was said in yet, on the machine's first opening.
+        await self._chat().greet(access_keys.machine_name(after), self._teller())
+        return await self._rc_status(after, body.get("device_id"))
+
+    async def _op_rc_lock(self, body: dict[str, Any]) -> dict[str, Any]:
+        state = self._rc_state()
+        before = remote_control_ops.switch(state, access_keys.utc_now())
+        after = access_keys.lock(access_keys.utc_now(), path=self._rc_store)
+        await self._report(before, after)
+        return await self._rc_status(after, body.get("device_id"))
+
+    async def _op_rc_message(self, body: dict[str, Any]) -> dict[str, Any]:
+        """One message to the Flowpad Assistant. What it says goes out as ``rc_event_msg`` frames as it says it.
+
+        ``wait`` (default true): the reply is the turn's ``{ok, answer, detail, pending_question}``; false answers
+        ``{accepted: true}`` at once and the ``done`` event closes the turn. The turn is the machine's, not this
+        socket's: it is never cancelled from here, and a socket that drops only loses the frames.
+        """
+        from flow_sdk.core.compute.remote_control_chat import Busy
+
+        text = str(body.get("text") or "").strip()
+        if not text:
+            raise Refused("text is required")
+        message_id = str(body.get("message_id") or uuid.uuid4().hex)
+
+        try:
+            task = self._chat().start(text, self._teller(message_id))
+        except Busy as exc:
+            raise Refused(str(exc)) from None
+        if body.get("wait") is False:
+            return {"accepted": True, "message_id": message_id}
+        return {"message_id": message_id, **await asyncio.shield(task)}
 
     async def _teardown_sessions(self) -> None:
         """A dropped socket ends the hub's one-shot commands. Terminals live on: the

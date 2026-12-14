@@ -1,7 +1,7 @@
 import { ThemeToggle } from '@src/components/theme-toggle/theme-toggle';
 import { requestUiAction } from '@src/navigation/ui-actions';
 import { FlowpadAssistantButton } from '@src/components/floating-chat';
-import { useIsDev, useIsVibe, ViewMode } from '@src/components/view-mode';
+import { useIsDev, useIsVibe } from '@src/components/view-mode';
 import { buildHubRailItems, type HubItem, type RailIcon } from './hub-rail';
 import { OrgTeamsButton } from './OrgTeamsButton';
 import { RAIL_ITEMS, type RailItemId } from './rail-visibility';
@@ -34,7 +34,10 @@ import { tagAttrs } from '@src/tags/tag-attrs';
  */
 export const RAIL_WIDTH_CLASS = 'w-[50px]';
 import { Bug, Mail, Plug, Zap } from 'lucide-react';
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Popover, PopoverAnchor, PopoverContent } from '@src/components/ui/popover';
+import { useNeedsYouSessions } from '@src/store/session-queries';
+import { NeedsYouMenu } from './NeedsYouMenu';
 
 // Membership AND order both come from RAIL_ITEMS (rail-visibility.ts). This file
 // supplies each id's title/icon/target and renders the list in the order
@@ -62,6 +65,8 @@ type NavItem = {
   viewType: ViewType;
   open: () => void;
   badge?: number;
+  /** Chats only: the sessions behind its badge, for the "Needs you" menu. */
+  needsYou?: AgenticProcess[];
 };
 
 /** One rail destination, desk or hub, ready to draw: the rail draws it as an icon, the phone menu as a row. */
@@ -73,6 +78,8 @@ export type RailEntry = {
   active: boolean;
   open: () => void;
   badge?: number;
+  /** Chats only: the sessions behind its badge, for the "Needs you" menu. */
+  needsYou?: AgenticProcess[];
   /** Desk slots are tagged; the hub rail is not. */
   tag?: string;
 };
@@ -81,23 +88,24 @@ export type RailEntry = {
 function useRailItems(): RailEntry[] {
   const { navigation, currentDock } = useDockNavigation();
   const { unread: unreadCount } = useStreamInboxManager();
-  const isVibe = useIsVibe();
+  const needsYou = useNeedsYouSessions();
   const { t } = useLingui();
 
   /** Title/icon/target per id. A LOOKUP, not an order — see RAIL_ITEMS. */
   const navMeta: Record<RailItemId, NavItem> = {
     // Glyph from the type registry: the rail slot and an AgenticProcess entity
-    // are one thing to a user, so one TypeInfo. Chats always opens the tabs
-    // view. From Vibe it states Advanced: a bare shell URL would resolve to the
-    // last chat in its remembered Vibe mode and redirect back to its display.
+    // are one thing to a user, so one TypeInfo. Chats opens the tabs view. From
+    // inside a Vibe that is the one way out (`exitVibe`): the session's own tab.
     chats: {
       title: t`Chats`,
       icon: iconForType(AgenticProcess.type),
       viewType: ViewType.SHELL,
-      open: () =>
-        isVibe
-          ? navigation.openDock(DockPointer.forTab(ViewType.SHELL).withViewMode(ViewMode.Advanced))
-          : navigation.openTab(ViewType.SHELL),
+      // Anywhere else the last chat reopens in the mode it was left in.
+      open: () => {
+        if (!navigation.exitVibeHere()) navigation.openTab(ViewType.SHELL);
+      },
+      badge: needsYou.length,
+      needsYou,
     },
     stream_inbox: {
       title: t`Stream Inbox`,
@@ -163,6 +171,7 @@ function useRailItems(): RailEntry[] {
         active: currentView === navMeta[id].viewType,
         open: navMeta[id].open,
         badge: navMeta[id].badge,
+        needsYou: navMeta[id].needsYou,
         tag: railTag(id),
       }));
 }
@@ -192,6 +201,7 @@ export function CollapsedSidebar() {
    *  on the tab strip's line, so it carries the strip's own height — rail and
    *  tabs start AND end together under the nav bar. */
   const renderItem = (item: RailEntry, index: number) => {
+    if (item.id === 'chats' && item.needsYou) return <ChatsRailItem key={item.key} item={item} needsYou={item.needsYou} index={index} />;
     const Icon = item.icon;
     return (
       <SidebarMenuItem key={item.key}>
@@ -245,5 +255,59 @@ export function CollapsedSidebar() {
         </div>
       </Sidebar>
     </>
+  );
+}
+
+/**
+ * The Chats slot: its badge counts the sessions that need you, and hovering it — or clicking it while
+ * Chats is already open — shows the "Needs you" menu beside the rail.
+ */
+function ChatsRailItem({ item, needsYou: sessions, index }: { item: RailEntry; needsYou: AgenticProcess[]; index: number }) {
+  // "Already in Chats" is the Chats list on screen; from Vibe a click still goes there.
+  const isVibe = useIsVibe();
+  const inChats = item.active && !isVibe;
+  const [open, setOpen] = useState(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const Icon = item.icon;
+  const hold = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+  };
+  const leave = () => {
+    hold();
+    closeTimer.current = setTimeout(() => setOpen(false), 250);
+  };
+  return (
+    <SidebarMenuItem>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverAnchor asChild>
+          <SidebarMenuButton
+            data-rail-item={item.id}
+            {...(item.tag ? tagAttrs(item.tag, 'button') : {})}
+            isActive={item.active}
+            onMouseEnter={() => {
+              hold();
+              if (sessions.length > 0) setOpen(true);
+            }}
+            onMouseLeave={leave}
+            onClick={() => (inChats ? setOpen((v) => !v) : item.open())}
+            className={`relative w-full justify-center px-2 ${index === 0 ? TAB_LINE_HEIGHT_CLASS : ''}`}
+          >
+            <Icon className="h-5 w-5" />
+            <NavBadge count={item.badge ?? 0} testId="rail-chats-needs-you" glowOnIncrease />
+          </SidebarMenuButton>
+        </PopoverAnchor>
+        <PopoverContent
+          side="right"
+          align="start"
+          sideOffset={6}
+          className="w-auto p-0"
+          onMouseEnter={hold}
+          onMouseLeave={leave}
+          onOpenAutoFocus={(e) => e.preventDefault()}
+        >
+          <NeedsYouMenu sessions={sessions} onDone={() => setOpen(false)} />
+        </PopoverContent>
+      </Popover>
+    </SidebarMenuItem>
   );
 }

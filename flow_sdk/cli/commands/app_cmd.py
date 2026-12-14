@@ -223,11 +223,11 @@ def _project_containing_cwd(server_port: int, project_for_path) -> str | None:
     ``<project>/agentic-assets/webapp/<name>`` and runs ``flow app …`` from there: ``project_for_path`` matches
     a project by its exact folder, so asking from the app folder found none and the app was never opened as
     the project's own."""
-    from flow_sdk.fs_store.path_utils import is_valid_project_cwd  # noqa: PLC0415
+    from flow_sdk.fs_store.path_utils import is_valid_project_folder  # noqa: PLC0415
 
     here = Path(os.getcwd()).resolve()
     for folder in (here, *here.parents):
-        if is_valid_project_cwd(str(folder), include_temp=True):
+        if is_valid_project_folder(str(folder)):
             project_id = project_for_path(server_port, str(folder), create=False)
             if project_id:
                 return project_id

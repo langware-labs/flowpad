@@ -68,7 +68,7 @@ async def test_orphan_delete_keeps_live_project_markdown(bootstrapped_client, tm
     # filters out through the canonical project-cwd policy — a real workspace
     # isn't temp. Treat the test project as a normal path so the global orphan
     # walk includes it.
-    monkeypatch.setattr(_ap, "is_valid_project_cwd", lambda *_a, **_k: True)
+    monkeypatch.setattr(_ap, "scan_admits_project_folder", lambda *_a, **_k: True)
 
     # A real project tree (sibling of records_root / fake_home) with one live md.
     proj_dir = tmp_path / "workspace" / "projA"

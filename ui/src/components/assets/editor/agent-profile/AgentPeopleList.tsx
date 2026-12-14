@@ -1,23 +1,14 @@
-import { useQuery } from '@tanstack/react-query';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { MessageSquare } from 'lucide-react';
-import { Deployment, type AgentPerson } from '@sdk';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import type { AgentPerson } from '@sdk';
 import { cn } from '@src/lib/utils';
 
-/** One person's row: who, the machine's state, a 💬 count that opens their threads, and their cap. */
+/**
+ * One person's row: who, their machine's state, and their cap. A private deployment is ONE row for everyone, so a
+ * person is named by their `person_key`; what they said to the agent is theirs alone — the owner has no way in.
+ */
 function PersonRow({ person }: { person: AgentPerson }) {
-  const projectId = person.project_id;
   const { t } = useLingui();
-  const { navigation } = useDockNavigation();
-  const id = person.deployment_typeid.replace(/^deployment-/, '');
-  // A person's placement lives on the hub, not on this computer: its threads are read there.
-  const { data: threads } = useQuery({
-    queryKey: ['agent-person-threads', id],
-    queryFn: () => Deployment.hubThreads(id),
-    staleTime: 15_000,
-  });
-  const messages = (threads ?? []).reduce((sum, th) => sum + (th.messages ?? 0), 0);
+  const id = person.person_key;
   const machine = person.state.toLowerCase();
   const running = machine === 'ready' || machine === 'running';
   const state = running
@@ -27,17 +18,12 @@ function PersonRow({ person }: { person: AgentPerson }) {
       : machine === 'not_started'
         ? { text: t`Not started · starts on first message`, tone: 'bg-muted-foreground' }
         : { text: person.state, tone: 'bg-muted-foreground' };
-  const open = () => {
-    if (projectId) navigation.openDock(Deployment.projectPagePointerFor(projectId, id));
-  };
   return (
     <li
-      className="grid grid-cols-[1.6fr_1.4fr_auto_auto] items-center gap-3 px-3 py-2 text-sm"
+      className="grid grid-cols-[1.6fr_1.4fr_auto] items-center gap-3 px-3 py-2 text-sm"
       data-testid={`agent-person-${id}`}
     >
-      <button type="button" className="min-w-0 truncate text-start hover:underline" onClick={open}>
-        {person.who}
-      </button>
+      <span className="min-w-0 truncate">{person.who}</span>
       <span
         className="flex items-center gap-1.5 text-xs text-muted-foreground"
         data-testid={`agent-person-state-${id}`}
@@ -45,16 +31,6 @@ function PersonRow({ person }: { person: AgentPerson }) {
         <span className={cn('size-2 rounded-full', state.tone)} />
         {state.text}
       </span>
-      <button
-        type="button"
-        onClick={open}
-        className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px]"
-        title={t`Open their threads`}
-        data-testid={`agent-person-messages-${id}`}
-      >
-        <MessageSquare className="size-3" />
-        {messages}
-      </button>
       <span className="text-end text-xs text-muted-foreground" data-testid={`agent-person-cap-${id}`}>
         {person.cap_usd_per_day != null ? t`$${person.cap_usd_per_day}/day` : t`owner default`}
       </span>
@@ -79,7 +55,7 @@ export function AgentPeopleList({ people }: { people: AgentPerson[] }) {
       ) : (
         <ul className="flex flex-col divide-y rounded-md border">
           {people.map((person) => (
-            <PersonRow key={person.deployment_typeid} person={person} />
+            <PersonRow key={person.person_key} person={person} />
           ))}
         </ul>
       )}

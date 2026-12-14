@@ -30,6 +30,7 @@ import {
   RestApiMessage,
 } from '../websocket';
 import { FlowData, FlowDataAttribute, FlowDataSource } from '../flow_processing';
+import { STATE_HEADER, stateKey } from '../page-state';
 import { toplog } from '../services/toplog';
 import { getUtmParams } from '../utils/utm';
 import { emitEntityTag } from './entity.onTag';
@@ -713,15 +714,11 @@ export class DataManager<T extends Manageable> extends EventEmitter {
           });
         }
       }
-    } else if (op === 'update') {
-      // An update can move an entity OUT of (or INTO) a match-filtered live
-      // query — e.g. a Tab whose `visible` flips false on close must drop out of
-      // the `visible:true` strip query. `create`/`delete` already maintain
-      // membership; updates did not, so a soft-closed entity lingered in stale
-      // results until some unrelated refetch happened to re-run the query (the
-      // intermittent "tab won't close" symptom). Reconcile per query: drop rows
-      // that no longer match (local splice, no network); refetch only when a row
-      // newly matches so the server still applies scope.
+    } else if (op === 'create' || op === 'update') {
+      // A create or update can move an entity into or out of a match-filtered live query, or
+      // change a row a list already holds (delivery is at-least-once; a received row's saves
+      // arrived as creates). Drop rows that no longer match, merge+notify held rows, refetch
+      // only when an UPDATE newly matches — a new create is spliced in by `case 'create'`.
       const watchedQueries = this.watchedQueries.getWatchCallbacksByType(typeId.type);
       for (const watchedQuery of watchedQueries) {
         if (!watchedQuery.results) continue;
@@ -731,7 +728,9 @@ export class DataManager<T extends Manageable> extends EventEmitter {
         if (!matches && inResults) {
           watchedQuery.results.splice(index, 1);
           watchedQuery.notifyCallbacks();
-        } else if (matches && !inResults) {
+        } else if (matches && (watchedQuery.request.query?.asksServer || (!inResults && op === 'update'))) {
+          // Newly matching — or an edge that is not on the row, where only the server knows whether the
+          // row joined, stayed or left.
           void this._query(watchedQuery.request).then((queryResult) => {
             watchedQuery.updateResults(queryResult);
           });
@@ -1748,19 +1747,21 @@ export class DataManager<T extends Manageable> extends EventEmitter {
     // A FormData body (files riding along) sets its own multipart Content-Type.
     const payload = actionInfo.bodyParameters;
     const body = payload instanceof FormData ? payload : JSON.stringify(payload);
-    const headers = {
+    const pageKey = stateKey();
+    const headers: Record<string, string> = {
       ...(typeof body === 'string' ? { 'Content-Type': 'application/json' } : {}),
       Accept: 'text/event-stream',
       'Cache-Control': 'no-cache',
       // A hub-owned stream (an agent's Chat API) is forwarded by the desktop, as the non-streaming path does.
       ...(actionInfo.hubReflect && !isHubOnly() ? { 'Hub-Reflect': 'true' } : {}),
+      // The local server answers nothing without the key this window or page was opened with.
+      ...(pageKey ? { [STATE_HEADER]: pageKey } : {}),
     };
     // @ts-ignore
     if (apiClient.testUserToken) {
       // @ts-ignore
       headers['Authorization'] = `Bearer ${apiClient.testUserToken}`;
     }
-
     const response = await fetch(fullUrl, {
       method: actionInfo.method,
       headers: headers,

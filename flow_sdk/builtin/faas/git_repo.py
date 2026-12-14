@@ -38,6 +38,35 @@ class _CamelModel(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
 
+_QUOTED_ESCAPES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
+
+
+def _unquote_path(path: str) -> str:
+    """A path as git prints it → the real path.
+
+    git wraps a path in double quotes, C-escaped, when it holds a space (status),
+    a control character, a quote, a backslash or — unless ``core.quotePath`` is
+    off — a non-ASCII byte (``\\327\\251``). Anything else comes through as is.
+    """
+    if len(path) < 2 or not (path.startswith('"') and path.endswith('"')):
+        return path
+    raw = bytearray()
+    body = path[1:-1]
+    i = 0
+    while i < len(body):
+        ch = body[i]
+        if ch != "\\" or i + 1 == len(body):
+            raw += ch.encode()
+            i += 1
+        elif body[i + 1 : i + 4].isdigit() and len(body[i + 1 : i + 4]) == 3:
+            raw.append(int(body[i + 1 : i + 4], 8) & 0xFF)
+            i += 4
+        else:
+            raw.append(_QUOTED_ESCAPES.get(body[i + 1], ord(body[i + 1])))
+            i += 2
+    return raw.decode("utf-8", errors="replace")
+
+
 def _parse_numstat(output: str) -> dict[str, tuple[int | None, int | None]]:
     """``git --numstat`` lines → ``{path: (insertions, deletions)}``.
 
@@ -51,7 +80,7 @@ def _parse_numstat(output: str) -> dict[str, tuple[int | None, int | None]]:
             try:
                 ins: int | None = int(cols[0]) if cols[0] != "-" else None
                 dels: int | None = int(cols[1]) if cols[1] != "-" else None
-                result[cols[2]] = (ins, dels)
+                result[_unquote_path(cols[2])] = (ins, dels)
             except ValueError:
                 pass
     return result
@@ -768,17 +797,20 @@ class GitRepo:
                 continue
             x = line[0]  # staged status char
             y = line[1]  # unstaged status char
+            # git quotes a path holding a space or a non-ASCII byte; each side of
+            # a rename is quoted by itself. Unquoted here, so every per-file
+            # action gets the path that is on disk.
             path_part = line[3:]
-            if line[:2] in _UNMERGED_XY:
-                unmerged.append(path_part)
 
             # Handle renames: "old -> new"
-            display_path = path_part
-            lookup_path = path_part
             if " -> " in path_part:
-                old, new = path_part.split(" -> ", 1)
+                old, new = (_unquote_path(side) for side in path_part.split(" -> ", 1))
                 display_path = f"{old} → {new}"
                 lookup_path = new
+            else:
+                display_path = lookup_path = _unquote_path(path_part)
+            if line[:2] in _UNMERGED_XY:
+                unmerged.append(lookup_path)
 
             # Staged takes priority over unstaged
             if x not in (" ", "?"):
@@ -1164,6 +1196,30 @@ class GitRepo:
             return GitRestoreResult(ok=False, message=done.stderr.strip() or "Discard failed")
         return GitRestoreResult(ok=True, message=f"{verb} {file_path}")
 
+    async def discard_all(self) -> GitRestoreResult:
+        """Undo every pending change under ``work_dir``: back to the last commit.
+
+        Tracked files go back to HEAD in the index and the working tree, then
+        untracked files and folders are deleted. Ignored files stay. Scoped to
+        ``work_dir`` (pathspec ``.``), so a project that is a subfolder of a
+        larger repository never touches its siblings. Refused while the tree is
+        stuck in a conflict: that is a sync to finish or abort, not edits to drop.
+        """
+        stuck = await self._conflict_state()
+        if stuck.open:
+            return GitRestoreResult(ok=False, message=self._still_open(stuck))
+        if await self.has_commit():
+            reverted = await self._git("restore", "--staged", "--worktree", "--", ".")
+        else:
+            # No commit yet: nothing to go back to, so only take everything out of the index.
+            reverted = await self._git("rm", "-r", "--cached", "--quiet", "--ignore-unmatch", "--", ".")
+        if not reverted.ok:
+            return GitRestoreResult(ok=False, message=_said(reverted) or "Discard failed")
+        cleaned = await self._git("clean", "-fd", "--", ".")
+        if not cleaned.ok:
+            return GitRestoreResult(ok=False, message=_said(cleaned) or "Discard failed")
+        return GitRestoreResult(ok=True, message="Discarded all changes")
+
     async def stage_file(self, file_path: str) -> GitRestoreResult:
         """Stage just this file (``git add -- <file>``)."""
         staged = await self._git("add", "--", file_path)
@@ -1341,7 +1397,7 @@ class GitRepo:
         return present, missing
 
     # ------------------------------------------------------------------
-    # Greedy "non-tech" push: stage → commit → fetch + rebase → push
+    # Greedy "non-tech" push: stage → commit → fetch + bring the remote in → push
     # ------------------------------------------------------------------
 
     async def push(self, paths: list[str] | None = None, message: str | None = None) -> GitPushResult:
@@ -1442,20 +1498,33 @@ class GitRepo:
         return GitPushResult(ok=kind in ("pushed", "nothing"), kind=kind, branch=branch, message=msg,
                              conflicted=conflicted, sha=sha)
 
+    async def _bring_in(self, upstream: str) -> CliResult | None:
+        """Bring ``upstream`` into HEAD; ``None`` when HEAD already holds it.
+
+        Nothing new on the remote is no sync at all. Unpushed history that holds
+        a merge is merged, never rebased: a rebase drops the merge and replays
+        the commits under it, so the conflicts it settled come back one by one.
+        """
+        if (await self._git("merge-base", "--is-ancestor", upstream, "HEAD")).ok:
+            return None
+        if (await self._git("rev-list", "--merges", "--max-count=1", f"{upstream}..HEAD")).stdout.strip():
+            return await self._git("merge", "--autostash", "--no-edit", upstream, env=await self._fallback_identity())
+        return await self._git("rebase", "--autostash", upstream)
+
     async def _sync_and_push(self, branch: str, has_upstream: bool, *, scoped: bool) -> tuple[PushKind, str, list[str]]:
-        """Rebase onto the remote (so the push fast-forwards), then push —
+        """Bring the remote in (so the push fast-forwards), then push —
         never forced. ``scoped``: the rest of the tree may be dirty, so the
         autostash may have something to put back."""
         # --autostash: a scoped push leaves the rest of the tree dirty.
         if has_upstream:
-            # Fetch into the tracking ref and rebase onto IT — never ``git pull``,
+            # Fetch into the tracking ref and sync with IT — never ``git pull``,
             # which reads the shared FETCH_HEAD file: any other fetch in this
             # .git at that moment makes it fail ("Cannot rebase onto multiple
             # branches").
             tracking = f"refs/remotes/origin/{branch}"
             synced = await self._git("fetch", "origin", f"+refs/heads/{branch}:{tracking}")
             if synced.ok:
-                synced = await self._git("rebase", "--autostash", tracking)
+                synced = await self._bring_in(tracking) or synced
             if not synced.ok and "couldn't find remote ref" not in _said(synced):
                 return await self._sync_failure(synced, "Could not sync with the remote")
             # Only a scoped push leaves anything for the autostash to put back.
@@ -1511,9 +1580,9 @@ class GitRepo:
         return await self.get_status()
 
     async def pull(self, branch: str | None = None) -> GitPullResult:
-        """Bring the upstream's commits in: fetch, then ``rebase --autostash``.
+        """Bring the upstream's commits in: fetch, then rebase (or merge, see ``_bring_in``).
 
-        Uncommitted work is stashed around the rebase and put back, so a pull
+        Uncommitted work is stashed around the sync and put back, so a pull
         never asks the user to commit first. A conflict is left in place for
         the resolve agent, exactly as ``push`` leaves one.
 
@@ -1540,11 +1609,11 @@ class GitRepo:
                 ok=False, kind="no_remote", branch=current, message="No upstream is configured for this branch"
             )
         before = (await self._git("rev-parse", "HEAD")).stdout.strip()
-        # Fetch, then rebase onto the upstream ref — not ``git pull``, which
+        # Fetch, then sync with the upstream ref — not ``git pull``, which
         # reads the shared FETCH_HEAD (see ``_sync_and_push``).
         pulled = await self._git("fetch")
         if pulled.ok:
-            pulled = await self._git("rebase", "--autostash", "@{upstream}")
+            pulled = await self._bring_in("@{upstream}") or pulled
         if not pulled.ok:
             kind, msg, conflicted = await self._sync_failure(pulled, "Pull failed")
             return GitPullResult(ok=False, kind=kind, branch=current, message=msg, conflicted=conflicted)
@@ -1628,6 +1697,7 @@ class GitRepo:
             pull  (POST)        → pull()                 → GitPullResult {ok, kind, branch, message, conflicted}
             init  (POST)        → init()                 → {ok, message}  (idempotent)
             discard-file (POST) → discard_file()         → {ok, message}  (requires ?file=&status=)
+            discard-all  (POST) → discard_all()          → {ok, message}  (every pending change)
             stage-file   (POST) → stage_file()           → {ok, message}  (requires ?file=)
             unstage-file (POST) → unstage_file()         → {ok, message}  (requires ?file=)
         """
@@ -1760,6 +1830,10 @@ class GitRepo:
             if method.upper() != "POST":
                 return ApiFailResponse(message="git-ops/commit-all requires POST", status_code=405)
             return ApiSuccessResponse(data=(await self.commit()).model_dump(by_alias=True))
+        if sub == "discard-all":
+            if method.upper() != "POST":
+                return ApiFailResponse(message="git-ops/discard-all requires POST", status_code=405)
+            return ApiSuccessResponse(data=(await self.discard_all()).model_dump(by_alias=True))
         if sub in post_file_ops:
             if method.upper() != "POST":
                 return ApiFailResponse(message=f"git-ops/{sub} requires POST", status_code=405)

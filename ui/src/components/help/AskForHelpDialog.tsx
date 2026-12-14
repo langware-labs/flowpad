@@ -12,7 +12,7 @@ import {
   helpRecipients,
   type HelpRecipients,
   helpRequestPreview,
-  normalizeEmail,
+  isTaskAssignee,
   TypeId,
 } from '@sdk';
 import { connectionManager } from '@sdk/websocket';
@@ -53,7 +53,7 @@ export interface AskForHelpDialogProps {
   /** Shown above the form, e.g. why the guides could not load. */
   note?: string | null;
   onAsked?: (result: AskForHelpResult) => void;
-  /** My open help requests here — one already asked of the picked person is offered instead. */
+  /** My open help requests — one already asked of the picked person in this project is offered instead. */
   openTasks?: VibeTaskRow[];
   /** Open that request's conversation instead of asking again. */
   onOpenExisting?: (row: VibeTaskRow) => void;
@@ -163,9 +163,8 @@ export function AskForHelpDialog({
   // checked gets a ticket of its own, with the same words and context.
   const chosen = [...askedDesks.slice(0, 1), ...people];
   const moreDesks = askedDesks.slice(1);
-  const pickedEmail = normalizeEmail(picked[0]?.email);
-  const alreadyAsked = pickedEmail
-    ? openTasks.find((row) => normalizeEmail(row.task.assignee) === pickedEmail)
+  const alreadyAsked = picked[0]
+    ? openTasks.find((row) => (row.task.project_id || null) === projectId && isTaskAssignee(row.task, picked[0]))
     : undefined;
 
   const request = (): AskForHelpRequest => ({

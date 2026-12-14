@@ -12,6 +12,7 @@ from flow_sdk import toplog
 from flow_sdk.builtin.faas import scan_indexer
 from flow_sdk.builtin.faas.project_list import (
     _project_id_for_cwd,
+    cached_project_cwds,
     invalidate_project_list_cache,
 )
 from flow_sdk.builtin.faas.project_list import (
@@ -153,10 +154,14 @@ def _refuse(code, worker_type: str, message: str, facts=None) -> ApiFailResponse
 class ScanActionsMixin:
     async def _scan_scoped_roots(self):
         """Full-coverage (user + all projects) indexer roots for resource scans."""
-        from flow_sdk.fs_store.operations.all_projects import get_all_scope_filter
+        from flow_sdk.fs_store.operations.all_projects import join_projects, scope_filter_for
 
+        # The project cwds come from the list-projects disk snapshot (single-flight,
+        # cached): a dashboard fires one listing per resource type at once, and a
+        # fresh walk per request ran them all in parallel. The entity join stays fresh.
+        projects = await join_projects(await cached_project_cwds(), create_missing=False)
         # Background resource scan — gate protected folders rather than prompting.
-        return await self._resolve_scoped_roots(await get_all_scope_filter(create_missing=False), foreground=False)
+        return await self._resolve_scoped_roots(scope_filter_for(projects), foreground=False)
 
     async def _scan_resources(self) -> ApiResponse:
         """Scan specific resource type with optional time window filtering.
@@ -501,9 +506,8 @@ class ScanActionsMixin:
             AgenticProcess entity data
         """
         from flow_sdk.builtin.agentic_process import AgenticProcess
+        from flow_sdk.builtin.agentic_process.cli_drivers import factory
         from flow_sdk.builtin.agentic_process.cli_drivers.claude import ClaudeAgentOptions
-        from flow_sdk.builtin.agentic_process.cli_drivers.codex import CodexAgentOptions
-        from flow_sdk.builtin.agentic_process.cli_drivers.copilot import CopilotAgentOptions
         from flow_sdk.flowpad_types.enums import ProcessKind, WorkerType
 
         t0 = time.monotonic()
@@ -720,11 +724,14 @@ class ScanActionsMixin:
                                f"{worker_type.value} has no usable LLM source: {reason}", facts=facts,
                 )
 
-            model = context_data.pop("model", None) or None
-            permission_mode = context_data.pop("permission_mode", "bypassPermissions")
-            agents_json = context_data.pop("agents_json", None)
             env_vars_raw = context_data.pop("env_vars", None)
-            env_vars = dict(env_vars_raw) if isinstance(env_vars_raw, dict) else {}
+            common = {
+                "model": context_data.pop("model", None) or None,
+                "effort": context_data.pop("effort", None),
+                "permission_mode": context_data.pop("permission_mode", "bypassPermissions"),
+                "env_vars": dict(env_vars_raw) if isinstance(env_vars_raw, dict) else {},
+            }
+            agents_json = context_data.pop("agents_json", None)
             output_format = context_data.pop("output_format", None)
             # A ``stream-json`` process is headless by contract (print-mode, no
             # PTY — see ts_sdk agentic-context.ts). ``pty_mode`` defaults True
@@ -736,36 +743,15 @@ class ScanActionsMixin:
             # headless caller can strand its worker.
             if output_format == "stream-json":
                 pty_mode = False
-            if worker_type == WorkerType.CODEX:
-                cli_opts = CodexAgentOptions(
-                    model=model,
-                    permission_mode=permission_mode,
-                    env_vars=env_vars,
-                )
-                # Codex reads agent specs at runtime from the process entity
-                # (``CodexDriver.cli_options`` mirrors them onto ``skill_names``),
-                # and doesn't expose ``output_format``/``chrome``/``debug``/
-                # ``worktree`` flags — drop them from the unrecognized-fields
-                # carry-over.
-                context_data.pop("chrome", None)
-                context_data.pop("debug", None)
-                context_data.pop("worktree", None)
-            elif worker_type == WorkerType.COPILOT:
-                cli_opts = CopilotAgentOptions(
-                    model=model,
-                    permission_mode=permission_mode,
-                    effort=context_data.pop("effort", None),
-                    env_vars=env_vars,
-                )
-                context_data.pop("chrome", None)
-                context_data.pop("debug", None)
-                context_data.pop("worktree", None)
+            if worker_type in (WorkerType.CODEX, WorkerType.COPILOT):
+                cli_opts = factory(common, worker_type)
+                # Keep Claude-only flags out of the saved context.
+                for key in ("chrome", "debug", "worktree"):
+                    context_data.pop(key, None)
             else:
                 cli_opts = ClaudeAgentOptions(
-                    model=model,
-                    permission_mode=permission_mode,
+                    **common,
                     agents_json=agents_json,
-                    env_vars=env_vars,
                     output_format=output_format,
                     chrome=bool(context_data.pop("chrome", False)),
                     debug=bool(context_data.pop("debug", True)),
@@ -835,7 +821,6 @@ class ScanActionsMixin:
             )
             if resume_session_id and not fork_session:
                 process.session_id = resume_session_id
-            process.enable_pending_question_hook()
             # Stamp provenance links before save so they ride the same write.
             # Invalid / unparseable typeids are skipped — a bad provenance hint
             # must never block a launch.

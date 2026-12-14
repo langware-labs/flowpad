@@ -64,3 +64,27 @@ async def test_an_incomplete_hub_answer_makes_nothing():
     rows = [{"id": mint_uuid(), "helpdesk": {"enabled": True}}]
     with patch.object(HubProxy, "walk", new=AsyncMock(return_value=HubWalk(rows=rows, complete=False))):
         assert await ensure_driver_sources("test") == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_an_agents_box_retries_its_desk_source_refused_before_sign_in():
+    """A deployed agent's desk source may be read once before the box has signed in: the 401 parks it. The sign-in
+    hook retries it there (the box makes no source of its own), or the agent never sees a ticket."""
+    from flow_sdk.ingest.driver_registry import asset_module
+
+    desk = mint_uuid()
+    rows = [{"id": desk, "name": desk, "helpdesk": {"enabled": True}}]
+    await DataDriver.get("helpdesk")
+    with patch.object(HubProxy, "walk", new=AsyncMock(return_value=HubWalk(rows=rows, complete=True))):
+        await ensure_driver_sources("test")
+    parked = await DataSource.find_for_account("helpdesk", "desk_project_id", desk)
+    parked.health, parked.error_code = SourceHealth.CONFIG_ERROR.value, "access_denied"
+    await parked.save_runtime()
+
+    source_module = asset_module("helpdesk", "source")
+    with patch.object(source_module, "try_read_agent_login", return_value="agent-1"):
+        assert await ensure_driver_sources("signed in") == 0
+
+    after = await DataSource.find_for_account("helpdesk", "desk_project_id", desk)
+    assert after.error_code is None and after.is_due()

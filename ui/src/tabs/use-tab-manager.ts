@@ -16,6 +16,7 @@ import {
   type TabScope,
 } from '@sdk';
 import { useContext } from '@sdk/react/hooks';
+import { useEmbeddedTab } from '@src/tabs/embedded-tab';
 import { lastKnownTab } from '@src/tabs/project-entry';
 import { closeTabsWithLifecycle } from '@src/tabs/tab-content-lifecycle';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
@@ -93,10 +94,12 @@ export function useTerminalTabs(
   projectId?: string | null,
 ): Tab[] {
   const tabs = useAllTabs();
+  // A framed view (forkit's terminal) runs only its own, unsaved tab — never the user's other terminals.
+  const embedded = useEmbeddedTab();
   const resolvedProjectId = projectId === undefined ? (dataContext.project?.id ?? null) : projectId;
   return useMemo(
-    () => terminalTabsForScope(tabs, scope, resolvedProjectId),
-    [tabs, scope, resolvedProjectId],
+    () => (embedded ? [embedded] : terminalTabsForScope(tabs, scope, resolvedProjectId)),
+    [embedded, tabs, scope, resolvedProjectId],
   );
 }
 

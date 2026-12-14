@@ -24,6 +24,21 @@ describe('terminal links', () => {
     }
   });
 
+  it("links Claude Code's colored inline code path with spaces in its name as one file", async () => {
+    // How Claude Code draws "saved to `docs/reports/Markdown card format standards.md`.": no backticks, fg 153.
+    const terminal = new HeadlessTerminal({ cols: 120, rows: 4, allowProposedApi: true });
+    try {
+      await new Promise<void>((resolve) =>
+        terminal.write('saved to \x1b[38;5;153mdocs/reports/Markdown card format standards.md\x1b[39m.', resolve),
+      );
+      let links: ILink[] | undefined;
+      new TerminalLinkProvider(terminal as unknown as Terminal, () => {}).provideLinks(1, (value) => { links = value; });
+      expect(links?.map((link) => link.text)).toEqual(['docs/reports/Markdown card format standards.md']);
+    } finally {
+      terminal.dispose();
+    }
+  });
+
   describe('a command a TUI word-wrapped at a space', () => {
     // Claude Code wraps `! gcloud ... --role=...` at a space, so the row stops short of the edge.
     const c = (text: string) => `\x1b[94m${text}\x1b[0m`;

@@ -24,6 +24,13 @@ def test_no_mode_sends_nothing_so_the_hub_keeps_shared():
     assert DeployRequest(provider="e2b").mode_fields == {}
 
 
+def test_an_own_machine_is_taken_and_passed_on():
+    """Deploying on the person's own machine named its node, which the desktop's request used to refuse (400)."""
+    assert DeployRequest(node_id="602439cd-5279-4a0f-b48a-efc318b72585").mode_fields == {
+        "node_id": "602439cd-5279-4a0f-b48a-efc318b72585"
+    }
+
+
 def test_an_unknown_mode_or_channel_is_refused():
     with pytest.raises(ValidationError):
         DeployRequest(agent_mode="public")
@@ -81,3 +88,62 @@ async def test_a_private_plan_names_no_help_desks_and_a_shared_one_still_does(mo
     await project.plan_deployment("production", provider="e2b", main_agent=agent)
     assert "help_desks" not in sent[0] and sent[0]["agent_mode"] == "private"
     assert sent[1]["help_desks"] == []
+
+
+async def test_planning_a_private_row_again_names_no_desks_and_says_only_what_was_asked(monkeypatch):
+    """The hub keeps what a re-plan does not say; the app only has to know the row is private (no help desks)."""
+    from types import SimpleNamespace
+
+    from flow_sdk.builtin import project as project_module
+    from flow_sdk.builtin.deployment import Deployment
+    from flow_sdk.cloud_client.hub_proxy import HubProxy
+
+    sent: list[dict] = []
+
+    async def call(method, kind, entity_id, action, payload=None, **_):
+        sent.append(payload)
+        return {"deployment": {"id": "d"}}
+
+    async def adopt(data, element=None):
+        return SimpleNamespace(id="d")
+
+    async def get_by_id(deployment_id):
+        return SimpleNamespace(agent_mode="private")
+
+    async def none_specs():
+        return []
+
+    monkeypatch.setattr(HubProxy, "call", staticmethod(call))
+    monkeypatch.setattr(Deployment, "adopt_from_hub", staticmethod(adopt))
+    monkeypatch.setattr(Deployment, "get_by_id", staticmethod(get_by_id))
+    agent = SimpleNamespace(typeid="agent-x", webhook_specs=none_specs, hub_desks=none_specs)
+
+    await project_module.Project(name="p").plan_deployment(deployment_id="d", main_agent=agent)
+
+    assert not {"help_desks", "identity", "agent_mode", "main_agent_overrides"} & set(sent[0])
+
+
+async def test_a_typed_bare_variable_is_declared_for_the_person_and_stored_on_the_placement(monkeypatch):
+    """A ``variable`` requirement has no credential to fill: the deploy declares one outside the checkout."""
+    from types import SimpleNamespace
+
+    from flow_sdk.builtin import agent_cloud_deploy, credential_service
+
+    saved: list[dict] = []
+
+    async def nothing(*_, **__):
+        return None
+
+    async def save(**kwargs):
+        saved.append(kwargs)
+
+    monkeypatch.setattr(credential_service, "credential_named", nothing)
+    monkeypatch.setattr(credential_service, "template_named", nothing)
+    monkeypatch.setattr(credential_service, "save_credential", save)
+    ctx = SimpleNamespace(
+        values={"GCP_KEY": {"GCP_KEY": "v"}}, project=SimpleNamespace(id="p"), deployment=SimpleNamespace(id="d")
+    )
+    await agent_cloud_deploy._store_values(ctx)
+    assert [(s["scope"], s["deployment_id"], s["values"], s["auto_declare"]) for s in saved] == [
+        ("user", "d", {"GCP_KEY": "v"}, True)
+    ]

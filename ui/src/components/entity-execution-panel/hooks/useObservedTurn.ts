@@ -1,4 +1,4 @@
-import { AgenticProcess, TypeId, isBusy } from '@sdk';
+import { AgenticProcess, TypeId, isWorking } from '@sdk';
 import { useEffect, useMemo, useRef } from 'react';
 import { useEntity } from '@src/hooks/entity-hooks';
 
@@ -28,7 +28,7 @@ export function useObservedTurn(process: AgenticProcess | null | undefined): voi
   // re-renders on a `busy` flip.
   const { data: live } = useEntity<AgenticProcess>(typeId, { watch: true });
   const reflected = live ?? process ?? null;
-  const busy = !!reflected && isBusy(reflected);
+  const busy = !!reflected && isWorking(reflected.status);
 
   // One observation per turn. Without this the effect would re-open the stream
   // on every unrelated re-render while `busy` stays true — and a re-open

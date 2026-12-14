@@ -34,7 +34,7 @@ import pytest
 from flow_sdk.builtin.agentic_process import AgenticProcess
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.transcript_analyzer import EntryKind
-from tests.long_tests._model_tier import small_model_for
+from tests.long_tests._llm_default import process_kwargs
 from tests.long_tests._transcript_helpers import (
     ANALYZER_WORKER_KEY,
     assert_prompt_ok,
@@ -167,9 +167,7 @@ async def test_skill_usage_visible_in_transcript(
         worker_type=worker_type,
         workdir=str(tmp_path),
         additional_dirs=[str(skills_parent)],
-        # Persist sm for every worker; native Copilot resolves it to vendor auto.
-        # Assertions are model-agnostic.
-        cli_config=({"model": m} if (m := small_model_for(worker_type)) else {}),
+        **await process_kwargs(worker_type),
         visible=False,
     ).save()
     instruction = f"Run the {skill_name} skill now and follow its instructions exactly."

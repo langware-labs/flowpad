@@ -24,9 +24,16 @@ describe('lifecyclesOf', () => {
   });
 
   it('on a channel nobody here answers, only a message an automation took gets a line', () => {
-    const sessions = new Map([['b', { id: 'p', status: 'running' } as never]]);
+    const sessions = new Map([['b', { id: 'p', status: 'working' } as never]]);
     const got = onlyWithSessions(lifecyclesOf([inbound('a'), inbound('b')], new Set(), sessions), sessions);
     expect(states(got)).toEqual({ b: LifecycleState.Handling });
+  });
+
+  it('stays Handling while its automation session lives between turns, and Arrived once it closed', () => {
+    const ready = new Map([['a', { id: 'p', status: 'ready' } as never]]);
+    expect(lifecyclesOf([inbound('a')], new Set(), ready).get('a')?.state).toBe(LifecycleState.Handling);
+    const closed = new Map([['a', { id: 'p', status: 'closed' } as never]]);
+    expect(lifecyclesOf([inbound('a')], new Set(), closed).get('a')?.state).toBe(LifecycleState.Arrived);
   });
 
   it('hands every bubble the same object per state, so a recomputed feed re-renders nothing', () => {

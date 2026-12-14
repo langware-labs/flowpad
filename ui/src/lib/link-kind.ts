@@ -28,6 +28,18 @@ const POSITION_SUFFIX = /(?::\d+(?::\d+)?|#L\d+)$/;
 
 export const isWebUrl = (link: string): boolean => /^https?:\/\//i.test(link);
 
+/** A web address longer than this is shown by a label or its host, never whole. */
+export const LONG_ADDRESS = 60;
+
+/** The host of a web address (`example.org:8080`), or the text itself when it is not one. */
+export function hostOf(url: string): string {
+  try {
+    return new URL(url).host || url;
+  } catch {
+    return url;
+  }
+}
+
 /** A web address written without its scheme: `clau.de/reset`, `example.org`, `x.io:8080/a?b`. */
 const BARE_HOST = /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?<rest>[/?#]\S*)?$/i;
 

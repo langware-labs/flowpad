@@ -1,5 +1,9 @@
 import { forwardRef, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Maximize, Minus, Plus, WandSparkles, X } from 'lucide-react';
+import { FileCode, Maximize, Minus, Plus, WandSparkles, X } from 'lucide-react';
+import { Project } from '@sdk';
+import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
+import type { ChartFileRef } from './sequenceToMermaid';
 import { Button } from '@src/components/ui/button';
 import { Trans, useLingui } from '@lingui/react/macro';
 
@@ -57,25 +61,46 @@ export function ZoomControls({ onFit, onIn, onOut }: { onFit: () => void; onIn: 
 export function ChartChangeBox({
   label,
   at,
+  files,
   onSubmit,
   onClose,
 }: {
   label: string;
   /** Client coordinates to sit next to. */
   at: { x: number; y: number };
-  onSubmit: (instruction: string, runNow: boolean) => void;
+  /** The element's code files, listed above the change form. */
+  files?: ReactNode;
+  /** Absent: the chart takes no change requests, so the box only lists the files. */
+  onSubmit?: (instruction: string, runNow: boolean) => void;
   onClose: () => void;
 }) {
   const { t } = useLingui();
   const [text, setText] = useState('');
   const ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => ref.current?.focus(), []);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const hasFiles = !!files;
+  useEffect(() => {
+    if (!hasFiles) ref.current?.focus();
+  }, [hasFiles]);
+  // A press anywhere else closes it. A chart element is left to its own click: it picks, or unpicks.
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Element | null;
+      if (!target || boxRef.current?.contains(target) || target.closest?.('[data-target]')) return;
+      close.current();
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, []);
   const send = (runNow: boolean) => {
-    if (!text.trim()) return;
+    if (!text.trim() || !onSubmit) return;
     onSubmit(text.trim(), runNow);
   };
   return (
     <div
+      ref={boxRef}
       className="fixed z-20 w-[320px] rounded-xl border p-3 shadow-xl"
       style={{
         left: Math.max(8, Math.min(at.x, window.innerWidth - 336)),
@@ -96,40 +121,108 @@ export function ChartChangeBox({
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
-      <textarea
-        ref={ref}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') onClose();
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(true);
-        }}
-        rows={3}
-        placeholder={t`What should change here?`}
-        className="w-full resize-none rounded-md border bg-transparent p-2 text-[13px] outline-none"
-        style={{ borderColor: 'var(--hairline-strong)' }}
-        data-testid="chart-change-text"
-      />
-      <div className="mt-2 flex justify-end gap-2">
-        <button
-          type="button"
-          className="rounded-md border px-2.5 py-1 text-[12px] font-medium"
-          style={{ borderColor: 'var(--hairline-strong)' }}
-          onClick={() => send(false)}
-          data-testid="chart-change-add"
-        >
-          <Trans>Add</Trans>
-        </button>
-        <button
-          type="button"
-          className="rounded-md px-2.5 py-1 text-[12px] font-semibold text-white"
-          style={{ background: 'var(--focus, hsl(var(--primary)))' }}
-          onClick={() => send(true)}
-          data-testid="chart-change-run"
-        >
-          <Trans>Add & run</Trans>
-        </button>
-      </div>
+      {files}
+      {onSubmit && (
+        <>
+          <textarea
+            ref={ref}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') onClose();
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send(true);
+            }}
+            rows={3}
+            placeholder={t`What should change here?`}
+            className="w-full resize-none rounded-md border bg-transparent p-2 text-[13px] outline-none"
+            style={{ borderColor: 'var(--hairline-strong)' }}
+            data-testid="chart-change-text"
+          />
+          <div className="mt-2 flex justify-end gap-2">
+            <button
+              type="button"
+              className="rounded-md border px-2.5 py-1 text-[12px] font-medium"
+              style={{ borderColor: 'var(--hairline-strong)' }}
+              onClick={() => send(false)}
+              data-testid="chart-change-add"
+            >
+              <Trans>Add</Trans>
+            </button>
+            <button
+              type="button"
+              className="rounded-md px-2.5 py-1 text-[12px] font-semibold text-white"
+              style={{ background: 'var(--focus, hsl(var(--primary)))' }}
+              onClick={() => send(true)}
+              data-testid="chart-change-run"
+            >
+              <Trans>Add & run</Trans>
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * An element's `files`: project-relative paths, each a link that opens the file at its line. The
+ * project root is resolved once on mount; a click only navigates.
+ */
+export function ChartFiles({ files, chartPath }: { files: ChartFileRef[]; chartPath: string }) {
+  const { navigation } = useDockNavigation();
+  const [root, setRoot] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  // Looked up once the list is opened: a click that never opens it costs nothing.
+  useEffect(() => {
+    if (!open || root) return;
+    let live = true;
+    void Project.getProjectByPath(chartPath).then((p) => live && setRoot(p?.fs_storage_mount_path ?? null));
+    return () => {
+      live = false;
+    };
+  }, [open, root, chartPath]);
+  const list = (
+    <ul className="mb-2 space-y-1 text-[12px]" data-testid="chart-files">
+      {files.map((f) => (
+        <li key={`${f.path}:${f.line ?? ''}`}>
+          <button
+            type="button"
+            disabled={!root}
+            className="flex w-full items-start gap-1.5 text-left hover:underline disabled:opacity-60"
+            onClick={() =>
+              root &&
+              navigation.openMachinePath(`${root.replace(/\/+$/, '')}/${f.path}`, LOCAL_COMPUTE_NODE, { line: f.line })
+            }
+          >
+            <FileCode className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span className="min-w-0">
+              <span className="block truncate font-mono" style={{ color: 'var(--text-primary)' }}>
+                {f.path}
+                {f.line ? `:${f.line}` : ''}
+              </span>
+              {f.about && (
+                <span className="block" style={{ color: 'var(--text-muted)' }}>
+                  {f.about}
+                </span>
+              )}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <div className="mb-2">
+      <button
+        type="button"
+        className="text-[12px] underline"
+        style={{ color: 'var(--text-secondary)' }}
+        onClick={() => setOpen((o) => !o)}
+        data-testid="chart-refs-toggle"
+      >
+        <Trans>{files.length} refs</Trans> {open ? '▾' : '▸'}
+      </button>
+      {open && list}
     </div>
   );
 }
@@ -226,9 +319,9 @@ export function ViewToggle({ view, onChange }: { view: 'chart' | 'table'; onChan
 }
 
 /** Props for a clickable pill or chip inside a pickable chart element: it acts, it never picks. */
-export function chartAct(fn: () => void, role: 'link' | 'button' = 'link') {
+export function chartAct(fn: () => void, role: 'link' | 'button' = 'link', className = 'act') {
   return {
-    className: 'act',
+    className,
     tabIndex: 0,
     role,
     onClick: (e: React.MouseEvent) => {

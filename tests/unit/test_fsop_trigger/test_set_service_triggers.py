@@ -41,15 +41,6 @@ async def test_idempotent_across_reruns(initialize_test_db):
     assert second.id == first.id
 
 
-async def test_transcript_route_callback_registered_at_import():
-    """T5: The streamer route callback registers at module import (via the
-    lazy import in _service_trigger_specs())."""
-    # Force the lazy import path
-    from flow_sdk.server.builtin_triggers import _service_trigger_specs
-    _service_trigger_specs()
-    assert trigger_callbacks.get("builtin_transcript_streamer_route") is not None
-
-
 async def test_heartbeat_callback_is_registered():
     """H2: importing system_heartbeat triggers the @register decorator at module load."""
     # Force the lazy import that set_service_triggers does
@@ -72,24 +63,20 @@ async def test_creates_system_heartbeat_trigger(initialize_test_db):
     assert t.actions[0].callback_name == "builtin_heartbeat_dispatch"
 
 
-async def test_creates_transcript_watchers(initialize_test_db):
-    """T5: Claude Code / Codex chats triggers are installed by set_service_triggers."""
+async def test_transcript_watchers_are_retired(initialize_test_db):
+    """A session's transcript is read by the scans, never from an OS file event: the two folder
+    watches are not seeded, and a row an older version seeded is deleted at boot."""
     settings = get_instance_settings()
+    old = Trigger(
+        uname="builtin_claude_transcript_watcher", name="Claude Code chats", scope="system",
+        trigger_type=TriggerType.FSOP, watch_path=str(settings.claude_projects_dir), recursive=True,
+    )
+    await old.save()
+
     await set_service_triggers()
 
-    for uname, expected_path in (
-        ("builtin_claude_transcript_watcher", str(settings.claude_projects_dir)),
-        ("builtin_codex_transcript_watcher", str(settings.codex_sessions_dir)),
-    ):
-        t = await Trigger.get_by_uname(uname)
-        assert t is not None, f"{uname} should be installed"
-        assert t.trigger_type == TriggerType.FSOP
-        assert t.watch_path == expected_path
-        assert t.recursive is True
-        assert t.watch_glob == "*.jsonl"
-        assert len(t.actions) == 1
-        assert t.actions[0].action_type == ActionType.CALLBACK
-        assert t.actions[0].callback_name == "builtin_transcript_streamer_route"
+    assert await Trigger.get_by_uname("builtin_claude_transcript_watcher") is None
+    assert await Trigger.get_by_uname("builtin_codex_transcript_watcher") is None
 
 
 async def test_seeds_toplog_json_when_missing(initialize_test_db, tmp_path, monkeypatch):

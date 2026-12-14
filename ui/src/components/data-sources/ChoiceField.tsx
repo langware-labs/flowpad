@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Check, ChevronsUpDown, Loader2, X } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
 import { DataSource, FieldType, type DataSourceChoice, type SpecConfigField } from '@sdk';
@@ -33,7 +33,10 @@ export function ChoiceField({
   picked,
   onPicked,
   fallback,
+  value = '',
 }: {
+  /** The field's value when nothing is picked yet (its default): shown by the name its choice has. */
+  value?: string;
   fieldKey: string;
   field: SpecConfigField;
   provider: string;
@@ -76,8 +79,15 @@ export function ChoiceField({
     onPicked(already ? picked.filter((c) => c.id !== choice.id) : [...picked, choice]);
   };
 
+  // A default with nothing picked yet is shown by its choice's name ("Default · Chrome debug"), not its id:
+  // the one case the list is asked for before the field is opened.
+  const unnamed = !picked.length && !!value;
+  useEffect(() => {
+    if (unnamed && fetch.status === 'unfetched') void load();
+  }, [unnamed, fetch.status, load]);
   const offered = fetch.status === 'ready' ? mergeChoices(picked, fetch.choices) : picked;
-  const label = picked.length === 1 ? picked[0].name : '';
+  const shown = unnamed && fetch.status === 'ready' ? fetch.choices.filter((c) => c.id === value) : picked;
+  const label = shown.length === 1 ? shown[0].name : '';
 
   // Asked, and the answer was no. Hand the field back to typing for the rest of this
   // dialog — re-offering a picker that just refused would only invite the same click.
@@ -103,8 +113,8 @@ export function ChoiceField({
             className="w-full justify-between font-normal"
             data-testid={`ds-choice-${fieldKey}`}
           >
-            <span className={cn('truncate', !picked.length && 'text-muted-foreground')}>
-              {picked.length === 0 ? (
+            <span className={cn('truncate', !shown.length && 'text-muted-foreground')}>
+              {shown.length === 0 ? (
                 field.placeholder || <Trans>Choose…</Trans>
               ) : many && picked.length > 1 ? (
                 <Trans>{picked.length} selected</Trans>
@@ -137,7 +147,7 @@ export function ChoiceField({
                   <Check
                     className={cn(
                       'me-2 h-4 w-4',
-                      picked.some((c) => c.id === choice.id) ? 'opacity-100' : 'opacity-0',
+                      shown.some((c) => c.id === choice.id) ? 'opacity-100' : 'opacity-0',
                     )}
                   />
                   <span className="truncate">{choice.name}</span>

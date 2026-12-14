@@ -15,6 +15,7 @@ import platform
 import tempfile
 import unicodedata
 import uuid
+from collections.abc import Iterable
 from pathlib import Path, PureWindowsPath
 
 
@@ -176,7 +177,8 @@ def _root_key(raw_root: Path | str, flavour: str) -> str | None:
 
     What the key cannot see is the filesystem under an unchanged root text: a
     symlink on the way to a root that is re-pointed while the process runs keeps
-    its first resolution. Candidates are never memoized — only these roots.
+    its first resolution. Candidates are never memoized — only these roots, and the
+    mounts stored on project rows (``stored_mount_keys``).
     """
     raw = os.fspath(raw_root)
     if raw.lstrip().startswith("~"):
@@ -255,7 +257,7 @@ def is_protected_path(path: Path | str | None) -> bool:
 
 def _is_protected_keyed(path: Path | str, keyed: tuple[str, str, str] | None) -> bool:
     """``is_protected_path`` for a path whose policy key is already in hand, so a
-    caller that needs the key too (``is_valid_project_cwd``) resolves it once."""
+    caller that needs the key too (``is_indexable_project_folder``) resolves it once."""
     if keyed is None:
         return True
     # SDK-shipped system projects live inside the INSTALLED package
@@ -340,48 +342,51 @@ def _is_protected_keyed(path: Path | str, keyed: tuple[str, str, str] | None) ->
     return False
 
 
-def is_valid_project_cwd(
-    path: Path | str | None,
-    *,
-    include_temp: bool = False,
-) -> bool:
-    """Canonical policy gate for a worker/discovered project cwd.
+def is_valid_project_folder(path: Path | str | None) -> bool:
+    """Whether a folder may be a project at all: a real absolute path that is not a protected
+    one (the home folder, a filesystem root, Flowpad's own state, a shipped system project).
 
-    Rejects every protected path plus temporary-directory descendants unless
-    ``include_temp`` is explicitly requested by a diagnostic/test caller.
+    A temp folder passes: a session that runs in one still needs a project. Whether scans and
+    the indexer pick a folder up is the other question, ``is_indexable_project_folder``.
     """
+    if path is None:
+        return False
+    return not _is_protected_keyed(path, _path_policy_key(path))
+
+
+def is_indexable_project_folder(path: Path | str | None) -> bool:
+    """Whether scans and the indexer pick this folder up as a project: a valid project
+    folder (``is_valid_project_folder``) that is not under a temporary directory."""
     if path is None:
         return False
     keyed = _path_policy_key(path)
     if keyed is None or _is_protected_keyed(path, keyed):
         return False
     flavour, candidate, _filesystem_root = keyed
+    # The host-path helper must only inspect paths in the host's POSIX
+    # flavour. On POSIX, ``Path("C:/work")`` is relative and resolves
+    # beneath the current working directory (often /tmp in tests), which
+    # falsely rejects a valid Windows project cwd. Windows paths are
+    # checked by the flavour-preserving temp-root keys below.
+    if flavour == "posix":
+        from flow_sdk.utils.file_system import is_temp_path  # noqa: PLC0415
 
-    if not include_temp:
-        # The host-path helper must only inspect paths in the host's POSIX
-        # flavour. On POSIX, ``Path("C:/work")`` is relative and resolves
-        # beneath the current working directory (often /tmp in tests), which
-        # falsely rejects a valid Windows project cwd. Windows paths are
-        # checked by the flavour-preserving temp-root keys below.
-        if flavour == "posix":
-            from flow_sdk.utils.file_system import is_temp_path  # noqa: PLC0415
-
-            if is_temp_path(path):
-                return False
-        if any(_same_or_under(candidate, root) for root in _temp_root_keys(flavour)):
+        if is_temp_path(path):
             return False
-    return True
+    return not any(_same_or_under(candidate, root) for root in _temp_root_keys(flavour))
 
 
-def is_valid_project_mount(
-    path: Path | str | None,
-    *,
-    include_temp: bool = False,
-) -> bool:
+def scan_admits_project_folder(path: Path | str | None, *, include_temp: bool) -> bool:
+    """Whether a discovery scan takes this folder: an indexable one always, a temp one only
+    when the scan was asked to walk temp folders too (``IndexerOptions.include_temp``)."""
+    return is_valid_project_folder(path) if include_temp else is_indexable_project_folder(path)
+
+
+def is_valid_project_mount(path: Path | str | None) -> bool:
     """Canonical policy gate for a project mount used in OWNERSHIP lookups.
 
-    Deliberately distinct from ``is_valid_project_cwd``. That one answers "may
-    a worker run here / may this become a discovered cwd", and it fails closed
+    Deliberately distinct from ``is_valid_project_folder``. That one answers "may
+    a worker run here / may this become a project", and it fails closed
     through ``is_protected_path`` — whose job is "must never be recursively
     deleted". The two questions only *look* alike, and conflating them is a
     real bug: an SDK-shipped system project is protected from deletion (it
@@ -399,7 +404,57 @@ def is_valid_project_mount(
 
     if path is not None and is_system_project_path(path):
         return True
-    return is_valid_project_cwd(path, include_temp=include_temp)
+    return is_valid_project_folder(path)
+
+
+def _stored_mount_policy() -> tuple:
+    """Everything besides the path that the gates below read, so a changed root is a different memo key."""
+    from flow_sdk.config import agent_workspace_root, extra_workspace_root_keys  # noqa: PLC0415
+    from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
+
+    settings = get_instance_settings()
+    return (
+        str(settings.flow_home),
+        str(settings.user_home),
+        str(settings.records_root),
+        str(agent_workspace_root()),
+        tempfile.gettempdir(),
+        *extra_workspace_root_keys(),
+    )
+
+
+@functools.lru_cache(maxsize=16384)
+def _stored_mount_key(mount: str, policy: tuple) -> str | None:
+    if not is_valid_project_mount(mount):
+        return None
+    try:
+        return canonical_posix_path(mount).rstrip("/")
+    except OSError:
+        return None
+
+
+@functools.lru_cache(maxsize=16384)
+def _stored_mount_indexable(mount: str, policy: tuple) -> bool:
+    return is_indexable_project_folder(mount)
+
+
+def stored_mount_keys(mounts: Iterable[str]) -> dict[str, str]:
+    """``{mount: its canonical lookup key}`` for the mounts read from project rows that may
+    own files (``is_valid_project_mount``).
+
+    Remembered per stored text, on purpose: the same mounts are asked about on every tab
+    list, and resolving each one again is filesystem work per project per request. The
+    limit is ``_root_key``'s: a symlink on the way that is re-pointed while the process runs.
+    """
+    policy = _stored_mount_policy()
+    return {mount: key for mount in mounts if mount and (key := _stored_mount_key(mount, policy))}
+
+
+def indexable_stored_mounts(mounts: Iterable[str | None]) -> set[str]:
+    """Those of the mounts read from project rows that scans and the indexer pick up
+    (``is_indexable_project_folder``), remembered like ``stored_mount_keys``."""
+    policy = _stored_mount_policy()
+    return {mount for mount in mounts if mount and _stored_mount_indexable(mount, policy)}
 
 
 def ancestors_of(p: Path | str) -> list[str]:
@@ -498,6 +553,6 @@ def legacy_project_scope_id(path: str | Path) -> str | None:
     """
     from flow_sdk.api.api_types.identifier import mint_uuid
 
-    if not path or not is_valid_project_cwd(path, include_temp=True):
+    if not path or not is_valid_project_folder(path):
         return None
     return mint_uuid(f"project:{canonical_posix_path(path)}", namespace=uuid.NAMESPACE_DNS)

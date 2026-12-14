@@ -1,10 +1,10 @@
 import { Trans, useLingui } from '@lingui/react/macro';
-import { AgenticProcess, Project, TypeId, WorkerStatus } from '@sdk';
+import { AgenticProcess, dataContext, ProcessKind, Project, TypeId, WebApp, type HostedApp } from '@sdk';
 import type { ActivityProgressSpec } from '@sdk/activity';
 import { Pencil } from 'lucide-react';
 import { InlineRenameInput } from '@src/components/browseable-tree/InlineRenameInput';
 import { useInlineRename } from '@src/components/browseable-tree/use-inline-rename';
-import { workerStatusConfig } from '@src/components/agentic-progress/shared/status-indicator';
+import { sessionStatusConfig, workerStatusConfig } from '@src/components/agentic-progress/shared/status-indicator';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 import { showWizard } from '@src/components/assets/editor/wizard/wizard-popup-store';
@@ -14,66 +14,63 @@ import {
   openAgenticProcess,
   resolveAgenticProcessName,
 } from '@src/navigation/agentic-process-open';
-import {
-  acknowledgePending,
-  formatTimeAgo,
-  useWorkerList,
-  type WorkerListEntry,
-} from '@src/store/pending-actions-store';
+import { useRunningSessions } from '@src/store/session-queries';
+import { formatTimeAgoShort } from '@src/utils/format-time-ago';
 import { cn } from '@src/lib/utils';
 import { useActivities } from '@src/store/activity-store';
+import { useHostedApps } from '@src/store/hosted-apps-store';
 import { ActivityRow } from './ActivityRow';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNotificationPulse } from './useNotificationPulse';
-import { workerStatusLabel } from './worker-status-label';
+import { HostedAppRow } from './HostedAppRow';
+import { appDock } from '@src/components/top-nav-bar/use-project-apps';
+import { DockPointer } from '@src/navigation/DockPointer';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-/** A worker-list entry projected to the fields a row renders. Names are read
- *  from the (non-reactive) entity cache — a `nameTick` bump re-runs this. */
+
 function projectNameFromCache(projectId: string): string | null {
   const p = Project.getByIdFromCache<Project>(projectId);
   return p?.getDisplayName() ?? p?.name ?? null;
 }
 
-function buildWorkerRow(e: WorkerListEntry) {
+/** A running session projected to the fields a row renders. Names are read from the (non-reactive)
+ *  entity cache — a `nameTick` bump re-runs this. */
+function buildWorkerRow(p: AgenticProcess) {
+  const worker = p.workerStatus;
+  // A turn is in flight: the row says what the worker is doing now when it knows ("Thinking").
+  const look = worker && workerStatusConfig[worker] ? workerStatusConfig[worker] : sessionStatusConfig(p.status);
   return {
-    processId: e.processId,
-    category: e.category,
-    state: e.state,
-    errorDetail: e.errorDetail,
-    interactive: e.visible,
-    name: agenticProcessName(e.processId) ?? e.processId.slice(0, 8),
-    projectName: e.projectId ? projectNameFromCache(e.projectId) : null,
-    statusLabel: workerStatusLabel(e.workerStatus, e.pending),
-    statusIcon: workerStatusConfig[e.workerStatus as WorkerStatus],
-    lastActive: formatTimeAgo(e.lastStatusChangedAt),
-    pending: e.pending,
+    processId: p.id,
+    category: p.process_type === ProcessKind.Chat ? ('chat' as const) : ('background' as const),
+    interactive: p.pty_mode === true,
+    name: agenticProcessName(p.id) ?? p.name ?? p.id.slice(0, 8),
+    projectName: p.project_id ? projectNameFromCache(p.project_id) : null,
+    statusLabel: look.label,
+    statusIcon: look,
+    lastActive: formatTimeAgoShort(p.updated_date),
   };
 }
 
 type WorkerRowData = ReturnType<typeof buildWorkerRow>;
-type ActivityTab = 'overview' | 'processes' | 'errors';
+type ActivityTab = 'overview' | 'processes' | 'hosted';
 type ProcessFilter = 'all' | 'chat' | 'background';
 
-const ACTIVITY_TABS: readonly ActivityTab[] = ['overview', 'processes', 'errors'];
+const ACTIVITY_TABS: readonly ActivityTab[] = ['overview', 'processes'];
+/** The apps this machine serves and who has them open. A desk has them; the hub serves no local app. */
+const DESK_TABS: readonly ActivityTab[] = [...ACTIVITY_TABS, 'hosted'];
 const PROCESS_FILTERS: readonly ProcessFilter[] = ['all', 'chat', 'background'];
-const DISMISSED_COMPLETED_KEY = 'activity-panel-dismissed-completed';
-
-function readDismissedCompleted(): Record<string, number> {
-  try {
-    return JSON.parse(localStorage.getItem(DISMISSED_COMPLETED_KEY) ?? '{}') as Record<string, number>;
-  } catch {
-    return {};
-  }
-}
-
-function Counter({ label, value }: { label: string; value: number }) {
+/** A small uppercase list heading, with an optional count on the right. */
+function SectionHeading({ label, value, testId }: { label: ReactNode; value?: number; testId: string }) {
   return (
-    <div className="rounded-md border bg-muted/30 px-2 py-2" data-testid={`activity-count-${label.toLowerCase().replaceAll(' ', '-')}`}>
-      <div className="text-lg font-semibold tabular-nums">{value}</div>
-      <div className="text-xs text-muted-foreground">{label}</div>
+    <div
+      className="flex items-center justify-between px-2 pb-0.5 pt-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
+      data-testid={testId}
+    >
+      <span>{label}</span>
+      {value !== undefined && <span className="tabular-nums">{value}</span>}
     </div>
   );
 }
+
+const activityKey = (spec: ActivityProgressSpec) => `${spec.subject_entity ?? ''}::${spec.path}`;
 
 function Empty({ label }: { label: string }) {
   return <div className="px-2 py-3 text-center text-xs text-muted-foreground">{label}</div>;
@@ -82,14 +79,10 @@ function Empty({ label }: { label: string }) {
 /**
  * Footer chip — a compact activity panel for processes and generic work.
  *
- * The list shows EVERY live worker on the machine, classified into an
- * Process categories come from `process_type`: Chat is conversational work;
- * every other process type is Background. Terminal visibility remains only an
- * interaction choice when a row is opened.
- *
- * Pulse + glow are preserved verbatim: a one-shot 3 s chip pulse fires alongside
- * the notification sound when a new id enters pending, and per-row
- * ``animate-pending-glow`` marks rows in the pending-input window.
+ * The list shows every RUNNING session in every project — a turn in flight or a worker starting —
+ * read from the sessions' saved status. Sessions that wait for their person are the rail's "Needs you"
+ * menu, not this chip. Process categories come from `process_type`: Chat is conversational work;
+ * every other process type is Background.
  *
  * Row name and project name come from ``*.getByIdFromCache(id)`` and are NOT
  * reactive; both the linked session/shell and the row's Project are lazily
@@ -106,7 +99,7 @@ function Empty({ label }: { label: string }) {
  * routing. Showing both would double-count the same work.
  */
 export function PendingActionsChip() {
-  const allRows = useWorkerList();
+  const sessions = useRunningSessions();
   // See the note above: a process's own activity is represented by its worker row.
   // Memoized on the snapshot identity — the store hands out a new array only when
   // something actually changed, and this list is a render dependency below.
@@ -118,35 +111,18 @@ export function PendingActionsChip() {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<ActivityTab>('overview');
   const [processFilter, setProcessFilter] = useState<ProcessFilter>('all');
-  const [dismissedCompleted, setDismissedCompleted] = useState<Record<string, number>>(readDismissedCompleted);
+  const { t } = useLingui();
+  const hostedApps = useHostedApps();
+  const [openApp, setOpenApp] = useState<string | null>(null);
+  const toggleApp = useCallback((id: string) => setOpenApp((current) => (current === id ? null : id)), []);
   const { navigation } = useDockNavigation();
-  const pulsing = useNotificationPulse(3000);
-
-  const visibleRows = useMemo(
-    () => allRows.filter((entry) => dismissedCompleted[entry.processId] !== entry.lastStatusChangedAt),
-    [allRows, dismissedCompleted],
-  );
-  const counts = useMemo(() => {
-    const next = { running: 0, waiting: 0, completed: 0, error: 0 };
-    for (const entry of visibleRows) next[entry.state]++;
-    return next;
-  }, [visibleRows]);
   const filtered = useMemo(
-    () => visibleRows.filter((entry) => processFilter === 'all' || entry.category === processFilter),
-    [visibleRows, processFilter],
+    () =>
+      sessions.filter(
+        (p) => processFilter === 'all' || (p.process_type === ProcessKind.Chat ? 'chat' : 'background') === processFilter,
+      ),
+    [sessions, processFilter],
   );
-  const errors = useMemo(
-    () => visibleRows.filter((entry) => entry.state === 'error'),
-    [visibleRows],
-  );
-  const clearCompleted = useCallback(() => {
-    const next = { ...dismissedCompleted };
-    for (const entry of visibleRows) {
-      if (entry.category === 'background' && entry.state === 'completed') next[entry.processId] = entry.lastStatusChangedAt;
-    }
-    localStorage.setItem(DISMISSED_COMPLETED_KEY, JSON.stringify(next));
-    setDismissedCompleted(next);
-  }, [dismissedCompleted, visibleRows]);
 
   // When the popover opens, lazily fetch each row's process (+ its ClaudeSession
   // / Shell) and its Project so the cached names replace the id fragments. Both
@@ -158,14 +134,14 @@ export function PendingActionsChip() {
   const [nameTick, setNameTick] = useState(0);
   useEffect(() => {
     if (!open) return;
-    const missingProcesses = allRows
-      .map((e) => e.processId)
+    const missingProcesses = sessions
+      .map((p) => p.id)
       .filter((id) => !fetchedRef.current.has(id) && !agenticProcessName(id));
     // Many rows can share one project, so dedup before fetching.
     const missingProjects = Array.from(
       new Set(
-        allRows
-          .map((e) => e.projectId)
+        sessions
+          .map((p) => p.project_id)
           .filter((id): id is string => !!id)
           .filter((id) => !fetchedProjectsRef.current.has(id) && !Project.getByIdFromCache<Project>(id)),
       ),
@@ -183,7 +159,7 @@ export function PendingActionsChip() {
     return () => {
       cancelled = true;
     };
-  }, [open, allRows]);
+  }, [open, sessions]);
 
   const rows = useMemo(
     () => filtered.map(buildWorkerRow),
@@ -194,23 +170,36 @@ export function PendingActionsChip() {
   );
   // Stable so `memo(WorkerRow)` only re-renders rows whose data actually changed.
   const bumpNameTick = useCallback(() => setNameTick((t) => t + 1), []);
+  // Every running session, built once — the overview's Running group. Built rows are stable across
+  // renders so `memo(WorkerRow)` holds.
+  const running = useMemo(
+    () => sessions.map(buildWorkerRow),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nameTick re-reads the name cache
+    [sessions, nameTick],
+  );
 
   // Route per execution mode (shared with the process line on notifications): an
   // Interactive worker attaches its live terminal; a Background / Error worker
   // opens the read-only transcript lens. External rows are never produced.
   // Declared BEFORE the early return below — a hook after a conditional return
-  // makes the hook count jump when `allRows` goes 0 → non-zero, which throws
+  // makes the hook count jump when `running` goes 0 → non-zero, which throws
   // "Rendered more hooks than during the previous render".
   const handlePick = useCallback(
     async (processId: string, interactive: boolean) => {
       setOpen(false);
-      try {
-        await openAgenticProcess(processId, navigation, interactive);
-      } finally {
-        // Ack either way — clears the row's glow if the process was in the
-        // pending set. No-op if it was only burning (no readyAt to mark).
-        acknowledgePending(processId);
-      }
+      await openAgenticProcess(processId, navigation, interactive);
+    },
+    [navigation],
+  );
+
+  // A hosted app's page, in a Flowpad tab of the app's own project — the address a project's app button opens.
+  const handleOpenApp = useCallback(
+    (app: HostedApp) => {
+      setOpen(false);
+      const dock = app.project_id
+        ? appDock(app.webapp_id, app.project_id, app.project_id)
+        : DockPointer.forAppEntity(new TypeId(`${WebApp.type}-${app.webapp_id}`));
+      navigation.openDock(dock, undefined, { topLevel: true });
     },
     [navigation],
   );
@@ -232,20 +221,16 @@ export function PendingActionsChip() {
 
   // Hide the chip only when there is nothing happening at all.
   // MUST come after every hook above — see the handlePick note.
-  if (visibleRows.length === 0 && activities.length === 0) return null;
+  if (running.length === 0 && activities.length === 0 && hostedApps.length === 0) return null;
 
-  const count = counts.running + counts.waiting + counts.error + activities.length;
+  const count = running.length + activities.length;
   const tooltipText =
     activities.length === 0
       ? `${count} active agent${count === 1 ? '' : 's'}`
       : `${count} thing${count === 1 ? '' : 's'} in progress`;
 
-  const chipClass = [
-    'flex h-5 min-w-5 items-center justify-center rounded-md bg-primary px-1 text-[10px] font-semibold tabular-nums text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus:outline-none focus:ring-1 focus:ring-ring',
-    pulsing ? 'animate-pending-glow-once' : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
+  const chipClass =
+    'flex h-5 min-w-5 items-center justify-center rounded-md bg-primary px-1 text-[10px] font-semibold tabular-nums text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus:outline-none focus:ring-1 focus:ring-ring';
 
   return (
     <TooltipProvider delayDuration={400}>
@@ -274,9 +259,20 @@ export function PendingActionsChip() {
           data-testid="pending-actions-popover"
         >
           <div className="flex border-b px-1" role="tablist" aria-label="Activity panel views">
-            {ACTIVITY_TABS.map((item) => (
-              <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)} className={cn('px-2 py-1.5 text-xs font-medium capitalize', tab === item ? 'border-b-2 border-primary text-foreground' : 'text-muted-foreground')}>
-                {item === 'errors' ? `Errors${counts.error ? ` (${counts.error})` : ''}` : item}
+            {(dataContext.caps.localFiles ? DESK_TABS : ACTIVITY_TABS).map((item) => (
+              <button
+                key={item}
+                type="button"
+                role="tab"
+                aria-selected={tab === item}
+                onClick={() => setTab(item)}
+                className={cn(
+                  'px-2 py-1.5 text-xs font-medium',
+                  item !== 'hosted' && 'capitalize',
+                  tab === item ? 'border-b-2 border-primary text-foreground' : 'text-muted-foreground',
+                )}
+              >
+                {item === 'hosted' ? t`Hosted apps` : item}
               </button>
             ))}
           </div>
@@ -285,62 +281,87 @@ export function PendingActionsChip() {
               changes, so the pinned filter bar above stays put. */}
           <div className="h-64 overflow-y-auto" data-testid="worker-list-body">
             {tab === 'overview' ? (
-              <div className="p-3" data-testid="activity-overview">
-                {counts.completed > 0 && <button type="button" onClick={clearCompleted} className="mb-2 text-xs text-muted-foreground hover:text-foreground">Clear completed</button>}
-                <div className="grid grid-cols-2 gap-2">
-                <Counter label="Running" value={counts.running + activities.length} />
-                <Counter label="Waiting for you" value={counts.waiting} />
-                <Counter label="Completed" value={counts.completed} />
-                <Counter label="Errors" value={counts.error} />
-                </div>
+              <div className="py-1" data-testid="activity-overview">
+                {running.length === 0 && activities.length === 0 && <Empty label="Nothing running" />}
+                {(running.length > 0 || activities.length > 0) && (
+                  <div>
+                    <SectionHeading label="Running" value={running.length + activities.length} testId="activity-count-running" />
+                    <ul className="flex flex-col">
+                      {running.map((row) => (
+                        <WorkerRow key={row.processId} row={row} onPick={handlePick} onRenamed={bumpNameTick} />
+                      ))}
+                      {activities.map((spec) => (
+                        <ActivityRow key={activityKey(spec)} spec={spec} onPick={handlePickActivity} />
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
-            ) : tab === 'errors' ? (
-              errors.length === 0 ? <Empty label="No errors" /> : <ul className="flex flex-col">{errors.map((row) => <WorkerRow key={row.processId} row={buildWorkerRow(row)} onPick={handlePick} onRenamed={bumpNameTick} />)}</ul>
+            ) : tab === 'hosted' ? (
+              hostedApps.length === 0 ? (
+                <Empty label={t`No hosted apps`} />
+              ) : (
+                <ul className="flex flex-col" data-testid="hosted-apps-list">
+                  {hostedApps.map((app) => (
+                    <HostedAppRow
+                      key={app.webapp_id}
+                      app={app}
+                      open={openApp === app.webapp_id}
+                      onToggle={toggleApp}
+                      onOpen={handleOpenApp}
+                    />
+                  ))}
+                </ul>
+              )
             ) : (
               <>
                 <div className="flex gap-1 border-b px-2 py-1.5" data-testid="process-filter">
-                  {PROCESS_FILTERS.map((item) => <button key={item} type="button" onClick={() => setProcessFilter(item)} className={cn('rounded px-2 py-0.5 text-xs capitalize', processFilter === item ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground')}>{item}</button>)}
+                  {PROCESS_FILTERS.map((item) => (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => setProcessFilter(item)}
+                      className={cn(
+                        'rounded px-2 py-0.5 text-xs capitalize',
+                        processFilter === item ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground',
+                      )}
+                    >
+                      {item}
+                    </button>
+                  ))}
                 </div>
                 {rows.length === 0 && activities.length === 0 ? (
-              <div className="px-2 py-3 text-center text-xs text-muted-foreground" data-testid="worker-list-empty">
-                No processes match this filter
-              </div>
-            ) : (
-              <>
-                {rows.length > 0 && (
-                  <ul className="flex flex-col">
-                    {rows.map((row) => (
-                      <WorkerRow key={row.processId} row={row} onPick={handlePick} onRenamed={bumpNameTick} />
-                    ))}
-                  </ul>
-                )}
-                {activities.length > 0 && (
+                  <div className="px-2 py-3 text-center text-xs text-muted-foreground" data-testid="worker-list-empty">
+                    No processes match this filter
+                  </div>
+                ) : (
                   <>
-                    {/* A heading only when both kinds are present — a lone section needs
-                        no label to tell it apart from the other one. */}
                     {rows.length > 0 && (
-                      <div
-                        className="px-2 pb-0.5 pt-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
-                        data-testid="activity-section-heading"
-                      >
-                        <Trans>Activity</Trans>
-                      </div>
+                      <ul className="flex flex-col">
+                        {rows.map((row) => (
+                          <WorkerRow key={row.processId} row={row} onPick={handlePick} onRenamed={bumpNameTick} />
+                        ))}
+                      </ul>
                     )}
-                    <ul className="flex flex-col" data-testid="activity-list">
-                      {/* Keyed by scope+path: an activity's address is its identity, and a
+                    {activities.length > 0 && (
+                      <>
+                        {/* A heading only when both kinds are present — a lone section needs
+                        no label to tell it apart from the other one. */}
+                        {rows.length > 0 && (
+                          <SectionHeading label={<Trans>Activity</Trans>} testId="activity-section-heading" />
+                        )}
+                        <ul className="flex flex-col" data-testid="activity-list">
+                          {/* Keyed by scope+path: an activity's address is its identity, and a
                           recycled address is a new activity rather than a moved row. */}
-                      {activities.map((spec) => (
-                        <ActivityRow
-                          key={`${spec.subject_entity ?? ''}::${spec.path}`}
-                          spec={spec}
-                          onPick={handlePickActivity}
-                        />
-                      ))}
-                    </ul>
+                          {activities.map((spec) => (
+                            <ActivityRow key={activityKey(spec)} spec={spec} onPick={handlePickActivity} />
+                          ))}
+                        </ul>
+                      </>
+                    )}
                   </>
                 )}
               </>
-            )}</>
             )}
           </div>
         </PopoverContent>
@@ -393,15 +414,10 @@ const WorkerRow = memo(function WorkerRow({
     );
   }
 
-  const rowClass = [
-    'flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-start text-sm',
-    row.pending ? 'animate-pending-glow' : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
+  const rowClass = 'flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-start text-sm';
 
   return (
-    <li className="group flex items-center rounded pe-1 hover:bg-muted" data-pending={row.pending ? 'true' : undefined}>
+    <li className="group flex items-center rounded pe-1 hover:bg-muted">
       <button
         type="button"
         onClick={() => void onPick(row.processId, row.interactive)}
@@ -417,7 +433,6 @@ const WorkerRow = memo(function WorkerRow({
           <div className="truncate font-medium">{row.name}</div>
           <div className="truncate text-xs text-muted-foreground">
             {row.category === 'chat' ? 'Chat' : 'Background'} · {row.statusLabel}
-            {row.errorDetail ? ` · ${row.errorDetail}` : ''}
             {row.projectName ? ` · ${row.projectName}` : ''}
           </div>
         </div>

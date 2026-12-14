@@ -7,7 +7,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { Agent, Project, type AgentTokenAllocation } from '@sdk';
+import { Agent, Project, type AgentTokenAllocation, type DeploymentIdentity } from '@sdk';
 
 const SOURCE_ID = 'a8473a10-74e5-4ce1-9fda-2babd551a399';
 const SOURCE = `llm_endpoint-${SOURCE_ID}`;
@@ -60,7 +60,15 @@ const agent = new Agent({ id: '33333333-3333-4333-8333-333333333333', name: 'bri
 
 function renderField(value: AgentTokenAllocation) {
   const onChange = vi.fn();
-  render(<TokenAllocationField project={project} mainAgent={agent} environment="production" value={value} onChange={onChange} />);
+  render(
+    <TokenAllocationField
+      project={project}
+      mainAgent={agent}
+      environment="production"
+      value={value}
+      onChange={onChange}
+    />,
+  );
   return onChange;
 }
 
@@ -131,7 +139,7 @@ describe('Token allocation model', () => {
 });
 
 describe('Configure', () => {
-  async function configure(deploymentId: string | null) {
+  async function configure(deploymentId: string | null, identity?: DeploymentIdentity) {
     h.models.mockReturnValue(offered('openai/gpt-5'));
     const post = vi.spyOn(project as unknown as { post: () => Promise<unknown> }, 'post').mockResolvedValue({});
     try {
@@ -142,6 +150,7 @@ describe('Configure', () => {
           environment="production"
           provider="e2b"
           deploymentId={deploymentId}
+          identity={identity}
           value={allocation('openai/gpt-5')}
           onChange={vi.fn()}
         />,
@@ -164,6 +173,11 @@ describe('Configure', () => {
     const [action, body] = await configure(null);
     expect(action).toBe('plan_deployment');
     expect(body).not.toHaveProperty('deployment_id');
+  });
+
+  it("an existing deployment's Configure keeps the row's own sign-in: the hub re-casts the row a plan names", async () => {
+    const [, body] = await configure('44444444-4444-4444-8444-444444444444', 'agent');
+    expect(body.identity).toBe('agent');
   });
 });
 
@@ -196,7 +210,15 @@ describe('token allocation by size', () => {
     expect(screen.getByTestId('token-allocation-model')).toHaveTextContent('lg · google/gemini-3.1-pro-preview');
   });
 
-  it('a budget the person holds is a source; one they may only spend is not', async () => {
+  it("a size the source has no model for is said before it is used, in the hub's words", () => {
+    h.models.mockReturnValue(offered('openai/gpt-5'));
+    const reason = "no endpoint on the chain declares a 'md' model";
+    h.chain.mockReturnValue({ data: { effective_tiers: { md: { model: null, set_by: null, reason } } } });
+    renderField(allocation('md'));
+    expect(screen.getByTestId('token-allocation-problem')).toHaveTextContent(reason);
+  });
+
+  it('a budget the person holds is a source; one they may only spend is not', () => {
     h.models.mockReturnValue(offered());
     renderField(allocation());
     const select = screen.getByTestId('token-allocation-source');

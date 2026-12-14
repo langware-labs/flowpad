@@ -24,7 +24,7 @@ from flow_sdk.core.network.connections import (
     remove_connection as remove_registry_connection,
 )
 
-from .ws_rest import handle_rest_message
+from .ws_rest import forget_keystroke_nodes, handle_rest_message
 
 websocket_router = APIRouter()
 
@@ -428,10 +428,17 @@ async def handle_json_message(connection_id: str, websocket: WebSocket, message_
                     _announce_tab_ready(connection_id, info)
                     # Mirror remote entities in this context to hub watches so
                     # the hub fans their updates back to us (cross-user live
-                    # updates). Cloud-facing + best-effort; never breaks the WS.
+                    # updates). Cloud-facing + best-effort, in the background: it loads every
+                    # context entity and may call the hub, and this lane carries the terminals.
                     from flow_sdk.cloud_client.context_watch import browser_context_watch
 
-                    await browser_context_watch.on_context(connection_id, ctx)
+                    browser_context_watch.submit(connection_id, ctx)
+
+        elif message_type == "ui_command_result":
+            # A tab's answer to a ``run_script`` ui_command — the one request/response on that channel.
+            from flow_sdk.notifications.tab_script import script_answered  # noqa: PLC0415
+
+            script_answered(message_data)
 
         elif message_type == "presence":
             # Per-tab visibility/focus update from the UI. Fire-and-forget:
@@ -565,6 +572,43 @@ def _dispatch_pty_ws_lifecycle(connection_id: str, event: str, reason: str | Non
         logger.warning(f"PTY membership FSM '{event}' failed for {connection_id}: {e}")
 
 
+async def _cleanup_connection(connection_id: str, disconnect_reason: str) -> None:
+    """Drop everything held for a connection id whose socket ended."""
+    # Clean up connection
+    _active_connections.pop(connection_id, None)
+    remove_registry_connection(connection_id)
+    from flow_sdk.notifications.tab_script import tab_closed  # noqa: PLC0415
+
+    tab_closed(connection_id)
+
+    # Clean up watches
+    from flow_sdk.app.actions.watch_registry import cleanup_connection
+
+    cleanup_connection(connection_id)
+
+    # A file watch owns a task and a thread, not just a registry row: end
+    # the folder loops this connection was the last to listen to.
+    from flow_sdk.actions.fs.file_watch import release_unwatched
+
+    release_unwatched()
+
+    # Release this connection's hub context-watches (unwatch any entity no
+    # other connection still holds in context).
+    from flow_sdk.cloud_client.context_watch import browser_context_watch
+
+    browser_context_watch.on_disconnect(connection_id)
+
+    # Park this connection's PTY subscriptions (kept, not closed) so a
+    # reconnect of the same id auto-restores delivery. PTYs stay alive.
+    _dispatch_pty_ws_lifecycle(connection_id, "disconnect", disconnect_reason)
+    forget_keystroke_nodes(connection_id)
+
+    logger.info(
+        f"Client {connection_id} removed (reason={disconnect_reason}). "
+        f"Remaining connections: {len(_active_connections)}"
+    )
+
+
 @websocket_router.websocket("/api/v1/connect/ws/{connection_id}")
 async def websocket_endpoint(websocket: WebSocket, connection_id: str):
     """
@@ -619,6 +663,8 @@ async def websocket_endpoint(websocket: WebSocket, connection_id: str):
     slow_since_log = 0
     # One lane per terminal: its terminal-commands run in order, off this loop.
     terminal_lanes: dict[str, asyncio.Task] = {}
+    # REST calls in flight on this socket: each answers on its own, held here until it finishes.
+    rest_calls: set[asyncio.Task] = set()
     try:
         while True:
             # Receive message (text or binary)
@@ -671,6 +717,14 @@ async def websocket_endpoint(websocket: WebSocket, connection_id: str):
                 )
                 continue
 
+            if message_data.get("message_type") == "rest_api_msg":
+                # A slow call awaited here held every later request on this socket: a terminal open
+                # answered in 137 ms, 4.1 s after it was sent (2026-12-13). Each call answers on its own.
+                call = asyncio.create_task(handle_json_message(connection_id, websocket, message_data))
+                rest_calls.add(call)
+                call.add_done_callback(rest_calls.discard)
+                continue
+
             # Handle message
             handle_t0 = time.monotonic() if toplog.is_on("pty") else 0.0
             continue_loop = await handle_json_message(connection_id, websocket, message_data)
@@ -712,35 +766,18 @@ async def websocket_endpoint(websocket: WebSocket, connection_id: str):
         disconnect_reason = f"error:{type(e).__name__}"
         logger.error(f"Error in WebSocket connection {connection_id}: {e}")
     finally:
-        # Clean up connection
-        _active_connections.pop(connection_id, None)
-        remove_registry_connection(connection_id)
-
-        # Clean up watches
-        from flow_sdk.app.actions.watch_registry import cleanup_connection
-
-        cleanup_connection(connection_id)
-
-        # A file watch owns a task and a thread, not just a registry row: end
-        # the folder loops this connection was the last to listen to.
-        from flow_sdk.actions.fs.file_watch import release_unwatched
-
-        release_unwatched()
-
-        # Release this connection's hub context-watches (unwatch any entity no
-        # other connection still holds in context).
-        from flow_sdk.cloud_client.context_watch import browser_context_watch
-
-        await browser_context_watch.on_disconnect(connection_id)
-
-        # Park this connection's PTY subscriptions (kept, not closed) so a
-        # reconnect of the same id auto-restores delivery. PTYs stay alive.
-        _dispatch_pty_ws_lifecycle(connection_id, "disconnect", disconnect_reason)
-
-        logger.info(
-            f"Client {connection_id} removed (reason={disconnect_reason}). "
-            f"Remaining connections: {len(_active_connections)}"
-        )
+        # A newer socket may hold this connection id by now (a page that redialed
+        # after sleep while this one was still open). The cleanup is keyed by the
+        # id, so running it for a superseded socket would unregister the live
+        # one and park its terminals: the page stays connected and hears nothing.
+        current = _active_connections.get(connection_id)
+        if current is not None and current.ws is not websocket:
+            logger.info(
+                f"Client {connection_id}: superseded socket closed (reason={disconnect_reason}); "
+                "a newer socket holds this id, nothing to clean up"
+            )
+        else:
+            await _cleanup_connection(connection_id, disconnect_reason)
 
 
 def get_connection_count() -> int:

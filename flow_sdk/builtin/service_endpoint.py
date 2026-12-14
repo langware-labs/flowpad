@@ -156,7 +156,6 @@ class ServiceEndpoint(Entity):
 
     async def _routes_state(self, timeout: float) -> tuple[str, str]:
         """An audience proxy is as alive as its worst route; one that routes nothing has nothing to fail."""
-        import asyncio  # noqa: PLC0415
         from pathlib import Path  # noqa: PLC0415
 
         async def state_of(route) -> tuple[str, str]:
@@ -203,6 +202,10 @@ class ServiceEndpoint(Entity):
             state = deployment_process.loop_state(deployment)
             if state[0] != "alive":
                 return state
+            from flow_sdk.builtin.readiness import recheck_tools  # noqa: PLC0415
+
+            if problems := await recheck_tools(deployment):
+                return "failing", "; ".join(problems.values())
             # A running loop is not an answering one: its newest turns say whether messages get answers.
             from flow_sdk.builtin.agent_serve import turns_health, turns_of  # noqa: PLC0415
             from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
@@ -338,8 +341,9 @@ class ServiceEndpoint(Entity):
         return f"http://localhost:{port}" if port else None
 
     @action.post(action_name="page-report")
-    async def page_report_action(self, errors: list | None = None, settled: bool = True, route: str | None = None,
-                                 load_id: str = ""):
+    async def page_report_action(
+        self, errors: list | None = None, settled: bool = True, route: str | None = None, load_id: str = ""
+    ):
         """``POST service_endpoint/<id>/page-report`` — what the app's page threw, handed to its coordinator.
 
         The viewer forwards the reporter's message (``server/reporter_relay``). Each error is matched against the
@@ -354,8 +358,9 @@ class ServiceEndpoint(Entity):
         if app is None or not app.asset_ref:
             return ApiFailResponse(message="this endpoint serves no web app with a folder", status_code=409)
         decided = await coordinator.report_page(app, list(errors or []), load_id=load_id, settled=bool(settled))
-        return ApiSuccessResponse(data={**decided, "settled": bool(settled), "webapp_id": str(app.typeid),
-                                        "app_folder": str(app.asset_ref)})
+        return ApiSuccessResponse(
+            data={**decided, "settled": bool(settled), "webapp_id": str(app.typeid), "app_folder": str(app.asset_ref)}
+        )
 
     @action.post(action_name="probe")
     async def probe_action(self, route: str | None = None):
@@ -452,7 +457,6 @@ async def _http_state(port: int, path: str, timeout: float) -> tuple[str, str]:
 
 async def _command_state(cmd: str, timeout: float) -> tuple[str, str]:
     """``alive`` when *cmd* exits 0 on this machine within *timeout* (a check that never answers is failing)."""
-    import asyncio  # noqa: PLC0415
 
     process = await asyncio.create_subprocess_shell(
         cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT

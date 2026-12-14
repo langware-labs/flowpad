@@ -26,8 +26,10 @@ For reusable typed processing, read the [FlowCall block recipe](../../../docs/Ge
 
 ## Routing
 
-**MCP UI / MCP Apps / interactive chat forms** → the **mcp-ui** skill, which owns the
-`.mcp.html` format and the submission protocol.
+**Questions for the person** (two or more choices, decisions, "open questions") → the **askit** skill: one
+page, answers come back to this session.
+
+**MCP UI / MCP Apps** → the **mcp-ui** skill, which owns the `.mcp.html` format and the submission protocol.
 
 **Agent** — a Flowpad agent the user chats with, puts beside a page, calls from code or
 deploys to a channel (`agentic-assets/agent/<name>/`), including "an assistant / helper /
@@ -76,6 +78,9 @@ app", or a few pages with their own images and stylesheets; NOT a slide deck) �
 result looks designed rather than defaulted), then write the files in the project
 directory. This is the one row for every no-build HTML deliverable; what changes is only
 how you show it.
+
+**Any page that talks to Flowpad** (imports `/sdk/flowpad-sdk.js`, frames a terminal or a served file) → also
+the **flow-js** skill, before the first SDK call.
 
 **The default is `flow show file <abs-path-to-the-entry-page>.html`** — no `http.server`,
 no port, no fetch check. Take this path unless the page needs one of the two things

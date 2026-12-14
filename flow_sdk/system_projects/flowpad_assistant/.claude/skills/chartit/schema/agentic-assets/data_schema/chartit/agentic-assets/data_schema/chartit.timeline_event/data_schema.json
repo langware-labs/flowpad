@@ -1,0 +1,12 @@
+{
+  "type": "data_schema",
+  "fields": {
+    "at": {"shape": "string", "description": "When it happened: a time from `start` as `H:MM:SS` or `M:SS`, or a full ISO date-time."},
+    "lane": {"shape": "string", "description": "The lane it happened on, by id."},
+    "label": {"shape": "string", "description": "What happened: short. Detail goes in `note`."},
+    "kind": {"shape": "?enum:action|reply|work|wait|milestone", "description": "action (someone did something), reply (an answer), work (a job that took time), wait (time spent waiting), milestone (a stage reached)."},
+    "seconds": {"shape": "?number", "description": "How long it took; drawn as a bar from `at`. None: an instant, drawn as a dot."},
+    "status": {"shape": "?enum:problem|slow", "description": "problem (red: it failed or went wrong) or slow (amber: it took too long). Needs `note` saying why."},
+    "note": {"shape": "?string", "description": "Shown on hover and in the Table view; cite file:line or the log line here."}
+  }
+}

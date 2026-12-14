@@ -1,14 +1,17 @@
-import type { Agent, PublicDeploymentsState } from '@sdk';
+import { agentParticipant, type Agent, type PublicDeploymentsState, AgentMode } from '@sdk';
 import { isHubOnly } from '@sdk/utils/hub-runtime';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ChevronRight, Loader2, Mail, Server, Ticket } from 'lucide-react';
+import { ChevronRight, Loader2, Mail, MessageSquarePlus, Server, Ticket } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import { deploymentState } from '@src/components/items/item-state';
 import { Button } from '@src/components/ui/button';
+import { NewConversationDialog } from '@src/components/new-conversation-dialog/NewConversationDialog';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 
 import { providerIcon, useAgentChannels } from '@src/components/agent-resources/AgentWebhooksSection';
+import { AgentDeployWatch } from './AgentDeployWatch';
 import { isPublicPlace, useAgentPlaces, type AgentPlace } from './use-agent-places';
 import { usePlaceDisplay } from './use-place-display';
 import { AgentPeopleList } from './AgentPeopleList';
@@ -22,18 +25,18 @@ interface AgentPlacesColumnProps {
 
 /**
  * Where the agent answers — every deployment it is the main agent of, this computer first — each a link to
- * that deployment's page in its PROJECT's Deployments, where it is run. "Deploy" opens the project's
- * Deployments with this agent preset as the main agent of a new deployment. A deployment belongs to its
+ * that deployment's page in its PROJECT's Deployments, where it is run. A deployment belongs to its
  * project; the agent page only shows where it is main.
  */
 export function AgentPlacesColumn({ agent, onOpenInvite }: AgentPlacesColumnProps) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
   const display = usePlaceDisplay();
-  const { places } = useAgentPlaces(agent);
+  const { places, reload } = useAgentPlaces(agent);
   // The hub answers what is wired to the agent (links, connections) in one read.
   const wired = useAgentChannels(agent);
   const hub = isHubOnly();
+  const [talking, setTalking] = useState(false);
 
   const modeLabel = useModeLabel();
   const visible = (places ?? []).filter((p) => !isPublicPlace(p.deployment));
@@ -86,6 +89,7 @@ export function AgentPlacesColumn({ agent, onOpenInvite }: AgentPlacesColumnProp
 
   return (
     <section className="flex flex-col gap-3" aria-labelledby="agent-deployments" data-testid="agent-places">
+      <AgentDeployWatch agent={agent} reload={reload} />
       <h2 id="agent-deployments" className="text-sm font-semibold">
         <Trans>Deployments</Trans>
       </h2>
@@ -105,8 +109,8 @@ export function AgentPlacesColumn({ agent, onOpenInvite }: AgentPlacesColumnProp
         <ul className="flex flex-col divide-y rounded-md border" data-testid="agent-places-list">
           {inviteRow}
         </ul>
-      ) : visible.length === 0 && wired?.deployments.some((d) => d.agent_mode === 'private') ? null : visible.length ===
-        0 ? (
+      ) : visible.length === 0 &&
+        wired?.deployments.some((d) => d.agent_mode === AgentMode.Private) ? null : visible.length === 0 ? (
         <span className="text-xs text-muted-foreground" data-testid="agent-places-empty">
           <Trans>Not deployed yet — it runs nowhere until you launch it.</Trans>
         </span>
@@ -134,6 +138,20 @@ export function AgentPlacesColumn({ agent, onOpenInvite }: AgentPlacesColumnProp
                 </button>
                 {/* What this place answers is read in the agent's stream inbox: one StreamInbox per agent, so every
                     row opens the same place — a sibling of the row button, never nested in it. */}
+                {/* A conversation reaches the agent through the hub, which does not run this computer. */}
+                {!place.is_local && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="shrink-0 text-muted-foreground"
+                    onClick={() => setTalking(true)}
+                    aria-label={t`New conversation`}
+                    title={t`New conversation`}
+                    data-testid={`agent-place-new-conversation-${place.deployment.id}`}
+                  >
+                    <MessageSquarePlus className="h-4 w-4" />
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="icon"
@@ -150,7 +168,9 @@ export function AgentPlacesColumn({ agent, onOpenInvite }: AgentPlacesColumnProp
           })}
         </ul>
       )}
-      {wired?.deployments.some((d) => d.agent_mode === 'private') && <AgentPeopleList people={wired.people ?? []} />}
+      {wired?.deployments.some((d) => d.agent_mode === AgentMode.Private) && (
+        <AgentPeopleList people={wired.people ?? []} />
+      )}
       {wired && (wired.webhooks.length > 0 || wired.connections.length > 0) && (
         <div className="flex flex-col gap-1.5" data-testid="agent-wiring">
           <h3 className="text-xs font-semibold text-muted-foreground">
@@ -196,11 +216,16 @@ export function AgentPlacesColumn({ agent, onOpenInvite }: AgentPlacesColumnProp
           </ul>
         </div>
       )}
+      <NewConversationDialog
+        open={talking}
+        onClose={() => setTalking(false)}
+        initialParticipants={[agentParticipant(agent.typeId.id, agent.displayName || agent.name || '')]}
+      />
     </section>
   );
 
   function stateOf(place: AgentPlace): string {
-    if (place.deployment.status?.provider_state === 'paused') return t`Paused`;
+    if (deploymentState(place.deployment.status?.provider_state) === 'paused') return t`Paused`;
     // Planned and never placed (a refused or not-yet-run deploy): no machine answers, so never "Running".
     if (!place.is_local && place.deployment.status?.provider_state === 'planned') return t`Not started`;
     return place.is_local ? t`On` : t`Running`;

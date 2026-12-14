@@ -664,6 +664,11 @@ async def test_blind_last_resort_when_composer_marker_never_matches(tmp_path):
     fake._persist_transcript_session_id = _persist
     fake.notify_updated = _notify
 
+    async def _transition(_event, **_facts):
+        return False  # the saved status is not what this test checks
+
+    fake.transition = _transition
+
     resp = AgenticProcess._run_pty_prompt.__get__(fake)(MARKER, inactivity_timeout=0.4)
     async for _chunk in resp.body_iterator:
         pass

@@ -3,7 +3,7 @@
 Public surface:
 - ``transcript_streamer_registry``: process singleton.
   - ``subscribe(name, cb)`` — register a delta subscriber; returns unsub.
-  - ``notify_change(path)`` — FSOp entry point.
+  - ``notify_change(path)`` — the entry point of the transcript scans.
   - ``remove(session_id)`` — PTY-close hook.
   - ``start_idle_sweeper()`` / ``stop_idle_sweeper()`` — server lifecycle.
 - ``TranscriptStreamer``: per-session class (consumers rarely construct directly).

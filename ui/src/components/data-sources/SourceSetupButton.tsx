@@ -24,21 +24,20 @@ export function SourceSetupButton({ source }: { source: DataSource }) {
       }}
     >
       <Wrench className="size-3.5" />
-      {t`Setup`}
+      {t`Set up`}
     </Button>
   );
 }
 
-/** The source's settings page — a gear, for whoever wants more than Setup. */
+/** The source's settings page — a gear sized for a row's icon buttons, for whoever wants more than Setup. */
 export function SourceSettingsButton({ source, testId }: { source: DataSource; testId: string }) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
   const name = source.name || source.provider;
   return (
-    <Button
-      size="sm"
-      variant="ghost"
-      className="size-7 p-0"
+    <button
+      type="button"
+      className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
       title={t`Settings`}
       aria-label={t`Open settings of ${name}`}
       data-testid={testId}
@@ -47,7 +46,7 @@ export function SourceSettingsButton({ source, testId }: { source: DataSource; t
         openSource(navigation, source.id, 'settings');
       }}
     >
-      <Settings2 className="size-4" />
-    </Button>
+      <Settings2 className="size-3.5" />
+    </button>
   );
 }

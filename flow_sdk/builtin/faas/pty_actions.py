@@ -379,6 +379,7 @@ class PtyActionsMixin:
             # Advance the per-session output counter (activity signal; no data stored)
             seq = session_state_holder[0].next_seq() if session_state_holder else 0
             chunk_timestamp = time.time()
+            chunk_awake = time.monotonic()  # lag in awake time: a sleep between read and send is not loop lag
 
             # Write to PTY stream file for persistence
             if session_state_holder:
@@ -398,7 +399,7 @@ class PtyActionsMixin:
                 if toplog.is_on("pty"):
                     # Reader thread → event loop hop. A large lag means the loop is
                     # stalled or flooded — every client's output is late by this much.
-                    lag_ms = (time.time() - chunk_timestamp) * 1000
+                    lag_ms = (time.monotonic() - chunk_awake) * 1000
                     if lag_ms > 200 and time.time() - slow_output_logged_at[0] >= 1.0:
                         slow_output_logged_at[0] = time.time()
                         toplog.log("pty", "output_delayed shell=%s seq=%s loop_lag_ms=%.0f", shell_id, seq, lag_ms)

@@ -25,7 +25,8 @@ import { apiTestSetup, getTestSignupInfo, trackCreatedRows } from '../utils/test
 
 describe('the Documents tree with a non-markdown file open', () => {
   const signupInfo = getTestSignupInfo();
-  const projectDir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'mdhtmlleaf'));
+  // Not under the temp folder: a project there is never listed for documents.
+  const projectDir = fs.mkdtempSync(path.join(fs.realpathSync(os.homedir()), 'e2etest-mdhtmlleaf-'));
   fs.mkdirSync(path.join(projectDir, 'docs'));
   fs.writeFileSync(path.join(projectDir, 'docs', 'README.md'), '# readme\n');
   fs.writeFileSync(path.join(projectDir, 'docs', 'report.html'), '<!doctype html><title>r</title>');

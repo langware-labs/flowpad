@@ -94,6 +94,9 @@ stressDescribe('chat⇄terminal counter — one session, 10 switches, every turn
       };
 
       await vi.waitFor(() => expect(ap.session_id).toBeTruthy(), { timeout: BOOT_MS, interval: 500 });
+      // Wait for the seeded launchPrompt headless turn to finish before the first
+      // switchMode (session_id is assigned at turn start; a mid-turn switchMode is 409'd).
+      await ap.waitForReady({ timeout: BOOT_MS });
       const session: string = ap.session_id;
       const run = ap.id.replace(/-/g, '').slice(0, 6).toUpperCase();
 

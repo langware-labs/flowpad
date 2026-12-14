@@ -30,6 +30,11 @@
       "raw_prompt_suffix": "",
       "plugin_relative_path": null,
       "plugin_files": []
+    },
+    "opencode": {
+      "raw_prompt_suffix": "",
+      "plugin_relative_path": ".opencode/plugin",
+      "plugin_files": []
     }
   },
   "expected_persisted_session_events": [

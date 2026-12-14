@@ -2,7 +2,7 @@ import type { IEntity } from '../IEntity';
 import type { IDockPointer } from '../models/DockPointer';
 import { TypeId } from '../models/TypeId';
 import { EntityTypes } from '../schema/types';
-import { Tab, type INewTabOpts, type ITab, type TabEnsureResult } from '../entities/tab';
+import { Tab, type INewTabOpts, type ITab, type TabEnsureResult, type VibeMode } from '../entities/tab';
 import { ConnectionManager, type BroadcastMessage, type DataOpType } from '../websocket';
 import { TabLifecycleRegistry } from './tab-lifecycle-registry';
 import { ViewModeEvent, viewModeMemory } from './view-mode-memory';
@@ -211,6 +211,16 @@ export class TabManager {
 
 
 
+  /** A session's open tab — its terminal, chat and Vibe presentations are one row — or null. */
+  sessionTab(processId: string): Tab | null {
+    return this.snapshot.find((t) => t.visible && tabOwnsTarget(t, processId, EntityTypes.AgenticProcess)) ?? null;
+  }
+
+  /** The Vibe mode of a session's open tab (`Tab.vibe_mode`), or null when it has none. */
+  sessionVibeMode(processId: string): VibeMode | null {
+    return this.sessionTab(processId)?.vibe_mode ?? null;
+  }
+
   findByDockKey(key: string | null | undefined): Tab | null {
     return tabForDockKey(this.snapshot, key);
   }
@@ -289,6 +299,49 @@ export class TabManager {
       if (tab) this.recordViewModeEvent(tab, ViewModeEvent.TabCreate, viewMode);
     }
     return result;
+  }
+
+  /** Rows with a re-point request out (`repoint`): by dock key, the presentation shown LAST. */
+  private readonly repointing = new Map<string, IDockPointer>();
+
+  /**
+   * Store `dock` as the presentation its row reopens in. A session is ONE row
+   * whether it is shown as the Vibe host or as a shell, and the row's stored
+   * pointer is what its chip reopens. The row reads the new one at once and keeps
+   * it against any list answered meanwhile (`Tab.holdPointer`); the backend is
+   * told in the background — one request at a time per row, and the newest
+   * presentation wins, so a session shown as Vibe and straight back as a shell
+   * ends a shell row, whichever request was the one out.
+   */
+  repoint(dock: IDockPointer): void {
+    const key = dock.tabHash;
+    const stored = dock.toJSON?.();
+    const row = this.findByDockKey(key);
+    if (!key || !stored || !row) return;
+    const sending = this.repointing.has(key);
+    this.repointing.set(key, dock);
+    row.holdPointer(stored);
+    if (sending) return;
+    const done = (): void => {
+      row.holdPointer(null);
+      this.repointing.delete(key);
+    };
+    const send = (sent: IDockPointer): void => {
+      this.ensureDock(sent).then(
+        () => {
+          const newest = this.repointing.get(key);
+          if (newest && newest.toJSON?.() !== sent.toJSON?.()) send(newest);
+          else done();
+        },
+        (error: unknown) => {
+          // Not stored: the row is whatever the backend says it is.
+          console.warn('[tabs] re-pointing a tab failed', error);
+          done();
+          this.refreshInBackground();
+        },
+      );
+    };
+    send(dock);
   }
 
   /** Report a tab event to view-mode memory, against the tab's target. */
@@ -438,6 +491,7 @@ export class TabManager {
     this.broadcastHandler = null;
     this.attachedConnection = null;
     this.pendingIntentKey = null;
+    this.repointing.clear();
     this.lifecycle.resetForTests();
   }
 

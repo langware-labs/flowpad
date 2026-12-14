@@ -57,6 +57,12 @@ A multi-action skill for the Flowpad app. Identify the requested action from the
 > generates a self-contained deck from it. Do not hand-write slide HTML or
 > route this through `records`.
 
+> **Working on another person's machine through a live session is not an action of this
+> skill.** When the user asks to check, run or look at something on someone else's machine —
+> or the launch prompt says a live session is active — invoke the `live-session-helper`
+> skill: it covers the session's state, the kinds of turn its host approved, and how to send
+> and wait for each.
+
 ## Action: context
 
 Read the per-tab data-context the UI mirrors to the server. Use this whenever the user refers to "the current X" / "this X" / "the one I'm looking at" instead of giving an explicit TypeId.
@@ -144,7 +150,7 @@ For records, search, process or message actions, open the matching file in this 
 | search   | [`search.md`](search.md) |
 | process  | [`process.md`](process.md) |
 | doc comments | [`doc-comments.md`](doc-comments.md) — ask the person questions, or leave a note, ON a doc (drawn under the passage, never written into the file); reply in a comment's thread |
-| message  | [`message.md`](message.md) — read what someone sent (Flowpad conversations, never Slack/Gmail unprompted; needs cloud login) or send |
+| message  | [`message.md`](message.md) — read what someone sent (Flowpad conversations, never Slack/Gmail unprompted; needs cloud login) or send, and open a task for the person with the message (`--task`) |
 | credential test | `flow credentials test <name>` — is a key GOOD, not only present (exit 0 = the provider takes it). No test declared → the **cred-scan** skill, `cred-scan test <name>`, writes one |
 
 When composing two actions in this skill (e.g. `search` then `records`), read both

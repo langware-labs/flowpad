@@ -21,6 +21,8 @@ export interface ShowPlacement {
   host: boolean;
   /** The calling process's project (null: a global process). */
   project_id: string | null;
+  /** That tab is on Vibe `auto`: it becomes a Vibe tab now, and the target is presented inside it. */
+  enter?: boolean;
 }
 
 /**
@@ -61,6 +63,9 @@ export interface ShowTarget {
   /** Display label the backend resolved for the target (artifact/app/entity
    *  name, falling back to its title). */
   name?: string;
+  /** The state key the opener minted for a page this target runs (`with_state_key`): it rides the dock as
+   *  `stateKey`, so the app opens the page without asking. */
+  state_key?: string;
   /** dock: a SCREEN — the frontend's own dock-address fields, so the client
    *  builds its DockPointer without re-parsing a URL. */
   view_type?: string;

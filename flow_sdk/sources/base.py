@@ -280,11 +280,32 @@ class Source:
         result is handed to ``undo`` so nothing stays half-done, and only then does
         ``CancelledError`` propagate — a cancelled operation never changes anything after it
         raises.
+
+        Unless the engine STOPPED the read this call is part of (its limit, or a person): then what
+        the call registered with ``on_stop`` frees it first (a socket shut, so the blocked read
+        returns), and a call with no ``undo`` is abandoned rather than waited for — a read that
+        hangs must not hold its source for as long as the outside system stays silent.
         """
-        future = asyncio.ensure_future(asyncio.to_thread(fn, *args))
+        closers: list[Callable[[], object]] = []
+        token = _closers.set(closers)
+        try:
+            # The task copies this context now: the thread's ``on_stop`` appends to ``closers``.
+            future = asyncio.ensure_future(asyncio.to_thread(fn, *args))
+        finally:
+            _closers.reset(token)
         try:
             return await asyncio.shield(future)
         except asyncio.CancelledError:
+            run = read_context.get()
+            if run is not None and getattr(run, "stopping", False):
+                for close in closers:
+                    try:
+                        close()
+                    except Exception:  # noqa: BLE001 — freeing is best effort; the stop goes on
+                        pass
+                if undo is None:
+                    future.add_done_callback(_drop_result)
+                    raise
             await _settle(future, undo)
             raise
         except SourceError:
@@ -469,6 +490,51 @@ def _is_async_callable(obj: object) -> bool:
     return inspect.iscoroutinefunction(obj) or (callable(obj) and inspect.iscoroutinefunction(obj.__call__))
 
 
+#: What frees the ``_blocking`` call running in this thread when its read is stopped (``on_stop``).
+_closers: ContextVar[Optional[list[Callable[[], object]]]] = ContextVar("flow_blocking_closers", default=None)
+
+#: The engine's handle on the read (or send) a call is part of: an object with ``stopping`` (bool) and
+#: ``update(**fields)``. The engine sets it (``flow_sdk/ingest/read_run.py``); the contract only reads it.
+read_context: ContextVar[Optional[Any]] = ContextVar("flow_read_context", default=None)
+
+
+def on_stop(close: Callable[[], object]) -> None:
+    """From code running inside ``_blocking``: how to free this call when its read is stopped -- shut
+    the socket it blocks on, so the read returns. A no-op outside a ``_blocking`` call. A driver uses
+    this instead of a deadline of its own: the engine decides when a read is over."""
+    holder = _closers.get()
+    if holder is not None:
+        holder.append(close)
+
+
+def report_progress(**fields: Any) -> None:
+    """A driver adds to the read it is part of (``worker_id=...``, ``checked=...``); a no-op outside one."""
+    run = read_context.get()
+    if run is not None:
+        run.update(**fields)
+
+
+#: The account check of the read a call is part of: an async callable taking the identities the
+#: outside system says it is signed in as. The engine sets it when a read starts (``DriverRuntime.identify``).
+account_check: ContextVar[Optional[Callable[[Sequence[str]], Any]]] = ContextVar("flow_account_check", default=None)
+
+
+async def reads_as(*identities: str) -> None:
+    """From a read whose "who am I" comes with the read itself (a worker that looks at the page): the
+    account the outside system is signed in as. Raises ``AccountChanged`` when it is not the account this
+    channel reads, before anything the read brought is used; a no-op outside a read."""
+    check = account_check.get()
+    found = [i for i in identities if i]
+    if check is not None and found:
+        await check(found)
+
+
+def _drop_result(future: "asyncio.Future[Any]") -> None:
+    """An abandoned call's ending, read so asyncio does not warn; nothing uses it."""
+    if not future.cancelled():
+        future.exception()
+
+
 async def _settle(future: "asyncio.Future[T]", undo: Optional[Callable[[T], object]]) -> None:
     """Wait for ``future`` despite further cancellation, then undo a successful result."""
     while not future.done():
@@ -480,4 +546,19 @@ async def _settle(future: "asyncio.Future[T]", undo: Optional[Callable[[T], obje
         undo(future.result())
 
 
-__all__ = ["Altitude", "CollectionSource", "Family", "Scope", "Source", "positive_int", "scope_in", "scope_of", "scope_parts"]
+__all__ = [
+    "Altitude",
+    "CollectionSource",
+    "Family",
+    "Scope",
+    "Source",
+    "account_check",
+    "on_stop",
+    "positive_int",
+    "read_context",
+    "reads_as",
+    "report_progress",
+    "scope_in",
+    "scope_of",
+    "scope_parts",
+]

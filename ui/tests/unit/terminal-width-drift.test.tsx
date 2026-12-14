@@ -16,7 +16,7 @@
  * enter through the attach hook's `write`, and the PTY is the list of sizes the view sent it.
  */
 import { act, cleanup, render } from '@testing-library/react';
-import { ProcessStatus, type AgenticProcess } from '@sdk';
+import { SessionStatus, type AgenticProcess } from '@sdk';
 import React from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -299,7 +299,7 @@ afterEach(() => {
 const mockProcess = {
   id: '0b54c9f6-8f6e-4f0a-9a4e-2f0d64f7c111',
   typeId: null,
-  status: ProcessStatus.RUNNING,
+  status: SessionStatus.READY,
   busy: false,
   session_id: 'shell-sess-1',
   worker_type: 'claude',

@@ -1,11 +1,20 @@
-import { useMemo } from 'react';
-import type { Annotation } from '@sdk';
+import { useMemo, useState } from 'react';
+import { AgenticProcess, type Annotation } from '@sdk';
 import { useLingui } from '@lingui/react/macro';
 import { Popover, PopoverAnchor, PopoverContent } from '@src/components/ui/popover';
-import { addNote, deleteNote, saveNote, setTabMark, type NoteTarget } from '@src/hooks/use-entity-notes';
+import {
+  addNote,
+  deleteNote,
+  saveNote,
+  setTabMark,
+  notesByTarget,
+  useNotesAndMarks,
+  type NoteTarget,
+} from '@src/hooks/use-entity-notes';
 import { noteColor } from './note-palette';
 import { NoteCard, NoteComposer, NotesList } from './NoteViews';
 import { StickyNoteShape } from './StickyNoteShape';
+import { sendPromptToProcess } from '@src/terminal/send-prompt';
 
 /** What the strip's one notes popover is showing, and for which chip. */
 export type TabNotesView =
@@ -15,27 +24,6 @@ export type TabNotesView =
 
 /** The chip drags on pointer-down and selects on click; a notes press must do neither. */
 const stop = (e: React.SyntheticEvent) => e.stopPropagation();
-
-/** "Add a note" — beside the tab's bookmark star, shown with it after the hover delay. */
-export function TabNoteButton({ onClick }: { onClick: () => void }) {
-  const { t } = useLingui();
-  return (
-    <button
-      type="button"
-      title={t`Add a note`}
-      aria-label={t`Add a note`}
-      data-testid="tab-note-button"
-      onPointerDown={stop}
-      onClick={(e) => {
-        stop(e);
-        onClick();
-      }}
-      className="inline-flex shrink-0 items-center justify-center rounded opacity-80 hover:opacity-100"
-    >
-      <StickyNoteShape size={13} />
-    </button>
-  );
-}
 
 /** After the tab name: the newest note's colour and how many notes the entity has. */
 export function TabNotesBadge({ notes, onClick }: { notes: readonly Annotation[]; onClick: () => void }) {
@@ -119,6 +107,18 @@ export function TabNotesPopover({
             notes={notes}
             onAdd={() => onView({ key: view.key, mode: 'compose' })}
             onPick={(n) => onView({ key: view.key, mode: 'note', noteId: n.id })}
+            onSend={
+              target.typeId.type === AgenticProcess.type
+                ? (n) => {
+                    // A tab note sent to its session is used up: prompt, then delete.
+                    void sendPromptToProcess(target.typeId.id, n.content ?? '').then(async (sent) => {
+                      if (!sent) return;
+                      await deleteNote(n);
+                      if (notes.length <= 1) onClose();
+                    });
+                  }
+                : undefined
+            }
           />
         )}
         {view.mode === 'note' && note && (
@@ -134,5 +134,33 @@ export function TabNotesPopover({
         )}
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** The same notes badge for a view's own header (a session's top bar): the tab's
+ *  notes, seen where the user is working; a click opens them in the same popover. */
+export function EntityNotesBadge({ target }: { target: NoteTarget }) {
+  const { notes: all, marks } = useNotesAndMarks();
+  const key = target.typeId.toString();
+  const notes = useMemo(() => notesByTarget(all).get(key) ?? [], [all, key]);
+  const mark = useMemo(() => notesByTarget(marks).get(key)?.[0], [marks, key]);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [view, setView] = useState<TabNotesView | null>(null);
+  if (notes.length === 0) return null;
+  return (
+    <span ref={setAnchor} className="pointer-events-auto inline-flex" data-testid="header-notes-badge">
+      <TabNotesBadge notes={notes} onClick={() => setView({ key, mode: 'list' })} />
+      {view && (
+        <TabNotesPopover
+          view={view}
+          target={target}
+          notes={notes}
+          mark={mark}
+          anchor={anchor}
+          onView={setView}
+          onClose={() => setView(null)}
+        />
+      )}
+    </span>
   );
 }

@@ -7,8 +7,11 @@ import type { ITrigger, ScheduleWhen } from '@sdk';
 import {
   defaultDraft,
   draftFromTrigger,
+  draftFromJson,
   draftProblems,
+  draftToCloudSchedule,
   draftToFields,
+  withRunsOn,
   scheduleExpr,
   scheduleFromWhen,
   type ScheduleDraft,
@@ -126,6 +129,38 @@ describe('what is missing', () => {
     d.schedule = sched({ preset: 'cron', cron: '0 9 *' });
     d.then = { choice: 'run_script', agentTypeId: '', prompt: '', scriptPath: '/x.sh' };
     expect(draftProblems(d)).toEqual(['cron']);
+  });
+});
+
+describe('who gets the result, and where it runs', () => {
+  const row = {
+    name: 'brief',
+    trigger_type: 'schedule',
+    runs_on: 'machine-1',
+    actions: [{ action_type: 'run_agent', target_type_id: 'agent-a', prompt: 'go', deliver_to: 'me@example.com' }],
+  } as unknown as ITrigger;
+  const cloudOf = (d: ReturnType<typeof draftFromTrigger>) => draftToCloudSchedule(d, { fallbackTimezone: 'UTC' });
+
+  it('saving a cloud schedule keeps both', () => {
+    expect(cloudOf(draftFromTrigger(row, null, true))).toMatchObject({
+      deliver_to: 'me@example.com',
+      runs_on: 'machine-1',
+    });
+  });
+
+  it('applying the JSON of a cloud schedule keeps it on Flowpad cloud and on its machine', () => {
+    const current = draftFromTrigger(row, null, true);
+    const next = draftFromJson(draftToFields(current) as ITrigger, current);
+    expect(next.runsOn).toEqual({ kind: 'hub' });
+    expect(cloudOf(next)).toMatchObject({ deliver_to: 'me@example.com', runs_on: 'machine-1' });
+  });
+
+  it('moving a cloud machine schedule to Flowpad cloud keeps both; this computer is no cloud machine', () => {
+    const local = draftFromTrigger({ ...row, deliver_to: 'me@example.com' } as ITrigger, null);
+    expect(draftToFields(local).deliver_to).toBe('me@example.com');
+    const places = [{ is_local: false, deployment: { id: 'machine-1' } }];
+    expect(cloudOf(withRunsOn(local, { kind: 'hub' }, places)).runs_on).toBe('machine-1');
+    expect(cloudOf(withRunsOn(local, { kind: 'hub' }, [{ ...places[0], is_local: true }])).runs_on).toBeUndefined();
   });
 });
 

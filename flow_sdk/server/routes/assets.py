@@ -10,6 +10,7 @@ Endpoints:
   containing folder asset; ``null`` when nothing owns the path. Never indexes.
 """
 
+import asyncio
 from pathlib import Path
 from typing import Optional
 
@@ -34,6 +35,7 @@ async def _markdown_vaults() -> list[dict]:
     The single **user** vault is the user-level ``docs/`` knowledge dir.
     """
     from flow_sdk.builtin.project import Project  # noqa: PLC0415
+    from flow_sdk.fs_store.path_utils import indexable_stored_mounts  # noqa: PLC0415
     from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
 
     seen: set[str] = set()
@@ -64,13 +66,17 @@ async def _markdown_vaults() -> list[dict]:
          record_project_id=None, label="User docs")
 
     # One vault per project, rooted at the project ROOT (mount path).
-    for proj in await Project.get_all():
-        mount = getattr(proj, "fs_storage_mount_path", None)
-        if not mount:
+    # Stored fields only: this builds no Project, however many there are. A project in a temp
+    # folder is not indexed, so it has no documents to list.
+    rows = await Project.get_all_rows(["fs_storage_mount_path"])
+    indexable = indexable_stored_mounts(row.get("fs_storage_mount_path") for row in rows)
+    for row in rows:
+        mount = row.get("fs_storage_mount_path")
+        if mount not in indexable:
             continue
         name = Path(mount).name or str(mount)
         record_project_id = Project.derive_id_for_path(str(mount))
-        entity_id = str(getattr(proj, "id", "") or "") or record_project_id
+        entity_id = str(row.get("id") or "") or record_project_id
         _add(str(mount), scope="project", project_id=entity_id,
              record_project_id=record_project_id, label=f"Project docs ({name})")
 
@@ -119,6 +125,7 @@ async def get_asset_types():
 @router.get("/api/v1/assets/markdown-files")
 async def list_markdown_files(
     root: str = Query(..., description="Absolute filesystem path of the vault root to walk."),
+    under: Optional[str] = Query(default=None, description="A folder relative to root: list only that subtree."),
 ):
     """Walk a vault root for the ``.md`` files in its doc folders, honoring ``.gitignore``.
 
@@ -135,7 +142,9 @@ async def list_markdown_files(
         return JSONResponse(
             content={"status": "SUCCESS", "data": {"files": []}},
         )
-    files = walk_markdown_files(root_path)
+    # A whole-tree walk takes seconds on a big root: off the loop, or every WS message
+    # (a terminal's keystrokes included) waits behind it.
+    files = await asyncio.to_thread(walk_markdown_files, root_path, under)
     return JSONResponse(content={"status": "SUCCESS", "data": {"files": files}})
 
 

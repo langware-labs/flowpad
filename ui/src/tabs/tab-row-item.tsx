@@ -1,5 +1,4 @@
 import { i18n } from '@lingui/core';
-import { msg } from '@lingui/core/macro';
 /**
  * One ordering, one chip shape. `tabItem` maps a backend `Tab` (the single
  * render source) → a `TabStripItem` for EVERY tab kind — terminal (shell /
@@ -241,7 +240,7 @@ function chipFor(tab: Tab, lifecycle: TabLifecycleEntry | null): TabStripItem {
       isDisabled,
       hasError: lifecycleOverlay.hasError,
       statusReason,
-      guestNote: isGuestTab(tab) ? i18n._(msg`This asset is not part of this project`) : undefined,
+      guest: guestOf(tab),
       card:
         docCard({
           tab,
@@ -281,16 +280,24 @@ function chipFor(tab: Tab, lifecycle: TabLifecycleEntry | null): TabStripItem {
   };
 }
 
+/** A guest tab's projects: where its content lives and the strip it sits in. */
+function guestOf(tab: Tab): TabStripItem['guest'] {
+  if (!isGuestTab(tab)) return undefined;
+  return { projectId: tab.target_project_id, homeProjectId: tab.project_id };
+}
+
 /** A guest tab shows content owned by another project than the tab's own. Both
  *  ids must be known — a projectless tab or target is never a guest. */
-export function isGuestTab(tab: Pick<Tab, 'project_id' | 'target_project_id'>): boolean {
+export function isGuestTab<T extends Pick<Tab, 'project_id' | 'target_project_id'>>(
+  tab: T,
+): tab is T & { project_id: string; target_project_id: string } {
   return !!tab.project_id && !!tab.target_project_id && tab.project_id !== tab.target_project_id;
 }
 
 /** Map the ordered tabs → chips. */
 export function useTabStripItems(tabs: Tab[]): TabStripItem[] {
   const lifecycles = useTabLifecycles();
-  const { currentDock } = useDockNavigation();
+  const { currentDock, navigation } = useDockNavigation();
 
   // The scope-keyed Assets browser tab is reused verbatim across in-tab
   // navigation, so its stored name/icon (scope: "<project>'s Assets") are frozen
@@ -331,8 +338,22 @@ export function useTabStripItems(tabs: Tab[]): TabStripItem[] {
       tabs.map((tab) => {
         const key = tabKey(tab);
         const item = tabItem(tab, lifecycles.get(key) ?? null);
+        // Built on click: only "Open in <project>" needs the re-rooted dock.
+        if (item.guest && tab.dockPointer) {
+          const { dockPointer } = tab;
+          const { projectId } = item.guest;
+          item.guest.open = () => navigation.openDock(new DockPointer(dockPointer).inOwnProject(projectId));
+        }
         if (key === currentDock?.tabHash && activeAssetTitle) {
           item.title = activeAssetTitle;
+        }
+        // A view that folds several screens into one chip is named by the screen on show (the
+        // endpoints view: LLM or Cloud APIs). A chip that carries another name (one the user gave) keeps it.
+        // Matched by view, not by key: such a view has one chip, and a hub page spells its key differently.
+        if (currentDock?.viewType && tab.dockPointer?.viewType === currentDock.viewType) {
+          const base = viewerTitle(currentDock.viewType);
+          const shown = viewerTitle(currentDock.viewType, currentDock.pointer);
+          if (shown && shown !== base && item.title === base) item.title = shown;
         }
         // The ACTIVE Assets tab follows the asset on screen: its icon, tooltip and card.
         if (key === currentDock?.tabHash && currentDock.viewType === ViewType.ASSETS) {
@@ -360,7 +381,7 @@ export function useTabStripItems(tabs: Tab[]): TabStripItem[] {
         }
         return item;
       }),
-    [tabs, lifecycles, currentDock, focusType, focusId, focusEditable, focusEntity, activeAssetTitle],
+    [tabs, lifecycles, currentDock, navigation, focusType, focusId, focusEditable, focusEntity, activeAssetTitle],
   );
 }
 

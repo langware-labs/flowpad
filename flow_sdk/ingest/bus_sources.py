@@ -20,6 +20,8 @@ logger = logging.getLogger(__name__)
 
 _UNSUBSCRIBE: list = []
 _INFLIGHT: set = set()
+# provider -> a delivery is queued or running (key present); another pass was asked for (value)
+_AGAIN: dict[str, bool] = {}
 
 
 def bus_fed_drivers() -> list:
@@ -69,8 +71,15 @@ def _handler_for(provider: str, wants=None):
         from flow_sdk.request_context.detached import add_detached_done_callback, create_detached_task  # noqa: PLC0415
 
         async def pull() -> None:
+            # One delivery per driver: an event that lands while one is queued or running asks it for one more
+            # pass. A write fires several events (comment, task, ledger tag) and each used to poll every source.
+            # Registered here, not when the delivery starts, so a burst landing at once is one delivery.
+            if provider in _AGAIN:
+                _AGAIN[provider] = True
+                return
+            _AGAIN[provider] = False
             # Detached: its own session, never the writer's.
-            task = create_detached_task(deliver(provider, event.tag, data), name=f"bus-source:{provider}")
+            task = create_detached_task(_drain(provider, event.tag, data), name=f"bus-source:{provider}")
             _INFLIGHT.add(task)
             add_detached_done_callback(task, _INFLIGHT.discard)
 
@@ -83,6 +92,18 @@ def _handler_for(provider: str, wants=None):
             add_detached_done_callback(registering, _INFLIGHT.discard)
 
     return _on_event
+
+
+async def _drain(provider: str, tag: str, data: dict[str, Any]) -> None:
+    """Deliver, then once more while events arrived meanwhile (only the first event's tag is logged)."""
+    try:
+        while True:
+            _AGAIN[provider] = False  # a pass not yet started covers every event so far
+            await deliver(provider, tag, data)
+            if not _AGAIN[provider]:
+                return
+    finally:
+        _AGAIN.pop(provider, None)
 
 
 async def deliver(provider: str, tag: str, data: dict[str, Any]) -> int:
@@ -106,10 +127,21 @@ async def deliver(provider: str, tag: str, data: dict[str, Any]) -> int:
     return polled
 
 
+async def nudge_message_sources() -> None:
+    """Every source fed by arriving conversation messages pulls once, now — for news that is not announced on the
+    bus (a held message, messages missed while the hub was away)."""
+    from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
+    from flow_sdk.stream_inbox.stream_inbox_on_tag import CONVERSATION_MESSAGE_TAG  # noqa: PLC0415
+
+    for driver in bus_fed_drivers():
+        if CONVERSATION_MESSAGE_TAG in driver.cls.bus_topics:
+            await DataSource.nudge(driver.provider)
+
+
 async def settle() -> None:
     """Wait for every delivery in flight — a test's (or a shutdown's) barrier."""
     while _INFLIGHT:
         await asyncio.gather(*list(_INFLIGHT), return_exceptions=True)
 
 
-__all__ = ["bus_fed_drivers", "deliver", "principal_channel_for", "settle", "start", "stop"]
+__all__ = ["bus_fed_drivers", "deliver", "nudge_message_sources", "principal_channel_for", "settle", "start", "stop"]

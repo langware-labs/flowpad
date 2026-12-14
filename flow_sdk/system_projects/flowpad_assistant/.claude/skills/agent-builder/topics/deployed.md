@@ -26,8 +26,6 @@ real people can reach it, so this topic is the one where the user's go matters m
 
 ## Ask
 
-- Where does it run: on this computer (free, only while it is awake) or on a cloud
-  machine of its own?
 - Who reaches it, and how — its email, a phone number, a chat endpoint, or only on a
   schedule?
 - Which credentials does it need (a mailbox, an API key)? Names only — the user
@@ -39,7 +37,8 @@ real people can reach it, so this topic is the one where the user's go matters m
 
 1. Get the agent working in a chat first (`topics/chat.md`) — a deployment only
    changes where it runs, not how it behaves.
-2. List what it needs in `requirements` (names of credentials and variables).
+2. List what it needs in `requirements` (names of credentials, variables and tools —
+   `modes/build.md` step 3.6; limit what it may run, step 3.7).
 3. Put hard rules for strangers in the prompt: who it may answer, what it may reveal,
    when to hand off to a person.
 4. **A channel has no display.** Someone writing by email, WhatsApp or the chat
@@ -51,23 +50,25 @@ real people can reach it, so this topic is the one where the user's go matters m
 
 ## Channels — how people reach it
 
-A deployment answers only the agent's **channels**, and a new agent has none. A channel
-is a data source whose driver can send (a mailbox, a WhatsApp number, a chat
-endpoint). Add it with *Give it a channel* in `references/screens.md`; its setup,
-credentials and verification are the `connect-data-source` skill's job. Without a
-channel a running deployment has nothing to answer.
+A deployment answers only the agent's **channels**. A channel is a data source whose
+driver can send. One comes by itself: a machine signed in as the agent (a Flowpad cloud
+deployment) adds **Flowpad Conversations**, so people talk to it in a Flowpad
+conversation with nothing to set up — never add that one by hand. Any other (a mailbox,
+a WhatsApp number) is added with *Give it a channel* in `references/screens.md`; its
+setup, credentials and verification are the `connect-data-source` skill's job.
 
 ## Deploy — the user's clicks
 
 Say who will be able to reach the agent, get an explicit go, then:
 
-- *Deploy it* and *Give it credentials* from `references/screens.md`. A deployment
-  stays blocked until every credential it needs is filled.
+- *Deploy it* and *Give it credentials* from `references/screens.md`. A missing
+  credential does not stop a launch (the agent runs without it until it is set); a
+  missing permission or connection does.
 - The command-line equivalent is `flow agent deploy <name> [--environment <env>]`;
   prefer the screen so the user sees the missing credentials.
 - A deployment places the agent's project with the agent as its main agent; per-deployment
   differences are the deployment's own overrides, set in its settings — never agent.json.
-- A recurring job is *Schedule it* from `references/screens.md`.
+- A recurring job is *Schedule it* from `references/screens.md`, after deploying.
 
 ## Show and test
 

@@ -83,6 +83,13 @@ class ChoiceEntry(DataSpec):
     name: str = ""
 
 
+def choice_id(value: Any) -> str:
+    """The id a choosable field holds: a typed string as is, a picked entry (``ChoiceEntry`` or its
+    stored ``{id, name}``) by its id."""
+    entry = value.get("id") if isinstance(value, Mapping) else getattr(value, "id", value)
+    return str(entry or "").strip()
+
+
 class SourceConfig(DataSpec):
     """Base of every driver's ``Config``. Frozen: a config is a value."""
 
@@ -215,4 +222,4 @@ def config_error(exc) -> str:
     return f"config.{name} is not valid: {value}"
 
 
-__all__ = ["ChoiceEntry", "SourceConfig", "coerce_value", "config_error"]
+__all__ = ["ChoiceEntry", "SourceConfig", "choice_id", "coerce_value", "config_error"]

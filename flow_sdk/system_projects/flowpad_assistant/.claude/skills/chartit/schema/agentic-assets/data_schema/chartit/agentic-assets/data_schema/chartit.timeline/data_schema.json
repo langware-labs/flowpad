@@ -1,0 +1,10 @@
+{
+  "type": "data_schema",
+  "fields": {
+    "title": {"shape": "?string", "description": "The chart's title, shown over the canvas."},
+    "start": {"shape": "string", "description": "When the timeline begins: an ISO 8601 date-time with its offset. Every event's `at` counts from here."},
+    "lanes": {"shape": ["chartit.timeline_lane"], "description": "The rows, top to bottom: who or what acts (a person, an agent, a tool, a model)."},
+    "phases": {"shape": "?[chartit.timeline_phase]", "description": "The stages of the journey, drawn as bands across every lane."},
+    "events": {"shape": ["chartit.timeline_event"], "description": "What happened, each on one lane at one time; with `seconds`, a bar for how long it took."}
+  }
+}

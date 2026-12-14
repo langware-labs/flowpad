@@ -146,6 +146,27 @@ async def test_a_row_the_batch_proved_absent_is_created_without_reading_for_it()
 
 
 @async_context
+async def test_a_row_mirrored_in_a_batch_is_found_by_search_after_the_batch():
+    """Inside a batch a new row's FTS entry is buffered, then written with the others in one insert when the
+    batch exits. The test above can only show that no FTS delete ran; this one shows the entries landed."""
+    import uuid
+
+    from flow_sdk.builtin.conversation import Conversation
+    from flow_sdk.db import get_db_driver
+
+    word = f"zq{uuid.uuid4().hex[:12]}"  # a token no other row carries
+    ids = [str(uuid.uuid4()) for _ in range(3)]
+    async with Conversation.mirror_batch(ids) as found:
+        assert found == {}
+        for n, conv_id in enumerate(ids):
+            await Conversation.mirror_from_hub({"id": conv_id, "title": f"{word} batched {n}"},
+                                               existing=None, notify=False)
+
+    hits = await get_db_driver().fts_search(word, limit=10)
+    assert {str(hit.id) for hit in hits} == set(ids), f"search after the batch found {[str(h.id) for h in hits]}"
+
+
+@async_context
 async def test_a_mirror_batch_still_keeps_links_on_a_create_over_an_existing_row():
     """Only ids the batch itself read as absent skip the read-back. A fresh instance saved over a row
     the batch found — or a second fresh instance for an id it just created — still merges the stored

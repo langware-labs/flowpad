@@ -147,7 +147,8 @@ async function userStreamInbox(page: Page) {
 
 test('1. the header line shows the user\'s channels as round marks', async ({ page }) => {
   const { bar, rows } = await userStreamInbox(page);
-  const line = page.getByTestId('stream-inbox-select-all-row');
+  // The user's stream inbox carries its channels on the primary-actions row (an agent's, on the select-all row).
+  const line = page.getByTestId('stream-inbox-primary-actions');
   await expect(line.getByTestId('attached-channels')).toHaveAttribute('data-owner', /^user-/);
 
   const marks = userMarksOf(bar);
@@ -182,7 +183,7 @@ test('1. the header line shows the user\'s channels as round marks', async ({ pa
 //       conversation of the user's adds a row too, and the list shows one page only. Check GET
 //       /api/v1/graph/task, the user's other conversations, and whether a Tasks mark is on the bar.
 // flowpad:endcapsule tag
-test('2. a mark filters; × shows everything again', async ({ page }) => {
+test('2. a mark filters; clicking it again shows everything', async ({ page }) => {
   const { bar, rows } = await userStreamInbox(page);
   // Exactly the delivered rows. More than that? Read the tag capsule on top of this test.
   const all = nonces.length;
@@ -198,18 +199,17 @@ test('2. a mark filters; × shows everything again', async ({ page }) => {
   }
   await expect(mark).toHaveAttribute('aria-pressed', 'true');
   for (const other of await others.all()) await expect(other.locator(':scope > :first-child')).toHaveCSS('filter', /grayscale/);
-  await expect(bar.getByTestId('attached-channels-clear')).toBeVisible();
-  await expect(bar.getByTestId('attached-channels-add')).toHaveCount(0);
-  // Only the + swaps for × (c2dd41599); the details control stays put.
+  // The + and the details control stay put while filtering.
+  await expect(bar.getByTestId('attached-channels-add')).toBeVisible();
   await expect(bar.getByTestId('attached-channels-details')).toBeVisible();
   // Only rows whose latest message came through that source: both of ours, each wearing its chip.
   for (const nonce of nonces) await expect(rows.filter({ hasText: nonce })).toHaveCount(1);
   const chipped = rows.filter({ has: page.locator('[data-chip-type="source"]') });
   await expect(rows).toHaveCount(await chipped.count());
 
-  await bar.getByTestId('attached-channels-clear').click();
+  await mark.click();
   await expect(rows).toHaveCount(all);
-  // × lights every mark again.
+  // Clicking the only lit mark lights every mark again.
   await expect(mark).toHaveAttribute('aria-pressed', 'true');
   for (const other of await others.all()) await expect(other).toHaveAttribute('aria-pressed', 'true');
   await expect(bar.getByTestId('attached-channels-add')).toBeVisible();
@@ -234,21 +234,18 @@ test('3. the details popover is where on/off and delete live', async ({ page }) 
   await expect(mark).toHaveClass(/border-dashed/);
   await expect.poll(() => sourceStatus(sourceId)).toBe('disabled');
 
-  // On: a toast, and Slack owes a Verify — the "!" badge with the step under the name.
+  // On: a toast, and the source is back where it stood — a resume never sends a verified source
+  // through setup again (2109fba37).
   await row.getByTestId('attached-channel-switch').click();
   await expect(
     page.locator('section[aria-label^="Notifications"] [data-sonner-toast]').filter({ hasText: 'Resumed — it polls on the next tick.' }),
   ).toBeVisible();
-  await expect.poll(() => sourceStatus(sourceId)).toBe('setup');
-  await expect(mark).toHaveAttribute('data-state', 'parked');
-  await expect(mark).toContainText('!');
-  await expect(row.getByTestId('attached-channel-verify')).toHaveText('Setup required');
+  await expect.poll(() => sourceStatus(sourceId)).toBe('active');
 
-  // The Data Sources screen, from the (still open) list's footer; Verify there.
+  // The Data Sources screen, from the (still open) list's footer, shows it active.
   await list.getByTestId('attached-channels-see-all').click();
   await expect(page.getByTestId('data-sources-view')).toBeVisible();
   const card = page.locator('[data-testid="source-card"][data-provider="slack"]').filter({ hasText: USER_SOURCE });
-  await card.getByTestId(`source-verify-${sourceId}`).click();
   await expect(card).toHaveAttribute('data-status', 'active');
 
   // Back on the stream inbox, the mark has its green dot.
@@ -275,27 +272,27 @@ test('4. an agent\'s bar is its own', async ({ page }) => {
   await agentBar.getByTestId('attached-channels-add').click();
   const dialog = page.getByRole('dialog').filter({ has: page.getByTestId('step-crumb-0').filter({ hasText: /^Add a channel$/ }) });
   await expect(dialog).toBeVisible();
-  // Slack is set up by its guided wizard (96f7d89a6): the add form asks for a name only, then gives way to the
-  // wizard. Where Flow-Slack is offered too the tile is a group that asks which first.
+  // Where Flow-Slack is offered too the Slack tile is a group that asks which first.
   await dialog.getByTestId('provider-group-Slack').or(dialog.getByTestId('provider-slack')).first().click();
   const member = dialog.getByTestId('group-member-slack');
   if (await member.isVisible().catch(() => false)) await member.click();
   await dialog.locator('#ds-name').fill(AGENT_SOURCE);
-  await dialog.getByRole('button', { name: 'Add and set up' }).click();
-  // Closing the wizard closes both and leaves the source unverified — which is what parks it.
-  await expect(dialog.getByTestId('setup-wizard-panel')).toBeVisible();
-  await page.keyboard.press('Escape');
+  // Slack is set up by signing in with Slack (538fd4c0d), not a wizard: the add saves the source unverified,
+  // which is what parks it.
+  await dialog.getByRole('button', { name: 'Add source' }).click();
   await expect(dialog).toBeHidden();
 
   // The stream inbox header line: the agent's own mark, parked on its Verify.
   const line = page.getByTestId('stream-inbox-select-all-row');
   const bar = line.getByTestId('attached-channels');
   await expect(bar).toHaveAttribute('data-owner', `agent-${agentId}`);
-  const marks = bar.getByTestId('attached-channel');
-  await expect(marks).toHaveCount(1);
-  await expect(marks.first()).toHaveAttribute('aria-label', new RegExp(`^${AGENT_SOURCE}`));
-  await expect(marks.first()).toHaveAttribute('data-state', 'parked');
-  await expect(marks.first()).toContainText('!');
+  // A source that needs the person is not a mark: it waits in the bar's one warnings chip (3dc7de55e).
+  await expect(bar.getByTestId('attached-channel')).toHaveCount(0);
+  const warnings = bar.getByTestId('channel-warnings-chip');
+  await expect(warnings).toHaveAttribute('aria-label', '1 channels need attention');
+  await warnings.click();
+  await expect(page.getByTestId('attached-channel-row').filter({ hasText: AGENT_SOURCE })).toHaveCount(1);
+  await page.keyboard.press('Escape');
   // The list renders — not the "no channel" empty state.
   await expect(page.getByTestId('agent-stream-inbox-view')).not.toContainText('No channel reaches this Agent yet');
 

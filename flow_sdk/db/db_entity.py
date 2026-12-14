@@ -113,26 +113,16 @@ class DBEntity(DBBaseRecord):
         This solves the issue where in-place list/dict modifications (append, remove,
         etc.) don't trigger __setattr__ and thus don't mark the entity as dirty.
         """
-        # Use class.model_fields instead of instance to avoid deprecation warning
-        for field_name in self.__class__.model_fields.keys():
-            value = getattr(self, field_name, None)
-
-            if value is None:
+        # Inspect __dict__ directly instead of walking every declared model field
+        # with getattr(): almost all fields are None or immutable scalars.
+        for field_name, value in self.__dict__.items():
+            # Private and special fields are never wrapped.
+            if field_name == "expand" or field_name.startswith("_"):
                 continue
-
-            # Skip private fields and special fields
-            if field_name.startswith("_") or field_name in ("expand",):
-                continue
-
-            # Wrap lists in TrackedList
             if isinstance(value, list) and not isinstance(value, TrackedList):
-                tracked = TrackedList(value, parent=self)
-                object.__setattr__(self, field_name, tracked)
-
-            # Wrap dicts in TrackedDict
+                object.__setattr__(self, field_name, TrackedList(value, parent=self))
             elif isinstance(value, dict) and not isinstance(value, TrackedDict):
-                tracked = TrackedDict(value, parent=self)
-                object.__setattr__(self, field_name, tracked)
+                object.__setattr__(self, field_name, TrackedDict(value, parent=self))
 
         return self
 
@@ -441,7 +431,7 @@ class DBEntity(DBBaseRecord):
             # here — mirrors the DBEntity→typeid coercion above.
             owner = TypeId(owner)
 
-        notify_created = not self.exist_in_db
+        self._inserted = False  # before the early return: a skipped save inserted nothing
         if not self.dirty:
             return self
 
@@ -455,10 +445,8 @@ class DBEntity(DBBaseRecord):
 
         # Must notify after the entity is saved to the DB and the children are saved
         if notify:
-            if notify_created:
-                op = OperationType.CREATE
-            else:
-                op = OperationType.UPDATE
+            # What the write DID, not ``exist_in_db``: a row received from the hub has no creator stamp.
+            op = OperationType.CREATE if self._inserted else OperationType.UPDATE
             # from_entity = the save's owner — rides the notification so the
             # unified-bus adapter can stamp containment scope (phase 3).
             # Announced once the write is DURABLE. Inside a caller's transaction
@@ -507,8 +495,14 @@ class DBEntity(DBBaseRecord):
         emit_entity_tag(op_message)
         await handle_entity_op(op_message)
 
+    #: A type whose ``updated_date`` is derived from something else (a conversation's is its newest
+    #: message's send time) keeps it through an ordinary update: only its own writer moves it.
+    updated_date_is_derived: ClassVar[bool] = False
+
     async def update(self: DBEntityType) -> DBEntityType:
+        derived = self.updated_date if self.updated_date_is_derived else None
         self._db.reset_update_fields(self)
+        self.updated_date = derived
         return await self.save(None)
 
     async def delete(self):
@@ -872,9 +866,9 @@ class DBEntity(DBBaseRecord):
         return _all
 
     @classmethod
-    async def get_all_rows(cls) -> list[dict]:
+    async def get_all_rows(cls, fields: Sequence[str] | None = None) -> list[dict]:
         """Every row of this type as stored fields, without building entities (see the driver)."""
-        return await cls._db.get_all_rows(cls.get_type())
+        return await cls._db.get_all_rows(cls.get_type(), fields)
 
     @property
     def is_private(self) -> bool | None:

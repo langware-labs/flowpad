@@ -1,4 +1,4 @@
-import { normalizeMembershipRoles, ROLE_GRANTS } from '../models/roles';
+import { normalizeMembershipRoles, ROLE_GRANTS, withoutGuest } from '../models/roles';
 import { makeObservable, observable, reaction, runInAction } from 'mobx';
 import { dataManager } from '../APIEntity';
 import { ApiResponse } from '../ApiResponse';
@@ -174,9 +174,9 @@ class MembershipService {
     });
   }
 
-  /** Grantable choices from the generated canonical hub role registry. */
+  /** Grantable choices from the generated canonical hub role registry (``guest`` is the hub's to grant). */
   async fetchShareRoles(): Promise<string[]> {
-    return [...ROLE_GRANTS.owner];
+    return withoutGuest(ROLE_GRANTS.owner);
   }
 
   async createMembership(entity_typeId: TypeId, membershipRequest: IMembershipRequest): Promise<void> {

@@ -11,7 +11,7 @@
 import { useCallback, useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
-import { isProcessFailed, isProcessLive, type AgenticProcess, type FlowMessage } from '@sdk';
+import { isEnded, isSessionError, type AgenticProcess, type FlowMessage } from '@sdk';
 import { SenderKind, senderOf } from '@sdk/models/MessageSender';
 import type { FlowEvent } from '@sdk/tags/EventBus';
 import { useOnTag } from '@sdk/react/hooks';
@@ -65,8 +65,9 @@ export function lifecyclesOf(
       open.push(fm);
       const session = sessions?.get(fm.id);
       const status = String(session?.status ?? '');
-      if (session && isProcessLive(status)) out.set(fm.id, HANDLING);
-      else if (session && isProcessFailed(status)) out.set(fm.id, { state: LifecycleState.Failed, detail: String(session.name ?? '') });
+      // Handling while its session lives (working, waiting, or ready between turns), as before the status rename.
+      if (session && !isEnded(status)) out.set(fm.id, HANDLING);
+      else if (session && isSessionError(status)) out.set(fm.id, { state: LifecycleState.Failed, detail: String(session.name ?? '') });
       else out.set(fm.id, fm.origin?.key && handled.has(fm.origin.key) ? HANDLING : ARRIVED);
       continue;
     }

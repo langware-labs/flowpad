@@ -1,60 +1,184 @@
 """Which browser a session uses — one rule, read at every launch.
 
-Session override (``context_data["browser"]``) > the legacy ``chrome`` flag (a caller
-that asked for ``--chrome``) > the project's ``browser`` in ``project_manifest.json``
-> ``agent``. A harness whose driver has no extension always gets ``agent``.
+A choice is a browser's id (``<app>:<profile>``), nothing else. Most specific first:
 
-``agent`` attaches ONE MCP server, ``browser`` (``flow_sdk/core/agent_browser.py``);
-``extension`` passes ``--chrome`` and attaches no browser server.
+============  ================================================================================
+``user``      the person ordered it for this session (``flow browser select``)
+``launch``    the launch context named it: a message channel read through a page names its own
+``selected``  the ONE browser selected on this computer (the footer menu, ``flow browser use``)
+``none``      no browser: the session gets no browser tools, and is told why (``reason``)
+============  ================================================================================
+
+The first two are the session's own (``context_data["browser"]`` with ``browser_source``); the
+first launch pins what it decided there (:func:`keep_choice`), so a later change of the selected
+browser never moves a running session to another one.
+
+Nothing falls back to another browser. A browser that is gone from this machine, is not set up,
+or that the session's worker cannot use gives ``none`` — never Flowpad's internal browser, which
+runs only when a person or a launch names it by its id.
 """
 
 from __future__ import annotations
 
+import asyncio
 import functools
 import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Optional
+from typing import TYPE_CHECKING, Any, Optional, Sequence
 
-from flow_sdk.schema.data_spec.project_manifest_spec import BROWSERS
+from flow_sdk.core import browser_drivers
+from flow_sdk.schema.data_spec.browser_driver_spec import BrowserAttach, BrowserSpec, browser_id_of
 from flow_sdk.schema.data_spec.spec import DataSpec
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
 
-Browser = Literal["agent", "extension"]
+#: The browser selected on this computer: one browser id, for every project.
+PREF_SELECTED = "preferences.browser.selected"
+#: Read only — what was kept per project before there was one selected browser.
+_PREF_OLD_PICKS = "preferences.browser.pick"
+
+#: The sources that name a browser on purpose: only they may name one no list shows.
+_NAMED = ("user", "launch")
 
 
 class BrowserLaunch(DataSpec):
     """The session's browser for one launch, decided at the agentic-process level. Each worker
     renders it with its own CLI switches (``AgentOptions.EXTENSION_FLAG`` / ``STRICT_MCP_FLAG``)."""
 
-    kind: Browser = "agent"
+    #: The browser's id; "" when the session has none.
+    browser: str = ""
+    #: What the person calls it.
+    name: str = ""
+    #: The driver that reaches it; "" with no browser.
+    kind: str = ""
+    #: Who decided: ``user`` | ``launch`` | ``selected`` | ``none``.
+    source: str = "none"
+    #: The session's worker, by vendor key — a driver reaches each worker its own way.
+    worker: str = ""
+    #: With no browser, the one that was asked for; "" when none was.
+    asked: str = ""
+    #: With no browser, why: ``nothing_selected`` | ``not_on_this_computer`` | ``setup_required``
+    #: | ``worker_cannot_use``.
+    reason: str = ""
+
+    @property
+    def attach(self) -> Optional[BrowserAttach]:
+        return browser_drivers.attach_for(self.kind, self.worker) if self.kind else None
 
     @property
     def extension(self) -> bool:
-        return self.kind == "extension"
+        """The worker's own browser switch carries this launch."""
+        return self.attach is BrowserAttach.HARNESS_EXTENSION
 
-#: Tool-name prefixes that mean "drove a browser", per family.
-_FAMILIES = {
-    "mcp__claude-in-chrome__": "extension",
-    "mcp__agent_browser__": "agent",
+    def mcp_spec(self):
+        """The MCP server this launch adds to the session, or None when it rides the worker's switch."""
+        return browser_drivers.mcp_spec_for(self.kind) if self.attach is BrowserAttach.MCP_SERVER else None
+
+
+#: Browser tools a session may carry that are no driver of ours, by tool-name prefix.
+_OTHER_TOOLS = {
     "mcp__playwright__": "playwright",
     "mcp__debugMcp__": "playwright",
     "mcp__chrome-devtools__": "playwright",
 }
 
 
-def resolve(*, override: object, legacy_chrome: bool, project_browser: str, supports_extension: bool) -> Browser:
-    """The pure rule — see the module docstring."""
-    if not supports_extension:
-        return "agent"
-    if override in BROWSERS:
-        return override  # type: ignore[return-value]
-    if legacy_chrome:
-        return "extension"
-    return project_browser if project_browser in BROWSERS else "agent"  # type: ignore[return-value]
+def _family(tool_name: str) -> Optional[str]:
+    """Which browser a tool call drove: a driver's name, ``playwright`` for another one, else None."""
+    return browser_drivers.family_of(tool_name) or next((f for p, f in _OTHER_TOOLS.items() if tool_name.startswith(p)), None)
+
+
+def decide(
+    *, session: object = "", session_source: str = "", selected: object = "", worker: str = "",
+    has_switch: bool = False, browsers: Sequence[BrowserSpec] = (),
+) -> BrowserLaunch:
+    """The pure rule — see the module docstring. ``session`` / ``session_source``: the session's
+    own browser and who named it; ``selected``: this computer's; ``worker``: the session's vendor
+    key; ``has_switch``: that worker has a browser switch of its own; ``browsers``: this machine's
+    browsers, the unlisted ones too."""
+    mine, chosen = browser_id_of(session), browser_id_of(selected)
+    # A session's browser with no source was pinned before sources were kept: it stands as the
+    # selected one would, so it cannot name a browser no list shows.
+    if mine and (session_source in _NAMED or browser_drivers.listed(mine)):
+        asked, source = mine, session_source or "selected"
+    elif chosen and browser_drivers.listed(chosen):
+        asked, source = chosen, "selected"
+    else:
+        return BrowserLaunch(worker=worker, reason="nothing_selected")
+    row = next((b for b in browsers if b.id == asked), None)
+    if row is None:
+        return BrowserLaunch(worker=worker, asked=asked, reason="not_on_this_computer")
+    if not row.pickable:
+        return BrowserLaunch(worker=worker, asked=asked, name=row.name, reason="setup_required")
+    if not browser_drivers.supports(row.driver, worker, has_switch=has_switch):
+        return BrowserLaunch(worker=worker, asked=asked, name=row.name, reason="worker_cannot_use")
+    return BrowserLaunch(browser=row.id, name=row.name, kind=row.driver, source=source, worker=worker)
+
+
+def selected_browser() -> str:
+    """The browser selected on this computer; "" when none is, or when what is saved names no
+    browser a list shows. Never set here, it reads what was kept per project before: the one
+    browser every project picked, else none."""
+    from flow_sdk.preferences import read_instance_prefs  # noqa: PLC0415
+
+    saved = read_instance_prefs({PREF_SELECTED: None, _PREF_OLD_PICKS: None})
+    now = saved[PREF_SELECTED]
+    if now is None:
+        old = saved[_PREF_OLD_PICKS]
+        picked = {browser_id_of(value) for value in old.values()} if isinstance(old, dict) else set()
+        now = picked.pop() if len(picked) == 1 else ""
+    browser = browser_id_of(now)
+    return browser if browser and browser_drivers.listed(browser) else ""
+
+
+def set_selected_browser(name: object) -> str:
+    """Select ``name`` on this computer; "" selects none. Selecting a browser ends a failure
+    reported on it. ``ValueError`` for what cannot be selected."""
+    from flow_sdk.preferences import write_instance_pref  # noqa: PLC0415
+
+    browser = known_browser(name)
+    write_instance_pref(PREF_SELECTED, browser)
+    if browser:
+        browser_drivers.report_error(browser, "")
+    return browser
+
+
+def known_browser(name: object, *, unlisted: bool = False) -> str:
+    """``name`` as a choice holds it — a browser's id — or "" for none. ``unlisted``: a browser
+    no list shows may be named (a person's order for one session). ``ValueError`` otherwise."""
+    value = str(name or "").strip()
+    if not value:
+        return ""
+    browser = browser_id_of(value)
+    if not browser or not browser_drivers.driver_of(browser):
+        raise ValueError(f"browser {value!r} is not a browser (`flow browser list`)")
+    if not unlisted and not browser_drivers.listed(browser):
+        raise ValueError(f"browser {browser!r} cannot be selected: it is used only when a session is given it")
+    if browser_drivers.needs_name(browser):
+        raise ValueError(f"browser {browser!r} is not set up yet: the user sets it up in the footer's browser menu")
+    return browser
+
+
+def keep_choice(process: "AgenticProcess", browser: str, source: str = "") -> bool:
+    """Make ``browser`` the session's own (``context_data["browser"]``, named by ``source``), which
+    later launches read first; "" gives the choice back to the selected browser. True when it
+    changed. The caller saves."""
+    data = dict(process.context_data or {})
+    was = (data.get("browser") or "", data.get("browser_source") or "")
+    if was == (browser, source if browser else ""):
+        return False
+    for key, value in (("browser", browser), ("browser_source", source if browser else "")):
+        if value:
+            data[key] = value
+        else:
+            data.pop(key, None)
+    # What the session proved about its last browser says nothing about this one.
+    data.pop("browser_verified", None)
+    process.context_data = data
+    return True
 
 
 @functools.lru_cache(maxsize=None)
@@ -72,27 +196,102 @@ def worker_options(worker_type: str | None) -> type:
     return _options_class(type(get_driver(worker_type)))
 
 
-def supports_extension(process: "AgenticProcess") -> bool:
-    """The worker declares a switch for the extension (Claude: ``--chrome``)."""
-    return _options_class(type(process.driver)).EXTENSION_FLAG is not None
+def has_switch(worker_type: object) -> bool:
+    """The worker has a browser switch of its own (Claude: ``--chrome``) — what a
+    ``harness_extension`` driver rides."""
+    return worker_options(worker_type).EXTENSION_FLAG is not None  # type: ignore[arg-type]
 
 
-async def resolve_for(process: "AgenticProcess", project_browser: Optional[str] = None) -> BrowserLaunch:
-    """``project_browser``: the project's setting when the caller already read it."""
-    if project_browser is None:
-        from flow_sdk.assets.project_manifest import read_browser  # noqa: PLC0415
-        from flow_sdk.builtin.project import Project  # noqa: PLC0415
+def worker_key(worker_type: object) -> str:
+    """A worker type as the vendor key a browser driver's ``workers`` names; "" when unknown."""
+    from flow_sdk.flowpad_types.vendors import vendor_or_none  # noqa: PLC0415
 
-        project = await Project.get_by_id(process.project_id) if process.project_id else None
-        mount = project.fs_storage_mount_path if project is not None else None
-        root = mount or process.workdir
-        project_browser = read_browser(Path(root)) if root else "agent"
-    return BrowserLaunch(kind=resolve(
-        override=(process.context_data or {}).get("browser"),
-        legacy_chrome=bool((process.cli_config or {}).get("chrome")),
-        project_browser=project_browser,
-        supports_extension=supports_extension(process),
-    ))
+    vendor = vendor_or_none(worker_type)
+    return vendor.key if vendor is not None else ""
+
+
+@functools.lru_cache(maxsize=1)
+def extension_id() -> str:
+    """The browser extension a worker of ours rides (Claude in Chrome), "" when none has one:
+    which real profiles hold it is what makes them browsers a session can be given."""
+    from flow_sdk.flowpad_types.vendors import VENDORS  # noqa: PLC0415
+
+    return next((found for vendor in VENDORS if (found := worker_options(vendor.worker_type).EXTENSION_ID)), "")
+
+
+def machine_scan():
+    """The real browser profiles on this machine and which hold the extension (``ExtensionScan``);
+    None when no worker rides one. A caller that lists twice reads the disk once."""
+    if not (wanted := extension_id()):
+        return None
+    from flow_sdk.core.browser_profiles import scan_extension  # noqa: PLC0415
+
+    return scan_extension(wanted)
+
+
+def machine_view(*, unlisted: bool = False, proven: tuple[str, str] = ("", ""), scan: Any = None) -> list[BrowserSpec]:
+    """This machine's browsers, one per profile — the same for every worker. Reads files and
+    probes ports; starts nothing. ``unlisted`` and ``proven``: :func:`browser_drivers.list_browsers`;
+    ``scan``: :func:`machine_scan` when the caller already ran it."""
+    return browser_drivers.list_browsers(scan=scan if scan is not None else machine_scan(), unlisted=unlisted, proven=proven)
+
+
+def launch_for(
+    worker_type: object, context_data: Optional[dict] = None, *,
+    browsers: Optional[Sequence[BrowserSpec]] = None, selected: Optional[str] = None,
+) -> BrowserLaunch:
+    """:func:`decide` on this machine as it is now, for a session of ``worker_type`` with
+    ``context_data``. Reads files, unless the caller already has ``browsers`` (the unlisted ones
+    too) and ``selected``."""
+    data = context_data or {}
+    session = data.get("browser")
+    chosen = selected_browser() if selected is None else selected
+    if browsers is None:
+        # With no browser asked for there is nothing to look up on this machine.
+        browsers = machine_view(unlisted=True) if browser_id_of(session) or chosen else ()
+    return decide(
+        session=session, session_source=str(data.get("browser_source") or ""), selected=chosen,
+        worker=worker_key(worker_type), has_switch=has_switch(worker_type), browsers=browsers,
+    )
+
+
+async def resolve_for(process: "AgenticProcess") -> BrowserLaunch:
+    """The browser ``process`` launches with."""
+    return await asyncio.to_thread(launch_for, process.worker_type, process.context_data)
+
+
+def record_check(process: "AgenticProcess", launch: BrowserLaunch, found: Optional[str], at: str) -> bool:
+    """The session looked at which browser its tab is in (``found``; None for one never set up
+    here). In its own browser, that is its proof (:func:`proof` reads it); in any other, the
+    mismatch is reported on the browser's row. True when in its own. The caller saves."""
+    match = bool(launch.browser) and found == launch.browser
+    data = dict(process.context_data or {})
+    if match:
+        data["browser_verified"] = {"browser": launch.browser, "at": at}
+    else:
+        data.pop("browser_verified", None)
+    process.context_data = data
+    if match:
+        # Proven now: a failure reported before is over, whatever second it was reported in.
+        browser_drivers.report_error(launch.browser, "")
+    elif launch.browser:
+        where = f"{browser_drivers.name_of(found) or found} ({found})" if found else "a browser that was never set up here"
+        browser_drivers.report_error(launch.browser, f"WRONG_PROFILE: the session's tab is in {where}")
+    return match
+
+
+def proof(process: "AgenticProcess", launch: BrowserLaunch, last_use: Optional[dict]) -> tuple[str, str]:
+    """``(browser, at)``: the session proved it is in its browser, and when; two empty strings
+    when it has not. A browser of the person's own is proven only by the session's check of which
+    profile it is in (``browser_verified``); a window of Flowpad's also by a call that worked."""
+    if not launch.browser:
+        return "", ""
+    checked = (process.context_data or {}).get("browser_verified") or {}
+    at = str(checked.get("at") or "") if checked.get("browser") == launch.browser else ""
+    spec = browser_drivers.get(launch.kind)
+    if spec is not None and spec.managed and last_use and last_use.get("family") == launch.kind and not last_use.get("failed"):
+        at = max(at, str(last_use.get("at") or ""))
+    return (launch.browser, at) if at else ("", "")
 
 
 def extension_hint() -> dict:
@@ -115,9 +314,17 @@ def _use(family: str, tool: str, args: object, at: object, failed: bool) -> dict
     return {"family": family, "tool": tool, "url": url or "", "at": at, "failed": failed}
 
 
-def last_browser_use(transcript: Optional[Path], tail_bytes: int = 400_000) -> Optional[dict]:
+def _iso(at: object) -> object:
+    """A record's clock as ISO text: epoch milliseconds (OpenCode) become what the others write."""
+    return datetime.fromtimestamp(at / 1000, tz=timezone.utc).isoformat() if isinstance(at, (int, float)) else at
+
+
+def last_browser_use(transcript: Optional[Path], tail_bytes: int = 400_000, *, unnamed: str = "") -> Optional[dict]:
     """The session's last browser tool call: ``{family, tool, url, at, failed}``. Reads the
-    transcript's tail only — a session's last call is near its end."""
+    transcript's tail only — a session's last call is near its end.
+
+    ``unnamed``: the session's own browser driver, credited for a ``browser_*`` call a worker
+    records with no server name (Deep Agents)."""
     if transcript is None or not transcript.exists():
         return None
     with transcript.open("rb") as fh:
@@ -133,17 +340,35 @@ def last_browser_use(transcript: Optional[Path], tail_bytes: int = 400_000) -> O
         item = row.get("item")
         if isinstance(item, dict) and item.get("type") == "mcp_tool_call":
             # A finished call with server and tool apart (the Codex stream).
-            family = _FAMILIES.get(f"mcp__{item.get('server')}__")
+            family = _family(f"mcp__{item.get('server')}__")
             if family:
                 failed = bool(item.get("error")) or item.get("status") == "failed"
                 last = _use(family, str(item.get("tool") or ""), item.get("arguments"), row.get("timestamp"), failed)
+            continue
+        part = row.get("part")
+        if row.get("type") == "tool_use" and isinstance(part, dict) and part.get("type") == "tool":
+            # OpenCode: one finished call, the tool named ``<server>_<tool>``.
+            family, state = _family(str(part.get("tool") or "")), part.get("state") or {}
+            if family:
+                last = _use(family, str(part["tool"]), state.get("input"), _iso(row.get("timestamp")), state.get("status") == "error")
+            continue
+        if row.get("type") in ("tool_call", "tool_result") and "tool_call_id" in row:
+            # Deep Agents: a call names the bare tool, its result carries the outcome.
+            name, call_id = str(row.get("name") or ""), row["tool_call_id"]
+            if row["type"] == "tool_call":
+                family = _family(name) or (unnamed if name.startswith("browser_") else None)
+                if family:
+                    last = _use(family, name, row.get("input"), row.get("timestamp"), False)
+                    pending[call_id] = last
+            elif call_id in pending:
+                pending.pop(call_id)["failed"] = bool(row.get("is_error"))
             continue
         data = row.get("data")
         if isinstance(data, dict) and row.get("type") in ("tool.execution_start", "tool.execution_complete"):
             # Copilot: a start names the server and tool, its complete carries the outcome.
             call_id = data.get("toolCallId", "")
             if row["type"] == "tool.execution_start":
-                family = _FAMILIES.get(f"mcp__{data.get('mcpServerName')}__")
+                family = _family(f"mcp__{data.get('mcpServerName')}__")
                 if family:
                     last = _use(family, str(data.get("mcpToolName") or ""), data.get("arguments"), row.get("timestamp"), False)
                     pending[call_id] = last
@@ -156,7 +381,7 @@ def last_browser_use(transcript: Optional[Path], tail_bytes: int = 400_000) -> O
                 continue
             if block.get("type") == "tool_use":
                 name = str(block.get("name") or "")
-                family = next((f for p, f in _FAMILIES.items() if name.startswith(p)), None)
+                family = _family(name)
                 if family:
                     last = _use(family, name.rsplit("__", 1)[-1], block.get("input"), row.get("timestamp"), False)
                     pending[block.get("id", "")] = last

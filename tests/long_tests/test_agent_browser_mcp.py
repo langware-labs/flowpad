@@ -76,7 +76,8 @@ def test_mcp_server_answers_initialize_and_stays_up(tmp_path):
             server.wait()
         log = stderr.read_text(errors="replace")[-600:]
         assert server.poll() is None, f"the server the client launched exited (rc={server.returncode}): {log}"
-        assert json.loads(reply)["result"]["serverInfo"]["name"] == "Playwright", log
+        # The proxy answers ``initialize`` itself, under the server's own name; Playwright starts on the first tool call.
+        assert json.loads(reply)["result"]["serverInfo"]["name"] == "agent_browser", log
     finally:
         _kill_tree(server.pid)
         state = tmp_path / "instances" / instance / "browser" / "state.json"

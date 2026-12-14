@@ -159,26 +159,23 @@ async def project_pointers_to_entity(rec: FSRecord, notify: bool = True) -> None
     below backfills first and re-reads; a converged conversation pays one set
     comparison and writes nothing.
 
-    TWO CLOCKS, and they answer different questions — so this reads BOTH,
-    never one for both jobs. A message has an EVENT time (when the human sent
-    it) and PROCESSING times (when a row was written/edited); rendering the
-    second as the first is how a year-old Slack backfill once read "11h ago".
+    ONE CLOCK: a message has an EVENT time (when the human sent it) and
+    PROCESSING times (when a row was written); rendering the second as the
+    first is how a year-old Slack backfill once read "11h ago", and how a
+    read receipt made a two-day-old message read "1h ago".
 
     * ORDER and the pointer ``ts`` — where a message sits in the feed and the
       time on its bubble — read ``FlowMessage.occurred_at``
       (``sent_at or created_date``). A message's place is fixed when it is
       sent; no later bookkeeping may move it.
-    * RECENCY — the conversation's ``updated_date``, the stream inbox's "Xm ago" —
-      reads ``FlowMessage.event_time``, which DOES include ``updated_date``,
-      because a genuine edit is new activity and should float the
-      conversation. ``FlowMessage.is_stale`` keeps a bare touch from
-      advancing it.
+    * RECENCY — the conversation's ``updated_date``, the stream inbox's "Xm ago"
+      and sort key — is the newest message's ``occurred_at`` (``Conversation.recency``),
+      which for a hub conversation is the hub's own ``latest_message_at``.
 
-    Collapsing the two (both reading ``event_time``) is what let a delivery
-    receipt reorder a conversation: the hub re-saves its row on ack, the next
-    sync adopts that ``updated_date``, and a received message — which has no
-    ``sent_at`` — slid forward past replies already written. See
-    ``occurred_at``. With NO messages there is no max to take — see the
+    A message's ``updated_date`` is read by neither: the hub re-saves its row
+    on a delivery or read receipt, the next sync adopts that stamp, and reading
+    it once reordered a conversation and floated threads nobody had written in.
+    See ``occurred_at``. With NO messages there is no max to take — see the
     empty-case comment below.
     """
     from datetime import datetime
@@ -244,6 +241,59 @@ async def project_pointers_to_entity(rec: FSRecord, notify: bool = True) -> None
     conv.updated_date = new_updated
     local_user_typeid = await _resolve_local_owner_typeid()
     await conv.save(local_user_typeid, notify=notify)
+
+
+def _utc(value: "datetime | None") -> "datetime | None":
+    """A stored time with no zone is UTC; comparing it with a zoned one would raise."""
+    from flow_sdk._compat import UTC  # noqa: PLC0415
+
+    return value.replace(tzinfo=UTC) if value is not None and value.tzinfo is None else value
+
+
+async def advance_projection(rec, fm, *, notify: bool) -> None:
+    """Project one message just appended to ``rec``, without reading the whole thread.
+
+    ``project_pointers_to_entity`` reads every message to derive the projection; on each send
+    that cost grew with the thread (900 messages: 1.2-4.3s a send against 0.1-0.5s without it,
+    2026-12-03). When the stored projection is the thread before ``fm`` and ``fm`` is its newest
+    message, the new projection is the old one plus ``fm``. Anything else (a stale or legacy
+    projection, a message landing out of order) takes the full derivation, which also heals.
+    """
+    from datetime import datetime
+
+    from flow_sdk._compat import UTC
+    from flow_sdk.builtin.conversation import _PROJECTION_SENTINEL, Conversation
+
+    conv = await Conversation.get_one({"id": rec.id})
+    if not conv:
+        return
+    try:
+        stored = json.loads(conv.message_ids) if conv.message_ids else []
+        stored_ids = {TypeId(p["typeid"]).id for p in stored}
+    except (TypeError, ValueError, KeyError):
+        stored = None
+    before = {p.id for p in message_pointers(rec)} - {fm.id}
+    at = _utc(Conversation._as_datetime(fm.occurred_at))
+    newest = _utc(Conversation._as_datetime(conv.updated_date)) if stored else None
+    converged = (
+        stored is not None
+        and conv.message_count == len(stored)
+        and stored_ids == before
+    )
+    if not converged or at is None or (newest is not None and at < newest):
+        await project_pointers_to_entity(rec, notify=notify)
+        return
+    pointer = Pointer(TypeId(type=Pointer.DEFAULT_MESSAGE_TYPE, id=fm.id), fm.occurred_at.isoformat()).to_dict()
+    conv._set_projection("message_ids", json.dumps([*stored, pointer]), _PROJECTION_SENTINEL)
+    conv._set_projection("message_count", len(stored) + 1, _PROJECTION_SENTINEL)
+    conv._set_projection(
+        "attachment_count",
+        (conv.attachment_count or 0) + Conversation.count_listed_files([fm]),
+        _PROJECTION_SENTINEL,
+    )
+    conv.fetched_at = datetime.now(UTC)
+    conv.updated_date = at
+    await conv.save(await _resolve_local_owner_typeid(), notify=notify)
 
 
 async def _resolve_local_owner_typeid():

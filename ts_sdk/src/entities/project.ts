@@ -1,3 +1,4 @@
+import type { AgentMode } from './deployment';
 import type { AssetScanResult } from '../process/asset-descriptor';
 import {
   APIEntity,
@@ -22,6 +23,10 @@ import {
   type InstallRequest,
   type PublishedView,
   type RequestInstallResult,
+  type IBrowser,
+  sameProfile,
+  type IStakeholders,
+  type StakeholderKind,
 } from '../models';
 import { DockPointerData } from '../models/DockPointer';
 import { type GitShare, gitShareFrom } from '../models/GitShare';
@@ -32,7 +37,7 @@ import { ViewType } from '../utils/ui/view-types';
 import type { CredentialRequirement, CredentialVarKind } from './credential';
 import { SubAgent } from './subagent';
 import { Artifact, IArtifact } from './artifact';
-import type { DeploymentSourceKind, IDeployment } from './deployment';
+import type { DeploymentIdentity, DeploymentSourceKind, IDeployment } from './deployment';
 import type {
   AgentPlannedDeployment,
   AgentReadiness,
@@ -225,13 +230,13 @@ export type ProjectSetupSkipScope = 'local' | 'always';
 export interface ProjectSetupRequirement {
   /** `dependency`: a dependency that is not here — name = the dependency, title = its source, note = why.
    *  `oauth` is retired: a connection is a `pack` whose `credential_kind` is `oauth`. */
-  kind: 'pack' | 'gap' | 'dependency' | 'source' | 'webapp' | 'automation';
+  kind: 'pack' | 'gap' | 'dependency' | 'tool' | 'source' | 'webapp' | 'automation';
   name: string;
   title: string;
   /** pack: what the credential is needed for, in one line, and the full reason (`CredentialSpec`). */
   needed_for?: string;
   justification?: string;
-  /** The record it IS (a credential, data source, web app; the project for a dependency). */
+  /** The record it IS (a credential, data source, web app; the project for a dependency or a tool). */
   typeid: string;
   /** pack: `env` (values to provide) or `oauth` (a provider's grant to connect). */
   credential_kind?: 'env' | 'oauth';
@@ -518,21 +523,33 @@ export function getOrCreateLocalMemberId(): string {
   }
 }
 
-export type SessionBrowser = 'agent' | 'extension';
+/** What a browser choice holds: a browser's id (`<app>:<profile>`); "" for none. */
+export type SessionBrowser = string;
+
+/** The browser a session has (`BrowserLaunch`), or why it has none. */
+export interface SessionBrowserLaunch {
+  /** The browser's id; "" when the session has none. */
+  browser: SessionBrowser;
+  name: string;
+  /** The driver that reaches it; "" with no browser. */
+  kind: string;
+  /** Who decided: the person's order for the session, its launch, or this computer's selected browser. */
+  source: 'user' | 'launch' | 'selected' | 'none';
+  /** The session's worker, by vendor key. */
+  worker: string;
+  /** With no browser, the one that was asked for; "" when none was. */
+  asked: SessionBrowser;
+  /** With no browser, why. */
+  reason: '' | 'nothing_selected' | 'not_on_this_computer' | 'setup_required' | 'worker_cannot_use';
+}
 
 export interface BrowserStatus {
-  setting: SessionBrowser;
-  effective: SessionBrowser;
-  supports_extension: boolean;
-  agent: { up: boolean; pid: number | null; port: number | null; browser: string };
-  extension: {
-    installed: boolean;
-    device: string;
-    /** Browser profiles on this machine and whether the worker's extension is in each. */
-    profiles?: { id: string; browser: string; name: string; email: string | null; installed: boolean }[];
-    /** A browser's profile list exists but could not be read (macOS privacy). */
-    profiles_denied?: boolean;
-  };
+  /** The browser selected on this computer, for every project; "" when none is. */
+  selected: SessionBrowser;
+  /** For a session: the browser it launches with; else what a new session here would get. */
+  session: SessionBrowserLaunch;
+  /** One per browser profile on this machine: the menu's rows, and what `flow browser list` prints. */
+  browsers: IBrowser[];
   last_use: { family: string; tool: string; url: string; at: string | null; failed: boolean } | null;
 }
 
@@ -563,6 +580,8 @@ export class Project extends APIEntity<Project> {
   /** Local collaboration presence (session-code join, no roles). Renamed from
    *  `members` so that name is free for the hub role roster. */
   presence: ProjectMember[] = [];
+  /** The rooms and people attached to this project without being its members. Kept on this machine only. */
+  stakeholders: IStakeholders = { rooms: [], profiles: [] };
   /** The resolved dependencies' folders: extra directories auto-added to every
    *  agentic worker's --add-dir set and browseable in the Explorer as their own
    *  root. Mirrors the backend Project.include_dirs. */
@@ -590,6 +609,8 @@ export class Project extends APIEntity<Project> {
    *  or from the uname: the portal is recognised by where it LIVES, and
    *  `system` means the narrower "SDK-shipped". See `isHiddenProject`. */
   hidden: boolean = false;
+  /** Mirror of the backend stored `Project.scratch`: a tool's own working folder, left out of the project list. */
+  scratch: boolean = false;
   /** The folder's own name when it is not the project's name (a rename changes the
    *  name, never the folder), else null. Mirror of the backend computed
    *  `Project.folder_name_mismatch`, compared the way project names are; read-only. */
@@ -607,11 +628,13 @@ export class Project extends APIEntity<Project> {
     this.session_code = (entity.session_code as string | null | undefined) ?? null;
     this.host_member_id = (entity.host_member_id as string | null | undefined) ?? null;
     this.presence = (entity.presence as ProjectMember[] | undefined) ?? [];
+    this.stakeholders = entity.stakeholders ?? { rooms: [], profiles: [] };
     this.include_dirs = (entity.include_dirs as string[] | undefined) ?? [];
     this.context_roots = (entity.context_roots as string[] | undefined) ?? [];
     this.context_dir_infos = (entity.context_dir_infos as ProjectContextDirInfo[] | undefined) ?? [];
     this.customization = (entity.customization as ProjectCustomization | undefined) ?? {};
     this.hidden = (entity.hidden as boolean | undefined) ?? false;
+    this.scratch = (entity.scratch as boolean | undefined) ?? false;
     this.folderNameMismatch = (entity.folder_name_mismatch as string | null | undefined) ?? null;
   }
 
@@ -690,6 +713,25 @@ export class Project extends APIEntity<Project> {
    * invites — a membership grant, with no publish gate (a dirty tree still
    * invites) and no re-publish. On an unpublished one it publishes first.
    */
+  /** Attach a room, or a person the user trusts, to this project as a stakeholder; or detach it.
+   *  An untrusted person is refused (`UNTRUSTED`). */
+  async setStakeholder(
+    kind: StakeholderKind,
+    entry: { channel: string; address: string; name?: string | null },
+    attached = true,
+  ): Promise<void> {
+    const info = new ActionInfo(attached ? 'stakeholders-attach' : 'stakeholders-detach', Project.type, this.id, 'POST');
+    info.bodyParameters = { kind, channel: entry.channel, address: entry.address, name: entry.name ?? undefined };
+    const held = await dataManager.callAction<unknown, IStakeholders>(info);
+    if (held) dataManager.deepAssign(this, { stakeholders: held });
+  }
+
+  /** Whether `address` on `channel` is attached to this project. */
+  holdsStakeholder(kind: StakeholderKind, channel: string, address: string): boolean {
+    const held = kind === 'room' ? this.stakeholders.rooms : this.stakeholders.profiles;
+    return held.some((e) => sameProfile(e, channel, address));
+  }
+
   async invite(users: ShareInvitee[] = [], opts: ProjectInviteOptions = {}): Promise<ShareResult> {
     const info = new ActionInfo('share', this.typeId.type, this.typeId.id, 'POST');
     const note = opts.note?.trim();
@@ -1256,14 +1298,41 @@ export class Project extends APIEntity<Project> {
     return this.post<{ env_files: string[] }>('set-env-files', { paths });
   }
 
-  /** The browser this project's agent sessions use — `agent` (Flowpad's own Chrome window)
-   *  or `extension` (the user's Chrome through Claude in Chrome). Written into the manifest. */
+  /** Select the browser this computer's sessions use (a browser's id; "" selects none). Saved
+   *  on this instance, for every project. */
   async setBrowser(browser: SessionBrowser): Promise<{ browser: SessionBrowser }> {
     return this.post<{ browser: SessionBrowser }>('set-browser', { browser });
   }
 
-  /** The project's browser, what is available, and — for a session — what it resolves to
-   *  and its last browser call. */
+  /** The person's order for one session (a browser's id; "" gives the choice back to the
+   *  selected browser); it applies at the session's next launch. */
+  async selectBrowser(processId: string, browser: SessionBrowser): Promise<{ browser: SessionBrowser }> {
+    return this.post<{ browser: SessionBrowser }>('select-browser', { process_id: processId, browser });
+  }
+
+  /** Bring a browser's window up — on `url` when given (a channel's sign-in page); with `setup`, on its
+   *  setup page (names it, marks it with its id). */
+  async openBrowser(browser: string, setup = false, url = '') {
+    return this.post<{ browser: string; opened: boolean; url?: string }>('browser-open', { browser, setup, url });
+  }
+
+  /** What a person calls a browser on this computer; "" goes back to its profile's name. */
+  async renameBrowser(browser: string, name: string): Promise<{ browser: string; name: string }> {
+    return this.post<{ browser: string; name: string }>('browser-name', { browser, name });
+  }
+
+  /** Take a browser off this computer's list, or put it back. Nothing is uninstalled. */
+  async hideBrowser(browser: string, hidden: boolean): Promise<{ browser: string; hidden: boolean }> {
+    return this.post<{ browser: string; hidden: boolean }>('browser-hidden', { browser, hidden });
+  }
+
+  /** Forget all this computer knows about a browser: it is set up again from scratch. */
+  async resetBrowser(browser: string): Promise<{ browser: string }> {
+    return this.post<{ browser: string }>('browser-reset', { browser });
+  }
+
+  /** This computer's browsers, the selected one, and the browser a session has (with its last
+   *  browser call), or why it has none. */
   async browserStatus(processId?: string): Promise<BrowserStatus> {
     const qs = processId ? `?process_id=${encodeURIComponent(processId)}` : '';
     return this.get<BrowserStatus>(`browser-status${qs}`);
@@ -1855,6 +1924,8 @@ export interface ProjectDeployArgs {
   sourceRef?: string | null;
   /** The agent TypeId (`agent-<uuid>`) that answers on the box; `null` = none; omitted = the recommendation. */
   mainAgentId?: string | null;
+  /** Who the box signs in as; omitted = the hub's default (the main agent's shared Identity). */
+  identity?: DeploymentIdentity;
   tokenAllocation?: AgentTokenAllocation | null;
   deploymentId?: string;
   values?: Record<string, Record<string, string>>;
@@ -1864,9 +1935,12 @@ export interface ProjectDeployArgs {
   channels?: AgentChannel[];
   /** Seconds without activity before a machine pauses. */
   idlePauseSeconds?: number;
+  /** The person's own enrolled machine (`flow connect`, approved) to place it on; no machine is created, none deleted. */
+  nodeId?: string;
+  /** The person confirmed moving `deploymentId` to the machine this deploy names; the old one is cleaned after. */
+  confirmMove?: boolean;
 }
 
-export type AgentMode = 'shared' | 'private';
 export const AGENT_CHANNELS = ['email', 'slack', 'chat_api'] as const;
 export type AgentChannel = (typeof AGENT_CHANNELS)[number];
 
@@ -1890,11 +1964,14 @@ function projectDeployBody(args: ProjectDeployArgs): Record<string, unknown> {
     ...(args.sourceRef ? { source_ref: args.sourceRef } : {}),
     // Absent = the project's recommendation; '' = no agent (the backend's spelling of none).
     ...(args.mainAgentId !== undefined ? { main_agent_id: args.mainAgentId ?? '' } : {}),
+    ...(args.identity ? { identity: args.identity } : {}),
     ...(args.tokenAllocation !== undefined ? { token_allocation: args.tokenAllocation } : {}),
     ...(args.deploymentId ? { deployment_id: args.deploymentId } : {}),
     ...(args.values && Object.keys(args.values).length ? { values: args.values } : {}),
     ...(args.agentMode ? { agent_mode: args.agentMode } : {}),
     ...(args.channels ? { channels: args.channels } : {}),
     ...(args.idlePauseSeconds ? { idle_pause_seconds: args.idlePauseSeconds } : {}),
+    ...(args.nodeId ? { node_id: args.nodeId } : {}),
+    ...(args.confirmMove ? { confirm_move: true } : {}),
   };
 }

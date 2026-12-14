@@ -51,3 +51,18 @@ def test_the_opening_project_carries_the_verdict():
 
     assert payload["hidden"] is True
     assert project_to_dict(_project())["hidden"] is False
+
+
+def test_a_project_with_no_folder_yet_is_not_hidden_wherever_the_backend_runs(monkeypatch):
+    """A shared project that is not set up here has no folder. Its empty path used to resolve to the
+    backend's working directory — on the desktop, the agent mount root — so it read as hidden: the app
+    refused to switch to it and never offered to set it up."""
+    from flow_sdk.instance_settings import get_instance_settings
+
+    mount_root = get_instance_settings().user_home / "Flowpad workspace"  # where the desktop starts the backend
+    mount_root.mkdir(parents=True, exist_ok=True)
+    monkeypatch.chdir(mount_root)
+
+    shared = _project(remote=True)  # arrived from the hub, not set up here: the one kind of row with no folder
+    assert shared.fs_storage_mount_path is None
+    assert shared.hidden is False

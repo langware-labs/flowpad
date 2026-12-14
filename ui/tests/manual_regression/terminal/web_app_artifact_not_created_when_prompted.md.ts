@@ -16,18 +16,15 @@ test.describe('Web App view accessibility', () => {
     });
 
     await page.goto('/dock/web-app');
-    await page.waitForTimeout(3_000);
 
     // Web app view should load without an error page or 404
     await expect(page.locator('body')).toBeVisible();
 
-    // Some content should be rendered (not a blank crash)
-    const hasContent = await page
-      .locator('button, input, iframe, [role="main"], h1, h2, p')
-      .first()
-      .isVisible({ timeout: adjusted(5_000) })
-      .catch(() => false);
-    expect(hasContent, 'Web app view rendered nothing — possible crash or 404').toBe(true);
+    // Wait for rendered content (not a blank crash); locator.isVisible() does not wait.
+    await expect(
+      page.locator('button, input, iframe, [role="main"], h1, h2, p').first(),
+      'Web app view rendered nothing — possible crash or 404',
+    ).toBeVisible();
 
     const realErrors = errors.filter(
       (e) =>

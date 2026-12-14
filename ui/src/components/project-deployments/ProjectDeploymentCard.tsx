@@ -15,6 +15,7 @@ import {
 } from '@src/components/ui/dropdown-menu';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@src/components/ui/tabs';
 import { showDeleteAssetModal } from '@src/components/assets/delete-asset-modal';
+import { deploymentState } from '@src/components/items/item-state';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { AgentPlaceActivity } from '@src/components/assets/editor/agent-profile/AgentPlaceActivity';
 import { AgentPlaceConfig } from '@src/components/assets/editor/agent-profile/AgentPlaceConfig';
@@ -55,7 +56,7 @@ export function ProjectDeploymentCard({ project, deployment, mainAgent }: Projec
   const toggleChat = () =>
     currentDock && navigation.openDock(currentDock.withOption(CHAT_OPTION, chatOpen ? null : deployment.id));
 
-  const paused = deployment.status?.provider_state === 'paused';
+  const paused = deploymentState(deployment.status?.provider_state) === 'paused';
   const overrideCount = Object.keys(deployment.main_agent_overrides ?? {}).length;
 
   const act = async (label: string, run: () => Promise<unknown>, failure: string) => {

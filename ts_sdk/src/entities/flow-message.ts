@@ -1,4 +1,5 @@
 import { APIEntity, dataManager, registerEntity } from '../APIEntity';
+import type { DecisionRun } from '../decision/types';
 import type { InvitationState } from './invitation';
 import { IEntity, EntityMerge } from '../IEntity';
 import { ActionInfo } from '../models/ActionInfo';
@@ -6,9 +7,80 @@ import { ICloudOrigin, ICloudOriginLocal } from '../models/CloudOrigin';
 import { IMessageEnvelope } from '../models/MessageEnvelope';
 import { IMessageSender } from '../models/MessageSender';
 import type { ItReplyMeta, ItRequestMeta } from './agent';
+import type { ComputeCall } from './compute-op';
 import { issueStatusOf, type IssueFix, type IssueSeverity, type IssueStatus } from './issue';
 import { Callable } from '../types';
 import { ConnectionManager, DataOp } from '../websocket';
+
+/** How a calendar invite is answered. */
+export type InviteAnswer = 'accepted' | 'declined' | 'tentative';
+
+/** Where a guest message stands in screening. Mirrors the backend's `GuestMessageStatus`. */
+export enum GuestMessageStatus {
+  /** Waiting for the screening to answer; the text is not readable. */
+  PENDING = 'pending',
+  /** Screening passed, or a person released it: the message's text is readable. */
+  PASSED = 'passed',
+  /** Screening flagged it: the text stays hidden until a person releases or rejects it. */
+  HELD = 'held',
+  /** A person rejected it: the text stays hidden for good. */
+  REJECTED = 'rejected',
+}
+
+/** Where one file of a guest message stands in screening. Mirrors the backend's `GuestFileStatus`. */
+export enum GuestFileStatus {
+  PENDING = 'pending',
+  /** The filter read it and found nothing. */
+  PASSED = 'passed',
+  /** The filter read it and flagged it. */
+  FLAGGED = 'flagged',
+  /** Not sent to the filter (an image, or a type it cannot read): a person decides. */
+  HELD = 'held',
+}
+
+/** One file of a guest message as the reference shows it once the message passed (a hub-made copy). */
+export interface GuestFileMeta {
+  name: string;
+  media_type: string;
+  size: number;
+}
+
+/** A guest message's reference in a ticket's team conversation (`metadata.guest_message`). */
+export interface GuestMessageMeta {
+  id: string;
+  status: GuestMessageStatus;
+  reasons?: string[];
+  /** Who released or rejected it, once a person did. */
+  decided_by?: string;
+  /** Its files; named here only once the message passed (a name is attacker-written text). */
+  files?: GuestFileMeta[];
+  /** A reply for the customer the agent did not send because a person handles the ticket. */
+  draft?: boolean;
+}
+
+/** What came of delivering a steer into the support agent's process. Mirrors the backend's `SteerStatus`. */
+export enum SteerStatus {
+  SENDING = 'sending',
+  RAN = 'ran',
+  /** The turn ran, but its reply was not sent: a person handles the ticket, so it came to the team as a draft. */
+  HELD = 'held',
+  FAILED = 'failed',
+  BUSY = 'busy',
+  CAPPED = 'capped',
+}
+
+/** A steer's delivery status in a ticket's team conversation (`metadata.steer`). */
+export interface SteerMeta {
+  agent: string;
+  ticket: string;
+  status: SteerStatus;
+}
+
+/** An act on a help-desk ticket (`metadata.ticket_event`); the message's `sender_id` is who did it. */
+export interface TicketEventMeta {
+  event: 'picked_up' | 'returned' | 'closed' | 'reopened' | 'solved';
+  by: string;
+}
 
 /** A Monitoring message's issue, as the hub stamps it (`metadata.issue`) and keeps it current. */
 export interface IssueReplyMeta {
@@ -85,6 +157,10 @@ export enum FlowMessageKind {
   AUTOMATION_RESULT = 'automation_result',
   /** A help-desk ticket was closed or reopened: the hub's line in the ticket, how the other side learns of it. */
   TICKET_EVENT = 'ticket_event',
+  /** What the support agent writes to a ticket's team side: a reference the hub screens before its text is readable. */
+  GUEST_MESSAGE = 'guest_message',
+  /** The internal agent's message into the support agent's ticket process, with its delivery status. */
+  STEER = 'steer',
 }
 
 /** The file a diagnosis message carries once shared -- re-derives the kind when the hub drops it. */
@@ -93,6 +169,20 @@ export const DIAGNOSIS_FILE = 'diagnosis.value.json';
 /** The file every help request carries -- what marks it as one on every machine (the hub drops ``kind``).
  *  Mirrors flow_sdk.builtin.flow_message.HELP_REQUEST_FILE. Plumbing: never shown as an attachment. */
 export const HELP_REQUEST_FILE = 'help_request.value.json';
+/** The value a message is drawn by, when it carries one: shown in place by its kind's viewer.
+ *  Mirrors flow_sdk.builtin.flow_message.CARD_FILE. */
+export const CARD_FILE = 'card.value.json';
+
+/** The nano-app an app message carries: its block slot is drawn in place of the text.
+ *  Mirrors flow_sdk.builtin.flow_message.APP_FILE. */
+export const APP_FILE = 'app.html';
+
+/** What an app message says before its app is opened (`MessageAppSpec`): a status word and its header line. */
+export interface MessageApp {
+  /** `AutomationResultStatus`: done | expired | cancelled | needs_review | failed. */
+  status?: string | null;
+  header: string;
+}
 
 /** Single source of truth for the body filename on the hub blob store.
  *  Must match flow_sdk.builtin.flow_message.BODY_FILENAME exactly — the
@@ -193,12 +283,25 @@ export function isAttachmentMissing(
 
 /** Delivery receipt. Mirrors the hub-side schema. Monotonic transitions only:
  *  created → sent → delivered → received.
+ *  - draft:     written here and not sent yet — a whole message only this machine holds
  *  - pending_send: composed while signed out; held locally until a login sends it (🕐 Pending)
  *  - created:   local only, hub has not accepted it (🕐 Pending)
  *  - sent:      accepted/stored on the hub (✓)
  *  - delivered: recipient's client pulled it (✓✓)
  *  - received:  recipient read it (✓✓ blue) */
-export type DeliveryStatus = 'pending_send' | 'created' | 'sent' | 'delivered' | 'received';
+export type DeliveryStatus = 'draft' | 'pending_send' | 'created' | 'sent' | 'delivered' | 'received';
+
+/** What a draft remembers beyond the message itself: its composer's thread and its send choices. */
+export interface MessageDraftOptions {
+  thread_id?: string | null;
+  call?: boolean;
+  /** The prompt of that call, typed in its own box. Absent on a draft stored before the prompt
+   *  had a box: there the draft's text is the prompt. */
+  call_prompt?: string | null;
+  task?: boolean;
+  /** A private message: shown in the conversation to this machine's user only, until shared or dismissed. */
+  private?: boolean;
+}
 
 /** Named event types emitted by ``Conversation`` and ``FlowMessage``. Use
  *  these instead of bare strings so call sites are typo-proof:
@@ -229,6 +332,8 @@ export interface MessageTagAssignment {
   source: 'manual' | 'classification' | 'automation';
   trigger_id?: string;
   run_id?: string;
+  /** ISO time the tag was put on the message; absent on older assignments. */
+  applied_at?: string;
 }
 export interface MessageAutomationEntry {
   id: string;
@@ -238,9 +343,12 @@ export interface MessageAutomationEntry {
   status: 'queued' | 'running' | 'succeeded' | 'failed' | 'skipped' | 'cancelled' | 'interrupted';
   run_id?: string;
   error?: string;
+  /** ISO time the entry was queued; absent on older entries. */
+  queued_at?: string;
 }
 export interface MessageProcessing {
-  classification: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped';
+  /** `blocked`: the sender is not trusted, so nothing runs on the message until the user lets it. */
+  classification: 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped' | 'blocked';
   classification_error?: string;
   assignments: Record<string, MessageTagAssignment>;
   queue: MessageAutomationEntry[];
@@ -259,10 +367,53 @@ export interface MessageClassificationSettings {
 export interface MessageClassification {
   exit_code: number;
   detail: string;
+  /** The answer: `tag` is '' when the classifier read the message and no tag fits. */
   value?: { tag: string; confidence: number } | null;
   /** The decision API's closed reason when it could not be asked (`no_endpoint`, …). */
   unavailable?: string | null;
+  /** The decision as it happened (`decision.run`): what was asked, every tag's probability, the wire. */
+  run?: DecisionRun | null;
 }
+
+/** One conversation of a proposed classification (`stream_inbox.classification.conversation`). */
+export interface ConversationTagging {
+  conversation_id: string;
+  message_id: string;
+  title: string;
+  before: string[];
+  proposed: string[];
+  action: 'keep' | 'apply' | 'change' | 'remove';
+  reason: string;
+  /** A new tag the conversation's agent asked for, and the main agent's answer. */
+  asked?: { tag: string; meaning: string; answer: 'approved' | 'use_existing'; use?: string | null } | null;
+  /** The decision model's own reading against the tree as the run would leave it; absent = not checked. */
+  validation?: { detected: string; ok: boolean } | null;
+}
+
+/** One change to the tag tree (`stream_inbox.classification.tree_change`); `tag` is the name AFTER it. */
+export interface TagTreeChange {
+  op: 'added' | 'updated' | 'moved' | 'removed';
+  tag: string;
+  /** moved: the old name · updated: the old meaning. */
+  was?: string | null;
+  meaning?: string | null;
+  color?: string | null;
+  merged_into?: string | null;
+  reason: string;
+  asked_by?: number;
+}
+
+/** What a classification run proposes (`stream_inbox.classification`). It writes nothing; a person applies. */
+export interface StreamInboxClassification {
+  root: string;
+  since?: string | null;
+  until?: string | null;
+  conversations: ConversationTagging[];
+  tree_changes: TagTreeChange[];
+}
+
+/** A classification run: the durable call of the `stream-inbox-classifier` block. */
+export type ClassificationRun = ComputeCall<StreamInboxClassification>;
 
 export interface IFlowMessage extends IEntity {
   message_processing?: MessageProcessing | null;
@@ -293,13 +444,13 @@ export interface IFlowMessage extends IEntity {
   /** EVENT time — when the human sent this on its original channel. Written
    *  only by the backend stream inbox projection (from SourceItem.occurred_at);
    *  None for authored and hub-synced messages, whose event time is their
-   *  own created/updated clock. Read through `eventTime`, never directly. */
+   *  own `created_date`. Read through `occurredAt`, never directly. */
   sent_at?: string | null;
   // NOTE: ``context`` (string[]) was renamed and consolidated into the
   // unified ``context_entities`` on IEntity. Read via
   // ``msg.contextEntities`` / ``msg.firstContextOfType('task')``.
-  /** Local-only draft message: not appended to conversation.jsonl, not pushed to hub. Flips to false on send-draft. */
-  is_draft?: boolean;
+  /** A draft's composer thread and send choices; null once sent. */
+  draft_options?: MessageDraftOptions | null;
   /** Special-message discriminator. USER (default) is a normal message;
    *  INVITATION marks a local-only placeholder representing a pending hub
    *  Invitation as the first row of a conversation. The invitation TypeId
@@ -351,6 +502,14 @@ export interface IFlowMessage extends IEntity {
   it_request?: ItRequestMeta | null;
   /** An Issue in a project's Monitoring conversation: the hub's `metadata.issue` (kept locally as `issue_reply`). */
   issue_reply?: IssueReplyMeta | null;
+  /** A guest message's screening reference: the hub's `metadata.guest_message` (kept locally as `guest_message`). */
+  guest_message?: GuestMessageMeta | null;
+  /** A steer's delivery status: the hub's `metadata.steer` (kept locally as `steer`). */
+  steer?: SteerMeta | null;
+  /** An act on a help-desk ticket: the hub's `metadata.ticket_event` (kept locally as `ticket_event`). */
+  ticket_event?: TicketEventMeta | null;
+  /** An app message: its status and its app's header slot as text. Local only. */
+  app?: MessageApp | null;
   /** Hub-relayed opaque metadata (a hub-page read carries it raw). */
   metadata?: Record<string, unknown> | null;
   /** Sender, recipients, subject and event time of the cached record; projection-owned. */
@@ -364,11 +523,15 @@ export interface IFlowMessage extends IEntity {
   /** Flowpad's own chat: the message whose thread this one is in (the native thread's wire fact;
    *  the backend resolves it to `thread_id`). Null on channel messages. */
   thread_root_id?: string | null;
+  /** The people tagged (`@name`): hub user ids. The hub keeps only members who may read the conversation. */
+  mentions?: string[] | null;
   /** Set on a REFERENCE row: the SourceItem whose body this message renders.
    *  The stored row's `text` is always empty; reads arrive hydrated. */
   source_item_id?: string | null;
   /** Who reacted with what on a channel message — projection-owned. */
   reactions?: IMessageReaction[];
+  /** Our answer to the calendar invite this message carries: accepted / declined / tentative, '' when none. */
+  rsvp?: string;
   /** What the channel message did (approved, merged) — projection-owned; null when it only says something. */
   mark?: IMessageMark | null;
 }
@@ -402,6 +565,30 @@ export function itReplyOf(metadata: Record<string, unknown> | null | undefined):
   const it = metadata?.it;
   // Only a machine's reply names its node; the owner's IT message carries `metadata.it` too (its attachment names).
   return it && typeof it === 'object' && (it as ItReplyMeta).node_typeid ? (it as ItReplyMeta) : null;
+}
+
+/** The guest-message reference a team-conversation message's `metadata.guest_message` carries, else null. */
+export function guestMessageOf(metadata: Record<string, unknown> | null | undefined): GuestMessageMeta | null {
+  const ref = metadata?.guest_message as Partial<GuestMessageMeta> | undefined;
+  return ref && typeof ref === 'object' && typeof ref.id === 'string' && ref.id ? (ref as GuestMessageMeta) : null;
+}
+
+/** The steer a team-conversation message's `metadata.steer` carries (it names its `ticket`), else null. */
+export function steerOf(metadata: Record<string, unknown> | null | undefined): SteerMeta | null {
+  const steer = metadata?.steer as Partial<SteerMeta> | undefined;
+  return steer && typeof steer === 'object' && typeof steer.ticket === 'string' && steer.ticket
+    ? (steer as SteerMeta)
+    : null;
+}
+
+/** The act a ticket event's `metadata.ticket_event` names (a line from before `event` names only its `status`). */
+export function ticketEventOf(metadata: Record<string, unknown> | null | undefined): TicketEventMeta | null {
+  const raw = metadata?.ticket_event as { event?: unknown; status?: unknown; by?: unknown } | undefined;
+  if (!raw || typeof raw !== 'object') return null;
+  const event = raw.event ?? (raw.status === 'open' ? 'reopened' : raw.status);
+  const known: TicketEventMeta['event'][] = ['picked_up', 'returned', 'closed', 'reopened', 'solved'];
+  const act = known.find((k) => k === event);
+  return act ? { event: act, by: typeof raw.by === 'string' ? raw.by : 'desk' } : null;
 }
 
 /** The Issue a Monitoring message's `metadata.issue` carries (it names `issue_typeid`), else null. */
@@ -460,7 +647,7 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   /** Set by the hub while the recipient agent works on an answer: the sender's "working…". */
   handling_at?: string | null;
   sent_at?: string | null;
-  is_draft?: boolean;
+  draft_options?: MessageDraftOptions | null;
   kind?: FlowMessageKind;
   invite?: IMessageInvite | null;
   body_status?: BodyStatus;
@@ -478,13 +665,21 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   it_reply?: ItReplyMeta | null;
   it_request?: ItRequestMeta | null;
   issue_reply?: IssueReplyMeta | null;
+  guest_message?: GuestMessageMeta | null;
+  steer?: SteerMeta | null;
+  /** An act on a help-desk ticket: the hub's `metadata.ticket_event` (kept locally as `ticket_event`). */
+  ticket_event?: TicketEventMeta | null;
+  /** An app message: its status and its app's header slot as text. Local only. */
+  app?: MessageApp | null;
   /** Sender, recipients, subject and event time of the cached record; projection-owned. */
   envelope?: IMessageEnvelope | null;
   thread_id?: string | null;
   reply_to_id?: string | null;
   thread_root_id?: string | null;
+  mentions?: string[] | null;
   source_item_id?: string | null;
   reactions?: IMessageReaction[];
+  rsvp?: string;
   mark?: IMessageMark | null;
   static type: string = 'flow_message';
 
@@ -496,9 +691,68 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
 
   /** Classify this message under the configured root. A dry run: nothing on the message changes. */
   async classify(): Promise<MessageClassification> {
-    const action = new ActionInfo('classify', FlowMessage.type, this.id ?? null, 'POST');
+    return FlowMessage.classifyById(this.id!);
+  }
+
+  /** `classify()` by id, for a caller that holds many ids and no entities (the classification table). */
+  static async classifyById(id: string): Promise<MessageClassification> {
+    const action = new ActionInfo('classify', FlowMessage.type, id, 'POST');
     action.bodyParameters = {};
     return (await dataManager.callAction<unknown, MessageClassification>(action))!;
+  }
+
+  /** Start a classification run on these conversations: one agent each. With none named, the backend takes
+   *  the newest ones that wait for a tag. Durable — it outlives this page. */
+  static async classifyConversations(conversations?: string[]): Promise<ClassificationRun> {
+    const action = new ActionInfo('classify-conversations', FlowMessage.type, null, 'POST');
+    action.bodyParameters = conversations ? { conversations } : {};
+    return (await dataManager.callAction<unknown, ClassificationRun>(action))!;
+  }
+
+  /** Read a classification run again; this never starts work. */
+  static async classificationRun(callId: string): Promise<ClassificationRun> {
+    const action = new ActionInfo('classify-conversations', FlowMessage.type, null, 'GET');
+    action.queryParameters = { call_id: callId };
+    return (await dataManager.callAction<unknown, ClassificationRun>(action))!;
+  }
+
+  /** Make a proposal real: `conversations` (ids; absent = every row) and the tag tree changes — every one
+   *  unless `tree` is false, or only those of the tags `tree` lists. A row brings the tree change its tag
+   *  needs. No automation starts. */
+  static async applyStreamInboxClassification(
+    value: StreamInboxClassification,
+    options: { conversations?: string[]; tree?: boolean | string[] } = {},
+  ): Promise<{ applied: string[]; failed: Record<string, string>; tree: Record<string, 'applied' | 'already'> }> {
+    const action = new ActionInfo('apply-stream-inbox-classification', FlowMessage.type, null, 'POST');
+    action.bodyParameters = { value, ...options };
+    return (await dataManager.callAction(action))!;
+  }
+
+  /** The state key an app message's nano-app is opened with: it names the message, so the app reads what it
+   *  was opened on through the key. Only the app shell may ask; the same message answers the same key. */
+  static async appKey(id: string): Promise<string> {
+    const action = new ActionInfo('app-key', FlowMessage.type, id, 'POST');
+    action.bodyParameters = {};
+    return (await dataManager.callAction<unknown, { key: string }>(action))!.key;
+  }
+
+  /** For a nano-app: what the message its state key names carries for it — `input` (a `{spec_kind, …}`
+   *  value) and `saved` (what the app kept). Both null when the key names no message. */
+  static async appData(): Promise<{ input: Record<string, unknown> | null; saved: unknown }> {
+    return (await dataManager.callAction(new ActionInfo('app-data', FlowMessage.type, null, 'GET')))!;
+  }
+
+  /** For a nano-app: keep `saved` (plain JSON) on the message its state key names. */
+  static async saveAppData(saved: unknown): Promise<void> {
+    const action = new ActionInfo('app-data', FlowMessage.type, null, 'POST');
+    action.bodyParameters = { saved };
+    await dataManager.callAction(action);
+  }
+
+  /** The ground truth so far: each labelled message's confirmed tag ('' = no tag fits) and its dataset. */
+  static async classificationTruth(): Promise<{ dataset_id: string | null; tags: Record<string, string> }> {
+    const action = new ActionInfo('classification-truth', FlowMessage.type, null, 'GET');
+    return (await dataManager.callAction(action))!;
   }
 
   async setTags(tags: string[]): Promise<void> {
@@ -506,13 +760,38 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
   }
 
   /** Classify this message now — whatever the classifier's switch says, and again after a failure. */
-  async classifyNow(): Promise<void> {
-    await this.tagAction('classify-now', {});
+  async classifyNow(runAutomations = false): Promise<void> {
+    await this.tagAction('classify-now', { run_automations: runAutomations });
+  }
+
+  /** Make `tag` this message's classification; its automations start only with `runAutomations`. */
+  async applyClassification(tag: string, runAutomations = false): Promise<void> {
+    await this.tagAction('apply-classification', { tag, run_automations: runAutomations });
+  }
+
+  /** Run one automation on this message's tags that never ran (`trigger` is its rule's id). Once. */
+  async runAutomation(trigger: string): Promise<void> {
+    await this.tagAction('run-automation', { trigger });
   }
 
   /** Run one failed or interrupted automation of this message's queue again (`entry` is its id). */
   async rerunAutomation(entry: string): Promise<void> {
     await this.tagAction('rerun-automation', { entry });
+  }
+
+  /** Whether the message waits for the user's approval of its sender: not classified, no automation ran. */
+  get automationBlocked(): boolean {
+    return this.message_processing?.classification === 'blocked';
+  }
+
+  /** Let this held message run. Its sender stays untrusted. */
+  async runOnce(): Promise<void> {
+    await this.tagAction('run-once', {});
+  }
+
+  /** Trust whoever wrote this message (added to the contacts when new): everything held from them runs. */
+  async runAlways(): Promise<void> {
+    await this.tagAction('run-always', {});
   }
 
   private async tagAction(name: string, body: Record<string, unknown>): Promise<void> {
@@ -550,7 +829,7 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     this.received_at = entity.received_at ?? null;
     this.handling_at = entity.handling_at ?? null;
     this.sent_at = entity.sent_at ?? null;
-    this.is_draft = entity.is_draft ?? false;
+    this.draft_options = entity.draft_options ?? null;
     this.kind = entity.kind ?? FlowMessageKind.USER;
     this.invite = entity.invite ?? null;
     this.body_status = entity.body_status ?? BodyStatus.NA;
@@ -569,13 +848,29 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     this.it_request = entity.it_request ?? itRequestOf(entity.metadata);
     // The hub rewrites `metadata.issue` as the issue moves; a raw hub read's metadata is the newest copy.
     this.issue_reply = issueReplyOf(entity.metadata) ?? entity.issue_reply ?? null;
+    // Likewise the hub keeps `metadata.guest_message` / `metadata.steer` current as screening and delivery end.
+    this.guest_message = guestMessageOf(entity.metadata) ?? entity.guest_message ?? null;
+    this.steer = steerOf(entity.metadata) ?? entity.steer ?? null;
+    this.ticket_event = entity.ticket_event ?? ticketEventOf(entity.metadata);
+    this.app = entity.app ?? null;
     this.envelope = entity.envelope ?? null;
     this.thread_id = entity.thread_id ?? null;
     this.reply_to_id = entity.reply_to_id ?? null;
     this.thread_root_id = entity.thread_root_id ?? null;
+    this.mentions = entity.mentions ?? [];
     this.source_item_id = entity.source_item_id ?? null;
     this.reactions = entity.reactions ?? [];
+    this.rsvp = entity.rsvp ?? '';
     this.mark = entity.mark ?? null;
+  }
+
+  /** Answer the calendar invite this channel message carries. A channel's refusal throws, saying why. */
+  async answerInvite(answer: InviteAnswer): Promise<void> {
+    if (!this.id) throw new Error('answerInvite requires this.id');
+    const action = new ActionInfo('answer_invite', FlowMessage.type, this.id, 'POST');
+    action.bodyParameters = { answer };
+    await dataManager.callAction<unknown, unknown>(action);
+    this.rsvp = answer;
   }
 
   /**
@@ -592,12 +887,32 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
     return this.reactions;
   }
 
-  /** Promote a draft message to a real reply: flips is_draft=false, appends to conversation.jsonl, pushes to hub. */
-  async sendDraft(): Promise<{ flow_message_id: string; conversation_id: string; message_count: number }> {
+  /** Written here and not sent yet — the first state of `delivery_status`. */
+  get is_draft(): boolean {
+    return this.delivery_status === 'draft';
+  }
+
+  /** A private message: a draft the conversation shows to this machine's user only. */
+  get is_private(): boolean {
+    return this.is_draft && !!this.draft_options?.private;
+  }
+
+  /** Send this draft: the same message, through the send every message takes. `replyToId` names
+   *  what it answers now and `threadRootId` the native thread it is written in; `call` says whether its
+   *  prompt goes with it as a prompt call (default: as it was drafted). */
+  async sendDraft(
+    opts: { replyToId?: string | null; threadRootId?: string | null; call?: boolean; mentions?: string[] } = {},
+  ): Promise<{ id: string; flow_message_id: string; conversation_id: string; message_count: number }> {
     const action = new ActionInfo('send-draft', 'flow_message', this.id ?? null, 'POST');
+    action.bodyParameters = {
+      ...(opts.replyToId ? { reply_to_id: opts.replyToId } : {}),
+      ...(opts.threadRootId ? { thread_root_id: opts.threadRootId } : {}),
+      ...(opts.mentions?.length ? { mentions: opts.mentions } : {}),
+      ...(opts.call === undefined ? {} : { call: opts.call }),
+    };
     const res = await dataManager.callAction<
       unknown,
-      { flow_message_id: string; conversation_id: string; message_count: number }
+      { id: string; flow_message_id: string; conversation_id: string; message_count: number }
     >(action);
     return res!;
   }
@@ -622,16 +937,6 @@ export class FlowMessage extends APIEntity<FlowMessage> implements IFlowMessage 
    *  replies already written. Render THIS, never created_date/updated_date. */
   get occurredAt(): string | null {
     const pick = this.sent_at ?? this.created_date ?? null;
-    // Base-entity clocks are string|Date on the wire type; normalize to ISO.
-    return pick instanceof Date ? pick.toISOString() : pick;
-  }
-
-  /** WHEN THIS MESSAGE LAST CHANGED — mirrors FlowMessage.event_time on the
-   *  backend: the recency/activity clock behind the stream inbox's "Xm ago". Includes
-   *  `updated_date` because a genuine edit IS new activity. For a message's
-   *  place in the feed read `occurredAt` instead. */
-  get eventTime(): string | null {
-    const pick = this.sent_at ?? this.updated_date ?? this.created_date ?? null;
     // Base-entity clocks are string|Date on the wire type; normalize to ISO.
     return pick instanceof Date ? pick.toISOString() : pick;
   }

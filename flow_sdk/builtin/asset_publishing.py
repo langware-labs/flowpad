@@ -40,13 +40,10 @@ async def owning_project(entity):
     return await Project.get_one({"id": project_id}) if project_id else None
 
 
-async def actor_author(actor: TypeId) -> GitAuthor:
-    from flow_sdk.builtin.user import User  # noqa: PLC0415
+def actor_author(actor: TypeId | None) -> GitAuthor:
+    from flow_sdk.assets.hub_repo_sync import SNAPSHOT_AUTHOR  # noqa: PLC0415
 
-    user = await User.get_by_typeid(actor)
-    name = ((getattr(user, "name", None) or getattr(user, "email", None)) if user else None) or "FlowPad User"
-    email = (getattr(user, "email", None) if user else None) or "flowpad@local.invalid"
-    return GitAuthor(name=name, email=email, typeid=str(actor))
+    return GitAuthor(name=SNAPSHOT_AUTHOR.name, email=SNAPSHOT_AUTHOR.email, typeid=str(actor) if actor else None)
 
 
 def publish_asset_payload(project_id: str, asset_type: str, asset_id: str, rel_path: str) -> dict:
@@ -148,9 +145,26 @@ async def publish_git_asset(entity, actor: TypeId) -> AssetPublishResult:
         rel_path=rel_path,
         is_file=real_asset.is_file(),
         last_tree=last_tree,
-        author=await actor_author(actor),
+        author=actor_author(actor),
         asset_typeid=str(entity.typeid),
     )
+
+    async def _remember(tree: str, head_commit: str) -> None:
+        await asyncio.to_thread(
+            remember_sync,
+            repo_id,
+            repo=repo["repo"],
+            rel_path=rel_path,
+            tree=tree,
+            head_commit=head_commit,
+            local_path=str(real_asset),
+        )
+
+    # Before the hub is asked to register it: the files are in the repo now, and the hub announces the
+    # row back whether or not its answer reaches this desk. Without this record that echo reads as an
+    # edit and prints the hub's copy over the author's file (a first publish whose answer timed out).
+    if synced.tree:
+        await _remember(str(synced.tree), str(synced.head_commit or ""))
 
     payload = publish_asset_payload(project.id, entity.get_type(), entity.id, rel_path)
     try:
@@ -169,15 +183,7 @@ async def publish_git_asset(entity, actor: TypeId) -> AssetPublishResult:
         # late would otherwise record a newer hub edit as "already seen" and hide the next asset_conflict.
         tree=str(synced.tree or hub_result.get("tree") or ""),
     )
-    await asyncio.to_thread(
-        remember_sync,
-        repo_id,
-        repo=origin.repo,
-        rel_path=rel_path,
-        tree=origin.tree,
-        head_commit=origin.head_commit,
-        local_path=str(real_asset),
-    )
+    await _remember(origin.tree, origin.head_commit)
     entity.remote = True
     entity.origin = origin
     warning = None

@@ -15,12 +15,18 @@ from pathlib import Path
 
 import pytest
 
-from flow_sdk.builtin.agentic_process import AgenticProcess, ProcessStatus, WorkerStatus
+from flow_sdk.builtin.agentic_process import AgenticProcess, WorkerStatus
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.cli_drivers import AgenticProcessContextKey
 from flow_sdk.builtin.agentic_process.cli_drivers.codex.driver import CodexDriver
-from flow_sdk.builtin.agentic_process.cli_drivers.codex.status import codex_tail_status
+from flow_sdk.builtin.agentic_process.cli_drivers.codex.status import (
+    codex_tail,
+    codex_tail_status,
+    codex_turn_error_reason,
+)
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.instance_settings import reset_instance_settings
+from tests.utils.session_status import set_status
 
 
 @pytest.fixture()
@@ -67,7 +73,7 @@ def test_codex_rollout_task_complete_is_complete(tmp_path: Path):
     assert codex_tail_status(transcript) == WorkerStatus.COMPLETE
 
 
-def test_codex_rollout_final_answer_is_complete_even_when_stale(tmp_path: Path):
+def test_codex_rollout_final_answer_alone_does_not_end_the_turn(tmp_path: Path):
     transcript = tmp_path / "rollout.jsonl"
     _write_jsonl(transcript, [
         {"type": "session_meta", "payload": {"id": "sid", "cwd": "/repo"}},
@@ -82,10 +88,8 @@ def test_codex_rollout_final_answer_is_complete_even_when_stale(tmp_path: Path):
         },
         {"type": "event_msg", "payload": {"type": "token_count"}},
     ])
-    old = time.time() - 900
-    os.utime(transcript, (old, old))
-
-    assert codex_tail_status(transcript) == WorkerStatus.COMPLETE
+    # ``task_complete`` ends a turn; a turn can keep working after its ``final_answer``.
+    assert codex_tail_status(transcript) == WorkerStatus.THINKING
 
 
 def test_codex_rollout_user_message_is_waiting_when_active(tmp_path: Path):
@@ -201,7 +205,7 @@ def test_agentic_process_running_missing_transcript_is_none_and_ready(
     from flow_sdk.builtin.agentic_process.status_predicates import is_ready_for_input
 
     proc = AgenticProcess(worker_type=WorkerType.CODEX, session_id="missing")
-    proc.status = ProcessStatus.RUNNING.value
+    set_status(proc, ss.READY)
 
     assert proc._discover_status_from_transcript() is None
     assert is_ready_for_input(proc) is True
@@ -212,6 +216,100 @@ def test_agentic_process_starting_missing_transcript_is_initializing(
 ):
     # STARTING with no transcript is the real lifecycle boot → INITIALIZING.
     proc = AgenticProcess(worker_type=WorkerType.CODEX, session_id="missing")
-    proc.status = ProcessStatus.STARTING.value
+    set_status(proc, ss.STARTING)
 
     assert proc._discover_status_from_transcript() == WorkerStatus.INITIALIZING
+
+
+def _event(kind: str, **payload) -> dict:
+    return {"type": "event_msg", "payload": {"type": kind, **payload}}
+
+
+def _call(name: str, call_id: str = "call-1", **payload) -> dict:
+    kind = "custom_tool_call" if "input" in payload else "function_call"
+    return {"type": "response_item", "payload": {"type": kind, "name": name, "call_id": call_id, **payload}}
+
+
+def _user(text: str) -> dict:
+    content = [{"type": "input_text", "text": text}]
+    return {"type": "response_item", "payload": {"type": "message", "role": "user", "content": content}}
+
+
+@pytest.mark.parametrize(
+    "ask",
+    [
+        _call("request_user_input", arguments='{"questions": []}'),
+        _call("exec", input="text(await tools.message_user__request_user_input({questions: []}))"),
+    ],
+    ids=["direct", "inside-exec"],
+)
+def test_codex_unanswered_question_waits_for_the_person_even_when_stale(tmp_path: Path, ask: dict):
+    transcript = tmp_path / "rollout.jsonl"
+    _write_jsonl(transcript, [_event("task_started"), ask, _event("token_count")])
+    old = time.time() - 900
+    os.utime(transcript, (old, old))
+
+    assert codex_tail(transcript)[:2] == (WorkerStatus.PENDING_USER, "question")
+
+
+def test_codex_answered_question_is_working_again(tmp_path: Path):
+    transcript = tmp_path / "rollout.jsonl"
+    answer = {"type": "response_item", "payload": {"type": "function_call_output", "call_id": "call-1"}}
+    _write_jsonl(transcript, [_event("task_started"), _call("request_user_input"), answer])
+
+    assert codex_tail_status(transcript) == WorkerStatus.THINKING
+
+
+@pytest.mark.parametrize(
+    ("item", "found"),
+    [
+        ({"type": "Plan", "text": "# The plan"}, (WorkerStatus.PENDING_USER, "plan")),
+        (
+            {"type": "AgentMessage", "delivery": "async", "questions": [{"title": "Which?"}]},
+            (WorkerStatus.PENDING_USER, "question"),
+        ),
+        ({"type": "AgentMessage"}, (WorkerStatus.COMPLETE, None)),  # the earlier turn's plan is not this turn's
+    ],
+    ids=["plan", "async-question", "plain-answer"],
+)
+def test_codex_finished_turn_reads_what_it_left_for_the_person(tmp_path: Path, item: dict, found: tuple):
+    transcript = tmp_path / "rollout.jsonl"
+    _write_jsonl(transcript, [
+        _event("task_started"),
+        _event("item_completed", item={"type": "Plan", "text": "an earlier turn's plan"}),
+        _event("task_complete"),
+        _event("task_started"),
+        _event("item_completed", item=item),
+        _event("task_complete"),
+    ])
+
+    assert codex_tail(transcript)[:2] == found
+
+
+def test_codex_failed_turn_is_an_error_with_its_sentence(tmp_path: Path):
+    transcript = tmp_path / "rollout.jsonl"
+    failed = _event("task_complete", turn_id="t1", error={"message": "unexpected status 401 Unauthorized"})
+    _write_jsonl(transcript, [_event("task_started"), failed])
+
+    found = codex_tail(transcript)
+    assert found.status == WorkerStatus.ERROR
+    assert codex_turn_error_reason(found.error.text) == "signed_out"
+
+
+def test_codex_oversized_last_line_does_not_hide_the_status(tmp_path: Path):
+    transcript = tmp_path / "rollout.jsonl"
+    huge = _event("item_completed", item={"type": "CommandExecution", "output": "x" * 200_000})
+    _write_jsonl(transcript, [_event("task_started"), _event("task_complete"), huge])
+
+    assert codex_tail_status(transcript) == WorkerStatus.COMPLETE
+
+
+def test_codex_subagent_notification_after_the_turn_is_not_work(tmp_path: Path):
+    transcript = tmp_path / "rollout.jsonl"
+    _write_jsonl(transcript, [
+        _event("task_started"),
+        _event("task_complete"),
+        _user('<subagent_notification>\n{"status": {"completed": "done"}}'),
+    ])
+
+    assert codex_tail_status(transcript) == WorkerStatus.COMPLETE

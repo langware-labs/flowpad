@@ -45,6 +45,19 @@ describe('createAndSendConversation', () => {
     expect(calls).not.toContain('delete');
   });
 
+  it('removes its own copy of a new conversation whose first invitation is refused', async () => {
+    vi.spyOn(Conversation.prototype, 'save').mockResolvedValue(undefined as never);
+    vi.spyOn(Conversation.prototype, 'inviteMember').mockRejectedValue(new Error('no deployment'));
+    const calls = backend(false);
+    const draftRef = { current: null as Conversation | null };
+    const invite = { members: [{ email: 'a@b.test' }], title: 't' } as never;
+
+    await expect(createAndSendConversation(invite, { text: 'hello' }, { draftRef })).rejects.toThrow('no deployment');
+
+    expect(calls).toEqual(['delete']);
+    expect(draftRef.current).toBeNull();
+  });
+
   it('a first message that goes through deletes nothing', async () => {
     const calls = backend(false);
 

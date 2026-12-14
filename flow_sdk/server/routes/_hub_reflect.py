@@ -20,9 +20,9 @@ from starlette.responses import JSONResponse, Response
 
 from flow_sdk.builtin.user import person_name
 from flow_sdk.cloud_client.hub_proxy import HubProxy
+from flow_sdk.cloud_client.shared.errors import HubError
 from flow_sdk.core.entity.entity_model import Entity
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
-from flow_sdk.cloud_client.shared.errors import HubError
 
 logger = logging.getLogger(__name__)
 
@@ -68,11 +68,8 @@ def scope_body_to_assignee_fields(entity: Entity, body: dict[str, Any]) -> dict[
     owned = tuple(getattr(SchemaRegistry.get(entity.get_type()), "assignee_owned_fields", ()) or ())
     if not owned:
         return body
-    assignee = normalize_email(getattr(entity, "assignee", None) or "")
-    if not assignee:
-        return body
-    reporter = normalize_email(getattr(entity, "reporter", None) or "")
-    if reporter and reporter == assignee:
+    is_assignee = getattr(entity, "is_assignee", None)
+    if is_assignee is None or not (entity.assignee_id or entity.assignee) or entity.self_assigned:
         return body
 
     # The CLOUD identity, not ``User.get_local()`` — that one is the desktop user
@@ -84,8 +81,8 @@ def scope_body_to_assignee_fields(entity: Entity, body: dict[str, Any]) -> dict[
     # to both.
     from flow_sdk.cli.app_config import get_user  # noqa: PLC0415
 
-    me = normalize_email((get_user() or {}).get("email"))
-    if not me or me != assignee:
+    me = get_user() or {}
+    if not is_assignee(me.get("id"), normalize_email(me.get("email"))):
         return body
 
     scoped = {k: v for k, v in body.items() if k in owned}
@@ -231,6 +228,7 @@ def parse_graph_path(path: str) -> GraphPath | None:
     segs = [s for s in path[len(prefix) :].split("/")]
     while segs and segs[-1] == "":
         segs.pop()
+
     def is_type(seg: str) -> bool:
         # ``is_entity_type`` alone misses the ``_hub_only`` types (no local storage).
         return SchemaRegistry.is_entity_type(seg) or SchemaRegistry.get_entity_cls(seg) is not None
@@ -275,6 +273,12 @@ async def decide(
     if cls is not None and cls._hub_only:
         return (Route.PROXY if _online() else Route.UNAVAILABLE), gp, None
 
+    reflecting = hub_reflect and _online()
+    if gp.action != "fs" and not reflecting:
+        # Local whatever the row says: not read. This runs for every message a desktop
+        # answers itself — a terminal's keystrokes among them — and the read was half their cost.
+        return Route.LOCAL, gp, None
+
     entity = None
     if cls is not None and gp.id:
         if target is not None and getattr(target, "id", None) == gp.id and getattr(target, "type", None) == gp.type:
@@ -285,9 +289,9 @@ async def decide(
             except Exception:  # noqa: BLE001 — an unreadable row is a missing row
                 entity = None
 
-    if gp.action == "fs" and is_git_backed_remote_fs(entity, "fs"):
+    if gp.action == "fs" and is_git_backed_remote_fs(entity, "fs") and not _watches_this_desk(gp):
         return Route.PROXY, gp, entity
-    if not (hub_reflect and _online()):
+    if not reflecting:
         return Route.LOCAL, gp, entity
     if gp.action == "fs" and entity is not None:
         return Route.LOCAL, gp, entity  # this box holds the files (a cache filled from the hub on a miss)
@@ -298,6 +302,11 @@ async def decide(
             return Route.LOCAL, gp, entity
         return Route.PROXY, gp, entity
     return Route.PROXY, gp, None
+
+
+def _watches_this_desk(gp: GraphPath) -> bool:
+    """``fs/watch`` / ``fs/unwatch`` name a socket of THIS desk: the hub has never seen it."""
+    return len(gp.rest) > 1 and gp.rest[1] in ("watch", "unwatch")
 
 
 def _admits_locally(method: str, gp: GraphPath, entity: Entity | None) -> bool:
@@ -432,6 +441,19 @@ async def route_ws_to_hub(
         return answer.status_code, answer.content.decode("utf-8", "replace")
 
 
+async def _without_repo_definition(local: Entity, row: dict) -> dict:
+    """``row`` as a READ may land on ``local``. An asset published into its project's repo takes its definition from
+    that repo: the hub's row can be older than the file here, and saving it would write the old values back."""
+    from flow_sdk.core.entity.entity_model import _definition_travels_by_repo  # noqa: PLC0415
+    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+    info = SchemaRegistry.get(local.get_type())
+    if info is None or info.asset_spec is None or not await _definition_travels_by_repo(local):
+        return row
+    held = info.asset_spec.model_fields.keys() - {"id"}
+    return {name: value for name, value in row.items() if name not in held}
+
+
 async def mirror_answer(method: str, gp: GraphPath, entity: Entity | None, raw: bytes) -> None:
     """Fold a hub answer into the rows this box keeps — never changes the answer itself.
 
@@ -465,6 +487,8 @@ async def mirror_answer(method: str, gp: GraphPath, entity: Entity | None, raw: 
         if entity is not None:
             if isinstance(data, dict) and data.get("id") == entity.id:
                 before = entity.model_copy()
+                if method.upper() == "GET":  # the answer to this desk's own write lands whole
+                    data = await _without_repo_definition(entity, data)
                 mirrored = await type(entity).mirror_from_hub(data, existing=entity, nulls_clear=True)
                 if mirrored is not None and _is_bare_update(method, gp, entity):
                     await mirrored.after_own_hub_update(before)
@@ -477,6 +501,8 @@ async def mirror_answer(method: str, gp: GraphPath, entity: Entity | None, raw: 
                 continue
             local = await cls.get_by_id(row["id"])
             if local is not None and getattr(local, "remote", False) is True:
+                if method.upper() == "GET":
+                    row = await _without_repo_definition(local, row)
                 await cls.mirror_from_hub(row, existing=local, nulls_clear=True)
     except Exception as e:  # noqa: BLE001 — a mirror miss is a stale row, never a failed call
         logger.warning("[hub-proxy] mirror of %s failed: %s", gp, e)
@@ -669,8 +695,14 @@ async def mirror_hub_response_into_local(entity: Entity, action_name: str, hub_r
                 if current == new_members:
                     return
                 entity.members = new_members
+                # The roster is the one field this mirror owns. ``entity`` was read before the
+                # hub call was awaited; saving it whole wrote back every other field as it was
+                # then — a setup-from-git that saved the checkout meanwhile lost its mount path.
+                row = await type(entity).get_by_id(entity.id) if entity.id else None
+                if row is not None:
+                    row.members = new_members
                 # Best-effort save; never blow up the action if persistence fails.
-                save = getattr(entity, "save", None)
+                save = getattr(row if row is not None else entity, "save", None)
                 if callable(save):
                     await save()
             except Exception as e:  # noqa: BLE001

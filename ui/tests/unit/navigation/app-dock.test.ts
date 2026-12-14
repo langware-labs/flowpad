@@ -33,6 +33,7 @@ describe('appDockAddress', () => {
       route: null,
       runtime: null,
       options: {},
+      stateKey: null,
     });
   });
 
@@ -56,6 +57,12 @@ describe('appDockAddress', () => {
     expect(addr?.runtime).toBe('served');
   });
 
+  it('keeps the state key out of the app\'s input — it is the frame\'s address, not what the app acts on', () => {
+    const addr = appDockAddress(assetDock({ source: 'abc', stateKey: 'k'.repeat(32) }));
+    expect(addr?.options).toEqual({ source: 'abc' });
+    expect(addr?.stateKey).toBe('k'.repeat(32));
+  });
+
   it('reads a bare dev server by its endpoint', () => {
     // `flow show webapp --port N` registered an endpoint; the endpoint IS the address.
     expect(appDockAddress(endpointDock({ runtime: 'dev' }))).toEqual({
@@ -65,6 +72,7 @@ describe('appDockAddress', () => {
       route: null,
       runtime: 'dev',
       options: {},
+      stateKey: null,
     });
     expect(endpointDock({ runtime: 'dev' }).tabHash).toBe(`app|service_endpoint-${ENDPOINT}`);
   });
@@ -84,6 +92,7 @@ describe('appDockAddress', () => {
       route: null,
       runtime: null,
       options: {},
+      stateKey: null,
     });
     expect(assetDock().tabHash).toBe(`app|micro_app-${MICRO_APP}`);
   });

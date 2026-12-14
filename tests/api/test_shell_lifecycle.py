@@ -6,7 +6,7 @@ Tests CRUD operations via the graph API for Shell entities.
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.responses.response import ApiResponse
 
 
@@ -231,7 +231,7 @@ async def test_tabs_close_agentic_process_tears_down(bootstrapped_client):
         name="Process Tab",
         shell_id=shell_id,
         visible=True,
-        status=ProcessStatus.RUNNING.value,
+        status=ss.READY,
     )
     await process.save()
 
@@ -247,7 +247,7 @@ async def test_tabs_close_agentic_process_tears_down(bootstrapped_client):
     assert process_resp.status_code == 200, process_resp.text
     process_after = ApiResponse(**process_resp.json()).data
     assert process_after["visible"] is False
-    assert process_after["status"] in {ProcessStatus.STOPPING.value, ProcessStatus.STOPPED.value}
+    assert process_after["status"] in {ss.CLOSING, ss.CLOSED}
 
 
 @pytest.mark.asyncio

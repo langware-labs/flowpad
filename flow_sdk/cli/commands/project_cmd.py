@@ -14,6 +14,7 @@ agent answers it (``_assist_at_backend``). Running it again is the resume: whate
 Exit codes are ``ExitCode``'s: 0 when everything the project needs holds; 1 when something does
 not yet (the output says what); 2 when there is no project here.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -115,10 +116,17 @@ async def _assist_at_backend(question: Any) -> Any:
     from flow_sdk.core.compute_op import ask  # noqa: PLC0415
 
     said = await ask.ask_through_backend(
-        question.op_name, question.prompt, question.shape, timeout=question.setup_timeout,
+        question.op_name,
+        question.prompt,
+        question.shape,
+        timeout=question.setup_timeout,
         label=question.prompt.splitlines()[0] if question.prompt else question.op_name,
-        secret=question.secret, file=question.file, guide=question.guide,
-        assist_agent=question.assist_agent, setup_timeout=question.setup_timeout, workdir=question.workdir,
+        secret=question.secret,
+        file=question.file,
+        guide=question.guide,
+        assist_agent=question.assist_agent,
+        setup_timeout=question.setup_timeout,
+        workdir=question.workdir,
         assist_now=True,
     )
     if not said.ok:
@@ -147,15 +155,20 @@ def _state(req: "SetupRequirementSpec") -> str:
 
 def _describe(req: "SetupRequirementSpec") -> dict[str, Any]:
     return {
-        "kind": req.kind, "credential_kind": req.credential_kind, "name": req.name, "state": _state(req),
+        "kind": req.kind,
+        "credential_kind": req.credential_kind,
+        "name": req.name,
+        "state": _state(req),
         "used_by": req.used_by,
-        "missing": [v.env_var for v in req.missing], "ai_setup": bool(req.setup.strip()), "note": req.note,
+        "missing": [v.env_var for v in req.missing],
+        "ai_setup": bool(req.setup.strip()),
+        "note": req.note,
     }
 
 
 def _print_plan(requirements: list["SetupRequirementSpec"]) -> None:
     for req in requirements:
-        label = "connection" if req.is_oauth else ("credential" if req.kind != REQUIREMENT_GAP else "gap")
+        label = "connection" if req.is_oauth else {REQUIREMENT_GAP: "gap", "tool": "tool"}.get(req.kind, "credential")
         users = f"  (for {', '.join(req.used_by)})" if req.used_by else ""
         typer.echo(f"  {label:<10} {req.name:<24} {_state(req)}{users}")
         if req.note:
@@ -198,8 +211,11 @@ async def _run(project_id: Optional[str], *, dry_run: bool, ai: bool, as_json: b
         _print_plan(requirements)
     if dry_run:
         if as_json:
-            typer.echo(json.dumps({"ok": True, "project_id": str(project.id),
-                                                 "requirements": [_describe(r) for r in requirements]}))
+            typer.echo(
+                json.dumps(
+                    {"ok": True, "project_id": str(project.id), "requirements": [_describe(r) for r in requirements]}
+                )
+            )
         return int(ExitCode.OK)
 
     if not deployment_id:
@@ -214,8 +230,12 @@ async def _run(project_id: Optional[str], *, dry_run: bool, ai: bool, as_json: b
 
         async with _terminal_answers() as seams:
             result = await run_wizard(
-                wizard, activity_path=f"project-setup/{project.id}", trusted=True,
-                workdir=Path(project.fs_storage_mount_path or os.getcwd()), resolve_op=resolve, **seams,
+                wizard,
+                activity_path=f"project-setup/{project.id}",
+                trusted=True,
+                workdir=Path(project.fs_storage_mount_path or os.getcwd()),
+                resolve_op=resolve,
+                **seams,
             )
         steps = dict(result.steps or {})
         asks = {name for name, op in ops.items() if op.subkind == "ask"}
@@ -231,7 +251,9 @@ async def _run(project_id: Optional[str], *, dry_run: bool, ai: bool, as_json: b
     else:
         left = [o["name"] for o in outcome if not o["done"]]
         typer.echo("")
-        typer.echo("Everything is set up." if ready else f"Not set up yet: {', '.join(left)}. Run it again to continue.")
+        typer.echo(
+            "Everything is set up." if ready else f"Not set up yet: {', '.join(left)}. Run it again to continue."
+        )
     return int(ExitCode.OK if ready else ExitCode.NOT_YET)
 
 
@@ -266,8 +288,12 @@ async def _run_tree(project, requirements: list, *, ai: bool, as_json: bool) -> 
         # The same slot as the app's Set up (``execute_setup`` locks per root, across processes): a CLI run
         # while the app's is going answers "held" instead of setting the same things up twice.
         result = await execute_setup(
-            tree.root, resolve_node=tree.resolve_node, resolve_op=tree.resolve_op, approved=True,
-            cwd=Path(project.fs_storage_mount_path or os.getcwd()), **seams,
+            tree.root,
+            resolve_node=tree.resolve_node,
+            resolve_op=tree.resolve_op,
+            approved=True,
+            cwd=Path(project.fs_storage_mount_path or os.getcwd()),
+            **seams,
         )
 
     states: dict[str, Any] = {}
@@ -290,33 +316,60 @@ async def _run_tree(project, requirements: list, *, ai: bool, as_json: bool) -> 
                     walk(child)
 
     if result.state.value == "held":
-        typer.echo(result.detail if not as_json else json.dumps({"ok": False, "project_id": str(project.id),
-                                                                 "setup": {"state": "held", "detail": result.detail}}))
+        typer.echo(
+            result.detail
+            if not as_json
+            else json.dumps(
+                {"ok": False, "project_id": str(project.id), "setup": {"state": "held", "detail": result.detail}}
+            )
+        )
         return int(ExitCode.NOT_YET)
     if not as_json:
         typer.echo("")
     if result.root is not None:
         walk(result.root)
-    outcome = [{**_describe(r), "done": r.kind != REQUIREMENT_GAP and bool(
-        (n := states.get(requirement_node_id(r))) is not None and n.ok)} for r in requirements]
+    outcome = [
+        {
+            **_describe(r),
+            "done": r.kind != REQUIREMENT_GAP and bool((n := states.get(requirement_node_id(r))) is not None and n.ok),
+        }
+        for r in requirements
+    ]
     ready = result.ok
     if as_json:
-        typer.echo(json.dumps({"ok": ready, "project_id": str(project.id), "requirements": outcome,
-                               "setup": {"state": result.state.value, "detail": result.detail}}))
+        typer.echo(
+            json.dumps(
+                {
+                    "ok": ready,
+                    "project_id": str(project.id),
+                    "requirements": outcome,
+                    "setup": {"state": result.state.value, "detail": result.detail},
+                }
+            )
+        )
     else:
         left = [o["name"] for o in outcome if not o["done"]] or [result.detail]
         typer.echo("")
-        typer.echo("Everything is set up." if ready else f"Not set up yet: {', '.join(left)}. Run it again to continue.")
+        typer.echo(
+            "Everything is set up." if ready else f"Not set up yet: {', '.join(left)}. Run it again to continue."
+        )
     return int(ExitCode.OK if ready else ExitCode.NOT_YET)
 
 
 @project_app.command("setup")
 def setup_project(
-    project: Annotated[Optional[str], typer.Option("--project", help="Project id (default: the working directory's).")] = None,
-    dry_run: Annotated[bool, typer.Option("--dry-run", help="Only list what is needed, and what already holds.")] = False,
+    project: Annotated[
+        Optional[str], typer.Option("--project", help="Project id (default: the working directory's).")
+    ] = None,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Only list what is needed, and what already holds.")
+    ] = False,
     no_ai: Annotated[bool, typer.Option("--no-ai", help="No AI Assist: a value left empty stays missing.")] = False,
     as_json: Annotated[bool, typer.Option("--json", help="One JSON line; no values in it.")] = False,
-    deployment: Annotated[Optional[str], typer.Option("--deployment", help="Set up the values a deployment keeps (default: this computer's).")] = None,
+    deployment: Annotated[
+        Optional[str],
+        typer.Option("--deployment", help="Set up the values a deployment keeps (default: this computer's)."),
+    ] = None,
 ) -> None:
     """Set up every connection and credential the project needs, one step at a time."""
     code = asyncio.run(_run(project, dry_run=dry_run, ai=not no_ai, as_json=as_json, deployment_id=deployment or ""))
@@ -338,7 +391,9 @@ def register_project(
 
 @project_app.command("load")
 def load_project_cmd(
-    project: Annotated[Optional[str], typer.Option("--project", help="Project id (default: the working directory's).")] = None,
+    project: Annotated[
+        Optional[str], typer.Option("--project", help="Project id (default: the working directory's).")
+    ] = None,
     asset: Annotated[str, typer.Option("--asset", help="The app to load, as a TypeId (micro_app-<uuid>).")] = "",
     approve: Annotated[bool, typer.Option("--approve", help="Run owed setup, then load.")] = False,
     wait: Annotated[bool, typer.Option("--wait", help="Follow a running load to its verdict.")] = False,
@@ -349,13 +404,23 @@ def load_project_cmd(
     to find it. Exit 0 on ``ready``, NOT_YET otherwise."""
     import time  # noqa: PLC0415
 
-    from flow_sdk.cli.commands._common import discover_port, get_graph_json, graph_url, ok, post_graph_json  # noqa: PLC0415
+    from flow_sdk.cli.commands._common import (  # noqa: PLC0415
+        discover_port,
+        get_graph_json,
+        graph_url,
+        ok,
+        post_graph_json,
+    )
     from flow_sdk.cli.commands.dep_cmd import _project, _refused  # noqa: PLC0415
 
     port = discover_port(required=True)
     pid = _project(port, project)
-    result = post_graph_json(graph_url(port, f"project/{pid}/load"), {"approved": approve, "asset": asset},
-                             on_error=_refused) or {}
+    result = (
+        post_graph_json(
+            graph_url(port, f"project/{pid}/load"), {"approved": approve, "asset": asset}, on_error=_refused
+        )
+        or {}
+    )
     while wait and result.get("state") == "running":
         time.sleep(2)
         state_url = graph_url(port, f"project/{pid}/load-state") + (f"?asset={asset}" if asset else "")
@@ -365,5 +430,10 @@ def load_project_cmd(
         row = get_graph_json(graph_url(port, f"{kind}/{uid}"), on_error=lambda *_: None) or {}
         result["asset_folder"] = row.get("asset_ref")
     if result.get("state") != "ready":
-        fail(int(ExitCode.NOT_YET), str(result.get("state") or "failed").upper(), result.get("detail") or "Not ready", result)
+        fail(
+            int(ExitCode.NOT_YET),
+            str(result.get("state") or "failed").upper(),
+            result.get("detail") or "Not ready",
+            result,
+        )
     ok(result)

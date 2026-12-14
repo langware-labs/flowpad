@@ -26,7 +26,7 @@ from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.ingest.models import STORM_CAP_PER_MINUTE
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
-from flow_sdk.schema.data_spec.trigger_action import ActionType, TriggerAction
+from flow_sdk.schema.data_spec.trigger_action import ActionType, TriggerAction, delivery_address
 from flow_sdk.schema.data_spec.trigger_types import MESSAGE_CLASSIFIER, TriggerType
 
 if TYPE_CHECKING:
@@ -37,9 +37,6 @@ logger = logging.getLogger(__name__)
 
 #: How far back one rule's log tail is read for the top-bar's last-hour count.
 LAST_HOUR_ROWS = 50
-
-
-
 
 
 def _allowlisted_roots() -> list[Path]:
@@ -69,17 +66,17 @@ def _validate_watch_path(path: Optional[str]) -> None:
             return  # under an allowed root
         except ValueError:
             continue
-    raise ValueError(
-        f"watch_path {path!r} not in allowlist; allowed roots: {[str(r) for r in roots]}"
-    )
+    raise ValueError(f"watch_path {path!r} not in allowlist; allowed roots: {[str(r) for r in roots]}")
 
 
 # ── APScheduler helpers (Trigger is the only scheduled record) ──────────────────
+
 
 def _get_scheduler():
     """Get running scheduler, or None if unavailable."""
     try:
         from flow_sdk.server.scheduler import get_scheduler
+
         return get_scheduler()
     except Exception:
         return None
@@ -95,14 +92,17 @@ def _parse_trigger(sched_trigger_type: str, expr: str, tz: Optional[str] = None)
     tz = tz or None
     if sched_trigger_type == "interval":
         from apscheduler.triggers.interval import IntervalTrigger
+
         seconds = _parse_interval_expr(expr)
         return IntervalTrigger(seconds=seconds, timezone=tz)
     elif sched_trigger_type == "date":
         from apscheduler.triggers.date import DateTrigger
+
         run_date = datetime.fromisoformat(expr)
         return DateTrigger(run_date=run_date, timezone=tz)
     else:
         from apscheduler.triggers.cron import CronTrigger
+
         fields = expr.split()
         if len(fields) == 5:
             # APScheduler 3.x passes the day-of-week field through with ITS
@@ -193,8 +193,9 @@ def _scheduled_next_run(trigger_id: str) -> Optional[datetime]:
         return None
 
 
-async def activate_flows_for_trigger(trigger_id: str, trigger_name: str,
-                                     envelope=None, trigger: "Trigger" = None) -> Optional[str]:
+async def activate_flows_for_trigger(
+    trigger_id: str, trigger_name: str, envelope=None, trigger: "Trigger" = None
+) -> Optional[str]:
     """Flow activation on any trigger fire — THE shared step for every trigger
     kind (schedule / fsop / tag): enters a run in each flow whose trigger
     node references this Trigger entity. ``envelope`` (tag fires only)
@@ -215,8 +216,11 @@ async def activate_flows_for_trigger(trigger_id: str, trigger_name: str,
         # where the failure is actually caught, and it is the one outcome the
         # Automations runs exist to show that has no natural home above.
         emit_trigger_failed(
-            trigger_id, str(trigger.trigger_type) if trigger else "", trigger_name,
-            stage="flow_activation", error=str(exc),
+            trigger_id,
+            str(trigger.trigger_type) if trigger else "",
+            trigger_name,
+            stage="flow_activation",
+            error=str(exc),
             project_id=trigger.project_id if trigger else None,
         )
         return f"Workflow activation failed: {exc}"
@@ -265,14 +269,18 @@ def _failure_of(result: Any) -> str:
     return result.detail or f"ended {result.exit_code.name.lower()}"
 
 
-async def run_trigger_actions(trigger: "Trigger", changes: list, *, inputs: Optional[dict[str, Any]] = None,
-                              scope_key: str = "") -> DispatchOutcome:
+async def run_trigger_actions(
+    trigger: "Trigger", changes: list, *, inputs: Optional[dict[str, Any]] = None, scope_key: str = ""
+) -> DispatchOutcome:
     """Compatibility projection of the shared wizard action sequence."""
     from flow_sdk.automations.execution import AutomationMode, run_automation
 
     execution = await run_automation(
-        trigger, mode=AutomationMode.ACTIONS, changes=changes,
-        inputs=inputs, scope_key=scope_key,
+        trigger,
+        mode=AutomationMode.ACTIONS,
+        changes=changes,
+        inputs=inputs,
+        scope_key=scope_key,
     )
     # The compatibility dispatcher has always kept held/refused actions quiet;
     # the actual WizardResult still carries that outcome for structured callers.
@@ -311,10 +319,18 @@ async def _fire_schedule_job(trigger_id: str) -> None:
         _FIRING.discard(trigger_id)
 
 
+def callback_ids(process: Any) -> list[str]:
+    """Ids of the rules linked to ``process`` — the callbacks it set that still run."""
+    return [
+        tid.id
+        for tid in getattr(process, "shared_context_entities", None) or []
+        if tid.type == BuiltinEntityType.TRIGGER.value
+    ]
+
+
 async def pending_callbacks(process: Any) -> list["Trigger"]:
     """The callbacks ``process`` set that have not fired yet — found through its context links."""
-    ids = [tid.id for tid in getattr(process, "private_context_entities_", None) or []
-           if tid.type == BuiltinEntityType.TRIGGER.value]
+    ids = callback_ids(process)
     if not ids:
         return []
     from flow_sdk.db.drivers.query import ExpressionNode, QueryOp  # noqa: PLC0415
@@ -331,47 +347,61 @@ async def drop_callbacks(process: Any) -> None:
         await trigger.delete()
 
 
-async def run_schedule_fire(entity: "Trigger", event_id: Optional[str], *, is_test: bool,
-                            run_id: Optional[str] = None, inputs: Optional[dict[str, Any]] = None) -> None:
+async def run_schedule_fire(
+    entity: "Trigger",
+    event_id: Optional[str],
+    *,
+    is_test: bool,
+    run_id: Optional[str] = None,
+    inputs: Optional[dict[str, Any]] = None,
+) -> None:
     """Call the wizard and project its answer onto the existing schedule history."""
     from flow_sdk.automations.execution import AutomationMode, run_automation
     from flow_sdk.automations.fingerprint import spec_hash
     from flow_sdk.fs_store.operations.trigger_log import append_entry
 
     execution = await run_automation(
-        entity, mode=AutomationMode.TEST if is_test else AutomationMode.REAL,
-        run_id=run_id, event_id=event_id, inputs=inputs,
-        include_graph=True, include_instruction=True,
+        entity,
+        mode=AutomationMode.TEST if is_test else AutomationMode.REAL,
+        run_id=run_id,
+        event_id=event_id,
+        inputs=inputs,
+        include_graph=True,
+        include_instruction=True,
     )
-    append_entry(entity.name, {
-        "id": execution.run_id,
-        "hook_event": "schedule_fire",
-        "trigger": execution.accepted,
-        "reason_code": execution.reason_code or None,
-        "reason": f"Scheduled ({entity.sched_trigger_type or 'cron'}): {entity.expr}",
-        "is_test": is_test,
-        "rule_name": entity.name,
-        "trigger_id": entity.id,
-        "trigger_type": str(entity.trigger_type),
-        "event_id": execution.event_id,
-        "actor": "system",
-        "actions": [{"action_type": str(a.action_type)} for a in entity.actions],
-        "agentic_process_id": execution.process_id,
-        "error": execution.error,
-        "duration_ms": execution.duration_ms,
-        "spec_hash": spec_hash(entity),
-        "wizard": execution.wizard,
-        "invocation_id": execution.result.invocation_id,
-    })
+    append_entry(
+        entity.name,
+        {
+            "id": execution.run_id,
+            "hook_event": "schedule_fire",
+            "trigger": execution.accepted,
+            "reason_code": execution.reason_code or None,
+            "reason": f"Scheduled ({entity.sched_trigger_type or 'cron'}): {entity.expr}",
+            "is_test": is_test,
+            "rule_name": entity.name,
+            "trigger_id": entity.id,
+            "trigger_type": str(entity.trigger_type),
+            "event_id": execution.event_id,
+            "actor": "system",
+            "actions": [{"action_type": str(a.action_type)} for a in entity.actions],
+            "agentic_process_id": execution.process_id,
+            "error": execution.error,
+            "duration_ms": execution.duration_ms,
+            "spec_hash": spec_hash(entity),
+            "wizard": execution.wizard,
+            "invocation_id": execution.result.invocation_id,
+        },
+    )
 
 
 class Trigger(ProjectedFields, Entity):
     """Entity representing a trigger that matches hook data and executes actions."""
 
-    #: ``enabled`` is THIS machine's switch: guarded like a projection, so the indexer's re-save,
-    #: a client PUT or a hub frame can never move it — only ``set_trigger_on``.
-    projected_fields: ClassVar[FrozenSet[str]] = frozenset({"enabled", "decided"})
-    projection_writer: ClassVar[str] = "flow_sdk.builtin.trigger.set_trigger_on"
+    #: ``enabled`` is THIS machine's switch and ``deliver_to`` a person's address here: guarded like a
+    #: projection, so the indexer's re-save, a client PUT or a hub frame can never move them — only
+    #: ``set_trigger_on`` / ``set_trigger_delivery``.
+    projected_fields: ClassVar[FrozenSet[str]] = frozenset({"enabled", "decided", "deliver_to"})
+    projection_writer: ClassVar[str] = "flow_sdk.builtin.trigger.set_trigger_on / set_trigger_delivery"
 
     type: str = APIField(default=BuiltinEntityType.TRIGGER.value)
     name: str = APIField()
@@ -396,6 +426,9 @@ class Trigger(ProjectedFields, Entity):
     enabled: bool = APIField(True, sharing=Sharing.PRIVATE, persist=Persist.TRUE)
     #: False only for a rule that came in a file and nobody here has turned on or off yet.
     decided: bool = APIField(True, sharing=Sharing.PRIVATE, persist=Persist.TRUE)
+    #: Who gets each agent run's result, in a new conversation per run (email or hub user id). Never in the
+    #: trigger's file: that is committed to git, and the address is one person's. Empty = nobody.
+    deliver_to: Optional[str] = APIField(None, sharing=Sharing.PRIVATE, persist=Persist.TRUE)
     #: The file's advice (``TriggerSpec.recommended``): offered in the project's setup while undecided.
     recommended: bool = APIField(default=True)
     #: The trigger's folder on disk, when it came from one. Empty for a row the
@@ -436,8 +469,12 @@ class Trigger(ProjectedFields, Entity):
     #: DB alone: a spent `fire_once` counter has to survive a full index rebuild,
     #: or rebuilding the index re-arms every one-shot trigger on the machine.
     #: They are not spec header fields, so they can never reach `trigger.json`.
-    last_triggered: Optional[datetime] = APIField(None, persist=Persist.TRUE, description="Timestamp of last trigger match")
-    counter: int = APIField(default=0, persist=Persist.TRUE, description="Counter incremented when trigger action is executed")
+    last_triggered: Optional[datetime] = APIField(
+        None, persist=Persist.TRUE, description="Timestamp of last trigger match"
+    )
+    counter: int = APIField(
+        default=0, persist=Persist.TRUE, description="Counter incremented when trigger action is executed"
+    )
     hook_events: list[str] = APIField(default_factory=list)
     log_mode: str = APIField(default="activations")
     path: Optional[str] = APIField(None, sharing=Sharing.PRIVATE)
@@ -445,32 +482,82 @@ class Trigger(ProjectedFields, Entity):
     # Schedule trigger fields
     expr: Optional[str] = APIField(None, description="Cron/interval/date expression (schedule triggers only)")
     sched_trigger_type: Optional[str] = APIField(None, description="APScheduler type: cron, interval, date")
-    timezone: Optional[str] = APIField(None, description="IANA zone the schedule is read in (schedule triggers only). Empty = machine local.")
-    runs_on: Optional[str] = APIField(None, description="Deployment id of the place this rule runs on (any kind); only that place's machine arms it. Empty = every machine that indexes it.")
-    next_run: Optional[datetime] = APIField(None, persist=Persist.TRUE, description="Next scheduled run (schedule triggers only)")
-    last_run: Optional[datetime] = APIField(None, persist=Persist.TRUE, description="Last scheduled run (schedule triggers only)")
-    instruction: Optional[str] = APIField(None, description="Prompt sent to the agentic process when this trigger fires (schedule triggers only)")
-    workdir: Optional[str] = APIField(None, description="Working directory for the spawned agentic process (schedule triggers only)")
+    timezone: Optional[str] = APIField(
+        None, description="IANA zone the schedule is read in (schedule triggers only). Empty = machine local."
+    )
+    runs_on: Optional[str] = APIField(
+        None,
+        description="Deployment id of the place this rule runs on (any kind); only that place's machine arms it. Empty = every machine that indexes it.",
+    )
+    next_run: Optional[datetime] = APIField(
+        None, persist=Persist.TRUE, description="Next scheduled run (schedule triggers only)"
+    )
+    last_run: Optional[datetime] = APIField(
+        None, persist=Persist.TRUE, description="Last scheduled run (schedule triggers only)"
+    )
+    instruction: Optional[str] = APIField(
+        None, description="Prompt sent to the agentic process when this trigger fires (schedule triggers only)"
+    )
+    workdir: Optional[str] = APIField(
+        None, description="Working directory for the spawned agentic process (schedule triggers only)"
+    )
 
     # FSOp trigger fields
     watch_path: Optional[str] = APIField(None, description="Absolute file or folder path watched (FSOp triggers only)")
     recursive: bool = APIField(default=False, description="For folder watches: descend into subtree (FSOp only)")
     watch_glob: Optional[str] = APIField(None, description="For folder watches: glob filter, e.g. '*.json' (FSOp only)")
-    last_seen_mtime: Optional[float] = APIField(None, persist=Persist.TRUE, description="File mtime at last fire (FSOp file triggers — used for restart catch-up)")
-    last_seen_size: Optional[int] = APIField(None, persist=Persist.TRUE, description="File size at last fire (FSOp file triggers — used for restart catch-up)")
-    step_ms: int = APIField(50, description="awatch poll interval in ms (FSOp only). Lower = snappier; higher = less CPU. Default matches watchfiles' default.")
-    debounce_ms: int = APIField(1600, description="awatch debounce in ms — max wait before yielding a coalesced batch (FSOp only). Raise on noisy paths (npm install bursts).")
-    respect_gitignore: bool = APIField(default=False, description="If True, walk for .gitignore files under watch_path and drop matching events (FSOp only).")
-    ignore_patterns: list[str] = APIField(default_factory=list, description="Extra gitignore-style ignore patterns (FSOp only). Applied in addition to .gitignore.")
+    last_seen_mtime: Optional[float] = APIField(
+        None,
+        persist=Persist.TRUE,
+        description="File mtime at last fire (FSOp file triggers — used for restart catch-up)",
+    )
+    last_seen_size: Optional[int] = APIField(
+        None,
+        persist=Persist.TRUE,
+        description="File size at last fire (FSOp file triggers — used for restart catch-up)",
+    )
+    step_ms: int = APIField(
+        50,
+        description="awatch poll interval in ms (FSOp only). Lower = snappier; higher = less CPU. Default matches watchfiles' default.",
+    )
+    debounce_ms: int = APIField(
+        1600,
+        description="awatch debounce in ms — max wait before yielding a coalesced batch (FSOp only). Raise on noisy paths (npm install bursts).",
+    )
+    respect_gitignore: bool = APIField(
+        default=False,
+        description="If True, walk for .gitignore files under watch_path and drop matching events (FSOp only).",
+    )
+    ignore_patterns: list[str] = APIField(
+        default_factory=list,
+        description="Extra gitignore-style ignore patterns (FSOp only). Applied in addition to .gitignore.",
+    )
 
     # TAG trigger fields — a unified-bus subscription (tag_ prefix avoids
     # colliding with the entity's own scope field).
-    tag_pattern: Optional[str] = APIField(None, description="Bus tag pattern, segment-glob (TAG triggers only), e.g. 'entity.created' or 'graph_workflow.*'. Bare '*' is rejected.")
-    tag_target: Optional[str] = APIField(None, description="Optional target filter in colon form: 'usage_report:*' or an exact 'type:id' (TAG only)")
-    tag_scope: list[str] = APIField(default_factory=list, description="Optional scope filter — colon-form targets the event's ctx.scope must intersect (TAG only)")
-    message_tags: list[str] = APIField(default_factory=list, description="Any-of message tags (including descendants); FIFO once per message, not ordinary event delivery")
-    max_fires_per_minute: int = APIField(default=STORM_CAP_PER_MINUTE, description="Storm guard for TAG triggers: fires beyond this per-minute cap are dropped (one storm_suppressed log entry per window)")
-    confirm: Optional[dict[str, Any]] = APIField(None, description="Optional confirm-against-store gate (TAG only): {type, filter} — the entity query must match or the fire is skipped (event != proof)")
+    tag_pattern: Optional[str] = APIField(
+        None,
+        description="Bus tag pattern, segment-glob (TAG triggers only), e.g. 'entity.created' or 'graph_workflow.*'. Bare '*' is rejected.",
+    )
+    tag_target: Optional[str] = APIField(
+        None, description="Optional target filter in colon form: 'usage_report:*' or an exact 'type:id' (TAG only)"
+    )
+    tag_scope: list[str] = APIField(
+        default_factory=list,
+        description="Optional scope filter — colon-form targets the event's ctx.scope must intersect (TAG only)",
+    )
+    message_tags: list[str] = APIField(
+        default_factory=list,
+        description="Any-of message tags (including descendants); FIFO once per message, not ordinary event delivery",
+    )
+    max_fires_per_minute: int = APIField(
+        default=STORM_CAP_PER_MINUTE,
+        description="Storm guard for TAG triggers: fires beyond this per-minute cap are dropped (one storm_suppressed log entry per window)",
+    )
+    confirm: Optional[dict[str, Any]] = APIField(
+        None,
+        description="Optional confirm-against-store gate (TAG only): {type, filter} — the entity query must match or the fire is skipped (event != proof)",
+    )
     # ONCE-per-machine, expressed where the durable counter already lives.
     #
     # The alternative was a bespoke "has this fired here" file beside the
@@ -480,21 +567,37 @@ class Trigger(ProjectedFields, Entity):
     # only the first time says so itself. `counter` is the record; an
     # in-memory subscription could not hold one, which is why a wizard's
     # declared trigger is a row.
-    fire_once: bool = APIField(default=False, description="Fire at most once ever (TAG only). The trigger's own counter is the durable record; a spent trigger is suppressed, not deleted, so the Triggers screen still shows that it ran.")
+    fire_once: bool = APIField(
+        default=False,
+        description="Fire at most once ever (TAG only). The trigger's own counter is the durable record; a spent trigger is suppressed, not deleted, so the Triggers screen still shows that it ran.",
+    )
     #: The GATE (docs/snippets/stream-inbox-automations.md): a `compute_op.decision` op's exe_data, asked of the
     #: event's subject before the counter moves. A declined fire costs one decision and spends nothing.
-    gate: Optional[dict[str, Any]] = APIField(None, description="The if: a decision op (questions, require, input, sentence) asked before a fire counts. TAG only.")
+    gate: Optional[dict[str, Any]] = APIField(
+        None,
+        description="The if: a decision op (questions, require, input, sentence) asked before a fire counts. TAG only.",
+    )
     #: What it does, as a WIZARD (`trigger.then`): a ref, inline steps, or the run_agent / run_script sugar.
     #: Runs instead of `actions` when set.
-    then: Optional[dict[str, Any]] = APIField(None, description="What runs on a fire, as a wizard: {ref} | {steps, ops} | {run_agent} | {run_script}.")
+    then: Optional[dict[str, Any]] = APIField(
+        None, description="What runs on a fire, as a wizard: {ref} | {steps, ops} | {run_agent} | {run_script}."
+    )
+    #: Where a real run's answer is posted: ``conversation`` -- the conversation of the message that fired it,
+    #: as a private message -- or ``automations`` -- the rule's own conversation on the Automations channel.
+    #: Unset: the message's conversation when the run has one, else nothing is posted for it.
+    report_to: Optional[str] = APIField(None, description="Where a run's answer is posted: conversation | automations.")
     #: A session waiting for the reply to one message (``flow conversation send --on-reply``): the
     #: message, ``flow_message-<id>``. Row-only, like every callback (builtin/reply_callbacks.py).
-    awaits_reply: Optional[str] = APIField(None, description="The message (flow_message-<id>) whose reply fires this rule (TAG only).")
+    awaits_reply: Optional[str] = APIField(
+        None, description="The message (flow_message-<id>) whose reply fires this rule (TAG only)."
+    )
     #: After this the rule never fires; an unanswered reply wait posts that it was cancelled.
     expires_at: Optional[datetime] = APIField(None, persist=Persist.TRUE, description="When the rule stops by itself.")
     #: Its life (automations/lifecycle.py): at most this many real runs; when and why it ended.
     max_runs: Optional[int] = APIField(None, description="It ends after this many real runs. Empty = no limit.")
-    ended_at: Optional[datetime] = APIField(None, persist=Persist.TRUE, description="When it ended by itself or was cancelled.")
+    ended_at: Optional[datetime] = APIField(
+        None, persist=Persist.TRUE, description="When it ended by itself or was cancelled."
+    )
     ended_reason: Optional[str] = APIField(None, persist=Persist.TRUE, description="max_runs | expired | cancelled")
 
     _api_visible: ClassVar[bool] = True
@@ -699,8 +802,7 @@ class Trigger(ProjectedFields, Entity):
     def calls_back(self, process: Any = None) -> bool:
         """This rule sends its prompt into an existing session (``process``, when given)."""
         return any(
-            a.action_type == ActionType.PROMPT_PROCESS
-            and (process is None or a.target_type_id == str(process.typeid))
+            a.action_type == ActionType.PROMPT_PROCESS and (process is None or a.target_type_id == str(process.typeid))
             for a in self.actions
         )
 
@@ -708,8 +810,10 @@ class Trigger(ProjectedFields, Entity):
         """The session a ``prompt_process`` action names, or None."""
         from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
 
-        target = next((a.target_type_id for a in self.actions
-                       if a.action_type == ActionType.PROMPT_PROCESS and a.target_type_id), None)
+        target = next(
+            (a.target_type_id for a in self.actions if a.action_type == ActionType.PROMPT_PROCESS and a.target_type_id),
+            None,
+        )
         if not str(target or "").startswith(f"{AgenticProcess.get_type()}-"):
             return None
         return await AgenticProcess.get_by_typeid(target)
@@ -725,7 +829,9 @@ class Trigger(ProjectedFields, Entity):
         if repeats and not (self.max_runs or self.expires_at):
             return "A repeating callback needs an end: a number of runs or an end time."
         if not (waits_for_reply or one_shot or repeats):
-            return "A callback into a session runs at a set time, on a repeat with an end, or when a message is answered."
+            return (
+                "A callback into a session runs at a set time, on a repeat with an end, or when a message is answered."
+            )
         process = await self.target_process()
         if process is None:
             return "The session to call back does not exist."
@@ -734,22 +840,109 @@ class Trigger(ProjectedFields, Entity):
         self.project_id = self.project_id or process.project_id
         return None
 
+    @classmethod
+    async def call_back(
+        cls,
+        process: Any,
+        prompt: str,
+        *,
+        at: Optional[datetime] = None,
+        every: Optional[str] = None,
+        times: Optional[int] = None,
+        until: Optional[datetime] = None,
+    ) -> "Trigger":
+        """A callback into ``process``: once ``at`` a time, or ``every`` '30s' / '10m' / '2h' / '1d' until
+        ``times`` runs or ``until``. Saved, linked to the session and armed. Asking again for a repeat
+        that already runs answers that one. Raises ``ValueError`` with the words a caller shows."""
+        prompt = (prompt or "").strip()
+        if not prompt:
+            raise ValueError("A callback needs the prompt the session gets.")
+        if bool(at) == bool(every):
+            raise ValueError("Give exactly one of at=<time> or every=<'10m'>.")
+        if at and (times or until):
+            raise ValueError("times / until go with every.")
+        if every:
+            every = every.strip().lower()
+            stored = await type(process).get_by_id(process.id) or process  # its links, as saved
+            same = [
+                t
+                for t in await pending_callbacks(stored)
+                if t.sched_trigger_type == "interval" and t.expr == every and any(a.prompt == prompt for a in t.actions)
+            ]
+            if same:
+                return same[0]
+        rule = cls(
+            name=" ".join(prompt.split())[:60],
+            trigger_type=TriggerType.SCHEDULE,
+            sched_trigger_type="interval" if every else "date",
+            expr=every or at.astimezone().isoformat(timespec="seconds"),
+            max_runs=times,
+            expires_at=until,
+            actions=[
+                TriggerAction(action_type=ActionType.PROMPT_PROCESS, target_type_id=str(process.typeid), prompt=prompt)
+            ],
+            scope="user",
+        )
+        problem = _schedule_problem(rule.expr, rule.sched_trigger_type, rule.timezone) or await rule.bind_callback()
+        if problem:
+            raise ValueError(problem)
+        await rule.save()
+        await rule.link_process()
+        from flow_sdk.builtin.trigger_arming import arm_trigger  # noqa: PLC0415
+
+        await arm_trigger(rule, replace=True)
+        return rule
+
+    async def fire(self) -> None:
+        """This schedule's time came: what the scheduler does on its tick — a rule that ended, is off or
+        does not run on this machine is skipped, exactly as there."""
+        await _fire_schedule_job(str(self.id))
+
+    async def cancel(self, *, tell_session: bool = False, by: str = "") -> None:
+        """End it now (status ``cancelled``); the row and its runs stay. ``tell_session`` is for a
+        cancel the session did not make itself (a person, in Automations): the session is told —
+        unless ``by`` names that very session, which knows."""
+        from flow_sdk.automations.lifecycle import end, status  # noqa: PLC0415
+
+        process = await self.target_process() if tell_session and status(self) == "active" else None
+        await end(self, "cancelled")
+        if process is not None and str(process.id) != by:
+            await self.tell_session(
+                "a person cancelled it. Nothing more will run; do not set it again by yourself.", process
+            )
+
+    async def tell_session(self, words: str, process: Any = None) -> None:
+        """Say how this callback ended to the session it was to call back, at its next idle moment."""
+        process = process or await self.target_process()
+        if process is not None:
+            from flow_sdk.builtin.agentic_process.prompt_queue import CALLBACK_SOURCE  # noqa: PLC0415
+
+            await process.deliver_when_idle(f"This is trigger {self.id} ({self.name}): {words}", source=CALLBACK_SOURCE)
+
     async def delete(self):
         """Every delete leaves nothing behind: no link on the session it calls back, no live subscription."""
         from flow_sdk.builtin.trigger_arming import disarm_trigger  # noqa: PLC0415
 
-        await self.link_process(on=False)
+        await self.leave_process()
         if self.id:
             await disarm_trigger(str(self.id))
         return await super().delete()
 
-    async def link_process(self, *, on: bool = True) -> None:
-        """Link this rule and the session it calls back into each other's context (or undo it)."""
-        from flow_sdk.core.entity.cross_link import cross_link_entities, uncross_link_entities  # noqa: PLC0415
+    async def link_process(self) -> None:
+        """Put this rule and the session it calls back in each other's shared context. The rule's side
+        is what its page shows as "Created through"."""
+        from flow_sdk.core.entity.cross_link import cross_link_entities  # noqa: PLC0415
 
         process = await self.target_process()
-        if process is not None:
-            await (cross_link_entities if on else uncross_link_entities)(self, process)
+        if process is not None and await cross_link_entities(self, process, shared=True):
+            await process.notify_updated()
+
+    async def leave_process(self) -> None:
+        """An ended rule leaves its session's context — the session's chip shows only rules that still
+        run — and keeps the session in its own: where it came from stays true."""
+        process = await self.target_process()
+        if process is not None and process.remove_shared_context_entities(self.typeid):
+            await process.save()
             await process.notify_updated()
 
     # ── Hook trigger logic ────────────────────────────────────────────────────
@@ -780,7 +973,9 @@ class Trigger(ProjectedFields, Entity):
         from flow_sdk.automations.execution import AutomationMode, run_automation
 
         execution = await run_automation(
-            self, mode=AutomationMode.REAL, hook=True,
+            self,
+            mode=AutomationMode.REAL,
+            hook=True,
             inputs={"HOOK": hook_data.model_dump(mode="json")} if hook_data is not None else None,
             include_graph=True,
         )
@@ -842,11 +1037,13 @@ class Trigger(ProjectedFields, Entity):
         from flow_sdk.automations.check import SPEC_FIELDS  # noqa: PLC0415
 
         kwargs: dict[str, Any] = {k: body[k] for k in SPEC_FIELDS if k in body}
-        kwargs.update(name=name, trigger_type=trigger_type, enabled=body.get("enabled", True),
-                      scope=body.get("scope", "user"))
+        kwargs.update(
+            name=name, trigger_type=trigger_type, enabled=body.get("enabled", True), scope=body.get("scope", "user")
+        )
 
         if trigger_type == "tag":
             from flow_sdk.builtin.tag_triggers import validate_tag_trigger
+
             problem = validate_tag_trigger(body.get("tag_pattern"))
             if problem:
                 return ApiFailResponse(message=problem, status_code=422)
@@ -866,6 +1063,8 @@ class Trigger(ProjectedFields, Entity):
             kwargs["action"] = TriggerAction(**action_data) if isinstance(action_data, dict) else action_data
 
         try:
+            if body.get("deliver_to"):
+                kwargs["deliver_to"] = delivery_address(body["deliver_to"])
             entity = cls(**kwargs)
         except ValueError as exc:  # pydantic ValidationError is a ValueError
             return ApiFailResponse(message=f"That automation can't be saved: {exc}", status_code=422)
@@ -886,9 +1085,11 @@ class Trigger(ProjectedFields, Entity):
     @core_action.post(action_name="cancel")
     async def cancel_action(self, request: Request) -> ApiResponse:
         """POST /graph/trigger/<id>/cancel — end it now (status ``cancelled``); the row and its runs stay."""
-        from flow_sdk.automations.lifecycle import end, status  # noqa: PLC0415
+        from flow_sdk.automations.lifecycle import status  # noqa: PLC0415
 
-        await end(self, "cancelled")
+        request_info = get_current_request_info()
+        body = await request_info.get_post_data() if request_info else {}
+        await self.cancel(tell_session=True, by=str((body or {}).get("origin_process") or ""))
         return ApiSuccessResponse(data={"id": self.id, "status": status(self)})
 
     @core_action.all(action_name="update")
@@ -906,12 +1107,22 @@ class Trigger(ProjectedFields, Entity):
         from flow_sdk.automations.spec_file import SpecFileError, document_path, rewrite  # noqa: PLC0415
 
         if self.is_builtin and set(body) - {"log_mode", *(("enabled",) if self.switchable else ())}:
-            return ApiFailResponse(message="This automation is built into Flowpad and can't be changed here.",
-                                   status_code=409)
+            return ApiFailResponse(
+                message="This automation is built into Flowpad and can't be changed here.", status_code=409
+            )
         if "enabled" in body:
             # This machine's switch: the row alone, never the file (``set_trigger_on``).
             await set_trigger_on(self, bool(body["enabled"]))
             body = {k: v for k, v in body.items() if k != "enabled"}
+            if not body:
+                return ApiSuccessResponse(data=self)
+        if "deliver_to" in body:
+            # A person's address: the row alone too (``set_trigger_delivery``).
+            try:
+                await set_trigger_delivery(self, body["deliver_to"])
+            except ValueError as exc:
+                return ApiFailResponse(message=str(exc), status_code=422)
+            body = {k: v for k, v in body.items() if k != "deliver_to"}
             if not body:
                 return ApiSuccessResponse(data=self)
         if document_path(self) is not None:
@@ -949,6 +1160,7 @@ class Trigger(ProjectedFields, Entity):
             # Mirror create: a bad pattern must FAIL the update, not silently
             # decline to arm on re-register.
             from flow_sdk.builtin.tag_triggers import validate_tag_trigger
+
             problem = validate_tag_trigger(self.tag_pattern)
             if problem:
                 return ApiFailResponse(message=problem, status_code=422)
@@ -970,8 +1182,9 @@ class Trigger(ProjectedFields, Entity):
         from flow_sdk.automations.spec_file import document_path  # noqa: PLC0415
 
         if self.is_builtin:
-            return ApiFailResponse(message="This automation is built into Flowpad and can't be deleted.",
-                                   status_code=409)
+            return ApiFailResponse(
+                message="This automation is built into Flowpad and can't be deleted.", status_code=409
+            )
         if self.id:
             from flow_sdk.builtin.trigger_arming import disarm_trigger
 
@@ -1068,9 +1281,18 @@ class Trigger(ProjectedFields, Entity):
     # ── stream inbox automations: the builder and the gate's verbs ──────────────────
 
     @classmethod
-    async def on_message(cls, *, catch: str, sources: Optional[list[Any]] = None, agent: Any, prompt: str,
-                         name: str = "", project_id: Optional[str] = None, enabled: bool = True,
-                         message_tags: Optional[list[str]] = None) -> "Trigger":
+    async def on_message(
+        cls,
+        *,
+        catch: str,
+        sources: Optional[list[Any]] = None,
+        agent: Any,
+        prompt: str,
+        name: str = "",
+        project_id: Optional[str] = None,
+        enabled: bool = True,
+        message_tags: Optional[list[str]] = None,
+    ) -> "Trigger":
         """A rule on messages arriving: when one lands on ``sources`` (every channel when none),
         if ``catch`` is true of it (one yes/no question, 85% sure), have ``agent`` do ``prompt``
         with the message as its input. The screen's Save, the CLI and a ``trigger.json`` all
@@ -1127,7 +1349,12 @@ class Trigger(ProjectedFields, Entity):
                     known[sid] = row
         # The states the log has not decided are asked together: each is one independent call.
         fresh = [s for s in states if subject.subject_id(s) not in known]
-        verdicts = dict(zip((subject.subject_id(s) for s in fresh), await asyncio.gather(*(run_decision(self, state=s) for s in fresh))))
+        verdicts = dict(
+            zip(
+                (subject.subject_id(s) for s in fresh),
+                await asyncio.gather(*(run_decision(self, state=s) for s in fresh)),
+            )
+        )
         out: list[dict[str, Any]] = []
         for state in states:
             sid = subject.subject_id(state)
@@ -1135,28 +1362,51 @@ class Trigger(ProjectedFields, Entity):
             if row is not None:
                 # One verdict shape for both: a logged decision says `caught`, a verdict says `met`.
                 decision = row["decision"]
-                out.append({"state": state.model_dump(mode="json"),
-                            "verdict": {**decision, "met": bool(decision.get("caught"))},
-                            "decided_at": row.get("ts"), "agentic_process_id": row.get("agentic_process_id")})
+                out.append(
+                    {
+                        "state": state.model_dump(mode="json"),
+                        "verdict": {**decision, "met": bool(decision.get("caught"))},
+                        "decided_at": row.get("ts"),
+                        "agentic_process_id": row.get("agentic_process_id"),
+                    }
+                )
             else:
-                out.append({"state": state.model_dump(mode="json"), "verdict": verdicts[sid].model_dump(mode="json"),
-                            "decided_at": None, "agentic_process_id": None})
+                out.append(
+                    {
+                        "state": state.model_dump(mode="json"),
+                        "verdict": verdicts[sid].model_dump(mode="json"),
+                        "decided_at": None,
+                        "agentic_process_id": None,
+                    }
+                )
         if self.message_tags:
             # A tag rule is decided by the message's tags: the try list shows them, not a confidence.
             from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
             from flow_sdk.db.drivers.query import ExpressionNode, QueryOp  # noqa: PLC0415
 
             ids = [row["state"].get("message_id") for row in out if row["state"].get("message_id")]
-            found = await FlowMessage.get_all(
-                QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", ids])), hydrate=False) if ids else []
+            found = (
+                await FlowMessage.get_all(
+                    QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", ids])), hydrate=False
+                )
+                if ids
+                else []
+            )
             tags = {str(m.id): list(m.tags or []) for m in found}
             for row in out:
                 row["tags"] = tags.get(row["state"].get("message_id") or "", [])
         return out
 
     @classmethod
-    async def runs(cls, trigger_id: Optional[str] = None, *, include_declined: bool = False,
-                   include_tests: bool = True, include_builtin: bool = True, limit: int = 200) -> list[Any]:
+    async def runs(
+        cls,
+        trigger_id: Optional[str] = None,
+        *,
+        include_declined: bool = False,
+        include_tests: bool = True,
+        include_builtin: bool = True,
+        limit: int = 200,
+    ) -> list[Any]:
         """Runs newest first — one rule's when ``trigger_id`` is given (its own log, by name), else every
         rule's. Each launched agent run is asked how it ended. ``include_builtin=False`` leaves out
         Flowpad's own (a transcript watcher fires on every step of an agent's work)."""
@@ -1166,12 +1416,16 @@ class Trigger(ProjectedFields, Entity):
         if trigger_id:
             row = await cls.get_by_id(trigger_id)
             # The log is keyed by rule name: one file. A renamed rule's old rows sit under its old name.
-            rows = rows_for(trigger_id, row.name if row else None,
-                            discover(row.name, limit=limit * 2) if row else discover(None, limit=10_000, per_rule=limit * 2))
+            rows = rows_for(
+                trigger_id,
+                row.name if row else None,
+                discover(row.name, limit=limit * 2) if row else discover(None, limit=10_000, per_rule=limit * 2),
+            )
         elif not include_builtin:
             builtin = {str(t.id) for t in await cls.every() if t.is_builtin}
-            rows = [r for r in discover(None, limit=10_000, per_rule=limit * 2)
-                    if r.get("trigger_id") not in builtin][: limit * 2]
+            rows = [r for r in discover(None, limit=10_000, per_rule=limit * 2) if r.get("trigger_id") not in builtin][
+                : limit * 2
+            ]
         else:
             rows = discover(None, limit=limit * 2)
         runs = fold(rows)
@@ -1193,7 +1447,8 @@ class Trigger(ProjectedFields, Entity):
         floor = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
         return sum(
             started_since(rows_for(str(t.id), t.name, discover(t.name, limit=LAST_HOUR_ROWS)), floor)
-            for t in await cls.every() if not t.is_builtin and t.name
+            for t in await cls.every()
+            if not t.is_builtin and t.name
         )
 
     @classmethod
@@ -1289,11 +1544,13 @@ class Trigger(ProjectedFields, Entity):
         except (ValueError, KeyError, TypeError) as exc:
             return ApiFailResponse(message=f"That schedule can't be read: {exc}", status_code=422)
         schedule = read_schedule(expr, kind, tz)
-        return ApiSuccessResponse(data={
-            "times": [t.isoformat() for t in times],
-            "schedule": schedule.model_dump(mode="json"),
-            "text": schedule_text(schedule),
-        })
+        return ApiSuccessResponse(
+            data={
+                "times": [t.isoformat() for t in times],
+                "schedule": schedule.model_dump(mode="json"),
+                "text": schedule_text(schedule),
+            }
+        )
 
     @core_action.post(action_name="check")
     async def check_action(self, request: Request) -> ApiResponse:
@@ -1370,12 +1627,17 @@ class Trigger(ProjectedFields, Entity):
         pattern = str(body.get("pattern") or "")
         problem = tag_pattern_problem(pattern) if pattern != "*" else None
         event = body.get("event") or {}
-        parts = explain_subscription_match(pattern, str(event.get("tag") or ""), str(event.get("target") or ""),
-                                           target_filter=body.get("target_filter") or None,
-                                           scope_filter=body.get("scope_filter") or None,
-                                           scope=list(event.get("scope") or []))
-        return ApiSuccessResponse(data={"matches": problem is None and all(parts.values()),
-                                        "parts": parts, "problem": problem})
+        parts = explain_subscription_match(
+            pattern,
+            str(event.get("tag") or ""),
+            str(event.get("target") or ""),
+            target_filter=body.get("target_filter") or None,
+            scope_filter=body.get("scope_filter") or None,
+            scope=list(event.get("scope") or []),
+        )
+        return ApiSuccessResponse(
+            data={"matches": problem is None and all(parts.values()), "parts": parts, "problem": problem}
+        )
 
     @core_action.get(action_name="runs")
     async def runs_action(cls, request: Request) -> ApiResponse:
@@ -1420,8 +1682,13 @@ class Trigger(ProjectedFields, Entity):
         # is not even written until the run ends), so following a run costs nothing while it works.
         trigger_id = running(run_id)
         if trigger_id is not None:
-            return AutomationRun(id=run_id, trigger_id=trigger_id, ts=datetime.now(timezone.utc).isoformat(),
-                                 status="running", is_test=True)
+            return AutomationRun(
+                id=run_id,
+                trigger_id=trigger_id,
+                ts=datetime.now(timezone.utc).isoformat(),
+                status="running",
+                is_test=True,
+            )
         for found in fold(discover(None, limit=5000)):
             if found.id == run_id:
                 (joined,) = await join_processes([found])
@@ -1445,6 +1712,7 @@ class Trigger(ProjectedFields, Entity):
         All discovered triggers are hook type.
         """
         from flow_sdk.rules.engine import RuleEngine
+
         engine = RuleEngine()
         rules = engine.all_rules()
         triggers = []
@@ -1482,11 +1750,41 @@ class Trigger(ProjectedFields, Entity):
         body = (await request_info.get_post_data() if request_info else None) or {}
         event = body.get("event") if isinstance(body, dict) else None
         try:
-            started = await run_once(self, event if isinstance(event, dict) else None,
-                                     message_id=body.get("message_id") if isinstance(body, dict) else None)
+            started = await run_once(
+                self,
+                event if isinstance(event, dict) else None,
+                message_id=body.get("message_id") if isinstance(body, dict) else None,
+            )
         except RunOnceRefused as exc:
             return ApiFailResponse(message=str(exc), status_code=422)
         return ApiSuccessResponse(data=started.model_dump(mode="json"))
+
+    @core_action.post(action_name="run-now")
+    async def run_now_action(self, request: Request) -> ApiResponse:
+        """
+        POST /api/v1/graph/trigger/{id}/run-now — *Run now* on a *Missed trigger* card.
+
+        A real run, forced: the session it calls back may hold a detached worker (one with no
+        terminal attached), which made it miss; that worker is ended first, then the rule runs.
+        """
+        process = await self.target_process()
+        ended = await process.end_detached() if process is not None else False
+        await run_schedule_fire(self, None, is_test=False)
+        return ApiSuccessResponse(data={"ended_detached": ended})
+
+    @core_action.all(action_name="run-existing")
+    async def run_existing_action(self, request: Request) -> ApiResponse:
+        """
+        A message rule on the messages that already carry its tag ("Run on existing").
+
+        - GET  /api/v1/graph/trigger/{id}/run-existing -> ``{"count": n}``: the unread tagged messages it never ran on
+        - POST /api/v1/graph/trigger/{id}/run-existing -> ``{"queued": n}``: queued once on each of them
+        """
+        from flow_sdk.stream_inbox.message_tags import existing_targets, run_on_existing  # noqa: PLC0415
+
+        if request.method.upper() == "POST":
+            return ApiSuccessResponse(data={"queued": await run_on_existing(str(self.id))})
+        return ApiSuccessResponse(data={"count": len(await existing_targets(str(self.id)))})
 
     @core_action.all(action_name="trigger-content")
     async def trigger_content_action(self, request: Request) -> ApiResponse:
@@ -1498,8 +1796,9 @@ class Trigger(ProjectedFields, Entity):
         - PUT /api/v1/graph/trigger/{id}/trigger-content -> write trigger.py
         """
         if not self.path:
-            return ApiFailResponse(message="This automation has no rule code: only agent rules from a rule folder do.",
-                                   status_code=404)
+            return ApiFailResponse(
+                message="This automation has no rule code: only agent rules from a rule folder do.", status_code=404
+            )
         from pathlib import Path
 
         from flow_sdk.assets.directory import AssetDir
@@ -1531,6 +1830,7 @@ class Trigger(ProjectedFields, Entity):
         limit = int(params.get("limit", 500))
         triggered_only = str(params.get("triggered_only", "false")).lower() == "true"
         from flow_sdk.fs_store.operations.trigger_log import discover as _discover_trigger_log
+
         entries = _discover_trigger_log(self.name, limit=limit)
         if triggered_only:
             entries = [e for e in entries if e.get("trigger")]
@@ -1554,6 +1854,7 @@ class Trigger(ProjectedFields, Entity):
             from pathlib import Path
 
             from flow_sdk.rules.activation_rule import ActivationRule
+
             record_file = Path(self.path) / "record.json"
             if record_file.exists():
                 try:
@@ -1579,6 +1880,15 @@ async def set_trigger_on(trigger: Trigger, on: bool, *, notify: bool = True) -> 
     await arm_trigger(trigger, replace=True)
     if notify:
         _project_setup_changed(trigger)
+    return trigger
+
+
+async def set_trigger_delivery(trigger: Trigger, address: object) -> Trigger:
+    """Say who gets ``trigger``'s results on THIS machine (empty: nobody) — the only writer of ``deliver_to``.
+    The row alone is saved, like ``set_trigger_on``. Raises ``ValueError`` for a value that is no address."""
+    from flow_sdk.core.setup.skip_mark import write_projection  # noqa: PLC0415
+
+    await write_projection(trigger, "deliver_to", delivery_address(address) or None)
     return trigger
 
 

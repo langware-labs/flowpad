@@ -142,6 +142,7 @@ async def test_a_channel_is_as_alive_as_its_deployments_loop(tmp_path, monkeypat
 
     class _Dep:
         id = str(uuid.uuid4())
+        tool_problems: dict = {}
 
     lock = tmp_path / f"{_Dep.id}.lock"
     monkeypatch.setattr(deployment_process, "_lock_path", lambda _id: lock)
@@ -192,7 +193,10 @@ def test_a_declared_check_rides_the_endpoint_wire_form():
     )
     dumped = endpoint.model_dump(mode="json")
     assert dumped["check"] == {"type": "command", "cmd": "pg_isready"}
-    assert ServiceEndpoint(**{k: v for k, v in dumped.items() if k in ServiceEndpoint.model_fields}).check == endpoint.check
+    assert (
+        ServiceEndpoint(**{k: v for k, v in dumped.items() if k in ServiceEndpoint.model_fields}).check
+        == endpoint.check
+    )
 
 
 async def test_the_documented_health_check_runs_as_written():
@@ -202,6 +206,8 @@ async def test_the_documented_health_check_runs_as_written():
     from tests.utils.snippets import doc, fence_under, run_fence
 
     deployment = SimpleNamespace(typeid=f"deployment-{uuid.uuid4()}")
-    ns = await run_fence(fence_under(doc("service-endpoints.md"), "7."), {"deployment": deployment}, filename="service-endpoints.md §7")
+    ns = await run_fence(
+        fence_under(doc("service-endpoints.md"), "7."), {"deployment": deployment}, filename="service-endpoints.md §7"
+    )
     assert ns["result"].state == "alive"
     assert ns["db"].subkind == "service"

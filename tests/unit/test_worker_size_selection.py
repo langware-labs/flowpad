@@ -20,6 +20,14 @@ def _model_flags(argv):
     return tuple(argv[i + 1] for i, flag in enumerate(argv[:-1]) if flag in ("--model", "-m"))
 
 
+@pytest.mark.parametrize("worker", OPTIONS)
+def test_unconfigured_worker_leaves_model_and_reasoning_unset(worker):
+    argv = OPTIONS[worker](session_id=str(mint_uuid()))._emit_flags()
+    assert not _model_flags(argv)
+    assert "--effort" not in argv and "--variant" not in argv
+    assert not any(flag.startswith("model_reasoning_effort=") for flag in argv)
+
+
 def test_native_sizes_emit_distinct_model_choices():
     choices = {}
     for size in SIZES:

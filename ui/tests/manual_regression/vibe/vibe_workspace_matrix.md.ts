@@ -68,7 +68,7 @@ test.describe('Claude Vibe Workspace browser matrix', () => {
       expect(new URL(page.url()).searchParams.get('matrix')).toBe('legacy');
       await expect(page.locator('[data-testid="entity-execution-new"]:visible')).toBeVisible();
       await expect(page.getByTestId('workspace-display-tab')).toHaveAttribute('aria-current', 'true');
-      await expect(page.getByTestId('session-surface-vibe')).toHaveAttribute('aria-checked', 'true');
+      await expect(page.getByTestId('vibe-switch')).toHaveAttribute('data-state', 'in');
 
       const tabsResponse = await request.get(`${API}/api/v1/graph/tab/list_all`);
       expect(tabsResponse.status()).toBe(200);
@@ -274,11 +274,11 @@ test.describe('Claude Vibe Workspace browser matrix', () => {
     }
   });
       // A project's document outside its project (the bare `/dock/assets/…` form)
-      // is the GLOBAL assets scope. Discuss is the viewer's one Chat toggle
+      // is the GLOBAL assets scope. Discuss is the viewer's Vibe switch
       // (983df222b) and needs no tab project: the chat runs in the doc's project,
       // else the active one, else a chat-scratch folder — so it is offered, enabled.
       await page.goto(`/dock/assets/editor/markdown/typeid/markdown-${source.id}?viewMode=standard`);
-      const globalDiscuss = page.getByTestId('viewer-chat-toggle');
+      const globalDiscuss = page.getByTestId('vibe-switch');
       await expect(globalDiscuss).toHaveCount(1);
       await expect(globalDiscuss).toBeEnabled();
 
@@ -290,15 +290,15 @@ test.describe('Claude Vibe Workspace browser matrix', () => {
       // under more than one root, so a bare text match is ambiguous.
       const crumb = page.getByTestId('top-nav-crumb-details-trigger');
       await expect(crumb).toHaveAttribute('title', 'vibe-origin-source.md');
-      // Discuss is the viewer's Chat toggle; the top bar carries no Discuss action.
-      await expect(page.getByTestId('viewer-chat-toggle')).toBeVisible();
+      // Discuss is the viewer's Vibe switch; the top bar carries no Discuss action.
+      await expect(page.getByTestId('vibe-switch')).toBeVisible();
       await expect(page.getByTestId('asset-discuss-in-vibe')).toHaveCount(0);
       expect(await page.locator('[data-panel-id="asset-vibe-chat"]').getAttribute('data-panel-size')).toBe('0.0');
       expect(await page.locator('[data-panel-id="asset-vibe-content"]').getAttribute('data-panel-size')).toBe('100.0');
       const before = new URL(page.url());
-      await page.getByTestId('viewer-chat-toggle').click();
+      await page.getByTestId('vibe-switch').click();
 
-      // Chat opens a Vibe HOST tab with the document as its child (`enterChat`): the document keeps its own editor tail, now
+      // Chat opens a Vibe HOST tab with the document as its child (`enterVibe({ doc })`): the document keeps its own editor tail, now
       // addressed under the session that discusses it.
       const tail = before.pathname.slice(`/dock/project/${fixture.projectId}/`.length);
       await expect(page).toHaveURL(
@@ -485,10 +485,11 @@ test.describe('Claude Vibe Workspace browser matrix', () => {
       );
       expect(displays).toHaveLength(1);
 
-      // VW-26: switching the SESSION to Chat re-points its one tab to the chat
-      // surface (`switchSessionSurface`): no host survives, and the shown app is
-      // carried out of the workspace as a top-level tab of its own.
-      await page.getByTestId('session-surface-chat').click();
+      // VW-26: turning Vibe OFF re-points the session's one tab to what it runs as
+      // — a chat here (`exitVibe`): no host survives, and the shown app
+      // is carried out of the workspace as a top-level tab of its own.
+      await expect(page.getByTestId('session-surface-chat')).toHaveAttribute('aria-checked', 'true');
+      await page.getByTestId('vibe-switch').click();
       await expect(page).not.toHaveURL(/[?&]host=/);
       await expect(page).toHaveURL(new RegExp(`/dock/shell/agentic_process-${fixture.processId}`));
       await expect
@@ -500,6 +501,84 @@ test.describe('Claude Vibe Workspace browser matrix', () => {
         .toEqual([null]);
     } finally {
       await server?.close();
+      await destroyVibeFixture(request, fixture);
+    }
+  });
+  test('VW-27: Vibe in and out is one switch — nested tabs come out and go back in', async ({
+    page,
+    request,
+  }) => {
+    const fixture = await createVibeFixture(request, 'vibe-in-out');
+    try {
+      const doc = path.join(fixture.root, 'vw27.md');
+      writeFileSync(doc, '# VW27_DOC\n', 'utf8');
+      // The one on screen: a session tab kept alive behind the workspace keeps its own, hidden.
+      const sw = page.locator('[data-testid="vibe-switch"]:visible');
+      const docRows = async () =>
+        (await listTabs(request)).filter((t) => (t.pointer ?? '').includes(`|@agentic_process-${fixture.processId}`));
+      const nested = async () => (await docRows()).map((t) => !!t.parent_tab_id);
+
+      await openVibe(page, fixture.processId);
+      await showPath(request, fixture.processId, doc);
+      await expect(page.getByText('VW27_DOC')).toBeVisible();
+      await expect(sw).toHaveAttribute('data-state', 'in');
+      await expect(sw).toHaveAttribute('aria-label', 'Exit Vibe mode');
+      // Inside Vibe there is ONE exit: the file carries no switch of its own.
+      await expect(sw).toHaveCount(1);
+      await expect.poll(nested).toEqual([true]);
+
+      // Out: the session's own tab, the file beside it as a top-level tab.
+      await sw.click();
+      await expect(page).toHaveURL(new RegExp(`/dock/shell/agentic_process-${fixture.processId}`));
+      await expect(sw).toHaveAttribute('aria-label', 'Enter Vibe mode');
+      await expect.poll(nested).toEqual([false]);
+
+      // Back lands on the file INSIDE Vibe without loading the session's own address:
+      // the session is in Vibe again and the file is nested again (still one row).
+      await page.goBack();
+      await expect(page).toHaveURL(displayUrlRe(fixture.projectId, fixture.processId));
+      await expect(sw).toHaveAttribute('data-state', 'in');
+      await expect.poll(nested).toEqual([true]);
+    } finally {
+      await destroyVibeFixture(request, fixture);
+    }
+  });
+
+  test('VW-28: a tab on Vibe auto enters by itself on the first show, once', async ({ page, request }) => {
+    const fixture = await createVibeFixture(request, 'vibe-auto');
+    try {
+      const first = path.join(fixture.root, 'vw28-first.md');
+      const second = path.join(fixture.root, 'vw28-second.md');
+      writeFileSync(first, '# VW28_FIRST\n', 'utf8');
+      writeFileSync(second, '# VW28_SECOND\n', 'utf8');
+      const sw = page.locator('[data-testid="vibe-switch"]:visible');
+      const session = async () =>
+        (await listTabs(request)).find((t) => t.target_type === 'agentic_process' && t.target_id === fixture.processId);
+      const mode = async () => ((await session()) as { vibe_mode?: string } | undefined)?.vibe_mode;
+      const topLevel = async () => (await listTabs(request)).filter((t) => !t.parent_tab_id).length;
+
+      await page.goto(`/dock/shell/agentic_process-${fixture.processId}?viewMode=advanced`);
+      await expect(sw).toHaveAttribute('data-vibe-mode', 'auto');
+      await expect.poll(mode).toBe('auto');
+      const before = await topLevel();
+
+      // The first show: Vibe, the file inside it, no tab added to the strip.
+      await showPath(request, fixture.processId, first);
+      await expect(page.getByText('VW28_FIRST')).toBeVisible();
+      await expect(sw).toHaveAttribute('data-state', 'in');
+      await expect.poll(mode).toBe('on');
+      expect(await topLevel()).toBe(before);
+
+      // The user leaves: off. The next show opens beside, and the tab stays plain.
+      await sw.click();
+      await expect(sw).toHaveAttribute('data-vibe-mode', 'off');
+      await expect.poll(mode).toBe('off');
+      const out = await topLevel();
+      await showPath(request, fixture.processId, second);
+      await expect.poll(topLevel).toBe(out + 1);
+      await expect(sw).toHaveAttribute('data-state', 'out');
+      expect(await mode()).toBe('off');
+    } finally {
       await destroyVibeFixture(request, fixture);
     }
   });

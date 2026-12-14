@@ -163,3 +163,22 @@ def test_the_loopback_server_keeps_raw_bytes_and_serves_delete():
         urllib.request.urlopen(urllib.request.Request(base + "/up", data=b"\x00\xff\x10", method="POST"), timeout=5)
         urllib.request.urlopen(urllib.request.Request(base + "/x", method="DELETE"), timeout=5)
     assert seen == [("POST", b"\x00\xff\x10"), ("DELETE", b"")]
+
+
+def test_a_refused_file_is_a_422_with_the_reason_never_a_500(monkeypatch):
+    """A pasted image into a channel that takes no files was a bare "status code 500" (2026-12-03)."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from flow_sdk.stream_inbox import outbound
+
+    async def resolve(conversation_id, *, source_id=None):
+        return SimpleNamespace(source=SimpleNamespace(id="s1"), thread_key="t", channel="Tasks", to="t")
+
+    def refuse(target, files):
+        raise ValueError("Tasks does not send files")
+
+    monkeypatch.setattr(outbound, "resolve_reply_target", resolve)
+    monkeypatch.setattr(outbound, "outgoing_files", refuse)
+    refused = asyncio.run(outbound.dispatch_channel_reply("c1", text="hi", files=["x.png"]))
+    assert refused.status_code == 422 and refused.message == "Tasks does not send files"

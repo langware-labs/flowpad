@@ -9,7 +9,8 @@ description: Shows a file, entity or screen to the user in Flowpad with `flow sh
   run (`flow show snippet`). Never use the operating system's `open`
   command for this; Flowpad has its own surface. NOT for building the deliverable
   itself (building-deliverables), or creating and indexing records
-  (flowpad-assistance).
+  (flowpad-assistance). Never open anything unless the user or another explicit
+  instruction asks for it — "X won't open" is a bug to fix, not a request to open X.
 ---
 
 # flowpad-navigation
@@ -281,6 +282,11 @@ automations` is wrong and will fail.
   do when several rows match; show the TypeId it settles on.
 
 Do not invent a TypeId and do not ask the user — that is what those actions are for.
+
+## Closing your own tab
+
+`flow tab close --asked "<their words>"` — only on an explicit "close yourself"; the rule is
+"Closing yourself" in the app instructions (`instructions/common_ui.md`).
 
 ## Exit codes
 

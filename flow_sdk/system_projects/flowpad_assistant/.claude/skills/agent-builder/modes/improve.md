@@ -50,3 +50,7 @@ description of one: it shows which rule the agent actually read.
 
 Run `references/validation-loop.md` from its step 3, starting with the failing reply:
 one change per round, then the failing turn and every turn of the same response kind.
+
+A change that makes the agent run a new program declares it (`modes/build.md` step 3.6).
+After any edit of `agent.json`, index it at once (`modes/build.md` step 4): until then the
+app holds the old fields, and its next save writes them over your edit.

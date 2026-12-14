@@ -18,6 +18,15 @@ PATTERN = re.compile(r"os\.walk\(|\.rglob\(|\.walk\(\)")
 
 #: file → why a raw recursive walk is acceptable there.
 ALLOWED: dict[str, str] = {
+    "flow_sdk/cards/tree.py": (
+        "lists the .md files under one docs folder to report the ones the root index does not reach; "
+        "reads nothing, skips dot-folders"
+    ),
+    "flow_sdk/system_projects/flowpad_assistant/.claude/skills/docit/scripts/fetch_item.py": (
+        "a skill script: hashes and copies the one original it is fetching into notes/; not product code"
+    ),
+    "flow_sdk/sources/email.py": "`Message.walk()` walks one email's MIME parts, not the filesystem",
+    "flow_sdk/assets/projection.py": "checks ONE pushed asset folder for symlinks that leave the checkout; reads no file",
     "flow_sdk/core/webapp/stamps.py": (
         "walks ONE app's folder for its newest mtime, pruning generated dirs, dot dirs and the app's "
         "own build output on every level, and gives up past WALK_LIMIT files"
@@ -59,7 +68,7 @@ ALLOWED: dict[str, str] = {
     "flow_sdk/app/actions/message_attachment_action.py": "walks one attachment entry dir",
     "flow_sdk/actions/fs/fs_actions.py": "copies one asset root",
     "flow_sdk/server/routes/artifacts.py": "lists one artifact dir",
-    "flow_sdk/server/app.py": "claude transcript jsonl under ~/.claude",
+    "flow_sdk/transcript_streamer/catch_up.py": "claude transcript jsonl under ~/.claude",
     "flow_sdk/server/routes/bootstrap.py": "bundled docs under the package",
     "flow_sdk/graph_workflow_manager/manager.py": "one workflow run's output dir",
     "flow_sdk/fs_store/operations/record_retention.py": "one record's execution/output dir, for its newest mtime",

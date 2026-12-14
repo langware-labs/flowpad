@@ -8,9 +8,10 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
+from datetime import datetime, timezone
 from contextvars import ContextVar
 from functools import partial
-from typing import Callable
+from typing import TYPE_CHECKING, Awaitable, Callable, TypeAlias
 
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.schema.data_spec.trigger_types import MESSAGE_CLASSIFIER as CLASSIFIER
@@ -18,9 +19,16 @@ from flow_sdk.schema.data_spec.message_processing_spec import (
     MessageAutomationEntry, MessageClassificationSettings, MessageProcessing, TagAssignment,
 )
 from flow_sdk.stream_inbox._locks import new_registry, single_flight
+from flow_sdk.stream_inbox.trust import BLOCKED
 from flow_sdk.tags.grammar import tag_is_within, to_tags
 
+if TYPE_CHECKING:
+    from flow_sdk.builtin.flow_message import FlowMessage
+
 logger = logging.getLogger(__name__)
+#: What ``_update_message_processing`` runs under its write transaction: it edits the message's processing
+#: ``state`` in place and returns the message's tags (the list itself, or an awaitable of it).
+MessageChange: TypeAlias = Callable[["FlowMessage", MessageProcessing], "list[str] | Awaitable[list[str]]"]
 #: The claim a running rule holds: (message id, trigger id, run id, the tag that queued it).
 automation_assignment: ContextVar[tuple[str, str, str, str] | None] = ContextVar("message_tag_automation", default=None)
 _drains = new_registry()
@@ -43,6 +51,13 @@ async def enroll(message) -> None:
 
         agent = await Agent.get_by_id(sender.id)
         if agent is not None and (not agent.remote or str(agent.created_by or "").removeprefix("user-") in self_ids):
+            return
+    else:
+        from flow_sdk.stream_inbox.trust import answered_by_agent
+
+        # A person's own channel: nothing runs on a message until its sender is trusted.
+        if not await User.sender_trusted(sender) and not await answered_by_agent(message):
+            message.message_processing = MessageProcessing(classification=BLOCKED)
             return
     message.message_processing = MessageProcessing(classification="pending", queue=_classifier_entry(await classifier()))
 
@@ -84,16 +99,27 @@ async def classifier_on() -> bool:
     return rule is None or bool(rule.enabled)
 
 
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _queue_entry(rule, tag: str) -> MessageAutomationEntry:
+    """A queued run of ``rule`` for ``tag``: its id is also the run's id."""
+    identity = str(mint_uuid())
+    return MessageAutomationEntry(id=identity, run_id=identity, trigger_id=str(rule.id),
+                                  automation_name=rule.name or "", tag=tag, queued_at=_now())
+
+
 def _classifier_entry(rule) -> list[MessageAutomationEntry]:
     """The classifier's place in a message's queue: first, with no tag of its own."""
     if rule is None:
         return []
-    return [MessageAutomationEntry(id=str(mint_uuid()), trigger_id=str(rule.id), automation_name=rule.name or "", tag="")]
+    return [MessageAutomationEntry(id=str(mint_uuid()), trigger_id=str(rule.id), automation_name=rule.name or "", tag="", queued_at=_now())]
 
 
 def _mark_classifier(state: MessageProcessing) -> None:
     """The classifier's queue entry says what ``classification`` says — one fact, shown in the queue.
-    Called by the one writer (``_mutate``), so no change to ``classification`` can leave it behind."""
+    Called by the one writer (``_update_message_processing``), so no change to ``classification`` can leave it behind."""
     entry = next((e for e in state.queue if not e.tag), None)
     if entry is not None:
         entry.status = "queued" if state.classification == "pending" else state.classification
@@ -167,8 +193,9 @@ async def _rules():
 
 
 def apply_delta(tags: list[str], state: MessageProcessing, *, add=(), remove=(), replace=None,
-                source: TagAssignment, rules=()) -> list[str]:
-    """Pure state transition: a once claim is the entry, including cancelled entries."""
+                source: TagAssignment, rules=(), start_automations=True) -> list[str]:
+    """Pure state transition: a once claim is the entry, including cancelled entries.
+    ``start_automations=False`` changes the tags without queueing anything (a person applied a classification)."""
     before = list(tags)
     desired = to_tags(replace) if replace is not None else list(tags)
     desired = list(dict.fromkeys([*desired, *to_tags(add)]))
@@ -181,7 +208,7 @@ def apply_delta(tags: list[str], state: MessageProcessing, *, add=(), remove=(),
     added = [t for t in desired if t not in before]
     state.assignments = {t: assignment for t, assignment in state.assignments.items() if t in desired}
     for tag in added:
-        state.assignments[tag] = source.model_copy()
+        state.assignments[tag] = source.model_copy(update={"applied_at": _now()})
     by_id = {str(rule.id): rule for rule in rules}
     for entry in state.queue:
         if entry.status == "queued":
@@ -189,17 +216,15 @@ def apply_delta(tags: list[str], state: MessageProcessing, *, add=(), remove=(),
             if rule is not None and not matching_tag(rule, desired):
                 entry.status, entry.error = "cancelled", "The message no longer carries a qualifying tag."
     spent = {entry.trigger_id for entry in state.queue}
-    for rule in rules:
+    for rule in rules if start_automations else ():
         tag = matching_tag(rule, added)
         if tag and str(rule.id) not in spent:
-            identity = str(mint_uuid())
-            state.queue.append(MessageAutomationEntry(id=identity, run_id=identity,
-                               trigger_id=str(rule.id), automation_name=rule.name or "", tag=tag))
+            state.queue.append(_queue_entry(rule, tag))
             spent.add(str(rule.id))
     return desired
 
 
-async def _publish(message_id: str, *, wake_worker=False) -> None:
+async def _publish(message_id: str, *, wake_worker=False, tags_changed=False) -> None:
     from flow_sdk.builtin.flow_message import FlowMessage
 
     # Re-read at publication, so an intervening writer never gets an older frame.
@@ -209,9 +234,15 @@ async def _publish(message_id: str, *, wake_worker=False) -> None:
         await fresh.notify_updated()
     if wake_worker:
         wake(message_id)
+    if tags_changed:   # the count of conversations waiting for a tag follows the tags
+        from flow_sdk import stream_inbox
+
+        stream_inbox.touch("message-tags")
 
 
-async def _mutate(message_id: str, change: Callable, *, wake_worker=False):
+async def _update_message_processing(
+    message_id: str, change: MessageChange, *, wake_worker: bool = False,
+) -> FlowMessage | None:
     from flow_sdk.builtin.flow_message import FlowMessage
     from flow_sdk.db import get_db_driver
 
@@ -230,7 +261,12 @@ async def _mutate(message_id: str, change: Callable, *, wake_worker=False):
         if values != before:
             await db.update_existing_data_fields(message_id, FlowMessage.get_type(), values)
 
-            await db.after_commit(partial(_publish, message_id, wake_worker=wake_worker))
+            # Only a change inside the classification tree can move the count of conversations waiting for a tag.
+            from flow_sdk.schema.data_spec.stream_inbox_classification_spec import tags_under
+
+            root = settings().root
+            await db.after_commit(partial(_publish, message_id, wake_worker=wake_worker,
+                                          tags_changed=tags_under(tags, root) != tags_under(before["tags"], root)))
         message.tags, message.message_processing = tags, state
         return message
 
@@ -257,7 +293,12 @@ async def change_tags(message_id: str, *, add=(), remove=(), replace=None,
         return apply_delta(m.tags, s, add=additions, remove=removals, replace=replacement,
                            source=source, rules=await scoped_rules(m, rules))
 
-    return await _mutate(message_id, change, wake_worker=True)
+    changed = await _update_message_processing(message_id, change, wake_worker=True)
+    if source.source == "manual":
+        from flow_sdk.stream_inbox.classification import moderated  # noqa: PLC0415
+
+        moderated(changed)   # a labelled message's ground truth follows a person's change
+    return changed
 
 
 async def _request_automation(message_id: str) -> tuple[str, str, str, str] | None:
@@ -307,21 +348,40 @@ def wake(message_id: str) -> None:
     add_detached_done_callback(task, _tasks.discard)
 
 
-async def classify(message, definitions: list[dict[str, str]]):
-    """One tag for ``message`` out of ``definitions`` — the generic classifier, on the message's context."""
+async def message_context(message):
+    """What the classifier reads of ``message`` (a FlowMessage, or its state): the classifier's input, and the
+    ``input`` of the message's ground-truth row -- one builder, so an eval measures what a run sees."""
     from flow_sdk.schema.data_spec.message_state_spec import MessageState
     from flow_sdk.schema.data_spec.tag_classification_spec import MessageContextSpec
     from flow_sdk.stream_inbox.message_subject import _self_ids, state_of
-    from flow_sdk.tags.classify import choose
 
     state = message if isinstance(message, MessageState) else state_of(message, await _self_ids(), allow_foreign_agents=True)
-    return await choose(MessageContextSpec(message=state), {d["name"]: d["description"] or d["name"] for d in definitions})
+    return MessageContextSpec(message=state)
 
 
-async def _classify(message):
+async def classify(message, definitions: list[dict[str, str]]):
+    """One tag for ``message`` out of ``definitions`` — the generic classifier, on the message's context."""
+    from flow_sdk.tags.classify import choose
+
+    return await choose(await message_context(message), {d["name"]: d["description"] for d in definitions})
+
+
+async def _classify(message: FlowMessage) -> None:
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from flow_sdk.external_apis.decision import DecisionError
     from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 
-    claimed = forced = False
+    state = message.message_processing
+    if state is None or state.classification != "pending":
+        return
+    forced = bool(state.classification_forced)
+    enabled, definitions, error, tags, claimed = forced, [], "", [], False
+    try:
+        enabled = forced or await classifier_on()
+        definitions = await ontology() if enabled else []
+    except (ValueError, RuntimeError, DecisionError, SQLAlchemyError) as exc:
+        error = str(exc)
 
     def claim(m, s):
         nonlocal claimed, forced
@@ -330,15 +390,12 @@ async def _classify(message):
             forced, s.classification_forced = s.classification_forced, False
         return m.tags
 
-    await _mutate(str(message.id), claim)
-    if not claimed:
-        return
-    error = ""
-    tags = []
-    enabled = forced or await classifier_on()
-    try:
-        definitions = await ontology() if enabled else []
-        if definitions:
+    # With nothing to classify there is no claim: finish settles pending -> succeeded/skipped/failed in one write.
+    if definitions:
+        await _update_message_processing(str(message.id), claim)
+        if not claimed:
+            return
+        try:
             answer = await classify(message, definitions)
             if answer.exit_code is not ExitCode.OK or not answer.has_value:
                 raise ValueError(answer.detail or "Classification returned no successful value.")
@@ -346,14 +403,25 @@ async def _classify(message):
             if tag and tag not in {d["name"] for d in definitions}:
                 raise ValueError("Classification returned a tag outside the configured ontology.")
             tags = [tag] if tag else []  # "none of these" leaves the message untagged
-    except Exception as exc:
-        error = str(exc)
+        # Any failure after the claim must still reach finish: an error that escaped here would leave the
+        # message "running", and process_message skips a running message until the boot-time recovery.
+        except Exception as exc:  # noqa: BLE001
+            error = str(exc)
+
     async def finish(m, s):
+        # The write guard: settle only the state this run left -- running after a claim, pending otherwise.
+        if s.classification != ("running" if claimed else "pending"):
+            return m.tags
+        s.classification = "failed" if error else "succeeded" if enabled else "skipped"
+        s.classification_error = error
+        s.classification_forced = False
+        # This classification's "Run automations" choice is used up either way; the next one defaults to yes.
+        runs, s.classification_runs = s.classification_runs, True
+        if not claimed:  # nothing was classified: no tags to apply, no rules to read
+            return m.tags
         from flow_sdk.builtin.tag import resolve_tag
 
         rules = await _rules()
-        s.classification = "failed" if error else "succeeded" if enabled else "skipped"
-        s.classification_error = error
         current_tags = []
         for name in tags if not error else ():
             if name in s.suppressed_tags:
@@ -361,10 +429,10 @@ async def _classify(message):
             definition = await resolve_tag(name)
             if definition is not None and not definition.deprecated:
                 current_tags.append(definition.name)
-        return apply_delta(m.tags, s, add=current_tags,
-                           source=TagAssignment(source="classification"), rules=await scoped_rules(m, rules))
+        return apply_delta(m.tags, s, add=current_tags, source=TagAssignment(source="classification"),
+                           rules=await scoped_rules(m, rules), start_automations=runs)
 
-    await _mutate(str(message.id), finish)
+    await _update_message_processing(str(message.id), finish)
 
 
 async def preview(rule, *, state=None, text=None, message_id=None):
@@ -442,7 +510,7 @@ async def process_message(message_id: str) -> None:
                     live.status, claimed = "running", True
                 return m.tags
 
-            await _mutate(message_id, claim)
+            await _update_message_processing(message_id, claim)
             if not claimed:
                 continue
             cause = await message_event(message)
@@ -467,23 +535,122 @@ async def process_message(message_id: str) -> None:
                     live.status, live.error = status, error
                 return m.tags
 
-            await _mutate(message_id, finish)
+            await _update_message_processing(message_id, finish)
 
 
-async def classify_now(message_id: str):
+async def classify_now(message_id: str, *, run_automations: bool = False):
     """A person asks for this message to be classified now — whatever the switch says, and again
-    after a failure. A classification already under way is left alone."""
+    after a failure. A classification already under way is left alone. The automations on the tag it
+    adds start only when the person asked for them (``run_automations``)."""
     rule = await classifier()
 
     def ask(m, s):
-        if s.classification in {"pending", "running"}:
+        if s.classification in {"pending", "running", BLOCKED}:   # a held message runs only when released
             return m.tags
         s.classification, s.classification_error, s.classification_forced = "pending", "", True
+        s.classification_runs = run_automations
         if not any(not e.tag for e in s.queue):
             s.queue[:0] = _classifier_entry(rule)
         return m.tags
 
-    return await _mutate(message_id, ask, wake_worker=True)
+    return await _update_message_processing(message_id, ask, wake_worker=True)
+
+
+async def apply_classification(message_id: str, tag: str, *, run_automations: bool = False):
+    """A person makes a dry run's answer the message's classification: the tag the classifier gave before
+    goes, ``tag`` takes its place, tags a person added stay. Starts the automations on it only when the
+    person asked for them (``run_automations``)."""
+    if tag not in {d["name"] for d in await ontology()}:
+        raise ValueError("The tag is outside the configured classification tree.")
+    return await retag_as_classification(
+        message_id, add=[tag], remove=lambda m, s: [t for t, a in s.assignments.items() if a.source == "classification" and t != tag],
+        start_automations=run_automations)
+
+
+async def retag_as_classification(message_id: str, *, add, remove, rules=None, start_automations=False):
+    """An applied classification on one message: ``add`` goes on (a person's earlier removal of it is forgotten),
+    ``remove`` -- names, or ``(message, state) -> names`` read inside the write -- goes off. Nothing is queued
+    unless ``start_automations``.
+    ``rules`` spares the read when one caller retags many messages."""
+    add = list(add)
+    rules = await _rules() if rules is None else rules
+
+    async def change(m, s):
+        s.suppressed_tags = [t for t in s.suppressed_tags if t not in add]
+        # A person settled where this message belongs -- "no tag fits" included -- so it is classified,
+        # and no longer waits for a classification. One already under way keeps its own state.
+        if s.classification not in {"pending", "running", BLOCKED}:
+            s.classification, s.classification_error = "succeeded", ""
+        return apply_delta(m.tags, s, add=add, remove=remove(m, s) if callable(remove) else remove,
+                           source=TagAssignment(source="classification"), rules=await scoped_rules(m, rules),
+                           start_automations=start_automations and s.classification != BLOCKED)
+
+    return await _update_message_processing(message_id, change, wake_worker=start_automations)
+
+
+async def _queueable(message, state, rules) -> tuple | None:
+    """``(rule, tag)`` when the one rule in ``rules`` qualifies for ``message`` by a tag it carries and has
+    no entry on it yet (never ran); else ``None``. The single test "Run" and "Run on existing" share."""
+    if state is not None and state.classification == BLOCKED:
+        return None   # held for its sender's approval
+    rule = next(iter(await scoped_rules(message, rules)), None)
+    tag = matching_tag(rule, message.tags) if rule is not None else None
+    queue = state.queue if state is not None else []
+    if tag and all(entry.trigger_id != str(rule.id) for entry in queue):
+        return rule, tag
+    return None
+
+
+async def run_automation(message_id: str, trigger_id: str, *, rules=None):
+    """A person runs one automation that never ran on this message: queued once, for the message's tag
+    that qualifies it. ``None`` when the rule is unknown, no tag qualifies it, or it already has an entry.
+    ``rules`` spares the read when one caller runs it on many messages."""
+    rules = [r for r in (await _rules() if rules is None else rules) if str(r.id) == trigger_id]
+    found = False
+
+    async def queue(m, s):
+        nonlocal found
+        if (hit := await _queueable(m, s, rules)) is not None:
+            s.queue.append(_queue_entry(*hit))
+            found = True
+        return m.tags
+
+    message = await _update_message_processing(message_id, queue)
+    if not found:
+        return None
+    wake(message_id)
+    return message
+
+
+async def existing_targets(trigger_id: str, rules=None) -> list[str]:
+    """The unread messages already carrying one of the rule's tags (or a tag under it) that it never ran on:
+    what "Run on existing" runs it on. Empty for an unknown or disabled rule."""
+    from flow_sdk.builtin.flow_message import FlowMessage
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
+
+    rules = [r for r in (await _rules() if rules is None else rules) if str(r.id) == trigger_id]
+    if not rules:
+        return []
+    seen: set[str] = set()
+    found: list[str] = []
+    for root in rules[0].message_tags:
+        # LIKE on the root's quoted prefix narrows the scan; _queueable decides (a tag under the root counts).
+        for m in await FlowMessage.get_all(QueryFilter(match=ExpressionNode(
+                op=QueryOp.LIKE, operands=["tags", f'%"{root}%'])), hydrate=False):
+            if not m.is_read and str(m.id) not in seen and await _queueable(m, m.message_processing, rules):
+                seen.add(str(m.id))
+                found.append(str(m.id))
+    return found
+
+
+async def run_on_existing(trigger_id: str) -> int:
+    """Runs the rule once on every message :func:`existing_targets` names; how many it queued."""
+    rules = await _rules()
+    queued = 0
+    for message_id in await existing_targets(trigger_id, rules):
+        if await run_automation(message_id, trigger_id, rules=rules) is not None:
+            queued += 1
+    return queued
 
 
 async def run_again(message_id: str, entry_id: str):
@@ -498,7 +665,7 @@ async def run_again(message_id: str, entry_id: str):
             entry.status, entry.error, entry.run_id, found = "queued", "", str(mint_uuid()), True
         return m.tags
 
-    message = await _mutate(message_id, requeue, wake_worker=True)
+    message = await _update_message_processing(message_id, requeue, wake_worker=True)
     return message if found else None
 
 
@@ -536,5 +703,5 @@ async def reconcile() -> None:
                     entry.status, entry.error = completed.get(entry.id, (
                         "interrupted", "Execution was interrupted; it was not replayed."))
             return m.tags
-        await _mutate(str(row.id), recover)
+        await _update_message_processing(str(row.id), recover)
         wake(str(row.id))

@@ -123,7 +123,7 @@ async def test_upload_body_happy_path(bootstrapped_client, tmp_path: Path) -> No
     # docstring for the rationale.
     assert not [c for c in mock_call.await_args_list if c.args[0] == "PUT"]
     assert mock_upload.await_count == 1
-    assert [c.kwargs.get("action") for c in mock_call.await_args_list] == ["set_body_status"]
+    assert [c.args[3:4] for c in mock_call.await_args_list] == [("set_body_status",)]  # on the message itself
     upload_files = mock_upload.await_args_list[0].kwargs["files"]
     filename, _content, ctype = upload_files["uploaded_file"]
     assert filename == BODY_FILENAME

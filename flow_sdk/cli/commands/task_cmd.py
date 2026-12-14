@@ -119,6 +119,21 @@ def cancel(task_id: str, reason: Annotated[str, typer.Argument(help="Why.")] = "
     _event("cancel", task_id, reason)
 
 
+@task_app.command(
+    "status",
+    help="A person's task (a help request): waiting | open | in_progress | done | canceled. "
+    "A plain reply moves nothing (only a help form does): set it when your message changes whose turn it is.",
+)
+def status(
+    value: Annotated[str, typer.Argument(help="waiting | open | in_progress | done | canceled")],
+    task_id: Annotated[str, typer.Argument(help="Task id (or give --conversation).")] = "",
+    conversation: Annotated[str, typer.Option("--conversation", help="The help task asked in this conversation.")] = "",
+) -> None:
+    ok({"task": _call("POST", "task-status", payload={
+        "status": value, "task_id": task_id, "conversation_id": conversation,
+    })})
+
+
 @task_app.command("keep", help="Keep a delegated task in its project (a task.md folder, in git). Not for a task's own run.")
 def keep(task_id: str) -> None:
     ok({"task": _call("POST", f"tasks/{task_id}/keep", payload={"caller": _caller()})})

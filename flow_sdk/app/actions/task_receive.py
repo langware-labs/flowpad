@@ -33,6 +33,8 @@ from flow_sdk.cloud_client.hub_proxy import HubProxy
 from flow_sdk.core.entity.entity_model import remote_reflection
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.fs_store.path_utils import canonical_posix_path
+from flow_sdk.schema.data_spec.task_spec import TERMINAL_STATUSES, TaskKind
+from flow_sdk.tasks.identity import local_email
 
 logger = logging.getLogger(__name__)
 
@@ -155,8 +157,9 @@ async def materialize_accepted_task_invitation(target_id: str, someone_typeid) -
 
     Called from ``handle_invitation_accept``.
     """
+    recipient = local_email()
     hub_task = await HubProxy.try_call("GET", BuiltinEntityType.TASK, target_id, params={"expand": "blobs"})
-    if not isinstance(hub_task, dict) or not hub_task.get("id"):
+    if not isinstance(hub_task, dict) or str(hub_task.get("id")) != str(target_id):
         return None
 
     parent_id = hub_task.get("parent_id")
@@ -168,6 +171,8 @@ async def materialize_accepted_task_invitation(target_id: str, someone_typeid) -
         child = await materialize_remote_task(
             hub_task, someone_typeid, parent_ref=(parent.asset_ref if parent else None)
         )
+        if child is not None:
+            child = await _receive_thread(child, recipient, someone_typeid)
         if parent is not None:
             await _notify_quietly(parent)
         return child
@@ -175,7 +180,7 @@ async def materialize_accepted_task_invitation(target_id: str, someone_typeid) -
     parent = await materialize_remote_task(hub_task, someone_typeid)
     if parent is None:
         return None
-    await _pull_history(parent, someone_typeid)
+    parent = await _receive_thread(parent, recipient, someone_typeid)
     children = await HubProxy.try_call(
         "GET", BuiltinEntityType.TASK, target_id, action=Task.get_type(), params={"expand": "blobs"}
     )
@@ -188,6 +193,22 @@ async def materialize_accepted_task_invitation(target_id: str, someone_typeid) -
         child = child or materialized
     await _notify_quietly(parent)
     return child or parent
+
+
+async def _receive_thread(task: Task, recipient: str, someone_typeid) -> Task:
+    """Mark only the invitation target, after its older comments arrive. A related
+    task fetched for display does not enroll this account in its thread."""
+    await _pull_history(task, someone_typeid)
+    if not recipient or task.owner or task.kind != TaskKind.STANDARD or recipient != local_email():
+        return task
+    # A subsequent assignment may have arrived during the history request.
+    current = await Task.get_one({"id": task.id})
+    if not current or not current.remote or current.received_by == recipient:
+        return current or task
+    current.received_by = recipient
+    current.received_at = current.fetched_at = datetime.now(UTC)
+    with remote_reflection():
+        return await current.save(someone_typeid)
 
 
 async def _pull_history(task: Task, someone_typeid) -> None:
@@ -208,3 +229,31 @@ async def _notify_quietly(entity: Task) -> None:
         await entity.notify_updated()
     except Exception as e:  # noqa: BLE001
         logger.warning("[task-receive] notify failed (non-fatal): %s", e)
+
+
+async def hub_task_row(task_id) -> Optional[dict]:
+    """The hub's row of a task, or None when the hub has none or cannot be reached."""
+    row = await HubProxy.try_call("GET", BuiltinEntityType.TASK, str(task_id), strict=True)
+    return row if isinstance(row, dict) and row.get("id") else None
+
+
+async def catch_up_open_remote_tasks(someone_typeid) -> int:
+    """Refresh every open task this machine shares with the hub; returns how many the hub answered.
+
+    The hub announces a task change once, to whoever is connected at that instant. A machine whose
+    socket was down, or being replaced, at that moment never hears it, and a help request then
+    shows the wrong turn on one side until someone acts again (seen under a restart, 2026-12-03).
+    The reconnect catch-up calls this. A closed task is left alone: nothing more happens to it.
+    """
+    open_ids = [str(t.id) for t in await Task.get_all({"remote": True}) if t.status not in TERMINAL_STATUSES]
+    if not open_ids:
+        return 0
+    # One paged list, not one GET per task: a reconnect after a slow hub otherwise sends it a request
+    # per shared task from every machine at once, which keeps it slow (seen 2026-12-09: 338 per machine).
+    walk = await HubProxy.walk(BuiltinEntityType.TASK, match={"op": "$IN", "operands": ["id", open_ids]})
+    refreshed = 0
+    for row in walk.rows:
+        if row.get("id") and await materialize_remote_task(row, someone_typeid) is not None:
+            refreshed += 1
+    return refreshed
+

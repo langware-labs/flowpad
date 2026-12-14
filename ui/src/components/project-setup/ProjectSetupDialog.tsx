@@ -36,7 +36,7 @@ import { AskForm } from '@src/components/ask/AskForm';
 import { useOptionalFloatingChat } from '@src/components/floating-chat/floating-chat-context';
 import { DependencyUpdatesStrip } from './DependencyUpdatesStrip';
 import { useProjectSetupStore } from './project-setup-store';
-import { ROOT_KIND, rowId as rowIdOf, rowKey } from './setup-labels';
+import { ROOT_KIND, rowId as rowIdOf, rowKey, usedByOf } from './setup-labels';
 import { countDrawn, SetupTreeView } from './SetupTreeView';
 import { useSetupReadiness, withNotify } from './use-setup-readiness';
 import { useSetupRun } from './use-setup-run';
@@ -55,6 +55,7 @@ import { useFirstRunFirst } from '@src/components/setup-incomplete/first-run-gat
 /** A row's glyph is its record's type icon (the registry's); a dependency is the project's own, so its own glyph. */
 export function iconOf(req: ProjectSetupRequirement): LucideIcon {
   if (req.kind === 'dependency' || !req.typeid) return Package;
+  if (req.kind === 'tool') return iconForType('compute_op');
   return iconForType(new TypeId(req.typeid).type);
 }
 
@@ -62,7 +63,7 @@ const NONE: ReadonlySet<string> = new Set();
 
 /**
  * Where a row opens: its own page with it selected — a credential (env or oauth) on the credentials page, a data
- * source on its page, a web app running; a dependency (not on this machine) on the project's page.
+ * source on its page, a web app running; a dependency or a tool (no page of its own) on the project's page.
  */
 export function pointerForRequirement(req: ProjectSetupRequirement, projectId: string): DockPointer | null {
   if (req.kind === 'pack') {
@@ -72,7 +73,7 @@ export function pointerForRequirement(req: ProjectSetupRequirement, projectId: s
     return DockPointer.forDataSources({ section: 'source', id: new TypeId(req.typeid).id, tab: null });
   }
   if (req.kind === 'webapp' && req.typeid) return DockPointer.forAppEntity(new TypeId(req.typeid));
-  if (req.kind === 'dependency') return DockPointer.forProject(projectId);
+  if (req.kind === 'dependency' || req.kind === 'tool') return DockPointer.forProject(projectId);
   if (req.kind === 'automation' && req.typeid) {
     return DockPointer.forAutomations({ place: 'list', trigger: new TypeId(req.typeid).id });
   }
@@ -83,12 +84,16 @@ export function pointerForRequirement(req: ProjectSetupRequirement, projectId: s
 export const namesItself = (req: ProjectSetupRequirement) =>
   req.kind === 'dependency' || req.kind === 'source' || req.kind === 'webapp' || req.kind === 'automation';
 
+/** The name a row goes by, on the row and on a button that acts on it. */
+export const nameOf = (req: ProjectSetupRequirement) => (namesItself(req) ? req.name : req.title || req.name);
+
 /**
  * What a row says beside its name: why it is not ready, else what the credential is needed for, else what is
  * missing — an either-or group of values as "A or B".
  */
 export function detailOf(req: ProjectSetupRequirement, or: string): string {
   if (req.kind === 'automation') return req.note || req.needed_for || '';
+  if (req.kind === 'tool') return req.note;
   if (namesItself(req)) return req.note || req.title;
   if (req.credential_kind === 'oauth') return req.note || req.needed_for || `connect ${req.title || req.name}`;
   return (
@@ -363,7 +368,7 @@ export function ProjectSetupDialog({
         )}
 
         {!!readiness?.skipped?.length && (
-          <SkippedSection title={t`Skipped on this machine (${readiness.skipped.length})`}>
+          <SkippedSection title={t`Skipped on this computer (${readiness.skipped.length})`}>
             {readiness.skipped.map((req) => row(req, true))}
           </SkippedSection>
         )}
@@ -388,6 +393,7 @@ export function ProjectSetupDialog({
             tree={setup.tree}
             running={running}
             canStart={toRun.length > 0}
+            only={toRun.length === 1 ? toRun[0] : undefined}
             onStart={() => void start()}
             onStop={setup.stop && (() => void stop())}
           />
@@ -451,12 +457,15 @@ function SetupStatusLine({
   tree,
   running,
   canStart,
+  only,
   onStart,
   onStop,
 }: {
   tree: SetupTreeResult | null;
   running: boolean;
   canStart: boolean;
+  /** The one row there is to run, when there is one: the button names it. */
+  only?: ProjectSetupRequirement;
   onStart: () => void;
   onStop?: () => void;
 }) {
@@ -485,6 +494,9 @@ function SetupStatusLine({
   // How the last run ended decides both the words and the button.
   const failed = tree?.state === 'failed' || tree?.state === 'blocked';
   const unfinished = failed && tree?.root ? unfinishedUnder(tree.root) : 0;
+  const onlyName = only ? nameOf(only) : '';
+  // The button says what it does: one row is named, a web app is started rather than set up.
+  const startLabel = !only ? t`Set up all` : only.kind === 'webapp' ? t`Start ${onlyName}` : t`Set up ${onlyName}`;
   return (
     <div className="flex items-center gap-2 text-sm" data-testid="project-setup-status">
       {tree && (
@@ -493,7 +505,7 @@ function SetupStatusLine({
         </span>
       )}
       <Button data-testid="project-setup-start" onClick={onStart}>
-        {!tree ? t`Start` : failed ? t`Retry` : t`Continue`}
+        {tree ? (failed ? t`Retry` : t`Continue`) : startLabel}
       </Button>
     </div>
   );
@@ -593,7 +605,7 @@ function SkipChoice({
         className={size}
         data-testid={`project-setup-skip-local-${id}`}
         disabled={disabled}
-        title={t`On this machine only — undo any time`}
+        title={t`On this computer only — undo any time`}
         onClick={own(() => onSkip('local'))}
       >
         {bar ? <Trans>Skip locally</Trans> : <Trans>Locally</Trans>}
@@ -672,8 +684,8 @@ function RequirementRow({
 }) {
   const { t } = useLingui();
   const Icon = iconOf(req);
-  const name = namesItself(req) ? req.name : req.title || req.name;
-  const usedBy = req.used_by.join(', ');
+  const name = nameOf(req);
+  const usedBy = usedByOf(req);
   const rowId = rowIdOf(req);
   const keyOpen = (event: KeyboardEvent) => {
     if (event.key === 'Enter' && event.target === event.currentTarget) onOpen();
@@ -707,7 +719,7 @@ function RequirementRow({
         <span className="font-medium">{name}</span>
         {skipped ? (
           <span className="text-xs text-muted-foreground" data-testid={`project-setup-skipped-note-${rowId}`}>
-            {req.required ? t`Required — skipped on this machine` : t`Optional — skipped on this machine`}
+            {req.required ? t`Required — skipped on this computer` : t`Optional — skipped on this computer`}
           </span>
         ) : (
           <span
@@ -754,7 +766,7 @@ function RequirementRow({
               data-testid={`project-setup-enable-${rowId}`}
               onClick={own(() => onDecide(true))}
             >
-              <Trans>Enable</Trans>
+              <Trans>Turn on</Trans>
             </Button>
             <Button
               variant="ghost"
@@ -763,7 +775,7 @@ function RequirementRow({
               data-testid={`project-setup-disable-${rowId}`}
               onClick={own(() => onDecide(false))}
             >
-              <Trans>Disable</Trans>
+              <Trans>Keep off</Trans>
             </Button>
           </>
         )}

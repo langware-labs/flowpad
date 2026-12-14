@@ -1,0 +1,230 @@
+{
+ "participants": [
+  {
+   "id": "launch",
+   "label": "Launch",
+   "sublabel": "session launch",
+   "icon": "lucide.rocket",
+   "note": "Prepares a session's worker before it starts: instructions, MCP servers, and the hook plugin that lets the worker report back. Lives in flow_sdk/builtin/agentic_process/.",
+   "files": [
+    {
+     "path": "flow_sdk/builtin/agentic_process/process_assets.py",
+     "line": 441,
+     "about": "prepare assets → hook runtime"
+    }
+   ]
+  },
+  {
+   "id": "claude",
+   "label": "Claude Code",
+   "sublabel": "PTY worker",
+   "icon": "lucide.terminal",
+   "note": "The agent CLI in the session's terminal. Loads Flowpad's hook plugin from the session's assets folder (.flowpad/plugins/claude/flowpad-process-hooks) and runs its hooks.",
+   "files": [
+    {
+     "path": "flow_sdk/builtin/agentic_process/cli_drivers/claude/driver.py",
+     "line": 323,
+     "about": "prepare_process_hooks — writes the plugin"
+    }
+   ]
+  },
+  {
+   "id": "cli",
+   "label": "flow hooks report",
+   "sublabel": "flow CLI",
+   "icon": "lucide.code",
+   "note": "The command each hook runs. Reads the hook's JSON on stdin and posts it to this instance's backend for one process (--process-id)."
+  },
+  {
+   "id": "backend",
+   "label": "Backend",
+   "sublabel": "AgenticProcess",
+   "icon": "lucide.server",
+   "note": "The session's row. Decides its status and whether it needs its person (needs_you), saves, and broadcasts the change.",
+   "files": [
+    {
+     "path": "flow_sdk/builtin/agentic_process/agentic_process.py",
+     "line": 6522,
+     "about": "on_hook"
+    },
+    {
+     "path": "flow_sdk/builtin/agentic_process/session_status.py",
+     "line": 102,
+     "about": "needs_you(status)"
+    }
+   ]
+  },
+  {
+   "id": "ui",
+   "label": "UI",
+   "sublabel": "Needs you menu",
+   "icon": "lucide.app-window",
+   "note": "The sidebar's Needs you list: every session flagged needs_you, most urgent first, with the question's options as buttons.",
+   "files": [
+    {
+     "path": "ui/src/store/session-queries.ts",
+     "line": 35,
+     "about": "useNeedsYouSessions"
+    },
+    {
+     "path": "ui/src/components/collapsed-sidebar/NeedsYouMenu.tsx",
+     "about": "the menu"
+    }
+   ]
+  }
+ ],
+ "messages": [
+  {
+   "id": "m1",
+   "from": "launch",
+   "to": "launch",
+   "label": "which events to report?",
+   "note": "Every person's session (a tab, not a run, analysis, wizard or conversation worker) gets PreToolUse and Stop added at launch. Before this fix only scan-created sessions did, so 0e38f5fb launched with none.",
+   "files": [
+    {
+     "path": "flow_sdk/builtin/agentic_process/process_assets.py",
+     "line": 441,
+     "about": "prepare_process_assets adds the events"
+    },
+    {
+     "path": "flow_sdk/builtin/agentic_process/agentic_process.py",
+     "line": 1056,
+     "about": "is_persons_session"
+    }
+   ]
+  },
+  {
+   "id": "m2",
+   "from": "launch",
+   "to": "claude",
+   "label": "start with hook plugin",
+   "note": "Writes the plugin: PreToolUse for AskUserQuestion|ExitPlanMode and Stop, each running flow hooks report. A background session gets no plugin.",
+   "files": [
+    {
+     "path": "flow_sdk/builtin/agentic_process/cli_drivers/claude/driver.py",
+     "line": 331,
+     "about": "empty list → remove plugin"
+    }
+   ]
+  },
+  {
+   "id": "m3",
+   "from": "claude",
+   "to": "claude",
+   "label": "asks a question / shows a plan",
+   "note": "Claude keeps the pending AskUserQuestion / ExitPlanMode call out of its transcript until it is answered, so the transcript alone cannot show the wait. 0e38f5fb asked at 12:42:18; the transcript has nothing after 12:42.",
+   "files": [
+    {
+     "path": "flow_sdk/builtin/agentic_process/cli_drivers/claude/driver.py",
+     "line": 115,
+     "about": "why PreToolUse is needed"
+    }
+   ]
+  },
+  {
+   "id": "m4",
+   "from": "claude",
+   "to": "cli",
+   "label": "PreToolUse hook",
+   "note": "Fires before the question or plan is shown; the plugin exists for every person's session."
+  },
+  {
+   "id": "m5",
+   "from": "cli",
+   "to": "backend",
+   "label": "report the hook",
+   "note": "POST to the backend's listen action as a process hook; the driver turns Claude's raw payload into the canonical hook.",
+   "files": [
+    {
+     "path": "flow_sdk/app/actions/listen.py",
+     "line": 212,
+     "about": "handle_process_agent_hook"
+    }
+   ]
+  },
+  {
+   "id": "m6",
+   "from": "backend",
+   "to": "backend",
+   "label": "record the pending question",
+   "note": "Stores pending_user_input {tool_use_id, tool_name, input, transcript offset}. An event not in process_hook_events is refused.",
+   "files": [
+    {
+     "path": "flow_sdk/builtin/agentic_process/agentic_process.py",
+     "line": 6447,
+     "about": "_note_pending_user_input"
+    }
+   ]
+  },
+  {
+   "id": "m7",
+   "from": "backend",
+   "to": "backend",
+   "label": "waiting.question / waiting.plan",
+   "note": "A pending AskUserQuestion moves the status to waiting.question; ExitPlanMode to waiting.plan.",
+   "files": [
+    {
+     "path": "flow_sdk/builtin/agentic_process/agentic_process.py",
+     "line": 1162,
+     "about": "_asked_event"
+    }
+   ]
+  },
+  {
+   "id": "m8",
+   "from": "backend",
+   "to": "backend",
+   "label": "needs you = yes",
+   "note": "Needs you when the status is waiting/error/unreviewed, the session is not dismissed and has a tab. A recap is started for it.",
+   "files": [
+    {
+     "path": "flow_sdk/builtin/agentic_process/agentic_process.py",
+     "line": 1056,
+     "about": "_needs_you"
+    },
+    {
+     "path": "flow_sdk/builtin/agentic_process/recap_trigger.py",
+     "line": 31,
+     "about": "note"
+    }
+   ]
+  },
+  {
+   "id": "m9",
+   "from": "backend",
+   "to": "ui",
+   "label": "session updated",
+   "style": "dashed",
+   "note": "The saved row is broadcast over the websocket to every open UI."
+  },
+  {
+   "id": "m10",
+   "from": "ui",
+   "to": "ui",
+   "label": "show in Needs you",
+   "note": "The list re-filters on needs_you and shows the question with its options as buttons.",
+   "files": [
+    {
+     "path": "ui/src/components/collapsed-sidebar/NeedsYouMenu.tsx",
+     "line": 88,
+     "about": "question actions"
+    }
+   ]
+  },
+  {
+   "id": "m11",
+   "from": "claude",
+   "to": "backend",
+   "label": "answer written",
+   "style": "dashed",
+   "note": "Once answered, Claude writes the call and its result; the backend finds the tool_use_id after the stored offset, drops the pending question and the session leaves Needs you.",
+   "files": [
+    {
+     "path": "flow_sdk/builtin/agentic_process/agentic_process.py",
+     "line": 6501,
+     "about": "pending_user_input"
+    }
+   ]
+  }
+ ]
+}

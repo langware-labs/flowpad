@@ -44,16 +44,29 @@ test('a scheduled agent run: create, fire, open trigger, edit, disable, delete',
   const suffix = Date.now();
 
   const root = mkdtempSync(path.join(tmpdir(), 'sched-browser-'));
-  const project = (await (await api.post('/api/v1/graph/project', {
-    data: { type: 'project', name: `sched-browser-${suffix}`, fs_storage_mount_path: root },
-  })).json()).data;
-  const agent = (await (await api.post(`/api/v1/graph/project/${project.id}/agent`, {
-    data: {
-      type: 'agent', name: `sched-browser-${suffix}`, title: 'Scheduled brief',
-      worker_type: 'claude', model: 'haiku', system_prompt: 'Answer in one word.',
-      auto_launch: true, auto_launch_prompt: 'Reply with the single word: briefed',
-    },
-  })).json()).data;
+  const project = (
+    await (
+      await api.post('/api/v1/graph/project', {
+        data: { type: 'project', name: `sched-browser-${suffix}`, fs_storage_mount_path: root },
+      })
+    ).json()
+  ).data;
+  const agent = (
+    await (
+      await api.post(`/api/v1/graph/project/${project.id}/agent`, {
+        data: {
+          type: 'agent',
+          name: `sched-browser-${suffix}`,
+          title: 'Scheduled brief',
+          worker_type: 'claude',
+          model: 'haiku',
+          system_prompt: 'Answer in one word.',
+          auto_launch: true,
+          auto_launch_prompt: 'Reply with the single word: briefed',
+        },
+      })
+    ).json()
+  ).data;
 
   await dismissSetupModal(page);
   const agentEditorPath = `/dock/assets/editor/agent/typeid/agent-${agent.id}`;
@@ -68,10 +81,9 @@ test('a scheduled agent run: create, fire, open trigger, edit, disable, delete',
 
   // ── deploy to this computer: a schedule runs on a deployment ──────────────
   // This computer is the project Deployments page's "Run on this computer" switch (a deployment places a
-  // project; aeb735d41). The agent's Deploy opens that page with the agent preset as the main agent.
-  await page.getByTestId('agent-tab-summary').click();
-  await page.getByTestId('agent-summary-new-deployment').click();
-  // The page opens on a New deployment dialog (cloud) for the preset agent; this computer is the switch behind it.
+  // project; aeb735d41). The page's `deploy_main_agent` presets the agent as main and opens New deployment.
+  await page.goto(`/dock/project/${project.id}/project-deployments?deploy_main_agent=${agent.id}`);
+  // This computer is the switch behind that dialog.
   const newDeployment = page.getByTestId('new-deployment-dialog');
   await expect(newDeployment).toBeVisible();
   await page.keyboard.press('Escape');
@@ -111,19 +123,29 @@ test('a scheduled agent run: create, fire, open trigger, edit, disable, delete',
   await expect(row).toContainText('not run yet');
 
   // ── it fires ───────────────────────────────────────────────────────────────
-  await expect(page.getByTestId('agent-schedule-status-0')).toContainText('ran 1×', { timeout: FIRE_AHEAD_MS + 15_000 });
+  await expect(page.getByTestId('agent-schedule-status-0')).toContainText('ran 1×', {
+    timeout: FIRE_AHEAD_MS + 15_000,
+  });
 
-  const triggers = (await (await api.get('/api/v1/graph/trigger')).json()).data as Array<Record<string, unknown>>;
+  const triggers = (await (await api.get('/api/v1/graph/trigger')).json()).data as Array<{
+    id: string;
+    parent_type_id?: string;
+  }>;
   const trigger = triggers.find((t) => t.parent_type_id === `agent-${agent.id}`);
   expect(trigger?.id).toBeTruthy();
 
   // ── runs, scoped to the trigger, finish ────────────────────────────────────
   await page.getByTestId('agent-schedule-runs-0').click();
   await expect(page).toHaveURL(new RegExp(`/dock/process-runs\\?trigger_id=${trigger!.id}`));
-  await expect.poll(async () => {
-    const runs = (await (await api.get(`/api/v1/runs?trigger_id=${trigger!.id}`)).json()).data.runs;
-    return runs.map((r: { badge: string }) => r.badge).join(',');
-  }, { timeout: adjusted(60_000) }).toBe('done');
+  await expect
+    .poll(
+      async () => {
+        const runs = (await (await api.get(`/api/v1/runs?trigger_id=${trigger!.id}`)).json()).data.runs;
+        return runs.map((r: { badge: string }) => r.badge).join(',');
+      },
+      { timeout: adjusted(60_000) },
+    )
+    .toBe('done');
 
   // ── clicking the schedule in the menu opens the trigger, which links back ──
   await page.goBack();

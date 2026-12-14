@@ -299,6 +299,10 @@ approval, so recommended rules are on there.
 
 * **Asset code may import the public SDK** (`flow_sdk.sources`, `flow_sdk.connections`, `token_for`, the hub client, `instance_settings`). It never imports another asset.
 
+* **A person's message channel is saved for Me, never for the project.** The add form asks **Me / Project**: a message channel starts on Me (the user scope, in no project and not in git), any other data source on Project; off the form, only a NAMED project places a channel (`DataSource._resolve_scope_project`, `docs/data-management/data-source-asset.md`). Whatever is in a project folder is a setup requirement of that project and of every project packaging it.
+
+* **Never commit a personal or company identifier in a data source** — an account or mailbox name, a person's or company's name (`LinkedIn (langware)`), a user id, a workspace or channel id — in `data_source.json`, its folder name, or anywhere else in the asset, unless the user explicitly approved that commit. `tests/unit/test_project_assets_are_project_business.py` fails on a person's channel, or a required credential, that this repo would carry.
+
 * **Exceptions need the user's explicit approval, every time.** An approved exception is recorded with its date and reason in `EXCEPTIONS` in `tests/unit/test_data_sources_are_self_contained.py` — that test is the gate, and it fails on any trace not listed. Don't add an entry yourself; ask.
 
 ## FlowCall — recognize the call-and-result contract
@@ -336,11 +340,9 @@ to record a child executor rather than searching by process name or start time.
 steps (a diagnosis finished, a fix is ready, "report it") are messages in the conversation, never a custom
 notification with its own buttons. The message's arrival raises the standard new-message notification — that's it.
 
-**The one exception: the desktop's "Update Ready" toast** (`ui/src/components/update-ready/`). It is app status,
-not a conversation result: there is no conversation to put it in, and the update flow must not block on a modal.
-It is raised only by `electron/main.js` when a downloaded or prepared update is ready (and on its 90-minute
-reminder), with id `update-ready` (one at a time), Restart / Later actions, and a top-bar indicator that keeps
-the update reachable after the toast closes. Don't use it as a precedent for other custom notifications.
+**App status is not a notification.** A ready desktop update shows as the top bar's "Update ready" indicator and
+a green dot on the footer's version chip (`ui/src/components/update-ready/`); both open the version popover,
+where the update is applied.
 
 **Email rules are the hub's, never per-machine preferences.** Every system email has a kind (a dot path, hub
 `app/services/email_kinds.py`); muting is the hub `notification_rule` entity `{rule_key, muted}`, shown by ONE view,

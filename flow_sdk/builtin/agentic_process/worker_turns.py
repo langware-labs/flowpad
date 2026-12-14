@@ -31,6 +31,8 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Any, Protocol
 
+from flow_sdk.builtin.agentic_process.session_status import StatusEvent
+
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
     from flow_sdk.external_apis.llm.llm_drivers.flow_data import FlowData
@@ -103,6 +105,10 @@ class WorkerTurns:
             await self.lock.acquire()
             self._holds_lock = True
         object.__setattr__(self.process, "_turn_in_flight", True)
+        try:
+            await self.process.transition(StatusEvent.TURN_STARTED, notify=False)
+        except Exception:
+            logger.exception("%s: turn-start status write failed", self.log_prefix)
         if announce:
             try:
                 await self.process.notify_updated()
@@ -110,13 +116,16 @@ class WorkerTurns:
                 logger.exception("%s: start-of-turn notify_updated failed", self.log_prefix)
 
     async def end(self) -> None:
-        """The turn is over and the process stays: close its listener, release the slot, run the tail."""
+        """The turn is over and the process stays: release the slot, run the tail, close its listener.
+
+        The listener closes LAST: its response ending is what tells the sender the turn is over, so the
+        status must already read idle by then — a read right after the response must not say busy."""
         if not self.open:
             return
         self.open = False
-        await self._close_sink()
         self.release_lock()
         await self.process.end_headless_turn(self.log_prefix)
+        await self._close_sink()
 
     def release_lock(self) -> None:
         if self.lock is not None and self._holds_lock:

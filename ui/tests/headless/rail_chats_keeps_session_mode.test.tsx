@@ -64,6 +64,9 @@ describe('rail Chats keeps the session mode (no mocks)', () => {
       fireEvent.click(rail('stream_inbox'));
     });
     await waitFor(() => expect(router.state.location.pathname).toBe('/dock/stream_inbox'));
+    // A click on Chats while it still shows active opens its "Needs you" menu, not the session:
+    // wait until the rail has caught up with the URL, as a person's click would.
+    await waitFor(() => expect(rail('chats').dataset.active).not.toBe('true'));
     act(() => {
       fireEvent.click(rail('chats'));
     });

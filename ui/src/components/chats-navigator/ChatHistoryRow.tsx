@@ -1,15 +1,15 @@
-import { AgenticProcess, TypeId, WorkerStatus } from '@sdk';
+import { AgenticProcess, SessionStatus, TypeId, copyToClipboard, isWorking } from '@sdk';
 import { useMemo, type ComponentType } from 'react';
 import { cn, RAIL_DIM_WHEN_CLOSED } from '@src/lib/utils';
-import { Check, List, Loader2, MessageSquare, Star, Trash2 } from 'lucide-react';
+import { Copy, List, Loader2, MessageSquare, Star, Trash2 } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { WorkerIcon, pickHistoryTitle } from '@src/components/entity-execution-panel/history-row';
 import { formatTimeAgoShort } from '@src/utils/format-time-ago';
 import type { WorkerHistoryEntry } from '@src/hooks/useWorkerHistory';
 import { useEntity } from '@src/hooks/entity-hooks/useEntity';
-import { useIsBurning, useWorkerStatus } from '@src/store/pending-actions-store';
-import { compactWorkerStatusConfig } from '@src/components/agentic-progress/shared/status-indicator';
+import { sessionStatusConfig } from '@src/components/agentic-progress/shared/status-indicator';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
+import { sessionDetailsText } from '@src/components/terminal/interactive-terminal/SessionInfoPopover';
 import { ChatPromptsPopover } from './ChatPromptsPopover';
 import { MatchSnippet, type MatchPart } from './matchSnippet';
 
@@ -50,10 +50,13 @@ type RowMark = { icon: ComponentType<{ className?: string }>; cls: string; label
  *  the CLI's own words for the status and the last prompt. */
 function ChatStatusCard({
   mark,
+  process,
   detail,
   lastPrompt,
 }: {
   mark: RowMark;
+  /** The row's process — with a session it gives the card the session menu's copy button. */
+  process?: AgenticProcess | null;
   detail?: string | null;
   lastPrompt?: string | null;
 }) {
@@ -63,6 +66,22 @@ function ChatStatusCard({
       <div className="flex items-center gap-1.5 font-medium">
         <mark.icon className={cn('h-3 w-3', mark.cls)} />
         {mark.label}
+        {process?.session_id && (
+          <button
+            type="button"
+            data-testid="chat-history-row-copy-details"
+            className="ml-auto rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+            title={t`Copy session details`}
+            aria-label={t`Copy session details`}
+            onClick={(e) => {
+              // The card is rendered inside the row: the click must not open the chat.
+              e.stopPropagation();
+              void copyToClipboard(sessionDetailsText(process));
+            }}
+          >
+            <Copy className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
       {detail && <div className="whitespace-pre-wrap break-words">{detail}</div>}
       {lastPrompt && (
@@ -100,26 +119,13 @@ export function ChatHistoryRow({
   const { data: watched } = useEntity<AgenticProcess>(typeId, { enabled: !!cached });
   const process = watched ?? cached;
   const title = pickHistoryTitle(process, entry);
-  // Live "this chat is working" signal — true while its worker is mid-turn.
-  const busy = useIsBurning(entry.agentic_process_id);
-  // Live tracker first; a non-live chat falls back to its cached process.
-  const liveStatus = useWorkerStatus(entry.agentic_process_id);
-  // A past session with no live tracker and no process has no worker: it is inactive.
-  const workerStatus = liveStatus ?? (process ? process.workerStatus : WorkerStatus.INACTIVE);
-  // Every busy state draws one spinner; the tooltip names the actual status.
-  // A met /goal → green check; else the worker status's own mark (Unknown when none is known).
-  const cfg = compactWorkerStatusConfig(workerStatus);
-  const mark =
-    busy || cfg.animate
-      ? {
-          key: 'busy',
-          icon: Loader2,
-          cls: 'animate-spin text-emerald-500',
-          label: cfg.animate ? cfg.label : t`Working…`,
-        }
-      : process?.goal_met
-        ? { key: 'goal_met', icon: Check, cls: 'text-emerald-500', label: t`Goal completed` }
-        : { key: workerStatus ?? WorkerStatus.UNKNOWN, icon: cfg.icon, cls: cfg.color, label: cfg.label };
+  // The session's saved status draws the mark; a past session with no process row has ended.
+  const status = process?.status ?? SessionStatus.CLOSED;
+  const busy = isWorking(status);
+  const cfg = sessionStatusConfig(status, { dismissed: process?.dismissed });
+  const mark = busy
+    ? { key: status, icon: Loader2, cls: 'animate-spin text-emerald-500', label: cfg.label }
+    : { key: status, icon: cfg.icon, cls: cfg.color, label: cfg.label };
   // Project · branch survive only as a hover tooltip on the row (no visible subline).
   const meta = [entry.project_name, entry.git_branch].filter(Boolean).join(' · ');
   const hasMsgs = !!entry.message_count && entry.message_count > 0;
@@ -152,8 +158,8 @@ export function ChatHistoryRow({
       title={meta || undefined}
     >
       <div className="flex items-center gap-1.5">
-        {/* Leftmost status gutter — spinner while working, green check for a met /goal, else the worker
-            status's mark; reserved so rows stay aligned. Hovering it opens the status card (the tab card's delay). */}
+        {/* Leftmost status gutter — the session status's mark; reserved so rows stay aligned. Hovering it
+            opens the status card (the tab card's delay). */}
         {/* Its own provider: the row also renders outside the app's root provider (lists, tests). */}
         <TooltipProvider delayDuration={600}>
           <Tooltip>
@@ -174,7 +180,7 @@ export function ChatHistoryRow({
               className="max-w-72 space-y-1 text-xs"
               data-testid="chat-history-row-status-card"
             >
-              <ChatStatusCard mark={mark} detail={process?.worker_status_detail} lastPrompt={entry.last_prompt} />
+              <ChatStatusCard mark={mark} process={process} detail={process?.worker_status_detail} lastPrompt={entry.last_prompt} />
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>

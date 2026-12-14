@@ -8,6 +8,7 @@ from flow_sdk.assets.types.claude_sessions import (
     claude_session_id_from_file,
     claude_session_identity_key,
     extract_claude_session,
+    list_claude_session,
 )
 from flow_sdk.fs_store.schema_registry import TypeInfo
 from flow_sdk.schema.types import EntityType
@@ -37,6 +38,7 @@ CLAUDE_SESSION = TypeInfo(
     # which had no per-type glyph and fell back to the generic document icon.
     icon="ClaudeCode",
     from_disk_fn=extract_claude_session,
+    listing_fn=list_claude_session,
     identity_carrier=derived_identity(claude_session_id_from_file),
     identity_key_fn=claude_session_identity_key,
     id_namespace=uuid.NAMESPACE_DNS,

@@ -28,11 +28,12 @@ never re-derives status (the one exception, `useDerivedWorkerStatus`, was remove
 
 `WorkerStatus` (`flow_sdk/builtin/worker_status.py`) is the **union of the raw,
 granular states the worker vendors can evidence in their transcripts**, in worker
-lingo. 14 values:
+lingo. 15 values:
 
 ```
 initializing  idle  complete  error  interrupted  inactive  pending_user
-working  thinking  tool_call  tool_running  api_error  api_timeout  unknown
+background_work  working  thinking  tool_call  tool_running  api_error
+api_timeout  unknown
 ```
 
 - Derived on every serialize from the vendor transcript tail: `_tail_status`
@@ -45,6 +46,19 @@ working  thinking  tool_call  tool_running  api_error  api_timeout  unknown
   transcript-consistency reconciliation (`_post_tool_idle_complete → complete`).
   It does NOT synthesize `pending_user`/`inactive`/`initializing` — those are
   returned by `_tail_status` directly when the transcript actually shows them.
+
+- **`background_work` — the turn ended, the session is not done.** A turn that
+  launched a background command or a subagent ends normally, so the transcript
+  tail reads `complete` while that work is still running. The worker says so
+  itself: Claude's `Stop` hook carries `background_tasks`, its own list of what
+  is still running, at every turn end (`AgenticProcess._note_background_tasks`).
+  While that list is not empty, `fetch_worker_status` returns `background_work`
+  in place of `complete`. Each piece of work wakes the worker when it ends, and
+  that turn's `Stop` reports the shorter list, so the status reaches `complete`
+  by itself. The list is stamped with the worker that reported it and is
+  ignored after a restart. The turn IS over: `busy` is false, the session takes
+  input, and `is_turn_over` / `isWorkerTurnOver` (terminal or `background_work`)
+  is what a turn waiter keys on. It is in no helper set.
 
 WorkerStatus is used for the fine-grained activity indicator (Thinking / Using
 tool / …). It is **never** used to gate input or the pty-mode switch — that is the
@@ -169,7 +183,15 @@ fails safe.
 ## 5. Broadcast seams
 
 `_flush_transcript_change` (`agentic_process.py`) runs after a debounce on any
-transcript change (PTY **and** headless — the FSOp streamer watches both). It:
+transcript change (PTY **and** headless). A change is found by looking at the file, never
+from an OS file event: the fast scan (`agentic_process/transcript_scan.py`) stats every session
+that has a worker every 5 s against the size and mtime last consumed, and the full scan
+(`transcript_streamer/catch_up.full_scan`) does the same for every transcript on the machine
+once a minute. A status can therefore trail its transcript by up to ~6 s; a question or a plan
+does not, since its hook moves the status at once. Claude keeps a pending `AskUserQuestion` /
+`ExitPlanMode` out of its transcript until it is answered, so that hook is the only signal: every
+person's session (`is_persons_session`) gets `PreToolUse` + `Stop` at launch
+(`prepare_process_assets` → `enable_worker_report_hooks`). The flush:
 
 1. recomputes the raw `worker_status` (`fetch_worker_status`),
 2. computes `busy` (`is_turn_busy`),
@@ -215,3 +237,20 @@ a no-op and `notify_updated` never fired.
 
 Python contract tests: `tests/unit/test_agentic_process_status.py`. TS:
 `ui/tests/unit/agentic-status.test.ts`.
+
+## 8. Recap — what a session that needs its person says
+
+While a session is in "Needs you" it carries a **recap**: a `session.recap` value
+(`flow_sdk/schema/data_spec/recap_spec.py`) with one summary line and at most three
+suggestions. Four parts, each usable alone:
+
+| part | where | what it does |
+|---|---|---|
+| run | `builtin/agentic_process/recap_run.py` — `write_recap(process)` | Digests the END of the transcript (`transcript_analyzer/recap.py`, no model, any worker) and has the shipped `recap` agent (small model, one reply) write the value. The agent runs in `<instance>/recap-runs` — outside every project — and its row, records and transcript are deleted when it answered. |
+| trigger | `builtin/agentic_process/recap_trigger.py` | `_project_status` — the one place `needs_you` is decided — calls `note(...)`. Needs you → one run per session (at most `MAX_RUNS` at once); no longer needs you (a prompt, a dismiss, a new turn) → the run is cancelled and the stored recap cleared. A result is stored only if the session still needs its person in the same status. Off until the server starts it; at startup it also recaps what already waits. |
+| storage | `AgenticProcess.recap` | Written only by the trigger (one field, then `notify_updated`); a whole-row save keeps the stored value. |
+| display | `ui/src/components/session-recap/SessionRecap.tsx` | `RecapSummary` and `RecapSuggestions`, placed by the surface that shows them. The "Needs you" menu is the first. |
+
+A suggestion is a fast prompt: `label` is the button, `description` is the message sent
+to the session when it is clicked. In the menu a click dismisses the item and sends it.
+`flow process recap` (and the `recapit` skill) run the same `write_recap` on demand.

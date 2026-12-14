@@ -8,6 +8,7 @@ import {
   TypeId,
   ViewModeEvent,
   viewModeMemory,
+  WorkerMode,
 } from '@sdk';
 import { usePreferenceValue } from '@src/hooks/use-preference';
 import { defineGlobal } from '@sdk/utils';
@@ -73,6 +74,13 @@ export type SessionSurface = 'vibe' | 'chat' | 'terminal';
 export function surfaceForViewMode(mode: ViewMode): SessionSurface {
   if (mode === ViewMode.Vibe) return 'vibe';
   return mode === ViewMode.Advanced || mode === ViewMode.Dev ? 'terminal' : 'chat';
+}
+
+/** Which of Terminal | Chat a session runs as: the transport it was asked for (a pick
+ *  still waiting counts), else the one it is on. Where leaving Vibe lands. */
+export function runsAsViewMode(asked: WorkerMode | null | undefined, isHeadless: boolean): ViewMode {
+  const onPty = asked ? asked === WorkerMode.Interactive : !isHeadless;
+  return onPty ? ViewMode.Advanced : ViewMode.Standard;
 }
 
 /** Transport for a mode: only the terminal surface runs an interactive PTY. */
@@ -371,18 +379,24 @@ const PinnedViewModeContext = createContext<ViewMode | null>(null);
 export function SessionPaneViewMode({
   active,
   pointer,
+  hosted = false,
   children,
 }: {
   active: boolean;
   pointer: string | null | undefined;
+  /** The pane is a workspace's session pane: it is in the Vibe layout on the workspace's own
+   *  address and on every child's, so neither the address's mode nor the one it was last shown
+   *  in as a tab applies. */
+  hosted?: boolean;
   children: ReactNode;
 }) {
   const live = useLiveViewMode(false);
   const here = useCurrentDock();
-  const onScreen = active && !!pointer && here?.pointer === pointer && DockPointer.isSessionView(here.viewType);
+  const onScreen =
+    !hosted && active && !!pointer && here?.pointer === pointer && DockPointer.isSessionView(here.viewType);
   const shown = useRef<ViewMode | null>(null);
   if (onScreen) shown.current = live;
-  const mode = onScreen ? live : (shown.current ?? live);
+  const mode = hosted ? ViewMode.Vibe : onScreen ? live : (shown.current ?? live);
   // `data-pane-view` pins the pane's TEXT METRICS (styles/index.css) to its own
   // mode: the document's skin follows the place on screen, and a hidden pane
   // whose font followed it reflowed — and lost the reader's scroll position.

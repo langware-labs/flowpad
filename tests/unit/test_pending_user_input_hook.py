@@ -19,6 +19,8 @@ from flow_sdk.builtin.agentic_process import AgenticProcess
 from flow_sdk.core.flow.models.webhook_flow_data import AgentHookData
 from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
 
+from .conftest import write_claude_transcript
+
 QUESTION = {"questions": [{"question": "Which VM?", "options": [{"label": "mac-vm"}, {"label": "diag-user2"}]}]}
 
 
@@ -58,7 +60,7 @@ def _transcript(path, *, answered: bool):
 @pytest.mark.usefixtures("no_side_effects")
 async def test_question_hook_reads_as_waiting_for_user_until_answered(tmp_path):
     process = AgenticProcess(id=mint_uuid(), worker_type="claude_code", status="running", pty_mode=True)
-    process.enable_pending_question_hook()
+    process.enable_worker_report_hooks()
     assert "PreToolUse" in process.process_hook_events
     transcript = _transcript(tmp_path / "s.jsonl", answered=False)
 
@@ -73,6 +75,11 @@ async def test_question_hook_reads_as_waiting_for_user_until_answered(tmp_path):
             "input": QUESTION,
         }
         assert process.fetch_worker_status() is WorkerStatus.PENDING_USER
+
+        # Claude Code repeats the call's id on its own bookkeeping line: still not an answer.
+        with transcript.open("a") as fh:
+            fh.write(json.dumps({"type": "data-flow-records", "records": [{"tool_name": "AskUserQuestion", "tool_use_id": "toolu_q"}]}, separators=(",", ":")) + "\n")
+        assert process.pending_user_input() is not None
 
         _transcript(transcript, answered=True)  # answered in the terminal
         assert process.pending_user_input() is None
@@ -93,7 +100,7 @@ async def test_other_tools_are_not_questions(tmp_path):
 async def test_answered_question_stays_answered_after_the_session_keeps_working(tmp_path):
     """The answer scrolls far up the transcript as work goes on; the worker is still working."""
     process = AgenticProcess(id=mint_uuid(), worker_type="claude_code", status="running", pty_mode=True)
-    process.enable_pending_question_hook()
+    process.enable_worker_report_hooks()
     transcript = _transcript(tmp_path / "s.jsonl", answered=False)
     work = json.dumps({"type": "assistant", "message": {"content": "x" * 1000}}, separators=(",", ":")) + "\n"
 
@@ -110,3 +117,23 @@ async def test_answered_question_stays_answered_after_the_session_keeps_working(
         with transcript.open("a") as fh:
             fh.write(work * 300)  # ~300 KB of later turns
         assert process.fetch_worker_status() is WorkerStatus.WORKING
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("no_side_effects")
+async def test_plan_answered_in_an_earlier_session_is_not_pending_in_the_next(claude_projects):
+    """RCA 2026-12-09 ("New user onboarding flow" stuck in Needs you as "Plan to approve"): a plan
+    approved in session A was still read as pending once the process moved on to session B,
+    because the answer was looked for only in B's transcript."""
+    first, second = str(mint_uuid()), str(mint_uuid())
+    process = AgenticProcess(
+        id=mint_uuid(), worker_type="claude_code", workdir="/repo", status="running", pty_mode=True, session_id=first
+    )
+    process.enable_worker_report_hooks()
+    write_claude_transcript(claude_projects, first)
+    await process.on_hook(_hook(str(process.id), "ExitPlanMode"))
+    assert process.fetch_worker_status() is WorkerStatus.PENDING_USER
+
+    write_claude_transcript(claude_projects, second)  # the plan was approved; the work goes on in session B
+    process.session_id = second
+    assert process.fetch_worker_status() is not WorkerStatus.PENDING_USER

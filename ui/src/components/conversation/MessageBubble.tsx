@@ -6,18 +6,15 @@ import type { ConversationMessage } from '@sdk/entities/conversation';
 import type { DeliveryStatus } from '@sdk/entities/flow-message';
 import { Task, type ITask } from '@sdk/entities/task';
 import { TaskChips, type TaskPeople } from './task-it';
-import { MessageActionsMenu } from './MessageActionsMenu';
-import {
-  MESSAGE_ROW_ICON_BUTTON_CLASS,
-  OpenSessionButton,
-  QuickWorkerButton,
-} from '@src/components/workers/ContextWorkerToolbar';
+import { MessageActionsMenu, type MessageMenuExtra } from './MessageActionsMenu';
+import { OpenSessionButton, QuickWorkerButton } from '@src/components/workers/ContextWorkerToolbar';
 import { FavoriteStar } from '@src/components/favorites/FavoriteStar';
 import { CHIP_LAYOUT } from './EntityChip';
 import { messageFavoriteRef } from '@src/components/favorites/favorite-target';
 import { MarkdownView } from '@src/components/markdown-view';
+import { highlightMentions } from './mentions';
 import { useLinks } from '@src/components/links/LinkMenu';
-import { withHardBreaks } from './message-markdown';
+import { labelLinks, withHardBreaks } from './message-markdown';
 import type { LinkHandlers } from '@src/components/links/link-events';
 import { AttachmentActionsRow, PromptAttachmentPreview, useAttachmentActions } from './attachment-actions';
 import { useLocalUser } from './useLocalUser';
@@ -56,12 +53,15 @@ interface MessageBubbleProps {
   onForwardMessage?: () => void;
   /** Start a worker pinned to this message (⋮ menu, the header's launch bar). */
   onLaunchWorker?: (worker: WorkerType) => void;
+  /** Set when the message's body is its own surface (an app message): the tag cell and the Reply / Forward row
+   *  are not drawn, and what they offered is here, first in ⋮. */
+  extraItems?: MessageMenuExtra[];
   /** The session started from this message, if any: an Open button with its name on the header row. */
-  messageSession?: { name: string; onOpen: () => void } | null;
+  messageSession?: { name: string; onOpen: () => void; onDetach?: () => void } | null;
   /** "Task it": make this message a task (a ⋮ menu item) — or, once it is one (`task`), open it
    *  from the chips under the body, which also show its status and owner. */
   taskIt?: { onClick: () => void; task?: Task | null; people?: TaskPeople };
-  /** The quick door to a rule on messages like this one: a ⚡ beside the star, and a ⋮ item. */
+  /** The door to a rule on messages like this one: a ⋮ item. */
   onAutomate?: () => void;
   /** The session an automation started on this message: ⚡ + who, a link to it. */
   automation?: {
@@ -107,6 +107,14 @@ interface MessageBubbleProps {
   replyInThread?: boolean;
   /** Same sender as the message just above, moments later: no avatar or name; time and actions on hover. */
   continuation?: boolean;
+  /** The message tags the person reading it: a tinted edge, so it stands out in a long conversation. */
+  mentionsViewer?: boolean;
+  /** The names of the people the message tags: their `@Name` reads in bold where the body is drawn (never in the
+   *  text itself, which the favorite title and copy use). */
+  mentionedNames?: string[];
+  /** The conversation's last message keeps Reply / Forward under it; an earlier one (`false`) shows them at the
+   *  row's end on hover or when selected, and draws a line under itself. */
+  latest?: boolean;
 }
 
 /**
@@ -276,7 +284,19 @@ function HtmlMessageBody({ html }: { html: string }) {
  * div) stops the agent-quote and plain-text branches from drifting apart, which
  * is exactly how newlines got dropped from one branch before.
  */
-function MessageBody({ content, isBot, links }: { content: string; isBot: boolean; links: LinkHandlers | null }) {
+const NO_NAMES: string[] = [];
+
+function MessageBody({
+  content,
+  isBot,
+  links,
+  mentionedNames,
+}: {
+  content: string;
+  isBot: boolean;
+  links: LinkHandlers | null;
+  mentionedNames: string[];
+}) {
   const bodyClass = `whitespace-pre-wrap break-words text-sm ${isBot ? 'italic text-foreground/70' : 'text-foreground/90'}`;
   const claudeQuote = parseClaudeQuote(content);
   if (claudeQuote) {
@@ -298,7 +318,12 @@ function MessageBody({ content, isBot, links }: { content: string; isBot: boolea
   if (!links) return <div className={bodyClass}>{content}</div>;
   return (
     <div className={`break-words text-sm ${isBot ? 'italic text-foreground/70' : 'text-foreground/90'}`}>
-      <MarkdownView value={withHardBreaks(content)} compact dense links={links} />
+      <MarkdownView
+        value={withHardBreaks(labelLinks(highlightMentions(content, mentionedNames)))}
+        compact
+        dense
+        links={links}
+      />
     </div>
   );
 }
@@ -319,6 +344,7 @@ export function MessageBubble({
   deleteLocalCopyOnly = false,
   onForwardMessage,
   onLaunchWorker,
+  extraItems,
   messageSession,
   taskIt,
   onAutomate,
@@ -335,6 +361,9 @@ export function MessageBubble({
   onReply,
   replyInThread,
   continuation = false,
+  mentionsViewer = false,
+  mentionedNames = NO_NAMES,
+  latest = true,
 }: MessageBubbleProps) {
   const { t } = useLingui();
   const [editing, setEditing] = useState(false);
@@ -412,12 +441,62 @@ export function MessageBubble({
     onSelect();
   };
 
+  const showActions = !editing && !extraItems;
+  const canLaunch = !messageSession && flowMessageId && onLaunchWorker;
+  const actionButtons =
+    showActions && (onReply || onForwardMessage || canLaunch) ? (
+      <>
+        {onReply && (
+          <button type="button" onClick={onReply} className={LABELED_ACTION_CLASS} data-testid="message-reply">
+            <Reply className="size-3.5" />
+            {replyInThread ? t`Reply in thread` : t`Reply`}
+          </button>
+        )}
+        {onForwardMessage && (
+          <button
+            type="button"
+            onClick={onForwardMessage}
+            className={LABELED_ACTION_CLASS}
+            data-testid="message-forward"
+          >
+            <Forward className="size-3.5 rtl:-scale-x-100" />
+            {t`Forward`}
+          </button>
+        )}
+        {canLaunch && (
+          <QuickWorkerButton
+            onLaunch={canLaunch}
+            labeled
+            className={LABELED_ACTION_CLASS}
+            testId={`message-quick-worker-${flowMessageId}`}
+          />
+        )}
+      </>
+    ) : null;
+  // An earlier message: the same buttons at the row's end, shown on hover, on focus, or once it is selected (a tap).
+  const belowActions = latest ? actionButtons : null;
+  const reveal = !latest && actionButtons && isSelected ? 'opacity-100' : 'opacity-0';
+  const hoverActions =
+    !latest && actionButtons ? (
+      <span
+        className={`flex items-center gap-1.5 self-center ${
+          continuation ? '' : `ms-auto transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${reveal}`
+        }`}
+        data-testid="message-hover-actions"
+      >
+        {actionButtons}
+      </span>
+    ) : null;
+
   return (
     <div
       className={`group relative flex gap-2 rounded p-1 transition-colors ${continuation ? '-mt-3 pt-0' : ''} ${
         onSelect ? 'cursor-pointer' : ''
-      } ${isSelected ? 'bg-muted/30 ring-1 ring-ring/40 max-md:animate-[target-tint_2.4s_ease-out]' : ''}`}
+      } ${isSelected ? 'bg-muted/30 ring-1 ring-ring/40 max-md:animate-[target-tint_2.4s_ease-out]' : ''} ${
+        mentionsViewer ? 'border-s-2 border-primary bg-primary/5' : ''
+      }`}
       onClick={handleBubbleClick}
+      data-mentions-viewer={mentionsViewer || undefined}
       data-testid={flowMessageId ? `message-bubble-${flowMessageId}` : undefined}
     >
       <SenderTag
@@ -433,10 +512,11 @@ export function MessageBubble({
         <div
           className={
             continuation
-              ? 'absolute end-1 top-0 z-10 flex items-baseline gap-2 rounded bg-background px-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100'
+              ? `absolute end-1 top-0 z-10 flex items-baseline gap-2 rounded bg-background px-1 transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${reveal}`
               : 'flex items-baseline gap-2'
           }
         >
+          {continuation && hoverActions}
           {!editing && favoriteRef && (
             <span className="self-center" data-testid={`message-favorite-star-${flowMessageId}`}>
               <FavoriteStar {...favoriteRef} size={16} hoverSurface="none" className="p-0.5" />
@@ -470,19 +550,7 @@ export function MessageBubble({
             </span>
           )}
           {showReceipt && <DeliveryReceipt status={flowMessage?.delivery_status} message={flowMessage ?? undefined} />}
-          {!editing && flowMessage && <MessageTags message={flowMessage} />}
-          {!editing && onAutomate && (
-            <button
-              type="button"
-              onClick={onAutomate}
-              title={t`Automate messages like this`}
-              aria-label={t`Automate messages like this`}
-              className={`self-center ${MESSAGE_ROW_ICON_BUTTON_CLASS}`}
-              data-testid={`message-automate-quick-${flowMessageId}`}
-            >
-              <Zap className="size-3" />
-            </button>
-          )}
+          {!editing && flowMessage && !extraItems && <MessageTags message={flowMessage} />}
           {!editing && (
             <span className="self-center">
               <MessageActionsMenu
@@ -493,19 +561,31 @@ export function MessageBubble({
                 forwarded={!!flowMessage?.cloned_from_id}
                 onReact={onReact ? (emoji) => onReact(emoji, false) : undefined}
                 onLaunchWorker={onLaunchWorker}
+                extraItems={extraItems}
                 onTaskIt={taskIt && !taskIt.task ? taskIt.onClick : undefined}
                 onAutomate={onAutomate}
                 onEditName={!isBot && onEditName ? startEdit : undefined}
                 onDelete={onDeleteMessage ? () => setConfirmingDelete(true) : undefined}
                 deleteLocalCopyOnly={deleteLocalCopyOnly}
+                blocked={
+                  flowMessage?.automationBlocked
+                    ? { onRunOnce: () => void flowMessage.runOnce(), onRunAlways: () => void flowMessage.runAlways() }
+                    : undefined
+                }
               />
             </span>
           )}
+          {!continuation && hoverActions}
         </div>
         {quoted && <QuotedMessage sender={quoted.sender} text={quoted.text} onJump={quoted.onJump} />}
         {flowMessage?.mark && <MessageMarkChip mark={flowMessage.mark} />}
         {message.content && (
-          <MessageBody content={message.content} isBot={isBot} links={flowMessage ? links.handlers : null} />
+          <MessageBody
+            content={message.content}
+            isBot={isBot}
+            links={flowMessage ? links.handlers : null}
+            mentionedNames={mentionedNames}
+          />
         )}
         {links.menu}
         {showPromptRow && (
@@ -523,43 +603,23 @@ export function MessageBubble({
           />
         )}
         {footer}
-        {!editing && (onReply || onForwardMessage || messageSession || (flowMessageId && onLaunchWorker)) && (
+        {showActions && (belowActions || messageSession) && (
           <div className="mt-1.5 flex items-center gap-1.5" data-testid="message-reply-forward">
-            {onReply && (
-              <button type="button" onClick={onReply} className={LABELED_ACTION_CLASS} data-testid="message-reply">
-                <Reply className="size-3.5" />
-                {replyInThread ? t`Reply in thread` : t`Reply`}
-              </button>
-            )}
-            {onForwardMessage && (
-              <button
-                type="button"
-                onClick={onForwardMessage}
-                className={LABELED_ACTION_CLASS}
-                data-testid="message-forward"
-              >
-                <Forward className="size-3.5 rtl:-scale-x-100" />
-                {t`Forward`}
-              </button>
-            )}
-            {messageSession ? (
+            {belowActions}
+            {messageSession && (
               // Once a session was started from this message, the button opens it, named by its short description.
               <OpenSessionButton
                 onOpen={messageSession.onOpen}
                 name={messageSession.name}
                 title={t`Open the session started from this message`}
+                detach={
+                  messageSession.onDetach && {
+                    onClick: messageSession.onDetach,
+                    title: t`Detach this message from the session`,
+                  }
+                }
                 testIdPrefix={`message-${flowMessageId}`}
               />
-            ) : (
-              flowMessageId &&
-              onLaunchWorker && (
-                <QuickWorkerButton
-                  onLaunch={onLaunchWorker}
-                  labeled
-                  className={LABELED_ACTION_CLASS}
-                  testId={`message-quick-worker-${flowMessageId}`}
-                />
-              )
             )}
           </div>
         )}
@@ -601,6 +661,7 @@ export function MessageBubble({
         {/* An opened task stays in view: its chip (opens it), its status and its owner — both act here. */}
         {taskIt?.task && !editing && <TaskChips task={taskIt.task} onOpen={taskIt.onClick} people={taskIt.people} />}
         {reactions && reactions.length > 0 && <ReactionChips reactions={reactions} onToggle={onReact} />}
+        {!latest && <div className="mt-2 border-t border-border/60" data-testid="message-divider" />}
       </div>
       {onDeleteMessage && (
         <ConfirmDialog

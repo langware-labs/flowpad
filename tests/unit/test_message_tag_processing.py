@@ -6,6 +6,7 @@ import pytest
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.builtin.flow_message import FlowMessage
 from flow_sdk.builtin.trigger import Trigger
+from flow_sdk.builtin.user import User
 from flow_sdk.builtin import trigger_callbacks
 from flow_sdk.schema.data_spec.message_processing_spec import MessageClassificationSettings, MessageProcessing, TagAssignment
 from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue
@@ -46,6 +47,7 @@ def test_alternative_tag_keeps_queued_and_running_is_not_cancelled():
     tags = processing.apply_delta([], state, add=["billing.refund", "priority.today"], source=TagAssignment(), rules=[trigger])
     tags = processing.apply_delta(tags, state, remove=["billing.refund"], source=TagAssignment(), rules=[trigger])
     assert state.queue[0].status == "queued"
+    assert state.queue[0].queued_at  # the Automations tab says how long ago
     state.queue[0].status = "running"
     processing.apply_delta(tags, state, remove=tags, source=TagAssignment(), rules=[trigger])
     assert state.queue[0].status == "running"
@@ -162,6 +164,27 @@ async def test_classifier_failure_does_not_block_manual_trigger(explicit_drain, 
 
 
 @async_context
+async def test_a_failed_settings_read_ends_the_message_failed_not_pending(explicit_drain, monkeypatch):
+    """The classifier settings are read before any claim; a database error there settles the message as
+    failed, so process_message goes on to its automations instead of leaving it pending."""
+    from sqlalchemy.exc import SQLAlchemyError
+
+    async def enabled():
+        return True
+
+    async def unreadable():
+        raise SQLAlchemyError("database is locked")
+
+    monkeypatch.setattr(processing, "classifier_on", enabled)
+    monkeypatch.setattr(processing, "ontology", unreadable)
+    message = await FlowMessage(text="incoming", message_processing=MessageProcessing(classification="pending")).save()
+    await processing.process_message(message.id)
+    stored = await FlowMessage.get_by_id(message.id)
+    assert stored.message_processing.classification == "failed"
+    assert "database is locked" in stored.message_processing.classification_error
+
+
+@async_context
 async def test_two_messages_same_automation_serialize_without_busy_loss(explicit_drain):
     tag = f"qa.{mint_uuid()}"
     seen, entered, release = [], asyncio.Event(), asyncio.Event()
@@ -197,12 +220,12 @@ async def test_restart_uses_exact_completed_run_and_never_replays_unknown(explic
         state.queue[0].status = "running"
         return m.tags
 
-    await processing._mutate(message.id, interrupted_commit)
+    await processing._update_message_processing(message.id, interrupted_commit)
     await processing.reconcile()
     assert (await FlowMessage.get_by_id(message.id)).message_processing.queue[0].status == "succeeded"
     other = await FlowMessage(text="never started").save()
     await processing.change_tags(other.id, add=[tag])
-    await processing._mutate(other.id, interrupted_commit)
+    await processing._update_message_processing(other.id, interrupted_commit)
     await processing.reconcile()
     await processing.process_message(other.id)
     assert (await FlowMessage.get_by_id(other.id)).message_processing.queue[0].status == "interrupted"
@@ -305,7 +328,7 @@ async def test_request_provenance_requires_exact_running_claim(explicit_drain, m
         state.queue[0].status = "running"
         return m.tags
 
-    row = await processing._mutate(message.id, claim)
+    row = await processing._update_message_processing(message.id, claim)
     entry = row.message_processing.queue[0]
     process = await AgenticProcess(context_data={"automation": {
         "subject_id": message.id, "trigger_id": entry.trigger_id, "run_id": entry.run_id,
@@ -322,7 +345,7 @@ async def test_request_provenance_requires_exact_running_claim(explicit_drain, m
         state.queue[0].status = "succeeded"
         return m.tags
 
-    await processing._mutate(message.id, completed)
+    await processing._update_message_processing(message.id, completed)
     assert await processing._request_automation(message.id) is None
 
 
@@ -511,6 +534,7 @@ async def test_catchup_then_live_create_classifies_once_and_duplicate_keeps_clai
     monkeypatch.setattr(processing, "settings", lambda: MessageClassificationSettings(root=tag.name))
     conversation_id = str(mint_uuid())
     payload = {"id": str(mint_uuid()), "text": "An incoming message", "sender_id": str(mint_uuid())}
+    await (await User.upsert_contact(user_id=payload["sender_id"], name="Sender")).set_trusted(True)
 
     async def materialize(*, live=False):
         return await materialize_flow_message(payload, conversation_id, someone_typeid=None,
@@ -612,3 +636,61 @@ async def test_run_again_requeues_only_a_failed_entry_as_a_new_run(explicit_drai
     again = (await FlowMessage.get_by_id(message.id)).message_processing.queue[0]
     assert again.status == "succeeded" and again.id == entry.id and len(set(calls)) == 2
     assert await processing.run_again(message.id, entry.id) is None  # nothing to run again
+
+
+@async_context
+async def test_apply_classification_swaps_the_classifiers_tag_and_starts_nothing(explicit_drain, monkeypatch):
+    old, new, hand = (f"qa.{mint_uuid()}" for _ in range(3))
+    await rule(old), await rule(new)
+
+    async def ontology():
+        return [{"name": old, "description": ""}, {"name": new, "description": ""}]
+
+    monkeypatch.setattr(processing, "ontology", ontology)
+    message = await FlowMessage(text="incoming").save()
+    await processing.change_tags(message.id, add=[old], source=TagAssignment(source="classification"))
+    await processing.change_tags(message.id, add=[hand])
+    applied = await processing.apply_classification(message.id, new)
+    assert set(applied.tags) == {new, hand}
+    assert applied.message_processing.assignments[new].source == "classification"
+    # The old tag's queued rule is cancelled; the new tag's rule is never queued.
+    assert [e.status for e in applied.message_processing.queue if e.tag] == ["cancelled"]
+    with pytest.raises(ValueError):
+        await processing.apply_classification(message.id, "qa.outside")
+
+
+@async_context
+async def test_classification_runs_automations_only_when_asked_and_a_not_run_one_runs_once(explicit_drain, monkeypatch):
+    first, second = (f"qa.{mint_uuid()}" for _ in range(2))
+    on_first, on_second = await rule(first), await rule(second)
+
+    async def ontology():
+        return [{"name": first, "description": ""}, {"name": second, "description": ""}]
+
+    monkeypatch.setattr(processing, "ontology", ontology)
+    message = await FlowMessage(text="incoming").save()
+    quiet = await processing.apply_classification(message.id, first)
+    assert not [e for e in quiet.message_processing.queue if e.tag]        # off by default: nothing queued
+    asked = await processing.apply_classification(message.id, second, run_automations=True)
+    assert [(e.trigger_id, e.status) for e in asked.message_processing.queue if e.tag] == [(str(on_second.id), "queued")]
+    other = await FlowMessage(text="incoming").save()
+    await processing.apply_classification(other.id, first)
+    ran = await processing.run_automation(other.id, str(on_first.id))   # the one that never ran: once
+    assert [(e.trigger_id, e.tag, e.status) for e in ran.message_processing.queue] == [(str(on_first.id), first, "queued")]
+    assert ran.message_processing.queue[0].queued_at
+    assert await processing.run_automation(other.id, str(on_first.id)) is None
+    assert await processing.run_automation(other.id, str(on_second.id)) is None   # no tag qualifies it
+
+
+@pytest.mark.asyncio
+async def test_run_on_existing_queues_once_on_unread_messages_under_the_tag(explicit_drain):
+    root = f"qa.{mint_uuid()}"
+    on_root = await rule(root)
+    child = await FlowMessage(text="a", tags=[f"{root}.weekly"], is_read=False).save()
+    plain = await FlowMessage(text="b", tags=[root], is_read=False).save()
+    await FlowMessage(text="read", tags=[root], is_read=True).save()
+    await FlowMessage(text="other", tags=[f"{root}x"], is_read=False).save()
+    assert sorted(await processing.existing_targets(str(on_root.id))) == sorted([str(child.id), str(plain.id)])
+    assert await processing.run_on_existing(str(on_root.id)) == 2
+    assert await processing.existing_targets(str(on_root.id)) == []          # each ran once
+    assert await processing.run_on_existing(str(on_root.id)) == 0

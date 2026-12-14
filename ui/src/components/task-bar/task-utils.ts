@@ -20,6 +20,8 @@ export const TaskStatus = {
   INPUT_REQUIRED: 'input_required',
   FAILED: 'failed',
   CANCELED: 'canceled',
+  // A person's help task that waits for the other side's reply — set by sending one in its conversation.
+  WAITING_REPLY: 'waiting_reply',
 } as const;
 
 /** The three buckets every task surface shows (New / In progress / Done). */
@@ -33,6 +35,7 @@ const STATUS_FAMILY: Record<string, TaskStatusFamily> = {
   [TaskStatus.IN_PROGRESS]: TaskStatus.IN_PROGRESS,
   [TaskStatus.WORKING]: TaskStatus.IN_PROGRESS,
   [TaskStatus.INPUT_REQUIRED]: TaskStatus.IN_PROGRESS,
+  [TaskStatus.WAITING_REPLY]: TaskStatus.IN_PROGRESS,
   [TaskStatus.DONE]: TaskStatus.DONE,
   [TaskStatus.FAILED]: TaskStatus.DONE,
   [TaskStatus.CANCELED]: TaskStatus.DONE,
@@ -48,9 +51,10 @@ export function isOpenTask(task: Pick<Task, 'status' | 'archived_at'>): boolean 
   return statusFamily(task.status) !== TaskStatus.DONE && !isTaskArchived(task);
 }
 
-/** Who owns a task, as the task page names it: a group task's group, else its assignee. */
-export function taskOwner(task: Pick<Task, 'kind' | 'group_name' | 'assignee'>): string | null {
-  return (task.kind === TaskKind.GROUP && task.group_name) || task.assignee || null;
+/** Who owns a task, as stored: a group task's group, else its assignee (their email, else their hub
+ *  user id). Null when nobody does. To show a person, name them with `useTaskPeople`. */
+export function taskOwner(task: Pick<Task, 'kind' | 'group_name' | 'assignee' | 'assignee_id'>): string | null {
+  return (task.kind === TaskKind.GROUP && task.group_name) || task.assignee || task.assignee_id || null;
 }
 
 /** Newest first — by when the task was created. */

@@ -5,23 +5,69 @@
   "icon_name": "AgentTransport",
   "channel_icon_names": {
     "gmail": "Gmail",
-    "slack": "Slack"
+    "slack": "Slack",
+    "linkedin": "Linkedin",
+    "whatsapp": "WhatsApp",
+    "telegram": "Telegram"
   },
-  "description": "Reads Gmail or Slack by having your Claude Code session fetch it with the connectors you already authorised there.",
+  "channel_badge_icon_names": {
+    "linkedin": "Globe",
+    "whatsapp": "Globe",
+    "telegram": "Globe"
+  },
+  "description": "Reads Gmail, Slack, LinkedIn, WhatsApp or Telegram messages by having your Claude Code session fetch them — with the connectors you already authorised there, or through a browser.",
   "kind": "datasource.agent",
+  "limits": {"read_seconds": 120, "send_seconds": 120, "concurrent_reads": 2, "concurrent_sends": 2},
+  "offers": [
+    {
+      "key": "linkedin",
+      "title": "LinkedIn",
+      "channel": "linkedin",
+      "description": "Your LinkedIn messages, read and answered in a browser profile that is signed in to LinkedIn.",
+      "preset": {"connector": "linkedin"},
+      "sign_in_url": "https://www.linkedin.com/login",
+      "fields": ["browser"],
+      "featured": true
+    },
+    {
+      "key": "whatsapp",
+      "title": "WhatsApp Web",
+      "channel": "whatsapp",
+      "description": "Your own WhatsApp chats, read in a browser profile that is signed in to WhatsApp Web. Read only, one-to-one chats; a chat it reads becomes read on WhatsApp.",
+      "preset": {"connector": "whatsapp"},
+      "sign_in_url": "https://web.whatsapp.com/",
+      "fields": ["browser"],
+      "featured": true
+    },
+    {
+      "key": "telegram",
+      "title": "Telegram Web",
+      "channel": "telegram",
+      "description": "Your own Telegram chats, read and answered in a browser profile that is signed in to Telegram Web. One-to-one chats only; a chat it reads becomes read on Telegram.",
+      "preset": {"connector": "telegram"},
+      "sign_in_url": "https://web.telegram.org/",
+      "fields": ["browser"],
+      "featured": true
+    }
+  ],
   "config": {
     "connector": {
       "type": "text",
       "label": "Service",
-      "placeholder": "gmail | slack",
-      "account_key": true,
-      "hint": "gmail or slack."
+      "placeholder": "gmail | slack | linkedin | whatsapp | telegram",
+      "account_key": true
     },
     "mailbox": {
       "type": "text",
       "label": "Label or channel",
       "placeholder": "INBOX",
-      "hint": "Gmail: a label (defaults to INBOX). Slack: a channel ID (C…), required."
+      "hint": "Gmail: a label (defaults to INBOX). Slack: a channel ID (C…), required. A service read through a browser: leave empty."
+    },
+    "browser": {
+      "type": "text",
+      "label": "Browser",
+      "choices": true,
+      "hint": "Default follows the browser selected on this computer."
     },
     "harness": {
       "type": "text",
@@ -55,18 +101,6 @@
       "advanced": true,
       "label": "Send subagent",
       "hint": "Empty means the connector's own (`email_sender` for gmail, `slack_sender` for slack)."
-    },
-    "deadline_seconds": {
-      "type": "number",
-      "advanced": true,
-      "label": "Fetch deadline (seconds)",
-      "hint": "Wall-clock for one fetch; a worker past it is killed so it cannot hold the source's slot forever."
-    },
-    "send_deadline_seconds": {
-      "type": "number",
-      "advanced": true,
-      "label": "Send deadline (seconds)",
-      "hint": "Wall-clock for one send — shorter than a fetch: a fetch may sweep a mailbox, a send writes one message."
     }
   }
 }

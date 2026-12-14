@@ -14,11 +14,17 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
-from typing import Any, Iterable, Optional
+from typing import TYPE_CHECKING, Any, Iterable, NamedTuple, Optional
 
 from flow_sdk.schema.data_spec.message_reaction_spec import MessageReaction
 from flow_sdk.sources.files import normalize_emoji
 from flow_sdk.sources.values.items import ReactionData, ReactionMode
+
+if TYPE_CHECKING:  # pragma: no cover
+    from flow_sdk.builtin.data_driver import DataDriver
+    from flow_sdk.builtin.data_source import DataSource
+    from flow_sdk.builtin.flow_message import FlowMessage
+    from flow_sdk.builtin.source_item import SourceItem
 
 logger = logging.getLogger(__name__)
 
@@ -128,22 +134,34 @@ async def channel_of_source(source_id: Optional[str], provider: str = "", *, wha
     return source, driver
 
 
-async def _resolve(message: Any):
-    """``(source row, driver, source item)`` for a message that mirrors a channel message."""
+class ChannelMessage(NamedTuple):
+    """A message that mirrors a channel message: its source row, the driver that speaks it, its source item."""
+
+    source: DataSource
+    driver: DataDriver
+    item: SourceItem
+
+
+async def resolve_channel_message(message: SourceItem | FlowMessage | str, *, verb: str = "react to") -> ChannelMessage:
+    """The channel message behind ``message``; ``verb`` names the act in the refusal ("react to")."""
     item = await source_item_of(message)
     if item is None or item.origin is None:
-        raise ValueError("this message did not come through a channel on this machine; there is nothing to react to")
+        raise ValueError(f"this message did not come through a channel on this machine; there is nothing to {verb}")
     source, driver = await channel_of_source(item.data_source_id, what=f"message {getattr(message, 'id', '?')}")
-    return source, driver, item
+    return ChannelMessage(source=source, driver=driver, item=item)
 
 
-async def react(message: Any, emoji: str) -> list[MessageReaction]:
+async def react(message: SourceItem | FlowMessage | str, emoji: str) -> list[MessageReaction]:
     """Put our ``emoji`` on a channel message (its SourceItem, a FlowMessage or its id); answers its
     reactions after.
     On a channel that keeps one per person (``reactions_per_actor == 1``) it replaces ours."""
     if not emoji:
         raise ValueError("an emoji is required; unreact takes a reaction back")
-    source, driver, item = await _resolve(message)
+    return await _put_reaction(await resolve_channel_message(message), emoji)
+
+
+async def _put_reaction(channel_message: ChannelMessage, emoji: str) -> list[MessageReaction]:
+    source, driver, item = channel_message.source, channel_message.driver, channel_message.item
     await driver.react(source, item.origin, emoji)
     one = getattr(driver.cls, "reactions_per_actor", 0) == 1
     folded = fold(item.reactions or [], OURS, (emoji,), ReactionMode.SET if one else ReactionMode.ADD, ours=True)
@@ -151,9 +169,29 @@ async def react(message: Any, emoji: str) -> list[MessageReaction]:
     return folded
 
 
+async def try_react_stage(message: SourceItem | FlowMessage | str, stage: str) -> Optional[str]:
+    """Put the channel's own emoji for ``stage`` — ``"received_reaction"`` or ``"seen_reaction"``, a
+    ``MessageSource`` attribute each driver may override — on a channel message, when its driver reacts.
+    Answers the emoji put, or None: the channel has no reactions, or it refused. A stage reaction is the
+    person's feedback, never a reason for the caller to fail."""
+    from flow_sdk.sources.protocols import Reacting  # noqa: PLC0415
+
+    try:
+        channel_message = await resolve_channel_message(message)
+        cls = channel_message.driver.cls
+        emoji = str(getattr(cls, stage, "") or "") if issubclass(cls, Reacting) else ""
+        if not emoji:
+            return None
+        await _put_reaction(channel_message, emoji)
+    except Exception as exc:  # noqa: BLE001 — feedback only; the message is handled either way
+        logger.warning("no %s on message %s: %s", stage, getattr(message, "id", "?"), exc)
+        return None
+    return emoji
+
+
 async def unreact(message: Any, emoji: str = "") -> list[MessageReaction]:
     """Take back our ``emoji`` (all of ours with ``""``) from a channel message."""
-    source, driver, item = await _resolve(message)
+    source, driver, item = await resolve_channel_message(message)
     await driver.react(source, item.origin, emoji, remove=True)
     folded = (
         fold(item.reactions or [], OURS, (emoji,), ReactionMode.REMOVE, ours=True)
@@ -164,4 +202,13 @@ async def unreact(message: Any, emoji: str = "") -> list[MessageReaction]:
     return folded
 
 
-__all__ = ["OURS", "apply_reactions", "channel_of_source", "fold", "react", "source_item_of", "unreact"]
+__all__ = [
+    "OURS",
+    "apply_reactions",
+    "channel_of_source",
+    "fold",
+    "react",
+    "source_item_of",
+    "try_react_stage",
+    "unreact",
+]

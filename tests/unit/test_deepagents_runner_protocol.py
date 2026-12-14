@@ -22,6 +22,7 @@ import pytest
 from flow_sdk.builtin.agentic_process.cli_drivers.deepagents.runner import (
     MODULE,
     mcp_connections,
+    mcp_tools,
     subagents_from_agents_json,
 )
 
@@ -381,3 +382,24 @@ def test_mcp_servers_body_becomes_adapter_connections():
         "headers": {"Authorization": "Bearer t"},
     }
     assert connections["legacy"] == {"transport": "sse", "url": "https://x.test/sse"}
+
+
+def test_an_mcp_server_that_cannot_list_its_tools_is_left_out_not_fatal(monkeypatch, capsys):
+    """A bare box has no Node.js, so the browser server answers NEEDS_SETUP: the turn runs without it."""
+    import asyncio
+
+    from langchain_mcp_adapters import client
+
+    class OneServerDown:
+        def __init__(self, connections):
+            pass
+
+        async def get_tools(self, *, server_name):
+            if server_name == "browser":
+                raise RuntimeError("NEEDS_SETUP: npx (Node.js) is not installed")
+            return [f"{server_name}.tool"]
+
+    monkeypatch.setattr(client, "MultiServerMCPClient", OneServerDown)
+    tools, names = asyncio.run(mcp_tools({"browser": {}, "files": {}}))
+    assert (tools, names) == (["files.tool"], ["files"])
+    assert "'browser' is unavailable: NEEDS_SETUP" in capsys.readouterr().err

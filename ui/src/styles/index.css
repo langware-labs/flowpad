@@ -15,6 +15,8 @@
 
 @layer base {
   :root {
+    /* A guest tab (content of another project) is drawn in this one accent. */
+    --guest: 262 83% 58%;
     --background: 0 0% 100%;
     --foreground: 0 0% 3.9%;
 
@@ -82,6 +84,7 @@
   }
 
   .dark {
+    --guest: 258 90% 66%;
     --background: 0 0% 3.9%;
     --foreground: 0 0% 98%;
 

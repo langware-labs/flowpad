@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, EllipsisVertical, FolderOpen, Loader2 } from 'lucide-react';
-import { Agent, Conversation, Project, type Task, TypeId, isStaffTicket } from '@sdk';
+import { Agent, Conversation, Project, type Task, TypeId, isHelpdeskKind, isStaffTicket } from '@sdk';
 import { useAuth, useProject } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { ViewType } from '@src/types/ViewType';
 import { LoginRequiredOverlay } from '@src/components/login-required-overlay';
+import { useCloudAuthed } from '@src/hooks/use-cloud-authed';
 import { ProjectSelectorModal, projectListToSelectorItems } from '@src/components/project-selector';
 import {
   canonicalPath,
@@ -20,18 +21,22 @@ import { Avatar, AvatarFallback } from '@src/components/ui/avatar';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { PhoneMenuButton, TOUCH } from '@src/components/phone-shell/PhoneTopBar';
 import { useIsMobile } from '@src/hooks/use-mobile';
+import { ConversationTasksButton } from './ConversationTasksButton';
 import { initialsFromLabel } from './participant-display';
 import { ConversationPanel, EditableConversationTitle } from './ConversationPanel';
 import { ItOperationChip } from './ItOperationChip';
 import { ConversationHeaderSession } from './ConversationHeaderSession';
 import { MembersAvatarStack } from './MembersAvatarStack';
-import { ConversationMembersLine } from './ConversationMembersLine';
+import { TicketHeaderChips } from './TicketHeaderChips';
+import { HelpTurnChip } from '@src/components/help/help-request';
+import { ParticipantsLine } from './ParticipantsLine';
 import { ConversationAutomationChip } from './ConversationAutomationChip';
 import { ChannelParticipants } from './ChannelParticipants';
 import { TicketHeaderSlot } from './ticket-header-slot';
 import { ConversationMarkChips } from './ChannelMessageExtras';
-import { applyProjectToConversation, applyProjectToTask, persistRemoteToLocalMapping } from './apply-project-choice';
+import { rememberProject } from './apply-project-choice';
 import { useConversation } from './useConversation';
+import { useConversationTasks } from './task-it';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 
 function conversationHasPrivateProject(conversation: Conversation | null | undefined): boolean {
@@ -61,17 +66,9 @@ function ConversationSetProjectButton({ conversation, task }: { conversation: Co
       setSaving(true);
       try {
         const project = await ensureProject(picked.path, { select: false });
-        const selectedProjectId = project.id ?? null;
-        const existingProjectId = task?.project_id ?? conversation.project_id ?? null;
-
-        const result = task?.id
-          ? await applyProjectToTask(task.id, project)
-          : await applyProjectToConversation(conversation.id, project);
-        if (!result.saved && (!selectedProjectId || existingProjectId !== selectedProjectId)) {
+        if (!(await rememberProject({ task, conversation }, project))) {
           throw new Error('Project selection did not persist');
         }
-
-        await persistRemoteToLocalMapping(conversation.remote_project_id, project.id);
         await selectProjectContext(project);
         notify.success({ title: t`Conversation project set`, message: project.displayName });
       } catch (err) {
@@ -81,17 +78,7 @@ function ConversationSetProjectButton({ conversation, task }: { conversation: Co
         setSaving(false);
       }
     },
-    [
-      conversation.id,
-      conversation.project_id,
-      conversation.remote_project_id,
-      ensureProject,
-      projectItems,
-      saving,
-      t,
-      task?.id,
-      task?.project_id,
-    ],
+    [conversation, ensureProject, projectItems, saving, t, task],
   );
 
   return (
@@ -138,6 +125,8 @@ export function ConversationRoute() {
   const { t } = useLingui();
   const { navigation, currentDock } = useDockNavigation();
   const { cloudUser } = useAuth();
+  // Signed in as a person OR an agent Identity: `cloudUser` alone is empty on an agent's box.
+  const signedIn = useCloudAuthed();
   const hub = isHubOnly();
   const isMobile = useIsMobile();
 
@@ -188,6 +177,7 @@ export function ConversationRoute() {
   }, [agentId, conversationId, scopeKey]);
 
   const { conversation, task, senderName, taskMissing } = useConversation(scopeAllowed ? conversationId : null);
+  const conversationTasks = useConversationTasks(conversationId);
 
   // Stable TypeId for the members stack — useMembers' fetch effect depends on
   // the typeid by reference, so an inline `new TypeId(...)` would re-arm it on
@@ -264,9 +254,12 @@ export function ConversationRoute() {
       {/* Roster fetch is pointless under the logged-out overlay — skip it. */}
       {/* A channel's people are on the channel — no roster to fetch, nobody to invite. */}
       {conversation?.isChannel ? (
-        <ChannelParticipants conversation={conversation} noChip={staffTicket} />
+        !staffTicket && <ChannelParticipants conversation={conversation} />
       ) : (
-        cloudUser && convTypeId && <MembersAvatarStack typeId={convTypeId} showInviteButton />
+        // A ticket's people are the asker and the desk: no roster to show them, nobody to invite.
+        cloudUser && convTypeId && !isHelpdeskKind(conversation?.kind) && (
+          <MembersAvatarStack typeId={convTypeId} showInviteButton />
+        )
       )}
     </>
   );
@@ -288,7 +281,7 @@ export function ConversationRoute() {
         {staffTicket && (
           <span className="flex shrink-0 items-center gap-1.5" data-testid="ticket-header-chips">
             <span ref={setTicketSlot} className="flex items-center" />
-            {conversation?.isChannel && <ChannelParticipants conversation={conversation} chipOnly />}
+            {conversation?.isChannel && <ChannelParticipants conversation={conversation} />}
           </span>
         )}
         <EditableConversationTitle
@@ -296,6 +289,10 @@ export function ConversationRoute() {
           fallback={t`Conversation`}
           className="min-w-0 flex-1 truncate text-sm font-semibold"
         />
+        {/* The one who asked sees their ticket as one (the desk, its state); staff see theirs above. */}
+        {!staffTicket && <TicketHeaderChips conv={conversation ?? null} />}
+        {conversationId && <HelpTurnChip conversationId={conversationId} />}
+        <ConversationTasksButton tasks={conversationTasks} title={conversation?.title} />
         <ItOperationChip conv={conversation ?? null} />
         <ConversationMarkChips marks={conversation?.marks} />
       </div>
@@ -330,10 +327,10 @@ export function ConversationRoute() {
     </div>
   );
 
-  // Logged out → don't get stuck on "Loading conversation…" (the hub fetch
+  // Signed out → don't get stuck on "Loading conversation…" (the hub fetch
   // 401s and never resolves). Show the standard chrome with a Login CTA
   // overlay instead, regardless of whether the conversation is cached locally.
-  if (!cloudUser) {
+  if (!signedIn) {
     return (
       <div className="relative flex h-full flex-col">
         <LoginRequiredOverlay
@@ -366,7 +363,7 @@ export function ConversationRoute() {
   return (
     <div className="flex h-full flex-col">
       {header}
-      {!isMobile && !conversation.isChannel && convTypeId && <ConversationMembersLine typeId={convTypeId} />}
+      {!isMobile && <ParticipantsLine conversation={conversation} typeId={convTypeId} />}
       <div className="flex min-h-0 flex-1 flex-col">
         <TicketHeaderSlot.Provider value={ticketSlot}>
           <ConversationPanel

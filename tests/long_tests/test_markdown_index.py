@@ -17,6 +17,7 @@ NOT executed by the standard pytest suite. Run manually:
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -24,7 +25,7 @@ import pytest
 from flow_sdk.assets.frontmatter import _extract_frontmatter, _yaml_load
 from flow_sdk.builtin.agentic_process.model_tiers import ModelTier
 from flow_sdk.builtin.agentic_process.status_predicates import is_ready_for_input
-from tests.long_tests._model_tier import model_for
+from flow_sdk.schema.data_spec.llm_source_spec import LLMSourceKind
 from tests.long_tests._transcript_helpers import assert_prompt_ok
 from tests.test_settings import test_service_config
 
@@ -38,7 +39,7 @@ pytestmark = [
 _FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 
 # Model tier: md, not the default sm — see the TIER POLICY in
-# tests/long_tests/_model_tier.py. Measured here: sm is FLAKY (1 fail / 2 pass;
+# tests/long_tests/_llm_default.py. Measured here: sm is FLAKY (1 fail / 2 pass;
 # the failure a fast ~56s exit with index.md files missing, no timeout), md is
 # 3/3 and faster (131-146s vs 181s).
 #
@@ -133,6 +134,14 @@ def _rebuild_instruction(vault_root: Path, markdown_index_typeid: str) -> str:
 
 
 @pytest.fixture
+def worker_defaults(worker_defaults):
+    # Our public Claude budget maps all sizes to Haiku. This test needs native Sonnet.
+    if worker_defaults.worker == "claude":
+        return replace(worker_defaults, model=ModelTier.MD.value, provider=LLMSourceKind.DEVICE)
+    return worker_defaults
+
+
+@pytest.fixture
 async def docs_root(tmp_path_factory):
     """``<fresh dir>/docs``: beside ``local_project``'s folder, never inside it.
 
@@ -153,7 +162,7 @@ async def docs_root(tmp_path_factory):
 # Budget: see BUDGETS at the top of this file.
 @pytest.mark.timeout(300)
 async def test_markdown_index_cold_build(
-    make_process, local_project, local_compute_node, docs_root, worker_id,
+    make_process, local_project, local_compute_node, docs_root,
 ):
     """Cold build: every folder gets an index.md with valid frontmatter."""
     assert local_compute_node is not None
@@ -178,12 +187,10 @@ async def test_markdown_index_cold_build(
             "markdown_index_id": root_index.id,
         },
         workdir=str(docs_root),
-        cli_config=({"model": m} if (m := model_for(worker_id, ModelTier.MD)) else {}),
     )
-    # Never launched, so readiness is the transport's: a fresh PTY process waits for
-    # its worker, a fresh headless one (deepagents is headless-only) takes the first
-    # prompt at once — see ``is_ready_from_busy``.
-    assert is_ready_for_input(process) is (process.pty_mode is False)
+    # Never launched: a fresh session is saved ``ready`` on either transport, so it
+    # takes its first prompt at once — see ``session_status.accepts_prompt``.
+    assert is_ready_for_input(process) is True
 
     assert_prompt_ok(await process.prompt(_rebuild_instruction(docs_root, str(root_index.typeid))))
 
@@ -231,7 +238,7 @@ async def test_markdown_index_cold_build(
 # (cold build, then warm incremental), hence double the process cap.
 @pytest.mark.timeout(600)
 async def test_markdown_index_incremental(
-    make_process, local_project, local_compute_node, docs_root, worker_id,
+    make_process, local_project, local_compute_node, docs_root,
 ):
     """Edit one file → only the chain from leaf to root rebuilds."""
     assert local_compute_node is not None
@@ -256,7 +263,6 @@ async def test_markdown_index_incremental(
             "markdown_index_id": root_index.id,
         },
         workdir=str(docs_root),
-        cli_config=({"model": m} if (m := model_for(worker_id, ModelTier.MD)) else {}),
     )
     assert_prompt_ok(await process.prompt(_rebuild_instruction(docs_root, str(root_index.typeid))))
     async for _ in process.stream_transcript(timeout=240):
@@ -281,7 +287,6 @@ async def test_markdown_index_incremental(
             "markdown_index_id": root_index.id,
         },
         workdir=str(docs_root),
-        cli_config=({"model": m} if (m := model_for(worker_id, ModelTier.MD)) else {}),
     )
     assert_prompt_ok(await process2.prompt(_rebuild_instruction(docs_root, str(root_index.typeid))))
     async for _ in process2.stream_transcript(timeout=240):

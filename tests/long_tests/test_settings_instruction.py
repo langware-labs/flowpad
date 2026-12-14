@@ -36,7 +36,7 @@ from flow_sdk.builtin.faas.compute_node import ComputeNode
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.transcript_analyzer import AgentTranscriptFile, EntryKind
 from flow_sdk.transcript_analyzer.resolver import TranscriptNotFoundError, resolve_session_jsonl
-from tests.long_tests._model_tier import small_model_for
+from tests.long_tests._llm_default import process_kwargs
 from tests.long_tests._transcript_helpers import (
     ANALYZER_WORKER_KEY,
     INSTRUCTION_FILES,
@@ -57,6 +57,7 @@ _WORKERS = [
     pytest.param(WorkerType.CLAUDE_CODE, "claude", id="claude"),
     pytest.param(WorkerType.CODEX, "codex", id="codex"),
     pytest.param(WorkerType.COPILOT, "copilot", id="copilot"),
+    pytest.param(WorkerType.OPENCODE, "opencode", id="opencode"),
 ]
 
 # A live turn that couldn't actually run (auth/login/rate-limit) is external
@@ -97,15 +98,6 @@ def _resolve_claude_transcript_from_real_cli_home(monkeypatch):
 
     real_home = Path(os.environ.get("FLOWPAD_PRE_SANDBOX_HOME") or os.path.expanduser("~"))
     monkeypatch.setattr(resolver, "_claude_projects_dir", lambda: real_home / ".claude" / "projects")
-
-
-def _small_cli_config(worker_type: WorkerType) -> dict:
-    # Persist sm for every worker; native Copilot resolves it to vendor auto.
-    config = {"permission_mode": "bypassPermissions"}
-    model = small_model_for(worker_type)
-    if model:
-        config["model"] = model
-    return config
 
 
 def _make_marker_and_prompt() -> tuple[str, str]:
@@ -175,7 +167,7 @@ async def test_settings_instruction_is_obeyed(worker_type, cli_name, tmp_path: P
         visible=False,
         pty_mode=False,
         load_flowpad_assistant=False,
-        cli_config=_small_cli_config(worker_type),
+        **await process_kwargs(worker_type, cli_config={"permission_mode": "bypassPermissions"}),
     )
     process.instructions = system_prompt
 
@@ -225,7 +217,7 @@ async def test_settings_instruction_is_obeyed_pty(
         visible=True,
         pty_mode=True,
         load_flowpad_assistant=False,
-        cli_config=_small_cli_config(worker_type),
+        **await process_kwargs(worker_type, cli_config={"permission_mode": "bypassPermissions"}),
     )
     process.instructions = system_prompt
     await process.save()

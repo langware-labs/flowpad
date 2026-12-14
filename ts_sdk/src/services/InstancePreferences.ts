@@ -256,7 +256,9 @@ export class InstancePreferences extends EventEmitter {
       const content = await fsManager.download(typeId, path);
       if (typeof content === 'string') {
         const parsed = JSON.parse(content) as Record<string, unknown>;
-        this._prefs = this._migrate(parsed);
+        // A change made before the file arrived (a click during first paint) is newer than the file: keep it.
+        const pending = new Map([...this._changedKeys].map((k) => [k, this._prefs[k]]));
+        this._prefs = { ...this._migrate(parsed), ...Object.fromEntries(pending) };
         // One-time migration: adopt any pref the backend file didn't supply but the
         // user has under its legacy localStorage key. Backend always wins when set.
         this._adoptLegacyLocalStorage(this._backendProvidedKeys(parsed));

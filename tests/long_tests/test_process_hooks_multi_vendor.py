@@ -1,4 +1,4 @@
-"""Real Codex and Copilot process-hook acceptance.
+"""Real Codex, Copilot and OpenCode process-hook acceptance.
 
 Each case uses the installed vendor binary, the generated launch contribution,
 the real ``flow hooks report`` route, and the public AgenticProcess callback API.
@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.flowpad_types.enums import WorkerType
+from tests.long_tests._llm_default import process_kwargs
 from tests.long_tests._transcript_helpers import INSTRUCTION_FILES
 from tests.long_tests.test_claude_cli import _serve_process_hook_route
 from tests.test_settings import test_service_config
@@ -31,6 +32,7 @@ pytestmark = pytest.mark.skipif(
 _VENDORS = [
     pytest.param("codex", "codex", "harness.codex.cli", id="codex"),
     pytest.param("copilot", "copilot", "harness.copilot.cli", id="copilot"),
+    pytest.param("opencode", "opencode", "harness.opencode.cli", id="opencode"),
 ]
 
 
@@ -49,6 +51,7 @@ async def test_process_hook_acceptance_uses_real_vendor(
 
     from flow_sdk.builtin.agent_hook import HookEventType
     from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.hooks.types import HookScope
     from flow_sdk.core.capabilities.discovery import run_discovery
     from flow_sdk.instance_settings import get_instance_settings, reset_instance_settings
 
@@ -59,16 +62,16 @@ async def test_process_hook_acceptance_uses_real_vendor(
     reset_instance_settings()
     settings = get_instance_settings()
     await run_discovery([capability_kind])
-
-    cli_config = {"permission_mode": "bypassPermissions"}
-    # Codex on its device login has no native size (``_model_tier.model_for``): its vendor chooses.
+    # Beside the records, not above them: Copilot (1.0.120) runs no hook of a plugin that sits inside the workdir.
+    workdir = tmp_path / "workdir"
+    workdir.mkdir()
     process = await AgenticProcess(
         worker_type=worker_type,
-        workdir=str(tmp_path),
+        workdir=str(workdir),
         visible=False,
         pty_mode=False,
         load_flowpad_assistant=False,
-        cli_config=cli_config,
+        **await process_kwargs(worker_type, cli_config={"permission_mode": "bypassPermissions"}),
     ).save()
 
     reports = []
@@ -90,14 +93,21 @@ async def test_process_hook_acceptance_uses_real_vendor(
     unsubscribe = noop_unsubscribe
     configured = []
     try:
-        for event in (HookEventType.SESSION_START, HookEventType.SESSION_END, HookEventType.USER_PROMPT_SUBMIT):
+        # A vendor is asked only for the events it declares (opencode has no session end).
+        supported = process.hooks.supported_events(HookScope.PROCESS)
+        wanted = [
+            event
+            for event in (HookEventType.SESSION_START, HookEventType.SESSION_END, HookEventType.USER_PROMPT_SUBMIT)
+            if event in supported
+        ]
+        for event in wanted:
             assert await process.set_hook(event) is True
             configured.append(event)
         unsubscribe = process.register_callback(callback)
 
         rehydrated = await AgenticProcess.get_by_id(process.id)
         assert rehydrated is not None
-        assert rehydrated.process_hook_events == _CONTRACT["expected_persisted_session_events"]
+        assert rehydrated.process_hook_events == sorted(event.value for event in wanted)
 
         async with _serve_process_hook_route(settings.server_json_path):
             result = await process.prompt(_CONTRACT["prompt"])
@@ -129,6 +139,9 @@ async def test_process_hook_acceptance_uses_real_vendor(
             handler = hooks["hooks"][vendor["config_event"]][0]
             selected_command = handler["powershell" if sys.platform == "win32" else "bash"]
             assert f"--process-id {process.id}" in selected_command
+        elif worker_type == "opencode":
+            plugins = list((process.asset_workspace._process_assets_path() / vendor["plugin_relative_path"]).iterdir())
+            assert len(plugins) == 1 and process.id in plugins[0].read_text(encoding="utf-8")
         else:
             assets = process.asset_workspace._process_assets_path()
             assert not (assets / ".flowpad/plugins/codex").exists()

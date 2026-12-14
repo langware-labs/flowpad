@@ -27,3 +27,4 @@ source_hash: 0330e24ef63ae7a5
 - Turning a data source back on no longer sends it through setup again.
 - Git push and pull no longer fail when a fetch runs at the same moment.
 - A machine's reply in an IT conversation raises no notification and arrives already read.
+- All fixes in this release: [BUG_FIXES.md](BUG_FIXES.md)

@@ -17,7 +17,7 @@
  * * **Key children by `path`.** An index key would reshuffle React rows the moment a child
  *   appears mid-run.
  *
- * Shaped after `pending-actions-store`: a module-level map, a listener set, and
+ * A module-level map, a listener set, and
  * `useSyncExternalStore` hooks, with one exported ingestion point so a test can drive the
  * real pipeline with synthetic snapshots instead of standing up a WS bus.
  */
@@ -49,10 +49,10 @@ const evictionTimers = new Map<string, ReturnType<typeof setTimeout>>();
 let snapshot: ReadonlyArray<ActivityProgressSpec> = [];
 let attached = false;
 /**
- * The last root that FINISHED, kept until someone dismisses it or another root finishes.
+ * The last root that FINISHED, kept until another root finishes.
  * `RECEIPT_LINGER_MS` is right for the live list (it must not lie about what is running),
  * but two seconds is not enough to read how a long job ended — a QA cycle's verdict, an
- * index's error count. The receipt is that result, held where the footer can show it.
+ * index's error count. The receipt is that result, held for the open details modal.
  */
 let receipt: ActivityProgressSpec | null = null;
 
@@ -191,13 +191,6 @@ function forget(k: string): void {
   notify();
 }
 
-/** Forget the last finished root — the footer's dismiss. */
-export function dismissActivityReceipt(): void {
-  if (receipt === null) return;
-  receipt = null;
-  notify();
-}
-
 const getReceipt = (): ActivityProgressSpec | null => receipt;
 
 /** The last finished root, until dismissed or replaced by the next one to finish. */
@@ -220,7 +213,7 @@ export function __resetActivityStoreForTest(): void {
  * Every live root, most recently updated first — the plain read.
  *
  * Exported alongside the hooks so a test (and any non-React caller) can read the store
- * without rendering, the way `pending-actions-store` exposes `buildWorkerEntries`.
+ * without rendering.
  */
 export function getActivities(): ReadonlyArray<ActivityProgressSpec> {
   return snapshot;

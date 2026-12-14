@@ -20,8 +20,8 @@ inside ``_restart_snapshot``.
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.cli_drivers.codex import CodexAgentOptions
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
 from flow_sdk.flowpad_types.enums.worker_enums import WorkerType
 
 
@@ -123,6 +123,16 @@ def test_codex_snapshot_tracks_codex_worker_fields():
     assert base._restart_snapshot() != changed._restart_snapshot()
 
 
+def test_codex_effort_only_changes_restart_hash_when_explicit():
+    process = AgenticProcess(worker_type="codex")
+    original = process._restart_snapshot()
+    process.cli_config = {"effort": "high"}
+    assert process._restart_snapshot() != original
+    process.cli_config = {"effort": None}
+    assert "effort" not in process._restart_snapshot_payload()["worker"]
+    assert process._restart_snapshot() == original
+
+
 @pytest.mark.parametrize("worker_type", ["claude_code", "codex"])
 def test_toggling_flowpad_assistant_changes_restart_snapshot(worker_type):
     """Flipping ``load_flowpad_assistant`` must change the restart snapshot so
@@ -189,7 +199,7 @@ async def test_restart_required_flips_on_config_change_and_clears_on_revert():
     """
     p = AgenticProcess(
         worker_type="claude_code",
-        status=ProcessStatus.RUNNING.value,
+        status=ss.READY,
         workdir="/repo/original",
     )
     # Pin the baseline exactly as a successful start_pty() would.
@@ -243,7 +253,7 @@ async def test_adding_a_folder_to_a_running_pty_worker_asks_for_a_restart(tmp_pa
 
     monkeypatch.setattr(module, "_index_additional_dir", no_index)
     extra = str(tmp_path / "extra")
-    p = AgenticProcess(worker_type="claude_code", pty_mode=True, status=ProcessStatus.RUNNING.value, workdir=str(tmp_path))
+    p = AgenticProcess(worker_type="claude_code", pty_mode=True, status=ss.READY, workdir=str(tmp_path))
     p.last_started_hash = p._restart_snapshot()
     await p.save()
     assert p.restart_required is False
@@ -266,7 +276,7 @@ async def test_opening_the_input_folder_after_launch_never_asks_for_a_restart(tm
     from flow_sdk.builtin.agentic_process.process_io import input_dir
 
     monkeypatch.setattr(AgenticProcess, "_record_dir", lambda self: tmp_path / "record")
-    p = AgenticProcess(worker_type="claude_code", pty_mode=True, status=ProcessStatus.RUNNING.value, workdir=str(tmp_path))
+    p = AgenticProcess(worker_type="claude_code", pty_mode=True, status=ss.READY, workdir=str(tmp_path))
 
     p.last_started_hash = p._restart_snapshot()
     await p.save()

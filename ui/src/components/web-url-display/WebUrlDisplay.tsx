@@ -1,5 +1,6 @@
 import PersistentIframe, { type PersistentIframeHandle } from '@src/components/persistent-iframe';
 import { Button } from '@src/components/ui/button';
+import { hostOf } from '@src/lib/link-kind';
 import { openExternal } from '@src/lib/open-external';
 import { Trans } from '@lingui/react/macro';
 import { ExternalLink, Globe } from 'lucide-react';
@@ -13,14 +14,6 @@ export interface WebUrlDisplayProps {
   testId?: string;
   /** Called after the page was handed to the real browser -- the pane is stale from then on. */
   onOpenedInBrowser?: () => void;
-}
-
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host || url;
-  } catch {
-    return url;
-  }
 }
 
 /**

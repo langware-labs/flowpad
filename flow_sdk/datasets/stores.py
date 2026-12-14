@@ -174,9 +174,10 @@ def instance_store(folder: Path | str) -> Path:
     root = _project_of_folder(folder)
     if root is None:   # a standalone dataset folder is its own store
         return Path(folder)
-    from flow_sdk.core.log_dataset import temp_datasets  # noqa: PLC0415
+    from flow_sdk.core.log_dataset import instance_dataset_roots  # noqa: PLC0415
 
-    if Path(folder).resolve().parent == temp_datasets().resolve():   # a temp log keeps its rows in temp
+    # Flowpad's own datasets (a temp log, a kept one) hold their rows beside the manifest.
+    if any(Path(folder).resolve().parent == own.resolve() for own in instance_dataset_roots()):
         return Path(folder)
     manifest = root / "agentic-assets" / "project_manifest" / "project_manifest.json"
     ns = str(load_json_dict(manifest).get("ns") or "") or _digest(str(root.resolve()).encode())
@@ -627,6 +628,10 @@ _locks: Any = None
 #: When each dataset's last pull FINISHED (``time.monotonic``), by working-copy root. A read that waited
 #: behind a pull which finished after it asked serves those rows: it pulls nothing itself.
 _pulled_at: dict[str, float] = {}
+#: How long a READ trusts the last pull. A pull of a system of record downloads every record and
+#: mirrors every row, so a pull per read made one page (many reads) cost many whole downloads. A write
+#: always pulls first, and ``Dataset.pull()`` pulls now -- only a plain read waits out the window.
+READ_FRESH_S = 60.0
 
 
 def _registry() -> Any:
@@ -669,8 +674,9 @@ async def session(dataset: Any, store: Store, *, write: bool) -> AsyncIterator[P
 
         with entered(root):
             try:
-                # Concurrent reads share one pull (a pull per read trips the service's HTTP 429); writes always pull.
-                if write or _pulled_at.get(key, float("-inf")) < asked:
+                # Reads share a recent pull (a pull per read trips the service's HTTP 429, and re-mirrors
+                # every row); writes always pull.
+                if write or _pulled_at.get(key, float("-inf")) < asked - READ_FRESH_S:
                     await pull(dataset, store, root)
                 yield root
                 if write and store.remote:

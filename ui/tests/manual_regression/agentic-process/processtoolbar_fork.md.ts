@@ -83,9 +83,8 @@ test.describe('processtoolbar fork', () => {
     // liveness is robust to tab-strip overflow / cross-repeat tab accumulation,
     // unlike an exact rendered tab count.
     const original = await fetchProcess(page, apiBase(), pid);
-    // `status` is the raw FSM (busy-ness is a separate field); a still-alive
-    // process is running (or transiently stopping).
-    expect(['running', 'stopping'].includes(String(original.status))).toBeTruthy();
+    // A still-alive session (session_status.py) rests in `ready`, is `working`/`waiting`, or is transiently `closing`.
+    expect(String(original.status)).toMatch(/^(ready|working|waiting|closing)(\.|$)/);
 
     const critical = errors.filter(e => !e.includes('favicon') && !e.includes('ResizeObserver') && !e.includes('net::ERR_'));
     expect(critical, critical.join('\n')).toHaveLength(0);

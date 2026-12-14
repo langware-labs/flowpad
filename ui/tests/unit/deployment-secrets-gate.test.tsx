@@ -129,7 +129,7 @@ describe('the deploy gate', () => {
   });
 
   it('missing model funding is a warning beside the real blockers, never a red cross', () => {
-    const stripe = item('stripe', { vars: ['STRIPE_KEY'], missing: ['STRIPE_KEY'] });
+    const gmail = item('gmail', { requirement: { ...item('gmail').requirement, kind: 'connection' } });
     const funding = item('model funding', {
       requirement: { ...item('model funding').requirement, kind: 'funding' },
       fix: "limit 'cost_usd_total' exceeded on endpoint my default",
@@ -140,7 +140,7 @@ describe('the deploy gate', () => {
       <DeploymentSecretsGate
         project={agent()}
         deployment={new Deployment(DEPLOYMENT as never)}
-        readiness={readiness([stripe, funding])}
+        readiness={readiness([gmail, funding])}
         onChange={vi.fn()}
       />,
     );
@@ -148,7 +148,7 @@ describe('the deploy gate', () => {
     const row = screen.getByTestId('deployment-secret-model funding');
     expect(screen.getByTestId('deployment-secret-warning-model funding')).toBeInTheDocument();
     expect(row.querySelector('.text-destructive')).toBeNull();
-    expect(screen.getByTestId('deployment-secret-stripe').querySelector('.text-destructive')).not.toBeNull();
+    expect(screen.getByTestId('deployment-secret-gmail').querySelector('.text-destructive')).not.toBeNull();
     expect(row).toHaveTextContent('cost_usd_total');
   });
 
@@ -241,8 +241,8 @@ describe('the new deployment dialog', () => {
       const onLaunched = vi.fn();
 
       renderInQuery(<NewDeploymentDialog project={a} open onOpenChange={vi.fn()} onLaunched={onLaunched} />);
-      (fireEvent.click(screen.getByTestId('new-deployment-size-sm')),
-        fireEvent.click(screen.getByTestId('new-deployment-next')));
+      fireEvent.click(screen.getByTestId('new-deployment-size-sm'));
+      fireEvent.click(screen.getByTestId('new-deployment-next'));
       fireEvent.click(screen.getByTestId('new-deployment-launch'));
 
       expect(await screen.findByTestId('deployment-secret-stripe')).toHaveTextContent('flow credentials set stripe');

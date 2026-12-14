@@ -139,6 +139,30 @@ def mcp_connections(mcp_config: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return connections
 
 
+async def mcp_tools(connections: dict[str, dict[str, Any]]) -> tuple[list[Any], list[str]]:
+    """Every tool of the servers that answer, and those servers' names.
+
+    A server that cannot list its tools (one whose own setup is missing on this machine) is left
+    out with a line on stderr: the turn runs without it, as it does in the other harnesses, rather
+    than dying before the model is asked anything.
+    """
+    if not connections:
+        return [], []
+    from langchain_mcp_adapters.client import MultiServerMCPClient  # noqa: PLC0415 — the engine's dependency
+
+    client = MultiServerMCPClient(connections)
+    tools: list[Any] = []
+    names: list[str] = []
+    for name in sorted(connections):
+        try:
+            tools += await client.get_tools(server_name=name)
+        except Exception as error:  # noqa: BLE001 — any failure of one server is that server's alone
+            print(f"mcp server {name!r} is unavailable: {error}", file=sys.stderr)  # noqa: T201 — CLI output
+            continue
+        names.append(name)
+    return tools, names
+
+
 def _json_arg(value: str) -> dict[str, Any]:
     """A JSON argument given inline (``{...}``) or as a path to a JSON file."""
     text = value if value.lstrip().startswith("{") else Path(value).read_text(encoding="utf-8")
@@ -295,12 +319,7 @@ async def run_turn(args: argparse.Namespace, prompt: str, emitter: Emitter) -> i
     tools: list[Any] = []
     mcp_names: list[str] = []
     if args.mcp_config:
-        connections = mcp_connections(_json_arg(args.mcp_config))
-        if connections:
-            from langchain_mcp_adapters.client import MultiServerMCPClient
-
-            tools = list(await MultiServerMCPClient(connections).get_tools())
-            mcp_names = sorted(connections)
+        tools, mcp_names = await mcp_tools(mcp_connections(_json_arg(args.mcp_config)))
 
     # inherit_env: the spawn env (incl. the FLOWPAD_CLI_RUN_ID stamp the cancel sweep looks for)
     # reaches what the agent executes; commands run in their own session, so the stamp is the

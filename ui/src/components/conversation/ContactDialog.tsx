@@ -1,28 +1,45 @@
 import { useMemo, useState } from 'react';
-import { Trans } from '@lingui/react/macro';
+import { Trans, useLingui } from '@lingui/react/macro';
 import { MessagesSquare, User as UserIcon } from 'lucide-react';
 import { ActionInfo, type User } from '@sdk';
+import { StakeholderProjects } from '@src/components/stakeholders/StakeholderProjects';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@src/components/ui/tabs';
 import { Button } from '@src/components/ui/button';
 import { useAction } from '@src/hooks/use-action';
 import { personName } from '@src/components/conversation/participant-display';
+import { Switch } from '@src/components/ui/switch';
+import { useProfileChannels } from '@src/hooks/use-participants';
+import { AddProfileRow } from '@src/components/contact-picker/AddProfileRow';
+import { SourceChip, channelLabel, useChannelAttribution } from './channel-attribution';
 
-/** Details tab (rules 1 & 2): every stored field of the contact. */
+/** Flowpad's own chat, as a channel name (`HOME_CHANNEL` in flow_sdk/builtin/conversation_channel.py). */
+const HOME_CHANNEL = 'flowpad';
+/** A contact known by an email alone: the channel family any mail source speaks. */
+const EMAIL_CHANNEL = 'email';
+
+/** Details tab: who the contact is, the user's trust in them, and the ways to reach them. */
 function ContactDetails({ user }: { user: User }) {
-  const rows: Array<[string, string | null | undefined]> = [
-    ['Name', user.name],
-    ['Email', user.email],
-    ['Hub user id', user.user_id],
-    ['Local id', user.id],
-    ['Organization role', user.organization_roles?.join(', ')],
-    ['Onboarded', user.onboarded != null ? String(user.onboarded) : undefined],
+  const { t } = useLingui();
+  const { attributionFor } = useChannelAttribution();
+  const [adding, setAdding] = useState(false);
+  const canAddProfile = useProfileChannels().length > 0;
+  // Stakeholders are kept on the person's own machine: a hub page has none to show.
+  // The actions answer the fresh row into `user`; this re-renders the card on it.
+  const [, redraw] = useState(0);
+  const act = (work: Promise<void>) => work.then(() => redraw((n) => n + 1));
+  // Their Flowpad identity (or bare email) is a profile too, listed first.
+  const profiles = [
+    ...(user.email && (user.user_id || !user.profiles.length)
+      ? [{ channel: user.user_id ? HOME_CHANNEL : EMAIL_CHANNEL, address: user.email }]
+      : []),
+    ...user.profiles,
   ];
   return (
     <div className="flex flex-col gap-3 text-sm" data-testid="contact-details-tab">
       <div className="flex items-center gap-3">
         {user.picture ? (
-          <img src={user.picture} alt="" className="h-10 w-10 rounded-full object-cover" />
+          <img src={user.picture} alt="" referrerPolicy="no-referrer" className="h-10 w-10 rounded-full object-cover" />
         ) : (
           <span className="flex h-10 w-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
             <UserIcon className="h-5 w-5" />
@@ -32,19 +49,55 @@ function ContactDetails({ user }: { user: User }) {
           <div className="truncate font-medium">{personName(user)}</div>
           {user.email && <div className="truncate text-xs text-muted-foreground">{user.email}</div>}
         </div>
+        <span className="ms-auto flex flex-col items-end gap-0.5">
+          <label className="flex items-center gap-2 text-xs font-medium">
+            <Trans>Trusted</Trans>
+            <Switch
+              checked={user.trusted}
+              onCheckedChange={(v) => void act(user.setTrusted(v))}
+              aria-label={t`Trusted`}
+              data-testid="contact-trusted"
+            />
+          </label>
+          {!user.trusted && (
+            <span className="text-[10px] font-semibold text-yellow-400" data-testid="contact-blocked">
+              <Trans>automations are blocked</Trans>
+            </span>
+          )}
+        </span>
       </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-        {rows
-          .filter(([, v]) => v != null && String(v).trim() !== '')
-          .map(([label, value]) => (
-            <div key={label} className="contents">
-              <dt className="text-[11px] uppercase tracking-widest text-muted-foreground">{label}</dt>
-              <dd className="truncate font-mono text-xs" title={String(value)}>
-                {String(value)}
-              </dd>
+      <div className="flex flex-col divide-y rounded-md border" data-testid="contact-profiles">
+        {profiles.map((p) => {
+          const attribution = attributionFor({ kind: p.channel, namespace: '', key: '', url: null });
+          return (
+            <div key={`${p.channel}:${p.address}`} className="flex items-center gap-3 px-3 py-2 text-sm">
+              <SourceChip attribution={attribution} iconOnly />
+              <span className="font-medium">{attribution?.label || channelLabel(p.channel)}</span>
+              <span className="ms-auto truncate font-mono text-xs text-muted-foreground">{p.address}</span>
             </div>
-          ))}
-      </dl>
+          );
+        })}
+        {adding ? (
+          <AddProfileRow
+            testId="contact-add-profile-row"
+            onCancel={() => setAdding(false)}
+            onSave={async ({ channel, address }) => {
+              await act(user.addProfile(channel, address));
+              setAdding(false);
+            }}
+          />
+        ) : !canAddProfile ? null : (
+          <button
+            type="button"
+            className="px-3 py-2 text-start text-xs text-muted-foreground hover:bg-accent"
+            onClick={() => setAdding(true)}
+            data-testid="contact-add-profile"
+          >
+            <Trans>+ Add profile</Trans>
+          </button>
+        )}
+      </div>
+      <StakeholderProjects kind="person" entries={user.profiles} trusted={user.trusted} />
     </div>
   );
 }
@@ -98,7 +151,6 @@ function ContactConversations({ user, active }: { user: User; active: boolean })
   );
 }
 
-/** Permissions tab: the host's standing grant for this contact's live sessions. */
 /** Contact dialog (address book): the contact's Details and Conversations. */
 export function ContactDialog({ open, onClose, user }: { open: boolean; onClose: () => void; user: User }) {
   const [tab, setTab] = useState<'details' | 'conversations'>('details');

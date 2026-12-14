@@ -65,14 +65,14 @@ def _pointer_to_hash(pointer: str) -> str:
     ``tabHash`` when present; pointers without it hash exactly as before, so all
     existing ids stay stable.
     """
-    if pointer.startswith('{'):
+    if pointer.startswith("{"):
         try:
             data = _json.loads(pointer)
-            tab_hash = data.get('tabHash')
+            tab_hash = data.get("tabHash")
             if tab_hash:
                 return str(tab_hash)
-            vt = data.get('viewType', '')
-            sub = data.get('pointer', '')
+            vt = data.get("viewType", "")
+            sub = data.get("pointer", "")
             return f"{vt}|{sub}"
         except (ValueError, TypeError):
             return pointer
@@ -99,15 +99,15 @@ def _pointer_target(pointer: str | None, *, fold: bool = True) -> tuple[str, str
     identity namespaces by name.
     """
     if not pointer:
-        return ('', '')
-    if pointer.startswith('{'):
+        return ("", "")
+    if pointer.startswith("{"):
         try:
             data = _json.loads(pointer)
         except (ValueError, TypeError):
-            return (pointer, '')
-        vt, sub = str(data.get('viewType') or ''), str(data.get('pointer') or '')
+            return (pointer, "")
+        vt, sub = str(data.get("viewType") or ""), str(data.get("pointer") or "")
     else:
-        vt, _, sub = pointer.partition('|')
+        vt, _, sub = pointer.partition("|")
     # A process shown as the Vibe host and as a shell is ONE target shown two ways
     # (the Vibe dock folds onto the shell identity): switching between them is not
     # a re-point, so it must not refresh the tab's label or icon. ``fold=False``
@@ -138,7 +138,7 @@ def _pointer_view_type(pointer: str | None) -> str | None:
     """
     if not pointer:
         return None
-    segments = _pointer_to_hash(pointer).split('|')
+    segments = _pointer_to_hash(pointer).split("|")
     # `desk` is never emitted, so a leading page segment is always non-desk.
     if len(segments) > 2 and _is_page_id(segments[0]):
         segments = segments[1:]
@@ -162,10 +162,12 @@ _LEGACY_DISPLAY_VIEW = "display"
 # (``isAdoptableChildDock``); this deny-list is the backend belt. ``ensure_tab``
 # drops a forbidden hint silently (an old client may still send it) and
 # null-heals legacy corrupt rows on touch.
-_PARENT_FORBIDDEN_TARGET_TYPES = frozenset({
-    EntityType.AGENTIC_PROCESS.value,
-    EntityType.PROJECT.value,
-})
+_PARENT_FORBIDDEN_TARGET_TYPES = frozenset(
+    {
+        EntityType.AGENTIC_PROCESS.value,
+        EntityType.PROJECT.value,
+    }
+)
 
 
 def _pointer_is_adoptable_child(pointer: str | None) -> bool:
@@ -194,29 +196,29 @@ def _pointer_is_adoptable_child(pointer: str | None) -> bool:
     collapses it to the scope-keyed ``tabHash`` form (``project:<id>``)."""
     if not pointer:
         return False
-    if pointer.startswith('{'):
+    if pointer.startswith("{"):
         try:
             data = _json.loads(pointer)
         except (ValueError, TypeError):
             return False
-        vt = str(data.get('viewType') or '')
-        sub = str(data.get('pointer') or '')
-        workspace_content = data.get('workspaceContent') is True
+        vt = str(data.get("viewType") or "")
+        sub = str(data.get("pointer") or "")
+        workspace_content = data.get("workspaceContent") is True
     else:
-        vt, _, sub = pointer.partition('|')
+        vt, _, sub = pointer.partition("|")
         workspace_content = False
-    if vt == 'editor':
+    if vt == "editor":
         # The generic source viewer is a first-class content surface too. Empty
         # pointers are the editor landing shell, not an addressable child.
         return bool(sub.strip())
-    if vt == 'assets':
+    if vt == "assets":
         # Scope-keyed Assets tabs deliberately fold their sub-pointer to ''.
         # DockPointer preserves this one URL-owned bit so an editor/wiki opened
         # inside Vibe remains a child without changing one-tab-per-scope identity.
-        return workspace_content or sub.startswith('editor/')
-    if vt == 'project':
+        return workspace_content or sub.startswith("editor/")
+    if vt == "project":
         # Project-rebased asset dock: ``<project-id>/<assetSubPointer>``.
-        _, _, asset_sub = sub.partition('/')
+        _, _, asset_sub = sub.partition("/")
         # The vibe workspace HOST is spelled in the URL as
         # ``<project-id>/process/<typeid>/display/<tail>`` but is carried to us in
         # the client's URL options, never inside the stored pointer — that is what
@@ -224,19 +226,20 @@ def _pointer_is_adoptable_child(pointer: str | None) -> bool:
         # here the client failed to lift it, and the row would be refused as a
         # child SILENTLY: no error, the document just stops being part of its
         # workspace on the next list read. Name it instead of swallowing it.
-        if asset_sub.startswith('process/'):
+        if asset_sub.startswith("process/"):
             logger.error(
-                'Tab pointer carries a workspace host; the client should keep it in URL options: %s',
+                "Tab pointer carries a workspace host; the client should keep it in URL options: %s",
                 pointer,
             )
-        return asset_sub.startswith('editor/')
-    if vt == 'shell':
+        # The Deployments page is the one project PAGE that stays beside a chat.
+        return asset_sub.startswith("editor/") or asset_sub == "project-deployments"
+    if vt == "shell":
         # A PLAIN terminal is workspace content. The process's own dock is the
         # workspace ANCHOR — same viewType, ``agentic_process-<id>`` pointer —
         # and adopting it would nest a workspace inside itself. ``new_terminal``
         # is the launcher landing, never a materialized session.
         s = sub.strip()
-        return bool(s) and s != 'new_terminal' and not s.startswith('agentic_process-')
+        return bool(s) and s != "new_terminal" and not s.startswith("agentic_process-")
     if _view_hosts_tabs(vt):
         # A HOST tab is never a child: nesting is one level deep.
         return False
@@ -278,6 +281,9 @@ def tab_id_for(pointer: str) -> str:
     return mint_uuid(key=f"tab:{hash_str}", namespace=uuid.NAMESPACE_URL)
 
 
+VIBE_AUTO, VIBE_ON, VIBE_OFF = "auto", "on", "off"
+
+
 class Tab(ProjectedFields, Entity):
     type: str = APIField(default=EntityType.TAB.value)
 
@@ -303,6 +309,11 @@ class Tab(ProjectedFields, Entity):
     # when a tab is closed on its own. Reopening the host brings back exactly the
     # children that went with it — never one the user closed individually.
     closed_with_parent: bool = APIField(default=False)
+    # A session tab's Vibe mode (``docs/modes/vibe_mode.md``): ``on`` — it is a Vibe tab;
+    # ``off`` — the user left Vibe, what it opens is a tab beside it; ``auto`` — a plain tab
+    # that becomes Vibe by itself on its first child (``show_placement``), once. Written only
+    # by ``ensure_tab_created``, where a row enters or leaves its host presentation.
+    vibe_mode: str = APIField(default=VIBE_AUTO)
 
     # Display primitives the strip draws straight off the Tab, so the chip never
     # has to fetch its backing Shell/AgenticProcess (docs/tab-management.md). Both
@@ -423,9 +434,7 @@ class Tab(ProjectedFields, Entity):
         return await _load_target_entity(self.target_type, self.target_id)
 
 
-async def _visible_tabs_sorted_with_targets() -> (
-    "tuple[list[Tab], dict[tuple[str, str], object]]"
-):
+async def _visible_tabs_sorted_with_targets() -> "tuple[list[Tab], dict[tuple[str, str], object]]":
     """``_visible_tabs_sorted`` plus the batched SHELL/AGENTIC_PROCESS target map
     it already loaded to reap. The hot read paths (``_build_tab_list`` /
     ``list_all``) thread that map into ``_populate_tab_statuses`` so the status
@@ -521,9 +530,7 @@ async def _load_status_targets(
     by_type_id: dict[tuple[str, str], object] = {}
     verified: set[str] = set()
     for t in _DB_BACKED_TARGET_TYPES:
-        ids = sorted(
-            {str(tab.target_id) for tab in tabs if tab.target_type == t and tab.target_id}
-        )
+        ids = sorted({str(tab.target_id) for tab in tabs if tab.target_type == t and tab.target_id})
         if not ids:
             verified.add(t)  # nothing referenced == fully known
             continue
@@ -531,9 +538,7 @@ async def _load_status_targets(
         if cls is None:
             continue
         try:
-            rows = await cls.get_all(
-                QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", ids]))
-            )
+            rows = await cls.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", ids])))
         except Exception:
             logger.debug("tab status-target batch load failed for %s", t, exc_info=True)
             continue
@@ -594,9 +599,7 @@ async def _existing_project_ids(
     ``ok`` is ``False`` if the lookup raised, so the caller fails open and reaps
     nothing.
     """
-    candidates = {
-        str(t.project_id) for t in tabs if getattr(t, "project_id", None)
-    }
+    candidates = {str(t.project_id) for t in tabs if getattr(t, "project_id", None)}
     # Also validate the project id NAMED BY a project-scoped dock pointer: a tab
     # can carry a live (target-healed) ``project_id`` while its URL still names a
     # deleted project — that fossil must be detected here to be reapable at all.
@@ -648,9 +651,7 @@ async def _reap_orphans(
     if projects_ok:
         for pid in sorted(candidate_projects - existing_projects):
             await delete_tabs_for_missing_project(pid)
-            deleted_ids.update(
-                t.id for t in tabs if str(getattr(t, "project_id", None)) == pid
-            )
+            deleted_ids.update(t.id for t in tabs if str(getattr(t, "project_id", None)) == pid)
 
     # Dead-URL POINTER: a project-scoped tab whose dock URL names a project that
     # no longer exists. ``_resolve_tab_projects`` may still heal such a tab's
@@ -666,9 +667,7 @@ async def _reap_orphans(
         pointer_orphans = [
             t
             for t in tabs
-            if t.id not in deleted_ids
-            and (pid := pointer_pids.get(t.id)) is not None
-            and pid not in existing_projects
+            if t.id not in deleted_ids and (pid := pointer_pids.get(t.id)) is not None and pid not in existing_projects
         ]
         reaped_pointer = await _delete_rows(pointer_orphans, deleted_ids)
 
@@ -804,7 +803,15 @@ async def _reap_orphans(
             except Exception:
                 continue
 
-    if reaped_target or reaped_pointer or reaped_display or reaped_retired or healed_children or healed_nonadoptable or healed_dangling:
+    if (
+        reaped_target
+        or reaped_pointer
+        or reaped_display
+        or reaped_retired
+        or healed_children
+        or healed_nonadoptable
+        or healed_dangling
+    ):
         # Background reap (no user navigation) — ONE ping per cycle so clients
         # refetch once and the dangling chips drop live.
         await broadcast_tabs_changed()
@@ -879,9 +886,7 @@ async def _persist_global_order(new_order: list[str], by_id: dict[str, Tab]) -> 
 _DB_BACKED_TARGET_TYPES = (EntityType.SHELL.value, EntityType.AGENTIC_PROCESS.value)
 
 
-def _is_synthetic_name(
-    name: str | None, target_type: str | None, target_id: str | None
-) -> bool:
+def _is_synthetic_name(name: str | None, target_type: str | None, target_id: str | None) -> bool:
     """True when ``name`` is the frontend's ``<type>-<id>`` synthetic fallback for
     this target rather than a real name — the label ``APIEntity.defaultDisplayName``
     fabricates for an entity with no name/uname/title (e.g. an un-stamped
@@ -895,7 +900,7 @@ def _is_synthetic_name(
     prefix = f"{target_type}-"
     if not name.startswith(prefix):
         return False
-    tail = name[len(prefix):]
+    tail = name[len(prefix) :]
     tid = str(target_id or "")
     if not tid:
         return False
@@ -920,6 +925,30 @@ async def ensure_tab(pointer: str, **options: Any) -> Tab:
     """Deterministic get-or-create for a tab — ``ensure_tab_created`` without the flag."""
     tab, _created = await ensure_tab_created(pointer, **options)
     return tab
+
+
+#: Most top-level tabs the Desktop strip (tabs with no project) keeps open.
+MAX_DESKTOP_TABS = 7
+
+#: A close of these tears down a running session, so the cap never closes them.
+_CAP_PROTECTED_TARGET_TYPES = frozenset({EntityType.SHELL, EntityType.AGENTIC_PROCESS})
+
+
+async def _enforce_desktop_cap(keep: Tab) -> None:
+    """Keep the Desktop strip at ``MAX_DESKTOP_TABS``: close its least recently used
+    tabs, never ``keep`` (the one just opened) and never a terminal/agent session."""
+    if keep.project_id is not None or keep.parent_tab_id is not None:
+        return
+    # A plain read: ``_visible_tabs_sorted`` also reaps orphans, which would take ``keep`` itself when
+    # its target has no row yet.
+    visible = await Tab.get_all({"visible": True})
+    desktop = [t for t in visible if t.project_id is None and t.parent_tab_id is None]
+    excess = len(desktop) - MAX_DESKTOP_TABS
+    if excess <= 0:
+        return
+    closable = [t for t in desktop if t.id != keep.id and t.target_type not in _CAP_PROTECTED_TARGET_TYPES]
+    for tab in sorted(closable, key=lambda t: t.last_active_at or 0)[:excess]:
+        await tab.close()
 
 
 async def ensure_tab_created(
@@ -1002,6 +1031,14 @@ async def ensure_tab_created(
     # second row with the same identity.
     if existing is None:
         existing = await Tab.get_one({"id": tid})
+    # One document, one tab (``_fold_path_tabs``). A tab already on the strip folded when it opened.
+    if existing is None or not existing.visible:
+        # A tab that came out of a workspace IS this content's tab while it is out.
+        carried = _carried_out_tab(pointer, await _visible_in_order())
+        if carried is not None:
+            return carried, False
+        slot = await _fold_path_tabs(pointer, target)
+        after_tab_id = after_tab_id or slot
     if existing is not None:
         dirty = False
         # A row whose IDENTITY is stable while its TARGET moves — the vibe
@@ -1011,28 +1048,36 @@ async def ensure_tab_created(
         repointed_target = _pointer_target(existing.pointer) != _pointer_target(pointer)
         # A HOST re-pointed to a non-host presentation (a Vibe tab switched to its
         # terminal): its nested tabs move out to the top level (below).
-        left_host = (
-            existing.pointer != pointer
-            and _pointer_is_host(existing.pointer)
-            and not _pointer_is_host(pointer)
+        left_host = existing.pointer != pointer and _pointer_is_host(existing.pointer) and not _pointer_is_host(pointer)
+        # …and back: a tab re-pointed to its HOST presentation takes back the tabs that came out of it.
+        entered_host = (
+            existing.pointer != pointer and not _pointer_is_host(existing.pointer) and _pointer_is_host(pointer)
         )
         if existing.pointer != pointer and _pointer_to_hash(existing.pointer) == _pointer_to_hash(pointer):
             existing.pointer = pointer
             dirty = True
         # Heal legacy "viewType|sub" pointers on access — migrate to JSON format
-        if existing.pointer and not existing.pointer.startswith('{'):
-            parts = existing.pointer.split('|', 1)
-            vt = parts[0] if parts else ''
-            sub = parts[1] if len(parts) > 1 else ''
+        if existing.pointer and not existing.pointer.startswith("{"):
+            parts = existing.pointer.split("|", 1)
+            vt = parts[0] if parts else ""
+            sub = parts[1] if len(parts) > 1 else ""
             existing.pointer = _json.dumps({"viewType": vt, "pointer": sub})
+            dirty = True
+        # The one writer of ``vibe_mode``: a host IS on; leaving it is the user's ``off``.
+        if _pointer_is_host(existing.pointer):
+            vibe_mode = VIBE_ON
+        elif left_host:
+            vibe_mode = VIBE_OFF
+        else:
+            vibe_mode = existing.vibe_mode
+        if existing.vibe_mode != vibe_mode:
+            existing.vibe_mode = vibe_mode
             dirty = True
         reopened = not existing.visible
         # A closed row reopened for DIFFERENT content (Project home landing on the
         # scoped-Assets pointer a closed credential tab used) is a new tab in an old
         # slot: it must not come back carrying the closed content's target and label.
-        reused_for_other_content = reopened and (
-            existing.target_type != target_type or existing.target_id != target_id
-        )
+        reused_for_other_content = reopened and (existing.target_type != target_type or existing.target_id != target_id)
         if reopened:
             existing.visible = True
             existing.closed_with_parent = False
@@ -1070,7 +1115,11 @@ async def ensure_tab_created(
         if (name or reused_for_other_content) and (refresh_label or not existing.name) and existing.name != name:
             existing.name = name
             dirty = True
-        if (icon_key or reused_for_other_content) and (refresh_label or not existing.icon_key) and existing.icon_key != icon_key:
+        if (
+            (icon_key or reused_for_other_content)
+            and (refresh_label or not existing.icon_key)
+            and existing.icon_key != icon_key
+        ):
             existing.icon_key = icon_key
             dirty = True
         if not existing.worktree and worktree:
@@ -1087,9 +1136,8 @@ async def ensure_tab_created(
         # null-healed on touch. The outer guard skips the pointer parse on the
         # dominant case (no edge on the row, no hint from the client).
         if existing.parent_tab_id is not None or parent_tab_id:
-            if (
-                existing.target_type in _PARENT_FORBIDDEN_TARGET_TYPES
-                or not _pointer_is_adoptable_child(existing.pointer)
+            if existing.target_type in _PARENT_FORBIDDEN_TARGET_TYPES or not _pointer_is_adoptable_child(
+                existing.pointer
             ):
                 if existing.parent_tab_id is not None:
                     existing.parent_tab_id = None
@@ -1116,7 +1164,11 @@ async def ensure_tab_created(
             await _place_reopened(existing, after_tab_id, revive=reopened)
         if left_host and existing.pointer == pointer:
             await _carry_children_out(existing)
+        if (entered_host or reopened) and _pointer_is_host(existing.pointer):
+            await _adopt_children_back(existing)
         await existing.reconcile_target_name()
+        if reopened:
+            await _enforce_desktop_cap(existing)
         return existing, False
     # Fresh create: place the new tab in the GLOBAL order — immediately after the
     # opener. ``after_tab_id`` is the explicit opener when given; otherwise the
@@ -1134,9 +1186,7 @@ async def ensure_tab_created(
     # Same parent invariant as the reopen path: a process/project tab or a
     # non-content pointer is never minted as a workspace child, whatever hint
     # the client sent. (Checked only when a hint arrived — no hint, no parse.)
-    if parent_tab_id and (
-        target_type in _PARENT_FORBIDDEN_TARGET_TYPES or not _pointer_is_adoptable_child(pointer)
-    ):
+    if parent_tab_id and (target_type in _PARENT_FORBIDDEN_TARGET_TYPES or not _pointer_is_adoptable_child(pointer)):
         parent_tab_id = None
     tab = Tab(
         id=tid,
@@ -1149,6 +1199,7 @@ async def ensure_tab_created(
         worktree=bool(worktree),
         visible=True,
         parent_tab_id=parent_tab_id if parent_tab_id and parent_tab_id != tid else None,
+        vibe_mode=VIBE_ON if _pointer_is_host(pointer) else VIBE_AUTO,
     )
     new_order = compute_insert_new(existing_ids, tid, after_tab_id)
     # Shift the existing rows whose index moved (reuses the reorder persister); the
@@ -1157,7 +1208,10 @@ async def ensure_tab_created(
     tab.tab_order = new_order.index(tid)
     await _persist_global_order(new_order, {t.id: t for t in visible})
     await tab.save()
+    if _pointer_is_host(pointer):
+        await _adopt_children_back(tab)
     await tab.reconcile_target_name()
+    await _enforce_desktop_cap(tab)
     return tab, True
 
 
@@ -1170,20 +1224,67 @@ _RETIRED_ACTIVE_DISPLAY_NS = "workspaceActive"
 def _is_retired_active_display(pointer: str | None) -> bool:
     return (
         _RETIRED_ACTIVE_DISPLAY_NS in (pointer or "")
-        and _pointer_to_hash(pointer).split('|', 1)[0] == _RETIRED_ACTIVE_DISPLAY_NS
+        and _pointer_to_hash(pointer).split("|", 1)[0] == _RETIRED_ACTIVE_DISPLAY_NS
     )
+
+
+#: A tab nested in a workspace is keyed ``<content hash>|@<host>``. The row keeps that
+#: key when it comes out (``_carry_children_out``): top-level, it is the content's own
+#: tab (``_carried_out_tab``), and its host takes it back (``_adopt_children_back``).
+_HOST_KEY_SEP = "|@"
+
+
+def _content_hash(pointer: str | None) -> str:
+    """Which content a tab shows, whichever workspace it is (or was) nested in."""
+    return _pointer_to_hash(pointer or "").split(_HOST_KEY_SEP, 1)[0]
 
 
 async def _carry_children_out(tab: Tab) -> None:
     """``tab`` stopped being a host (its Vibe tab became a terminal): its visible
-    nested tabs become top-level tabs, right after it, in their order."""
-    children = await Tab.get_all({"parent_tab_id": tab.id, "visible": True})
+    nested tabs become top-level tabs, right after it, in their order. One document
+    is one tab: a child whose content already has a top-level tab closes into it."""
+    visible = await _visible_in_order()
+    children = [t for t in visible if t.parent_tab_id == tab.id]
     if not children:
         return
+    open_already = {_content_hash(t.pointer) for t in visible if not t.parent_tab_id}
+    carried = []
     for child in children:
+        if _content_hash(child.pointer) in open_already:
+            await child._soft_hide()
+            continue
         child.parent_tab_id = None
         await child.save()
-    await _move_block(await _visible_in_order(), [c.id for c in _in_tab_order(children)], tab.id)
+        carried.append(child.id)
+    if carried:
+        await _move_block([t for t in visible if t.visible], carried, tab.id)
+
+
+def _carried_out_tab(pointer: str, visible: list[Tab]) -> "Tab | None":
+    """The top-level tab that came out of a workspace showing ``pointer``'s content —
+    the tab an un-nested open of that content lands on, instead of a second row."""
+    tab_hash = _pointer_to_hash(pointer)
+    if _HOST_KEY_SEP in tab_hash:
+        return None
+    prefix = tab_hash + _HOST_KEY_SEP
+    for tab in visible:
+        if not tab.parent_tab_id and _pointer_to_hash(tab.pointer or "").startswith(prefix):
+            return tab
+    return None
+
+
+async def _adopt_children_back(tab: Tab) -> None:
+    """``tab`` became a host again: the tabs that came out of it — still open, still
+    keyed to it — are its nested tabs again. One the user closed meanwhile stays closed."""
+    host = _pointer_target(tab.pointer, fold=False)[1]
+    if not host:
+        return
+    suffix = _HOST_KEY_SEP + host
+    for child in await _visible_in_order():
+        if child.parent_tab_id or child.id == tab.id or not _pointer_to_hash(child.pointer or "").endswith(suffix):
+            continue
+        child.parent_tab_id = tab.id
+        await child.save()
 
 
 def _in_tab_order(tabs: list[Tab]) -> list[Tab]:
@@ -1204,15 +1305,57 @@ async def _move_block(visible: list[Tab], moving: list[str], after_id: str | Non
     await _persist_global_order(order[:at] + moving + order[at:], {t.id: t for t in visible})
 
 
+async def _fold_path_tabs(pointer: str, target: "Entity | None") -> str | None:
+    """Hide the visible tabs that address *target*'s file by path, in the same view as the
+    id-addressed *pointer*, and hand their children to it. Returns the tab that preceded the
+    first one — the slot the id tab takes unless an opener places it — or None when nothing
+    was folded.
+
+    `flow show file` answers a path while a file has no record and an id once it has one
+    (opening the path tab is what creates the record), so both spellings reach here for
+    one document."""
+    asset_ref = getattr(target, "asset_ref", None)
+    view_type, sub = _pointer_target(pointer)
+    head, marker, _ = sub.partition("editor/")
+    if not asset_ref or not marker or "/typeid/" not in sub:
+        return None
+    # A tab nested in a workspace (``…|@<host>``) is that workspace's own: fold within one host only.
+    host = _pointer_to_hash(pointer).partition(_HOST_KEY_SEP)[2]
+
+    def same_document(tab: Tab) -> bool:
+        if asset_ref not in (tab.pointer or ""):
+            return False
+        tab_view, tab_sub = _pointer_target(tab.pointer)
+        return (
+            tab_view == view_type
+            and tab_sub.startswith(f"{head}editor/")
+            and _pointer_machine_path(tab_view, tab_sub) == asset_ref
+            and _pointer_to_hash(tab.pointer).partition(_HOST_KEY_SEP)[2] == host
+        )
+
+    visible = await _visible_in_order()
+    folded = [t for t in visible if same_document(t)]
+    if not folded:
+        return None
+    first = visible.index(folded[0])
+    for tab in folded:
+        tab.visible = False
+        await tab.save()
+    await _reparent_children({tab.id: tab_id_for(pointer) for tab in folded})
+    return visible[first - 1].id if first else None
+
+
 async def _place_reopened(tab: Tab, after_tab_id: str | None, *, revive: bool = True) -> None:
     """Place a tab that was just reopened (``revive``) or asked for again with an
     explicit opener. With an opener it lands right after it (a session shown from
     inside a tab opens beside that tab); on a reopen the children that closed WITH
     it (``closed_with_parent``) come back, placed right after it. Without an opener
     and with no children it keeps its old slot."""
-    revived = _in_tab_order(
-        await Tab.get_all({"parent_tab_id": tab.id, "visible": False, "closed_with_parent": True})
-    ) if revive else []
+    revived = (
+        _in_tab_order(await Tab.get_all({"parent_tab_id": tab.id, "visible": False, "closed_with_parent": True}))
+        if revive
+        else []
+    )
     for child in revived:
         child.visible = True
         child.closed_with_parent = False
@@ -1256,8 +1399,9 @@ async def reopen_process_tab(process: Any) -> bool:
     if not rows or any(t.visible for t in rows):
         return False
     row = max(rows, key=lambda t: t.last_active_at or 0)
-    await ensure_tab(row.pointer, target_type=row.target_type, target_id=row.target_id,
-                     project_id=row.project_id, name=row.name)
+    await ensure_tab(
+        row.pointer, target_type=row.target_type, target_id=row.target_id, project_id=row.project_id, name=row.name
+    )
     await broadcast_tabs_changed()
     return True
 
@@ -1269,8 +1413,10 @@ async def show_placement(process_id: str) -> dict[str, Any]:
     ``host`` is true when the process is open as a HOST tab (Vibe): its own Display
     pane pins the target, and a screen nests as that tab's child. Otherwise the
     target becomes a tab beside ``tab_id`` (or at the end, with no open tab — a
-    background agent). The decision used to be the frontend's, read from the one
-    app-wide view mode, which two sessions shown two ways cannot share.
+    background agent). ``enter`` is true when that tab is still on ``vibe_mode`` auto:
+    the client makes it a Vibe tab and presents the target inside it. The decision
+    used to be the frontend's, read from the one app-wide view mode, which two
+    sessions shown two ways cannot share.
 
     ``project_id`` comes from the calling tab, falling back to the process's
     project when no tab is open. A shown file keeps this presentation project
@@ -1289,7 +1435,9 @@ async def show_placement(process_id: str) -> dict[str, Any]:
     )
     if tab is None:
         return {"tab_id": None, "host": False, "project_id": project_id}
-    return {"tab_id": tab.id, "host": _pointer_is_host(tab.pointer), "project_id": project_id}
+    host = _pointer_is_host(tab.pointer)
+    placement = {"tab_id": tab.id, "host": host, "project_id": project_id}
+    return placement if host or tab.vibe_mode != VIBE_AUTO else {**placement, "enter": True}
 
 
 async def hide_tabs_for_target(target_type: str, target_id: str) -> None:
@@ -1340,9 +1488,7 @@ async def reconcile_tab_project(target_type: str, target_id: str, project_id: st
     for tab in tabs:
         # The one rule order: a scope-keyed / dependency-home / presenting row keeps
         # the project its pointer names; others follow the target's new project.
-        owner = project_id or await tab_owner_project(
-            tab.pointer, target_type, target_id, target=None, mounts=mounts
-        )
+        owner = project_id or await tab_owner_project(tab.pointer, target_type, target_id, target=None, mounts=mounts)
         resolved_project = await resolve_tab_project(
             tab.pointer,
             target_type,
@@ -1429,7 +1575,9 @@ async def _populate_tab_statuses(
             tab.status = await _resolve_status(tab, target)
         else:
             tab.status = None
-        tab.is_disabled = tab.status == "closing"
+        # Only a shell being closed disables its tab. A session's own "closing" (its worker
+        # stopping) leaves the session open to read, so its tab stays live.
+        tab.is_disabled = tab.status == "closing" and tab.target_type == EntityType.SHELL.value
 
 
 async def _load_remote_targets(
@@ -1487,11 +1635,7 @@ def _populate_tab_target_fields(
 ) -> None:
     """Fill the API-only target fields (cloud state; no content project for live sessions) without persisting."""
     for tab in tabs:
-        target = (
-            target_map.get((tab.target_type, str(tab.target_id)))
-            if tab.target_type and tab.target_id
-            else None
-        )
+        target = target_map.get((tab.target_type, str(tab.target_id))) if tab.target_type and tab.target_id else None
         tab.target_remote = bool(getattr(target, "remote", False))
         if tab.target_type in _DB_BACKED_TARGET_TYPES:
             tab.target_project_id = None
@@ -1539,18 +1683,18 @@ def _pointer_scope_project(pointer: str | None) -> "tuple[bool, str | None]":
     # an explicit ``tabHash``, so the steady state (shells, processes, editors)
     # never pays a JSON parse on this read path. Same idiom, same reason, as the
     # ``"display" in pointer`` guard in ``_reap_orphans``.
-    if pointer and pointer.startswith('{') and '"tabHash"' not in pointer:
+    if pointer and pointer.startswith("{") and '"tabHash"' not in pointer:
         return (False, None)
     # A workspace child appends its host (``assets|all|@agentic_process-<id>``):
     # that suffix is placement, not scope — strip it before reading the scope.
-    tab_hash = _pointer_to_hash(pointer or '').split('|@', 1)[0]
-    if '|' not in tab_hash:
+    tab_hash = _content_hash(pointer)
+    if "|" not in tab_hash:
         return (False, None)
-    scope = tab_hash.rsplit('|', 1)[1]
-    if scope in ('all', 'user') or scope.startswith('filter:'):
+    scope = tab_hash.rsplit("|", 1)[1]
+    if scope in ("all", "user") or scope.startswith("filter:"):
         return (True, None)
-    if scope.startswith('project:'):
-        return (True, scope.removeprefix('project:') or None)
+    if scope.startswith("project:"):
+        return (True, scope.removeprefix("project:") or None)
     return (False, None)
 
 
@@ -1566,22 +1710,22 @@ def _takes_opened_in(target_type: str | None, target_exists: bool) -> bool:
 def _is_content_sub_pointer(sub: str) -> bool:
     """A content sub-pointer (an editor or wiki page) names ONE document, never a
     browse scope. Mirrors the frontend's ``isContentSubPointer``."""
-    return sub.startswith(('editor/', 'wiki/'))
+    return sub.startswith(("editor/", "wiki/"))
 
 
 def _pointer_consumer_project(pointer: str | None) -> str | None:
     """The consumer project a DEPENDENCY HOME pointer names (``options.providerProject``
     + ``options.consumerProject``). The home executes in its provider, but the tab
     belongs to the project that consumes it."""
-    if not pointer or not pointer.startswith('{') or '"consumerProject"' not in pointer:
+    if not pointer or not pointer.startswith("{") or '"consumerProject"' not in pointer:
         return None
     try:
-        options = (_json.loads(pointer) or {}).get('options') or {}
+        options = (_json.loads(pointer) or {}).get("options") or {}
     except (ValueError, TypeError, AttributeError):
         return None
-    if not isinstance(options, dict) or not options.get('providerProject'):
+    if not isinstance(options, dict) or not options.get("providerProject"):
         return None
-    return str(options.get('consumerProject') or '') or None
+    return str(options.get("consumerProject") or "") or None
 
 
 def _pointer_machine_path(view_type: str, sub: str) -> str | None:
@@ -1589,17 +1733,17 @@ def _pointer_machine_path(view_type: str, sub: str) -> str | None:
     any: an assets ``…/vfs/compute_node-<id>/<sub>`` sub-pointer (plain or
     project-rebased) or a raw ``editor`` file path. ``None`` for every other shape —
     a scope-keyed row stores no sub-pointer, a typeid-addressed editor names no path."""
-    sub = sub.split('?', 1)[0]
-    if view_type == ViewType.EDITOR.value and sub.startswith('/'):
+    sub = sub.split("?", 1)[0]
+    if view_type == ViewType.EDITOR.value and sub.startswith("/"):
         return sub
-    parts = sub.split('/')
-    if 'vfs' not in parts:
+    parts = sub.split("/")
+    if "vfs" not in parts:
         return None
-    vfs = VFSPath('/'.join(parts[parts.index('vfs') + 1:]))
+    vfs = VFSPath("/".join(parts[parts.index("vfs") + 1 :]))
     typeid = vfs.typeid
     if typeid is None or typeid.type != EntityType.COMPUTE_NODE.value or not vfs.entity_subpath:
         return None
-    return '/' + vfs.entity_subpath
+    return "/" + vfs.entity_subpath
 
 
 async def _project_known(project_id: str | None, existing: "set[str] | None") -> bool:
@@ -1621,9 +1765,7 @@ async def _existing_projects(ids: "set[str]") -> "set[str] | None":
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
     try:
-        rows = await Project.get_all(
-            QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", sorted(ids)]))
-        )
+        rows = await Project.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", sorted(ids)])))
     except Exception:
         logger.debug("tab project: batch project lookup failed", exc_info=True)
         return None
@@ -1634,10 +1776,7 @@ def _pointer_project_candidates(tabs: "list[Tab]") -> "set[str]":
     """Every project id the tabs' pointers name (dependency-home consumer,
     presenting project) — the ids one ``_existing_projects`` batch checks."""
     return {
-        pid
-        for tab in tabs
-        for pid in (_pointer_consumer_project(tab.pointer), _pointer_project_id(tab.pointer))
-        if pid
+        pid for tab in tabs for pid in (_pointer_consumer_project(tab.pointer), _pointer_project_id(tab.pointer)) if pid
     }
 
 
@@ -1672,8 +1811,8 @@ async def tab_owner_project(
     if target is _UNSET:
         target = await Entity.load_by_type(target_type, target_id)
     if target is not None:
-        own = getattr(target, 'project_id', None)
-        if not own and getattr(target, 'parent_type_id', None):
+        own = getattr(target, "project_id", None)
+        if not own and getattr(target, "parent_type_id", None):
             try:
                 own = await target.effective_project_id()
             except Exception:
@@ -1685,7 +1824,7 @@ async def tab_owner_project(
         p
         for p in (
             _pointer_machine_path(view_type, sub),
-            getattr(target, 'cwd', None) or getattr(target, 'workdir', None),
+            getattr(target, "cwd", None) or getattr(target, "workdir", None),
         )
         if p
     ]
@@ -1832,6 +1971,7 @@ def _serialize_row(tab: Tab) -> dict:
         "project_id": tab.project_id,
         "name": tab.name,
         "icon_key": tab.icon_key,
+        "vibe_mode": tab.vibe_mode,
         "worktree": tab.worktree,
         "tab_order": tab.tab_order,
         "last_active_at": tab.last_active_at,
@@ -1859,11 +1999,19 @@ async def _build_list(project: str | None) -> list[dict]:
 # (was: creating synthetic tab ID = uuid5(__tabs_changed_signal__), which was horrible design)
 
 
+# Bumped by every ``tabs_changed`` ping BEFORE it goes out: a ``list_all`` computation of an older generation
+# never answers a refetch the ping caused (``_http_list_all``).
+_TABS_GENERATION = 0
+_LIST_ALL_INFLIGHT: "tuple[int, asyncio.Future] | None" = None
+
+
 async def broadcast_tabs_changed(skip_connection_id: str = "") -> None:
     """Global ``tabs-changed`` ping so every client refetches the list — covers
     backend-originated changes (death/orphan-cleanup, rename, second window). Sends
     a proper broadcast message to all connected clients, except ``skip_connection_id``
     when given (``_connection_to_skip``)."""
+    global _TABS_GENERATION
+    _TABS_GENERATION += 1
     try:
         from flow_sdk.api.messages import BroadcastMessage  # noqa: PLC0415
         from flow_sdk.server.routes.websocket import broadcast  # noqa: PLC0415
@@ -1955,15 +2103,35 @@ async def _http_list_all(cls):
     gives the global picture that the developer
     sessions view (``/dev``) and the footer projects-chip need. This is the single
     unscoped projection (via the ``tab`` action, refreshed on the ``tabs_changed``
-    ping) that replaces the old reactive ``tab?visible=true`` entity query."""
+    ping) that replaces the old reactive ``tab?visible=true`` entity query.
+
+    Every open page refetches it on the same ping, at the same moment: requests of one tab-change generation
+    share ONE computation."""
+    global _LIST_ALL_INFLIGHT
     from flow_sdk.responses.response import ApiSuccessResponse  # noqa: PLC0415
 
+    inflight = _LIST_ALL_INFLIGHT
+    if inflight is None or inflight[0] != _TABS_GENERATION or inflight[1].done():
+        future = asyncio.ensure_future(_compute_list_all())
+        inflight = _LIST_ALL_INFLIGHT = (_TABS_GENERATION, future)
+
+        def _forget(done: asyncio.Future) -> None:
+            global _LIST_ALL_INFLIGHT
+            if _LIST_ALL_INFLIGHT is not None and _LIST_ALL_INFLIGHT[1] is done:
+                _LIST_ALL_INFLIGHT = None
+
+        future.add_done_callback(_forget)
+    # Shielded: one page going away must not cancel the list the others wait for.
+    return ApiSuccessResponse(data=await asyncio.shield(inflight[1]))
+
+
+async def _compute_list_all() -> dict:
     tabs, target_map = await _visible_tabs_sorted_with_targets()
     remote_target_map = await _load_remote_targets(tabs, target_map)
     await _resolve_tab_projects(tabs, remote_target_map)
     await _populate_tab_statuses(tabs, target_map)
     _populate_tab_target_fields(tabs, remote_target_map)
-    return ApiSuccessResponse(data={"tabs": [_serialize_row(t) for t in tabs]})
+    return {"tabs": [_serialize_row(t) for t in tabs]}
 
 
 _action_registry.register(
@@ -2117,9 +2285,7 @@ async def _http_close_many(
     if not ids:
         return await _list_response(project)
 
-    rows = await Tab.get_all(
-        QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", ids]))
-    )
+    rows = await Tab.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", ids])))
     by_id = {tab.id: tab for tab in rows}
     # Hosts close with their nested children (see ``Tab.close``).
     closing = await _with_children([by_id[tab_id] for tab_id in ids if tab_id in by_id and by_id[tab_id].visible])

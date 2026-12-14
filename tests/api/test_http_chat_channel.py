@@ -18,6 +18,7 @@ import pytest
 from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.agent_serve import AgentServer, answered_sources, ensure_chat_channel, serve, stop_serving
 from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.data_source import DataSource
 from flow_sdk.builtin.service_endpoint import ServiceEndpoint
 from flow_sdk.builtin.source_item import SourceItem
@@ -85,7 +86,7 @@ async def test_a_completion_is_the_agents_reply_on_the_channel(deployed, bootstr
     assert body["object"] == "chat.completion"
     assert body["choices"][0]["message"]["content"].startswith("Mock reply")
     assert resp.headers["X-Flowpad-Conversation"] == body["flowpad"]["conversation_id"]
-    assert worker.received_prompts == ["hello there"]
+    assert worker.received_messages == ["hello there"]
     rows = await SourceItem.get_all({"data_source_id": chat.backend.data_source_id})
     assert sorted(r.body.startswith("Mock reply") for r in rows) == [False, True], "the request and its reply, both on the channel"
 
@@ -98,7 +99,7 @@ async def test_a_conversation_continues_in_one_process(deployed, bootstrapped_cl
         _url(chat, "v1/chat/completions"), json=_ask("two", metadata={"conversation_id": conversation})
     )
     assert second.status_code == 200 and second.json()["flowpad"]["conversation_id"] == conversation
-    assert worker.received_prompts == ["one", "two"]
+    assert worker.received_messages == ["one", "two"]
     assert len(await AgenticProcess.local_rows({"match": {"deployment_id": deployment.id}})) == 1
 
 
@@ -277,7 +278,7 @@ async def test_ask_is_one_message_and_its_answer_continuing_one_conversation(dep
     )
     assert again.status_code == 200, again.text
     assert again.json()["data"]["conversation_id"] == data["conversation_id"]
-    assert worker.received_prompts == ["hello there", "and again"]
+    assert worker.received_messages == ["hello there", "and again"]
 
 
 async def test_asking_again_with_the_message_id_is_the_same_message_answered_once(deployed, bootstrapped_client, worker):
@@ -295,7 +296,7 @@ async def test_asking_again_with_the_message_id_is_the_same_message_answered_onc
 
     assert again.status_code == 200, again.text
     assert again.json()["data"]["answer"] == first.json()["data"]["answer"]
-    assert worker.received_prompts == ["only once"]
+    assert worker.received_messages == ["only once"]
     asked = [i for i in await SourceItem.get_all({"data_source_id": chat.backend.data_source_id}) if i.body == "only once"]
     assert len(asked) == 1
 
@@ -381,8 +382,8 @@ async def test_a_streamed_completion_answers_before_the_reply_is_recorded(worker
 
 
 async def test_a_finished_chat_turn_leaves_its_run_stopped_not_running(deployed, bootstrapped_client, worker):
-    """A headless turn's worker is gone once it answers: the run ends ``stopped`` (headless-idle), and the
-    next message still continues the same process. It used to stay ``running`` forever on the deployment."""
+    """A headless turn's run rests once it answers (``ready.done``), and the next message still continues
+    the same process. It used to stay working forever on the deployment."""
     _agent, deployment, chat = deployed
     first = (await bootstrapped_client.post(_url(chat, "v1/chat/completions"), json=_ask("one"))).json()
     conversation = first["flowpad"]["conversation_id"]
@@ -390,15 +391,15 @@ async def test_a_finished_chat_turn_leaves_its_run_stopped_not_running(deployed,
     async def settled() -> list[str]:
         for _ in range(100):
             statuses = [p.status for p in await deployment.runs()]
-            if statuses and "running" not in statuses:
+            if statuses and not {ss.STARTING, ss.WORKING} & set(statuses):
                 return statuses
             await asyncio.sleep(0.05)
         return statuses
 
-    assert await settled() == ["stopped"]
+    assert await settled() == [ss.READY_DONE]
     second = await bootstrapped_client.post(
         _url(chat, "v1/chat/completions"), json=_ask("two", metadata={"conversation_id": conversation})
     )
     assert second.status_code == 200 and second.json()["choices"][0]["message"]["content"].startswith("Mock reply")
-    assert worker.received_prompts == ["one", "two"]
-    assert await settled() == ["stopped"], "one process, settled again after its second turn"
+    assert worker.received_messages == ["one", "two"]
+    assert await settled() == [ss.READY_DONE], "one process, settled again after its second turn"

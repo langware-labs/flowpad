@@ -3,6 +3,7 @@
  * See the layering rule in `entities/compute-node/compute-node-types.ts`.
  */
 import { IEntity } from '../IEntity';
+import type { IContactProfile } from '../models/ContactProfile';
 
 export interface IUser extends IEntity {
   name?: string;
@@ -22,4 +23,10 @@ export interface IUser extends IEntity {
   /** Whether the user finished onboarding. Backend `onboarded: bool` (default
    *  false) — see `flow_sdk/builtin/user.py`. */
   onboarded?: boolean;
+  /** What the person does, set by the welcome journey. Backend `occupation: str | None`. */
+  occupation?: string;
+  /** How this contact is reached on each channel; added by the user, private to this machine. */
+  profiles?: IContactProfile[];
+  /** The user trusts this contact: their messages may be classified and may start automations. */
+  trusted?: boolean;
 }

@@ -228,6 +228,7 @@ TAG_CATALOG: dict[str, str] = {
     "hub": "Calls to and from the hub.",
     "loop_stall": "Backend event-loop stalls.",
     "navigation": "Smart navigation decisions.",
+    "project_load": "Loading a project: each step of its load, to see where one waits.",
     "process_load": "Opening a session tab: loader steps and replay.",
     "pty": "Terminal processes: spawn, resize, attach, exit.",
     "shell_exec": "Commands run in the user's terminal.",

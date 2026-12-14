@@ -9,7 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AgenticProcess, TypeId } from '@sdk';
 import { newNote } from '@src/hooks/use-entity-notes';
-import { TabNoteButton, TabNotesBadge } from '@src/components/notes/TabNotes';
+import { TabNotesBadge } from '@src/components/notes/TabNotes';
 import { NotesList } from '@src/components/notes/NoteViews';
 
 afterEach(cleanup);
@@ -50,20 +50,6 @@ describe('TabNotesBadge', () => {
     );
     await userEvent.click(screen.getByTestId('tab-notes-badge'));
     expect([opened, chipClicks]).toEqual([1, 0]);
-  });
-});
-
-describe('TabNoteButton', () => {
-  it('opens the composer and never selects the tab', async () => {
-    let composing = 0;
-    let chipClicks = 0;
-    render(
-      <div onClick={() => chipClicks++}>
-        <TabNoteButton onClick={() => composing++} />
-      </div>,
-    );
-    await userEvent.click(screen.getByRole('button', { name: 'Add a note' }));
-    expect([composing, chipClicks]).toEqual([1, 0]);
   });
 });
 

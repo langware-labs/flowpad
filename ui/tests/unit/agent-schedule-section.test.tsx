@@ -16,7 +16,9 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: nav, currentDock: null }),
 }));
 
-vi.mock('@src/notifications', () => ({ notify: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
+vi.mock('@src/notifications', () => ({
+  notify: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() },
+}));
 vi.mock('@src/components/assets/delete-asset-modal', () => ({ showDeleteAssetModal: vi.fn() }));
 vi.mock('@src/hooks/useContext', () => ({ useContext: () => ({ project: { id: 'p1' } }) }));
 const gate = vi.hoisted(() => ({ fn: vi.fn(() => Promise.resolve({ ok: true as const })) }));
@@ -77,9 +79,9 @@ function schedule(overrides: Partial<AutomationSummary> = {}): AutomationSummary
 const newAgent = () => new Agent({ id: AGENT_ID, name: 'triage', enabled: true, asset_ref: BUNDLE });
 
 beforeEach(() => {
-  overview.spy = vi.spyOn(Trigger, 'overview').mockImplementation(() =>
-    Promise.resolve({ rows: overview.rows as AutomationSummary[], warnings: [] }),
-  );
+  overview.spy = vi
+    .spyOn(Trigger, 'overview')
+    .mockImplementation(() => Promise.resolve({ rows: overview.rows as AutomationSummary[], warnings: [] }));
 });
 
 afterEach(() => {
@@ -98,9 +100,9 @@ function render(ui: ReactElement) {
 
 const CLOUD_MACHINE = '55555555-5555-4555-8555-555555555555';
 
-function place(id: string, name: string, isLocal: boolean): AgentPlace {
+function place(id: string, name: string, isLocal: boolean, provider = isLocal ? 'local' : 'e2b'): AgentPlace {
   return {
-    deployment: { id, name, kind: isLocal ? 'local' : 'e2b' },
+    deployment: { id, name, kind: provider, target: { provider } },
     is_local: isLocal,
     overrides: {},
     schedule_count: 0,
@@ -228,7 +230,7 @@ describe('the agent schedule tab', () => {
     expect(add).not.toHaveBeenCalled();
   });
 
-  it('on a place, lists that place\'s schedules and legacy ones only on this computer', async () => {
+  it("on a place, lists that place's schedules and legacy ones only on this computer", async () => {
     const LOCAL = '44444444-4444-4444-8444-444444444444';
     overview.rows = [
       schedule({ id: 'here', name: 'Here', place: on(LOCAL) }),
@@ -311,7 +313,7 @@ describe('the agent schedule tab', () => {
     expect(screen.getByTestId('agent-schedule-place-1')).toHaveTextContent('Cloud · box-1');
   });
 
-  it('a schedule of this machine that is not the agent\'s own child is written through the Trigger SDK', async () => {
+  it("a schedule of this machine that is not the agent's own child is written through the Trigger SDK", async () => {
     overview.rows = [schedule({ asset_ref: '/w/elsewhere/trigger/morning', parent_type_id: null })];
     const agent = renderSection();
     const own = vi.spyOn(agent, 'updateSchedule');
@@ -356,6 +358,36 @@ describe('the agent schedule tab', () => {
       project_id: 'p1',
     });
     expect(add).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a Flowpad cloud machine', 'e2b', 'hub'],
+    ['a connected computer of your own', 'user_machine', `deployment:${CLOUD_MACHINE}`],
+  ])('on %s a new schedule defaults to the clock that can run it', async (_what, provider, expected) => {
+    placesState.places = [place(CLOUD_MACHINE, 'box-1', false, provider)];
+    render(
+      <AgentScheduleSection agent={newAgent()} autoLaunchPrompt="Go" deploymentId={CLOUD_MACHINE} isLocal={false} />,
+    );
+    fireEvent.click(await screen.findByTestId('agent-schedule-add'));
+    expect(screen.getByTestId<HTMLSelectElement>('runs-on-picker').value).toBe(expected);
+  });
+
+  it("a cloud machine's list creates on Flowpad cloud for that machine, and shows what it made", async () => {
+    placesState.places = [place(CLOUD_MACHINE, 'box-1', false)];
+    overview.rows = [
+      hubRow({ place: { kind: 'hub', label: 'Flowpad cloud', deployment_id: CLOUD_MACHINE } }),
+      hubRow({ id: 'h2', place: { kind: 'hub', label: 'Flowpad cloud', deployment_id: LOCAL_PLACE } }),
+    ];
+    const create = vi.spyOn(Trigger, 'createOnCloud').mockResolvedValue({} as never);
+    render(
+      <AgentScheduleSection agent={newAgent()} autoLaunchPrompt="Go" deploymentId={CLOUD_MACHINE} isLocal={false} />,
+    );
+    expect(await screen.findByTestId('agent-schedule-0')).toHaveTextContent('Cloud digest');
+    expect(screen.queryByTestId('agent-schedule-1')).toBeNull();
+    fireEvent.click(screen.getByTestId('agent-schedule-add'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0][0]).toMatchObject({ runs_on: CLOUD_MACHINE, prompt: 'Go' });
   });
 
   it('moving a schedule to Flowpad cloud says so, then creates it there and deletes it here', async () => {

@@ -35,6 +35,12 @@ describe('isSessionExpired', () => {
     expect(isSessionExpired(s, at('2026-10-07T14:00:01Z'))).toBe(true);
   });
 
+  it('an unapproved invitation waits its own validity', () => {
+    const s = { status: RemoteWorkerSessionStatus.PENDING, started_at: approved, invite_valid_hours: 24 };
+    expect(isSessionExpired(s, at('2026-10-08T09:59:59Z'))).toBe(false);
+    expect(isSessionExpired(s, at('2026-10-08T10:00:00Z'))).toBe(true);
+  });
+
   it('a terminal or unstamped session never reads as expired', () => {
     const late = at('2026-10-09T00:00:00Z');
     expect(isSessionExpired({ status: RemoteWorkerSessionStatus.ENDED, approved_at: approved }, late)).toBe(false);

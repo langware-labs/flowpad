@@ -5,7 +5,7 @@ message-management operations own the stronger Stream Inbox confirmation semanti
 """
 from __future__ import annotations
 
-from flow_sdk.tags.grammar import normalize_tag
+from flow_sdk.tags.grammar import normalize_tag, tag_is_within
 
 
 async def _affected(tag):
@@ -34,7 +34,7 @@ async def rename(tag, fields: dict) -> dict:
     from flow_sdk.automations.spec_file import document_path, rewrite
     from flow_sdk.builtin.tag import Tag
     from flow_sdk.db import get_db_driver
-    from flow_sdk.stream_inbox.message_tags import _mutate, enrolled_messages
+    from flow_sdk.stream_inbox.message_tags import _update_message_processing, enrolled_messages
 
     _editable(tag)
     if not isinstance(fields, dict) or not isinstance(fields.get("name"), str):
@@ -42,6 +42,8 @@ async def rename(tag, fields: dict) -> dict:
     name = normalize_tag(fields["name"])
     if name == tag.name:
         raise ValueError("Choose a different canonical tag name.")
+    if tag_is_within(name, tag.name):
+        raise ValueError("A tag cannot move under itself. To add a tag under it, add a sub tag.")
     async with get_db_driver().write_transaction():
         if await Tag.get_by_id(Tag.allocate_id({"name": name})) is not None:
             raise ValueError("That tag already exists; rename does not merge tags.")
@@ -81,14 +83,14 @@ async def rename(tag, fields: dict) -> dict:
             return list(dict.fromkeys(name if old == tag.name else old for old in message.tags))
 
         for message in by_id.values():
-            await _mutate(str(message.id), migrate)
+            await _update_message_processing(str(message.id), migrate)
     return {"tag": successor.model_dump(mode="json"), "messages": message_count, "automations": len(rules)}
 
 
 async def delete(tag) -> dict:
     from flow_sdk.builtin.trigger import set_trigger_on
     from flow_sdk.db import get_db_driver
-    from flow_sdk.stream_inbox.message_tags import _mutate, enrolled_messages
+    from flow_sdk.stream_inbox.message_tags import _update_message_processing, enrolled_messages
 
     _editable(tag)
     async with get_db_driver().write_transaction():
@@ -115,6 +117,6 @@ async def delete(tag) -> dict:
             return [name for name in message.tags if name != tag.name]
 
         for message in by_id.values():
-            await _mutate(str(message.id), detach, wake_worker=True)
+            await _update_message_processing(str(message.id), detach, wake_worker=True)
         await tag.delete()
     return {"messages": message_count, "automations": len(rules)}

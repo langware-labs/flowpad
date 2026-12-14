@@ -145,7 +145,13 @@ describe('vibe workspace — one ask-for-help button: task + message to bob', ()
     // The Help desk moved from the footer into the first card -- same icon, same action.
     expect(await page.getByTestId('footer-helpdesk-button').count(), 'no Help desk in the footer').toBe(0);
     await ask.click();
-    await page.getByTestId('ask-for-help-helpdesk-button').waitFor({ state: 'visible', timeout: 10_000 });
+    // Help requests are not per project: with open ones anywhere on this machine (earlier runs), the
+    // button lists them first, and "New request" opens the same dialog.
+    const helpDesk = page.getByTestId('ask-for-help-helpdesk-button');
+    const newRequest = page.getByTestId('vibe-help-new');
+    await helpDesk.or(newRequest).first().waitFor({ state: 'visible', timeout: 10_000 });
+    if (await newRequest.isVisible()) await newRequest.click();
+    await helpDesk.waitFor({ state: 'visible', timeout: 10_000 });
 
     // One screen — what is wrong.
     const notes = page.getByTestId('vibe-assign-notes');
@@ -181,7 +187,7 @@ describe('vibe workspace — one ask-for-help button: task + message to bob', ()
     await submit.click();
     // The wizard closes itself on success and the conversation opens.
     await submit.waitFor({ state: 'detached', timeout: adjusted(25_000) });
-    await page.getByTestId('help-request-chip').first().waitFor({ state: 'visible', timeout: adjusted(25_000) });
+    await page.getByTestId('diagnosis-card').first().waitFor({ state: 'visible', timeout: adjusted(25_000) });
   }, adjusted(90_000));
 
   it('the task exists on alice, assigned to bob', async () => {
@@ -271,7 +277,8 @@ describe('vibe workspace — one ask-for-help button: task + message to bob', ()
     const received = await pollUntil(async () => {
       const fm: any = await bob.sdk.FlowMessage.getById(fmId).catch(() => null);
       return fm && fm.body_status === 'ready' ? fm : null;
-    }, 25_000, 'the message READY on bob');
+    // 50s (user approved up to 60s, 2026-12-10): the message waits for the diagnosis agent (~41s measured).
+    }, 50_000, 'the message READY on bob');
     expect(received.kind, 'bob reads it as a help request too (re-derived from its carrier)').toBe('help_request');
     await postApi(bob.apiUrl, `/graph/flow_message/${received.id}/download_body`, {});
 
@@ -287,6 +294,10 @@ describe('vibe workspace — one ask-for-help button: task + message to bob', ()
     expect(refs.filter((r) => r.startsWith('task-')), `task chips in ${refs.join(',')}`).toEqual([`task-${taskId}`]);
     const files = attachments.filter((a: any) => a.asset_type === 'file').map((a: any) => a.name);
     expect(files).toEqual(expect.arrayContaining(['diagnosis.value.json', 'screen.value.json']));
+
+    const result = await postApi(alice.apiUrl, `/graph/conversation/${conversationId}/help-request-diagnosis`, {});
+    expect(result.data.worker_process_id, 'the diagnosis agent recorded its assessment').toBeTruthy();
+    expect(result.data.diagnosis.local_fix, 'shared triage does not offer a local repair').toBe(false);
 
     const msgs: any[] = ((await alice.sdk.FlowMessage.query(
       new alice.sdk.QueryRequest({ type: 'flow_message', query: { conversation_id: conversationId }, name: 'ask-help all' }),
@@ -328,7 +339,7 @@ describe('the help desk (preselected): it is just a conversation', () => {
     await page.getByTestId('ask-for-help-desks').waitFor({ state: 'visible', timeout: 10_000 });
     await page.getByTestId('vibe-assign-submit').click();
 
-    await page.getByTestId('help-request-chip').first().waitFor({ state: 'visible', timeout: 25_000 });
+    await page.getByTestId('diagnosis-card').first().waitFor({ state: 'visible', timeout: 25_000 });
     expect(await page.getByText('Waiting for pickup').count(), 'no queue state on the asker side').toBe(0);
     expect(await page.getByText('Close ticket').count(), 'nothing to settle on the asker side').toBe(0);
     await page.screenshot({ path: path.join(os.tmpdir(), `ask-help-desk-${token}.png`) });

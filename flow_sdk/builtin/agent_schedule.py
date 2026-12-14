@@ -14,6 +14,7 @@ generic routes cannot serve: ``Trigger.create`` mints file-less rows,
 resyncs with ``mint=False``, so a new ``trigger.json`` written from the UI would
 never be indexed or armed.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -23,7 +24,7 @@ import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
-
+from flow_sdk.schema.data_spec.trigger_action import delivery_address
 from flow_sdk.schema.data_spec.trigger_spec import TriggerSpec
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -42,6 +43,111 @@ class ScheduleError(ValueError):
     def __init__(self, message: str, status_code: int = 400):
         super().__init__(message)
         self.status_code = status_code
+
+
+async def _deployed_as(agent: "Agent") -> bool:
+    """Whether this machine is a deployment of *agent*: signed in to the hub as it, not as a person."""
+    from flow_sdk.sources.hub_conversations import try_resolve_login_agent  # noqa: PLC0415
+
+    return await try_resolve_login_agent() == str(agent.id)
+
+
+async def schedule_block(agent: "Agent") -> str:
+    """What a deployed agent is told about scheduling itself; ``""`` anywhere else."""
+    if not await _deployed_as(agent):
+        return ""
+    return "\n".join(
+        [
+            "## Scheduling (built-in, added by Flowpad)",
+            "When someone asks you to do something later or repeatedly, add a schedule. Do not use cron, sleep or "
+            "your own timers: this machine pauses when idle, and only a Flowpad schedule wakes it.",
+            f'  flow agent schedule {agent.id} "<what to do on one run>" --name "<short name>" '
+            '--cron "<min hour day month weekday>" --timezone "<their IANA zone>" --deliver-to "<their email or id>"',
+            "--deliver-to is the person asking. Ask for their timezone when you do not know it.",
+            "It answers with a `link`. Confirm in one line and add, exactly: [View schedule](<link>)",
+            "You may have at most 10, none more often than every 15 minutes. A refusal says why: tell them.",
+            "When someone asks you to stop or change one, list yours, then cancel the one they mean (ask when more "
+            "than one fits). To change one, cancel it and add it again. You can cancel only schedules you made: for any "
+            "other (`cancellable: false`, or a refusal), say who can switch it off.",
+            f"  flow agent schedules {agent.id}",
+            f"  flow agent unschedule {agent.id} <schedule id>",
+        ]
+    )
+
+
+async def add_cloud_schedule(agent: "Agent", body: dict[str, Any]) -> Optional[dict[str, Any]]:
+    """On a deployment of *agent* the schedule belongs to Flowpad cloud (a hub Trigger), whose clock wakes a
+    paused machine; this machine's own cannot. The hub's row, or ``None`` when this machine is not one."""
+    if not await _deployed_as(agent):
+        return None
+    deliver_to = _address(body)
+    spec = _validate(_document(body, None))
+    run = next(a.run_agent for a in spec.actions if a.run_agent is not None)
+    row = {
+        "name": spec.name,
+        "description": spec.description,
+        "sched_trigger_type": spec.schedule.every,
+        "expr": spec.schedule.expr,
+        "timezone": spec.schedule.timezone,
+        "prompt": run.prompt,
+        "deliver_to": deliver_to,
+    }
+    return await _ask_cloud(agent, "self_schedule", row)
+
+
+async def _ask_cloud(agent: "Agent", action: str, payload: dict[str, Any], method: str = "POST") -> dict[str, Any]:
+    """One of the hub's self-schedule actions, for the placement this machine is."""
+    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+    from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
+
+    deployment = await agent.local_deployment()  # the hub's own id (``agent_places.adopt_deployment``)
+    payload = {**payload, "runs_on": str(deployment.id)}
+    sent = {"params": payload} if method == "GET" else {"payload": payload}
+    try:
+        return await HubProxy.call(method, "agent", str(agent.id), action, strict=True, **sent)
+    except HubError as exc:
+        raise ScheduleError(f"Flowpad cloud refused: {exc.reason}", status_code=502) from exc
+
+
+async def list_schedules(agent: "Agent") -> list[dict[str, Any]]:
+    """The agent's schedules: this computer's; on a deployment of it, also this placement's on Flowpad cloud."""
+    from flow_sdk.builtin.trigger import Trigger  # noqa: PLC0415
+
+    rows = await Trigger.get_all({"parent_type_id": str(agent.typeid), "trigger_type": "schedule"})
+    if not await _deployed_as(agent):
+        return [row.model_dump(mode="json") for row in rows]
+    # The ones that came as files with the project run on this machine's own clock: listed too, so the agent can
+    # say they exist. A person wrote them (the agent's own are made on the cloud), so it may not cancel them.
+    here = str((await agent.local_deployment()).id)
+    shown = {"id", "name", "sched_trigger_type", "expr", "timezone", "enabled", "next_run", "deliver_to"}
+    files = [
+        {
+            **row.model_dump(mode="json", include=shown),
+            "prompt": next((a.prompt for a in row.actions if a.prompt), ""),
+            "cancellable": False,
+        }
+        for row in rows
+        if not row.runs_on or row.runs_on == here
+    ]
+    return files + (await _ask_cloud(agent, "self_schedules", {}, method="GET"))["schedules"]
+
+
+async def remove_deployed_schedule(agent: "Agent", trigger_id: str) -> bool:
+    """Cancel a schedule on a deployment of *agent*: one Flowpad cloud holds is cancelled there (the hub lets the
+    agent remove only what it made); one that is a file here is a person's, and refused. ``False`` when this
+    machine is no deployment of *agent* (``remove_schedule``)."""
+    from flow_sdk.api.api_types.identifier import is_valid_entity_id  # noqa: PLC0415
+    from flow_sdk.builtin.trigger import Trigger  # noqa: PLC0415
+
+    if not await _deployed_as(agent):
+        return False
+    if is_valid_entity_id(trigger_id) and await Trigger.get_by_id(trigger_id) is not None:
+        raise ScheduleError(
+            "a person wrote this schedule into the project: only they can switch it off, in Automations",
+            status_code=403,
+        )
+    await _ask_cloud(agent, "self_unschedule", {"trigger_id": trigger_id})
+    return True
 
 
 def agent_folder(agent: "Agent") -> Path:
@@ -92,6 +198,14 @@ def _document(body: dict[str, Any], base: Optional[dict[str, Any]]) -> dict[str,
     return doc
 
 
+def _address(body: dict[str, Any]) -> str:
+    """Who the request says the results go to. Kept on this machine's row, never in the document."""
+    try:
+        return delivery_address(body.get("deliver_to"))
+    except ValueError as exc:
+        raise ScheduleError(str(exc)) from exc
+
+
 def _validate(doc: dict[str, Any]) -> TriggerSpec:
     """Parse the document AND the clock, so a bad cron fails the save, not the fire —
     the shared automation-file check, plus "this has to be a schedule"."""
@@ -121,11 +235,15 @@ async def _index(folder: Path, *, owner: "Optional[Trigger]" = None) -> "Trigger
     from flow_sdk.fs_store.resolve import index_one, resolve_asset  # noqa: PLC0415
 
     resolved = await resolve_asset(
-        folder, write=True, type_name=TRIGGER_FAMILY, strict=True,
+        folder,
+        write=True,
+        type_name=TRIGGER_FAMILY,
+        strict=True,
         owner_id=str(owner.id) if owner is not None else None,
     )
     record = await index_one(
-        resolved, notify=True,
+        resolved,
+        notify=True,
         scope=owner.scope if owner is not None else None,
         project_id=owner.project_id if owner is not None else None,
     )
@@ -177,6 +295,7 @@ async def add_schedule(agent: "Agent", body: dict[str, Any]) -> "Trigger":
     if not name:
         raise ScheduleError("name is required")
     await _check_place(agent, body)
+    deliver_to = _address(body)
     spec = _validate(_document({**body, "name": name}, None))
     folder = agent_folder(agent) / AGENTIC_ASSETS_DIR / TRIGGER_FAMILY / folder_slug(name.lower(), "schedule")
     info = SchemaRegistry.get(TRIGGER_FAMILY)
@@ -188,9 +307,12 @@ async def add_schedule(agent: "Agent", body: dict[str, Any]) -> "Trigger":
             trigger = await _index(folder)
     except AssetPathCollisionError as exc:
         raise ScheduleError(str(exc), status_code=409) from exc
-    # Made here, by the person here: it starts on unless they said off. On/off never goes in the file.
-    from flow_sdk.builtin.trigger import set_trigger_on  # noqa: PLC0415
+    # Made here, by the person here: it starts on unless they said off. On/off never goes in the file,
+    # and neither does who gets the results.
+    from flow_sdk.builtin.trigger import set_trigger_delivery, set_trigger_on  # noqa: PLC0415
 
+    if deliver_to:
+        await set_trigger_delivery(trigger, deliver_to)
     return await set_trigger_on(trigger, bool(body.get("enabled", True)))
 
 
@@ -201,6 +323,7 @@ async def update_schedule(agent: "Agent", trigger_id: str, body: dict[str, Any])
 
     trigger = await _owned(agent, trigger_id)
     await _check_place(agent, body)
+    deliver_to = _address(body)
     folder = Path(trigger.asset_ref)
     try:
         base = json.loads((folder / TRIGGER_JSON).read_text(encoding="utf-8"))
@@ -209,6 +332,10 @@ async def update_schedule(agent: "Agent", trigger_id: str, body: dict[str, Any])
     spec = _validate(_document(body, base if isinstance(base, dict) else None))
     _write(folder, spec)
     fresh = await _index(folder, owner=trigger)
+    if "deliver_to" in body:
+        from flow_sdk.builtin.trigger import set_trigger_delivery  # noqa: PLC0415
+
+        fresh = await set_trigger_delivery(fresh, deliver_to)
     if "enabled" in body:
         from flow_sdk.builtin.trigger import set_trigger_on  # noqa: PLC0415
 

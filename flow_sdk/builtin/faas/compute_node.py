@@ -1004,7 +1004,7 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
 
     async def _terminal_close(self, body: dict, background_tasks: BackgroundTasks) -> ApiResponse:
         from flow_sdk.builtin.agentic_process import AgenticProcess
-        from flow_sdk.builtin.process_lifecycle import ProcessStatus
+        from flow_sdk.builtin.agentic_process.session_status import StatusEvent
         from flow_sdk.builtin.shell import Shell as ShellEntity
 
         targets = body.get("targets") if isinstance(body, dict) else None
@@ -1034,7 +1034,7 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
                     missing.append(canonical)
                     continue
                 shell_id = getattr(proc, "shell_id", None)
-                proc.status = ProcessStatus.STOPPING.value
+                proc.apply_status(StatusEvent.EXIT_REQUESTED)
                 proc.visible = False
                 await proc.save()
                 # Strip membership is the Tab entity (visible=true), not
@@ -1288,7 +1288,15 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         a name no visible project holds — a clone's folder name becomes its project's name."""
         from flow_sdk.builtin.project import Project  # noqa: PLC0415
 
-        return await Project.free_name(leaf, taken=lambda name: cls._next_free_leaf(name, base=base) != name)
+        return await Project.free_name(leaf, taken=lambda name: cls._leaf_taken(name, base=base))
+
+    @classmethod
+    def _leaf_taken(cls, leaf: str, base: str | None = None) -> bool:
+        """Is the folder a clone of ``leaf`` would take already claimed? Compared to the
+        leaf the slot actually uses (spaces → dashes), never the raw name."""
+        from flow_sdk.fs_store.origin.git_origin import clone_leaf  # noqa: PLC0415
+
+        return cls._next_free_leaf(leaf, base=base) != clone_leaf(leaf)
 
     @staticmethod
     def _next_free_leaf(leaf: str, base: str | None = None) -> str:
@@ -1600,7 +1608,9 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         if error:
             return error
         suggested = self._next_free_leaf(name, base=workspace_root)
-        return ApiSuccessResponse(data={"available": suggested == name, "suggested": suggested})
+        return ApiSuccessResponse(
+            data={"available": not self._leaf_taken(name, base=workspace_root), "suggested": suggested}
+        )
 
     @action.post(action_name="set-default-project")
     async def _set_default_project_action(self) -> ApiResponse:
@@ -1784,6 +1794,29 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         except HubEndpointBindError as exc:
             return ApiFailResponse(message=str(exc), status_code=exc.status_code)
 
+    @action.all(action_name="sentry-info", methods=["get", "post"])
+    async def _sentry_info_action(self) -> ApiResponse:
+        """GET the browser error-reporting config and its freshness; POST (no sub-path, no body) to
+        re-read it from the hub. There is deliberately NO write: a body is never read, so no HTTP
+        caller -- a browser, a worker on the box -- can point this box's error reports anywhere but
+        where its hub says (``instance_settings/sentry_info.py``). The hub POSTs on workspace-ready."""
+        from flow_sdk.instance_settings.sentry_info import (  # noqa: PLC0415
+            sentry_info_status,
+            sync_sentry_info_from_hub,
+        )
+        from flow_sdk.schema.data_spec.sentry_info_spec import SentryInfoSyncResult  # noqa: PLC0415
+
+        request_info = get_current_request_info()
+        method = (request_info.request.method if request_info and request_info.request else "GET").upper()
+        sub_path = (request_info.sub_path or "").strip("/") if request_info else ""
+        if method == "GET" and not sub_path:
+            return ApiSuccessResponse(data=sentry_info_status().model_dump(mode="json"))
+        if method == "POST" and not sub_path:
+            outcome = await sync_sentry_info_from_hub()
+            result = SentryInfoSyncResult(outcome=outcome, **sentry_info_status().model_dump())
+            return ApiSuccessResponse(data=result.model_dump(mode="json"))
+        return ApiFailResponse(message=f"Unknown sentry-info request {method} {sub_path!r}", status_code=404)
+
     @action.post(action_name="find-local-repo")
     async def _find_local_repo(self) -> ApiResponse:
         """Locate a local clone whose ``origin`` matches a GitOrigin.
@@ -1864,9 +1897,10 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
 
         GET is a pure read of the stores that own each fact -- no probe, no network.
         POST ``status/refresh`` (optional body ``{"kinds": [...]}``) is the one verb that
-        re-discovers CLIs and re-probes their logins; it returns the refreshed record.
+        re-discovers CLIs and re-probes their logins; it returns the refreshed record. With
+        ``after_process`` it returns at once and refreshes when a turn of that run ends (an update).
         """
-        from flow_sdk.core.status import build_status, refresh_status  # noqa: PLC0415
+        from flow_sdk.core.status import build_status, refresh_status, refresh_status_after  # noqa: PLC0415
 
         request_info = get_current_request_info()
         method = (request_info.request.method if request_info and request_info.request else "GET").upper()
@@ -1876,7 +1910,11 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
                 return ApiFailResponse(message=f"unknown status verb {sub_path!r}; POST status/refresh")
             body = await request_info.get_post_data() or {}
             kinds = body.get("kinds") if isinstance(body, dict) else None
-            await refresh_status(list(kinds) if kinds else None)
+            after_process = body.get("after_process") if isinstance(body, dict) else None
+            if after_process:
+                refresh_status_after(str(after_process), list(kinds) if kinds else None)
+            else:
+                await refresh_status(list(kinds) if kinds else None)
         status = await build_status()
         return ApiSuccessResponse(data=status.model_dump(mode="json"))
 
@@ -2221,12 +2259,13 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         """Mutating git operations (e.g. ``push``). Delegates to GitRepo.dispatch().
 
         Routing (via sub_path):
-            POST /git-ops/push          body { workdir } → commit-all + pull --rebase + push
+            POST /git-ops/push          body { workdir } → commit-all + bring the remote in + push
             POST /git-ops/fetch         body { workdir } → git fetch, then status (fresh ``behind``)
-            POST /git-ops/pull          body { workdir } → pull --rebase --autostash
+            POST /git-ops/pull          body { workdir } → fetch, then rebase (or merge over an unpushed merge)
             POST /git-ops/init          body { workdir } → git init + Flowpad config (idempotent)
             POST /git-ops/restore-file  { workdir, file, hash } → checkout file at revision
             POST /git-ops/discard-file  { workdir, file, status } → undo a file's pending change
+            POST /git-ops/discard-all   { workdir } → undo every pending change
             POST /git-ops/stage-file    { workdir, file } → stage just this file
             POST /git-ops/unstage-file  { workdir, file } → unstage just this file
         """

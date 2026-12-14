@@ -53,7 +53,7 @@ async def test_get_lists_the_decision_apis(bootstrapped_client, hub):
     body = (await bootstrapped_client.get(f"{PATH}/endpoints")).json()
     assert body["status"] == "SUCCESS"
     assert body["data"] == [
-        {"id": OFFER.id, "name": "Jev", "kinds": ["decision"], "enabled": True, "host": "api.typesafe.ai"}
+        {"id": OFFER.id, "name": "Jev", "kinds": ["decision"], "enabled": True, "host": "api.typesafe.ai", "serves": {}}
     ]
 
 

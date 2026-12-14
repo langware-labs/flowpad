@@ -263,6 +263,24 @@ else:
         PtyProcess = None
         _pty_import_error = f"ptyprocess: {e}"
 
+
+def _default_terminal_signals() -> None:
+    """Run in a PTY's child before it execs: Ctrl-C and Ctrl-\\ act on what the terminal runs.
+
+    A backend started detached (``nohup``, a shell's ``&``) has both ignored, an ignored signal
+    survives ``exec``, and bash cannot give it back to a command it starts -- so Ctrl-C in such a
+    backend's terminal stopped nothing."""
+    import signal  # noqa: PLC0415
+
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    signal.signal(signal.SIGQUIT, signal.SIG_DFL)
+
+
+#: ``PtyProcess.spawn`` keywords for the above; winpty has no such hook (and no such inheritance).
+_TERMINAL_SIGNALS: dict[str, Any] = (
+    {} if sys.platform == PLATFORM_WIN32 else {"preexec_fn": _default_terminal_signals}
+)
+
 # Unix-only imports (for fallback process management)
 if sys.platform != PLATFORM_WIN32:
     import fcntl
@@ -974,6 +992,7 @@ class LocalComputeProvider(ComputeProvider):
                         cwd=pty_working_dir,
                         env=env,
                         dimensions=(rows, cols),
+                        **_TERMINAL_SIGNALS,
                     )
                 except Exception as spawn_exc:
                     # Don't let the spawn failure reach the caller as a bare
@@ -1272,7 +1291,15 @@ class LocalComputeProvider(ComputeProvider):
                 sends VFS-relative paths (no leading slash) — we rewrite those to
                 absolute OS paths here so the native dialogs can consume them.
             mode: ``"folder"`` (default) or ``"file"`` — which picker to show.
+
+        The dialog stays open until the person answers it, so it runs in a worker thread:
+        on the event loop it froze every other request of this backend for as long as it was up.
         """
+        return await asyncio.to_thread(self._pick_path_blocking, initial_dir, mode)
+
+    @staticmethod
+    def _pick_path_blocking(initial_dir: str | None, mode: str) -> str | None:
+        """``pick_folder``'s native dialog — blocks until it is answered; never call it on the event loop."""
         import subprocess
 
         from flow_sdk.config import get_os_root_path

@@ -1,6 +1,7 @@
 """``flow agent deploy``: resolves the agent by name, deploys ITS PROJECT with it as main agent through the
 running app, and a readiness
 refusal exits 1 naming each missing item and the deployment — nothing deployed. The app is a double."""
+
 from __future__ import annotations
 
 import json
@@ -18,9 +19,19 @@ AGENT_ID = "0b1c9a2e-5f4d-4c3b-9a8e-7d6c5b4a3f21"
 PROJECT_ID = "5e4d3c2b-1a09-4f8e-8d7c-6b5a4f3e2d1c"
 ACTIVITY = {"path": "deploy", "subject_entity": f"project-{PROJECT_ID}"}
 ROW = {"id": AGENT_ID, "name": "researcher", "project_id": PROJECT_ID}
-READINESS = {"agent_id": AGENT_ID, "deployment_id": "d-1", "environment": "production", "ready": False,
-             "items": [{"requirement": {"kind": "credential", "name": "stripe"}, "status": "missing",
-                        "fix": "flow credentials set stripe --stdin"}]}
+READINESS = {
+    "agent_id": AGENT_ID,
+    "deployment_id": "d-1",
+    "environment": "production",
+    "ready": False,
+    "items": [
+        {
+            "requirement": {"kind": "credential", "name": "stripe"},
+            "status": "missing",
+            "fix": "flow credentials set stripe --stdin",
+        }
+    ],
+}
 
 
 @pytest.fixture
@@ -41,8 +52,14 @@ def app(monkeypatch):
         if url.endswith("/watch"):
             return {}
         if not state["ready"]:
-            on_error(409, {"status": "FAIL", "message": "not ready to deploy: stripe missing",
-                           "data": {"code": "not_ready", "readiness": READINESS}})
+            on_error(
+                409,
+                {
+                    "status": "FAIL",
+                    "message": "not ready to deploy: stripe missing",
+                    "data": {"code": "not_ready", "readiness": READINESS},
+                },
+            )
         if payload.get("provider") == "local":
             return {"agent_id": AGENT_ID, "deployment": {"id": "d-local"}}
         return {"agent_id": AGENT_ID, "activity": ACTIVITY, "deployment_id": "d-1"}
@@ -56,14 +73,25 @@ def app(monkeypatch):
 def test_deploys_an_agent_named_by_its_name(app):
     calls, _ = app
 
-    result = CliRunner().invoke(flow_cli.app, ["agent", "deploy", "researcher", "--environment", "staging", "--no-blocking"])
+    result = CliRunner().invoke(
+        flow_cli.app, ["agent", "deploy", "researcher", "--environment", "staging", "--no-blocking"]
+    )
 
     assert result.exit_code == 0, result.stdout
     assert json.loads(result.stdout) == {
-        "ok": True, "agent_id": AGENT_ID, "project_id": PROJECT_ID, "activity": ACTIVITY, "deployment_id": "d-1"
+        "ok": True,
+        "agent_id": AGENT_ID,
+        "project_id": PROJECT_ID,
+        "activity": ACTIVITY,
+        "deployment_id": "d-1",
     }
     assert calls[-1][1].endswith(f"/project/{PROJECT_ID}/deploy")
-    assert calls[-1][2] == {"environment": "staging", "provider": "e2b", "main_agent_id": f"agent-{AGENT_ID}"}
+    assert calls[-1][2] == {
+        "environment": "staging",
+        "provider": "e2b",
+        "main_agent_id": f"agent-{AGENT_ID}",
+        "identity": "deployment",
+    }
 
 
 def test_deploys_on_the_provider_named_by_provider(app):
@@ -72,7 +100,21 @@ def test_deploys_on_the_provider_named_by_provider(app):
     result = CliRunner().invoke(flow_cli.app, ["agent", "deploy", AGENT_ID, "--provider", "gcp_vm", "--no-blocking"])
 
     assert result.exit_code == 0, result.stdout
-    assert calls[-1][2] == {"environment": None, "provider": "gcp_vm", "main_agent_id": f"agent-{AGENT_ID}"}
+    assert calls[-1][2] == {
+        "environment": None,
+        "provider": "gcp_vm",
+        "main_agent_id": f"agent-{AGENT_ID}",
+        "identity": "deployment",
+    }
+
+
+def test_signs_the_machine_in_as_the_identity_named_by_identity(app):
+    calls, _ = app
+
+    result = CliRunner().invoke(flow_cli.app, ["agent", "deploy", AGENT_ID, "--identity", "agent", "--no-blocking"])
+
+    assert result.exit_code == 0, result.stdout
+    assert calls[-1][2]["identity"] == "agent"
 
 
 def test_lists_the_providers_the_hub_offers(app):
@@ -97,10 +139,19 @@ def test_providers_while_signed_out_is_refused(app):
 
 def _report(state: str, steps: dict[str, str], message: str | None = None) -> dict:
     """The frame the app sends a watcher of the project each time its deploy activity changes."""
-    return {"message_type": "flow_data_msg", "to_entity": f"project-{PROJECT_ID}",
-            "flow_data": {"element_type": "progress_report",
-                          "attributes": {"path": "deploy", "state": state, "message": message,
-                                         "children": [{"name": n, "state": st} for n, st in steps.items()]}}}
+    return {
+        "message_type": "flow_data_msg",
+        "to_entity": f"project-{PROJECT_ID}",
+        "flow_data": {
+            "element_type": "progress_report",
+            "attributes": {
+                "path": "deploy",
+                "state": state,
+                "message": message,
+                "children": [{"name": n, "state": st} for n, st in steps.items()],
+            },
+        },
+    }
 
 
 class _Frames(list):
@@ -223,7 +274,11 @@ def test_a_local_deploy_has_nothing_to_follow_and_never_blocks(app, monkeypatch)
 
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout) == {
-        "ok": True, "agent_id": AGENT_ID, "project_id": PROJECT_ID, "activity": None, "deployment_id": "d-local"
+        "ok": True,
+        "agent_id": AGENT_ID,
+        "project_id": PROJECT_ID,
+        "activity": None,
+        "deployment_id": "d-local",
     }
 
 
@@ -252,3 +307,27 @@ def test_an_agent_in_no_project_is_refused(app, monkeypatch):
     result = CliRunner().invoke(flow_cli.app, ["agent", "deploy", "researcher"])
 
     assert result.exit_code == int(ExitCode.REFUSED) and "NO_PROJECT" in result.output
+
+
+def test_an_agent_running_elsewhere_is_moved_only_with_move(app, monkeypatch):
+    calls, _ = app
+    message = "researcher already runs on box-x. Nothing was deployed. To move it here, deploy again with --move."
+
+    def post(url, payload, *, on_error, **_):
+        calls.append(("POST", url, payload))
+        if not payload.get("confirm_move"):
+            on_error(
+                409, {"status": "FAIL", "message": message, "data": {"code": "already_placed", "machine": "box-x"}}
+            )
+        return {"deployment_id": "d-1"}
+
+    monkeypatch.setattr(agent_cmd, "post_graph_json", post)
+    deploy = ["agent", "deploy", "researcher", "--no-blocking"]
+
+    refused = CliRunner().invoke(flow_cli.app, deploy)
+    moved = CliRunner().invoke(flow_cli.app, [*deploy, "--move"])
+
+    assert refused.exit_code == int(ExitCode.REFUSED)
+    assert "box-x" in refused.output and "--move" in refused.output
+    assert moved.exit_code == 0, moved.output
+    assert calls[-1][2]["confirm_move"] is True

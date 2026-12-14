@@ -29,7 +29,8 @@ import pytest
 
 import flow_sdk.builtin.agentic_process.agentic_process as ap_module
 from flow_sdk.api.api_types.identifier import mint_uuid
-from flow_sdk.builtin.agentic_process import AgenticProcess, ProcessStatus
+from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.builtin.agentic_process.agentic_process import (
     _DEBOUNCE_TASKS,
     _LAST_BROADCAST_KEYS,
@@ -107,7 +108,7 @@ def _append_last_lines(path: Path, sid: str, title: str) -> None:
         fh.write("".join(json.dumps(r) + "\n" for r in rows))
 
 
-async def _make_process(status: ProcessStatus = ProcessStatus.RUNNING, **overrides) -> tuple[AgenticProcess, Path]:
+async def _make_process(status: str = ss.READY, **overrides) -> tuple[AgenticProcess, Path]:
     sid = mint_uuid()
     path = _write_body(sid)
     fields = dict(
@@ -188,7 +189,7 @@ async def test_last_lines_before_exit_release_everything_and_still_name(monkeypa
 
     assert _held(key) == NOTHING
     row = await AgenticProcess.get_by_id(key)
-    assert row.status == ProcessStatus.STOPPED.value
+    assert row.status == ss.CLOSED
     assert row.name == "Title from the last lines", "the armed flush must finish, not be cancelled"
 
 
@@ -218,19 +219,20 @@ async def test_recoverable_signal_keeps_state_for_the_respawn(monkeypatch):
     await transcript_streamer_registry.notify_change(path)
     await _settle_flushes()
     _REINDEX_WATERMARKS[key] = 5
+    before = (await AgenticProcess.get_by_id(key)).status
 
     await _worker_exits(proc, -int(signal.SIGTERM), monkeypatch)
     await _settle_flushes()
 
     held = _held(key)
     assert held["broadcast_key"] and held["watermark"] and held["recovered"]
-    assert (await AgenticProcess.get_by_id(key)).status == ProcessStatus.RUNNING.value
+    assert (await AgenticProcess.get_by_id(key)).status == before  # kept for the respawn
     ap_module._release_process_transcript_state(proc)
 
 
 @pytest.mark.asyncio
 async def test_starting_process_keeps_its_buffer_across_a_flush():
-    proc, path = await _make_process(status=ProcessStatus.STARTING)
+    proc, path = await _make_process(status=ss.STARTING)
     key = str(proc.id)
 
     await transcript_streamer_registry.notify_change(path)
@@ -254,4 +256,4 @@ async def test_headless_exit_releases_state():
     await _settle_flushes()
 
     assert _held(key) == NOTHING
-    assert (await AgenticProcess.get_by_id(key)).status == ProcessStatus.STOPPED.value
+    assert (await AgenticProcess.get_by_id(key)).status == ss.CLOSED

@@ -20,7 +20,12 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useLlmEndpointChain } from '@src/components/llm-endpoints/use-llm-endpoints';
 import { endpointIdFromTypeId } from '@src/components/llm-endpoints/llm-endpoints-pointer';
 
-import { allocationFromChain, TokenAllocationField, tokenAllocationComplete } from '../TokenAllocationField';
+import {
+  allocationFromChain,
+  TokenAllocationField,
+  tokenAllocationComplete,
+  useTokenAllocationProblem,
+} from '../TokenAllocationField';
 
 export function useDeploymentFunding(deployment: Deployment | null | undefined) {
   return useQuery({
@@ -132,6 +137,7 @@ function ChangeAllocation({
   // an unseeded `null` would read as "unchecked" and saving it would drop the allocation.
   const [seeded, setSeeded] = useState(false);
   const [busy, setBusy] = useState(false);
+  const problem = useTokenAllocationProblem(value);
   const own = funding?.kind === 'allocation';
   const chain = useLlmEndpointChain(
     editing && own && funding.endpoint_typeid ? endpointIdFromTypeId(funding.endpoint_typeid) : undefined,
@@ -208,7 +214,7 @@ function ChangeAllocation({
         <Button
           size="sm"
           onClick={() => void save()}
-          disabled={busy || !seeded || (value !== null && !tokenAllocationComplete(value))}
+          disabled={busy || !seeded || !!problem || (value !== null && !tokenAllocationComplete(value))}
           data-testid="deployment-allocation-save"
         >
           {busy ? '…' : t`Save`}

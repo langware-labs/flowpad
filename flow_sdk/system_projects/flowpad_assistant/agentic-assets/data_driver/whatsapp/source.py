@@ -488,6 +488,7 @@ class WhatsAppSource(MessageSource):
                 ready=False,
                 detail="Meta refused the token. A temporary token from the setup page expires in 24 hours — "
                 "create a System User token for one that does not.",
+                refused=True,
             )
         except SourceError as exc:
             if is_transient(exc):
@@ -591,7 +592,7 @@ class WhatsAppSource(MessageSource):
         """This number as an account claim on the hub's ``webhook/@whatsapp`` chain (the generic
         ``public-webhook`` step asks): the hub proves the token reads this number, keeps the app secret and
         verify token write-only, checks Meta's signature at its edge and hands each message to this channel.
-        A number on a server of one's own (``base_url``: a WAHA service speaking Meta's API) is proven THERE.
+        A number on a server of one's own (``base_url``: a bridge service speaking Meta's API) is proven THERE.
         ``None`` until the number, its token and its app secret are known.
 
         A group source is a group claim UNDER that account claim (``under``): the hub routes the group's
@@ -776,6 +777,10 @@ class WhatsAppSource(MessageSource):
         params: dict[str, Any] = {k: v for k, v in (("limit", limit), ("after", after)) if v}
         return await self._graph("GET", f"{self._number()}/groups", params=params)
 
+    async def rooms(self) -> list[dict]:
+        return [{"id": str(g["id"]), "name": str(g.get("subject") or g["id"])}
+                for g in (await self.list_groups()).get("data") or [] if g.get("id")]
+
     async def group_info(self, group_id: str) -> dict:
         """The group's subject, description, participants, their count and its join approval mode."""
         return await self._graph("GET", _group_id(group_id), params={"fields": GROUP_FIELDS})
@@ -792,7 +797,7 @@ class WhatsAppSource(MessageSource):
 
     async def add_participants(self, group_id: str, wa_ids: list[str]) -> dict:
         """Add people directly. NOT a Meta call — Meta adds people only through the invite link; a service
-        speaking Meta's API over WhatsApp Web (waha-service) extends it with this. Refused, it says so."""
+        speaking Meta's API over WhatsApp Web extends it with this. Refused, it says so."""
         try:
             return await self._graph("POST", f"{_group_id(group_id)}/participants", json=_participants(wa_ids))
         except (Rejected, NotFound) as exc:

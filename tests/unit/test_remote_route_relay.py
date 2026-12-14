@@ -21,7 +21,7 @@ from starlette.responses import StreamingResponse
 
 from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.agentic_process import AgenticProcess
-from flow_sdk.builtin.process_lifecycle import ProcessStatus
+from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.cloud_client.hub_proxy import HubProxy
 from flow_sdk.cloud_client.shared.errors import HubError
 from flow_sdk.request_context.request_info import RequestInfo
@@ -32,7 +32,7 @@ pytestmark = pytest.mark.timeout(30)  # do not increase timeout without approval
 PROCESS_ID = "94a0f167-25db-40d3-8ef9-c699a349d79d"
 DESCRIPTOR = {
     "id": PROCESS_ID,
-    "status": ProcessStatus.RUNNING.value,
+    "status": ss.READY,
     "session_id": "hub-session-1",
     "busy": False,
     "worker_status": "complete",
@@ -177,7 +177,7 @@ async def test_use_on_a_remote_placement_adopts_the_hubs_process_at_its_id(hub):
     assert route.id == PROCESS_ID and route.hub_route is True and route.remote is True
     assert route.deployment_id == there.id and route.target_typeid_str == str(agent.typeid)
     assert route.process_type == "chat" and route.pty_mode is False and route.visible is True
-    assert route.status == ProcessStatus.RUNNING.value and route.session_id == "hub-session-1"
+    assert route.status == ss.READY and route.session_id == "hub-session-1"
     assert (await AgenticProcess.get_by_id(PROCESS_ID)).model_dump(mode="json")["total_cost_usd"] == 0.07
 
 

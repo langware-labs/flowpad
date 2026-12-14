@@ -1,10 +1,10 @@
-import { AgenticProcess, isProcessEnded, tabKey, tabManager, TypeId } from '@sdk';
+import { AgenticProcess, isEnded, tabKey, tabManager, TypeId } from '@sdk';
 import { useEntity } from '@src/hooks/entity-hooks';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useTerminalTabs } from '@src/tabs/use-tab-manager';
 import { Fragment, memo, useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { terminalPool, type TerminalPoolSnapshot } from './terminal-pool';
+import { isPanelActive, panelTakesFocus, terminalPool, type TerminalPoolSnapshot } from './terminal-pool';
 import { TerminalPanel } from './TerminalPanel';
 
 /**
@@ -19,8 +19,12 @@ import { TerminalPanel } from './TerminalPanel';
  * re-laid-out a character per line, which for a long chat took seconds each time
  * the user left its tab (FLOWPAD-2193). `inert` keeps anything parked out of the
  * focus order and away from clicks.
+ *
+ * `hostedKey`: the panel of the session the workspace on screen hosts
+ * (`workspacePanelKey`), '' for none — given by the page layer, derived from the
+ * address in the same render the URL changed.
  */
-export function TerminalPool() {
+export function TerminalPool({ hostedKey = '' }: { hostedKey?: string }) {
   const snapshot = useSyncExternalStore(terminalPool.subscribe, terminalPool.getSnapshot, terminalPool.getSnapshot);
   const parkingRef = useCallback((el: HTMLDivElement | null) => {
     // React 18 has no `inert` prop; the attribute is what the browser reads.
@@ -43,19 +47,19 @@ export function TerminalPool() {
       />
       {/* Nothing is subscribed to the tab store until a slot has shown a terminal:
           pages that never show one (hub, discover, landings) start nothing. */}
-      {snapshot.mounted.size > 0 && <PooledPanels snapshot={snapshot} />}
+      {snapshot.mounted.size > 0 && <PooledPanels snapshot={snapshot} hostedKey={hostedKey} />}
     </>
   );
 }
 
-function PooledPanels({ snapshot }: { snapshot: TerminalPoolSnapshot }) {
+function PooledPanels({ snapshot, hostedKey }: { snapshot: TerminalPoolSnapshot; hostedKey: string }) {
   const tabs = useTerminalTabs('all');
   // The tab the URL shows, read in the SAME render the URL changed. `snapshot.shown` only
   // follows one commit later (a slot publishes from a layout effect), and in that commit the
   // tab being LEFT still looked active while the view mode had already moved to the new
   // tab's: the panel just left ran its mode reconcile against the new surface and remounted
   // its chat pane (a 400-row chat: 3.6 s to draw again on the way back). A panel is active
-  // only while both agree.
+  // only while both agree. `hostedKey` comes from the same address, for the same reason.
   const { currentDock } = useDockNavigation();
   const urlKey = currentDock?.tabHash ?? '';
   const liveKeys = useMemo(() => new Set(tabs.map(tabKey)), [tabs]);
@@ -72,6 +76,7 @@ function PooledPanels({ snapshot }: { snapshot: TerminalPoolSnapshot }) {
         .filter((tab) => snapshot.mounted.has(tabKey(tab)))
         .map((tab) => {
           const key = tabKey(tab);
+          const isActive = isPanelActive(key, snapshot.shown, urlKey, hostedKey);
           return (
             <Fragment key={key}>
               {tab.target_type === AgenticProcess.type && !!tab.target_id && (
@@ -82,7 +87,14 @@ function PooledPanels({ snapshot }: { snapshot: TerminalPoolSnapshot }) {
                 />
               )}
               {createPortal(
-                <TerminalPanel tab={tab} isActive={snapshot.shown.has(key) && key === urlKey} />,
+                <TerminalPanel
+                  tab={tab}
+                  isActive={isActive}
+                  bare={snapshot.adopted.has(key)}
+                  // Read only while active: a panel off screen keeps one value, so an
+                  // address change does not re-render every pooled terminal.
+                  autoFocus={!isActive || panelTakesFocus(key, urlKey, liveKeys.has(urlKey))}
+                />,
                 terminalPool.container(key),
               )}
             </Fragment>
@@ -116,7 +128,7 @@ const ReleaseWhenEnded = memo(function ReleaseWhenEnded({
   shown: boolean;
 }) {
   const { data: process } = useEntity<AgenticProcess>(new TypeId(AgenticProcess.type, processId));
-  const ended = !!process?.status && isProcessEnded(process.status) && !process.isHeadless;
+  const ended = !!process?.status && isEnded(process.status) && !process.isHeadless;
   useEffect(() => {
     if (ended && !shown) terminalPool.release(tabHash);
   }, [ended, shown, tabHash]);

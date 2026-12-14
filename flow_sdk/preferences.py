@@ -8,6 +8,7 @@ does merge-writes in ``flow_sdk/server/routes/bootstrap.py`` (`_read_pref` /
 import-light reader for backend components that must not import the routes
 package (e.g. the indexer factory).
 """
+
 from __future__ import annotations
 
 import json
@@ -15,6 +16,9 @@ from typing import Any
 
 PREF_SHARE_MESSAGE_STATUS = "preferences.notifications.share_message_status"
 DEFAULT_SHARE_MESSAGE_STATUS = True
+#: How many hours a live-session invitation we send waits for the host's Approve.
+PREF_LIVE_SESSION_INVITE_HOURS = "preferences.notifications.live_session_invite_hours"
+DEFAULT_LIVE_SESSION_INVITE_HOURS = 24
 #: SmartNavigationLog: append every smart-navigation decision to a dataset in Flowpad's temp folder.
 PREF_SMART_NAVIGATION_LOG = "preferences.advanced.smart_navigation_log"
 #: Secured transfer: this install publishes a device key so members can send it credential values (on unless turned off).
@@ -75,6 +79,15 @@ def message_status_sharing_enabled() -> bool:
     return bool(read_instance_pref(PREF_SHARE_MESSAGE_STATUS, DEFAULT_SHARE_MESSAGE_STATUS))
 
 
+def live_session_invite_hours() -> int:
+    """Hours a live-session invitation stays valid; the default for a missing or non-positive value."""
+    try:
+        hours = int(read_instance_pref(PREF_LIVE_SESSION_INVITE_HOURS, DEFAULT_LIVE_SESSION_INVITE_HOURS))
+    except (TypeError, ValueError):
+        return DEFAULT_LIVE_SESSION_INVITE_HOURS
+    return hours if hours > 0 else DEFAULT_LIVE_SESSION_INVITE_HOURS
+
+
 def secure_receiving_enabled() -> bool:
     """Whether this install can receive credential values by secured transfer (its device key is published)."""
     return bool(read_instance_pref(PREF_SECURE_RECEIVING, DEFAULT_SECURE_RECEIVING))
@@ -110,6 +123,24 @@ def write_instance_pref(key: str, value: Any) -> bool:
         return True
     except OSError:
         return False
+
+
+def read_project_pick(key: str, project_id: Any) -> str:
+    """A person's own choice for one project on THIS computer, kept under ``key`` as
+    ``{<project id>: <name>}``; "" when there is none."""
+    picks = read_instance_pref(key, None)
+    return str(picks.get(str(project_id)) or "") if project_id and isinstance(picks, dict) else ""
+
+
+def write_project_pick(key: str, project_id: Any, name: str) -> None:
+    """Set (or, with "", clear) a person's choice for one project under ``key``."""
+    picks = read_instance_pref(key, None)
+    picks = dict(picks) if isinstance(picks, dict) else {}
+    if name:
+        picks[str(project_id)] = name
+    else:
+        picks.pop(str(project_id), None)
+    write_instance_pref(key, picks)
 
 
 def llm_source_order() -> tuple[str, ...]:

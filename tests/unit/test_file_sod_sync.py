@@ -167,3 +167,19 @@ def test_constructor_accepts_path_object(tmp_path: Path) -> None:
     sod.write("k", "v")
     assert (tmp_path / "sub" / "sodot").exists()
     assert sod.read("k") == "v"
+
+
+def test_repeat_reads_decrypt_once_and_another_writer_is_seen(tmp_path: Path) -> None:
+    """A login is 5-10 reads per hub call: they decrypt once while the file is unchanged, and a write by
+    another storage object (another process) is read back, not the remembered copy."""
+    key = Fernet.generate_key()
+    mine = FileSodStorage(key=key, file_path=tmp_path / "sodot")
+    mine.write("api_key", "one")
+    decrypts = []
+    cipher = mine._cipher()
+    real = cipher.decrypt
+    cipher.decrypt = lambda data: decrypts.append(1) or real(data)
+    assert [mine.read("api_key") for _ in range(10)] == ["one"] * 10
+    assert len(decrypts) == 1
+    FileSodStorage(key=key, file_path=tmp_path / "sodot").write("api_key", "two")
+    assert mine.read("api_key") == "two"

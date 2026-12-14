@@ -89,7 +89,7 @@ type CopyOpts = { branch?: string | null; message?: string };
  *
  * A conflict is ONE case for both directions: a push and a pull leave the same
  * stuck tree, so they say the same thing and both offer Resolve — in every
- * view, since switching views is no way out of a half-finished rebase.
+ * view, since switching views is no way out of a half-finished sync.
  */
 export function gitOutcomeCopy(
   op: GitSyncOp,
@@ -104,7 +104,7 @@ export function gitOutcomeCopy(
 function conflictCopy(mode: ViewMode, opts: CopyOpts): GitOutcomeToast {
   const raw = opts.message?.trim() || '';
   return isAdvanced(mode)
-    ? { level: 'error', title: t`Merge conflict`, message: raw || 'A rebase conflict is in progress.', resolvable: true }
+    ? { level: 'error', title: t`Merge conflict`, message: raw || 'A sync conflict is in progress.', resolvable: true }
     : {
         level: 'error',
         title: t`Changes need merging`,

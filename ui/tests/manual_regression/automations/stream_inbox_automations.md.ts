@@ -2,7 +2,7 @@
  * Stream stream inbox automations, walked in a browser (docs/snippets/stream-inbox-automations.md, the v4 mock):
  *
  *   1. a message arrives on a channel (a loopback double) and is in the stream inbox;
- *   2. its quick ⚡ opens the two-box screen, prefilled with the channel;
+ *   2. its ⋮ menu opens the two-box screen, prefilled with the channel;
  *   3. the sentence, the agent and the prompt are typed; the fast test answers "would catch";
  *      Try fills the list; Save turns the rule on;
  *   4. a second message arrives; the rule catches it; the chip "⚡ <agent>" appears on the
@@ -175,7 +175,7 @@ test.afterEach(async () => {
   });
 });
 
-test('1. a message arrives; its quick ⚡ opens the two-box screen prefilled', async ({ page }) => {
+test('1. a message arrives; its menu opens the two-box screen prefilled', async ({ page }) => {
   const nonce = Math.random().toString(36).slice(2, 8);
   await deliverAndSync(`I was charged twice for October, please refund one ${nonce}`);
   const conversationId = await conversationOfSource();
@@ -185,11 +185,15 @@ test('1. a message arrives; its quick ⚡ opens the two-box screen prefilled', a
   await row.click();
   const bubble = page.locator('[data-testid^="message-bubble-"]').filter({ hasText: nonce });
   await expect(bubble).toBeVisible();
-  await bubble.hover();
-  await bubble.locator('[data-testid^="message-automate-quick-"]').click();
+  // A stranger's messages are held, and start no rule, until the person trusts them (d4e5d6a0e):
+  // trust this sender, so test 3's message reaches the rule.
+  const messageId = (await bubble.getAttribute('data-testid'))!.replace('message-bubble-', '');
+  await graph('post', `/graph/flow_message/${messageId}/run-always`, {});
+  await bubble.getByTestId('message-actions-menu').click();
+  await page.getByTestId('message-automate').click();
   await expect(page).toHaveURL(/\/dock\/automations\?creating=message&source=/);
   await expect(page.getByTestId('message-rule-page')).toBeVisible();
-  await expect(page.getByTestId(`message-rule-source-${sourceId}`)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('message-rule-sources')).toHaveAttribute('data-sources', sourceId);
   await shot(page, 'stream-inbox-rule-new');
 });
 
@@ -245,7 +249,9 @@ test('3. a second message is caught: the chip on the message and the row, the li
   await expect(chip).toBeVisible();
   await expect(chip).toContainText('Billing helper');
   // The mock worker answers at once; the line settles on replied, or handling on the way there.
-  await expect(page.getByTestId('message-lifecycle').first()).toHaveAttribute('data-state', /handling|replied/);
+  // The caught message's own line, drawn after its bubble (test 1's message, never caught, has one too).
+  const lifecycle = bubble.locator('xpath=following::*[@data-testid="message-lifecycle"][1]');
+  await expect(lifecycle).toHaveAttribute('data-state', /handling|replied/);
   await shot(page, 'stream-inbox-caught');
 
   await chip.click();
@@ -257,6 +263,8 @@ test('3. a second message is caught: the chip on the message and the row, the li
 
   // The current compact list opens the rule; execution details live in Runs.
   await open(page, '/dock/automations');
+  // The list opens on the project's automations; this rule is the user's.
+  await page.getByRole('banner').getByRole('button', { name: 'All', exact: true }).click();
   await expect(page.getByTestId(`automation-row-${ruleId}`)).toBeVisible();
   await shot(page, 'stream-inbox-list');
   await open(page, `/dock/automations/runs?trigger=${ruleId}`);

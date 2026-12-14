@@ -1,6 +1,6 @@
 import type { IBuffer, IBufferCell, IBufferLine, IBufferRange, ILink, ILinkProvider, Terminal } from '@xterm/xterm';
 import { COMMAND_LINK } from '@src/lib/link-kind';
-import { BOX_GLYPHS, UUID, commandLinkMatches, ENDS_WHOLE, fileLinkMatches, HAS_RTL, linkMatches, type LinkMatch } from '@src/lib/link-matches';
+import { BOX_GLYPHS, UUID, commandLinkMatches, ENDS_WHOLE, fileLinkMatches, HAS_RTL, linkMatches, SPACED_FILE, type LinkMatch } from '@src/lib/link-matches';
 import { visualToLogical } from './terminalConfig';
 import { isPrimaryClick, type LinkHandlers } from '@src/components/links/link-events';
 
@@ -393,22 +393,21 @@ export function selectionText(terminal: Terminal, range = terminal.getSelectionP
 }
 
 /**
- * Inline code a TUI drew in its own color: Claude Code prints `` `! gcloud auth login` `` with
- * no backticks, so where the command ends is where that color ends.
+ * Inline code a TUI drew in its own color: Claude Code prints `` `! gcloud auth login` `` and
+ * `` `docs/My notes/a.md` `` with no backticks, so the code ends where that color ends.
  */
-function coloredCommands(line: LogicalLine): LinkMatch[] {
-  const found: LinkMatch[] = [];
+function coloredRuns(line: LogicalLine): LinkMatch[] {
+  const runs: LinkMatch[] = [];
   for (let i = 0; i < line.text.length; i++) {
     const color = line.fg[i];
-    if (line.text[i] !== '!' || color === -1 || line.fg[i - 1] === color) continue;
+    if (color === -1 || line.fg[i - 1] === color) continue;
     let end = i + 1;
-    // A skipped space (an empty cell between two cells of the color) is still inside the command.
+    // A skipped space (an empty cell between two cells of the color) is still inside the code.
     while (end < line.text.length && (line.fg[end] === color || (line.text[end] === ' ' && line.fg[end] === -1 && line.fg[end + 1] === color))) end++;
-    const text = line.text.slice(i, end).trimEnd();
-    if (COMMAND_LINK.test(text)) found.push({ text, index: i });
+    runs.push({ text: line.text.slice(i, end).trimEnd(), index: i });
     i = end - 1;
   }
-  return found;
+  return runs;
 }
 
 /**
@@ -426,11 +425,14 @@ function withinBackground(line: LogicalLine, match: LinkMatch): LinkMatch | unde
 
 /** Every link on a logical line: commands (plain-text and colored), then files and URLs. */
 function lineMatches(line: LogicalLine): LinkMatch[] {
-  const commands = [...coloredCommands(line), ...commandLinkMatches(line.text)];
-  return linkMatches(
-    line.text,
-    commands.map((match) => withinBackground(line, match)).filter((match): match is LinkMatch => !!match),
-  );
+  const runs = coloredRuns(line);
+  const commands = [...runs.filter((run) => COMMAND_LINK.test(run.text)), ...commandLinkMatches(line.text)];
+  // A path with a space is one link only while it is one code span; a plain one is found anyway.
+  const files = runs.filter((run) => run.text.includes(' ') && SPACED_FILE.test(run.text));
+  return linkMatches(line.text, [
+    ...commands.map((match) => withinBackground(line, match)).filter((match): match is LinkMatch => !!match),
+    ...files,
+  ]);
 }
 
 function rangeOf(line: LogicalLine, match: LinkMatch): IBufferRange {

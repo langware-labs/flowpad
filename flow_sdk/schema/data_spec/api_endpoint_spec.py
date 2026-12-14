@@ -22,6 +22,9 @@ class APIEndpointOffer(DataSpec):
     enabled: bool = True
     #: The target's host (``api.typesafe.ai``), never the full URL or the key.
     host: str = ""
+    #: ``{kind: vendor host}`` an ALLOCATION reaches through its chain, when the hub's listing says
+    #: so. Empty on a root (``kinds``/``host`` say it) and on a hub that does not list it yet.
+    serves: dict[str, str] = {}
 
     @property
     def typeid(self) -> str:

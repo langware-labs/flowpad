@@ -36,22 +36,27 @@ LAZY_COMMANDS: dict[str, tuple[str, str, Optional[dict]]] = {
     "proc": ("flow_sdk.cli.commands.proc_cmd", "proc_app", None),
     "connect": ("flow_sdk.cli.commands.connect_cmd", "connect", {}),
     "navigate": ("flow_sdk.cli.commands.navigate_cmd", "navigate_app", None),
+    "tab": ("flow_sdk.cli.commands.tab_cmd", "tab_app", None),
     "artifact": ("flow_sdk.cli.commands.artifact_cmd", "artifact_app", None),
     "asset": ("flow_sdk.cli.commands.asset_cmd", "asset_app", None),
     "op": ("flow_sdk.cli.commands.op_cmd", "op_app", None),
     "show": ("flow_sdk.cli.commands.show_cmd", "show_app", None),
     "snippet": ("flow_sdk.cli.commands.snippet_cmd", "snippet_app", None),
     "source": ("flow_sdk.cli.commands.source_cmd", "source_app", None),
+    "channels": ("flow_sdk.cli.commands.channels_cmd", "channels_app", None),
     "terminal": ("flow_sdk.cli.commands.terminal_cmd", "terminal_app", None),
     "tag": ("flow_sdk.cli.commands.tag_cmd", "tag_app", None),
+    "cards": ("flow_sdk.cli.commands.cards_cmd", "cards_app", None),
     "icons": ("flow_sdk.cli.commands.icons_cmd", "icons_app", None),
     "app": ("flow_sdk.cli.commands.app_cmd", "app_app", None),
     "context": ("flow_sdk.cli.commands.context_cmd", "context_app", None),
+    "browser": ("flow_sdk.cli.commands.browser_cmd", "browser_app", None),
     "llm": ("flow_sdk.cli.commands.llm_cmd", "llm_app", None),
     "connections": ("flow_sdk.cli.commands.connections_cmd", "connections_app", None),
     "status": ("flow_sdk.cli.commands.status_cmd", "status_app", None),
     "credentials": ("flow_sdk.cli.commands.credentials_cmd", "credentials_app", None),
     "secrets": ("flow_sdk.cli.commands.secrets_cmd", "secrets_app", None),
+    "git": ("flow_sdk.cli.commands.git_cmd", "git_app", None),
     "agent": ("flow_sdk.cli.commands.agent_cmd", "agent_app", None),
     "dep": ("flow_sdk.cli.commands.dep_cmd", "dep_app", None),
     "project": ("flow_sdk.cli.commands.project_cmd", "project_app", None),
@@ -601,6 +606,9 @@ def auth_login(
             user_info = validate_api_key(api_key)
             set_api_key(api_key)
             set_user(user_info)
+            from flow_sdk.utils.flowpad_git import ensure_flowpad_git
+
+            ensure_flowpad_git()  # plain git to the hub signs in with this login
             typer.echo("✓ Successfully logged in to Flowpad")
             typer.echo("✓ API key stored securely in system keyring")
             typer.echo(f"✓ User ID: {user_info.get('id')}")
@@ -803,6 +811,9 @@ def auth_hub_login(
     except Exception as e:
         typer.echo(f"✗ Login failed: {e}", err=True)
         raise typer.Exit(1)
+    from flow_sdk.cli.commands._common import tell_backend_of_sign_in
+
+    tell_backend_of_sign_in()
     typer.echo(f"✓ Signed in as {user_info.get('email') or user_info.get('id') or 'unknown'}")
 
 
@@ -849,6 +860,26 @@ def auth_set_compute_node(
         typer.echo(f"✗ {e}", err=True)
         raise typer.Exit(1)
     typer.echo(f"✓ Compute node set to {typeid}")
+
+
+@auth_app.command("set-node-key")
+def auth_set_node_key():
+    """
+    Store the key of this machine's own hub principal, for keep-alive. Hub-driven; not for interactive use.
+
+    The key is read from the FLOWPAD_NODE_KEY environment variable, never from an argument, so it does not
+    show in the process list. It is not a sign-in: the machine stays signed out.
+    """
+    import os
+
+    from flow_sdk.instance_settings.runtime import NODE_KEY_ENV, set_node_key
+
+    try:
+        set_node_key(os.environ.get(NODE_KEY_ENV, ""))
+    except ValueError as e:
+        typer.echo(f"✗ {e}", err=True)
+        raise typer.Exit(1)
+    typer.echo("✓ Node key stored")
 
 
 @auth_app.command("configure-box")
