@@ -20,7 +20,7 @@ import { isHubOnly } from '@src/navigation/hub-runtime';
 import { Terminal as HeadlessTerminal } from '@xterm/headless';
 import { apiClient } from '@sdk';
 import { base64ToBytes } from '@sdk/services/shell/ptyConnection.js';
-import { terminalScrollback } from './terminalConfig';
+import { terminalScrollback } from './terminalScrollback';
 
 // `@xterm/addon-serialize` types `activate()` against `@xterm/xterm`'s Terminal,
 // so loading it into an `@xterm/headless` one does not type-check — even though
