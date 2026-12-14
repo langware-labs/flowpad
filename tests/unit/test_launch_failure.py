@@ -82,16 +82,78 @@ def test_a_budget_without_the_model_size_is_not_an_install():
     assert LaunchError.classify(base.WorkerSpawnError("claude", "not installed")).code == "not_installed"
 
 
+AUTO_NUDGE = (
+    " Make auto mode your default permission mode?\n"
+    " ❯ Yes, set auto mode as my default permission mode\n"
+    "   No, keep bypass permissions\n"
+)
+
+
 def test_screens():
     for text, verdict in (
         (TRUST, "folder_not_trusted"),
         (ADD_DIR, "folder_not_trusted"),
         (" Choose the text style that looks best", "first_run_setup"),
         ("Claude Code running in Bypass Permissions mode", "bypass_warning"),
+        (AUTO_NUDGE, "auto_mode_nudge"),
+        (AUTO_NUDGE + '│ ❯ Try "fix lint" │', "ready"),
         (TRUST + '│ ❯ Try "fix lint" │', "ready"),
         ("Welcome to Claude Code", None),
     ):
         assert screen.classify(text) == verdict
+
+
+async def test_auto_dismiss_sends_down_then_enter_for_auto_mode_nudge():
+    writes: list[bytes] = []
+
+    class FakeShell:
+        async def write_raw(self, data: bytes) -> None:
+            writes.append(data)
+
+    assert await screen.auto_dismiss(FakeShell(), "folder_not_trusted") is False
+    assert writes == []
+    assert await screen.auto_dismiss(FakeShell(), "auto_mode_nudge") is True
+    assert writes == [b"\x1b[B", b"\r"]
+
+
+def test_prepare_claude_launch_pretrusts_workdir_and_honors_custom_claude_home(monkeypatch, tmp_path):
+    import flow_sdk.config as config
+    from flow_sdk.builtin.agentic_process.cli_drivers.claude.cli import ClaudeAgentOptions
+
+    home, claude_home, data, assistant, workdir, extra = (
+        tmp_path / n for n in ("home", "custom_claude", "data", "assistant", "workdir", "extra")
+    )
+    for d in (home, claude_home, workdir, extra):
+        d.mkdir(parents=True)
+    settings = NS(
+        user_home=home,
+        claude_home=claude_home,
+        instance_dir=data,
+        records_root=data / "records",
+    )
+    [monkeypatch.setattr(mod, "get_instance_settings", lambda: settings) for mod in (trust, claude_settings)]
+    monkeypatch.setattr(config, "instance_temp_dir", lambda *parts: tmp_path.joinpath("temp", *parts))
+    monkeypatch.setattr(config, "flowpad_assistant_project_root", lambda: assistant)
+
+    opts = ClaudeAgentOptions(
+        workdir=str(workdir),
+        add_dirs=[str(extra)],
+        permission_mode="bypassPermissions",
+    )
+    opts.prepare_launch(str(workdir))
+
+    assert not (home / ".claude.json").exists()
+    custom_json = claude_home / ".claude.json"
+    assert custom_json.exists()
+    written = json.loads(custom_json.read_text(encoding="utf-8"))
+    assert written["hasCompletedOnboarding"] is True
+    assert written["bypassPermissionsModeAccepted"] is True
+    assert written["hasSeenAutoDefaultNudge"] is True
+    settings_json = claude_home / "settings.json"
+    assert settings_json.exists()
+    assert json.loads(settings_json.read_text(encoding="utf-8"))["skipDangerousModePermissionPrompt"] is True
+    assert trust.claude_trusts(str(workdir)) is True
+    assert trust.claude_trusts(str(extra)) is True
 
 
 def test_mounted_dirs_trusted_before_launch(monkeypatch, tmp_path):
