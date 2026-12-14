@@ -6185,6 +6185,8 @@ msgstr "AWS region for Bedrock"
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/collaboration/LiveSessionView.tsx
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/git/GitSetupWizard.tsx
 #: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
@@ -29802,6 +29804,7 @@ msgid "Reply:"
 msgstr "Reply:"
 
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 msgid "Reply…"
 msgstr "Reply…"
 
@@ -32235,6 +32238,7 @@ msgstr "Self-Summary"
 #: src/components/assets/editor/agent-profile/ItMessageDialog.tsx
 #: src/components/assets/editor/task/TaskComments.tsx
 #: src/components/automations/BusView.tsx
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/conversation/ConversationActions.tsx
 #: src/components/conversation/MessageComposer.tsx
 #: src/components/entity-execution-panel/CompactExecutionInput.tsx
@@ -32320,6 +32324,10 @@ msgstr "Send securely"
 #: src/components/conversation/MessageComposer.tsx
 msgid "Send the first message to start the conversation, then a live session can run"
 msgstr "Send the first message to start the conversation, then a live session can run"
+
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+msgid "Send the reply to the agent"
+msgstr "Send the reply to the agent"
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 msgid "Send the turn again"
@@ -40894,6 +40902,11 @@ msgstr "Write & plan"
 #: src/components/notes/NoteViews.tsx
 msgid "Write a note…"
 msgstr "Write a note…"
+
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+msgid "Write a reply"
+msgstr "Write a reply"
 
 #: src/components/quick-create/McpCreateDialog.tsx
 msgid "Write it here"
