@@ -1,6 +1,7 @@
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { AgenticProcess, connectionManager, dataContext, Shell, tabManager, Tab, toplog, TypeId } from '@sdk';
+import { usePrimaryContentPending } from '@sdk/react/primary-content';
 import { useEntity } from '@src/hooks/entity-hooks';
 import { Button } from '@src/components/ui/button';
 import { sinceTabSwitch } from '@src/navigation/tab-switch-state';
@@ -197,8 +198,13 @@ const TerminalPanelBody: React.FC<{
 }> = ({ tab, isActive, bare = false, autoFocus = true }) => {
   const isProcess = tab.target_type === AgenticProcess.type;
   const targetId = tab.target_id ?? '';
+  // Watched: keep the process subscribed continuously across headless <-> PTY
+  // surface switches (e.g. entering `?viewMode=advanced`), so unmounting
+  // `ChatComposerBar` never drops the watch and misses a live `on_show` or
+  // `last_shown` update while `switchMode` is in flight.
   const { data: activeProcess } = useEntity<AgenticProcess>(
     isProcess && targetId ? new TypeId(AgenticProcess.type, targetId) : null,
+    { watch: true },
   );
   // Watched: the backend revives only terminals a UI has open (pty_recovery
   // `_recover_bare_shells`) — unwatched, a backend restart left this pane dead.
@@ -358,6 +364,15 @@ const TerminalPanelBody: React.FC<{
     void tabManager.setName(tab.id, clean).catch(() => {});
   };
 
+  const isStartingState =
+    switchingToPty ||
+    (isProcess &&
+      activeProcess &&
+      !activeProcess.isHeadless &&
+      (runtimeStatus === 'idle' || runtimeStatus === 'starting'));
+  const isHydratingProcess = isProcess && !activeProcess;
+  usePrimaryContentPending(isActive && (isStartingState || isHydratingProcess));
+
   return (
     <div
       data-testid="terminal-panel"
@@ -372,11 +387,7 @@ const TerminalPanelBody: React.FC<{
       {/* A headless chat legitimately has NO shell (see AgenticProcess.isHeadless)
           — InteractiveTerminal renders SimpleChatPane without an xterm. Mount it
           shell-less. */}
-      {switchingToPty ||
-      (isProcess &&
-        activeProcess &&
-        !activeProcess.isHeadless &&
-        (runtimeStatus === 'idle' || runtimeStatus === 'starting')) ? (
+      {isStartingState ? (
         <TerminalPanelStartingState />
       ) : !isProcess && shellStartError ? (
         <ShellStartFailedState message={shellStartError} onRetry={() => setShellStartAttempt((n) => n + 1)} />
@@ -392,7 +403,7 @@ const TerminalPanelBody: React.FC<{
             autoFocus={autoFocus}
           />
         </SessionPaneViewMode>
-      ) : isProcess && !activeProcess ? null /* process entity still hydrating */ : (
+      ) : isHydratingProcess ? null /* process entity still hydrating */ : (
         // Process loaded but has no shell and isn't headless (worker binary
         // missing / start_failure latch / drift): an unconditional visible
         // error + recovery instead of a silent blank panel.

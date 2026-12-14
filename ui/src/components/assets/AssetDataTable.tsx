@@ -11,6 +11,17 @@ import {
 import { getColumns } from './columns/columnRegistry';
 import type { ColumnActions, ColumnDef } from './columns/columnRegistry';
 import { scopeTag } from './columns/columnHelpers';
+// Side-effect column registrations
+import '@src/components/assets/columns/assetColumns';
+import '@src/components/assets/columns/bookmarkColumns';
+import '@src/components/assets/columns/skillColumns';
+import '@src/components/assets/columns/agentColumns';
+import '@src/components/assets/columns/taskColumns';
+import '@src/components/assets/columns/projectColumns';
+import '@src/components/assets/columns/planColumns';
+import '@src/components/assets/columns/claudeMemoryColumns';
+import '@src/components/assets/columns/claudeMdColumns';
+import '@src/components/assets/columns/claudeRulesColumns';
 import type { SearchRow } from '@src/hooks/search-row';
 import { useProjectList, getProjectDisplayName } from '@src/hooks/use-claude-projects';
 import { recordProjectIdForPath } from './utils';

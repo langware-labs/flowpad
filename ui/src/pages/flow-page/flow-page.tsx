@@ -1,3 +1,4 @@
+import { PrimaryContentRegion } from '@sdk/react/primary-content';
 import { CollapsedSidebar } from '@src/components/collapsed-sidebar';
 import { RailEntriesProvider } from '@src/components/collapsed-sidebar/collapsed-sidebar';
 import { TopNavBar } from '@src/components/top-nav-bar/TopNavBar';
@@ -93,17 +94,19 @@ export default function FlowPage() {
                 }
               >
                 {fullScreen && <TabFullScreenExit />}
-                {layout === DockLayout.ASSET_WORKSPACE ? (
-                  <AssetVibeWorkspace chatBeside={assetChatBeside} session={vibeSession} />
-                ) : layout === DockLayout.VIBE_WORKSPACE && vibeSession ? (
-                  <VibeWorkspace session={vibeSession} />
-                ) : layout === DockLayout.VIBE_NO_PROCESS ? (
-                  <VibeNoProcessWorkspace />
-                ) : layout === DockLayout.VIBE_NEW_CHAT ? (
-                  <VibeNewChat />
-                ) : (
-                  <ContentPanel />
-                )}
+                <PrimaryContentRegion>
+                  {layout === DockLayout.ASSET_WORKSPACE ? (
+                    <AssetVibeWorkspace chatBeside={assetChatBeside} session={vibeSession} />
+                  ) : layout === DockLayout.VIBE_WORKSPACE && vibeSession ? (
+                    <VibeWorkspace session={vibeSession} />
+                  ) : layout === DockLayout.VIBE_NO_PROCESS ? (
+                    <VibeNoProcessWorkspace />
+                  ) : layout === DockLayout.VIBE_NEW_CHAT ? (
+                    <VibeNewChat />
+                  ) : (
+                    <ContentPanel />
+                  )}
+                </PrimaryContentRegion>
               </div>
             </TabStripOwnedAbove.Provider>
 

@@ -1,10 +1,14 @@
 import { Trans } from '@lingui/react/macro';
 import { AssetEditor } from '@sdk';
+import { PrimaryContentFallback, usePrimaryContentPending } from '@sdk/react/primary-content';
 import { AlertCircle, Pencil } from 'lucide-react';
-import { useState } from 'react';
-import { SmartImageEditor } from '@src/components/image-editor/SmartImageEditor';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useDownloadUrl } from '@src/hooks/use-download-url';
 import { MediaPager } from './MediaPager';
+
+const SmartImageEditor = lazy(() =>
+  import('@src/components/image-editor/SmartImageEditor').then((m) => ({ default: m.SmartImageEditor })),
+);
 
 /**
  * Render an image/video/audio file inline via the backend fs `download`
@@ -22,6 +26,11 @@ export function MediaViewer({
 }) {
   const { url, subPath, revision, typeId } = useDownloadUrl(path);
   const [editing, setEditing] = useState(false);
+  const [imageSettled, setImageSettled] = useState(false);
+  useEffect(() => {
+    setImageSettled(false);
+  }, [url, revision]);
+  usePrimaryContentPending(kind === AssetEditor.IMAGE && !!url && !editing && !imageSettled);
 
   if (!url) {
     return (
@@ -32,7 +41,11 @@ export function MediaViewer({
     );
   }
   if (editing && kind === AssetEditor.IMAGE) {
-    return <SmartImageEditor path={path} onExit={() => setEditing(false)} />;
+    return (
+      <Suspense fallback={<PrimaryContentFallback />}>
+        <SmartImageEditor path={path} onExit={() => setEditing(false)} />
+      </Suspense>
+    );
   }
   const name = (subPath || path).split('/').pop();
   return (
@@ -59,6 +72,8 @@ export function MediaViewer({
             key={revision}
             src={url}
             alt={subPath}
+            onLoad={() => setImageSettled(true)}
+            onError={() => setImageSettled(true)}
             className="max-h-full max-w-full object-contain"
             data-testid="media-viewer-image"
           />

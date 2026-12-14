@@ -390,17 +390,17 @@ async def get_index_status(
 
     stale_by_type = await asyncio.to_thread(_stale_by_type)
     nested = await _nested_counts(driver, scope)
+    counts = await _counts_by_type(driver, target_types, scope, nested)
 
     for type_name in target_types:
         type_last = get_last_index_at(type_name)  # JSONL run-history (audit)
         if type_last and (latest_iso is None or type_last > latest_iso):
             latest_iso = type_last
-        count = await _safe_count(driver, type_name, scope, nested)
         per_type.append(
             TypeIndexStatus(
                 type_name=type_name,
                 last_indexed_at=type_last,
-                entity_count=count,
+                entity_count=counts.get(type_name, 0),
                 stale=stale_by_type.get(type_name, False),
                 orphan_count=0,
             )
@@ -471,6 +471,28 @@ async def _nested_counts(driver, scope: object | None) -> dict[str, int]:
         return {}
 
 
+async def _counts_by_type(
+    driver,
+    target_types: list[str],
+    scope: object | None,
+    nested: dict[str, int] | None = None,
+) -> dict[str, int]:
+    """Per-type live counts in a single grouped query when the driver supports
+    ``count_entities_grouped_by_type``, falling back to ``_safe_count`` per type."""
+    grouped = getattr(driver, "count_entities_grouped_by_type", None)
+    if callable(grouped):
+        try:
+            raw = await grouped(scope=scope)
+            if isinstance(raw, dict):
+                return {
+                    str(t): max(0, int(raw.get(t, 0)) - (nested or {}).get(t, 0))
+                    for t in target_types
+                }
+        except Exception:
+            pass
+    return {str(t): await _safe_count(driver, t, scope, nested) for t in target_types}
+
+
 async def get_asset_stats(scope: object | None = None) -> AssetStats:
     """Live per-type asset counts for a ScopeFilter, over the registry's
     default index types (derived, not hardcoded). Counts only; reuses the
@@ -480,10 +502,8 @@ async def get_asset_stats(scope: object | None = None) -> AssetStats:
 
     driver = get_db_driver()
     nested = await _nested_counts(driver, scope)
-    per_type = {
-        str(type_name): await _safe_count(driver, type_name, scope, nested)
-        for type_name in SchemaRegistry.get_default_index_types()
-    }
+    target_types = list(SchemaRegistry.get_default_index_types())
+    per_type = await _counts_by_type(driver, target_types, scope, nested)
     return AssetStats(per_type=per_type, total=sum(per_type.values()))
 
 

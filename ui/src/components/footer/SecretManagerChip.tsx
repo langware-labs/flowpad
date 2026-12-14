@@ -11,6 +11,7 @@ import {
   type SecretManagerInfo,
 } from '@sdk';
 import { FlowIcon } from '@sdk/react/FlowIcon';
+import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { managerLabel, SecretVaultPicker } from '@src/components/credentials/SecretVaultPicker';
 import { useCloudAccess, useRefreshSecretManager, useSecretManager, useVaultAccess } from '@src/components/credentials/use-secret-manager';
@@ -343,11 +344,12 @@ function VaultRow({ projectId, row, selected, children }: { projectId: string; r
  *  here" picks another for this computer only. It renders `useSecretManager` and calls actions. */
 export function SecretManagerChip() {
   const { t } = useLingui();
+  const started = useAfterPrimaryContent();
   const { project } = useProjectLocation();
   const projectId = project?.id ? String(project.id) : null;
-  const { data, isSuccess } = useSecretManager(projectId);
+  const { data, isSuccess } = useSecretManager(projectId, { enabled: started });
   const refresh = useRefreshSecretManager();
-  const { access } = useVaultAccess(projectId, data.active);
+  const { access } = useVaultAccess(projectId, data.active, { enabled: started });
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState<'project' | 'global' | null>(null);
   const [managers, setManagers] = useState<SecretManagerInfo[]>([]);
