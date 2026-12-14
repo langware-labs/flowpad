@@ -476,7 +476,10 @@ export function MembersAvatarStack({
     setInviteError(null);
     setShareOutcome(null);
     try {
-      const result = await addMembers(invitable, { teams: teamIds, deployments: deploymentIds });
+      const result =
+        teamIds.length || deploymentIds.length
+          ? await addMembers(invitable, { teams: teamIds, deployments: deploymentIds })
+          : await addMembers(invitable);
       setPending([]);
       setPendingPrincipals([]);
       setShareOutcome(result);
