@@ -99,13 +99,13 @@ export interface ConversationParticipant {
 export const AGENT_MEMBER_ROLES = ['reader', 'runner'];
 
 /**
- * An agent as a participant: ONE entry keyed `agent-<id>`. It has no email and no user id -- the hub adds it
- * as a `principal`; the agent decides which of its deployments answers the conversation.
+ * An agent as a participant: ONE entry keyed by the deployment that answers, `deployment-<id>`. It has no email
+ * and no user id -- the hub adds it as a `principal`, and the agent running on that deployment's machine joins.
  */
-export function agentParticipant(agentId: string, name: string): ConversationParticipant {
+export function agentParticipant(deploymentId: string, name: string): ConversationParticipant {
   return {
     kind: 'agent',
-    typeid: `agent-${agentId}`,
+    typeid: `deployment-${deploymentId}`,
     name,
     user_id: null,
     email: null,
@@ -114,12 +114,12 @@ export function agentParticipant(agentId: string, name: string): ConversationPar
 }
 
 export function isAgentParticipant(p: ConversationParticipant): boolean {
-  return p.kind === 'agent' && typeof p.typeid === 'string' && p.typeid.startsWith('agent-');
+  return p.kind === 'agent' && typeof p.typeid === 'string' && p.typeid.startsWith('deployment-');
 }
 
-/** The agent an agent participant stands for, or null for a person. */
-export function agentTypeIdOf(p: ConversationParticipant): TypeId | null {
-  return isAgentParticipant(p) ? new TypeId('agent', (p.typeid as string).slice('agent-'.length)) : null;
+/** The deployment an agent participant is added as, or null for a person. */
+export function deploymentTypeIdOf(p: ConversationParticipant): TypeId | null {
+  return isAgentParticipant(p) ? new TypeId('deployment', (p.typeid as string).slice('deployment-'.length)) : null;
 }
 
 /** Mirrors ``flow_sdk.builtin.conversation.ConversationKind`` exactly.

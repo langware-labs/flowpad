@@ -37,7 +37,8 @@ export function AgentPlacesColumn({ agent, onOpenInvite }: AgentPlacesColumnProp
   // The hub answers what is wired to the agent (links, connections) in one read.
   const wired = useAgentChannels(agent);
   const hub = isHubOnly();
-  const [talking, setTalking] = useState(false);
+  /** The deployment a new conversation is being opened with. */
+  const [talkingTo, setTalkingTo] = useState<string | null>(null);
   const stateOf = usePlaceState();
 
   const modeLabel = useModeLabel();
@@ -146,7 +147,7 @@ export function AgentPlacesColumn({ agent, onOpenInvite }: AgentPlacesColumnProp
                     variant="ghost"
                     size="icon"
                     className="shrink-0 text-muted-foreground"
-                    onClick={() => setTalking(true)}
+                    onClick={() => setTalkingTo(place.deployment.id)}
                     aria-label={t`New conversation`}
                     title={t`New conversation`}
                     data-testid={`agent-place-new-conversation-${place.deployment.id}`}
@@ -219,9 +220,11 @@ export function AgentPlacesColumn({ agent, onOpenInvite }: AgentPlacesColumnProp
         </div>
       )}
       <NewConversationDialog
-        open={talking}
-        onClose={() => setTalking(false)}
-        initialParticipants={[agentParticipant(agent.typeId.id, agent.displayName || agent.name || '')]}
+        open={!!talkingTo}
+        onClose={() => setTalkingTo(null)}
+        initialParticipants={
+          talkingTo ? [agentParticipant(talkingTo, agent.displayName || agent.name || '')] : undefined
+        }
       />
     </section>
   );
@@ -255,12 +258,13 @@ function usePlaceState(): (place: AgentPlace) => string {
 
 /**
  * The Summary's view of where the agent runs: one line per cloud machine (its name and state) and how to talk
- * to it — a new conversation with the agent, which the hub delivers to that machine.
+ * to it — a new conversation with that deployment, which the hub delivers to its machine.
  */
 export function AgentSummaryPlaces({ agent, places }: { agent: Agent; places: AgentPlace[] }) {
   const display = usePlaceDisplay();
   const stateOf = usePlaceState();
-  const [talking, setTalking] = useState(false);
+  /** The deployment a new conversation is being opened with. */
+  const [talkingTo, setTalkingTo] = useState<string | null>(null);
   return (
     <>
       <ul className="flex flex-col gap-2" data-testid="agent-summary-places">
@@ -287,7 +291,7 @@ export function AgentSummaryPlaces({ agent, places }: { agent: Agent; places: Ag
                   size="sm"
                   variant="outline"
                   className="h-7"
-                  onClick={() => setTalking(true)}
+                  onClick={() => setTalkingTo(place.deployment.id)}
                   data-testid={`agent-summary-new-conversation-${place.deployment.id}`}
                 >
                   <MessageSquarePlus className="me-1.5 h-3.5 w-3.5" />
@@ -299,9 +303,11 @@ export function AgentSummaryPlaces({ agent, places }: { agent: Agent; places: Ag
         })}
       </ul>
       <NewConversationDialog
-        open={talking}
-        onClose={() => setTalking(false)}
-        initialParticipants={[agentParticipant(agent.typeId.id, agent.displayName || agent.name || '')]}
+        open={!!talkingTo}
+        onClose={() => setTalkingTo(null)}
+        initialParticipants={
+          talkingTo ? [agentParticipant(talkingTo, agent.displayName || agent.name || '')] : undefined
+        }
       />
     </>
   );

@@ -43,7 +43,7 @@ describe('createConversationForShare with an agent', () => {
 
     expect(calls.map((c) => c.name)).toEqual(['members']);
     expect(calls[0].body).toEqual({
-      principal: `agent-${A1}`,
+      principal: `deployment-${A1}`,
       invitation_targets: [{ typeid: `conversation-${conversation_id}`, roles: ['reader', 'runner'] }],
     });
   });
@@ -55,7 +55,7 @@ describe('createConversationForShare with an agent', () => {
 
     expect(calls.map((c) => c.body.recipient_email ?? c.body.principal)).toEqual([
       'dana@example.com',
-      `agent-${A1}`,
+      `deployment-${A1}`,
     ]);
   });
 });
