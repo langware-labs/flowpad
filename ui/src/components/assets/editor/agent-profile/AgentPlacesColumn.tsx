@@ -1,4 +1,4 @@
-import { agentParticipant, type Agent, type PublicDeploymentsState, AgentMode } from '@sdk';
+import { deploymentParticipant, type Agent, type PublicDeploymentsState, AgentMode } from '@sdk';
 import { isHubOnly } from '@sdk/utils/hub-runtime';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ChevronRight, Loader2, Mail, MessageSquarePlus, Server, Ticket } from 'lucide-react';
@@ -223,7 +223,7 @@ export function AgentPlacesColumn({ agent, onOpenInvite }: AgentPlacesColumnProp
         open={!!talkingTo}
         onClose={() => setTalkingTo(null)}
         initialParticipants={
-          talkingTo ? [agentParticipant(talkingTo, agent.displayName || agent.name || '')] : undefined
+          talkingTo ? [deploymentParticipant(talkingTo, agent.displayName || agent.name || '')] : undefined
         }
       />
     </section>
@@ -306,7 +306,7 @@ export function AgentSummaryPlaces({ agent, places }: { agent: Agent; places: Ag
         open={!!talkingTo}
         onClose={() => setTalkingTo(null)}
         initialParticipants={
-          talkingTo ? [agentParticipant(talkingTo, agent.displayName || agent.name || '')] : undefined
+          talkingTo ? [deploymentParticipant(talkingTo, agent.displayName || agent.name || '')] : undefined
         }
       />
     </>

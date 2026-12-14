@@ -95,31 +95,33 @@ export interface ConversationParticipant {
   [key: string]: unknown;
 }
 
-/** The roles an agent gets in a conversation: it reads what is written and may act on it. */
-export const AGENT_MEMBER_ROLES = ['reader', 'runner'];
+/** The roles a deployment gets in a conversation: the agent on it reads what is written and may act on it. */
+export const DEPLOYMENT_MEMBER_ROLES = ['reader', 'runner'];
 
 /**
- * An agent as a participant: ONE entry keyed by the deployment that answers, `deployment-<id>`. It has no email
- * and no user id -- the hub adds it as a `principal`, and the agent running on that deployment's machine joins.
+ * A deployment as a participant: ONE entry keyed `deployment-<id>`. It has no email and no user id -- the hub
+ * adds it as a `principal` and grants the roles to the Identity the agent on its machine signs in as.
  */
-export function agentParticipant(deploymentId: string, name: string): ConversationParticipant {
+export function deploymentParticipant(deploymentId: string, name: string): ConversationParticipant {
   return {
-    kind: 'agent',
+    kind: 'deployment',
     typeid: `deployment-${deploymentId}`,
     name,
     user_id: null,
     email: null,
-    roles: [...AGENT_MEMBER_ROLES],
+    roles: [...DEPLOYMENT_MEMBER_ROLES],
   };
 }
 
-export function isAgentParticipant(p: ConversationParticipant): boolean {
-  return p.kind === 'agent' && typeof p.typeid === 'string' && p.typeid.startsWith('deployment-');
+export function isDeploymentParticipant(p: ConversationParticipant): boolean {
+  return p.kind === 'deployment' && typeof p.typeid === 'string' && p.typeid.startsWith('deployment-');
 }
 
-/** The deployment an agent participant is added as, or null for a person. */
+/** The deployment a deployment participant stands for, or null for a person. */
 export function deploymentTypeIdOf(p: ConversationParticipant): TypeId | null {
-  return isAgentParticipant(p) ? new TypeId('deployment', (p.typeid as string).slice('deployment-'.length)) : null;
+  return isDeploymentParticipant(p)
+    ? new TypeId('deployment', (p.typeid as string).slice('deployment-'.length))
+    : null;
 }
 
 /** Mirrors ``flow_sdk.builtin.conversation.ConversationKind`` exactly.
