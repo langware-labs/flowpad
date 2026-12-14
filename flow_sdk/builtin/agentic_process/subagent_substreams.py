@@ -32,7 +32,7 @@ class SubagentState(StrEnum):
     STOPPED = "stopped"
 
 
-class SubagentSubstream(DataSpec):
+class SpawnedSubagentState(DataSpec):
     """One subagent of a live session, as its process lists it."""
 
     #: The ``tool-use-id`` of the call that first started it; its frames carry it as ``owned_by_agent``.
@@ -142,9 +142,9 @@ class SubagentSubstreams:
             changed = self.new_turn()
         return changed
 
-    def snapshot(self) -> list[SubagentSubstream]:
+    def snapshot(self) -> list[SpawnedSubagentState]:
         return [
-            SubagentSubstream(
+            SpawnedSubagentState(
                 id=agent.id,
                 name=agent.name,
                 state=agent.state,
@@ -204,7 +204,7 @@ def start_subagent_turn(process_id: str) -> None:
         tracked.new_turn()
 
 
-def listed_subagents(process_id: str) -> list[SubagentSubstream]:
+def listed_subagents(process_id: str) -> list[SpawnedSubagentState]:
     """What ``process_id`` lists now; empty for a process that never had a subagent."""
     tracked = _PROCESS_SUBAGENTS.get(process_id)
     return tracked.snapshot() if tracked else []

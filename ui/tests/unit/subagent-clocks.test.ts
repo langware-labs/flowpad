@@ -4,7 +4,7 @@
  * subagent's prompt does not restart the main one.
  */
 import { renderHook } from '@testing-library/react';
-import { FlowData, FlowDataAttribute, FlowDataSource, FlowElementTypes, type SubagentSubstream } from '@sdk';
+import { FlowData, FlowDataAttribute, FlowDataSource, FlowElementTypes, type SpawnedSubagentState } from '@sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // `useTurnActivity` reflects the entity over the websocket; null makes it read the fake process.
@@ -59,7 +59,7 @@ describe('subagent elapsed clock', () => {
 
 describe('subagent list', () => {
   it('shows what the process lists, each with its own frames', () => {
-    const listed: SubagentSubstream = {
+    const listed: SpawnedSubagentState = {
       id: 'call-1',
       name: 'Spell word',
       state: 'running',

@@ -337,7 +337,7 @@ export interface SessionRecap {
 }
 
 /** One subagent of a live session, as its process lists it (`subagents`). */
-export interface SubagentSubstream {
+export interface SpawnedSubagentState {
   /** The `tool-use-id` of the call that first started it; its frames carry it as `owned_by_agent`. */
   id: string;
   /** How the caller described it, else its type; empty when neither is known. */
@@ -383,7 +383,7 @@ export interface IAgenticProcess extends IEntity {
    */
   readonly background_work?: boolean;
   /** This turn's subagents, and any still running from an earlier one, nested ones included, in start order. */
-  readonly subagents?: SubagentSubstream[];
+  readonly subagents?: SpawnedSubagentState[];
   /**
    * A worker still runs this session with no terminal attached (a lost PTY link). Not dead: nothing
    * relaunches beside it — a relaunch ends it first, and a trigger aimed at it is reported missed.

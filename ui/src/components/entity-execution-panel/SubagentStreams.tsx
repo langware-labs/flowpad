@@ -2,7 +2,7 @@
  * The composer's list of this turn's subagents, and one subagent's own stream (FLOWPAD-2352).
  */
 import { Trans, useLingui } from '@lingui/react/macro';
-import { AgenticProcess, SessionStatus, TypeId, sessionStatusLabel, type Agent, type FlowData, type SubagentSubstream } from '@sdk';
+import { AgenticProcess, SessionStatus, TypeId, sessionStatusLabel, type Agent, type FlowData, type SpawnedSubagentState } from '@sdk';
 import { ArrowLeft, Check, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useTurnGroups } from '@src/components/floating-chat/groupTurnEvents';
@@ -21,7 +21,7 @@ const runKey = (agent: ShownSubagent) => `${agent.id}:${agent.runs}`;
 /** Without a word from the CLI, a subagent runs for as long as the turn does. */
 const stateOf = (agent: ShownSubagent, turnActive: boolean) => agent.state ?? (turnActive ? 'running' : 'stopped');
 
-const NO_SUBAGENTS: SubagentSubstream[] = [];
+const NO_SUBAGENTS: SpawnedSubagentState[] = [];
 
 /** This turn's subagents, as `process` lists them, and the one whose stream is open (`null` = the main chat). */
 export function useSubagents(items: FlowData[], process: AgenticProcess | null) {

@@ -5,7 +5,7 @@
  * main-agent frames do not. Which subagents a session has, and how each stands, its process says
  * (`subagents`): the backend reads that from the same frames.
  */
-import { FlowData, FlowDataAttribute, FlowDataSource, FlowElementTypes, type SubagentSubstream } from '@sdk';
+import { FlowData, FlowDataAttribute, FlowDataSource, FlowElementTypes, type SpawnedSubagentState } from '@sdk';
 
 import { transcriptEntry } from './transcriptEntry';
 
@@ -28,7 +28,7 @@ export function subagentName(call: FlowData): string {
 
 /** A subagent as the composer shows it: what its process lists, its own frames, and when its latest
  * run started on the BROWSER's clock (its elapsed is measured against the browser's now). */
-export interface ShownSubagent extends Omit<SubagentSubstream, 'started_at'> {
+export interface ShownSubagent extends Omit<SpawnedSubagentState, 'started_at'> {
   /** Its own frames, in arrival order. */
   events: FlowData[];
   startedAt: number | null;
