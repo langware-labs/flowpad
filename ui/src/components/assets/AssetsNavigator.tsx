@@ -4,9 +4,12 @@ import { AssetTypeCountsContext } from '@src/components/browseable-tree/adapters
 import { ScopeFilterIconBar } from '@src/components/scope-filter/ScopeFilterIconBar';
 import { useAssetsModel } from './useAssetsModel';
 import { useLingui } from '@lingui/react/macro';
-import { useMemo } from 'react';
-import { NewOfTypeDialog } from '@src/components/quick-create';
+import { lazy, Suspense, useMemo } from 'react';
 import { NewAssetMenu } from './NewAssetMenu';
+
+const NewOfTypeDialog = lazy(() =>
+  import('@src/components/quick-create/NewOfTypeDialog').then((m) => ({ default: m.NewOfTypeDialog })),
+);
 
 /**
  * Assets left-menu — the navigator (Zone B). The tree (asset types + markdown
@@ -66,13 +69,17 @@ export function AssetsNavigator() {
   return (
     <>
       <NavigatorPanel descriptor={descriptor} legacyKeys={{ width: 'wiki:sidebar-width' }} />
-      <NewOfTypeDialog
-        type={m.newTypeTarget}
-        open={m.newTypeDialogOpen}
-        onOpenChange={m.setNewTypeDialogOpen}
-        projectId={m.scope.mode === 'user' ? null : (m.scopeProjectId ?? null)}
-        onConfirmName={(name) => void m.handleNewConfirm(name)}
-      />
+      {m.newTypeDialogOpen && (
+        <Suspense fallback={null}>
+          <NewOfTypeDialog
+            type={m.newTypeTarget}
+            open={m.newTypeDialogOpen}
+            onOpenChange={m.setNewTypeDialogOpen}
+            projectId={m.scope.mode === 'user' ? null : (m.scopeProjectId ?? null)}
+            onConfirmName={(name) => void m.handleNewConfirm(name)}
+          />
+        </Suspense>
+      )}
       {m.dependencyDialogs}
       {m.fileOpsDialogs}
     </>
