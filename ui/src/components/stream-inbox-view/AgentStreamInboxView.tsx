@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Agent, type AgentMailboxState, TypeId } from '@sdk';
+import { usePrimaryContentPending } from '@sdk/react/primary-content';
 import { Loader2, Mail } from 'lucide-react';
 import { useEntity } from '@src/hooks/entity-hooks';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -71,6 +72,7 @@ export function AgentStreamInboxView() {
 
   useEffect(() => void loadState(), [loadState]);
   useAttentionPolling(activeState?.source?.id, undefined, parsed.agentId ?? undefined);
+  usePrimaryContentPending(Boolean(parsed.agentId && parsed.view === 'stream_inbox' && (loading || !agent)));
 
   // Allocating is the hub-side act — an address nobody had. Listening on/off
   // is NOT here any more: that is the channels bar's toggle, the same verb for

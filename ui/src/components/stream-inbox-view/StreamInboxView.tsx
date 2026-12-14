@@ -55,6 +55,7 @@ import {
   type DataSource,
 } from '@sdk';
 import { useAuth, useCloudStatus } from '@sdk/react/hooks';
+import { usePrimaryContentPending } from '@sdk/react/primary-content';
 import { subscribeToEntityOps } from '@sdk/FlowSync/entity-ops';
 import { useCloudAuthed } from '@src/hooks/use-cloud-authed';
 import { useEntitiesQuery, useEntity } from '@src/hooks/entity-hooks';
@@ -1333,6 +1334,8 @@ export function StreamInboxView({
   if (messagesSettled && !initialLoading) rowsReady.current = true;
   // Rows mount only once their messages land; until then a non-empty page is still loading, never "empty".
   const listLoading = initialLoading || (!rowsReady.current && sorted.length > 0);
+  // Hold deferred chrome queries while the primary stream inbox channels and initial rows hydrate.
+  usePrimaryContentPending(signedIn && (channelsLoading || (listLoading && (grouped || request !== null))));
   // The sessions automations started on the visible conversations' messages — one query, the newest per row.
   const conversationIds = useMemo(() => sorted.map((c) => c.id ?? '').filter(Boolean), [sorted]);
   const automationMarks = useConversationAutomationMarks(conversationIds);
