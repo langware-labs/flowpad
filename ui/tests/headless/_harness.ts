@@ -59,7 +59,8 @@ export async function bootApp(): Promise<{ router: any; container: HTMLElement }
     React.createElement(
       ThemeProvider,
       { attribute: 'class', defaultTheme: 'dark', enableSystem: true, disableTransitionOnChange: true },
-      React.createElement(RouterProvider, { router }),
+      // Mirror main.tsx's RouterProvider configuration (DefaultLane route commits).
+      React.createElement(RouterProvider, { router, unstable_useTransitions: false }),
     ),
   );
   await waitFor(() => expect(container.querySelector('.animate-spin')).toBeNull(), {

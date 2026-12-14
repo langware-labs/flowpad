@@ -32,6 +32,7 @@ import {
 import { FlowData, FlowDataAttribute, FlowDataSource } from '../flow_processing';
 import { STATE_HEADER, stateKey } from '../page-state';
 import { toplog } from '../services/toplog';
+import { deepEqual } from '../utils/deep-equal';
 import { getUtmParams } from '../utils/utm';
 import { emitEntityTag } from './entity.onTag';
 import { ExpansionType } from './expand';
@@ -809,11 +810,16 @@ export class DataManager<T extends Manageable> extends EventEmitter {
           this.bufferPendingUpdate(ref, data);
           return;
         }
+        const prevStatus = ref.status;
+        const wasCached = !!this.getByTypeIdFromCache(typeId);
         ref.entity = this.castAndDeepAssign(data);
         ref.status = EntityStatus.READY;
-        // Aliases share the same `ref` so cache reads stay consistent automatically;
-        // subscribers on alias keys still need to be notified.
-        this._notifyAllAliases(typeId, ref.entity, ref.entity);
+        // For an already-cached READY entity, castAndDeepAssign emits a single
+        // _notifyAllAliases iff any field actually changed. Notify here only
+        // when newly materialized or transitioning into READY.
+        if (!wasCached || prevStatus !== EntityStatus.READY) {
+          this._notifyAllAliases(typeId, ref.entity, ref.entity);
+        }
         // The update may be the one that finished the row (a tab's `visible=false`).
         this.evictIfUnreferenced(typeId);
         break;
@@ -837,8 +843,11 @@ export class DataManager<T extends Manageable> extends EventEmitter {
     if (!ref.pendingUpdate || !ref.entity) return false;
     const pending = ref.pendingUpdate;
     ref.pendingUpdate = null;
+    const wasCached = !!this.getByTypeIdFromCache(typeId);
     ref.entity = this.castAndDeepAssign(pending);
-    this._notifyAllAliases(typeId, ref.entity, ref.entity);
+    if (!wasCached) {
+      this._notifyAllAliases(typeId, ref.entity, ref.entity);
+    }
     // The data-op's query notify already ran when it arrived — with the row still holding
     // what the in-flight save sent (a toggle's optimistic `new`), so every list re-rendered
     // that value. The merge above mutates the very object those results hold; notify again
@@ -1494,9 +1503,10 @@ export class DataManager<T extends Manageable> extends EventEmitter {
     if (ref.status === EntityStatus.FETCHING) {
       return await this.waitForTypeId(typeId);
     }
+    const prevEntity = ref.entity;
     const expansions = this.mergeExpansionsWithQuery(ref.entity?.expand?.expansions ?? undefined, requiredExpansions);
     const entity = await this.fetchOrNotFound(typeId, expansions ?? null);
-    if (entity) this._notifyAllAliases(typeId, entity, entity);
+    if (entity && !prevEntity) this._notifyAllAliases(typeId, entity, entity);
     return entity;
   }
 
@@ -2399,6 +2409,17 @@ export class DataManager<T extends Manageable> extends EventEmitter {
     }
   }
 
+  private _hydrating = new Map<string, { depth: number; changed: boolean }>();
+
+  public isHydrating(typeId: TypeId): boolean {
+    return this._hydrating.has(typeId.toString());
+  }
+
+  public markHydrationChanged(typeId: TypeId): void {
+    const entry = this._hydrating.get(typeId.toString());
+    if (entry) entry.changed = true;
+  }
+
   public castAndDeepAssign<U extends T>(source: any) {
     const entityType = DataManager.getTypeOfObject(source);
 
@@ -2410,39 +2431,91 @@ export class DataManager<T extends Manageable> extends EventEmitter {
     const sourceTypeId = new TypeId(entityType, sourceIdentifier);
     const cachedSource = this.getByTypeIdFromCache<U>(sourceTypeId);
     if (cachedSource) {
-      source.expand = this.mergeExpansions(cachedSource.expand, source.expand);
+      const hydrateKey = cachedSource.typeId.toString();
+      const prevHydration = this._hydrating.get(hydrateKey);
+      const hydration = prevHydration ?? { depth: 0, changed: false };
+      hydration.depth += 1;
+      if (!prevHydration) this._hydrating.set(hydrateKey, hydration);
 
-      const maybeOnEntityUpdate = (cachedSource as any).onEntityUpdate;
-      const hasEntityUpdateHook = typeof maybeOnEntityUpdate === 'function';
-      if (hasEntityUpdateHook) {
-        try {
-          maybeOnEntityUpdate.call(cachedSource, source);
-        } catch (error) {
-          console.warn(`[DataManager.castAndDeepAssign] onEntityUpdate failed for ${sourceTypeId.toString()}:`, error);
+      try {
+        if (cachedSource.expand !== undefined || source.expand !== undefined) {
+          source.expand = this.mergeExpansions(cachedSource.expand, source.expand);
+        }
+
+        const maybeOnEntityUpdate = (cachedSource as any).onEntityUpdate;
+        const hasEntityUpdateHook = typeof maybeOnEntityUpdate === 'function';
+        if (hasEntityUpdateHook) {
+          try {
+            maybeOnEntityUpdate.call(cachedSource, source);
+          } catch (error) {
+            console.warn(`[DataManager.castAndDeepAssign] onEntityUpdate failed for ${sourceTypeId.toString()}:`, error);
+          }
+        }
+
+        // When entities provide their own update hook, avoid clobbering normalized
+        // state fields with raw snake_case payloads. Also omit wire-only context
+        // arrays from `deepAssign` so `_rehydrateContextEntities` parses and diffs
+        // them directly instead of assigning+deleting them on every hydration.
+        const hasStateToSkip = hasEntityUpdateHook && source && typeof source === 'object' && 'state' in source;
+        const hasContextWireFields =
+          source &&
+          typeof source === 'object' &&
+          ('shared_context_entities' in source || 'private_context_entities' in source);
+        if (hasStateToSkip || hasContextWireFields) {
+          const rest = { ...source };
+          if (hasStateToSkip) delete rest.state;
+          if (hasContextWireFields) {
+            delete rest.shared_context_entities;
+            delete rest.private_context_entities;
+          }
+          this.deepAssign(cachedSource, rest, cachedSource.typeId);
+        } else {
+          this.deepAssign(cachedSource, source, cachedSource.typeId);
+        }
+        // Parse incoming ``shared_context_entities`` / ``private_context_entities``
+        // wire arrays into the internal ``_shared_context_entities_`` /
+        // ``_private_context_entities_`` TypeId arrays (which the getters read).
+        this._rehydrateContextEntities(cachedSource, source);
+      } finally {
+        hydration.depth -= 1;
+        if (hydration.depth === 0) {
+          this._hydrating.delete(hydrateKey);
         }
       }
-
-      // When entities provide their own update hook, avoid clobbering normalized
-      // state fields with raw snake_case payloads.
-      if (hasEntityUpdateHook && source && typeof source === 'object' && 'state' in source) {
-        const { state: _ignoredState, ...rest } = source;
-        this.deepAssign(cachedSource, rest);
-      } else {
-        this.deepAssign(cachedSource, source);
-      }
-      // ``deepAssign`` re-adds the raw ``shared_context_entities`` /
-      // ``private_context_entities`` string arrays without the constructor's
-      // string→TypeId parse, leaving the internal ``_shared_context_entities_``
-      // / ``_private_context_entities_`` arrays (which the getters read) stale.
-      this._rehydrateContextEntities(cachedSource, source);
       cachedSource.dirty = false;
+      if (hydration.depth === 0 && hydration.changed) {
+        this._notifyAllAliases(sourceTypeId, cachedSource, cachedSource);
+      }
       return cachedSource;
     }
     const entityConstructor = EntityFactory.getEntityConstructor(entityType);
     if (!entityConstructor) {
       throw new Error(`Entity constructor not found for type: ${entityType}`);
     }
-    return new entityConstructor(source) as U;
+    const constructKeys = new Set<string>([sourceTypeId.toString()]);
+    if (source.id) constructKeys.add(new TypeId(entityType, source.id).toString());
+    for (const key of constructKeys) {
+      const prev = this._hydrating.get(key);
+      if (prev) {
+        prev.depth += 1;
+      } else {
+        this._hydrating.set(key, { depth: 1, changed: false });
+      }
+    }
+    let constructed: U;
+    try {
+      constructed = new entityConstructor(source) as U;
+    } finally {
+      for (const key of constructKeys) {
+        const entry = this._hydrating.get(key);
+        if (entry) {
+          entry.depth -= 1;
+          if (entry.depth === 0) this._hydrating.delete(key);
+        }
+      }
+    }
+    constructed.dirty = false;
+    return constructed;
   }
 
   /**
@@ -2479,20 +2552,28 @@ export class DataManager<T extends Manageable> extends EventEmitter {
     return this.updateEntityFromJson<U>(json);
   }
 
-  public deepAssign(target: any, source: any) {
+  public deepAssign(target: any, source: any, trackTypeId?: TypeId, nested = false) {
     for (const key in source) {
       if (Array.isArray(source[key])) {
         // An array in a payload is the complete list, never a partial update.
         // Merging it by index kept the cached tail whenever it shrank — a
         // message's pre-download `body_missing_attachments: [x]` survived the
         // post-download `[]`, so a fully downloaded message read as "arrived short".
-        target[key] = this.deepAssign([], source[key]);
+        const nextArr = this.deepAssign([], source[key]);
+        if (nested && trackTypeId && !deepEqual(target[key], nextArr)) {
+          this.markHydrationChanged(trackTypeId);
+        }
+        target[key] = nextArr;
       } else if (typeof source[key] === 'object' && source[key] !== null) {
         if (!target[key]) {
           target[key] = {};
+          if (nested && trackTypeId) this.markHydrationChanged(trackTypeId);
         }
-        target[key] = this.deepAssign(target[key], source[key]);
+        target[key] = this.deepAssign(target[key], source[key], trackTypeId, true);
       } else {
+        if (nested && trackTypeId && !deepEqual(target[key], source[key])) {
+          this.markHydrationChanged(trackTypeId);
+        }
         target[key] = source[key];
       }
     }
@@ -2517,8 +2598,15 @@ export class DataManager<T extends Manageable> extends EventEmitter {
       if (!(wireField in source)) return;
       const wireValue = source[wireField] ?? target[wireField];
       if (!Array.isArray(wireValue)) return;
-      target[internalField] = wireValue.map((v: unknown) => (v instanceof TypeId ? v : new TypeId(String(v))));
-      delete target[wireField];
+      const next = wireValue.map((v: unknown) => (v instanceof TypeId ? v : new TypeId(String(v))));
+      const prev = target[internalField];
+      const changed =
+        !Array.isArray(prev) || prev.length !== next.length || next.some((tid, i) => !tid.equals(prev[i]));
+      if (changed) {
+        target[internalField] = next;
+        if (target?.typeId) this.markHydrationChanged(target.typeId);
+      }
+      if (wireField in target) delete target[wireField];
     };
     rehydrate('shared_context_entities', '_shared_context_entities_');
     rehydrate('private_context_entities', '_private_context_entities_');
