@@ -18,7 +18,39 @@ import { NO_HOST_SERVICES, type FenceHostServices } from './host-services';
 import { getFenceRenderer, type FenceChrome, type FenceRenderer, type FenceTheme } from './registry';
 import { ArrowDown, ArrowUp, GripVertical, Trash2 } from 'lucide-react';
 import { t } from '@lingui/core/macro';
-import { el, iconMarkup, tagChipMarkup } from './renderers/dom';
+
+type FenceDomModule = typeof import('./renderers/dom');
+type FenceIcons = { grip: string; up: string; down: string; remove: string };
+
+let domModule: FenceDomModule | null = null;
+let domModulePromise: Promise<FenceDomModule> | null = null;
+let iconsCache: FenceIcons | null = null;
+
+function loadFenceDom(): Promise<FenceDomModule> {
+  if (domModule) return Promise.resolve(domModule);
+  domModulePromise ??= import('./renderers/dom').then((m) => {
+    domModule = m;
+    iconsCache = {
+      grip: m.iconMarkup(GripVertical),
+      up: m.iconMarkup(ArrowUp),
+      down: m.iconMarkup(ArrowDown),
+      remove: m.iconMarkup(Trash2),
+    };
+    return m;
+  });
+  return domModulePromise;
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
 
 /** Debounce for re-rendering while the user types in the source pane. */
 const RENDER_DEBOUNCE_MS = 150;
@@ -85,13 +117,6 @@ function defaultFenceView(node: PMNode): NodeView {
   const { dom, contentDOM } = DOMSerializer.renderSpec(document, toDOM(node));
   return { dom: dom as HTMLElement, contentDOM: contentDOM ?? undefined };
 }
-
-const ICONS = {
-  grip: iconMarkup(GripVertical),
-  up: iconMarkup(ArrowUp),
-  down: iconMarkup(ArrowDown),
-  remove: iconMarkup(Trash2),
-};
 
 function actionButton(testId: string, label: string, markup: string, onClick: () => void): HTMLButtonElement {
   const button = el('button', 'fence-render-action');
@@ -174,7 +199,7 @@ class FenceRenderNodeView implements NodeView {
   private node: PMNode;
   private readonly view: EditorView;
   private readonly getPos: () => number | undefined;
-  private readonly renderer: FenceRenderer;
+  private renderer: FenceRenderer;
   private readonly blockId: string;
   /** Read per render, not captured, so host state stays live. */
   private readonly getHost: () => FenceHostServices;
@@ -351,12 +376,20 @@ class FenceRenderNodeView implements NodeView {
     this.tagChip = null;
     if (chrome.tag) {
       // The app's own tag chip, as markup: a NodeView has no React tree to mount it in.
-      this.tagChip = document.createElement('span');
-      this.tagChip.className = 'fence-render-tag';
-      this.tagChip.setAttribute('data-testid', 'fence-render-tag');
-      this.tagChip.innerHTML = tagChipMarkup(chrome.tag, 'lg');
+      const chip = document.createElement('span');
+      chip.className = 'fence-render-tag';
+      chip.setAttribute('data-testid', 'fence-render-tag');
+      if (domModule) {
+        chip.innerHTML = domModule.tagChipMarkup(chrome.tag, 'lg');
+      } else {
+        const tagName = chrome.tag;
+        void loadFenceDom().then((m) => {
+          if (this.tagChip === chip) chip.innerHTML = m.tagChipMarkup(tagName, 'lg');
+        });
+      }
+      this.tagChip = chip;
       // The tag names the block: it leads the row, like a title.
-      this.tabs.prepend(this.tagChip);
+      this.tabs.prepend(chip);
     }
     this.markTabs();
   }
@@ -371,24 +404,30 @@ class FenceRenderNodeView implements NodeView {
       yes.focus();
       return;
     }
+    const icons = iconsCache;
     // A handle, not a button: it is dragged, never pressed. The arrows are the keyboard way to move.
     const grip = el('span', 'fence-render-action fence-render-grip');
     grip.draggable = true;
     grip.dataset.testid = 'fence-render-drag';
     grip.title = t`Drag to move`;
-    grip.innerHTML = ICONS.grip;
+    grip.innerHTML = icons?.grip ?? '';
     grip.addEventListener('dragstart', (event) => this.startDrag(event));
     // `data-step` lets a move find the same arrow on the block's new view.
-    const up = actionButton('fence-render-move-up', t`Move block up`, ICONS.up, () => this.moveBlock(-1));
+    const up = actionButton('fence-render-move-up', t`Move block up`, icons?.up ?? '', () => this.moveBlock(-1));
     up.dataset.step = '-1';
-    const down = actionButton('fence-render-move-down', t`Move block down`, ICONS.down, () => this.moveBlock(1));
+    const down = actionButton('fence-render-move-down', t`Move block down`, icons?.down ?? '', () => this.moveBlock(1));
     down.dataset.step = '1';
-    this.actions.replaceChildren(
-      grip,
-      up,
-      down,
-      actionButton('fence-render-delete', t`Delete block`, ICONS.remove, () => this.drawActions(true)),
-    );
+    const remove = actionButton('fence-render-delete', t`Delete block`, icons?.remove ?? '', () => this.drawActions(true));
+    this.actions.replaceChildren(grip, up, down, remove);
+    if (!icons) {
+      void loadFenceDom().then(() => {
+        if (!iconsCache || !grip.isConnected) return;
+        grip.innerHTML = iconsCache.grip;
+        up.innerHTML = iconsCache.up;
+        down.innerHTML = iconsCache.down;
+        remove.innerHTML = iconsCache.remove;
+      });
+    }
   }
 
   /**
@@ -573,6 +612,20 @@ class FenceRenderNodeView implements NodeView {
   }
 
   private async render(): Promise<void> {
+    if (this.renderer.ensureLoaded) {
+      const loadToken = ++this.renderToken;
+      try {
+        const real = await this.renderer.ensureLoaded();
+        if (loadToken !== this.renderToken) return;
+        this.renderer = real;
+      } catch (error) {
+        if (loadToken !== this.renderToken) return;
+        this.lastRenderFailed = true;
+        this.showError(error);
+        return;
+      }
+    }
+
     const code = this.node.textContent;
     if (!this.lastRenderFailed && this.signature(code) === this.renderedSignature) return;
 

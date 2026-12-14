@@ -73,7 +73,12 @@ import {
 import './milkdown.css';
 import './plugins/fence-render/fence-render.css';
 import { configureRefractor } from './plugins/prism-languages';
-import { fenceRenderPlugins, fenceHostServicesCtx, type FenceHostServices } from './plugins/fence-render';
+import {
+  fenceRenderPlugins,
+  fenceHostServicesCtx,
+  registerLazyFenceRenderer,
+  type FenceHostServices,
+} from './plugins/fence-render';
 import { changeMarksKey, changeMarksPlugin, type ChangeMark } from './plugins/change-marks';
 import { docTagsKey, docTagsPlugin, type DocTags } from './plugins/doc-tags';
 import {
@@ -82,16 +87,28 @@ import {
   commentWidgetsPlugin,
   type CommentAnchorMark,
 } from './plugins/comment-widgets';
-// Concrete fence renderers self-register on import. Listed here, at the
-// composition point, rather than inside the plugin — the same direction
-// `AssetsPage` imports its column modules, and it keeps `fence-render/` free of
-// any dependency on the renderers built on top of it.
-import './plugins/fence-render/renderers/mermaid';
 import { sourceBullet, tightLists } from './plugins/list-spread';
-import './plugins/fence-render/renderers/interface';
-import './plugins/fence-render/renderers/breadcrumb';
-import './plugins/fence-render/renderers/lw';
-import './plugins/fence-render/renderers/card';
+// Concrete fence renderers register lazily here so ordinary markdown docs do
+// not eagerly download yaml, zod, react-dom/server, and every renderer module
+// until a document actually contains one of these fence languages.
+registerLazyFenceRenderer({ language: 'mermaid', tabLabel: 'Diagram', layout: 'centered' }, () =>
+  import('./plugins/fence-render/renderers/mermaid'),
+);
+registerLazyFenceRenderer({ language: 'interface', tabLabel: 'Interface', layout: 'block' }, () =>
+  import('./plugins/fence-render/renderers/interface'),
+);
+registerLazyFenceRenderer({ language: 'breadcrumb', tabLabel: 'Breadcrumb', layout: 'block' }, () =>
+  import('./plugins/fence-render/renderers/breadcrumb'),
+);
+registerLazyFenceRenderer({ language: 'statements', tabLabel: 'Statements', layout: 'block' }, () =>
+  import('./plugins/fence-render/renderers/lw'),
+);
+registerLazyFenceRenderer({ language: 'test_debug', tabLabel: 'Test debug', layout: 'block' }, () =>
+  import('./plugins/fence-render/renderers/lw'),
+);
+registerLazyFenceRenderer({ language: 'card', tabLabel: 'Card', layout: 'block' }, () =>
+  import('./plugins/fence-render/renderers/card'),
+);
 import {
   bidiPlugins,
   setDirCommand,

@@ -1,6 +1,5 @@
 import { useLingui } from '@lingui/react';
 import { PrimaryContentFallback } from '@sdk/react/primary-content';
-import { SessionAnchor } from '@src/components/terminal/interactive-terminal/SessionAnchor';
 import type { ShowTarget } from '@sdk';
 import { dataContext, fsStore, TypeId, VFSPath } from '@sdk';
 import { useAgentContext } from '@src/contexts/agent-context';
@@ -12,19 +11,24 @@ import type { ImperativePanelGroupHandle, ImperativePanelHandle } from 'react-re
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ContentPanel } from './content-panel/content-panel';
 import { DisplayChrome } from './display-chrome';
-import { WorkspaceChildStrip } from './workspace-child-strip';
 import { type VibeWorkspaceSession, useSessionShowState, useVibeWorkspaceSessionHost } from './use-vibe-workspace-session';
 import { assetWorkContextForDock } from './asset-work-context';
 
 // Lazy-loaded so the document pane (`ContentPanel`) mounts immediately without
-// waiting on the chat/composer/model-selector tree — and Standard mode never
-// downloads the chat pane at all.
+// waiting on the chat/composer/model-selector or terminal session trees — and
+// Standard mode never downloads them at all.
 const VibeChatPane = lazy(() => import('./vibe-chat-pane').then((m) => ({ default: m.VibeChatPane })));
 const WorkspaceSessionPane = lazy(() =>
   import('./workspace-session-pane').then((m) => ({ default: m.WorkspaceSessionPane })),
 );
 const VibeNoProcessPane = lazy(() =>
   import('./vibe-no-process-pane').then((m) => ({ default: m.VibeNoProcessPane })),
+);
+const WorkspaceChildStrip = lazy(() =>
+  import('./workspace-child-strip').then((m) => ({ default: m.WorkspaceChildStrip })),
+);
+const SessionAnchor = lazy(() =>
+  import('@src/components/terminal/interactive-terminal/SessionAnchor').then((m) => ({ default: m.SessionAnchor })),
 );
 
 interface AssetVibeWorkspaceProps {
@@ -257,11 +261,19 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
         <div className="flex h-full flex-col">
           <div className={chatBeside ? 'block' : 'hidden'}>
             {session && (
-              <WorkspaceChildStrip
-                processTab={session.processTab}
-                processDock={session.processDock}
-                trailing={process && <SessionAnchor process={process} workspace />}
-              />
+              <Suspense fallback={null}>
+                <WorkspaceChildStrip
+                  processTab={session.processTab}
+                  processDock={session.processDock}
+                  trailing={
+                    process && (
+                      <Suspense fallback={null}>
+                        <SessionAnchor process={process} workspace />
+                      </Suspense>
+                    )
+                  }
+                />
+              </Suspense>
             )}
           </div>
           <div className="min-h-0 flex-1">

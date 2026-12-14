@@ -1,12 +1,15 @@
 import { t } from '@lingui/core/macro';
-import { useMemo, type ReactNode } from 'react';
+import { lazy, Suspense, useMemo, type ReactNode } from 'react';
 import { FSRef, type APIEntity, type AnyEntity } from '@sdk';
 import { Languages } from 'lucide-react';
 import type { ExtraSideTab } from '@src/components/milkdown-editor/EditorWithSidePanel';
 import { useTranslationTargets } from '@src/hooks/use-translation-targets';
 import { useTranslations } from './useTranslations';
-import { TranslationsPanel } from './TranslationsPanel';
 import { DocLanguageSwitcher } from './DocLanguageSwitcher';
+
+const TranslationsPanel = lazy(() =>
+  import('./TranslationsPanel').then((m) => ({ default: m.TranslationsPanel })),
+);
 
 interface UseDocTranslationsArgs {
   /** The resolved backing entity (a Markdown-family asset), or null. */
@@ -72,14 +75,16 @@ export function useDocTranslations({
       description: t`Translated copies of this doc`,
       availableInNonAdvanced: true,
       panel: (
-        <TranslationsPanel
-          translations={translations}
-          activeLang={activeLang}
-          isAdding={isAdding}
-          targets={targets}
-          onOpen={openTranslation}
-          onAdd={addTranslation}
-        />
+        <Suspense fallback={null}>
+          <TranslationsPanel
+            translations={translations}
+            activeLang={activeLang}
+            isAdding={isAdding}
+            targets={targets}
+            onOpen={openTranslation}
+            onAdd={addTranslation}
+          />
+        </Suspense>
       ),
     }),
     [translations, activeLang, isAdding, targets, openTranslation, addTranslation],
