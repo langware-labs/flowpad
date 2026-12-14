@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { AgenticProcess, toplog, isSessionError, WORKER_STATUS_LABEL, WorkerStatus, isTurnError, SessionStatus, statusFamily } from '@sdk';
 import type { SessionRecapSuggestion } from '@sdk';
@@ -12,6 +12,7 @@ import { ProjectChip } from '@src/components/project/ProjectChip';
 import { RecapSuggestions, RecapSummary } from '@src/components/session-recap/SessionRecap';
 import { APPROVE_PLAN_PROMPT } from '@src/components/terminal/interactive-terminal/chat-plan-mode-context';
 import { formatTimeAgoShort } from '@src/utils/format-time-ago';
+import { RECENT_SESSIONS, useRecentSessions } from '@src/store/session-queries';
 
 /**
  * "Needs you": every session waiting for its person, from every project (the backend's `needs_you`
@@ -56,10 +57,6 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
   const status = process.status;
-  const look = sessionStatusConfig(status);
-  const Icon = look.icon;
-  const workerLabel = process.workerStatus ? (WORKER_STATUS_LABEL[process.workerStatus as WorkerStatus] ?? process.workerStatus) : '';
-  const workerTip = [workerLabel && t`Worker: ${workerLabel}`, process.worker_status_detail].filter(Boolean).join('\n') || undefined;
   const chat = !process.pty_mode;
   const question = (process.pending_user_input?.input?.questions as Question[] | undefined)?.[0];
 
@@ -140,24 +137,7 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
 
   return (
     <div className="border-b px-3 py-2 text-xs last:border-b-0" data-testid="needs-you-item" data-status={status}>
-      <div className="flex items-center gap-1.5 text-[13px]">
-        <ProjectChip projectId={process.project_id} className="h-5 shrink-0 px-1.5" />
-        <span className="shrink-0 text-[11px] font-medium text-foreground">{formatTimeAgoShort(process.updated_date)}</span>
-        <button
-          type="button"
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-start"
-          title={t`Go to this session`}
-          onClick={open}
-          data-testid="needs-you-open"
-        >
-          <span className="flex shrink-0" title={workerTip} data-testid="needs-you-worker-status">
-            <Icon className={cn('h-3.5 w-3.5', look.color, look.animate && 'animate-spin')} />
-          </span>
-          <span className={cn('shrink-0 font-medium', look.color)}>{look.label}</span>
-          <span className="min-w-0 truncate font-medium text-primary hover:underline">
-            {process.displayName || process.name}
-          </span>
-        </button>
+      <SessionLine process={process} onOpen={open}>
         <button
           type="button"
           className="shrink-0 rounded-md p-0.5 text-muted-foreground hover:text-foreground"
@@ -167,7 +147,7 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
         >
           <X className="h-3.5 w-3.5" />
         </button>
-      </div>
+      </SessionLine>
       {recap ? (
         <RecapSummary summary={recap.summary} className="mt-1.5" />
       ) : (
@@ -183,9 +163,61 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
   );
 }
 
+/** A session's one line: its project, age, status and title (the title opens it), then `children` (row actions). */
+function SessionLine({ process, onOpen, children }: { process: AgenticProcess; onOpen: () => void; children?: React.ReactNode }) {
+  const { t } = useLingui();
+  const look = sessionStatusConfig(process.status);
+  const Icon = look.icon;
+  const workerLabel = process.workerStatus ? (WORKER_STATUS_LABEL[process.workerStatus as WorkerStatus] ?? process.workerStatus) : '';
+  const workerTip = [workerLabel && t`Worker: ${workerLabel}`, process.worker_status_detail].filter(Boolean).join('\n') || undefined;
+  return (
+    <div className="flex items-center gap-1.5 text-[13px]">
+      <ProjectChip projectId={process.project_id} className="h-5 shrink-0 px-1.5" />
+      <span className="shrink-0 text-[11px] font-medium text-foreground">{formatTimeAgoShort(process.updated_date)}</span>
+      <button
+        type="button"
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-start"
+        title={t`Go to this session`}
+        onClick={onOpen}
+        data-testid="needs-you-open"
+      >
+        <span className="flex shrink-0" title={workerTip} data-testid="needs-you-worker-status">
+          <Icon className={cn('h-3.5 w-3.5', look.color, look.animate && 'animate-spin')} />
+        </span>
+        <span className={cn('shrink-0 font-medium', look.color)}>{look.label}</span>
+        <span className="min-w-0 truncate font-medium text-primary hover:underline">{process.displayName || process.name}</span>
+      </button>
+      {children}
+    </div>
+  );
+}
+
+/** The last sessions, newest first, one line each: a way back to what was just worked on. Read only while open. */
+function RecentSessions({ onDone }: { onDone: () => void }) {
+  const { t } = useLingui();
+  const { navigation } = useDockNavigation();
+  const recent = useRecentSessions();
+  const open = (p: AgenticProcess) => {
+    onDone();
+    void openAgenticProcess(p.id, navigation, p.pty_mode === true);
+  };
+  return (
+    <div className="bg-muted/40" data-testid="needs-you-recent">
+      <div className="border-b px-3 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{t`Recent · last ${RECENT_SESSIONS}`}</div>
+      {recent.map((p) => (
+        <div key={p.id} className="border-b px-3 py-1.5 text-xs" data-testid="needs-you-recent-item">
+          <SessionLine process={p} onOpen={() => open(p)} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function NeedsYouMenu({ sessions, onDone }: { sessions: AgenticProcess[]; onDone: () => void }) {
   const { t } = useLingui();
   const sorted = sortNeedsYou(sessions);
+  const [recentOpen, setRecentOpen] = useState(false);
+  const Chevron = recentOpen ? ChevronUp : ChevronDown;
   useEffect(() => {
     if (!toplog.isOn('needs_you')) return;
     toplog.log('needs_you', `menu opened count=${sorted.length} order=[${sorted.map((p) => `${String(p.id).slice(0, 8)}:${p.status}${p.recap ? '' : ':no-recap'}`).join(' ')}]`);
@@ -195,9 +227,26 @@ export function NeedsYouMenu({ sessions, onDone }: { sessions: AgenticProcess[];
     <div className="flex max-h-[70vh] w-[640px] flex-col" data-testid="needs-you-menu">
       <div className="flex items-center justify-between border-b px-3 py-2 text-xs font-medium">
         <span>{t`Needs you`}</span>
-        <span className="text-muted-foreground">{t`${sorted.length} · all projects`}</span>
+        <span className="flex items-center gap-2">
+          <button
+            type="button"
+            className={cn(
+              'flex items-center gap-1 rounded-md px-1.5 hover:bg-accent',
+              recentOpen ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground',
+            )}
+            title={t`Recent sessions, newest first`}
+            aria-expanded={recentOpen}
+            onClick={() => setRecentOpen((v) => !v)}
+            data-testid="needs-you-recent-toggle"
+          >
+            {t`Recent`}
+            <Chevron className="h-3 w-3" />
+          </button>
+          <span className="text-muted-foreground">{t`${sorted.length} · all projects`}</span>
+        </span>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
+        {recentOpen && <RecentSessions onDone={onDone} />}
         {sorted.length === 0 ? (
           <div className="px-3 py-4 text-center text-xs text-muted-foreground">{t`Nothing needs you`}</div>
         ) : (
