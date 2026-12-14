@@ -98,29 +98,18 @@ def _hub_stub(
 
     Used for the two cases where a budget is named before any listing describes it: the
     pushed binding arriving ahead of the cache, and a constraint naming an endpoint this box
-    has never seen. When *typeid* is a valid ``llm_endpoint`` TypeId, keep its real hub id
-    so direct callers (``LLMEndpoint.client()``, ``runner._box_llm()``) invoke the real
-    budget instead of a minted projection UUID that the hub rejects with 403. Fall back to a
-    deterministic projection only for non-TypeId keys so status polls never flap.
+    has never seen. The row's own id is incidental — the authoritative string is the
+    verdict's ``endpoint_typeid``, which is what every consumer invokes against — so it is
+    derived from that string rather than parsed out of it. Derived, never random: two reads
+    of the same status must answer the same rows, and a fresh id made every poll look like a
+    change.
     """
     from flow_sdk.builtin.llm_endpoint import LLMEndpoint  # noqa: PLC0415
-    from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
 
-    fields = dict(
-        name=name,
-        provider=provider,
-        public=public,
-        tiers=dict(tiers or {}),
-        default_model=default_model,
-        effective_default_model=effective_default_model,
+    return LLMEndpoint.projection(
+        "hub", typeid, name=name, provider=provider, public=public, tiers=dict(tiers or {}),
+        default_model=default_model, effective_default_model=effective_default_model,
     )
-    try:
-        parsed = TypeId(str(typeid))
-    except (TypeError, ValueError):
-        parsed = None
-    if parsed is not None and parsed.type == LLMEndpoint.get_type() and parsed.id:
-        return LLMEndpoint(id=parsed.id, kind="hub", **fields)
-    return LLMEndpoint.projection("hub", typeid, **fields)
 
 
 class Constraint(NamedTuple):

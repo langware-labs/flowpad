@@ -1345,23 +1345,9 @@ async def _box_llm() -> Any:
         candidates = await list_llm_candidates(str(await resolve_default_worker_type()))
     except Exception:  # noqa: BLE001 — no source is an answer, not a crash
         return None
-    def _can_answer_api(candidate: Any) -> bool:
-        endpoint = candidate.endpoint
-        if endpoint.kind == LLMEndpointKind.DEVICE or endpoint.dialect is None:
-            return False
-        # ``list_llm_candidates`` marks hub endpoints eligible from the plaintext user record
-        # (``hub_auth_available``) so UI status polls stay keychain-safe. Before choosing a hub
-        # endpoint for a real API call, verify this process can actually resolve a credential
-        # (public bindings resolve ``PUBLIC_ENDPOINT_TOKEN`` and need no hub login).
-        if (
-            endpoint.kind == LLMEndpointKind.HUB
-            and getattr(candidate, "source", None) is not None
-            and (not endpoint.resolve_api_key() or not endpoint._hub_invoke_url())
-        ):
-            return False
-        return True
-
-    chosen = pick_llm_candidate([c for c in candidates if _can_answer_api(c)])
+    chosen = pick_llm_candidate(
+        [c for c in candidates if c.endpoint.kind != LLMEndpointKind.DEVICE and c.endpoint.dialect is not None]
+    )
     return chosen.endpoint if chosen is not None else None
 
 
