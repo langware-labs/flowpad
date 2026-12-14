@@ -1,7 +1,7 @@
 // A terminal's scrollback is the "Terminal scrollback lines" setting, kept to 1,000–100,000.
 import { instancePreferences, PREF_REGISTRY, PrefKey } from '@sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SCROLLBACK_LINES, terminalScrollback } from '@src/components/terminal/interactive-terminal/terminalConfig';
+import { DEFAULT_SCROLLBACK_LINES, terminalScrollback } from '@src/components/terminal/interactive-terminal/terminalScrollback';
 
 const setting = (value: unknown) =>
   vi.spyOn(instancePreferences, 'get').mockImplementation((key) => (key === PrefKey.SCROLLBACK_LINES ? value : undefined));
