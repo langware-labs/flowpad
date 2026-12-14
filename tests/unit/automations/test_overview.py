@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import pytest
 
 from flow_sdk.automations.describe import describe_then, describe_when
 from flow_sdk.automations.overview import group_of, overview
 from flow_sdk.automations.run_once import run_once
 from flow_sdk.builtin import trigger_callbacks
+from flow_sdk.builtin.reply_callbacks import REPLY_TAG
 from flow_sdk.builtin.trigger import Trigger, set_trigger_on
 from flow_sdk.schema.data_spec.trigger_action import ActionType, TriggerAction
 from flow_sdk.schema.data_spec.trigger_types import TriggerType
@@ -136,3 +139,18 @@ def test_a_watched_folder_is_marked_browsable(tmp_path):
     folder = describe_when(rule(TriggerType.FSOP, watch_path=str(tmp_path)))
     one_file = describe_when(rule(TriggerType.FSOP, watch_path=str(tmp_path / "a.json")))
     assert folder.file.is_folder is True and one_file.file.is_folder is False
+
+
+@async_context
+async def test_a_rule_that_ends_by_itself_is_listed_with_its_end():
+    """FLOWPAD-2413: on Windows, a reply wait or a repeat with an end time made the whole list a 500,
+    because the end was formatted with glibc's ``%-d``. Noon UTC is the 5th in every zone within 11 hours."""
+    until = datetime(2031, 3, 5, 12, 0, tzinfo=timezone.utc)
+    reply_wait = rule(TriggerType.TAG, tag_pattern=REPLY_TAG, awaits_reply="flow_message-ov-until", expires_at=until)
+    repeat = rule(TriggerType.SCHEDULE, sched_trigger_type="interval", expr="1h", expires_at=until)
+    await reply_wait.save()
+    await repeat.save()
+
+    clock = f"{until.astimezone():%H:%M}"
+    assert (await _summary(reply_wait)).when.text == f"When the message is answered · until Mar 5, {clock}"
+    assert (await _summary(repeat)).when.text.endswith(f" · until Mar 5, {clock}")
