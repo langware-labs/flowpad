@@ -132,15 +132,36 @@ export function shareRecipients(users: ShareInvitee[]): (string | { idOrEmail: s
  */
 const replacedByConstruction = new WeakMap<object, Record<PropertyKey, unknown>>();
 
+/** True when two field values are semantically equal. Entity-valued fields compare by reference, never by walking the graph. */
+function sameFieldValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  const isEntity = (v: unknown) => v instanceof APIEntity || (typeof v === 'object' && v !== null && 'typeId' in v);
+  if (isEntity(a) || isEntity(b)) return false;
+  if (a instanceof Date && typeof b === 'string') {
+    const parsed = Date.parse(b);
+    return !Number.isNaN(parsed) && a.getTime() === parsed;
+  }
+  if (typeof a === 'string' && b instanceof Date) {
+    const parsed = Date.parse(a);
+    return !Number.isNaN(parsed) && parsed === b.getTime();
+  }
+  if (
+    typeof a === 'object' &&
+    a !== null &&
+    typeof b === 'object' &&
+    b !== null &&
+    Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)
+  ) {
+    return false;
+  }
+  return deepEqual(a, b);
+}
+
 /** The write repeats the replaced instance's value. Entity-valued fields compare by reference, never by walking the graph. */
 function sameAsReplaced(target: object, property: PropertyKey, value: unknown): boolean {
   const replaced = replacedByConstruction.get(target);
   if (replaced === undefined) return false;
-  const old = replaced[property];
-  if (old === value) return true;
-  const isEntity = (v: unknown) => typeof v === 'object' && v !== null && 'typeId' in v;
-  if (isEntity(old) || isEntity(value)) return false;
-  return deepEqual(old, value);
+  return sameFieldValue(replaced[property], value);
 }
 
 export function getProxy<T extends Manageable & { [key: string | symbol]: any }>(target: T) {
@@ -166,9 +187,13 @@ export function getProxy<T extends Manageable & { [key: string | symbol]: any }>
         // A constructor writing the same data the replaced cached instance already held is not a change:
         // re-notifying it re-rendered every subscriber, and a component that built an entity while
         // rendering re-rendered itself forever (the 2026-10-23 freeze). Real changes still notify.
-        if (!isInternal && property !== 'dirty' && !sameAsReplaced(target, property, value)) {
-          target.dirty = true;
-          dataManager.notifyPropertyChanged(target.typeId, property as string);
+        if (!isInternal && property !== 'dirty' && !sameAsReplaced(target, property, value) && !sameFieldValue(oldValue, value)) {
+          if (dataManager.isHydrating(target.typeId)) {
+            dataManager.markHydrationChanged(target.typeId);
+          } else {
+            target.dirty = true;
+            dataManager.notifyPropertyChanged(target.typeId, property as string);
+          }
         }
       }
       return result;
