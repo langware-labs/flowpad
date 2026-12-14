@@ -35923,6 +35923,10 @@ msgstr "المهارة \"{skillName}\" غير مثبَّتة."
 msgid "the {typeNoun}"
 msgstr "الـ {typeNoun}"
 
+#: src/pages/flow-page/asset-work-context.ts
+msgid "The active asset is {label} ({reference}). Discuss this asset in the context of the user request. If the user asks for a change, edit or refactor the original asset."
+msgstr "الأصل النشط هو {label} ({reference}). ناقش هذا الأصل في سياق طلب المستخدم. إذا طلب المستخدم تغييرًا، فعدّل الأصل الأصلي أو أعد هيكلته."
+
 #: src/components/helpdesk/DeskWelcomeSettings.tsx
 msgid "The agent · a person approves its answers"
 msgstr ""

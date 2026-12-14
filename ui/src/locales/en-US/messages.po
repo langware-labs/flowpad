@@ -35923,6 +35923,10 @@ msgstr "The \"{skillName}\" skill is not installed."
 msgid "the {typeNoun}"
 msgstr "the {typeNoun}"
 
+#: src/pages/flow-page/asset-work-context.ts
+msgid "The active asset is {label} ({reference}). Discuss this asset in the context of the user request. If the user asks for a change, edit or refactor the original asset."
+msgstr "The active asset is {label} ({reference}). Discuss this asset in the context of the user request. If the user asks for a change, edit or refactor the original asset."
+
 #: src/components/helpdesk/DeskWelcomeSettings.tsx
 msgid "The agent · a person approves its answers"
 msgstr "The agent · a person approves its answers"
