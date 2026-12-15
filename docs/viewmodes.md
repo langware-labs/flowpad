@@ -112,6 +112,8 @@ session runs as: on opens the workspace around it, off goes to the tab of
 whichever of Terminal | Chat is lit. The one exception is a vibe-only agent's
 session (`Agent.vibe_only`): it has no switch to come back with, so its workspace
 still states the chat.
+It draws no tab strip either, but it is a tab like any other: its Close closes it and
+lands where the strip's X would (`landAfterClose`) — the next open tab, else home.
 Both directions reach the backend through the **same** action, `switch-mode`:
 `→Interactive` spawns the PTY and returns the same open payload the `open`
 action does, so the client still does its live attach off the response, while
