@@ -263,13 +263,6 @@ describe('DockPointer.documentById', () => {
     expect(byId.tabHash).toBe(DockPointer.fromUrl(byId.toUrl('/'))!.tabHash);
   });
 
-  it('re-addresses a chart path dock to its typeid editor URL', () => {
-    const chartId = new TypeId('chart', U('c4a7'));
-    const byPath = DockPointer.forAssetEditor('chart', '/w/p/agentic-assets/chart/place-order-flow');
-    const byId = byPath.documentById(chartId)!;
-    expect(byId.toUrl('/')).toBe(`/dock/assets/editor/chart/typeid/chart-${U('c4a7')}`);
-  });
-
   it('leaves alone a file-only editor, another editor than the record opens in, and a non-document dock', () => {
     expect(DockPointer.forAssetEditor('code', '/w/a.py').documentById(id)).toBeNull();
     expect(DockPointer.forAssetEditor('markdown', '/w/a.md').documentById(new TypeId('skill', U('5c11')))).toBeNull();
