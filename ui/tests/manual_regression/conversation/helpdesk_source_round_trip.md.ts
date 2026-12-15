@@ -56,12 +56,11 @@ test('binding criterion: a guest ticket answered from the staff stream inbox thr
     // Step 3: the staff instance polls it; the ticket is a local conversation with the hub's id.
     await staffRq.post(`${STAFF_API}/api/v1/graph/data_source/${sourceId}/request_poll`, { data: {} });
     await until(async () => {
-      const r = await staffRq.get(`${STAFF_API}/api/v1/graph/conversation/${ticket}/flow_message`);
+      const r = await staffRq.get(`${STAFF_API}/api/v1/graph/conversation/${ticket}`);
       if (r.status() !== 200) return null;
-      // The hub mirror can materialize the conversation and message before the source poll
-      // runs; send_external needs the guest's message projected with its helpdesk origin.
-      const msgs: any[] = (await r.json()).data ?? [];
-      return msgs.some((m) => m.origin?.kind === 'helpdesk') ? msgs : null;
+      // The conversation appears first; the reply needs the guest's MESSAGE projected too.
+      const body: any = await r.json();
+      return JSON.parse(body.data?.message_ids || '[]').length > 0 ? body : null;
     }, 'ticket projected on the staff instance');
 
     // Step 4: reply through the channel path (what the composer calls).
