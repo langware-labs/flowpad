@@ -29,6 +29,7 @@ async def should_notify(fm: Any) -> bool:
     """No for:
     - live-session traffic (its own lines, the turns sent into it and their answers) -- but the request that
       opens one does notify the host, who must approve it;
+    - a note that a staffer looked at a ticket (nobody wrote anything);
     - a machine's IT reply (one send answers once per machine, in a table);
     - Remote control: the owner's own prompts and the assistant's answers to them;
     - the note that a session's reply wait was answered (the session waking IS the result);
@@ -43,13 +44,14 @@ async def should_notify(fm: Any) -> bool:
     )
     from flow_sdk.builtin.trigger import Trigger  # noqa: PLC0415
     from flow_sdk.builtin.user import User  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.guest_message_spec import is_view_note  # noqa: PLC0415
 
     opens_session = SESSION_START_MARKER_KEY in (carrier_marker(fm.attachment) or {})  # the host must approve it
     if is_session_traffic(fm.attachment, fm.remote_worker_session_id) or (
         not opens_session and live_session_event_of(fm) is not None
     ):
         return False
-    if fm.it_reply:
+    if fm.it_reply or is_view_note(fm):
         return False
     conv = await Conversation.get_by_id(fm.conversation_id)
     channel = getattr(conv, "channel", None)

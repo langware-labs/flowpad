@@ -131,6 +131,8 @@ class TicketEventKind(StrEnum):
     CLOSED = "closed"
     REOPENED = "reopened"
     SOLVED = "solved"
+    #: A staffer only looked at the ticket. Said in its team conversation, never in the ticket.
+    VIEWED = "viewed"
 
 
 class TicketEventRef(DataSpec):
@@ -153,3 +155,9 @@ class TicketEventRef(DataSpec):
             return cls(event=event, by=str(meta.get("by") or "desk"))
         except (ValidationError, ValueError):
             return None
+
+
+def is_view_note(message: Any) -> bool:
+    """Whether ``message`` only says that a staffer looked at a ticket: never unread, never a notification."""
+    event = getattr(message, "ticket_event", None)
+    return event is not None and event.event == TicketEventKind.VIEWED
