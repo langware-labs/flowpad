@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ChevronDown, Sparkles } from 'lucide-react';
-import { type ComputeCall, PageId, type Task, taskAssignee, taskReporter } from '@sdk';
+import { type ComputeCall, dataContext, PageId, type Task, taskAssignee, taskReporter } from '@sdk';
 import { setTaskStatus } from '@src/components/conversation/task-it';
 import { statusLabel } from '@src/components/task-bar/constants';
 import { useTaskPeople } from '@src/components/task-bar/task-people';
@@ -12,7 +12,6 @@ import { KindValue } from '@src/components/value-viewer/KindValue';
 import { useContacts } from '@src/components/contact-picker/use-contacts';
 import { splitHelpRows, useMyVibeTasks, type VibeTaskRow } from '@src/hooks/use-my-vibe-tasks';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { isHubOnly } from '@src/navigation/hub-runtime';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { ViewType } from '@src/types/ViewType';
 import { recapOf, startTaskRecap } from './task-recap-call';
@@ -38,13 +37,14 @@ function ageOf(task: Task): string {
 
 export function MyTasksView({ pointer }: { pointer?: string | null }) {
   const { t } = useLingui();
-  const { navigation } = useDockNavigation();
+  const { navigation, currentDock } = useDockNavigation();
   const people = useTaskPeople();
   const { contacts } = useContacts();
   const { rows, incoming, local } = useMyVibeTasks();
   const tab: 'needs-me' | 'open' = pointer === 'open' ? 'open' : 'needs-me';
-  const hubOnly = isHubOnly();
-  const page = hubOnly ? PageId.HUB : PageId.DESK;
+  /** A recap runs an agent on this machine: only where it can run one (not on the hub). */
+  const canRecap = dataContext.caps.terminals;
+  const page = currentDock?.page ?? PageId.DESK;
 
   const { needs, tracked } = useMemo(() => {
     const mine = splitHelpRows(rows, incoming, []);
@@ -122,7 +122,7 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
             className="w-full"
           />
         </div>
-        {!hubOnly && (
+        {canRecap && (
           <Button
             variant="outline"
             size="sm"
@@ -221,7 +221,7 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
                     </td>
                     <td className="py-2 text-muted-foreground">{ageOf(task)}</td>
                     <td className="py-2 text-end">
-                      {!hubOnly && (
+                      {canRecap && (
                         <Button variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={() => recap([task.id])} data-testid={`my-tasks-recap-${task.id}`}>
                           <Sparkles className="me-1 h-3 w-3" />
                           <Trans>Recap</Trans>
