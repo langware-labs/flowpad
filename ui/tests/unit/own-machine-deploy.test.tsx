@@ -8,13 +8,36 @@ vi.mock('@src/components/hub/AddMachineDialog', () => ({
   AddMachineDialog: ({ open, onApproved }: { open: boolean; onApproved: (id: string) => void }) =>
     open ? <button onClick={() => onApproved('node-1')}>approve</button> : null,
 }));
+const machines = vi.hoisted(() => ({ list: [] as unknown[], remove: vi.fn() }));
+vi.mock('@src/hooks/use-sandboxes', async (real) => ({
+  ...(await real<typeof import('@src/hooks/use-sandboxes')>()),
+  useSandboxes: () => ({ sandboxes: machines.list, deleteSandbox: machines.remove, deletingIds: new Set() }),
+}));
+const ALLOCATION = { source: 'llm_endpoint-88888888-8888-4888-8888-888888888888', model: 'claude-sonnet-4-6' };
+vi.mock('@src/components/assets/editor/agent-profile/TokenAllocationField', async (real) => ({
+  ...(await real<object>()),
+  TokenAllocationField: ({ onChange }: { onChange: (v: typeof ALLOCATION) => void }) => (
+    <button onClick={() => onChange(ALLOCATION)}>allocate</button>
+  ),
+  useTokenAllocationProblem: () => '',
+}));
 vi.mock('@src/store/activity-store', () => ({ useActivitySpec: () => null }));
-vi.mock('@src/notifications', () => ({ notify: { info: vi.fn(), error: vi.fn() } }));
 
 import { OwnMachineDeploy } from '@src/components/assets/editor/agent-profile/OwnMachineDeploy';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  machines.list = [];
+});
 
+// flowpad:capsule tag
+// version: 1
+// data:
+//   tags:
+//     breadcrumb.test.own_machine_continue.rules: FAILING? an enrolled machine must
+//       be pickable with no code - read this tag's rules before touching OwnMachineDeploy's
+//       machine list
+// flowpad:endcapsule tag
 describe('Your own machine', () => {
   it('shows why the deploy failed and retries on the same machine', async () => {
     const project = new Project({ id: '44444444-4444-4444-8444-444444444444', name: 'p' } as never);
@@ -31,6 +54,59 @@ describe('Your own machine', () => {
     fireEvent.click(screen.getByTestId('own-machine-retry'));
     await waitFor(() => expect(deploy).toHaveBeenCalledTimes(2));
     expect(deploy.mock.calls[1][0]).toMatchObject({ nodeId: 'node-1' });
+  });
+
+  it('offers the install command a refusal names to copy, instead of the refusal', async () => {
+    const project = new Project({ id: '44444444-4444-4444-8444-444444444444', name: 'p' } as never);
+    vi.spyOn(project, 'requirements').mockResolvedValue([]);
+    vi.spyOn(Deployment, 'forMainAgent').mockResolvedValue([]);
+    vi.spyOn(project, 'deploy').mockRejectedValue(
+      new Error(
+        'Claude is not installed on this machine. Install it there with `flow wizard run llm-setup-claude-code`, then deploy again.',
+      ),
+    );
+    const agent = new Agent({ id: '99999999-9999-4999-8999-999999999999', name: 'brief' } as never);
+    render(<OwnMachineDeploy agent={agent} project={project} open onClose={vi.fn()} onDeployed={vi.fn()} />);
+
+    fireEvent.click(screen.getByTestId('own-machine-enter-code'));
+    fireEvent.click(screen.getByText('approve'));
+    expect(await screen.findByTestId('own-machine-run-there')).toHaveTextContent(
+      /^flow wizard run llm-setup-claude-code$/,
+    );
+    expect(screen.queryByTestId('own-machine-failure')).toBeNull();
+  });
+
+  it('deploys on, or removes, one of your machines, with no code, on the token source chosen', async () => {
+    const project = new Project({ id: '44444444-4444-4444-8444-444444444444', name: 'p' } as never);
+    vi.spyOn(project, 'requirements').mockResolvedValue([]);
+    vi.spyOn(Deployment, 'forMainAgent').mockResolvedValue([]);
+    const deploy = vi.spyOn(project, 'deploy').mockResolvedValue({ deployment_id: 'dep-1' } as never);
+    machines.list = [new ComputeNode({ id: 'node-2', name: '@laptop', node_provider: 'user_machine' } as never)];
+    const agent = new Agent({ id: '77777777-7777-4777-8777-777777777777', name: 'brief' } as never);
+    render(<OwnMachineDeploy agent={agent} project={project} open onClose={vi.fn()} onDeployed={vi.fn()} />);
+
+    expect(screen.queryByTestId('own-machine-pick')).toBeNull();
+    fireEvent.click(screen.getByTestId('own-machine-yours-toggle'));
+    expect(screen.getByTestId('own-machine-yours')).toHaveTextContent('@laptop');
+    fireEvent.click(screen.getByTestId('own-machine-remove'));
+    expect(machines.remove).toHaveBeenCalledWith(machines.list[0]);
+    fireEvent.click(screen.getByText('allocate'));
+    fireEvent.click(screen.getByTestId('own-machine-pick'));
+    await waitFor(() => expect(deploy).toHaveBeenCalledTimes(1));
+    expect(deploy.mock.calls[0][0]).toMatchObject({ nodeId: 'node-2', tokenAllocation: ALLOCATION });
+  });
+
+  it('a machine the hub would not remove says why in the dialog, not in a notification', async () => {
+    const project = new Project({ id: '44444444-4444-4444-8444-444444444444', name: 'p' } as never);
+    vi.spyOn(project, 'requirements').mockResolvedValue([]);
+    machines.list = [new ComputeNode({ id: 'node-2', name: '@laptop', node_provider: 'user_machine' } as never)];
+    machines.remove.mockRejectedValueOnce(new Error('the machine is still running a deployment'));
+    const agent = new Agent({ id: '12121212-1212-4121-8121-121212121212', name: 'brief' } as never);
+    render(<OwnMachineDeploy agent={agent} project={project} open onClose={vi.fn()} onDeployed={vi.fn()} />);
+
+    fireEvent.click(screen.getByTestId('own-machine-yours-toggle'));
+    fireEvent.click(screen.getByTestId('own-machine-remove'));
+    expect(await screen.findByTestId('own-machine-remove-failure')).toHaveTextContent('still running a deployment');
   });
 
   it('moves an agent running elsewhere only once confirmed', async () => {
