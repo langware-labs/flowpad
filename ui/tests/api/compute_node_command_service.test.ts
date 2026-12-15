@@ -17,6 +17,7 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
+import * as net from 'node:net';
 
 import { ComputeNode, ServiceControlError, ShellInputFlowData } from '@sdk';
 import type { Artifact, ShellCmdProgress } from '@sdk';
@@ -29,9 +30,19 @@ function fakeArtifact(fields: { id?: string; port?: string; start_cmd?: string }
   return { id: 'artifact-fake', ...fields } as unknown as Artifact;
 }
 
-/** A high port unlikely to collide, unique per run. */
-function pickPort(): number {
-  return 8300 + Math.floor(Math.random() * 1500);
+/** A port nobody listens on, from the system. A random one can be the backend's own, and stopping it kills the backend. */
+async function freePort(): Promise<number> {
+  return await new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      server.close(() => {
+        if (typeof address === 'object' && address?.port) resolve(address.port);
+        else reject(new Error('Could not allocate a port'));
+      });
+    });
+  });
 }
 
 describe('compute_node_command_service', () => {
@@ -108,33 +119,33 @@ describe('compute_node_command_service', () => {
   }, 15000);
 
   it('getArtifactProcess returns null when nothing is listening on the port', async () => {
-    const result = await computeNode.getArtifactProcess(fakeArtifact({ port: String(pickPort()) }));
+    const result = await computeNode.getArtifactProcess(fakeArtifact({ port: String(await freePort()) }));
     expect(result).toBeNull();
   }, 15000);
 
   it('stopArtifactProcess throws ServiceControlError(stop) when the service is not running', async () => {
     await expect(
-      computeNode.stopArtifactProcess(fakeArtifact({ port: String(pickPort()) })),
+      computeNode.stopArtifactProcess(fakeArtifact({ port: String(await freePort()) })),
     ).rejects.toMatchObject({ name: 'ServiceControlError', operation: 'stop' });
   }, 15000);
 
   it('startArtifactProcess throws ServiceControlError(start) without a start_cmd', async () => {
     await expect(
-      computeNode.startArtifactProcess(fakeArtifact({ port: String(pickPort()) })),
+      computeNode.startArtifactProcess(fakeArtifact({ port: String(await freePort()) })),
     ).rejects.toMatchObject({ name: 'ServiceControlError', operation: 'start' });
   }, 15000);
 
   it('restartArtifactProcess swallows the not-running stop, then fails on missing start_cmd', async () => {
     // stop → ServiceControlError(stop) is swallowed; start → throws(start).
     await expect(
-      computeNode.restartArtifactProcess(fakeArtifact({ port: String(pickPort()) })),
+      computeNode.restartArtifactProcess(fakeArtifact({ port: String(await freePort()) })),
     ).rejects.toMatchObject({ name: 'ServiceControlError', operation: 'start' });
   }, 15000);
 
   // ---- artifact service-control: spawn-based happy path (guarded) --------
 
   it('getArtifactProcess finds a spawned service and stopArtifactProcess kills it', async (ctx) => {
-    const port = pickPort();
+    const port = await freePort();
     const artifact = fakeArtifact({ port: String(port) });
     let child: ChildProcess | null = null;
     try {
