@@ -3,7 +3,6 @@ and a one-shot whose time passed while nothing could run it still runs, once."""
 
 from __future__ import annotations
 
-import asyncio
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -13,11 +12,11 @@ from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
 from flow_sdk.builtin.hook_models import PromptProcessActionHandler, callback_text
 import flow_sdk.builtin.trigger as trigger_module
 from flow_sdk.builtin.trigger import Trigger, pending_callbacks, run_schedule_fire
-from flow_sdk.request_context import detached
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 from flow_sdk.schema.data_spec.trigger_action import ActionType, TriggerAction
 from flow_sdk.schema.data_spec.trigger_types import TriggerType
 from tests.pytest_plugin import async_context
+from tests.unit._detached_tasks import drain_detached
 from tests.unit.automations._helpers import rule
 
 pytestmark = pytest.mark.timeout(5)  # do not increase timeout without approval
@@ -121,9 +120,9 @@ async def test_an_overdue_one_shot_runs_once_when_armed():
 
     await trigger._register_schedule_job()
     await trigger._register_schedule_job()  # a re-index while the first fire is in flight
-    await asyncio.gather(*list(detached._DETACHED))
+    await drain_detached()
     await (await Trigger.get_by_id(trigger.id))._register_schedule_job()  # and one after it
-    await asyncio.gather(*list(detached._DETACHED))
+    await drain_detached()
 
     assert FIRED.count(trigger.id) == 1
 

@@ -30,10 +30,10 @@ from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.flow_message import FlowMessage
 from flow_sdk.builtin.trigger_arming import arm_trigger, disarm_trigger
-from flow_sdk.request_context import detached
 from flow_sdk.schema.data_spec.hub_failure_spec import HubFailure, HubFailureKind
 from flow_sdk.schema.data_spec.message_form_spec import FormAnswers, FormField, MessageForm, answers_attachment
 from tests.pytest_plugin import async_context
+from tests.unit._detached_tasks import drain_detached
 
 from ._helpers import Agent, settle
 
@@ -236,9 +236,9 @@ async def test_08_a_check_whose_time_passed_while_the_machine_slept_runs_once():
     session = await _session()
 
     late = await session.call_back("check the deploy", at=_in(hours=-3))  # armed after its time
-    await asyncio.gather(*list(detached._DETACHED))  # the late run is started in the background
+    await drain_detached()  # the late run is started in the background
     await arm_trigger(late)  # a re-index after it
-    await asyncio.gather(*list(detached._DETACHED))
+    await drain_detached()
 
     assert len(session.queue.prompts) == 1
 
