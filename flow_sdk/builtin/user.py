@@ -216,6 +216,7 @@ class User(Entity):
         override = override_name.strip() if override_name and override_name.strip() else ""
         try:
             from flow_sdk.cli.app_config import get_principal
+            from flow_sdk.cli.auth.credentials import credential_id
             from flow_sdk.cli.auth.hub_login import is_logged_in
 
             if is_logged_in():
@@ -224,7 +225,7 @@ class User(Entity):
                 if isinstance(cloud_user, dict) and cloud_user.get("id"):
                     email = normalize_email(str(cloud_user.get("email") or "")) or ""
                     return {
-                        "user_id": str(cloud_user.get("id") or ""),
+                        "user_id": credential_id(cloud_user),
                         "name": override or str(cloud_user.get("name") or email),
                         "email": email,
                     }
@@ -251,13 +252,14 @@ class User(Entity):
             ids.add(local_user.id)
         try:
             from flow_sdk.cli.app_config import get_principal
+            from flow_sdk.cli.auth.credentials import credential_id
             from flow_sdk.cli.auth.hub_login import is_logged_in
 
             if is_logged_in():
                 # The signed-in principal: a person, or the agent's Identity on its box.
                 cloud_user = get_principal()
                 if isinstance(cloud_user, dict) and cloud_user.get("id"):
-                    ids.add(str(cloud_user["id"]))
+                    ids.add(credential_id(cloud_user))
         except Exception:
             pass
         return ids

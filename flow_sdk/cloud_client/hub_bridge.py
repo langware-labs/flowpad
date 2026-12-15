@@ -614,9 +614,10 @@ class HubWsBridge:
             # row uses a different per-machine id).
             try:
                 from flow_sdk.cli.app_config import get_principal as _get_cloud_principal
+                from flow_sdk.cli.auth.credentials import credential_id
 
                 cloud_user = _get_cloud_principal() or {}
-                cloud_user_id = cloud_user.get("id")
+                cloud_user_id = credential_id(cloud_user)
                 if cloud_user_id and payload.get("sender_id") == cloud_user_id:
                     return
             except Exception:
@@ -1021,8 +1022,9 @@ class HubWsBridge:
             is_self_send = False
             try:
                 from flow_sdk.cli.app_config import get_principal as _get_cloud_principal
+                from flow_sdk.cli.auth.credentials import credential_id
 
-                cloud_user_id = (_get_cloud_principal() or {}).get("id")
+                cloud_user_id = credential_id(_get_cloud_principal())
                 sender_id = getattr(existing, "sender_id", None)
                 if cloud_user_id and sender_id and sender_id == cloud_user_id:
                     is_self_send = True

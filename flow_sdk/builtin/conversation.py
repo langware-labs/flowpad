@@ -1124,12 +1124,25 @@ class Conversation(ProjectedFields, Entity):
             _upload_body_and_finalize,
         )
         from flow_sdk.builtin.flow_message import BodyStatus, DeliveryStatus, delivery_rank  # noqa: PLC0415
+        from flow_sdk.cli.app_config import graph_principal  # noqa: PLC0415
+
+        def same_sender(sender_id):
+            # A desk operator can reply to a graph's ticket. Bind each pending message
+            # to its writer, and the initial open to its requester.
+            graph = graph_principal()
+            if graph or (sender_id or "").startswith("context_graph-"):
+                return bool(graph and sender_id == graph["typeid"])
+            return True
 
         owed_bodies = []
         async with keyed_loop_lock(_DELIVERY_LOCKS, self.id):
+            if self.awaits_hub and not same_sender(self.initiated_by):
+                return
             if not await self._stage_zero(force=force):
                 return
             for fm in await self._owed_messages(force=force):
+                if not same_sender(fm.sender_id):
+                    return
                 if delivery_rank(fm.delivery_status) < delivery_rank(DeliveryStatus.SENT):
                     # Announce a body bundle so the hub expects the upload that follows.
                     if fm.has_body() and fm.body_status not in (BodyStatus.UPLOADING, BodyStatus.FAILED):
@@ -1143,6 +1156,8 @@ class Conversation(ProjectedFields, Entity):
                     owed_bodies.append(fm)
         if bodies:
             for fm in owed_bodies:
+                if not same_sender(fm.sender_id):
+                    return
                 await _upload_body_and_finalize(fm, **upload_options)
 
     async def open_on_hub_only(self) -> None:

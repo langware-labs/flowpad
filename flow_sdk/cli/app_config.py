@@ -119,6 +119,12 @@ def get_principal() -> dict | None:
     return as_principal(config.get(PRINCIPAL_KEY) or config.get(USER_KEY))
 
 
+def graph_principal() -> dict | None:
+    """The verified hub login, including its optional deployment desk."""
+    record = get_principal()
+    return record if record and record.get("type") == "context_graph" else None
+
+
 def get_user() -> dict | None:
     """The signed-in PERSON's record, or None -- also when the principal is an Identity, which is no person."""
     principal = get_principal()
