@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import platform
 import time
 from pathlib import Path
@@ -100,6 +101,17 @@ def _enroll_with_code(
         raise typer.Exit(130)
 
 
+ROOT_WARNING = (
+    "WARNING: running as root. Claude Code refuses to run agents as root, and the files a deploy writes here "
+    "would be root's. Stop this and run `flow connect` as the user who runs Flowpad on this machine."
+)
+
+
+def _running_as_root() -> bool:
+    geteuid = getattr(os, "geteuid", None)  # absent on Windows
+    return geteuid is not None and geteuid() == 0
+
+
 def connect(
     name: Optional[str] = typer.Option(None, "--name", help="Name for this machine's compute node (first time only)"),
     docker: Optional[str] = typer.Option(
@@ -159,6 +171,8 @@ def connect(
     port = get_instance_settings().port
     typer.echo(f"Hub:      {api_base_url}")
     typer.echo(f"Machine:  {platform.node()} ({machine_id[:12]}…)")
+    if _running_as_root():
+        typer.echo(ROOT_WARNING, err=True)
 
     api_key = _current_hub_api_key()
     if api_key:

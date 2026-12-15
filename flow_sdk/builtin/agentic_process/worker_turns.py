@@ -32,6 +32,7 @@ import logging
 from typing import TYPE_CHECKING, Any, Protocol
 
 from flow_sdk.builtin.agentic_process.session_status import StatusEvent
+from flow_sdk.builtin.agentic_process.subagent_substreams import observe_subagent_frame
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
@@ -153,6 +154,7 @@ class WorkerTurns:
         ended by the previous turn's ``idle``.
         """
         if fd.attributes.get("subtype") != SESSION_STATE_SUBTYPE:
+            await observe_subagent_frame(self.process, fd)
             return fd
         state = self.worker.session_state
         if state == "idle":

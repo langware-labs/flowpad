@@ -1,4 +1,5 @@
 """Portable asset bundle byte operations; no message or entity dependencies."""
+
 import filecmp
 import json
 import logging
@@ -11,10 +12,12 @@ from flow_sdk.assets.placement import AGENTIC_ASSETS_DIR
 
 logger = logging.getLogger(__name__)
 
+
 class AssetTransferConflict(FileExistsError):
     def __init__(self, conflicts: list[dict]):
         self.conflicts = conflicts
         super().__init__("Asset destination contains conflicting files")
+
 
 # Build/environment artifacts that must never ride inside a shared asset
 # bundle. They are regenerable cruft, not skill source, and their deeply
@@ -23,7 +26,7 @@ class AssetTransferConflict(FileExistsError):
 # which silently aborts the whole download. Keep this in sync with the spirit
 # of a `.gitignore`: ship source, not built environments.
 # Build/environment cruft — type-agnostic, never worth shipping.
-_ASSET_PACK_PATTERNS: tuple[str, ...] = (
+ASSET_PACK_PATTERNS: tuple[str, ...] = (
     ".venv",
     "venv",
     "env",
@@ -37,14 +40,14 @@ _ASSET_PACK_PATTERNS: tuple[str, ...] = (
     ".ruff_cache",
     ".DS_Store",
 )
-_ASSET_PACK_IGNORE = shutil.ignore_patterns(*_ASSET_PACK_PATTERNS)
+_ASSET_PACK_IGNORE = shutil.ignore_patterns(*ASSET_PACK_PATTERNS)
 
 
 def is_pack_cruft(rel_path: str) -> bool:
     """Whether a pack drops ``rel_path`` anyway: any of its components is build/environment cruft."""
     import fnmatch  # noqa: PLC0415
 
-    return any(fnmatch.fnmatch(part, pat) for part in PurePosixPath(rel_path).parts for pat in _ASSET_PACK_PATTERNS)
+    return any(fnmatch.fnmatch(part, pat) for part in PurePosixPath(rel_path).parts for pat in ASSET_PACK_PATTERNS)
 
 
 def _pack_ignore(type_name: str | None, root: Path | str):
@@ -69,7 +72,7 @@ def _pack_ignore(type_name: str | None, root: Path | str):
     if not extra:
         return _ASSET_PACK_IGNORE
     root_str = str(root)
-    at_root = shutil.ignore_patterns(*_ASSET_PACK_PATTERNS, *extra)
+    at_root = shutil.ignore_patterns(*ASSET_PACK_PATTERNS, *extra)
 
     def _ignore(src_dir, names):
         return (at_root if str(src_dir) == root_str else _ASSET_PACK_IGNORE)(src_dir, names)
@@ -88,7 +91,8 @@ def pack_tree(source: Path, destination: Path, *, type_name: str | None = None) 
 def restore_tree(
     entry_dir: Path,
     project_root: Path,
-    *, overwrite: bool,
+    *,
+    overwrite: bool,
     placed: list[Path] | None = None,
 ) -> bool:
     """Copy every file under ``attachment/<type>-@<id>/`` into ``project_root``.
@@ -144,6 +148,7 @@ def restore_tree(
 def remove_transferred_tree(entry_dir: Path, root: Path) -> None:
     """Remove only manifest-listed entries, keeping unrelated files and the root."""
     from flow_sdk.fs_store.origin.git_origin import is_safe_rel_path
+
     root = root.resolve()
     parents: set[Path] = set()
     for source in entry_dir.rglob("*"):
@@ -184,7 +189,11 @@ def _enclosing_repo_asset(root: Path, info) -> "tuple[Path, object] | None":
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
     family_dir = root if getattr(info, "singleton", False) else root.parent
-    if not getattr(info, "family", None) or family_dir.name != info.family or family_dir.parent.name != AGENTIC_ASSETS_DIR:
+    if (
+        not getattr(info, "family", None)
+        or family_dir.name != info.family
+        or family_dir.parent.name != AGENTIC_ASSETS_DIR
+    ):
         return None
     container = family_dir.parent.parent
     families = SchemaRegistry.repo_family_to_info()

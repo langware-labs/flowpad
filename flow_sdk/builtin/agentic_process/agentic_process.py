@@ -80,6 +80,7 @@ from flow_sdk.builtin.agentic_process.process_assets import (
 from flow_sdk.builtin.agentic_process.process_hooks import clear_process_hook_callbacks
 from flow_sdk.builtin.agentic_process.session_status import StatusEvent
 from flow_sdk.builtin.agentic_process.status_predicates import is_ready_for_input, is_turn_busy
+from flow_sdk.builtin.agentic_process.subagent_substreams import forget_subagents, listed_subagents
 from flow_sdk.builtin.agentic_process.switch_mode_spec import (
     SwitchModeBodyError,
     SwitchToCliBody,
@@ -601,6 +602,7 @@ def _release_process_transcript_state(process: "AgenticProcess") -> None:
     _TAIL_RAN_SHELL.pop(key, None)
     _TRANSCRIPT_SIZE_AT_PROMPT.pop(key, None)
     forget_recovered(key)
+    forget_subagents(key)
     task = _DEBOUNCE_TASKS.pop(key, None)
     # A flush that releases its own process must not cancel itself.
     if task is not None and not task.done() and task is not asyncio.current_task():
@@ -2093,7 +2095,6 @@ class AgenticProcess(Entity):
             process_assets = await self.prepare_process_assets()
             cmd = self._finalized_restart_cli_options()
             self._apply_process_assets(cmd, process_assets, str(self.id))
-            cmd.prepare_launch(cmd.workdir or self.workdir, self.__dict__.get("_project_context_dirs") or [])
 
             # Fork & CLAUDE_PROJECT_DIR resume-cwd pinning are Claude-only —
             # Codex/Copilot mint their own session and use ``-C <cwd>``, not
@@ -2122,6 +2123,10 @@ class AgenticProcess(Entity):
                     if session_rec and session_rec.cwd:
                         cmd.env_vars["CLAUDE_PROJECT_DIR"] = session_rec.cwd
                         cmd.workdir = session_rec.cwd
+
+            # Prepare launch after resume/fork cwd resolution, so its --worktree trust
+            # check reads the resolved resume/fork workdir.
+            cmd.prepare_launch(cmd.workdir or self.workdir, self.__dict__.get("_project_context_dirs") or [])
 
             # Runtime env injection: process identity + backend-pinned `flow`
             # CLI — the shared chokepoint all spawn paths use.
@@ -2647,9 +2652,11 @@ class AgenticProcess(Entity):
         if blocked:
             await self.exit()
         result = await self.start_pty(retry=True)
-        return (
-            result if isinstance(result, ApiFailResponse) else ApiSuccessResponse(data={"fix": fix, "relaunched": True})
-        )
+        if not isinstance(result, ApiFailResponse):
+            # A server-side relaunch: tell the open terminal to re-attach to the new PTY, as self-restart does.
+            await self.emit_entity_event("worker.restarted", result.data or {})
+            result = ApiSuccessResponse(data={"fix": fix, "relaunched": True})
+        return result
 
     @action.post(action_name="self-restart")
     async def http_self_restart(self) -> ApiSuccessResponse:
@@ -7841,6 +7848,7 @@ class AgenticProcess(Entity):
         # A worker parked on background work: not a turn (``busy`` is false) but the agent's process
         # is alive and holds the work. The UI offers to end it; see ``stop-background``.
         data["background_work"] = prompt_worker_parked(self.id)
+        data["subagents"] = [agent.model_dump(mode="json") for agent in listed_subagents(str(self.id))]
         data["ready_for_input"] = (
             ss.accepts_prompt(self.status, pty_mode=bool(self.pty_mode), has_session=bool(self.session_id))
             and not self.launch_blocked()

@@ -86,3 +86,38 @@ describe('NeedsYouMenu — Recent', () => {
     expect(screen.queryByTestId('needs-you-recent')).toBeNull();
   });
 });
+
+describe('NeedsYouMenu — inline reply', () => {
+  it('the pencil swaps the actions line for a reply box that sends the text and dismisses the item', async () => {
+    const interrupted = session({ status: SessionStatus.READY_INTERRUPTED, recap: RECAP });
+    const calls: string[] = [];
+    interrupted.dismiss = vi.fn(() => Promise.resolve(void calls.push('dismiss')));
+    interrupted.promptOrEnqueue = vi.fn((text: string) => Promise.resolve(void calls.push(text))) as never;
+
+    render(<NeedsYouMenu sessions={[interrupted]} onDone={() => {}} />);
+    const item = screen.getByTestId('needs-you-item');
+    expect(within(item).queryByPlaceholderText('Reply…')).toBeNull();
+
+    await userEvent.click(within(item).getByRole('button', { name: 'Write a reply' }));
+    const input = within(item).getByPlaceholderText('Reply…');
+    expect(input).toHaveFocus();
+    expect(within(item).queryByRole('button', { name: 'Continue' })).toBeNull();
+    expect(within(item).queryByRole('button', { name: 'Commit the fix' })).toBeNull();
+    expect(within(item).queryByRole('button', { name: 'Write a reply' })).toBeNull();
+    expect(within(item).getByRole('button', { name: 'Send' })).toBeDisabled();
+
+    await userEvent.type(input, 'Use the staging hub');
+    await userEvent.click(within(item).getByRole('button', { name: 'Send' }));
+    expect(calls).toEqual(['dismiss', 'Use the staging hub']);
+  });
+
+  it('Back returns to the actions line', async () => {
+    render(<NeedsYouMenu sessions={[session({ status: SessionStatus.READY_INTERRUPTED })]} onDone={() => {}} />);
+    const item = screen.getByTestId('needs-you-item');
+
+    await userEvent.click(within(item).getByRole('button', { name: 'Write a reply' }));
+    await userEvent.click(within(item).getByRole('button', { name: 'Back' }));
+    expect(within(item).queryByPlaceholderText('Reply…')).toBeNull();
+    expect(within(item).getByRole('button', { name: 'Continue' })).toBeInTheDocument();
+  });
+});

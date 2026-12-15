@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
+from datetime import datetime
 from functools import lru_cache
 from typing import Any, Optional
 
@@ -61,6 +62,13 @@ def describe_event(pattern: str, target: Optional[str] = None,
     return EventWhen(pattern=pattern, title=title, description=description, target=target or None)
 
 
+def day_and_time(moment: datetime) -> str:
+    """"Dec 5, 14:30" in this machine's time zone. The day is not ``%-d``: that is glibc-only and
+    Windows' strftime rejects it with "Invalid format string"."""
+    local = moment.astimezone()
+    return f"{local:%b} {local.day}, {local:%H:%M}"
+
+
 def life_words(trigger: Any) -> str:
     """" · ran 2 of 4 · until 08:00" while it runs; " · done, ran 3 times" / " · expired" once it ended."""
     from flow_sdk.automations import lifecycle  # noqa: PLC0415
@@ -75,7 +83,7 @@ def life_words(trigger: Any) -> str:
     parts = [f"ran {runs} of {limit}" if limit else (f"ran {runs}" if runs else "")]
     until = getattr(trigger, "expires_at", None)
     if until:
-        parts.append(f"until {until.astimezone().strftime('%b %-d, %H:%M')}")
+        parts.append(f"until {day_and_time(until)}")
     return "".join(f" · {p}" for p in parts if p)
 
 
@@ -90,7 +98,7 @@ def describe_when(trigger: Any, catalog: Optional[dict[str, tuple[str, str]]] = 
     if kind == "event" and getattr(trigger, "awaits_reply", None):
         event = describe_event(str(trigger.tag_pattern or ""), trigger.tag_target, catalog)
         until = getattr(trigger, "expires_at", None)
-        when = f" · until {until.astimezone().strftime('%b %-d, %H:%M')}" if until else ""
+        when = f" · until {day_and_time(until)}" if until else ""
         return WhenPart(kind=kind, text=f"When the message is answered{when}", event=event)
     if kind == "event":
         event = describe_event(str(trigger.tag_pattern or ""), trigger.tag_target, catalog)

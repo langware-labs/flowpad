@@ -163,7 +163,10 @@ class _Calls(list):
 async def _settle_detached() -> None:
     from flow_sdk.request_context import detached
 
-    await asyncio.gather(*list(detached._DETACHED))
+    # This test's loop only: a task an earlier test in the same process left pending on its own (now closed)
+    # loop stays in the set for good, and gather refuses futures from two loops.
+    loop = asyncio.get_running_loop()
+    await asyncio.gather(*[task for task in detached._DETACHED if task.get_loop() is loop])
 
 
 async def _agent(tmp_path, name: str, **fields):

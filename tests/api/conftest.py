@@ -48,8 +48,15 @@ async def _seed_usable_worker_source(worker_type: str):
 
 @pytest_asyncio.fixture
 async def usable_claude_source(monkeypatch):
-    """Give Claude lifecycle tests a usable cached device source: installed and signed in."""
+    """Give Claude lifecycle tests a usable cached device source: installed and signed in.
+
+    The sandboxed HOME never went through Claude's setup, so the real CLI always stops at its setup screen.
+    These tests are not about that screen, and the watcher that reports it would race their status reads.
+    """
+    from flow_sdk.builtin.agentic_process.cli_drivers.claude.driver import ClaudeDriver
+
     declare_harnesses_installed(monkeypatch)
+    monkeypatch.setattr(ClaudeDriver, "launch_screen", None)
     await _seed_usable_worker_source("claude")
 
 

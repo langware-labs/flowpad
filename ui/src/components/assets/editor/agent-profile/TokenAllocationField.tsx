@@ -47,9 +47,11 @@ export interface TokenAllocationFieldProps {
   /** The deployment's main agent — its model is the allocation's first guess. */
   mainAgent?: Agent | null;
   /** The environment the deployment is planned in (Configure plans it first). */
-  environment: string;
+  environment?: string;
   /** The hub provider the deployment lands on — its placement is per provider. */
-  provider: CloudDeployProvider;
+  provider?: CloudDeployProvider;
+  /** Or the person's own machine it lands on; none picked yet means nothing to plan, so no Configure. */
+  nodeId?: string | null;
   /** The existing deployment whose allocation this changes; `null` = a new deployment (Configure plans a new one). */
   deploymentId: string | null;
   /** Who a NEW deployment's machine signs in as; omitted for an existing one, whose own the hub keeps. */
@@ -71,6 +73,7 @@ export function TokenAllocationField({
   mainAgent,
   environment,
   provider,
+  nodeId,
   deploymentId,
   identity,
   value,
@@ -180,16 +183,19 @@ export function TokenAllocationField({
               data-testid="token-allocation-budget"
             />
             <ModelField value={value} onChange={onChange} disabled={disabled} />
-            <ConfigureButton
-              project={project}
-              mainAgentId={mainAgent ? `agent-${mainAgent.id}` : null}
-              environment={environment}
-              provider={provider}
-              deploymentId={deploymentId}
-              identity={identity}
-              value={value}
-              disabled={disabled}
-            />
+            {(provider || nodeId) && (
+              <ConfigureButton
+                project={project}
+                mainAgentId={mainAgent ? `agent-${mainAgent.id}` : null}
+                environment={environment}
+                provider={provider}
+                nodeId={nodeId}
+                deploymentId={deploymentId}
+                identity={identity}
+                value={value}
+                disabled={disabled}
+              />
+            )}
           </div>
           {problem && (
             <span className="text-xs text-destructive" role="alert" data-testid="token-allocation-problem">
@@ -329,6 +335,7 @@ function ConfigureButton({
   mainAgentId,
   environment,
   provider,
+  nodeId,
   deploymentId,
   identity,
   value,
@@ -336,8 +343,9 @@ function ConfigureButton({
 }: {
   project: Project;
   mainAgentId: string | null;
-  environment: string;
-  provider: CloudDeployProvider;
+  environment?: string;
+  provider?: CloudDeployProvider;
+  nodeId?: string | null;
   deploymentId: string | null;
   identity?: DeploymentIdentity;
   value: AgentTokenAllocation;
@@ -353,6 +361,7 @@ function ConfigureButton({
       const planned = await project.planDeployment({
         environment,
         provider,
+        nodeId: nodeId ?? undefined,
         tokenAllocation: value,
         deploymentId: deploymentId ?? undefined,
         mainAgentId,

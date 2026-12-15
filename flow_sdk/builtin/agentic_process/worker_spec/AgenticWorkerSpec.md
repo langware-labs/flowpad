@@ -1284,7 +1284,7 @@ usage and cancellation, which are transcript-derived.
 ### Sub-agent dispatch: Agent tool_use (formerly Task)
 - **Need:** Detect when the worker spawns a sub-agent so the UI can thread the child transcript under the parent call.
 - **Claude:** `tool_use` with `name in ("Task", "Agent")` — `Agent` is the current name, `Task` its alias since the rename — `input.subagent_type` (or `input.agent_type`), `input.prompt`, `input.description` (transcript_analyzer/parsers/claude.py:393-399; transcript_analyzer/entries/agent_spawn.py:15-43)
-- **Codex:** not supported
+- **Codex:** a `collab_tool_call` item with `tool == "spawn_agent"`: one spawn per `receiver_thread_ids` entry, the thread id standing for the call and the prompt for its description (no agent type); a later `wait` call's `agents_states` says how each ended. The subagent's own output is not in the stream (transcript_analyzer/parsers/codex.py:688-719)
 - **Required:** Optional
 - **Vendor must expose:** a tool_use carrying agent type, prompt, and description for each spawned sub-agent
 - [ ] Supported · [ ] Partial · [ ] Not supported · [ ] N/A

@@ -11,6 +11,7 @@ import logging
 from typing import Any
 
 from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import wrap_live
+from flow_sdk.builtin.agentic_process.cli_drivers.subagent_envelope import SubagentTurnEnds
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import (
     FlowData,
     FlowDataType,
@@ -33,6 +34,7 @@ class OpenCodeEventConverter:
     def __init__(self) -> None:
         self._parser = OpenCodeParser()
         self._line_index = 0
+        self._subagent_ends = SubagentTurnEnds()
 
     def convert_event(self, event: dict[str, Any]) -> list[FlowData]:
         event_type = event.get("type")
@@ -58,7 +60,7 @@ class OpenCodeEventConverter:
         finally:
             self._line_index += 1
 
-        out = [_wrap_live(entry) for entry in entries]
+        out = [_wrap_live(entry) for entry in entries] + self._subagent_ends.frames_for(entries)
         part = event.get("part")
         if event_type == "step_finish" and isinstance(part, dict) and part.get("reason") == "stop":
             # The worker recognizes this as terminal, so it will not synthesize

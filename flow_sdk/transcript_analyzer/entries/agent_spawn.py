@@ -11,6 +11,9 @@ from typing import Any
 from .._helpers import render_block
 from ..entry import EntryKind, TranscriptEntry
 
+#: How much of a subagent's description its spawn frame carries as ``agent-description``.
+AGENT_DESCRIPTION_CHARS = 200
+
 
 class AgentSpawnEntry(TranscriptEntry):
     kind = EntryKind.AGENT_SPAWN
@@ -47,10 +50,13 @@ class AgentSpawnEntry(TranscriptEntry):
         return self.children
 
     def to_flow_data(self) -> list:
-        return self._tool_flow_data(
+        frames = self._tool_flow_data(
             {"subagent_type": self.agent_type, "description": self.description, "prompt": self.prompt},
             default_name="Task",
         )
+        # The subagent's name rides the opening tag: a live frame is shown before its content arrives.
+        frames[0].attributes["agent-description"] = (self.description or self.agent_type)[:AGENT_DESCRIPTION_CHARS]
+        return frames
 
     def to_dict(self) -> dict:
         return {

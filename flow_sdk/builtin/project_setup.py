@@ -31,7 +31,7 @@ import functools
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Iterable, Optional
 
 from flow_sdk.core.flow_command import flow_command
 from flow_sdk.core.oauth.provider_registry import grant_gap
@@ -875,9 +875,10 @@ def compile_setup(
 
 
 async def install_tools(names: list[str], *, root: str) -> dict[str, str]:
-    """Install the tools ``names`` where there is nobody to ask (a machine the hub made: the deploy was its
-    owner's approval): the setup's own steps, walked as one node ``root``. A tool already there is left by its
-    op's check. Returns why, for each tool that is still missing."""
+    """Install the tools ``names`` without asking anyone, where that was approved already: a machine the hub made
+    (the deploy was its owner's approval), or a person's own machine whose owner pressed "Install it there" in the
+    deploy dialog (``readiness.prepare_tools``). The setup's own steps, walked as one node ``root``. A tool already
+    there is left by its op's check. Returns why, for each tool that is still missing."""
     from flow_sdk.core.setup import SetupNode, execute_setup  # noqa: PLC0415
 
     specs = await tool_specs(names)
@@ -908,6 +909,29 @@ async def install_tools(names: list[str], *, root: str) -> dict[str, str]:
 _RUNS: dict[tuple[str, str], "asyncio.Task"] = {}
 #: Each run's live handle (``core/setup/walk.SetupControl``): a skip reaches the node the run is on.
 _CONTROLS: dict[tuple[str, str], Any] = {}
+
+
+def run_going(project_id: str, root: str) -> bool:
+    """A run of ``root`` this backend started is still going."""
+    task = _RUNS.get((project_id, root))
+    return task is not None and not task.done()
+
+
+def start_run(project_id: str, root: str, work: Callable[[], Awaitable[Any]], *on_done: Callable[[Any], Any]) -> bool:
+    """Start ``work`` in the background as the run of ``root`` — the one registry a Set up is in, so a second ask
+    joins it; ``on_done`` run when it ends. ``False``: one is going already, and ``work`` is not started. This registry and the run's setup lock
+    (``core/setup/execute``) both die with the backend: after a restart nothing is going, so the next ask starts a new
+    run. An own-machine install cut short by a restart never tells the hub it ended; the hub's row stays
+    "installing" until the owner presses Install again."""
+    if run_going(project_id, root):
+        return False
+    # Detached: the run takes minutes and may ask the person questions; a plain task
+    # (and a plain done-callback) would hold the request that started it for all of it.
+    task = create_detached_task(work(), name=f"project-setup:{project_id}:{root}")
+    for callback in (_log_failure, *on_done):
+        add_detached_done_callback(task, callback)
+    _RUNS[(project_id, root)] = task
+    return True
 
 
 def unsatisfied(req: SetupRequirementSpec) -> bool:
@@ -1173,8 +1197,7 @@ async def start_setup(
 
     pid = str(project.id)
     key = (pid, root)
-    running = _RUNS.get(key)
-    if running is None or running.done():
+    if not run_going(pid, root):
         if not load_only:
             from flow_sdk.core.wizard.first_run import require_first_run  # noqa: PLC0415
 
@@ -1252,14 +1275,14 @@ async def start_setup(
                     return result.model_copy(update={"state": SetupState.BLOCKED, "detail": "; ".join(held)})
                 return result
 
-        # Detached: the run takes minutes and asks the person questions; a plain task
-        # (and a plain done-callback) would hold the Set-up request for all of it.
-        task = create_detached_task(run_setup(), name=f"project-setup:{pid}:{root}")
-        add_detached_done_callback(task, _log_failure)
-        add_detached_done_callback(task, functools.partial(_release_control, key, control))
-        add_detached_done_callback(task, functools.partial(_forget_load, pid, root))
-        add_detached_done_callback(task, functools.partial(_status_after_run, pid))
-        _RUNS[key] = task
+        start_run(
+            pid,
+            root,
+            run_setup,
+            functools.partial(_release_control, key, control),
+            functools.partial(_forget_load, pid, root),
+            functools.partial(_status_after_run, pid),
+        )
     return setup_run_address(pid, root)
 
 

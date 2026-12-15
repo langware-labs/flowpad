@@ -52,6 +52,9 @@ export enum FlowDataAttribute {
    *  it — a literal of that class's name, since minified builds rename classes.
    *  A raw group only grows from the channel that opened it (FLOWPAD-2042). */
   FRONTEND_EV_SOURCE_TYPE = 'frontend-ev-source-type',
+  /** The `tool-use-id` of the call that started the subagent this frame came from; absent on the
+   *  main agent's frames. A subagent's own RESULT/END end its turn, not the main one. */
+  OWNED_BY_AGENT = 'owned_by_agent',
 }
 
 /**

@@ -26,7 +26,7 @@ import { navigateTo } from '@src/notifications';
 import { ContactListBox, ContactRows, ContactsTitle } from './ContactRows';
 import { CreateContactsGroupDialog } from './CreateContactsGroupDialog';
 import { NewHelpDeskDialog } from './NewHelpDeskDialog';
-import { filterAgents, useAgentSuggestions } from './use-agent-suggestions';
+import { filterDeployments, useDeploymentSuggestions } from './use-deployment-suggestions';
 import { filterContacts, useContacts } from './use-contacts';
 import { filterGroups, useContactsGroups } from './use-contacts-groups';
 
@@ -65,8 +65,8 @@ export function ContactsDialog({ open, onOpenChange, excludeUserId, attachTo = n
   const [adding, setAdding] = useState(false);
   const { contacts } = useContacts(excludeUserId, open);
   const { groups } = useContactsGroups(open);
-  // The agents this person may add to a conversation: read only while their tab shows.
-  const { agents } = useAgentSuggestions(open && tab === 'agents');
+  // The deployments this person may add to a conversation: read only while their tab shows.
+  const { deployments } = useDeploymentSuggestions(open && tab === 'agents');
   const { cloudUser } = useAuth();
   const [creatingDesk, setCreatingDesk] = useState(false);
   const [desks, setDesks] = useState<DeskRow[]>([]);
@@ -98,7 +98,7 @@ export function ContactsDialog({ open, onOpenChange, excludeUserId, attachTo = n
   const shownRooms = useMemo(() => filterRooms(rooms, query), [rooms, query]);
   const attached = <Check className="size-3.5 shrink-0 text-emerald-500" strokeWidth={3} aria-label={t`Attached`} />;
   const shownGroups = useMemo(() => filterGroups(groups, query), [groups, query]);
-  const shownAgents = useMemo(() => filterAgents(agents, query), [agents, query]);
+  const shownDeployments = useMemo(() => filterDeployments(deployments, query), [deployments, query]);
 
   return (
     <>
@@ -250,14 +250,14 @@ export function ContactsDialog({ open, onOpenChange, excludeUserId, attachTo = n
             />
           ) : tab === 'agents' ? (
             <ContactListBox empty={<Trans>No agents you can add to a conversation yet.</Trans>}>
-              {shownAgents.map((agent) => (
+              {shownDeployments.map((deployment) => (
                 <div
-                  key={agent.id}
+                  key={deployment.id}
                   className="flex items-center gap-2 px-3 py-2 text-sm"
-                  data-testid={`contacts-agent-row-${agent.id}`}
+                  data-testid={`contacts-deployment-row-${deployment.id}`}
                 >
                   <Bot className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                  <span className="flex-1 truncate">{agent.name}</span>
+                  <span className="flex-1 truncate">{deployment.name}</span>
                 </div>
               ))}
             </ContactListBox>
