@@ -1742,11 +1742,7 @@ class Project(SetupSkippable, Entity):
         matches = await cls.get_all(
             QueryFilter(match=ExpressionNode(op=QueryOp.EQ, operands=["fs_storage_mount_path", canonical]))
         )
-        return [
-            p
-            for p in matches
-            if p.fs_storage_mount_path and is_valid_project_folder(p.fs_storage_mount_path)
-        ]
+        return [p for p in matches if p.fs_storage_mount_path and is_valid_project_folder(p.fs_storage_mount_path)]
 
     @classmethod
     async def _enclosing_owners(cls, path: str) -> list["Project"]:
@@ -1759,11 +1755,7 @@ class Project(SetupSkippable, Entity):
         matches = await cls.get_all(
             QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["fs_storage_mount_path", parents]))
         )
-        owners = [
-            p
-            for p in matches
-            if p.fs_storage_mount_path and is_valid_project_folder(p.fs_storage_mount_path)
-        ]
+        owners = [p for p in matches if p.fs_storage_mount_path and is_valid_project_folder(p.fs_storage_mount_path)]
         return sorted(owners, key=lambda p: len(p.fs_storage_mount_path or ""), reverse=True)
 
     async def find_existing_for_create(self) -> "Project | None":
@@ -3379,6 +3371,8 @@ class Project(SetupSkippable, Entity):
         main_agent=None,
         token_allocation: Any = _UNSET,
         values: Optional[dict] = None,
+        references: Optional[dict] = None,
+        monitor_key: bool = False,
         deployment_id: Optional[str] = None,
         mode_fields: Optional[dict] = None,
     ) -> dict:
@@ -3405,6 +3399,8 @@ class Project(SetupSkippable, Entity):
             machine_size=machine_size,
             deployment_id=deployment_id,
             values=values,
+            references=references,
+            monitor_key=monitor_key,
             source_kind=source_kind,
             source_ref=source_ref,
             mode_fields=mode_fields,
@@ -3432,7 +3428,11 @@ class Project(SetupSkippable, Entity):
         it answers; the machine starts after, reported on the project's ``deploy`` activity.
         """
         from flow_sdk.assets.git_publish import AssetPublishError  # noqa: PLC0415
-        from flow_sdk.builtin.agent_cloud_deploy import AlreadyPlaced, DeployRunning  # noqa: PLC0415
+        from flow_sdk.builtin.agent_cloud_deploy import (  # noqa: PLC0415
+            AlreadyPlaced,
+            DeployRunning,
+            PlacedInOtherEnvironment,
+        )
         from flow_sdk.builtin.readiness import NotReady  # noqa: PLC0415
         from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
@@ -3458,6 +3458,8 @@ class Project(SetupSkippable, Entity):
                 main_agent=main,
                 token_allocation=body.token_allocation if body.allocation_given else _UNSET,
                 values=body.values,
+                references=body.references,
+                monitor_key=body.monitor_key,
                 deployment_id=body.deployment_id,
                 mode_fields=body.mode_fields,
             )
@@ -3468,6 +3470,16 @@ class Project(SetupSkippable, Entity):
                 status_code=409,
                 message=str(exc),
                 data={"code": "already_placed", "machine": exc.machine, "deployment_id": exc.deployment_id},
+            )
+        except PlacedInOtherEnvironment as exc:
+            return ApiFailResponse(
+                status_code=409,
+                message=str(exc),
+                data={
+                    "code": "placed_in_other_environment",
+                    "environment": exc.environment,
+                    "deployment_id": exc.deployment_id,
+                },
             )
         except NotReady as exc:
             return ApiFailResponse(

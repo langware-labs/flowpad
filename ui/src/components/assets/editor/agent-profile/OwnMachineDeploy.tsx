@@ -1,20 +1,31 @@
-import type { Agent, AgentRequirement, Project } from '@sdk';
+import { ComputeNode, Deployment, MachineInstallState, TypeId } from '@sdk';
+import type { Agent, AgentRequirement, AgentTokenAllocation, Project } from '@sdk';
 import { isTerminal } from '@sdk/activity';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Loader2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Loader2, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { AddMachineDialog } from '@src/components/hub/AddMachineDialog';
 import { Button } from '@src/components/ui/button';
 import { CopyButton } from '@src/components/ui/copy-button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
+import { useEntity } from '@src/hooks/entity-hooks';
+import { isUserMachine, useSandboxes } from '@src/hooks/use-sandboxes';
 import { errorMessage } from '@src/lib/error-message';
-import { notify } from '@src/notifications';
 import { useActivitySpec } from '@src/store/activity-store';
 
 import { DeploymentSecretsGate } from './DeploymentSecretsGate';
-import { DeploymentValueFields, notReadyOf, typedValues, type NotReadyRefusal } from './DeploymentValueFields';
+import {
+  DeploymentEnvironmentTable,
+  envRows,
+  referencedValues,
+  type EnvRef,
+  type EnvRow,
+  useHubMakesCloudKey,
+} from './DeploymentEnvironmentTable';
+import { notReadyOf, typedValues, type NotReadyRefusal } from './DeploymentValueFields';
 import { findDeploymentMove, MoveDeploymentDialog, type DeploymentMove } from './MoveDeployment';
+import { TokenAllocationField, tokenAllocationComplete, useTokenAllocationProblem } from './TokenAllocationField';
 
 /** What the person runs on the machine: installs Flowpad and asks the hub to enroll it. */
 const RUN_THERE = 'uv tool install flowpad && flow connect';
@@ -61,8 +72,30 @@ export function OwnMachineDeploy({
   const [asking, setAsking] = useState<(DeploymentMove & { nodeId: string }) | null>(null);
   const [needs, setNeeds] = useState<AgentRequirement[]>([]);
   const [typed, setTyped] = useState<Record<string, string>>({});
+  const [refs, setRefs] = useState<Record<string, EnvRef>>({});
+  // A hub-made key the person chose to supply themselves instead.
+  const [ownKeys, setOwnKeys] = useState<string[]>([]);
+  // `null`: unchecked — the agent spends its owner's capped default, as a cloud deployment does.
+  const [tokenAllocation, setTokenAllocation] = useState<AgentTokenAllocation | null>(null);
+  const allocationProblem = useTokenAllocationProblem(tokenAllocation);
+  const allocationBlocked = !tokenAllocationComplete(tokenAllocation) || !!allocationProblem;
+  const rows = useMemo(() => envRows(needs), [needs]);
+  const hubMakesKey = useHubMakesCloudKey();
+  const madeAtLaunch = (row: EnvRow) =>
+    row.hubMade && hubMakesKey && !ownKeys.includes(row.variable) && !typed[row.variable] && !refs[row.variable];
   const activity = useActivitySpec('deploy', project.typeId.toString());
-  const busy = sending || !!placing;
+  // What the machine lacks that Flowpad can install there, asked once a deploy on it failed; installing: since when.
+  const [missing, setMissing] = useState<string[] | null>(null);
+  const [installing, setInstalling] = useState<{ before?: string | null } | null>(null);
+  // A failed install is said on its own: the missing list it was started from still shows beside it.
+  const [installFailure, setInstallFailure] = useState<string | null>(null);
+  const placementId = machine?.deploymentId;
+  const placementTypeId = useMemo(() => (placementId ? new TypeId(Deployment.type, placementId) : null), [placementId]);
+  // Watched: the machine pushes `installed` / `install_failed` as this placement's status, and nothing polls.
+  const { data: placed } = useEntity<Deployment>(placementTypeId, { watch: true });
+  const busy = sending || !!placing || !!installing;
+  // The command the machine's refusal names for installing what it lacks (`flow wizard run …`), to run there by hand.
+  const runThere = failure?.match(/`(flow [^`]+)`/)?.[1];
 
   useEffect(() => {
     if (!open) return;
@@ -85,7 +118,6 @@ export function OwnMachineDeploy({
 
   const done = (deploymentId: string | undefined) => {
     keep(null);
-    notify.info({ title: t`Deployment running on your machine` });
     onClose();
     onDeployed(deploymentId);
   };
@@ -98,10 +130,56 @@ export function OwnMachineDeploy({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placing, activity]);
 
+  useEffect(() => {
+    if (!failure || !machine || !placed || installing) return;
+    let live = true;
+    void placed
+      .installOnMachine(machine.nodeId, false)
+      .then((answer) => live && setMissing(answer.missing))
+      .catch(() => live && setMissing([]));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [failure, machine?.nodeId, placed?.id]);
+
+  // The machine says when the install ends, as this placement's status: deploy again on it, nothing polls.
+  const state = placed?.status?.provider_state;
+  useEffect(() => {
+    if (!installing || !machine || placed?.status?.observed_at === installing.before) return;
+    if (state === MachineInstallState.Installed) {
+      setInstalling(null);
+      setMissing(null);
+      void deployOn(machine);
+    } else if (state === MachineInstallState.Failed) {
+      setInstalling(null);
+      setInstallFailure(placed?.status?.message ?? t`The install on your machine failed.`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [installing, state, placed?.status?.observed_at]);
+
+  const installThere = async () => {
+    if (!machine || !placed) return;
+    setInstalling({ before: placed.status?.observed_at });
+    setInstallFailure(null);
+    try {
+      const answer = await placed.installOnMachine(machine.nodeId, true);
+      if (!answer.installing) {
+        setInstalling(null);
+        void deployOn(machine);
+      }
+    } catch (e) {
+      setInstalling(null);
+      setInstallFailure(errorMessage(e, t`Could not start the install on your machine.`));
+    }
+  };
+
   const deployOn = async (target: OwnMachine) => {
     keep(target);
     setSending(true);
     setFailure(null);
+    setInstallFailure(null);
+    setMissing(null);
     const before = activity?.activity_id;
     try {
       const move = target.move ? null : await findDeploymentMove(project, agent.id, { nodeId: target.nodeId });
@@ -112,7 +190,10 @@ export function OwnMachineDeploy({
         confirmMove: target.move,
         mainAgentId: agent.typeId.toString(),
         identity: 'deployment',
+        tokenAllocation,
         values: typedValues(needs, typed),
+        references: referencedValues(rows, refs),
+        monitorKey: rows.some(madeAtLaunch) || undefined,
       });
       const deploymentId = data.deployment?.id ?? data.deployment_id;
       setRefused(null);
@@ -123,9 +204,7 @@ export function OwnMachineDeploy({
       const notReady = notReadyOf(e);
       setRefused(notReady);
       if (notReady) return keep({ ...target, deploymentId: notReady.deployment.id });
-      const message = errorMessage(e, t`The hub refused the deployment.`);
-      setFailure(message);
-      notify.error({ title: t`Could not deploy on your machine`, message, error: e, forceToast: true });
+      setFailure(errorMessage(e, t`The hub refused the deployment.`));
     } finally {
       setSending(false);
     }
@@ -134,8 +213,25 @@ export function OwnMachineDeploy({
   const forget = () => {
     keep(null);
     setFailure(null);
+    setInstallFailure(null);
+    setMissing(null);
     setRefused(null);
   };
+
+  // A refusal that names the command installing what is missing: run it on the machine by hand.
+  const runThereBox = runThere && (
+    <div className="flex flex-col gap-1 rounded-md border bg-muted/40 p-3">
+      <span className="text-xs text-muted-foreground">
+        <Trans>Or run this on the machine:</Trans>
+      </span>
+      <div className="flex items-center gap-2">
+        <code className="flex-1 break-all text-xs" data-testid="own-machine-run-there">
+          {runThere}
+        </code>
+        <CopyButton value={runThere} title={t`Copy the command`} />
+      </div>
+    </div>
+  );
 
   return (
     <>
@@ -168,40 +264,95 @@ export function OwnMachineDeploy({
               onChange={(readiness) => setRefused({ ...refused, readiness })}
             />
           ) : (
-            <DeploymentValueFields
-              needs={needs}
+            <DeploymentEnvironmentTable
+              rows={rows}
               typed={typed}
-              onType={(name, value) => setTyped((prev) => ({ ...prev, [name]: value }))}
+              refs={refs}
+              projectId={project.id}
               disabled={busy}
+              madeAtLaunch={madeAtLaunch}
+              canMakeKey={hubMakesKey}
+              onOwnKey={(variable) => setOwnKeys((prev) => [...prev, variable])}
+              onHubKey={(variable) => setOwnKeys((prev) => prev.filter((v) => v !== variable))}
+              onTyped={(name, value) => setTyped((prev) => ({ ...prev, [name]: value }))}
+              onRef={(name, ref) =>
+                setRefs((prev) => {
+                  const rest = Object.fromEntries(Object.entries(prev).filter(([k]) => k !== name));
+                  return ref ? { ...rest, [name]: ref } : rest;
+                })
+              }
             />
           )}
-          {failure && (
+          <TokenAllocationField
+            project={project}
+            mainAgent={agent}
+            nodeId={machine?.nodeId ?? null}
+            deploymentId={machine?.deploymentId ?? null}
+            identity="deployment"
+            value={tokenAllocation}
+            onChange={setTokenAllocation}
+            disabled={busy}
+          />
+          {/* What is missing says it in one line, with the way to install it: the hub's long refusal adds nothing.
+              While the machine is asked what it lacks, the refusal waits for that answer instead of flashing. */}
+          {failure && !runThere && !missing?.length && (missing !== null || !machine || !placed) && (
             <p className="text-sm text-destructive" role="alert" data-testid="own-machine-failure">
               {failure}
             </p>
           )}
-          {busy ? (
+          {installFailure && (
+            <p className="text-sm text-destructive" role="alert" data-testid="own-machine-install-failure">
+              {installFailure}
+            </p>
+          )}
+          {installing ? (
+            <Button disabled data-testid="own-machine-installing">
+              <Loader2 className="me-2 h-4 w-4 animate-spin" />
+              <Trans>Installing on your machine…</Trans>
+            </Button>
+          ) : busy ? (
             <Button disabled data-testid="own-machine-deploying">
               <Loader2 className="me-2 h-4 w-4 animate-spin" />
               <Trans>Deploying…</Trans>
             </Button>
+          ) : machine && missing?.length ? (
+            <>
+              <p className="text-sm text-muted-foreground" data-testid="own-machine-missing">
+                <Trans>Missing on that machine: {missing.join(', ')}</Trans>
+              </p>
+              <Button onClick={() => void installThere()} data-testid="own-machine-install">
+                <Trans>Install it there</Trans>
+              </Button>
+              {runThereBox}
+              <Button variant="ghost" onClick={forget} data-testid="own-machine-another">
+                <Trans>Use another machine</Trans>
+              </Button>
+            </>
           ) : machine ? (
             <>
               <Button
                 onClick={() => void deployOn(machine)}
-                disabled={refused?.readiness.ready === false}
+                disabled={refused?.readiness.ready === false || allocationBlocked}
                 data-testid="own-machine-retry"
               >
                 <Trans>Try again</Trans>
               </Button>
+              {runThereBox}
               <Button variant="ghost" onClick={forget} data-testid="own-machine-another">
                 <Trans>Use another machine</Trans>
               </Button>
             </>
           ) : (
-            <Button onClick={() => setApproving(true)} data-testid="own-machine-enter-code">
-              <Trans>I have the code</Trans>
-            </Button>
+            <>
+              <YourMachines onPick={(nodeId) => void deployOn({ nodeId })} disabled={allocationBlocked} />
+              <Button
+                onClick={() => setApproving(true)}
+                disabled={allocationBlocked}
+                data-testid="own-machine-enter-code"
+              >
+                <Trans>I have the code</Trans>
+              </Button>
+            </>
           )}
         </DialogContent>
       </Dialog>
@@ -219,5 +370,71 @@ export function OwnMachineDeploy({
         onApproved={(nodeId) => void deployOn({ nodeId })}
       />
     </>
+  );
+}
+
+/**
+ * The person's enrolled machines, folded under one link: `flow connect` on a signed-in machine shows no code, so it
+ * is picked here. Whether one is online is not shown (the desktop cannot read a hub machine's status); a machine
+ * that is gone is removed here, from the hub, so it is not offered again.
+ */
+function YourMachines({ onPick, disabled }: { onPick: (nodeId: string) => void; disabled?: boolean }) {
+  const { t } = useLingui();
+  const { sandboxes, deleteSandbox, deletingIds } = useSandboxes();
+  const [shown, setShown] = useState(false);
+  // Said here, in the dialog: a notification is only for a message arriving.
+  const [removeFailure, setRemoveFailure] = useState<string | null>(null);
+  const machines = sandboxes.filter(isUserMachine);
+  if (!machines.length) return null;
+  const remove = async (node: ComputeNode) => {
+    setRemoveFailure(null);
+    try {
+      await deleteSandbox(node);
+    } catch (e) {
+      setRemoveFailure(errorMessage(e, t`Could not remove the machine.`));
+    }
+  };
+  return (
+    <div className="space-y-2" data-testid="own-machine-yours">
+      <button
+        type="button"
+        className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+        aria-expanded={shown}
+        onClick={() => setShown((v) => !v)}
+        data-testid="own-machine-yours-toggle"
+      >
+        <Trans>Your machines</Trans>
+      </button>
+      {shown &&
+        machines.map((node) => (
+          <div key={node.id} className="flex items-center justify-between gap-2 rounded-md border p-2">
+            <span className="truncate text-sm">{node.name}</span>
+            <div className="flex items-center gap-1">
+              <Button size="sm" onClick={() => onPick(node.id)} disabled={disabled} data-testid="own-machine-pick">
+                <Trans>Deploy here</Trans>
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => void remove(node)}
+                disabled={deletingIds.has(node.id)}
+                aria-label={t`Remove this machine`}
+                data-testid="own-machine-remove"
+              >
+                {deletingIds.has(node.id) ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Trash2 className="h-4 w-4" />
+                )}
+              </Button>
+            </div>
+          </div>
+        ))}
+      {removeFailure && (
+        <p className="text-sm text-destructive" role="alert" data-testid="own-machine-remove-failure">
+          {removeFailure}
+        </p>
+      )}
+    </div>
   );
 }
