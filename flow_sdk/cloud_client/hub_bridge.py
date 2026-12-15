@@ -21,8 +21,8 @@ from typing import Any, Optional
 
 from flow_sdk import stream_inbox
 from flow_sdk.builtin.flow_message import has_session_carrier
-from flow_sdk.notifications.should_notify import is_session_traffic
 from flow_sdk.cloud_client.ws_client import HubWebSocketManager, hub_ws_manager
+from flow_sdk.notifications.should_notify import is_session_traffic
 from flow_sdk.preferences import message_status_sharing_enabled
 from flow_sdk.tags.envelope import parse_target
 
@@ -461,6 +461,8 @@ class HubWsBridge:
         # organization behind, offered in pickers forever.
         if op == "delete" and data is None and eid:
             data = {"id": eid}
+        if op == "child_deleted" and data is None and from_etype and from_eid:
+            data = {"id": from_eid}
         if not etype or not eid or not isinstance(data, dict):
             logger.debug("hub_bridge: ignoring data_op_msg with missing parts: %s", message)
             return
@@ -472,16 +474,20 @@ class HubWsBridge:
                 # ``data`` is the child JSON. Materialize the child locally as
                 # an is_child of the parent. The local save(notify=True) then
                 # drives the FE via the normal create/update/delete op path.
+                if not from_etype or not from_eid:
+                    return
+                if data.get("id", from_eid) != from_eid or data.get("type", from_etype) != from_etype:
+                    return
+                etype, eid, from_etype, from_eid = from_etype, from_eid, etype, eid
                 await self._handle_child_op(
                     op,
-                    parent_type=etype,
-                    parent_id=eid,
-                    child_type=from_etype,
-                    child_id=from_eid,
+                    parent_type=from_etype,
+                    parent_id=from_eid,
+                    child_type=etype,
+                    child_id=eid,
                     data=data,
                 )
-                return
-            if etype == "flow_message":
+            elif etype == "flow_message":
                 parent_conv_id = from_eid if from_etype == "conversation" else None
                 await self._handle_flow_message_op(op, eid, data, parent_conv_id)
             elif etype == "conversation":
