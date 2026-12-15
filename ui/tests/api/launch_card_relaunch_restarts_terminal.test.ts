@@ -9,8 +9,9 @@
  * keeps the old screen until the page is reloaded.
  *
  * Real Claude, real backend, no fakes: a fresh temp folder Claude does not trust yet, so it stops on its trust
- * prompt (if a parent of the temp dir is already trusted, the wait for the card fails and says so). The Trust
- * fix writes the folder's entry into the Claude config the worker reads; the teardown removes that entry again.
+ * prompt (if a parent of the temp dir is already trusted, the wait for the card fails and says so). Claude asks for
+ * first-run setup before trust, so a fresh Claude home (CI) has it answered first. The Trust fix writes the folder's
+ * entry into the Claude config the worker reads; the teardown undoes both.
  * Run against a disposable instance: `FLOW_INSTANCE=<name> npx vitest run --project api <this file>`.
  */
 import { execFileSync } from 'node:child_process';
@@ -21,6 +22,7 @@ import path from 'node:path';
 import { AgenticProcess, apiClient, dataContext, GRAPH_API_PREFIX, ProcessKind } from '@sdk';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { adjusted } from '../adjustableTimeout';
+import { seedClaudeLaunchAnswers } from '../long_tests/_claude_launch_seed';
 import { apiTestSetup } from '../utils/test-utils';
 
 const REPO_ROOT = path.resolve(__dirname, '../../..');
@@ -39,6 +41,7 @@ const FORGET_CLAUDE_FOLDER = [
 const folder = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'launch-card-relaunch-')));
 let proc: AgenticProcess | null = null;
 let stopWatching: (() => Promise<void>) | null = null;
+let restoreClaudeSetup: (() => void) | null = null;
 
 afterAll(async () => {
   await stopWatching?.();
@@ -50,6 +53,7 @@ afterAll(async () => {
     cwd: REPO_ROOT,
     stdio: 'pipe',
   });
+  restoreClaudeSetup?.();
   rmSync(folder, { recursive: true, force: true });
 });
 
@@ -60,6 +64,8 @@ describe('launch card relaunch → terminal re-attach', () => {
       await apiTestSetup();
       const computeNode = dataContext.computeNode;
       expect(computeNode, 'bootstrap set the compute node').toBeTruthy();
+
+      restoreClaudeSetup = seedClaudeLaunchAnswers({ onboarding: true });
 
       // What the tab strip's "Start Claude" does (openNewChat): a visible PTY chat in the folder.
       proc = await computeNode!.createProcess(
