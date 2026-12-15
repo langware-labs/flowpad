@@ -140,10 +140,140 @@ async def test_a_typed_bare_variable_is_declared_for_the_person_and_stored_on_th
     monkeypatch.setattr(credential_service, "credential_named", nothing)
     monkeypatch.setattr(credential_service, "template_named", nothing)
     monkeypatch.setattr(credential_service, "save_credential", save)
+    monkeypatch.setattr("flow_sdk.secrets.hub.save_vault_refs", nothing)
     ctx = SimpleNamespace(
-        values={"GCP_KEY": {"GCP_KEY": "v"}}, project=SimpleNamespace(id="p"), deployment=SimpleNamespace(id="d")
+        values={"GCP_KEY": {"GCP_KEY": "v"}},
+        references={},
+        project=SimpleNamespace(id="p"),
+        deployment=SimpleNamespace(id="d"),
     )
     await agent_cloud_deploy._store_values(ctx)
     assert [(s["scope"], s["deployment_id"], s["values"], s["auto_declare"]) for s in saved] == [
         ("user", "d", {"GCP_KEY": "v"}, True)
     ]
+
+
+async def test_a_typed_value_of_an_undeclared_credential_is_declared_under_its_own_name(monkeypatch):
+    """An agent can require ``e2b`` with no credential asset behind it: the deploy declares it, named, for the person."""
+    from types import SimpleNamespace
+
+    from flow_sdk.builtin import agent_cloud_deploy, credential_service
+
+    saved: list[dict] = []
+
+    async def nothing(*_, **__):
+        return None
+
+    async def save(**kwargs):
+        saved.append(kwargs)
+
+    monkeypatch.setattr(credential_service, "credential_named", nothing)
+    monkeypatch.setattr(credential_service, "template_named", nothing)
+    monkeypatch.setattr(credential_service, "save_credential", save)
+    monkeypatch.setattr("flow_sdk.secrets.hub.save_vault_refs", nothing)
+    ctx = SimpleNamespace(
+        values={"e2b": {"E2B_API_KEY": "v"}},
+        references={},
+        project=SimpleNamespace(id="p"),
+        deployment=SimpleNamespace(id="d"),
+    )
+    await agent_cloud_deploy._store_values(ctx)
+    assert [(s["manifest"], s["scope"], s["values"]) for s in saved] == [
+        ({"name": "e2b", "vars": {"E2B_API_KEY": {}}}, "user", {"E2B_API_KEY": "v"})
+    ]
+
+
+def test_a_value_can_be_named_by_its_vault_key_instead_of_typed():
+    body = DeployRequest(references={"notion": {"NOTION_API_KEY": {"vault": "personal", "key": "NOTION_API_KEY"}}})
+    ref = body.references["notion"]["NOTION_API_KEY"]
+    assert (ref.vault, ref.key) == ("personal", "NOTION_API_KEY")
+    with pytest.raises(ValidationError):
+        DeployRequest(references={"notion": {"X": {"vault": "personal"}}})
+
+
+async def test_vault_has_answers_found_not_found_and_not_signed_in(monkeypatch):
+    from pydantic import SecretStr
+
+    from flow_sdk.builtin import credential_service as cs
+
+    class Store:
+        def __init__(self, fail=None):
+            self.fail = fail
+
+        async def load(self, keys):
+            if self.fail:
+                raise self.fail
+            return {k: SecretStr("x") for k in keys if k == "HELD"}
+
+    async def project(_):
+        return None
+
+    from flow_sdk.secrets import managers
+
+    state = managers.VaultAccess.OPEN
+
+    async def access(_vault):
+        return managers.VaultAccessSpec(state=state)
+
+    monkeypatch.setattr(cs, "_project_of", project)
+    monkeypatch.setattr(cs, "_vault_specs", lambda p: {"personal": object()})
+    monkeypatch.setattr(cs, "_vault_store", lambda vaults, name: Store())
+    monkeypatch.setattr(managers, "access_of", access)
+    assert (await cs.vault_has("p", "personal", "HELD"))["found"] is True
+    assert (await cs.vault_has("p", "personal", "NOPE"))["reason"] == "not_found"
+    assert (await cs.vault_has("p", "other", "HELD"))["reason"] == cs.VaultKeyAnswer.UNKNOWN_VAULT
+    assert (await cs.vault_has("p", "personal", " "))["reason"] == cs.VaultKeyAnswer.NO_KEY
+    state = managers.VaultAccess.SEALED
+    monkeypatch.setattr(cs, "_vault_store", lambda vaults, name: Store(AssertionError("asked while sealed")))
+    assert (await cs.vault_has("p", "personal", "HELD"))["reason"] == "not_signed_in"
+    state = managers.VaultAccess.OPEN
+    monkeypatch.setattr(
+        cs, "_vault_store", lambda vaults, name: Store(cs.CredentialError("sign in", code="needs_connection"))
+    )
+    answer = await cs.vault_has("p", "personal", "HELD")
+    assert answer["found"] is False and answer["reason"] == "not_signed_in"
+
+
+async def test_the_hub_makes_the_cloud_key_only_when_asked(monkeypatch):
+    from types import SimpleNamespace
+
+    from flow_sdk.builtin import agent_cloud_deploy as acd
+    from flow_sdk.builtin.deployment import Deployment
+    from flow_sdk.cloud_client.hub_proxy import HubProxy
+
+    calls = []
+    from flow_sdk.schema.data_spec.requirement_spec import RequirementSpec
+
+    async def call(method, *parts, payload=None, **kw):
+        calls.append((method, parts, payload))
+        return {}
+
+    monkeypatch.setattr(HubProxy, "call", call)
+    row = Deployment(name="d", target={"provider": "e2b", "scope": "s"})
+    agent = SimpleNamespace(
+        requirements=[RequirementSpec(kind="credential", name="gcp", vars=["MY_SA"], hub_made=True)]
+    )
+    await acd._make_monitor_key(SimpleNamespace(monitor_key=False, deployment=row, agent=agent))
+    assert calls == []
+    await acd._make_monitor_key(SimpleNamespace(monitor_key=True, deployment=row, agent=agent))
+    assert calls == [("POST", ("deployment", row.id, "monitor-key"), {"variable": "MY_SA"})]
+
+
+async def test_a_refused_monitor_key_says_what_to_do_about_it(monkeypatch):
+    from types import SimpleNamespace
+
+    from flow_sdk.builtin import agent_cloud_deploy as acd
+    from flow_sdk.builtin.deployment import Deployment
+    from flow_sdk.cloud_client.hub_proxy import HubProxy
+    from flow_sdk.cloud_client.shared.errors import HubError
+
+    async def refuse(*_a, **_kw):
+        data = {"error_code": acd.MonitorKeyRefusal.VARIABLE_IS_PLAIN, "variable": "MY_SA"}
+        raise HubError(409, "MY_SA is a plain value here, not a secret", code=data["error_code"], data=data)
+
+    monkeypatch.setattr(HubProxy, "call", refuse)
+    row = Deployment(name="d", target={"provider": "e2b", "scope": "s"})
+    with pytest.raises(RuntimeError, match="MY_SA is set on this deployment as a plain value. Delete it on the Env"):
+        await acd._make_monitor_key(
+            SimpleNamespace(monitor_key=True, deployment=row, agent=SimpleNamespace(requirements=[]))
+        )

@@ -72,6 +72,7 @@ there = Deployment(                            # what the hub's plan adopts here
     parent_type_id=f"project-{PROJECT}",
     main_agent_id=str(agent.typeid),
     target={"provider": "e2b", "scope": "machine"},
+    environment="production",                  # where §5's deploy goes: one environment per agent
 )
 await there.save()
 assert there.id != here.id
@@ -190,6 +191,22 @@ end (`wait_released`), then read its state (`deploy.spec().state`). A missing se
 step warns (`Secret <name> missing`); `use_mine(deployment_id)` copies this
 computer's values and the hub places them on the machine when it starts or when
 they are re-placed. Live only.
+
+A placement has a credential **environment**. A deploy that names none (`flow agent deploy` without
+`--environment`) takes the deploy dialog's default — `staging` when this instance is signed in to a staging
+hub, else `production` (`cloud_deploy.default_cloud_environment`) — so it continues the placement the dialog
+made. While the main agent already runs from a shared placement on the same provider in another environment, a
+deploy to a second one is refused before anything is done: **409 `placed_in_other_environment`** with that
+`environment` and `deployment_id` (deploy to that environment, or delete that deployment first) — the hub
+refuses conversations with an agent that has two shared placements. A private deploy, or one naming its row,
+never meets it.
+
+A credential requirement marked `hub_made` (a read-only cloud key) is not typed: the hub makes it at Launch
+(read-only; **Renew** makes a new one) and stores it on the deployment under the credential variable
+the agent declares for it — `GCP_MONITOR_SA_KEY` when it declares none, or more than one.
+The key reads the hub's own cloud, so the hub makes it only for a user verified in its `gcp_monitor_email_domains`
+(30 days). Anyone else sets a read-only service-account key of their own cloud on that row — pasted, or uploaded
+as its JSON file.
 
 ## 6. Serve it your way — you pick the channels and the routing
 
@@ -319,9 +336,13 @@ ask, and so does `flow agent deploy` in a terminal, else pass `--move`): the sam
 machine, and the old one is cleaned only once the new one runs. A failed move leaves it where it was. What lived on
 the old machine itself (its run history) does not move.
 
-That machine is yours, so nothing is installed on it. It refuses the deployment (409), saying what to do,
+That machine is yours, so nothing is installed on it unasked. It refuses the deployment (409), saying what to do,
 while the agent's worker CLI is missing or signed out, or a `tool` requirement Flowpad can install is not
-there (run `flow project setup` on it). A machine the hub makes installs the declared tools itself before the
+there. The own-machine dialog then offers **Install it there**: on the owner's click the machine installs
+what it lacks that Flowpad can install — git, the worker's CLI, the declared tools
+(`POST deployment/<id>/install_on_machine {node_id, install}` → the machine's `install-missing`,
+`agent_places.install_missing`) — tells the hub when it ends, and the dialog redeploys. (`flow project setup`
+on the machine does the same by hand.) A machine the hub makes installs the declared tools itself before the
 agent answers. What is still missing either way is on the deployment (`tool_problems`, which the hub reads from
 the machine on its health sweep, so every computer sees it), and its chat reads
 `failing` until the tool is there.

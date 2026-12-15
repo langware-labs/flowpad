@@ -1,6 +1,7 @@
 """On a deployment's machine: the values the hub places land where this machine's own lookup reads
 them, a name nothing here declares is declared from the agent's requirements, and the dropped values
 file never outlives the call. Names only come back."""
+
 from __future__ import annotations
 
 import json
@@ -32,8 +33,11 @@ def _drop(values: dict) -> str:
 
 
 async def _agent_deployment(project):
-    agent = Agent(name="placed-agent", project_id=str(project.id),
-                  requirements=[RequirementSpec(kind="credential", name="stripe", vars=["STRIPE_KEY"])])
+    agent = Agent(
+        name="placed-agent",
+        project_id=str(project.id),
+        requirements=[RequirementSpec(kind="credential", name="stripe", vars=["STRIPE_KEY"])],
+    )
     await agent.save()
     deployment = await make_deployment("production", name="placed")
     deployment.parent_type_id, deployment.main_agent_id = str(project.typeid), str(agent.typeid)
@@ -43,8 +47,11 @@ async def _agent_deployment(project):
 
 async def test_placed_values_are_read_by_this_machines_lookup_and_the_drop_is_gone(home, project):
     deployment = await _agent_deployment(project)
-    await save_credential(scope="project", project_id=str(project.id),
-                          manifest={"name": "sentry", "vars": {"SENTRY_DSN": {}}, "setup": "x"})
+    await save_credential(
+        scope="project",
+        project_id=str(project.id),
+        manifest={"name": "sentry", "vars": {"SENTRY_DSN": {}}, "setup": "x"},
+    )
     file = _drop({"STRIPE_KEY": "sk-placed", "SENTRY_DSN": "https://x@sentry"})
 
     outcome = await place_values(str(deployment.id), str(project.id), file)
@@ -53,9 +60,28 @@ async def test_placed_values_are_read_by_this_machines_lookup_and_the_drop_is_go
     assert not Path(file).exists(), "the dropped values file is deleted at once"
     assert "sk-placed" not in json.dumps(outcome)
     values = await resolve_project_secrets(project, placement=await Placement.of(deployment))
-    assert {k: v.get_secret_value() for k, v in values.items()} == {"STRIPE_KEY": "sk-placed", "SENTRY_DSN": "https://x@sentry"}
-    assert (Path(project.fs_storage_mount_path) / ".env.production.local").exists(), "a project credential's own env file"
-    assert stat.S_IMODE((home / ".env.production.local").stat().st_mode) == 0o600, "an undeclared name: declared here, user scope"
+    assert {k: v.get_secret_value() for k, v in values.items()} == {
+        "STRIPE_KEY": "sk-placed",
+        "SENTRY_DSN": "https://x@sentry",
+    }
+    assert (Path(project.fs_storage_mount_path) / ".env.production.local").exists(), (
+        "a project credential's own env file"
+    )
+    assert stat.S_IMODE((home / ".env.production.local").stat().st_mode) == 0o600, (
+        "an undeclared name: declared here, user scope"
+    )
+
+
+async def test_a_variable_the_deploy_points_at_a_vault_is_declared_here_with_no_value(home, project):
+    from flow_sdk.builtin.credential_resolver import declared_vars
+
+    deployment = await _agent_deployment(project)
+    refs = json.dumps({"STRIPE_KEY": {"vault": "team", "key": "STRIPE"}, "GCP_KEY": {"vault": "team", "key": "GCP"}})
+
+    outcome = await place_values(str(deployment.id), str(project.id), _drop({"FLOWPAD_VAULT_REFS": refs}))
+
+    assert outcome["placed"] == ["FLOWPAD_VAULT_REFS"], "only the choices are a value; the vault holds the rest"
+    assert {"STRIPE_KEY", "GCP_KEY", "FLOWPAD_VAULT_REFS"} <= set(await declared_vars(project))
 
 
 async def test_unplace_removes_what_was_placed(home, project):
@@ -84,8 +110,11 @@ async def test_a_machine_that_never_adopted_the_hubs_id_places_at_its_own_placem
     from flow_sdk.instance_settings.environment import get_default_environment
 
     unknown = "3b8b2362-4500-47d6-a5ca-f88f89d85602"
-    await save_credential(scope="project", project_id=str(project.id),
-                          manifest={"name": "stripe", "vars": {"STRIPE_KEY": {}}, "setup": "x"})
+    await save_credential(
+        scope="project",
+        project_id=str(project.id),
+        manifest={"name": "stripe", "vars": {"STRIPE_KEY": {}}, "setup": "x"},
+    )
 
     outcome = await place_values(unknown, str(project.id), _drop({"STRIPE_KEY": "sk-placed"}), "production")
 
@@ -100,8 +129,11 @@ async def test_the_environment_the_hub_sends_wins_over_a_serving_row_under_the_s
     """``expose-endpoints`` keys a serving row by the hub's id, in the instance default environment; a
     rotation placed at that row's environment would land in the development file."""
     serving = await make_deployment("development", name="served")
-    await save_credential(scope="project", project_id=str(project.id),
-                          manifest={"name": "stripe", "vars": {"STRIPE_KEY": {}}, "setup": "x"})
+    await save_credential(
+        scope="project",
+        project_id=str(project.id),
+        manifest={"name": "stripe", "vars": {"STRIPE_KEY": {}}, "setup": "x"},
+    )
 
     await place_values(str(serving.id), str(project.id), _drop({"STRIPE_KEY": "sk-rotated"}), "production")
 
@@ -116,8 +148,11 @@ async def test_a_placed_name_is_declared_from_its_shipped_template(home, project
     from flow_sdk.builtin.credential_resolver import declared_vars
     from flow_sdk.builtin.credential_service import template_named
 
-    agent = Agent(name="bot-agent", project_id=str(project.id),
-                  requirements=[RequirementSpec(kind="credential", name="telegram", vars=["TELEGRAM_BOT_TOKEN"])])
+    agent = Agent(
+        name="bot-agent",
+        project_id=str(project.id),
+        requirements=[RequirementSpec(kind="credential", name="telegram", vars=["TELEGRAM_BOT_TOKEN"])],
+    )
     await agent.save()
     deployment = await make_deployment("production", name="bot")
     deployment.parent_type_id, deployment.main_agent_id = str(project.typeid), str(agent.typeid)
@@ -127,7 +162,9 @@ async def test_a_placed_name_is_declared_from_its_shipped_template(home, project
 
     assert outcome == {"placed": ["TELEGRAM_BOT_TOKEN"], "failed": {}, "verified": {}}
     declared, template = (await declared_vars(project))["TELEGRAM_BOT_TOKEN"].spec, await template_named("telegram")
-    assert declared.setup == template.setup and declared.vars["TELEGRAM_BOT_TOKEN"] == template.vars["TELEGRAM_BOT_TOKEN"]
+    assert (
+        declared.setup == template.setup and declared.vars["TELEGRAM_BOT_TOKEN"] == template.vars["TELEGRAM_BOT_TOKEN"]
+    )
 
 
 async def test_a_value_placed_before_the_project_arrived_is_still_read_once_the_project_declares_it(home, project):
@@ -135,8 +172,11 @@ async def test_a_value_placed_before_the_project_arrived_is_still_read_once_the_
     in this machine's user-scope catch-all. The project then arrives declaring the same name with no value of its
     own; its process must still read the placed value (seen: a reset student box had no XHOSTD_TOKEN)."""
     await place_values("", "", _drop({"XHOSTD_TOKEN": "tok-placed"}))
-    await save_credential(scope="project", project_id=str(project.id),
-                          manifest={"name": "xhostd", "vars": {"XHOSTD_TOKEN": {}}, "setup": "x"})
+    await save_credential(
+        scope="project",
+        project_id=str(project.id),
+        manifest={"name": "xhostd", "vars": {"XHOSTD_TOKEN": {}}, "setup": "x"},
+    )
 
     values = await resolve_project_secrets(project, placement=await Placement.of(None))
 

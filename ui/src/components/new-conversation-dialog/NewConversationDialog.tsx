@@ -419,7 +419,7 @@ export function NewConversationDialog({
                     excludeUserId={cloudUser?.id ?? ctx.user?.id}
                     enabled={open}
                     includeTeams
-                    includeAgents
+                    includeDeployments
                     testId="participant-input"
                   />
                 </div>

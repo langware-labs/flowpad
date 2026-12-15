@@ -39,6 +39,8 @@ real people can reach it, so this topic is the one where the user's go matters m
    changes where it runs, not how it behaves.
 2. List what it needs in `requirements` (names of credentials, variables and tools —
    `modes/build.md` step 3.6; limit what it may run, step 3.7).
+   A read-only cloud (GCP) key the hub can make for the deployment: mark that credential
+   `"hub_made": true`, so the deploy dialog shows "Created at launch" instead of asking for a value.
 3. Put hard rules for strangers in the prompt: who it may answer, what it may reveal,
    when to hand off to a person.
 4. **A channel has no display.** Someone writing by email, WhatsApp or the chat
@@ -46,7 +48,11 @@ real people can reach it, so this topic is the one where the user's go matters m
    that says "I've opened the form" is telling them something false. If the agent also
    runs in the app, its prompt says: on a channel, put the questions and links in the
    reply instead of showing a form or page.
-5. `machine_size` (`sm` / `md` / `lg`) matters only for a cloud machine.
+5. **The prompt never says where to send a result.** A scheduled run's prompt already
+   carries its delivery instruction, and a person who wrote gets the reply. So write no
+   `flow conversation new`, and keep no conversation id in a file: a cloud machine may not
+   open a conversation, and an id saved on this computer ships with the deploy and fails there.
+6. `machine_size` (`sm` / `md` / `lg`) matters only for a cloud machine.
 
 ## Channels — how people reach it
 
@@ -64,6 +70,13 @@ Say who will be able to reach the agent, get an explicit go, then:
 - *Deploy it* and *Give it credentials* from `references/screens.md`. A missing
   credential does not stop a launch (the agent runs without it until it is set); a
   missing permission or connection does.
+- Before asking for a token or key the agent needs (GitHub, Gmail, Slack…), run
+  `flow connections list` — if the user already has that connection and it is
+  `connected`, use it and don't ask for a token again; only send them to *Give it a
+  channel* / *Give it credentials* for what is missing.
+- The chat is not told when the user clicks Launch. Run `flow agent deployments <name>`
+  (reads only; never `flow agent deploy` to find out) when the user says they finished
+  the dialog, and before guiding the next step or deploying yourself.
 - The command-line equivalent is `flow agent deploy <name> [--environment <env>]`;
   prefer the screen so the user sees the missing credentials.
 - A deployment places the agent's project with the agent as its main agent; per-deployment

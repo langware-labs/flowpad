@@ -14,6 +14,7 @@ Values are read at ONE placement (``credential_store.Placement``): the Deploymen
 the process runs under, else this computer (:func:`placement_for`). Declarations
 never differ by deployment — only where the values are read.
 """
+
 from __future__ import annotations
 
 import logging
@@ -77,8 +78,12 @@ async def credentials_in_scope(project: Optional["Project"]) -> CredentialPairs:
         name = spec_scope_name(spec)
         if name == SCOPE_USER and _declared_under(spec, user_assets):
             users.append((spec, user))
-        elif (name == SCOPE_PROJECT and proj is not None
-              and str(spec.project_id or "") == proj.project_id and _declared_under(spec, proj)):
+        elif (
+            name == SCOPE_PROJECT
+            and proj is not None
+            and str(spec.project_id or "") == proj.project_id
+            and _declared_under(spec, proj)
+        ):
             projects.append((spec, proj))
     return users + projects
 
@@ -133,7 +138,11 @@ def declare(pairs: CredentialPairs) -> dict[str, DeclaredVar]:
                 # saving refuses it. A hand-authored pair keeps the first.
                 logger.warning(
                     "[credentials] %s is declared twice in %s scope (%s, %s); using %s",
-                    env_var, scope.scope, previous.spec.name, spec.name, previous.spec.name,
+                    env_var,
+                    scope.scope,
+                    previous.spec.name,
+                    spec.name,
+                    previous.spec.name,
                 )
                 continue
             out[env_var] = DeclaredVar(env_var=env_var, spec=spec, scope=scope)
@@ -238,9 +247,7 @@ async def known_placements() -> list[Placement]:
     binding reads this computer's, looked up once."""
     here, *rows = await known_deployments()
     inherited = here.secrets or DeploymentSecretsSpec()
-    return [
-        Placement(row.secrets or inherited, row.environment, str(row.id)) for row in (here, *rows)
-    ]
+    return [Placement(row.secrets or inherited, row.environment, str(row.id)) for row in (here, *rows)]
 
 
 async def attached_env_vars_for(project: Optional["Project"]) -> Optional[list[str]]:
@@ -266,13 +273,17 @@ async def resolve_attached_secrets(
 
     The one entry point for spawns (worker, terminal, node command). Nothing
     declared — the common case — returns before the node and placement lookups.
+    A variable the deployment points at a vault (``secrets.active.VAULT_REFS_VAR``,
+    the deploy's vault choice) is read from that vault and wins over a stored value.
     """
+    from flow_sdk.secrets.active import read_deployment_refs  # noqa: PLC0415
+
     declared = await declared_vars(project)
     if not declared:
         return {}
-    return await resolve_project_secrets(
-        project,
-        only=await attached_env_vars_for(project),
-        declared=declared,
-        placement=placement or await placement_for(process),
-    )
+    only = await attached_env_vars_for(project)
+    placement = placement or await placement_for(process)
+    values = await resolve_project_secrets(project, only=only, declared=declared, placement=placement)
+    allowed = None if only is None else set(only)
+    names = [name for name in declared if allowed is None or name in allowed]
+    return {**values, **await read_deployment_refs(project, names, placement=placement, declared=declared)}
