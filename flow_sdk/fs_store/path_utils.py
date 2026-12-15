@@ -346,8 +346,8 @@ def is_valid_project_folder(path: Path | str | None) -> bool:
     """Whether a folder may be a project at all: a real absolute path that is not a protected
     one (the home folder, a filesystem root, Flowpad's own state, a shipped system project).
 
-    A temp folder passes: a session that runs in one still needs a project. Whether scans and
-    the indexer pick a folder up is the other question, ``is_indexable_project_folder``.
+    A temp folder passes: the user may make one a project. Whether scans, the indexer and a
+    turn that merely runs there pick it up is the other question, ``is_indexable_project_folder``.
     """
     if path is None:
         return False

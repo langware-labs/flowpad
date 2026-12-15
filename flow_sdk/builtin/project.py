@@ -48,6 +48,7 @@ from flow_sdk.fs_store.origin.git_origin import GitOrigin, fresh_clone_slot
 from flow_sdk.fs_store.origin.hub_repo_origin import HubRepoOrigin
 from flow_sdk.fs_store.path_utils import (
     canonical_posix_path,
+    is_indexable_project_folder,
     is_path_under,
     is_protected_path,
     is_valid_project_folder,
@@ -1812,7 +1813,8 @@ class Project(SetupSkippable, Entity):
                   ``record_projects`` (injected by ``resolve_project_scope``), so
                   the entity id need not equal the alias.
 
-        Returns ``None`` only when ``path`` is empty/falsy.
+        Returns ``None`` when ``path`` is empty, cannot be a project folder, or is a temp
+        folder with no project yet (a turn in a scratch folder mints nothing).
         """
         if not path:
             return None
@@ -1825,6 +1827,8 @@ class Project(SetupSkippable, Entity):
         existing = await cls.find_by_cwd(canonical)
         if existing is not None:
             return existing
+        if not is_indexable_project_folder(path):
+            return None
 
         # Phase 2: construct a fresh Project with an opaque uuid4 id. Records
         # stamped with the path-derived alias still resolve via ``record_projects``
