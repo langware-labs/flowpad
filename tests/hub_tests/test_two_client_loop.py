@@ -213,7 +213,8 @@ async def test_two_client_loop(hub_base_url):
                     log.append((time.monotonic(), name, "tx", next_n))
                     print(f"  {name}: tx {next_n}")
                     if next_n >= STOP_AT:
-                        done.set()
+                        # Let the peer receive STOP_AT and set `done` so cancelling tasks
+                        # doesn't cut off the final WS delivery mid-flight.
                         return
 
     alice_task = asyncio.create_task(loop("alice", alice_tok, alice_id))
