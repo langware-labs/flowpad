@@ -48,50 +48,6 @@ async def test_classification_settings_roundtrip_and_invalid_input(client):
         await client.post(url, json=original)
 
 
-async def test_classification_settings_partial_update_and_restore_with_trigger_id(client):
-    from flow_sdk.builtin.trigger import set_trigger_on
-    from flow_sdk.server.builtin_triggers import set_service_triggers
-    from flow_sdk.stream_inbox.message_tags import classifier
-
-    url = "/api/v1/graph/flow_message/classification-settings"
-    original = (await client.get(url)).json()["data"]
-    assert "trigger_id" in original
-    try:
-        turned_off = await client.post(url, json={"enabled": False})
-        assert turned_off.status_code == 200, turned_off.text
-        assert turned_off.json()["data"]["enabled"] is False
-
-        # Omitting `enabled` retains the stored switch value.
-        partial = await client.post(url, json={"include_flow_tags": True})
-        assert partial.status_code == 200, partial.text
-        assert partial.json()["data"]["enabled"] is False
-        assert partial.json()["data"]["include_flow_tags"] is True
-
-        # Unknown fields are still rejected.
-        bad_key = await client.post(url, json={"unknown_setting": True})
-        assert bad_key.status_code == 400, bad_key.text
-
-        # First boot seeding honors the stored `enabled` switch; once seeded, the trigger is authoritative.
-        await set_service_triggers()
-        seeded = (await client.get(url)).json()["data"]
-        assert seeded["trigger_id"] is not None
-        assert seeded["enabled"] is False
-
-        turned_on = await client.post(url, json={"enabled": True})
-        assert turned_on.status_code == 200, turned_on.text
-        assert turned_on.json()["data"]["enabled"] is True
-        rule = await classifier()
-        assert rule is not None and rule.enabled is True
-
-        await set_trigger_on(rule, False)
-        assert (await client.get(url)).json()["data"]["enabled"] is False
-    finally:
-        restored = await client.post(url, json=original)
-        assert restored.status_code == 200, restored.text
-        assert restored.json()["data"]["enabled"] is original["enabled"]
-        assert restored.json()["data"]["include_flow_tags"] is original["include_flow_tags"]
-
-
 async def test_stream_inbox_tag_uses_generic_crud_with_color(client):
     created = await client.post("/api/v1/graph/tag", json={
         "name": "--message-api--.refund", "title": "Refund", "color": "#7c3aed", "stream_inbox": True,

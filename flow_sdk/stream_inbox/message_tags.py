@@ -96,11 +96,7 @@ async def classifier():
 
 async def classifier_on() -> bool:
     rule = await classifier()
-    if rule is not None:
-        return bool(rule.enabled)
-    from flow_sdk.cli.app_config import get_config
-
-    return bool(get_config(_CONFIG, {}).get("enabled", True))
+    return rule is None or bool(rule.enabled)
 
 
 def _now() -> str:
@@ -139,19 +135,10 @@ def settings() -> MessageClassificationSettings:
 
 
 def save_settings(value: dict) -> MessageClassificationSettings:
-    from flow_sdk.cli.app_config import get_config, set_config
+    from flow_sdk.cli.app_config import set_config
 
-    parsed = MessageClassificationSettings.model_validate(
-        {k: v for k, v in value.items() if k != "enabled"}
-    )
-    stored = parsed.model_dump(mode="json")
-    if "enabled" in value:
-        stored["enabled"] = bool(value["enabled"])
-    else:
-        previous = get_config(_CONFIG, {})
-        if "enabled" in previous:
-            stored["enabled"] = bool(previous["enabled"])
-    set_config(_CONFIG, stored)
+    parsed = MessageClassificationSettings.model_validate(value)
+    set_config(_CONFIG, parsed.model_dump(mode="json"))
     return parsed
 
 
