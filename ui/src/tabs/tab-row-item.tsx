@@ -21,6 +21,7 @@ import {
   tabManager,
   TypeId,
   uniqueTabsByDockKey,
+  WebApp,
   type TabLifecycleEntry,
 } from '@sdk';
 import { EntityIcon } from '@src/components/graph-view/ui/EntityIcon';
@@ -30,7 +31,9 @@ import { resumeDock, tabDock } from '@src/tabs/project-entry';
 import { type TabStripItem } from '@src/components/tabs/TabStrip';
 import { useEntity } from '@src/hooks/entity-hooks';
 import { useLaunchingAgent } from '@src/hooks/use-launching-agent';
+import { useAppWebappId } from '@src/hooks/flow-hooks/useAppDisplay';
 import { AgentAvatar } from '@src/components/agents/AgentAvatar';
+import { WebAppIcon } from '@src/components/webapp-display/WebAppIcon';
 import { lucideByName } from '@src/lib/lucide-by-name';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useAllTabs, useAncestorActiveTab, useCurrentTabs, useTabLifecycles } from '@src/tabs/use-tab-manager';
@@ -82,10 +85,8 @@ function ProcessTabIcon({
   const typeId = useMemo(() => new TypeId(AgenticProcess.type, processId), [processId]);
   const process = useEntity<AgenticProcess>(typeId).data;
   const agent = useLaunchingAgent(process);
-  // A Vibe tab wears the Vibe glyph, whatever its display shows.
-  if (vibe) {
-    return <Sparkles className="h-3.5 w-3.5 shrink-0 text-violet-500" data-testid="tab-vibe-icon" />;
-  }
+  // A Vibe tab wears its agent's own avatar; an agent without one leaves it to the app shown.
+  if (vibe && !agent?.avatar) return <VibeTabIcon process={process} />;
   if (!agent) return <>{fallback}</>;
   return (
     <AgentAvatar
@@ -95,6 +96,22 @@ function ProcessTabIcon({
       data-testid="tab-agent-avatar"
     />
   );
+}
+
+/** A Vibe tab's icon when its agent has none: the shown app's own icon, else the Vibe glyph. */
+function VibeTabIcon({ process }: { process: AgenticProcess | null | undefined }) {
+  const last = process?.displayStack?.at(-1);
+  const shown = last?.kind === 'app' ? last : null;
+  const { webappId } = useAppWebappId(
+    shown?.artifact_id ?? null,
+    shown?.micro_app_id ?? null,
+    shown?.endpoint_id ?? null,
+    shown?.route ?? null,
+  );
+  const appTypeId = useMemo(() => (webappId ? new TypeId(WebApp.type, webappId) : null), [webappId]);
+  const app = useEntity<WebApp>(appTypeId).data;
+  if (app?.icon) return <WebAppIcon app={app} className="h-3.5 w-3.5 shrink-0 text-sm leading-none" />;
+  return <Sparkles className="h-3.5 w-3.5 shrink-0 text-violet-500" data-testid="tab-vibe-icon" />;
 }
 
 /** Tab → chip, leading with the tab's own bookmark star when it has one to offer. */
