@@ -92,7 +92,7 @@ describe('LLM preferences', () => {
   it('default size and source order are surfaced under their own category', () => {
     const llm = getSurfacedPrefInfos().filter((info) => info.category === 'llm');
     expect(llm.map((info) => info.key)).toEqual([PrefKey.LLM_DEFAULT_SIZE, PrefKey.LLM_SOURCE_ORDER]);
-    expect(llm[0].defaultValue).toBe('md');
+    expect(llm[0].defaultValue).toBe('na'); // each worker chooses its own model
     expect(llm[1].defaultValue).toBe('device,api_key,endpoint');
   });
 });
