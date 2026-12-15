@@ -35429,7 +35429,7 @@ msgstr "اسم الفريق الفرعي…"
 #: src/components/entity-execution-panel/SubagentStreams.tsx
 #: src/components/entity-execution-panel/SubagentStreams.tsx
 msgid "Subagent"
-msgstr ""
+msgstr "وكيل فرعي"
 
 #: src/components/asset-manager/EntityTypeBar.tsx
 #: src/components/floating-chat/toolEventDescriptor.ts

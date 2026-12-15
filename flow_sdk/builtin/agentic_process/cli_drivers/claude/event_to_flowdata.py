@@ -139,10 +139,12 @@ class ClaudeSubagentTasks:
         outlives its call's result, so only this says it is done."""
         subtype = event.get("subtype")
         task_id = str(event.get("task_id") or "")
+        call_id = str(event.get("tool_use_id") or "")
         ends: list[FlowData] = []
         if event.get("type") == "system" and task_id:
-            if subtype == "task_started" and event.get("task_type") == "local_agent":
-                self._calls.setdefault(task_id, str(event.get("tool_use_id") or ""))
+            # Without its call the task's end would be unowned, and read as the main turn's end
+            if subtype == "task_started" and event.get("task_type") == "local_agent" and call_id:
+                self._calls.setdefault(task_id, call_id)
             elif subtype == "task_notification" and task_id in self._calls:
                 ends = subagent_turn_end(self._calls[task_id], failed=event.get("status") != "completed")
         return ends

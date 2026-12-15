@@ -98,7 +98,7 @@ export function SimpleChatPane({ process, className, focusAt = null }: SimpleCha
   // so the memoized rows below only re-render the trailing group (QA D10).
   const turnGroups = useTurnGroups(items);
   const activity = useTurnActivity(process);
-  const { subagents, selected, select, dismiss } = useSubagents(items, process);
+  const { subagents, selected, select, dismiss, backgroundWork } = useSubagents(items, process);
   // Skin layer: this pane also serves a HEADLESS process in Advanced/Dev (see
   // `showSimpleChat` in InteractiveTerminal), so "the chat pane is mounted"
   // does NOT imply Standard. The per-turn file chips are a Standard affordance,
@@ -212,7 +212,7 @@ export function SimpleChatPane({ process, className, focusAt = null }: SimpleCha
           selectedId={selected?.id ?? null}
           onSelect={select}
           onDismiss={dismiss}
-          turnActive={activity.active}
+          turnActive={activity.active || backgroundWork}
         />
         <PlanInteractionBar items={items} />
       </LinkScope>

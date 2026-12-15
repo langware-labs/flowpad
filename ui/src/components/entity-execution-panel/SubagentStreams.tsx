@@ -18,17 +18,19 @@ import { TurnGroupsList } from './TurnGroupsList';
 /** A dismissal is of one run: a resumed subagent comes back to the list. */
 const runKey = (agent: ShownSubagent) => `${agent.id}:${agent.runs}`;
 
-/** Without a word from the CLI, a subagent runs for as long as the turn does. */
+/** Without a word from the CLI, a subagent runs for as long as the turn, or the background work it left, does. */
 const stateOf = (agent: ShownSubagent, turnActive: boolean) => agent.state ?? (turnActive ? 'running' : 'stopped');
 
 const NO_SUBAGENTS: SpawnedSubagentState[] = [];
 
-/** The session's subagents, as `process` lists them, and the one whose stream is open (`null` = the main chat). */
+/** The session's subagents, as `process` lists them, the one whose stream is open (`null` = the main chat),
+ * and whether the session still works in the background after its turn: a background subagent keeps it so. */
 export function useSubagents(items: FlowData[], process: AgenticProcess | null) {
   // The watched instance: only it gets the broadcasts that carry the list.
   const typeId = useMemo(() => (process ? new TypeId(AgenticProcess.type, process.id) : null), [process?.id]);
   const { data: live } = useEntity<AgenticProcess>(typeId, { watch: true });
-  const listed = (live ?? process)?.subagents ?? NO_SUBAGENTS;
+  const current = live ?? process;
+  const listed = current?.subagents ?? NO_SUBAGENTS;
   const frames = useRef<SubagentFrames | null>(null);
   frames.current ??= createSubagentFrames();
   const all = useMemo(() => {
@@ -45,7 +47,7 @@ export function useSubagents(items: FlowData[], process: AgenticProcess | null) 
   const selected = subagents.find((agent) => agent.id === selectedId) ?? null;
   /** Take a finished subagent off the list; its open stream closes with it. */
   const dismiss = (agent: ShownSubagent) => setDismissed((keys) => new Set(keys).add(runKey(agent)));
-  return { subagents, selected, select: setSelectedId, dismiss };
+  return { subagents, selected, select: setSelectedId, dismiss, backgroundWork: !!current?.background_work };
 }
 
 export function SubagentList({
@@ -151,7 +153,8 @@ function OneSubagentStream({ items, agent, onBack, runningAs, process }: Subagen
         </button>
         <span className="min-w-0 truncate font-medium">{agent.name || t`Subagent`}</span>
       </div>
-      {!agent.has_output && (
+      {/* Also after a history reload: history rows do not say which agent wrote them. */}
+      {!agent.events.length && (
         <p className="text-xs text-muted-foreground">
           <Trans>Live output is not available for this subagent.</Trans>
         </p>

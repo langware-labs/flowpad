@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 else:
     FlowData = None
 
-from ..models.flow_data import FlowElementType
+from ..models.flow_data import AGENT_OWNER_ATTRIBUTE, FlowElementType
 
 
 class QueueChunk(BaseModel):
@@ -404,6 +404,11 @@ class StreamingResponseHandler(CallbackHandler):
             True if flow_data can append to current stream without new tags
         """
         if flow_data is None or self.current_streaming_flow_data is None:
+            return False
+
+        # Each agent's text is its own message: two agents talking back to back never share one
+        current_owner = self.current_streaming_flow_data.attributes.get(AGENT_OWNER_ATTRIBUTE)
+        if flow_data.attributes.get(AGENT_OWNER_ATTRIBUTE) != current_owner:
             return False
 
         # Check if this is marked as final - if so, force new element

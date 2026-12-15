@@ -504,7 +504,7 @@ export function EntityExecutionPanel({
     },
     [activeProcess],
   );
-  const { subagents, selected, select, dismiss } = useSubagents(items, activeProcess);
+  const { subagents, selected, select, dismiss, backgroundWork } = useSubagents(items, activeProcess);
   const messages = useMemo(() => {
     return items.filter((d) => {
       if (ownerOf(d)) return false;
@@ -1081,7 +1081,7 @@ export function EntityExecutionPanel({
         selectedId={selected?.id ?? null}
         onSelect={select}
         onDismiss={dismiss}
-        turnActive={busy || activity.active}
+        turnActive={busy || activity.active || backgroundWork}
       />
       <CompactExecutionInput
         onSend={handleComposerSend}

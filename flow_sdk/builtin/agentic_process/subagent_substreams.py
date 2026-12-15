@@ -24,6 +24,8 @@ if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
 
 _TURN_END_TYPES = frozenset({FlowElementType.RESULT, FlowElementType.END})
+#: The list shows one line of what a subagent last said, and goes out with every process broadcast.
+_LAST_WORDS_LIMIT = 200
 
 
 class SubagentState(StrEnum):
@@ -45,7 +47,7 @@ class SpawnedSubagentState(DataSpec):
     runs: int = 0
     #: When its latest run started, on the host's clock (ISO 8601); "" when no frame said.
     started_at: str = ""
-    #: Its last reply, else what the call that launched it answered.
+    #: Its last reply, else what the call that launched it answered; its first ``_LAST_WORDS_LIMIT`` characters.
     last_words: str = ""
     #: Whether its CLI streamed any of its own output: Codex and OpenCode stream none.
     has_output: bool = False
@@ -139,7 +141,7 @@ class SubagentSubstreams:
                 state=agent.state,
                 runs=agent.runs,
                 started_at=agent.started_at,
-                last_words=("".join(agent.reply) or agent.answer).strip(),
+                last_words=("".join(agent.reply) or agent.answer).strip()[:_LAST_WORDS_LIMIT],
                 has_output=agent.has_output,
             )
             for agent in self._agents.values()

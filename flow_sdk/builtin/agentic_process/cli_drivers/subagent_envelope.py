@@ -7,14 +7,11 @@ Its turn ends like the main one, with a RESULT and an END, owned by it.
 from __future__ import annotations
 
 from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import final_end_frame
+from flow_sdk.core.flow.models.flow_data import AGENT_OWNER_ATTRIBUTE
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import FlowData, FlowDataType, FlowElementType
 from flow_sdk.transcript_analyzer.derive import derive_entry
 from flow_sdk.transcript_analyzer.entries import AgentSpawnEntry, ToolResultEntry
 from flow_sdk.transcript_analyzer.entry import TranscriptEntry
-
-#: Which subagent produced a frame: the ``tool-use-id`` of the call that started it. Main-agent
-#: frames do not carry it, so a live frame matches the same frame replayed from the transcript.
-AGENT_OWNER_ATTRIBUTE = "owned_by_agent"
 
 
 def stamp_owning_agent(call_id: str, frames: list[FlowData]) -> list[FlowData]:

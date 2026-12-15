@@ -9,8 +9,6 @@ import { FlowData, FlowDataAttribute, FlowDataSource, FlowElementTypes, type Spa
 
 import { transcriptEntry } from './transcriptEntry';
 
-const DEFAULT_NAME = 'Subagent';
-
 /** The call that started the subagent this frame came from; `undefined` for the main agent. */
 export function ownerOf(fd: FlowData): string | undefined {
   return fd.attributes[FlowDataAttribute.OWNED_BY_AGENT] || undefined;
@@ -21,9 +19,9 @@ export function isSpawnCall(fd: FlowData): boolean {
   return fd.elementType === FlowElementTypes.TOOL_CALL && kind === 'agent_spawn';
 }
 
-/** The subagent's description as the caller worded it, else its type: on the call's opening tag. */
+/** The subagent's description as the caller worded it, else its type: on the call's opening tag; "" when neither. */
 export function subagentName(call: FlowData): string {
-  return call.attributes['agent-description'] || DEFAULT_NAME;
+  return call.attributes['agent-description'] || '';
 }
 
 /** A subagent as the composer shows it: what its process lists, its own frames, and when its latest
