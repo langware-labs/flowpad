@@ -43,6 +43,7 @@ real people can reach it, so this topic is the one where the user's go matters m
    `"hub_made": true` without asking, and never tell the person a key will be made for them. The deploy
    dialog decides who is offered one: the hub's own team sees "Created at launch", everyone else sets a
    service-account JSON of their own cloud there (paste or upload).
+   Either way the key must hold every role the agent's calls need: check them with step 3.8 of `modes/build.md`.
 3. Put hard rules for strangers in the prompt: who it may answer, what it may reveal,
    when to hand off to a person.
 4. **A channel has no display.** Someone writing by email, WhatsApp or the chat
