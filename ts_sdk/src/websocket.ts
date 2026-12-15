@@ -697,6 +697,7 @@ export class ConnectionManager extends EventEmitter {
         error: error instanceof Error ? error.message : String(error),
       });
       this.isReconnecting = false;
+      this.emit('on_reconnect_failed');
       // Schedule next attempt without recursive await (avoids Promise chain memory leak)
       if (!this.disposed) setTimeout(() => void this.reconnect(), 0);
     }
