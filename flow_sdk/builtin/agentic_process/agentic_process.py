@@ -2093,7 +2093,6 @@ class AgenticProcess(Entity):
             process_assets = await self.prepare_process_assets()
             cmd = self._finalized_restart_cli_options()
             self._apply_process_assets(cmd, process_assets, str(self.id))
-            cmd.prepare_launch(cmd.workdir or self.workdir, self.__dict__.get("_project_context_dirs") or [])
 
             # Fork & CLAUDE_PROJECT_DIR resume-cwd pinning are Claude-only —
             # Codex/Copilot mint their own session and use ``-C <cwd>``, not
@@ -2122,6 +2121,10 @@ class AgenticProcess(Entity):
                     if session_rec and session_rec.cwd:
                         cmd.env_vars["CLAUDE_PROJECT_DIR"] = session_rec.cwd
                         cmd.workdir = session_rec.cwd
+
+            # Prepare launch after resume/fork cwd resolution, so its --worktree trust
+            # check reads the resolved resume/fork workdir.
+            cmd.prepare_launch(cmd.workdir or self.workdir, self.__dict__.get("_project_context_dirs") or [])
 
             # Runtime env injection: process identity + backend-pinned `flow`
             # CLI — the shared chokepoint all spawn paths use.
@@ -2647,9 +2650,11 @@ class AgenticProcess(Entity):
         if blocked:
             await self.exit()
         result = await self.start_pty(retry=True)
-        return (
-            result if isinstance(result, ApiFailResponse) else ApiSuccessResponse(data={"fix": fix, "relaunched": True})
-        )
+        if not isinstance(result, ApiFailResponse):
+            # A server-side relaunch: tell the open terminal to re-attach to the new PTY, as self-restart does.
+            await self.emit_entity_event("worker.restarted", result.data or {})
+            result = ApiSuccessResponse(data={"fix": fix, "relaunched": True})
+        return result
 
     @action.post(action_name="self-restart")
     async def http_self_restart(self) -> ApiSuccessResponse:
