@@ -2091,7 +2091,6 @@ msgstr "נוצלו {pct}% מהתקציב שלך {windowText}"
 msgid "{pending} changes not applied"
 msgstr "{pending} שינויים לא הוחלו"
 
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "{pending} changes not published"
 msgstr "{pending} שינויים לא פורסמו"
@@ -2812,7 +2811,6 @@ msgstr "שינוי אחד לא הוחל"
 msgid "1 change not committed — {then}"
 msgstr "שינוי אחד לא נשמר ב-commit — {then}"
 
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "1 change not published"
 msgstr "שינוי אחד לא פורסם"
@@ -13343,7 +13341,6 @@ msgstr "אל תציגו שוב עד להפעלה מחדש של Flowpad"
 msgid "done"
 msgstr "הושלם"
 
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
@@ -28508,12 +28505,12 @@ msgid "Published version — edit it on the author's computer"
 msgstr "גרסה מפורסמת — עריכתה אפשרית במחשב של היוצר"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "Published version up to date"
-msgstr "הגרסה שפורסמה מעודכנת"
+#~ msgid "Published version up to date"
+#~ msgstr "הגרסה שפורסמה מעודכנת"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "Published when you deploy"
-msgstr "יפורסם בעת הפריסה"
+#~ msgid "Published when you deploy"
+#~ msgstr "יפורסם בעת הפריסה"
 
 #: src/components/conversation/asset-review/SharedOpenPanel.tsx
 #: src/components/status-bar/GitPullButton.tsx

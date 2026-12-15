@@ -1,13 +1,13 @@
 /**
  * `AgentDeployChecklist` — the pre-deploy setup list above the Deploy button.
  *
- * Covers what the component itself owns: which row is rendered in which status,
+ * Covers what the component itself owns: that only unmet rows are rendered,
  * that exactly ONE row (the first unmet gate) carries a button, that each
  * button reaches the right seam, and the tri-state readiness handed to the host.
  *
  * A deploy publishes the agent into its project's hub-hosted repository, so the
- * list is: signed in to Flowpad cloud → project linked to cloud → (advice)
- * published version up to date. No git or GitHub row exists any more.
+ * list is: signed in to Flowpad cloud → project linked to cloud, plus
+ * committed-and-pushed for a git checkout.
  *
  * The state MAPPING is pinned separately in `agent-deploy-readiness.test.ts`.
  * Every probe is mocked at its hook boundary.
@@ -32,12 +32,10 @@ const mocks = vi.hoisted(() => ({
   versionState: vi.fn(() =>
     Promise.resolve({ published: true, published_commit: 'abc1234', has_repo: true, pending_changes: 0 }),
   ),
-  publish: vi.fn(() => Promise.resolve({ agent_id: 'a1', published: true, already_on_hub: false })),
   notifyError: vi.fn(),
   notifySuccess: vi.fn(),
   publishButton: vi.fn(),
 }));
-
 
 vi.mock('@src/hooks/use-cloud-authed', () => ({ useCloudAuthed: () => mocks.cloudAuthed }));
 vi.mock('@src/hooks/use-cloud-login-gate', () => ({ useCloudLoginGate: () => mocks.requireCloudLogin }));
@@ -59,11 +57,11 @@ const agent = {
   project_id: '11111111-1111-4111-8111-111111111111',
   updated_date: undefined,
   versionState: mocks.versionState,
-  publish: mocks.publish,
 } as never;
 
 /** The row's rendered status, as StepList stamps it. */
 const status = (id: string) => screen.getByTestId(`agent-deploy-step-${id}`).getAttribute('data-status');
+const row = (id: string) => screen.queryByTestId(`agent-deploy-step-${id}`);
 /** Every action button currently on screen, by test id. */
 const actionIds = () => screen.queryAllByTestId(/^agent-deploy-action-/).map((el) => el.getAttribute('data-testid'));
 
@@ -71,9 +69,8 @@ async function renderChecklist(onReadiness = vi.fn(), subject: never = agent) {
   const result = render(
     <AgentDeployChecklist project={mocks.project as never} agent={subject} onReadinessChange={onReadiness} />,
   );
-  // The version read is async; let it settle before asserting a row's status.
-  await screen.findByTestId('agent-deploy-checklist');
-  await vi.waitFor(() => expect(status('version')).not.toBe('loading'));
+  // The version read is async; its upload note says it has landed.
+  await screen.findByTestId('agent-deploy-uploads');
   return { ...result, onReadiness };
 }
 
@@ -100,23 +97,10 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('AgentDeployChecklist', () => {
-  it('lists only cloud login, project link and the published version — no git or GitHub rows', async () => {
-    await renderChecklist();
-
-    for (const id of ['github', 'repo', 'pushed']) {
-      expect(screen.queryByTestId(`agent-deploy-step-${id}`)).not.toBeInTheDocument();
-    }
-    expect(screen.queryByText(/GitHub/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Git repository/)).not.toBeInTheDocument();
-  });
-
-  it('greys every step out with a Done marker and offers no action when the agent can deploy', async () => {
+  it('lists nothing when the agent can deploy', async () => {
     const { onReadiness } = await renderChecklist();
 
-    for (const id of ['cloud-login', 'project', 'version']) {
-      expect(status(id)).toBe('success');
-    }
-    expect(screen.getAllByText(/— Done/)).toHaveLength(3);
+    expect(screen.queryByTestId('agent-deploy-checklist')).not.toBeInTheDocument();
     expect(actionIds()).toEqual([]);
     await vi.waitFor(() => expect(onReadiness).toHaveBeenLastCalledWith(true));
   });
@@ -160,7 +144,7 @@ describe('AgentDeployChecklist', () => {
     await vi.waitFor(() => expect(onReadiness).toHaveBeenLastCalledWith(false));
   });
 
-  it('offers Publish when the published version lacks local edits, without disabling Deploy', async () => {
+  it('never asks to publish: the deploy uploads local edits itself', async () => {
     mocks.versionState.mockResolvedValue({
       published: true,
       published_commit: 'abc1234',
@@ -169,41 +153,14 @@ describe('AgentDeployChecklist', () => {
     });
     const { onReadiness } = await renderChecklist();
 
-    expect(status('version')).toBe('idle');
-    expect(screen.getByTestId('agent-deploy-step-version')).toHaveTextContent('2 changes not published');
-    expect(actionIds()).toEqual(['agent-deploy-action-version']);
+    expect(row('version')).not.toBeInTheDocument();
+    expect(actionIds()).toEqual([]);
     await vi.waitFor(() => expect(onReadiness).toHaveBeenLastCalledWith(true));
-
-    mocks.versionState.mockResolvedValue({
-      published: true,
-      published_commit: 'def5678',
-      has_repo: true,
-      pending_changes: 0,
-    });
-    await userEvent.click(screen.getByTestId('agent-deploy-action-version'));
-
-    await vi.waitFor(() => expect(mocks.publish).toHaveBeenCalledWith({ force: true }));
-    // Re-read once the publish settles: the row turns done.
-    await vi.waitFor(() => expect(status('version')).toBe('success'));
-  });
-
-  it('treats a never-published agent as up to date — the deploy publishes it', async () => {
-    mocks.versionState.mockResolvedValue({
-      published: false,
-      published_commit: '',
-      has_repo: false,
-      pending_changes: 0,
-    });
-    await renderChecklist();
-
-    expect(status('version')).toBe('success');
-    expect(screen.getByTestId('agent-deploy-step-version')).toHaveTextContent('Published when you deploy');
   });
 
   it('a deployment with no main agent has no version to read: it never blocks the host', async () => {
     const onReadiness = vi.fn();
     render(<AgentDeployChecklist project={mocks.project as never} agent={null} onReadinessChange={onReadiness} />);
-    await screen.findByTestId('agent-deploy-checklist');
     await vi.waitFor(() => expect(onReadiness).toHaveBeenCalled());
     expect(onReadiness.mock.calls.every(([ready]) => ready !== false)).toBe(true);
     expect(mocks.versionState).not.toHaveBeenCalled();

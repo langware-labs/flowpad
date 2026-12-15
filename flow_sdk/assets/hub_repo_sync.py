@@ -136,6 +136,13 @@ def local_tree(mirror: Path, worktree: Path, rel_path: str) -> str | None:
         added = subprocess.run([*base, "add", "-A", "--", rel_path], env=env, capture_output=True, text=True)
         if added.returncode != 0:
             return None
+        # A publish drops build cruft (``__pycache__``, …), so it is not a local change either.
+        from flow_sdk.assets.transfer import is_pack_cruft  # noqa: PLC0415
+
+        listed = subprocess.run([*base, "ls-files", "-z"], env=env, capture_output=True, text=True).stdout
+        cruft = [path for path in listed.split("\0") if path and is_pack_cruft(path)]
+        if cruft:
+            subprocess.run([*base, "update-index", "--force-remove", "--", *cruft], env=env, capture_output=True)
         tree = subprocess.run([*base, "write-tree"], env=env, capture_output=True, text=True).stdout.strip()
         found = subprocess.run(
             [*base, "rev-parse", "--verify", "--quiet", f"{tree}:{rel_path}"], env=env, capture_output=True, text=True
