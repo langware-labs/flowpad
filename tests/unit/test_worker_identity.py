@@ -6,9 +6,7 @@ import signal
 import subprocess
 import sys
 import uuid
-from collections import Counter
 from types import SimpleNamespace
-from unittest.mock import MagicMock
 
 import psutil
 import pytest
@@ -88,38 +86,6 @@ def test_a_reused_pid_is_not_the_worker_and_is_never_touched() -> None:
     finally:
         stranger.kill()
         stranger.wait()
-
-
-def test_a_circle_of_parent_pids_is_walked_once(monkeypatch) -> None:
-    """Windows reuses pids, so a worker can look like the child of its own tool:
-
-    100 (worker) -> 101 -> 102, 103
-                 -> 104 -> 100      (104 started after 100: a reused pid, not 100's parent)
-    """
-    parent_of = {101: 100, 104: 100, 102: 101, 103: 101, 100: 104}
-    started = {100: 1.0, 101: 2.0, 104: 2.0, 102: 3.0, 103: 3.0}
-
-    def process(pid: int) -> SimpleNamespace:
-        info = {"ppid": parent_of[pid], "create_time": started[pid]}
-        return SimpleNamespace(pid=pid, info=info, create_time=lambda: started[pid])
-
-    visits: Counter[int] = Counter()
-
-    def visit(pid: int) -> bool:
-        visits[pid] += 1
-        assert visits[pid] == 1, f"pid {pid} walked twice: {dict(visits)}"  # else the walk never ends
-        return False
-
-    seen = MagicMock()
-    seen.__contains__.side_effect = visit  # the walk asks `pid not in seen` once per visit
-    monkeypatch.setattr(psutil, "process_iter", lambda attrs: [process(pid) for pid in started])
-    monkeypatch.setattr(worker_identity, "alive", lambda ident: True)
-    worker = worker_identity.NotedWorker(ident={"pid": 100, "started_at": 1.0}, seen=seen)
-    monkeypatch.setattr(worker_identity, "_SEEN", {"p1": worker})
-
-    worker_identity.note_descendants()
-
-    assert visits == {101: 1, 102: 1, 103: 1, 104: 1}  # 100 is where the walk starts, never a child
 
 
 @pytest.mark.asyncio

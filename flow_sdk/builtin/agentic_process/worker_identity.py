@@ -39,16 +39,9 @@ _SAME_START = 0.5
 
 class NotedWorker(NamedTuple):
     """A worker this backend started, and every process seen under it."""
-
-    #: The worker's ``identify`` dict.
     ident: dict
-    #: pid -> start time of every process seen under the worker.
     seen: dict[int, float]
-
-
-#: Per session process id: its ``NotedWorker``. A tool the CLI put in a session of its own is linked to the
-#: worker only by its parent, so it is noted while the worker lives. In memory only: after a backend restart
-#: the orphaned worker itself is still alive, and ``terminate_tree`` walks its tree.
+#: Per session process id: its worker and every process seen under it, while the worker lives (in memory only).
 _SEEN: dict[str, NotedWorker] = {}
 
 
@@ -82,14 +75,7 @@ def alive(ident: dict | None) -> bool:
 
 
 def _get_parent_process_id(p: psutil.Process, start_of: dict[int, float]) -> int:
-    """*p*'s parent pid, or 0 once its parent is gone. *p* and *start_of* (pid -> start time) come from
-    one ``process_iter(["ppid", "create_time"])`` scan.
-
-    Windows does not reparent an orphan: it keeps the dead parent's pid, and later gives that pid to a
-    new process, which then looks like *p*'s parent (and can close a circle of parents). A "parent" that
-    started after *p* is that stranger: psutil's own ``parent()`` test, without opening two processes
-    per process.
-    """
+    """*p*'s parent pid, or 0 if it started after *p* (Windows reused a dead parent's pid) or is gone."""
     ppid = p.info["ppid"]
     return ppid if start_of.get(ppid, math.inf) <= start_of.get(p.pid, -math.inf) else 0
 
