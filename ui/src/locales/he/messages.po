@@ -13370,6 +13370,7 @@ msgstr "הושלם"
 #: src/components/conversation/DiagnosisCard.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
+#: src/components/entity-execution-panel/SubagentStreams.tsx
 #: src/components/git/GitSetupWizard.tsx
 #: src/components/harness-login/HarnessSignInDialog.tsx
 #: src/components/harness-login/HarnessSignInDialog.tsx
@@ -19473,6 +19474,10 @@ msgstr "הפעלת ארגז חול"
 msgid "Launch workspace"
 msgstr "הפעילו את סביבת העבודה"
 
+#: src/components/floating-chat/SubagentLaunchRow.tsx
+msgid "Launched subagent"
+msgstr "הופעל תת-סוכן"
+
 #. placeholder {0}: mainAgent?.displayName ?? project.name
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Launching {0}…"
@@ -19883,6 +19888,10 @@ msgstr "עותק חי: {basisLabel}."
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Live only — this page does not store the conversation."
 msgstr "שידור חי בלבד — הדף הזה לא שומר את השיחה."
+
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+msgid "Live output is not available for this subagent."
+msgstr "אין פלט חי לתת-הסוכן הזה."
 
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
@@ -20668,6 +20677,10 @@ msgstr "לא ניתן היה לשמור את הגדרות תיבת הדואר."
 #: src/components/stream-inbox-view/AgentStreamInboxView.tsx
 msgid "Mailbox settings saved"
 msgstr "הגדרות תיבת הדואר נשמרו"
+
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+msgid "Main"
+msgstr "ראשי"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Main agent"
@@ -29591,6 +29604,11 @@ msgstr "הסרה מ-Flowpad"
 msgid "Remove from folder"
 msgstr "הסרה מהתיקייה"
 
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+msgid "Remove from list"
+msgstr "הסרה מהרשימה"
+
 #: src/components/organization/tabs/MembersTab.tsx
 msgid "Remove from organization"
 msgstr "הסרה מהארגון"
@@ -35278,6 +35296,7 @@ msgstr "עצרו"
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel.tsx
 #: src/components/assets/editor/app-profile/AppPlacesColumn.tsx
+#: src/components/entity-execution-panel/SubagentStreams.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 #: src/components/tags/ClassifyTable.tsx
 msgid "Stopped"
@@ -35418,6 +35437,11 @@ msgstr "תת-צוות נוצר"
 #: src/components/organization/org-node-management.tsx
 msgid "Sub-team name…"
 msgstr "שם תת-צוות…"
+
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+msgid "Subagent"
+msgstr "תת-סוכן"
 
 #: src/components/asset-manager/EntityTypeBar.tsx
 #: src/components/floating-chat/toolEventDescriptor.ts

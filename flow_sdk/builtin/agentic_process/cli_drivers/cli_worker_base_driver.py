@@ -56,6 +56,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_serialization import (
     quote_powershell_literal,
     quote_shell_arg,
 )
+from flow_sdk.builtin.agentic_process.cli_drivers.subagent_envelope import AGENT_OWNER_ATTRIBUTE
 from flow_sdk.builtin.agentic_process.model_tiers import VENDOR_DEFAULT_TIERS
 from flow_sdk.builtin.compute_node import ComputeNode
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import FlowData
@@ -1631,8 +1632,8 @@ async def latch_turn_failure(process: "AgenticProcess", worker, fd) -> None:
             await note_budget_used(process)
         except Exception:  # reporting a refusal must not become one
             logger.warning("AgenticProcess %s: could not note the spent budget", process.id, exc_info=True)
-    if fd.attributes.get("element-type") != "end":
-        return
+    if fd.attributes.get("element-type") != "end" or AGENT_OWNER_ATTRIBUTE in fd.attributes:
+        return  # a subagent's end is not the turn's
     if failure := worker.turn_failure():
         await latch_credential_failure(process, *failure)
     elif worker.turn_succeeded() and (process.launch_failure or {}).get("code") in CREDENTIAL_CODES:

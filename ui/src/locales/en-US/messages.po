@@ -13370,6 +13370,7 @@ msgstr "done"
 #: src/components/conversation/DiagnosisCard.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
+#: src/components/entity-execution-panel/SubagentStreams.tsx
 #: src/components/git/GitSetupWizard.tsx
 #: src/components/harness-login/HarnessSignInDialog.tsx
 #: src/components/harness-login/HarnessSignInDialog.tsx
@@ -19473,6 +19474,10 @@ msgstr "Launch sandbox"
 msgid "Launch workspace"
 msgstr "Launch workspace"
 
+#: src/components/floating-chat/SubagentLaunchRow.tsx
+msgid "Launched subagent"
+msgstr "Launched subagent"
+
 #. placeholder {0}: mainAgent?.displayName ?? project.name
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Launching {0}…"
@@ -19883,6 +19888,10 @@ msgstr "Live copy: {basisLabel}."
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Live only — this page does not store the conversation."
 msgstr "Live only — this page does not store the conversation."
+
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+msgid "Live output is not available for this subagent."
+msgstr "Live output is not available for this subagent."
 
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
@@ -20668,6 +20677,10 @@ msgstr "Mailbox settings could not be saved."
 #: src/components/stream-inbox-view/AgentStreamInboxView.tsx
 msgid "Mailbox settings saved"
 msgstr "Mailbox settings saved"
+
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+msgid "Main"
+msgstr "Main"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Main agent"
@@ -29591,6 +29604,11 @@ msgstr "Remove from Flowpad"
 msgid "Remove from folder"
 msgstr "Remove from folder"
 
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+msgid "Remove from list"
+msgstr "Remove from list"
+
 #: src/components/organization/tabs/MembersTab.tsx
 msgid "Remove from organization"
 msgstr "Remove from organization"
@@ -35278,6 +35296,7 @@ msgstr "stopped"
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel.tsx
 #: src/components/assets/editor/app-profile/AppPlacesColumn.tsx
+#: src/components/entity-execution-panel/SubagentStreams.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 #: src/components/tags/ClassifyTable.tsx
 msgid "Stopped"
@@ -35418,6 +35437,11 @@ msgstr "Sub-team created"
 #: src/components/organization/org-node-management.tsx
 msgid "Sub-team name…"
 msgstr "Sub-team name…"
+
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+msgid "Subagent"
+msgstr "Subagent"
 
 #: src/components/asset-manager/EntityTypeBar.tsx
 #: src/components/floating-chat/toolEventDescriptor.ts

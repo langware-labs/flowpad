@@ -336,6 +336,24 @@ export interface SessionRecap {
   extra_minutes?: number | null;
 }
 
+/** One subagent of a live session, as its process lists it (`subagents`). */
+export interface SpawnedSubagentState {
+  /** The `tool-use-id` of the call that first started it; its frames carry it as `owned_by_agent`. */
+  id: string;
+  /** How the caller described it, else its type; empty when neither is known. */
+  name: string;
+  /** How its latest run stands. `null`: its turn has not ended, so it runs for as long as the main one does. */
+  state: 'running' | 'done' | 'stopped' | null;
+  /** How many times it started again after its turn ended: a resumed subagent is a new run. */
+  runs: number;
+  /** When its latest run started, on the host's clock (ISO 8601); empty when no frame said. */
+  started_at: string;
+  /** Its last reply, else what the call that launched it answered. */
+  last_words: string;
+  /** Whether its CLI streamed any of its own output: Codex and OpenCode stream none. */
+  has_output: boolean;
+}
+
 export interface IAgenticProcess extends IEntity {
   instruction_content?: string;
   asset_ref?: string;
@@ -364,6 +382,8 @@ export interface IAgenticProcess extends IEntity {
    * holds a process; ``stopBackground()`` ends it.
    */
   readonly background_work?: boolean;
+  /** The session's subagents, nested ones included, in start order. */
+  readonly subagents?: SpawnedSubagentState[];
   /**
    * A worker still runs this session with no terminal attached (a lost PTY link). Not dead: nothing
    * relaunches beside it — a relaunch ends it first, and a trigger aimed at it is reported missed.
@@ -2016,6 +2036,8 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
    */
   private observeHeadlessTurnFrame(flowData: FlowData): void {
     if (this.pty_mode) return;
+    // A subagent's frames, its RESULT and END included, are not the main turn's.
+    if (flowData.attributes?.[FlowDataAttribute.OWNED_BY_AGENT]) return;
 
     // A separately hydrated watcher may miss/coalesce the busy-start entity
     // edge. Its first live worker frame still establishes a new turn locally.
@@ -2181,7 +2203,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     const items = this.flowDataStream.ownItems;
     for (let i = items.length - 1; i >= 0; i--) {
       const item = items[i];
-      if (item.elementType === FlowElementTypes.END) break;
+      if (item.elementType === FlowElementTypes.END && !item.attributes[FlowDataAttribute.OWNED_BY_AGENT]) break;
       if (item.isOptimisticEcho && item.content === trimmed) return;
     }
 

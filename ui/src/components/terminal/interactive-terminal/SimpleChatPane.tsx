@@ -2,6 +2,7 @@ import { AgenticProcess, toplog } from '@sdk';
 import { claimTabSwitchReady, sinceTabSwitch } from '@src/navigation/tab-switch-state';
 import { AutoScrollContainer, AutoScrollContainerHandle } from '@src/components/AutoScrollContainer';
 import { ChatActivityLine } from '@src/components/entity-execution-panel/ChatActivityLine';
+import { SubagentList, SubagentStream, useSubagents } from '@src/components/entity-execution-panel/SubagentStreams';
 import { EarlierHistoryButton } from '@src/components/entity-execution-panel/EarlierHistoryButton';
 import { nearestGroup, TurnGroupsList } from '@src/components/entity-execution-panel/TurnGroupsList';
 import { useObservedTurn } from '@src/components/entity-execution-panel/hooks/useObservedTurn';
@@ -97,6 +98,7 @@ export function SimpleChatPane({ process, className, focusAt = null }: SimpleCha
   // so the memoized rows below only re-render the trailing group (QA D10).
   const turnGroups = useTurnGroups(items);
   const activity = useTurnActivity(process);
+  const { subagents, selected, select, dismiss, backgroundWork } = useSubagents(items, process);
   // Skin layer: this pane also serves a HEADLESS process in Advanced/Dev (see
   // `showSimpleChat` in InteractiveTerminal), so "the chat pane is mounted"
   // does NOT imply Standard. The per-turn file chips are a Standard affordance,
@@ -153,7 +155,15 @@ export function SimpleChatPane({ process, className, focusAt = null }: SimpleCha
     >
       <LinkScope process={process}>
         <AutoScrollContainer ref={scrollRef} className="flex-1 overflow-y-auto">
-          {!hasRows ? (
+          {selected ? (
+            <SubagentStream
+              items={items}
+              agent={selected}
+              onBack={() => select(null)}
+              runningAs={launchingAgent}
+              process={process}
+            />
+          ) : !hasRows ? (
             // A turn can be in flight with nothing rendered yet — the pane mounted
             // mid-turn, before any row landed. The empty state must still carry
             // the activity line, or a working agent reads as an idle session
@@ -197,6 +207,13 @@ export function SimpleChatPane({ process, className, focusAt = null }: SimpleCha
             </div>
           )}
         </AutoScrollContainer>
+        <SubagentList
+          subagents={subagents}
+          selectedId={selected?.id ?? null}
+          onSelect={select}
+          onDismiss={dismiss}
+          turnActive={activity.active || backgroundWork}
+        />
         <PlanInteractionBar items={items} />
       </LinkScope>
     </div>

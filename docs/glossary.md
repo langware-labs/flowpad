@@ -43,6 +43,7 @@ See [FlowCall blocks](snippets/flowcall-blocks.md).
 | Flowpad | Claude Code | OpenClaw |
 |---|---|---|
 | `SubAgent` (a `.md` prompt asset) | **subagent** | — |
+| `SpawnedSubagentState` (one live run, listed in `AgenticProcess.subagents`) | a running subagent (its `Agent` / `Task` call) | — |
 | `AgentOptions` | options | — |
 | `SubAgent` + `AgentOptions` together | — | **`agent`** |
 | `Agent` (launchable identity + bundle) | — | closest analogue: `agent` |

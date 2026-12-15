@@ -13370,6 +13370,7 @@ msgstr "تم"
 #: src/components/conversation/DiagnosisCard.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
+#: src/components/entity-execution-panel/SubagentStreams.tsx
 #: src/components/git/GitSetupWizard.tsx
 #: src/components/harness-login/HarnessSignInDialog.tsx
 #: src/components/harness-login/HarnessSignInDialog.tsx
@@ -19473,6 +19474,10 @@ msgstr "تشغيل الصندوق الرملي"
 msgid "Launch workspace"
 msgstr "إطلاق مساحة العمل"
 
+#: src/components/floating-chat/SubagentLaunchRow.tsx
+msgid "Launched subagent"
+msgstr "تم تشغيل وكيل فرعي"
+
 #. placeholder {0}: mainAgent?.displayName ?? project.name
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Launching {0}…"
@@ -19883,6 +19888,10 @@ msgstr "نسخة حية: {basisLabel}."
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Live only — this page does not store the conversation."
 msgstr "مباشر فقط — هذه الصفحة لا تحفظ المحادثة."
+
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+msgid "Live output is not available for this subagent."
+msgstr "لا يتوفر إخراج مباشر لهذا الوكيل الفرعي."
 
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
@@ -20668,6 +20677,10 @@ msgstr "تعذّر حفظ إعدادات صندوق البريد."
 #: src/components/stream-inbox-view/AgentStreamInboxView.tsx
 msgid "Mailbox settings saved"
 msgstr "تم حفظ إعدادات صندوق البريد"
+
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+msgid "Main"
+msgstr "الرئيسي"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Main agent"
@@ -29591,6 +29604,11 @@ msgstr "إزالة من Flowpad"
 msgid "Remove from folder"
 msgstr "إزالة من المجلد"
 
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+msgid "Remove from list"
+msgstr "إزالة من القائمة"
+
 #: src/components/organization/tabs/MembersTab.tsx
 msgid "Remove from organization"
 msgstr "إزالة من المؤسسة"
@@ -35278,6 +35296,7 @@ msgstr "متوقف"
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel.tsx
 #: src/components/assets/editor/app-profile/AppPlacesColumn.tsx
+#: src/components/entity-execution-panel/SubagentStreams.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 #: src/components/tags/ClassifyTable.tsx
 msgid "Stopped"
@@ -35418,6 +35437,11 @@ msgstr "تم إنشاء الفريق الفرعي"
 #: src/components/organization/org-node-management.tsx
 msgid "Sub-team name…"
 msgstr "اسم الفريق الفرعي…"
+
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+msgid "Subagent"
+msgstr "وكيل فرعي"
 
 #: src/components/asset-manager/EntityTypeBar.tsx
 #: src/components/floating-chat/toolEventDescriptor.ts
