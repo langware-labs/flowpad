@@ -8,8 +8,8 @@ of its conversation:
 * else whose message it is: the assignee's → ``waiting_reply`` (the other side's turn); anyone else's clears
   ``waiting_reply`` back to ``to_do`` (the assignee's turn) and leaves ``in_progress`` as it is.
 
-The sender's machine moves it and pushes a hub task (``act_on_sent``); the receiving machine moves its own
-copy (``act_on_arrived``), which is what moves a task that lives on this machine only. An older message (a
+The sender's machine moves it and pushes a hub task (``act_on(sent_here=True)``); the receiving machine moves its own
+copy (``act_on(sent_here=False)``), which is what moves a task that lives on this machine only. An older message (a
 catch-up, a copy of the data) never moves it. Close is ``set_status(done)``. Finished tasks never move.
 """
 
@@ -127,64 +127,50 @@ def _form_status(fm) -> Optional[str]:
     return status_for(form=form[1] if form else None, answers=answers[1] if answers else None)
 
 
-def _when(fm):
-    return fm.sent_at or fm.created_date
-
-
 async def _is_latest(fm, conversation_id: str) -> bool:
     """No message of the conversation is newer than ``fm``: a catch-up of an older one moves nothing."""
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
 
-    mine = _when(fm)
-    if mine is None:
-        return True
-    return not any(
-        (w := _when(m)) is not None and w > mine and m.id != fm.id for m in await FlowMessage.sent_in(conversation_id)
+    mine = fm.occurred_at
+    return mine is None or not any(
+        (w := m.occurred_at) is not None and w > mine for m in await FlowMessage.sent_in(conversation_id)
     )
 
 
-async def _move(fm, *, sent_here: bool) -> None:
-    conv_id = (getattr(fm, "conversation_id", None) or "").strip()
-    if not conv_id:
-        return
-    tasks = await _person_tasks(conv_id)
-    if not tasks or not await _is_latest(fm, conv_id):
-        return
-    form_status = _form_status(fm)
-    mine = await _my_identities()
-    sender = (getattr(fm, "sender_id", None) or "").lower()
-    by_me = sent_here or (bool(sender) and sender in mine)
-    for task in tasks:
-        assignee_is_me = any((i or "").lower() in mine for i in (task.assignee_id, task.assignee) if i)
-        by_assignee = by_me if assignee_is_me else (not by_me and task.is_assignee(fm.sender_id, None))
-        status = turn_for(task, by_assignee=by_assignee, form_status=form_status)
-        if status is None or task.status == status:
-            continue
-        task.status = status
-        task.completed_at = datetime.now(timezone.utc) if status == TaskStatus.DONE.value else None
-        if sent_here:
-            await _save_and_push(task, ["status", "completed_at"], mine)
-        else:
-            await task.save()
-        logger.info("[task-turn] %s → %s (message %s)", task.id, status, getattr(fm, "id", "?"))
+def _by_assignee(task, fm, mine: set[str], *, sent_here: bool) -> bool:
+    """Is ``fm`` the assignee's message? Mine when I sent it or it carries one of my ids."""
+    sender = (fm.sender_id or "").lower()
+    if sent_here or sender in mine:
+        return any(task.is_assignee(i, i) for i in mine)
+    return task.is_assignee(fm.sender_id, None)
 
 
-async def act_on_sent(fm) -> None:
-    """Move the person tasks of ``fm``'s conversation; ``fm`` was sent from this machine. Never raises: a
-    message is sent whatever happens to its task."""
+async def act_on(fm, *, sent_here: bool) -> None:
+    """Move the person tasks of ``fm``'s conversation by whose turn it now is. ``sent_here``: this machine
+    sent it, so a hub task is pushed; an arrival only moves this machine's copy (the sender pushed the
+    hub's). Never raises: a message stands whatever happens to its task."""
     try:
-        await _move(fm, sent_here=True)
+        conv_id = (fm.conversation_id or "").strip()
+        tasks = await _person_tasks(conv_id) if conv_id else []
+        if not tasks or not await _is_latest(fm, conv_id):
+            return
+        form_status = _form_status(fm)
+        mine = await _my_identities()
+        for task in tasks:
+            status = turn_for(
+                task, by_assignee=_by_assignee(task, fm, mine, sent_here=sent_here), form_status=form_status
+            )
+            if status is None or task.status == status:
+                continue
+            task.status = status
+            task.completed_at = datetime.now(timezone.utc) if status == TaskStatus.DONE.value else None
+            if sent_here:
+                await _save_and_push(task, ["status", "completed_at"], mine)
+            else:
+                await task.save()
+            logger.info("[task-turn] %s → %s (message %s)", task.id, status, fm.id)
     except Exception as e:  # noqa: BLE001
-        logger.warning("[task-turn] message %s sent, its task not moved: %s", getattr(fm, "id", "?"), e)
-
-
-async def act_on_arrived(fm) -> None:
-    """Move this machine's copy of the tasks of ``fm``'s conversation; ``fm`` arrived from elsewhere. No
-    push: the sender's machine pushed the hub's copy. Never raises."""
-    try:
-        await _move(fm, sent_here=False)
-    except Exception as e:  # noqa: BLE001
-        logger.warning("[task-turn] message %s arrived, its task not moved: %s", getattr(fm, "id", "?"), e)
+        logger.warning("[task-turn] message %s: its task not moved: %s", getattr(fm, "id", "?"), e)
 
 
 #: What a person (or their agent) may set by hand with ``flow task status`` → the stored status.

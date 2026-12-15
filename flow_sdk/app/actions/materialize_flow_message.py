@@ -370,9 +370,9 @@ async def materialize_flow_message(
         await handle_entity_op(DataOpMessage(data=fm, op=OperationType.CREATE, to_entity=fm.typeid))
 
     if is_new and not fm.is_draft:
-        from flow_sdk.app.actions.help_task_status import act_on_arrived  # noqa: PLC0415
+        from flow_sdk.app.actions.help_task_status import act_on  # noqa: PLC0415
 
-        await act_on_arrived(fm)  # whose turn it is: the conversation's tasks follow its latest message
+        await act_on(fm, sent_here=False)  # whose turn it is: the conversation's tasks follow its latest message
 
     if is_new:
         # A native thread travels as ``thread_root_id``: place this message (and the root it
