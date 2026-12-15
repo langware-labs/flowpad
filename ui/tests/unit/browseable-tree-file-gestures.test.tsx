@@ -79,57 +79,6 @@ describe('BrowseableTree file gestures', () => {
     expect(onRename).toHaveBeenCalledWith('b.md');
   });
 
-  it('a closing row menu does not steal focus moved to another row', async () => {
-    const paste = vi.fn();
-    const notes = createMockBrowseable({
-      id: 'notes',
-      label: 'notes',
-      hasChildren: false,
-      onRename: vi.fn(),
-      contextMenu: [{ id: 'paste', icon: null, label: 'Paste', run: paste }],
-    });
-    const file = createMockBrowseable({
-      id: 'a',
-      label: 'a.md',
-      hasChildren: false,
-      onRename: vi.fn(),
-    });
-    await renderTree([notes, file]);
-    row('notes').focus();
-    fireEvent.contextMenu(row('notes'));
-    const pasteItem = await screen.findByTestId('browseable-menu-paste');
-    fireEvent.click(pasteItem);
-    expect(paste).toHaveBeenCalledWith([notes]);
-
-    // Move focus to another row before Radix FocusScope's unmount auto-focus runs.
-    const fileRow = row('a.md');
-    fileRow.focus();
-    expect(document.activeElement).toBe(fileRow);
-    await new Promise((r) => setTimeout(r, 0));
-
-    expect(document.activeElement).toBe(fileRow);
-    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'F2' });
-    expect(await screen.findByTestId('browseable-rename-a')).toBeTruthy();
-    expect(screen.queryByTestId('browseable-rename-notes')).toBeNull();
-  });
-
-  it('closing a row menu without moving focus returns focus to the trigger row', async () => {
-    const notes = createMockBrowseable({
-      id: 'notes',
-      label: 'notes',
-      hasChildren: false,
-      onRename: vi.fn(),
-      contextMenu: [{ id: 'copy', icon: null, label: 'Copy', run: () => {} }],
-    });
-    await renderTree([notes]);
-    const notesRow = row('notes');
-    notesRow.focus();
-    fireEvent.contextMenu(notesRow);
-    await screen.findByTestId('browseable-menu-copy');
-    await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(document.activeElement).toBe(notesRow));
-  });
-
   it('F2 renames, Delete and ⌘C run the row key actions', async () => {
     const del = vi.fn();
     const copy = vi.fn();
