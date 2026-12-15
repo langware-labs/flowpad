@@ -475,12 +475,11 @@ def _restore_main_thread_event_loop():
 
 
 def _drop_leftover_bus_tasks():
-    """Stop tag-bus and detached tasks a test left running when it ended.
+    """Stop tag-bus handler tasks a test left running when it ended.
 
-    ``TagBus._dispatch`` keeps every async handler task in ``bus._INFLIGHT`` and
-    ``create_detached_task`` keeps detached tasks in ``detached._DETACHED`` until
-    they finish (so neither can be garbage-collected mid-flight). A task still
-    running when its test's loop closes never finishes, and never leaves its set.
+    ``TagBus._dispatch`` keeps every async handler task in ``bus._INFLIGHT`` until
+    it finishes (so it cannot be garbage-collected mid-flight). A handler still
+    running when its test's loop closes never finishes, and never leaves the set.
     It then poisons every later test that drains the set: the stream inbox projection
     (armed process-wide once any test boots the app) answers a git source's
     ``sync.completed`` with an ``_on_sync`` reconcile against that test's own
@@ -491,40 +490,31 @@ def _drop_leftover_bus_tasks():
 
     A task on a closed loop can never run again, so it is dropped. One on an idle
     loop is cancelled ON that loop, so its ``finally`` blocks release what they
-    hold. A task on a still-running loop (e.g. a session-scoped threaded server)
-    is left alone. Nothing here waits on a budget. Tasks on the TEST's own loop
-    are drained before it closes by ``_end_the_loop_like_asyncio_run``.
+    hold. Nothing here waits on a budget. Tasks on the TEST's own loop are drained
+    before it closes by ``_end_the_loop_like_asyncio_run``.
     """
     import asyncio as _asyncio
     import sys as _sys
 
-    task_sets = []
     bus = _sys.modules.get("flow_sdk.tags.bus")
-    if bus is not None:
-        task_sets.append(bus._INFLIGHT)
-    detached = _sys.modules.get("flow_sdk.request_context.detached")
-    if detached is not None:
-        task_sets.append(detached._DETACHED)
-    if not task_sets:
+    if bus is None:
         return
     by_loop: dict = {}
-    for task_set in task_sets:
-        for task in list(task_set):
-            if task.done():
-                task_set.discard(task)
-                continue
-            loop = task.get_loop()
-            if loop.is_closed():
-                task_set.discard(task)
-            elif not loop.is_running():
-                by_loop.setdefault(loop, []).append((task_set, task))
-    for loop, entries in by_loop.items():
-        tasks = [task for _, task in entries]
+    for task in list(bus._INFLIGHT):
+        if task.done():
+            bus._INFLIGHT.discard(task)
+            continue
+        loop = task.get_loop()
+        if loop.is_closed():
+            bus._INFLIGHT.discard(task)
+        elif not loop.is_running():
+            by_loop.setdefault(loop, []).append(task)
+    for loop, tasks in by_loop.items():
         for task in tasks:
             task.cancel()
         loop.run_until_complete(_asyncio.gather(*tasks, return_exceptions=True))
-        for task_set, task in entries:
-            task_set.discard(task)
+        for task in tasks:
+            bus._INFLIGHT.discard(task)
 
 
 def async_context(func):

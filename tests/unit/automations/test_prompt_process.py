@@ -3,6 +3,7 @@ and a one-shot whose time passed while nothing could run it still runs, once."""
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -120,9 +121,9 @@ async def test_an_overdue_one_shot_runs_once_when_armed():
 
     await trigger._register_schedule_job()
     await trigger._register_schedule_job()  # a re-index while the first fire is in flight
-    await detached.drain_detached()
+    await asyncio.gather(*list(detached._DETACHED))
     await (await Trigger.get_by_id(trigger.id))._register_schedule_job()  # and one after it
-    await detached.drain_detached()
+    await asyncio.gather(*list(detached._DETACHED))
 
     assert FIRED.count(trigger.id) == 1
 
