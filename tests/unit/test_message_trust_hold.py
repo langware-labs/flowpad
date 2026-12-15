@@ -103,7 +103,7 @@ async def test_a_held_notice_that_names_no_sender_is_not_an_untrusted_sender(wok
 
 
 @async_context
-async def test_blocking_a_conversations_senders_takes_it_off_the_inbox_until_somebody_else_writes(woken, announced):
+async def test_blocking_a_conversations_senders_takes_it_off_the_stream_inbox_until_somebody_else_writes(woken, announced):
     from flow_sdk.app.actions.flow_message_action import conversation_block_senders
 
     conversation_id, elsewhere, mixed = str(mint_uuid()), str(mint_uuid()), str(mint_uuid())

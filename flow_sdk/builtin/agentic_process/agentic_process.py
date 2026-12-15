@@ -8732,7 +8732,7 @@ class AgenticProcess(Entity):
         # and recover_project_action, so a worker binds the real project that
         # owns its directory instead of falling through to @local.
         if not self.project_id and self.workdir:
-            project = await Project.recover_by_path(self.workdir)
+            project = await Project.recover_by_path(self.workdir, mint_in_temp=False)
             if project:
                 self._bind_project_id(project.id)
 

@@ -101,7 +101,8 @@ function pickPerson(email: string) {
 }
 
 describe('AskForHelpDialog — one screen', () => {
-  it('everything is on one screen, and sending needs something written', () => {
+  it('everything is on one screen, and sending needs something written', async () => {
+    vi.spyOn(dataManager, 'callAction').mockResolvedValue({ desks: [], default_state: 'known' });
     render(<AskForHelpDialog open onOpenChange={() => {}} projectId={null} origin="vibe" />);
 
     expect(screen.getByTestId('vibe-assign-submit')).toBeDisabled();
@@ -109,7 +110,8 @@ describe('AskForHelpDialog — one screen', () => {
     expect(screen.getByTestId('vibe-assign-person')).toBeInTheDocument();
     expect(screen.getByTestId('ask-for-help-helpdesk-button')).toBeInTheDocument();
     describeIt('it broke');
-    expect(screen.getByTestId('vibe-assign-submit')).toBeEnabled();
+    // Sending waits for the recipients: only they say whether the request may go to a person.
+    await waitFor(() => expect(screen.getByTestId('vibe-assign-submit')).toBeEnabled());
   });
 
   it('to nobody it stays private and the button reads Diagnose; a person makes it Diagnose and Send', async () => {
@@ -320,6 +322,7 @@ describe('AskForHelpDialog — asking again', () => {
     describeIt();
     await before();
     pickPerson('bob@x.com');
+    await waitFor(() => expect(screen.getByTestId('vibe-assign-submit')).toBeEnabled());
     act(() => {
       fireEvent.click(screen.getByTestId('vibe-assign-submit'));
     });

@@ -375,7 +375,7 @@ export function AskForHelpDialog({
                   })}
                 </div>
               )}
-              {recipients && !recipients.desk_only && (
+              {!recipients?.desk_only && (
                 <ContactPicker
                   value={picked}
                   onChange={(next) => {
