@@ -728,9 +728,14 @@ export const ConversationListRow = memo(function ConversationListRow({
             exists — and still wears its state chip (waiting / picked / closed). */}
         <CategoryChips facets={attribution ? { ...facets, kind: 'direct' } : facets} className="me-1" />
         {!!conv.untrusted_count && (
-          // Pressing Trust is not opening the row.
+          // Pressing Trust or Block is not opening the row.
           <span onClick={(e) => e.stopPropagation()}>
-            <TrustChip count={conv.untrusted_count} className="me-2 align-middle" onTrust={() => conv.trustSenders()} />
+            <TrustChip
+              count={conv.untrusted_count}
+              className="me-2 align-middle"
+              onTrust={() => conv.trustSenders()}
+              onBlock={() => conv.blockSenders()}
+            />
           </span>
         )}
         {teamNoteCount !== null && (

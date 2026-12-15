@@ -468,11 +468,11 @@ async def materialize_flow_message(
             logger.warning("[materialize_flow_message] notify failed: %s", e)
 
     if classify_message and fm.message_processing is not None:
-        from flow_sdk.stream_inbox.trust import held, recount_untrusted
+        from flow_sdk.stream_inbox.trust import held, restamp
 
-        if held(fm):   # waits for the user: nothing to wake, only the conversation's count to move
-            await recount_untrusted(str(conversation_id or ""))
-        else:
+        if held(fm) or conv.blocked:   # the conversation's count moves, or somebody not blocked wrote in it
+            await restamp([conversation_id])
+        if not held(fm):   # a held message waits for the user: nothing to wake
             from flow_sdk.db import get_db_driver
             from flow_sdk.stream_inbox.message_tags import wake
 

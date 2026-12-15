@@ -120,6 +120,15 @@ async def user_trust(self: User) -> ApiResponse:
     return ApiSuccessResponse(data=(await self.set_trusted(trusted)).model_dump(mode="json"))
 
 
+@action.post(action_name="block", types=["user"])
+async def user_block(self: User) -> ApiResponse:
+    """The user blocks this contact, or stops (``blocked``)."""
+    blocked = (await _body()).get("blocked")
+    if not isinstance(blocked, bool):
+        return ApiFailResponse(message="blocked must be true or false.", status_code=400)
+    return ApiSuccessResponse(data=(await self.set_blocked(blocked)).model_dump(mode="json"))
+
+
 @action.post(action_name="add-profile", types=["user"])
 async def user_add_profile(self: User) -> ApiResponse:
     """The user adds a way to reach this contact: ``channel`` and ``address``."""

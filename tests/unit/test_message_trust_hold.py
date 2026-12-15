@@ -100,3 +100,30 @@ async def test_a_held_notice_that_names_no_sender_is_not_an_untrusted_sender(wok
     assert str(person.id) in woken and (await Conversation.get_by_id(conversation_id)).untrusted_count == 0
     assert (await FlowMessage.get_by_id(notice.id)).message_processing.classification == "blocked", "still held"
     assert (await trust.release(str(notice.id))).message_processing.classification == "pending", "Run once works"
+
+
+@async_context
+async def test_blocking_a_conversations_senders_takes_it_off_the_inbox_until_somebody_else_writes(woken, announced):
+    from flow_sdk.app.actions.flow_message_action import conversation_block_senders
+
+    conversation_id, elsewhere, mixed = str(mint_uuid()), str(mint_uuid()), str(mint_uuid())
+    spammer, other = str(mint_uuid()), str(mint_uuid())
+    await arrive(conversation_id, spammer), await arrive(elsewhere, spammer)
+    await arrive(mixed, spammer), await arrive(mixed, other)
+
+    await conversation_block_senders(await Conversation.get_by_id(conversation_id))
+
+    contact = await User.get_by_identity(user_id=spammer)
+    assert contact.blocked and not contact.trusted
+    blocked = {c: (await Conversation.get_by_id(c)).blocked for c in (conversation_id, elsewhere, mixed)}
+    assert blocked == {conversation_id: True, elsewhere: True, mixed: False}, "every conversation only they wrote in"
+    assert (await Conversation.get_by_id(mixed)).untrusted_count == 1, "the blocked sender is no longer asked about"
+    later = await arrive(conversation_id, spammer)
+    assert later.message_processing.classification == "blocked" and woken == []
+    assert (await Conversation.get_by_id(conversation_id)).blocked, "their next message does not bring it back"
+
+    await arrive(conversation_id, other)
+    assert not (await Conversation.get_by_id(conversation_id)).blocked, "somebody not blocked wrote in it"
+    await contact.set_trusted(True)
+    assert not (await User.get_by_identity(user_id=spammer)).blocked, "trusting lifts the block"
+    assert not (await Conversation.get_by_id(elsewhere)).blocked

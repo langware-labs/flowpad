@@ -113,7 +113,7 @@ if TYPE_CHECKING:  # pragma: no cover
 _PROJECTION_SENTINEL = PROJECTION_SENTINEL
 
 _PROJECTED_FIELDS = frozenset(
-    {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived", "untrusted_count"}
+    {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived", "untrusted_count", "blocked"}
 )
 
 
@@ -254,6 +254,8 @@ class Conversation(ProjectedFields, Entity):
     attachment_count: int = APIField(0, sharing=Sharing.PRIVATE)
     # Senders with a message held for the user's approval (``stream_inbox.trust``) — the row's "N untrusted".
     untrusted_count: int = APIField(0, sharing=Sharing.PRIVATE)
+    # Everything it received came from contacts the user blocked (``stream_inbox.trust``): not listed.
+    blocked: bool = APIField(default=False, sharing=Sharing.PRIVATE)
     # Who is in the conversation: the hub's ``members``, copied as is.
     members: List[dict] = APIField(default_factory=list, sharing=Sharing.HUB_READ)
     # JSON-encoded [{"typeid": ..., "ts": ...}] — a projection of the pointer
@@ -1415,6 +1417,10 @@ class Conversation(ProjectedFields, Entity):
             latest_ts = latest_ts.replace(tzinfo=None)
             archived_at = archived_at.replace(tzinfo=None)
         return latest_ts <= archived_at
+
+    def is_listed(self) -> bool:
+        """Whether the stream inbox lists it among the live rows: not archived, and not only blocked contacts'."""
+        return not self.is_archived() and not self.blocked
 
     def _first_message_landing_path(self) -> Optional[str]:
         """Return ``/flow_message/<id>`` for the earliest FM in this conv, or None."""
