@@ -51,11 +51,6 @@ export class InstancePreferences extends EventEmitter {
   // (the backend's onboarding gate; another browser tab) are never clobbered by a
   // stale in-memory snapshot. It also IS the dirty flag — pending changes ⇔ non-empty.
   private _changedKeys = new Set<string>();
-  // Keys mutated via set() before the initial loadJson() completes. Kept separate
-  // from _changedKeys because _flushSave() clears _changedKeys when a save starts —
-  // if that flush overlaps with an in-flight _doLoadJson(), the load's pre-write
-  // download (or a 404 fallback) would otherwise clobber those keys.
-  private _preLoadKeys = new Set<string>();
 
   /** Are there in-memory changes not yet flushed to disk? */
   private get _dirty(): boolean {
@@ -161,7 +156,6 @@ export class InstancePreferences extends EventEmitter {
     if (this._equals(this._prefs[key], next)) return;
     this._prefs[key] = next;
     this._changedKeys.add(key);
-    if (!this._loaded) this._preLoadKeys.add(key);
     // Boot keys write through to localStorage synchronously so the next module-load
     // read (before the backend loads) sees the latest value — no first-paint flash.
     if (info?.boot) this._localSet(storageKeyFor(info), serializeStoredValue(info, next));
@@ -262,22 +256,17 @@ export class InstancePreferences extends EventEmitter {
       const content = await fsManager.download(typeId, path);
       if (typeof content === 'string') {
         const parsed = JSON.parse(content) as Record<string, unknown>;
-        // Changes made before the initial file arrived (e.g. a click or setDev during
-        // first paint/bootstrap) are newer than the file, even if a concurrent
-        // _flushSave() already cleared _changedKeys while this download was in flight.
-        this._prefs = { ...this._migrate(parsed), ...this._preLoadOverrides() };
-        // One-time migration: adopt any pref the backend file didn't supply (and the
-        // session hasn't already explicitly set) from its legacy localStorage key.
-        const owned = this._backendProvidedKeys(parsed);
-        for (const k of this._preLoadKeys) owned.add(k);
-        this._adoptLegacyLocalStorage(owned);
+        // A change made before the file arrived (a click during first paint) is newer than the file: keep it.
+        const pending = new Map([...this._changedKeys].map((k) => [k, this._prefs[k]]));
+        this._prefs = { ...this._migrate(parsed), ...Object.fromEntries(pending) };
+        // One-time migration: adopt any pref the backend file didn't supply but the
+        // user has under its legacy localStorage key. Backend always wins when set.
+        this._adoptLegacyLocalStorage(this._backendProvidedKeys(parsed));
       }
     } catch (error) {
       console.warn('[InstancePreferences] Load failed, using defaults:', error);
-      this._prefs = { ...defaultPreferences(), ...this._preLoadOverrides() };
+      this._prefs = defaultPreferences();
     }
-
-    this._preLoadKeys.clear();
 
     // Mirror the canonical (post-reconcile) boot values back to localStorage so the
     // next module-load seed matches the backend, not a stale device value.
@@ -289,12 +278,6 @@ export class InstancePreferences extends EventEmitter {
     this._version++;
     this.emit(InstancePreferencesEvent.PREFERENCES_LOADED, this._prefs);
     if (this._dirty) this._scheduleFlush(); // persist adopted legacy values up
-  }
-
-  private _preLoadOverrides(): Record<string, unknown> {
-    const overrides: Record<string, unknown> = {};
-    for (const k of this._preLoadKeys) overrides[k] = this._prefs[k];
-    return overrides;
   }
 
   /** Dotted PrefKeys the backend file actually supplied (after legacy re-keying). */

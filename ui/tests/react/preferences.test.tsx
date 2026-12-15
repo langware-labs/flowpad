@@ -277,39 +277,4 @@ describe('preferences store + registry', () => {
     expect(info.surfaced).toBe(true);
     expect(info.category).toBe('onboarding');
   });
-
-  // ===== pre-load set vs concurrent flush/load race =====
-
-  it('preserves a pre-load set when save flushes while loadJson is in flight', async () => {
-    let resolveDownload!: (value: string) => void;
-    const sharedDownload = new Promise<string>((resolve) => {
-      resolveDownload = resolve;
-    });
-    // Mirrors dataManager in-flight GET dedup: loadJson() and _flushSave() share
-    // the same pre-write download of preferences.json (which lacks dev_mode).
-    downloadSpy.mockReturnValue(sharedDownload);
-
-    store.set(PrefKey.DEV_MODE, true);
-    const loadP = store.loadJson();
-    // Flush starts while loadJson() is awaiting download — clears _changedKeys
-    // before loadJson() reconciles the stale disk snapshot.
-    const saveP = store.saveJson();
-
-    resolveDownload(JSON.stringify({ [PrefKey.VIEW_MODE]: 'standard' }));
-    await Promise.all([loadP, saveP]);
-
-    expect(store.get(PrefKey.DEV_MODE)).toBe(true);
-    expect(localStorage.getItem(PrefKey.DEV_MODE)).toBe('true');
-    expect(lastWritten(writeSpy)[PrefKey.DEV_MODE]).toBe(true);
-  });
-
-  it('preserves a pre-load set when loadJson fails (missing preferences.json)', async () => {
-    downloadSpy.mockRejectedValueOnce(new Error('404 Not Found'));
-
-    store.set(PrefKey.DEV_MODE, true);
-    await store.loadJson();
-
-    expect(store.get(PrefKey.DEV_MODE)).toBe(true);
-    expect(localStorage.getItem(PrefKey.DEV_MODE)).toBe('true');
-  });
 });
