@@ -51,21 +51,4 @@ describe('MediaLightbox', () => {
     expect(screen.queryByTestId('media-lightbox-copy')).toBeNull();
     expect(screen.getByTestId('media-lightbox-close')).toBeInTheDocument();
   });
-
-  it('closes on Escape in capture phase before a focused host can swallow it', () => {
-    const onClose = vi.fn();
-    const hostKeydown = vi.fn((e: KeyboardEvent) => e.stopPropagation());
-    const input = document.createElement('textarea');
-    input.addEventListener('keydown', hostKeydown);
-    document.body.appendChild(input);
-    input.focus();
-    try {
-      render(<MediaLightbox url="/files/a.png" name="a.png" onClose={onClose} />);
-      fireEvent.keyDown(input, { key: 'Escape' });
-      expect(onClose).toHaveBeenCalledTimes(1);
-      expect(hostKeydown).not.toHaveBeenCalled();
-    } finally {
-      input.remove();
-    }
-  });
 });

@@ -80,15 +80,10 @@ export function MediaLightbox({ url, name, onClose }: MediaLightboxProps) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopPropagation();
-      onClose();
+      if (e.key === 'Escape') onClose();
     };
-    // Capture phase so focused hosts like xterm (which stopPropagation on Escape
-    // during bubble) cannot swallow the dismiss key or receive \x1b underneath.
-    document.addEventListener('keydown', onKey, true);
-    return () => document.removeEventListener('keydown', onKey, true);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
   const copyImage = useCallback(async () => {
