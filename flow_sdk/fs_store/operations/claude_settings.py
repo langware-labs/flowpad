@@ -58,8 +58,11 @@ def write_claude_flags(
     bypass: bool = False,
     dismiss_auto_mode_suggestions: bool = False,
 ) -> None:
-    """Write Claude Code launch-prompt answers to ``.claude.json`` (atomic; a corrupt file raises, untouched)."""
-    path = claude_json_path()
+    """Write Claude Code launch-prompt answers to ``.claude.json`` (atomic; a corrupt file raises, untouched).
+
+    Both files are resolved first: the atomic write replaces its path, so a symlink (a dotfiles repo) would turn into
+    a regular file."""
+    path = claude_json_path().resolve()
     with capsule_lock(path):
         data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         for trust_folder in trust_folders:
@@ -74,7 +77,7 @@ def write_claude_flags(
     if bypass:
         # Claude Code 2.1+ reads skipDangerousModePermissionPrompt from <claude_home>/settings.json
         # instead of re-migrating bypassPermissionsModeAccepted from .claude.json once migrationVersion >= 14.
-        settings_path = get_instance_settings().claude_settings_json_path
+        settings_path = get_instance_settings().claude_settings_json_path.resolve()
         with capsule_lock(settings_path):
             sdata = json.loads(settings_path.read_text(encoding="utf-8")) if settings_path.exists() else {}
             if not sdata.get("skipDangerousModePermissionPrompt"):

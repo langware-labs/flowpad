@@ -138,7 +138,7 @@ def take_snapshot(
 
 def restore_snapshot(snapshot: SeedSnapshot) -> None:
     """Undo one seed: only the keys it touched, each back to its earlier value or removed."""
-    claude_json = Path(snapshot.claude_json)
+    claude_json = Path(snapshot.claude_json).resolve()  # write through a symlink, as the seed did
     with capsule_lock(claude_json):
         if claude_json.exists():
             data = read_json_object(claude_json)
@@ -160,7 +160,7 @@ def restore_snapshot(snapshot: SeedSnapshot) -> None:
                 claude_json.unlink()
     if not snapshot.settings_flags:
         return
-    settings_json = Path(snapshot.settings_json)
+    settings_json = Path(snapshot.settings_json).resolve()  # write through a symlink, as the seed did
     with capsule_lock(settings_json):
         if settings_json.exists():
             settings = read_json_object(settings_json)

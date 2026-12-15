@@ -181,6 +181,27 @@ async def test_accept_bypass_fix_writes_claudes_answers_into_a_custom_claude_hom
     assert not (home / ".claude.json").exists()
 
 
+async def test_accept_bypass_fix_writes_through_symlinked_claude_files(monkeypatch, tmp_path):
+    """A dotfiles setup: the answers land in the linked files, and both links stay links."""
+    claude_home, dotfiles = tmp_path / "custom_claude", tmp_path / "dotfiles"
+    for d in (claude_home, dotfiles):
+        d.mkdir()
+    for name in (".claude.json", "settings.json"):
+        (dotfiles / name).write_text('{"kept": true}', encoding="utf-8")
+        (claude_home / name).symlink_to(dotfiles / name)
+    settings = use_custom_claude_home(monkeypatch, claude_home)
+    monkeypatch.setattr(claude_settings, "get_instance_settings", lambda: settings)
+
+    await screen.apply_launch_fix("accept_bypass", None)
+
+    for name, answer in (
+        (".claude.json", "bypassPermissionsModeAccepted"),
+        ("settings.json", "skipDangerousModePermissionPrompt"),
+    ):
+        assert (claude_home / name).is_symlink()
+        assert json.loads((dotfiles / name).read_text(encoding="utf-8")) == {"kept": True, answer: True}
+
+
 async def test_dismiss_auto_mode_suggestions_fix_answers_no_for_the_person(monkeypatch, tmp_path):
     """The launch card's answer to "Make auto mode your default permission mode?": No, keep the current mode."""
     settings = use_native_claude_home(monkeypatch, tmp_path)
