@@ -14,6 +14,9 @@ const mocks = vi.hoisted(() => ({
   agentResourcesNavigatorImports: 0,
 }));
 
+// `_settle-imports.ts` turns the preload off for this tier; this file tests the real one.
+vi.unmock('@src/routes/loaders/preload-dock-modules');
+
 vi.mock('@src/pages/flow-page/asset-vibe-workspace', () => ({ AssetVibeWorkspace: () => null }));
 vi.mock('@src/components/assets/AssetsPage', () => ({ AssetsPage: () => null }));
 vi.mock('@src/components/assets/editor/AssetEditorRouter', () => {
