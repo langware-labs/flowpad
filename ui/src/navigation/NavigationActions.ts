@@ -27,6 +27,7 @@ import { stateKey } from '@sdk/page-state';
 import { transportAsked } from '@sdk/process/transport/transport-controller';
 import {
   UNSTATED_VIEW_MODE,
+  animatesModeSwitch,
   runsAsViewMode,
   sessionOpenViewMode,
   sessionIdForDock,
@@ -382,6 +383,10 @@ export class NavigationActions {
       void this.navigate(routerUrl, {
         ...(opts?.replace ? { replace: true } : {}),
         ...(opts?.viewModeSwitch ? { state: VIEW_MODE_SWITCH_STATE } : {}),
+        // Into or out of Vibe: the two screens cross-fade (`::view-transition-*` in index.css).
+        ...(opts?.viewModeSwitch && animatesModeSwitch(NavigationActions.currentBrowserDock().viewMode, target.viewMode)
+          ? { viewTransition: true }
+          : {}),
       });
     }
   }

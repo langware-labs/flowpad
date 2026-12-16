@@ -21,9 +21,9 @@ const RUNS_AS = [ViewMode.Advanced, ViewMode.Standard] as const;
  * The session's switch, in two parts, styled as the footer's mode selector
  * (`SEGMENTED_*`) and speaking its vocabulary (labels, icons, tags):
  *
- *  - **Terminal | Chat** — what the session RUNS AS, in any layout. On the
- *    session's own tab it is the tab's mode, and picking one re-points the tab
- *    (`switchSessionSurface`). Inside a workspace it is the session's transport,
+ *  - **Terminal | Chat** — what the session RUNS AS, drawn in Vibe only (on the
+ *    session's own tab it is the rail's SessionSurfaceRailButton). Inside a
+ *    workspace it is the session's transport,
  *    and picking one is a request to the session (`askSessionTransport`): the
  *    address does not change, the left pane does. A pick whose transport cannot
  *    change now (mid-turn) is greyed and inert, the reason in its tooltip
@@ -44,8 +44,7 @@ export function SessionSurfaceSwitch({ process, workspace = false }: { process: 
   // In Vibe the session says what it runs as — a pick still waiting (a turn, background
   // work) is lit as picked, so picking the other one takes it back.
   const asked = useAskedTransport(workspace ? process.id : null);
-  const runsAsMode = runsAsViewMode(asked, process.isHeadless);
-  const runsAs = vibe ? surfaceForViewMode(runsAsMode) : surface;
+  const runsAs = surfaceForViewMode(runsAsViewMode(asked, process.isHeadless));
 
   const pick = (mode: ViewMode) => {
     const transport = statedTransport(mode);
@@ -56,37 +55,39 @@ export function SessionSurfaceSwitch({ process, workspace = false }: { process: 
   return (
     <TooltipProvider delayDuration={300}>
       <div className="flex items-center gap-1" data-testid="session-surface-switch">
-        <div role="radiogroup" aria-label={t`Run this session as`} className={SEGMENTED_GROUP}>
-          {RUNS_AS.map((mode) => {
-            const segment = surfaceForViewMode(mode);
-            const Icon = MODE_ICONS[mode];
-            const label = MODE_LABELS[mode];
-            const active = segment === runsAs;
-            const gated = !active && surfaceTransportGate(process, mode).blocked;
-            return (
-              <Tooltip key={segment}>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    aria-disabled={gated || undefined}
-                    aria-label={label}
-                    data-testid={`session-surface-${segment}`}
-                    {...tagAttrs(MODE_TAGS[mode], 'button')}
-                    onClick={() => {
-                      if (!active && !gated) pick(mode);
-                    }}
-                    className={`${SEGMENTED_BUTTON} ${gated ? SEGMENTED_DISABLED : active ? SEGMENTED_ACTIVE : SEGMENTED_IDLE}`}
-                  >
-                    <Icon className="h-3 w-3" />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent>{gated ? t`${label} — not while the agent is working` : label}</TooltipContent>
-              </Tooltip>
-            );
-          })}
-        </div>
+        {vibe && (
+          <div role="radiogroup" aria-label={t`Run this session as`} className={SEGMENTED_GROUP}>
+            {RUNS_AS.map((mode) => {
+              const segment = surfaceForViewMode(mode);
+              const Icon = MODE_ICONS[mode];
+              const label = MODE_LABELS[mode];
+              const active = segment === runsAs;
+              const gated = !active && surfaceTransportGate(process, mode).blocked;
+              return (
+                <Tooltip key={segment}>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      aria-disabled={gated || undefined}
+                      aria-label={label}
+                      data-testid={`session-surface-${segment}`}
+                      {...tagAttrs(MODE_TAGS[mode], 'button')}
+                      onClick={() => {
+                        if (!active && !gated) pick(mode);
+                      }}
+                      className={`${SEGMENTED_BUTTON} ${gated ? SEGMENTED_DISABLED : active ? SEGMENTED_ACTIVE : SEGMENTED_IDLE}`}
+                    >
+                      <Icon className="h-3 w-3" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>{gated ? t`${label} — not while the agent is working` : label}</TooltipContent>
+                </Tooltip>
+              );
+            })}
+          </div>
+        )}
         <VibeSwitch target={{ processId: process.id }} workspace={workspace} />
       </div>
     </TooltipProvider>

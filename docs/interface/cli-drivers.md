@@ -255,6 +255,7 @@ and a `cli_worker.py`/`code_agentic_worker.py` PTY pair; codex adds `session_det
 | Config dir | `claude_home` (`FLOWPAD_CLAUDE_HOME`/`CLAUDE_CONFIG_DIR`, default `~/.claude`) with `projects/`, `skills/`, `agents/`, `settings.json`, … | `codex_home` + `codex_sessions_dir`/`codex_config_path` (`CODEX_HOME`) | `copilot_home` + `copilot_session_state_dir`/`copilot_config_path` (`FLOWPAD_COPILOT_HOME` — copilot ships no home env var of its own) |
 | Skills root | `assets_dir/.claude/skills` (mounted via `--add-dir`) | `$CODEX_HOME/skills` for discovery; process-local skill attachment is refused | `assets_dir/.github/skills` (mounted via `--add-dir` — copilot reads `.github/skills`, not claude's dot-dir) |
 | Embedded sub-agents | materialized under `assets/.claude/agents/`; legacy `--agents <json>` still emitted when `cli_config.agents_json` exists | materialized into process instruction assets; names surfaced as `skill_names` for command visibility | materialized into process instruction assets; names surfaced as `skill_names` for command visibility |
+| Subagent output (`owned_by_agent`) | each frame is stamped with its event's `parent_tool_use_id`; `CLAUDE_CODE_FORWARD_SUBAGENT_TEXT=1` streams the subagent's text too. Its turn ends on its `task_notification` (`ClaudeSubagentTasks`), not the launch call's result: background and resumed subagents outlive the call | streams none of a subagent's output; `SubagentTurnEnds` ends its turn when the launch call's result arrives | each event's `agentId` is mapped to the `toolCallId` its `subagent.started` named, and its frames stamped with it; `SubagentTurnEnds` ends its turn on that call's result |
 | Transcript location | `~/.claude/projects/<encoded-cwd>/<session-id>.jsonl` | rollout `~/.codex/sessions/…rollout-*.jsonl`, else process-local stdout tee | session `~/.copilot/session-state/<id>/events.jsonl`, else process-local stdout tee |
 | Transcript format | `CLAUDE_JSONL` | `CODEX_ROLLOUT` (canonical) / `CODEX_STREAM` (tee) | `COPILOT_EVENTS` (canonical) / `COPILOT_STREAM` (tee) |
 | `external_session_dirs` probe | `~/.claude/projects/` entries containing `flow-records-agentic` | `~/.codex/sessions/**/rollout-*.jsonl` names | `~/.copilot/session-state/` dir names |
@@ -270,10 +271,29 @@ endpoint — or, for a **public** one on a box with no login, the `PUBLIC_ENDPOI
 placeholder, since the hub admits whoever holds the id — the stored key otherwise — never the environment, so a spawn cannot be
 funded by something the picker never counted), folds the provider env into the
 spawn through `apply_worker_secret_env`, and resolves the slug from the endpoint's
-model declarations. With no model request, a device login uses its configured
-mapping for the instance size if present, otherwise the CLI chooses. API and Hub
-sources use their endpoint default, falling back to `sm`. A missing key raises
+model declarations. API and Hub sources use their endpoint default when the
+request is omitted or `na`, falling back to `sm`. A missing key raises
 `WorkerSpawnError` rather than silently falling back to the device-login picker.
+
+#### Native model selection
+
+On device logins, an omitted request inherits the instance size. The initial
+size is `na` (Default). An explicit session `na` bypasses even a saved size.
+In both cases delegating to the worker means no model argument, generated
+model setting or model environment override. `flow llm size na` restores this
+policy without deleting mappings. Only `sm`, `md` and `lg` are model tiers.
+
+When a user changes models in the terminal, let the worker decide what
+survives a resume or a new session. Reapply only an edited request or a required
+agent model on resume. Opening a view or reading the current model must leave
+the session, worker files, saved request and restart state unchanged.
+
+Every driver implements `async get_current_model(process) -> str | None`.
+`await process.get_current_model()` and the SDK's `getCurrentModel()` read the
+effective model for this session. Use the worker's own session evidence and
+configuration precedence. If a change is only recorded at the next turn, the
+display can lag until then. Show `Default(<model>)` when known and `Default`
+otherwise. Never copy the observation into `cli_config.model` or a resume command.
 
 The same binding also has to reach a **person at a prompt**, which is what
 `flow llm` spends: `shell_binding` renders it for one terminal (exports, plus a
@@ -411,6 +431,7 @@ a lookup keyed by the wire name, so "add the vendor" means "add a row", never "a
 | Session entity | `EntityType.<VENDOR>_SESSION` (`schema/types.py`), `schema/type_info/<vendor>_session_type_info.py` (this is where the entity's `icon` name lives), an indexer function under `fs_store/indexer/functions/`, its import in `indexer/registrations.py` and `add_function` call in `indexer/builtin.py` | vendor sessions expand under `USER_HOME_FOLDER`, not under a project (`indexer/roots.py`) |
 | Asset placement | `Vendor.harness` + `WORKER_PREFIX` in `assets/placement.py` (`coerce_harness` resolves through `VENDORS`) | which harness dir convention the vendor speaks (`.claude` / `.agents` / `.github`) |
 | Vendor dirs | `InstanceSettings` (`flow_sdk/instance_settings/base_settings.py`) | home + sessions/config paths, so tests can redirect them. Claude, Codex, and Copilot all resolve their roots here; new vendors should do the same |
+| Subagent ownership | `cli_drivers/subagent_envelope.py`, called from the vendor's `event_to_flowdata.py` | stamp every subagent frame with `stamp_owning_agent(<launch call's tool-use-id>, frames)` and end its turn with a `SubagentTurnEnds` (or `subagent_turn_end` when the CLI says so itself). A vendor that skips it leaks subagent output into the main chat, and its subagents never end in the composer list |
 
 ### Logo / icon
 

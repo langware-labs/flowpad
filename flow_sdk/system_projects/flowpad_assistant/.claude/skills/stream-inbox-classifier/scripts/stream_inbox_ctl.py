@@ -52,7 +52,7 @@ def cmd_conversations(args) -> dict:
     """A day bound is inclusive: ``--until 2026-11-14`` takes the whole 14th."""
     since, until = args.since or "", (args.until + "T99") if args.until and len(args.until) == 10 else (args.until or "~")
     rows = [c for c in (_call("POST", "/graph/conversation-list", {}) or {}).get("conversations") or []
-            if since <= (c.get("updated_date") or "") <= until and not c.get("archived")]
+            if since <= (c.get("updated_date") or "") <= until and not c.get("archived") and not c.get("blocked")]
     rows.sort(key=lambda c: c.get("updated_date") or "")
     return {"total": len(rows), "conversations": [{"id": c["id"], "title": c.get("title") or "", "channel": c.get("channel"),
                                                     "messages": c.get("message_count"), "latest": c.get("updated_date")} for c in rows]}

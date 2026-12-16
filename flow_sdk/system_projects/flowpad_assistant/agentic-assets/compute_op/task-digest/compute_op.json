@@ -1,0 +1,11 @@
+{
+  "type": "compute_op",
+  "id": "2ff3586e-7902-4ba1-8c9a-e38e9419479d",
+  "name": "task-digest",
+  "label": "Read a task",
+  "description": "A task as a recap reads it: the task, who it may go to, and the last messages of its conversation. The task-recap block's input.",
+  "subkind": "python",
+  "exe_data": {},
+  "input": {"task": "string"},
+  "output": "task.digest"
+}

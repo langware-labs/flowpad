@@ -222,6 +222,8 @@ export interface IConversation extends IEntity {
   room?: IChatRoom | null;
   /** Senders with a message held for the user's approval — the StreamInbox row's "N untrusted". */
   untrusted_count?: number;
+  /** Everything it received came from contacts the user blocked: the StreamInbox does not list it. */
+  blocked?: boolean;
   /** When the conversation's first message was sent or received. */
   started_at?: string | Date | null;
   /** When it ended: a call hung up, or a thread retired by its channel's timeout. */
@@ -302,6 +304,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   participants?: IContactProfile[];
   room?: IChatRoom | null;
   untrusted_count?: number;
+  blocked?: boolean;
   started_at?: string | Date | null;
   ended_at?: string | Date | null;
   marks: IMessageMark[];
@@ -343,6 +346,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     this.participants = entity.participants ?? [];
     this.room = entity.room ?? null;
     this.untrusted_count = entity.untrusted_count ?? 0;
+    this.blocked = entity.blocked ?? false;
     this.started_at = entity.started_at ?? null;
     this.ended_at = entity.ended_at ?? null;
     this.marks = entity.marks ?? [];
@@ -425,6 +429,13 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   async trustSenders(): Promise<void> {
     if (!this.id) throw new Error('trustSenders requires this.id');
     await dataManager.callAction(new ActionInfo('trust-senders', Conversation.type, this.id, 'POST'));
+  }
+
+  /** Block every sender this conversation holds a message from (added to the contacts when new):
+   *  the conversations only blocked contacts wrote in leave the stream inbox. */
+  async blockSenders(): Promise<void> {
+    if (!this.id) throw new Error('blockSenders requires this.id');
+    await dataManager.callAction(new ActionInfo('block-senders', Conversation.type, this.id, 'POST'));
   }
 
   /** Run one of the channel's conversation verbs (`channel_spec.actions`). A refusal throws with

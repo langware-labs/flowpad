@@ -6,7 +6,7 @@
  * the session's own switch navigates with — saves it.
  */
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 
 import { PrefKey, instancePreferences } from '@sdk';
@@ -106,5 +106,28 @@ describe('DockPointer viewMode override', () => {
 
     await router.navigate(`${SESSION}?viewMode=advanced`, { state: VIEW_MODE_SWITCH_STATE });
     await waitFor(() => expect(instancePreferences.get(PrefKey.VIEW_MODE)).toBe('advanced'));
+  });
+
+  it('a marked switch into Vibe is animated by the browser, so it does not glow', async () => {
+    // jsdom has no View Transitions; a browser that can cross-fade does.
+    const doc = document as { startViewTransition?: unknown };
+    doc.startViewTransition = vi.fn();
+    try {
+      const router = renderAt(`${SESSION}?viewMode=advanced`);
+      await waitFor(() => expect(mode()).toBe('advanced'));
+      document.documentElement.classList.remove('view-mode-glow-flicker');
+
+      await router.navigate(`${SESSION}?viewMode=vibe`, { state: VIEW_MODE_SWITCH_STATE });
+
+      await waitFor(() => expect(instancePreferences.get(PrefKey.VIEW_MODE)).toBe('vibe'));
+      expect(document.documentElement.classList.contains('view-mode-glow-flicker')).toBe(false);
+
+      // Back replays the animation, so it does not glow either.
+      await router.navigate(-1);
+      await waitFor(() => expect(mode()).toBe('advanced'));
+      expect(document.documentElement.classList.contains('view-mode-glow-flicker')).toBe(false);
+    } finally {
+      delete doc.startViewTransition;
+    }
   });
 });

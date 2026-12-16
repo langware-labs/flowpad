@@ -41,18 +41,28 @@ export function UntrustedBadge({ count, className }: { count?: number; className
   );
 }
 
-/** The untrusted chip the user can act on: pointing at it (or tabbing to it) turns it into the green Trust. */
+/** The untrusted chip the user can act on: pointing at it (or tabbing to it) turns it into the green Trust,
+ *  beside a red Block where the sender can be blocked. */
 export function TrustChip({
   count,
   className,
   onTrust,
+  onBlock,
 }: {
   count?: number;
   className?: string;
   onTrust: () => Promise<void>;
+  /** Given: the chip also offers Block. */
+  onBlock?: () => Promise<void>;
 }) {
   const { t } = useLingui();
   const [busy, setBusy] = useState(false);
+  const run = (act: () => Promise<void>) => {
+    setBusy(true);
+    void act().finally(() => setBusy(false));
+  };
+  const button =
+    'absolute inset-y-0 inline-flex items-center justify-center text-[10px] font-semibold text-white opacity-0 disabled:opacity-50 group-focus-within/untrusted:opacity-100 group-hover/untrusted:opacity-100';
   return (
     <span className={cn('group/untrusted relative inline-flex shrink-0', className)}>
       <UntrustedBadge
@@ -61,17 +71,30 @@ export function TrustChip({
       />
       <button
         type="button"
-        className="absolute inset-0 inline-flex items-center justify-center rounded bg-emerald-600 text-[10px] font-semibold text-white opacity-0 hover:bg-emerald-500 focus-visible:opacity-100 disabled:opacity-50 group-hover/untrusted:opacity-100"
+        className={cn(
+          button,
+          'start-0 bg-emerald-600 hover:bg-emerald-500',
+          onBlock ? 'w-1/2 rounded-s' : 'w-full rounded',
+        )}
         title={t`Automations run only on trusted contacts`}
         disabled={busy}
         data-testid="trust-button"
-        onClick={() => {
-          setBusy(true);
-          void onTrust().finally(() => setBusy(false));
-        }}
+        onClick={() => run(onTrust)}
       >
         <Trans>Trust</Trans>
       </button>
+      {onBlock && (
+        <button
+          type="button"
+          className={cn(button, 'end-0 w-1/2 rounded-e bg-red-600 hover:bg-red-500')}
+          title={t`Block this contact: their messages are not shown`}
+          disabled={busy}
+          data-testid="block-button"
+          onClick={() => run(onBlock)}
+        >
+          <Trans>Block</Trans>
+        </button>
+      )}
     </span>
   );
 }

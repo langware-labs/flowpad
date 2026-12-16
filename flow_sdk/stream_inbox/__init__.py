@@ -218,8 +218,8 @@ def project_unread(
         unread = count > 0
         flags[conv.id] = unread
         counts[conv.id] = count
-        if not unread or conv.id in pending_ids or conv.is_archived():
-            continue  # a pending invite is already counted; an archived row counts nothing
+        if not unread or conv.id in pending_ids or not conv.is_listed():
+            continue  # a pending invite is already counted; an archived or blocked row counts nothing
         if not in_stream_inbox_of(conv, stream_inbox_owner):
             continue
         total += 1
@@ -237,7 +237,7 @@ def unclassified_ids(
 
     waiting = []
     for conv in conversations:
-        if conv.channel == AUTOMATIONS.name or conv.id in pending_conv_ids or conv.is_archived():
+        if conv.channel == AUTOMATIONS.name or conv.id in pending_conv_ids or not conv.is_listed():
             continue
         if not in_stream_inbox_of(conv, stream_inbox_owner):
             continue

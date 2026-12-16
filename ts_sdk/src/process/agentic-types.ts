@@ -138,6 +138,9 @@ export type SwitchModeBody =
   | { mode: WorkerMode.Interactive; theme?: TerminalTheme }
   | { mode: WorkerMode.CLI };
 
+/** Explicitly delegate to the worker or funded endpoint, bypassing any saved device size. */
+export const NATIVE_MODEL = 'na';
+
 /**
  * Portable model **tier** (size) — set as `context.model` instead of a vendor
  * model name. The backend driver maps the tier to its own model family at launch

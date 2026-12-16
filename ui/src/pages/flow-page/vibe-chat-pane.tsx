@@ -12,7 +12,6 @@ import { chatTargetForProject } from '@src/lib/chat-target';
 import { useAgentContext } from '@src/contexts/agent-context';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications/notify';
-import { type VibeModelChoice } from './vibe-model-select';
 import { SessionModelSelect } from './session-model-select';
 import { VibeWorkerSelect } from './vibe-worker-select';
 import { VibeDocChip } from './vibe-doc-chip';
@@ -61,7 +60,6 @@ export function VibeChatPane({
   const vibeOnlyAgent = useVibeOnlyAgent(process?.id);
   const [pendingWorkerSwitch, setPendingWorkerSwitch] = useState<{
     workerType: WorkerType;
-    model: VibeModelChoice;
     sourceProcess: AgenticProcess;
     projectId: string | null;
     workdir: string | null | undefined;
@@ -189,19 +187,16 @@ export function VibeChatPane({
     ({
       workerType,
       activeProcess,
-      model,
       projectId,
       workdir,
     }: {
       workerType: WorkerType;
       activeProcess: AgenticProcess;
-      model: string | null;
       projectId: string | null;
       workdir: string | null | undefined;
     }) => {
       setPendingWorkerSwitch({
         workerType,
-        model,
         sourceProcess: activeProcess,
         projectId,
         workdir,
@@ -220,7 +215,6 @@ export function VibeChatPane({
         projectId: pending.projectId,
         workdir: pending.workdir ?? undefined,
         navigation,
-        ...(pending.model ? { model: pending.model } : {}),
         workerType: pending.workerType,
         targetVfsPath: pending.sourceProcess.target_typeid_str ?? undefined,
       };

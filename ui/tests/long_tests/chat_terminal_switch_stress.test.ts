@@ -16,8 +16,17 @@
  *
  * Gated behind RUN_PTY_STRESS (spawns a real worker). Backend = FLOW_INSTANCE.
  */
-import { ComputeNode, WorkerMode, WorkerModelTier, dataContext } from '@sdk';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import {
+  AgenticProcess,
+  ComputeNode,
+  GRAPH_API_PREFIX,
+  WorkerMode,
+  WorkerModelTier,
+  apiClient,
+  dataContext,
+} from '@sdk';
+import { afterAll, beforeAll, expect, it, onTestFinished, vi } from 'vitest';
+import { seedClaudeLaunchAnswers } from './_claude_launch_seed';
 import { stressDescribe } from './_stress_gate';
 import { apiTestSetup, getTestSignupInfo } from '../utils/test-utils';
 
@@ -97,6 +106,11 @@ stressDescribe('chat⇄terminal counter — one session, 10 switches, every turn
       // Wait for the seeded launchPrompt headless turn to finish before the first
       // switchMode (session_id is assigned at turn start; a mid-turn switchMode is 409'd).
       await ap.waitForReady({ timeout: BOOT_MS });
+      // The interactive transport opens a PTY in the session's own folder (its project's, set by the
+      // first turn): answer Claude's trust prompt there as the person would.
+      const processUrl = `${GRAPH_API_PREFIX}/${AgenticProcess.type}/${ap.id}`;
+      const { workdir } = await apiClient.get<{ workdir: string }>(processUrl);
+      onTestFinished(seedClaudeLaunchAnswers({ trustFolders: [workdir] }));
       const session: string = ap.session_id;
       const run = ap.id.replace(/-/g, '').slice(0, 6).toUpperCase();
 

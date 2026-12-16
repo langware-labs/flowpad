@@ -101,7 +101,8 @@ function pickPerson(email: string) {
 }
 
 describe('AskForHelpDialog — one screen', () => {
-  it('everything is on one screen, and sending needs something written', () => {
+  it('everything is on one screen, and sending needs something written', async () => {
+    vi.spyOn(dataManager, 'callAction').mockResolvedValue({ desks: [], default_state: 'known' });
     render(<AskForHelpDialog open onOpenChange={() => {}} projectId={null} origin="vibe" />);
 
     expect(screen.getByTestId('vibe-assign-submit')).toBeDisabled();
@@ -109,7 +110,8 @@ describe('AskForHelpDialog — one screen', () => {
     expect(screen.getByTestId('vibe-assign-person')).toBeInTheDocument();
     expect(screen.getByTestId('ask-for-help-helpdesk-button')).toBeInTheDocument();
     describeIt('it broke');
-    expect(screen.getByTestId('vibe-assign-submit')).toBeEnabled();
+    // Sending waits for the recipients: only they say whether the request may go to a person.
+    await waitFor(() => expect(screen.getByTestId('vibe-assign-submit')).toBeEnabled());
   });
 
   it('to nobody it stays private and the button reads Diagnose; a person makes it Diagnose and Send', async () => {
@@ -174,16 +176,18 @@ describe('AskForHelpButton — the current task button', () => {
     });
 
     const list = await screen.findByTestId('vibe-help-tasks');
-    // It opens on what waits on me; my own requests, waiting on their helpers, are under Open tasks.
-    expect(list).toHaveTextContent('shared with me');
-    expect(list).not.toHaveTextContent('Popout button is disabled');
-    fireEvent.click(screen.getByTestId('vibe-help-tab-open'));
-    expect(list).toHaveTextContent('Popout button is disabled');
-    expect(list).not.toHaveTextContent('done one');
-    expect(list).not.toHaveTextContent('canceled one');
-    // The helper's received copy is asked OF me: it is listed, under its own heading.
+    // It opens on what waits on me: the helper's received copy, asked OF me, under its own heading.
+    expect(list).toHaveTextContent('Needs you (1)');
+    expect(list).toHaveTextContent('Open tasks (2)');
     expect(list).toHaveTextContent('Asked of you');
     expect(list).toHaveTextContent('shared with me');
+    expect(list).not.toHaveTextContent('Popout button is disabled');
+    // Open tasks holds the rest: my own requests, waiting on their helpers — never a row of the first tab.
+    fireEvent.click(screen.getByTestId('vibe-help-tab-open'));
+    expect(list).toHaveTextContent('Popout button is disabled');
+    expect(list).not.toHaveTextContent('shared with me');
+    expect(list).not.toHaveTextContent('done one');
+    expect(list).not.toHaveTextContent('canceled one');
     expect(list).not.toHaveTextContent('asked by someone else');
     expect(list).toHaveTextContent('other project');
     expect(screen.getByTestId(`vibe-help-task-unread-${mine.id}`)).toHaveTextContent('3');
@@ -318,6 +322,7 @@ describe('AskForHelpDialog — asking again', () => {
     describeIt();
     await before();
     pickPerson('bob@x.com');
+    await waitFor(() => expect(screen.getByTestId('vibe-assign-submit')).toBeEnabled());
     act(() => {
       fireEvent.click(screen.getByTestId('vibe-assign-submit'));
     });

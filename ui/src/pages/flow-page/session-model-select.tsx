@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
-import type { AgenticProcess } from '@sdk';
+import { type AgenticProcess, NATIVE_MODEL } from '@sdk';
 
 import { useLaunchingAgent } from '@src/hooks/use-launching-agent';
+import { useCurrentModel } from '@src/hooks/use-current-model';
 import { endpointOf, useLlmSources, workerOf } from '@src/components/llm-sources/use-llm-sources';
 import { VibeModelSelect, normalizeVibeModelTier, type VibeModelChoice } from './vibe-model-select';
 
@@ -68,13 +69,16 @@ export function SessionModelSelect({
   workerType?: string | null;
 }) {
   const agent = useLaunchingAgent(activeProcess);
-  const worker = workerType ?? activeProcess?.worker_type ?? 'claude';
+  const worker = activeProcess?.worker_type ?? workerType ?? 'claude';
   const availableSizes = useAvailableSizes(worker);
   const customNames = useCustomModelNames(worker);
   const pinned = agent?.model ? normalizeVibeModelTier(agent.model) : null;
+  // An explicit selection describes this launch, not the default if cleared.
+  const { defaultLabel } = useCurrentModel(!pinned && (!value || value === NATIVE_MODEL) ? activeProcess : null);
   return (
     <VibeModelSelect
       value={value}
+      defaultLabel={defaultLabel}
       onChange={onChange}
       disabled={disabled}
       availableSizes={availableSizes}

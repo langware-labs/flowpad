@@ -12,6 +12,7 @@ import { ExternalLink, Laptop, Link2, Loader2, Server, Ticket, X } from 'lucide-
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
 import { endpointTypeId } from '@src/components/llm-endpoints/llm-endpoints-pointer';
+import { fundingSources } from '@src/components/llm-endpoints/funding-sources';
 import { useLlmEndpoints } from '@src/components/llm-endpoints/use-llm-endpoints';
 import { Button } from '@src/components/ui/button';
 import { CopyButton } from '@src/components/ui/copy-button';
@@ -80,7 +81,7 @@ export function NewDeploymentWizard({
   // (`agent._source_refusal`), which an editor can and an admin of nothing else cannot.
   const { endpoints } = useLlmEndpoints();
   const sources = useMemo(
-    () => endpoints.filter((e) => e.enabled !== false && e.isAllowedAction('allocate')),
+    () => fundingSources(endpoints),
     [endpoints],
   );
   const chosenSource = source || (sources[0] ? endpointTypeId(sources[0].id) : '');
