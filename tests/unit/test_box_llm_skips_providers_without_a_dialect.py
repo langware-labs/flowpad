@@ -54,6 +54,13 @@ def test_hub_stub_preserves_real_hub_endpoint_id():
     assert a.id == b.id
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.hub_endpoint_call.rules: FAILING? read this tag's rules before
+#       touching which endpoint a prompt op picks or which key signs a hub call
+# flowpad:endcapsule tag
 @pytest.mark.parametrize("signed_in_by", ["login", "cloud_api_key"])
 def test_hub_invoke_url_uses_public_binding_origin(monkeypatch, tmp_path, signed_in_by):
     """A public binding may name another hub. The call goes there, and this box's own hub key does not:

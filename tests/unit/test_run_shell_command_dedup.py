@@ -24,6 +24,13 @@ def _make_process(monkeypatch: pytest.MonkeyPatch, pid: str = "proc-dedup-test")
     return proc
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.shell_command_dedup.rules: FAILING? read this tag's rules before
+#       changing the repeat window, the lock or the queue check
+# flowpad:endcapsule tag
 @pytest.mark.asyncio
 async def test_double_click_within_window_and_rerun_after_window(monkeypatch: pytest.MonkeyPatch):
     now = 100.0
