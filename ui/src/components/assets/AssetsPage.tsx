@@ -1,4 +1,4 @@
-import { PrimaryContentFallback } from '@sdk/react/primary-content';
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { ViewType } from '@src/types/ViewType';
@@ -27,7 +27,7 @@ export function AssetsPage() {
       <div className="flex h-full flex-col">
         <div className="flex min-h-0 flex-1">
           <div className="min-w-0 flex-1">
-            <Suspense fallback={<PrimaryContentFallback />}>
+            <Suspense fallback={<ScreenLoading />}>
               <AssetEditorRouter pointer={effectivePointer} />
             </Suspense>
           </div>
@@ -37,7 +37,7 @@ export function AssetsPage() {
   }
 
   return (
-    <Suspense fallback={<PrimaryContentFallback />}>
+    <Suspense fallback={<ScreenLoading />}>
       <AssetsBrowsePage />
     </Suspense>
   );

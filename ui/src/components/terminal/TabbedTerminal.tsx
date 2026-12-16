@@ -1,3 +1,4 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { AgenticProcess, TabLifecycleState, tabInProject, tabKey, toplog, TypeId } from '@sdk';
 import { useContext } from '@sdk/react/hooks';
 import { useEntity } from '@src/hooks/entity-hooks';
@@ -132,7 +133,7 @@ const TabbedTerminal: React.FC<TabbedTerminalProps> = ({
           {/* Landing only when the URL names no tab: a hidden-project worker has no in-scope tabs but must stay visible. */}
           {tabs.length === 0 && !activeTab && (
             <div className="absolute inset-0 z-10 overflow-auto bg-background">
-              <Suspense fallback={null}>
+              <Suspense fallback={<ScreenLoading />}>
                 <ProjectHome spawnProjectId={spawnProjectId} createOnly />
               </Suspense>
             </div>

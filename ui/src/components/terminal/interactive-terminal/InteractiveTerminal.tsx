@@ -1,3 +1,4 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { registerJoinedCopy, registerTerminalLinks, selectionText } from './terminal-links';
 import { useLinks } from '@src/components/links/LinkMenu';
 // InteractiveTerminal.tsx
@@ -24,7 +25,6 @@ import {
   TypeId,
 } from '@sdk';
 import type { DisplayEntry } from '@sdk';
-import { PrimaryContentFallback } from '@sdk/react/primary-content';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { historyEntryDock } from '@src/pages/flow-page/display-stack';
 import { PtySyncSession } from '@sdk/pty-sync/PtySyncSession.js';
@@ -1898,7 +1898,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
                     data-shown={showSimpleChat ? 'true' : 'false'}
                   >
                     <FrozenWhenHidden active={active && showSimpleChat}>
-                      <Suspense fallback={<PrimaryContentFallback />}>
+                      <Suspense fallback={<ScreenLoading />}>
                         <SimpleChatPane process={process} />
                       </Suspense>
                     </FrozenWhenHidden>

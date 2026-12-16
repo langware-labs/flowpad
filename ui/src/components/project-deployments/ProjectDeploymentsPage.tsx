@@ -1,3 +1,4 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ChevronLeft, Laptop, Plus } from 'lucide-react';
@@ -102,7 +103,7 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
           <ChevronLeft className="me-1 h-4 w-4" />
           <Trans>Deployments</Trans>
         </Button>
-        <Suspense fallback={null}>
+        <Suspense fallback={<ScreenLoading />}>
           <ProjectDeploymentPage project={project} deploymentId={selectedId} />
         </Suspense>
       </div>

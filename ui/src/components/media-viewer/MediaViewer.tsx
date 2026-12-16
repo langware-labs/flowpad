@@ -1,6 +1,7 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { Trans } from '@lingui/react/macro';
 import { AssetEditor } from '@sdk';
-import { PrimaryContentFallback, usePrimaryContentPending } from '@sdk/react/primary-content';
+import { usePrimaryContentPending } from '@sdk/react/primary-content';
 import { AlertCircle, Pencil } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 import { useDownloadUrl } from '@src/hooks/use-download-url';
@@ -43,7 +44,7 @@ export function MediaViewer({
   }
   if (editing && kind === AssetEditor.IMAGE) {
     return (
-      <Suspense fallback={<PrimaryContentFallback />}>
+      <Suspense fallback={<ScreenLoading />}>
         <SmartImageEditor path={path} onExit={() => setEditing(false)} />
       </Suspense>
     );

@@ -1,3 +1,4 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import AgentLayout from '@src/components/agent-layout/agent-layout';
 import ErrorScreen from '@src/components/agent-layout/error-screen/error-screen';
 import { FloatingChatWindow } from '@src/components/floating-chat';
@@ -121,7 +122,7 @@ function RootLayout() {
 
   return (
     <App>
-      <Suspense fallback={null}>
+      <Suspense fallback={<div className="h-screen"><ScreenLoading /></div>}>
         <Outlet />
       </Suspense>
       <WizardHost />

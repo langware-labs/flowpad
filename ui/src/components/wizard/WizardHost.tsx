@@ -1,3 +1,4 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { t } from '@lingui/core/macro';
 import {
   AgenticProcess,
@@ -157,7 +158,7 @@ export function WizardHost() {
         </DialogHeader>
         <div className="min-h-0 flex-1">
           {active && (
-            <Suspense fallback={null}>
+            <Suspense fallback={<ScreenLoading />}>
               <EntityExecutionPanel
                 target={active.target}
                 processType={ProcessKind.Wizard}

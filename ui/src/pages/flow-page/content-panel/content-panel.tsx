@@ -1,9 +1,10 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import {
   PROVIDER_PROJECT_PARAM,
   HOME_AGENT_PARAM,
   CONSUMER_PROJECT_PARAM,
 } from '@src/project-home-page/dependency-home';
-import { PrimaryContentRegion, PrimaryContentFallback } from '@sdk/react/primary-content';
+import { PrimaryContentRegion } from '@sdk/react/primary-content';
 import { useAgentContext } from '@src/components/agent-layout/agent-layout';
 
 import { PageId } from '@sdk';
@@ -382,7 +383,7 @@ function ContentPanelBody({
     switch (vt) {
       case ViewType.WORLDVIEW:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <WorldView />
           </Suspense>
         );
@@ -396,7 +397,7 @@ function ContentPanelBody({
       case ViewType.ASSET_LIST:
         // The hub home's summary chips open their table here (hub-counters.tsx).
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <AssetListView />
           </Suspense>
         );
@@ -419,31 +420,31 @@ function ContentPanelBody({
         return <CredentialsView />;
       case ViewType.LLM_ENDPOINTS:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <LlmEndpointsView pointer={currentDock?.pointer} />
           </Suspense>
         );
       case ViewType.NOTIFICATIONS:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <NotificationsView pointer={currentDock?.pointer} />
           </Suspense>
         );
       case ViewType.TOKEN_PLAN:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <TokenPlanView pointer={currentDock?.pointer} />
           </Suspense>
         );
       case ViewType.INBOUND:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <InboundView pointer={currentDock?.pointer} />
           </Suspense>
         );
       case ViewType.MY_TASKS:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <MyTasksView pointer={currentDock?.pointer} />
           </Suspense>
         );
@@ -531,7 +532,7 @@ function ContentPanelBody({
         return <MarkdownViewer />;
       case ViewType.SURVEY:
         return activeSurveyData && onSurveyComplete ? (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <SurveyView surveyData={activeSurveyData} onComplete={onSurveyComplete} />
           </Suspense>
         ) : (
@@ -546,7 +547,7 @@ function ContentPanelBody({
       // DESK only: every fact it renders is a box fact, and its box action 404s on the hub.
       case ViewType.LLM_SOURCES:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <LlmSourcesView pointer={currentDock?.pointer} />
           </Suspense>
         );
@@ -554,7 +555,7 @@ function ContentPanelBody({
       // `llm-setup-pointer.ts`.
       case ViewType.LLM_SETUP:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <LlmSetupView />
           </Suspense>
         );
@@ -564,13 +565,13 @@ function ContentPanelBody({
       // The same screen as the hub page's: every claim is the hub's, "This computer" is one more place.
       case ViewType.INBOUND:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <InboundView pointer={currentDock?.pointer} />
           </Suspense>
         );
       case ViewType.MY_TASKS:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <MyTasksView pointer={currentDock?.pointer} />
           </Suspense>
         );
@@ -594,7 +595,7 @@ function ContentPanelBody({
       // before render (retired-views.ts).
       case ViewType.AUTOMATIONS:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <AutomationsView />
           </Suspense>
         );
@@ -602,91 +603,91 @@ function ContentPanelBody({
         return <CapabilitiesView />;
       case ViewType.SHOW:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <ShowView />
           </Suspense>
         );
       case ViewType.ASK:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <AskView />
           </Suspense>
         );
       case ViewType.ASSISTANT:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <AssistantPopoutView />
           </Suspense>
         );
       case ViewType.APPS:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <AppHost />
           </Suspense>
         );
       case ViewType.GRAPH:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <GraphView />
           </Suspense>
         );
       case ViewType.WORLDVIEW:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <WorldView />
           </Suspense>
         );
       case ViewType.TAG:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <TagGraphView />
           </Suspense>
         );
       case ViewType.SUBGRAPH:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <GenericSubgraphView />
           </Suspense>
         );
       case ViewType.GRAPH_WORKFLOWS:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <GraphWorkflowsView />
           </Suspense>
         );
       case ViewType.ASSET_LIST:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <AssetListView />
           </Suspense>
         );
       case ViewType.DATA_SOURCES:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <DataSourcesView />
           </Suspense>
         );
       case ViewType.SCHEMA_TREE:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <SchemaTreeView />
           </Suspense>
         );
       case ViewType.RAG:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <RagView />
           </Suspense>
         );
       case ViewType.PROCESS_RUNS:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <RunsView />
           </Suspense>
         );
       case ViewType.K_BROWSER:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <DocsGraphView />
           </Suspense>
         );
@@ -824,7 +825,7 @@ function ContentPanelBody({
               uncontrolled body. */}
           <div key={contentEpoch} className="absolute inset-0 mt-0 h-full flex-1 overflow-auto">
             <ContentEpochContext.Provider value={contentEpoch}>
-              <Suspense fallback={<PrimaryContentFallback />}>{body}</Suspense>
+              <Suspense fallback={<ScreenLoading />}>{body}</Suspense>
             </ContentEpochContext.Provider>
           </div>
         </div>

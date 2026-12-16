@@ -1,5 +1,5 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { i18n } from '@lingui/core';
-import { PrimaryContentFallback } from '@sdk/react/primary-content';
 import { AssetDocPointer } from '@src/navigation/AssetDocPointer';
 import {
   AssetEditor,
@@ -588,7 +588,7 @@ export function AssetsBrowsePage() {
         {/* Main content: editor when in editor mode, list view otherwise */}
         <div className="min-w-0 flex-1">
           {isFsMode && fsVfsPath ? (
-            <Suspense fallback={<PrimaryContentFallback />}>
+            <Suspense fallback={<ScreenLoading />}>
               <ContextFolderBrowser
                 vfsPath={fsVfsPath}
                 onNavigate={navigateAsset}
@@ -597,7 +597,7 @@ export function AssetsBrowsePage() {
               />
             </Suspense>
           ) : isWikiMode && wikiName ? (
-            <Suspense fallback={<PrimaryContentFallback />}>
+            <Suspense fallback={<ScreenLoading />}>
               <WikiResolveView
                 name={wikiName}
                 space={wikiSpace ?? DEFAULT_WIKI_SPACE}
@@ -605,7 +605,7 @@ export function AssetsBrowsePage() {
               />
             </Suspense>
           ) : isEditorMode && effectivePointer ? (
-            <Suspense fallback={<PrimaryContentFallback />}>
+            <Suspense fallback={<ScreenLoading />}>
               <AssetEditorRouter pointer={effectivePointer} />
             </Suspense>
           ) : isFolderMode ? (
@@ -670,7 +670,7 @@ export function AssetsBrowsePage() {
               </div>
             </div>
           ) : isProjectHomeMode ? (
-            <Suspense fallback={<PrimaryContentFallback />}>
+            <Suspense fallback={<ScreenLoading />}>
               <ProjectHome
                 spawnProjectId={scopeProjectId}
                 setupPage={effectivePointer === (AssetMode.PROJECT_SETUP as string)}
