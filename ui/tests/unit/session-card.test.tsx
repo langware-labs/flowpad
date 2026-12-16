@@ -91,14 +91,15 @@ describe("SessionCard — the session's one line in the conversation", () => {
       onApprove,
     });
     expect(screen.getByTestId('session-card-status').textContent).toBe('wants to run on your machine:');
-    const tick = (kind: string) => screen.getByTestId(`turn-kind-tick-${kind}`) as HTMLInputElement;
+    const tick = (kind: string) => screen.getByTestId(`turn-kind-tick-${kind}`);
     expect(['prompt', 'command', 'control'].map((k) => tick(k).checked)).toEqual([true, true, true]);
 
     fireEvent.click(tick('control'));
     fireEvent.click(tick('prompt'));
     expect(tick('command').disabled).toBe(true); // the last tick stays: an approval runs something
-    await act(async () => {
+    await act(() => {
       fireEvent.click(screen.getByTestId('session-card-approve'));
+      return Promise.resolve();
     });
     expect(onApprove).toHaveBeenCalledWith(['command']);
   });
@@ -111,7 +112,10 @@ describe("SessionCard — the session's one line in the conversation", () => {
 
     const kinds = ['prompt', 'command', 'control'];
     renderCard({
-      session: session(RemoteWorkerSessionStatus.IDLE, { requested_turn_kinds: kinds, turn_kinds: ['prompt', 'command'] }),
+      session: session(RemoteWorkerSessionStatus.IDLE, {
+        requested_turn_kinds: kinds,
+        turn_kinds: ['prompt', 'command'],
+      }),
       role: 'host',
     });
     expect(screen.getByTestId('live-session-permission-chip').textContent).toBe('Approved: Prompts · Commands');
@@ -133,6 +137,13 @@ describe("SessionCard — the session's one line in the conversation", () => {
     await Promise.resolve();
     expect(onApprove).toHaveBeenCalledTimes(1);
     expect(onDecline).not.toHaveBeenCalled();
+  });
+
+  it('a teammate who is neither side sees whose approval it waits for, and no button', () => {
+    renderCard({ session: session(RemoteWorkerSessionStatus.PENDING), role: 'observer' });
+    expect(screen.getByTestId('live-session-permission-chip').textContent).toContain("Awaiting Sam's approval");
+    for (const id of ['approve', 'decline', 'disconnect'])
+      expect(screen.queryByTestId(`session-card-${id}`)).toBeNull();
   });
 
   it('guest + pending: no Approve', () => {
@@ -203,7 +214,7 @@ describe("SessionCard — the session's one line in the conversation", () => {
     expect(screen.getByTestId('session-card-failed').textContent).toBe('Last prompt failed');
     fireEvent.click(screen.getByTestId('session-card-retry'));
     expect(onOpen).not.toHaveBeenCalled();
-    expect((screen.getByTestId('session-card-retry') as HTMLButtonElement).disabled).toBe(true); // busy guard
+    expect(screen.getByTestId('session-card-retry').disabled).toBe(true); // busy guard
     await Promise.resolve();
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
@@ -268,7 +279,12 @@ describe('SessionCard — a prompt request (prompt_limit = 1)', () => {
 
   it('host, pending: "Prompt request · <guest>" with Run & Update / Run / Decline, no live-session words', async () => {
     const onRun = vi.fn(async (_policy: string) => {});
-    renderCard({ session: pr(RemoteWorkerSessionStatus.PENDING), role: 'host', onRun, onDecline: vi.fn(async () => {}) });
+    renderCard({
+      session: pr(RemoteWorkerSessionStatus.PENDING),
+      role: 'host',
+      onRun,
+      onDecline: vi.fn(async () => {}),
+    });
     expect(screen.getByTestId('session-card-name').textContent).toBe('Prompt request · Dana');
     expect(screen.getByTestId('session-card-status').textContent).toBe('not run yet');
     expect(screen.getByTestId('session-card-run-update').textContent).toBe('Run & Update Dana');
@@ -276,9 +292,9 @@ describe('SessionCard — a prompt request (prompt_limit = 1)', () => {
     expect(screen.getByTestId('session-card-decline')).toBeTruthy();
     expect(screen.queryByTestId('session-card-approve')).toBeNull();
     expect(screen.queryByText(/Live session|Needs your approval/)).toBeNull();
-    await act(async () => fireEvent.click(screen.getByTestId('session-card-run')));
+    await act(() => Promise.resolve(fireEvent.click(screen.getByTestId('session-card-run'))));
     expect(onRun).toHaveBeenLastCalledWith('review');
-    await act(async () => fireEvent.click(screen.getByTestId('session-card-run-update')));
+    await act(() => Promise.resolve(fireEvent.click(screen.getByTestId('session-card-run-update'))));
     expect(onRun).toHaveBeenLastCalledWith('auto');
   });
 
@@ -290,14 +306,24 @@ describe('SessionCard — a prompt request (prompt_limit = 1)', () => {
   });
 
   it('done: the guest gets the update under the row; the host sees it was sent (auto only)', () => {
-    renderCard({ session: pr(RemoteWorkerSessionStatus.ENDED, { prompts_used: 1 }), role: 'guest', resultText: 'Darwin' });
+    renderCard({
+      session: pr(RemoteWorkerSessionStatus.ENDED, { prompts_used: 1 }),
+      role: 'guest',
+      resultText: 'Darwin',
+    });
     expect(screen.getByTestId('session-card').dataset.status).toBe('done');
     expect(screen.getByTestId('session-card-update').textContent).toContain('Darwin');
     cleanup();
-    renderCard({ session: pr(RemoteWorkerSessionStatus.ENDED, { prompts_used: 1, reply_policy: 'auto' }), role: 'host' });
+    renderCard({
+      session: pr(RemoteWorkerSessionStatus.ENDED, { prompts_used: 1, reply_policy: 'auto' }),
+      role: 'host',
+    });
     expect(screen.getByTestId('session-card-update-sent').textContent).toBe('✓ Update sent to Dana');
     cleanup();
-    renderCard({ session: pr(RemoteWorkerSessionStatus.ENDED, { prompts_used: 1, reply_policy: 'review' }), role: 'host' });
+    renderCard({
+      session: pr(RemoteWorkerSessionStatus.ENDED, { prompts_used: 1, reply_policy: 'review' }),
+      role: 'host',
+    });
     expect(screen.queryByTestId('session-card-update-sent')).toBeNull(); // Run: nothing went back
   });
 
@@ -311,7 +337,7 @@ describe('SessionCard — a prompt request (prompt_limit = 1)', () => {
     cleanup();
     const onRunAgain = vi.fn(async () => {});
     renderCard({ session: done, role: 'guest', resultText: 'Darwin', onRunAgain });
-    await act(async () => fireEvent.click(screen.getByTestId('session-card-run-again')));
+    await act(() => Promise.resolve(fireEvent.click(screen.getByTestId('session-card-run-again'))));
     expect(onRunAgain).toHaveBeenCalledOnce();
     expect(screen.queryByTestId('live-session-open-chat')).toBeNull(); // the run lives on the host
   });
@@ -320,7 +346,7 @@ describe('SessionCard — a prompt request (prompt_limit = 1)', () => {
     const done = pr(RemoteWorkerSessionStatus.ENDED, { prompts_used: 1 });
     const onRunAgain = vi.fn(async () => {});
     renderCard({ session: done, role: 'host', resultText: 'Darwin', onRunAgain });
-    await act(async () => fireEvent.click(screen.getByTestId('session-card-run-again')));
+    await act(() => Promise.resolve(fireEvent.click(screen.getByTestId('session-card-run-again'))));
     expect(onRunAgain).toHaveBeenCalledOnce();
     expect(screen.queryByTestId('session-card-view-run')).toBeNull(); // the host has the run itself
     cleanup();
@@ -335,7 +361,7 @@ describe('SessionCard — a prompt request (prompt_limit = 1)', () => {
       runSummary: { steps: [{ tool: 'Bash' }, { tool: 'Edit', path: 'src/a.py' }], files_touched: ['src/a.py'] },
     });
     expect(screen.queryByTestId('prompt-run-summary')).toBeNull();
-    await act(async () => fireEvent.click(screen.getByTestId('session-card-view-run')));
+    await act(() => Promise.resolve(fireEvent.click(screen.getByTestId('session-card-view-run'))));
     expect(onOpen).not.toHaveBeenCalled();
     const run = screen.getByTestId('prompt-run-summary').textContent ?? '';
     expect(run).toContain("Run on Sam's machine");

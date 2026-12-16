@@ -295,7 +295,8 @@ export function SessionCard({
                 </button>
               )}
               {done && chatProcessId && <OpenSessionChatButton processId={chatProcessId} />}
-              {(state === 'active' || done) && button('open', async () => onOpen(), secondary, <Trans>Open</Trans>)}
+              {(state === 'active' || done) &&
+                button('open', () => Promise.resolve(onOpen()), secondary, <Trans>Open</Trans>)}
               {((role === 'guest' && (state === 'pending' || state === 'requesting')) || state === 'active') &&
                 button('disconnect', onDisconnect, secondary, <Trans>Cancel</Trans>)}
             </span>
@@ -385,7 +386,7 @@ export function SessionCard({
           approvedKinds={approved.length > 1 ? kindsLine(approved) : undefined}
         />
       )}
-      {role === 'guest' && session && (state === 'active' || state === 'pending') && (
+      {role !== 'host' && session && (state === 'active' || state === 'pending') && (
         <HostApprovalChip hostName={host} pending={state === 'pending'} />
       )}
       {failedLive && (

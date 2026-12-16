@@ -287,6 +287,11 @@ class RemoteWorkerSession(Entity):
         default=None, description="TurnKinds the host approved (host-authoritative); None = prompts only."
     )
     approved_via: Optional[str] = APIField(default=None, description="ApprovedVia: manual.")
+    # The approval itself, on the one machine it was clicked on. ``status`` is synced, so every
+    # participant's row reads approved; this is in no snapshot, and no turn runs without it.
+    approved_here: bool = APIField(
+        sharing=Sharing.PRIVATE, default=False, description="The host approved this session on THIS machine."
+    )
     # The host's Flowpad version, stamped at Approve. None on an approved session = a host
     # that predates it (and turn kinds): it approves prompts only, whatever was asked.
     host_version: Optional[str] = APIField(default=None, description="The host's Flowpad version at Approve.")
@@ -304,6 +309,18 @@ class RemoteWorkerSession(Entity):
     def is_host(self, user_id: str | None) -> bool:
         """True when ``user_id`` is this session's host (the executor)."""
         return bool(self.host_user_id) and user_id == self.host_user_id
+
+    async def hosted_by_me(self) -> bool:
+        """Whether the person on this machine is the one the session was sent to."""
+        from flow_sdk.builtin.user import User  # noqa: PLC0415
+
+        return bool(self.host_user_id) and self.host_user_id in await User.self_ids()
+
+    async def mine(self) -> bool:
+        """Whether the person on this machine is one of the session's two sides, not a bystander."""
+        from flow_sdk.builtin.user import User  # noqa: PLC0415
+
+        return await self.hosted_by_me() or self.guest_user_id in await User.self_ids()
 
     @property
     def is_prompt_request(self) -> bool:
@@ -671,6 +688,7 @@ class RemoteWorkerSession(Entity):
             return False
         self.approved_at = _now_iso()
         self.approved_via = str(via)
+        self.approved_here = True
         from flow_sdk._version import __version__  # noqa: PLC0415
 
         self.host_version = __version__
@@ -727,6 +745,8 @@ class RemoteWorkerSession(Entity):
         neither: ``place_to_run``."""
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
 
+        if not await self.hosted_by_me():
+            return ApiFailResponse(message="only the host can approve a live session", status_code=403)
         ri = get_current_request_info()
         body = (await ri.get_post_data() or {}) if ri else {}
         if body.get("remember"):
@@ -767,6 +787,8 @@ class RemoteWorkerSession(Entity):
         (a ``settings_changed`` line is emitted so it ships now)."""
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
 
+        if not await self.mine():
+            return ApiFailResponse(message="only the session's host or guest can change it", status_code=403)
         ri = get_current_request_info()
         body = (await ri.get_post_data() or {}) if ri else {}
         raw = body.get("reply_policy")
@@ -788,6 +810,8 @@ class RemoteWorkerSession(Entity):
     async def _http_decline(self) -> ApiResponse:
         """Host declines a PENDING live session (terminal). Declining twice is
         an idempotent no-op (no duplicate line)."""
+        if not await self.hosted_by_me():
+            return ApiFailResponse(message="only the host can decline a live session", status_code=403)
         declined = RemoteWorkerSessionStatus.DECLINED
         if self.status == declined:
             return ApiSuccessResponse(data=self.model_dump(mode="json"))
@@ -882,6 +906,8 @@ class RemoteWorkerSession(Entity):
         # Either side may end it: the line names whoever did (this machine's user).
         from flow_sdk.builtin.user import User  # noqa: PLC0415
 
+        if not await self.mine():
+            return ApiFailResponse(message="only the session's host or guest can end it", status_code=403)
         who = (await User.current_sender_participant()).get("name") or None
         await self.end("ended", announce=True, text=f"{who} ended the live session" if who else None)
         return ApiSuccessResponse(data=self.model_dump(mode="json"))

@@ -192,7 +192,10 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
     );
   }
 
-  const isHost = sessionRole(session, cloudUser?.id) === 'host';
+  const role = sessionRole(session, cloudUser?.id);
+  const isHost = role === 'host';
+  // Someone else in the conversation (a ticket's teammate): reads the session, acts on nothing in it.
+  const observing = role === 'observer';
   const status = session.status as RemoteWorkerSessionStatus | undefined;
   // What the guest asked to run and what the host leaves ticked; then what was approved.
   const asked = session.askableTurnKinds;
@@ -209,6 +212,7 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
   const awaitingApproval = !isHost && status === RemoteWorkerSessionStatus.PENDING;
   const disconnectButton = (small: boolean) =>
     !terminal &&
+    !observing &&
     (awaitingApproval ? (
       <Button
         size="sm"
@@ -298,9 +302,9 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
         <span className="min-w-0 flex-1 truncate text-sm font-medium" data-testid="live-session-title" title={title}>
           {title}
         </span>
-        <SessionRoleBadge role={isHost ? 'host' : 'guest'} />
+        <SessionRoleBadge role={role} />
         {isHost && session.host_process_id && <OpenSessionChatButton processId={session.host_process_id} />}
-        {replyPolicyControl}
+        {!observing && replyPolicyControl}
       </div>
       {/* ── pinned header ─────────────────────────────────────────────── */}
       {isHost ? (
@@ -380,43 +384,45 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
         className="bg-zinc-950/[.03] px-4 py-3 font-mono text-[12.5px] leading-relaxed dark:bg-zinc-50/[.03]"
         after={
           /* ── composer (guest drives; host may also type) ── */
-          <div className="flex-shrink-0 border-t px-3 py-2">
-            {terminal ? (
-              <p className="text-center text-[11px] italic text-muted-foreground/70">
-                {status === RemoteWorkerSessionStatus.DECLINED ? (
-                  <Trans>This live session was declined.</Trans>
-                ) : (
-                  <Trans>This live session has ended.</Trans>
-                )}
-              </p>
-            ) : conversationId ? (
-              <div className="flex flex-col gap-1">
-                <p className="text-[11px] text-muted-foreground" data-testid="live-session-input-caption">
-                  {isHost ? (
-                    <Trans>Runs on your machine, in your Claude Code · Enter to send</Trans>
+          observing && !terminal ? null : (
+            <div className="flex-shrink-0 border-t px-3 py-2">
+              {terminal ? (
+                <p className="text-center text-[11px] italic text-muted-foreground/70">
+                  {status === RemoteWorkerSessionStatus.DECLINED ? (
+                    <Trans>This live session was declined.</Trans>
                   ) : (
-                    <Trans>Runs on {hostName}'s machine, in their Claude Code · Enter to send</Trans>
+                    <Trans>This live session has ended.</Trans>
                   )}
                 </p>
-                <MessageComposer
-                  key={sessionId}
-                  conversationId={conversationId}
-                  liveSessionId={sessionId}
-                  onSent={onSent}
-                  variant="terminal"
-                  turnKinds={approvedKinds}
-                  autoFocus
-                  placeholder={
-                    isHost ? t`Prompt for your Claude Code…` : t`Prompt for Claude Code on ${hostName}'s machine…`
-                  }
-                />
-              </div>
-            ) : (
-              <p className="text-center text-[11px] italic text-muted-foreground/70">
-                <Trans>This session has no bound conversation.</Trans>
-              </p>
-            )}
-          </div>
+              ) : conversationId ? (
+                <div className="flex flex-col gap-1">
+                  <p className="text-[11px] text-muted-foreground" data-testid="live-session-input-caption">
+                    {isHost ? (
+                      <Trans>Runs on your machine, in your Claude Code · Enter to send</Trans>
+                    ) : (
+                      <Trans>Runs on {hostName}'s machine, in their Claude Code · Enter to send</Trans>
+                    )}
+                  </p>
+                  <MessageComposer
+                    key={sessionId}
+                    conversationId={conversationId}
+                    liveSessionId={sessionId}
+                    onSent={onSent}
+                    variant="terminal"
+                    turnKinds={approvedKinds}
+                    autoFocus
+                    placeholder={
+                      isHost ? t`Prompt for your Claude Code…` : t`Prompt for Claude Code on ${hostName}'s machine…`
+                    }
+                  />
+                </div>
+              ) : (
+                <p className="text-center text-[11px] italic text-muted-foreground/70">
+                  <Trans>This session has no bound conversation.</Trans>
+                </p>
+              )}
+            </div>
+          )
         }
       >
         {messages.length === 0 ? (
