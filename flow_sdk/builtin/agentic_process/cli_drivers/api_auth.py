@@ -645,7 +645,7 @@ async def binding_for_candidate(worker_type: str, candidate, *, tier: str | None
 
         own_url = endpoint_invoke_url(source.endpoint_typeid)
         hub_invoke_url = own_url or hub_llm_endpoint_invoke_url()
-        key = endpoint.resolve_api_key() if hub_invoke_url else None
+        key = endpoint.resolve_api_key(hub_url=hub_invoke_url) if hub_invoke_url else None
     else:
         # Stored only, matching what the resolver judged eligible — a spawn must not be
         # funded by an environment variable the picker never counted.
