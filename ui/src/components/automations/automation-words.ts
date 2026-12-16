@@ -9,7 +9,7 @@
 import { useLingui } from '@lingui/react/macro';
 import { useMemo } from 'react';
 import { localZone, onceParts, zoneLabel } from './time-zone';
-import { isMessagePattern, type AutomationKind, type AutomationRun, type RunStatus, type ScheduleWhen, type ThenPart, type WhenPart } from '@sdk';
+import { isMessagePattern, type AutomationKind, type AutomationRun, type AutomationSummary, type RunStatus, type ScheduleWhen, type ThenPart, type WhenPart } from '@sdk';
 
 export interface AutomationWords {
   kind: (kind: AutomationKind) => string;
@@ -33,6 +33,10 @@ export function shortPath(path: string): string {
   const parts = path.split('/').filter(Boolean);
   return parts.length > 2 ? `…/${parts.slice(-2).join('/')}` : path;
 }
+
+/** When it runs next, or null: a spent one-shot keeps its old `next_run`, so only a future one counts. */
+export const nextRunOf = (a: Pick<AutomationSummary, 'enabled' | 'next_run'>): string | null =>
+  a.enabled && a.next_run && new Date(a.next_run).getTime() > Date.now() ? a.next_run : null;
 
 const sameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();

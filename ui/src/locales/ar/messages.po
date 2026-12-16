@@ -1065,8 +1065,11 @@ msgstr "لدى {0} الآن \"{1}\"."
 msgid "{0} now has access, but the invite message wasn't sent."
 msgstr "مُنح {0} صلاحية الوصول، لكن لم تُرسل رسالة الدعوة."
 
+#. placeholder {0}: a.fires
 #. placeholder {0}: rows.length
+#. placeholder {1}: a.max_runs
 #. placeholder {1}: data.length
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/llm-endpoints/ModelsList.tsx
 msgid "{0} of {1}"
 msgstr "{0} من {1}"
@@ -9875,6 +9878,7 @@ msgid "Could not change enabled state"
 msgstr "تعذّر تغيير حالة التفعيل"
 
 #: src/components/automations/AutomationPage.tsx
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/ClassifierPage.tsx
 #: src/components/automations/MessageRulePage.tsx
 msgid "Could not change it"
@@ -10335,6 +10339,7 @@ msgid "Could not load the prices."
 msgstr "تعذّر تحميل الأسعار."
 
 #: src/components/automations/AutomationPage.tsx
+#: src/components/automations/AutomationQuickCard.tsx
 msgid "Could not load this automation"
 msgstr "تعذّر تحميل هذه الأتمتة"
 
@@ -10733,6 +10738,7 @@ msgid "Could not run"
 msgstr ""
 
 #. placeholder {0}: a.name
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/AutomationsList.tsx
 msgid "Could not run {0}"
 msgstr "تعذّر تشغيل {0}"
@@ -14251,6 +14257,10 @@ msgstr "معرّف نقطة النهاية"
 #: src/components/assets/LlmEndpointsAssetList.tsx
 msgid "Endpoints appear here once the hub allocates one to you, or somebody shares theirs."
 msgstr "ستظهر نقاط النهاية هنا بعد أن يخصّص المركز نقطة نهاية لكم، أو عندما يشارك أحدهم نقطته."
+
+#: src/components/automations/AutomationQuickCard.tsx
+msgid "Ends"
+msgstr "ينتهي"
 
 #: src/components/version-popover/version-popover.tsx
 #: src/i18n/pref-labels.ts
@@ -19381,6 +19391,7 @@ msgstr "فشل الموجّه الأخير"
 msgid "last run"
 msgstr "آخر تشغيل"
 
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/entity-card/entity-card-rows.ts
 msgid "Last run"
 msgstr "آخر تشغيل"
@@ -20363,6 +20374,7 @@ msgstr "جاري التحميل..."
 #: src/components/assets/MarkdownIndexPanel.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/AutomationPage.tsx
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/automations/RunDetail.tsx
 #: src/components/automations/RunsView.tsx
@@ -22389,7 +22401,7 @@ msgstr "الأحدث أولاً"
 msgid "Next"
 msgstr "التالي"
 
-#. placeholder {0}: new Date(row.next_run).toLocaleString()
+#. placeholder {0}: new Date(next).toLocaleString()
 #: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
 msgid "next {0}"
 msgstr "التالي: {0}"
@@ -22416,6 +22428,10 @@ msgstr "الاستعلام التالي {0}"
 #: src/components/terminal/interactive-terminal/side-windows/QueuePanel.tsx
 msgid "Next prompt — injected when the agent next goes idle. Press Enter to add."
 msgstr "الموجه التالي — سيُحقن عند خمول الوكيل. يمكن الضغط على Enter للإضافة."
+
+#: src/components/automations/AutomationQuickCard.tsx
+msgid "Next run"
+msgstr "التشغيل التالي"
 
 #: src/components/automations/blocks/WhenBlock.tsx
 msgid "Next runs"
@@ -24951,6 +24967,7 @@ msgid "off"
 msgstr "إيقاف"
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/AutomationsList.tsx
 #: src/components/entity-card/entity-card-rows.ts
 msgid "Off"
@@ -25583,6 +25600,7 @@ msgstr "فتح مشروع المساعد"
 msgid "Open authorization page"
 msgstr "فتح صفحة التفويض"
 
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/footer/ActivityDetailsModal.tsx
 msgid "Open automation"
 msgstr "فتح الأتمتة"
@@ -31125,6 +31143,7 @@ msgstr "تشغيل في الطرفية"
 msgid "Run it"
 msgstr "تشغيل"
 
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/AutomationRow.tsx
 msgid "Run it once now, even if it is off. It shows up in Runs as a test."
 msgstr "تُشغَّل مرة واحدة الآن حتى لو كانت متوقفة، وتظهر في «التشغيلات» كاختبار."
@@ -31400,6 +31419,7 @@ msgstr "تشغيلات"
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 #: src/components/automations/AutomationPage.tsx
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/AutomationsNavigator.tsx
 #: src/components/automations/RunsView.tsx
 #: src/components/data-sources/DataSourcePage.tsx
@@ -39039,12 +39059,14 @@ msgid "Turn failed"
 msgstr "فشل الدور"
 
 #: src/components/automations/AutomationPage.tsx
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/ClassifierPage.tsx
 #: src/components/automations/MessageRulePage.tsx
 msgid "Turn off"
 msgstr "إيقاف"
 
 #: src/components/automations/AutomationPage.tsx
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/ClassifierPage.tsx
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx

@@ -1065,8 +1065,11 @@ msgstr "המשימה \"{1}\" הוקצתה כעת ל־{0}."
 msgid "{0} now has access, but the invite message wasn't sent."
 msgstr "ל-{0} יש עכשיו גישה, אבל הודעת ההזמנה לא נשלחה."
 
+#. placeholder {0}: a.fires
 #. placeholder {0}: rows.length
+#. placeholder {1}: a.max_runs
 #. placeholder {1}: data.length
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/llm-endpoints/ModelsList.tsx
 msgid "{0} of {1}"
 msgstr "{0} מתוך {1}"
@@ -9875,6 +9878,7 @@ msgid "Could not change enabled state"
 msgstr "לא ניתן היה לשנות את מצב ההפעלה"
 
 #: src/components/automations/AutomationPage.tsx
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/ClassifierPage.tsx
 #: src/components/automations/MessageRulePage.tsx
 msgid "Could not change it"
@@ -10335,6 +10339,7 @@ msgid "Could not load the prices."
 msgstr "לא ניתן לטעון את המחירים."
 
 #: src/components/automations/AutomationPage.tsx
+#: src/components/automations/AutomationQuickCard.tsx
 msgid "Could not load this automation"
 msgstr "לא ניתן לטעון את האוטומציה הזו"
 
@@ -10733,6 +10738,7 @@ msgid "Could not run"
 msgstr ""
 
 #. placeholder {0}: a.name
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/AutomationsList.tsx
 msgid "Could not run {0}"
 msgstr "לא ניתן להריץ את {0}"
@@ -14251,6 +14257,10 @@ msgstr "מזהה נקודת הקצה"
 #: src/components/assets/LlmEndpointsAssetList.tsx
 msgid "Endpoints appear here once the hub allocates one to you, or somebody shares theirs."
 msgstr "נקודות קצה יופיעו כאן לאחר שה-Hub יקצה לכם נקודה, או כשמישהו ישתף נקודה משלו."
+
+#: src/components/automations/AutomationQuickCard.tsx
+msgid "Ends"
+msgstr "מסתיים"
 
 #: src/components/version-popover/version-popover.tsx
 #: src/i18n/pref-labels.ts
@@ -19381,6 +19391,7 @@ msgstr "הפרומפט האחרון נכשל"
 msgid "last run"
 msgstr "הרצה אחרונה"
 
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/entity-card/entity-card-rows.ts
 msgid "Last run"
 msgstr "הרצה אחרונה"
@@ -20363,6 +20374,7 @@ msgstr "טוען..."
 #: src/components/assets/MarkdownIndexPanel.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/AutomationPage.tsx
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/automations/RunDetail.tsx
 #: src/components/automations/RunsView.tsx
@@ -22389,7 +22401,7 @@ msgstr "החדשים ביותר תחילה"
 msgid "Next"
 msgstr "הבא"
 
-#. placeholder {0}: new Date(row.next_run).toLocaleString()
+#. placeholder {0}: new Date(next).toLocaleString()
 #: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
 msgid "next {0}"
 msgstr "הבאה: {0}"
@@ -22416,6 +22428,10 @@ msgstr "הבדיקה הבאה {0}"
 #: src/components/terminal/interactive-terminal/side-windows/QueuePanel.tsx
 msgid "Next prompt — injected when the agent next goes idle. Press Enter to add."
 msgstr "הפרומפט הבא — יוזרק כשהסוכן יהיה פנוי. לחצו Enter כדי להוסיף."
+
+#: src/components/automations/AutomationQuickCard.tsx
+msgid "Next run"
+msgstr "ההרצה הבאה"
 
 #: src/components/automations/blocks/WhenBlock.tsx
 msgid "Next runs"
@@ -24951,6 +24967,7 @@ msgid "off"
 msgstr "כבוי"
 
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/AutomationsList.tsx
 #: src/components/entity-card/entity-card-rows.ts
 msgid "Off"
@@ -25583,6 +25600,7 @@ msgstr "פתיחת פרויקט העוזר"
 msgid "Open authorization page"
 msgstr "פתיחת דף ההרשאה"
 
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/footer/ActivityDetailsModal.tsx
 msgid "Open automation"
 msgstr "פתיחת האוטומציה"
@@ -31125,6 +31143,7 @@ msgstr "הריצו בטרמינל"
 msgid "Run it"
 msgstr "הרצה"
 
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/AutomationRow.tsx
 msgid "Run it once now, even if it is off. It shows up in Runs as a test."
 msgstr "הריצו אותה פעם אחת עכשיו, גם אם היא כבויה. היא תופיע בהרצות כבדיקה."
@@ -31400,6 +31419,7 @@ msgstr "הרצות"
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 #: src/components/automations/AutomationPage.tsx
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/AutomationsNavigator.tsx
 #: src/components/automations/RunsView.tsx
 #: src/components/data-sources/DataSourcePage.tsx
@@ -39039,12 +39059,14 @@ msgid "Turn failed"
 msgstr "הסבב נכשל"
 
 #: src/components/automations/AutomationPage.tsx
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/ClassifierPage.tsx
 #: src/components/automations/MessageRulePage.tsx
 msgid "Turn off"
 msgstr "כבו"
 
 #: src/components/automations/AutomationPage.tsx
+#: src/components/automations/AutomationQuickCard.tsx
 #: src/components/automations/ClassifierPage.tsx
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
