@@ -97,7 +97,7 @@ call, recorded with its date and reason in `EXCEPTIONS` in
 runtime cannot work out for itself. Two rules keep it that way:
 
 * **The class is authoritative for what it is.** Its family is the base it extends
-  (`ObjectSource` / `RecordSource` / `MessageSource`), and traits (`durable_cursor`,
+  (`ObjectSource` / `RecordSource` / `CalendarSource` / `MessageSource`), and traits (`durable_cursor`,
   `stamps_identity`, `open_inbound`, …) are ClassVars on the source class or its family; a manifest copy would be "authoritative-looking, owned by nobody, and
   silently corrected later". A `traits` key in a manifest is a **load error**.
 * **Presence beats declaration.** A capability is a protocol the class implements,
@@ -347,7 +347,7 @@ never a frontend table.
 | `provider` | `name` is the registry key |
 | `runtime` | the folder answers it (below) |
 | `traits` | ClassVars on the source class |
-| `payload` / `family` | the base the class extends (`ObjectSource` / `RecordSource` / `MessageSource`); the row computes `family` |
+| `payload` / `family` | the base the class extends (`ObjectSource` / `RecordSource` / `CalendarSource` / `MessageSource`); the row computes `family` |
 | `sends` | the class is a `MessageSource` implementing `Messaging` and `message_for`; the row computes it |
 | `needs_setup` | the class is `Verifiable` |
 | `account_key` VALUE | lives on the `DataSource` row; the manifest only marks WHICH form field supplies it |

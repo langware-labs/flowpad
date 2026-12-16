@@ -31,7 +31,7 @@ import logging
 import mimetypes
 import uuid
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from typing import Any, AsyncGenerator, AsyncIterator, ClassVar, Mapping, Optional
+from typing import Any, AsyncGenerator, AsyncIterator, ClassVar, Mapping, Optional, Union
 from urllib.parse import quote
 
 import httpx
@@ -41,7 +41,7 @@ from flow_sdk.sources import http
 from flow_sdk.sources._paths import relative_key
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import SourceBinding
-from flow_sdk.sources.config import SourceConfig
+from flow_sdk.sources.config import ChoiceEntry, SourceConfig, choice_id
 from flow_sdk.sources.errors import (
     AccessDenied,
     Conflict,
@@ -154,7 +154,7 @@ class DriveConfig(SourceConfig):
     retired_list = ("drives", "drive")
 
     #: A shared drive's id — each has its own change log — or empty for My Drive.
-    drive: str = ""
+    drive: Union[str, ChoiceEntry] = ""
     #: A folder of that drive ("GTM/Research"); empty is the whole drive.
     path: str = ""
     cache_root: str = ""
@@ -234,7 +234,7 @@ class DriveSource(ObjectSource):
     @property
     def _drive_id(self) -> str:
         """The configured shared drive's id, or ``""`` for My Drive."""
-        return str(self.config.get("drive") or "").strip()
+        return choice_id(self.config.get("drive"))
 
     @property
     def _drive_root(self) -> str:

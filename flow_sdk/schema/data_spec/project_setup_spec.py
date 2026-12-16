@@ -145,6 +145,8 @@ class SetupRequirementSpec(DataSpec):
     credential_kind: str = "env"
     #: pack, oauth: the connection provider.
     provider: str = ""
+    #: pack, oauth: the provider's scope group the sign-in is (Google's ``calendar``); empty — the default.
+    group: str = ""
     #: pack, oauth: every scope a requester needs.
     scopes: list[str] = []
     #: pack: the values it needs in development.

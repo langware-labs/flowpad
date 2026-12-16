@@ -1795,6 +1795,11 @@ export class DockPointer implements IDockPointer {
     );
   }
 
+  /** The Calendar page: /dock/calendar[/<entry id>][?view=past]. The entry is open beside the list. */
+  static forCalendar(entryId?: string | null, opts?: { past?: boolean }, layout: Layout = Layout.DOCK): DockPointer {
+    return new DockPointer(ViewType.CALENDAR, entryId || undefined, opts?.past ? { view: 'past' } : {}, layout);
+  }
+
   /** The one address for an Agent's stream inbox surface. `channel` (a `channelKeyOf` key) opens it
    *  narrowed to that channel — a query option, like `forStreamInbox`'s; the path grammar is unchanged.
    *
@@ -2892,6 +2897,9 @@ export class DockPointer implements IDockPointer {
     // A desk is a HUB project, usually not a row on this machine: its tab names no local entity (asking for
     // the project here would fail the tab on a desk this computer has never seen).
     if (this.viewType === ViewType.SUPPORT_DESK) return null;
+    // The Calendar is a page, not an entity: the id in its pointer is the entry that is open on it (a source
+    // item), and there is no entity type called 'calendar' to fetch it as.
+    if (this.viewType === ViewType.CALENDAR) return null;
     if (this.viewType === ViewType.HELPDESK) {
       const { projectId } = DockPointer.parseHelpdeskPointer(pointer);
       return projectId ? DockPointer.tryTypeId(Project.type, projectId) : null;

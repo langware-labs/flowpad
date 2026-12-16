@@ -31,6 +31,7 @@ const FAMILY_LABEL: Record<DataSourceFamily, MessageDescriptor> = {
   object: msg`Files`,
   record: msg`Records`,
   message: msg`Messages`,
+  calendar: msg`Calendar`,
 };
 
 const driverTitle = (driver: DataDriver) => driver.title || driver.name || '';

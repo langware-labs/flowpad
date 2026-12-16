@@ -319,7 +319,10 @@ worker boot, so attaching to a running process flips `restart_required` rather t
   emoji on a message: `ReactionData` is the channel's report (`SET` / `ADD` / `REMOVE`), `MessageReaction`
   the state it folds into (`SourceItem.reactions`, projected onto `FlowMessage.reactions`) — never a message.
 * **`MessageBlock`** — ours. The process-local prompt/reply block (`flow_sdk/blocks/message_block.py`): `send(prompt)` waits while one `listen()` consumer handles the corresponding `MessageRequest` DataSpec and calls `reply(text)`; the source owns the one-shot correlation. `Agent.respond_to(source)` owns that loop and the private per-thread process runner. It has no address or rows and is not a `DataSource`, stream inbox, mailbox, provider connection, `MessageSpec`, or `FlowMessage`.
-* **`ObjectSource` / `RecordSource` / `MessageSource`** — ours, the three source FAMILIES
+* **`CalendarSource` / `CalendarEntry`** — ours. The calendar FAMILY: a `RecordSource` whose records are
+  `CalendarEntryData` (`flow_sdk/sources/values/items.py`), stored as `SourceItem`s of kind `content.calendar.entry`
+  and listed on the Calendar page. "Entry", not "event": an event is the bus's. Google Calendar is the first driver.
+* **`ObjectSource` / `RecordSource` / `MessageSource`** — ours, the source FAMILIES
   (`flow_sdk/sources/families.py`): the base a driver's class extends, i.e. what its items ARE.
   `ObjectSource` — files (`FileItem`), reflected onto disk and indexed as assets (folder, gcs, gdrive,
   git). `RecordSource` — records (`RecordData`), kept as `SourceItem` rows updated in place (rss,

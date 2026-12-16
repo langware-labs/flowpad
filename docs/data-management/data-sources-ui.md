@@ -69,7 +69,12 @@ Pause/resume is not an action: the card sets `status` to `'disabled'` or back to
 spec's `config` map (`specFields(spec)` → `Object.entries(spec.config)`). There is no reflect verb in the UI — `reflect` is a
 field on the source ROW (`DataSource.reflect`, one of its driver's manifest modes; `ReflectMode`,
 `flow_sdk/ingest/reflect.py`) consumed by the ingest pipeline, not something the user triggers here.
-The drivers page shows each driver's **Family** (`DataDriver.family`: files, records or messages).
+The drivers page shows each driver's **Family** (`DataDriver.family`: files, records, calendar or messages).
+
+Calendar sources have a page of their own, **Calendar** (`/dock/calendar`, an open entry at
+`/dock/calendar/<entry id>`, the past at `?view=past`): every entry of the person's calendar sources by day. Its add
+dialog is the same `DataSourceDialog` with `variant="calendar"`, offering calendar drivers only; a `featured` one is
+also the empty page's Connect button. "Saved for" is asked only when the driver `supports_projects`.
 
 ## URL-first navigation
 

@@ -286,10 +286,12 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
         # Full mail access, asked for only while a declared credential offers a sign-in with this provider
         # covering it as one of its ways (``wanted_scopes``).
         # Read-write Storage, asked for only while a dataset keeps its rows in a GCS bucket.
+        # The calendar, asked for only while a calendar source reads it.
         optional_scopes=(
             "https://www.googleapis.com/auth/drive",
             "https://mail.google.com/",
             "https://www.googleapis.com/auth/devstorage.read_write",
+            "https://www.googleapis.com/auth/calendar",
         ),
         endpoints=OAuthEndpoints(
             authorize_url="https://accounts.google.com/o/oauth2/v2/auth",

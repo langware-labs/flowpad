@@ -585,6 +585,14 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
     tabLocation: 'dedicated',
     canAddAsTab: false,
   },
+  [ViewType.CALENDAR]: {
+    title: msg`Calendar`,
+    iconName: 'CalendarDays',
+    tabLocation: 'dedicated',
+    canAddAsTab: true,
+    // The pointer is the entry open beside the list: one chip for both.
+    foldsPointer: true,
+  },
   [ViewType.CONVERSATION]: {
     title: msg`Conversation`,
     iconName: 'MessageSquare',

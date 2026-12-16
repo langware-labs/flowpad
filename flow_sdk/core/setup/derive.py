@@ -244,7 +244,6 @@ class ProjectTree:
         the hub. Each is set up before the one above it — a sign-in never starts for a provider nobody has."""
         provider = req.provider or req.name
         title = req.title or provider
-        scopes = ",".join(req.scopes)
 
         def step(node_id: str, label: str, which: str, children: tuple[str, ...] = ()) -> str:
             if node_id not in self.nodes:
@@ -265,10 +264,14 @@ class ProjectTree:
             step(
                 f"oauth-credential:{provider}",
                 f"{title} credential",
-                f"credential:{provider}:{self.pid}:{scopes}",
+                self._credential_step(req),
                 (available,),
             ),
         )
+
+    def _credential_step(self, req) -> str:
+        """The check that the project holds a credential for the connection."""
+        return f"credential:{req.provider or req.name}:{self.pid}:{','.join(req.scopes)}"
 
     async def _source_node(self, source, needs: list[str]) -> str:
         node_id = str(source.typeid)
@@ -465,6 +468,50 @@ class ProjectTree:
             name = subject.split(":", 1)[1]
             return [str(s.typeid) for s in sources if str(s.name) == name or Path(str(s.asset_ref or "")).name == name]
         return [subject]
+
+
+class SourceTree(ProjectTree):
+    """The setup tree of ONE source no project holds (saved for Me): its sign-in, then its Verify. It is not a
+    node of any project's tree, so nothing about a project is derived or declared for it."""
+
+    def __init__(self, source: Any):
+        from types import SimpleNamespace  # noqa: PLC0415
+
+        super().__init__(SimpleNamespace(id="", name=""), connect_here=False)
+        self.source = source
+        self.root = str(source.typeid)
+
+    async def load(self) -> "SourceTree":
+        from flow_sdk.builtin.credential_service import _provider_title  # noqa: PLC0415
+        from flow_sdk.builtin.readiness import connection_of, requirements_of_source  # noqa: PLC0415
+        from flow_sdk.schema.data_spec.project_setup_spec import (  # noqa: PLC0415
+            REQUIREMENT_PACK,
+            SetupRequirementSpec,
+        )
+
+        auth = getattr(await self._driver(self.source.provider or ""), "auth", None)
+        provider = str(getattr(auth, "connector", "") or "")
+        needs = []
+        if provider:
+            grants = [g for r in await requirements_of_source(self.source) if (g := connection_of(r)) is not None]
+            scopes = dict.fromkeys(s for name, wanted in grants if name == provider for s in wanted)
+            req = SetupRequirementSpec(
+                kind=REQUIREMENT_PACK,
+                credential_kind="oauth",
+                name=provider,
+                provider=provider,
+                group=str(auth.group or ""),
+                scopes=list(scopes),
+                title=await _provider_title(provider),
+                used_by=[str(self.source.name or self.source.provider)],
+            )
+            needs = [self._requirement_node(req)]
+        await self._source_node(self.source, needs)
+        return self
+
+    def _credential_step(self, req) -> str:
+        """No project to hold a credential: what has to exist is the provider's sign-in for this scope group."""
+        return f"group:{req.provider or req.name}:{req.group}"
 
 
 def skip_detail(mark) -> str:

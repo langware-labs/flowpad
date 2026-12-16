@@ -34,7 +34,10 @@ export function ChoiceField({
   onPicked,
   fallback,
   value = '',
+  clearable = false,
 }: {
+  /** A single choice that may stay empty: choosing the picked one again empties it. */
+  clearable?: boolean;
   /** The field's value when nothing is picked yet (its default): shown by the name its choice has. */
   value?: string;
   fieldKey: string;
@@ -71,7 +74,7 @@ export function ChoiceField({
 
   const toggle = (choice: DataSourceChoice) => {
     if (!many) {
-      onPicked([choice]);
+      onPicked(clearable && shown.some((c) => c.id === choice.id) ? [] : [choice]);
       setOpen(false);
       return;
     }

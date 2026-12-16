@@ -16,6 +16,15 @@ vi.mock('@src/components/ask/AskForm', () => ({
   AskForm: ({ questionId }: { questionId: string }) => <div data-testid="ask-form">{questionId}</div>,
 }));
 
+vi.mock('@src/components/data-sources/use-source-specs', () => ({
+  useSourceSpecs: () => ({
+    specs: [],
+    specFor: (name: string) => (name === 'calendar' ? { auth: { connector: 'google', group: 'calendar' } } : undefined),
+    loading: false,
+  }),
+}));
+
+import { oauthService } from '@sdk';
 import { SourceSetupDialog, pendingConnection } from '@src/components/setup-wizard/SourceSetupDialog';
 import { SETUP_POLL_MS } from '@src/components/project-setup/use-setup-run';
 
@@ -57,6 +66,22 @@ describe('SourceSetupDialog', () => {
     expect(screen.getByTestId('source-setup-running')).toBeTruthy();
     expect(screen.getByTestId('ask-form').textContent).toBe('q-1');
     expect(screen.queryByTestId('setup-tree')).toBeNull(); // no tree claiming "set up" beside an open question
+  });
+
+  it('signs in to the one of a provider’s sign-ins the driver reads through, which is the one then checked', async () => {
+    const stopped = tree('failed');
+    stopped.root!.children = [
+      { ...stopped.root!, id: 'connection:google', label: 'Google sign-in', level: 1, state: 'failed', children: [] },
+    ];
+    const { source } = sourceWhoseRunReads(idle, { ...idle, tree: stopped });
+    source.provider = 'calendar';
+    const connect = vi.spyOn(oauthService, 'connect').mockResolvedValue(undefined as never);
+    render(<SourceSetupDialog source={source} onClose={() => {}} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    await tick();
+    fireEvent.click(screen.getByRole('button', { name: /^Connect/ }));
+    expect(connect).toHaveBeenCalledWith('google', undefined, undefined, { source: source.id, group: 'calendar' });
+    connect.mockRestore();
   });
 
   it('says Connected, in the check’s own words, once the run it followed ends set up; Done closes it', async () => {

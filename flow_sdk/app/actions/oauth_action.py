@@ -697,6 +697,7 @@ async def _handle_test(provider: str, group: str = "") -> ApiResponse:
     """
     from flow_sdk.core.oauth.provider_probe import (  # noqa: PLC0415
         ProbeResult,
+        connection_answer,
         identity_from_credential,
         run_probe,
         token_from_credential,
@@ -709,8 +710,10 @@ async def _handle_test(provider: str, group: str = "") -> ApiResponse:
     cred_name = await resolve_user_credentials_name(provider)
     if not cred_name:
         return ApiFailResponse(message=unresolved_provider_reason(provider))
-    # A scope group's grant (Gmail beside Drive) is its own token.
-    cred_name = await group_credentials(provider, group) or cred_name
+    # A scope group's grant (a calendar beside Drive) is its own token, tested for what IT may do — the same
+    # answer a source's setup gets.
+    if await group_credentials(provider, group):
+        return ApiSuccessResponse(data=await connection_answer(provider, group=group))
 
     user = await get_current_request_user_fresh()
     if user is None:

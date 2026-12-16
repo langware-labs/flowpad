@@ -227,10 +227,18 @@ class DataDriver(DriverRuntime, Entity):
     @computed_field
     @property
     def family(self) -> Optional[str]:
-        """``object`` / ``record`` / ``message`` — the base the driver's class extends (files, records,
-        messages); None for a driver nothing has loaded. Computed at serialization for ``sends``'s reason."""
+        """``object`` / ``record`` / ``message`` / ``calendar`` — the base the driver's class extends (files, records,
+        messages, calendar entries); None for a driver nothing has loaded. Computed at serialization for ``sends``'s reason."""
         driver = self._loaded()
         return driver.cls.family.value if driver is not None else None
+
+    @computed_field
+    @property
+    def supports_projects(self) -> bool:
+        """Whether a source of this driver may be saved in a project; a calendar is its person's alone unless
+        its driver says otherwise (``CalendarSource.supports_projects``)."""
+        driver = self._loaded()
+        return driver.cls.supports_projects if driver is not None else True
 
     @computed_field
     @property

@@ -34,7 +34,7 @@ import { tagAttrs } from '@src/tags/tag-attrs';
  * the Vibe-mode spacer that reserves this footprint (flow-page.tsx) can't drift.
  */
 export const RAIL_WIDTH_CLASS = 'w-[50px]';
-import { Bug, Mail, Plug, Zap } from 'lucide-react';
+import { Bug, CalendarDays, Mail, Plug, Zap } from 'lucide-react';
 import React, { useMemo, useRef, useState } from 'react';
 import { Popover, PopoverAnchor, PopoverContent } from '@src/components/ui/popover';
 import { useNeedsYouSessions } from '@src/store/session-queries';
@@ -118,6 +118,12 @@ function useRailItems(): RailEntry[] {
         navigation.openTab(ViewType.STREAM_INBOX);
       },
       badge: unreadCount,
+    },
+    calendar: {
+      title: t`Calendar`,
+      icon: CalendarDays,
+      viewType: ViewType.CALENDAR,
+      open: () => navigation.openDock(DockPointer.forCalendar()),
     },
     automations: {
       title: t`Automations`,

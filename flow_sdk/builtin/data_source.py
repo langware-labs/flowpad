@@ -169,6 +169,7 @@ _PERSON_SETS_STATUS: ContextVar[bool] = ContextVar("data_source_person_sets_stat
 _RUNTIME_WRITE: "ContextVar[bool]" = ContextVar("_data_source_runtime_write", default=False)
 RECEIVED_SETUP_DETAIL = "Received — connect your own account, then press Verify."
 #: Why a source's own Set up cannot start: the setup tree is a project's.
+#: One whose driver only needs a sign-in has its own (``project_setup.start_source_setup``).
 NO_SETUP_PROJECT = "This source belongs to no project, so there is no setup to run for it — press Verify."
 
 
@@ -631,6 +632,8 @@ class DataSource(SetupSkippable, Entity):
         driver = DataDriver.loaded(self.provider or "")
         if driver is not None and getattr(driver.cls, "principal_channel", False):
             return None  # one principal's channel on this machine (its Tasks): never a project file
+        if driver is not None and not driver.supports_projects:
+            return None  # its driver keeps it its person's (a calendar), whoever created it and from where
         agent = await owning_agent(self)
         if agent is not None and getattr(agent, "project_id", None):
             # A shipped agent's project is the SDK's own read-only tree: its channels land in the user
@@ -2090,11 +2093,11 @@ class DataSource(SetupSkippable, Entity):
         """POST /api/v1/graph/data_source/{id}/setup — set THIS source up: its node of its project's setup
         tree (what its driver needs — a connection, credential values — then its stages, or Verify). The
         questions come to the app; answers at once with the run's address, which a screen claims."""
-        from flow_sdk.builtin.project_setup import start_setup  # noqa: PLC0415
+        from flow_sdk.builtin.project_setup import start_setup, start_source_setup  # noqa: PLC0415
         from flow_sdk.core.wizard.first_run import FirstRunPending  # noqa: PLC0415
 
         project = await self.setup_project()
-        if project is None:
+        if project is None and not await self._signs_in():
             return ApiFailResponse(message=NO_SETUP_PROJECT, status_code=409)
         # A credential the last check refused may have been fixed at the provider since (a reinstalled app
         # keeps its token): check once more, so only one still refused is asked again.
@@ -2102,7 +2105,9 @@ class DataSource(SetupSkippable, Entity):
             await self.verify()
         # The app's Connect button signs the person in; the run only checks a connection (``connect_here``).
         try:
-            run = await start_setup(project, root=str(self.typeid), connect_here=False)
+            run = await (
+                start_setup(project, root=str(self.typeid), connect_here=False) if project else start_source_setup(self)
+            )
         except FirstRunPending as exc:
             return ApiFailResponse(message=str(exc), status_code=412, data={"error_code": exc.code})
         return ApiSuccessResponse(data={"run": run})
@@ -2114,16 +2119,29 @@ class DataSource(SetupSkippable, Entity):
         from flow_sdk.builtin.project_setup import setup_run  # noqa: PLC0415
 
         project = await self.setup_project()
-        if project is None:
+        if project is None and not await self._signs_in():
             return ApiSuccessResponse(data={"run": "", "running": False, "tree": None})
-        return ApiSuccessResponse(data=setup_run(str(project.id), str(self.typeid)))
+        return ApiSuccessResponse(data=setup_run(str(project.id) if project else "", str(self.typeid)))
+
+    async def _signs_in(self) -> bool:
+        """Whether this source reads through a provider's sign-in (its driver's ``auth.connector``) — all its setup
+        needs is then the person's, never a project's."""
+        from flow_sdk.builtin.readiness import auth_of  # noqa: PLC0415
+
+        return bool(getattr(await auth_of(self), "connector", ""))
 
     async def setup_project(self):
         """The project whose setup tree holds this source's node: the one that owns its file (the row's
         own project, else the project its folder sits under), else its owning agent's. ``None`` for a
         source in the user scope."""
         from flow_sdk.builtin.asset_publishing import owning_project  # noqa: PLC0415
+        from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+        from flow_sdk.builtin.readiness import driver_of  # noqa: PLC0415
 
+        # The loaded driver first: `setup-run` asks this every second, and an authored one is re-read from disk.
+        driver = DataDriver.loaded(self.provider or "") or await driver_of(self.provider or "")
+        if driver is not None and not driver.supports_projects:
+            return None  # never a project's, so no project's tree holds it
         return await owning_project(self) or await self._own_project()
 
     # ── routing: which place a hub webhook claim hands this channel's messages to ──────────────────────
@@ -2924,7 +2942,8 @@ class DataSource(SetupSkippable, Entity):
         if get_probe(provider) is None:
             return None  # no probe defined — not a failure, just unverifiable
         need = await connection_need(
-            provider, driver.cls.connection_probe_url(self.config or {}), why=_read_why(manifest)
+            provider, driver.cls.connection_probe_url(self.config or {}), why=_read_why(manifest),
+            group=str(manifest.auth.group or ""),
         )
         return need or await self._missing_grant(provider, manifest)
 
@@ -3100,14 +3119,16 @@ def _read_why(manifest) -> str:
     return next((need.why for need in permissions.needs_of_driver(name, writes=False) if need.why), "")
 
 
-async def connection_need(provider: str, url: Optional[str] = None, why: str = "") -> Optional[SetupNeedSpec]:
+async def connection_need(
+    provider: str, url: Optional[str] = None, why: str = "", group: str = ""
+) -> Optional[SetupNeedSpec]:
     """None when ``provider``'s sign-in works for what runs here (``provider_probe.connection_answer``);
-    otherwise the need it is — the answer a source's Verify and its setup step's sign-in node both give."""
+    otherwise the need it is — the answer a source's Verify and its setup step's sign-in node both give.
+    ``group``: the provider's scope group the source reads through (Google's ``calendar``) — its sign-in is its own."""
     from flow_sdk.builtin.credential_service import _provider_title  # noqa: PLC0415
     from flow_sdk.core.oauth.provider_probe import connection_answer  # noqa: PLC0415
 
-    # The source's own probe URL only when it names one: every other caller asks the provider's default.
-    data = await (connection_answer(provider, url) if url else connection_answer(provider))
+    data = await connection_answer(provider, url or None, group=group)
     if data.get("ok") is not False:
         return None
     code = str(data.get("code") or "")

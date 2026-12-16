@@ -7,6 +7,7 @@ import { useProviderSignIn } from '@src/components/oauth/use-provider-sign-in';
 import { Button } from '@src/components/ui/button';
 import { Dialog } from '@src/components/ui/dialog';
 import { SteppedDialogContent } from '@src/components/ui/stepped-dialog';
+import { useSourceSpecs } from '@src/components/data-sources/use-source-specs';
 import { AskForm } from '@src/components/ask/AskForm';
 import { useSourceSetupRun } from '@src/components/project-setup/use-setup-run';
 import { countDrawn, SetupTreeView } from '@src/components/project-setup/SetupTreeView';
@@ -122,11 +123,16 @@ export function SourceSetupPanel({
   const name = source.name || source.provider;
   // The grant landed (code flow, device flow, or a grant the hub already held): set up again — the
   // connection now checks out and the walk goes on to the source's own Verify.
+  const { specFor } = useSourceSpecs();
+  // A provider may have several sign-ins (Google's calendar is not its Drive): the driver names the one it reads
+  // through, and what the flow ends with is checked against that one.
+  const group = specFor(source.provider)?.auth?.group;
   const { connecting, signIn: connect } = useProviderSignIn(signIn?.provider ?? '', {
     onGranted: begin,
     onError: (e) => setRefused(errorMessage(e, t`Could not start the ${signIn?.title ?? ''} sign-in.`)),
     listen: !!signIn,
     source: source.id,
+    group: typeof group === 'string' ? group : '',
   });
   const done = !running && tree?.state === 'done';
   useEffect(() => onListening?.(done), [done, onListening]);

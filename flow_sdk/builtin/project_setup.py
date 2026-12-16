@@ -757,7 +757,7 @@ def compile_setup(
             provider = req.provider or req.name
             scopes = [arg for s in req.scopes for arg in ("--scope", s)]
             # The scopes ride along: a sign-in that cannot do what its requesters need is not set up yet.
-            checked_here = {"requirement_step": f"connection:{provider}::{','.join(req.scopes)}"}
+            checked_here = {"requirement_step": f"connection:{provider}:{req.group}:{','.join(req.scopes)}"}
             add(
                 {
                     "name": f"connect-{provider}",
@@ -1165,6 +1165,15 @@ def setup_run_address(project_id: str, root: str = "") -> str:
     return setup_activity_path(root or f"project-{project_id}")
 
 
+async def start_source_setup(source: "DataSource") -> str:
+    """Start the setup of a source no project holds (``derive.SourceTree``) and return its address: the same run a
+    project's source gets, over its own one-source tree. The app signs the person in; the run only checks."""
+    from flow_sdk.core.setup.derive import SourceTree  # noqa: PLC0415
+
+    tree = await SourceTree(source).load()
+    return await start_setup(tree.project, root=tree.root, tree=tree, connect_here=False, load_after=False)
+
+
 async def start_setup(
     project: "Project",
     *,
@@ -1242,7 +1251,7 @@ async def start_setup(
                     root or tree.root,
                     resolve_node=tree.resolve_node,
                     resolve_op=tree.resolve_op,
-                    subject_entity=f"project-{pid}",
+                    subject_entity=f"project-{pid}" if pid else root,
                     cwd=Path(mount) if mount else None,
                     inputs=scope,
                     shell=functools.partial(_setup_shell, inner=base),
@@ -1292,15 +1301,16 @@ async def requirement_step(project_id: str, which: str, *, check: bool) -> tuple
     * ``credential:<provider>:<project id>:<scope>,...``: the project holds an oauth credential for the provider. Run (not a
       check), a missing one is installed from the catalog's template (``declare_oauth``) — the same declaration a
       source makes when it is created.
+    * ``connection:<provider>:<scope group>:<scope>,...``: that sign-in works, and covers the scopes.
     * ``provider:<provider>``: a sign-in for the provider exists — shipped with this build, or on the hub.
+    * ``group:<provider>:<scope group>``: the provider's sign-in offers that scope group.
     """
     from flow_sdk.builtin import credential_service  # noqa: PLC0415
     from flow_sdk.builtin.credential_resolver import credentials_in_scope  # noqa: PLC0415
 
     # Scopes go last: one may hold a colon itself (GitHub's ``read:org``).
-    kind, provider, named, scopes = (which.split(":", 3) + ["", "", ""])[:4]
+    kind, provider, named, scopes = (which.split(":", 3) + ["", "", ""])[:4]  # named: a project, or a scope group
     provider = provider.strip().lower()
-    project_id = named or project_id  # the step names its project: a run rooted at one source carries none
     if kind == "provider":
         from flow_sdk.core.oauth.provider_registry import get_local_provider  # noqa: PLC0415
 
@@ -1317,17 +1327,23 @@ async def requirement_step(project_id: str, which: str, *, check: bool) -> tuple
     if kind == "connection":
         from flow_sdk.builtin.data_source import connection_need  # noqa: PLC0415
 
-        need = await connection_need(provider)
+        need = await connection_need(provider, group=named)
         if need is not None:
             return False, need.detail
         from flow_sdk.core.oauth.provider_registry import missing_granted  # noqa: PLC0415
 
         # Checked against what the provider GRANTED, when that is known: a read-only grant cannot write back.
-        if missing := await missing_granted(provider, [s for s in scopes.split(",") if s]):
+        if missing := await missing_granted(provider, [s for s in scopes.split(",") if s], group=named):
             return False, grant_gap(missing)
         return True, "Connected"
+    if kind == "group":
+        from flow_sdk.core.oauth.hub_oauth import resolve_group  # noqa: PLC0415
+
+        refusal = (await resolve_group(provider, named)).refusal
+        return not refusal, refusal or "Available"
     if kind != "credential":
         return False, f"unknown requirement step {which!r}"
+    project_id = named or project_id  # the step names its project: a run rooted at one source carries none
     try:
         project = await credential_service.get_project(project_id)
     except ValueError:  # not an id at all — said as a verdict, like any other answer of a step
@@ -1452,7 +1468,8 @@ def _status_after_run(project_id: str, _task: "asyncio.Task") -> None:
     from flow_sdk.builtin.credential_status import forget_signins  # noqa: PLC0415
 
     forget_signins()
-    _status_changed(project_id)
+    if project_id:  # a source's own run belongs to none
+        _status_changed(project_id)
 
 
 def _log_failure(task: "asyncio.Task") -> None:

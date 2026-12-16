@@ -154,6 +154,7 @@ class ViewType(StrEnum):
     PROJECT = "project"  # Collaboration on a project
     AGENT = "agent"  # Agent-owned surfaces — /dock/agent/<agent-id>/stream_inbox
     STREAM_INBOX = "stream_inbox"  # Stream Inbox — every owned message source, merged into conversations
+    CALENDAR = "calendar"  # Calendar — the entries of the person's calendar sources - /dock/calendar[/<entry id>]
     CONVERSATION = "conversation"  # Single Conversation viewer
     SPEC = "spec"  # Single Spec viewer
     GRAPH_CONTEXT = "graph_context"  # Frozen-context viewer
@@ -722,6 +723,14 @@ VIEW_META: Mapping[ViewType, ViewMeta] = {
         open_forms=(("agent", "<id>/stream_inbox", "stream inbox"),),
     ),
     ViewType.STREAM_INBOX: _m(_NONE, label="Stream Inbox", aliases=("messages",), pages=("desk", "hub")),
+    # Pointer `[<entry id>]`: the entry open beside the list, so both fold into one tab chip.
+    ViewType.CALENDAR: _m(
+        _OPT,
+        folds_pointer=True,
+        pointer_form="<entry id>",
+        label="Calendar",
+        aliases=("my calendar", "agenda", "meetings", "upcoming events"),
+    ),
     ViewType.CONVERSATION: _m(
         _REQ, folds_sub_pointer=True, label="Conversation", pages=("desk", "hub"), provides=("entity",)
     ),

@@ -63,8 +63,8 @@ export interface ConfigSchema {
   required?: string[];
 }
 
-/** What a driver's items ARE — the base its source class extends (files, records, messages). */
-export type DataSourceFamily = 'object' | 'record' | 'message';
+/** What a driver's items ARE — the base its source class extends (files, records, messages, calendar entries). */
+export type DataSourceFamily = 'object' | 'record' | 'message' | 'calendar';
 
 /** A driver's limits as the engine applies them (`DriverLimitsSpec`); null = none. */
 export interface DriverLimits {
@@ -151,6 +151,8 @@ export interface IDataDriver extends IEntity {
   /** `object` (files, reflected to disk), `record` (SourceItem rows) or `message` (records threaded into
    *  the stream inbox). Absent for a driver the backend has not loaded. */
   family?: DataSourceFamily;
+  /** False for a driver whose sources are always the person's own (a calendar): "Saved for" is not asked. */
+  supports_projects?: boolean;
   /** A message source that answers on its channel: it sends and replies. */
   sends?: boolean;
   /** A source of this driver can be a data store: a dataset's rows can live in it (an object store). */

@@ -27,12 +27,11 @@
  * that channel. It is the absence of a source, not a state of one, so it never filters.
  */
 import { type MouseEvent, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import { Agent, DataSource, type DataDriver, type QueryRequest, TypeId, User } from '@sdk';
+import { Agent, DataSource, type DataDriver, type QueryRequest, TypeId } from '@sdk';
 import { NavBadge } from '@src/components/ui/nav-badge';
 import { Check, Plus, RefreshCw, SlidersHorizontal, Trash2, TriangleAlert } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
-import { useContext } from '@src/hooks/useContext';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useSourceVerify } from '@src/components/data-sources/use-source-verify';
 import { ViewType } from '@src/types/ViewType';
@@ -49,17 +48,16 @@ import {
   type ChannelOffer,
   channelOffers,
   isListedChannel,
-  isMessageDriverSpec,
   messageChannelChoices,
   choiceKey,
   offerOf,
-  sourcesQuery,
   useSourceSpecs,
 } from '@src/components/data-sources/use-source-specs';
 import { ChannelBrowserLine } from '@src/components/data-sources/ChannelBrowserLine';
 import { isBrowserError } from '@src/components/data-sources/channel-browser';
 import { lucideByName } from '@src/lib/lucide-by-name';
 import { SourceSettingsButton } from '@src/components/data-sources/SourceSetupButton';
+import { useOwnedSources } from '@src/components/data-sources/use-owned-sources';
 import { useSourceDelete } from '@src/components/data-sources/use-source-delete';
 import { useSourceToggle } from '@src/components/data-sources/use-source-toggle';
 import { CallControls } from '@src/components/voice/CallControls';
@@ -80,12 +78,10 @@ import {
   channelKeyOf,
   DIAGNOSIS_CHANNEL,
   FLOWPAD_CHANNEL,
-  ownerOf,
 } from './channel-owner';
 import flowpadIcon from '@src/assets/flowpad-icon.png';
-import { MARK, MARK_BADGE, MARK_SELECTED, MARK_TOOL } from './marks';
+import { MARK, MARK_BADGE, MARK_GREYED, MARK_SELECTED, MARK_TOOL, ROW_CONTROL } from './marks';
 
-const EMPTY: DataSource[] = [];
 const NO_OFFERS: ChannelOffer[] = [];
 
 /** The owner's message sources, in a stable order — plus the spec lookup the
@@ -94,22 +90,8 @@ const NO_OFFERS: ChannelOffer[] = [];
  *  hands the rows to the line; an agent view calls it to ask "does this owner
  *  have any channel at all". */
 export function useAttachedChannels(owner: TypeId | null | undefined) {
-  const { specs, specFor, loading: specsLoading } = useSourceSpecs();
-  // `localUser.id`, not `userTypeId`: that alias is the `@local` pointer, and rows
-  // carry the user's real id.
-  const { localUser } = useContext();
-  const { data: sources = EMPTY, isLoading: sourcesLoading } = useEntitiesQuery<DataSource>(sourcesQuery);
+  const { specs, specFor, sources: rows, loading } = useOwnedSources(owner ?? null, isListedChannel);
   const ownerKey = owner?.toString() ?? '';
-  const localKey = localUser?.id ? new TypeId(User.type, localUser.id).toString() : '';
-  const rows = useMemo(
-    () =>
-      ownerKey
-        ? sources
-            .filter((s) => (ownerOf(s) ?? localKey) === ownerKey && isListedChannel(s, specFor(s.provider)))
-            .sort((a, b) => (a.name || a.provider).localeCompare(b.name || b.provider))
-        : EMPTY,
-    [sources, specFor, ownerKey, localKey],
-  );
   const forAgent = owner?.type === Agent.type;
   const offers = useMemo(
     // Offered by default to an agent only (its own mailbox); a person's Stream Inbox offers channels in its empty list.
@@ -121,8 +103,7 @@ export function useAttachedChannels(owner: TypeId | null | undefined) {
     [specs, ownerKey, forAgent],
   );
   const builtInOffered = useBuiltInEmailOffered(forAgent && offers.some((o) => o.spec.provisioned) ? owner : null);
-  // Until both lists land, `rows` is empty for want of data, not for want of channels.
-  return { rows, specFor, offers, choices, builtInOffered, loading: specsLoading || sourcesLoading };
+  return { rows, specFor, offers, choices, builtInOffered, loading };
 }
 
 /** Whether the hub can give this agent a provisioned channel (its built-in email): asked once, when one is on offer.
@@ -342,7 +323,7 @@ export function AttachedChannelsBar({
       <Button
         variant="ghost"
         size="icon"
-        className={CONTROL}
+        className={ROW_CONTROL}
         onClick={() => setAdding({})}
         aria-label={t`Add a source`}
         data-testid="attached-channels-add"
@@ -354,7 +335,7 @@ export function AttachedChannelsBar({
           <Button
             variant="ghost"
             size="icon"
-            className={CONTROL}
+            className={ROW_CONTROL}
             aria-label={t`Channel details`}
             data-testid="attached-channels-details"
           >
@@ -388,8 +369,6 @@ export function AttachedChannelsBar({
   );
 }
 
-const CONTROL = 'size-7 shrink-0 rounded-full text-muted-foreground';
-const MARK_GREYED = '[&>:first-child]:opacity-45 [&>:first-child]:grayscale';
 const MARK_HOVER = { openDelay: 150, closeDelay: 120 };
 
 /** Every source a person must act on, as ONE chip with their count; opening it lists them with the

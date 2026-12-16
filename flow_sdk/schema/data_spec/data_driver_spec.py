@@ -251,7 +251,7 @@ class DataDriverSpec(DataSpec):
     listed: bool = True
     #: A message channel: offered in an empty stream inbox and in its add dialog (a driver without it is not
     #: offered there), and drawn by default on an agent's channel line until it connects one. Any member of a
-    #: group may declare it for the group.
+    #: group may declare it for the group. A calendar: the empty Calendar page offers to connect it.
     featured: bool = False
     #: The cloud creates the account for the owning agent: there is nothing to paste
     #: and no form, so the picker asks the cloud instead of saving a draft.

@@ -26,7 +26,7 @@ from flow_sdk.sources.errors import (
     SourceUnavailable,
     Unsupported,
 )
-from flow_sdk.sources.families import MessageSource, ObjectSource, RecordSource
+from flow_sdk.sources.families import CalendarSource, MessageSource, ObjectSource, RecordSource
 from flow_sdk.sources.files import FileSupport, local_file, read_file
 from flow_sdk.sources.folder import FolderSource
 from flow_sdk.sources.memory import MemoryMessages, MemorySource, MemoryStore
@@ -51,6 +51,8 @@ from flow_sdk.sources.protocols import (
 )
 from flow_sdk.sources.values import (
     DEFAULT_PAGE_SIZE,
+    CalendarAttendeeSpec,
+    CalendarEntryData,
     ChangeHandler,
     ChangePage,
     CloudOrigin,
@@ -65,9 +67,9 @@ from flow_sdk.sources.values import (
     FileItem,
     FileKind,
     MessageData,
-    MessageMarkSpec,
     MessageFileData,
     MessageItem,
+    MessageMarkSpec,
     MessageQuery,
     Move,
     ObjectQuery,
@@ -119,6 +121,8 @@ __all__ = [
     "DataSourceEvent",
     "Drafting",
     "EmailMessageData",
+    "CalendarAttendeeSpec",
+    "CalendarEntryData",
     "FeedItemData",
     "EventKind",
     "Family",
@@ -136,6 +140,7 @@ __all__ = [
     "MessageMarkSpec",
     "MessageItem",
     "MessageQuery",
+    "CalendarSource",
     "MessageSource",
     "Messaging",
     "Move",

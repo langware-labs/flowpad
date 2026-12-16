@@ -133,6 +133,9 @@ const GraphWorkflowsView = lazy(() =>
 const AutomationsView = lazy(() =>
   import('@src/components/automations/AutomationsView').then((m) => ({ default: m.AutomationsView })),
 );
+const CalendarView = lazy(() =>
+  import('@src/components/calendar-view/CalendarView').then((m) => ({ default: m.CalendarView })),
+);
 const AssetListView = lazy(() =>
   import('@src/components/asset-counters/AssetListView').then((m) => ({ default: m.AssetListView })),
 );
@@ -515,6 +518,12 @@ function ContentPanelBody({
         return <MachineOverview />;
       case ViewType.EXPLORER:
         return <ExplorerView onFileSelect={handleExplorerFileSelect} />;
+      case ViewType.CALENDAR:
+        return (
+          <Suspense fallback={<PrimaryContentFallback />}>
+            <CalendarView />
+          </Suspense>
+        );
       // The retired events / triggers / signals / cron ids are rewritten to this
       // before render (retired-views.ts).
       case ViewType.AUTOMATIONS:

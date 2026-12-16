@@ -1,4 +1,4 @@
-"""The three source families: what a source's items are, and so where the application lands them.
+"""The source families: what a source's items are, and so where the application lands them.
 
 A driver extends exactly one of these (with ``CollectionSource`` beside it when it wants the shared
 read path). The family is the payload shape and the destination; what a source can DO (``ByteStore``,
@@ -10,6 +10,8 @@ read path). The family is the payload shape and the destination; what a source c
   survives a rename on.
 * ``RecordSource`` — records (a feed, an issue tracker, a table). Items are ``RecordData``; the
   application keeps them as ``SourceItem`` rows, updated in place when their content changes.
+* ``CalendarSource`` — a record source whose records are ``CalendarEntryData`` (one calendar). The
+  application lists them by day on the Calendar page, never in the stream inbox.
 * ``MessageSource`` — a record source whose records are ``MessageData`` in conversations (mail, chat,
   a phone line). The application threads them into the stream inbox and answers through the source;
   the traits here are the ones only a channel has.
@@ -17,6 +19,7 @@ read path). The family is the payload shape and the destination; what a source c
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from typing import Any, ClassVar, Mapping, Optional
 
 from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode
@@ -44,6 +47,29 @@ class ObjectSource(Source):
 
 class RecordSource(Source):
     family: ClassVar[Family] = Family.RECORD
+
+
+class CalendarSource(RecordSource):
+    """One calendar, read as a window around now: every pass lists the window WHOLE, so an entry deleted at
+    the provider, or past the window, leaves the application too. A driver must therefore raise on any
+    failure — an empty listing means an empty calendar."""
+
+    family: ClassVar[Family] = Family.CALENDAR
+
+    #: The window a pass lists, in days around now.
+    past_days: ClassVar[int] = 30
+    future_days: ClassVar[int] = 90
+    #: A calendar is one person's, unless a driver says otherwise.
+    supports_projects: ClassVar[bool] = False
+    lists_everything: ClassVar[bool] = True
+    #: The window is the family's own, never the row's "since last pull" floor.
+    windowed: ClassVar[bool] = False
+
+    @classmethod
+    def window(cls, now: Optional[datetime] = None) -> tuple[datetime, datetime]:
+        """The ``(from, to)`` a pass starting ``now`` lists."""
+        now = now or datetime.now(timezone.utc)
+        return now - timedelta(days=cls.past_days), now + timedelta(days=cls.future_days)
 
 
 #: What a person sees on their message: once it was received and answered, and while an agent works on it.
@@ -161,4 +187,4 @@ class MessageSource(RecordSource):
         return ""
 
 
-__all__ = ["RECEIVED_REACTION", "SEEN_REACTION", "MessageSource", "ObjectSource", "RecordSource"]
+__all__ = ["RECEIVED_REACTION", "SEEN_REACTION", "CalendarSource", "MessageSource", "ObjectSource", "RecordSource"]
