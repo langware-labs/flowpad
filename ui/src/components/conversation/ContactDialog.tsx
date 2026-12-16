@@ -18,6 +18,12 @@ const HOME_CHANNEL = 'flowpad';
 /** A contact known by an email alone: the channel family any mail source speaks. */
 const EMAIL_CHANNEL = 'email';
 
+/** A profile a match linked in the last day: the card marks it "New". */
+const NEW_FOR_MS = 24 * 60 * 60 * 1000;
+function isNewlyLinked(at: string | undefined): boolean {
+  return !!at && Date.now() - new Date(at).getTime() < NEW_FOR_MS;
+}
+
 /** Details tab: who the contact is, the user's trust in them, and the ways to reach them. */
 function ContactDetails({ user }: { user: User }) {
   const { t } = useLingui();
@@ -82,6 +88,14 @@ function ContactDetails({ user }: { user: User }) {
             <div key={`${p.channel}:${p.address}`} className="flex items-center gap-3 px-3 py-2 text-sm">
               <SourceChip attribution={attribution} iconOnly />
               <span className="font-medium">{attribution?.label || channelLabel(p.channel)}</span>
+              {isNewlyLinked(user.linked_at?.[`${p.channel}:${p.address}`]) && (
+                <span
+                  className="rounded-full bg-emerald-500/15 px-1.5 text-[10px] font-semibold text-emerald-500"
+                  data-testid="contact-profile-new"
+                >
+                  <Trans>New</Trans>
+                </span>
+              )}
               <span className="ms-auto truncate font-mono text-xs text-muted-foreground">{p.address}</span>
             </div>
           );

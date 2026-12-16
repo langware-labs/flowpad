@@ -2,6 +2,7 @@
 
 * ``POST /api/v1/graph/contact-add`` — the user adds a contact (optionally trusted).
 * ``POST /api/v1/graph/user/<id>/trust`` / ``add-profile`` — the user trusts a contact, or adds a way to reach them.
+* ``POST /api/v1/graph/user/<id>/match`` — the user answers the matcher: Match (``accept``) or Not them.
 * ``GET  /api/v1/graph/user/<id>/conversations`` — the contact card's Conversations tab: the conversations
   the contact is in (and their rosters learned on the way, through the ONE learner
   :func:`flow_sdk.app.actions.flow_message_action._learn_address_book`).
@@ -118,6 +119,26 @@ async def user_trust(self: User) -> ApiResponse:
     if not isinstance(trusted, bool):
         return ApiFailResponse(message="trusted must be true or false.", status_code=400)
     return ApiSuccessResponse(data=(await self.set_trusted(trusted)).model_dump(mode="json"))
+
+
+@action.post(action_name="match", types=["user"])
+async def user_match(self: User) -> ApiResponse:
+    """The user answers the matcher's question on this contact: ``accept`` (Match) moves it onto its candidate,
+    else (Not them) the candidate is never suggested again. Answers the contact the sender now is."""
+    from flow_sdk.contacts.match import accept, refuse  # noqa: PLC0415
+
+    answer = (await _body()).get("accept")
+    if not isinstance(answer, bool):
+        return ApiFailResponse(message="accept must be true or false.", status_code=400)
+    if not self.match_candidate:
+        return ApiFailResponse(message="This contact has no match to answer.", status_code=409)
+    if not answer:
+        return ApiSuccessResponse(data=(await refuse(self)).model_dump(mode="json"))
+    target = await User.get_by_id(self.match_candidate)
+    if target is None:
+        await refuse(self)
+        return ApiFailResponse(message="The matched contact is gone.", status_code=409)
+    return ApiSuccessResponse(data=(await accept(self, target)).model_dump(mode="json"))
 
 
 @action.post(action_name="block", types=["user"])

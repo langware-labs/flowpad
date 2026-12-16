@@ -74,16 +74,45 @@ async def restamp(conversation_ids) -> None:
         if not message.outbound and sender is not None and sender.names_someone and not sender.authored_by(self_ids):
             received[str(message.conversation_id)].append(message)
     refused = await _blocked_keys([m for messages in received.values() for m in messages])
+    contacts: dict[str, object] = {}
     for conversation_id, messages in received.items():
         wrote = {_sender_key(m) for m in messages}
         untrusted = {_sender_key(m) for m in messages if held(m)} - refused
-        stamp = (len(untrusted), bool(wrote) and wrote <= refused)
+        stamp = (len(untrusted), bool(wrote) and wrote <= refused, await _sender_contact(messages, contacts))
         conversation = await Conversation.get_by_id(conversation_id)
-        if conversation is None or (int(conversation.untrusted_count or 0), bool(conversation.blocked)) == stamp:
+        if conversation is None or (int(conversation.untrusted_count or 0), bool(conversation.blocked),
+                                    conversation.sender_contact) == stamp:
             continue
         conversation._set_projection("untrusted_count", stamp[0], PROJECTION_SENTINEL)
         conversation._set_projection("blocked", stamp[1], PROJECTION_SENTINEL)
+        conversation._set_projection("sender_contact", stamp[2], PROJECTION_SENTINEL)
         await conversation.save(None, notify=True)
+
+
+async def _sender_contact(messages: list, contacts: dict):
+    """Who wrote these messages from another channel, as the row shows them: their contact, the matcher's
+    state on them, and the Flowpad user they may be. None when no such sender has a contact."""
+    from flow_sdk.builtin.user import User  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.contact_match_spec import SenderCandidate, SenderContactSpec  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.message_sender_spec import SenderKind  # noqa: PLC0415
+
+    sender = next((m.sender for m in messages if m.sender.kind is SenderKind.EXTERNAL), None)
+    if sender is None:
+        return None
+    key = sender.wire_id
+    if key not in contacts:
+        contacts[key] = await User.find_for_sender(sender)
+    contact = contacts[key]
+    if contact is None:
+        return None
+    ckey = f"candidate:{contact.match_candidate}"
+    if contact.match_candidate and ckey not in contacts:
+        contacts[ckey] = await User.get_by_id(contact.match_candidate)
+    candidate = contacts.get(ckey) if contact.match_candidate else None
+    return SenderContactSpec(
+        id=str(contact.id), display_name=contact.name or "", matching=bool(contact.match_call),
+        candidates=[SenderCandidate(id=str(candidate.id), display_name=candidate.name or "", email=candidate.email or "",
+                                    reasons=list(contact.match_reasons))] if candidate is not None else [])
 
 
 async def restamp_contacts(contacts: list) -> None:
