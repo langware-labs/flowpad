@@ -455,16 +455,7 @@ async def _counts_by_type(
     scope: ScopeFilter | None,
     nested: dict[str, int],
 ) -> dict[str, int]:
-    """Live count of each target type, from one grouped query. Shared by
-    ``get_index_status`` and ``get_asset_stats`` so there is one counting
-    path, not two.
-
-    ``nested`` (from ``_nested_counts``) is subtracted so the badge agrees
-    with the list the user actually sees: ``/search?top_level=true`` drops
-    assets nested inside another browseable asset, and a count that still
-    included them would read 8 over a 4-row list. Clamped at 0 — the two
-    queries are separate reads, so a concurrent write must not go negative.
-    """
+    """Live count per target type, minus ``nested`` rows so badges match the top-level list (never below 0)."""
     counts = await driver.count_entities_grouped_by_type(scope=scope)
     return {t: max(0, counts.get(t, 0) - nested.get(t, 0)) for t in target_types}
 
