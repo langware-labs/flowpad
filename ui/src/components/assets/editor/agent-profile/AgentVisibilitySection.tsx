@@ -15,6 +15,7 @@ import { Button } from '@src/components/ui/button';
 import { CopyButton } from '@src/components/ui/copy-button';
 import { ShareButton } from '@src/components/entity-actions/ShareButton';
 import { endpointTypeId } from '@src/components/llm-endpoints/llm-endpoints-pointer';
+import { fundingSources } from '@src/components/llm-endpoints/funding-sources';
 import { useLlmEndpoints } from '@src/components/llm-endpoints/use-llm-endpoints';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
@@ -32,7 +33,12 @@ import { ShareAgentDialog } from './ShareAgentDialog';
 export function agentLaunchLink(agent: Agent): string | null {
   const hubUrl = cloudManager.cloudAppUrl;
   if (!hubUrl) return null;
-  return `${hubUrl.replace(/\/+$/, '')}/launch?agent=${encodeURIComponent(agent.id)}`;
+  return `${hubUrl.replace(/\/+$/, '')}${agentLaunchPath(agent)}`;
+}
+
+/** The launch page's path on the hub app, for a router navigation inside it. */
+export function agentLaunchPath(agent: Pick<Agent, 'id'>): string {
+  return `/launch?agent=${encodeURIComponent(agent.id)}`;
 }
 
 /**
@@ -151,7 +157,7 @@ function PublicDeployOffer({
   const { t } = useLingui();
   const [busy, setBusy] = useState(false);
   const { endpoints } = useLlmEndpoints();
-  const source = endpoints.find((e) => e.enabled !== false && e.isAllowedAction('allocate'));
+  const source = fundingSources(endpoints)[0];
 
   const accept = async () => {
     if (!source) return;

@@ -215,6 +215,7 @@ opens a different screen and reports success.
 | Hooks | `hooks` | claude hooks |
 | Inbound routing | `inbound` | webhooks, inbound webhooks, message routing |
 | Machines *(hub)* | `machines` | sandboxes, computers |
+| My tasks | `my-tasks` | needs you, open tasks, my requests |
 | Stream Inbox | `stream_inbox` | messages |
 | LLM Endpoints  *(hub)* | `llm-endpoints` | endpoints |
 | Notifications *(hub)* | `notifications` | email notifications, mute emails, unsubscribe |

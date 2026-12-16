@@ -82,3 +82,21 @@ def test_the_cli_names_its_session_only_inside_one(monkeypatch):
     assert conversation_cmd._origin_session() == {"origin_process": PROC_ID}
     monkeypatch.setenv("FLOWPAD_EXECUTION_SCOPE", json.dumps([f"agentic_process-{PROC_ID}"]))
     assert current_process_id() == PROC_ID
+
+
+def test_machine_help_uses_the_local_outbox_and_waits_in_its_session(monkeypatch):
+    sent = {}
+    monkeypatch.setattr("flow_sdk.cli.app_config.graph_principal", lambda: {"support": {"desk_id": "course"}})
+    monkeypatch.setattr(conversation_cmd, "_discover_port", lambda: 8001)
+    monkeypatch.setattr(conversation_cmd, "_current_process_id", lambda: PROC_ID)
+    monkeypatch.setattr(conversation_cmd, "_post_json", lambda url, body: sent.update(url=url, body=body))
+    monkeypatch.setattr(conversation_cmd, "_ok", lambda _: None)
+    conversation_cmd.ask_for_help("Help", on_reply="Read the reply")
+    assert sent["url"].endswith("/graph/ask-for-help")
+    assert sent["body"] == {
+        "text": "Help",
+        "recipients": [{"kind": "desk", "desk_project_id": "course"}],
+        "diagnose": False,
+        "origin_process": PROC_ID,
+        "on_reply": "Read the reply",
+    }

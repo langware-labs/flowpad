@@ -56,6 +56,19 @@ STATUS = {
 # ------------------------------------------------------------------ the list
 
 
+def test_size_defaults_to_worker_and_can_be_reset(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from flow_sdk import instance_settings
+
+    monkeypatch.setattr(instance_settings, "get_instance_settings", lambda: SimpleNamespace(instance_dir=tmp_path))
+    for args, expected in [([], "na"), (["md"], "md"), ([], "md"), (["na"], "na"), ([], "na")]:
+        result = runner.invoke(llm_cmd.llm_app, ["size", *args])
+        assert result.exit_code == 0, result.output
+        assert result.stdout.strip() == expected
+    assert runner.invoke(llm_cmd.llm_app, ["size", "unknown"]).exit_code == 2
+
+
 def test_rows_are_numbered_in_the_pickers_own_order():
     rows = llm_cmd._rows(STATUS)
 

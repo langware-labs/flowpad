@@ -199,6 +199,7 @@ export async function askForHelp(request: AskForHelpRequest, files: File[] = [])
 }
 
 export interface HelpRecipients {
+  desk_only?: boolean;
   desks: HelpRecipient[];
   /** ``unknown``: offline, no desk remembered yet — asking still works, it is resolved on delivery. */
   default_state: 'known' | 'unknown' | 'not_configured';

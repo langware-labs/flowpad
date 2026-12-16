@@ -1464,6 +1464,12 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     this.additional_dirs = (this.additional_dirs ?? []).filter((d) => d !== path);
   }
 
+  /** Observe this worker without changing the requested launch model. */
+  async getCurrentModel(): Promise<string | null> {
+    const { model } = await this.get<{ model: string | null }>('current-model');
+    return model;
+  }
+
   // ── Display context (the shown page speaks for itself) ─────────────────────
   // A page shown in this process's display reports its live state. It is bound
   // to the target on display when written, never starts a turn, and reaches the

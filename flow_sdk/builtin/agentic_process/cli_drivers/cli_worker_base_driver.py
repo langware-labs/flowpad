@@ -1861,6 +1861,10 @@ class WorkerDriver(Protocol):
 
     # ── CLI shape ────────────────────────────────────────────────────────────
 
+    async def get_current_model(self, process: "AgenticProcess") -> str | None:
+        """Observe this session's model without sending input or preparing a launch."""
+        ...
+
     def cli_options(self, process: "AgenticProcess") -> AgentOptions:
         """Return a fully-configured options object (model, session_id,
         workdir, add_dirs, agents/skills) for this process — used by

@@ -7482,6 +7482,20 @@ class AgenticProcess(Entity):
             }
         )
 
+    async def get_current_model(self) -> str | None:
+        """Best available observation for this process. Never feed it into a launch."""
+        if self.hub_route:
+            return self.resolved_model_slug
+        try:
+            return await self.driver.get_current_model(self)
+        except Exception:
+            logger.debug("AgenticProcess %s: model unavailable", self.id, exc_info=True)
+            return None
+
+    @action.get(action_name="current-model")
+    async def current_model_action(self) -> ApiSuccessResponse:
+        return ApiSuccessResponse(data={"model": await self.get_current_model()})
+
     @action.get(action_name="cmd-line")
     async def cmd_line_action(self) -> "ApiSuccessResponse":
         """Live launch command for this process, computed on demand.
@@ -8718,7 +8732,7 @@ class AgenticProcess(Entity):
         # and recover_project_action, so a worker binds the real project that
         # owns its directory instead of falling through to @local.
         if not self.project_id and self.workdir:
-            project = await Project.recover_by_path(self.workdir)
+            project = await Project.recover_by_path(self.workdir, mint_in_temp=False)
             if project:
                 self._bind_project_id(project.id)
 

@@ -510,9 +510,10 @@ Not the identity carriers above: those say where an ASSET's id lives. These say 
 
 | Ours | One place | Notes |
 |---|---|---|
-| **principal** | `get_principal()` (`flow_sdk/cli/app_config.py`), `dataContext.currentPrincipal`, hub `GET /current-principal` | Who an instance is signed in to the hub as: a `User` (a person) or an `Identity`. Reported as itself (`user-<id>` / `identity-<id>`), never disguised. |
+| **principal** | `get_principal()` (`flow_sdk/cli/app_config.py`), `dataContext.currentPrincipal`, hub `GET /current-principal` | Who the hub authenticated. The Python SDK recognizes `user-<id>`, `identity-<id>` and `context_graph-<id>`. Compare the complete typed ID. |
+| `ContextGraph` | hub `flowpad/hub/builtin/context_graph.py` | An owned collection that can act as the principal for its own keys. The key's role and the grants reachable from that graph determine access. The owner's other permissions stay with their personal login. |
 | `Identity` | hub `flowpad/hub/builtin/identity.py`, `ts_sdk/src/entities/identity.ts` | A non-human principal. `subject_typeid` is what it acts for: an `agent-<id>` (the agent's own, shared by its boxes) or a `deployment-<id>` (one placement's alone). Minted by the hub only. |
-| `get_user()` / `currentUser` / `/current-user` | same places | The signed-in PERSON only — empty on a box signed in as an `Identity`. Ask the principal for "is this me". |
+| `get_user()` / `currentUser` / `/current-user` | same places | The signed-in person only. Python `get_user()` returns `None` for an identity or graph login. Use `get_principal()` to identify the caller. |
 
 ## Activity (2026-09-03)
 

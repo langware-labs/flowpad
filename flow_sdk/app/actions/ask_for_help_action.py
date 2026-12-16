@@ -49,6 +49,7 @@ from flow_sdk.builtin.flow_message import (
     delivery_rank,
 )
 from flow_sdk.builtin.task import Task
+from flow_sdk.cli.app_config import graph_principal
 from flow_sdk.cloud_client.shared.errors import HubError
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
@@ -106,12 +107,14 @@ IDEMPOTENT_TICKETS = "idempotent_guest_conversation"
 DIAGNOSIS_FILE = "diagnosis.value.json"
 #: The context a help request can carry, in the order the review lists it.
 LOGS_FILE = "logs.value.json"
-CONTEXT_FILES = (DIAGNOSIS_FILE, "screen.value.json", "session.value.json", LOGS_FILE)
+CONTEXT_FILES = ("machine.value.json", DIAGNOSIS_FILE, "screen.value.json", "session.value.json", LOGS_FILE)
 
 
 def _parse_request(body: dict) -> AskForHelpRequest:
     """The request from a JSON body, or from the ``request`` field of a multipart one (with files)."""
-    return AskForHelpRequest.model_validate({k: v for k, v in request_fields(body).items() if k != "files"})
+    return AskForHelpRequest.model_validate(
+        {k: v for k, v in request_fields(body).items() if k not in {"files", "on_reply", "origin_process"}}
+    )
 
 
 @action.post(action_name="ask-for-help", types=None)
@@ -126,6 +129,17 @@ async def ask_for_help() -> ApiResponse:
         ask = _parse_request(body)
     except (ValidationError, ValueError) as e:
         return ApiFailResponse(message=f"Invalid help request: {e}", status_code=400)
+    graph = graph_principal()
+    if body.get("on_reply") and not (
+        graph and ask.desk and body.get("origin_process") and str(body["on_reply"]).strip()
+    ):
+        return ApiFailResponse(message="A reply callback requires a machine desk and a session.", status_code=400)
+    if graph and ask.recipients:
+        desk_id = _desk_id(graph)
+        if not desk_id or ask.people or not ask.desk or ask.desk.desk_project_id not in (None, desk_id):
+            return ApiFailResponse(message="Only the configured help desk can be contacted.", status_code=403)
+        # A shared machine never collects a screen, transcript, logs or diagnosis for its ticket.
+        ask = ask.model_copy(update={"diagnose": False, "diagnosis_id": None, "context": []})
     if not ask.text.strip():
         return ApiFailResponse(message="Say what you need help with", status_code=400)
     if ask.conversation_id and not is_valid_entity_id(ask.conversation_id):
@@ -154,6 +168,8 @@ async def ask_for_help() -> ApiResponse:
     wrote = False
     for one in asks:
         conv, task, created = await _capture_conversation(one, someone)
+        if graph and ask.desk and (conv.initiated_by != graph["typeid"] or conv.remote_project_id != desk_id):
+            return ApiFailResponse(message="The help desk or requester changed.", status_code=403)
         opening = await _opening_message(conv)
         if opening is None:
             wrote = True
@@ -166,6 +182,13 @@ async def ask_for_help() -> ApiResponse:
                 return sent
             opening = await FlowMessage.get_one({"id": sent.data["id"]})
         answers.append((conv, task, opening))
+
+    if wrote and body.get("on_reply"):
+        from flow_sdk.builtin import reply_callbacks  # noqa: PLC0415
+
+        await reply_callbacks.create(
+            str(body["origin_process"]).removeprefix("agentic_process-"), conv.id, opening.id, str(body["on_reply"])
+        )
 
     # A repeat Send (its first answer was lost) finds the request written and its diagnosis running or done --
     # never a second one. Running: that run delivers when it is done. Done: deliver as without a diagnosis.
@@ -215,6 +238,17 @@ async def _recorded(diagnosis_id: str):
     return await diagnosis_value(record) if record is not None else None
 
 
+def _desk_id(graph: dict) -> Optional[str]:
+    return (graph.get("support") or {}).get("desk_id")
+
+
+def _machine_context(graph: dict) -> dict[str, bytes]:
+    """Only technical details from the verified principal. The hub stamps attribution itself."""
+    support = graph.get("support") or {}
+    fields = {k: support[k] for k in ("node_id", "provider", "size") if support.get(k)}
+    return {"machine.value.json": json.dumps(fields).encode()} if fields else {}
+
+
 async def capture_context(ask: AskForHelpRequest, recorded=None) -> dict[str, bytes]:
     """The context files of a request: where the person was, the session on screen, the recent logs, and --
     when asked -- the diagnosis (``run_diagnose`` never raises: a failing diagnose answers its baseline).
@@ -222,6 +256,9 @@ async def capture_context(ask: AskForHelpRequest, recorded=None) -> dict[str, by
     from flow_sdk.diagnose import DiagnosePurpose, build_flow_context, run_diagnose  # noqa: PLC0415
     from flow_sdk.diagnose.baseline import log_tails  # noqa: PLC0415
     from flow_sdk.schema.data_spec.logs_spec import LogsSpec  # noqa: PLC0415
+
+    if graph := graph_principal():
+        return {} if "machine.value.json" in ask.left_out else _machine_context(graph)
 
     ctx = await build_flow_context(
         purpose=DiagnosePurpose.REPORT,
@@ -598,13 +635,19 @@ async def help_request_report() -> ApiResponse:
         return ApiFailResponse(message=LOCAL_MODE_SHARE_MESSAGE, status_code=403)
     someone = request_info.someone_typeid
     diagnosis = _held_diagnosis(conv.id)
-    desk_id, desk_name, pass_on = await _report_target(conv, diagnosis)
+    if graph := graph_principal():
+        desk_id = _desk_id(graph)
+        if not desk_id or conv.initiated_by != graph["typeid"] or conv.remote_project_id not in (None, desk_id):
+            return ApiFailResponse(message="Help desk unavailable for this login", status_code=403)
+        desk_name, pass_on = "Help desk", None
+    else:
+        desk_id, desk_name, pass_on = await _report_target(conv, diagnosis)
     if conv.kind not in (ConversationKind.HELPDESK, ConversationKind.HELPDESK.value):
         conv.kind = ConversationKind.HELPDESK
         conv.remote_project_id = desk_id  # None: resolved at delivery, like any ticket asked offline
     conv.awaits_hub = True
     conv = await conv.save(someone)
-    context = held_context(conv.id)
+    context = _machine_context(graph) if graph else held_context(conv.id)
     line = f"Reported to {desk_name}" + (f" — please pass it on to {pass_on}" if pass_on else "")
     sent = await _send_help_message(conv, line, context, someone, pass_on=pass_on)
     if not isinstance(sent, ApiSuccessResponse):
@@ -635,7 +678,13 @@ async def help_request_share() -> ApiResponse:
         return ApiFailResponse(message=LOCAL_MODE_SHARE_MESSAGE, status_code=403)
     fields = request_fields(await request_info.get_post_data() or {})
     left_out = set(fields.get("left_out") or [])
-    context = {n: c for n, c in held_context(conv.id).items() if n not in left_out}
+    if graph := graph_principal():
+        desk_id = _desk_id(graph)
+        if not desk_id or conv.initiated_by != graph["typeid"] or conv.remote_project_id != desk_id:
+            return ApiFailResponse(message="Help desk unavailable for this login", status_code=403)
+    context = {
+        n: c for n, c in held_context(conv.id).items() if n not in left_out and (not graph or n == "machine.value.json")
+    }
     someone = request_info.someone_typeid
     if not conv.hub_bound:
         conv.awaits_hub = True
@@ -935,11 +984,12 @@ async def _capture_conversation(ask: AskForHelpRequest, someone) -> tuple[Conver
         return conv, task, False
 
     desk = ask.desk
+    graph = graph_principal()
     if desk is not None:
         from flow_sdk.app.actions.flow_message_action import _ticket_title, resolve_desk_here  # noqa: PLC0415
 
-        desk_id = desk.desk_project_id
-        if not desk_id:
+        desk_id = _desk_id(graph) if graph else desk.desk_project_id
+        if not graph and not desk_id:
             known = await resolve_desk_here(ask.project_id)
             desk_id = known.project_id if known else None  # unknown offline: resolved at delivery
         conv = Conversation(
@@ -957,6 +1007,8 @@ async def _capture_conversation(ask: AskForHelpRequest, someone) -> tuple[Conver
         conv = Conversation(id=conv_id, title=ask.title.strip() or _ticket_title(ask.text))
         if _is_diagnosis(ask):
             conv.channel = DIAGNOSIS.name
+    if graph:
+        conv.initiated_by = graph["typeid"]
     conv.awaits_hub = bool(ask.recipients) and ask.send is HelpSend.WHEN_DIAGNOSED
     conv.origin_project_id = ask.project_id
     conv = await conv.save(someone)
@@ -1099,6 +1151,15 @@ async def _open_ticket(conv: Conversation, opening: FlowMessage) -> Optional[Hub
             code="hub_too_old",
             message="The help desk needs a newer hub to take this.",
         )
+    graph = graph_principal()
+    if graph or (conv.initiated_by or "").startswith("context_graph-"):
+        if (
+            not graph
+            or conv.initiated_by != graph["typeid"]
+            or not conv.remote_project_id
+            or conv.remote_project_id != _desk_id(graph)
+        ):
+            return HubFailure(kind=HubFailureKind.REJECTED, message="The help desk or requester changed.")
     if not conv.remote_project_id:
         desk = await resolve_helpdesk(conv.origin_project_id)
         if desk is None:
@@ -1112,6 +1173,7 @@ async def _open_ticket(conv: Conversation, opening: FlowMessage) -> Optional[Hub
         "conversation_id": conv.id,
         "id": opening.id,
         "text": opening.text,
+        **({"kind": opening.kind} if graph else {}),
         "context": [str(c) for c in (opening.shared_context_entities or [])],
         "attachment": [a.model_dump(mode="json") for a in (opening.attachment or [])],
         **({"body_status": "uploading"} if opening.has_body() else {}),
@@ -1200,6 +1262,15 @@ async def help_recipients() -> ApiResponse:
     body = (await request_info.get_post_data() or {}) if request_info else {}
     project_id = (body.get("project_id") or "").strip() or None
 
+    if graph := graph_principal():
+        dest = _desk_id(graph)
+        return ApiSuccessResponse(
+            data={
+                "desk_only": True,
+                "desks": [{"kind": "desk", "desk_project_id": dest, "name": "Help desk"}] if dest else [],
+                "default_state": "known" if dest else "not_configured",
+            }
+        )
     desks: list[dict] = []
     own = await _portal_queue_id(project_id)
     if own:

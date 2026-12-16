@@ -1,0 +1,14 @@
+{
+  "type": "agent",
+  "id": "0d73288a-19a8-4182-b0f8-9128d5a10da6",
+  "name": "task_recap",
+  "description": "Reads a task and the end of its conversation and answers with its recap: one summary line and up to three one-click updates (a message, an assignee, a status).",
+  "avatar": "📋",
+  "worker_type": "claude",
+  "model": "sm",
+  "permission_mode": "bypassPermissions",
+  "cli_options": {
+    "ignore_user_mcp_servers": true
+  },
+  "enabled": true
+}

@@ -404,6 +404,14 @@ export const VIEWER_REGISTRY: Partial<Record<ViewType, ViewerMeta>> = {
     tabLocation: 'dedicated',
     canAddAsTab: false,
   },
+  // The help button's two lists at full size (page=hub and desk). Pointer = the tab (`open`), folded.
+  [ViewType.MY_TASKS]: {
+    title: msg`My tasks`,
+    iconName: 'ListTodo',
+    tabLocation: 'dedicated',
+    canAddAsTab: false,
+    foldsPointer: true,
+  },
   // Machines (page=hub): sandboxes and connected computers. No pointer.
   [ViewType.MACHINES]: {
     title: msg`Machines`,

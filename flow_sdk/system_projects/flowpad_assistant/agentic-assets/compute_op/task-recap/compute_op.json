@@ -1,0 +1,15 @@
+{
+  "type": "compute_op",
+  "id": "db675083-9b91-48d9-8669-e7efebe08de5",
+  "name": "task-recap",
+  "label": "Recap a task",
+  "description": "Where a task stands, in one line, and up to three one-click updates (a message, an assignee, a status). Its input is a task.digest (the task-digest block); it writes nothing.",
+  "subkind": "agent",
+  "exe_data": {
+    "agent": "task_recap",
+    "retries": 1,
+    "prompt": "Recap the task in your input folder (a task.digest). Your result is a task.recap: copy task, status, conversation and people from the digest as they are, then write summary and actions."
+  },
+  "input": "task.digest",
+  "output": "task.recap"
+}

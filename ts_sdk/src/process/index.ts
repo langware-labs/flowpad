@@ -11,6 +11,7 @@ export {
   WorkerStatus,
   WorkerMode,
   WorkerModelTier,
+  NATIVE_MODEL,
   parseUIUri,
   getWorkerMode,
   ExecutionMode,

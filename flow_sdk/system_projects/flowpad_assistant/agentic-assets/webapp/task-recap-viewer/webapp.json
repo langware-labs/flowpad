@@ -1,0 +1,11 @@
+{
+  "name": "task-recap-viewer",
+  "title": "Task recap viewer",
+  "description": "Shows a task's recap: where it stands in one line, and up to three one-click updates — a message in its conversation, a new owner, a new status — each with a card that shows it and lets you edit it before it runs.",
+  "kind": "application.web.viewer",
+  "build": ".",
+  "views": [
+    {"kind": "task.recap", "shows": ["single"]}
+  ],
+  "module": "viewer.js"
+}
