@@ -191,6 +191,42 @@ async def test_a_redeploy_is_adopted_after_the_hubs_row_was_mirrored_onto_this_m
 
 
 @pytest.mark.asyncio
+async def test_a_redeploy_continues_its_agents_placement_behind_one_with_no_agent(tmp_path):
+    from flow_sdk.builtin.agent_cloud_deploy import DeployContext, _unplaced
+    from flow_sdk.builtin.project import Project
+
+    agent = await _agent(tmp_path, "redeploy")
+    project = await Project.get_by_id(agent.project_id)
+    bare = await _cloud_place(agent, environment="production")
+    bare.main_agent_id = None
+    await bare.save()
+    live = await _cloud_place(agent, environment="production")
+
+    ctx = DeployContext(project, agent, None, "production", "e2b", None)
+    assert await _unplaced(ctx) == str(live.id)
+
+
+@pytest.mark.asyncio
+async def test_a_deploy_that_could_mean_two_placements_is_refused_unless_it_names_one(tmp_path):
+    from flow_sdk.builtin.agent_cloud_deploy import DeployContext, SeveralPlacements, _refuse_several
+    from flow_sdk.builtin.project import Project
+
+    agent = await _agent(tmp_path, "two-places")
+    project = await Project.get_by_id(agent.project_id)
+    first = await _cloud_place(agent, environment="production")
+    second = await _cloud_place(agent, environment="production")
+    await _cloud_place(agent, environment="staging")
+
+    ctx = DeployContext(project, agent, None, "production", "e2b", None)
+    with pytest.raises(SeveralPlacements) as refused:
+        await _refuse_several(ctx)
+    assert {d["id"] for d in refused.value.deployments} == {str(first.id), str(second.id)}
+
+    ctx.deployment_id = str(second.id)
+    await _refuse_several(ctx)
+
+
+@pytest.mark.asyncio
 async def test_an_own_machine_deploy_continues_only_the_placement_on_that_machine(tmp_path):
     from flow_sdk.builtin.agent_cloud_deploy import DeployContext, _unplaced
 

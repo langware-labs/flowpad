@@ -118,6 +118,10 @@ def deploy(
         bool,
         typer.Option("--move", help="The agent runs on another machine: move that deployment, cleaning the old one."),
     ] = False,
+    deployment: Annotated[
+        Optional[str],
+        typer.Option("--deployment", help="The deployment to update, by id, when the agent has several there."),
+    ] = None,
     machine_size: Annotated[
         Optional[DeployMachineSize], typer.Option("--machine-size", help="The cloud machine's size for this deploy.")
     ] = None,
@@ -141,6 +145,8 @@ def deploy(
         body["identity"] = identity
     if move:
         body["confirm_move"] = True
+    if deployment:
+        body["deployment_id"] = deployment
     if machine_size:
         body["machine_size"] = machine_size.value
     if value:

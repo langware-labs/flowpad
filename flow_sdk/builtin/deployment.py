@@ -518,10 +518,8 @@ class Deployment(Entity):
         provider: str,
         *,
         environment: str | None = None,
-        node_id: str | None = None,
     ) -> Optional["Deployment"]:
-        """The placement of *parent_type_id* on *provider* (in *environment* and on the machine *node_id*, when
-        given), or None.
+        """The placement of *parent_type_id* on *provider* (in *environment*, when given), or None.
 
         THE idempotency seam. Re-deploying converges here rather than on a
         derived id: an id is a name, not a fact about the thing, and a key baked
@@ -536,18 +534,14 @@ class Deployment(Entity):
         wanted = str(provider).strip()
         # One placement per environment: a staging and a production machine of the same element on the same
         # provider are two rows.
-        found = [
-            row
-            for row in rows
-            if row.target.provider == wanted
-            and (environment is None or (row.environment or DEFAULT_ENVIRONMENT) == environment)
-        ]
-        if node_id is None:
-            return next(iter(found), None)
-        # The row already on that machine; else one planned for an own machine and on none yet (a deploy refused or
-        # taken back), continued there.
-        return next((row for row in found if row.compute_node_id == node_id), None) or next(
-            (row for row in found if row.compute_node_id is None), None
+        return next(
+            (
+                row
+                for row in rows
+                if row.target.provider == wanted
+                and (environment is None or (row.environment or DEFAULT_ENVIRONMENT) == environment)
+            ),
+            None,
         )
 
     @classmethod
