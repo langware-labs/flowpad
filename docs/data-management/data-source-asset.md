@@ -221,6 +221,16 @@ hub places the deployment's own value on its machine. The WhatsApp Cloud API's `
 (`migration_2026_09_place_settings`: the value into the credential at this computer, the key out
 of the file).
 
+**`auth` is the older form of `dependencies`,** and every reader sees it as that: `declared_dependencies`
+(`flow_sdk/dependencies/declared.py`)
+reads `auth`, `permissions` and a source's `required_capabilities` into the one dependency shape
+(`DependencySpec`, the same entries a `flow.json` holds — [asset dependencies](../snippets/asset-dependencies.md)):
+`connector` → a connection (its permissions' read scopes, and their write scopes asked only by a source that
+writes), `credential` → that credential with its `vars`, `env` / `secrets` → an inline credential. Its first
+entry is the one the source signs in with (`sign_in_of`). Setup, readiness, Verify, `DataSource.connections`
+and the scopes a connect asks for (`wanted_scopes`) all read that shape; a driver, a source or an agent may
+also declare `dependencies` itself, and a name it declares wins over one read from `auth`.
+
 One resolver reads all four (`flow_sdk/ingest/credentials.py`) and hands the result to
 the source as `self.credentials` — a source never reads the environment, the secret
 store or the connection store itself. `connector` is this machine's connection to that

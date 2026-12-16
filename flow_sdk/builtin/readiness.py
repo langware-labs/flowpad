@@ -87,39 +87,47 @@ def connection_of(req: RequirementSpec) -> Optional[tuple[str, list[str]]]:
 async def requirements_of_source(
     source: "DataSource", project: Any = None, *, known: Any = None
 ) -> list[RequirementSpec]:
-    """What one data source needs, from its driver: permissions, a credential, variables. ``known``:
+    """What one data source needs, read from its one dependency shape (``declared_dependencies``: the
+    driver's needs, then the source's own): connections, credentials, variables. ``known``:
     ``(credentials in scope, shipped templates)`` the caller already read (either may be ``None``)."""
     from flow_sdk import permissions  # noqa: PLC0415
+    from flow_sdk.dependencies.declared import declared_dependencies  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.credential_spec import CredentialSpec  # noqa: PLC0415
 
-    auth = await auth_of(source)
-    if auth is None:
+    driver = await driver_of(source.provider or "")
+    if driver is None:
         return []
     used_by = [str(source.name or source.id)]
-    out = [
-        RequirementSpec(kind=REQUIREMENT_PERMISSION, name=need.permission, why=need.why, derived=True, used_by=used_by)
-        for need in permissions.needs_of_driver(source.provider or "", writes=not getattr(source, "read_only", False))
-    ]
-    if auth.connector and not any(r.kind == REQUIREMENT_PERMISSION for r in out):
-        out.append(
-            RequirementSpec(
-                kind=REQUIREMENT_CONNECTION,
-                name=auth.connector,
-                scopes=list(auth.scopes),
-                derived=True,
-                used_by=used_by,
-            )
-        )
-    if auth.credential:
-        out.append(
-            RequirementSpec(
-                kind=REQUIREMENT_CREDENTIAL,
-                name=auth.credential,
-                vars=list(auth.vars.values()),
-                derived=True,
-                used_by=used_by,
-            )
-        )
-    names = list(auth.env) if auth.env else list(auth.secrets)
+    writes = not getattr(source, "read_only", False)
+    out: list[RequirementSpec] = []
+    names: list[str] = []
+    for dep in declared_dependencies(source, driver=driver).values():
+        asked = [
+            (name, mapping) for name in dep.permissions
+            if not ((mapping := permissions.mapping(name)) is not None and mapping.writes and not writes)
+        ]
+        if asked:  # the permission words, each asked only when this source uses it
+            out += [
+                RequirementSpec(
+                    kind=REQUIREMENT_PERMISSION, name=name, why=mapping.why if mapping else dep.why,
+                    derived=True, used_by=used_by, optional=dep.optional,
+                )
+                for name, mapping in asked
+            ]
+        elif dep.connection is not None:
+            conn = dep.connection
+            scopes = list(dict.fromkeys([*conn.scopes, *(conn.write_scopes if writes else [])]))
+            out.append(RequirementSpec(
+                kind=REQUIREMENT_CONNECTION, name=conn.provider, scopes=scopes, why=dep.why,
+                derived=True, used_by=used_by, optional=dep.optional,
+            ))
+        elif isinstance(dep.credential, str):
+            out.append(RequirementSpec(
+                kind=REQUIREMENT_CREDENTIAL, name=dep.credential, vars=list(dep.vars.values()), why=dep.why,
+                derived=True, used_by=used_by, optional=dep.optional,
+            ))
+        elif isinstance(dep.credential, CredentialSpec):
+            names += list(dep.vars) or list(dep.credential.vars)
     if names:
         from flow_sdk.builtin.credential_service import credential_for_need  # noqa: PLC0415
 

@@ -28,7 +28,7 @@ from flow_sdk.core.setup.skip_mark import SetupSkippable, write_projection
 from flow_sdk.schema.data_spec.asset_setup_spec import SetupSkipSpec
 from flow_sdk.schema.data_spec.credential_contract import SCOPE_PROJECT, SCOPE_SYSTEM, SCOPE_USER, CredentialKind
 from flow_sdk.schema.data_spec.compute_op_spec import CliOp
-from flow_sdk.schema.data_spec.credential_spec import CURRENT_SCHEMA, CredentialVarSpec
+from flow_sdk.schema.data_spec.credential_spec import SignInMethodSpec, CURRENT_SCHEMA, CredentialVarSpec
 from flow_sdk.schema.data_spec.credential_status_spec import CredentialTestResultSpec
 from flow_sdk.schema.data_spec.credential_status_spec import CredentialWaySpec
 from flow_sdk.schema.data_spec.setup_stage_spec import SetupStageSpec
@@ -95,6 +95,8 @@ class Credential(SetupSkippable, Entity):
     vars: dict[str, CredentialVarSpec] = APIField(default_factory=dict)
     #: How each ONE_OF way of several variables is offered (``CredentialSpec.ways``).
     ways: dict[str, CredentialWaySpec] = APIField(default_factory=dict)
+    signin_methods: dict[str, SignInMethodSpec] = APIField(default_factory=dict)
+    recommended: str = APIField(default="")
     #: A root installed it (``CredentialSpec.derived``); else the project authored it.
     derived: bool = APIField(default=False)
     #: Skipped in this project's setup on THIS machine (``SetupSkipSpec``). PRIVATE: a skip is a person's choice

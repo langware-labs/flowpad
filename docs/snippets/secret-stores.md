@@ -279,7 +279,7 @@ async with await source.open() as live:  # open() loads `names` from the bound s
     ...
 ```
 
-What a source reads, per manifest `auth` shape (`ingest/credentials.resolve_credentials`):
+What a source reads, per manifest `auth` shape — through the dependency it signs in with (`declared_dependencies.sign_in_of`, then `ingest/credentials.resolve_credentials`):
 
 * **`env`** — the names, from the bound store. Unbound: the default store
   (`SecretStore.get()`, when there is a current project), then the process
@@ -336,7 +336,7 @@ from flow_sdk.builtin.data_source import DataSource
 from flow_sdk.connections import Connection, MissingScopes, NotConnected
 
 source = await DataSource.get("work drive")
-providers = source.connections.names()  # ["google"] — from the manifest's auth.connector
+providers = source.connections.names()  # ["google"] — the connections among its declared dependencies
 
 try:
     google = await Connection.get("google")  # the held grant for this user
@@ -405,8 +405,9 @@ each var `present`, `found_in: "env"`; it never carries a value.
 
 It **collects** what the project's installed roots need — its data sources, agents, dependencies and
 the credentials it authored itself (each requirement lists its `roots`; a driver or a template alone
-needs nothing, and collecting declares nothing) — from the auth of every data source it holds —
-a driver's `auth.connector` is a connection, `auth.credential` a credential, and `auth.env` /
+needs nothing, and collecting declares nothing) — from the dependencies of every data source it holds
+(`declared_dependencies`: its driver's `auth` and `permissions`, then its own) — a driver's
+`auth.connector` is a connection, `auth.credential` a credential, and `auth.env` /
 `auth.secrets` names map to whichever credential (declared, else a shipped template) declares
 them. A name nothing declares is reported, never guessed. It then **compiles** a wizard, held in
 memory and never written, and runs it with the stock runner:

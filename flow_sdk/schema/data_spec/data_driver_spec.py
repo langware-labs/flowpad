@@ -7,6 +7,7 @@ from typing import Any, ClassVar, Optional
 from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from flow_sdk._compat import StrEnum
+from flow_sdk.schema.data_spec.dependency_spec import Dependencies
 from flow_sdk.schema.data_spec.permission_spec import PermissionMappingSpec, validate_permission
 from flow_sdk.schema.data_spec.setup_stage_spec import SetupStageSpec, unique_stages
 from flow_sdk.schema.data_spec.spec import DataSpec
@@ -240,6 +241,8 @@ class DataDriverSpec(DataSpec):
     #: and how each is granted. ``auth`` stays the wire truth; this is the vocabulary requirements,
     #: readiness and consent speak (``flow_sdk/permissions.py``).
     permissions: dict[str, PermissionMappingSpec] = Field(default_factory=dict)
+    #: What this asset needs, in the one dependency shape (``dependency_spec``).
+    dependencies: Dependencies = Field(default_factory=dict)
     #: Supported reflect modes, head first as the default. A list because the
     #: picker must not offer a mode that silently fails.
     reflect: list[str] = Field(default_factory=lambda: ["record"])
@@ -347,6 +350,18 @@ class DataDriverSpec(DataSpec):
         if len(modes) > 1 and ReflectMode.RECORD.value in modes:
             raise ValueError("reflect cannot offer 'record' alongside filesystem modes")
         return modes
+
+    @model_validator(mode="before")
+    @classmethod
+    def _auth_from_dependencies(cls, data: Any) -> Any:
+        """A driver declares what it needs in ``dependencies`` only; ``auth`` — what its runtime reads its
+        values with — is computed from the first of them, never written beside them."""
+        from flow_sdk.schema.data_spec.dependency_spec import sign_in_auth  # noqa: PLC0415
+
+        if isinstance(data, dict) and data.get("dependencies") and data.get("auth") is None:
+            if (auth := sign_in_auth(data["dependencies"])) is not None:
+                data = {**data, "auth": auth}
+        return data
 
     @model_validator(mode="before")
     @classmethod

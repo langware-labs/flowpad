@@ -23,6 +23,7 @@ from typing import ClassVar, Optional
 
 from pydantic import PrivateAttr, computed_field
 
+from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing
 from flow_sdk.core import Entity
 from flow_sdk.core import action as core_action
@@ -90,6 +91,8 @@ class DataDriver(DriverRuntime, Entity):
     requires: dict[str, str] = APIField(default_factory=dict)
     auth: Optional[AuthSpec] = APIField(default=None)
     permissions: dict[str, PermissionMappingSpec] = APIField(default_factory=dict)
+    #: What it needs, in the one dependency shape (``schema/data_spec/dependency_spec.py``).
+    dependencies: dict[str, DependencySpec] = APIField(default_factory=dict)
     webhook: Optional[DriverWebhookSpec] = APIField(default=None)
     hub_desk: Optional[str] = APIField(default=None)
     setup_wizards: list[SetupStageSpec] = APIField(default_factory=list)

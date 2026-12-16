@@ -72,13 +72,33 @@ _MANIFEST_FIELDS = (
     "optional_scopes",
     "vars",
     "ways",
+    "signin_methods",
+    "recommended",
     "derived",
 )
 
 
 def _manifest_of(spec: "Credential") -> dict[str, Any]:
     """``spec`` as the manifest ``save_credential`` takes — what re-saving it would write."""
-    return {"name": spec.name, **{field: getattr(spec, field) for field in _MANIFEST_FIELDS}}
+    manifest = {"name": spec.name, **{field: getattr(spec, field) for field in _MANIFEST_FIELDS}}
+    return authored(manifest)
+
+
+def authored(manifest: dict[str, Any]) -> dict[str, Any]:
+    """The manifest as it is written: ``signin_methods`` and the variables that hold values — never the
+    per-variable view computed from them (the ONE_OF marks, ``way``, a connection's stand-in variable, ``ways``)."""
+    from flow_sdk.schema.data_spec.credential_spec import _is_oauth, _is_one_of, _plain  # noqa: PLC0415
+
+    if not manifest.get("signin_methods"):
+        return manifest
+
+    def plain(var: Any) -> Any:
+        var = _plain(var)
+        if _is_oauth(var):
+            return None
+        return {k: v for k, v in var.items() if k not in ("required", "way")} if _is_one_of(var) else var
+    held = {name: plain(var) for name, var in (manifest.get("vars") or {}).items()}
+    return {**{k: v for k, v in manifest.items() if k != "ways"}, "vars": {k: v for k, v in held.items() if v is not None}}
 
 
 class CredentialError(ValueError):

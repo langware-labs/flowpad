@@ -25,6 +25,14 @@ from flow_sdk.core.wizard.state import input_env
 from flow_sdk.schema.data_spec.credential_spec import CredentialSpec
 from flow_sdk.schema.data_spec.project_setup_spec import ONE_OF_INPUT, input_name
 
+
+def _driver(auth):
+    """A driver as the resolver reads it: its ``auth`` is the dependency it signs in with."""
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    return SimpleNamespace(name="probe", auth=auth, permissions={})
+
+
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase timeout without approval
 
 SA_KEY = json.dumps({"type": "service_account", "project_id": "demo", "private_key": "-----not-a-real-key-----"})
@@ -384,11 +392,11 @@ async def test_the_source_is_handed_the_chosen_way(project, templates, monkeypat
     auth = AuthSpec(credential="mailbox", vars={ADDRESS: ADDRESS, APP_PASSWORD: APP_PASSWORD})
     row = SimpleNamespace(secret_store=None, deployment_id="")
 
-    unchosen = await resolver.resolve_credentials(auth, row)
+    unchosen = await resolver.resolve_credentials(_driver(auth), row)
     assert (unchosen.choice, unchosen.token) == (APP_PASSWORD, None), "a stored value before a grant"
 
     await write_setup_choice(await Credential.get("mailbox", project), GOOGLE)
-    google = await resolver.resolve_credentials(auth, row)
+    google = await resolver.resolve_credentials(_driver(auth), row)
     assert google.choice == GOOGLE and google.token.get_secret_value() == "ya29.token"
     assert google.value(ADDRESS) == "me@gmail.com", "a MUST value always rides along"
     assert google.identity == "me@gmail.com", "the sign-in says who signed in"
@@ -499,11 +507,11 @@ async def test_a_google_grant_without_the_ways_scope_does_not_take_the_way(proje
     auth = AuthSpec(credential="mailbox", vars={ADDRESS: ADDRESS, APP_PASSWORD: APP_PASSWORD})
     row = SimpleNamespace(secret_store=None, deployment_id="")
 
-    drive_only = await resolver.resolve_credentials(auth, row)
+    drive_only = await resolver.resolve_credentials(_driver(auth), row)
     assert drive_only.token is None, "a grant without the mail scope never hands IMAP a Drive token"
 
     granted.append(MAIL)
-    with_mail = await resolver.resolve_credentials(auth, row)
+    with_mail = await resolver.resolve_credentials(_driver(auth), row)
     assert with_mail.choice == GOOGLE and with_mail.token.get_secret_value() == "ya29.token"
 
 

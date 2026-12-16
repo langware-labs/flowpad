@@ -60,25 +60,24 @@ async def _group_of(source) -> str:
 
 
 async def _scopes_of(provider: str, source) -> list[str]:
+    from flow_sdk.builtin.readiness import driver_of  # noqa: PLC0415
     from flow_sdk.core.oauth.provider_registry import get_local_provider, local_providers  # noqa: PLC0415
-    from flow_sdk.permissions import (  # noqa: PLC0415
-        read_scopes_of_driver,
-        row_scopes_of_driver,
-        write_scopes_of_driver,
-    )
+    from flow_sdk.dependencies.declared import declared_dependencies  # noqa: PLC0415
 
     asked = (provider or "").strip().lower()
     local = get_local_provider(asked) or next((p for p in local_providers() if (p.hub_name or "").lower() == asked), None)
     names = {asked, *([local.name.lower(), (local.hub_name or "").lower()] if local is not None else [])} - {""}
-    driver = str(source.provider or "")
     # A provider's own set covers sign-in only; each source asks for what it reads, always, and for
-    # what it writes back only when it is not read-only.
-    def matching(listed_by: dict) -> set[str]:
-        return {s for connector, listed in listed_by.items() if connector.lower() in names for s in listed}
-
-    wanted = matching(read_scopes_of_driver(driver))
+    # what it writes back only when it is not read-only — a dataset's rows in its store, or its writes.
+    driver = await driver_of(str(source.provider or ""))
+    conns = [
+        d.connection for d in declared_dependencies(source, driver=driver).values()
+        if d.connection is not None and d.connection.provider.lower() in names
+    ]
+    wanted = {s for c in conns for s in c.scopes}
     if not getattr(source, "read_only", False):
-        wanted |= matching(row_scopes_of_driver(driver) if await _holds_rows(source) else write_scopes_of_driver(driver))
+        rows = await _holds_rows(source)
+        wanted |= {s for c in conns for s in (c.row_scopes if rows else c.write_scopes)}
     if local is not None:
         wanted &= set(local.optional_scopes)
         wanted -= set(local.scopes)

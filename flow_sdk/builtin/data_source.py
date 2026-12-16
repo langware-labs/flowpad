@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Optional
 
 from pydantic import computed_field, field_validator, model_validator
 
+from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 from flow_sdk._compat import StrEnum
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing, persist_policy
 from flow_sdk.builtin.source_item import MessageSpec
@@ -234,6 +235,8 @@ class DataSource(SetupSkippable, Entity):
     required_capabilities: list[str] = APIField(
         default_factory=list, description="Capability kinds that must be AVAILABLE to poll"
     )
+    #: What it needs, in the one dependency shape (``schema/data_spec/dependency_spec.py``).
+    dependencies: dict[str, DependencySpec] = APIField(default_factory=dict)
 
     # ── driver config — provider-opaque, the subsystem never reads inside ──
     config: dict = APIField(default_factory=dict)
@@ -532,16 +535,17 @@ class DataSource(SetupSkippable, Entity):
 
     @property
     def connections(self) -> "ConnectionRequirements":
-        """The provider this source acts as, and the scopes it needs — its manifest's ``auth.connector``."""
+        """The providers this source acts as, and the scopes it needs — the connections of its one dependency
+        shape (``declared_dependencies``); writing back adds each connection's write scopes."""
         from flow_sdk.connections import ConnectionRequirements  # noqa: PLC0415
-        from flow_sdk.permissions import write_scopes_of_driver  # noqa: PLC0415
+        from flow_sdk.dependencies.declared import declared_dependencies  # noqa: PLC0415
 
-        auth = self._auth()
-        wanted = {auth.connector: list(auth.scopes)} if auth is not None and auth.connector else {}
-        if not self.read_only:
-            # Writing back takes more than reading: the driver's ``writes`` permissions, on the same connection.
-            for connector, scopes in write_scopes_of_driver(self.provider or "").items():
-                wanted[connector] = list(dict.fromkeys([*wanted.get(connector, []), *scopes]))
+        stype = self._driver()
+        wanted: dict[str, list[str]] = {}
+        for dep in declared_dependencies(self, driver=getattr(stype, "manifest", None)).values():
+            if (conn := dep.connection) is not None:
+                scopes = [*conn.scopes, *([] if self.read_only else conn.write_scopes)]
+                wanted[conn.provider] = list(dict.fromkeys([*wanted.get(conn.provider, []), *scopes]))
         return ConnectionRequirements(wanted)
 
     async def set_secret_store(self, store) -> None:

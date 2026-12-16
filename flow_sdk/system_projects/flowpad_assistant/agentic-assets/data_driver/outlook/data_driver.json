@@ -5,12 +5,22 @@
   "icon_name": "Microsoft",
   "description": "An Outlook mailbox — Outlook.com, Hotmail or Microsoft 365 — read and sent through Microsoft Graph. Connect Microsoft, then name the address.",
   "kind": "datasource.api.outlook",
-  "auth": {
-    "connector": "microsoft",
-    "scopes": [
-      "Mail.ReadWrite",
-      "Mail.Send"
-    ]
+  "dependencies": {
+    "connection.microsoft": {
+      "connection": {
+        "provider": "microsoft",
+        "scopes": [
+          "Mail.ReadWrite"
+        ],
+        "write_scopes": [
+          "Mail.Send"
+        ]
+      },
+      "permissions": [
+        "permission.microsoft.mail.read",
+        "permission.microsoft.mail.send"
+      ]
+    }
   },
   "permissions": {
     "permission.microsoft.mail.read": {

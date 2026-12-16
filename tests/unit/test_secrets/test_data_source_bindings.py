@@ -18,6 +18,14 @@ from flow_sdk.secrets import SecretStore
 from flow_sdk.sources.credentials import AuthShape
 from flow_sdk.sources.families import RecordSource
 
+
+def _driver(auth):
+    """A driver as the resolver reads it: its ``auth`` is the dependency it signs in with."""
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    return SimpleNamespace(name="probe", auth=auth, permissions={})
+
+
 pytestmark = pytest.mark.timeout(30)  # do not increase timeout without approval
 
 KEYED = AuthSpec(env=["KEYED_API_KEY"])
@@ -108,15 +116,15 @@ async def test_env_names_load_from_the_bound_store_then_the_default_store_then_t
     row = make_data_source(_KeyedSource.provider)
     monkeypatch.setenv("KEYED_API_KEY", "from-environ")
 
-    assert _value(await resolve_credentials(KEYED, row), "KEYED_API_KEY") == "from-environ"
+    assert _value(await resolve_credentials(_driver(KEYED), row), "KEYED_API_KEY") == "from-environ"
 
     await (await SecretStore.get()).save({"KEYED_API_KEY": "from-project-file"})
-    assert _value(await resolve_credentials(KEYED, row), "KEYED_API_KEY") == "from-project-file"
+    assert _value(await resolve_credentials(_driver(KEYED), row), "KEYED_API_KEY") == "from-project-file"
 
     bound = await SecretStore.get("vault", {"prefix": "keyed."})
     await bound.save({"KEYED_API_KEY": "from-vault"})
     row.secret_store = bound.ref
-    resolved = await resolve_credentials(KEYED, row)
+    resolved = await resolve_credentials(_driver(KEYED), row)
     assert resolved.shape == AuthShape.ENV and _value(resolved, "KEYED_API_KEY") == "from-vault"
 
 
@@ -124,7 +132,7 @@ async def test_outside_a_project_an_unbound_source_still_reads_the_environment(h
     monkeypatch.chdir(home)
     monkeypatch.setenv("KEYED_API_KEY", "from-environ")
 
-    assert _value(await resolve_credentials(KEYED, make_data_source("keyed")), "KEYED_API_KEY") == "from-environ"
+    assert _value(await resolve_credentials(_driver(KEYED), make_data_source("keyed")), "KEYED_API_KEY") == "from-environ"
 
 
 async def test_secret_keys_load_from_the_bound_store_before_the_machine_secret_and_never_the_config(home):
@@ -133,14 +141,14 @@ async def test_secret_keys_load_from_the_bound_store_before_the_machine_secret_a
     auth = AuthSpec(secrets={"api_key": "ingest_api.binding-test"})
     row = make_data_source("secrets-test", config={"api_key": "from-config"})
 
-    assert "api_key" not in (await resolve_credentials(auth, row)).values, "a config is value-free"
+    assert "api_key" not in (await resolve_credentials(_driver(auth), row)).values, "a config is value-free"
     write_secret("ingest_api.binding-test", "from-machine-secret")
-    assert _value(await resolve_credentials(auth, row), "api_key") == "from-machine-secret"
+    assert _value(await resolve_credentials(_driver(auth), row), "api_key") == "from-machine-secret"
 
     bound = await SecretStore.get("vault", {"prefix": "agentmail-work."})
     await bound.save({"api_key": "from-bound-store"})
     row.secret_store = bound.ref
-    assert _value(await resolve_credentials(auth, row), "api_key") == "from-bound-store"
+    assert _value(await resolve_credentials(_driver(auth), row), "api_key") == "from-bound-store"
 
 
 async def test_a_connector_reads_the_bound_connection(monkeypatch):
@@ -155,9 +163,9 @@ async def test_a_connector_reads_the_bound_connection(monkeypatch):
     auth = AuthSpec(connector="google", scopes=["drive.readonly"])
     row = make_data_source("drive-binding-test")
 
-    await resolve_credentials(auth, row)
+    await resolve_credentials(_driver(auth), row)
     row.connection = "google-work"
-    resolved = await resolve_credentials(auth, row)
+    resolved = await resolve_credentials(_driver(auth), row)
 
     assert asked == ["google", "google-work"]
     assert resolved.token.get_secret_value() == "token-for-google-work"
@@ -197,7 +205,7 @@ async def test_a_credential_resolves_from_the_owning_agents_project_declaration(
     agent = await _agent_in(project)
     row = make_data_source("channel-test", owner=f"agent-{agent.id}", config={"api_key": "from-config"})
 
-    resolved = await resolve_credentials(CHANNEL, row)
+    resolved = await resolve_credentials(_driver(CHANNEL), row)
 
     assert resolved.shape == AuthShape.SECRETS and _value(resolved, "api_key") == "from-project-env-local"
 
@@ -226,7 +234,7 @@ async def test_a_source_answered_by_a_production_deployment_reads_production_val
     placed = await _production_deployment()
     row = make_data_source("channel-test", owner=f"agent-{agent.id}", answer_place=str(placed.id))
 
-    assert _value(await resolve_credentials(CHANNEL, row), "api_key") == "prod-key"
+    assert _value(await resolve_credentials(_driver(CHANNEL), row), "api_key") == "prod-key"
 
 
 async def test_an_unplaced_source_reads_the_environment_of_the_deployment_this_process_serves(project, monkeypatch):
@@ -235,10 +243,10 @@ async def test_an_unplaced_source_reads_the_environment_of_the_deployment_this_p
     await _channel_pack_in_two_environments(project)
     agent = await _agent_in(project)
     row = make_data_source("channel-test", owner=f"agent-{agent.id}")
-    assert _value(await resolve_credentials(CHANNEL, row), "api_key") == "dev-key"
+    assert _value(await resolve_credentials(_driver(CHANNEL), row), "api_key") == "dev-key"
 
     monkeypatch.setenv(DEPLOYMENT_ENV, str((await _production_deployment()).id))
-    assert _value(await resolve_credentials(CHANNEL, row), "api_key") == "prod-key"
+    assert _value(await resolve_credentials(_driver(CHANNEL), row), "api_key") == "prod-key"
 
 
 async def test_with_no_deployment_a_source_reads_the_instance_default_environment(project):
@@ -251,7 +259,7 @@ async def test_with_no_deployment_a_source_reads_the_instance_default_environmen
     row = make_data_source("channel-test", owner=f"agent-{agent.id}")
     with patch.object(environment_settings.app_config, "get_config", return_value="production"):
         environment_settings.reset_cache()  # a cloud box adopting its placement sets it the same way
-        assert _value(await resolve_credentials(CHANNEL, row), "api_key") == "prod-key"
+        assert _value(await resolve_credentials(_driver(CHANNEL), row), "api_key") == "prod-key"
     environment_settings.reset_cache()
 
 
@@ -259,7 +267,7 @@ async def test_an_undeclared_credential_resolves_nothing_even_with_a_key_in_conf
     agent = await _agent_in(project)
     row = make_data_source("channel-test", owner=f"agent-{agent.id}", config={"api_key": "from-config"})
 
-    assert not (await resolve_credentials(CHANNEL, row)).values, "a config is value-free"
+    assert not (await resolve_credentials(_driver(CHANNEL), row)).values, "a config is value-free"
 
 
 def test_credential_and_vars_are_declared_together():

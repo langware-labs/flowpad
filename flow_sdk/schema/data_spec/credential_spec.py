@@ -18,15 +18,17 @@ from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from flow_sdk.flowpad_types.enums.lm_provider_enums import LMApiProvider
 from flow_sdk.schema.data_spec.compute_op_spec import CliOp
-from flow_sdk.schema.data_spec.credential_status_spec import CredentialWaySpec, ways
+from flow_sdk.schema.data_spec.connection_need_spec import ConnectionNeedSpec
 from flow_sdk.schema.data_spec.credential_contract import (
     CredentialKind,
     CredentialRequirement,
     CredentialVarKind,
     Requirement,
+    as_requirement,
     assert_value_free,
     is_valid_env_var,
 )
+from flow_sdk.schema.data_spec.credential_status_spec import CredentialWaySpec, ways
 from flow_sdk.schema.data_spec.io.native import Text
 from flow_sdk.schema.data_spec.secret_vault_spec import SecretRefSpec
 from flow_sdk.schema.data_spec.setup_stage_spec import SetupStageSpec, unique_stages
@@ -142,6 +144,94 @@ class CredentialVarSpec(DataSpec):
         return str(value or "").strip().lower()
 
 
+class SignInMethodSpec(DataSpec):
+    """One way a person satisfies a Credential: values they give (``vars``, names of its variables), or a
+    connection (provider, group, scopes) they sign in to. Any one method satisfied is enough."""
+
+    model_config = ConfigDict(frozen=True)
+    spec_kind: ClassVar[str] = "credential.signin_method"
+
+    label: str = ""
+    hint: str = ""
+    vars: list[str] = Field(default_factory=list)
+    connection: Optional[ConnectionNeedSpec] = None
+
+    @model_validator(mode="after")
+    def _values_or_connection(self) -> "SignInMethodSpec":
+        if bool(self.vars) == (self.connection is not None):
+            raise ValueError("a sign-in method holds exactly one of vars (values given) or connection (a sign-in)")
+        return self
+
+
+def env_name(text: str) -> str:
+    """``text`` as an environment variable name (``slack channel`` → ``SLACK_CHANNEL``)."""
+    return re.sub(r"[^A-Za-z0-9]+", "_", text).strip("_").upper()
+
+
+def _plain(value: Any) -> dict:
+    """A spec or a dict, as a dict of what it sets."""
+    return value.model_dump(exclude_defaults=True) if isinstance(value, DataSpec) else dict(value or {})
+
+
+def _is_oauth(var: dict) -> bool:
+    return str(var.get("kind", "")).lower() == CredentialKind.OAUTH.value
+
+
+def _is_one_of(var: dict) -> bool:
+    return as_requirement(var.get("required")) is CredentialRequirement.ONE_OF
+
+
+def _expand_methods(data: dict) -> dict:
+    """``signin_methods`` → the per-variable view every reader holds (each member ``required: ONE_OF`` with its
+    ``way``; a connection as an ``oauth`` variable), the recommended method first."""
+    methods = {name: _plain(method) for name, method in data["signin_methods"].items()}
+    recommended = str(data.get("recommended") or "")
+    order = ([recommended] if recommended in methods else []) + [m for m in methods if m != recommended]
+    given = {name: _plain(var) for name, var in (data.get("vars") or {}).items()}
+    members: dict = {}
+    for method in order:
+        raw = methods[method]
+        if conn := raw.get("connection"):
+            conn = _plain(conn)
+            kept = next((v for v, spec in given.items() if _is_oauth(spec) and (spec.get("way") or v) == method), None)
+            members[kept or env_name(f"{data.get('name', '')}_{method}")] = {
+                "label": raw.get("label", ""), "hint": raw.get("hint", ""), "secret": False,
+                "required": "ONE_OF", "way": method, "kind": "oauth", "provider": conn.get("provider", ""),
+                "group": conn.get("group", ""), "scopes": list(conn.get("scopes") or []),
+            }
+            continue
+        for var in raw.get("vars") or []:
+            if var not in given:
+                raise ValueError(f"sign-in method {method!r} names {var!r}, which is not one of the variables")
+            members[var] = {**given[var], "required": "ONE_OF", "way": method}
+    rest = {k: v for k, v in given.items() if k not in members}
+    ways_ = {m: {"label": methods[m].get("label", ""), "hint": methods[m].get("hint", "")} for m in order}
+    return {**data, "vars": {**members, **rest}, "ways": ways_, "recommended": recommended or (order[0] if order else "")}
+
+
+def _methods_of_ways(data: dict) -> dict:
+    """An older file's ONE_OF variables, each tagged with its ``way``, read as ``signin_methods`` (in memory:
+    the file is never rewritten). The first way is the recommended one."""
+    labels = {way: _plain(label) for way, label in (data.get("ways") or {}).items()}
+    methods: dict = {}
+    for var, spec in (data.get("vars") or {}).items():
+        spec = _plain(spec)
+        if not _is_one_of(spec):
+            continue
+        way = str(spec.get("way") or var)
+        label = labels.get(way, {})
+        method = methods.setdefault(way, {"label": label.get("label", ""), "hint": label.get("hint", ""), "vars": []})
+        if _is_oauth(spec):
+            method.pop("vars", None)
+            method["connection"] = {"provider": spec.get("provider", ""), "group": spec.get("group", ""),
+                                    "scopes": list(spec.get("scopes") or [])}
+        elif "vars" in method:
+            method["vars"].append(var)
+    if not methods:
+        return data
+    return {**data, "signin_methods": methods, "recommended": data.get("recommended") or next(iter(methods))}
+
+
 class CredentialSpec(DataSpec):
     """``credential.json`` — the shape, with every authoring rule as a validator."""
 
@@ -198,6 +288,11 @@ class CredentialSpec(DataSpec):
     #: ONE_OF: how each way of several variables is offered (its title and one line under it), by way name.
     #: A way of one variable is offered by that variable's own label and hint.
     ways: dict[str, CredentialWaySpec] = Field(default_factory=dict)
+    #: The ways a person satisfies this credential, any one being enough: values they give, or a connection
+    #: they sign in to — THE authored shape. ``vars``' ONE_OF marks and ``ways`` are its per-variable view.
+    signin_methods: dict[str, SignInMethodSpec] = Field(default_factory=dict)
+    #: The sign-in method setup offers first.
+    recommended: str = ""
     #: The wizards this credential's values are obtained with, in order (``setup_stage_spec.py``).
     #: Empty: the default ask-store-check wizard ``flow project setup`` compiles from ``vars``.
     setup_wizards: list[SetupStageSpec] = Field(default_factory=list)
@@ -272,6 +367,23 @@ class CredentialSpec(DataSpec):
                 raise ValueError(f"ways {unknown} name no ONE_OF way of this credential")
             if self.lm_provider and any(v.is_one_of or not v.holds_value for v in self.vars.values()):
                 raise ValueError("an lm_provider credential is one stored key (no ONE_OF, no cli variable)")
+        return self
+
+    @model_validator(mode="before")
+    @classmethod
+    def _one_shape_of_methods(cls, data: Any) -> Any:
+        """``signin_methods`` is the authored shape; the per-variable view is computed from it. A file in the
+        older shape (ONE_OF variables tagged with a ``way``) is read the other way round."""
+        if not isinstance(data, dict):
+            return data
+        if data.get("signin_methods"):
+            return _expand_methods(data)
+        return _methods_of_ways(data)
+
+    @model_validator(mode="after")
+    def _recommended_is_a_method(self) -> "CredentialSpec":
+        if self.recommended and self.recommended not in self.signin_methods:
+            raise ValueError(f"recommended {self.recommended!r} is not one of the sign-in methods")
         return self
 
     @model_validator(mode="before")

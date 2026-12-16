@@ -1,4 +1,4 @@
-"""The one credential resolver: a manifest's ``auth`` and a ``DataSource`` row → ``ResolvedSecrets``.
+"""The one credential resolver: a driver's sign-in dependency and a ``DataSource`` row → ``ResolvedSecrets``.
 
 A source never reads the environment, the secret store or the connection store itself; it declares
 in its manifest which of three shapes it reads with, and the application resolves that shape here.
@@ -27,39 +27,45 @@ from typing import Any, Optional
 
 from pydantic import SecretStr
 
-from flow_sdk.schema.data_spec.data_driver_spec import AuthSpec
 from flow_sdk.sources.credentials import AuthShape, ResolvedSecrets
 
 logger = logging.getLogger(__name__)
 
 
-async def resolve_credentials(auth: Optional[AuthSpec], row: Any) -> ResolvedSecrets:
-    if auth is None:
+async def resolve_credentials(driver: Any, row: Any) -> ResolvedSecrets:
+    """What a source of ``driver`` (its manifest) reads with: the entry it signs in with, from its one
+    dependency shape (``declared_dependencies.sign_in_of``)."""
+    from flow_sdk.dependencies.declared import sign_in_of  # noqa: PLC0415
+
+    dep = sign_in_of(driver) if driver is not None else None
+    if dep is None:
         return ResolvedSecrets()
-    if auth.connector:
+    if (conn := dep.connection) is not None:
         from flow_sdk.core.oauth.provider_registry import app_credentials_name  # noqa: PLC0415
 
-        provider = str(getattr(row, "connection", "") or "") or auth.connector
+        provider = str(getattr(row, "connection", "") or "") or conn.provider
         # A connector source acts as the app when its provider issues one beside the person (Slack's bot).
-        return await _connector(provider, auth.group, first=app_credentials_name(provider))
-    if auth.credential:
-        return await _declared(auth, row)
-    stored = await _stored_values(row, list(auth.env) if auth.env else list(auth.secrets))
-    if auth.env:
+        return await _connector(provider, conn.group, first=app_credentials_name(provider))
+    if isinstance(dep.credential, str):
+        return await _declared(dep.credential, dep.vars, row)
+    variables = dep.credential.vars
+    stored = await _stored_values(row, list(dep.vars))
+    machine = {key: ref.key for key, env in dep.vars.items() if (ref := variables[env].secret_ref) is not None}
+    if all(key == env for key, env in dep.vars.items()) and not machine:  # plain variables, by name
         values = {
             name: SecretStr(value)
-            for name in auth.env
+            for name in dep.vars
             if (value := stored.get(name) or str(os.environ.get(name) or "").strip())
         }
         return ResolvedSecrets(shape=AuthShape.ENV, values=values) if values else ResolvedSecrets()
     values = {}
-    for key, secret_name in auth.secrets.items():
-        if value := stored.get(key) or (_machine_secret(secret_name) if secret_name else ""):
+    for key in dep.vars:
+        if value := stored.get(key) or (_machine_secret(machine[key]) if key in machine else ""):
             values[key] = SecretStr(value)
     return ResolvedSecrets(shape=AuthShape.SECRETS, values=values) if values else ResolvedSecrets()
 
 
-async def _declared(auth: AuthSpec, row: Any) -> ResolvedSecrets:
+async def _declared(credential: str, keys: dict[str, str], row: Any) -> ResolvedSecrets:
     from flow_sdk.builtin.credential_resolver import (  # noqa: PLC0415
         credentials_in_scope,
         declare,
@@ -69,16 +75,16 @@ async def _declared(auth: AuthSpec, row: Any) -> ResolvedSecrets:
 
     project = await owner_project(row)
     # Only the named credential's specs: another spec declaring the same variable must not win it.
-    pairs = [(spec, scope) for spec, scope in await credentials_in_scope(project) if spec.name == auth.credential]
+    pairs = [(spec, scope) for spec, scope in await credentials_in_scope(project) if spec.name == credential]
     # A store the row is bound to answers first (``DataSource.set_secret_store``): what is bound is what it uses.
-    wanted = list(auth.vars.values())
+    wanted = list(keys.values())
     bound = await _stored_values(row, wanted) if getattr(row, "secret_store", None) else {}
     rest = [var for var in wanted if var not in bound]
     loaded = await resolve_project_secrets(
         project, only=rest, declared=declare(pairs), placement=await placement_for_source(row)
     ) if pairs and rest else {}
     values = {}
-    for key, var in auth.vars.items():
+    for key, var in keys.items():
         if value := bound.get(var) or (loaded[var].get_secret_value().strip() if var in loaded else ""):
             values[key] = SecretStr(value)
     spec = next((spec for spec, scope in pairs if scope.project_id), pairs[0][0]) if pairs else None

@@ -5,11 +5,13 @@
   "icon_name": "Atlassian",
   "description": "The issues one JQL query matches on a Jira Cloud site, as a table: key, status, assignee and the rest, one row per issue.",
   "kind": "datasource.record.jira",
-  "auth": {
-    "credential": "jira",
-    "vars": {
-      "email": "JIRA_EMAIL",
-      "api_token": "JIRA_API_TOKEN"
+  "dependencies": {
+    "jira": {
+      "credential": "jira",
+      "vars": {
+        "email": "JIRA_EMAIL",
+        "api_token": "JIRA_API_TOKEN"
+      }
     }
   },
   "config": {
