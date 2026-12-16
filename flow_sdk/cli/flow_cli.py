@@ -278,9 +278,20 @@ def upgrade(
         log.write_text(f"Upgrading flowpad {__version__} -> {latest}...\n", encoding="utf-8")
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
         subprocess.Popen(
-            [sys.executable, "-m", "flow_sdk.server.self_update", "upgrade", latest, str(log),
-             str(os.getpid()), str(os.getppid())],
-            creationflags=flags, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            [
+                sys.executable,
+                "-m",
+                "flow_sdk.server.self_update",
+                "upgrade",
+                latest,
+                str(log),
+                str(os.getpid()),
+                str(os.getppid()),
+            ],
+            creationflags=flags,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
             close_fds=True,
         )
         typer.echo(f"Upgrading flowpad {__version__} -> {latest} as soon as this command exits (about a minute).")
@@ -1202,10 +1213,10 @@ def hooks_report(
 
         if not is_valid_entity_id(process_id):
             raise typer.BadParameter("--process-id must be a canonical UUID v4 or v5")
-        last_resp = _report_process_hook(process_id)
-        if not wait_for_response:
-            raise typer.Exit(0)
-        _apply_hook_outcome(last_resp)
+        from flow_sdk.cli.process_hook_report import apply_outcome, report
+
+        data = report(process_id)
+        raise typer.Exit(apply_outcome(data) if wait_for_response else 0)
 
     def find_hook_metadata(
         entry_id: Optional[str], hook_name: Optional[str] = None
@@ -1365,34 +1376,16 @@ def hooks_report(
 
 
 def _apply_hook_outcome(response) -> None:
-    """Apply the backend's hook-outcome envelope to THIS process, then exit.
+    """Apply the hook outcome in ``response`` to THIS process, then exit. No usable outcome: exit 0, silent."""
+    from flow_sdk.cli.process_hook_report import apply_outcome
 
-    Deliberately vendor-blind: which exit code and which stream carry meaning is
-    a per-harness fact, and it is decided by the driver in the backend. Here we
-    only obey — write what we were told and exit with the code we were given.
-
-    Anything absent or malformed degrades to an inert outcome (exit 0, no
-    output). This process is holding a worker's turn open, and on claude and
-    codex a non-zero exit BLOCKS that turn, so a garbled payload must never be
-    able to produce one.
-    """
-    import json as _json
-
-    from flow_sdk.builtin.hooks.types import HOOK_OUTCOME_KEY, HookOutcome
-
-    data = {}
+    data = None
     try:
         if response is not None and response.text:
-            data = response.json().get("data") or {}
+            data = response.json().get("data")
     except ValueError:
-        data = {}
-
-    outcome = HookOutcome.from_wire(data.get(HOOK_OUTCOME_KEY))
-    if outcome.stdout:
-        typer.echo(_json.dumps(outcome.stdout))
-    if outcome.stderr:
-        typer.echo(outcome.stderr, err=True)
-    raise typer.Exit(outcome.exit_code)
+        pass
+    raise typer.Exit(apply_outcome(data if isinstance(data, dict) else {}))
 
 
 def _post_hook_report(url: str, payload: dict):
@@ -1405,46 +1398,6 @@ def _post_hook_report(url: str, payload: dict):
     from flow_sdk.cli.commands._common import local_post
 
     return local_post(url, json=payload, timeout=5)
-
-
-def _report_process_hook(process_id: str):
-    """Forward one native hook payload to its FLOW_INSTANCE-pinned backend.
-
-    This is deliberately separate from the legacy AgentHook transport above:
-    process-local hooks never inspect global hook metadata, an override URL, or
-    the all-instance discovery list.
-    """
-    import json
-    import sys
-
-    from flow_sdk.core.flow.models.webhook_flow_data import AgentHookData, WebhookPayload
-    from flow_sdk.discovery.flowpad_discovery import resolve_cli_port
-
-    verbose = sys.stdin.isatty()
-    try:
-        input_data = {"hook_event_name": "test_ping", "source": "manual_cli"} if verbose else json.load(sys.stdin)
-        # The CLI owns transport, not vendor normalization.  Preserve Claude's
-        # native object exactly once; the selected process driver converts it
-        # into canonical AgentHookData at the listen boundary.
-        agent_hook = AgentHookData(
-            agentic_process_id=process_id,
-            hook_data={"raw_hook_data": input_data},
-        )
-        payload = WebhookPayload(
-            webhook_type="agent_hook",
-            webhook_payload=agent_hook.model_dump(mode="json"),
-        ).model_dump(mode="json")
-        url = f"http://127.0.0.1:{resolve_cli_port()}/api/v1/webhook/listen"
-        if verbose:
-            typer.echo(f"\nTarget: POST {url}")
-            typer.echo(f"\nPayload:\n{json.dumps(payload, indent=2)}")
-        return _post_hook_report(url, payload)
-    except json.JSONDecodeError:
-        return None
-    except Exception as exc:
-        if verbose:
-            typer.echo(f"Error: {exc}")
-        return None
 
 
 @hooks_app.command("list")
@@ -1765,7 +1718,9 @@ def _logged_argv(argv: list[str]) -> list[str]:
     """``argv`` as the CLI log may keep it: a secret command's ``VAR=VALUE`` becomes ``VAR=***``."""
     if not _carries_secrets(argv):
         return argv
-    return [a if i < 3 or "=" not in a or a.startswith("-") else a.split("=", 1)[0] + "=***" for i, a in enumerate(argv)]
+    return [
+        a if i < 3 or "=" not in a or a.startswith("-") else a.split("=", 1)[0] + "=***" for i, a in enumerate(argv)
+    ]
 
 
 def cli_main():

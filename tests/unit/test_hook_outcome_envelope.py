@@ -101,12 +101,12 @@ def test_the_reporter_is_vendor_blind():
     import ast
     import inspect
 
-    from flow_sdk.cli.flow_cli import _apply_hook_outcome
+    from flow_sdk.cli.process_hook_report import apply_outcome
 
     # Compare CODE, not prose: the docstring names vendors precisely to explain
     # why a stray exit code is dangerous. ``ast.unparse`` already drops comments;
     # dropping the docstring node leaves executable code only.
-    tree = ast.parse(inspect.getsource(_apply_hook_outcome).strip())
+    tree = ast.parse(inspect.getsource(apply_outcome).strip())
     fn = tree.body[0]
     first = fn.body[0]
     if isinstance(first, ast.Expr) and isinstance(getattr(first, "value", None), ast.Constant):
