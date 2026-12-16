@@ -1661,13 +1661,39 @@ const pageVisibility = { state: null, since: null };
 /** What the hang report needs from before the failure: the last heartbeat gaps and Chromium's own signal. */
 const HEARTBEAT_GAPS_KEPT = 60;
 const heartbeatWatch = { last: null, gaps: [], unresponsiveAt: null };
+/** Silence longer than any hang lasts before it is caught: the computer slept, or the window was hidden. */
+const AWAY_GAP_MS = 30 * 1000;
+/** Beats this close together (one a second is sent) mean the page runs normally again. */
+const STEADY_GAP_MS = 2 * 1000;
+/** The page was away and has not run normally since: Windows may still be reading its memory back from disk. */
+let returningFromAway = false;
+/** Closes the open "not responding yet" question; set only while it is open. */
+let closeSlowReturnQuestion = null;
 function noteHeartbeat() {
   const t = Date.now();
   if (heartbeatWatch.last !== null) {
-    heartbeatWatch.gaps.push(t - heartbeatWatch.last);
+    const gap = t - heartbeatWatch.last;
+    heartbeatWatch.gaps.push(gap);
     if (heartbeatWatch.gaps.length > HEARTBEAT_GAPS_KEPT) heartbeatWatch.gaps.shift();
+    if (gap > AWAY_GAP_MS) returningFromAway = true;
+    else if (gap < STEADY_GAP_MS) returningFromAway = false;
   }
   heartbeatWatch.last = t;
+  if (closeSlowReturnQuestion) closeSlowReturnQuestion();
+}
+/** A page slow to come back after sleep may still recover by itself: ask before closing it. True = restart it. */
+async function askToRestartSlowReturn() {
+  const closer = new AbortController();
+  closeSlowReturnQuestion = () => closer.abort(); // the page answered: the question is moot
+  const { response } = await dialog.showMessageBox(mainWindow, {
+    type: 'warning',
+    message: 'Flowpad is not responding yet.',
+    detail: 'The computer may be short on memory after waking up. You can wait, or restart the window. Your sessions keep running either way.',
+    buttons: ['Wait', 'Restart window'],
+    defaultId: 0, cancelId: 0, signal: closer.signal,
+  }).catch(() => ({ response: 0 }));
+  closeSlowReturnQuestion = null;
+  return response === 1;
 }
 const rendererWatchdog = createRendererWatchdog({
   // The page's own visibilityState decides: a covered window is still isVisible(), but its page is hidden
@@ -1678,29 +1704,41 @@ const rendererWatchdog = createRendererWatchdog({
     if (!mainWindow || mainWindow.isDestroyed()) return Promise.resolve(true);
     return bounded(() => mainWindow.webContents.executeJavaScript('1', true).then(() => true, () => false), ms, false);
   },
-  onHang: async ({ silentMs, source, probes }) => {
-    const url = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.getURL() : '';
-    log.error(`[hang] renderer hung (${source}, silent ${Math.round(silentMs / 1000)}s) url=${redactUrl(url)} — restarting the window clean`);
-    await recordRendererFailure('hang', { source, silentMs, probes }); // before the kill: the stack lives in the hung renderer
-    if (restartBrake.allow()) { cleanRestartWindow({ hung: true, url }); return; }
-    // It keeps freezing: restarting by ourselves again would only loop. Say so and let the person choose.
-    const freeGB = (() => { try { return (process.getSystemMemoryInfo().free / 1048576).toFixed(1); } catch { return '?'; } })();
-    log.error(`[hang] ${restartBrake.count()} restarts in the last 10 minutes — not restarting by itself; free memory ${freeGB} GB`);
-    if (!mainWindow || mainWindow.isDestroyed()) return;
-    const { response } = await dialog.showMessageBox(mainWindow, {
-      type: 'warning',
-      message: 'Flowpad keeps freezing.',
-      detail: `It was restarted ${restartBrake.count()} times in the last 10 minutes. This computer has ${freeGB} GB of memory free: `
-        + 'close other apps you are not using, then restart Flowpad\'s window.',
-      buttons: ['Restart window', 'Send diagnostics', 'Wait'],
-      defaultId: 0, cancelId: 2,
-    }).catch(() => ({ response: 2 }));
-    if (response === 1) void shareDiagnostics(`window kept freezing (${restartBrake.count()} restarts in 10 min, ${freeGB} GB free)`, 'window kept freezing');
-    if (response === 2) { rendererWatchdog.arm(); return; } // keep watching; a later hang asks again
-    restartBrake.release();
-    cleanRestartWindow({ hung: true, url });
-  },
+  onHang: onRendererHung,
 });
+
+async function onRendererHung({ silentMs, source, probes }) {
+  const url = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.getURL() : '';
+  const slowReturn = returningFromAway || silentMs > AWAY_GAP_MS;
+  const beatAtHang = heartbeatWatch.last;
+  log.error(`[hang] renderer hung (${source}, silent ${Math.round(silentMs / 1000)}s) url=${redactUrl(url)} — ${slowReturn ? 'slow after sleep or hiding: asking first' : 'restarting the window clean'}`);
+  await recordRendererFailure('hang', { source, silentMs, probes }); // before the kill: the stack lives in the hung renderer
+  if (slowReturn) {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const restart = heartbeatWatch.last === beatAtHang && await askToRestartSlowReturn();
+    log.info(`[hang] slow return: ${restart ? 'the person restarted the window' : 'waiting for the page'}`);
+    if (restart) cleanRestartWindow({ hung: true, url });
+    else rendererWatchdog.arm(); // keep watching; a page still stuck asks again
+    return;
+  }
+  if (restartBrake.allow()) { cleanRestartWindow({ hung: true, url }); return; }
+  // It keeps freezing: restarting by ourselves again would only loop. Say so and let the person choose.
+  const freeGB = (() => { try { return (process.getSystemMemoryInfo().free / 1048576).toFixed(1); } catch { return '?'; } })();
+  log.error(`[hang] ${restartBrake.count()} restarts in the last 10 minutes — not restarting by itself; free memory ${freeGB} GB`);
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const { response } = await dialog.showMessageBox(mainWindow, {
+    type: 'warning',
+    message: 'Flowpad keeps freezing.',
+    detail: `It was restarted ${restartBrake.count()} times in the last 10 minutes. This computer has ${freeGB} GB of memory free: `
+      + 'close other apps you are not using, then restart Flowpad\'s window.',
+    buttons: ['Restart window', 'Send diagnostics', 'Wait'],
+    defaultId: 0, cancelId: 2,
+  }).catch(() => ({ response: 2 }));
+  if (response === 1) void shareDiagnostics(`window kept freezing (${restartBrake.count()} restarts in 10 min, ${freeGB} GB free)`, 'window kept freezing');
+  if (response === 2) { rendererWatchdog.arm(); return; } // keep watching; a later hang asks again
+  restartBrake.release();
+  cleanRestartWindow({ hung: true, url });
+}
 
 // ---- Health line every 5 minutes: the trend before a freeze, not only the moment of it ----
 const HEALTH_LOG_MS = 5 * 60 * 1000;
