@@ -6,12 +6,11 @@
  *  2. `preloadDockModules` on `/dock/assets/editor/agent/...` preloads
  *     `AgentProfileEditor`, `AssetsNavigatorSwitch`, and `AgentResourcesNavigator`
  *     without preloading `AssetsBrowsePage` or `AssetsNavigator`.
- *  3. `preloadDockModules` on browse routes (`/dock/assets/list/...`) preloads
- *     `AssetsNavigatorSwitch` and `AssetsBrowsePage` without editor chunks,
- *     and on `/dock/project/<id>/project-deployments` also preloads `ProjectHome`.
- *  4. `AssetsNavigatorSwitch` symmetrically lazy-splits `AssetsNavigator` and
+ *  3. `AssetsNavigatorSwitch` symmetrically lazy-splits `AssetsNavigator` and
  *     `AgentResourcesNavigator` so agent routes never pull in the file-tree
  *     navigator and non-agent routes never pull in the agent-resources tree.
+ * Browse routes are in `asset-browse-preload.test.ts`: a mocked module counts once
+ * per file, and they do preload `AssetsNavigator`.
  */
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,7 +25,6 @@ const mocks = vi.hoisted(() => ({
   navigatorSwitchImports: 0,
   assetsNavigatorImports: 0,
   browsePageImports: 0,
-  projectHomeImports: 0,
   agentResourcesNavigatorImports: 0,
   currentDock: { assetEditor: null as AssetEditor | null },
 }));
@@ -54,10 +52,6 @@ vi.mock('@src/components/assets/editor/agent-profile/AgentProfileEditor', () => 
 vi.mock('@src/components/assets/AssetsBrowsePage', () => {
   mocks.browsePageImports += 1;
   return { AssetsBrowsePage: () => null };
-});
-vi.mock('@src/components/project-home/ProjectHome', () => {
-  mocks.projectHomeImports += 1;
-  return { ProjectHome: () => null };
 });
 vi.mock('@src/components/assets/AssetsNavigator', () => {
   mocks.assetsNavigatorImports += 1;
@@ -99,18 +93,6 @@ describe('asset editor cold-open preloading', () => {
     expect(mocks.browsePageImports).toBe(0);
   });
 
-  it('preloads AssetsNavigatorSwitch and AssetsBrowsePage on browse routes without agent-resources or ProjectHome', async () => {
-    preloadDockModules(new URL('http://localhost:5029/dock/assets/list/subagent'));
-
-    await vi.waitFor(() => {
-      expect(mocks.navigatorSwitchImports).toBe(1);
-      expect(mocks.browsePageImports).toBe(1);
-    });
-    expect(mocks.agentResourcesNavigatorImports).toBe(0);
-    expect(mocks.assetsNavigatorImports).toBe(0);
-    expect(mocks.projectHomeImports).toBe(0);
-  });
-
   it('preloads AgentProfileEditor and AgentResourcesNavigator on agent editor routes without AssetsNavigator', async () => {
     preloadDockModules(new URL('http://localhost:5029/dock/assets/editor/agent/typeid/agent-123'));
 
@@ -119,14 +101,6 @@ describe('asset editor cold-open preloading', () => {
       expect(mocks.agentResourcesNavigatorImports).toBe(1);
     });
     expect(mocks.assetsNavigatorImports).toBe(0);
-  });
-
-  it('preloads ProjectHome on project-deployments routes', async () => {
-    preloadDockModules(new URL('http://localhost:5029/dock/project/proj-123/project-deployments'));
-
-    await vi.waitFor(() => {
-      expect(mocks.projectHomeImports).toBe(1);
-    });
   });
 
   it('AssetsNavigatorSwitch symmetrically lazy-loads AgentResourcesNavigator and AssetsNavigator', async () => {

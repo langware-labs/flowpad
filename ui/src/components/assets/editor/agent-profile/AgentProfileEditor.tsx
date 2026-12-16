@@ -153,7 +153,8 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
   const { places, settled: placesSettled, reload: reloadPlaces } = useAgentPlaces(agent);
   // Hold background chrome queries until this agent's deployments resolve so the
   // Deployments list and the sidebar's "Add schedule" button enable promptly.
-  usePrimaryContentPending(places === null);
+  // `settled`, not `places`: after a failed read `places` stays null, and the sidebar waits for this hold.
+  usePrimaryContentPending(!placesSettled);
   // An agent with no cloud deployment yet opens on its workbench (IDE) — running it on this computer keeps it there;
   // once it is deployed, on its Summary.
   const runsNowhere = !hub && places !== null && !places.some((p) => !p.is_local && !isPublicPlace(p.deployment));

@@ -69,6 +69,7 @@ export function preloadDockModules(requestUrl: URL): void {
       }
     } else if (!hasDisplay) {
       void import('@src/components/assets/AssetsNavigatorSwitch').catch(swallow);
+      void import('@src/components/assets/AssetsNavigator').catch(swallow);
       void import('@src/components/assets/AssetsBrowsePage').catch(swallow);
       if (pathname.includes('/project-deployments') || /\/project\/[^/]+\/?$/.test(pathname)) {
         void import('@src/components/project-home/ProjectHome').catch(swallow);
