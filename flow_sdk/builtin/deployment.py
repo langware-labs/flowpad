@@ -1010,8 +1010,8 @@ class Deployment(Entity):
         return True
 
     async def update(self, *, now: bool = False) -> dict[str, Any]:
-        """Bring a cloud machine to the published definition, once its agent has been quiet for ten minutes;
-        *now* waits only for the answer it is giving.
+        """Bring a cloud machine to the published definition, once its agent has been quiet for ten minutes or
+        the machine sleeps; *now* waits only for the answer it is giving.
 
         The hub runs it in the background: the row it answers carries ``pending_upgrade`` until it ends. This
         computer has no "update": its definition IS the files on disk.

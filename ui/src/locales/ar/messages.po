@@ -2421,8 +2421,8 @@ msgid "{version} runs as soon as the agent finishes its answer."
 msgstr "سيبدأ تشغيل {version} فور انتهاء الوكيل من إجابته."
 
 #: src/components/project-deployments/DeploymentUpgrade.tsx
-msgid "{version} runs once the agent has been quiet for 10 minutes."
-msgstr "سيبدأ تشغيل {version} بعد مرور 10 دقائق دون نشاط من الوكيل."
+msgid "{version} runs once the agent has been quiet for 10 minutes, or sooner if its machine goes to sleep."
+msgstr "سيبدأ تشغيل {version} بعد مرور 10 دقائق دون نشاط من الوكيل، أو قبل ذلك إذا دخل جهازه في وضع السكون."
 
 #: src/components/token-plan/FundingChain.tsx
 msgid "{who} allowance"

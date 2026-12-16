@@ -485,8 +485,8 @@ def dependency_blockers(data: Any) -> list[str]:
 
 #: How the deploy of a running deployment ends: its new version is delivered, and runs later.
 _UPGRADE_WAITS = (
-    "The new version was delivered. It runs once the agent has been quiet for ten minutes, "
-    "and your IT conversation says how it went."
+    "The new version was delivered. It runs once the agent has been quiet for ten minutes, or sooner if its machine "
+    "goes to sleep, and your IT conversation says how it went."
 )
 
 

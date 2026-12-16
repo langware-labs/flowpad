@@ -28,7 +28,9 @@ export function DeploymentUpgrade({ deployment, upgrade }: { deployment: Deploym
         <Trans>{version} runs as soon as the agent finishes its answer.</Trans>
       ) : (
         <>
-          <Trans>{version} runs once the agent has been quiet for 10 minutes.</Trans>
+          <Trans>
+            {version} runs once the agent has been quiet for 10 minutes, or sooner if its machine goes to sleep.
+          </Trans>
           <Button
             size="sm"
             variant="outline"

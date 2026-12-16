@@ -487,7 +487,7 @@ export class Deployment extends APIEntity<Deployment> implements IDeployment {
 
   /**
    * Bring the machine to a source — the same one again when omitted. It runs once the agent has been quiet for ten
-   * minutes (`pending_upgrade` until then); `now` waits only for the answer being given.
+   * minutes or its machine sleeps (`pending_upgrade` until then); `now` waits only for the answer being given.
    */
   async update(
     source: { kind?: DeploymentSourceKind; ref?: string | null; now?: boolean } = {},
