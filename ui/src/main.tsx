@@ -1,5 +1,5 @@
 import '@src/i18n-init';
-import { AgenticProcess, connectionManager, offlineTagFollows, setLaunchSurface, Shell, toplog } from '@sdk';
+import { connectionManager, offlineTagFollows, setLaunchSurface, toplog } from '@sdk';
 import { sdkConfig } from '@sdk/config/index';
 import { initDesktopBackend } from '@sdk/config/desktop';
 import '@src/styles/index.css';
@@ -21,8 +21,10 @@ import { trackKeyboardInset } from './components/phone-shell/keyboard-inset';
 import './styles/highlightjs.css';
 
 function defineGlobals() {
-  (window as any).AgenticProcess = AgenticProcess;
-  (window as any).Shell = Shell;
+  void import('@sdk').then((sdk) => {
+    (window as any).AgenticProcess = sdk.AgenticProcess;
+    (window as any).Shell = sdk.Shell;
+  });
   (window as any).__flowpadRouter = router;
 }
 

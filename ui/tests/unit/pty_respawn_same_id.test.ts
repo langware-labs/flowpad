@@ -23,14 +23,7 @@ vi.mock('../../../ts_sdk/src/websocket', () => ({
 }));
 
 import { dataContext } from '../../../ts_sdk/src/FlowSync/context';
-import { ActionInfo } from '../../../ts_sdk/src/models/index';
-import { dataManager } from '../../../ts_sdk/src/APIEntity';
-import { ConnectionManager } from '../../../ts_sdk/src/websocket';
-import { bindPtyConnectionRuntime, PtyConnection } from '../../../ts_sdk/src/services/shell/ptyConnection';
-
-// The connection uses the singletons `main.ts` pre-binds; bind the fakes explicitly so the
-// test does not depend on which module graph (and which real dataManager) got loaded.
-bindPtyConnectionRuntime({ ActionInfo, dataManager, ConnectionManager });
+import { PtyConnection } from '../../../ts_sdk/src/services/shell/ptyConnection';
 
 const attaches = () => calls.filter((c) => c.subpath === 'attach').length;
 
