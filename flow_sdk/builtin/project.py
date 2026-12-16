@@ -1875,9 +1875,12 @@ class Project(SetupSkippable, Entity):
             return None
 
         canonical_mp = canonical_posix_path(mount_path)
-        existing = await cls.find_by_cwd(canonical_mp)
+        # Two rows can share one folder: the record updates its own row, not the first one found.
+        owners = await cls._mount_owners(canonical_mp)
+        existing = next((p for p in owners if str(p.id) == str(data.get("id"))), next(iter(owners), None))
 
         if existing is not None:
+            current_name = existing.name
             # Update in place — apply meta fields the entity understands.
             for k, v in data.items():
                 if k in ("id", "type"):
@@ -1907,7 +1910,13 @@ class Project(SetupSkippable, Entity):
                 existing.session_count = int(data.get("session_count") or 0)
             if "last_session_at" in data:
                 existing.last_session_at = data.get("last_session_at")
-            await existing.save(notify=notify)
+            try:
+                await existing.save(notify=notify)
+            except DuplicateProjectNameError as e:
+                # A taken name must not cost the project the rest of its refresh: it keeps the name it has.
+                log.info("[project] %s keeps its name %r on refresh: %s", existing.id, current_name, e)
+                existing.name = current_name
+                await existing.save(notify=notify)
             return existing
 
         # Net-new project: opaque uuid4 entity id (via ``allocate_id``). Records
