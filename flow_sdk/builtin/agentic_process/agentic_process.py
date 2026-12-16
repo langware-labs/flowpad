@@ -4733,7 +4733,6 @@ class AgenticProcess(Entity):
         Its own method so the system-prompt matrix proves what this path hands the
         stream worker, not a copy of it.
         """
-        from flow_sdk.builtin.agent_run import DEFINITION  # noqa: PLC0415
         from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import (  # noqa: PLC0415
             stamp_api_model,
         )
@@ -4772,7 +4771,6 @@ class AgenticProcess(Entity):
             disallowed_tools=(self.cli_config or {}).get("disallowed_tools") or [],
             allowed_tools=(self.cli_config or {}).get("allowed_tools") or [],
             ignore_user_instructions=bool((self.cli_config or {}).get("ignore_user_instructions")),
-            follows_definition=DEFINITION in (self.context_data or {}),
             **self._process_asset_context_kwargs(process_assets),
         )
 
@@ -6769,10 +6767,12 @@ class AgenticProcess(Entity):
             "custom_instruction_dirs": [str(assets.assets_dir)],
         }
 
-    @classmethod
-    def _process_asset_context_kwargs(cls, prepared: PreparedProcessAssets) -> dict[str, Any]:
+    def _process_asset_context_kwargs(self, prepared: PreparedProcessAssets) -> dict[str, Any]:
+        from flow_sdk.builtin.agent_run import DEFINITION  # noqa: PLC0415
+
         return {
-            **cls._instruction_context_kwargs(prepared.instruction_assets),
+            **self._instruction_context_kwargs(prepared.instruction_assets),
+            "follows_definition": DEFINITION in (self.context_data or {}),
             "plugin_dirs": list(prepared.hook_runtime.plugin_dirs),
             "extra_config_overrides": [
                 *prepared.hook_runtime.config_overrides,
