@@ -98,6 +98,10 @@ HUB_MADE_PROVIDERS = frozenset({"e2b", "docker", "gcp_vm"})
 logger = logging.getLogger(__name__)
 
 
+#: How long entering standby waits for the answer being given: short of the time a request to a machine may take.
+STANDBY_WAIT_SECONDS = 30.0
+
+
 class AgentUnavailable(RuntimeError):
     """The placed agent is missing (``NOT_FOUND``) or disabled (``REFUSED``).
 
@@ -1332,6 +1336,41 @@ class Deployment(Entity):
             return ApiFailResponse(message="its process did not stop", status_code=500)
         await self.save()
         return ApiSuccessResponse(data=(await asyncio.to_thread(self._local_process)).model_dump(mode="json"))
+
+    @action.post(action_name="standby")
+    async def standby_action(self):
+        """`POST /deployment/<id>/standby {on}` — stop answering while its code is changed, and start again.
+
+        On: answered once the answer being given is out and the loop ended; one still being given after
+        ``STANDBY_WAIT_SECONDS`` is a 409 ``answering`` and nothing is changed. Off: the loop runs again at once (this
+        write is what tells the supervisor) and answers what waited."""
+        import asyncio  # noqa: PLC0415
+        import time  # noqa: PLC0415
+
+        from flow_sdk.builtin import deployment_process  # noqa: PLC0415
+        from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
+        from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
+
+        request_info = get_current_request_info()
+        on = ((await request_info.get_post_data() if request_info else None) or {}).get("on")
+        if not self.is_local or not isinstance(on, bool):
+            return ApiFailResponse(message="a local deployment's standby takes {on: true|false}", status_code=400)
+        own = str(self.id)
+        if on:
+            deployment_process.enter_standby(own)
+            until = time.monotonic() + STANDBY_WAIT_SECONDS
+            while await asyncio.to_thread(deployment_process.alive, self):
+                if time.monotonic() > until:
+                    deployment_process.leave_standby(own)
+                    await self.save()  # the loop may have just ended: it is to run again
+                    return ApiFailResponse(
+                        message="the agent is still answering", status_code=409, data={"code": "answering"}
+                    )
+                await asyncio.sleep(0.25)
+        else:
+            deployment_process.leave_standby(own)
+            await self.save()
+        return ApiSuccessResponse(data={"on": on})
 
     @action.get(action_name="runs")
     async def runs_action(self):

@@ -3,6 +3,7 @@
 The terminal is the machine's real shell (PowerShell on Windows, the user's shell elsewhere), so the
 typed line must be one that shell runs — FLOWPAD-2255: a POSIX-quoted line never ran in PowerShell.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -36,4 +37,32 @@ async def test_a_started_local_deployment_runs_its_file_in_its_terminal(bootstra
     finally:
         deployment_process.stop(row)
         await deployment_process.close_shell(row)
+        await row.delete()
+
+
+@pytest.mark.asyncio
+async def test_standby_waits_for_the_answer_being_given_and_changes_nothing_when_it_goes_on(
+    bootstrapped_client, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(deployment_process, "_home", lambda: tmp_path)
+    monkeypatch.setattr("flow_sdk.builtin.deployment.STANDBY_WAIT_SECONDS", 0)
+    answering = [True]
+    monkeypatch.setattr(deployment_process, "alive", lambda _d: answering[0])
+    row = Deployment(
+        name=f"standby-{uuid.uuid4().hex[:6]}",
+        parent_type_id=f"project-{uuid.uuid4()}",
+        target={"provider": "local", "scope": "machine", "location": "here"},
+    )
+    await row.save()
+    own, url = str(row.id), f"/api/v1/graph/deployment/{row.id}/standby"
+    try:
+        refused = await bootstrapped_client.post(url, json={"on": True})
+        assert refused.json()["data"] == {"code": "answering"} and not deployment_process.in_standby(own)
+
+        answering[0] = False
+        assert (await bootstrapped_client.post(url, json={"on": True})).json()["data"] == {"on": True}
+        assert deployment_process.in_standby(own)
+        assert (await bootstrapped_client.post(url, json={"on": False})).json()["data"] == {"on": False}
+        assert not deployment_process.in_standby(own)
+    finally:
         await row.delete()

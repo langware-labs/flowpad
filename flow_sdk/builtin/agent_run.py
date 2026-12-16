@@ -31,6 +31,8 @@ change to the tags or the addressing — only (2) has to land.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -124,6 +126,20 @@ def process_id_of(answer) -> "str | None":
     return None
 
 
+#: On a process's ``context_data``: the definition it was made with (:func:`definition_stamp`).
+DEFINITION = "agent_definition"
+
+
+def definition_stamp(agent, overrides=None) -> str:
+    """One value for what *agent* is launched with here: its document and a deployment's *overrides* of it. A session
+    stamped with another value was made with an earlier definition."""
+    from flow_sdk.schema.data_spec.agent_spec import AgentSpec  # noqa: PLC0415
+
+    document = agent.model_dump(mode="json", include=set(AgentSpec.model_fields))
+    declared = {k: v for k, v in (overrides or {}).items() if v is not None}
+    return hashlib.sha256(json.dumps([document, declared], sort_keys=True, default=str).encode()).hexdigest()
+
+
 async def create_agentic_process_from_agent(agent, prompt: str = "", *, overrides=None, **options) -> "AgenticProcess":
     """Project *agent* onto an AgenticProcess. Not saved, not started.
 
@@ -139,6 +155,7 @@ async def create_agentic_process_from_agent(agent, prompt: str = "", *, override
     from flow_sdk.builtin.agentic_process.agentic_process import selected_worker_type  # noqa: PLC0415
     from flow_sdk.flowpad_types.enums import ProcessKind  # noqa: PLC0415
 
+    stamp = definition_stamp(agent, overrides)
     overrides = {k: v for k, v in (overrides or {}).items() if v is not None}
     place_mcp = overrides.get("mcp_servers")
     if overrides:
@@ -162,6 +179,7 @@ async def create_agentic_process_from_agent(agent, prompt: str = "", *, override
         existing = str(context_data.get("instructions") or "").strip()
         context_data["instructions"] = "\n\n".join(p for p in (agent.system_prompt.strip(), existing) if p)
     context_data.setdefault("launched_by_agent", agent.name)
+    context_data[DEFINITION] = stamp
     # The agent's own skills (``<agent>/skills/<name>/SKILL.md``) reach its session; a project skill of the
     # same name replaces one (``process_projection.link_mounted_skills``).
     if agent.asset_ref:
