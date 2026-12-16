@@ -24,6 +24,7 @@ from flow_sdk.core.compute_op.ask import open_questions
 from flow_sdk.core.wizard.state import input_env
 from flow_sdk.schema.data_spec.credential_spec import CredentialSpec
 from flow_sdk.schema.data_spec.project_setup_spec import ONE_OF_INPUT, input_name
+from flow_sdk.dependencies.declared import dependencies_of_auth
 
 
 def _driver(auth):
@@ -530,7 +531,7 @@ async def test_setting_the_credential_rechecks_the_sources_waiting_on_it(project
         async def verify(self) -> Verdict:
             return Verdict(ready=bool(self.credentials.values.get(APP_PASSWORD)), detail="needs the password")
 
-    manifest = DataDriverSpec(schema=1, name=_Waiting.provider, auth=AuthSpec(credential="mailbox", vars={APP_PASSWORD: APP_PASSWORD}))
+    manifest = DataDriverSpec(schema=1, name=_Waiting.provider, dependencies=dependencies_of_auth(AuthSpec(credential="mailbox", vars={APP_PASSWORD: APP_PASSWORD})))
     DataDriver.register(DataDriver.for_class(_Waiting, manifest))
     await save_credential(manifest=mail(), scope="project", project_id=project.id)
     source = DataSource(name="waiting", provider=_Waiting.provider, project_id=str(project.id),

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any, ClassVar, Optional
 
 from pydantic import ConfigDict, Field, field_validator, model_validator
@@ -197,6 +198,14 @@ class DriverOfferSpec(DataSpec):
     sign_in_url: str = ""
 
 
+def auth_of(dependencies: dict) -> Optional[AuthSpec]:
+    """The ``auth`` a driver's runtime reads (``sign_in_auth``), as an :class:`AuthSpec`; ``None`` for none."""
+    from flow_sdk.schema.data_spec.dependency_spec import sign_in_auth  # noqa: PLC0415
+
+    raw = sign_in_auth(dependencies or {})
+    return AuthSpec.model_validate(raw) if raw else None
+
+
 class DataDriverSpec(DataSpec):
     """``data_driver.json`` — the shape, with every authoring rule as a validator."""
 
@@ -235,8 +244,6 @@ class DataDriverSpec(DataSpec):
     manifest_schema: int = Field(default=0, alias="schema", validate_default=True)
     #: Minimum host the source's code needs. Recorded, not yet enforced.
     requires: dict[str, str] = Field(default_factory=dict)
-    #: `{connector, scopes}`, `{env: [...]}` or `{secrets: {...}}`. Never a value.
-    auth: Optional[AuthSpec] = None
     #: What this driver needs to be allowed to do, by permission (``permission.google.drive.read``),
     #: and how each is granted. ``auth`` stays the wire truth; this is the vocabulary requirements,
     #: readiness and consent speak (``flow_sdk/permissions.py``).
@@ -353,15 +360,23 @@ class DataDriverSpec(DataSpec):
 
     @model_validator(mode="before")
     @classmethod
-    def _auth_from_dependencies(cls, data: Any) -> Any:
-        """A driver declares what it needs in ``dependencies`` only; ``auth`` — what its runtime reads its
-        values with — is computed from the first of them, never written beside them."""
-        from flow_sdk.schema.data_spec.dependency_spec import sign_in_auth  # noqa: PLC0415
+    def _no_written_auth(cls, data: Any) -> Any:
+        """A driver declares what it needs in ``dependencies`` only: a file that still writes ``auth`` is refused,
+        and the refusal names the ``dependencies`` to write instead."""
+        if isinstance(data, dict) and data.get("auth"):
+            from flow_sdk.dependencies.declared import dependencies_of_auth  # noqa: PLC0415
 
-        if isinstance(data, dict) and data.get("dependencies") and data.get("auth") is None:
-            if (auth := sign_in_auth(data["dependencies"])) is not None:
-                data = {**data, "auth": auth}
+            instead = dependencies_of_auth(data["auth"], name=str(data.get("name") or "driver"))
+            raise ValueError(
+                "`auth` is no longer written: declare what the driver needs in `dependencies` (its first entry is "
+                f"the one its sources sign in with), e.g. \"dependencies\": {json.dumps(instead)}"
+            )
         return data
+
+    @property
+    def auth(self) -> Optional[AuthSpec]:
+        """What the runtime reads its values with, computed from the first of ``dependencies``."""
+        return auth_of(self.dependencies)
 
     @model_validator(mode="before")
     @classmethod

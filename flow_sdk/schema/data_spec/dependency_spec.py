@@ -49,6 +49,9 @@ class DependencySpec(DataSpec):
     #: and readiness speak. A write permission is asked only by an asset that writes.
     permissions: list[str] = Field(default_factory=list)
     optional: bool = False
+    #: The hub makes this credential's value for a deployment at Launch (a read-only cloud key), so the person
+    #: need not type one. A credential's only.
+    hub_made: bool = False
     label: Optional[str] = Field(default=None, alias="name")
     description: Optional[str] = None
     why: str = ""
@@ -91,6 +94,8 @@ class DependencySpec(DataSpec):
             raise ValueError(f"a dependency names exactly one of {', '.join(TARGETS)}; got {named or 'none'}")
         if self.match and not self.kind:
             raise ValueError("match narrows a kind: give kind with it")
+        if self.hub_made and not self.credential:
+            raise ValueError("hub_made marks a credential the hub makes: give credential with it")
         if self.vars and not self.credential:
             raise ValueError("vars name the variables of a credential: give credential with them")
         if self.path != "." and not self.source:

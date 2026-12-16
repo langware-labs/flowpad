@@ -89,7 +89,7 @@ VALID: dict[str, dict] = {
     # a permission's key is a `permission.*` dot path and its mechanism a closed set;
     # a webhook's URL is one of the credential's variables
     "data_driver": {
-        "auth": {"credential": "hooked", "vars": {"webhook_url": "HOOKED_WEBHOOK_URL"}},
+        "dependencies": {"hooked": {"credential": "hooked", "vars": {"webhook_url": "HOOKED_WEBHOOK_URL"}}},
         "webhook": {"url_var": "webhook_url"},
         "reflect": ["record"],
         "manifest_schema": 1,

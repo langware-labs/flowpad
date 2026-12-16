@@ -26,7 +26,7 @@ over the same backend actions.
 
 ```
 <project>/agentic-assets/data_driver/<name>/
-    data_driver.json          the manifest (DataDriver): presentation, kind, auth, the config form
+    data_driver.json          the manifest (DataDriver): presentation, kind, dependencies, the config form
     source.py                 exactly ONE concrete flow_sdk.sources.Source subclass — the registered source
     transport.py …            optional helper modules, imported relatively (`from .transport import …`)
     tests/test_<name>_source.py   the conformance kit + wire cases against a loopback double
@@ -49,7 +49,10 @@ shipped `agent` transport, configured per `references/mapping.md`. Read
   "description": "Pages from the team wiki.",
   "kind": "datasource.api.wiki",
   "icon_name": "BookOpen",
-  "auth": {"secrets": {"api_token": "ingest_api.wiki"}},
+  "dependencies": {
+    "wiki-key": {"credential": {"name": "wiki-key", "schema": 2, "vars": {"WIKI_API_TOKEN": {"label": "API token"}}},
+                 "vars": {"api_token": "WIKI_API_TOKEN"}}
+  },
   "config": {
     "base_url": {"type": "text", "label": "Wiki URL", "placeholder": "https://wiki.example.com"}
   }
@@ -59,11 +62,12 @@ shipped `agent` transport, configured per `references/mapping.md`. Read
 - `name` is the folder name and the registry key. It must not collide with a
   shipped source — the shipped one wins and your folder reports a `load_error`.
 - `icon_name`, never `icon`.
-- `auth` is exactly ONE of `{connector, scopes}` (an OAuth connection),
-  `{env: [NAMES]}` (the operator's environment), `{secrets: {value_key: machine
-  secret name}}` (a store or machine secret) or `{credential: pack, vars: {value_key: VAR}}`
-  (a Credential). Never a credential value, and never a config field: a config lands in
-  `data_source.json`. The source reads what it declares from `self.credentials`.
+- `dependencies` says what the driver needs, and its FIRST entry is the one its sources sign in
+  with: `{"connection": {"provider", "group", "scopes"}}` (an OAuth connection),
+  `{"credential": "<name>", "vars": {value_key: VAR}}` (a Credential by name) or an inline
+  `{"credential": {name, schema: 2, vars}, "vars": {value_key: VAR}}`. Never a credential value,
+  and never a config field: a config lands in `data_source.json`. The source reads what it
+  declares from `self.credentials`. `auth` is no longer written — a manifest with it is refused.
 - No `traits`, no `fetch.py`, no `FETCH.md` — all refused at load. Traits are
   ClassVars on the class.
 - `config` holds FORM HINTS only — `type` (the widget: `text` `lines` `csv` `number` `path`),
@@ -172,7 +176,7 @@ class's own method (`build`, `configure`, `query`, `origin_id_for`,
   `WikiSource = asset_module("wiki").WikiSource` (`flow_sdk.ingest.driver_registry`).
   Name the file `test_<name>_source.py` — test module names are global.
 - `tests/matrix.py`: a `Double` — the provider over a loopback socket, with `config`
-  (including any base-URL seam the driver reads), `secrets` keyed as the manifest's `auth`
+  (including any base-URL seam the driver reads), `secrets` keyed as the sign-in dependency's `vars`
   names them, `deliver(text, sender=…)` and `sent()` — and `case(monkeypatch, tmp_path)`, a
   context manager over it yielding `{"config": …, "fields": …, "min_items": …, "send": …,
   "double": …}`. A message driver's `Double` is also what the stream inbox channel matrix

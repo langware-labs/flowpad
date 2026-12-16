@@ -119,7 +119,7 @@ export function DataDriverPage({ name, sources }: { name: string; sources: DataS
   }
 
   const Icon = sourceIcon(driver, null);
-  const { credential, connector } = (driver.auth ?? {}) as { credential?: string; connector?: string };
+  const { credential, connector } = driver.signIn();
   const fields = Object.entries(driver.config ?? {});
   const folder = driver.asset_ref ?? null;
   // A file of this driver's folder, in the editor. Every property below that lives in a file links to it.

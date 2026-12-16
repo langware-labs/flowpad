@@ -218,7 +218,7 @@ async def _needs_of_roots(project: "Project", known: Any = None) -> _Needs:
     """The one walk from installed roots to needs: each data source (from its driver, ``builtin/readiness.py``),
     then what each of the project's agents authored. A driver or template alone needs nothing. ``known``:
     ``(credentials in scope, shipped templates)`` already read by the caller."""
-    from flow_sdk.builtin.readiness import connection_of, requirements_of_source  # noqa: PLC0415
+    from flow_sdk.builtin.readiness import authored_requirements, connection_of, requirements_of_source  # noqa: PLC0415
     from flow_sdk.schema.data_spec.requirement_spec import (  # noqa: PLC0415
         REQUIREMENT_CREDENTIAL,
         REQUIREMENT_VARIABLE,
@@ -259,8 +259,8 @@ async def _needs_of_roots(project: "Project", known: Any = None) -> _Needs:
             )
     for agent in await project_agents(project):
         root = _root(agent, ROOT_AGENT)
-        for req in agent.requirements or []:
-            if not req.derived and (name := need(req, root)):
+        for req in await authored_requirements(agent, project):
+            if name := need(req, root):
                 needs.gaps.append(
                     SetupRequirementSpec(
                         kind=REQUIREMENT_GAP,

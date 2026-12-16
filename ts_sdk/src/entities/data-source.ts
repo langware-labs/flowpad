@@ -56,7 +56,6 @@ export interface IDataSource extends IEntity {
   account_identities?: string[];
   allowed_senders?: string[];
   open_to_all?: boolean;
-  required_capabilities?: string[];
   config?: Record<string, unknown>;
   status?: SourceStatus;
   setup_detail?: string;
@@ -187,7 +186,6 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
    *  every channel-bound agent, not only an allocated mailbox. */
   allowed_senders: string[] = [];
   open_to_all = false;
-  required_capabilities: string[] = [];
   config: Record<string, unknown> = {};
   status: SourceStatus = 'new';
   /** What is still missing, in the user's words — "Invite the Flowpad bot to
@@ -232,7 +230,6 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
     this.account_identities = entity.account_identities ?? this.account_identities;
     this.allowed_senders = entity.allowed_senders ?? this.allowed_senders;
     this.open_to_all = entity.open_to_all ?? this.open_to_all;
-    this.required_capabilities = entity.required_capabilities ?? this.required_capabilities;
     this.config = entity.config ?? this.config;
     this.status = entity.status ?? this.status;
     this.setup_detail = entity.setup_detail ?? this.setup_detail;

@@ -12,11 +12,12 @@ from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.credential_service import save_credential
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.readiness import _local_funding_item, readiness, refresh_requirements, requirements
+from flow_sdk.dependencies.declared import dependencies_of_auth
 from flow_sdk.ingest.driver_runtime import DRIVERS
 from flow_sdk.ingest.testing import make_data_source
 from flow_sdk.schema.data_spec.connection_spec import ConnectionSpec
 from flow_sdk.schema.data_spec.data_driver_spec import CURRENT_SCHEMA, AuthSpec, DataDriverSpec
-from flow_sdk.schema.data_spec.requirement_spec import RequirementSpec
+from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 from flow_sdk.sources.families import RecordSource
 from tests.utils.connection_rows import fake_connections
 
@@ -53,10 +54,10 @@ class _Voice(RecordSource):
 def drivers():
     manifests = {
         _Keyed: DataDriverSpec(name=_Keyed.provider, schema=CURRENT_SCHEMA,
-                               auth=AuthSpec(credential="stripe", vars={"key": "STRIPE_KEY"})),
-        _Drive: DataDriverSpec(name=_Drive.provider, schema=CURRENT_SCHEMA, auth=AuthSpec(connector="google", scopes=[DRIVE]),
+                               dependencies=dependencies_of_auth(AuthSpec(credential="stripe", vars={"key": "STRIPE_KEY"}))),
+        _Drive: DataDriverSpec(name=_Drive.provider, schema=CURRENT_SCHEMA, dependencies=dependencies_of_auth(AuthSpec(connector="google", scopes=[DRIVE])),
                                permissions={"permission.google.drive.read": {"mechanism": "oauth", "oauth_scopes": [DRIVE]}}),
-        _Voice: DataDriverSpec(name=_Voice.provider, schema=CURRENT_SCHEMA, auth=AuthSpec(env=["READY_OPENAI_KEY"]),
+        _Voice: DataDriverSpec(name=_Voice.provider, schema=CURRENT_SCHEMA, dependencies=dependencies_of_auth(AuthSpec(env=["READY_OPENAI_KEY"])),
                                permissions={"permission.openai.ready_test": {"mechanism": "api_key", "api_key": "READY_OPENAI_KEY"}}),
     }
     for cls, manifest in manifests.items():
@@ -131,7 +132,8 @@ async def test_an_oauth_grant_without_the_scope_is_missing_and_says_which(projec
 
 async def test_authored_requirements_are_kept_and_refresh_writes_them_to_the_agent(project, drivers):
     agent = await _agent(project)
-    agent.requirements = [RequirementSpec(kind="variable", name="SENTRY_DSN", why="error reports")]
+    agent.dependencies = {"sentry": DependencySpec(
+        credential={"name": "sentry", "schema": 2, "vars": {"SENTRY_DSN": {}}}, why="error reports")}
     await agent.save()
 
     assert await refresh_requirements(agent)

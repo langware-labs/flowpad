@@ -6,12 +6,16 @@
   "featured": true,
   "description": "The events of one Google calendar: the past 30 days and the next 90. Needs a Google sign-in. Flowpad changes nothing there but your answers to invitations.",
   "kind": "datasource.calendar.google_calendar",
-  "auth": {
-    "connector": "google",
-    "group": "calendar",
-    "scopes": [
-      "https://www.googleapis.com/auth/calendar"
-    ]
+  "dependencies": {
+    "connection.google.calendar": {
+      "connection": {
+        "provider": "google",
+        "group": "calendar",
+        "scopes": [
+          "https://www.googleapis.com/auth/calendar"
+        ]
+      }
+    }
   },
   "permissions": {
     "permission.google.calendar.read": {

@@ -1,7 +1,6 @@
 """What an asset needs, read into the one shape (:class:`DependencySpec`) whatever it was written as.
 
-The older shapes still in files — a driver's ``auth`` and ``permissions``, a source's
-``required_capabilities``, an agent's authored ``requirements`` — each read here, once, so every
+The older shape still in driver files — ``auth`` and ``permissions`` — is read here, once, so every
 reader asks one function (:func:`declared_dependencies`) and gets one shape back. Pure: no DB, no
 network; which asset satisfies an entry is the resolver's question.
 """
@@ -73,6 +72,17 @@ def _merge_connection(
     })
 
 
+def dependencies_of_auth(auth: Any, *, name: str = "driver") -> dict[str, dict]:
+    """An older ``auth`` (an ``AuthSpec`` or its dict) as the ``dependencies`` a driver now declares, as written
+    in ``data_driver.json`` — what the refusal of an ``auth`` names, and what to write instead."""
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    from flow_sdk.schema.data_spec.data_driver_spec import AuthSpec  # noqa: PLC0415
+
+    deps = of_driver(SimpleNamespace(name=name, auth=AuthSpec.model_validate(auth), permissions={}))
+    return {key: dep.model_dump(mode="json", by_alias=True, exclude_defaults=True) for key, dep in deps.items()}
+
+
 def of_driver(driver: Any) -> dict[str, DependencySpec]:
     """A ``DataDriverSpec``: its ``auth`` (one shape) and its ``permissions``, as dependencies."""
     out: dict[str, DependencySpec] = {}
@@ -124,45 +134,6 @@ def of_driver(driver: Any) -> dict[str, DependencySpec]:
     return out
 
 
-def of_source(source: Any) -> dict[str, DependencySpec]:
-    """A ``DataSourceSpec``'s own needs: each required capability, matched by its kind's prefix."""
-    return {
-        f"capability.{kind}": DependencySpec(kind="capability", match=kind)
-        for kind in (getattr(source, "required_capabilities", None) or [])
-    }
-
-
-def of_requirements(requirements: Iterable[Any]) -> dict[str, DependencySpec]:
-    """An agent's authored ``requirements`` (``RequirementSpec``); derived ones are recomputed, never read."""
-    from flow_sdk.schema.data_spec.requirement_spec import (  # noqa: PLC0415
-        REQUIREMENT_CONNECTION,
-        REQUIREMENT_CREDENTIAL,
-        REQUIREMENT_PERMISSION,
-        REQUIREMENT_TOOL,
-        REQUIREMENT_VARIABLE,
-    )
-
-    out: dict[str, DependencySpec] = {}
-    for req in requirements:
-        if getattr(req, "derived", False):
-            continue
-        optional = bool(getattr(req, "optional", False))
-        if req.kind == REQUIREMENT_CREDENTIAL:
-            entry = DependencySpec(credential=req.name, why=req.why)
-        elif req.kind == REQUIREMENT_VARIABLE:
-            entry = DependencySpec(credential=_values(req.name, [req.name], req.why), why=req.why)
-        elif req.kind == REQUIREMENT_CONNECTION:
-            entry = DependencySpec(connection=ConnectionNeedSpec(provider=req.name, scopes=req.scopes), why=req.why)
-        elif req.kind == REQUIREMENT_PERMISSION:
-            entry = DependencySpec(connection=ConnectionNeedSpec(provider=provider_of(req.name)), why=req.why or req.name)
-        elif req.kind == REQUIREMENT_TOOL:
-            entry = DependencySpec(kind="tool", match=req.name, why=req.why)
-        else:
-            continue
-        out[f"{req.kind}.{req.name}"] = entry.model_copy(update={"optional": optional})
-    return out
-
-
 def declared_dependencies(spec: Any, *, driver: Any = None) -> dict[str, DependencySpec]:
     """Everything ``spec`` needs, in the one shape: what it declares in ``dependencies`` (a flow.json
     or a :class:`DependentSpec` document), plus what its older fields say. A data source also takes
@@ -172,8 +143,6 @@ def declared_dependencies(spec: Any, *, driver: Any = None) -> dict[str, Depende
         out.update(of_driver(driver))
     if hasattr(spec, "auth") or hasattr(spec, "permissions"):
         out.update(of_driver(spec))
-    out.update(of_source(spec))
-    out.update(of_requirements(getattr(spec, "requirements", None) or []))
     if hasattr(spec, "declared"):
         out.update(spec.declared())
     elif isinstance(spec, DependentSpec) or isinstance(getattr(spec, "dependencies", None), dict):
@@ -181,4 +150,4 @@ def declared_dependencies(spec: Any, *, driver: Any = None) -> dict[str, Depende
     return out
 
 
-__all__ = ["MACHINE_VAULT", "declared_dependencies", "of_driver", "of_requirements", "of_source", "sign_in_of"]
+__all__ = ["MACHINE_VAULT", "declared_dependencies", "dependencies_of_auth", "of_driver", "sign_in_of"]

@@ -7,14 +7,13 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from flow_sdk.dependencies.declared import declared_dependencies, of_driver, of_requirements
+from flow_sdk.dependencies.declared import declared_dependencies, dependencies_of_auth, of_driver
 from flow_sdk.schema.data_spec.agent_spec import AgentSpec
 from flow_sdk.schema.data_spec.credential_spec import CredentialSpec
 from flow_sdk.schema.data_spec.data_driver_spec import DataDriverSpec
 from flow_sdk.schema.data_spec.data_source_spec import DataSourceSpec
 from flow_sdk.schema.data_spec.dependency_spec import DependencySpec, DependentSpec
 from flow_sdk.schema.data_spec.flow_json_spec import AssetFlowJsonSpec, FlowJsonSpec
-from flow_sdk.schema.data_spec.requirement_spec import RequirementSpec
 
 ID = "data_source-7c1e2a40-1111-4111-8111-111111111111"
 SYSTEM = Path(__file__).resolve().parents[2] / "flow_sdk" / "system_projects"
@@ -114,7 +113,7 @@ def test_every_shipped_driver_reads_into_the_one_shape(path):
 def test_permissions_split_read_and_write_scopes_and_api_keys():
     driver = DataDriverSpec.model_validate({
         "name": "probe", "schema": 1, "title": "Probe",
-        "auth": {"connector": "google", "group": "drive", "scopes": ["r"]},
+        "dependencies": dependencies_of_auth({"connector": "google", "group": "drive", "scopes": ["r"]}),
         "permissions": {
             "permission.google.drive.read": {"mechanism": "oauth", "oauth_scopes": ["r"]},
             "permission.google.drive.write": {"mechanism": "oauth", "oauth_scopes": ["w"], "writes": True},
@@ -127,28 +126,38 @@ def test_permissions_split_read_and_write_scopes_and_api_keys():
     assert list(deps["probe-keys"].credential.vars) == ["OPENAI_API_KEY"]
 
 
-def test_an_agents_authored_requirements_read_into_the_one_shape():
-    reqs = [
-        RequirementSpec(kind="credential", name="jira"),
-        RequirementSpec(kind="variable", name="GA4_PROPERTY_ID"),
-        RequirementSpec(kind="connection", name="github", scopes=["repo"]),
-        RequirementSpec(kind="tool", name="gh"),
-        RequirementSpec(kind="credential", name="derived-one", derived=True),
-    ]
-    deps = of_requirements(reqs)
-    assert {k: d.target for k, d in deps.items()} == {
-        "credential.jira": "credential", "variable.GA4_PROPERTY_ID": "credential",
-        "connection.github": "connection", "tool.gh": "kind",
-    }
-    assert deps["connection.github"].connection.scopes == ["repo"]
+async def test_an_agents_declared_needs_are_its_requirements():
+    from types import SimpleNamespace
+
+    from flow_sdk.builtin.readiness import authored_requirements
+
+    agent = SimpleNamespace(name="ops", dependencies=AgentSpec.model_validate({"name": "ops", "dependencies": {
+        "jira": {"credential": "jira", "hub_made": True},
+        "github": {"connection": {"provider": "github", "scopes": ["repo"]}},
+        "gh": {"kind": "tool", "match": "gh"},
+    }}).dependencies)
+    reqs = {r.name: r for r in await authored_requirements(agent)}
+    assert {n: r.kind for n, r in reqs.items()} == {"jira": "credential", "github": "connection", "gh": "tool"}
+    assert reqs["jira"].hub_made and reqs["github"].scopes == ["repo"] and not reqs["gh"].derived
+
+
+def test_older_fields_load_without_themselves():
+    """No migration: an agent's ``requirements`` and a source's ``required_capabilities`` are dropped on read,
+    and a driver that still writes ``auth`` is refused, naming ``dependencies``."""
+    assert "requirements" not in AgentSpec.model_validate({"name": "a", "requirements": [{"kind": "tool", "name": "gh"}]}).model_dump()
+    assert "required_capabilities" not in DataSourceSpec.model_validate(
+        {"data_driver_name": "gmail", "required_capabilities": ["gmail"]}).model_dump()
+    with pytest.raises(ValidationError, match="dependencies"):
+        DataDriverSpec.model_validate({"name": "x", "schema": 1, "auth": {"env": ["X_KEY"]}})
 
 
 def test_a_source_takes_its_drivers_needs_its_capabilities_and_its_own_declarations():
-    driver = DataDriverSpec.model_validate({"name": "gmail", "schema": 1, "title": "Gmail",
-                                            "auth": {"credential": "gmail", "vars": {"a": "GMAIL_ADDRESS"}}})
+    driver = DataDriverSpec.model_validate({"name": "gmail", "schema": 1, "title": "Gmail", "dependencies": {
+        "gmail": {"credential": "gmail", "vars": {"a": "GMAIL_ADDRESS"}}}})
     source = DataSourceSpec.model_validate({
-        "data_driver_name": "gmail", "required_capabilities": ["gmail"],
-        "dependencies": {"gmail": {"connection": {"provider": "google", "group": "gmail"}}},
+        "data_driver_name": "gmail",
+        "dependencies": {"gmail": {"connection": {"provider": "google", "group": "gmail"}},
+                         "capability.gmail": {"kind": "capability", "match": "gmail"}},
     })
     deps = declared_dependencies(source, driver=driver)
     assert deps["capability.gmail"].match == "gmail"

@@ -60,7 +60,6 @@ class DataSourceSpec(AssetDocumentSpec):
     thread_timeout_seconds: Optional[int] = None
     #: Times a request waits out the provider's rate limit before failing; absent = 0.
     rate_limit_retries: Optional[int] = None
-    required_capabilities: Optional[list[str]] = None
     #: What this asset needs, in the one dependency shape (``dependency_spec``).
     dependencies: Dependencies = Field(default_factory=dict)
     #: The store the driver's names load from (``{type, config}``); absent = the default store.

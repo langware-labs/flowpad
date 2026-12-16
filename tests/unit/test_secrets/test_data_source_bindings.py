@@ -17,6 +17,7 @@ from flow_sdk.schema.data_spec.data_driver_spec import CURRENT_SCHEMA, AuthSpec,
 from flow_sdk.secrets import SecretStore
 from flow_sdk.sources.credentials import AuthShape
 from flow_sdk.sources.families import RecordSource
+from flow_sdk.dependencies.declared import dependencies_of_auth
 
 
 def _driver(auth):
@@ -42,7 +43,7 @@ class _DriveSource(RecordSource):
 @pytest.fixture
 def source_types():
     DataDriver.register(
-        DataDriver.for_class(_KeyedSource, manifest=DataDriverSpec(name=_KeyedSource.provider, schema=CURRENT_SCHEMA, auth=KEYED))
+        DataDriver.for_class(_KeyedSource, manifest=DataDriverSpec(name=_KeyedSource.provider, schema=CURRENT_SCHEMA, dependencies=dependencies_of_auth(KEYED)))
     )
     DataDriver.register(
         DataDriver.for_class(
@@ -50,7 +51,7 @@ def source_types():
             manifest=DataDriverSpec(
                 name=_DriveSource.provider,
                 schema=CURRENT_SCHEMA,
-                auth=AuthSpec(connector="google", scopes=["drive.readonly"]),
+                dependencies=dependencies_of_auth(AuthSpec(connector="google", scopes=["drive.readonly"])),
             ),
         )
     )

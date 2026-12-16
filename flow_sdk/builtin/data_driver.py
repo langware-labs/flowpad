@@ -23,7 +23,6 @@ from typing import ClassVar, Optional
 
 from pydantic import PrivateAttr, computed_field
 
-from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing
 from flow_sdk.core import Entity
 from flow_sdk.core import action as core_action
@@ -38,7 +37,9 @@ from flow_sdk.schema.data_spec.data_driver_spec import (
     DriverOfferSpec,
     FieldHints,
     Runtime,
+    auth_of,
 )
+from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 from flow_sdk.schema.data_spec.permission_spec import PermissionMappingSpec
 from flow_sdk.schema.data_spec.setup_stage_spec import SetupStageSpec
 from flow_sdk.schema.data_spec.webhook_spec import DriverWebhookSpec
@@ -89,7 +90,6 @@ class DataDriver(DriverRuntime, Entity):
     setup_wiki: str = APIField(default="")
     manifest_schema: int = APIField(default=CURRENT_SCHEMA)
     requires: dict[str, str] = APIField(default_factory=dict)
-    auth: Optional[AuthSpec] = APIField(default=None)
     permissions: dict[str, PermissionMappingSpec] = APIField(default_factory=dict)
     #: What it needs, in the one dependency shape (``schema/data_spec/dependency_spec.py``).
     dependencies: dict[str, DependencySpec] = APIField(default_factory=dict)
@@ -124,6 +124,11 @@ class DataDriver(DriverRuntime, Entity):
     _folder: Optional[Path] = PrivateAttr(default=None)
     _content_hash: str = PrivateAttr(default="")
     _shipped: bool = PrivateAttr(default=False)
+
+    @property
+    def auth(self) -> Optional[AuthSpec]:
+        """What the runtime reads its values with, computed from the first of its ``dependencies``."""
+        return auth_of(self.dependencies)
 
     def __setattr__(self, name: str, value) -> None:
         """A loaded driver's verb may be replaced on the one instance (a test double's ``send``, a

@@ -158,7 +158,7 @@ def parse_since(raw: str) -> "tuple[Optional[datetime], Optional[str]]":
 
 
 #: A source in one of these states is not picked for a channel on its own (``pick``).
-_UNUSABLE_HEALTH = ("config_error", "auth_error")
+_UNUSABLE_HEALTH = ("config_error",)
 _NOT_RUNNING = (SourceStatus.DISABLED.value, SourceStatus.SETUP.value)
 
 #: What a data source that arrived as a file waits for.
@@ -232,9 +232,6 @@ class DataSource(SetupSkippable, Entity):
     )
 
     # ── gating ──
-    required_capabilities: list[str] = APIField(
-        default_factory=list, description="Capability kinds that must be AVAILABLE to poll"
-    )
     #: What it needs, in the one dependency shape (``schema/data_spec/dependency_spec.py``).
     dependencies: dict[str, DependencySpec] = APIField(default_factory=dict)
 
@@ -934,8 +931,16 @@ class DataSource(SetupSkippable, Entity):
         self.next_poll_at = due.replace(second=0, microsecond=0)
         return self.next_poll_at
 
+    @property
+    def required_capabilities(self) -> list[str]:
+        """The capability kinds that must be AVAILABLE to poll: its ``capability`` dependencies."""
+        return [
+            dep.match for dep in (self.dependencies or {}).values()
+            if dep.kind == "capability" and isinstance(dep.match, str)
+        ]
+
     async def capabilities_ready(self) -> bool:
-        """Every declared capability is AVAILABLE. Empty list ⇒ always ready."""
+        """Every declared capability is AVAILABLE. None declared ⇒ always ready."""
         if not self.required_capabilities:
             return True
         from flow_sdk.core.capabilities import capability_available  # noqa: PLC0415

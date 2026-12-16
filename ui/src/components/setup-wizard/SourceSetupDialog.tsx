@@ -126,7 +126,7 @@ export function SourceSetupPanel({
   const { specFor } = useSourceSpecs();
   // A provider may have several sign-ins (Google's calendar is not its Drive): the driver names the one it reads
   // through, and what the flow ends with is checked against that one.
-  const group = specFor(source.provider)?.auth?.group;
+  const group = specFor(source.provider)?.signIn().group;
   const { connecting, signIn: connect } = useProviderSignIn(signIn?.provider ?? '', {
     onGranted: begin,
     onError: (e) => setRefused(errorMessage(e, t`Could not start the ${signIn?.title ?? ''} sign-in.`)),

@@ -23,6 +23,7 @@ from flow_sdk.sources.families import RecordSource
 from tests.utils import fake_hub_store
 from tests.utils.deploy_run import deploy_ended, plan_for
 from tests.utils.deployments import make_deployment
+from flow_sdk.dependencies.declared import dependencies_of_auth
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase timeout without approval
 
@@ -43,12 +44,12 @@ def drivers():
         _Pushed: DataDriverSpec(
             name=_Pushed.provider,
             schema=CURRENT_SCHEMA,
-            auth=AuthSpec(credential="pushed", vars=VARS),
+            dependencies=dependencies_of_auth(AuthSpec(credential="pushed", vars=VARS)),
             webhook=DriverWebhookSpec(url_var="webhook_url", required_headers=["x-sig"]),
         ),
         _Polled: DataDriverSpec(
-            name=_Polled.provider, schema=CURRENT_SCHEMA, auth=AuthSpec(credential="polled", vars={"key": "POLLED_KEY"})
-        ),
+            name=_Polled.provider, schema=CURRENT_SCHEMA, dependencies=dependencies_of_auth(AuthSpec(credential="polled", vars={"key": "POLLED_KEY"})
+        )),
     }
     for cls, manifest in manifests.items():
         DataDriver.register(DataDriver.for_class(cls, manifest=manifest))
@@ -79,7 +80,7 @@ async def test_a_webhook_url_must_be_one_of_the_drivers_credential_variables():
         DataDriverSpec(
             name="hook-bad",
             schema=CURRENT_SCHEMA,
-            auth=AuthSpec(credential="bad", vars={"key": "BAD_KEY"}),
+            dependencies=dependencies_of_auth(AuthSpec(credential="bad", vars={"key": "BAD_KEY"})),
             webhook=DriverWebhookSpec(url_var="webhook_url"),
         )
 

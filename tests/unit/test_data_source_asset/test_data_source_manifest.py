@@ -11,7 +11,8 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from flow_sdk.schema.data_spec.data_driver_spec import DataDriverSpec, ManifestError, Runtime
+from flow_sdk.dependencies.declared import dependencies_of_auth
+from flow_sdk.schema.data_spec.data_driver_spec import AuthSpec, DataDriverSpec, ManifestError, Runtime
 
 RSS = {"schema": 1, "name": "rss", "title": "RSS / Atom",
        "config": {"feed_urls": {"type": "lines", "label": "Feed URLs"}}}
@@ -75,14 +76,22 @@ def test_reflect_cannot_offer_record_beside_filesystem_modes():
 
 
 def test_auth_is_exactly_one_shape():
+    """``auth`` is computed from a driver's first dependency (never written), and is still one shape."""
     with pytest.raises(ValidationError, match="one credential lifetime"):
-        parse({**RSS, "auth": {"connector": "slack", "env": ["T"]}}, files=set())
+        AuthSpec.model_validate({"connector": "slack", "env": ["T"]})
     with pytest.raises(ValidationError, match="one credential lifetime"):
-        parse({**RSS, "auth": {"env": ["T"], "secrets": {"api_key": ""}}}, files=set())
+        AuthSpec.model_validate({"env": ["T"], "secrets": {"api_key": ""}})
     with pytest.raises(ValidationError, match="must declare one of"):
-        parse({**RSS, "auth": {"scopes": ["a"]}}, files=set())
-    assert parse({**RSS, "auth": {"connector": "slack", "scopes": ["a"]}}, files=set())[0].auth.scopes == ["a"]
-    assert parse({**RSS, "auth": {"secrets": {"api_key": "ingest_api.x"}}}, files=set())[0].auth.secrets == {"api_key": "ingest_api.x"}
+        AuthSpec.model_validate({"scopes": ["a"]})
+    slack = {"dependencies": dependencies_of_auth({"connector": "slack", "scopes": ["a"]})}
+    assert parse({**RSS, **slack}, files=set())[0].auth.scopes == ["a"]
+    keyed = {"dependencies": dependencies_of_auth({"secrets": {"api_key": "ingest_api.x"}})}
+    assert parse({**RSS, **keyed}, files=set())[0].auth.secrets == {"api_key": "ingest_api.x"}
+
+
+def test_a_written_auth_is_refused_naming_its_dependencies():
+    with pytest.raises(ValidationError, match='"dependencies": {"connection.slack"'):
+        parse({**RSS, "auth": {"connector": "slack"}}, files=set())
 
 
 def test_unknown_keys_are_refused_not_ignored():
@@ -104,7 +113,7 @@ def test_title_defaults_to_name():
 
 @pytest.mark.parametrize("build", [
     lambda: DataDriverSpec.model_validate(RSS).config["feed_urls"],
-    lambda: DataDriverSpec.model_validate({**RSS, "auth": {"env": ["TOKEN"]}}).auth,
+    lambda: DataDriverSpec.model_validate({**RSS, "dependencies": dependencies_of_auth({"env": ["TOKEN"]})}).auth,
 ], ids=["FieldHints", "AuthSpec"])
 def test_the_value_specs_are_frozen(build):
     """A value is a value (CLAUDE.md): a field and an auth shape travel between the manifest, the

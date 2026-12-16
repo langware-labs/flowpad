@@ -11,11 +11,12 @@ from flow_sdk.builtin.deployment import Deployment
 from flow_sdk.config import system_projects_root
 from flow_sdk.core.compute_op import check_op
 from flow_sdk.schema.data_spec.compute_op_spec import ComputeOpSpec
+from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 from flow_sdk.schema.data_spec.project_setup_spec import SetupRequirementSpec
 from flow_sdk.schema.data_spec.requirement_spec import RequirementSpec
 
 SHIPPED = system_projects_root() / "flowpad_assistant" / "agentic-assets" / "compute_op" / "gcloud-on-path"
-AGENT = SimpleNamespace(requirements=[RequirementSpec(kind="tool", name="gcloud")])
+AGENT = SimpleNamespace(dependencies={"gcloud": DependencySpec(kind="tool", match="gcloud")})
 
 
 def fake_tool(monkeypatch, marker: Path) -> None:
