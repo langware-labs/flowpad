@@ -1582,7 +1582,7 @@ msgstr "{currentProjectName} وتبعياته"
 msgid "{d}d ago"
 msgstr "منذ {d} يوم"
 
-#: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
+#: src/components/assets/editor/agent-profile/agent-schedule-helpers.ts
 msgid "{day} at {time}"
 msgstr "{day} الساعة {time}"
 
@@ -11632,7 +11632,7 @@ msgstr "تُحفظ بيانات الاعتماد وإعدادات النموذج
 msgid "Credentials this agent uses."
 msgstr "بيانات الاعتماد التي يستخدمها هذا الوكيل."
 
-#: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
+#: src/components/assets/editor/agent-profile/agent-schedule-helpers.ts
 msgid "Cron {expr}"
 msgstr "Cron {expr}"
 
@@ -11781,7 +11781,7 @@ msgstr "تم قص \"{0}\""
 msgid "Cut {0} items"
 msgstr "تم قص {0} عناصر"
 
-#: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
+#: src/components/assets/editor/agent-profile/agent-schedule-helpers.ts
 msgid "Daily at {time}"
 msgstr "يومياً الساعة {time}"
 
@@ -11887,7 +11887,7 @@ msgstr "مجموعات البيانات"
 msgid "Day {d}"
 msgstr "اليوم {d}"
 
-#: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
+#: src/components/assets/editor/agent-profile/agent-schedule-helpers.ts
 msgid "Day {day} of each month at {time}"
 msgstr "اليوم {day} من كل شهر الساعة {time}"
 
@@ -14539,7 +14539,7 @@ msgstr "كل"
 msgid "Every {day} at {time}"
 msgstr "كل {day} الساعة {time}"
 
-#: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
+#: src/components/assets/editor/agent-profile/agent-schedule-helpers.ts
 msgid "Every {interval}"
 msgstr "كل {interval}"
 
@@ -25143,7 +25143,7 @@ msgstr "مرة واحدة"
 msgid "Once"
 msgstr "مرة واحدة"
 
-#: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
+#: src/components/assets/editor/agent-profile/agent-schedule-helpers.ts
 msgid "Once at {when}"
 msgstr "مرة واحدة في {when}"
 
