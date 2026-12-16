@@ -195,11 +195,8 @@ they are re-placed. Live only.
 A placement has a credential **environment**. A deploy that names none (`flow agent deploy` without
 `--environment`) takes the deploy dialog's default — `staging` when this instance is signed in to a staging
 hub, else `production` (`cloud_deploy.default_cloud_environment`) — so it continues the placement the dialog
-made. While the main agent already runs from a shared placement on the same provider in another environment, a
-deploy to a second one is refused before anything is done: **409 `placed_in_other_environment`** with that
-`environment` and `deployment_id` (deploy to that environment, or delete that deployment first) — the hub
-refuses conversations with an agent that has two shared placements. A private deploy, or one naming its row,
-never meets it.
+made. A deploy to another environment makes a second placement beside it; a conversation adds the placement that
+answers it, so the two never compete.
 
 A credential requirement marked `hub_made` (a read-only cloud key) is not typed: the hub makes it at Launch
 (read-only; **Renew** makes a new one) and stores it on the deployment under the credential variable
