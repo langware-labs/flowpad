@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activityOf, ticketTimeline, timelineKey } from '@src/components/conversation/ticket-timeline';
+import { activityOf, ticketActorName, ticketTimeline, timelineKey } from '@src/components/conversation/ticket-timeline';
 
 const at = (key: string, sortAt: number) => ({ key, sortAt });
 
@@ -70,5 +70,20 @@ describe('activityOf', () => {
     expect(activityOf({ fromAsker: false, who, sessionEvent: 'approved' })).toBeNull();
     expect(activityOf({ fromAsker: false, who })).toEqual({ who, act: 'replied' });
     expect(activityOf({ fromAsker: true, who: 'Ami Levy', ticketEvent: 'reopened' })).toBeNull();
+  });
+});
+
+describe('ticketActorName', () => {
+  const person = (user_id: string, name: string) => ({ user_id, name, role: 'runner' }) as never;
+  const known = { participants: [person('u-in', 'Dana')], staff: [person('u-out', 'Gadi Tunes')], selfIds: [] };
+  const desk = 'Flowpad Support';
+
+  it.each([
+    ['in the ticket', 'u-in', 'Dana'],
+    ['no longer in the ticket', 'u-out', 'Gadi Tunes'],
+    ['named by a data source copy', 'helpdesk:u-out', 'Gadi Tunes'],
+    ['not on the desk', 'u-gone', desk],
+  ])('names a staffer %s', (_case, sender_id, expected) => {
+    expect(ticketActorName({ sender_id, sender_name: desk }, known)).toBe(expected);
   });
 });

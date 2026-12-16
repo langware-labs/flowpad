@@ -2,6 +2,9 @@
  * The one timeline of a help-desk ticket page: the ticket's messages (the customer side) and its team
  * conversation's (the team side), laid out so every row is a moment in time.
  */
+import type { ConversationParticipant } from '@sdk/entities/conversation';
+import { ticketSenderId } from '@sdk/models/MessageSender';
+import { participantLabelByUserId } from './participant-display';
 
 export type TicketSide = 'customer' | 'team';
 
@@ -81,6 +84,27 @@ export interface TicketActivity {
   kinds?: string[];
   /** `session_asked`: the session is over (its end is folded into its card on the ticket's side). */
   ended?: boolean;
+}
+
+/** The real name of who wrote a ticket message, for the team side: the roster, else the desk's staff (whoever returned
+ *  the ticket, or never took it, is not in the roster), else this account's own name, else what the wire says. */
+export function ticketActorName(
+  message: { sender_id?: string | null; sender_name?: string | null },
+  known: {
+    participants?: ConversationParticipant[] | null;
+    staff?: ConversationParticipant[] | null;
+    selfIds: readonly string[];
+    selfName?: string | null;
+  },
+): string {
+  const id = ticketSenderId(message);
+  return (
+    participantLabelByUserId(known.participants, id) ||
+    participantLabelByUserId(known.staff, id) ||
+    (id && known.selfIds.includes(id) ? known.selfName?.trim() : null) ||
+    message.sender_name?.trim() ||
+    ''
+  );
 }
 
 /** One item of the ticket's side, as much as its activity row needs. */
