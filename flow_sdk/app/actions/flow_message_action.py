@@ -2075,10 +2075,7 @@ async def _process_single_hub_message(raw: dict) -> str | None:
         # directly from the hub and must never be materialized as local FlowMessage rows.
         stray = await FlowMessage.get_one({"id": fm_id})
         if stray is not None:
-            try:
-                await stray.erase_local((raw.get("conversation_id") or "").strip() or None)
-            except Exception:  # noqa: BLE001 — the next sync tries again
-                logger.debug("hub-only stray row %s not removed yet", fm_id, exc_info=True)
+            await stray.erase_local((raw.get("conversation_id") or "").strip() or None)
         return None
     existing = await FlowMessage.get_one({"id": fm_id})
     # Body first, metadata second — and the two are INDEPENDENT. The body
