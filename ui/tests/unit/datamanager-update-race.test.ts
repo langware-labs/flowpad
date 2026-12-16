@@ -124,7 +124,7 @@ describe('DataManager: WebSocket UPDATE race during entity GET', () => {
   it('does not buffer when entity is already in cache — UPDATE applied immediately', async () => {
     // Simulate entity already cached (normal path, no race)
     const ref = getRef(typeId);
-    ref.entity = { type: ENTITY_TYPE, id: ENTITY_ID, typeId, pty_session_id: null };
+    ref.entity = { type: ENTITY_TYPE, id: ENTITY_ID, pty_session_id: null };
     ref.status = 'READY';
 
     // UPDATE arrives — entity is non-null, should apply directly

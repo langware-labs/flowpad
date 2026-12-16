@@ -101,13 +101,6 @@ async function init() {
         <LocaleProviders>
           <RouterProvider
             router={router}
-            // Commit completed route navigations in DefaultLane rather than low-priority
-            // TransitionLane: live WebSocket entity ops, indexer progress, and background
-            // queries continuously fire SyncLane/DefaultLane updates that otherwise
-            // preempt and starve 5ms-sliced route transitions, leaving the URL and the
-            // rendered chrome (e.g. rail active state) out of sync. Lazy views own their
-            // own <Suspense> boundaries.
-            unstable_useTransitions={false}
             onError={(error) => {
               console.error('Error loading session:', error);
               reportError(error, 'router');
