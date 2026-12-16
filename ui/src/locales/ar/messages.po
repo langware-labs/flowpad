@@ -852,7 +852,7 @@ msgid "{0} indexed"
 msgstr "{0} مفهرسة"
 
 #. placeholder {0}: result.name || result.record_id
-#: src/components/assets/AssetsPage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 msgid "{0} is indexed without a valid source path and cannot be opened."
 msgstr "{0} مُفهرس بدون مسار مصدر صحيح ولا يمكن فتحه."
 
@@ -5750,7 +5750,7 @@ msgstr "مجلد الأصول"
 msgid "Asset has changes"
 msgstr "الأصل يحتوي على تعديلات"
 
-#: src/components/assets/AssetsPage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 msgid "Asset has no file on disk"
 msgstr "لا يوجد ملف للأصل على القرص"
 
@@ -5773,9 +5773,9 @@ msgstr "asset_ref لم يُعيّن — هل تم بناء MarkdownIndex من ق
 #: src/components/asset-manager/AssetManagerPopover.tsx
 #: src/components/asset-manager/AssetManagerPopover.tsx
 #: src/components/asset-manager/AssetManagerPopover.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 #: src/components/assets/AssetsNavigator.tsx
-#: src/components/assets/AssetsPage.tsx
-#: src/components/assets/AssetsPage.tsx
 #: src/pages/hub-project/HubProjectPage.tsx
 #: src/types/ViewType.ts
 #: src/types/ViewType.ts
@@ -7151,7 +7151,7 @@ msgstr "ألغاه المستخدم"
 msgid "Cancelled."
 msgstr "تم الإلغاء."
 
-#: src/components/assets/AssetsPage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 #: src/components/assets/useAssetsModel.tsx
 msgid "Cannot create {newTypeTarget}"
 msgstr "تعذر إنشاء {newTypeTarget}"
@@ -8095,8 +8095,8 @@ msgstr "مسح عوامل التصفية"
 msgid "Clear filters"
 msgstr "مسح المرشحات"
 
-#: src/components/assets/AssetsPage.tsx
-#: src/components/assets/AssetsPage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 msgid "Clear folder filter"
 msgstr "مسح مرشح المجلد"
 
@@ -15048,7 +15048,7 @@ msgstr "فشل نسخ الروابط"
 msgid "Failed to copy path to clipboard"
 msgstr "فشل نسخ المسار إلى الحافظة"
 
-#: src/components/assets/AssetsPage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 #: src/components/assets/useAssetsModel.tsx
 #: src/components/quick-create/QuickCreateDialog.tsx
 msgid "Failed to create"
@@ -27992,8 +27992,8 @@ msgid "Project Artifacts"
 msgstr "مخرجات المشروع"
 
 #: src/components/asset-manager/AssetManagerPopover.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 #: src/components/assets/AssetsNavigator.tsx
-#: src/components/assets/AssetsPage.tsx
 msgid "Project assets"
 msgstr "أصول المشروع"
 
@@ -32331,7 +32331,7 @@ msgstr "اختيار مهمة"
 msgid "Select a thread to see what happened in it."
 msgstr "اختاروا محادثة لعرض ما جرى فيها."
 
-#: src/components/assets/AssetsPage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 msgid "Select a type to browse"
 msgstr "اختيار نوع للتصفح"
 
