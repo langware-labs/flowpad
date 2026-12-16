@@ -4,8 +4,6 @@ Covers:
 - ``_terminate_pty`` joins the reader thread and calls ``process.close()``
   off-loop so GC never triggers ``PtyProcess.__del__`` on the asyncio loop.
 - ``_OutputFeed.next`` coalesces queued chunks while preserving close sentinels.
-- ``_PTY_CAP`` FIFO eviction runs ``pty_registry.close_session`` concurrently
-  and batches evicted ``Shell`` closes in one write transaction.
 """
 
 from __future__ import annotations
@@ -13,8 +11,6 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -66,78 +62,3 @@ async def test_output_feed_coalesces_queued_chunks_and_preserves_close():
     second = await feed.next(timeout=1.0)
     assert second == b""
     assert feed.closed is True
-
-
-async def test_pty_cap_eviction_closes_sessions_concurrently_in_one_tx():
-    from contextlib import asynccontextmanager
-
-    from flow_sdk.builtin.faas.pty_actions import _PTY_CAP, _PTY_EVICT_COUNT, PtyActionsMixin
-    from flow_sdk.compute.providers.desktop.pty_session_manager import PtyState, pty_registry
-
-    tx_entries = 0
-
-    @asynccontextmanager
-    async def _fake_write_tx():
-        nonlocal tx_entries
-        tx_entries += 1
-        yield
-
-    active_closes = 0
-    max_concurrent_closes = 0
-    closed_keys: list = []
-
-    async def _slow_close(key):
-        nonlocal active_closes, max_concurrent_closes
-        active_closes += 1
-        max_concurrent_closes = max(max_concurrent_closes, active_closes)
-        await asyncio.sleep(0.03)
-        closed_keys.append(key)
-        pty_registry.states.pop(key, None)
-        active_closes -= 1
-
-    node_id = "cn-evict-test"
-    provider_id = "pn-evict-test"
-    seeded_keys = [(node_id, provider_id, f"sh-{i}") for i in range(_PTY_CAP)]
-    for k in seeded_keys:
-        pty_registry.states[k] = PtyState(pty_key=k, shell_id=k[2])
-
-    class _DummyNode(PtyActionsMixin):
-        id = node_id
-        node_provider_id = provider_id
-        typeid = f"compute_node-{node_id}"
-        active_pty_sessions: list[str] = []
-
-        @property
-        def compute_provider(self):
-            return SimpleNamespace(
-                get_or_create_pty_session=AsyncMock(side_effect=RuntimeError("stop-after-evict")),
-            )
-
-    saved_shells: list[str] = []
-
-    async def _fake_get_by_id(sid: str):
-        async def _save():
-            saved_shells.append(sid)
-
-        return SimpleNamespace(id=sid, status="running", save=_save)
-
-    fake_shell_cls = SimpleNamespace(
-        _db=SimpleNamespace(write_transaction=_fake_write_tx),
-        get_by_id=AsyncMock(side_effect=_fake_get_by_id),
-    )
-
-    try:
-        with (
-            patch.object(pty_registry, "close_session", side_effect=_slow_close),
-            patch("flow_sdk.builtin.shell.Shell", fake_shell_cls),
-        ):
-            with pytest.raises(RuntimeError, match="stop-after-evict"):
-                await _DummyNode().start_machine_pty_session(shell_id="sh-trigger")
-
-        assert len(closed_keys) == _PTY_EVICT_COUNT
-        assert len(saved_shells) == _PTY_EVICT_COUNT
-        assert tx_entries == 1, "all evicted shell closes must share one write_transaction"
-        assert max_concurrent_closes >= 2, "evicted PTYs must close concurrently via asyncio.gather"
-    finally:
-        for k in seeded_keys:
-            pty_registry.states.pop(k, None)

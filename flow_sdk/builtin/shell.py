@@ -650,7 +650,6 @@ class Shell(Entity):
         *,
         resolve_secrets: bool = True,
         save: bool = True,
-        attach_child: bool = True,
     ) -> bool:
         """Spawn the OS PTY. Idempotent — no-op if already alive.
 
@@ -721,9 +720,6 @@ class Shell(Entity):
                 on_exit=on_exit,
                 spawn_args=spawn_args,
                 extra_env=extra_env,
-                shell_entity=self,
-                attach_child=attach_child,
-                save_record=save,
             )
 
             self.status = "running"

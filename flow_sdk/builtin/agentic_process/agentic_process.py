@@ -2227,7 +2227,6 @@ class AgenticProcess(Entity):
                 await shell.start_pty(
                     on_exit=on_exit_cleanup(self, on_exit),
                     extra_env=secret_extra_env or None,
-                    attach_child=cn_to_attach is None,
                 )
                 worker_is_alive = await shell.worker_alive()
                 if not worker_is_alive:
@@ -2285,7 +2284,6 @@ class AgenticProcess(Entity):
                     live_session_id=await self.live_session_id(shell),
                     resolve_secrets=not local_shell,
                     save=False,
-                    attach_child=cn_to_attach is None,
                 )
                 toplog.log(
                     "agentic_process.load",
