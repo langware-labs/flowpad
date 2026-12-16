@@ -5,8 +5,8 @@
  *  2. `ExcalidrawChartView` starts loading `@excalidraw/excalidraw` concurrently with
  *     `board.json` (`readIfExists`), deduplicates `loadExcalidrawLib()`, and holds
  *     `PrimaryContentProvider` until the canvas mounts.
- *  3. `preloadDockModules` preloads `ChartAssetEditor`, `ExcalidrawChartView`, and
- *     `@excalidraw/excalidraw` on `/dock/assets/editor/chart/...` routes.
+ *  3. `preloadDockModules` preloads `ChartAssetEditor` on `/dock/assets/editor/chart/...` routes
+ *     (Excalidraw itself loads with the chart view, since not every chart is a whiteboard).
  */
 import { act, render, screen } from '@testing-library/react';
 import React from 'react';
@@ -196,13 +196,12 @@ describe('chart reload hydration', () => {
     expect(screen.getByTestId('primary-ready').textContent).toBe('true');
   });
 
-  it('preloadDockModules preloads ChartAssetEditor, ExcalidrawChartView, and @excalidraw/excalidraw for chart routes', async () => {
+  it('preloadDockModules preloads ChartAssetEditor for chart routes', async () => {
     preloadDockModules(new URL('http://localhost:5022/dock/assets/editor/chart/typeid/chart-123'));
     await vi.waitFor(() => {
       expect(mocks.workspaceImports).toBe(1);
       expect(mocks.assetsPageImports).toBe(1);
       expect(mocks.chartEditorImports).toBe(1);
-      expect(mocks.excalidrawImports).toBe(1);
     });
   });
 });
