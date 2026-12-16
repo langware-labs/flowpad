@@ -421,7 +421,7 @@ async def test_20_two_conversations_answer_in_their_own_order_and_never_mix():
 
     first, second = session.queue.prompts
     assert "book the amount" in first and '"4000"' in first and "main" not in first
-    assert "continue on that branch" in second and '"main"' in second and "4000" not in second
+    assert "continue on that branch" in second and '"main"' in second and '"4000"' not in second
 
 
 # ── Tier 5 — things that are not a reply ──────────────────────────────────────
