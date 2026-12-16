@@ -4355,7 +4355,10 @@ class AgenticProcess(Entity):
         """The three typed steps of ``run_shell_command``, under its lock."""
         if is_turn_busy(self):
             # Keys typed while the agent answers are lost; the queue delivers it once the turn ends.
-            entry = await self._enqueue(f"{escape} {command}", source="shell-command")
+            prompt = f"{escape} {command}"
+            if prompt in self.queue.prompts:  # the first click still waits: a second entry would run it twice
+                return ApiSuccessResponse(data={"status": "duplicate"})
+            entry = await self._enqueue(prompt, source="shell-command")
             return ApiSuccessResponse(data={"status": "queued", "entry_id": entry.get("id")})
         shell = await self.shell()
         typed = await self.input(escape)

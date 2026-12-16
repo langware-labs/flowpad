@@ -7,6 +7,8 @@ import pytest
 
 from flow_sdk.builtin.agentic_process import agentic_process as ap_mod
 from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+from flow_sdk.builtin.agentic_process.prompt_queue import PromptQueue
+from flow_sdk.fs_store.fs_ref import FSRef
 from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
 
 
@@ -102,6 +104,42 @@ async def test_overlapping_click_during_slow_typing_is_deduplicated(monkeypatch:
     assert r1.data == {"status": "ran"}
     assert r2.data == {"status": "duplicate"}
     assert typed == ["sh mark.sh line"]
+
+
+@pytest.mark.asyncio
+async def test_a_command_still_waiting_in_the_queue_is_not_queued_again(monkeypatch: pytest.MonkeyPatch, tmp_path):
+    """While the agent is busy a command waits in the queue, past the double-click window: clicked again
+    there, it ran twice once the turn ended."""
+    now = 400.0
+    monkeypatch.setattr(ap_mod.time, "monotonic", lambda: now)
+    monkeypatch.setattr(ap_mod, "is_turn_busy", lambda _process: True)
+
+    async def _no_broadcast(_self) -> None:
+        return None
+
+    queue = PromptQueue(FSRef(tmp_path / "prompt_queue.json"))
+    monkeypatch.setattr(AgenticProcess, "queue", property(lambda _self: queue))
+    monkeypatch.setattr(AgenticProcess, "notify_updated", _no_broadcast)
+    monkeypatch.setattr(AgenticProcess, "_schedule_queue_drain", lambda _self, _source: None)
+    proc = _make_process(monkeypatch, "proc-dedup-4")
+
+    first = await proc.run_shell_command("sh mark.sh line")
+    assert first.data["status"] == "queued"
+
+    now += 3.0
+    again = await proc.run_shell_command("sh mark.sh line")
+    assert again.data == {"status": "duplicate"}
+
+    other = await proc.run_shell_command("sh mark.sh quoted")
+    assert other.data["status"] == "queued"
+    assert queue.prompts == ["! sh mark.sh line", "! sh mark.sh quoted"]
+
+    # Delivered, it no longer waits: the next click is a real re-run.
+    queue.pop()
+    now += 3.0
+    rerun = await proc.run_shell_command("sh mark.sh line")
+    assert rerun.data["status"] == "queued"
+    assert queue.prompts == ["! sh mark.sh quoted", "! sh mark.sh line"]
 
 
 @pytest.mark.asyncio
