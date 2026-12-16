@@ -196,6 +196,8 @@ class ViewType(StrEnum):
     INBOUND = "inbound"  # /dock/<hub|desk>/inbound
     # The hub's machines: cloud sandboxes and connected computers, with + Add machine.
     MACHINES = "machines"  # /dock/hub/machines
+    # What waits on me and what I track (the help button's two lists), full size, one row per task.
+    MY_TASKS = "my-tasks"  # /dock/<hub|desk>/my-tasks[/open]
 
 
 # ── pointer vocabularies for the views whose pointer is a closed set ───────
@@ -820,6 +822,13 @@ VIEW_META: Mapping[ViewType, ViewMeta] = {
         pages=("hub", "desk"),
     ),
     ViewType.MACHINES: _m(_NONE, label="Machines", aliases=("sandboxes", "computers"), pages=("hub",)),
+    ViewType.MY_TASKS: _m(
+        _OPT,
+        folds_pointer=True,
+        label="My tasks",
+        aliases=("needs you", "open tasks", "my requests"),
+        pages=("hub", "desk"),
+    ),
 }
 
 

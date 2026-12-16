@@ -87,9 +87,9 @@ async def test_a_temp_folder_is_a_project_that_is_not_listed_for_documents(proje
     scratch = tmp_path / "scratch" / "turn-1"
     scratch.mkdir(parents=True)
 
-    minted = await Project.recover_by_path(str(scratch))
+    minted = await Project(name="turn-1", fs_storage_mount_path=str(scratch)).save()
 
-    assert minted is not None and (await Project.find_by_cwd(str(scratch))).id == minted.id
+    assert (await Project.recover_by_path(str(scratch))).id == minted.id
     assert dict(await load_project_mounts())[minted.fs_storage_mount_path] == minted.id
     assert not any(v["project_id"] == minted.id for v in await _markdown_vaults())
 

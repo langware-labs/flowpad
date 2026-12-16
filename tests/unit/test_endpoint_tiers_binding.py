@@ -80,11 +80,12 @@ async def test_no_tier_runs_the_endpoints_sm_slug(env) -> None:
     assert auth.model_slug == TIERS["sm"]
 
 
-async def test_the_endpoint_default_overrides_the_instance_preference(env) -> None:
+@pytest.mark.parametrize("request_model", [None, "na"])
+async def test_the_endpoint_default_overrides_the_instance_preference(env, request_model) -> None:
     from flow_sdk.preferences import PREF_LLM_DEFAULT_SIZE, write_instance_pref
 
     assert write_instance_pref(PREF_LLM_DEFAULT_SIZE, "sm")
-    auth = await _bind(env, "claude", None, default="lg")
+    auth = await _bind(env, "claude", request_model, default="lg")
     assert _claude_env(auth)["ANTHROPIC_MODEL"] == TIERS["lg"]
 
 

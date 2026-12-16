@@ -25,9 +25,10 @@ PREF_SMART_NAVIGATION_LOG = "preferences.advanced.smart_navigation_log"
 PREF_SECURE_RECEIVING = "preferences.sharing.secure_receiving"
 DEFAULT_SECURE_RECEIVING = True
 DEFAULT_SMART_NAVIGATION_LOG = False
-#: The model size (sm/md/lg) a worker runs when nobody named one; the endpoint says which model that is.
+#: Device-login policy. "na" leaves model selection entirely to the worker.
 PREF_LLM_DEFAULT_SIZE = "preferences.llm.default_size"
-DEFAULT_LLM_SIZE = "md"
+NATIVE_MODEL = "na"
+DEFAULT_LLM_SIZE = NATIVE_MODEL
 #: The order token sources are tried in when nothing pins one (``llm_source`` rung 4). Stored by the UI
 #: as a comma-separated string (``"endpoint,device,api_key"``); a list is accepted too.
 PREF_LLM_SOURCE_ORDER = "preferences.llm.source_order"

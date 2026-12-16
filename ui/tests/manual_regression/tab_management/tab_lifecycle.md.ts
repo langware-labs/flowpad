@@ -115,6 +115,7 @@ test.describe('Tab Management — content tab lifecycle', () => {
     const assetsKey = `assets|project:${projectId}`;
     const filesKey = `explorer|project:${projectId}`;
     await page.goto(projectDock('/dock/assets', projectId));
+    await expect(page.locator(`[data-testid="tab-content-${assetsKey}"]`)).toBeVisible({ timeout: adjusted(10_000) });
     await page.goto(projectDock('/dock/explorer', projectId));
     await expect(page.locator(`[data-testid="tab-content-${assetsKey}"]`)).toBeVisible({ timeout: adjusted(10_000) });
     await expect(page.locator(`[data-testid="tab-content-${filesKey}"]`)).toBeVisible({ timeout: adjusted(10_000) });
@@ -125,6 +126,7 @@ test.describe('Tab Management — content tab lifecycle', () => {
     const projectId = await defaultProjectId();
     const assetsKey = `assets|project:${projectId}`;
     await page.goto(projectDock('/dock/assets', projectId));
+    await expect(page.locator(`[data-testid="tab-content-${assetsKey}"]`)).toBeVisible({ timeout: adjusted(10_000) });
     await page.goto(projectDock('/dock/explorer', projectId));
     await page.locator(`[data-testid="tab-content-${assetsKey}"]`).click();
     await expect(page).toHaveURL(/\/dock\/assets/, { timeout: adjusted(10_000) });
@@ -154,7 +156,9 @@ test.describe('Tab Management — content tab lifecycle', () => {
     const assetsKey = `assets|project:${projectId}`;
     const assetsUrl = projectDock('/dock/assets', projectId);
     await page.goto(assetsUrl);
+    await expect(page.locator(`[data-testid="tab-content-${assetsKey}"]`)).toBeVisible({ timeout: adjusted(10_000) });
     await page.goto(assetsUrl); // navigate twice
+    await expect(page.locator(`[data-testid="tab-content-${assetsKey}"]`)).toBeVisible({ timeout: adjusted(10_000) });
     const rows = (await visibleTabs()).filter((r) => r.pointer === assetsKey);
     expect(rows.length).toBeLessThanOrEqual(1);
     expect(rows[0]?.visible).toBe(true);

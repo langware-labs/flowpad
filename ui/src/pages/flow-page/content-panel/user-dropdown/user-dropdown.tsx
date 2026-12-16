@@ -472,7 +472,10 @@ export function UserDropdown() {
                         data-dev-mode={devMode ? 'true' : undefined}
                       >
                         <Avatar
-                          className={`h-8 w-8 transition-opacity hover:opacity-80${!isConnected ? 'animate-pulse shadow-[0_0_8px_2px_rgba(249,115,22,0.6)] ring-2 ring-orange-500' : ''}`}
+                          className={cn(
+                            'h-8 w-8 transition-opacity hover:opacity-80',
+                            !isConnected && 'animate-pulse shadow-[0_0_8px_2px_rgba(249,115,22,0.6)] ring-2 ring-orange-500',
+                          )}
                           title={!isConnected ? t`Service unavailable` : undefined}
                           data-testid="agent-page-user-avatar"
                         >

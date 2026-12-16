@@ -437,6 +437,8 @@ export class FlowDataStream extends EventEmitter {
       if (tracked === item) continue;
       if (tracked.elementType !== item.elementType) continue;
       if ((tracked.attributes?.role ?? '') !== (item.attributes?.role ?? '')) continue;
+      if (tracked.attributes?.[FlowDataAttribute.OWNED_BY_AGENT] !== item.attributes?.[FlowDataAttribute.OWNED_BY_AGENT])
+        continue;
       if (tracked.content === item.content) return tracked;
     }
     return null;
@@ -458,7 +460,7 @@ export class FlowDataStream extends EventEmitter {
     // The backend sends BOTH streaming deltas AND a complete message with full content
     // Replace the streaming content with the complete content to ensure full data
     if (item.attributes['complete'] === 'true') {
-      if (this._currentGroupId && this._currentGroupType === elementType) {
+      if (this._currentGroupId && !this._shouldStartNewGroup(item)) {
         // Group exists for this type - replace content with complete message and close
         const tracked = this._openGroups.get(this._currentGroupId)!;
         // Replace content with complete message's authoritative content
@@ -490,7 +492,7 @@ export class FlowDataStream extends EventEmitter {
     if (this._heldTwin(item)) return null;
 
     // Check if we should start new group or continue current
-    if (this._shouldStartNewGroup(elementType)) {
+    if (this._shouldStartNewGroup(item)) {
       // Same cross-channel duplicate as `_ingestWithGroupId`'s "New group"
       // branch — a groupless WS chunk can restate content an already-open
       // grouped stream (e.g. `observe-turn`) delivered first. Check before
@@ -532,10 +534,12 @@ export class FlowDataStream extends EventEmitter {
     }
   }
 
-  private _shouldStartNewGroup(elementType: string): boolean {
+  private _shouldStartNewGroup(item: FlowData): boolean {
     if (this._currentGroupId === null) return true;
-    if (elementType !== this._currentGroupType) return true;
-    return false;
+    if (item.elementType !== this._currentGroupType) return true;
+    // Each agent's text is its own message: two agents talking back to back never share one.
+    const current = this._openGroups.get(this._currentGroupId);
+    return current?.attributes[FlowDataAttribute.OWNED_BY_AGENT] !== item.attributes[FlowDataAttribute.OWNED_BY_AGENT];
   }
 
   private _closeCurrentGroup(): void {

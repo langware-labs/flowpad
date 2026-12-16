@@ -36,11 +36,13 @@ import { BackgroundWorkChip } from './BackgroundWorkChip';
 import { QueueChip } from './QueueChip';
 import { useInputHistory } from '@src/hooks/use-input-history';
 import { splitLiveGroup, useTurnGroups, type TurnGroup } from '@src/components/floating-chat/groupTurnEvents';
+import { ownerOf } from '@src/components/floating-chat/subagents';
 import { nearestGroup, TurnGroupsList } from './TurnGroupsList';
 import { useCurrentDock } from '@src/navigation/useDockNavigation';
 import { LinkScope } from '@src/components/links/LinkHandlersContext';
 import type { LinkSurface } from '@src/components/links/link-actions';
 import { ChatActivityLine } from './ChatActivityLine';
+import { SubagentList, SubagentStream, useSubagents } from './SubagentStreams';
 import { EarlierHistoryButton } from './EarlierHistoryButton';
 import { TurnEventChip } from '@src/components/floating-chat/TurnEventChip';
 import { useObservedTurn } from './hooks/useObservedTurn';
@@ -234,7 +236,6 @@ interface EntityExecutionPanelProps {
   onActiveWorkerChange?: (args: {
     workerType: WorkerType;
     activeProcess: AgenticProcess;
-    model: string | null;
     projectId: string | null;
     workdir: string | null | undefined;
   }) => void | Promise<void>;
@@ -502,8 +503,10 @@ export function EntityExecutionPanel({
     },
     [activeProcess],
   );
+  const { subagents, selected, select, dismiss, backgroundWork } = useSubagents(items, activeProcess);
   const messages = useMemo(() => {
     return items.filter((d) => {
+      if (ownerOf(d)) return false;
       const t: string = d.elementType;
       return t === FlowElementTypes.USER_MESSAGE || t === FlowElementTypes.CHAT || t === FlowElementTypes.TEXT;
     });
@@ -590,12 +593,13 @@ export function EntityExecutionPanel({
 
   const handleModelChange = useCallback(
     async (model: string | null) => {
-      if (activeProcess && modelSavePending) return;
-      setPendingModel(model);
-      if (!activeProcess) return;
+      if (!activeProcess) {
+        setPendingModel(model);
+        return;
+      }
+      if (modelSavePending) return;
 
       const previous = activeProcess.cli_config ?? {};
-      const previousModel = typeof previous.model === 'string' && previous.model ? previous.model : null;
       const next = { ...previous };
       if (model) next.model = model;
       else delete next.model;
@@ -605,7 +609,6 @@ export function EntityExecutionPanel({
         await activeProcess.save();
       } catch (err) {
         activeProcess.cli_config = previous;
-        setPendingModel(previousModel);
         console.error('[EntityExecutionPanel] model save failed', err);
         notify.error({ title: t`Model not saved`, message: err instanceof Error ? err.message : String(err) });
       } finally {
@@ -623,15 +626,15 @@ export function EntityExecutionPanel({
         await onActiveWorkerChange?.({
           workerType,
           activeProcess,
-          model: effectiveModel,
           projectId: activeProcess.project_id ?? effectiveProjectId,
           workdir: effectiveWorkdir,
         });
         return;
       }
+      if (workerType !== effectiveWorkerType) setPendingModel(null);
       setPendingWorkerType(workerType);
     },
-    [activeProcess, effectiveModel, effectiveProjectId, effectiveWorkdir, onActiveWorkerChange],
+    [activeProcess, effectiveWorkerType, effectiveProjectId, effectiveWorkdir, onActiveWorkerChange],
   );
 
   const startNewSession = useCallback(() => {
@@ -641,9 +644,9 @@ export function EntityExecutionPanel({
     setForceNew(true);
     setPendingAttachedRefs([]);
     setPendingProjectId(null);
-    setPendingModel(effectiveModel);
+    setPendingModel(defaultModel ?? null);
     setPendingWorkerType(effectiveWorkerType ?? resolvedDefaultWorkerType);
-  }, [effectiveModel, effectiveWorkerType, resolvedDefaultWorkerType]);
+  }, [defaultModel, effectiveWorkerType, resolvedDefaultWorkerType]);
 
   const selectSession = useCallback(
     (processId: string) => {
@@ -1006,7 +1009,15 @@ export function EntityExecutionPanel({
           {showEmptyState && <div className="p-3 text-sm text-muted-foreground">{emptyStateText}</div>}
           {activeProcess && <EarlierHistoryButton process={activeProcess} />}
           {activeProcess && <AgentIntroMessage agent={launchingAgent} />}
-          {dense ? (
+          {selected ? (
+            <SubagentStream
+              items={items}
+              agent={selected}
+              onBack={() => select(null)}
+              runningAs={launchingAgent}
+              process={activeProcess}
+            />
+          ) : dense ? (
             <>
               <TurnGroupsList
                 groups={inlineGroups}
@@ -1064,6 +1075,13 @@ export function EntityExecutionPanel({
           </span>
         </div>
       )}
+      <SubagentList
+        subagents={subagents}
+        selectedId={selected?.id ?? null}
+        onSelect={select}
+        onDismiss={dismiss}
+        turnActive={busy || activity.active || backgroundWork}
+      />
       <CompactExecutionInput
         onSend={handleComposerSend}
         disabled={sendDisabled}

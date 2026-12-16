@@ -131,6 +131,28 @@ def find_opencode_session(session_id: str) -> str | None:
         con.close()
 
 
+def opencode_session_model(session_id: str, since_ms: int = 0) -> str | None:
+    """Read the latest assistant's provider/model without materialising a projection."""
+    con = _connect_readonly(opencode_db_path())
+    if con is None:
+        return None
+    try:
+        row = con.execute(
+            """SELECT json_extract(data, '$.providerID'), json_extract(data, '$.modelID')
+               FROM message WHERE session_id = ? AND time_created >= ?
+               AND json_extract(data, '$.role') = 'assistant'
+               ORDER BY time_created DESC, rowid DESC LIMIT 1""",
+            (session_id, since_ms),
+        ).fetchone()
+        if row and row[1]:
+            return f"{row[0]}/{row[1]}" if row[0] else row[1]
+    except sqlite3.Error:
+        logger.debug("opencode: model unavailable", exc_info=True)
+    finally:
+        con.close()
+    return None
+
+
 def opencode_session_cwd(session_id: str) -> str | None:
     """The working directory the store recorded for a session, if any.
 

@@ -7,7 +7,7 @@ TUI) — see ``worker_spec/AgenticWorkerSpec.md`` §0 "Declaring a capability un
 
 from __future__ import annotations
 
-import json
+import asyncio
 import logging
 from collections.abc import Sequence
 from pathlib import Path
@@ -27,6 +27,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import 
     restart_payload_from_cli_options,
     worker_bin_folder,
 )
+from flow_sdk.builtin.agentic_process.cli_drivers.current_model import latest_model, observe_model
 from flow_sdk.builtin.agentic_process.cli_drivers.deepagents.cli import (
     SKILLS_SUBDIR,
     DeepAgentsAgentOptions,
@@ -71,33 +72,21 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-async def _sync_resolved_model_slug(process: "AgenticProcess") -> None:
-    """``process.resolved_model_slug`` from the transcript's own LAST ``init`` event, not the
-    stamp taken before spawn.
+def _last_init_model(process: "AgenticProcess", *, full: bool = False) -> str | None:
+    from flow_sdk.builtin.agentic_process.cli_drivers.session_paths import transcript_path_for_process
 
-    The runner may retry once, in-process, on a different model when the endpoint's chain
-    rejects the first (``runner.py``'s ``_fallback_model``) — that retry is invisible to
-    anything upstream of the transcript itself, so a display reading only the pre-spawn stamp
-    would go on naming the ORIGINAL, rejected model even after a successful fallback. The
-    transcript's last ``init`` is always the one whose outcome (the ``result`` right after it)
-    is the turn's actual, final answer — the runner never retries past one fallback.
-    """
-    try:
-        lines = deepagents_transcript_path_for_process(process.id).read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return
-    model: str | None = None
-    for line in reversed(lines):
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            event = json.loads(line)
-        except ValueError:
-            continue
-        if event.get("type") == "init" and event.get("model"):
-            model = str(event["model"])
-            break
+    def model(event: dict) -> str | None:
+        if event.get("type") == "init" and event.get("session_id", process.session_id) == process.session_id:
+            return event.get("model")
+        return None
+
+    path = transcript_path_for_process(VENDOR.key, process.id, create=False)
+    return latest_model(path, model, full=full)
+
+
+async def _sync_resolved_model_slug(process: "AgenticProcess") -> None:
+    """An in-process fallback emits a second init. Keep the final model even for large turns."""
+    model = await asyncio.to_thread(_last_init_model, process, full=True)
     if model and model != process.resolved_model_slug:
         process.resolved_model_slug = model
         try:
@@ -129,6 +118,9 @@ class DeepAgentsDriver:
     # ------------------------------------------------------------------
     # CLI shape
     # ------------------------------------------------------------------
+
+    async def get_current_model(self, process: "AgenticProcess") -> str | None:
+        return await observe_model(process, lambda: _last_init_model(process))
 
     def cli_options(self, process: "AgenticProcess") -> DeepAgentsAgentOptions:
         cmd = DeepAgentsAgentOptions.from_json(process.cli_config)

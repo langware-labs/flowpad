@@ -34,7 +34,7 @@ export default function FlowPage() {
   // terminal tab never remounts the strip (ContentPanels below see
   // `TabStripOwnedAbove` and don't draw their own). The Vibe home (new chat / no
   // process) is the tabless open screen; the win/ focus layout has no strip. A
-  // session of a vibe-only agent has none either: it has no other tab to reach.
+  // session of a vibe-only agent has none either: its own Close stands in for the X.
   const fullScreen = useTabFullScreen((s) => s.on);
 
   const vibeOnly = !!useVibeOnlyAgent(vibeSession?.processId);

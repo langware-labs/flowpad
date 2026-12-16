@@ -155,6 +155,8 @@ export enum ViewType {
   INBOUND = 'inbound', // /dock/<hub|desk>/inbound
   // The hub's machines: cloud sandboxes and connected computers, with + Add machine. No pointer.
   MACHINES = 'machines', // /dock/hub/machines
+  // What waits on me and what I track (the help button's two lists), full size, one row per task.
+  MY_TASKS = 'my-tasks', // /dock/<hub|desk>/my-tasks[/open]
 }
 
 /**

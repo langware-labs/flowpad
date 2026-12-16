@@ -7,7 +7,8 @@ import '@testing-library/jest-dom/vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-vi.mock('@sdk/react/hooks', () => ({ useEntity: () => ({ data: null }) }));
+const recentRows = vi.hoisted(() => ({ value: [] as unknown[] }));
+vi.mock('@sdk/react/hooks', () => ({ useEntity: () => ({ data: null }), useEntitiesQuery: () => ({ data: recentRows.value }) }));
 vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: {} }) }));
 
 import { AgenticProcess, SessionStatus } from '@sdk';
@@ -64,6 +65,25 @@ describe('NeedsYouMenu — recap', () => {
     expect(within(second).queryByRole('button', { name: 'Restart session' })).toBeNull();
     await userEvent.click(within(first).getByRole('button', { name: 'Restart session' }));
     expect(restart).toHaveBeenCalled();
+  });
+});
+
+describe('NeedsYouMenu — Recent', () => {
+  it('toggles the recent sessions on top of the list, in the order the query returns them', async () => {
+    recentRows.value = [session({ name: 'newest' }), session({ name: 'older' })];
+    render(<NeedsYouMenu sessions={[session({ name: 'waiting' })]} onDone={() => {}} />);
+    const toggle = screen.getByTestId('needs-you-recent-toggle');
+    expect(screen.queryByTestId('needs-you-recent')).toBeNull();
+
+    await userEvent.click(toggle);
+    expect(screen.getAllByTestId('needs-you-recent-item').map((el) => el.textContent)).toEqual([
+      expect.stringContaining('newest'),
+      expect.stringContaining('older'),
+    ]);
+    expect(screen.getByTestId('needs-you-item')).toHaveTextContent('waiting');
+
+    await userEvent.click(toggle);
+    expect(screen.queryByTestId('needs-you-recent')).toBeNull();
   });
 });
 

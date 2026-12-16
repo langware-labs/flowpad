@@ -1483,16 +1483,24 @@ msgstr ""
 #~ msgstr "{cloudPlaces} פריסות בענן"
 
 #: src/components/launch-failure/LaunchFailureCard.tsx
-msgid "{code, select, folder_not_trusted {{folder} — {h} asks once per folder} first_run_setup {Theme and sign-in screens are waiting} bypass_warning {Flowpad runs it without per-step prompts} signed_out {No sign-in or key} budget_not_ready {{h} starts by itself when it's ready} budget_used {Your Flowpad budget is used up} not_installed {Install takes about a minute} cli_outdated {Update it to the newest version} pinned_source_unavailable {It isn't set up on this computer} other {}}"
-msgstr "{code, select, folder_not_trusted {{folder} — {h} שואל פעם אחת לכל תיקייה} first_run_setup {מסכי ערכת העיצוב וההתחברות ממתינים} bypass_warning {Flowpad מריץ אותו בלי בקשות אישור לכל צעד} signed_out {אין התחברות או מפתח} budget_not_ready {{h} יתחיל מעצמו כשהתקציב יהיה מוכן} budget_used {תקציב ה-Flowpad שלכם נוצל} not_installed {ההתקנה אורכת כדקה} cli_outdated {יש לעדכן לגרסה החדשה ביותר} pinned_source_unavailable {הוא לא מוגדר במחשב הזה} other {}}"
+msgid "{code, select, folder_not_trusted {{folder} — {h} asks once per folder} first_run_setup {Theme and sign-in screens are waiting} bypass_warning {Flowpad runs it without per-step prompts} auto_mode_suggestions {Flowpad keeps running it with full access} signed_out {No sign-in or key} budget_not_ready {{h} starts by itself when it's ready} budget_used {Your Flowpad budget is used up} not_installed {Install takes about a minute} cli_outdated {Update it to the newest version} pinned_source_unavailable {It isn't set up on this computer} other {}}"
+msgstr "{code, select, folder_not_trusted {{folder} — {h} שואל פעם אחת לכל תיקייה} first_run_setup {מסכי ערכת העיצוב וההתחברות ממתינים} bypass_warning {Flowpad מריץ אותו בלי בקשות אישור לכל צעד} auto_mode_suggestions {Flowpad ממשיך להריץ אותו עם גישה מלאה} signed_out {אין התחברות או מפתח} budget_not_ready {{h} יתחיל מעצמו כשהתקציב יהיה מוכן} budget_used {תקציב ה-Flowpad שלכם נוצל} not_installed {ההתקנה אורכת כדקה} cli_outdated {יש לעדכן לגרסה החדשה ביותר} pinned_source_unavailable {הוא לא מוגדר במחשב הזה} other {}}"
+
+#: src/components/launch-failure/LaunchFailureCard.tsx
+#~ msgid "{code, select, folder_not_trusted {{folder} — {h} asks once per folder} first_run_setup {Theme and sign-in screens are waiting} bypass_warning {Flowpad runs it without per-step prompts} signed_out {No sign-in or key} budget_not_ready {{h} starts by itself when it's ready} budget_used {Your Flowpad budget is used up} not_installed {Install takes about a minute} cli_outdated {Update it to the newest version} pinned_source_unavailable {It isn't set up on this computer} other {}}"
+#~ msgstr "{code, select, folder_not_trusted {{folder} — {h} שואל פעם אחת לכל תיקייה} first_run_setup {מסכי ערכת העיצוב וההתחברות ממתינים} bypass_warning {Flowpad מריץ אותו בלי בקשות אישור לכל צעד} signed_out {אין התחברות או מפתח} budget_not_ready {{h} יתחיל מעצמו כשהתקציב יהיה מוכן} budget_used {תקציב ה-Flowpad שלכם נוצל} not_installed {ההתקנה אורכת כדקה} cli_outdated {יש לעדכן לגרסה החדשה ביותר} pinned_source_unavailable {הוא לא מוגדר במחשב הזה} other {}}"
 
 #: src/components/launch-failure/LaunchFailureCard.tsx
 #~ msgid "{code, select, folder_not_trusted {{folder} — {h} asks once per folder} first_run_setup {Theme and sign-in screens are waiting} bypass_warning {Flowpad runs it without per-step prompts} signed_out {No sign-in or key} budget_not_ready {{h} starts by itself when it's ready} not_installed {Install takes about a minute} cli_outdated {Update it to the newest version} pinned_source_unavailable {It isn't set up on this computer} other {}}"
 #~ msgstr ""
 
 #: src/components/launch-failure/LaunchFailureCard.tsx
-msgid "{code, select, folder_not_trusted {Trust folder {name}?} first_run_setup {{h} needs a one-time setup} bypass_warning {{h} asks to confirm full access} signed_out {{h} isn't connected to an account} key_rejected {{provider} key ****{key_hint} was rejected} budget_not_ready {Getting your Flowpad budget ready…} budget_used {You're out of tokens} not_installed {{h} isn't installed on this computer} cli_crashed {{h} crashed on start} cli_outdated {{h} is too old for this model} pinned_source_unavailable {This project requires {source_name}} other {{h} couldn't start}}"
-msgstr "{code, select, folder_not_trusted {לתת אמון בתיקייה {name}?} first_run_setup {ל-{h} נדרשת הגדרה חד-פעמית} bypass_warning {{h} מבקש לאשר גישה מלאה} signed_out {{h} לא מחובר לחשבון} key_rejected {המפתח של {provider} ****{key_hint} נדחה} budget_not_ready {מכינים את תקציב ה-Flowpad שלכם…} budget_used {נגמרו לכם הטוקנים} not_installed {{h} לא מותקן במחשב הזה} cli_crashed {{h} קרס בהפעלה} cli_outdated {{h} ישן מדי עבור המודל הזה} pinned_source_unavailable {הפרויקט הזה דורש את {source_name}} other {לא ניתן היה להפעיל את {h}}}"
+msgid "{code, select, folder_not_trusted {Trust folder {name}?} first_run_setup {{h} needs a one-time setup} bypass_warning {{h} asks to confirm full access} auto_mode_suggestions {{h} suggests auto mode as your default} signed_out {{h} isn't connected to an account} key_rejected {{provider} key ****{key_hint} was rejected} budget_not_ready {Getting your Flowpad budget ready…} budget_used {You're out of tokens} not_installed {{h} isn't installed on this computer} cli_crashed {{h} crashed on start} cli_outdated {{h} is too old for this model} pinned_source_unavailable {This project requires {source_name}} other {{h} couldn't start}}"
+msgstr "{code, select, folder_not_trusted {לתת אמון בתיקייה {name}?} first_run_setup {ל-{h} נדרשת הגדרה חד-פעמית} bypass_warning {{h} מבקש לאשר גישה מלאה} auto_mode_suggestions {{h} מציע את מצב auto כברירת המחדל שלכם} signed_out {{h} לא מחובר לחשבון} key_rejected {המפתח של {provider} ****{key_hint} נדחה} budget_not_ready {מכינים את תקציב ה-Flowpad שלכם…} budget_used {נגמרו לכם הטוקנים} not_installed {{h} לא מותקן במחשב הזה} cli_crashed {{h} קרס בהפעלה} cli_outdated {{h} ישן מדי עבור המודל הזה} pinned_source_unavailable {הפרויקט הזה דורש את {source_name}} other {לא ניתן היה להפעיל את {h}}}"
+
+#: src/components/launch-failure/LaunchFailureCard.tsx
+#~ msgid "{code, select, folder_not_trusted {Trust folder {name}?} first_run_setup {{h} needs a one-time setup} bypass_warning {{h} asks to confirm full access} signed_out {{h} isn't connected to an account} key_rejected {{provider} key ****{key_hint} was rejected} budget_not_ready {Getting your Flowpad budget ready…} budget_used {You're out of tokens} not_installed {{h} isn't installed on this computer} cli_crashed {{h} crashed on start} cli_outdated {{h} is too old for this model} pinned_source_unavailable {This project requires {source_name}} other {{h} couldn't start}}"
+#~ msgstr "{code, select, folder_not_trusted {לתת אמון בתיקייה {name}?} first_run_setup {ל-{h} נדרשת הגדרה חד-פעמית} bypass_warning {{h} מבקש לאשר גישה מלאה} signed_out {{h} לא מחובר לחשבון} key_rejected {המפתח של {provider} ****{key_hint} נדחה} budget_not_ready {מכינים את תקציב ה-Flowpad שלכם…} budget_used {נגמרו לכם הטוקנים} not_installed {{h} לא מותקן במחשב הזה} cli_crashed {{h} קרס בהפעלה} cli_outdated {{h} ישן מדי עבור המודל הזה} pinned_source_unavailable {הפרויקט הזה דורש את {source_name}} other {לא ניתן היה להפעיל את {h}}}"
 
 #: src/components/launch-failure/LaunchFailureCard.tsx
 #~ msgid "{code, select, folder_not_trusted {Trust folder {name}?} first_run_setup {{h} needs a one-time setup} bypass_warning {{h} asks to confirm full access} signed_out {{h} isn't connected to an account} key_rejected {{provider} key ****{key_hint} was rejected} budget_not_ready {Getting your Flowpad budget ready…} not_installed {{h} isn't installed on this computer} cli_crashed {{h} crashed on start} cli_outdated {{h} is too old for this model} pinned_source_unavailable {This project requires {source_name}} other {{h} couldn't start}}"
@@ -1676,8 +1684,12 @@ msgstr "{firstName} עדיין מעלה את החבילה. נסו שוב בעו�
 #~ msgstr ""
 
 #: src/components/launch-failure/LaunchFailureCard.tsx
-msgid "{fix, select, trust_folder {Trust} finish_setup {Finish setup} accept_bypass {Allow} connect {Connect} replace_key {Replace key} install {Install} reinstall {Reinstall} ask_owner {Set up} upgrade {Upgrade} other {Try again}}"
-msgstr "{fix, select, trust_folder {לתת אמון} finish_setup {סיום ההגדרה} accept_bypass {אישור} connect {התחברות} replace_key {החלפת מפתח} install {התקנה} reinstall {התקנה מחדש} ask_owner {הגדרה} upgrade {שדרוג} other {ניסיון חוזר}}"
+#~ msgid "{fix, select, trust_folder {Trust} finish_setup {Finish setup} accept_bypass {Allow} connect {Connect} replace_key {Replace key} install {Install} reinstall {Reinstall} ask_owner {Set up} upgrade {Upgrade} other {Try again}}"
+#~ msgstr "{fix, select, trust_folder {לתת אמון} finish_setup {סיום ההגדרה} accept_bypass {אישור} connect {התחברות} replace_key {החלפת מפתח} install {התקנה} reinstall {התקנה מחדש} ask_owner {הגדרה} upgrade {שדרוג} other {ניסיון חוזר}}"
+
+#: src/components/launch-failure/LaunchFailureCard.tsx
+msgid "{fix, select, trust_folder {Trust} finish_setup {Finish setup} accept_bypass {Allow} dismiss_auto_mode_suggestions {Keep full access} connect {Connect} replace_key {Replace key} install {Install} reinstall {Reinstall} ask_owner {Set up} upgrade {Upgrade} other {Try again}}"
+msgstr "{fix, select, trust_folder {לתת אמון} finish_setup {סיום ההגדרה} accept_bypass {אישור} dismiss_auto_mode_suggestions {להשאיר גישה מלאה} connect {התחברות} replace_key {החלפת מפתח} install {התקנה} reinstall {התקנה מחדש} ask_owner {הגדרה} upgrade {שדרוג} other {ניסיון חוזר}}"
 
 #: src/components/share-to-conversation/GitShareGateDialog.tsx
 msgid "{folderName} has changes that haven't been pushed yet. The receiver can only pull what's on the remote."
@@ -1784,6 +1796,7 @@ msgstr "{label} — לחצו לפתיחת פרטי האינדוקס"
 msgid "{label} — click to open Records Scanner"
 msgstr "{label} — לחצו לפתיחת סורק הרשומות"
 
+#: src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx
 #: src/components/terminal/interactive-terminal/SessionSurfaceSwitch.tsx
 msgid "{label} — not while the agent is working"
 msgstr "{label} — לא בזמן שהסוכן עובד"
@@ -2567,6 +2580,10 @@ msgstr "+ זרימה חדשה"
 #: src/components/organization/tabs/shared.tsx
 msgid "+ New team"
 msgstr "+ צוות חדש"
+
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "+ Someone new (email)"
+msgstr ""
 
 #: src/components/terminal/HubTerminal.tsx
 msgid "+ Terminal"
@@ -4123,6 +4140,7 @@ msgid "Address"
 msgstr "כתובת"
 
 #: src/components/contact-picker/AddressBookButton.tsx
+#: src/components/my-tasks/MyTasksView.tsx
 #: src/components/stakeholders/PeoplePanel.tsx
 msgid "Address book"
 msgstr "ספר כתובות"
@@ -4184,6 +4202,10 @@ msgstr ""
 #: src/components/assets/editor/agent-profile/AgentModeFields.tsx
 msgid "After {0} min idle"
 msgstr "לאחר {0} דקות חוסר פעילות"
+
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "Age"
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/ItMessageDialog.tsx
 #: src/components/assets/editor/usage-report/UsageReportAssetEditor.tsx
@@ -5707,7 +5729,6 @@ msgstr ""
 #~ msgstr ""
 
 #: src/components/help/AskForHelpButton.tsx
-#: src/components/help/AskForHelpButton.tsx
 msgid "Asked of you"
 msgstr "התבקשתם"
 
@@ -6473,12 +6494,22 @@ msgstr "חיוב ומפתחות ←"
 msgid "Bless \"{name}\" — create its Tag entity"
 msgstr "אישור \"{name}\" — יצירת ישות Tag"
 
+#: src/components/conversation/trust-marks.tsx
+msgid "Block"
+msgstr ""
+
+#: src/components/conversation/trust-marks.tsx
+msgid "Block this contact: their messages are not shown"
+msgstr ""
+
 #: src/components/footer/activity-words.ts
 #: src/components/lens-viewer/shared/transcript-features/TranscriptEntryItem.tsx
 msgid "blocked"
 msgstr "חסום"
 
 #: src/components/agents/MailboxListsEditor.tsx
+#: src/components/conversation/ContactDialog.tsx
+#: src/components/conversation/ContactDialog.tsx
 msgid "Blocked"
 msgstr "חסומים"
 
@@ -10558,6 +10589,7 @@ msgid "Could not release the message"
 msgstr "לא ניתן היה לשחרר את ההודעה"
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 #: src/components/organization/budgets/OrgSharePanel.tsx
 #: src/components/organization/org-detail-panel.tsx
@@ -12014,6 +12046,9 @@ msgstr "ברירת מחדל"
 #: src/components/links/LinkMenu.tsx
 #: src/components/project-home/HomeCustomizationCard.tsx
 #: src/components/terminal/openers/AskInstallOneOfDialog.tsx
+#: src/hooks/use-current-model.ts
+#: src/pages/flow-page/vibe-model-select.tsx
+#: src/pages/flow-page/vibe-model-select.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Default"
 msgstr "ברירת מחדל"
@@ -12098,6 +12133,10 @@ msgstr "מצב הרשאה ברירת מחדל"
 #: src/components/rag/RagView.tsx
 msgid "Default RAG"
 msgstr "RAG ברירת מחדל"
+
+#: src/hooks/use-current-model.ts
+msgid "Default({model})"
+msgstr ""
 
 #: src/components/show-view/ShowView.tsx
 msgid "Defaults: page=\"{DEFAULT_PAGE}\", component=\"{DEFAULT_COMPONENT}\""
@@ -13358,6 +13397,7 @@ msgstr "הושלם"
 #: src/components/conversation/DiagnosisCard.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
+#: src/components/entity-execution-panel/SubagentStreams.tsx
 #: src/components/git/GitSetupWizard.tsx
 #: src/components/harness-login/HarnessSignInDialog.tsx
 #: src/components/harness-login/HarnessSignInDialog.tsx
@@ -14200,8 +14240,8 @@ msgid "Endpoint"
 msgstr "נקודת קצה"
 
 #: src/pages/flow-page/vibe-model-select.tsx
-msgid "Endpoint default"
-msgstr "ברירת המחדל של נקודת הקצה"
+#~ msgid "Endpoint default"
+#~ msgstr "ברירת המחדל של נקודת הקצה"
 
 #: src/components/assets/editor/llm-endpoint/LlmEndpointAssetView.tsx
 #: src/components/webapp-display/AppInfoPopover.tsx
@@ -19461,6 +19501,10 @@ msgstr "הפעלת ארגז חול"
 msgid "Launch workspace"
 msgstr "הפעילו את סביבת העבודה"
 
+#: src/components/floating-chat/SubagentLaunchRow.tsx
+msgid "Launched subagent"
+msgstr "הופעל תת-סוכן"
+
 #. placeholder {0}: mainAgent?.displayName ?? project.name
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Launching {0}…"
@@ -19871,6 +19915,10 @@ msgstr "עותק חי: {basisLabel}."
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Live only — this page does not store the conversation."
 msgstr "שידור חי בלבד — הדף הזה לא שומר את השיחה."
+
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+msgid "Live output is not available for this subagent."
+msgstr "אין פלט חי לתת-הסוכן הזה."
 
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
@@ -20592,6 +20640,10 @@ msgstr "המכונה {0} נוספה — היא מתחברת כעת."
 msgid "Machine denied"
 msgstr "המכונה נדחתה"
 
+#: src/components/help/AskForHelpDialog.tsx
+msgid "Machine ID, provider and size"
+msgstr ""
+
 #: src/pages/hub-home/HubHome.tsx
 msgid "Machine secrets"
 msgstr "סודות המכונה"
@@ -20656,6 +20708,10 @@ msgstr "לא ניתן היה לשמור את הגדרות תיבת הדואר."
 #: src/components/stream-inbox-view/AgentStreamInboxView.tsx
 msgid "Mailbox settings saved"
 msgstr "הגדרות תיבת הדואר נשמרו"
+
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+msgid "Main"
+msgstr "ראשי"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Main agent"
@@ -21671,6 +21727,10 @@ msgstr "התפקיד שלי"
 msgid "My Schedule"
 msgstr "הלוח שלי"
 
+#: src/types/ViewType.ts
+msgid "My tasks"
+msgstr ""
+
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "My team"
 msgstr "הצוות שלי"
@@ -21885,6 +21945,7 @@ msgstr "נדרשים ערכים"
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/help/AskForHelpButton.tsx
+#: src/components/my-tasks/MyTasksView.tsx
 msgid "Needs you"
 msgstr ""
 
@@ -23950,6 +24011,10 @@ msgstr "לא מותקן wizard בשם {0}."
 msgid "No working directory for this project."
 msgstr "אין תיקיית עבודה לפרויקט הזה."
 
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "Nobody"
+msgstr ""
+
 #: src/pages/hub-home/LoginAccessField.tsx
 msgid "Nobody can log in to this sandbox, including its owner."
 msgstr "אף אחד לא יכול להתחבר לסנדבוקס הזה, כולל הבעלים שלו."
@@ -24759,6 +24824,15 @@ msgid "Nothing to talk to yet."
 msgstr "עדיין אין עם מי לדבר."
 
 #: src/components/help/AskForHelpButton.tsx
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "Nothing waits on someone else."
+msgstr ""
+
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "Nothing waits on you."
+msgstr ""
+
+#: src/components/help/AskForHelpButton.tsx
 msgid "Nothing waits on you. Open tasks lists the requests waiting for a reply."
 msgstr ""
 
@@ -25039,6 +25113,10 @@ msgstr "במחשב הזה"
 #: src/components/project-setup/ProjectSetupDialog.tsx
 #~ msgid "On this machine only — undo any time"
 #~ msgstr "במחשב הזה בלבד — אפשר לבטל בכל עת"
+
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "On this task"
+msgstr ""
 
 #: src/pages/entry/DesktopDownload.tsx
 msgid "On Windows on ARM, FlowPad runs through Windows' built-in x64 emulation."
@@ -25984,6 +26062,7 @@ msgid "Open task"
 msgstr "פתיחת משימה"
 
 #: src/components/help/AskForHelpButton.tsx
+#: src/components/my-tasks/MyTasksView.tsx
 msgid "Open tasks"
 msgstr ""
 
@@ -26075,6 +26154,10 @@ msgstr "פתיחת אפיק האירועים"
 #: src/components/workspace/workspace-switcher.tsx
 msgid "Open the folder of {name}"
 msgstr "פתיחת התיקייה של {name}"
+
+#: src/components/help/AskForHelpButton.tsx
+msgid "Open the full list"
+msgstr ""
 
 #: src/components/help/AskForHelpDialog.tsx
 msgid "Open the help desk"
@@ -26319,6 +26402,7 @@ msgid "Opened Asset compare."
 msgstr "נפתחה השוואת הנכסים"
 
 #: src/components/conversation/TaskParticipantsLine.tsx
+#: src/components/my-tasks/MyTasksView.tsx
 msgid "Opened by"
 msgstr ""
 
@@ -26728,6 +26812,7 @@ msgstr "קודים משלך"
 #: src/components/data-sources/DataSourcePage.tsx
 #: src/components/git/RepoPicker.tsx
 #: src/components/items/role.ts
+#: src/components/my-tasks/MyTasksView.tsx
 #: src/pages/hub-home/LoginAccessField.tsx
 msgid "Owner"
 msgstr "בעלים"
@@ -28953,6 +29038,15 @@ msgstr "ניתן לבנות מחדש את האינדקס מדף הנכסים."
 msgid "Rebuilding…"
 msgstr "בנייה מחדש…"
 
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "Recap"
+msgstr ""
+
+#. placeholder {0}: selected.size
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "Recap selected ({0})"
+msgstr ""
+
 #: src/components/token-plan/TokenSourcesTree.tsx
 msgid "Received"
 msgstr "התקבל"
@@ -29003,11 +29097,16 @@ msgstr "הגברת העדכניות"
 msgid "Recency Factor (k)"
 msgstr "גורם העדכניות (k)"
 
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/floating-chat/AssistantChat.tsx
 #: src/components/open-project-component/open-project-component.tsx
 #: src/pages/flow-page/vibe-chat-pane.tsx
 msgid "Recent"
 msgstr "אחרונים"
+
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+msgid "Recent · last {RECENT_SESSIONS}"
+msgstr ""
 
 #: src/pages/flow-page/vibe-recent-sessions.tsx
 #: src/pages/flow-page/vibe-recent-sessions.tsx
@@ -29030,6 +29129,10 @@ msgstr "שיחות אחרונות"
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Recent Sessions"
 msgstr "סשנים אחרונים"
+
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+msgid "Recent sessions, newest first"
+msgstr ""
 
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Recent Transcripts"
@@ -29578,6 +29681,11 @@ msgstr "הסרה מ-Flowpad"
 #: src/components/browseable-tree/adapters/useFavoritesRoots.tsx
 msgid "Remove from folder"
 msgstr "הסרה מהתיקייה"
+
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+msgid "Remove from list"
+msgstr "הסרה מהרשימה"
 
 #: src/components/organization/tabs/MembersTab.tsx
 msgid "Remove from organization"
@@ -31534,6 +31642,10 @@ msgstr "שמרו פרטים"
 msgid "Save failed"
 msgstr "השמירה נכשלה"
 
+#: src/components/help/AskForHelpDialog.tsx
+msgid "Save on this machine"
+msgstr ""
+
 #: src/components/tags/StreamInboxTags.tsx
 #~ msgid "Save preferences"
 #~ msgstr ""
@@ -31644,6 +31756,7 @@ msgstr "שומר את ההקלטה"
 #: src/components/credentials/CredentialDialog.tsx
 #: src/components/credentials/DetectedKeys.tsx
 #: src/components/cron-view/CronForm.tsx
+#: src/components/help/AskForHelpDialog.tsx
 #: src/components/organization/budgets/OrgSharePanel.tsx
 #: src/components/spec-editor/SpecEditor.tsx
 #: src/components/top-nav-bar/RecordScreenButton.tsx
@@ -32342,6 +32455,7 @@ msgstr "בחרו גרסה להתקנה:"
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/ProjectPickerModal.tsx
 #: src/components/graph-context/GraphContextViewer.tsx
+#: src/components/my-tasks/MyTasksView.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Select all"
 msgstr "בחרו הכל"
@@ -32469,6 +32583,7 @@ msgstr "סיכום עצמי"
 #: src/components/conversation/ConversationActions.tsx
 #: src/components/conversation/MessageComposer.tsx
 #: src/components/entity-execution-panel/CompactExecutionInput.tsx
+#: src/components/help/AskForHelpDialog.tsx
 #: src/components/nano-app/ReceivedNanoAppFrame.tsx
 #: src/components/organization/invite-row.tsx
 #: src/pages/home-landing/feed/FeedEntryCard.tsx
@@ -35068,6 +35183,7 @@ msgstr "סטטוס"
 #: src/components/lens-viewer/LlmIndexersViewer.tsx
 #: src/components/machine-overview/machine-overview.tsx
 #: src/components/machine-overview/machine-overview.tsx
+#: src/components/my-tasks/MyTasksView.tsx
 #: src/components/record-search-bar/RecordSearchBar.tsx
 #: src/components/schema-tree/SchemaTreeView.tsx
 #: src/components/terminal/interactive-terminal/SessionInfoPopover.tsx
@@ -35266,6 +35382,7 @@ msgstr "עצרו"
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel.tsx
 #: src/components/assets/editor/app-profile/AppPlacesColumn.tsx
+#: src/components/entity-execution-panel/SubagentStreams.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 #: src/components/tags/ClassifyTable.tsx
 msgid "Stopped"
@@ -35406,6 +35523,11 @@ msgstr "תת-צוות נוצר"
 #: src/components/organization/org-node-management.tsx
 msgid "Sub-team name…"
 msgstr "שם תת-צוות…"
+
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+msgid "Subagent"
+msgstr "תת-סוכן"
 
 #: src/components/asset-manager/EntityTypeBar.tsx
 #: src/components/floating-chat/toolEventDescriptor.ts
@@ -35611,6 +35733,11 @@ msgstr "החלפת ספק"
 #: src/pages/flow-page/VibeWorkerSwitchDialog.tsx
 msgid "Switch to {0}?"
 msgstr "להחליף ל-{0}?"
+
+#: src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx
+#: src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx
+msgid "Switch to {label}"
+msgstr ""
 
 #: src/components/theme-toggle/theme-toggle.tsx
 msgid "Switch to dark mode"
@@ -35834,6 +35961,7 @@ msgstr "צומת יעד (אופציונלי — אחרת הניתוב דרך ק�
 #: src/components/conversation/ConversationTasksPanel.tsx
 #: src/components/conversation/MessageComposer.tsx
 #: src/components/conversation/task-it.tsx
+#: src/components/my-tasks/MyTasksView.tsx
 #: src/components/quick-create/registry.ts
 #: src/i18n/type-labels.ts
 msgid "Task"
@@ -38001,6 +38129,10 @@ msgstr "הפעולה מסירה את הפרויקט מהרשימה במחשב ה
 msgid "This removes the schedule from the agent. Past runs stay in the run history."
 msgstr "פעולה זו תסיר את התזמון מהסוכן. ההרצות הקודמות יישארו בהיסטוריית ההרצות."
 
+#: src/components/help/AskForHelpDialog.tsx
+msgid "This request will stay on this machine."
+msgstr ""
+
 #: src/components/llm-endpoints/ApiEndpointFields.tsx
 msgid "This root is priced by the tokens each answer reports. That is set through the API, not here."
 msgstr "השורש הזה מתומחר לפי הטוקנים שכל תשובה מדווחת. זה נקבע דרך ה-API, לא כאן."
@@ -39265,6 +39397,7 @@ msgstr ""
 #: src/components/help/AskForHelpButton.tsx
 #: src/components/help/AskForHelpButton.tsx
 #: src/components/help/MyHelpRequests.tsx
+#: src/components/my-tasks/MyTasksView.tsx
 msgid "Untitled request"
 msgstr "בקשה ללא כותרת"
 
@@ -41254,6 +41387,10 @@ msgstr "כתיבת שורות ניפוי באגים עבור התגיות שמו
 #: src/components/entity-execution-panel/current-activity.ts
 msgid "Writing"
 msgstr "כותב"
+
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "Writing the recap…"
+msgstr ""
 
 #. placeholder {0}: when(row.written)
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx

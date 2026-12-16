@@ -30,7 +30,11 @@ const TIMEOUT = 60_000;
 // ── Transcript fixture helpers ─────────────────────────────────────────────
 
 function claudeProjectsDir(): string {
-  return path.join(os.homedir(), '.claude', 'projects');
+  const claudeHome =
+    process.env.FLOWPAD_CLAUDE_HOME ||
+    process.env.CLAUDE_CONFIG_DIR ||
+    path.join(os.homedir(), '.claude');
+  return path.join(claudeHome, 'projects');
 }
 
 function makeJsonlTranscript(sessionId: string, turns: Array<{ user: string; assistant: string }>): string {

@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from '@src/components/ui/dialog';
 import { useMembers } from '@src/hooks/use-members';
+import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 import { pickInvitableEmails } from '@src/pages/hub-home/share-sandbox';
 
@@ -42,14 +43,14 @@ export function ShareAgentDialog({ open, onOpenChange, agent }: ShareAgentDialog
   }, [open, agent.id]);
 
   // Who it is shared with: the agent's hub roster (owner only — the hub refuses it to anyone else).
-  const { members, removeMember, refresh } = useMembers(useMemo(() => new TypeId('agent', agent.id), [agent.id]));
+  const { members, removeMember, refresh } = useMembers(useMemo(() => (open ? new TypeId('agent', agent.id) : null), [open, agent.id]));
   const sharedWith = members.filter((m) => m.user_id && m.user_id !== currentUser?.id && !m.roles?.includes('owner'));
   const handleRemove = useCallback(
     async (userId: string) => {
       try {
         await removeMember(userId);
       } catch (err) {
-        notify.error({ title: t`Could not remove`, message: err instanceof Error ? err.message : String(err) });
+        notify.error({ title: t`Could not remove`, message: errorMessage(err, t`Could not remove`) });
       }
     },
     [removeMember, t],

@@ -5,7 +5,7 @@
  * opens it and marks the element it hangs from with a `PopoverAnchor`.
  */
 
-import { AgenticProcess, copyToClipboard, dataContext, openTerminalFromComputeNode, Shell } from '@sdk';
+import { AgenticProcess, copyToClipboard, dataContext, NATIVE_MODEL, openTerminalFromComputeNode, Shell } from '@sdk';
 import { ClaudeSessionRecord } from '@sdk/resource_management/fs_records/claude/claude-session.js';
 import { Popover, PopoverContent } from '@src/components/ui/popover';
 import { Check, Copy, SquareTerminal } from 'lucide-react';
@@ -13,6 +13,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { buildSessionResumeCommand, getWorkerCliCapabilities, workerCliVendor } from './process-cli-presentation';
 import { automationLineage } from '@src/hooks/conversation/useMessageAutomationSessions';
+import { useCurrentModel } from '@src/hooks/use-current-model';
 
 /** Shared style for the tiny per-row icon buttons (copy / open-in-terminal). */
 const ROW_ICON_BUTTON_CLASS = 'rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground';
@@ -127,7 +128,9 @@ function SessionInfoBody({
   const cliCapabilities = getWorkerCliCapabilities(process.worker_type);
   const cliOpts = process.cliOptions;
   const workdir = process.workdir || '(not set)';
-  const model = cliOpts.model || '(default)';
+  const { model, defaultLabel } = useCurrentModel(process);
+  const requestedModel = cliOpts.model;
+  const modelLabel = requestedModel && requestedModel !== NATIVE_MODEL ? (model ?? requestedModel) : defaultLabel;
   const permMode = cliOpts.permission_mode;
   const chrome = cliOpts.chrome;
   const debug = cliOpts.debug;
@@ -167,7 +170,8 @@ function SessionInfoBody({
     chrome,
     debug,
     worktree,
-    model: model === '(default)' ? null : model,
+    pinnedModel: process.context_data?.agent_model === requestedModel ? requestedModel : null,
+    pendingModel: process.restart_changes.some((change) => change.field === 'model') ? requestedModel : null,
   });
   // Single-quote the path so spaces/metachars are safe; escape any embedded ' as '\''.
   const quoted = (s: string) => `'${s.replace(/'/g, "'\\''")}'`;
@@ -225,7 +229,7 @@ function SessionInfoBody({
   if (cliCapabilities.chrome) rows.push([t`Chrome`, chrome ? 'enabled' : 'disabled']);
   if (cliCapabilities.debug) rows.push([t`Debug`, debug ? 'enabled' : 'disabled']);
   if (cliCapabilities.worktree) rows.push([t`Worktree`, worktree ? 'enabled' : 'disabled']);
-  rows.push([t`Model`, model]);
+  rows.push([t`Model`, modelLabel]);
 
   return (
     <>
