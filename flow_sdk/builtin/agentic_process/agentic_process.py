@@ -10,8 +10,8 @@ implementing the ``WorkerDriver`` Protocol and registering with ``get_driver``.
 from __future__ import annotations
 
 import asyncio
-import functools
 import contextvars
+import functools
 import json
 import logging
 import os
@@ -39,8 +39,7 @@ from flow_sdk.assets.folder import AssetFolder
 from flow_sdk.assets.usage import AssetUsage
 from flow_sdk.builtin.agent_hook import HookEventType
 from flow_sdk.builtin.agentic_process import session_status as ss
-from flow_sdk.builtin.agentic_process import transcript_cache
-from flow_sdk.builtin.agentic_process import worker_identity
+from flow_sdk.builtin.agentic_process import transcript_cache, worker_identity
 from flow_sdk.builtin.agentic_process.activity_bridge import (
     end_process_activity,
     sync_process_activity,
@@ -1076,11 +1075,19 @@ class AgenticProcess(Entity):
             toplog.log(
                 "needs_you",
                 "status process=%s %s->%s needs_you %s->%s dismissed=%s visible=%s type=%s",
-                self.id, before, status, needed_you, self.needs_you, dismissed, bool(self.visible), self.process_type,
+                self.id,
+                before,
+                status,
+                needed_you,
+                self.needs_you,
+                dismissed,
+                bool(self.visible),
+                self.process_type,
             )
 
-            recap_trigger.note(str(self.id), status, self.needs_you, needed_you=needed_you,
-                               launch_failure=self.launch_failure)
+            recap_trigger.note(
+                str(self.id), status, self.needs_you, needed_you=needed_you, launch_failure=self.launch_failure
+            )
 
     def apply_status(self, event: StatusEvent, **facts) -> bool:
         """Move ``status`` by *event* on this instance; True when it changed. The caller saves.
@@ -1166,8 +1173,11 @@ class AgenticProcess(Entity):
         the live worker wrote a finished turn. A tail older than this worker is a previous worker's."""
         from flow_sdk.builtin.agentic_process.status_predicates import _tail_predates_worker  # noqa: PLC0415
 
-        return bool(self.pty_mode) and self.status == ss.READY and not _tail_predates_worker(self) and bool(
-            (self.context_data or {}).get(AgenticProcessContextKey.WORKER_STARTED_AT.value)
+        return (
+            bool(self.pty_mode)
+            and self.status == ss.READY
+            and not _tail_predates_worker(self)
+            and bool((self.context_data or {}).get(AgenticProcessContextKey.WORKER_STARTED_AT.value))
         )
 
     def _asked_event(self) -> StatusEvent:
@@ -1188,8 +1198,14 @@ class AgenticProcess(Entity):
 
     async def set_dismissed(self, dismissed: bool = True) -> bool:
         """The person reviewed this status (or took that back). True when the flag changed."""
-        toplog.log("needs_you", "dismiss process=%s dismissed=%s changed=%s status=%s",
-                   self.id, dismissed, self.dismissed != dismissed, self.status)
+        toplog.log(
+            "needs_you",
+            "dismiss process=%s dismissed=%s changed=%s status=%s",
+            self.id,
+            dismissed,
+            self.dismissed != dismissed,
+            self.status,
+        )
         if self.dismissed == dismissed:
             return False
         self._project_status(self.status, dismissed)
@@ -4717,6 +4733,7 @@ class AgenticProcess(Entity):
         Its own method so the system-prompt matrix proves what this path hands the
         stream worker, not a copy of it.
         """
+        from flow_sdk.builtin.agent_run import DEFINITION  # noqa: PLC0415
         from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import (  # noqa: PLC0415
             stamp_api_model,
         )
@@ -4755,6 +4772,7 @@ class AgenticProcess(Entity):
             disallowed_tools=(self.cli_config or {}).get("disallowed_tools") or [],
             allowed_tools=(self.cli_config or {}).get("allowed_tools") or [],
             ignore_user_instructions=bool((self.cli_config or {}).get("ignore_user_instructions")),
+            follows_definition=DEFINITION in (self.context_data or {}),
             **self._process_asset_context_kwargs(process_assets),
         )
 
@@ -7724,7 +7742,9 @@ class AgenticProcess(Entity):
         land on the row, the derived axes in ``context_data["remote_projection"]``."""
         changed = False
         if "status" in descriptor and ss.from_remote(descriptor["status"]) != self.status:
-            self._project_status(ss.from_remote(descriptor["status"]), self.dismissed)  # the worker's machine decided it
+            self._project_status(
+                ss.from_remote(descriptor["status"]), self.dismissed
+            )  # the worker's machine decided it
             changed = True
         for name in ("session_id", "last_active_at"):
             if name in descriptor and getattr(self, name, None) != descriptor[name]:
@@ -8057,7 +8077,9 @@ class AgenticProcess(Entity):
     @property
     def is_idle(self) -> bool:
         """True when the session has no worker and none is coming up or going down."""
-        return not (bool(self.shell_id) or not self.pty_mode) or not ss.has_worker(self.status, pty_mode=bool(self.pty_mode))
+        return not (bool(self.shell_id) or not self.pty_mode) or not ss.has_worker(
+            self.status, pty_mode=bool(self.pty_mode)
+        )
 
     async def is_detached(self) -> bool:
         """Whether this session's worker runs with no terminal attached; keeps ``detached`` current."""

@@ -868,6 +868,8 @@ class AgenticContext(BaseModel):
     # Prepared process-local plugins. Runtime-only: never persisted or hashed.
     plugin_dirs: list[str] = Field(default_factory=list)
     system_prompt_file: str | None = None
+    #: An agent's conversation: its instructions are the agent's definition NOW, which an upgrade changes midway.
+    follows_definition: bool = False
     developer_instructions: str | None = None
     custom_instruction_dirs: list[str] = Field(default_factory=list)
     # Tool patterns the worker may never run — its agent's ``disallowed_tools``, from ``cli_config``.
