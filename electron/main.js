@@ -1709,7 +1709,9 @@ const rendererWatchdog = createRendererWatchdog({
 
 async function onRendererHung({ silentMs, source, probes }) {
   const url = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents.getURL() : '';
-  const slowReturn = returningFromAway || silentMs > AWAY_GAP_MS;
+  // silentMs restarts when the computer wakes, so the sleep shows only in the time since the last beat.
+  const sinceBeat = heartbeatWatch.last === null ? silentMs : Date.now() - heartbeatWatch.last;
+  const slowReturn = returningFromAway || sinceBeat > AWAY_GAP_MS;
   const beatAtHang = heartbeatWatch.last;
   log.error(`[hang] renderer hung (${source}, silent ${Math.round(silentMs / 1000)}s) url=${redactUrl(url)} — ${slowReturn ? 'slow after sleep or hiding: asking first' : 'restarting the window clean'}`);
   await recordRendererFailure('hang', { source, silentMs, probes }); // before the kill: the stack lives in the hung renderer
@@ -1743,9 +1745,19 @@ async function onRendererHung({ silentMs, source, probes }) {
 // ---- Health line every 5 minutes: the trend before a freeze, not only the moment of it ----
 const HEALTH_LOG_MS = 5 * 60 * 1000;
 let healthLogTimer = null;
+/** The machine's processes at the last health sample: what a hang report shows when it cannot list them itself. */
+let lastProcesses = null;
+function sampleProcesses() {
+  listTopProcesses().then(
+    (list) => { lastProcesses = { at: new Date().toISOString(), ...list }; },
+    (err) => log.warn(`[health] process list failed: ${err.message}`),
+  );
+}
 function startHealthLog() {
   if (healthLogTimer) return;
+  sampleProcesses();
   healthLogTimer = setInterval(async () => {
+    sampleProcesses();
     try {
       const m = process.getSystemMemoryInfo(); // KB; on Windows swap* is the commit limit / free commit
       const mb = (kb) => Math.round(kb / 1024);
@@ -1779,6 +1791,7 @@ async function recordRendererFailure(kind, detail) {
         unresponsiveAt: heartbeatWatch.unresponsiveAt,
       },
       topProcesses: () => listTopProcesses(),
+      lastProcesses,
       backendHealth: async () => {
         const t0 = Date.now();
         const res = await fetch(`${BACKEND_URL}/api/v1/health`);

@@ -42,8 +42,9 @@ async function bounded(fn, ms, onTimeout = { error: `no answer within ${ms} ms` 
  * @param {() => Promise<object>} [o.backendHealth]
  * @param {object} [o.watch]   what main saw before the failure: { visibility, heartbeatGaps, unresponsiveAt }
  * @param {() => Promise<object>} [o.topProcesses]  the machine's biggest processes (see listTopProcesses)
+ * @param {object} [o.lastProcesses]  an earlier listing with its `at`: kept beside the error when the fresh one fails
  */
-async function collectFailureReport({ kind, detail, webContents: wc, app, redactUrl, backendHealth, watch, topProcesses }) {
+async function collectFailureReport({ kind, detail, webContents: wc, app, redactUrl, backendHealth, watch, topProcesses, lastProcesses }) {
   // Metrics first: the CPU numbers belong to the moment of the failure, not to after the waits below.
   const processes = safe(() => app.getAppMetrics().map((m) => ({
     pid: m.pid, type: m.type, name: m.name, cpuPercent: m.cpu && m.cpu.percentCPUUsage,
@@ -78,7 +79,9 @@ async function collectFailureReport({ kind, detail, webContents: wc, app, redact
     visibility: watch ? watch.visibility : null,
     heartbeatGaps: watch ? watch.heartbeatGaps : null,
     unresponsiveAt: watch ? watch.unresponsiveAt : null,
-    machineProcesses,
+    // A machine short of memory is the one that cannot list its processes in time: the last sample still names them.
+    machineProcesses: machineProcesses && machineProcesses.error
+      ? { ...machineProcesses, lastSample: lastProcesses || null } : machineProcesses,
   };
 }
 

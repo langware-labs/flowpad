@@ -12,6 +12,7 @@ shortened so the test stays well under a second.
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
 
 import pytest
@@ -102,3 +103,33 @@ async def test_a_gap_the_system_slept_through_is_a_wake_not_a_stall(fast_watchdo
     lines = [r.getMessage() for r in caplog.records if r.name == wd.__name__]
     assert any("wake: the system slept 60s" in line for line in lines), lines
     assert not any("loop stalled" in line for line in lines), lines
+
+
+@pytest.mark.asyncio
+async def test_on_windows_a_gap_that_stopped_the_watcher_too_is_a_wake_and_a_freeze_after_it_is_a_stall(
+    fast_watchdog, monkeypatch, caplog
+) -> None:
+    """Windows cannot tell slept time; a sleep stops the watcher thread as well. Only its own pause is faked."""
+    real_sleep = time.sleep
+    pause = {"s": 0.0}
+
+    def _sleep(seconds: float) -> None:
+        extra, pause["s"] = (pause["s"], 0.0) if threading.current_thread() is wd._thread else (0.0, pause["s"])
+        real_sleep(seconds + extra)
+
+    monkeypatch.setattr(wd.sys, "platform", "win32")
+    monkeypatch.setattr(wd.time, "sleep", _sleep)
+    toplog.disable()
+    with caplog.at_level("INFO", logger=wd.__name__):
+        wd.start()
+        await asyncio.sleep(0.1)
+        pause["s"] = 0.3
+        real_sleep(0.3)  # the loop is frozen for the same time
+        await asyncio.sleep(0.15)
+        slept = [r.getMessage() for r in caplog.records if r.name == wd.__name__]
+        _blocking_call_on_the_loop()
+        await asyncio.sleep(0.15)
+
+    assert any("wake:" in line for line in slept), slept
+    assert not any("loop stalled" in line for line in slept), slept
+    assert any("loop stalled" in line for line in _lines(caplog))

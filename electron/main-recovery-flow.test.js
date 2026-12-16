@@ -195,7 +195,7 @@ function load(opts = {}) {
 
   // ── a page slow to come back after sleep is asked about, not closed; any other hang restarts by itself ──
   {
-    const hang = async ({ beats, answer, silentMs = 18000, beatWhileAsking = false }) => {
+    const hang = async ({ beats, answer, asleepMs = 0, beatWhileAsking = false }) => {
       const env = load();
       const killed = [];
       Object.assign(env.win, { isVisible: () => true, isFocused: () => true });
@@ -211,14 +211,15 @@ function load(opts = {}) {
       Date.now = () => clock;
       try {
         for (const gap of beats) { clock += gap; env.ipcMain.emit('renderer-heartbeat'); }
-        await env.t.onRendererHung({ silentMs, source: 'heartbeat', probes: [] });
+        clock += asleepMs;
+        await env.t.onRendererHung({ silentMs: 18000, source: 'heartbeat', probes: [] });
       } finally { Date.now = realNow; }
       return [asked, killed.length];
     };
     const QUESTION = ['Flowpad is not responding yet.'];
     eq(await hang({ beats: [0, 1000, 470000], answer: 0 }), [QUESTION, 0], 'after sleep, Wait keeps the window');
     eq(await hang({ beats: [0, 1000, 470000], answer: 1 }), [QUESTION, 1], 'after sleep, Restart window restarts it');
-    eq(await hang({ beats: [0, 1000], silentMs: 470000, answer: 0 }), [QUESTION, 0], 'no beat at all since the sleep: asked too');
+    eq(await hang({ beats: [0, 1000], asleepMs: 470000, answer: 0 }), [QUESTION, 0], 'no beat at all since the sleep: asked too');
     eq(await hang({ beats: [0, 470000], beatWhileAsking: true }), [QUESTION, 0], 'the page answers: the question closes by itself');
     eq(await hang({ beats: [0, 470000, 1000], answer: 0 }), [[], 1], 'it ran normally since: a real hang, restarted without asking');
   }
