@@ -79,6 +79,13 @@ async def test_a_refresh_that_keeps_failing_is_logged_once_and_retried_when_the_
     assert _failures(caplog) == 2
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.project_refresh_taken_name.rules: FAILING? a taken name must not
+#       cost a project its refresh - read this tag's rules before touching Project.from_record
+# flowpad:endcapsule tag
 async def test_a_taken_name_does_not_stop_the_rest_of_the_refresh(sync_db, tmp_records_root, tmp_path_factory, caplog):
     workspace = tmp_path_factory.mktemp("workspace")
     await _project(workspace, "lesson-2")

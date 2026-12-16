@@ -375,6 +375,13 @@ async def test_a_turn_read_before_the_hosts_approve_does_not_undo_it(bootstrappe
     assert after.status == S.IDLE.value and after.turn_kinds == ASKED_ALL and after.starting_message_id == fm.id
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.session_approved_here.rules: FAILING? a turn ran on a machine
+#       nobody approved it on - read this tag's rules before touching approved_here
+# flowpad:endcapsule tag
 @pytest.mark.parametrize("kind", ["command", "prompt"])
 @pytest.mark.parametrize("host", ["another-person", None, "me"])
 async def test_a_session_approved_on_another_machine_never_runs_here(

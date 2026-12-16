@@ -740,15 +740,21 @@ def _me(port: int) -> Optional[str]:
     return ((data.get("user") or {}).get("id")) or None
 
 
-def _conversation_row(port: int, conversation_id: str) -> dict:
+def _conversation_row(port: int, conversation_id: str, *, refusal_is_none: bool = False) -> dict:
+    """The conversation, or the command ends. With ``refusal_is_none`` a refused read is an empty row."""
     from flow_sdk.cli.commands._common import get_graph_json  # noqa: PLC0415
 
     def refuse(status: int, body: dict) -> None:
+        if refusal_is_none:
+            raise LookupError(conversation_id)
         if status == 404:
             _fail(EXIT_NOT_FOUND, "NOT_FOUND", f"Conversation not found: {conversation_id}")
         _fail(EXIT_ACTION_FAILED, "ACTION_FAILED", str(body.get("message") or f"HTTP {status}"))
 
-    return get_graph_json(_graph_url(port, f"conversation/{conversation_id}"), on_error=refuse) or {}
+    try:
+        return get_graph_json(_graph_url(port, f"conversation/{conversation_id}"), on_error=refuse) or {}
+    except LookupError:
+        return {}
 
 
 def _refuse_local_only(port: int, conversation_id: str) -> None:
@@ -780,7 +786,8 @@ def _refuse_outside_ticket(port: int, conversation_id: str, force: bool) -> None
 
     if _conversation_row(port, ticket).get("kind") != ConversationKind.HELPDESK:
         return
-    team = _conversation_row(port, f"{ticket}/team_conversation").get("id")
+    # Its team side only words the refusal: not being able to read it must not replace why nothing was sent.
+    team = _conversation_row(port, f"{ticket}/team_conversation", refusal_is_none=True).get("id")
     if team == conversation_id:
         return
     # `team` says its text only when it opens the team side; an open one is written to like any conversation.

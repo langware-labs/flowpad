@@ -105,6 +105,13 @@ async def test_a_gap_the_system_slept_through_is_a_wake_not_a_stall(fast_watchdo
     assert not any("loop stalled" in line for line in lines), lines
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.sleep_is_not_hang.rules: FAILING? sleep was reported as a hang,
+#       or a hang as sleep - read this tag's rules before touching a watchdog
+# flowpad:endcapsule tag
 @pytest.mark.asyncio
 async def test_on_windows_a_gap_that_stopped_the_watcher_too_is_a_wake_and_a_freeze_after_it_is_a_stall(
     fast_watchdog, monkeypatch, caplog

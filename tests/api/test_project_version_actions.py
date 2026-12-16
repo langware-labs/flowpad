@@ -25,7 +25,7 @@ async def test_a_delivered_version_is_kept_run_and_undone(bootstrapped_client, t
         return (await bootstrapped_client.post(f"{NODE}/{action}", json=body)).json()
 
     async def kept() -> list:
-        answer = (await bootstrapped_client.get(f"{NODE}/project-versions?project_id={project_id}")).json()
+        answer = (await bootstrapped_client.get(f"{NODE}/project-versions/{project_id}")).json()
         return [(v["number"], v["state"]) for v in answer["data"]["versions"]]
 
     repo, project_id = tmp_path / "repo", str(uuid.uuid4())

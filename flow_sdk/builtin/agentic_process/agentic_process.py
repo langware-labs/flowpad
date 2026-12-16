@@ -3025,9 +3025,16 @@ class AgenticProcess(Entity):
         """
         if ss.family(self.status) == "waiting":
             return False  # the agent asked: a queued prompt is held, never sent as the answer
+        if self._deployment_in_standby():
+            return False  # its code is being changed: ``Deployment.stand_by`` drains the queue when that is over
         if is_ready_for_input(self, worker_status=worker_status):
             return True
         return not self.pty_mode and not getattr(self, "_turn_in_flight", False) and ss.is_startable(self.status)
+
+    def _deployment_in_standby(self) -> bool:
+        from flow_sdk.builtin.deployment_process import in_standby  # noqa: PLC0415
+
+        return bool(self.deployment_id) and in_standby(str(self.deployment_id))
 
     def _schedule_queue_drain(self, source: str) -> None:
         """Fire-and-forget a drain attempt; never block the caller."""
@@ -4811,6 +4818,16 @@ class AgenticProcess(Entity):
                 message=f"process not sendable (status={self.status})",
                 status_code=409,
             )
+
+        if self._deployment_in_standby():
+            if _turn_permission_mode is not None:  # the queue carries text only: the turn would run in another mode
+                return ApiFailResponse(
+                    message="the agent is being updated: send this again when that is done", status_code=409
+                )
+            await self._enqueue(message, source="ui")
+            held = StreamingResponseHandler()
+            await held.on_end()
+            return _sse_response(held)  # no turn to follow yet: it runs, like any queued one, after the standby
 
         lock = keyed_loop_lock(_PROMPT_LOCKS, str(self.id))
         if lock.locked():

@@ -1361,18 +1361,28 @@ class Deployment(Entity):
         return ApiSuccessResponse(data={"on": on})
 
     async def stand_by(self, on: bool) -> bool:
-        """Stop this local deployment's loop once the answer being given is out, or run it again. ``False``: an answer
-        was still being given after ``STANDBY_WAIT_SECONDS``, and it keeps running."""
+        """Have this local deployment answer nobody, once the answers being given are out, or answer again. ``False``: an
+        answer was still being given after ``STANDBY_WAIT_SECONDS``, and it keeps running. What is sent to an open chat
+        meanwhile waits in that chat's queue, and runs when the standby is over."""
         import asyncio  # noqa: PLC0415
         import time  # noqa: PLC0415
 
         from flow_sdk.builtin import deployment_process  # noqa: PLC0415
+        from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
+        from flow_sdk.builtin.agentic_process.agentic_process import (  # noqa: PLC0415
+            prompt_lock_locked,
+            prompt_worker_active,
+        )
 
         own = str(self.id)
         if on:
             deployment_process.enter_standby(own)
+            # No chat turn starts from here on, so the ones to wait for are among these.
+            chats = [str(p.id) for p in await AgenticProcess.local_rows({"match": {"deployment_id": own}})]
             until = time.monotonic() + STANDBY_WAIT_SECONDS
-            while await asyncio.to_thread(deployment_process.alive, self):
+            while any(prompt_lock_locked(c) or prompt_worker_active(c) for c in chats) or await asyncio.to_thread(
+                deployment_process.alive, self
+            ):
                 if time.monotonic() > until:
                     break
                 await asyncio.sleep(0.25)
@@ -1382,6 +1392,8 @@ class Deployment(Entity):
         # The write is what tells the supervisor to run it; on the row as it is now, not as it was before the wait.
         if row := await type(self).get_by_id(own):
             await row.save()
+        for chat in await AgenticProcess.local_rows({"match": {"deployment_id": own}}):
+            chat._schedule_queue_drain("standby")
         return not on
 
     @action.post(action_name="check")

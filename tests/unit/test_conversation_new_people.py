@@ -100,7 +100,7 @@ def test_a_ticket_session_acts_only_in_its_ticket(monkeypatch, tmp_path, command
     monkeypatch.setattr(cc, "_discover_port", lambda: 1)
     monkeypatch.setattr(cc, "_signed_in", lambda: True)
     monkeypatch.setattr(cc, "_calling_process", lambda port: {"target_typeid_str": "conversation-ticket-1"})
-    monkeypatch.setattr(cc, "_conversation_row", lambda port, cid: rows.get(cid, {}))
+    monkeypatch.setattr(cc, "_conversation_row", lambda port, cid, **_: rows.get(cid, {}))
     monkeypatch.setattr(cc, "_post_json", lambda url, *a, **k: posted.append(url) or {})
     note = tmp_path / "note.txt"
     note.write_text("x")
@@ -113,3 +113,17 @@ def test_a_ticket_session_acts_only_in_its_ticket(monkeypatch, tmp_path, command
     if refused:
         assert "flow conversation send ticket-1" in result.output
         assert ("flow conversation send team-1" if team else "flow conversation team ticket-1") in result.output
+
+
+def test_a_refused_read_is_an_empty_row_only_for_who_asked_for_that(monkeypatch):
+    """The team side could not be read, and that error replaced the one saying why nothing was sent."""
+    import typer
+
+    from flow_sdk.cli.commands import _common
+    from flow_sdk.cli.commands import conversation_cmd as cc
+
+    monkeypatch.setattr(_common, "get_graph_json", lambda url, *, on_error: on_error(403, {"message": "no access"}))
+
+    assert cc._conversation_row(1, "t/team_conversation", refusal_is_none=True) == {}
+    with pytest.raises(typer.Exit):
+        cc._conversation_row(1, "t")

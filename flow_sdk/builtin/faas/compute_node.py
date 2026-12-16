@@ -1551,13 +1551,14 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
 
     @action.get(action_name="project-versions")
     async def _project_versions_action(self) -> ApiResponse:
-        """``?project_id=`` → ``{ versions: [ProjectVersionSpec] }``: what this node keeps of a project, oldest first."""
+        """``GET …/project-versions/<project id>`` → ``{ versions: [ProjectVersionSpec] }``: what this node keeps of a
+        project, oldest first."""
         import asyncio  # noqa: PLC0415
 
         from flow_sdk.core.compute import project_versions  # noqa: PLC0415
 
         request_info = get_current_request_info()
-        project, _path, error = await self._placed_project(request_info.get_param("project_id"))
+        project, _path, error = await self._placed_project((request_info.sub_path or "").strip("/"))
         if error:
             return error
         kept = await asyncio.to_thread(project_versions.versions, str(project.id))

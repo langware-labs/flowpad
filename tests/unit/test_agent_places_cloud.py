@@ -190,6 +190,13 @@ async def test_a_redeploy_is_adopted_after_the_hubs_row_was_mirrored_onto_this_m
     assert (await adopt_deployment(record)).parent_type_id == f"project-{agent.project_id}"
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.redeploy_same_placement.rules: FAILING? a redeploy must continue
+#       its agent's own placement - read this tag's rules before touching _continuable
+# flowpad:endcapsule tag
 @pytest.mark.asyncio
 async def test_a_redeploy_continues_its_agents_placement_behind_one_with_no_agent(tmp_path):
     from flow_sdk.builtin.agent_cloud_deploy import DeployContext, _unplaced
@@ -256,7 +263,7 @@ async def test_an_own_machine_deploy_continues_only_the_placement_on_that_machin
 # data:
 #   tags:
 #     breadcrumb.test.own_machine_continue.rules: FAILING? a retried own-machine deploy
-#       must continue its planned row - read this tag's rules before touching Deployment.find_existing
+#       must continue its planned row - read this tag's rules before touching _continuable
 # flowpad:endcapsule tag
 @pytest.mark.asyncio
 async def test_an_own_machine_deploy_continues_the_row_it_planned_before_a_machine(tmp_path):
