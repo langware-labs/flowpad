@@ -887,11 +887,7 @@ export class PtyConnection {
     const dataManager = await _getDataManager();
     const ConnectionManager = await _getConnectionManager();
     const cm = ConnectionManager.getInstance();
-    // initSdk() intentionally leaves the WebSocket disconnected until a live
-    // consumer needs it (lazy WS connect). Ensure it is open before sending
-    // the attach action so direct Shell.attachPty() callers work without a
-    // prior watchQuery(). Skip when dataContext.isConnected is already stubbed
-    // true by mocked unit tests.
+    // initSdk() leaves the WebSocket closed until something live needs it, so open it before attaching.
     if (!cm.connected && !dataContext.isConnected) {
       if (typeof cm.waitForConnected === 'function') {
         await cm.waitForConnected(timeout);
