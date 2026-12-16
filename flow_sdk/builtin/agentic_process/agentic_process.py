@@ -1199,18 +1199,18 @@ class AgenticProcess(Entity):
         return True
 
     async def on_activated(self) -> None:
-        """Opening a session is looking at its finished result: it leaves "Needs you".
-        A question or an error still waits for an answer, so it stays."""
+        """The person is looking at this session — opened it, or has it on screen when its status
+        changes. THE rule for what that takes off "Needs you" is ``session_status.seen_by_looking``."""
         stored = await AgenticProcess.get_by_id(self.id)
-        if stored is not None and ss.is_unreviewed(stored.status):
-            await stored.set_dismissed(True)
+        if stored is not None and not stored.dismissed and ss.seen_by_looking(stored.status):
+            await stored.http_dismiss()
 
     @action.post(action_name="dismiss")
     async def http_dismiss(self) -> ApiSuccessResponse:
         """The person reviewed this session: it leaves the "Needs you" menu. Its status is unchanged."""
+        await self.set_dismissed(True)  # a deployed session's row here too: it is what this menu lists
         if self.hub_route:
             return await self._relay_json("dismiss", body={}, refresh=False)
-        await self.set_dismissed(True)
         return ApiSuccessResponse(data={"status": self.status, "dismissed": self.dismissed})
 
     auto_rename: bool = APIField(
@@ -7715,7 +7715,7 @@ class AgenticProcess(Entity):
         land on the row, the derived axes in ``context_data["remote_projection"]``."""
         changed = False
         if "status" in descriptor and ss.from_remote(descriptor["status"]) != self.status:
-            self._project_status(ss.from_remote(descriptor["status"]), self.dismissed)  # the worker's machine decided it
+            self._project_status(ss.from_remote(descriptor["status"]), False)  # a new status, not looked at yet; the worker's machine decided it
             changed = True
         for name in ("session_id", "last_active_at"):
             if name in descriptor and getattr(self, name, None) != descriptor[name]:

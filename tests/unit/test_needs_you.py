@@ -103,16 +103,26 @@ async def test_a_finished_turn_marked_working_again_while_its_task_closed_is_set
 
 
 @pytest.mark.asyncio
-async def test_opening_a_finished_session_marks_it_seen_but_a_question_stays(initialize_test_db):
-    done = await _session()
-    await done.transition(StatusEvent.TURN_STARTED)
-    await done.transition(StatusEvent.TURN_ENDED)
-    await done.on_activated()
-    stored = await AgenticProcess.get_by_id(done.id)
-    assert (stored.status, stored.needs_you) == (ss.READY_DONE, False)
+@pytest.mark.parametrize(
+    ("event", "facts", "stays"),
+    [
+        (StatusEvent.TURN_ENDED, {}, False),
+        (StatusEvent.TURN_FAILED, {}, False),
+        (StatusEvent.TURN_FAILED, {"reason": "limit"}, False),
+        (StatusEvent.TURN_FAILED, {"reason": "timeout"}, True),
+        (StatusEvent.QUESTION_ASKED, {}, True),
+        (StatusEvent.PLAN_PRESENTED, {}, True),
+        (StatusEvent.CRASHED, {}, True),
+    ],
+    ids=["done", "failed", "limit", "timeout", "question", "plan", "crashed"],
+)
+async def test_looking_at_a_session_clears_a_result_or_a_failed_turn_only(initialize_test_db, event, facts, stays):
+    proc = await _session()
+    await proc.transition(StatusEvent.TURN_STARTED)
+    await proc.transition(event, **facts)
+    before = await AgenticProcess.get_by_id(proc.id)
+    assert before.needs_you is True
 
-    asking = await _session()
-    await asking.transition(StatusEvent.TURN_STARTED)
-    await asking.transition(StatusEvent.QUESTION_ASKED)
-    await asking.on_activated()
-    assert (await AgenticProcess.get_by_id(asking.id)).needs_you is True
+    await proc.on_activated()
+    stored = await AgenticProcess.get_by_id(proc.id)
+    assert (stored.status, stored.needs_you) == (before.status, stays)
