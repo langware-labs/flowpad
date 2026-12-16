@@ -12,7 +12,20 @@ from collections import defaultdict
 from contextlib import asynccontextmanager, nullcontext
 from contextvars import ContextVar
 from datetime import datetime
-from typing import Any, AsyncIterator, Awaitable, Callable, Dict, List, Literal, Optional, Sequence, Set, Tuple
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Dict,
+    List,
+    Literal,
+    Optional,
+    Sequence,
+    Set,
+    Tuple,
+)
 
 from fastapi import HTTPException
 from pydantic import TypeAdapter
@@ -43,6 +56,9 @@ from flow_sdk.db.drivers.query import EdgeTest, ExpressionNode, QueryFilter, Que
 from flow_sdk.db.load_context import lenient_entity_load, stored_row_load
 from flow_sdk.flowpad_types.enums import RelationshipDirection
 from flow_sdk.fs_store.type_id import TypeId
+
+if TYPE_CHECKING:
+    from flow_sdk.server.search_filters import ScopeFilter
 
 
 # TODO: request_context methods not available locally
@@ -1218,20 +1234,18 @@ class SQLiteDBDriver(DBDriver):
             result = await session.execute(text(sql), bindings)
             return result.scalar() or 0
 
-    async def count_entities_grouped_by_type(
-        self,
-        scope: "object | None" = None,
-    ) -> dict[str, int]:
+    async def count_entities_grouped_by_type(self, scope: "ScopeFilter | None" = None) -> dict[str, int]:
         """Count entities grouped by type in one query, optionally filtered by ScopeFilter."""
         if not self.session_factory:
             return {}
-        bindings: dict = {}
+        bindings: dict[str, str] = {}
         scope_clause = self._scope_sql_clause(scope, bindings, None)
         where = (" WHERE " + scope_clause.lstrip(" AND ")) if scope_clause else ""
         sql = f"SELECT type, COUNT(*) FROM entities{where} GROUP BY type"
         async with self._session_ctx(write=False) as session:
             result = await session.execute(text(sql), bindings)
-            return {str(row[0]): int(row[1] or 0) for row in result.fetchall()}
+            rows = result.fetchall()
+        return {str(row[0]): int(row[1] or 0) for row in rows}
 
     async def count_nested_entities_by_type(
         self,

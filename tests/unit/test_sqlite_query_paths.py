@@ -302,7 +302,7 @@ async def test_a_date_column_compares_as_a_datetime_not_as_text(driver):
     assert [r.body for r in await driver.get_all(QueryFilter(type=t, match=_cmp(QueryOp.GT)))] == ["newer"]
 
 
-async def test_count_entities_grouped_by_type_matches_per_type_counts(driver):
+async def test_count_entities_grouped_by_type_matches_per_type_counts(driver: SQLiteDBDriver):
     """Single-query grouped type counting matches per-type count_entities_by_type (unscoped and scoped)."""
     from flow_sdk.builtin.agentic_process import AgenticProcess
     from flow_sdk.builtin.skill import Skill

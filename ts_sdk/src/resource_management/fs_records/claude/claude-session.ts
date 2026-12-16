@@ -80,10 +80,11 @@ export class ClaudeSessionRecord extends FsRecord {
   tools_used?: string[];
   has_plan = false;
   jsonl_path?: string;
-  /** Run state, narrowing the base's per-type `status`. `declare` because the
-   *  value arrives via `Object.assign` in `discover()` — a real field
-   *  declaration would re-define it as undefined after that assign. */
-  declare status?: ClaudeSessionStatus;
+  /** Run state, narrowing the base's per-type `status`. Uses an explicit
+   *  `= undefined` initializer instead of `declare` so TS2612 passes under
+   *  `useDefineForClassFields` without breaking Playwright's Babel TS loader;
+   *  `discover()` populates fields via `Object.assign` after construction. */
+  status?: ClaudeSessionStatus = undefined;
   last_stop_reason?: string;
   start_time?: string;
 

@@ -130,8 +130,8 @@ import {
   XTERM_BASE_OPTIONS,
   applyRtlGridContract,
   registerOsc52ClipboardWrite,
-  terminalScrollback,
 } from './terminalConfig';
+import { terminalScrollback } from './terminalScrollback';
 import { retireXterm } from './retire-xterm';
 import { workerCliVendor } from './process-cli-presentation';
 import { isTextInputTarget } from '@src/utils/isTextInputTarget';

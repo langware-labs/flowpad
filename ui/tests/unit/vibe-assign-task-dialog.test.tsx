@@ -147,6 +147,7 @@ describe('AskForHelpButton — the current task button', () => {
 
     fireEvent.click(screen.getByTestId('vibe-assign-task'));
 
+    // The dialog is a lazy chunk: wait for it to load.
     expect(await screen.findByTestId('ask-for-help-form')).toBeInTheDocument();
   });
 

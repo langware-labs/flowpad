@@ -387,11 +387,11 @@ describe('InteractiveTerminal — headless (pty_mode) round trip re-initializes 
     headless = true;
     rerender(ui('r2'));
     // The pane mounts a frame after the panel is shown as chat (see `chatMounted`).
-    await act(async () => {
+    act(() => {
       vi.advanceTimersByTime(20);
-      await vi.dynamicImportSettled(); // the chat pane is lazy-loaded
     });
-    expect(container.querySelector('[data-testid="simple-chat"]')).toBeTruthy();
+    // The chat pane is a lazy chunk: wait for it to load, not just to mount.
+    await vi.waitFor(() => expect(container.querySelector('[data-testid="simple-chat"]')).toBeTruthy());
     expect(container.contains(firstContainer)).toBe(false);
     expect(xtermSpies.open.calls).toBe(1); // no phantom re-init while headless
 
@@ -427,9 +427,8 @@ describe('InteractiveTerminal — headless (pty_mode) round trip re-initializes 
 
 describe('InteractiveTerminal — the chat pane follows the panel being SHOWN, not the global surface', () => {
   const frame = () =>
-    act(async () => {
+    act(() => {
       vi.advanceTimersByTime(20);
-      await vi.dynamicImportSettled(); // the chat pane is lazy-loaded
     });
   const withProps = (active: boolean, marker: string) => (
     <MemoryRouter>
@@ -441,18 +440,18 @@ describe('InteractiveTerminal — the chat pane follows the panel being SHOWN, n
   // The surface (view mode) is one value for the whole app, and every pooled panel — shown
   // or not — reads it. A flip to chat used to mount a full transcript render in EACH of them
   // and the flip back unmounted them all: 11 s with three long chats pooled (FLOWPAD-2193).
-  it('mounts nothing in a panel that is not shown when the surface flips to chat', async () => {
+  it('mounts nothing in a panel that is not shown when the surface flips to chat', () => {
     headless = false;
     const { container, rerender } = render(withProps(false, 'a1'));
     paneControls.surface = 'chat';
     rerender(withProps(false, 'a2'));
-    await frame();
+    frame();
 
     expect(overlay(container), 'a hidden panel rendered a whole transcript').toBeNull();
     expect(paneControls.mounts).toBe(0);
   });
 
-  it('does not mount a pane on the tab being LEFT when the surface moves first', async () => {
+  it('does not mount a pane on the tab being LEFT when the surface moves first', () => {
     // On a switch the surface follows the new url at once, while the pool still lists the
     // old panel as shown for one commit. That commit must not be enough to mount.
     headless = false;
@@ -460,20 +459,20 @@ describe('InteractiveTerminal — the chat pane follows the panel being SHOWN, n
     paneControls.surface = 'chat';
     rerender(withProps(true, 'b2')); // surface is chat, panel still "active"
     rerender(withProps(false, 'b3')); // ...and the very next commit it is not
-    await frame();
+    frame();
 
     expect(overlay(container), 'the tab being left mounted a pane').toBeNull();
     expect(paneControls.mounts).toBe(0);
   });
 
-  it('mounts the pane once when shown as chat, and hides — never rebuilds — it when the surface moves on', async () => {
+  it('mounts the pane once when shown as chat, and hides — never rebuilds — it when the surface moves on', () => {
     headless = false;
     const { container, rerender } = render(withProps(true, 'c1'));
     expect(overlay(container)).toBeNull(); // terminal surface: no pane
 
     paneControls.surface = 'chat';
     rerender(withProps(true, 'c2'));
-    await frame();
+    frame();
     const pane = overlay(container);
     expect(pane, 'the pane did not mount for the panel shown as chat').not.toBeNull();
     expect(pane!.getAttribute('data-shown')).toBe('true');
@@ -481,13 +480,13 @@ describe('InteractiveTerminal — the chat pane follows the panel being SHOWN, n
 
     paneControls.surface = 'terminal';
     rerender(withProps(true, 'c3'));
-    await frame();
+    frame();
     expect(overlay(container), 'the flip to terminal rebuilt the pane').toBe(pane);
     expect(pane!.getAttribute('data-shown')).toBe('false');
 
     paneControls.surface = 'chat';
     rerender(withProps(true, 'c4'));
-    await frame();
+    frame();
     expect(overlay(container), 'the flip back to chat rebuilt the pane').toBe(pane);
     expect(pane!.getAttribute('data-shown')).toBe('true');
     expect(paneControls.mounts, 'the transcript was rendered again on a flip').toBe(1);
