@@ -19,16 +19,16 @@ import pytest
 from tests.unit.agent._seed import seed_agent, seed_project
 
 REFLECT = {"Hub-Reflect": "true"}
-GCP_KEY = {"kind": "variable", "name": "GCP_MONITOR_SA_KEY"}
-GCLOUD = {"kind": "tool", "name": "gcloud"}
+GCP_KEY = {"gcp": {"credential": "gcp", "vars": {"key": "GCP_MONITOR_SA_KEY"}}}
+GCLOUD = {"gcloud": {"kind": "tool", "match": "gcloud"}}
 
 
-async def _published_agent(tmp_path: Path, requirements: list):
+async def _published_agent(tmp_path: Path, dependencies: dict):
     from flow_sdk.fs_store.origin.hub_repo_origin import HubRepoOrigin
 
     project = await seed_project(tmp_path / f"p-{uuid.uuid4().hex[:8]}")
     agent = await seed_agent(Path(project.fs_storage_mount_path), "cloud-monitor", project_id=project.id,
-                             requirements=requirements)  # fmt: skip
+                             dependencies=dependencies)  # fmt: skip
     agent.remote = True
     agent.origin = HubRepoOrigin(rel_path="agentic-assets/agent/cloud-monitor", repo=f"git_repo-{uuid.uuid4()}")
     await agent.save()
@@ -36,7 +36,7 @@ async def _published_agent(tmp_path: Path, requirements: list):
 
 
 async def test_watching_a_published_agents_file_stays_on_this_desk(desktop, echo_hub, tmp_path):
-    agent = await _published_agent(tmp_path, [GCP_KEY])
+    agent = await _published_agent(tmp_path, GCP_KEY)
     path = f"/api/v1/graph/agent/{agent.id}/fs/watch/agent.json"
     async with httpx.AsyncClient(base_url=desktop, timeout=20) as c:
         r = await c.post(path, json={"connection_id": str(uuid.uuid4())})
@@ -45,22 +45,22 @@ async def test_watching_a_published_agents_file_stays_on_this_desk(desktop, echo
 
 
 async def test_an_older_hub_row_in_an_agent_list_does_not_rewrite_the_authors_file(desktop, echo_hub, tmp_path):
-    """The desk's row and file both carry the new requirement; the hub's row does not have it yet."""
-    agent = await _published_agent(tmp_path, [GCP_KEY, GCLOUD])
+    """The desk's row and file both carry the new dependency; the hub's row does not have it yet."""
+    agent = await _published_agent(tmp_path, {**GCP_KEY, **GCLOUD})
     main = Path(agent.asset_ref) / "agent.json"
 
     hub_row = {"id": agent.id, "type": "agent", "name": agent.name, "title": "Cloud monitor (hub)",
-               "requirements": [GCP_KEY]}  # fmt: skip
+               "dependencies": GCP_KEY}  # fmt: skip
     async with httpx.AsyncClient(base_url=desktop, timeout=20) as c:
         r = await c.get("/api/v1/graph/agent", params={"expand": "permissions"},
                         headers={**REFLECT, "x-echo-mode": "answer", "x-echo-answer": json.dumps([hub_row])})  # fmt: skip
     assert r.status_code == 200
-    assert GCLOUD in [{k: q.get(k) for k in ("kind", "name")} for q in json.loads(main.read_text())["requirements"]]
+    assert json.loads(main.read_text())["dependencies"]["gcloud"]["match"] == "gcloud"
 
 
 async def test_saving_a_published_agent_still_writes_its_file(desktop, echo_hub, tmp_path):
     """The save goes to the hub, and its answer is what lands here — unlike a read, it must reach ``agent.json``."""
-    agent = await _published_agent(tmp_path, [GCP_KEY])
+    agent = await _published_agent(tmp_path, GCP_KEY)
     answer = {"id": agent.id, "type": "agent", "name": agent.name, "description": "Edited"}
     async with httpx.AsyncClient(base_url=desktop, timeout=20) as c:
         r = await c.put(f"/api/v1/graph/agent/{agent.id}", json={"description": "Edited"},
