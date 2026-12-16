@@ -256,7 +256,9 @@ async def assign_task() -> ApiResponse:
             await HubProxy.call("PUT", BuiltinEntityType.TASK, task.id, payload=stamps, strict=True)
     except HubError as e:
         if not was_remote and task.remote:
-            await task.save(request_info.someone_typeid)
+            # The share above saved the row silently and left it clean, so a save here
+            # would announce nothing: announce it, or the UI keeps showing a local task.
+            await task.notify_updated()
         return e.fail_response("Could not assign the task")
 
     for field, value in stamps.items():
