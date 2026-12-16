@@ -2311,8 +2311,7 @@ class AgenticProcess(Entity):
 
             if execution_info is not None:
                 self._record_worker_started_at(execution_info.started_at)
-                # Persist rides the unconditional self.save() immediately below.
-                await worker_identity.record(self, execution_info.pid, persist=False)
+                await worker_identity.record(self, execution_info.pid)
                 if shell is not None and self.driver.launch_screen is not None:
                     _LAUNCH_WATCHES.add(
                         task := asyncio.create_task(self._watch_launch_screen(shell, self.driver.launch_screen))

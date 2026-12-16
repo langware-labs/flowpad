@@ -4,7 +4,6 @@ Covers:
 - ``_terminate_pty`` joins the reader thread and calls ``process.close()``
   off-loop so GC never triggers ``PtyProcess.__del__`` on the asyncio loop.
 - ``_OutputFeed.next`` coalesces queued chunks while preserving close sentinels.
-- ``worker_identity.record(..., persist=False)`` skips the separate DB write.
 - ``_PTY_CAP`` FIFO eviction runs ``pty_registry.close_session`` concurrently
   and batches evicted ``Shell`` closes in one write transaction.
 """
@@ -67,27 +66,6 @@ async def test_output_feed_coalesces_queued_chunks_and_preserves_close():
     second = await feed.next(timeout=1.0)
     assert second == b""
     assert feed.closed is True
-
-
-async def test_worker_identity_record_respects_persist_flag():
-    from flow_sdk.builtin.agentic_process import worker_identity
-
-    fake_db = SimpleNamespace(update_existing_data_field=AsyncMock())
-    proc = SimpleNamespace(id="proc-b37-1", type="agentic_process", worker_proc=None, _db=fake_db)
-    fake_ident = {"pid": 1234, "pgid": 1234, "start": 1.0}
-
-    try:
-        with patch.object(worker_identity, "identify", return_value=fake_ident):
-            await worker_identity.record(proc, 1234, persist=False)
-            assert proc.worker_proc == fake_ident
-            fake_db.update_existing_data_field.assert_not_awaited()
-
-            await worker_identity.record(proc, 1234, persist=True)
-            fake_db.update_existing_data_field.assert_awaited_once_with(
-                "proc-b37-1", "agentic_process", worker_identity.FIELD, fake_ident
-            )
-    finally:
-        worker_identity._SEEN.pop("proc-b37-1", None)
 
 
 async def test_pty_cap_eviction_closes_sessions_concurrently_in_one_tx():

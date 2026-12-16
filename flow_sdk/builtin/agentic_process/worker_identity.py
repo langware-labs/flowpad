@@ -141,7 +141,7 @@ def kill_session(ident: dict | None) -> int:
     return len(members)
 
 
-async def record(process: "AgenticProcess", pid: int | None, *, persist: bool = True) -> None:
+async def record(process: "AgenticProcess", pid: int | None) -> None:
     """Save who the worker is: one field, the rest of the row untouched."""
     of = getattr(process, "id", None)
     ident = identify(pid, of) if pid else None
@@ -150,7 +150,7 @@ async def record(process: "AgenticProcess", pid: int | None, *, persist: bool = 
     elif of:
         _SEEN.pop(of, None)
     process.worker_proc = ident
-    if persist and of and hasattr(process, "_db"):
+    if of and hasattr(process, "_db"):
         await process._db.update_existing_data_field(process.id, process.type, FIELD, ident)
 
 
