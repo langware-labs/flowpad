@@ -137,6 +137,18 @@ async def test_the_machine_failing_after_the_answer_is_told_only_on_the_activity
     assert final.state == ActivityState.FAILED
 
 
+async def test_a_deploy_whose_version_runs_later_says_so_when_it_ends(agent, hub, monkeypatch):
+    async def delivered(entity, environment=None, **_):
+        return {"deployment": {"pending_upgrade": {"commit": "b" * 40}}}
+
+    monkeypatch.setattr("flow_sdk.builtin.cloud_deploy.deploy_entity_to_cloud", delivered)
+
+    final = await deploy_ended(agent, "user-1", "production", provider="e2b")
+
+    assert final.state == ActivityState.COMPLETED
+    assert "once the agent has been quiet" in final.message
+
+
 DROPPED = "Server disconnected without sending a response."
 
 

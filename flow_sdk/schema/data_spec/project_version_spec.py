@@ -1,4 +1,4 @@
-"""The shape of one saved version of a deployed project (``core/compute/project_versions``)."""
+"""One saved version of a deployed project (``core/compute/project_versions``), and the update that brings one."""
 
 from __future__ import annotations
 
@@ -28,3 +28,18 @@ class ProjectVersionSpec(DataSpec):
     commit: str
     state: ProjectVersionState = ProjectVersionState.SAVED
     saved_at: datetime
+
+
+class PendingUpgradeSpec(DataSpec):
+    """An update of a deployment asked for and not finished, as the hub tells it (its ``PendingUpgrade``)."""
+
+    spec_kind = "deployment.pending_upgrade"
+
+    commit: str = ""
+    #: None while the machine's Flowpad is too old to keep versions: it is updated first.
+    version: ProjectVersionSpec | None = None
+    #: Waits only for the answer being given, not for ten quiet minutes.
+    now: bool = False
+    asked_at: datetime
+    #: Set once the version is being changed.
+    started_at: datetime | None = None

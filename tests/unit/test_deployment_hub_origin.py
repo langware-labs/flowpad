@@ -259,3 +259,52 @@ async def test_an_adopted_placement_is_listed_under_its_project(tmp_path):
     )
 
     assert [d.id for d in await Deployment.get_all({}, project.typeid)] == [row.id]
+
+
+async def test_the_update_in_progress_on_the_hub_is_shown_here_and_update_now_reaches_it(monkeypatch):
+    from flow_sdk.cloud_client.hub_proxy import HubProxy
+
+    deployment_id = "5b0c1c53-6f5c-4a0e-9a3b-0f6f1f3f7c11"
+    version = {
+        "project_id": "6d0a7a1e-58c5-4d0c-8f0e-6f1f0b8f1a22",
+        "number": 4,
+        "commit": "b" * 40,
+        "state": "saved",
+        "saved_at": "2026-12-16T08:00:00Z",
+    }
+    body = {
+        "id": deployment_id,
+        "name": "Cloud",
+        "target": {"provider": "e2b", "scope": "m"},
+        "source_version": 3,
+        # As the hub keeps it: the source and the way back are its own.
+        "pending_upgrade": {
+            "origin": {"url": "x"},
+            "commit": "b" * 40,
+            "version": version,
+            "now": False,
+            "asked_at": "2026-12-16T08:00:00+00:00",
+            "previous_facts": {"n": 1},
+            "send_id": "s",
+        },
+    }
+    await Deployment.adopt_from_hub(body)
+    stored = await Deployment.get_by_id(deployment_id)
+    assert (stored.source_version, stored.pending_upgrade.version.number, stored.pending_upgrade.now) == (3, 4, False)
+
+    sent = []
+
+    async def _call(*args, payload=None, **_):
+        sent.append((args[-1], payload))
+        return body
+
+    monkeypatch.setattr(HubProxy, "call", _call)
+    await stored.update(now=True)
+    assert sent == [("update", {"now": True})]
+
+    body.update(
+        pending_upgrade=None, source_version=4, updated_date=(datetime.now(UTC) + timedelta(seconds=1)).isoformat()
+    )
+    assert await Deployment.mirror_hub_row(body)
+    stored = await Deployment.get_by_id(deployment_id)
+    assert (stored.source_version, stored.pending_upgrade) == (4, None)

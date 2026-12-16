@@ -483,13 +483,20 @@ def dependency_blockers(data: Any) -> list[str]:
     return out
 
 
-async def _start_machine(ctx: DeployContext) -> None:
+#: How the deploy of a running deployment ends: its new version is delivered, and runs later.
+_UPGRADE_WAITS = (
+    "The new version was delivered. It runs once the agent has been quiet for ten minutes, "
+    "and your IT conversation says how it went."
+)
+
+
+async def _start_machine(ctx: DeployContext) -> Optional[str]:
     from flow_sdk.builtin.cloud_deploy import deploy_entity_to_cloud, wait_until_placed  # noqa: PLC0415
     from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
     from flow_sdk.schema.data_spec.hub_failure_spec import HubFailureKind  # noqa: PLC0415
 
     try:
-        await deploy_entity_to_cloud(
+        answer = await deploy_entity_to_cloud(
             ctx.project,
             ctx.environment,
             provider=ctx.provider,
@@ -509,11 +516,12 @@ async def _start_machine(ctx: DeployContext) -> None:
             await wait_until_placed(
                 str(ctx.deployment.id), leaving=ctx.move_from.compute_node_id if ctx.move_from else None
             )
-            return
+            return None
         if blockers := dependency_blockers(exc.data):
             # Said as what to do, not as a status code: the person deploying reads this.
             raise RuntimeError("Cannot deploy: " + "; ".join(blockers)) from exc
         raise
+    return _UPGRADE_WAITS if (answer.get("deployment") or {}).get("pending_upgrade") else None
 
 
 DEPLOYMENT_STEPS = [
@@ -620,7 +628,9 @@ async def run_deployment_steps(
         [{"name": step.name, "label": step.label} for step in DEPLOYMENT_STEPS]
     )
 
-    async def run(steps: list[DeployStep]) -> None:
+    async def run(steps: list[DeployStep]) -> Optional[str]:
+        """Run *steps*; what the last one said."""
+        message = None
         for step in steps:
             node = root.child(step.name).label(step.label)
             try:
@@ -628,11 +638,13 @@ async def run_deployment_steps(
             except BaseException as exc:
                 node.fail(str(exc) or type(exc).__name__)
                 raise
-            node.done(message if isinstance(message, str) and message else None)
+            message = message if isinstance(message, str) and message else None
+            node.done(message)
+        return message
 
     async def run_after_the_answer(steps: list[DeployStep]) -> None:
         try:
-            await run(steps)
+            ended = await run(steps)
         except BaseException as exc:
             reason = str(exc) or type(exc).__name__
             root.fail(reason)
@@ -642,7 +654,7 @@ async def run_deployment_steps(
             if not ctx.mode_fields.get("node_id"):  # a deploy to your own machine shows its failure in its dialog
                 await _tell_deploy_failed(project, reason)
             return
-        root.done()
+        root.done(ended)
 
     try:
         await run([step for step in DEPLOYMENT_STEPS if step.inline])

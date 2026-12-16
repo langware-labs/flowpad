@@ -130,7 +130,7 @@ export function ProjectDeploymentCard({ project, deployment, mainAgent }: Projec
               size="sm"
               variant="outline"
               className="h-7"
-              disabled={!!busy}
+              disabled={!!busy || !!deployment.pending_upgrade?.started_at}
               onClick={() => void update()}
               data-testid="project-deployment-update"
             >

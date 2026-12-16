@@ -2412,6 +2412,18 @@ msgstr "{value}"
 msgid "{value} — not this computer's time zone ({here})"
 msgstr "{value} — not this computer's time zone ({here})"
 
+#: src/components/project-deployments/DeploymentUpgrade.tsx
+msgid "{version} is being installed and checked. New messages are answered when it ends."
+msgstr "{version} is being installed and checked. New messages are answered when it ends."
+
+#: src/components/project-deployments/DeploymentUpgrade.tsx
+msgid "{version} runs as soon as the agent finishes its answer."
+msgstr "{version} runs as soon as the agent finishes its answer."
+
+#: src/components/project-deployments/DeploymentUpgrade.tsx
+msgid "{version} runs once the agent has been quiet for 10 minutes."
+msgstr "{version} runs once the agent has been quiet for 10 minutes."
+
 #: src/components/token-plan/FundingChain.tsx
 msgid "{who} allowance"
 msgstr "{who} allowance"
@@ -11126,6 +11138,7 @@ msgstr "Could not update attached secrets"
 msgid "Could not update schedule"
 msgstr "Could not update schedule"
 
+#: src/components/project-deployments/DeploymentUpgrade.tsx
 #: src/components/project-deployments/ProjectDeploymentCard.tsx
 msgid "Could not update the deployment"
 msgstr "Could not update the deployment"
@@ -36899,6 +36912,10 @@ msgstr "The new budget takes over at once; the current one is closed. What was s
 msgid "The new provider does not offer the models these budgets are set to. Open each team and pick a model it can use, or its members will be refused: {0}"
 msgstr "The new provider does not offer the models these budgets are set to. Open each team and pick a model it can use, or its members will be refused: {0}"
 
+#: src/components/project-deployments/DeploymentUpgrade.tsx
+msgid "The new version"
+msgstr "The new version"
+
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "The number before the colon in the bot token."
 msgstr "The number before the colon in the bot token."
@@ -39494,6 +39511,10 @@ msgstr "Update failed"
 msgid "Update from {host}"
 msgstr "Update from {host}"
 
+#: src/components/project-deployments/DeploymentUpgrade.tsx
+msgid "Update now"
+msgstr "Update now"
+
 #: src/components/project-setup/DependencyUpdatesStrip.tsx
 msgid "Update packages"
 msgstr "Update packages"
@@ -40134,6 +40155,14 @@ msgstr "Verifying…"
 #: src/notifications/error-detail.ts
 msgid "Version"
 msgstr "Version"
+
+#: src/components/project-deployments/DeploymentContext.tsx
+msgid "version {number}"
+msgstr "version {number}"
+
+#: src/components/project-deployments/DeploymentUpgrade.tsx
+msgid "Version {number} ({commit})"
+msgstr "Version {number} ({commit})"
 
 #: src/components/assets/editor/skill/UsagePanel.tsx
 msgid "Version-bump + commit the asset"

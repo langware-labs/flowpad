@@ -47,6 +47,7 @@ from flow_sdk.builtin.agentic_process.system_prompt import launch_surface_fields
 from flow_sdk.core import Entity, action
 from flow_sdk.schema.data_spec.credential_contract import DEFAULT_ENVIRONMENT
 from flow_sdk.schema.data_spec.deployment_secrets_spec import DeploymentSecretsSpec, hub_store
+from flow_sdk.schema.data_spec.project_version_spec import PendingUpgradeSpec
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 from flow_sdk.schema.data_spec.service_endpoint_spec import EndpointDeclaration
 from flow_sdk.schema.data_spec.spec import DataSpec
@@ -250,6 +251,9 @@ class Deployment(Entity):
         description="Provider-normalized cost, size, and activity observations",
     )
     source_revision: str | None = APIField(default=None)
+    #: The number its machine gave the version it runs, counted per machine; None until its first upgrade.
+    source_version: int | None = APIField(default=None, description="The running version's number")
+    pending_upgrade: PendingUpgradeSpec | None = APIField(default=None, description="The update in progress")
     #: The credential environment processes placed here read their values from.
     #: ``development`` is this computer; a cloud placement defaults to ``production``.
     environment: str = APIField(
@@ -1005,16 +1009,16 @@ class Deployment(Entity):
         await self.save()
         return True
 
-    async def update(self) -> dict[str, Any]:
-        """Bring a cloud machine to the published definition.
+    async def update(self, *, now: bool = False) -> dict[str, Any]:
+        """Bring a cloud machine to the published definition, once its agent has been quiet for ten minutes;
+        *now* waits only for the answer it is giving.
 
-        The hub re-clones the published repository into the box's project and
-        re-indexes it, then stamps ``source_revision``. This computer has no
-        "update": its definition IS the files on disk.
+        The hub runs it in the background: the row it answers carries ``pending_upgrade`` until it ends. This
+        computer has no "update": its definition IS the files on disk.
         """
         if self.is_local:
             raise DeploymentActionError("this computer already runs the definition on disk", status_code=409)
-        return await self._hub_action("update")
+        return await self._hub_action("update", {"now": now})
 
     async def remote_runs(self, limit: int) -> list[dict[str, Any]]:
         """The latest runs ON a cloud machine, read through the hub.
@@ -1052,14 +1056,14 @@ class Deployment(Entity):
             raise DeploymentActionError("the hub did not answer for this cloud machine", status_code=502)
         return data
 
-    async def _hub_action(self, verb: str) -> dict[str, Any]:
+    async def _hub_action(self, verb: str, payload: Optional[dict[str, Any]] = None) -> dict[str, Any]:
         """POST one action on this placement's hub row; the row itself comes back down the bridge."""
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
         from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
         from flow_sdk.schema.data_spec.hub_failure_spec import HubFailureKind  # noqa: PLC0415
 
         try:
-            data = await HubProxy.call("POST", self.get_type(), self.id, verb, payload={})
+            data = await HubProxy.call("POST", self.get_type(), self.id, verb, payload=payload or {})
         except HubError as e:
             if e.kind is not HubFailureKind.NOT_CONFIGURED:
                 raise
@@ -1107,8 +1111,8 @@ class Deployment(Entity):
 
     @action.post(action_name="update")
     async def update_action(self):
-        """`POST /deployment/<id>/update {source_kind?, source_ref?}` — move a cloud machine to that source
-        (none: the published definition)."""
+        """`POST /deployment/<id>/update {source_kind?, source_ref?, now?}` — move a cloud machine to that source
+        (none: the published definition), ``now`` without waiting for it to be quiet."""
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
 
         request_info = get_current_request_info()
@@ -1121,7 +1125,7 @@ class Deployment(Entity):
         if kind or ref:
             self.source_kind, self.source_ref = kind or self.source_kind, ref or self.source_ref
             await self.save()
-        return await self._answer("update", self.update)
+        return await self._answer("update", lambda: self.update(now=body.get("now") is True))
 
     @action.post(action_name="set_main_agent")
     async def set_main_agent_action(self):
@@ -1618,6 +1622,14 @@ class Deployment(Entity):
         if not is_valid_entity_id(candidate):
             raise ValueError("artifact_id must be a UUID v4 or v5")
         return candidate
+
+    @field_validator("pending_upgrade", mode="before")
+    @classmethod
+    def _known_upgrade_fields(cls, value: Any) -> Any:
+        # The hub's row also holds what it needs to run and undo the upgrade, which is not for here.
+        if not isinstance(value, dict):
+            return value
+        return {name: value[name] for name in PendingUpgradeSpec.model_fields if name in value}
 
     @field_validator("provider_labels", mode="before")
     @classmethod

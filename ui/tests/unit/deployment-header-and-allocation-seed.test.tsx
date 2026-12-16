@@ -161,6 +161,39 @@ describe('deployment header', () => {
   });
 });
 
+describe('an update in progress', () => {
+  const upgrade = {
+    commit: 'bbbbbbbbbbbb',
+    version: { number: 4, commit: 'bbbbbbbbbbbb' },
+    now: false,
+    asked_at: '2026-12-16T08:00:00Z',
+    started_at: null,
+  };
+  const show = (pending: object) => {
+    h.chain.mockReturnValue({ data: undefined });
+    const row = Object.assign(deployment(FUNDING), { source_version: 3, pending_upgrade: pending });
+    h.deployment = row;
+    h.agent = agent;
+    wrap(<ProjectDeploymentPage project={project} deploymentId={DEPLOYMENT_ID} />);
+    return row;
+  };
+
+  it('names the version that runs and the one that waits, and Update now stops the wait', () => {
+    const row = show(upgrade);
+    const update = vi.spyOn(row, 'update').mockResolvedValue({});
+    expect(screen.getByTestId('deployment-source')).toHaveTextContent('version 3');
+    expect(screen.getByTestId('deployment-upgrade')).toHaveTextContent('Version 4 (bbbbbbbb) runs once the agent');
+    fireEvent.click(screen.getByTestId('deployment-update-now'));
+    expect(update).toHaveBeenCalledWith({ now: true });
+  });
+
+  it('offers no Update now once it runs', () => {
+    show({ ...upgrade, started_at: '2026-12-16T08:10:00Z' });
+    expect(screen.getByTestId('deployment-upgrade')).toHaveTextContent('is being installed and checked');
+    expect(screen.queryByTestId('deployment-update-now')).not.toBeInTheDocument();
+  });
+});
+
 describe('Change allocation', () => {
   it('opens on the current allocation, and saving it untouched keeps it', async () => {
     h.chain.mockReturnValue({ data: CHAIN, error: null });

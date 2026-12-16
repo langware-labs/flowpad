@@ -2,7 +2,10 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import type { Agent, Deployment, Project } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 
-/** "commit 1a2b3c4d", "tag v1.2 · 1a2b3c4d" — what a deployment follows, and the commit actually on the box. */
+/**
+ * "commit 1a2b3c4d · version 3", "tag v1.2 · 1a2b3c4d" — what a deployment follows, and the commit and version
+ * actually on the box. The commit too: each machine counts its own versions.
+ */
 export function useSourceLabel(): (deployment: Deployment) => string {
   const { t } = useLingui();
   return (deployment) => {
@@ -10,7 +13,10 @@ export function useSourceLabel(): (deployment: Deployment) => string {
       deployment.source_kind === 'tag' ? t`tag` : deployment.source_kind === 'release' ? t`release` : t`commit`;
     const ref = deployment.source_kind === 'commit' ? deployment.source_ref?.slice(0, 8) : deployment.source_ref;
     const running = deployment.source_revision?.slice(0, 8);
-    return [ref ? `${kind} ${ref}` : kind, running && running !== ref ? running : null].filter(Boolean).join(' · ');
+    const number = deployment.source_version;
+    return [ref ? `${kind} ${ref}` : kind, running && running !== ref ? running : null, number && t`version ${number}`]
+      .filter(Boolean)
+      .join(' · ');
   };
 }
 

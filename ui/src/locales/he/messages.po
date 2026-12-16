@@ -2412,6 +2412,18 @@ msgstr "{value}"
 msgid "{value} — not this computer's time zone ({here})"
 msgstr "{value} — לא אזור הזמן של המחשב הזה ({here})"
 
+#: src/components/project-deployments/DeploymentUpgrade.tsx
+msgid "{version} is being installed and checked. New messages are answered when it ends."
+msgstr ""
+
+#: src/components/project-deployments/DeploymentUpgrade.tsx
+msgid "{version} runs as soon as the agent finishes its answer."
+msgstr ""
+
+#: src/components/project-deployments/DeploymentUpgrade.tsx
+msgid "{version} runs once the agent has been quiet for 10 minutes."
+msgstr ""
+
 #: src/components/token-plan/FundingChain.tsx
 msgid "{who} allowance"
 msgstr "מכסה מ-{who}"
@@ -11126,6 +11138,7 @@ msgstr "לא ניתן היה לעדכן את הסודות המצורפים"
 msgid "Could not update schedule"
 msgstr "עדכון התזמון נכשל"
 
+#: src/components/project-deployments/DeploymentUpgrade.tsx
 #: src/components/project-deployments/ProjectDeploymentCard.tsx
 msgid "Could not update the deployment"
 msgstr "לא ניתן לעדכן את הפריסה"
@@ -36899,6 +36912,10 @@ msgstr "התקציב החדש נכנס לתוקף מיד, והנוכחי נסג�
 msgid "The new provider does not offer the models these budgets are set to. Open each team and pick a model it can use, or its members will be refused: {0}"
 msgstr "הספק החדש אינו מציע את המודלים שהתקציבים האלה מוגדרים אליהם. יש לפתוח כל צוות ולבחור מודל שאפשר להשתמש בו, אחרת חבריו יידחו: {0}"
 
+#: src/components/project-deployments/DeploymentUpgrade.tsx
+msgid "The new version"
+msgstr ""
+
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "The number before the colon in the bot token."
 msgstr "המספר שלפני הנקודתיים בטוקן הבוט."
@@ -39494,6 +39511,10 @@ msgstr "העדכון נכשל"
 msgid "Update from {host}"
 msgstr "עדכון מ-{host}"
 
+#: src/components/project-deployments/DeploymentUpgrade.tsx
+msgid "Update now"
+msgstr ""
+
 #: src/components/project-setup/DependencyUpdatesStrip.tsx
 msgid "Update packages"
 msgstr "עדכון חבילות"
@@ -40134,6 +40155,14 @@ msgstr "מאמת…"
 #: src/notifications/error-detail.ts
 msgid "Version"
 msgstr "גרסה"
+
+#: src/components/project-deployments/DeploymentContext.tsx
+msgid "version {number}"
+msgstr ""
+
+#: src/components/project-deployments/DeploymentUpgrade.tsx
+msgid "Version {number} ({commit})"
+msgstr ""
 
 #: src/components/assets/editor/skill/UsagePanel.tsx
 msgid "Version-bump + commit the asset"

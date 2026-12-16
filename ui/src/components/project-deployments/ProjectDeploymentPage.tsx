@@ -26,6 +26,7 @@ import { ThreadPane, type ThreadView } from '@src/components/assets/editor/agent
 import { useDeploymentThreads } from '@src/components/assets/editor/agent-profile/deployment/use-deployment-threads';
 import { ProjectDeploymentCard } from './ProjectDeploymentCard';
 import { DeploymentResources, DeploymentSource } from './DeploymentContext';
+import { DeploymentUpgrade } from './DeploymentUpgrade';
 
 /** Which thread is open, and how (`agent` = its process's chat, opened at `t`), are the URL's. */
 const THREAD_OPTION = 'conversation';
@@ -169,6 +170,9 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
             <li key={tool}>{why}</li>
           ))}
         </ul>
+      )}
+      {deployment?.pending_upgrade && (
+        <DeploymentUpgrade deployment={deployment} upgrade={deployment.pending_upgrade} />
       )}
       {deployment?.agent_mode === AgentMode.Private && (
         <p className="border-b px-6 py-2 text-sm text-muted-foreground" data-testid="deployment-private-note">
