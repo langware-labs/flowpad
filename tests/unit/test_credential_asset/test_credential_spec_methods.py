@@ -5,8 +5,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from flow_sdk.builtin.credential_service import authored
-from flow_sdk.schema.data_spec.credential_spec import CredentialSpec
+from flow_sdk.schema.data_spec.credential_spec import CredentialSpec, authored
 
 DRIVERS = Path(__file__).resolve().parents[3] / "flow_sdk/system_projects/flowpad_assistant/agentic-assets/data_driver"
 

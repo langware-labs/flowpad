@@ -244,10 +244,15 @@ refused (`flow secrets run` exits `sealed`, naming `flow secrets open`).
 
 **One holder per instance.** A manager's sign-in can belong to the process session that asked for it
 (1Password's CLI does this), so every call to a manager is made by the instance's backend: status, open,
-close, and the read behind `flow secrets run` (`POST …/credentials/vault-read {names}` — the ONE route that
-answers values; everything else answers names). A wizard's commands stay in the session that runs the
+close, and the read behind `flow secrets run` (`POST …/credentials/vault-read {names}`; every other
+vault route answers names). A wizard's commands stay in the session that runs the
 wizard (`flow_sdk/core/compute/exec.py`), so its steps share one sign-in. Still its own session:
 `flow secrets setup` typed in a terminal, which runs its wizard in that terminal.
+
+**Who may read a stored value.** Two routes answer one: `vault-read`, and a connection's token
+(`GET …/oauth/<provider>/token`). Both answer only a caller on this machine: the CLI, the SDK, an agent
+(`page_state.machine_only`). A page shown in Flowpad, and the app's own window, get a 403: they run with a key
+every other `/api` route accepts.
 
 The `gcp` manager reads this machine's Google **application default** credentials (`gcloud auth
 application-default login`), not the person's own `gcloud` login, so closing it

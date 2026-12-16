@@ -169,9 +169,6 @@ statements:
       - flow_sdk/ingest/credentials.py
   - text: A project's Credentials are its own plus those its sources and agents need; setup lists them all.
     basis: stated
-    issues:
-      - is_derived (flow_sdk/builtin/project_setup.py:506) counts every oauth Credential as added for a source, so one the project declared itself is listed only while a source or agent also needs it.
-      - When an item is removed with "Skip, always", _drop_orphans (flow_sdk/builtin/project_setup.py:1683) deletes such a Credential, values included, if no source or agent needs it.
     about:
       - flow_sdk/builtin/project_setup.py
   - text: 'Setup lists every declared Credential; an optional one is a suggestion. The skip rules stay as they are: the person may skip any item, a required one too.'
@@ -208,7 +205,6 @@ requirements:
   - text: Setup sets up each Credential and each connection need; a connection connects with its provider, group and scopes, and when several match setup asks which one to use.
   - text: Setup shows an optional declared Credential as a suggestion instead of dropping it, with the same skip as every other item.
   - text: 'Everything a project, an agent, a data source or its driver declares is read: every entry, with its optional mark.'
-  - text: A Credential the project declared itself is listed in setup and never deleted as left over.
   - text: Connect skips the consent when the held connection already covers every scope asked, extra ones included.
   - text: A connection or Credential error is one typed error that says what to reconnect (the provider, group and scopes, or the Credential), and every screen, the CLI and setup offer the same Reconnect from it.
   - text: Reconnect saves the connection in the current form and removes the old one; a connection in an old form is reported as needing a reconnect.

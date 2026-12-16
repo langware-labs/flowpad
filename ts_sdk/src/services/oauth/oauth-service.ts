@@ -44,6 +44,14 @@ export enum OAuthEventType {
   CODE_FLOW_START = 'on_oauth_code_flow_start',
 }
 
+/** What a sign-in was for. One provider has several (Google's Drive, Gmail), so its name alone does not say. */
+export interface OAuthFlowAsk {
+  /** The provider's scope group, as the backend resolved it (`drive`, even when none was asked for). */
+  group?: string;
+  /** The screen that started it: an id of its own, carried back untouched. */
+  requester?: string;
+}
+
 /**
  * Payload emitted by OAUTH_FLOW_COMPLETE — the ONE event a UI should listen to
  * for "an OAuth flow for provider X finished".
@@ -54,7 +62,7 @@ export enum OAuthEventType {
  * runtime and silently does nothing on the other. Both paths converge here, as
  * does the device flow (RFC 8628) and `disconnect`.
  */
-export interface OAuthFlowCompletePayload {
+export interface OAuthFlowCompletePayload extends OAuthFlowAsk {
   provider: string;
   status: OAuthStatus;
   /** Correlates with the flow's state; always set for popup + device flows. */
@@ -79,7 +87,7 @@ export interface OAuthDeviceFlowPayload {
   state: string;
 }
 
-export interface OAuthCodeFlowPayload {
+export interface OAuthCodeFlowPayload extends OAuthFlowAsk {
   provider: string;
   state: string;
   url: string;
@@ -173,18 +181,17 @@ export class OauthFlow extends EventEmitter {
   public readonly startTime: Date;
   public readonly targetEntity?: TypeId;
   public readonly sharedEntityVarName?: string;
-  /** The provider's scope group this flow signs in to (`gmail`); empty: the default. */
-  public readonly group?: string;
+  public readonly ask: OAuthFlowAsk;
 
   constructor(
     oAuthRequestInfo: OAuthClientRequestInfo,
     authWindow: OAuthWindow,
     targetEntity?: TypeId,
     sharedEntityVarName?: string,
-    group?: string,
+    ask: OAuthFlowAsk = {},
   ) {
     super();
-    this.group = group;
+    this.ask = ask;
     this.oAuthRequestInfo = oAuthRequestInfo;
     this.startTime = new Date();
     this.authWindow = authWindow;
@@ -295,13 +302,14 @@ export class OAuthService {
         provider,
         oauthFlow.targetEntity,
         oauthFlow.sharedEntityVarName,
-        oauthFlow.group,
+        oauthFlow.ask.group,
       ));
     }
 
     // A denied/failed grant is reported too: consumers spin on "connecting"
     // until the flow says it ended, whichever way it ended.
     this.emitFlowComplete({
+      ...oauthFlow.ask,
       provider,
       status,
       oauth_request_id: data.oauth_request_id,
@@ -384,7 +392,7 @@ export class OAuthService {
     provider: string,
     targetEntity?: TypeId,
     sharedEntityVarName?: string,
-    options: { reauthorize?: boolean; source?: string; group?: string } = {},
+    options: OAuthFlowAsk & { reauthorize?: boolean; source?: string } = {},
   ): Promise<OauthFlow | null> {
     try {
       // FlowpadCloud is owned by cloudManager — route there instead of going through
@@ -414,12 +422,18 @@ export class OAuthService {
       if (!raw) {
         throw new Error(`Empty OAuth /auth response for ${provider}`);
       }
+      // A backend that does not name the group it resolved is taken at what was asked.
+      const ask: OAuthFlowAsk = {
+        group: typeof raw.group === 'string' ? raw.group : options.group,
+        requester: options.requester,
+      };
 
       // The backend may have adopted an existing verified hub grant. It has
       // already stored the local token, so there is no browser flow to open.
       if (raw.status === OAuthStatus.SUCCESS) {
-        const result = await this.verifyAndAttach(provider, targetEntity, sharedEntityVarName, options.group);
+        const result = await this.verifyAndAttach(provider, targetEntity, sharedEntityVarName, ask.group);
         this.emitFlowComplete({
+          ...ask,
           provider,
           ...result,
           oauth_request_id: String(raw.oauth_request_id ?? ''),
@@ -453,6 +467,7 @@ export class OAuthService {
             ({ status, attachSuccess } = await this.verifyAndAttach(provider, targetEntity, sharedEntityVarName));
           }
           this.emitFlowComplete({
+            ...ask,
             provider,
             status,
             oauth_request_id: msg.oauth_request_id ?? payload.state,
@@ -479,6 +494,7 @@ export class OAuthService {
       if (raw.kind === 'manual') {
         this.codeFlowStates.add(String(raw.oauth_request_id ?? raw.state ?? ''));
         dataManager.emit(OAuthEventType.CODE_FLOW_START, {
+          ...ask,
           provider,
           state: String(raw.oauth_request_id ?? raw.state ?? ''),
           url: String(raw.url ?? ''),
@@ -503,7 +519,7 @@ export class OAuthService {
         console.error(`[OAuthService] Failed to create popup window`);
         throw new Error(`Failed to create popup window`);
       }
-      const oauthFlow = new OauthFlow(oauthRequestInfo, popupWindow, targetEntity, sharedEntityVarName, options.group);
+      const oauthFlow = new OauthFlow(oauthRequestInfo, popupWindow, targetEntity, sharedEntityVarName, ask);
       this.oAuthFlows.set(oauthRequestInfo.oauth_request_id, oauthFlow);
 
       // The hub omits kind for code grants; only loopback grants need wait-callback.
@@ -530,25 +546,27 @@ export class OAuthService {
     action.bodyParameters = { state: flow.state, code: code.trim() };
     await dataManager.callAction(action);
     const result = await this.verifyAndAttach(flow.provider, flow.targetEntity, flow.sharedEntityVarName);
-    this.codeFlowStates.delete(flow.state);
-    this.emitFlowComplete({
-      provider: flow.provider,
-      oauth_request_id: flow.state,
-      targetEntity: flow.targetEntity,
-      ...result,
-    });
+    this.completeCodeFlow(flow, result);
     if (result.status !== OAuthStatus.SUCCESS) throw new Error('The provider could not verify the connection.');
   }
 
   public async cancelCodeFlow(flow: OAuthCodeFlowPayload): Promise<void> {
     await this.cancelFlow(flow.provider, flow.state, flow.targetEntity);
+    this.completeCodeFlow(flow, { status: OAuthStatus.CANCELLED, attachSuccess: null });
+  }
+
+  private completeCodeFlow(
+    flow: OAuthCodeFlowPayload,
+    result: Pick<OAuthFlowCompletePayload, 'status' | 'attachSuccess'>,
+  ): void {
     this.codeFlowStates.delete(flow.state);
     this.emitFlowComplete({
+      group: flow.group,
+      requester: flow.requester,
       provider: flow.provider,
       oauth_request_id: flow.state,
       targetEntity: flow.targetEntity,
-      status: OAuthStatus.CANCELLED,
-      attachSuccess: null,
+      ...result,
     });
   }
 

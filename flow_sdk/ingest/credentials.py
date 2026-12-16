@@ -112,7 +112,7 @@ async def _way(spec: Any, held: set[str]) -> tuple[str, Optional[ResolvedSecrets
             # A token held for the provider is not enough: it must carry this way's scopes (a Drive grant
             # cannot read mail). Unknown grants (never recorded) are taken as covering, as before.
             if (grant := await _connector(oauth.provider, oauth.group)).token is not None and await _covers(oauth):
-                identity = await _identity(oauth.provider, grant.token.get_secret_value())
+                identity = await _identity(oauth.provider, grant.token.get_secret_value(), oauth.group)
                 return way, grant.model_copy(update={"identity": identity})
         elif way == chosen or all(m in held for m in grouped[way]):
             return way, None
@@ -159,54 +159,55 @@ async def _covers(oauth: Any) -> bool:
 async def _connector(provider: str, group: str = "", *, first: Optional[str] = None) -> ResolvedSecrets:
     """The provider's grant: a scope group's token, else ``first`` when it is held (a named token the caller wants
     before the person's — a connector source's app token), else the person's own."""
-    from flow_sdk.core.oauth.provider_registry import group_credentials, token_for  # noqa: PLC0415
+    from flow_sdk.core.oauth.provider_registry import token_for  # noqa: PLC0415
 
-    # A non-default scope group reads its own token; the default group's is the provider's own.
-    if name := await group_credentials(provider, group):
-        token = await token_for(provider, name=name)
-        return ResolvedSecrets(shape=AuthShape.CONNECTOR, token=SecretStr(token)) if token else ResolvedSecrets()
-    token = (await token_for(provider, name=first) if first else None) or await token_for(provider)
+    if group:
+        token = await token_for(provider, group=group)
+    else:
+        token = (await token_for(provider, name=first) if first else None) or await token_for(provider)
     return ResolvedSecrets(shape=AuthShape.CONNECTOR, token=SecretStr(token)) if token else ResolvedSecrets()
 
 
-async def _identity(provider: str, token: str) -> str:
-    """Who ``provider``'s grant acts as: what the stored grant says (a plain read — ``token_for`` above already
-    refreshed it), else what the provider's identity probe answers. ``""`` when neither can tell."""
+async def _identity(provider: str, token: str, group: str = "") -> str:
+    """Who ``provider``'s grant (``group``: that scope group's own) acts as: what the stored grant says, else
+    what its test answers. ``""`` when neither can tell."""
     from flow_sdk.core.oauth.provider_probe import identity_from_credential  # noqa: PLC0415
     from flow_sdk.core.oauth.provider_registry import credential_for  # noqa: PLC0415
 
     try:
-        stored = identity_from_credential(await credential_for(provider))
+        stored = identity_from_credential(await credential_for(provider, group=group))
     except Exception:  # noqa: BLE001 — no identity is a missing nicety, never a failed resolve
         stored = None
-    return stored or await _probed_identity(provider, token)
+    return stored or await _probed_identity(provider, token, group)
 
 
-#: Who each provider's grant acts as — ``(token digest, identity, until)``, the latest token only. The probe is a
-#: network call and a poll resolves credentials every round; a failed probe is kept for ``_FAILED_PROBE_TTL_S``
-#: too, so an unreachable provider costs one timeout per window, not one per round.
-_IDENTITIES: dict[str, tuple[str, str, float]] = {}
+#: Who each grant acts as, by ``(provider, group)`` — ``(token digest, identity, until)``, the latest token only.
+#: The test is a network call and a poll resolves credentials every round; a failed one is kept for
+#: ``_FAILED_PROBE_TTL_S`` too, so an unreachable provider costs one timeout per window, not one per round.
+_IDENTITIES: dict[tuple[str, str], tuple[str, str, float]] = {}
 _FAILED_PROBE_TTL_S = 300.0
 
 
-async def _probed_identity(provider: str, token: str) -> str:
+async def _probed_identity(provider: str, token: str, group: str = "") -> str:
     import time  # noqa: PLC0415
 
-    from flow_sdk.core.oauth.provider_probe import run_probe  # noqa: PLC0415
+    from flow_sdk.core.oauth.provider_probe import connection_answer  # noqa: PLC0415
 
+    key = (provider, group)
     digest = hashlib.sha256(token.encode()).hexdigest()
-    cached = _IDENTITIES.get(provider)
+    cached = _IDENTITIES.get(key)
     if cached is not None and cached[0] == digest and time.monotonic() < cached[2]:
         return cached[1]
     try:
-        result = await run_probe(provider, token)
+        answer = await connection_answer(provider, group=group)
     except Exception:  # noqa: BLE001 — no identity is a missing nicety, never a failed resolve
-        result = None
-    if result is not None and result.ok is True:
-        _IDENTITIES[provider] = (digest, result.identity or "", float("inf"))
-        return result.identity or ""
+        answer = {}
+    if answer.get("ok") is True:
+        identity = str(answer.get("identity") or "")
+        _IDENTITIES[key] = (digest, identity, float("inf"))
+        return identity
     # Not reached (or refused): asked again after the window — the provider may answer then.
-    _IDENTITIES[provider] = (digest, "", time.monotonic() + _FAILED_PROBE_TTL_S)
+    _IDENTITIES[key] = (digest, "", time.monotonic() + _FAILED_PROBE_TTL_S)
     return ""
 
 

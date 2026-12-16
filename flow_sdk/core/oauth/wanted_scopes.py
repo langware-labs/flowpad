@@ -76,8 +76,9 @@ async def _scopes_of(provider: str, source) -> list[str]:
     ]
     wanted = {s for c in conns for s in c.scopes}
     if not getattr(source, "read_only", False):
-        rows = await _holds_rows(source)
-        wanted |= {s for c in conns for s in (c.row_scopes if rows else c.write_scopes)}
+        wanted |= {s for c in conns for s in c.write_scopes}
+        if await _holds_rows(source):
+            wanted |= {s for c in conns for s in c.row_scopes}
     if local is not None:
         wanted &= set(local.optional_scopes)
         wanted -= set(local.scopes)

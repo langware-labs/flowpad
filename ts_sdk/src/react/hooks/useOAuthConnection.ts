@@ -1,4 +1,3 @@
-import { dataManager } from '../../APIEntity';
 import { dataContext } from '../../FlowSync/context';
 import { TypeId } from '../../models/TypeId';
 import {
@@ -10,17 +9,16 @@ import {
 } from '../../models/env_var';
 import {
   ConnectionStatus,
-  OAuthEventType,
   OAuthStatus,
   oauthService,
   type OAuthDetachResult,
-  type OAuthFlowCompletePayload,
   type OAuthProvider,
   type OAuthTestResult,
 } from '../../services/oauth/oauth-service';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { iconAssetUrl, isIconPath } from '../../utils/icon-asset';
+import { useOAuthFlowComplete } from './useOAuthFlowComplete';
 import { entityEnvQueryKey, entityEnvQueryKeyRoot, useEntityEnv } from './useEntityEnv';
 
 interface UseOAuthConnectionOptions {
@@ -241,46 +239,36 @@ export const useOAuthConnection = ({
     [userTable, availableProviders],
   );
 
-  // Listen for OAuth flow completion (auth + attach) via custom event
-  useEffect(() => {
-    const handleOAuthFlowComplete = (data: OAuthFlowCompletePayload) => {
-      if (data.status === OAuthStatus.SUCCESS && currentOAuthFlow) {
-        // Store connection ID before clearing the flow
-        const connectionId = currentOAuthFlow.connectionId;
-
-        // Clear the current OAuth flow
-        setCurrentOAuthFlow(null);
-        setConnectingConnectionId(null);
-
-        // The grant lands on the USER's table, which every status here is
-        // derived from — invalidating only the project key left it cached, so a
-        // provider read "Not connected" until a reload, and with no project
-        // selected the key holds nothing at all and the refresh was a no-op.
-        void queryClient.invalidateQueries({ queryKey: entityEnvQueryKeyRoot });
-
-        // Call the appropriate callback based on the operation result
-        if (data.attachSuccess === true) {
-          onAttachSuccess?.(connectionId);
-        } else if (data.attachSuccess === false) {
-          onOAuthAuthSuccess?.(connectionId);
-        } else {
-          onConnectionConnect?.(connectionId);
-        }
-      } else if (data.status !== OAuthStatus.SUCCESS && currentOAuthFlow) {
+  useOAuthFlowComplete(
+    currentOAuthFlow?.provider ?? '',
+    (data) => {
+      if (!currentOAuthFlow) return;
+      const { connectionId } = currentOAuthFlow;
+      // Success, denial, failure and correlated cancellation all terminate the flow.
+      setCurrentOAuthFlow(null);
+      setConnectingConnectionId(null);
+      if (data.status !== OAuthStatus.SUCCESS) {
         if (data.status === OAuthStatus.ERROR) console.error('[useOAuthConnection] OAuth error:', data);
-        // Denial, failure and correlated cancellation all terminate the flow.
-        setCurrentOAuthFlow(null);
-        setConnectingConnectionId(null);
+        return;
       }
-    };
 
-    // Listen to dataManager OAuth flow complete events
-    dataManager.on(OAuthEventType.OAUTH_FLOW_COMPLETE, handleOAuthFlowComplete);
+      // The grant lands on the USER's table, which every status here is
+      // derived from — invalidating only the project key left it cached, so a
+      // provider read "Not connected" until a reload, and with no project
+      // selected the key holds nothing at all and the refresh was a no-op.
+      void queryClient.invalidateQueries({ queryKey: entityEnvQueryKeyRoot });
 
-    return () => {
-      dataManager.off(OAuthEventType.OAUTH_FLOW_COMPLETE, handleOAuthFlowComplete);
-    };
-  }, [currentOAuthFlow, onConnectionConnect, onOAuthAuthSuccess, onAttachSuccess, queryClient, projectTypeId]);
+      // Call the appropriate callback based on the operation result
+      if (data.attachSuccess === true) {
+        onAttachSuccess?.(connectionId);
+      } else if (data.attachSuccess === false) {
+        onOAuthAuthSuccess?.(connectionId);
+      } else {
+        onConnectionConnect?.(connectionId);
+      }
+    },
+    !!currentOAuthFlow,
+  );
 
   const getProviderName = useCallback(
     (provider: string): string => {
@@ -304,7 +292,7 @@ export const useOAuthConnection = ({
         const providerName = getProviderName(provider);
 
         // Set the current OAuth flow before starting
-        setCurrentOAuthFlow({ connectionId, provider });
+        setCurrentOAuthFlow({ connectionId, provider: providerName });
 
         // Use OAuth service to connect - this starts the OAuth flow
         await oauthService.connect(providerName, projectTypeId, sharedEntityVarName, options);

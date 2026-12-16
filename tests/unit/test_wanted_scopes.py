@@ -51,6 +51,18 @@ async def test_a_source_holding_a_datasets_rows_asks_for_its_row_permission(monk
     assert await scopes_for_source("google", str(bucket.id)) == [STORAGE_RW]
 
 
+async def test_a_dataset_kept_in_drive_asks_to_write_there(monkeypatch):
+    """Drive declares no row permission of its own: keeping rows there needs its write permission."""
+    from flow_sdk.builtin.dataset import Dataset
+
+    async def kept_here(match, *a, **k):
+        return [Dataset(name="leads")]
+
+    monkeypatch.setattr(Dataset, "get_all", kept_here)
+    folder = await _saved("gdrive", name="rows-folder", config={"path": "GTM"})
+    assert await scopes_for_source("google", str(folder.id)) == [DRIVE]
+
+
 async def test_the_google_drivers_read_through_the_drive_group():
     drive = await _saved("gdrive", read_only=True, config={"path": "x"})
     bucket = await _saved("gcs", config={"bucket": "acme"})

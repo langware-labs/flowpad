@@ -191,7 +191,7 @@ async def connection_answer(provider: str, url: Optional[str] = None, *, group: 
     from flow_sdk.core.oauth.provider_registry import group_credentials, token_for  # noqa: PLC0415
 
     name = await group_credentials(provider, group)
-    token = await token_for(provider, name=name)
+    token = await token_for(provider, group=group)
     if not token:
         return ProbeResult(ok=False, detail="No token stored for this provider", code="missing_token").as_data()
     if name and not url:

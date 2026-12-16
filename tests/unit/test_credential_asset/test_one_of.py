@@ -382,7 +382,7 @@ async def test_the_source_is_handed_the_chosen_way(project, templates, monkeypat
     async def owner(_row):
         return project
 
-    async def identity(_provider, _token):
+    async def identity(_provider, _token, _group):
         return "me@gmail.com"
 
     monkeypatch.setattr(provider_registry, "token_for", token_for)
@@ -497,7 +497,7 @@ async def test_a_google_grant_without_the_ways_scope_does_not_take_the_way(proje
     async def owner(_row):
         return project
 
-    async def identity(_provider, _token):
+    async def identity(_provider, _token, _group):
         return "me@gmail.com"
 
     monkeypatch.setattr(provider_registry, "token_for", token_for)
@@ -556,3 +556,15 @@ async def test_a_sign_in_whose_check_fails_says_why_and_a_missing_tool_says_it_i
     expired = await _signed_in(var("echo 'ERROR: (tool.token) Reauthentication failed.' >&2; exit 1"))
     assert "expired" in expired and "Reauthentication failed." in expired and "(tool.token)" not in expired
     assert "is not installed" in await _signed_in(var("no-such-tool-xyz --token"))
+
+
+@pytest.mark.parametrize("manifest", [mail, paired, gcp])
+async def test_a_saved_credential_writes_its_sign_in_methods_and_never_the_view_computed_from_them(project, manifest):
+    spec = await save_credential(manifest=manifest(), scope="project", project_id=project.id)
+    file = Path(project.fs_storage_mount_path) / "agentic-assets" / "credential" / spec.name / "credential.json"
+
+    written = json.loads(file.read_text())
+
+    assert "ways" not in written and len(written["signin_methods"]) == 2
+    assert not any(var.keys() & {"way", "required", "provider"} for var in written["vars"].values()), written["vars"]
+    assert CredentialSpec.model_validate(written).signin_methods == spec.signin_methods

@@ -271,7 +271,7 @@ async def _group_state(provider: str, scopes: list[str], group: str) -> tuple[st
 
     try:
         name = await group_credentials(provider, group)
-        if not name or not await token_for(provider, name=name):
+        if not name or not await token_for(provider, group=group):
             return "missing", []
         missing = await missing_granted(provider, scopes, name=name)
     except Exception:  # noqa: BLE001 — no answer about a grant reads as not connected, never an error page

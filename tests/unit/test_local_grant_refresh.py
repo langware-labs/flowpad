@@ -55,7 +55,9 @@ async def test_a_grant_without_a_refresh_token_or_still_fresh_is_unchanged(token
     assert token_endpoint == []
 
 
-async def test_credential_for_writes_the_refreshed_grant_back(token_endpoint, monkeypatch):
+@pytest.fixture
+def stored(token_endpoint, monkeypatch):
+    """This machine's local user holds an expired Google grant."""
     from flow_sdk.builtin.user import User
     from flow_sdk.request_context import methods
 
@@ -78,6 +80,26 @@ async def test_credential_for_writes_the_refreshed_grant_back(token_endpoint, mo
     monkeypatch.setattr(methods, "set_user_credentials", write)
     monkeypatch.setattr(methods, "get_current_request_user_fresh", nobody)
     monkeypatch.setattr(User, "get_local", staticmethod(get_local))
+    return stored
 
+
+async def test_credential_for_writes_the_refreshed_grant_back(stored):
     assert await provider_registry.token_for("google", hub=False) == "new"
     assert stored["value"]["access_token"] == "new"
+
+
+async def test_the_token_route_hands_out_the_refreshed_grant_too(stored, monkeypatch):
+    """``Connection.token()`` in the SDK reads through this route: it answered the expired token as it was stored."""
+    from types import SimpleNamespace
+
+    from flow_sdk.app.actions import oauth_action
+    from flow_sdk.core.connections import specs
+
+    async def listed():
+        return [SimpleNamespace(provider="google", connected=True)]
+
+    monkeypatch.setattr(specs, "_list_connection_specs_local", listed)
+    monkeypatch.setattr(oauth_action, "_parse_oauth_info", lambda _info: ("google", "token"))
+    monkeypatch.setattr(oauth_action, "get_current_request_info", lambda: SimpleNamespace(request=None))
+    answer = await oauth_action.oauth_main()
+    assert answer.data == {"status": "available", "token": "new"}

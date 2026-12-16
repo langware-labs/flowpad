@@ -28,7 +28,7 @@ which stores the local copy and confirms in the screen that asked. The hub's
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Optional
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -219,6 +219,8 @@ async def hub_cancel_auth(provider: str, oauth_request_id: str) -> dict[str, Any
 class ScopeGroup:
     """A use point's scope group, resolved against the hub's catalogue in one pass."""
 
+    #: The group's own name, the default one's included: what a finished sign-in says it was for.
+    name: str = ""
     #: What to send the hub as ``group``: "" for the provider's default group (and on a hub with no groups).
     sent: str = ""
     #: The token's name on the hub, and on this machine.
@@ -239,23 +241,30 @@ async def hub_provider_row(provider: str) -> Any:
 async def resolve_group(provider: str, group: str) -> ScopeGroup:
     """``group`` of ``provider`` as the hub defines it. The default group — and any group on a hub that predates
     groups — is the provider's own consent and token, exactly as before. A group the catalogue lists without
-    it is a refusal, never a silent default."""
+    it is a refusal, never a silent default. Where the catalogue cannot be read (a deployment's machine, an
+    unreachable hub) the token is named by the hub's own rule, so asking for Gmail never answers Drive's. A
+    provider this machine signs in to with its own client keeps the one token it has."""
     from flow_sdk.core.oauth import resolve_user_credentials_name  # noqa: PLC0415
-    from flow_sdk.core.oauth.provider_registry import group_credentials_name  # noqa: PLC0415
+    from flow_sdk.core.oauth.provider_registry import client_id_for, get_local_provider, group_credentials_name  # noqa: PLC0415
 
     row = await hub_provider_row(provider)
     base_hub = (row.ref_name if row is not None and row.ref_name else "") or hub_credentials_name_for(provider)
     base_local = await resolve_user_credentials_name(provider) or base_hub
     entries = list(row.oauth_groups) if row is not None else []
-    if not group or not entries:
-        return ScopeGroup(hub_name=base_hub, local_name=base_local)
+    if group and row is None and not client_id_for(provider):
+        local = get_local_provider(provider)
+        is_default = local is not None and group == local.default_group
+        entries = [{"name": group, "credentials_name": hub_credentials_name_for(provider, "" if is_default else group)}]
+    # The hub marks its default group; an older hub that does not is told by the token name it shares.
+    default = next((e for e in entries if e.get("default", e.get("credentials_name") == base_hub)), None)
+    own = ScopeGroup(name=str(default["name"]) if default else group, hub_name=base_hub, local_name=base_local)
+    if not group or not entries or (default and default["name"] == group):
+        return own
     entry = next((e for e in entries if e.get("name") == group), None)
     if entry is None:
-        return ScopeGroup(hub_name=base_hub, local_name=base_local, refusal=f"{provider} has no scope group {group!r}")
-    # The hub marks its default group; an older hub that does not is told by the token name it shares.
-    if entry.get("default", entry.get("credentials_name") == base_hub):
-        return ScopeGroup(hub_name=base_hub, local_name=base_local)
-    return ScopeGroup(sent=group, hub_name=str(entry["credentials_name"]), local_name=group_credentials_name(base_local, group))
+        return replace(own, refusal=f"{provider} has no scope group {group!r}")
+    return ScopeGroup(name=group, sent=group, hub_name=str(entry["credentials_name"]),
+                      local_name=group_credentials_name(base_local, group))
 
 
 async def hub_credentials_ref(provider: str) -> str:
@@ -356,15 +365,16 @@ async def hub_credential_value(credentials_name: str, *, verify_held: bool = Tru
     return str(value) if value else None
 
 
-def hub_credentials_name_for(provider: str) -> str:
-    """The hub's own naming for a provider's user token: ``{PROVIDER}_OAUTH_USER_TOKEN``.
+def hub_credentials_name_for(provider: str, group: str = "") -> str:
+    """The hub's own naming for a provider's user token: ``{PROVIDER}_OAUTH_USER_TOKEN``, or
+    ``{PROVIDER}_{GROUP}_OAUTH_USER_TOKEN`` for a scope group that is not the default one.
 
     Mirrors ``OauthProviderConfig.user_credentials_name`` on the hub. Needed
     because a provider can be named differently on each side — GitHub's token is
     ``github_credentials`` locally and ``GITHUB_OAUTH_USER_TOKEN`` on the hub —
     and the poll has to watch the hub's name while the local row keeps ours.
     """
-    return f"{hub_provider_name(provider).upper()}_OAUTH_USER_TOKEN"
+    return f"{'_'.join(filter(None, (hub_provider_name(provider), group))).upper()}_OAUTH_USER_TOKEN"
 
 
 def hub_app_credentials_name_for(provider: str) -> str:

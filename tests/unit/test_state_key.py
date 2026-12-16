@@ -243,3 +243,45 @@ def test_the_app_has_one_key_that_page_churn_cannot_evict(monkeypatch):
 def test_only_a_well_formed_key_is_written_into_a_page():
     assert "__FLOWPAD_STATE_KEY__" not in inject_state_key("<head></head>", '"></script><script>alert(1)')
     assert "__FLOWPAD_STATE_KEY__" in inject_state_key("<head></head>", "a" * 32)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("held, status", [("page", 403), ("app", 403), ("machine", 200)])
+async def test_a_secret_value_is_answered_only_to_a_machine_caller(monkeypatch, held, status):
+    """Every page the app shows runs with a key ``/api`` accepts, so the two routes that answer a value — a vault
+    read, a connection's token — take no key at all: only the CLI, the SDK and an agent may ask."""
+    from types import SimpleNamespace
+
+    from flow_sdk.app.actions import credentials_action, oauth_action
+    from flow_sdk.builtin import credential_service
+    from flow_sdk.core.connections import specs
+    from flow_sdk.core.oauth import provider_registry
+
+    async def vault_read(_project, _names):
+        return {"values": {"KEY": "s3cret"}}
+
+    async def listed():
+        return [SimpleNamespace(provider="google", connected=True)]
+
+    async def token_for(_provider, **_kw):
+        return "s3cret"
+
+    monkeypatch.setattr(credential_service, "vault_read", vault_read)
+    monkeypatch.setattr(specs, "_list_connection_specs_local", listed)
+    monkeypatch.setattr(provider_registry, "token_for", token_for)
+    headers = MACHINE if held == "machine" else {page_state.HEADER: _key(held)}
+    request = Request({"type": "http", "method": "POST", "path": "/", "query_string": b"",
+                       "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()]})
+
+    async def body():
+        return {"names": ["KEY"]}
+
+    for module, main, sub_path in (
+        (credentials_action, "credentials_action", "vault-read"),
+        (oauth_action, "oauth_main", "google/token"),
+    ):
+        info = SimpleNamespace(request=request, sub_path=sub_path, get_post_data=body)
+        monkeypatch.setattr(module, "get_current_request_info", lambda info=info: info)
+        answer = await getattr(module, main)()
+        assert getattr(answer, "status_code", 200) == status, f"{sub_path}: {answer.message}"
+        assert ("s3cret" in str(answer.data)) is (status == 200)

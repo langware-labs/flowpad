@@ -22,7 +22,7 @@ class ConnectionNeedSpec(DataSpec):
     scopes: list[str] = Field(default_factory=list)
     #: Asked only by an asset that writes (a source that is not read-only).
     write_scopes: list[str] = Field(default_factory=list)
-    #: Asked, in place of ``write_scopes``, by a source whose store keeps a dataset's rows.
+    #: Asked, beside ``write_scopes``, by a source whose store keeps a dataset's rows.
     row_scopes: list[str] = Field(default_factory=list)
 
     @field_validator("provider")

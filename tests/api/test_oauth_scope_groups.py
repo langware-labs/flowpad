@@ -195,10 +195,19 @@ async def test_a_use_points_extra_scopes_go_to_its_own_consent(hub, user):
     assert asked.get("scopes") == "files.write"
 
 
+@pytest.mark.parametrize("asked, named", [({}, "files"), ({"group": "files"}, "files"), ({"group": "mail"}, "mail")])
+async def test_a_started_sign_in_names_its_group_the_default_one_too(hub, asked, named):
+    """What finishes says which of a provider's sign-ins it was, so Drive never completes a waiting Gmail."""
+    started = await _handle_auth(PROVIDER, SimpleNamespace(request_parameters=asked, initiator_connection_id=""))
+    assert started.data["group"] == named
+
+
 async def test_a_group_the_hub_does_not_list_is_refused_before_any_consent(hub, user):
     refused = await _handle_auth(PROVIDER, SimpleNamespace(request_parameters={"group": "calendar"}, initiator_connection_id=""))
     assert not isinstance(refused, ApiSuccessResponse) and "calendar" in refused.message
     assert hub.auth_calls == []
+    await _connect(hub, token="files-token-1", granted=["files.read"])
+    assert await token_for(PROVIDER, group="calendar") is None, "never the default group's token"
 
 
 async def test_a_hub_from_before_groups_connects_exactly_as_before(hub, user):

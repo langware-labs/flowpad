@@ -84,7 +84,7 @@ def _catalogue(monkeypatch, *, connected: bool, scopes: tuple[str, ...]) -> list
         rows[provider] = ConnectionSpec(provider=provider, display_name="Google", connected=True, scopes=(DRIVE_SCOPE,))
         return ConnectionResult(spec=rows[provider], test=ConnectionTestResult(ok=True, identity="me@example.com"))
 
-    async def token_for(provider, name=None):
+    async def token_for(provider, name=None, group=""):
         return f"token-for-{provider}"
 
     fake_connections(monkeypatch, rows)

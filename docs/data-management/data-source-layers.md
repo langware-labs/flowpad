@@ -30,7 +30,7 @@ Screens, CLI and SDK sit on top. Each of their changes ships in the phase whose 
 
 ## The plan
 
-Each phase needs the owner's go. Phase 0 clears the ground, 1 to 6 build the layers in order, 7 to 9 add to them.
+Each phase needs the owner's go. Phase 0 cleared the ground, 1 to 6 build the layers in order, 7 to 9 add to them.
 
 ### What exists today, by layer
 
@@ -39,7 +39,7 @@ Each phase needs the owner's go. Phase 0 clears the ground, 1 to 6 build the lay
 | 1 | source families and capabilities, conformance kit, driver manifest | a refused sign-in looks like any refusal (1); only the first dependency is read (1) |
 | 2 | connect, test, token refresh, Google scope groups on the hub | coverage ignores the group (2); disconnect never reaches the hub (2); one account per provider (7) |
 | 3 | declare in a project, stores, vaults, sealed sharing, values for agents and terminals | no list of what is missing (3); a running agent cannot load (8); web apps and compute ops get nothing (8) |
-| 4 | deploy check | `dependencies` of an agent is accepted but not read (4); two readiness functions (4) |
+| 4 | deploy check; an agent's and a source's `dependencies` are read by one function | a requirement loses its group (4); two readiness functions (4) |
 | 5 | driver loader, scope (Me or project), one source per account, sync and cursor, limits and Stop, reflection, write-back, inbox, webhooks, hub routes, send and reply, pause, deployed sources | Gmail for Me cannot reach Google sign-in (5); a refused poll shows text, not Connect (5); delete leaves files behind (5) |
 | 6 | project setup run, skip, steps | Me sources (6); one step per provider (6); optional connections lost (6) |
 
@@ -47,30 +47,31 @@ Each phase needs the owner's go. Phase 0 clears the ground, 1 to 6 build the lay
 
 Size: S, M, L.
 
-#### Phase 0: clear the ground
-Independent fixes. 0.1 to 0.3 are faults in, or next to, code that is not committed yet.
+#### Phase 0: clear the ground (done, December 2026)
 
-| # | Change | Size |
-|---|---|---|
-| 0.1 | Saving a Credential writes only `signin_methods`; today it also writes the old `ways` and `ONE_OF` | S |
-| 0.2 | A dataset stored in Drive asks for write access again (`wanted_scopes._scopes_of`) | S |
-| 0.3 | Setup deletes only Credentials it created. Today every oauth Credential counts as its own, so a person's own can be deleted, values included (`is_derived`) | S |
-| 0.4 | One token read for every caller, always refreshed (`_token_for_spec_local` goes, `token_for` stays) | S |
-| 0.5 | The routes that return values answer only the CLI and workers. First step: prove whether a served web app page can call them | S |
-| 0.6 | A finished sign-in carries its group, so a Drive sign-in cannot complete a waiting Gmail one | S |
-| 0.7 | Remove unused `ingest/http.py` | S |
+| # | What holds now |
+|---|---|
+| 0.1 | A Credential's file holds its `signin_methods`, never the view computed from them (`authored`, `credential_spec.py`) |
+| 0.2 | A source whose store keeps a dataset's rows asks for its write scopes and its row scopes |
+| 0.3 | Setup deletes only a Credential marked `derived`: one it declared for a source. An oauth Credential from before the mark is the project's own |
+| 0.4 | One token read, `token_for`, always refreshed. With `group` it reads that group's token, on a deployed machine too |
+| 0.5 | A page could read secret values with its own key. The two routes that answer a value now take only the CLI, the SDK and agents (`page_state.machine_only`) |
+| 0.6 | A finished sign-in carries its group and the screen that asked, so Drive never completes a waiting Gmail |
+| 0.7 | `ingest/http.py` is gone |
 
-**User gains:** no lost Credentials, no expired tokens.
+Left for phase 2: a second computer of the same person does not find a group's token the hub holds, because the
+hub's list does not say which groups it holds. The person signs in there once.
 
 #### Phase 1: shapes
-Pure code, no I/O. Nothing visible changes.
+Pure code, no I/O. Nothing visible changes. Already there: one shape for a need (`DependencySpec`), read by
+`declared_dependencies`, with a connection's group and scopes in it.
 
 | # | Change | Size |
 |---|---|---|
 | 1.1 | `ConnectionRef {provider, group, account}`, and one function that names its stored token | S |
 | 1.2 | Sign-in method: each lists its `vars`; `connection` means a login fills one of them. A single method is allowed | M |
 | 1.3 | `satisfied_method(spec, held, covered, choice)`: which method is met, or what is missing | M |
-| 1.4 | `needs_of(spec)`: every need, with group, scopes and the optional mark | M |
+| 1.4 | `declared_dependencies` keeps every entry: a driver's own come through `auth` and `permissions`, which lose the optional mark and all but the first | S |
 | 1.5 | A setup need carries provider, group and scopes | S |
 | 1.6 | One typed sign-in error, `SignInRefused`, apart from "no access to this item"; it names what to reconnect | S |
 | 1.7 | A test that lists today's upward imports; the list may only shrink | S |
@@ -109,10 +110,10 @@ Pure code, no I/O. Nothing visible changes.
 |---|---|---|
 | 4.1 | A requirement carries its group | M |
 | 4.2 | The optional mark survives; an optional need never blocks a deploy | S |
-| 4.3 | `dependencies` of agents and projects are read | M |
+| 4.3 | A project's own `dependencies` are read the same way (an agent's already are) | S |
 | 4.4 | An inline Credential becomes a real one on create; a sign-in method counts as a connection need | M |
 | 4.5 | Agents and projects share one readiness answer; the deploy gate gets Connect | M |
-| 4.6 | `connect-data-source` teaches `dependencies` | S |
+| 4.6 | `connect-data-source` teaches `dependencies` | done |
 
 **User gains:** deploy says exactly what is missing, with a button.
 
@@ -126,7 +127,7 @@ Pure code, no I/O. Nothing visible changes.
 | 5.4 | A refused poll or send sets `setup` and the typed need, not error text | M |
 | 5.5 | Reconnect on source rows, inbox and calendar; waiting sources resume by themselves | M |
 | 5.6 | Drivers drop their own reconnect sentences, one driver at a time, after 5.4 | L |
-| 5.7 | Calendar moves to `dependencies`; the old `auth` is refused | M |
+| 5.7 | Calendar moves to `dependencies`; the old `auth` is refused | done |
 | 5.8 | A source can use a Credential's value under its own variable name | M |
 | 5.9 | One delete path that removes files, cache and hub claims | S |
 

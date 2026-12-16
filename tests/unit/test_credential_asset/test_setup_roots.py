@@ -151,6 +151,20 @@ async def test_always_takes_the_credentials_a_root_installed(project, catalogue,
     assert await Credential.get_by_id(str(spec.id)) is None, "derived, and no root needs it now: gone"
 
 
+async def test_a_connection_the_project_declared_itself_is_listed_and_never_dropped(project, catalogue, monkeypatch):
+    from flow_sdk.builtin.credential import Credential
+
+    catalogue("google")
+    spec = await save_credential(
+        manifest={"name": "google", "kind": "oauth", "provider": "google", "scopes": ["s"], "setup": "Sign in."},
+        scope="project", project_id=project.id)
+    _only(monkeypatch)
+
+    assert "google" in [r.name for r in await project_setup.collect_requirements(project)], "its own root"
+    await project_setup._drop_orphans(project)
+    assert await Credential.get_by_id(str(spec.id)) is not None
+
+
 async def test_a_root_outside_the_project_is_refused_with_a_reason(project, templates, monkeypatch, tmp_path):
     from flow_sdk.builtin.data_source import DataSource
 

@@ -174,27 +174,6 @@ async def resolve_connection_spec(provider: str) -> Optional[ConnectionSpec]:
     return match_provider(await list_connection_specs(), provider)
 
 
-async def _token_for_spec_local(spec: ConnectionSpec) -> Optional[str]:
-    """Resolve a spec's canonical credential reference without provider logic."""
-    from flow_sdk.core.oauth.hub_mirror import HubMirrorUnavailable  # noqa: PLC0415
-    from flow_sdk.core.oauth.hub_oauth import hub_credential_value  # noqa: PLC0415
-    from flow_sdk.core.oauth.provider_probe import token_from_credential  # noqa: PLC0415
-    from flow_sdk.request_context.methods import get_user_credentials  # noqa: PLC0415
-
-    user = await _connection_user()
-    if user is not None:
-        try:
-            stored = await get_user_credentials(user, spec.credential_ref, user.id)
-            token = token_from_credential(stored)
-            if token:
-                return token
-        except HubMirrorUnavailable:
-            return None
-        except Exception:  # noqa: BLE001 — absence falls through to the Hub tier
-            pass
-    return token_from_credential(await hub_credential_value(spec.credential_ref))
-
-
 async def token_for_spec(spec: ConnectionSpec) -> ConnectionTokenResult:
     """Resolve a fresh token state through the selected local service."""
     from flow_sdk.core.connections.service import FlowServiceError, flow_service  # noqa: PLC0415

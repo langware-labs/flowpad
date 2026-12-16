@@ -184,7 +184,7 @@ def google(monkeypatch):
     answer: dict = {"ok": True, "identity": "me@acme.test"}
 
     async def token_for(provider, *, name=None, group="", **_kw):
-        return held.get(name or "google_credentials")
+        return held.get(name or await group_credentials(provider, group) or "google_credentials")
 
     async def group_credentials(provider, group):
         return None if group in ("", "drive") else f"google_{group}_credentials"

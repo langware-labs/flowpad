@@ -19,12 +19,13 @@ vi.mock('@src/components/ask/AskForm', () => ({
 vi.mock('@src/components/data-sources/use-source-specs', () => ({
   useSourceSpecs: () => ({
     specs: [],
-    specFor: (name: string) => (name === 'calendar' ? { auth: { connector: 'google', group: 'calendar' } } : undefined),
+    specFor: (name: string) =>
+      name === 'calendar' ? { signIn: () => ({ connector: 'google', group: 'calendar', credential: '' }) } : undefined,
     loading: false,
   }),
 }));
 
-import { oauthService } from '@sdk';
+import { dataManager, OAuthEventType, OAuthStatus, oauthService } from '@sdk';
 import { SourceSetupDialog, pendingConnection } from '@src/components/setup-wizard/SourceSetupDialog';
 import { SETUP_POLL_MS } from '@src/components/project-setup/use-setup-run';
 
@@ -73,15 +74,27 @@ describe('SourceSetupDialog', () => {
     stopped.root!.children = [
       { ...stopped.root!, id: 'connection:google', label: 'Google sign-in', level: 1, state: 'failed', children: [] },
     ];
-    const { source } = sourceWhoseRunReads(idle, { ...idle, tree: stopped });
+    const { source, startSetup } = sourceWhoseRunReads(idle, { ...idle, tree: stopped });
     source.provider = 'calendar';
     const connect = vi.spyOn(oauthService, 'connect').mockResolvedValue(undefined as never);
     render(<SourceSetupDialog source={source} onClose={() => {}} />);
     await act(() => vi.advanceTimersByTimeAsync(0));
     await tick();
     fireEvent.click(screen.getByRole('button', { name: /^Connect/ }));
-    expect(connect).toHaveBeenCalledWith('google', undefined, undefined, { source: source.id, group: 'calendar' });
+    expect(connect).toHaveBeenCalledWith('google', undefined, undefined, {
+      source: source.id,
+      group: 'calendar',
+      requester: expect.any(String),
+    });
     connect.mockRestore();
+
+    // Drive finishing under the same provider leaves the calendar waiting; a calendar grant made elsewhere is it.
+    const done = { provider: 'google', status: OAuthStatus.SUCCESS, attachSuccess: null };
+    const started = startSetup.mock.calls.length;
+    act(() => void dataManager.emit(OAuthEventType.OAUTH_FLOW_COMPLETE, { ...done, group: 'drive' }));
+    expect(startSetup).toHaveBeenCalledTimes(started);
+    act(() => void dataManager.emit(OAuthEventType.OAUTH_FLOW_COMPLETE, { ...done, group: 'calendar' }));
+    expect(startSetup).toHaveBeenCalledTimes(started + 1);
   });
 
   it('says Connected, in the check’s own words, once the run it followed ends set up; Done closes it', async () => {

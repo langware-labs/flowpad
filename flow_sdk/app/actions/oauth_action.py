@@ -165,10 +165,13 @@ async def oauth_main() -> ApiResponse:
             return ApiSuccessResponse(data={"values": [spec.model_dump(mode="json") for spec in specs]})
 
         if oauth_action_str == OAuthAction.Token:
-            from flow_sdk.core.connections.specs import (  # noqa: PLC0415
-                _list_connection_specs_local,
-                _token_for_spec_local,
-            )
+            from flow_sdk.server import page_state  # noqa: PLC0415
+
+            if not page_state.machine_only(request_info.request):
+                return ApiFailResponse(message="A page cannot read a connection's token.", status_code=403)
+            from flow_sdk.core.connections.specs import _list_connection_specs_local  # noqa: PLC0415
+            from flow_sdk.core.oauth.provider_registry import token_for  # noqa: PLC0415
+            from flow_sdk.sources.errors import SourceUnavailable  # noqa: PLC0415
 
             wanted = provider.strip().lower()
             spec = next(
@@ -177,7 +180,10 @@ async def oauth_main() -> ApiResponse:
             )
             if spec is None:
                 return ApiFailResponse(message=unresolved_provider_reason(provider))
-            token = await _token_for_spec_local(spec)
+            try:
+                token = await token_for(spec.provider)
+            except SourceUnavailable:  # the hub could not be asked: held or not, there is no token to hand out
+                token = None
             status = "available" if token else ("unavailable" if spec.connected else "not_connected")
             return ApiSuccessResponse(data={"status": status, "token": token})
 
@@ -434,6 +440,7 @@ async def _handle_auth(provider: str, request_info) -> ApiResponse:
             return ApiSuccessResponse(data={
                 "provider": provider,
                 "oauth_request_id": request_id,
+                "group": scope_group.name,
                 "status": OAuthMessageStatus.SUCCESS.value,
             })
         from flow_sdk.cli.auth.cloud_urls import desktop_oauth_complete_url  # noqa: PLC0415
@@ -488,7 +495,9 @@ async def _handle_auth(provider: str, request_info) -> ApiResponse:
                 # Through /auth/gate: the provider returns the browser to this host,
                 # which refuses it without the gate cookie.
                 auth_url = wrap_url_auth_gate_if_desktop(str(hub_payload.get("auth_url") or ""))
-                return ApiSuccessResponse(data={**hub_payload, "auth_url": auth_url, "kind": OAuthFlowKind.CODE.value})
+                return ApiSuccessResponse(data={
+                    **hub_payload, "auth_url": auth_url, "kind": OAuthFlowKind.CODE.value, "group": scope_group.name,
+                })
 
         # The hub cannot carry this flow — unreachable, or its callback host is
         # not serving. Either way it is "hub unavailable": a provider with a

@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from typing import Any, ClassVar, Optional
 
-from pydantic import ConfigDict, Field, field_validator, model_validator
+from pydantic import ConfigDict, Field, SerializationInfo, field_validator, model_serializer, model_validator
 
 from flow_sdk.flowpad_types.enums.lm_provider_enums import LMApiProvider
 from flow_sdk.schema.data_spec.compute_op_spec import CliOp
@@ -232,6 +232,19 @@ def _methods_of_ways(data: dict) -> dict:
     return {**data, "signin_methods": methods, "recommended": data.get("recommended") or next(iter(methods))}
 
 
+def authored(manifest: dict) -> dict:
+    """The manifest as it is written: ``signin_methods`` and the variables that hold values — never the
+    per-variable view computed from them (the ONE_OF marks, ``way``, a connection's stand-in variable, ``ways``)."""
+    if not manifest.get("signin_methods"):
+        return manifest
+    given = {name: _plain(var) for name, var in (manifest.get("vars") or {}).items()}
+    held = {
+        name: {k: v for k, v in var.items() if k not in ("required", "way")} if _is_one_of(var) else var
+        for name, var in given.items() if not _is_oauth(var)
+    }
+    return {**{k: v for k, v in manifest.items() if k != "ways"}, "vars": held}
+
+
 class CredentialSpec(DataSpec):
     """``credential.json`` — the shape, with every authoring rule as a validator."""
 
@@ -379,6 +392,13 @@ class CredentialSpec(DataSpec):
         if data.get("signin_methods"):
             return _expand_methods(data)
         return _methods_of_ways(data)
+
+    @model_serializer(mode="wrap")
+    def _file_holds_what_was_authored(self, nxt: Any, info: SerializationInfo) -> Any:
+        """The computed view is for readers: the FILE (``sectioned``, ``assets/serialization.py``) never holds it."""
+        data = nxt(self)
+        for_file = bool(info.context and info.context.get("sectioned"))
+        return authored(data) if for_file and isinstance(data, dict) else data
 
     @model_validator(mode="after")
     def _recommended_is_a_method(self) -> "CredentialSpec":

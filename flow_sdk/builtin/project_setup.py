@@ -501,9 +501,9 @@ async def _undeclared_connections(
 
 
 def is_derived(row: Any) -> bool:
-    """A credential a root installed (``derived``), not one the project authored. An oauth row always is: only a
-    source or a setup step ever declares one (rows from before the marker carry none)."""
-    return bool(getattr(row, "derived", False)) or row.kind == "oauth" or str(row.kind) == "oauth"
+    """A credential a root installed (``derived``), not one the project declared itself. Only the marker says so:
+    a row without it is the project's own, and setup never deletes it."""
+    return bool(getattr(row, "derived", False))
 
 
 def _undeclared_for_agents(

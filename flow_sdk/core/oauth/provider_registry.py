@@ -198,6 +198,9 @@ class LocalOAuthProvider:
     #: ``hub_provider_name``, in-bound rows through ``local_provider_name``.
     #: None means both sides agree, which is every other provider we ship.
     hub_name: Optional[str] = None
+    #: OPTIONAL. The scope group whose token is the provider's own, for a machine that cannot read the hub's
+    #: catalogue (``hub_oauth.resolve_group``). Empty: the provider is one group.
+    default_group: str = ""
 
 
 _PROVIDERS: dict[str, LocalOAuthProvider] = {
@@ -310,6 +313,7 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
         # The hub's plugin keeps this name: the Google web client registers its
         # callback URL by it on every hub host.
         hub_name="googledrive",
+        default_group="drive",
         pkce=True,
         # Google returns access_token + refresh_token + expiry, and the refresh
         # token is the half that matters — an access token lasts an hour.
@@ -963,7 +967,7 @@ def _refresh_lock(provider: str, user_id: str) -> asyncio.Lock:
 
 
 async def credential_for(
-    provider: str, *, user: Any = None, hub: bool = True, name: str | None = None, fresh: bool = False
+    provider: str, *, user: Any = None, hub: bool = True, name: str | None = None, group: str = "", fresh: bool = False
 ) -> Any:
     """The stored credential for ``provider`` in whatever shape it was saved
     (GitHub: the token string; Anthropic: the normalized OAuth dict), or ``None``.
@@ -991,10 +995,20 @@ async def credential_for(
     a hub that cannot be reached raises ``SourceUnavailable``: "could not ask" is not
     "signed out", and a source polled during an outage must retry, not park.
     """
-    # ``name`` reads a NON-default credential for the same provider — Slack's
-    # bot token beside the user's. The hub tier is skipped for it: that tier
-    # resolves the provider's user-token name, which is not this one.
-    entry = name or user_credentials_name(provider)
+    # ``name`` reads a NON-default credential for the same provider (Slack's bot token beside the user's);
+    # ``group`` a scope group's own (Gmail's beside Drive's). A group the hub does not have holds nothing.
+    from flow_sdk.core.oauth import resolve_user_credentials_name  # noqa: PLC0415
+    from flow_sdk.core.oauth.hub_oauth import resolve_group  # noqa: PLC0415
+
+    scope = await resolve_group(provider, group) if group and not name else None
+    if scope is not None and scope.refusal:
+        return None
+    if scope is not None and scope.sent:  # else the default group, whose token is the provider's own
+        entry = scope.local_name
+    else:
+        scope = None
+        entry = name or user_credentials_name(provider)
+        entry = entry or (await resolve_user_credentials_name(provider) if hub else None)
     if not entry:
         return None
 
@@ -1053,7 +1067,14 @@ async def credential_for(
             hub_credential_value,
             hub_credentials_name_for,
         )
+        from flow_sdk.instance_settings.runtime import get_assigned_compute_node  # noqa: PLC0415
 
+        if scope is not None:
+            # A deployment's machine holds no copy, so it asks for the group's own token. A person's computer keeps
+            # one from the sign-in, and the hub's table does not say whether it holds a group's.
+            if not get_assigned_compute_node():
+                return None
+            return await hub_credential_value(scope.hub_name)
         if name:
             # The provider's APP (bot) token is the one non-default name the hub holds too (Slack's bot beside
             # the user's grant). The hub does not advertise it, so it is read without the held pre-check. Any
@@ -1131,5 +1152,4 @@ async def token_for(
     has to unwrap by hand. ``group`` selects a scope group's own token (Gmail beside Drive)."""
     from flow_sdk.core.oauth.provider_probe import token_from_credential  # noqa: PLC0415
 
-    name = name or await group_credentials(provider, group)
-    return token_from_credential(await credential_for(provider, user=user, hub=hub, name=name, fresh=True))
+    return token_from_credential(await credential_for(provider, user=user, hub=hub, name=name, group=group, fresh=True))
