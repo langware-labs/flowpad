@@ -6,10 +6,11 @@ from __future__ import annotations
 
 from typing import Any, Callable, Mapping, Optional
 
-from pydantic import ConfigDict
+from pydantic import ConfigDict, Field
 
 from flow_sdk.schema.data_spec.asset_setup_spec import SetupSkipSpec
 from flow_sdk.schema.data_spec.compute_op_spec import CliOp
+from flow_sdk.schema.data_spec.connection_need_spec import ConnectionNeedSpec
 from flow_sdk.schema.data_spec.credential_contract import (
     DEFAULT_ENVIRONMENT,
     CredentialRequirement,
@@ -30,6 +31,20 @@ class CredentialTestResultSpec(DataSpec):
     detail: str = ""
     #: When it ran (ISO 8601, UTC).
     at: str = ""
+
+
+class SignInVerdictSpec(DataSpec):
+    """Which sign-in method of a Credential is met; else what the method to offer still lacks."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: The method met, or the one to offer (the chosen one, else the recommended one).
+    method: str = ""
+    met: bool = False
+    #: Its variables that hold no value yet.
+    missing: list[str] = Field(default_factory=list)
+    #: Its connection, when that is not connected or lacks a scope.
+    connection: Optional[ConnectionNeedSpec] = None
 
 
 class CredentialWaySpec(DataSpec):
@@ -198,6 +213,9 @@ class CredentialStatusRowSpec(DataSpec):
     setup_choice: str = ""
     #: How each ONE_OF way of several variables is offered (``CredentialSpec.ways``).
     ways: dict[str, CredentialWaySpec] = {}
+    #: Its sign-in, for a Credential with sign-in methods (``satisfied_method``): the method met, else the one
+    #: to offer and what it lacks. The screens show it; they never work it out.
+    signin: Optional[SignInVerdictSpec] = None
     #: ``connected`` (every MUST value present and one of the ONE_OF ones / the grant held and covering), ``partial`` (some values;
     #: a grant missing scopes), ``needs_reauth`` (oauth: the grant went stale) or ``missing``.
     state: str
@@ -210,6 +228,8 @@ class CredentialStatusRowSpec(DataSpec):
     @property
     def missing(self) -> list[str]:
         """The variables still needed: every absent MUST, and a ONE_OF group's members while none is there."""
+        if self.signin is not None:
+            return [v.env_var for v in self.vars if not v.present and v.is_must] + list(self.signin.missing)
         held = group_held(self.vars, self.setup_choice)
         return [v.env_var for v in self.vars if not v.present and (v.is_must or (v.is_one_of and not held))]
 

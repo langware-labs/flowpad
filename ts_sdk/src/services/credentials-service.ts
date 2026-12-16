@@ -68,6 +68,14 @@ export interface CredentialVarStatus {
   shadowed_by: string | null;
 }
 
+/** `SignInVerdictSpec`: which sign-in method of a Credential is met; else what the one to offer lacks. */
+export interface SignInVerdict {
+  method: string;
+  met: boolean;
+  missing: string[];
+  connection?: { provider: string; group?: string; scopes?: string[] } | null;
+}
+
 export interface CredentialStatusRow {
   typeid: string;
   name: string;
@@ -100,6 +108,9 @@ export interface CredentialStatusRow {
   setup_choice?: string;
   /** `ONE_OF`: how each way of several variables is offered, by way name (`CredentialSpec.ways`). */
   ways?: Record<string, CredentialWay>;
+  /** A Credential with sign-in methods: the method met, else the one to offer and what it lacks. Worked out
+   *  by the backend (`satisfied_method`); a screen shows it, never recomputes it. */
+  signin?: SignInVerdict | null;
   /** The credential declares a `test` (Test runs it; without one, Test asks an agent to write it). */
   has_test?: boolean;
   /** The last test run on this machine; absent = never tested here. */

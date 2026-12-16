@@ -28,7 +28,7 @@ from flow_sdk.schema.data_spec.credential_contract import (
     assert_value_free,
     is_valid_env_var,
 )
-from flow_sdk.schema.data_spec.credential_status_spec import CredentialWaySpec, ways
+from flow_sdk.schema.data_spec.credential_status_spec import CredentialWaySpec, SignInVerdictSpec, ways  # noqa: F401 — SignInVerdictSpec: its old home
 from flow_sdk.schema.data_spec.io.native import Text
 from flow_sdk.schema.data_spec.secret_vault_spec import SecretRefSpec
 from flow_sdk.schema.data_spec.setup_stage_spec import SetupStageSpec, unique_stages
@@ -250,20 +250,6 @@ def authored(manifest: dict) -> dict:
         for name, var in given.items() if not _is_oauth(var)
     }
     return {**{k: v for k, v in manifest.items() if k != "ways"}, "vars": held}
-
-
-class SignInVerdictSpec(DataSpec):
-    """Which sign-in method of a Credential is met; else what the method to offer still lacks."""
-
-    model_config = ConfigDict(frozen=True)
-
-    #: The method met, or the one to offer (the chosen one, else the recommended one).
-    method: str = ""
-    met: bool = False
-    #: Its variables that hold no value yet.
-    missing: list[str] = Field(default_factory=list)
-    #: Its connection, when that is not connected or lacks a scope.
-    connection: Optional[ConnectionNeedSpec] = None
 
 
 def satisfied_method(

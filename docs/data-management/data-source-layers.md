@@ -98,19 +98,20 @@ Not done here:
   unrecorded grant as covering. They go with phases 3 and 5.
 - A second computer still does not see a group's token the hub holds until it signs in there once.
 
-#### Phase 3: Credential and load
+#### Phase 3: Credential and load (backend done, December 2026)
 
-| # | Change | Size |
-|---|---|---|
-| 3.1 | Status, load and setup all use `satisfied_method`; the screens compute nothing | M |
-| 3.2 | One card per sign-in method, recommended first, with a working Connect | M |
-| 3.3 | Declare a Credential for Me, with no project | S |
-| 3.4 | `load(wanted)` returns values and a list of what is missing and why | M |
-| 3.5 | A connection's variable holds its token | S |
-| 3.6 | `flow secrets run` uses `load` | S |
-| 3.7 | Remove the `way` and `ONE_OF` view; cred-scan writes the new shape | M |
+| # | What holds now |
+|---|---|
+| 3.1 | Credential status asks `satisfied_method` for a Credential with sign-in methods; the row (and setup's) carries its verdict, `signin`: the method met, else the one to offer and what it lacks. `missing` lists that method's lack, not every way's members |
+| 3.4 | `credential_service.load(project, names)`: `{values, missing: [{name, why}]}` |
+| 3.5 | A sign-in method's variable loads as its connection's token (`token_for`, by group); not connected → missing, with the connect command |
+| 3.6 | `flow secrets run` reads through `load` and refuses to start the command when a value is missing, naming each and why |
 
-**User gains:** choose how to sign in, in one place, for Me or a project.
+Not done here, moved on:
+- 3.2 (one card per method) and 3.7 (remove the `way` / `ONE_OF` view): the screens still draw ways. They move
+  to phase 6, which rebuilds setup's rows and reads `signin`.
+- 3.3, a Credential for Me with no project: saving with `scope: user` already works; the screen's choice is phase 6.
+- Readiness still names a ONE_OF group's values by `active_way` (`_needed_names`); it moves with phase 4.
 
 #### Phase 4: needs and readiness
 

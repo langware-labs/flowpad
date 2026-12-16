@@ -26,7 +26,12 @@ from flow_sdk.schema.data_spec.credential_contract import (
     Requirement,
     is_valid_env_var,
 )
-from flow_sdk.schema.data_spec.credential_status_spec import CredentialTestResultSpec, CredentialWaySpec, group_held
+from flow_sdk.schema.data_spec.credential_status_spec import (
+    CredentialTestResultSpec,
+    CredentialWaySpec,
+    SignInVerdictSpec,
+    group_held,
+)
 from flow_sdk.schema.data_spec.requirement_spec import REQUIREMENT_CONNECTION, RequirementSpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 
@@ -153,6 +158,8 @@ class SetupRequirementSpec(DataSpec):
     setup_choice: str = ""
     #: pack: how each ONE_OF way of several values is offered (``CredentialSpec.ways``).
     ways: dict[str, CredentialWaySpec] = {}
+    #: pack: the status's sign-in verdict (``CredentialStatusRowSpec.signin``) — the method met, else the one to offer.
+    signin: Optional[SignInVerdictSpec] = None
     #: pack: how an agent obtains and stores the values (``CredentialSpec.setup``); empty = no AI Assist.
     setup: str = ""
     #: pack: how long an agent following ``setup`` gets (``CredentialSpec.setup_timeout_seconds``).

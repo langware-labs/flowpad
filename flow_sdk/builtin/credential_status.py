@@ -261,17 +261,35 @@ class _Draft:
     vars: list[CredentialVarStatusSpec]
     required: set[str]
     fields: dict
+    grants: dict
 
     def settle(self) -> CredentialStatusRowSpec:
+        signin = None
+        if self.spec.signin_methods:
+            from flow_sdk.schema.data_spec.credential_spec import satisfied_method  # noqa: PLC0415
+
+            held = {v.env_var for v in self.vars if v.present}
+            signin = satisfied_method(self.spec, held, self._covered, self.spec.chosen)
+            met = signin.met
+        else:
+            met = group_held(self.vars, self.spec.chosen)
         has_group = any(v.is_one_of for v in self.vars)
         needed = self.required or (set() if has_group else {v.env_var for v in self.vars})
-        if all(v.present for v in self.vars if v.env_var in needed) and group_held(self.vars, self.spec.chosen):
+        state = self._state(met, needed)
+        return CredentialStatusRowSpec(**self.fields, state=state, vars=self.vars, signin=signin)
+
+    def _covered(self, need) -> bool:
+        key = _grant_key(need.provider, need.scopes, need.group)
+        return self.grants.get(key, ("missing", []))[0] == "connected"
+
+    def _state(self, met: bool, needed: set[str]) -> str:
+        if all(v.present for v in self.vars if v.env_var in needed) and met:
             state = "connected"
         elif any(v.present for v in self.vars):
             state = "partial"
         else:
             state = "missing"
-        return CredentialStatusRowSpec(**self.fields, state=state, vars=self.vars)
+        return state
 
 
 async def credentials_status(
@@ -366,7 +384,7 @@ async def credentials_status(
                 **shown, placeholder=var.placeholder, pattern=var.pattern, secret=var.secret, store=store,
                 present=present, found_in=found_in, warning=warning, shadowed_by=shadowed_by, secret_ref=var.secret_ref,
             ))
-        rows.append(_Draft(spec, var_rows, required, dict(
+        rows.append(_Draft(spec, var_rows, required, grants=grants, fields=dict(
             **common,
             setup_wiki=getattr(spec, "setup_wiki", "") or "",
             setup=getattr(spec, "setup", "") or "",

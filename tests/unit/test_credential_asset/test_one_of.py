@@ -106,7 +106,8 @@ async def test_with_neither_way_the_credential_is_missing(project):
         (KEY, "ONE_OF", "file", "env", False), (SIGN_IN, "ONE_OF", "cli", "cli", False),
     ]
     assert row.vars[1].login == "gcloud auth application-default login"
-    assert _missing(row.model_dump(mode="json")) == [KEY, SIGN_IN]
+    # What the method to offer lacks — the first, with none recommended — not every way's members at once.
+    assert row.signin.method == KEY and _missing(row.model_dump(mode="json")) == [KEY]
 
 
 async def test_the_key_file_alone_connects_and_the_sign_in_is_not_even_checked(project, monkeypatch):

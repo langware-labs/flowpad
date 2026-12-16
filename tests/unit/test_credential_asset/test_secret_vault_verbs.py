@@ -383,3 +383,30 @@ async def test_the_machines_answer_names_each_vault_variable_it_cannot_read_and_
     assert (await problems())["vault_problems"] == {"A_KEY": "sealed", "B_KEY": "sealed", "C_KEY": "unknown_vault"}
     assert "A_KEY" not in await resolve_attached_secrets(project)
     assert "A_KEY, B_KEY not read from vault team: sealed (VaultSealed)" in caplog.text
+
+
+async def test_a_connection_variable_loads_its_sign_in_token_and_a_missing_one_says_why(home, project, pid, monkeypatch):
+    from flow_sdk.core.oauth import provider_registry
+
+    await svc.save_credential(
+        manifest={
+            "name": "mail", "setup": "Sign in to Gmail.",
+            "signin_methods": {"google": {"connection": {"provider": "google", "group": "gmail"}, "vars": ["MAIL_TOKEN"]}},
+        },
+        scope="project",
+        project_id=pid,
+    )
+    asked = []
+
+    async def token_for(provider, *, group="", **_kw):
+        asked.append((provider, group))
+        return "tok" if held else None
+
+    monkeypatch.setattr(provider_registry, "token_for", token_for)
+    held = True
+    assert await svc.load(pid, ["MAIL_TOKEN"]) == {"values": {"MAIL_TOKEN": "tok"}, "missing": []}
+    held = False
+    assert (await svc.load(pid, ["MAIL_TOKEN"]))["missing"] == [
+        {"name": "MAIL_TOKEN", "why": "not connected: flow connections connect google --group gmail"}
+    ]
+    assert asked == [("google", "gmail")] * 2, "the group's own token, never Drive's"

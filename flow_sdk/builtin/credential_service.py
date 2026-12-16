@@ -1271,12 +1271,45 @@ async def vault_read(project_id: str, names: list[str]) -> dict[str, Any]:
     from flow_sdk.secrets.active import read_from_vault  # noqa: PLC0415
     from flow_sdk.secrets.errors import SecretStoreError  # noqa: PLC0415
 
-    try:
-        with store_errors():
-            held = await read_from_vault(names, await get_project(project_id))
-    except SecretStoreError as e:
-        raise CredentialError(str(e), code=e.code) from e
-    return {"values": {name: value.get_secret_value() for name, value in held.items()}}
+    return await load(project_id, names, read=read_from_vault, error=SecretStoreError)
+
+
+async def load(project_id: str, names: list[str], *, read: Any = None, error: Any = None) -> dict[str, Any]:
+    """``names``' values: a connection's variable from its sign-in (the token, refreshed — ``token_for``), the
+    rest from the vault. ``{values, missing: [{name, why}]}`` — what is not there is named with its reason,
+    never dropped in silence."""
+    from flow_sdk.builtin.credential_resolver import credentials_in_scope  # noqa: PLC0415
+    from flow_sdk.core.oauth import provider_registry  # noqa: PLC0415
+
+    if read is None:
+        from flow_sdk.secrets.active import read_from_vault as read  # noqa: PLC0415
+    if error is None:
+        from flow_sdk.secrets.errors import SecretStoreError as error  # noqa: PLC0415
+
+    project = await get_project(project_id)
+    # A sign-in's variable is no stored one (``stored_var_names`` leaves it out): found on its Credential.
+    signins = {n: v for spec, _ in await credentials_in_scope(project) for n, v in (spec.vars or {}).items() if v.is_oauth}
+    values: dict[str, str] = {}
+    missing: list[dict[str, str]] = []
+    stored = []
+    for name in names:
+        var = signins.get(name)
+        if var is None:
+            stored.append(name)
+        elif token := await provider_registry.token_for(var.provider, group=var.group or ""):
+            values[name] = token
+        else:
+            group = f" --group {var.group}" if var.group else ""
+            missing.append({"name": name, "why": f"not connected: flow connections connect {var.provider}{group}"})
+    if stored:
+        try:
+            with store_errors():
+                held = await read(stored, project)
+        except error as e:
+            raise CredentialError(str(e), code=e.code) from e
+        values.update({name: value.get_secret_value() for name, value in held.items()})
+        missing += [{"name": n, "why": "no value in the vault"} for n in stored if n not in held]
+    return {"values": values, "missing": missing}
 
 
 async def _scoped_vault(project_id: str, vault: str, scope: str) -> tuple[str, Any]:

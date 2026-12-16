@@ -384,6 +384,7 @@ def _from_row(row: "CredentialStatusRowSpec", roots: list[RootRef], project: "Pr
         vars=[_setup_var(v.env_var, v, login=v.login, present=v.present) for v in (must or row.vars)],
         setup_choice=row.setup_choice,
         ways=dict(row.ways),
+        signin=row.signin,
         origin=_origin(row, project),
         satisfied=row.state == "connected",
         used_by=_names(roots),
