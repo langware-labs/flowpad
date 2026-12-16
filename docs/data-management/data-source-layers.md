@@ -137,9 +137,12 @@ Still open:
 | 5.5 | A successful sign-in tells its listeners (`flows.on_connected`); `data_source.resume_waiting` re-verifies every source in setup waiting on that provider and group, so it runs without Verify |
 | 5.7 | Done before |
 
-Not started: 5.1 (`needs()`), 5.2, 5.3 (sources reading through `load`), 5.6 (drivers raising `SignInRefused`
-instead of their own sentences: nothing raises it yet, so 5.4 waits on it), 5.8, 5.9, and Reconnect on the
-inbox and calendar rows.
+5.6, Google first: the shared HTTP table (`sources/http.py`) returns `SignInRefused` for a 401, or a 403 short
+of a scope, when the caller names its connection; Calendar, Drive and Gmail (its XOAUTH2 login) name theirs. Other
+drivers still say their own sentence.
+
+Not started: 5.1 (`needs()`), 5.2, 5.3 (sources reading through `load`), the other drivers of 5.6, 5.8, 5.9, and
+Reconnect on the inbox and calendar rows.
 
 **User gains:** Gmail for Me works end to end, and a broken sign-in is one click to fix. The staging Gmail test
 can be completed here.

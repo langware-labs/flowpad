@@ -22,6 +22,7 @@ from urllib.parse import quote
 import httpx
 
 from flow_sdk.api.api_types.api_field import Sharing
+from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
 from flow_sdk.sources import http
 from flow_sdk.sources.base import CollectionSource
 from flow_sdk.sources.binding import SourceBinding
@@ -53,6 +54,8 @@ EVENT_FIELDS = (
     "conferenceData(entryPoints(entryPointType,uri))"
 )
 _NO_CREDENTIAL = "No Google credential on this machine. Connect Google to read this calendar."
+#: The sign-in this driver reads through (its dependencies): a refusal names it, so one Reconnect fixes it.
+_SIGN_IN = ConnectionRef(provider="google", group="calendar")
 _ANSWERS = {
     "accepted": CalendarAnswer.ACCEPTED,
     "tentative": CalendarAnswer.MAYBE,
@@ -250,7 +253,9 @@ class GoogleCalendarSource(CalendarSource, CollectionSource, EntryAnswering):
             error = body.get("error") if isinstance(body, dict) else None
             reason = str(error.get("message") or "")[:200] if isinstance(error, dict) else ""
             status = 404 if response.status_code == 410 else response.status_code  # Gone: deleted at Google
-            raise http.error_for_status(status, "check the sign-in and the calendar", reason=reason, headers=response.headers)
+            raise http.error_for_status(
+                status, "check the sign-in and the calendar", reason=reason, headers=response.headers, connection=_SIGN_IN
+            )
         if not isinstance(body, dict):
             raise Rejected("Google Calendar body with something other than an object")
         return body

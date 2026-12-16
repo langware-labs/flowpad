@@ -37,6 +37,7 @@ from urllib.parse import quote
 import httpx
 from pydantic import AwareDatetime
 
+from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
 from flow_sdk.sources import http
 from flow_sdk.sources._paths import relative_key
 from flow_sdk.sources.base import positive_int
@@ -97,6 +98,8 @@ _LIST = "list:"
 _WALK = "walk:"
 _CHANGES = "changes:"
 _NO_CREDENTIAL = "No Google credential on this machine. Connect Google, then verify the source."
+#: The sign-in this driver reads through (Google's default group, Drive): a refusal names it, so one Reconnect fixes it.
+_SIGN_IN = ConnectionRef(provider="google")
 
 
 class DriveQuery(DataQuery):
@@ -837,7 +840,9 @@ class DriveSource(ObjectSource):
 
     async def _send(self, method: str, url: str, *, headers: Optional[dict] = None, **kwargs: Any) -> httpx.Response:
         assert self._http is not None
-        return await http.request(self._http, method, url, headers={**self._auth(), **(headers or {})}, **kwargs)
+        return await http.request(
+            self._http, method, url, headers={**self._auth(), **(headers or {})}, connection=_SIGN_IN, **kwargs
+        )
 
     def _local_name(self, meta: dict) -> str:
         export = EXPORT_TYPES.get(str(meta.get("mimeType") or ""))
