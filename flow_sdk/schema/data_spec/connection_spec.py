@@ -87,6 +87,9 @@ class ConnectionSpec(DataSpec):
     spec_kind: ClassVar[str] = "connection"
 
     provider: str
+    #: The provider's scope group this row is (Google's ``gmail``), each with its own token; "" for a provider
+    #: of one group. A provider's default group is its FIRST row.
+    group: str = ""
     display_name: str
     kind: ConnectionKind = ConnectionKind.OAUTH
     state: ConnectionState = ConnectionState.DISCONNECTED
@@ -147,6 +150,7 @@ class ConnectionSpec(DataSpec):
 
         return cls(
             provider=str(value.get("provider") or ""),
+            group=str(value.get("group") or ""),
             display_name=str(value.get("display_name") or ""),
             kind=_member(ConnectionKind, value.get("kind"), ConnectionKind.OAUTH),
             state=_member(ConnectionState, value.get("state"), ConnectionState.DISCONNECTED),

@@ -297,7 +297,8 @@ async def oauth_main() -> ApiResponse:
                 return await _handle_github_disconnect()
             if provider == "anthropic":
                 return await delete_anthropic_token_for_current_user()
-            return _attachment_response(await disconnect_action(provider))
+            group = str((request_info.request_parameters or {}).get("group") or "")
+            return _attachment_response(await disconnect_action(provider, group))
 
         return ApiFailResponse(message=f"OAuth action not supported: {oauth_action_str}")
 

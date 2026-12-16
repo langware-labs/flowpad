@@ -1,6 +1,7 @@
 import { i18n } from '@lingui/core';
 import {
   ConnectionKind,
+  type ConnectionSpec,
   ConnectionState,
   ConnectionStatus,
   type Credential,
@@ -103,6 +104,27 @@ export interface ConnectionsManagerProps {
  */
 export const CONNECTIONS_COLUMN_COUNT = 6;
 
+/** A provider's further scope groups, each its own row after the provider's (which is its default group): the
+ *  backend list's rows past the provider's first. Project placement is the default group's; these rows have none. */
+function groupRows(rows: ConnectionSpec[] | null | undefined, base: ExtendedOAuthConnection): ExtendedOAuthConnection[] {
+  const mine = (rows ?? []).filter((r) => r.kind === ConnectionKind.OAuth && r.provider === base.providerName);
+  return mine.slice(1).map((r) => ({
+    ...base,
+    id: `${base.id}:${r.group}`,
+    provider: r.display_name,
+    status: ConnectionStatus.DISCONNECTED,
+    scopes: r.scopes,
+    credential: undefined,
+    group: r.group,
+    groupGrant:
+      r.state === ConnectionState.NeedsReauth
+        ? GrantStatus.NEEDS_REAUTH
+        : r.connected
+          ? GrantStatus.HELD
+          : GrantStatus.NONE,
+  }));
+}
+
 interface ExtendedOAuthConnection extends OAuthConnection {
   providerName: string;
   kind?: OAuthFlowKind;
@@ -110,6 +132,9 @@ interface ExtendedOAuthConnection extends OAuthConnection {
   icon?: string;
   /** The project's oauth credential for this provider, when it declares one — the row IS that credential. */
   credential?: CredentialRow;
+  /** A further scope group's row (Gmail beside Drive): its own sign-in, its grant from the backend list. */
+  group?: string;
+  groupGrant?: GrantStatus;
 }
 
 /** The Status column answers ONE question: is my account connected to this
@@ -374,8 +399,9 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
         scopes: provider.scopes,
         icon: provider.icon,
         credential: oauthCredentials.get(provider.name.toLowerCase()),
-      }));
-  }, [availableProviders, providerStatuses, connectionTimestamps, grantStatuses, oauthCredentials]);
+      }))
+      .flatMap((row) => [row, ...groupRows(consolidated, row)]);
+  }, [availableProviders, providerStatuses, connectionTimestamps, grantStatuses, oauthCredentials, consolidated]);
 
   // URL-first selection: the row the dock names is scrolled into view once, when it is first on screen — not
   // again on every refetch that changes the lists.
@@ -490,12 +516,13 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
     // From the CATALOGUE, not the rendered rows: the table no longer holds
     // unconnected providers, so the everyday first-time connect is exactly the
     // case `allConnections` does not contain.
-    const provider = availableProviders.find((p) => p.name.toLowerCase() === connectionId);
+    const provider = availableProviders.find((p) => p.name.toLowerCase() === connectionId.split(':')[0]);
     if (!provider) return;
     const displayName = provider.display_name || provider.name;
 
+    const group = allConnections.find((c) => c.id === connectionId)?.group;
     try {
-      await connect(connectionId, provider.name, undefined, options);
+      await connect(connectionId, provider.name, undefined, group ? { ...options, group } : options);
     } catch (error) {
       // Surfaced, not just logged: every failure here (a provider this instance
       // cannot complete a flow for, a backend refusal) used to land in the
@@ -560,7 +587,7 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
   const handleDeleteCredential = async (connection: ExtendedOAuthConnection) => {
     const providerName = connection.providerName;
     try {
-      await disconnect(connection.id, providerName);
+      await disconnect(connection.id, providerName, connection.group);
       notify.success({
         title: t`${connection.provider} deleted`,
         message: t`The credential was removed from your account.`,
@@ -762,7 +789,7 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
               // Grant vs placement: `grant` says whether the user holds the
               // credential at all (answerable with no project); `status` says
               // what the selected project sees.
-              const grant = grantStatuses[connection.providerName] ?? GrantStatus.NONE;
+              const grant = connection.groupGrant ?? grantStatuses[connection.providerName] ?? GrantStatus.NONE;
               const held = grant !== GrantStatus.NONE;
               const attachedProjects = usage[connection.providerName] ?? NO_PROJECTS;
               const credential = connection.credential;
@@ -849,7 +876,7 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
                   </TableCell>
 
                   <TableCell data-testid={`connection-usage-${connection.id}`}>
-                    {held ? (
+                    {held && !connection.group ? (
                       <UsageCell
                         projects={projects ?? []}
                         attached={attachedProjects}

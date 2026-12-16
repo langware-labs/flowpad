@@ -205,9 +205,27 @@ async def revoke_var_from(
 
 
 @changes_status
-async def disconnect_oauth_provider(user: Entity, provider: str) -> OAuthAttachmentResult:
-    """Delete the user's credential outright. Distinct from detach: detaching
-    from your last project keeps the token."""
+async def disconnect_oauth_provider(user: Entity, provider: str, group: str = "") -> OAuthAttachmentResult:
+    """Delete the user's credential outright, here and at the hub. Distinct from detach: detaching from your
+    last project keeps the token. ``group``: that scope group's token only — Google's others stay."""
+    from flow_sdk.core.oauth.hub_oauth import hub_disconnect, resolve_group  # noqa: PLC0415
+
+    scope = await resolve_group(provider, group) if group else None
+    if scope is not None and scope.refusal:
+        return OAuthAttachmentResult(success=False, message=scope.refusal, error=OAuthErrorCode.SOD_NOT_FOUND)
+    if scope is not None and scope.sent:
+        from flow_sdk.request_context.methods import delete_user_credentials  # noqa: PLC0415
+
+        try:
+            await delete_user_credentials(user, scope.local_name, user.id)
+        except KeyError:
+            pass
+        await hub_disconnect(provider, scope.sent)
+        logger.info("[oauth] disconnected %s's %s group from %s", provider, scope.sent, user.typeid)
+        return OAuthAttachmentResult(
+            success=True, message=f"Disconnected {provider} ({scope.sent})", remaining_attachment_count=0
+        )
+    await hub_disconnect(provider)
     cred_name = await resolve_user_credentials_name(provider)
     if not cred_name:
         return _unknown_provider(provider)
@@ -265,7 +283,7 @@ async def detach_action(provider: str) -> OAuthAttachmentResult:
     return result
 
 
-async def disconnect_action(provider: str) -> OAuthAttachmentResult:
+async def disconnect_action(provider: str, group: str = "") -> OAuthAttachmentResult:
     validation = await validate_request_context()
     if not validation.is_valid:
         # Disconnect is user-scoped, so a missing target entity is fine.
@@ -278,4 +296,4 @@ async def disconnect_action(provider: str) -> OAuthAttachmentResult:
         # credential the cached user may not know about.
         validation.user = await get_current_request_user_fresh()
 
-    return await disconnect_oauth_provider(validation.user, provider)
+    return await disconnect_oauth_provider(validation.user, provider, group)

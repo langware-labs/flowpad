@@ -80,19 +80,23 @@ asking for every value; one without methods is still written as 2.
 Still open for later phases: a requirement still loses its group (4.1), and project setup still drops the
 optional mark when it collects needs (6.3).
 
-#### Phase 2: connection, by group
+#### Phase 2: connection, by group (done, December 2026)
 
-| # | Change | Size |
-|---|---|---|
-| 2.1 | The catalogue keeps the hub's groups (`union_providers` drops them) | S |
-| 2.2 | One coverage function, by group; five copies go | M |
-| 2.3 | Connect, test, disconnect by group. Disconnect also removes it at the hub, and never revokes Google's other groups | M |
-| 2.4 | One list row per provider and group; its state comes from the backend | M |
-| 2.5 | SDK and CLI: `--group`, `--scope`, `disconnect` | M |
-| 2.6 | One `ConnectButton`, used everywhere; Add connection asks which service | M |
-| 2.7 | A test that every needed scope belongs to its group | S |
+| # | What holds now |
+|---|---|
+| 2.1 | `union_providers` keeps the hub's `oauth_groups`, whichever row wins |
+| 2.2 | `coverage(rows, provider, scopes, group)` (`core/connections/specs.py`) answers connected, partial, needs_reauth or missing; Credential status, readiness and `flow connections test` ask it |
+| 2.3 | Connect, test and disconnect take a group. Disconnecting a group deletes only its token here and asks the hub to drop only that group's (`hub_disconnect`); Drive stays when Gmail goes |
+| 2.4 | The connection list has one row per provider (its default group) and one per further group the hub lists ("Google — Gmail"), each with its own state. The Connections screen shows them; a group row has no project placement |
+| 2.5 | `Connection.group`, `Connection.disconnect()`, `get_connection(..., group=)`; `flow connections connect --group --scope --reauthorize`, `test --group`, `disconnect [--group]`. The list prints `google:gmail` |
 
-**User gains:** Gmail, Drive and Calendar connect and disconnect separately, with or without a project.
+Not done here:
+- 2.6, the one `ConnectButton`: the Connections screen and the setup screens still draw their own. Moves to
+  phase 6, which rebuilds setup's rows.
+- 2.7: a group's scopes are listed by the hub, not in this repo, so the check belongs to the hub's tests.
+- Two older checks of a token's own grant (`provider_registry.missing_scopes`, the data source's) still count an
+  unrecorded grant as covering. They go with phases 3 and 5.
+- A second computer still does not see a group's token the hub holds until it signs in there once.
 
 #### Phase 3: Credential and load
 

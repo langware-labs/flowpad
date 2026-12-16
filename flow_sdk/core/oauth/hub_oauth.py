@@ -186,6 +186,27 @@ async def hub_wait_auth(provider: str, oauth_request_id: str) -> dict[str, Any]:
     )
 
 
+async def hub_disconnect(provider: str, group: str = "") -> bool:
+    """Remove the user's token for ``provider``'s scope ``group`` at the hub (its default group's: none named).
+    The hub removes that one name only, so Google's other groups stay connected. ``False``: no hub, or no token."""
+    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+    from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
+    from flow_sdk.core.oauth.hub_providers import _cloud_user_id  # noqa: PLC0415
+
+    user_id = _cloud_user_id()
+    if not user_id:
+        return False
+    try:
+        await HubProxy.call(
+            "POST", BuiltinEntityType.USER, user_id, "oauth", f"{hub_provider_name(provider)}/disconnect",
+            params={"group": group} if group else None, payload={},
+        )
+    except HubError as e:  # not held there (404), or no hub: nothing to remove
+        logger.debug("[oauth] hub disconnect of %s/%s: %s", provider, group or "-", e)
+        return False
+    return True
+
+
 async def hub_cancel_auth(provider: str, oauth_request_id: str) -> dict[str, Any]:
     """Cancel only the exact Hub OAuth session."""
     from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415

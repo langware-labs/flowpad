@@ -20,7 +20,7 @@ from flow_sdk.builtin.user import User
 from flow_sdk.cloud_client.hub_proxy import HubProxy
 from flow_sdk.cloud_client.transport.hub_http import HubError
 from flow_sdk.connections import MissingScopes, _from_spec
-from flow_sdk.core.connections.specs import _list_connection_specs_local
+from flow_sdk.core.connections.specs import _list_connection_specs_local, coverage, match_provider
 from flow_sdk.core.entity.entity_env.env_types import EnvStatusEnum, EnvVarType
 from flow_sdk.core.oauth.provider_registry import granted_scopes, token_for
 from flow_sdk.request_context.methods import stored_user_credentials
@@ -49,6 +49,7 @@ class GroupHub:
     granted: dict[str, list[str]] = field(default_factory=dict)  # credentials name -> granted scopes
     sessions: dict[str, dict[str, Any]] = field(default_factory=dict)  # request id -> what auth was asked
     auth_calls: list[dict[str, Any]] = field(default_factory=list)
+    disconnected: list[str] = field(default_factory=list)
 
     def name_of(self, group: str) -> str:
         return MAIL_HUB if group == "mail" else DEFAULT_HUB
@@ -96,6 +97,9 @@ class GroupHub:
             return None if self.legacy else {"has_token": name in self.held, "granted_scopes": self.granted.get(name, [])}
         if action == "oauth" and sub_path == f"{PROVIDER}/test":
             return {"ok": False}  # never adopt a held grant: these tests run the consent
+        if action == "oauth" and sub_path == f"{PROVIDER}/disconnect":
+            self.disconnected.append(group)
+            return self.held.pop(self.name_of(group), None) and {}
         return None
 
     async def try_call(self, method, entity_type, *args, **kwargs):
@@ -180,7 +184,7 @@ async def test_the_default_group_is_todays_connection_and_the_groups_never_overw
 async def test_the_connection_row_checks_scopes_against_what_was_granted(hub, user):
     # The person unticked the write box: asked for files.write, the provider granted only files.read.
     await _connect(hub, token="files-token-1", granted=["files.read"], scopes="files.write")
-    (spec,) = [s for s in await _list_connection_specs_local() if s.provider == PROVIDER]
+    spec = match_provider(await _list_connection_specs_local(), PROVIDER)
     assert spec.granted_scopes == ("files.read",)
 
     row = _from_spec(spec)
@@ -200,6 +204,22 @@ async def test_a_started_sign_in_names_its_group_the_default_one_too(hub, asked,
     """What finishes says which of a provider's sign-ins it was, so Drive never completes a waiting Gmail."""
     started = await _handle_auth(PROVIDER, SimpleNamespace(request_parameters=asked, initiator_connection_id=""))
     assert started.data["group"] == named
+
+
+async def test_each_group_is_a_row_and_disconnects_alone_here_and_at_the_hub(hub, user):
+    from flow_sdk.app.actions.oauth_attachment import disconnect_oauth_provider
+
+    await _connect(hub, token="files-token-1", granted=["files.read"], group="files")
+    await _connect(hub, token="mail-token-1", granted=["mail.read"], group="mail")
+    rows = [(s.group, s.connected) for s in await _list_connection_specs_local() if s.provider == PROVIDER]
+    assert rows == [("files", True), ("mail", True)], "one row per group, the default first"
+    assert coverage(await _list_connection_specs_local(), PROVIDER, ["mail.read"], "mail") == ("connected", [])
+
+    assert (await disconnect_oauth_provider(user, PROVIDER, "mail")).success
+    assert hub.disconnected == ["mail"] and MAIL_HUB not in hub.held and DEFAULT_HUB in hub.held
+    assert await _stored(user, MAIL_LOCAL) is None
+    assert (await _stored(user, LOCAL_CREDENTIALS_NAME))["access_token"] == "files-token-1", "Drive stays"
+    assert coverage(await _list_connection_specs_local(), PROVIDER, [], "mail")[0] == "missing"
 
 
 async def test_a_group_the_hub_does_not_list_is_refused_before_any_consent(hub, user):

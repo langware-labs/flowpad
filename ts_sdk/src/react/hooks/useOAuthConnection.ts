@@ -50,7 +50,7 @@ interface UseOAuthConnectionReturn {
     connectionId: string,
     provider: string,
     sharedEntityVarName?: string,
-    options?: { reauthorize?: boolean },
+    options?: { reauthorize?: boolean; group?: string },
   ) => Promise<void>;
   /** `targetEntity` defaults to the hook's project. Pass it to attach a project
    *  that is NOT the selected one — the usage popover grants access without
@@ -65,7 +65,7 @@ interface UseOAuthConnectionReturn {
   /** Call the provider with the stored token — the only way to tell a live
    *  connection from one revoked at the provider. */
   testConnection: (provider: string) => Promise<OAuthTestResult>;
-  disconnect: (connectionId: string, provider: string) => Promise<void>;
+  disconnect: (connectionId: string, provider: string, group?: string) => Promise<void>;
   getConnectionStatus: (provider: string) => Promise<ConnectionStatus>;
   getProviderName: (provider: string) => string;
 }
@@ -283,7 +283,7 @@ export const useOAuthConnection = ({
       connectionId: string,
       provider: string,
       sharedEntityVarName?: string,
-      options: { reauthorize?: boolean } = {},
+      options: { reauthorize?: boolean; group?: string } = {},
     ) => {
       try {
         setConnectingConnectionId(connectionId);
@@ -388,13 +388,13 @@ export const useOAuthConnection = ({
   );
 
   const disconnect = useCallback(
-    async (connectionId: string, provider: string) => {
+    async (connectionId: string, provider: string, group?: string) => {
       try {
         // Find the provider in available providers to get the correct name
         const providerName = getProviderName(provider);
 
-        // Use OAuth service to disconnect (remove OAuth token completely)
-        const disconnectResult = await oauthService.disconnect(providerName);
+        // Remove the OAuth token completely; with a group, only that group's (Gmail's, Drive's stays).
+        const disconnectResult = await oauthService.disconnect(providerName, group);
 
         // Every project that borrowed this credential now resolves differently,
         // and the caller does not know which those are — invalidate the whole

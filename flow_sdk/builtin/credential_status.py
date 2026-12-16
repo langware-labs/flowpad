@@ -229,10 +229,8 @@ async def oauth_states(specs: list["Credential"]) -> dict[tuple[str, tuple[str, 
     """``{(provider, scopes, group): (state, missing scopes)}`` for every grant ``specs`` ask for — an oauth credential's,
     and an ``oauth`` way of an env credential's ONE_OF group — read from the ONE truth about grants (the
     connection list, ``core/connections/specs``), and the SDK's own scope check for what a held grant covers,
-    checked on the grant already in hand. Never a store read: a grant is no variable."""
-    from flow_sdk.connections import MissingScopes, _from_spec  # noqa: PLC0415
-    from flow_sdk.core.connections.specs import _list_connection_specs_local, match_provider  # noqa: PLC0415
-    from flow_sdk.schema.data_spec.connection_spec import ConnectionState  # noqa: PLC0415
+    by group (``coverage``). Never a store read: a grant is no variable."""
+    from flow_sdk.core.connections.specs import _list_connection_specs_local, coverage  # noqa: PLC0415
 
     wanted = list(dict.fromkeys(
         [_grant_key(spec.provider, spec.scopes) for spec in specs if spec.is_oauth]
@@ -245,38 +243,7 @@ async def oauth_states(specs: list["Credential"]) -> dict[tuple[str, tuple[str, 
         grants = await _list_connection_specs_local()
     except Exception:  # noqa: BLE001 — no answer about grants reads as not connected, never an error page
         grants = []
-    out: dict[tuple[str, tuple[str, ...], str], tuple[str, list[str]]] = {}
-    for key in wanted:
-        provider, scopes, group = key
-        if group:
-            out[key] = await _group_state(provider, list(scopes), group)
-            continue
-        grant = match_provider(grants, provider)
-        if grant is None or grant.state is ConnectionState.DISCONNECTED:
-            out[key] = ("missing", [])
-        elif grant.state is ConnectionState.NEEDS_REAUTH:
-            out[key] = ("needs_reauth", [])
-        else:
-            try:
-                await _from_spec(grant).validate_scopes(list(scopes))
-                out[key] = ("connected", [])
-            except MissingScopes as e:
-                out[key] = ("partial", list(e.missing))
-    return out
-
-
-async def _group_state(provider: str, scopes: list[str], group: str) -> tuple[str, list[str]]:
-    """A scope group's grant (Gmail beside Drive) has its own token: held, and what it lacks of ``scopes``."""
-    from flow_sdk.core.oauth.provider_registry import group_credentials, missing_granted, token_for  # noqa: PLC0415
-
-    try:
-        name = await group_credentials(provider, group)
-        if not name or not await token_for(provider, group=group):
-            return "missing", []
-        missing = await missing_granted(provider, scopes, name=name)
-    except Exception:  # noqa: BLE001 — no answer about a grant reads as not connected, never an error page
-        return "missing", []
-    return ("partial", missing) if missing else ("connected", [])
+    return {key: coverage(grants, key[0], key[1], key[2]) for key in wanted}
 
 
 def _requirement(var, must_here: bool) -> CredentialRequirement:

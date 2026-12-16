@@ -46,6 +46,9 @@ export interface ConnectionSpec {
   /** The id WITHIN its kind: a provider name, a credential definition's name,
    *  `flowpad`, or a worker type. */
   provider: string;
+  /** The provider's scope group (Google's `gmail`), each with its own sign-in. The provider's first row is its
+   *  default group; a row per further group follows it. Optional: an older backend omits it. */
+  group?: string;
   display_name: string;
   kind: ConnectionKind;
   state: ConnectionState;

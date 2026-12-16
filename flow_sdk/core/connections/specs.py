@@ -58,9 +58,24 @@ async def _list_connection_specs_local() -> list[ConnectionSpec]:
     import asyncio  # noqa: PLC0415
 
     granted = dict(zip((r.name for r in rows), await asyncio.gather(*(_granted_scopes(r, user) for r in rows))))
+    groups = await asyncio.gather(*(_group_rows(row, user) for row in rows))
     return [
-        ConnectionSpec(
+        spec
+        for row, extra in zip(rows, groups)
+        for spec in (_provider_row(row, granted[row.name]), *extra)
+    ]
+
+
+def _default_group(row) -> str:
+    entries = list(getattr(row, "oauth_groups", None) or [])
+    first = next((e for e in entries if e.get("default", e.get("credentials_name") == row.ref_name)), None)
+    return str(first["name"]) if first else ""
+
+
+def _provider_row(row, granted: tuple[str, ...]) -> ConnectionSpec:
+    return ConnectionSpec(
             provider=row.name,
+            group=_default_group(row),
             display_name=_display_name(row),
             kind=ConnectionKind.OAUTH,
             state=_oauth_state(row),
@@ -68,11 +83,38 @@ async def _list_connection_specs_local() -> list[ConnectionSpec]:
             connected=_oauth_state(row) is ConnectionState.CONNECTED,
             identity="",
             scopes=tuple(row.oauth_scopes or ()),
-            granted_scopes=granted[row.name],
+            granted_scopes=granted,
             icon=row.icon or "",
         )
-        for row in rows
-    ]
+
+
+async def _group_rows(row, user) -> list[ConnectionSpec]:
+    """One row per non-default scope group the hub lists (Gmail, Calendar beside Drive), each its own token.
+    Held: this machine has the group's copy, from its sign-in."""
+    default = _default_group(row)
+    entries = [e for e in (getattr(row, "oauth_groups", None) or []) if e.get("name") != default]
+    if not entries or user is None:
+        return []
+    from flow_sdk.core.oauth.provider_registry import granted_scopes, group_credentials  # noqa: PLC0415
+    from flow_sdk.request_context.methods import stored_user_credentials  # noqa: PLC0415
+
+    out = []
+    for entry in entries:
+        group = str(entry["name"])
+        name = await group_credentials(row.name, group)
+        try:
+            held = bool(name) and bool(await stored_user_credentials(user, name, user.id))
+        except Exception:  # noqa: BLE001 — not held here
+            held = False
+        title = str(entry.get("title") or group.title())
+        out.append(ConnectionSpec(
+            provider=row.name, group=group, display_name=f"{_display_name(row)} — {title}",
+            kind=ConnectionKind.OAUTH,
+            state=ConnectionState.CONNECTED if held else ConnectionState.DISCONNECTED, connected=held,
+            credential_ref=name or "", scopes=tuple(entry.get("scopes") or ()),
+            granted_scopes=await granted_scopes(row.name, user, name=name) if held else (), icon=row.icon or "",
+        ))
+    return out
 
 
 async def _granted_scopes(row, user) -> tuple[str, ...]:
@@ -164,10 +206,36 @@ class _Named(Protocol):
 _Row = TypeVar("_Row", bound=_Named)
 
 
-def match_provider(rows: Iterable[_Row], provider: str) -> Optional[_Row]:
-    """The row naming ``provider`` — the one normalised match every lookup uses."""
+def match_provider(rows: Iterable[_Row], provider: str, group: str = "") -> Optional[_Row]:
+    """The row naming ``provider`` (and its scope ``group``; none: the provider's default, its first row) — the
+    one normalised match every lookup uses."""
     wanted = (provider or "").strip().lower()
-    return next((row for row in rows if row.provider.strip().lower() == wanted), None)
+    mine = [row for row in rows if row.provider.strip().lower() == wanted]
+    if group:
+        return next((row for row in mine if getattr(row, "group", "") == group), None)
+    return next(iter(mine), None)
+
+
+def coverage(rows: Iterable[ConnectionSpec], provider: str, scopes: Iterable[str], group: str = "") -> tuple[str, list[str]]:
+    """THE answer to "is this connection connected, and does it cover these scopes": ``(state, missing)``,
+    state one of ``connected`` / ``partial`` / ``needs_reauth`` / ``missing``. Scopes are checked against what
+    the provider granted, else (a grant recorded before grants were kept) what the connect asked."""
+    row = match_provider(rows, provider, group)
+    if row is not None and row.state is ConnectionState.NEEDS_REAUTH:
+        return "needs_reauth", []
+    if row is None or not row.connected:
+        return "missing", []
+    missing = [s for s in dict.fromkeys(scopes) if s not in row.held_scopes]
+    return ("partial", missing) if missing else ("connected", [])
+
+
+async def connection_coverage(provider: str, scopes: Iterable[str] = (), group: str = "") -> tuple[str, list[str]]:
+    """:func:`coverage` against this machine's connection list; no answer reads as ``missing``."""
+    try:
+        rows = await _list_connection_specs_local()
+    except Exception:  # noqa: BLE001 — no answer about grants reads as not connected, never an error page
+        rows = []
+    return coverage(rows, provider, list(scopes), group)
 
 
 async def resolve_connection_spec(provider: str) -> Optional[ConnectionSpec]:

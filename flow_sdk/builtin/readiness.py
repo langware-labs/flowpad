@@ -392,30 +392,21 @@ class NotReady(RuntimeError):
 
 
 async def _connection_item(req: RequirementSpec, connector: str, scopes: list[str]) -> ReadinessItemSpec:
-    from flow_sdk.connections import Connection, MissingScopes, NotConnected  # noqa: PLC0415
+    from flow_sdk import connections  # noqa: PLC0415
+    from flow_sdk.core.connections.specs import coverage  # noqa: PLC0415
 
-    where = f"connection {connector}"
-    try:
-        connection = await Connection.get(connector)
-        if scopes:
-            await connection.validate_scopes(scopes)
-    except NotConnected:
-        return ReadinessItemSpec(
-            requirement=req,
-            status=STATUS_MISSING,
-            where=where,
-            connection=connector,
-            fix=f"flow connections connect {connector}",
-        )
-    except MissingScopes as e:
-        return ReadinessItemSpec(
-            requirement=req,
-            status=STATUS_MISSING,
-            where=where,
-            connection=connector,
-            fix=f"reconnect {connector}, granting {', '.join(e.missing)}",
-        )
-    return ReadinessItemSpec(requirement=req, status=STATUS_VERIFIED, where=where, connection=connector)
+    group = getattr(req, "group", "") or ""
+    where = f"connection {connector}" + (f" ({group})" if group else "")
+    try:  # the SDK's list: readiness also runs in a CLI or worker process, which asks the backend
+        rows = await connections.list_connections(include_unconnected=True)
+    except Exception:  # noqa: BLE001 — no answer about grants reads as not connected
+        rows = []
+    state, missing = coverage(rows, connector, scopes, group)
+    if state == "connected":
+        return ReadinessItemSpec(requirement=req, status=STATUS_VERIFIED, where=where, connection=connector)
+    named = connector + (f" --group {group}" if group else "")
+    fix = f"reconnect {named}, granting {', '.join(missing)}" if missing else f"flow connections connect {named}"
+    return ReadinessItemSpec(requirement=req, status=STATUS_MISSING, where=where, connection=connector, fix=fix)
 
 
 async def _funding_item(deployment: "Deployment") -> Optional[ReadinessItemSpec]:

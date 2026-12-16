@@ -141,6 +141,23 @@ describe('ConnectionsManager', () => {
     expect(h.notifyError).not.toHaveBeenCalled();
   });
 
+  it('lists each further scope group as its own row, signed in and removed alone', async () => {
+    h.providers = [{ name: 'google', display_name: 'Google', icon: undefined }];
+    h.grants = { google: 'held' };
+    h.statuses = { google: 'AVAILABLE' };
+    h.connections = [
+      { provider: 'google', group: 'drive', kind: 'oauth', state: 'connected', connected: true, display_name: 'Google', scopes: [] },
+      { provider: 'google', group: 'gmail', kind: 'oauth', state: 'disconnected', connected: false, display_name: 'Google — Gmail', scopes: [] },
+    ];
+    render(<ConnectionsManager />);
+
+    expect(screen.getByTestId('connection-row-google:gmail').textContent).toContain('Google — Gmail');
+    await userEvent.click(screen.getByTestId('connection-connect-google:gmail'));
+    expect(h.connect).toHaveBeenCalledWith('google:gmail', 'google', undefined, { group: 'gmail' });
+    expect(screen.queryByTestId('connection-connect-google')).toBeNull();
+    h.connections = null;
+  });
+
   it('calls a held credential Connected — the Status column is about the account, not a project', () => {
     // It used to read "Ready to connect" here, because the column showed the
     // per-project status: with no project attached, a credential you are holding

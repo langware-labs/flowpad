@@ -238,8 +238,12 @@ def union_providers(local: EntityEnvVars, hub: EntityEnvVars) -> EntityEnvVars:
                     "oauth_scopes": list(row.oauth_scopes),
                     "oauth_verifiable": row.oauth_verifiable,
                     "oauth_protocol": row.oauth_protocol,
+                    "oauth_groups": list(row.oauth_groups or []),
                 }
             )
         else:
             logger.debug("[oauth] hub provider %r shadowed by the local one", row.name)
+            # The scope groups are the hub's own: Gmail's and Calendar's sign-ins run there either way.
+            if row.oauth_groups:
+                by_name[key] = existing.model_copy(update={"oauth_groups": list(row.oauth_groups)})
     return EntityEnvVars(values=[by_name[k] for k in sorted(by_name)])

@@ -745,7 +745,7 @@ export class OAuthService {
     }
   }
 
-  public async disconnect(provider: string): Promise<OAuthDetachResult> {
+  public async disconnect(provider: string, group?: string): Promise<OAuthDetachResult> {
     try {
       // FlowpadCloud disconnect is owned by cloudManager.
       if (provider === OAUTH_PROVIDERS.FLOWPAD_CLOUD) {
@@ -758,6 +758,7 @@ export class OAuthService {
       const actionInfo = new ActionInfo('oauth');
       actionInfo.subpath = [provider, 'disconnect'];
       // No target entity needed for disconnect - it removes the user's token completely
+      if (group) actionInfo.queryParameters = { group };
 
       const response = await dataManager.callAction<unknown, OAuthDetachResult>(actionInfo);
 
