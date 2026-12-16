@@ -2,15 +2,18 @@
  * The state key a page presents to the local server: where the SDK finds it, that every call carries
  * it, and what a page says when the server refuses it. (The server half: tests/unit/test_state_key.py.)
  */
-import { AxiosError, type InternalAxiosRequestConfig } from 'axios';
+import { EventEmitter } from 'events';
+
+import { AxiosError, CanceledError, type InternalAxiosRequestConfig } from 'axios';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { apiClient, htmlPage } from '@sdk';
-import { showPageStateError, stateKey, stateRefusal, STATE_HEADER } from '@sdk/page-state';
+import { apiClient, htmlPage, isBackendUnreachable } from '@sdk';
+import { offlineTagFollows, showPageStateError, stateKey, stateRefusal, STATE_HEADER } from '@sdk/page-state';
 
 const PROCESS = 'agentic_process-3b241101-e2bb-4255-8caf-4136c566a962';
 const KEY = 'k'.repeat(32);
 const g = globalThis as { __FLOWPAD_STATE_KEY__?: string };
+const offlineTag = () => document.querySelector('[data-testid="flowpad-page-offline"]');
 const notice = () => document.querySelector('[data-testid="flowpad-page-error"]');
 
 /** Answer the next call as the local server would; `seen` is the request it got. */
@@ -113,17 +116,27 @@ describe('when Flowpad is not running', () => {
       throw new AxiosError('Network Error', 'ERR_NETWORK', config);
     };
     await expect(apiClient.get('/api/v1/anything')).rejects.toBeTruthy();
-    const tag = document.querySelector('[data-testid="flowpad-page-offline"]');
 
-    expect(tag).not.toBeNull();
+    expect(offlineTag()).not.toBeNull();
     expect(notice()).toBeNull();
-    (tag?.querySelector('button') as HTMLButtonElement).click();
-    expect(document.querySelector('[data-testid="flowpad-page-offline"]')).toBeNull();
+    (offlineTag()?.querySelector('button') as HTMLButtonElement).click();
+    expect(offlineTag()).toBeNull();
 
     await expect(apiClient.get('/api/v1/anything')).rejects.toBeTruthy();
     server({ data: {} });
     await apiClient.get('/api/v1/anything');
-    expect(document.querySelector('[data-testid="flowpad-page-offline"]')).toBeNull();
+    expect(offlineTag()).toBeNull();
+  });
+
+  it('a call the page cancelled itself does not say so', async () => {
+    apiClient.defaults.adapter = async () => {
+      throw new CanceledError();
+    };
+
+    const error = await apiClient.get('/api/v1/anything').catch((e: unknown) => e);
+
+    expect(isBackendUnreachable(error)).toBe(false);
+    expect(offlineTag()).toBeNull();
   });
 });
 
@@ -150,5 +163,31 @@ describe('htmlPage()', () => {
 
     expect(await htmlPage()).toMatchObject({ context: {}, process: null, enforced: false });
     expect(notice()).toBeNull();
+  });
+});
+
+// Last in the file: from here on the tag follows the connection, as it does in the app.
+describe('in the app, the offline tag', () => {
+  it('follows the live connection, once per outage, and ignores single calls', async () => {
+    const connection = new EventEmitter();
+    offlineTagFollows(connection);
+
+    apiClient.defaults.adapter = async (config) => {
+      throw new AxiosError('Network Error', 'ERR_NETWORK', config);
+    };
+    await expect(apiClient.get('/api/v1/anything')).rejects.toBeTruthy();
+    expect(offlineTag()).toBeNull();
+
+    connection.emit('on_reconnect_failed');
+    expect(offlineTag()).not.toBeNull();
+    offlineTag()?.querySelector('button')?.click();
+    connection.emit('on_reconnect_failed');
+    expect(offlineTag()).toBeNull();
+
+    connection.emit('on_open');
+    connection.emit('on_reconnect_failed');
+    expect(offlineTag()).not.toBeNull();
+    connection.emit('on_open');
+    expect(offlineTag()).toBeNull();
   });
 });

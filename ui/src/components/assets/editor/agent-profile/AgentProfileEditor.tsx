@@ -44,7 +44,7 @@ import { AgentListField, AgentPhoneField, AgentSelectField } from './AgentProfil
 import { SegmentedControl } from '@src/components/ui/segmented-control';
 import { AgentAssistantSkillsField } from './AgentAssistantSkillsField';
 import { AgentModelSizeField } from './AgentModelSizeField';
-import { AgentVisibilitySection } from './AgentVisibilitySection';
+import { AgentVisibilitySection, agentLaunchPath } from './AgentVisibilitySection';
 import { AgentAutoLaunchTab } from './AgentAutoLaunchTab';
 import { AgentEnvTab } from './AgentEnvTab';
 import { undeclaredCount } from './project-secrets';
@@ -401,7 +401,7 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => void routerNavigate(`/launch?agent=${encodeURIComponent(agent.id)}`)}
+                onClick={() => void routerNavigate(agentLaunchPath(agent))}
                 data-testid="agent-run"
                 className="h-6 shrink-0 gap-1 px-2 text-xs"
               >

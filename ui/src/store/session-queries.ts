@@ -27,6 +27,21 @@ const NEEDS_YOU = new QueryRequest({
   query: new QueryFilter({ match: { needs_you: true, visible: true } }),
 });
 
+/** How many sessions the "Needs you" menu's Recent section lists. */
+export const RECENT_SESSIONS = 5;
+
+const RECENT = new QueryRequest({
+  type: AgenticProcess.type,
+  scope: [],
+  name: 'sessions:recent',
+  query: new QueryFilter({ match: { visible: true }, limit: RECENT_SESSIONS, order_by: { updated_date: 'desc' } }),
+});
+
+/** The last sessions anyone touched, in every project, newest first — the "Needs you" menu's Recent section. */
+export function useRecentSessions(): AgenticProcess[] {
+  return useEntitiesQuery<AgenticProcess>(RECENT).data ?? [];
+}
+
 /** Sessions with a turn in flight or a worker starting, in every project. */
 export function useRunningSessions(): AgenticProcess[] {
   const started = useAfterPrimaryContent();

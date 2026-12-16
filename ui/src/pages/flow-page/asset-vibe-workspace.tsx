@@ -213,7 +213,7 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
         order={1}
         defaultSize={chatBeside ? 36 : 0}
         minSize={24}
-        maxSize={55}
+        maxSize={75}
         collapsible
         collapsedSize={0}
         className={transitionClass}
@@ -253,7 +253,7 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
           chatBeside ? 'opacity-100' : 'pointer-events-none opacity-0',
         ].join(' ')}
       />
-      <ResizablePanel id="asset-vibe-content" order={2} defaultSize={chatBeside ? 64 : 100} minSize={45}>
+      <ResizablePanel id="asset-vibe-content" order={2} defaultSize={chatBeside ? 64 : 100} minSize={25}>
         <div className="flex h-full flex-col">
           <div className={chatBeside ? 'block' : 'hidden'}>
             {session && (

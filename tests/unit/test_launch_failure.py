@@ -17,7 +17,13 @@ from flow_sdk.builtin.agentic_process.cli_drivers.claude import launch_screen as
 from flow_sdk.builtin.agentic_process.cli_drivers.claude import trust
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.stream_worker import ClaudeCLIStreamWorker
 from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import final_end_frame, status_frame
-from flow_sdk.builtin.agentic_process.launch_health import CODE_TABLE, LaunchError, LaunchErrorCode, code_for_refusal
+from flow_sdk.builtin.agentic_process.launch_health import (
+    BLOCKING_CODES,
+    CODE_TABLE,
+    LaunchError,
+    LaunchErrorCode,
+    code_for_refusal,
+)
 from flow_sdk.cli.auth import lm_api_keys
 from flow_sdk.core.status import InstallState, LoginState
 from flow_sdk.flowpad_types.enums.lm_provider_enums import LMApiProvider
@@ -38,15 +44,35 @@ REFUSALS = {
     "budget_used": "budget_used",
     "pinned_elsewhere": "pinned_source_unavailable",
 }
+
+
+def use_native_claude_home(monkeypatch, home: Path) -> NS:
+    """Claude's own ``<home>/.claude``, no Claude-home override: a worker reads ``<home>/.claude.json``."""
+    for name in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(name, str(home))
+    for name in ("FLOWPAD_CLAUDE_HOME", "CLAUDE_CONFIG_DIR"):
+        monkeypatch.delenv(name, raising=False)
+    return NS(user_home=home, claude_home=home / ".claude", claude_settings_json_path=home / ".claude" / "settings.json")
+
+
+def use_custom_claude_home(monkeypatch, claude_home: Path) -> NS:
+    """``FLOWPAD_CLAUDE_HOME`` set: Flowpad pins ``CLAUDE_CONFIG_DIR`` and a worker reads ``<claude_home>/.claude.json``."""
+    monkeypatch.setenv("FLOWPAD_CLAUDE_HOME", str(claude_home))
+    return NS(user_home=Path.home(), claude_home=claude_home, claude_settings_json_path=claude_home / "settings.json")
+
+
 src = lambda code: LLMSource(endpoint_typeid=f"llm_endpoint-{code}", reason="r", reason_code=code)  # noqa: E731
 
 
 def test_contract_tables():
-    assert len(CODE_TABLE) == 14 and CODE_TABLE["budget_not_ready"] == (
+    assert len(CODE_TABLE) == 15 and CODE_TABLE["budget_not_ready"] == (
         "transient_error",
         "wait",
     )  # the contract's table
     assert CODE_TABLE["budget_used"] == ("config_error", "upgrade")  # a spent budget needs a person, never a relaunch
+    # Claude's "Make auto mode your default permission mode?" waits on the person like its other launch prompts.
+    assert CODE_TABLE["auto_mode_suggestions"] == ("config_error", "dismiss_auto_mode_suggestions")
+    assert "auto_mode_suggestions" in BLOCKING_CODES
     for code, (health, fix) in CODE_TABLE.items():
         wire = LaunchError.of(LaunchErrorCode(code)).wire(
             "blocked", evidence="x" * 3000, facts={"folder": "/p", "provider": ""}
@@ -82,23 +108,117 @@ def test_a_budget_without_the_model_size_is_not_an_install():
     assert LaunchError.classify(base.WorkerSpawnError("claude", "not installed")).code == "not_installed"
 
 
+AUTO_MODE_SUGGESTIONS = (
+    " Make auto mode your default permission mode?\n"
+    " ❯ Yes, set auto mode as my default permission mode\n"
+    "   No, keep bypass permissions\n"
+)
+
+
 def test_screens():
     for text, verdict in (
         (TRUST, "folder_not_trusted"),
         (ADD_DIR, "folder_not_trusted"),
         (" Choose the text style that looks best", "first_run_setup"),
         ("Claude Code running in Bypass Permissions mode", "bypass_warning"),
+        (AUTO_MODE_SUGGESTIONS, "auto_mode_suggestions"),
+        (AUTO_MODE_SUGGESTIONS + '│ ❯ Try "fix lint" │', "ready"),
         (TRUST + '│ ❯ Try "fix lint" │', "ready"),
         ("Welcome to Claude Code", None),
     ):
         assert screen.classify(text) == verdict
 
 
+def test_prepare_claude_launch_pretrusts_workdir_and_honors_custom_claude_home(monkeypatch, tmp_path):
+    import flow_sdk.config as config
+    from flow_sdk.builtin.agentic_process.cli_drivers.claude.cli import ClaudeAgentOptions
+
+    home, claude_home, data, assistant, workdir, extra = (
+        tmp_path / n for n in ("home", "custom_claude", "data", "assistant", "workdir", "extra")
+    )
+    for d in (home, claude_home, workdir, extra):
+        d.mkdir(parents=True)
+    settings = NS(**vars(use_custom_claude_home(monkeypatch, claude_home)), instance_dir=data, records_root=data / "records")
+    [monkeypatch.setattr(mod, "get_instance_settings", lambda: settings) for mod in (trust, claude_settings)]
+    monkeypatch.setattr(config, "instance_temp_dir", lambda *parts: tmp_path.joinpath("temp", *parts))
+    monkeypatch.setattr(config, "flowpad_assistant_project_root", lambda: assistant)
+
+    opts = ClaudeAgentOptions(
+        workdir=str(workdir),
+        add_dirs=[str(assistant), str(extra)],
+        permission_mode="bypassPermissions",
+    )
+    opts.prepare_launch(str(workdir))
+
+    assert not (home / ".claude.json").exists()
+    custom_json = claude_home / ".claude.json"
+    assert custom_json.exists()
+    written = json.loads(custom_json.read_text(encoding="utf-8"))
+    # First-run setup, the bypass warning and the auto-mode suggestion stay the person's answers, on the launch card.
+    assert "hasCompletedOnboarding" not in written
+    assert "bypassPermissionsModeAccepted" not in written
+    assert "hasSeenAutoDefaultNudge" not in written
+    assert trust.claude_trusts(str(assistant)) is True  # Flowpad's own folder, trusted in the custom home
+    assert not (claude_home / "settings.json").exists()
+    # The workdir's trust is the person's step; an added folder that is not Flowpad's still gets Claude's prompt.
+    assert trust.claude_trusts(str(workdir)) is False
+    assert trust.claude_trusts(str(extra)) is False
+
+
+async def test_accept_bypass_fix_writes_claudes_answers_into_a_custom_claude_home(monkeypatch, tmp_path):
+    """The launch card's Allow: Claude Code 2.1+ reads the bypass answer from ``<claude_home>/settings.json``."""
+    home, claude_home = tmp_path / "home", tmp_path / "custom_claude"
+    for d in (home, claude_home):
+        d.mkdir()
+    settings = use_custom_claude_home(monkeypatch, claude_home)
+    monkeypatch.setattr(claude_settings, "get_instance_settings", lambda: settings)
+
+    await screen.apply_launch_fix("accept_bypass", None)
+
+    written = json.loads((claude_home / ".claude.json").read_text(encoding="utf-8"))
+    assert written["bypassPermissionsModeAccepted"] and "hasSeenAutoDefaultNudge" not in written  # its own question only
+    assert json.loads((claude_home / "settings.json").read_text(encoding="utf-8"))["skipDangerousModePermissionPrompt"]
+    assert not (home / ".claude.json").exists()
+
+
+async def test_accept_bypass_fix_writes_through_symlinked_claude_files(monkeypatch, tmp_path):
+    """A dotfiles setup: the answers land in the linked files, and both links stay links."""
+    claude_home, dotfiles = tmp_path / "custom_claude", tmp_path / "dotfiles"
+    for d in (claude_home, dotfiles):
+        d.mkdir()
+    for name in (".claude.json", "settings.json"):
+        (dotfiles / name).write_text('{"kept": true}', encoding="utf-8")
+        (claude_home / name).symlink_to(dotfiles / name)
+    settings = use_custom_claude_home(monkeypatch, claude_home)
+    monkeypatch.setattr(claude_settings, "get_instance_settings", lambda: settings)
+
+    await screen.apply_launch_fix("accept_bypass", None)
+
+    for name, answer in (
+        (".claude.json", "bypassPermissionsModeAccepted"),
+        ("settings.json", "skipDangerousModePermissionPrompt"),
+    ):
+        assert (claude_home / name).is_symlink()
+        assert json.loads((dotfiles / name).read_text(encoding="utf-8")) == {"kept": True, answer: True}
+
+
+async def test_dismiss_auto_mode_suggestions_fix_answers_no_for_the_person(monkeypatch, tmp_path):
+    """The launch card's answer to "Make auto mode your default permission mode?": No, keep the current mode."""
+    settings = use_native_claude_home(monkeypatch, tmp_path)
+    monkeypatch.setattr(claude_settings, "get_instance_settings", lambda: settings)
+
+    await screen.apply_launch_fix("dismiss_auto_mode_suggestions", None)
+
+    assert json.loads((tmp_path / ".claude.json").read_text(encoding="utf-8")) == {"hasSeenAutoDefaultNudge": True}
+    assert not settings.claude_settings_json_path.exists()
+
+
 def test_mounted_dirs_trusted_before_launch(monkeypatch, tmp_path):
     import flow_sdk.config as config
+    from flow_sdk.builtin.agentic_process.cli_drivers.claude.cli import ClaudeAgentOptions
 
     home, data, assistant, dep, other = (tmp_path / n for n in ("home", "data", "assistant", "dep", "other"))
-    settings = NS(user_home=home, instance_dir=data, records_root=data / "records")
+    settings = NS(**vars(use_native_claude_home(monkeypatch, home)), instance_dir=data, records_root=data / "records")
     [monkeypatch.setattr(mod, "get_instance_settings", lambda: settings) for mod in (trust, claude_settings)]
     monkeypatch.setattr(config, "instance_temp_dir", lambda *parts: tmp_path.joinpath("temp", *parts))
     monkeypatch.setattr(config, "flowpad_assistant_project_root", lambda: assistant)
@@ -110,7 +230,7 @@ def test_mounted_dirs_trusted_before_launch(monkeypatch, tmp_path):
     sessions = data / "records" / "agentic_process"
     project = data / "workspace" / "my-project"  # the person's own project, inside the instance folder
     mounted = [assistant, sessions / "p1" / "execution" / "assets", dep, other, project]
-    trust.trust_mounted_dirs([str(p) for p in mounted], [str(dep)])
+    ClaudeAgentOptions(add_dirs=[str(p) for p in mounted]).prepare_launch(None, [str(dep)])
     trusted = {Path(k) for k in json.loads((home / ".claude.json").read_text())["projects"]}
     assert trusted == {p.resolve() for p in (tmp_path, sessions, assistant, dep)}  # product folders + the dependency
     assert screen.trust_prompt_folder(ADD_DIR) == "/x/assets"
@@ -216,10 +336,8 @@ async def test_blocking_prompt_then_exit_latches_without_respawn_and_trust_fix_r
     seen = []
     monkeypatch.setattr(AgenticProcess, "start_pty", recorder(seen, "start"))
     monkeypatch.setattr(AgenticProcess, "exit", recorder(seen, "exit"))
-    [
-        monkeypatch.setattr(mod, "get_instance_settings", lambda: NS(user_home=tmp_path))
-        for mod in (trust, claude_settings)
-    ]
+    settings = use_native_claude_home(monkeypatch, tmp_path)
+    [monkeypatch.setattr(mod, "get_instance_settings", lambda: settings) for mod in (trust, claude_settings)]
     await (
         proc := AgenticProcess(
             id=str(uuid.uuid4()), status="running", workdir=str(tmp_path), shell_id=str(uuid.uuid4())

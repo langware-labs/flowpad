@@ -1,4 +1,5 @@
 import { DockPointer } from '@src/navigation/DockPointer';
+import type { NavigationActions } from '@src/navigation/NavigationActions';
 import { allScope, projectScope } from '@src/lib/scope-filter';
 import { tabHostFor } from '@src/navigation/tab-hosts';
 import { VIEWER_REGISTRY, ViewType } from '@src/types/ViewType';
@@ -111,6 +112,33 @@ function scopedToEntry(dock: DockPointer, projectId: string | null): DockPointer
  */
 export function globalHomeDock(): DockPointer {
   return DockPointer.forHome().withScopeFilter(allScope());
+}
+
+/**
+ * THE landing rule when the tab(s) on screen close — the strip's X and a vibe-only
+ * session's Close: another of the scope's top-level tabs; when the project's last one
+ * closed, the project's HOME — its home agent when one is configured, else the tabless
+ * home (`goHome({ homePage: true })`, the Home button's own path; closing the home
+ * agent's own chat lands on the plain home rather than reopening it).
+ *
+ * `tabs` are the candidates — the project's own unless the caller's strip shows another
+ * scope. Never workspace children: landing on the child of a tab being closed would go
+ * nowhere.
+ */
+export function landAfterClose(
+  navigation: Pick<NavigationActions, 'openDock' | 'goHome'>,
+  closing: readonly Tab[],
+  projectId: string | null,
+  tabs: readonly Tab[] = tabManager.lifecycle.excludeClosing(
+    topLevelTabsForProject(tabManager.getSnapshot(), projectId),
+  ),
+): void {
+  const closingIds = new Set(closing.map((t) => t.id));
+  const remaining = tabs.filter((t) => !closingIds.has(t.id));
+  const next = resumeDock(tabManager.resolveNext(remaining), tabManager.getSnapshot());
+  if (next) navigation.openDock(next, undefined, { topLevel: true });
+  else if (projectId) navigation.goHome({ homePage: true });
+  else navigation.openDock(globalHomeDock());
 }
 
 /**

@@ -828,3 +828,23 @@ async def test_a_project_is_refused_where_flowpad_never_loads_one(project_db):
     with pytest.raises(UnloadableProjectPathError, match="never loaded as a project"):
         await project_at(inside_state).save()
     assert not inside_state.exists()
+
+
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+@pytest.mark.asyncio
+async def test_a_turn_in_a_temp_folder_mints_no_project(project_db, tmp_path):
+    """A worker turn binds its process through ``get_project``; a temp workdir (an eval's scratch
+    folder) must not become a project of its own, or every run leaves one in the project lists."""
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+    from flow_sdk.builtin.project import Project
+    from flow_sdk.server.routes.bootstrap import get_or_create_local_project
+
+    local = await get_or_create_local_project()
+    workdir = tmp_path / "spora-dev-judge-zn9417kr"
+    workdir.mkdir()
+    process = AgenticProcess(worker_type="claude_code", workdir=str(workdir))
+
+    await process.get_project()
+
+    assert await Project.find_by_cwd(str(workdir)) is None
+    assert process.project_id == local.id

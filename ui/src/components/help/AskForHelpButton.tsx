@@ -1,22 +1,18 @@
 import { lazy, type ReactNode, Suspense, useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ArrowDownLeft, ArrowUpRight, LifeBuoy, ListTodo, type LucideIcon, Plus } from 'lucide-react';
-import { Conversation, type HelpOrigin, settleTicket, taskAssignee, taskReporter, TypeId } from '@sdk';
+import { ArrowDownLeft, ArrowUpRight, LifeBuoy, ListTodo, type LucideIcon, Maximize2, Plus } from 'lucide-react';
+import { Conversation, type HelpOrigin, PageId, settleTicket, taskAssignee, taskReporter, TypeId } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 import { ConversationHeaderSession } from '@src/components/conversation/ConversationHeaderSession';
 import { FlowIcon } from '@sdk/react/FlowIcon';
 import { chromeEntityActionClassName } from '@src/components/entity-actions/action-button-styles';
 import { NavBadge } from '@src/components/ui/nav-badge';
 import { SegmentedControl } from '@src/components/ui/segmented-control';
-import { Badge } from '@src/components/ui/badge';
-import { statusLabel } from '@src/components/task-bar/constants';
 import { useTaskPeople } from '@src/components/task-bar/task-people';
-import { TaskStatus } from '@src/components/task-bar/task-utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import {
   type HelpDirection,
   isWaitingForReply,
-  needsMe,
   splitHelpRows,
   useMyVibeTasks,
   type VibeTaskRow,
@@ -27,6 +23,8 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { HelpAsk } from './help-request';
 import { HelpRequestList, useHelpRequests } from './MyHelpRequests';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
+import { isHubOnly } from '@src/navigation/hub-runtime';
+import { ViewType } from '@src/types/ViewType';
 
 const AskForHelpDialog = lazy(() =>
   import('./AskForHelpDialog').then((m) => ({ default: m.AskForHelpDialog })),
@@ -66,14 +64,17 @@ export function AskForHelpButton({
   const [closedCount, setClosedCount] = useState(0);
   const requests = useHelpRequests(`${listOpen}:${dialogOpen}:${closedCount}`);
   const tickets = requests.filter((row) => row.kind === 'desk' && row.status === 'open');
-  // My own tasks and the desk tickets I staff all wait on me: they are in both tabs.
+  // My own tasks and the desk tickets I staff always wait on me.
   const mineCount = local.length + staffTickets.length;
   const total = rows.length + incoming.length + tickets.length + mineCount;
   const hasList = total > 0;
-  // The badge counts only what waits on me; "Open tasks" lists every open request, both ways.
+  // A request either waits on me ("Needs you", what the badge counts) or on the other side ("Open tasks"):
+  // the two tabs never share a row.
   const waitingOnMe = splitHelpRows(rows, incoming, tickets);
+  const waitingOnOthers = splitHelpRows(rows, incoming, tickets, false);
   const needsMeCount =
     waitingOnMe.incoming.length + waitingOnMe.outgoing.length + waitingOnMe.tickets.length + mineCount;
+  const othersCount = total - needsMeCount;
   const [tab, setTab] = useState<'needs-me' | 'open'>('needs-me');
   // "ask someone for help" (smart navigation): the same dialog the button opens.
   useUiActionRequest(['ask-for-help-dialog'], () => setDialogOpen(true));
@@ -138,17 +139,12 @@ export function AskForHelpButton({
           <HelpAsk conversationId={row.conversationId} task={row.task} />
         )}
       </span>
-      {tab === 'open' && (
-        <Badge variant="muted" className="shrink-0 px-1 py-0 text-[10px]" data-testid={`vibe-help-task-state-${row.task.id}`}>
-          {needsMe(row, direction) ? t`Needs you` : statusLabel(TaskStatus.WAITING_REPLY)}
-        </Badge>
-      )}
       {row.conversationId && <TaskContextWorker conversationId={row.conversationId} task={row.task} />}
       <NavBadge count={row.unread} className="static shrink-0" testId={`vibe-help-task-unread-${row.task.id}`} />
     </div>
   );
 
-  const shown = tab === 'open' ? { incoming, outgoing: rows, tickets } : waitingOnMe;
+  const shown = tab === 'open' ? waitingOnOthers : waitingOnMe;
 
   return (
     <>
@@ -159,18 +155,35 @@ export function AskForHelpButton({
             <div className="mb-1 flex gap-1 border-b pb-1">
               <SegmentedControl
                 options={[
-                  ['needs-me', `${t`Asked of you`} (${needsMeCount})`],
-                  ['open', `${t`Open tasks`} (${total})`],
+                  ['needs-me', `${t`Needs you`} (${needsMeCount})`],
+                  ['open', `${t`Open tasks`} (${othersCount})`],
                 ]}
                 value={tab}
                 onChange={setTab}
                 testId="vibe-help-tab"
                 className="w-full"
               />
+              <button
+                type="button"
+                title={t`Open the full list`}
+                onClick={() => {
+                  setListOpen(false);
+                  navigation.openPage(isHubOnly() ? PageId.HUB : PageId.DESK, ViewType.MY_TASKS, tab === 'open' ? 'open' : undefined);
+                }}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent"
+                data-testid="vibe-help-expand"
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+              </button>
             </div>
             {tab === 'needs-me' && needsMeCount === 0 && (
               <div className="px-2 py-1.5 text-xs text-muted-foreground" data-testid="vibe-help-nothing-waiting">
                 <Trans>Nothing waits on you. Open tasks lists the requests waiting for a reply.</Trans>
+              </div>
+            )}
+            {tab === 'open' && othersCount === 0 && (
+              <div className="px-2 py-1.5 text-xs text-muted-foreground" data-testid="vibe-help-nothing-tracked">
+                <Trans>Nothing waits on someone else.</Trans>
               </div>
             )}
             {shown.incoming.length > 0 && (
@@ -201,7 +214,7 @@ export function AskForHelpButton({
                 />
               </>
             )}
-            {local.length > 0 && (
+            {tab === 'needs-me' && local.length > 0 && (
               <>
                 <SectionHeader icon={ListTodo}>
                   <Trans>Your tasks</Trans>
@@ -209,7 +222,7 @@ export function AskForHelpButton({
                 {local.map((row) => taskRow(row, 'local'))}
               </>
             )}
-            {staffTickets.length > 0 && (
+            {tab === 'needs-me' && staffTickets.length > 0 && (
               <>
                 <SectionHeader icon={LifeBuoy}>
                   <Trans>Desk tickets</Trans>

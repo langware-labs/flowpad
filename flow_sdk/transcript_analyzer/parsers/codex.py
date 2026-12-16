@@ -34,6 +34,7 @@ from typing import Any
 from flow_sdk._compat import StrEnum
 
 from ..entries import (
+    AgentSpawnEntry,
     AssistantMessageEntry,
     CodexUsageEntry,
     CompactionEntry,
@@ -116,6 +117,8 @@ def _codex_plan_path_for_session(session_id: str) -> str:
 
     return str(get_instance_settings().claude_plans_dir / f"codex-{session_id}.md")
 
+
+_CODEX_ENDED_STATES = frozenset({"completed", "errored", "shutdown"})
 
 class CodexLineType(StrEnum):
     THREAD_STARTED = "thread.started"
@@ -682,7 +685,39 @@ class _CodexParserBase:
             return entries
         if itype == "file_change":
             return [MetaEntry(meta_kind="file_change", payload=item, **base)]
+        if itype == "collab_tool_call":
+            return self._parse_collab_call(item, base) or [UnknownEntry(raw_data=raw, **base)]
         return [UnknownEntry(raw_data=raw, **base)]
+
+    def _parse_collab_call(self, item: dict, base: dict) -> list[TranscriptEntry]:
+        """Codex subagents. A subagent's thread id stands for the call that started it: ``spawn_agent``
+        launches it, a later ``wait`` reports how it ended. Its own output is not in this stream."""
+        tool = str(item.get("tool") or "")
+        if tool == "spawn_agent":
+            prompt = str(item.get("prompt") or "")
+            return [
+                AgentSpawnEntry(
+                    agent_type="",
+                    prompt=prompt,
+                    description=prompt,
+                    tool_name=tool,
+                    tool_use_id=str(thread_id),
+                    **{**base, "id": f"{thread_id}:agent_spawn"},
+                )
+                for thread_id in item.get("receiver_thread_ids") or []
+            ]
+        return [
+            ToolResultEntry(
+                tool_use_id=str(thread_id),
+                tool_output=str(state.get("message") or ""),
+                is_error=state.get("status") != "completed",
+                file_path=None,
+                tool_name="spawn_agent",
+                **{**base, "id": f"{thread_id}:tool_result"},
+            )
+            for thread_id, state in (item.get("agents_states") or {}).items()
+            if state.get("status") in _CODEX_ENDED_STATES
+        ]
 
     # ── rollout response_item ──────────────────────────────────────────────
 

@@ -23,7 +23,7 @@ import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { TabStrip } from '@src/components/tabs/TabStrip';
 import { isTypeIdLikeName } from '@src/components/terminal/rename-rules';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { globalHomeDock, resumeDock } from '@src/tabs/project-entry';
+import { landAfterClose } from '@src/tabs/project-entry';
 import { useTabCloser } from '@src/tabs/tab-close-request';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useStripTabs, useTabStripItems } from '@src/tabs/tab-row-item';
@@ -31,7 +31,7 @@ import { EntityBatchHydrator } from '@src/components/entity-batch/EntityBatchHyd
 import { closeTabsWithLifecycle, closeTabWithLifecycle } from '@src/tabs/tab-content-lifecycle';
 import { useSyncContentTabNames } from '@src/tabs/use-tab-manager';
 import { useTerminalStripController } from '@src/tabs/useTerminalStripController';
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useNavigation } from 'react-router';
 
 export interface UnifiedTabStripProps {
@@ -157,28 +157,9 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
     [tabByKey, navigation],
   );
 
-  // Where to go when the active tab(s) close: another of THIS STRIP'S OWN chips;
-  // when the project's last tab closed, the project's HOME — its home agent when
-  // one is configured, else the tabless home (`goHome({ homePage: true })`, the
-  // Home button's own path; closing the home agent's own chat lands on the plain
-  // home rather than reopening it). Never a project-page chip.
-  //
-  // Candidates come from `tabs`, not `allTabs`: it already carries the scope rule,
-  // so the landing spot tracks it for free, and it cannot offer a tab that has no
-  // chip here. `allTabs` can — a workspace child, which `topLevelTabsForProject`
-  // filters out — and then closing a lit ancestor "navigates" to the very child
-  // being orphaned, i.e. nowhere. `resolveNext` won't catch that: it filters on
-  // disabled/target, never on parentage.
   const navigateAfterClose = useCallback(
-    (closing: Tab[]) => {
-      const closingIds = new Set(closing.map((t) => t.id));
-      const remaining = tabs.filter((t) => !closingIds.has(t.id));
-      const next = resumeDock(tabManager.resolveNext(remaining, new Set()), allTabs);
-      if (next) navigation.openDock(next, undefined, { topLevel: true });
-      else if (projectId) navigation.goHome({ homePage: true });
-      else navigation.openDock(globalHomeDock());
-    },
-    [tabs, allTabs, projectId, navigation],
+    (closing: Tab[]) => landAfterClose(navigation, closing, projectId, tabs),
+    [tabs, projectId, navigation],
   );
 
   const handleClose = useCallback(
@@ -248,6 +229,17 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
 
   // Content asking to close the tab it is shown in closes it the same way the X does.
   useTabCloser(tabByKey, handleClose);
+
+  // The on-screen tab closed from OUTSIDE the strip (`flow tab close`, another
+  // window): its chip vanishes while the URL still names it. Land where the X would.
+  const shownBefore = useRef<string | null>(null);
+  useEffect(() => {
+    const prev = shownBefore.current;
+    shownBefore.current = urlActiveKey && tabByKey.has(urlActiveKey) ? urlActiveKey : null;
+    if (!prev || prev !== urlActiveKey) return;
+    if (allTabs.some((t) => tabKey(t) === prev)) return; // moved (e.g. nested), not closed
+    navigateAfterClose([]);
+  }, [urlActiveKey, tabByKey, allTabs, navigateAfterClose]);
 
   // Keyboard shortcuts (the strip owns them): mod+W close active, mod+T new
   // terminal, mod+PgUp/PgDn cycle. Mac=Ctrl, Windows=Meta, Linux=Alt.

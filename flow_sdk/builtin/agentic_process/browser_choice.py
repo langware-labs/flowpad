@@ -295,12 +295,12 @@ def proof(process: "AgenticProcess", launch: BrowserLaunch, last_use: Optional[d
 
 
 def extension_hint() -> dict:
-    """What Claude Code last recorded about the extension (``~/.claude.json``). A hint:
+    """What Claude Code last recorded about the extension (the workers' ``.claude.json``). A hint:
     the live answer is only known inside a session, on its next browser call."""
-    from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
+    from flow_sdk.fs_store.operations.claude_settings import claude_json_path  # noqa: PLC0415
 
     try:
-        data = json.loads((get_instance_settings().user_home / ".claude.json").read_text())
+        data = json.loads(claude_json_path().read_text())
     except (OSError, ValueError):
         return {"installed": False, "device": ""}
     return {

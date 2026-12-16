@@ -4,6 +4,7 @@ import { FlowpadAssistantButton } from '@src/components/floating-chat';
 import { useIsDev, useIsVibe } from '@src/components/view-mode';
 import { buildHubRailItems, type HubItem, type RailIcon } from './hub-rail';
 import { OrgTeamsButton } from './OrgTeamsButton';
+import { SessionSurfaceRailButton } from './SessionSurfaceRailButton';
 import { RAIL_ITEMS, type RailItemId } from './rail-visibility';
 import { Button } from '@src/components/ui/button';
 import { UserDropdown } from '@src/pages/flow-page/content-panel/user-dropdown/user-dropdown';
@@ -246,6 +247,7 @@ export function CollapsedSidebar() {
             </Button>
           )}
           {AMBIENT_JOURNEYS_ENABLED && <JourneyBadge />}
+          <SessionSurfaceRailButton />
           {/* Desk only: the hub rail already carries an `organization` entry to the
               same ViewType, and two buttons for one destination lights both. */}
           {!hubMode && <OrgTeamsButton />}

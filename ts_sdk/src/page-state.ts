@@ -106,7 +106,7 @@ export function showPageStateError(reason: Reason): void {
 const OFFLINE = '[data-testid="flowpad-page-offline"]';
 
 /** Say, inside the page, that Flowpad cannot be reached: a small tag in the corner the user can close. Never blocks the page. */
-export function showOfflineTag(): void {
+function showOfflineTag(): void {
   if (typeof document === 'undefined' || document.querySelector(OFFLINE)) return;
   const tag = document.createElement('div');
   tag.setAttribute('data-testid', 'flowpad-page-offline');
@@ -126,9 +126,43 @@ export function showOfflineTag(): void {
   (document.body ?? document.documentElement).append(tag);
 }
 
-/** Take the offline tag away: a call got through. */
-export function hideOfflineTag(): void {
+/** Take the offline tag away. */
+function hideOfflineTag(): void {
   if (typeof document !== 'undefined') document.querySelector(OFFLINE)?.remove();
+}
+
+/** Set once the tag follows a live connection (`offlineTagFollows`); single calls then say nothing about it. */
+let followsConnection = false;
+
+/** A call got an answer, so Flowpad is running. */
+export function callAnswered(): void {
+  if (!followsConnection) hideOfflineTag();
+}
+
+/** A call got no answer, so Flowpad may be down. */
+export function callUnanswered(): void {
+  if (!followsConnection) showOfflineTag();
+}
+
+interface ConnectionEvents {
+  on(event: 'on_open' | 'on_reconnect_failed', listener: () => void): unknown;
+}
+
+/**
+ * For the app itself, which holds a live connection: show the tag once per outage, when a redial has failed
+ * (a drop that reconnects at once stays silent), and take it away when the connection opens.
+ */
+export function offlineTagFollows(connection: ConnectionEvents): void {
+  followsConnection = true;
+  let said = false;
+  connection.on('on_reconnect_failed', () => {
+    if (!said) showOfflineTag();
+    said = true;
+  });
+  connection.on('on_open', () => {
+    said = false;
+    hideOfflineTag();
+  });
 }
 
 export interface HtmlPage {

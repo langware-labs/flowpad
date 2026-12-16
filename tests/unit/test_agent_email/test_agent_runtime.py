@@ -124,3 +124,13 @@ async def test_a_reused_session_runs_on_the_definitions_current_model(mail_db, t
 
     assert again.id == first.id and again.cli_config["model"] == "md"
     assert (await AgenticProcess.get_by_id(first.id)).cli_config["model"] == "md"
+    assert again.context_data["agent_model"] == "md"
+
+    agent.model = None
+    await agent.save()
+    cleared = await engine.process_for(session)
+    assert not cleared.cli_config.get("model") and not cleared.context_data.get("agent_model")
+
+    cleared.cli_config = {**cleared.cli_config, "model": "user-choice"}
+    await cleared.save()
+    assert (await engine.process_for(session)).cli_config["model"] == "user-choice"

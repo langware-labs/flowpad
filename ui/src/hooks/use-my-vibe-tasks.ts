@@ -55,13 +55,19 @@ export function incomingHelpTasks(tasks: Task[], me: TaskViewer): Task[] {
 }
 
 /**
- * Of the open plain tasks, the ones of this machine only that are mine to do: assigned to me ("Task it",
+ * A plain task two people hold: the hub has it (`remote`, what assigning to a person makes) and I did not
+ * give it to myself. One I gave myself is my own task, even when the hub holds it.
+ */
+export const isSharedPlainTask = (task: Task) => !!task.remote && !isSelfAssigned(task);
+
+/**
+ * Of the open plain tasks, the ones not shared ({@link isSharedPlainTask}) that are mine to do: assigned to me ("Task it",
  * the board) or to nobody. One with another assignee, an agent's (delegated) or a group's member row is not.
  */
 export function myLocalTasks(tasks: Task[], me: TaskViewer): Task[] {
   return tasks
     .filter((task) => {
-      if (task.remote || task.parent_id || isDelegatedTask(task)) return false;
+      if (isSharedPlainTask(task) || task.parent_id || isDelegatedTask(task)) return false;
       return (!taskAssignee(task) || isTaskAssignee(task, me)) && isOpenTask(task);
     })
     .sort(byNewestTask);
@@ -106,21 +112,22 @@ export function isWaitingForReply(task: Pick<Task, 'status'>): boolean {
 }
 
 /**
- * Which open requests wait on ME — what the button counts and the "Asked of you" tab lists:
+ * Which open requests wait on ME — what the button counts and the "Needs you" tab lists:
  * - asked of me, unless I replied and it waits for them (`waiting_reply`);
  * - asked by me, when the helper asked me to check the fix or asked a question (`waiting_reply`);
  * - a desk ticket of mine with an unread reply.
- * Everything open, both ways, is the "Open tasks" tab.
+ * With `onMe` false, the rest: what waits on the other side, the "Open tasks" tab. A request is in exactly one.
  */
 export function splitHelpRows<T extends { unread: number }>(
   rows: VibeTaskRow[],
   incoming: VibeTaskRow[],
   tickets: T[],
+  onMe = true,
 ): { incoming: VibeTaskRow[]; outgoing: VibeTaskRow[]; tickets: T[] } {
   return {
-    incoming: incoming.filter((row) => needsMe(row, 'incoming')),
-    outgoing: rows.filter((row) => needsMe(row, 'outgoing')),
-    tickets: tickets.filter((row) => row.unread > 0),
+    incoming: incoming.filter((row) => needsMe(row, 'incoming') === onMe),
+    outgoing: rows.filter((row) => needsMe(row, 'outgoing') === onMe),
+    tickets: tickets.filter((row) => row.unread > 0 === onMe),
   };
 }
 
@@ -138,9 +145,8 @@ export function needsMe(row: VibeTaskRow, direction: HelpDirection): boolean {
 
 // Every project and none: a request does not follow the project on screen.
 export const VIBE_HELP_TASKS = new QueryRequest({ type: Task.type, name: 'vibeHelpTasks', query: { kind: TaskKind.VIBE } });
-/** Every plain task still to do. One two people hold (`remote`: the hub has it, which is what assigning to
- *  a person makes) waits on one of them like a help request does; one of this machine only waits on me
- *  when it is mine ({@link myLocalTasks}). */
+/** Every plain task still to do. One two people hold ({@link isSharedPlainTask}) waits on one of them like
+ *  a help request does; any other waits on me when it is mine ({@link myLocalTasks}). */
 export const OPEN_PLAIN_TASKS = new QueryRequest({
   type: Task.type,
   name: 'openPlainTasks',
@@ -171,9 +177,9 @@ const NO_TASKS: Task[] = [];
 const NO_TICKETS: Conversation[] = [];
 
 /** The tasks the button reads, by how each waits: `open` I asked, `asked` asked of me (both shared),
- *  `local` mine on this machine only. */
+ *  `local` my own. */
 export function pendingTaskGroups(help: Task[], plain: Task[], me: TaskViewer) {
-  const shared = [...help, ...plain.filter((task) => task.remote)];
+  const shared = [...help, ...plain.filter(isSharedPlainTask)];
   return {
     open: openHelpTasks(shared, me),
     asked: incomingHelpTasks(shared, me),

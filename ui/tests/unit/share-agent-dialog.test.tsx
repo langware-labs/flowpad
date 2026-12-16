@@ -35,7 +35,9 @@ function renderDialog() {
 
 describe('ShareAgentDialog', () => {
   beforeEach(() => shareAgentByEmail.mockReset());
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+  });
 
   it('sends the picked address and closes on success', async () => {
     shareAgentByEmail.mockResolvedValue({ granted: ['bob@example.com'], failed: [] });
