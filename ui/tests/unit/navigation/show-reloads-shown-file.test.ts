@@ -7,8 +7,11 @@ type ProcessOp = (typeId: TypeId, op: 'update', data: unknown) => void;
 const ops = vi.hoisted(() => ({ latest: null as unknown }));
 vi.mock('@sdk/react/hooks', () => ({ useEntityOps: (_types: unknown, cb: unknown) => void (ops.latest = cb) }));
 const onProcessUpdate: ProcessOp = (...args) => (ops.latest as ProcessOp)(...args);
-vi.mock('@src/navigation/present-dock-tab', () => ({ presentDockTab: vi.fn(async () => undefined) }));
-const screen = vi.hoisted(() => ({ navigation: { openDock: vi.fn(), replaceDock: vi.fn(), enterVibe: vi.fn() }, currentDock: null as unknown }));
+vi.mock('@src/navigation/present-dock-tab', () => ({ presentDockTab: vi.fn(() => Promise.resolve()) }));
+const screen = vi.hoisted(() => ({
+  navigation: { openDock: vi.fn(), replaceDock: vi.fn(), enterVibe: vi.fn() },
+  currentDock: null as unknown,
+}));
 vi.mock('@src/navigation', () => ({ useDockNavigation: () => screen }));
 vi.mock('@src/tabs/tab-content-lifecycle', () => ({ makeVibeTab: vi.fn() }));
 
@@ -50,14 +53,17 @@ describe('the first show of a session whose tab is on Vibe auto', () => {
       placement: { tab_id: 'tab-1', host: false, project_id: null, enter: true },
     });
 
-  it('on screen: one navigation to the item inside the session\'s Vibe', () => {
+  it("on screen: one navigation to the item inside the session's Vibe", () => {
     screen.currentDock = DockPointer.forSession(PROCESS.id);
     vi.mocked(presentDockTab).mockClear();
     renderHook(() => useShowTargetListener());
     enter('/tmp/report/a.html');
     const [dock] = screen.navigation.openDock.mock.calls.at(-1)!;
     expect(dock.hostProcessId).toBe(HOST);
-    expect(presentDockTab).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ afterTabId: 'tab-1' }));
+    expect(presentDockTab).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ afterTabId: 'tab-1' }),
+    );
   });
 
   it('in the background: nobody navigates; the tab becomes a Vibe tab and the item its child', async () => {
@@ -75,6 +81,25 @@ describe('the first show of a session whose tab is on Vibe auto', () => {
     expect(slot).toMatchObject({ parentTabId: 'tab-1' });
   });
 
+  it('another session opens as a tab beside: nobody navigates and the tab does not become Vibe', async () => {
+    screen.currentDock = DockPointer.forSession(PROCESS.id);
+    screen.navigation.openDock.mockClear();
+    vi.mocked(presentDockTab).mockClear();
+    vi.mocked(makeVibeTab).mockClear();
+    renderHook(() => useShowTargetListener());
+    dataManager.emit('on_entity_event', PROCESS, 'on_show', {
+      kind: 'dock',
+      view_type: 'shell',
+      page: 'desk',
+      pointer: 'agentic_process-0474f4fa-5dba-4c1a-af02-fa8e872c49ab',
+      placement: { tab_id: 'tab-1', host: false, project_id: null, enter: true },
+    });
+    await vi.waitFor(() => expect(presentDockTab).toHaveBeenCalled());
+    expect(vi.mocked(presentDockTab).mock.calls.at(-1)![1]).toMatchObject({ afterTabId: 'tab-1', parentTabId: null });
+    expect(screen.navigation.openDock).not.toHaveBeenCalled();
+    expect(makeVibeTab).not.toHaveBeenCalled();
+  });
+
   it('a stored show replayed later never enters: the user may have left Vibe since', () => {
     screen.currentDock = DockPointer.forSession(PROCESS.id);
     screen.navigation.openDock.mockClear();
@@ -85,7 +110,11 @@ describe('the first show of a session whose tab is on Vibe auto', () => {
     onProcessUpdate(PROCESS, 'update', {
       id: PROCESS.id,
       type: PROCESS.type,
-      context_data: { last_shown: stored, show_placement: placement, display_stack: [{ shown_at: new Date(Date.now() + 1000).toISOString() }] },
+      context_data: {
+        last_shown: stored,
+        show_placement: placement,
+        display_stack: [{ shown_at: new Date(Date.now() + 1000).toISOString() }],
+      },
     });
     expect(screen.navigation.openDock).not.toHaveBeenCalled();
     expect(presentDockTab).not.toHaveBeenCalled();

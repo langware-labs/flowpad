@@ -30,9 +30,7 @@ function seed({ lastShown, withDisplayTab = true }: { lastShown: unknown; withDi
   // A REAL Tab row built from the REAL pointer serialization — `tabForDockKey`
   // resolves identity through `Tab.getKey()`, so a hand-shaped object would prove
   // nothing about whether the hashes actually agree.
-  const displayDock = DockPointer.forFile(DOC_PATH)
-    .withViewMode(ViewMode.Vibe)
-    .withHost(HOST);
+  const displayDock = DockPointer.forFile(DOC_PATH).withViewMode(ViewMode.Vibe).withHost(HOST);
   const row = new Tab({
     id: '2b1d2f45-6f6a-5a3c-9c31-1c3a5f7b9d10',
     pointer: displayDock.toJSON(),
@@ -90,6 +88,12 @@ describe('vibe display restore redirect', () => {
     // A shell target lives on as its own child tab; re-entering it would drag the
     // user back into a terminal on every reload.
     seed({ lastShown: { kind: 'shell', id: '2f0c1f9e-1111-4222-8333-444455556666' } });
+    expect(restoreDisplayRedirect(PROCESS_ID, REQUEST_PATH, { viewMode: ViewMode.Vibe })).toBeNull();
+  });
+
+  it('never restores another session: it would replace this one on every click of its tab', () => {
+    const pointer = 'agentic_process-0474f4fa-5dba-4c1a-af02-fa8e872c49ab';
+    seed({ lastShown: { kind: 'dock', view_type: 'shell', page: 'desk', pointer } });
     expect(restoreDisplayRedirect(PROCESS_ID, REQUEST_PATH, { viewMode: ViewMode.Vibe })).toBeNull();
   });
 
