@@ -32,6 +32,7 @@ import {
 import { useEntity } from '@sdk/react/hooks';
 import { isFolderShape, type TypeShape } from '@sdk/FlowSync/schema';
 import { lazy, Suspense, useMemo } from 'react';
+import { EDITOR_MODULES } from './editor-modules';
 import { useQuery } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { useAgentContext } from '@src/components/agent-layout/agent-layout';
@@ -61,105 +62,105 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { assetOccurrenceMainRef, ReadOnlyAssetPreview } from './ReadOnlyAssetPreview';
 
-const CodeEditor = lazy(() => import('@src/components/code-editor/CodeEditor'));
+const CodeEditor = lazy(() => EDITOR_MODULES.code());
 const HtmlPreview = lazy(() =>
-  import('@src/components/html-preview/HtmlPreview').then((m) => ({ default: m.HtmlPreview })),
+  EDITOR_MODULES.html().then((m) => ({ default: m.HtmlPreview })),
 );
 const MediaViewer = lazy(() =>
-  import('@src/components/media-viewer/MediaViewer').then((m) => ({ default: m.MediaViewer })),
+  EDITOR_MODULES.image().then((m) => ({ default: m.MediaViewer })),
 );
 const PdfViewer = lazy(() =>
-  import('@src/components/pdf-viewer/PdfViewer').then((m) => ({ default: m.PdfViewer })),
+  EDITOR_MODULES.pdf().then((m) => ({ default: m.PdfViewer })),
 );
 const DocxViewer = lazy(() =>
-  import('@src/components/docx-viewer/DocxViewer').then((m) => ({ default: m.DocxViewer })),
+  EDITOR_MODULES.docx().then((m) => ({ default: m.DocxViewer })),
 );
 const IcsViewer = lazy(() =>
-  import('@src/components/ics-viewer/IcsViewer').then((m) => ({ default: m.IcsViewer })),
+  EDITOR_MODULES.ics().then((m) => ({ default: m.IcsViewer })),
 );
 const ArchivePreview = lazy(() =>
-  import('@src/components/archive-preview/ArchivePreview').then((m) => ({ default: m.ArchivePreview })),
+  EDITOR_MODULES.archive().then((m) => ({ default: m.ArchivePreview })),
 );
 const ValueViewer = lazy(() =>
-  import('@src/components/value-viewer/ValueViewer').then((m) => ({ default: m.ValueViewer })),
+  EDITOR_MODULES.value().then((m) => ({ default: m.ValueViewer })),
 );
 const PlainMarkdownAssetEditor = lazy(() =>
-  import('./markdown/PlainMarkdownAssetEditor').then((m) => ({ default: m.PlainMarkdownAssetEditor })),
+  EDITOR_MODULES.markdown().then((m) => ({ default: m.PlainMarkdownAssetEditor })),
 );
 const MarkdownEditor = lazy(() =>
   import('./markdown/MarkdownEditor').then((m) => ({ default: m.MarkdownEditor })),
 );
 const SkillAssetEditor = lazy(() =>
-  import('./skill/SkillAssetEditor').then((m) => ({ default: m.SkillAssetEditor })),
+  EDITOR_MODULES.skill().then((m) => ({ default: m.SkillAssetEditor })),
 );
 const TaskAssetEditor = lazy(() =>
-  import('./task/TaskAssetEditor').then((m) => ({ default: m.TaskAssetEditor })),
+  EDITOR_MODULES.task().then((m) => ({ default: m.TaskAssetEditor })),
 );
 const AgentProfileEditor = lazy(() =>
-  import('./agent-profile/AgentProfileEditor').then((m) => ({ default: m.AgentProfileEditor })),
+  EDITOR_MODULES.agent().then((m) => ({ default: m.AgentProfileEditor })),
 );
 const AppEditor = lazy(() =>
-  import('./app-profile/AppEditor').then((m) => ({ default: m.AppEditor })),
+  EDITOR_MODULES.app().then((m) => ({ default: m.AppEditor })),
 );
 const AgentChildView = lazy(() =>
   import('./agent-profile/AgentChildView').then((m) => ({ default: m.AgentChildView })),
 );
 const CredentialView = lazy(() =>
-  import('@src/components/credentials-view/CredentialView').then((m) => ({ default: m.CredentialView })),
+  EDITOR_MODULES.credential().then((m) => ({ default: m.CredentialView })),
 );
 const SubAgentAssetEditor = lazy(() =>
-  import('./subagent/SubAgentAssetEditor').then((m) => ({ default: m.SubAgentAssetEditor })),
+  EDITOR_MODULES.subagent().then((m) => ({ default: m.SubAgentAssetEditor })),
 );
 const AgentTraceAssetEditor = lazy(() =>
-  import('./agent-trace/AgentTraceAssetEditor').then((m) => ({ default: m.AgentTraceAssetEditor })),
+  EDITOR_MODULES.agent_trace().then((m) => ({ default: m.AgentTraceAssetEditor })),
 );
 const DynamicWorkflowAssetEditor = lazy(() =>
-  import('./dynamic-workflow/DynamicWorkflowAssetEditor').then((m) => ({ default: m.DynamicWorkflowAssetEditor })),
+  EDITOR_MODULES.dynamic_workflow().then((m) => ({ default: m.DynamicWorkflowAssetEditor })),
 );
 const UsageReportAssetEditor = lazy(() =>
-  import('./usage-report/UsageReportAssetEditor').then((m) => ({ default: m.UsageReportAssetEditor })),
+  EDITOR_MODULES.usage_report().then((m) => ({ default: m.UsageReportAssetEditor })),
 );
 const AssetCleanupReportAssetEditor = lazy(() =>
-  import('./asset-cleanup/AssetCleanupReportAssetEditor').then((m) => ({ default: m.AssetCleanupReportAssetEditor })),
+  EDITOR_MODULES.asset_cleanup_report().then((m) => ({ default: m.AssetCleanupReportAssetEditor })),
 );
 const JourneyViewer = lazy(() =>
-  import('@src/journey/JourneyViewer').then((m) => ({ default: m.JourneyViewer })),
+  EDITOR_MODULES.journey().then((m) => ({ default: m.JourneyViewer })),
 );
 const WizardViewer = lazy(() =>
-  import('./wizard/WizardViewer').then((m) => ({ default: m.WizardViewer })),
+  EDITOR_MODULES.wizard().then((m) => ({ default: m.WizardViewer })),
 );
 const AssetSetupViewer = lazy(() =>
-  import('./asset-setup/AssetSetupViewer').then((m) => ({ default: m.AssetSetupViewer })),
+  EDITOR_MODULES.asset_setup().then((m) => ({ default: m.AssetSetupViewer })),
 );
 const ComputeOpViewer = lazy(() =>
-  import('./compute-op/ComputeOpViewer').then((m) => ({ default: m.ComputeOpViewer })),
+  EDITOR_MODULES.compute_op().then((m) => ({ default: m.ComputeOpViewer })),
 );
 const LlmEndpointAssetView = lazy(() =>
-  import('./llm-endpoint/LlmEndpointAssetView').then((m) => ({ default: m.LlmEndpointAssetView })),
+  EDITOR_MODULES.llm_endpoint().then((m) => ({ default: m.LlmEndpointAssetView })),
 );
 const DiagnosisRequestView = lazy(() =>
-  import('./diagnosis-request/DiagnosisRequestView').then((m) => ({ default: m.DiagnosisRequestView })),
+  EDITOR_MODULES.diagnosis_request().then((m) => ({ default: m.DiagnosisRequestView })),
 );
 const McpViewer = lazy(() =>
-  import('@src/components/assets/editor/mcp/McpViewer').then((m) => ({ default: m.McpViewer })),
+  EDITOR_MODULES.mcp().then((m) => ({ default: m.McpViewer })),
 );
 const ChartAssetEditor = lazy(() =>
-  import('./chart/ChartAssetEditor').then((m) => ({ default: m.ChartAssetEditor })),
+  EDITOR_MODULES.chart().then((m) => ({ default: m.ChartAssetEditor })),
 );
 const DeckTemplateViewer = lazy(() =>
-  import('./deck-template/DeckTemplateViewer').then((m) => ({ default: m.DeckTemplateViewer })),
+  EDITOR_MODULES.deck_template().then((m) => ({ default: m.DeckTemplateViewer })),
 );
 const DeckViewer = lazy(() =>
-  import('./deck/DeckViewer').then((m) => ({ default: m.DeckViewer })),
+  EDITOR_MODULES.deck().then((m) => ({ default: m.DeckViewer })),
 );
 const McpAppPreview = lazy(() =>
-  import('@src/components/mcp-app-preview/McpAppPreview').then((m) => ({ default: m.McpAppPreview })),
+  EDITOR_MODULES.mcp_app().then((m) => ({ default: m.McpAppPreview })),
 );
 const SpreadsheetAssetEditor = lazy(() =>
-  import('./spreadsheet/SpreadsheetAssetEditor').then((m) => ({ default: m.SpreadsheetAssetEditor })),
+  EDITOR_MODULES.spreadsheet().then((m) => ({ default: m.SpreadsheetAssetEditor })),
 );
 const DocumentFileViewer = lazy(() =>
-  import('./document-file/DocumentFileViewer').then((m) => ({ default: m.DocumentFileViewer })),
+  EDITOR_MODULES.document_file().then((m) => ({ default: m.DocumentFileViewer })),
 );
 
 interface AssetEditorRouterProps {
