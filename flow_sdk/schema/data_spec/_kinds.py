@@ -81,6 +81,7 @@ def register_builtin_kinds() -> None:
     import flow_sdk.schema.data_spec.data_schema_spec  # noqa: F401  — registers ``data_schema.field`` / ``data_schema.rule``
     import flow_sdk.schema.data_spec.dataset_spec  # noqa: F401  — self-registering leaves
     import flow_sdk.schema.data_spec.decision_spec  # noqa: F401  — registers ``decision.spec`` / ``decision.result`` and their questions / answers
+    import flow_sdk.schema.data_spec.deployment_check_spec  # noqa: F401  — registers ``deployment.facts`` / ``deployment.verdict`` / ``deployment.check``
     import flow_sdk.schema.data_spec.deployment_secrets_spec  # noqa: F401  — registers ``deployment.secrets``
     import flow_sdk.schema.data_spec.deployment_timeline_spec  # noqa: F401  — registers ``deployment.timeline`` / ``deployment.timeline_event`` / ``deployment.thread(s)`` / ``deployment.process`` / ``deployment.code``
     import flow_sdk.schema.data_spec.diagnose_spec  # noqa: F401  — registers ``diagnose`` / ``diagnosis`` / ``flow.context``

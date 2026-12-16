@@ -1234,16 +1234,17 @@ class Deployment(Entity):
         """`GET /deployment/<id>/tool_problems` — what this machine still lacks for it, checked now: the declared
         tools, and (:class:`MachineProblemsSpec`) each variable its vault choice points at a vault this machine
         cannot read. The hub asks the machine this on its health sweep, and keeps the answer on its row."""
-        from flow_sdk.builtin.readiness import recheck_tools  # noqa: PLC0415
         from flow_sdk.responses.response import ApiSuccessResponse  # noqa: PLC0415
 
-        if self.is_local:
-            answer = MachineProblemsSpec(
-                tool_problems=await recheck_tools(self), vault_problems=await self._vault_problems()
-            )
-        else:
-            answer = MachineProblemsSpec(tool_problems=self.tool_problems)
-        return ApiSuccessResponse(data=answer.model_dump(mode="json"))
+        return ApiSuccessResponse(data=(await self.machine_problems()).model_dump(mode="json"))
+
+    async def machine_problems(self) -> MachineProblemsSpec:
+        """What this machine lacks for it, checked now when it runs here; else as last recorded."""
+        from flow_sdk.builtin.readiness import recheck_tools  # noqa: PLC0415
+
+        if not self.is_local:
+            return MachineProblemsSpec(tool_problems=self.tool_problems)
+        return MachineProblemsSpec(tool_problems=await recheck_tools(self), vault_problems=await self._vault_problems())
 
     async def _vault_problems(self) -> dict[str, VaultUnread]:
         """Each variable this deployment points at a vault (``FLOWPAD_VAULT_REFS``) this machine cannot read it from."""
@@ -1371,6 +1372,32 @@ class Deployment(Entity):
             deployment_process.leave_standby(own)
             await self.save()
         return ApiSuccessResponse(data={"on": on})
+
+    @action.post(action_name="check")
+    async def check_action(self):
+        """`POST /deployment/<id>/check {before?}` — start checking that it works here (``builtin/deployment_check``);
+        answers the call, read with ``check_result``. ``before``: the ``deployment.facts`` an upgrade is judged by."""
+        from flow_sdk.builtin.deployment_check import CHECK_BLOCK, block  # noqa: PLC0415
+        from flow_sdk.core.compute.declared_value import DeclaredShapeError  # noqa: PLC0415
+        from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
+        from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
+
+        request_info = get_current_request_info()
+        before = ((await request_info.get_post_data() if request_info else None) or {}).get("before")
+        if not self.is_local:
+            return ApiFailResponse(message="only a deployment on this machine is checked here", status_code=400)
+        try:
+            call = await (await block(CHECK_BLOCK)).start(input={"deployment": str(self.id), "before": before})
+        except DeclaredShapeError as exc:
+            return ApiFailResponse(message=str(exc), status_code=422)
+        return ApiSuccessResponse(data=call.model_dump(mode="json"))
+
+    @action.get(action_name="check_result")
+    async def check_result_action(self, call_id: str):
+        """`GET /deployment/<id>/check_result?call_id=` — a started check: its state and, completed, its answer."""
+        from flow_sdk.builtin.deployment_check import CHECK_BLOCK, block  # noqa: PLC0415
+
+        return await (await block(CHECK_BLOCK)).get_call_action(call_id)
 
     @action.get(action_name="runs")
     async def runs_action(self):

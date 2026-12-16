@@ -6,6 +6,7 @@ typed line must be one that shell runs — FLOWPAD-2255: a POSIX-quoted line nev
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 
 import pytest
@@ -64,5 +65,33 @@ async def test_standby_waits_for_the_answer_being_given_and_changes_nothing_when
         assert deployment_process.in_standby(own)
         assert (await bootstrapped_client.post(url, json={"on": False})).json()["data"] == {"on": False}
         assert not deployment_process.in_standby(own)
+    finally:
+        await row.delete()
+
+
+@pytest.mark.asyncio
+async def test_a_check_is_started_and_its_answer_read_and_the_next_one_is_judged_by_it(bootstrapped_client):
+    row = Deployment(
+        name=f"check-{uuid.uuid4().hex[:6]}",
+        parent_type_id=f"project-{uuid.uuid4()}",
+        target={"provider": "local", "scope": "machine", "location": "here"},
+    )
+    await row.save()
+    url = f"/api/v1/graph/deployment/{row.id}"
+
+    async def check(before):
+        call = (await bootstrapped_client.post(f"{url}/check", json={"before": before})).json()["data"]
+        while call["state"] == "running":
+            await asyncio.sleep(0.05)
+            read = await bootstrapped_client.get(f"{url}/check_result", params={"call_id": call["call_id"]})
+            call = read.json()["data"]
+        assert call["state"] == "completed", call
+        return call["result"]["value"]
+
+    try:
+        first = await check(None)
+        assert first["verdict"] is None and first["facts"]["problems"] == {}
+        answered = {**first["facts"], "agent": "helper", "answered": True}
+        assert (await check(answered))["verdict"]["works"] is False
     finally:
         await row.delete()
