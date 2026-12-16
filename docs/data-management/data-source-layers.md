@@ -113,16 +113,19 @@ Not done here, moved on:
 - 3.3, a Credential for Me with no project: saving with `scope: user` already works; the screen's choice is phase 6.
 - Readiness still names a ONE_OF group's values by `active_way` (`_needed_names`); it moves with phase 4.
 
-#### Phase 4: needs and readiness
+#### Phase 4: needs and readiness (4.1 and 4.2 done, December 2026)
 
-| # | Change | Size |
-|---|---|---|
-| 4.1 | A requirement carries its group | M |
-| 4.2 | The optional mark survives; an optional need never blocks a deploy | S |
-| 4.3 | A project's own `dependencies` are read the same way (an agent's already are) | S |
-| 4.4 | An inline Credential becomes a real one on create; a sign-in method counts as a connection need | M |
-| 4.5 | Agents and projects share one readiness answer; the deploy gate gets Connect | M |
-| 4.6 | `connect-data-source` teaches `dependencies` | done |
+| # | What holds now |
+|---|---|
+| 4.1 | A connection requirement keeps its group from the driver's `dependencies` through readiness and setup: setup collects needs by (provider, group), so Gmail is a row of its own beside Drive, checked against its own grant |
+| 4.2 | The optional mark survives into setup's requirement, and `ReadinessItemSpec.blocks` is false for an optional need: it is suggested, never a reason to refuse a deploy |
+
+Still open:
+- 4.3 needs a decision: a project has no field for its own needs. flow.json's `dependencies` are other
+  projects; today a project declares a connection only as a `kind: oauth` Credential, which phase 9 removes.
+- 4.4 (an inline Credential becomes a real one; a sign-in method counts as a connection need) and 4.5 (one
+  readiness answer for agents and projects, Connect in the deploy gate) are not started.
+- 4.6 was done before.
 
 **User gains:** deploy says exactly what is missing, with a button.
 

@@ -192,6 +192,8 @@ class _Connection:
 
     scopes: list[str] = field(default_factory=list)
     roots: list[RootRef] = field(default_factory=list)
+    #: Every root that needs it marked it optional: setup suggests it, never blocks on it.
+    optional: bool = True
 
 
 @dataclass
@@ -200,7 +202,7 @@ class _Needs:
     by provider, what nothing declares (gaps) — and the sources walked, for whoever reads on."""
 
     packs: dict[str, list[RootRef]] = field(default_factory=dict)
-    oauth: dict[str, _Connection] = field(default_factory=dict)
+    oauth: dict[tuple[str, str], _Connection] = field(default_factory=dict)
     gaps: list[SetupRequirementSpec] = field(default_factory=list)
     tools: dict[str, list[RootRef]] = field(default_factory=dict)
     sources: list[Any] = field(default_factory=list)
@@ -210,7 +212,7 @@ class _Needs:
     def needs_credential(self, spec: Any) -> bool:
         """Whether a root still needs the credential row ``spec`` — what keeps a derived row alive."""
         if spec.is_oauth:
-            return str(spec.provider or "").lower() in self.oauth
+            return any(provider == str(spec.provider or "").lower() for provider, _ in self.oauth)
         return str(spec.name) in self.packs
 
 
@@ -230,8 +232,10 @@ async def _needs_of_roots(project: "Project", known: Any = None) -> _Needs:
         """Fold one requirement into the plan; the variable name when nothing declares it."""
         if grant := connection_of(req):
             provider, scopes = grant
-            conn = needs.oauth.setdefault(str(provider).lower(), _Connection())
+            # By (provider, scope group): Gmail is its own sign-in beside Drive.
+            conn = needs.oauth.setdefault((str(provider).lower(), req.group or ""), _Connection())
             conn.scopes = _union([*conn.scopes, *scopes])
+            conn.optional = conn.optional and req.optional
             conn.roots = _union([*conn.roots, root], _by_typeid)
         elif req.kind == REQUIREMENT_CREDENTIAL:
             needs.packs[req.name] = _union([*needs.packs.get(req.name, []), root], _by_typeid)
@@ -458,7 +462,7 @@ def _from_template(
 
 
 async def _undeclared_connections(
-    project: "Project", wanted: dict[str, _Connection], templates: dict[str, Any], skips: dict
+    project: "Project", wanted: dict[tuple[str, str], _Connection], templates: dict[str, Any], skips: dict
 ) -> list[SetupRequirementSpec]:
     """The connections the roots act through that no project row holds yet. Nothing is written here: the setup
     step (``requirement_step``) or the source's create declares the row; until then the template (or the
@@ -471,29 +475,32 @@ async def _undeclared_connections(
     if not wanted:
         return []
     asked = {}
-    for provider, conn in wanted.items():
-        template = templates.get(provider)
+    for (provider, group), conn in wanted.items():
+        template = None if group else templates.get(provider)
         template = template if template is not None and template.is_oauth else None
-        asked[provider] = (template, _union([*(getattr(template, "scopes", None) or []), *conn.scopes]))
+        asked[(provider, group)] = (template, _union([*(getattr(template, "scopes", None) or []), *conn.scopes]))
     grants = await oauth_states(
         [
-            SimpleNamespace(is_oauth=True, provider=p, scopes=sc)  # type: ignore[misc]
-            for p, (_, sc) in asked.items()
+            SimpleNamespace(is_oauth=True, provider=p, scopes=sc, group=g)  # type: ignore[misc]
+            for (p, g), (_, sc) in asked.items()
         ]
     )
     out = []
-    for provider, (template, scopes) in sorted(asked.items()):
-        roots = wanted[provider].roots
+    for (provider, group), (template, scopes) in sorted(asked.items()):
+        conn = wanted[(provider, group)]
+        roots = conn.roots
         req = SetupRequirementSpec(
             kind=REQUIREMENT_PACK,
             credential_kind="oauth",
             name=str(template.name) if template else provider,
-            requirement=RequirementSpec(kind=REQUIREMENT_CONNECTION, name=provider, scopes=list(scopes)),
+            requirement=RequirementSpec(
+                kind=REQUIREMENT_CONNECTION, name=provider, group=group, scopes=list(scopes), optional=conn.optional
+            ),
             declared=False,
             title=(template.title if template else "") or await _provider_title(provider),
             typeid=str(template.typeid) if template else str(project.typeid),
             help_url=str(getattr(template, "help_url", "") or ""),
-            satisfied=grants.get(_grant_key(provider, scopes), ("missing", []))[0] == "connected",
+            satisfied=grants.get(_grant_key(provider, scopes, group), ("missing", []))[0] == "connected",
             used_by=_names(roots),
             **skip_always_of(project, roots),
         )
@@ -547,14 +554,15 @@ async def _collect(project: "Project", deployment_id: str = "") -> tuple[list[Se
 
     templates = {str(t.name): t for t in shipped}
     skips = getattr(project, "setup_skipped", None) or {}
-    undeclared: dict[str, _Connection] = {}
+    undeclared: dict[tuple[str, str], _Connection] = {}
     narrow: dict[str, list[str]] = {}  # a held row whose scopes do not cover what its roots need yet
-    for provider, conn in sorted(needs.oauth.items()):
-        held = next(
+    for (provider, group), conn in sorted(needs.oauth.items()):
+        # An oauth Credential row is the provider's default group's; a further group has none (phase 9 drops them).
+        held = None if group else next(
             (r for r in rows.values() if r.kind == "oauth" and r.scope == "project" and r.provider == provider), None
         )
         if held is None:
-            undeclared[provider] = conn
+            undeclared[(provider, group)] = conn
             continue
         packs[held.name] = _union([*packs.get(held.name, []), *conn.roots], _by_typeid)
         if wider := [sc for sc in conn.scopes if sc not in held.scopes]:

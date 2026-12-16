@@ -233,7 +233,7 @@ async def oauth_states(specs: list["Credential"]) -> dict[tuple[str, tuple[str, 
     from flow_sdk.core.connections.specs import _list_connection_specs_local, coverage  # noqa: PLC0415
 
     wanted = list(dict.fromkeys(
-        [_grant_key(spec.provider, spec.scopes) for spec in specs if spec.is_oauth]
+        [_grant_key(spec.provider, spec.scopes, getattr(spec, "group", "")) for spec in specs if spec.is_oauth]
         + [_grant_key(var.provider, var.scopes, var.group) for spec in specs if not spec.is_oauth
            for var in (spec.vars or {}).values() if var.is_oauth]
     ))

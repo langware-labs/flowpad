@@ -177,3 +177,13 @@ async def test_local_funding_is_missing_with_the_resolvers_reason_for_the_defaul
     item = await _local_funding_item(Agent(name="a"), None)
 
     assert item.status == "missing" and "claude is signed out" in item.fix
+
+
+def test_an_optional_need_is_suggested_and_never_blocks_a_deploy():
+    from flow_sdk.schema.data_spec.requirement_spec import ReadinessItemSpec, RequirementSpec
+
+    def item(optional: bool) -> ReadinessItemSpec:
+        need = RequirementSpec(kind="connection", name="google", group="gmail", optional=optional)
+        return ReadinessItemSpec(requirement=need, status="missing")
+
+    assert item(optional=False).blocks and not item(optional=True).blocks

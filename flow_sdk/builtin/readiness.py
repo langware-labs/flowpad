@@ -113,7 +113,9 @@ async def requirements_of_dependencies(
         elif dep.connection is not None:
             conn = dep.connection
             scopes = list(dict.fromkeys([*conn.scopes, *(conn.write_scopes if writes else [])]))
-            out.append(RequirementSpec(kind=REQUIREMENT_CONNECTION, name=conn.provider, scopes=scopes, **common))
+            out.append(RequirementSpec(
+                kind=REQUIREMENT_CONNECTION, name=conn.provider, group=conn.group, scopes=scopes, **common
+            ))
         elif isinstance(dep.credential, str):
             out.append(RequirementSpec(
                 kind=REQUIREMENT_CREDENTIAL, name=dep.credential, vars=list(dep.vars.values()), hub_made=dep.hub_made,
