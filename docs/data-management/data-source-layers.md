@@ -129,19 +129,17 @@ Still open:
 
 **User gains:** deploy says exactly what is missing, with a button.
 
-#### Phase 5: data source
+#### Phase 5: data source (5.4 and 5.5 done, December 2026)
 
-| # | Change | Size |
-|---|---|---|
-| 5.1 | `DataSource.needs()` replaces `_auth`, `_signs_in`, `_declared_sign_in`; Verify uses it | M |
-| 5.2 | Create declares the Credential where the source lives, Me included | S |
-| 5.3 | A data source gets its values from `load` | M |
-| 5.4 | A refused poll or send sets `setup` and the typed need, not error text | M |
-| 5.5 | Reconnect on source rows, inbox and calendar; waiting sources resume by themselves | M |
-| 5.6 | Drivers drop their own reconnect sentences, one driver at a time, after 5.4 | L |
-| 5.7 | Calendar moves to `dependencies`; the old `auth` is refused | done |
-| 5.8 | A source can use a Credential's value under its own variable name | M |
-| 5.9 | One delete path that removes files, cache and hub claims | S |
+| # | What holds now |
+|---|---|
+| 5.4 | A poll or send that raises `SignInRefused` sends the source to `setup` (`DataSource.sign_in_refused`), its need typed: the connection, its group, the scopes it lacks (`SetupNeedSpec.group`, `.scopes`). It is stamped `access_denied`, so setup asks that sign-in again. A plain `AccessDenied` (one item refused) stays a config error |
+| 5.5 | A successful sign-in tells its listeners (`flows.on_connected`); `data_source.resume_waiting` re-verifies every source in setup waiting on that provider and group, so it runs without Verify |
+| 5.7 | Done before |
+
+Not started: 5.1 (`needs()`), 5.2, 5.3 (sources reading through `load`), 5.6 (drivers raising `SignInRefused`
+instead of their own sentences: nothing raises it yet, so 5.4 waits on it), 5.8, 5.9, and Reconnect on the
+inbox and calendar rows.
 
 **User gains:** Gmail for Me works end to end, and a broken sign-in is one click to fix. The staging Gmail test
 can be completed here.

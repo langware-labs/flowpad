@@ -3035,6 +3035,24 @@ class DataSource(SetupSkippable, Entity):
             detail=f"Needs the {title} credential ({', '.join(names)})",
         )
 
+    def sign_in_refused(self, exc: Any) -> None:
+        """A poll or send whose sign-in was refused (``SignInRefused``): back to setup, holding what to reconnect —
+        the connection, its group and the scopes it lacks, or the Credential. The caller saves the row."""
+        from flow_sdk.builtin.credential_service import shipped_provider_title  # noqa: PLC0415
+
+        ref = getattr(exc, "connection", None)
+        detail = str(exc) or "The sign-in was refused"
+        if ref is not None and getattr(ref, "provider", ""):
+            title = shipped_provider_title(ref.provider) or ref.provider.title()
+            need = _sign_in_need(ref.provider, title, "refused", detail=detail).model_copy(
+                update={"group": getattr(ref, "group", "") or "", "scopes": list(exc.missing_scopes)}
+            )
+        else:
+            need = SetupNeedSpec(kind=NEED_SETUP, name=exc.credential, state="refused", detail=detail)
+        self.status = SourceStatus.SETUP.value
+        self.setup_detail = detail
+        self.setup_needs = [need]
+
     async def _verify_setup(self, stype):
         """The type's setup verdict; a source that raises becomes a verdict, never a 500 — or the exception itself
         when the failure is a known transient one (the provider did not answer): not knowing is not "not set up". An
@@ -3122,6 +3140,18 @@ RUNTIME_FIELDS: tuple[str, ...] = tuple(
 #: What construction sets on every row, so it says nothing about what the caller meant: never written onto
 #: an adopted row.
 _NOT_ADOPTED = frozenset({"id", "type", "env_vars", "expand"})
+
+
+async def resume_waiting(provider: str, group: str = "") -> None:
+    """A sign-in to ``provider`` (its ``group``) succeeded: every source in setup waiting on that connection checks
+    again, so it runs without anyone pressing Verify. A need naming no group waits on the provider's default."""
+    waiting = await DataSource.get_all({"status": SourceStatus.SETUP.value}) or []
+    for source in waiting:
+        if any(
+            need.kind == NEED_CONNECTION and need.name == provider and (not need.group or need.group == group)
+            for need in source.setup_needs or []
+        ):
+            await source.verify()
 
 
 def _sign_in_need(provider: str, title: str, state: str, detail: str = "", why: str = "") -> SetupNeedSpec:
@@ -3338,3 +3368,12 @@ def _routed(claim: Optional[dict], instance: str, *, by_hub: bool = False) -> st
     if kind == "node":
         return "node"
     return "nowhere"
+
+
+def _listen_for_sign_ins() -> None:
+    from flow_sdk.core.oauth import flows  # noqa: PLC0415
+
+    flows.on_connected(resume_waiting)
+
+
+_listen_for_sign_ins()

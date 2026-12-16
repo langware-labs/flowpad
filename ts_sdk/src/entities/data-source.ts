@@ -578,6 +578,9 @@ export interface SetupNeed {
   detail?: string;
   /** What the sign-in lets the source do, in the driver's own words. */
   why?: string;
+  /** A connection's scope group (`gmail`) and, after a refusal, the scopes its grant lacks. */
+  group?: string;
+  scopes?: string[];
 }
 
 /** What `DataSource.verify` answers — the same shape the stream inbox's attention bar shows in place. */
