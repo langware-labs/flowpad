@@ -80,8 +80,6 @@ async def _run_turn_judging(process: AgenticProcess, worker: str, instruction: s
         fresh = await AgenticProcess.get_by_id(process.id) or process
         judged += _judge_sample(fresh)
         current = view(fresh)
-        if fresh.start_failure:
-            pytest.skip(f"{worker}: worker could not launch — {fresh.start_failure}")
         if current["worker_status"] in ("complete", "error", "interrupted") and not current["busy"]:
             finished = True
             break
