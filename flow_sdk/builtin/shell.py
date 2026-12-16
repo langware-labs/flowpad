@@ -79,11 +79,6 @@ async def _next_unseen_pty_output(
 _TYPING: set[asyncio.Task] = set()
 
 
-#: Most queued chunks one ``_OutputFeed.next`` joins, so a flooding terminal returns in bounded batches.
-#: 32 is libuv's cap on reads per wakeup; at the PTY's 16 KiB reads that is about 512 KiB.
-_MAX_CHUNKS_PER_NEXT = 32
-
-
 class _OutputFeed:
     """A terminal's output from one moment on: what it had printed (this PTY generation) when the
     feed opened, then each new chunk as it is written — the live queue, never a re-read of the
@@ -94,17 +89,9 @@ class _OutputFeed:
         self._queue = queue
         self._snapshot_max_seq = snapshot_max_seq
         self.closed = False
-        self._ended = False
 
     async def next(self, timeout: float | None = None) -> bytes:
-        """The next chunk(s) not already in ``initial``; ``b""`` after *timeout* or once the PTY closed.
-
-        Coalesces any additional unseen chunks already queued so bursty PTY output is
-        decoded and scanned once instead of once per read frame, up to ``_MAX_CHUNKS_PER_NEXT``;
-        the rest stays queued for the next call. The PTY's last output is returned before ``closed`` is set.
-        """
-        if self._ended:
-            self.closed = True
+        """The next chunk not already in ``initial``; ``b""`` after *timeout* or once the PTY closed."""
         if self.closed:
             return b""
         try:
@@ -114,19 +101,7 @@ class _OutputFeed:
         if chunk is None:
             self.closed = True
             return b""
-        parts = [chunk]
-        for _ in range(_MAX_CHUNKS_PER_NEXT - 1):
-            try:
-                item = self._queue.get_nowait()
-            except asyncio.QueueEmpty:
-                break
-            if item is None:
-                self._ended = True  # the next call reports the close, so no reader drops this output
-                break
-            seq, more = item
-            if seq > self._snapshot_max_seq and more:
-                parts.append(more)
-        return parts[0] if len(parts) == 1 else b"".join(parts)
+        return chunk
 
 
 class ShellStatus(StrEnum):
@@ -647,9 +622,6 @@ class Shell(Entity):
         spawn_args: list[str] | None = None,
         extra_env: dict[str, str] | None = None,
         live_session_id: str | None = None,
-        *,
-        resolve_secrets: bool = True,
-        save: bool = True,
     ) -> bool:
         """Spawn the OS PTY. Idempotent — no-op if already alive.
 
@@ -706,10 +678,9 @@ class Shell(Entity):
             # passed value always wins.
             # The shell's own ``env`` is part of its spawn; an explicit ``extra_env`` wins over it.
             extra_env = {**(self.env or {}), **(extra_env or {})} or None
-            if resolve_secrets:
-                extra_env = await _with_attached_project_secrets(
-                    self.project_id, extra_env, process_id=self.agentic_process_id
-                )
+            extra_env = await _with_attached_project_secrets(
+                self.project_id, extra_env, process_id=self.agentic_process_id
+            )
             await cn.create_pty(
                 self.id,
                 rows=rows,
@@ -727,8 +698,7 @@ class Shell(Entity):
             self.last_active_at = now_epoch_ms()
             self.worker_pid = None
             self.worker_name = None
-            if save:
-                await self.save()
+            await self.save()
             return True
 
     async def stop(self) -> None:
@@ -1458,7 +1428,7 @@ class Shell(Entity):
             started_at=datetime.now(timezone.utc).isoformat(),
         )
 
-    async def set_worker_pid_direct(self, cmd: "AgentOptions", *, save: bool = True) -> "WorkerExecutionInfo":
+    async def set_worker_pid_direct(self, cmd: "AgentOptions") -> "WorkerExecutionInfo":
         """Record worker_pid when Claude IS the PTY process (direct spawn, no polling).
 
         Used by AgenticProcess when shell_mode=False. The PTY PID is Claude's PID directly,
@@ -1475,8 +1445,7 @@ class Shell(Entity):
             self.last_launch_cmd = cmd.to_json()
         except Exception:
             pass
-        if save:
-            await self.save()
+        await self.save()
         return WorkerExecutionInfo(
             pid=pty_pid,
             name=executable,

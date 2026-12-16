@@ -949,15 +949,9 @@ class FSIndexer:
             await _flush_fts()
             await _idx_session.commit()
             _since_commit = 0
-            if _pending_hashes:
-                hashes = list(_pending_hashes)
-                _pending_hashes.clear()
-
-                def _write_hashes(items: list[FSRecord]) -> None:
-                    for pr in items:
-                        pr.write_hash()
-
-                await asyncio.to_thread(_write_hashes, hashes)
+            for pr in _pending_hashes:
+                pr.write_hash()
+            _pending_hashes.clear()
 
         async def _hand_over_if_waited_on() -> None:
             """Commit early and let a queued writer in before this run writes again.

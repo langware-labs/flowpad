@@ -2154,32 +2154,16 @@ class AgenticProcess(Entity):
 
             is_resume = cmd.resume
 
-            shell, shell_needs_save, cn_to_attach = await self._get_or_create_shell(save=False)
+            shell = await self._get_or_create_shell()
             launch_shell = shell
             self.shell_id = shell.id
             self.apply_status(StatusEvent.START_REQUESTED)
             if self.driver.name in (WorkerType.CODEX.value, WorkerType.COPILOT.value):
                 self._record_worker_started_at(datetime.now(timezone.utc).isoformat())
-            # Save STARTING + shell_id (and any newly-created shell row + compute
-            # node child link) in ONE writer transaction before launching the
-            # worker so a concurrent revalidation observes the in-flight start
-            # without paying separate SQLite writer-lock round-trips.
-            from contextlib import nullcontext  # noqa: PLC0415
-
-            _write_tx = (
-                self._db.write_transaction
-                if hasattr(self, "_db") and hasattr(self._db, "write_transaction")
-                else nullcontext
-            )
-            async with _write_tx():
-                if shell_needs_save:
-                    await shell.save()
-                if cn_to_attach is not None:
-                    try:
-                        await cn_to_attach.attach_child(shell)
-                    except Exception as _e_attach:
-                        logger.debug("attach shell %s to compute node failed: %s", shell.id, _e_attach)
-                await self.save()
+            # Save STARTING + shell_id before launching the worker so a
+            # concurrent revalidation observes the in-flight start instead
+            # of issuing a second open.
+            await self.save()
             toplog.log(
                 "agentic_process.load",
                 "open shell bound + STARTING saved process=%s shell=%s ms=%.0f",
@@ -2224,10 +2208,7 @@ class AgenticProcess(Entity):
                     secret_env = dict(cmd.env_vars)
                     await apply_worker_secret_env(secret_env, self)
                     secret_extra_env = shell_secret_env(cmd.env_vars, secret_env)
-                await shell.start_pty(
-                    on_exit=on_exit_cleanup(self, on_exit),
-                    extra_env=secret_extra_env or None,
-                )
+                await shell.start_pty(on_exit=on_exit_cleanup(self, on_exit), extra_env=secret_extra_env or None)
                 worker_is_alive = await shell.worker_alive()
                 if not worker_is_alive:
                     execution_info = await shell.launch(cmd, instruction=instruction)
@@ -2273,17 +2254,13 @@ class AgenticProcess(Entity):
                 if folder and "PATH" in spawn_env:
                     spawn_env["PATH"] = insert_capability_path_dir(folder, spawn_env["PATH"])
                 hide_flowpad_interpreter(spawn_env)  # an install agent must not see our python
-                local_shell = _shell_compute_is_local(shell)
-                if local_shell:
-                    # _perform_open saves unconditionally at WORKER_UP below.
-                    await apply_worker_secret_env(spawn_env, self, persist=False)
+                if _shell_compute_is_local(shell):
+                    await apply_worker_secret_env(spawn_env, self)
                 spawned = await shell.start_pty(
                     on_exit=on_exit_cleanup(self, on_exit),
                     spawn_args=spawn_argv,
                     extra_env=spawn_env,
                     live_session_id=await self.live_session_id(shell),
-                    resolve_secrets=not local_shell,
-                    save=False,
                 )
                 toplog.log(
                     "agentic_process.load",
@@ -2294,18 +2271,14 @@ class AgenticProcess(Entity):
                 )
                 if not spawned:
                     worker_is_alive = await shell.worker_alive()
-                shell_save_deferred = False
                 if not worker_is_alive:
-                    execution_info = await shell.set_worker_pid_direct(cmd, save=False)
-                    shell_save_deferred = True
+                    execution_info = await shell.set_worker_pid_direct(cmd)
                     logger.info(
                         "AgenticProcess %s worker launched (direct PTY): pid=%s name=%r",
                         self.id,
                         execution_info.pid,
                         execution_info.name,
                     )
-                elif spawned:
-                    shell_save_deferred = True
 
             if execution_info is not None:
                 self._record_worker_started_at(execution_info.started_at)
@@ -2331,10 +2304,7 @@ class AgenticProcess(Entity):
             self.last_started_hash = self._restart_snapshot(snapshot_payload)
             self.restart_required = False
             self.restart_changes = []
-            async with _write_tx():
-                if not self.shell_mode and shell_save_deferred:
-                    await shell.save()
-                await self.save()
+            await self.save()
 
             # The worker is live with the queued prompt as its launch arg; the
             # head is already off the queue. Record the completed injection and
@@ -8757,7 +8727,6 @@ class AgenticProcess(Entity):
         """Resolve project_id and workdir from DB ancestry."""
         from flow_sdk.builtin.project import Project
 
-        resolved_project = None
         if not self.project_id:
             if self.context_data.get("project_id"):
                 self._bind_project_id(self.context_data["project_id"])
@@ -8765,7 +8734,6 @@ class AgenticProcess(Entity):
                 ancestor = await Project.get_ancestor(self.typeid)
                 if ancestor:
                     self._bind_project_id(ancestor.id)
-                    resolved_project = ancestor
 
         # Before the @local catch-all, derive the project from this process's
         # own workdir (received/recovered processes have a cwd but no DB
@@ -8776,7 +8744,6 @@ class AgenticProcess(Entity):
             project = await Project.recover_by_path(self.workdir, mint_in_temp=False)
             if project:
                 self._bind_project_id(project.id)
-                resolved_project = project
 
         # Fall back to @local project when no ancestor project is found
         if not self.project_id:
@@ -8784,7 +8751,6 @@ class AgenticProcess(Entity):
             if not local_project:
                 raise RuntimeError("No project found for agentic process and no @local project available")
             self._bind_project_id(local_project.id)
-            resolved_project = local_project
 
         # Single fetch of the owning project: derive workdir (when unset) and
         # cache its context folders (``include_dirs``) so the sync
@@ -8793,15 +8759,13 @@ class AgenticProcess(Entity):
         # ``project.include_dirs`` take effect on the next launch.
         context_dirs: list[str] = []
         locale = None
-        project = resolved_project
-        if project is None and self.project_id:
+        if self.project_id:
             project = await Project.get_by_id(self.project_id)
-        if project:
-            if not self.workdir and project.fs_storage_mount_path:
-                self.workdir = str(project.fs_storage_mount_path)
-            context_dirs = list(getattr(project, "include_dirs", []) or [])
-            locale = getattr(project, "locale", None)
-        object.__setattr__(self, "_resolved_project", project)
+            if project:
+                if not self.workdir and project.fs_storage_mount_path:
+                    self.workdir = str(project.fs_storage_mount_path)
+                context_dirs = list(getattr(project, "include_dirs", []) or [])
+                locale = getattr(project, "locale", None)
         object.__setattr__(self, "_project_context_dirs", context_dirs)
         # Same fetch, same lifetime: the LANGUAGE system-prompt layer reads it
         # (``resolve_worker_language``) instead of fetching the project again.
@@ -9753,13 +9717,8 @@ class AgenticProcess(Entity):
             candidate = parent.context_data.get("resume_session_id") if parent else None
         return None
 
-    async def _get_or_create_shell(self, *, save: bool = True) -> "Shell | tuple[Shell, bool, Any]":
-        """Get existing shell by shell_id, or create a new one.
-
-        When ``save=False``, returns ``(shell, needs_save, cn_to_attach)`` so
-        the caller can persist the new/updated shell and attach it to its
-        compute node inside a single shared write transaction.
-        """
+    async def _get_or_create_shell(self) -> "Shell":
+        """Get existing shell by shell_id, or create a new one."""
         from flow_sdk.builtin.shell import Shell
 
         shell_id = self.shell_id
@@ -9770,14 +9729,10 @@ class AgenticProcess(Entity):
                     raise RuntimeError(f"Compute node not found for linked shell {shell.id}")
                 # Backfill the reverse link for shells created before the field
                 # existed (or by a restart path that didn't set it).
-                needs_save = False
                 if shell.agentic_process_id != self.id:
                     shell.agentic_process_id = self.id
-                    if save:
-                        await shell.save()
-                    else:
-                        needs_save = True
-                return shell if save else (shell, needs_save, None)
+                    await shell.save()
+                return shell
 
         # The AP owns its tab_order (base Entity): claim a slot once, then
         # every replacement shell inherits it — the tab stays put across
@@ -9820,10 +9775,8 @@ class AgenticProcess(Entity):
         if shell_id:
             shell_kwargs["id"] = shell_id
         shell = Shell(**shell_kwargs)
-        if save:
-            await shell.save()
-            return shell
-        return shell, True, cn
+        await shell.save()
+        return shell
 
     def _make_pty_exit_callback(self) -> Callable[[int | None], None]:
         """Return a thread-safe callback that updates process status when the PTY exits."""
