@@ -1420,7 +1420,7 @@ class _Rows:
         """Recorded, never run: a row with the fields ``find_process`` reads."""
         self.created.append(kwargs)
         process = SimpleNamespace(
-            id=f"ap-{next(self._ids)}", status="stopped", deployment_id=DEPLOYMENT_ID, shell_id=None, cli_config={},
+            id=f"ap-{next(self._ids)}", status="stopped", deployment_id=DEPLOYMENT_ID, shell_id=None, cli_config={}, context_data={},
             target_typeid_str=kwargs["target_typeid_str"], workdir=kwargs["workdir"], visible=kwargs["visible"], pty_mode=kwargs["pty_mode"],
             save=_nothing,
         )

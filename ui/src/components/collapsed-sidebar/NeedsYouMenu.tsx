@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronUp, Pencil, X } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { AgenticProcess, toplog, isSessionError, WORKER_STATUS_LABEL, WorkerStatus, isTurnError, SessionStatus, statusFamily } from '@sdk';
-import type { SessionRecapSuggestion } from '@sdk';
 import { sessionStatusConfig } from '@src/components/agentic-progress/shared/status-indicator';
 import { openAgenticProcess } from '@src/navigation/agentic-process-open';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { cn } from '@src/lib/utils';
 import { Button } from '@src/components/ui/button';
+import { Input } from '@src/components/ui/input';
 import { ProjectChip } from '@src/components/project/ProjectChip';
 import { RecapSuggestions, RecapSummary } from '@src/components/session-recap/SessionRecap';
 import { APPROVE_PLAN_PROMPT } from '@src/components/terminal/interactive-terminal/chat-plan-mode-context';
@@ -59,6 +59,9 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
   const status = process.status;
   const chat = !process.pty_mode;
   const question = (process.pending_user_input?.input?.questions as Question[] | undefined)?.[0];
+  /** The pencil turns the actions line into a reply box; closing the menu drops the draft. */
+  const [replying, setReplying] = useState(false);
+  const [reply, setReply] = useState('');
 
   /** toplog `needs_you`: every click on an item, and its outcome when it fails. */
   const trace = (what: string, run: () => Promise<unknown>) => {
@@ -73,12 +76,12 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
     });
   const send = (text: string) => trace(`send "${text.slice(0, 40)}"`, () => process.prompt(text));
   const dismiss = () => trace('dismiss', () => process.dismiss());
-  /** A suggestion is a fast prompt: it is sent, and the item leaves the list at once. */
-  const pick = async (suggestion: SessionRecapSuggestion) => {
+  /** A suggestion or a typed reply is a fast prompt: it is sent, and the item leaves the list at once. */
+  const leaveWith = async (text: string) => {
     // A crashed session takes no prompt until it is started again; if that fails the item stays.
     if (status === SessionStatus.ERROR_CRASHED) await process.restart();
     await process.dismiss();
-    await process.promptOrEnqueue(suggestion.description);
+    await process.promptOrEnqueue(text);
   };
 
   const actions: React.ReactNode[] = [];
@@ -153,11 +156,54 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
       ) : (
         what && <div className="mt-1 truncate text-muted-foreground">{what}</div>
       )}
-      {actions.length + suggestions.length > 0 && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-2">
-          {actions}
-          <RecapSuggestions suggestions={suggestions} onPick={(s) => trace(`suggestion "${s.label}"`, () => pick(s))} buttonClassName={COMPACT} />
-        </div>
+      {replying ? (
+        <form
+          className="mt-1.5 flex items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const text = reply.trim();
+            if (text) trace(`reply "${text.slice(0, 40)}"`, () => leaveWith(text));
+          }}
+        >
+          <Input
+            autoFocus
+            className="h-6 min-w-0 flex-1 px-2 text-xs md:text-xs"
+            placeholder={t`Reply…`}
+            value={reply}
+            onChange={(e) => setReply(e.target.value)}
+            data-testid="needs-you-reply-input"
+          />
+          <Button type="submit" size="sm" className={COMPACT} disabled={!reply.trim()} title={t`Send the reply to the agent`}>
+            {t`Send`}
+          </Button>
+          <button
+            type="button"
+            className="shrink-0 rounded-md p-0.5 text-muted-foreground hover:text-foreground"
+            title={t`Back`}
+            aria-label={t`Back`}
+            onClick={() => setReplying(false)}
+            data-testid="needs-you-reply-back"
+          >
+            <ArrowLeft className="h-3 w-3 rtl:-scale-x-100" />
+          </button>
+        </form>
+      ) : (
+        actions.length + suggestions.length > 0 && (
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            {actions}
+            <RecapSuggestions suggestions={suggestions} onPick={(s) => trace(`suggestion "${s.label}"`, () => leaveWith(s.description))} buttonClassName={COMPACT} />
+            <button
+              type="button"
+              className="ms-auto shrink-0 rounded-md p-0.5 text-muted-foreground hover:text-foreground"
+              title={t`Write a reply`}
+              aria-label={t`Write a reply`}
+              onClick={() => setReplying(true)}
+              data-testid="needs-you-reply"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )
       )}
     </div>
   );

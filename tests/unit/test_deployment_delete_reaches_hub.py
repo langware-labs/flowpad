@@ -5,6 +5,7 @@ A remote Deployment's hub row owns the machine (``owns_hub_delete``). If the hub
 kept — the handle to retry — instead of being dropped while the machine keeps running. The hub is faked at
 the client. No network.
 """
+
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -72,6 +73,19 @@ async def test_a_placement_already_gone_on_the_hub_is_deleted_here(hub):
 
     assert await Deployment.delete_by_id(row.id)
     assert await Deployment.get_by_id(row.id) is None
+
+
+async def test_a_hub_machine_removed_here_is_removed_on_the_hub(hub):
+    """A person's enrolled machine is the hub's row: removing only this copy, the next sync brings it back."""
+    from flow_sdk.builtin.faas.compute_node import ComputeNode
+
+    node = ComputeNode(name="@old-laptop")
+    node.remote = True
+    await node.save()
+
+    assert await ComputeNode.delete_by_id(node.id)
+
+    assert [m for m, _ in hub.deleted] == ["DELETE"] and node.id in hub.deleted[0][1]
 
 
 async def test_a_local_placement_stops_its_process_and_never_asks_the_hub(hub, monkeypatch):

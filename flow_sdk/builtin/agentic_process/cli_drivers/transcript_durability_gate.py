@@ -28,6 +28,7 @@ from __future__ import annotations
 import json
 from typing import ClassVar
 
+from flow_sdk.builtin.agentic_process.cli_drivers.subagent_envelope import AGENT_OWNER_ATTRIBUTE
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import FlowData
 
 
@@ -72,7 +73,9 @@ class TranscriptDurabilityGate:
             self._pending_terminal = []
             return released
 
-        terminal = event is not None and self.is_terminal_candidate(event, frames)
+        # A subagent's last words are not the turn's answer, whichever CLI it runs in.
+        from_subagent = any(AGENT_OWNER_ATTRIBUTE in frame.attributes for frame in frames)
+        terminal = event is not None and not from_subagent and self.is_terminal_candidate(event, frames)
 
         if self._pending_terminal:
             if self.is_continuation(event_type):

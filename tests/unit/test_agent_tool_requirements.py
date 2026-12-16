@@ -76,7 +76,7 @@ async def test_only_a_machine_the_hub_made_installs(tmp_path: Path, monkeypatch,
     deployment = await deployment_on(provider)
     fake_tool(monkeypatch, marker)
 
-    await readiness.prepare_tools(AGENT, deployment)
+    await readiness.prepare_tools(AGENT, str(deployment.id))
 
     assert marker.exists() is installs
     why = "gcloud is not installed: run the project's setup on that machine (`flow project setup`)"
@@ -92,7 +92,7 @@ async def test_a_missing_tool_is_rechecked_and_cleared_once_installed(tmp_path: 
         return AGENT
 
     monkeypatch.setattr(Deployment, "main_agent", main_agent)
-    await readiness.prepare_tools(AGENT, deployment)
+    await readiness.prepare_tools(AGENT, str(deployment.id))
     row = await Deployment.get_by_id(deployment.id)
     assert list(await readiness.recheck_tools(row)) == ["gcloud"]
 
@@ -132,3 +132,8 @@ async def test_a_tool_with_no_installer_warns_and_never_blocks_setup(monkeypatch
     [row] = await project_setup._tool_rows(SimpleNamespace(typeid="project-1"), needs, {})
 
     assert not project_setup.to_do(row) and not needs.gaps and "no installer" in row.note
+
+
+def test_a_requirement_is_required_unless_it_says_optional():
+    assert RequirementSpec(kind="credential", name="notion").optional is False
+    assert RequirementSpec.model_validate({"kind": "variable", "name": "X", "optional": True}).optional is True

@@ -61,6 +61,7 @@ class LaunchErrorCode(StrEnum):
     FOLDER_NOT_TRUSTED = "folder_not_trusted"
     FIRST_RUN_SETUP = "first_run_setup"
     BYPASS_WARNING = "bypass_warning"
+    AUTO_MODE_SUGGESTIONS = "auto_mode_suggestions"
     SIGNED_OUT = "signed_out"  # NOT_AUTHENTICATED is its legacy alias
     KEY_REJECTED = "key_rejected"
     BUDGET_NOT_READY = "budget_not_ready"
@@ -73,12 +74,13 @@ class LaunchErrorCode(StrEnum):
 #: code → (health, card fix); unlisted codes read as unknown. Then LLMSourceRefusal → code (else signed_out).
 CODE_TABLE = {c: ("transient_error" if f in ("wait", "retry") else "config_error", f) for c, f in (
     ("folder_not_trusted", "trust_folder"), ("first_run_setup", "finish_setup"), ("bypass_warning", "accept_bypass"),
+    ("auto_mode_suggestions", "dismiss_auto_mode_suggestions"),
     ("signed_out", "connect"), ("not_authenticated", "connect"), ("key_rejected", "replace_key"), ("budget_not_ready", "wait"),
     ("budget_used", "upgrade"), ("not_installed", "install"), ("cli_crashed", "reinstall"), ("pinned_source_unavailable", "ask_owner"),
     ("cli_outdated", "reinstall"), ("model_unavailable", "ask_owner"), ("unknown", "retry"))}
 #: A source that DID fund the harness and stopped names the fix, whatever refusal ranks above it.
 WINNING_REFUSALS = ("key_rejected", "budget_used")
-SERVER_FIXES = ("trust_folder", "finish_setup", "accept_bypass")  # done by the driver's apply_launch_fix
+SERVER_FIXES = ("trust_folder", "finish_setup", "accept_bypass", "dismiss_auto_mode_suggestions")  # the driver's apply_launch_fix
 BLOCKING_CODES = {code for code, (_, fix) in CODE_TABLE.items() if fix in SERVER_FIXES}  # prompts on screen
 CLI_CRASHES: dict[str, str] = {}  # worker_type → stderr of a CLI the last login probe saw crash
 

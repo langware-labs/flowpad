@@ -87,7 +87,7 @@ async def run(deployment_id: str, *, stop: Optional[asyncio.Event] = None, loop=
                 logger.info("deployment %s: no longer runs here — the loop ends", deployment_id)
                 return
             if state.tools != prepared:  # before it answers: a turn must find what the agent declares
-                await prepare_tools(state.agent, state.deployment)
+                await prepare_tools(state.agent, str(state.deployment.id))
                 prepared = state.tools
                 continue  # an install takes minutes: serve what holds now
             await _serve_until_changed(deployment_id, state, stop, loop)

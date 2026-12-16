@@ -132,7 +132,9 @@ describe('agent visibility panel Share button grants a hub role', () => {
     await page.goto(`${feUrl}/dock/assets/editor/agent/typeid/agent-${agentId}?viewMode=advanced`, {
       waitUntil: 'domcontentloaded',
     });
-    // Sharing lives on the Settings tab and mounts on its first open.
+    // Not deployed yet, the agent opens on its IDE, which hides the tabs: Details opens its Summary. Sharing lives on
+    // the Settings tab and mounts on its first open.
+    await page.getByTestId('agent-ide-details').click();
     await page.getByTestId('agent-tab-settings').click();
     const share = page.getByTestId('agent-share-with-people');
     await share.waitFor({ state: 'visible', timeout: adjusted(20_000) });
@@ -153,16 +155,23 @@ describe('agent visibility panel Share button grants a hub role', () => {
     await dialog.getByTestId('share-agent-submit').click();
     // The dialog closes only when every address was granted; a failure stays open and names it.
     await dialog.waitFor({ state: 'detached', timeout: adjusted(25_000) }).catch(async () => {
-      const alert = await dialog.getByRole('alert').textContent().catch(() => '');
+      const alert = await dialog
+        .getByRole('alert')
+        .textContent()
+        .catch(() => '');
       throw new Error(`share dialog did not close: ${alert || '(no error shown)'}`);
     });
   });
 
   it('3 allow — bob reads the same agent on the hub, as reader', async () => {
-    const seen = await pollUntil(async () => {
-      const read = await bobHubRead();
-      return read.status === 200 ? read : null;
-    }, 15_000, 'bob can read the agent on the hub');
+    const seen = await pollUntil(
+      async () => {
+        const read = await bobHubRead();
+        return read.status === 200 ? read : null;
+      },
+      15_000,
+      'bob can read the agent on the hub',
+    );
     expect(seen.roles).toContain('reader');
   });
 });

@@ -5,6 +5,8 @@ import { FlowDataStream } from '@sdk/flow_processing/flow-data-stream';
 import { FlowDataStreamReader } from '@sdk/flow_processing/flow-data-stream-reader';
 import { FlowData } from '@sdk/flow_processing/flow-data';
 import { FlowElementTypes } from '@sdk/flow_processing/flow-element-types';
+import { FlowEvents } from '@sdk/flow_processing/flow-events';
+import { FlowStreamProcessor } from '@sdk/flow_processing/flow-stream-processor';
 
 /**
  * Tests for FlowDataStream group consolidation.
@@ -170,6 +172,43 @@ describe('FlowDataStream Grouping', () => {
       expect(stream.items).toHaveLength(2);
       expect(reasoning.ready).toBe(true); // Previous group closed
       expect(reasoning.groupId).not.toBe(chat.groupId); // Different groups
+    });
+
+    it('keeps two agents talking back to back as two messages', () => {
+      const stream = new FlowDataStream('test');
+      const processor = new FlowStreamProcessor();
+      processor.on(FlowEvents.DATA, (fd: FlowData) => stream.ingest(fd));
+
+      processor.process_chunk(
+        '<flow-chat i="0" t="2026-01-01T00:00:00Z" data-type="string" owned_by_agent="call-1">AAA</flow-chat>' +
+          '<flow-chat i="1" t="2026-01-01T00:00:01Z" data-type="string">MAIN</flow-chat>' +
+          '<flow-chat i="2" t="2026-01-01T00:00:02Z" data-type="string" owned_by_agent="call-2">BBB</flow-chat>',
+      );
+
+      expect(stream.items.map((item) => [item.attributes.owned_by_agent, item.content])).toEqual([
+        ['call-1', 'AAA'],
+        [undefined, 'MAIN'],
+        ['call-2', 'BBB'],
+      ]);
+    });
+
+    it('keeps both messages when two agents say the same words', () => {
+      const stream = new FlowDataStream('test');
+      const done = (i: string, agent: string) =>
+        new FlowData(FlowElementTypes.CHAT, 'Done.', {
+          i,
+          t: `2026-01-01T00:00:0${i}Z`,
+          'data-type': 'string',
+          owned_by_agent: agent,
+        });
+
+      stream.ingest(done('0', 'call-1'));
+      stream.ingest(done('1', 'call-2'));
+
+      expect(stream.items.map((item) => [item.attributes.owned_by_agent, item.content])).toEqual([
+        ['call-1', 'Done.'],
+        ['call-2', 'Done.'],
+      ]);
     });
 
     it('should add non-streamable types directly without grouping', () => {
