@@ -4,8 +4,6 @@ Covers:
 - ``_terminate_pty`` joins the reader thread and calls ``process.close()``
   off-loop so GC never triggers ``PtyProcess.__del__`` on the asyncio loop.
 - ``_OutputFeed.next`` coalesces queued chunks while preserving close sentinels.
-- ``resolve_llm_endpoint`` consumes matching ``_preflight_llm_source`` and
-  ignores mismatches.
 - ``worker_identity.record(..., persist=False)`` skips the separate DB write.
 - ``_PTY_CAP`` FIFO eviction runs ``pty_registry.close_session`` concurrently
   and batches evicted ``Shell`` closes in one write transaction.
@@ -68,51 +66,6 @@ async def test_output_feed_coalesces_queued_chunks_and_preserves_close():
     second = await feed.next(timeout=1.0)
     assert second == b""
     assert feed.closed is True
-
-
-async def test_resolve_llm_endpoint_reuses_preflight_source_when_matching():
-    from flow_sdk.builtin.agentic_process.cli_drivers import llm_source
-
-    chosen = SimpleNamespace(endpoint=None, mode="device")
-    proc = SimpleNamespace(
-        llm_endpoint_typeid=None,
-        worker_type="claude_code",
-        project_id="proj-1",
-    )
-    proc._preflight_llm_source = llm_source.PreflightLLM("claude_code", "proj-1", chosen)
-
-    with (
-        patch.object(llm_source, "BUDGETS_USED", False),
-        patch.object(llm_source, "list_llm_candidates", AsyncMock()) as mock_list,
-    ):
-        result = await llm_source.resolve_llm_endpoint(proc)
-        assert result is chosen
-        mock_list.assert_not_awaited()
-        # Consumed once — not left dangling.
-        assert proc._preflight_llm_source is None
-
-
-async def test_resolve_llm_endpoint_ignores_mismatched_preflight_source():
-    from flow_sdk.builtin.agentic_process.cli_drivers import llm_source
-
-    stale = SimpleNamespace(endpoint=None, mode="device", tag="stale")
-    fresh = SimpleNamespace(endpoint=None, mode="device", tag="fresh")
-    proc = SimpleNamespace(
-        llm_endpoint_typeid=None,
-        worker_type="claude_code",
-        project_id="proj-2",
-    )
-    proc._preflight_llm_source = llm_source.PreflightLLM("claude_code", "proj-1", stale)
-
-    with (
-        patch.object(llm_source, "BUDGETS_USED", False),
-        patch.object(llm_source, "check_unchecked_login", AsyncMock()),
-        patch.object(llm_source, "list_llm_candidates", AsyncMock(return_value=[fresh])) as mock_list,
-        patch.object(llm_source, "pick_llm_candidate", return_value=fresh),
-    ):
-        result = await llm_source.resolve_llm_endpoint(proc)
-        assert result is fresh
-        mock_list.assert_awaited_once()
 
 
 async def test_worker_identity_record_respects_persist_flag():

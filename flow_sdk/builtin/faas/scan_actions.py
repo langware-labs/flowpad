@@ -681,7 +681,6 @@ class ScanActionsMixin:
             # that has a project passes it, so this is narrow — but it is a real
             # false refusal, not a theoretical one, and belongs written down.
             from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import (  # noqa: PLC0415
-                PreflightLLM,
                 check_unchecked_login,
                 llm_picker_view,
             )
@@ -690,13 +689,12 @@ class ScanActionsMixin:
             # Creating a process is an action: probe a never-checked login now instead of
             # refusing it -- funding never presumes a login works.
             await check_unchecked_login(worker_type.value)
-            preflight_project_id = project_id or ""
-            funding = await llm_picker_view(worker_type.value, LLMScope(project_id=preflight_project_id))
+            funding = await llm_picker_view(worker_type.value, LLMScope(project_id=project_id or ""))
             if getattr(funding, "blocked_code", "") == "budget_not_ready":  # signed in, budget list never fetched: fetch once
                 from flow_sdk.instance_settings.llm_endpoint import fetch_hub_llm_endpoints  # noqa: PLC0415
 
                 await fetch_hub_llm_endpoints()
-                funding = await llm_picker_view(worker_type.value, LLMScope(project_id=preflight_project_id))
+                funding = await llm_picker_view(worker_type.value, LLMScope(project_id=project_id or ""))
             toplog.log(
                 "agentic_process.load",
                 "createProcess preflight done (is_installed + llm_picker_view) ms=%.0f",
@@ -920,9 +918,6 @@ class ScanActionsMixin:
             # next ``/prompt`` to land on a stale session and emit nothing.
             if visible:
                 try:
-                    process._preflight_llm_source = PreflightLLM(
-                        worker_type.value, preflight_project_id, funding.chosen
-                    )
                     start_resp = await process.start_pty(visible=visible, terminal_theme=terminal_theme)
                 except Exception as start_err:
                     logging.exception(f"ComputeNode {self.id} createProcess start error for {process.id}: {start_err}")
