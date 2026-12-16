@@ -161,8 +161,8 @@ interface InteractiveTerminalProps {
   /** Called whenever the worker session ID changes (or becomes null). */
   onWorkerSessionId?: (sessionId: string | null) => void;
   /** Shown as a workspace's session pane (the pool's adopt slot): the terminal only. Always the
-   *  xterm — the workspace picks chat or terminal one level up — with no toolbar, bottom bar or
-   *  side drawer. The error banner and the switch-wait notice stay. */
+   *  xterm — the workspace picks chat or terminal one level up — with no toolbar; the bottom bar
+   *  (quick prompts) and its side drawer stay. The error banner and the switch-wait notice stay. */
   bare?: boolean;
   /** Take the automatic focus on init and on activation. False for a panel that is on screen
    *  beside the one the URL names (`panelTakesFocus`); a click focuses it as always. */
@@ -1907,7 +1907,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
               </div>
 
               {/* Side window (non-Shell tabs) */}
-              {!bare && sideWindowTabs.length > 0 && activeSideTab && (
+              {sideWindowTabs.length > 0 && activeSideTab && (
                 <Suspense fallback={null}>
                   <TabbedSideDrawer<SideTabId>
                     open
@@ -1937,7 +1937,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
           </div>
         </PtySyncProvider>
 
-        {process && !bare && (
+        {process && (
           <FrozenWhenHidden active={active}>
             <TerminalBottomRibbon
               fileCount={fileCount}

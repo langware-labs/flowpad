@@ -97,7 +97,9 @@ async def test_process_source_resolves_where_its_shell_is_then_its_own_folders(t
 @pytest.mark.asyncio
 async def test_process_without_a_shell_uses_its_workdir(tmp_path):
     from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.project import Project
 
+    await Project(name="workdir", fs_storage_mount_path=str(tmp_path)).save()  # a turn in a temp folder mints none
     (tmp_path / "a.py").write_text("print(1)\n")
     target = await resolve_display_target(link="a.py:1", source=AgenticProcess(workdir=str(tmp_path)))
     assert (target["path"], target["line"]) == (str((tmp_path / "a.py").resolve()), 1)

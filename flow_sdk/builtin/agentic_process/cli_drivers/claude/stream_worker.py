@@ -68,6 +68,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.claude.credential import (
     ensure_fresh_before_turn,
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.event_to_flowdata import (
+    ClaudeSubagentTasks,
     convert_event,
     final_end_frame,
 )
@@ -89,6 +90,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import (
     error_frame,
     status_frame,
 )
+from flow_sdk.builtin.agentic_process.cli_drivers.subagent_envelope import AGENT_OWNER_ATTRIBUTE
 from flow_sdk.builtin.agentic_process.cli_drivers.transcript_durability_gate import (
     TranscriptDurabilityGate,
     stream_event,
@@ -374,6 +376,7 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         # Drain stderr in the background so the OS pipe buffer never fills.
         stderr_task = asyncio.create_task(self._drain_stderr(self._proc))
         durability_gate = _TranscriptDurabilityGate()
+        subagent_tasks = ClaudeSubagentTasks()
         cancelled = False
 
         try:
@@ -385,7 +388,7 @@ class ClaudeCLIStreamWorker(AgenticWorker):
                 # up to 4 MB, so a re-parse per concern is not free.
                 decoded = line.decode("utf-8", errors="replace")
                 event = stream_event(decoded)
-                frames = convert_event(event) if event is not None else []
+                frames = convert_event(event) + subagent_tasks.frames_for(event) if event is not None else []
                 for fd in frames:
                     # Capture session_id from the first ``system:init`` event.
                     if self._session_id is None and fd.attributes.get("subtype") == "init":
@@ -661,6 +664,9 @@ class ClaudeCLIStreamWorker(AgenticWorker):
         # ``--print --output-format stream-json --verbose`` — exactly these flags). It is
         # what tells a parked worker from a busy one without counting turns.
         env["CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS"] = "1"
+        # A subagent's text and thinking too, not only its tool calls (FLOWPAD-2352). The variable, not
+        # ``--forward-subagent-text``: a CLI older than 2.1.211 ignores it instead of refusing to start.
+        env["CLAUDE_CODE_FORWARD_SUBAGENT_TEXT"] = "1"
         argv = resolve_worker_argv0("claude", argv, env)
         return argv, env, stdin_payload
 
@@ -899,6 +905,7 @@ class ClaudeCLIStreamWorker(AgenticWorker):
             self._cancel_requested
             and fd.attributes.get("element-type") == FlowElementType.RESULT
             and fd.attributes.get("outcome") == "error"
+            and AGENT_OWNER_ATTRIBUTE not in fd.attributes
         ):
             fd.attributes["outcome"] = "aborted"
             fd.attributes[TURN_TERMINATED_ATTR] = "true"

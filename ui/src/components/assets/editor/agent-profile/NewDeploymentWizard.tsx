@@ -1,5 +1,4 @@
 import {
-  ComputeNodeSize,
   Project,
   TypeId,
   type Agent,
@@ -13,6 +12,7 @@ import { ExternalLink, Laptop, Link2, Loader2, Server, Ticket, X } from 'lucide-
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
 import { endpointTypeId } from '@src/components/llm-endpoints/llm-endpoints-pointer';
+import { fundingSources } from '@src/components/llm-endpoints/funding-sources';
 import { useLlmEndpoints } from '@src/components/llm-endpoints/use-llm-endpoints';
 import { Button } from '@src/components/ui/button';
 import { CopyButton } from '@src/components/ui/copy-button';
@@ -81,7 +81,7 @@ export function NewDeploymentWizard({
   // (`agent._source_refusal`), which an editor can and an admin of nothing else cannot.
   const { endpoints } = useLlmEndpoints();
   const sources = useMemo(
-    () => endpoints.filter((e) => e.enabled !== false && e.isAllowedAction('allocate')),
+    () => fundingSources(endpoints),
     [endpoints],
   );
   const chosenSource = source || (sources[0] ? endpointTypeId(sources[0].id) : '');
@@ -96,7 +96,7 @@ export function NewDeploymentWizard({
     return () => {
       live = false;
     };
-  }, [agent]);
+  }, [agent, t]);
 
   const at = STEPS.indexOf(step);
   const link = openPcLink(agent);
@@ -266,37 +266,32 @@ export function NewDeploymentWizard({
         </h2>
       </div>
 
-      {step === 'kind' && readError && (
-        <p className="text-sm text-destructive" data-testid="new-deployment-read-error">
-          {readError}
-        </p>
-      )}
       {step === 'kind' &&
         (invitesOn === null && !readError ? (
           <Loader2 className="h-4 w-4 animate-spin" />
         ) : (
           <div className="flex flex-col gap-3 sm:flex-row">
-            {/* Invites and the public link need the hub's answer; your own machine and the cloud machine do not. */}
-            {!readError &&
-              tile(
-                Ticket,
-                invitesOn ? t`Get an invite code` : t`Invite codes`,
-                invitesOn ? t`One click — a new code for one user.` : t`One machine per user. You hand out the codes.`,
-                () => pick('code'),
-                'new-deployment-kind-code',
-                undefined,
-                <MachineSizeChips value={size} onChange={setSize} disabled={busy} />,
-              )}
-            {!readError &&
-              tile(
-                Link2,
-                t`Public link`,
-                invitesOn
-                  ? t`Already on — open it to change who can open it.`
-                  : t`Anyone with the link gets their own machine.`,
-                () => pick('link'),
-                'new-deployment-kind-link',
-              )}
+            {/* Invites and the public link need the hub's answer; your own machine and the cloud machine do not.
+                A refused read disables those two tiles with its reason, like any other tile that cannot be picked. */}
+            {tile(
+              Ticket,
+              invitesOn ? t`Get an invite code` : t`Invite codes`,
+              invitesOn ? t`One click — a new code for one user.` : t`One machine per user. You hand out the codes.`,
+              readError ? null : () => pick('code'),
+              'new-deployment-kind-code',
+              readError ?? undefined,
+              readError ? undefined : <MachineSizeChips value={size} onChange={setSize} disabled={busy} />,
+            )}
+            {tile(
+              Link2,
+              t`Public link`,
+              invitesOn
+                ? t`Already on — open it to change who can open it.`
+                : t`Anyone with the link gets their own machine.`,
+              readError ? null : () => pick('link'),
+              'new-deployment-kind-link',
+              readError ?? undefined,
+            )}
             {tile(
               Laptop,
               t`Your own machine`,

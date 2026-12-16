@@ -113,7 +113,7 @@ if TYPE_CHECKING:  # pragma: no cover
 _PROJECTION_SENTINEL = PROJECTION_SENTINEL
 
 _PROJECTED_FIELDS = frozenset(
-    {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived", "untrusted_count"}
+    {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived", "untrusted_count", "blocked"}
 )
 
 
@@ -254,6 +254,8 @@ class Conversation(ProjectedFields, Entity):
     attachment_count: int = APIField(0, sharing=Sharing.PRIVATE)
     # Senders with a message held for the user's approval (``stream_inbox.trust``) — the row's "N untrusted".
     untrusted_count: int = APIField(0, sharing=Sharing.PRIVATE)
+    # Everything it received came from contacts the user blocked (``stream_inbox.trust``): not listed.
+    blocked: bool = APIField(default=False, sharing=Sharing.PRIVATE)
     # Who is in the conversation: the hub's ``members``, copied as is.
     members: List[dict] = APIField(default_factory=list, sharing=Sharing.HUB_READ)
     # JSON-encoded [{"typeid": ..., "ts": ...}] — a projection of the pointer
@@ -1124,12 +1126,25 @@ class Conversation(ProjectedFields, Entity):
             _upload_body_and_finalize,
         )
         from flow_sdk.builtin.flow_message import BodyStatus, DeliveryStatus, delivery_rank  # noqa: PLC0415
+        from flow_sdk.cli.app_config import graph_principal  # noqa: PLC0415
+
+        def same_sender(sender_id):
+            # A desk operator can reply to a graph's ticket. Bind each pending message
+            # to its writer, and the initial open to its requester.
+            graph = graph_principal()
+            if graph or (sender_id or "").startswith("context_graph-"):
+                return bool(graph and sender_id == graph["typeid"])
+            return True
 
         owed_bodies = []
         async with keyed_loop_lock(_DELIVERY_LOCKS, self.id):
+            if self.awaits_hub and not same_sender(self.initiated_by):
+                return
             if not await self._stage_zero(force=force):
                 return
             for fm in await self._owed_messages(force=force):
+                if not same_sender(fm.sender_id):
+                    return
                 if delivery_rank(fm.delivery_status) < delivery_rank(DeliveryStatus.SENT):
                     # Announce a body bundle so the hub expects the upload that follows.
                     if fm.has_body() and fm.body_status not in (BodyStatus.UPLOADING, BodyStatus.FAILED):
@@ -1143,6 +1158,8 @@ class Conversation(ProjectedFields, Entity):
                     owed_bodies.append(fm)
         if bodies:
             for fm in owed_bodies:
+                if not same_sender(fm.sender_id):
+                    return
                 await _upload_body_and_finalize(fm, **upload_options)
 
     async def open_on_hub_only(self) -> None:
@@ -1400,6 +1417,10 @@ class Conversation(ProjectedFields, Entity):
             latest_ts = latest_ts.replace(tzinfo=None)
             archived_at = archived_at.replace(tzinfo=None)
         return latest_ts <= archived_at
+
+    def is_listed(self) -> bool:
+        """Whether the stream inbox lists it among the live rows: not archived, and not only blocked contacts'."""
+        return not self.is_archived() and not self.blocked
 
     def _first_message_landing_path(self) -> Optional[str]:
         """Return ``/flow_message/<id>`` for the earliest FM in this conv, or None."""

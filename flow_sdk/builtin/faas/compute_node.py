@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, AsyncIterator, Literal, overload
+from typing import TYPE_CHECKING, Any, AsyncIterator, ClassVar, Literal, overload
 
 from fastapi import BackgroundTasks
 from pydantic import field_validator
@@ -139,6 +139,8 @@ class ComputeNode(
     Entity,
 ):
     _api_visible = True
+    # A hub machine's row is the hub's: deleting only this copy leaves it enrolled, and the next sync brings it back.
+    owns_hub_delete: ClassVar[bool] = True
     type: str = APIField(default=BuiltinEntityType.COMPUTE_NODE.value)
     name: str = APIField(default="")
     runtime: RuntimeEnvironment = APIField(default_factory=RuntimeEnvironment)
@@ -1583,9 +1585,7 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
 
         # `_next_free_leaf` already proved the path is free, so this only has to
         # create it (parents included).
-        return await self._place_project(
-            leaf, body.get("project_id"), lambda target_dir: os.makedirs(target_dir), body
-        )
+        return await self._place_project(leaf, body.get("project_id"), lambda target_dir: os.makedirs(target_dir), body)
 
     @action.post(action_name="validate-project-name")
     async def _validate_project_name_action(self) -> ApiResponse:
@@ -1607,9 +1607,11 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         workspace_root, error = self._workspace_base(body)
         if error:
             return error
+        from flow_sdk.fs_store.origin.git_origin import clone_leaf  # noqa: PLC0415
+
         suggested = self._next_free_leaf(name, base=workspace_root)
         return ApiSuccessResponse(
-            data={"available": not self._leaf_taken(name, base=workspace_root), "suggested": suggested}
+            data={"available": suggested == clone_leaf(name), "suggested": suggested}
         )
 
     @action.post(action_name="set-default-project")

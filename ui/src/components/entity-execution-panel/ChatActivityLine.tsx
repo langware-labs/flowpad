@@ -2,9 +2,11 @@ import { AgenticProcess, SessionStatus, sessionStatusLabel, WORKER_STATUS_LABEL,
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { DotPulse } from '@src/components/dot-pulse';
 import { formatClock } from '@src/components/lens-viewer/shared/format-utils';
+import { ownerOf } from '@src/components/floating-chat/subagents';
 import { useHarnessLoginOnAuthError } from '@src/components/harness-login/use-harness-login-on-auth-error';
 import { useAgenticProcessStream } from '@src/hooks/use-agentic-process-stream';
-import { describeCurrentActivity } from './current-activity';
+import { describeCurrentActivity, type CurrentActivity } from './current-activity';
+import { cn } from '@src/lib/utils';
 import { useStickyActivity } from './hooks/useStickyActivity';
 import { useTurnActivity } from './hooks/useTurnActivity';
 
@@ -71,8 +73,9 @@ interface ChatActivityLineProps {
 function useLiveActivity(process: AgenticProcess) {
   const turn = useTurnActivity(process);
   const items = useAgenticProcessStream(process);
+  // The main line speaks for the main agent; each subagent has its own in the composer's list.
   const current = useMemo(
-    () => describeCurrentActivity(items, turn.startedAt, turn.status),
+    () => describeCurrentActivity(items.filter((item) => !ownerOf(item)), turn.startedAt, turn.status),
     [items, turn.startedAt, turn.status],
   );
   return { ...turn, activity: useStickyActivity(current, turn.startedAt) };
@@ -117,6 +120,25 @@ export function ChatActivityLine({ process, trailing }: ChatActivityLineProps) {
       ? WORKER_STATUS_LABEL[workerStatus as WorkerStatus]
       : sessionStatusLabel(SessionStatus.WORKING);
   const elapsed = startedAt != null ? formatClock(now - startedAt) : null;
+
+  return <ActivityLineView activity={activity} label={label} elapsed={elapsed} trailing={trailing} />;
+}
+
+/** The line itself, for anything that knows what an agent is doing: the chat's, and a subagent's. */
+export function ActivityLineView({
+  activity,
+  label,
+  elapsed,
+  trailing,
+  className,
+}: {
+  activity: CurrentActivity | null;
+  /** Shown when no concrete operation is in flight. */
+  label: string;
+  elapsed: string | null;
+  trailing?: ReactNode;
+  className?: string;
+}) {
   const ActivityIcon = activity?.icon;
 
   // Flex discipline, and the reason the detail is readable at all: every fixed
@@ -128,7 +150,7 @@ export function ChatActivityLine({ process, trailing }: ChatActivityLineProps) {
   // that, it only clips earlier on wide panes.
   return (
     <div
-      className="mt-1 flex w-full min-w-0 items-center gap-1.5 overflow-hidden py-2 text-xs text-muted-foreground"
+      className={cn('mt-1 flex w-full min-w-0 items-center gap-1.5 overflow-hidden py-2 text-xs text-muted-foreground', className)}
       data-testid="chat-activity-line"
       aria-live="polite"
     >

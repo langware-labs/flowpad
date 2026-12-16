@@ -36,11 +36,13 @@ import { BackgroundWorkChip } from './BackgroundWorkChip';
 import { QueueChip } from './QueueChip';
 import { useInputHistory } from '@src/hooks/use-input-history';
 import { splitLiveGroup, useTurnGroups, type TurnGroup } from '@src/components/floating-chat/groupTurnEvents';
+import { ownerOf } from '@src/components/floating-chat/subagents';
 import { nearestGroup, TurnGroupsList } from './TurnGroupsList';
 import { useCurrentDock } from '@src/navigation/useDockNavigation';
 import { LinkScope } from '@src/components/links/LinkHandlersContext';
 import type { LinkSurface } from '@src/components/links/link-actions';
 import { ChatActivityLine } from './ChatActivityLine';
+import { SubagentList, SubagentStream, useSubagents } from './SubagentStreams';
 import { EarlierHistoryButton } from './EarlierHistoryButton';
 import { TurnEventChip } from '@src/components/floating-chat/TurnEventChip';
 import { useObservedTurn } from './hooks/useObservedTurn';
@@ -62,6 +64,8 @@ import { normalizeWorkerType, type WorkerType } from '@src/components/workers/wo
 import { useDefaultWorkerType } from '@src/contexts/HarnessCapabilitiesContext';
 
 const EMPTY_TURN_GROUPS: TurnGroup[] = [];
+/** The in-flight send of a process not created yet — it has no id until the lazy create returns. */
+const CREATING_PROCESS = 'creating';
 
 /** Newest-first, on whichever timestamp the row carries. */
 const byRecency = (processes: readonly AgenticProcess[]): AgenticProcess[] =>
@@ -232,7 +236,6 @@ interface EntityExecutionPanelProps {
   onActiveWorkerChange?: (args: {
     workerType: WorkerType;
     activeProcess: AgenticProcess;
-    model: string | null;
     projectId: string | null;
     workdir: string | null | undefined;
   }) => void | Promise<void>;
@@ -500,8 +503,10 @@ export function EntityExecutionPanel({
     },
     [activeProcess],
   );
+  const { subagents, selected, select, dismiss, backgroundWork } = useSubagents(items, activeProcess);
   const messages = useMemo(() => {
     return items.filter((d) => {
+      if (ownerOf(d)) return false;
       const t: string = d.elementType;
       return t === FlowElementTypes.USER_MESSAGE || t === FlowElementTypes.CHAT || t === FlowElementTypes.TEXT;
     });
@@ -542,8 +547,13 @@ export function EntityExecutionPanel({
   const effectiveWorkdir =
     defaultWorkdir !== undefined ? defaultWorkdir : (activeProject?.fs_storage_mount_path ?? undefined);
 
-  // 5. In-flight tracking for the send button gate.
-  const [sending, setSending] = useState(false);
+  // 5. In-flight tracking for the send button gate — scoped to the process the
+  // send belongs to. "+ New" rebinds this same panel to a fresh process while the
+  // previous one's `prompt()` may still be streaming; a panel-wide flag made the
+  // new chat's first send look mid-turn, so it was queued and never echoed
+  // (FLOWPAD-2417).
+  const [sendingFor, setSendingFor] = useState<string | null>(null);
+  const sending = sendingFor !== null && sendingFor === (activeProcess?.id ?? CREATING_PROCESS);
 
   // Prompt history (ArrowUp/Down browsing in the composer). Seeded from the
   // loaded transcript's user messages so "1 up = last prompt" survives
@@ -583,12 +593,13 @@ export function EntityExecutionPanel({
 
   const handleModelChange = useCallback(
     async (model: string | null) => {
-      if (activeProcess && modelSavePending) return;
-      setPendingModel(model);
-      if (!activeProcess) return;
+      if (!activeProcess) {
+        setPendingModel(model);
+        return;
+      }
+      if (modelSavePending) return;
 
       const previous = activeProcess.cli_config ?? {};
-      const previousModel = typeof previous.model === 'string' && previous.model ? previous.model : null;
       const next = { ...previous };
       if (model) next.model = model;
       else delete next.model;
@@ -598,7 +609,6 @@ export function EntityExecutionPanel({
         await activeProcess.save();
       } catch (err) {
         activeProcess.cli_config = previous;
-        setPendingModel(previousModel);
         console.error('[EntityExecutionPanel] model save failed', err);
         notify.error({ title: t`Model not saved`, message: err instanceof Error ? err.message : String(err) });
       } finally {
@@ -616,15 +626,15 @@ export function EntityExecutionPanel({
         await onActiveWorkerChange?.({
           workerType,
           activeProcess,
-          model: effectiveModel,
           projectId: activeProcess.project_id ?? effectiveProjectId,
           workdir: effectiveWorkdir,
         });
         return;
       }
+      if (workerType !== effectiveWorkerType) setPendingModel(null);
       setPendingWorkerType(workerType);
     },
-    [activeProcess, effectiveModel, effectiveProjectId, effectiveWorkdir, onActiveWorkerChange],
+    [activeProcess, effectiveWorkerType, effectiveProjectId, effectiveWorkdir, onActiveWorkerChange],
   );
 
   const startNewSession = useCallback(() => {
@@ -634,9 +644,9 @@ export function EntityExecutionPanel({
     setForceNew(true);
     setPendingAttachedRefs([]);
     setPendingProjectId(null);
-    setPendingModel(effectiveModel);
+    setPendingModel(defaultModel ?? null);
     setPendingWorkerType(effectiveWorkerType ?? resolvedDefaultWorkerType);
-  }, [effectiveModel, effectiveWorkerType, resolvedDefaultWorkerType]);
+  }, [defaultModel, effectiveWorkerType, resolvedDefaultWorkerType]);
 
   const selectSession = useCallback(
     (processId: string) => {
@@ -674,8 +684,10 @@ export function EntityExecutionPanel({
       // Mid-turn sends ENQUEUE instead of racing a second turn: the backend
       // owns the queue and auto-drains it as the worker frees up (the composer
       // stays usable while busy; the queue chip shows the pending count).
+      const sendKey = mustCreateNew || !activeProcess ? CREATING_PROCESS : activeProcess.id;
+      const sendingHere = sendingFor === sendKey;
       const turnBusy = !!activeProcess && isWorking(activeProcess.status);
-      if (!mustCreateNew && activeProcess && (turnBusy || sending)) {
+      if (!mustCreateNew && activeProcess && (turnBusy || sendingHere)) {
         try {
           await activeProcess.enqueue(await compose(activeProcess.id));
           if (promptContext) onPromptContextConsumed?.();
@@ -686,8 +698,9 @@ export function EntityExecutionPanel({
         return;
       }
 
-      if (sending) return;
-      setSending(true);
+      if (sendingHere) return;
+      setSendingFor(sendKey);
+      let sentFor = sendKey;
       try {
         let proc = mustCreateNew ? null : activeProcess;
         const isPtyPoll = transport === 'pty-poll';
@@ -745,6 +758,8 @@ export function EntityExecutionPanel({
             setLocalProcess(newProcess);
             forceNewRef.current = false;
             proc = newProcess;
+            sentFor = newProcess.id;
+            setSendingFor(sentFor);
           } finally {
             createInFlightRef.current = false;
           }
@@ -760,13 +775,14 @@ export function EntityExecutionPanel({
         console.error('[EntityExecutionPanel] prompt failed', err);
         notify.error({ title: t`Message not sent`, message: err instanceof Error ? err.message : String(err) });
       } finally {
-        setSending(false);
+        // Another process's send may have started meanwhile — leave its flag alone.
+        setSendingFor((current) => (current === sentFor ? null : current));
       }
     },
     [
       activeProcess,
       createProcess,
-      sending,
+      sendingFor,
       targetStr,
       effectiveProjectId,
       effectiveWorkdir,
@@ -993,7 +1009,15 @@ export function EntityExecutionPanel({
           {showEmptyState && <div className="p-3 text-sm text-muted-foreground">{emptyStateText}</div>}
           {activeProcess && <EarlierHistoryButton process={activeProcess} />}
           {activeProcess && <AgentIntroMessage agent={launchingAgent} />}
-          {dense ? (
+          {selected ? (
+            <SubagentStream
+              items={items}
+              agent={selected}
+              onBack={() => select(null)}
+              runningAs={launchingAgent}
+              process={activeProcess}
+            />
+          ) : dense ? (
             <>
               <TurnGroupsList
                 groups={inlineGroups}
@@ -1051,6 +1075,13 @@ export function EntityExecutionPanel({
           </span>
         </div>
       )}
+      <SubagentList
+        subagents={subagents}
+        selectedId={selected?.id ?? null}
+        onSelect={select}
+        onDismiss={dismiss}
+        turnActive={busy || activity.active || backgroundWork}
+      />
       <CompactExecutionInput
         onSend={handleComposerSend}
         disabled={sendDisabled}

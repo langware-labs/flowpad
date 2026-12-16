@@ -32,6 +32,7 @@ from flow_sdk.builtin.agentic_process.model_tiers import (
 )
 from flow_sdk.flowpad_types.enums.lm_provider_enums import LMApiProvider
 from flow_sdk.flowpad_types.vendors import vendor_or_none
+from flow_sdk.preferences import DEFAULT_LLM_SIZE, NATIVE_MODEL, PREF_LLM_DEFAULT_SIZE, read_instance_pref
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
@@ -165,6 +166,8 @@ class WorkerApiAuth:
     provider_key: str = ""
     credential_artifact: CredentialArtifact | None = field(default=None, repr=False)
     endpoint_typeid: str | None = None
+    #: A native resume must also discard the previous launch's raw model argument.
+    use_native_model: bool = False
 
 
 # ── Per-driver specs (proven OpenRouter values) ──────────────────────────────
@@ -496,10 +499,23 @@ def endpoint_invoke_url(typeid) -> str | None:
 
 def default_size() -> str:
     """Device-login size preference when omitted; funded sources use their endpoint default."""
-    from flow_sdk.preferences import DEFAULT_LLM_SIZE, PREF_LLM_DEFAULT_SIZE, read_instance_pref  # noqa: PLC0415
-
     size = read_instance_pref(PREF_LLM_DEFAULT_SIZE, DEFAULT_LLM_SIZE)
-    return size if is_model_tier(size) else DEFAULT_LLM_SIZE
+    return size if isinstance(size, str) and is_model_tier(size) else DEFAULT_LLM_SIZE
+
+
+def _resume_native_model(process: "AgenticProcess", model: str | None, *, resume: bool | None) -> bool:
+    """Let an interactive session restore its own selection, including on a switch to chat."""
+    if resume is None:
+        # Headless turns retain the shell link when switching from a PTY.
+        resume = bool(getattr(process, "shell_id", None) and getattr(process, "session_id", None))
+    if not resume:
+        return False
+    if not model:
+        return True
+    # A newly edited request or a model required by the launching agent still applies.
+    if (process.context_data or {}).get("agent_model") == model:
+        return False
+    return (process.last_started_snapshot or {}).get("worker", {}).get("model") == model
 
 
 def _slug_for(worker_type: str, spec: "ApiAuthSpec", sizes: dict, source, tier: str | None,
@@ -525,7 +541,9 @@ def _slug_for(worker_type: str, spec: "ApiAuthSpec", sizes: dict, source, tier: 
     return slug if slug.startswith(spec.slug_prefix) else f"{spec.slug_prefix}{slug}"
 
 
-async def resolve_worker_api_auth(process: "AgenticProcess", *, include_device: bool = False) -> WorkerApiAuth | None:
+async def resolve_worker_api_auth(
+    process: "AgenticProcess", *, include_device: bool = False, resume: bool | None = None,
+) -> WorkerApiAuth | None:
     """Materialize the spawn binding for whichever ``LLMSource`` funds *process*.
 
     DEVICE sources keep the vendor CLI's own credentials. A configured device model
@@ -546,6 +564,7 @@ async def resolve_worker_api_auth(process: "AgenticProcess", *, include_device: 
         _hub_budget_pending,
         resolve_llm_endpoint,
     )
+    from flow_sdk.builtin.llm_endpoint import LLMEndpointKind
     from flow_sdk.instance_settings.llm_endpoint import fetch_hub_llm_endpoints  # noqa: PLC0415
 
     worker_type = getattr(process.driver, "name", None)
@@ -562,11 +581,13 @@ async def resolve_worker_api_auth(process: "AgenticProcess", *, include_device: 
         raise WorkerSpawnError(worker_type, str(exc)) from exc
 
     model = (process.cli_config or {}).get("model")
+    if candidate.endpoint.kind == LLMEndpointKind.DEVICE and _resume_native_model(process, model, resume=resume):
+        model = NATIVE_MODEL
     auth = await binding_for_candidate(worker_type, candidate, tier=model)
     if auth is None and not include_device:
         return None
     if auth is None:
-        auth = WorkerApiAuth()
+        auth = WorkerApiAuth(use_native_model=model == NATIVE_MODEL)
     auth.endpoint_typeid = candidate.source.endpoint_typeid
     return auth
 
@@ -582,7 +603,7 @@ async def binding_for_candidate(worker_type: str, candidate, *, tier: str | None
     DEVICE sources inject no credentials. The sizes and custom names set on the device login's
     own endpoint row return a model-only binding; otherwise native aliases/defaults apply.
 
-    *tier* is the ``sm``/``md``/``lg`` key (or a literal slug). Omission uses the funded
+    *tier* is a size, name, or ``na`` to bypass device mappings. Omission uses the funded
     endpoint's default, then ``sm``; only device logins retain the instance size preference.
     """
     from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import WorkerSpawnError
@@ -597,8 +618,11 @@ async def binding_for_candidate(worker_type: str, candidate, *, tier: str | None
     if endpoint.kind == LLMEndpointKind.DEVICE:
         from flow_sdk.builtin.agentic_process.cli_drivers.device_endpoints import device_tiers  # noqa: PLC0415
 
+        request = tier or default_size()
+        if request == NATIVE_MODEL:
+            return None
         sizes = await device_tiers(worker_type)
-        selected = sizes.get(tier or default_size())
+        selected = sizes.get(request)
         if tier and is_model_tier(tier) and not selected and tier not in spec.native_tiers.values():
             raise WorkerSpawnError(
                 worker_type,
@@ -607,6 +631,9 @@ async def binding_for_candidate(worker_type: str, candidate, *, tier: str | None
             )
         return WorkerApiAuth(model_slug=selected) if selected else None
 
+    # A funded worker requires a concrete slug. The endpoint owns its default.
+    if tier == NATIVE_MODEL:
+        tier = None
     is_hub = endpoint.kind == LLMEndpointKind.HUB
     # A hub endpoint is spent through the harness's FLOWPAD binding whatever its root
     # provider is: the hub relays verbatim, so the box speaks the binding's protocol to the
@@ -697,13 +724,16 @@ async def apply_api_model_to_options(cmd, process: "AgenticProcess", *, prepare_
     """Stamp the source's resolved model and config onto options before argv is frozen."""
     if prepare_launch:
         process.__dict__.pop("_prepared_api_auth", None)
-    auth = await resolve_worker_api_auth(process, include_device=prepare_launch)
-    if prepare_launch:
+        auth = await resolve_worker_api_auth(process, include_device=True, resume=bool(getattr(cmd, "resume", False)))
         process.__dict__["_prepared_api_auth"] = auth
+    else:
+        auth = await resolve_worker_api_auth(process)
     _apply_auth_to_options(cmd, auth)
 
 
 def _apply_auth_to_options(cmd, auth: WorkerApiAuth | None) -> None:
+    if cmd.model == NATIVE_MODEL or (auth and auth.use_native_model):
+        cmd.model = None
     if hasattr(cmd, "bound_model"):
         cmd.bound_model = auth.model_slug if auth and auth.endpoint_typeid else None
     if auth is None:

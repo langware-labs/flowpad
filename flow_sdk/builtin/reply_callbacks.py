@@ -108,6 +108,22 @@ def _answers(asked: Any, fm: Any, written: set[str]) -> bool:
     # A line answers only what it is the outcome of, in its own live session — and a request for
     # a live session is answered by nothing else: what the host chats meanwhile is not a decision.
     event, requested = live_session_event_of(fm), live_session_event_of(asked) == "requested"
+    if str(getattr(asked, "sender_id", "")).startswith("context_graph-"):
+        # Only an inbound answer authenticated by the desk can resume a graph requester.
+        return bool(
+            not event
+            and not requested
+            and getattr(fm, "remote", False)
+            and getattr(fm, "desk_reply", False)
+            and not fm.outbound
+            and fm.sender_id
+            and fm.sender_id != asked.sender_id
+            and str(fm.id) not in written
+            and getattr(fm, "reply_to_id", None) in (None, "", asked.id)
+        )
+    sender = getattr(fm, "sender", None)
+    if sender is not None and sender.kind == SenderKind.AGENT:
+        return False
     if event is not None or requested:
         live = getattr(fm, "remote_worker_session_id", None)
         outcomes = ("approved", "declined") if requested else ("failed",)  # of a request / of a turn sent in
@@ -118,8 +134,7 @@ def _answers(asked: Any, fm: Any, written: set[str]) -> bool:
     tagged = getattr(asked, "mentions", None) or []
     if tagged and str(getattr(fm, "sender_id", "") or "") not in tagged:
         return False  # the question was for someone else
-    sender = getattr(fm, "sender", None)
-    return not (sender is not None and sender.kind is SenderKind.AGENT) and str(fm.id) not in written
+    return str(fm.id) not in written
 
 
 async def is_reply(rule: Any, message_id: str) -> bool:
@@ -129,7 +144,7 @@ async def is_reply(rule: Any, message_id: str) -> bool:
     if not message_id or message_id == _message_id(rule.awaits_reply):
         return False
     fm = await FlowMessage.get_by_id(message_id)
-    if fm is None or (getattr(fm, "sender", None) and str(fm.sender.kind) == "agent"):
+    if fm is None:
         return False
     asked = await FlowMessage.get_by_id(_message_id(rule.awaits_reply))
     return asked is not None and _answers(asked, fm, await _session_written(fm.conversation_id))

@@ -8,6 +8,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.codex.cli import CodexAgentOpt
 from flow_sdk.builtin.agentic_process.cli_drivers.copilot.cli import CopilotAgentOptions
 from flow_sdk.builtin.agentic_process.cli_drivers.deepagents.cli import DeepAgentsAgentOptions
 from flow_sdk.builtin.agentic_process.cli_drivers.opencode.cli import OpenCodeAgentOptions
+from flow_sdk.flowpad_types.vendors import vendor_for
 from flow_sdk.schema.data_spec.llm_source_spec import LLMSource
 
 OPTIONS = dict(claude=ClaudeAgentOptions, codex=CodexAgentOptions,
@@ -21,11 +22,51 @@ def _model_flags(argv):
 
 
 @pytest.mark.parametrize("worker", OPTIONS)
-def test_unconfigured_worker_leaves_model_and_reasoning_unset(worker):
-    argv = OPTIONS[worker](session_id=str(mint_uuid()))._emit_flags()
+@pytest.mark.parametrize("model", [None, "na"])
+def test_unconfigured_worker_leaves_model_and_reasoning_unset(worker, model):
+    argv = OPTIONS[worker](session_id=str(mint_uuid()), model=model)._emit_flags()
     assert not _model_flags(argv)
     assert "--effort" not in argv and "--variant" not in argv
     assert not any(flag.startswith("model_reasoning_effort=") for flag in argv)
+
+
+@pytest.mark.parametrize("worker", ["codex", "claude", "copilot", "opencode"])
+@pytest.mark.parametrize(("request_model", "preference", "expected"), [
+    (None, None, None),
+    ("na", "md", None),
+    (None, "md", "mapped-medium"),
+    ("md", "na", "mapped-medium"),
+    ("chosen", "md", "chosen"),
+])
+async def test_device_launch_policy(monkeypatch, worker, request_model, preference, expected):
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.agentic_process.cli_drivers import api_auth, device_endpoints, llm_source
+    from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import AgenticContext
+    from flow_sdk.builtin.llm_endpoint import LLMEndpoint
+
+    endpoint = LLMEndpoint.device_projection(worker)
+
+    async def device(process):
+        return llm_source.Candidate(endpoint, LLMSource(endpoint_typeid=str(endpoint.typeid)))
+
+    async def tiers(worker_type):
+        assert expected is not None, "delegation must bypass device mappings"
+        return {"md": "mapped-medium"}
+
+    monkeypatch.setattr(llm_source, "resolve_llm_endpoint", device)
+    monkeypatch.setattr(device_endpoints, "device_tiers", tiers)
+    monkeypatch.setattr(api_auth, "read_instance_pref", lambda key, default: preference or default)
+    process = AgenticProcess(worker_type=vendor_for(worker).worker_type, cli_config={"model": request_model})
+    cmd = OPTIONS[worker](model=request_model)
+    await api_auth.apply_api_model_to_options(cmd, process, prepare_launch=True)
+    binding = process.__dict__["_prepared_api_auth"]
+    assert not binding.env and not binding.config_overrides and not binding.provider_options
+    assert _model_flags(cmd._emit_flags()) == ((expected,) if expected else ())
+    context = AgenticContext(model=request_model)
+    process.__dict__["_spawn_api_auth"] = await api_auth.resolve_worker_api_auth(process, include_device=True)
+    await api_auth.stamp_api_model(context, process)
+    assert context.model == expected
+    assert process.cli_config == {"model": request_model}
 
 
 def test_native_sizes_emit_distinct_model_choices():

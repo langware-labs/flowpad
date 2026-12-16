@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
     target_typeid_str: 'markdown-cccccccc-cccc-4ccc-8ccc-cccccccccccc',
     worker_type: 'claude_code',
     session_id: 'session-with-turns',
+    cli_config: { model: 'sonnet' },
   },
 }));
 
@@ -53,7 +54,7 @@ vi.mock('@src/components/entity-execution-panel', () => ({
             (props.onActiveWorkerChange as ((args: Record<string, unknown>) => void) | undefined)?.({
               workerType: 'copilot',
               activeProcess: { ...mocks.sourceProcess, session_id: null },
-              model: null,
+              model: 'sonnet',
               projectId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
               workdir: '/source-workspace',
             })
@@ -65,7 +66,7 @@ vi.mock('@src/components/entity-execution-panel', () => ({
             (props.onActiveWorkerChange as ((args: Record<string, unknown>) => void) | undefined)?.({
               workerType: 'codex',
               activeProcess: mocks.sourceProcess,
-              model: null,
+              model: 'sonnet',
               projectId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
               workdir: '/source-workspace',
             })
@@ -139,6 +140,7 @@ describe('VibeChatPane', () => {
         }),
       ),
     );
+    expect(mocks.createProcess.mock.calls[0][0]).not.toHaveProperty('model');
     expect(mocks.continueProcess).not.toHaveBeenCalled();
   });
 
@@ -194,6 +196,7 @@ describe('VibeChatPane', () => {
         }),
       ),
     );
+    expect(mocks.continueProcess.mock.calls[0][0]).not.toHaveProperty('model');
     expect(mocks.createProcess).not.toHaveBeenCalled();
   });
 

@@ -23,20 +23,22 @@ def _one_line(value: str) -> str:
     return text
 
 
+def button_label(value: str) -> str:
+    """A button's label: one line, ``MAX_LABEL_WORDS`` words at most."""
+    text = _one_line(value)
+    if len(text.split()) > MAX_LABEL_WORDS:
+        raise ValueError(f"a label is {MAX_LABEL_WORDS} words at most, got {text!r}")
+    return text
+
+
 class RecapSuggestion(DataSpec):
     spec_kind: ClassVar[str] = "session.recap.suggestion"
 
     label: str
     description: str
 
-    _lines = field_validator("label", "description")(_one_line)
-
-    @field_validator("label")
-    @classmethod
-    def _fits_a_button(cls, value: str) -> str:
-        if len(value.split()) > MAX_LABEL_WORDS:
-            raise ValueError(f"a label is {MAX_LABEL_WORDS} words at most, got {value!r}")
-        return value
+    _label = field_validator("label")(button_label)
+    _description = field_validator("description")(_one_line)
 
 
 class RecapSpec(DataSpec):

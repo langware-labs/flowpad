@@ -256,12 +256,22 @@ async def test_open_registers_on_exit_so_status_updates(bootstrapped_client):
 
 
 @pytest.mark.asyncio
-async def test_open_is_idempotent_when_process_alive(bootstrapped_client):
+async def test_open_is_idempotent_when_process_alive(bootstrapped_client, tmp_path, monkeypatch):
     """
     When the worker is genuinely alive, process.open() must be a fast no-op:
     returns SUCCESS without replacing the running process/session.
     """
     import time
+
+    # A resumed terminal has already finished onboarding. A blank test home
+    # would instead stop the worker at the first-run theme picker.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".claude.json").write_text(json.dumps({
+        "hasCompletedOnboarding": True, "theme": "dark", "bypassPermissionsModeAccepted": True,
+        "projects": {tmp_path.resolve().as_posix(): {"hasTrustDialogAccepted": True}},
+    }))
 
     bootstrap = await bootstrapped_client.get("/api/v1/graph/bootstrap")
     cn_id = _compute_node_id(bootstrap)
@@ -282,6 +292,10 @@ async def test_open_is_idempotent_when_process_alive(bootstrapped_client):
         assert first_result.data["session_id"] == session_id
         assert first_result.data["status"] == "running"
         assert first_result.data["worker_pid"], "first open must start a worker"
+
+        # Opening Session Info between attaches must leave the live worker untouched.
+        read = await bootstrapped_client.get(f"/api/v1/graph/agentic_process/{process_id}/current-model")
+        assert ApiResponse(**read.json()).data == {"model": None}
 
         start = time.perf_counter()
         second_resp = await bootstrapped_client.post(

@@ -542,8 +542,8 @@ export const TabStrip: React.FC<TabStripProps> = ({
     const chipNotes = (noteTarget && notesFor.get(noteTarget.typeId.toString())) || NO_NOTES;
     const mark = item.notes ? marksFor.get(item.notes.typeId.toString())?.[0] : undefined;
     const tint = mark && !isDisabled && !hasError ? noteColor(mark.data?.color) : null;
-    // A guest chip wears the guest accent unless the person gave it a color of their own.
-    const guestPaper = !!item.guest && !tint && !isDisabled && !hasError;
+    // A guest chip is marked by a green line along its bottom, never a fill (a fill means selected).
+    const guestLine = !!item.guest && !tint && !isDisabled && !hasError;
 
     // Chrome model: equal flex share for every chip — all tabs stay visible and
     // shrink in lockstep; the strip never scrolls. Inline style (not Tailwind
@@ -565,9 +565,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
         style={
           tint && isActive
             ? { ...sizing, ...notePaperStyle(tint), borderColor: tint.fold, borderWidth: 3 }
-            : guestPaper
-              ? { ...sizing, ...guestChipStyle(isActive) }
-              : sizing
+            : sizing
         }
         data-tab-color={tint?.token}
         // `border-t-2` on EVERY state, colored only when active: the accent has
@@ -670,7 +668,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
           </span>
         )}
 
-        {!isEditing && renderButtonOverlay(key, isActive, isDisabled, closable, (!!tint && isActive) || !!item.guest)}
+        {!isEditing && renderButtonOverlay(key, isActive, isDisabled, closable, !!tint && isActive)}
         {tint && !isActive && (
           // The unselected tab's color: a line along its whole bottom edge.
           <span
@@ -678,6 +676,13 @@ export const TabStrip: React.FC<TabStripProps> = ({
             data-testid="tab-color-underline"
             className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px]"
             style={{ background: tint.fold }}
+          />
+        )}
+        {guestLine && (
+          <span
+            aria-hidden
+            data-testid="tab-guest-underline"
+            className="pointer-events-none absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-emerald-500"
           />
         )}
       </div>
@@ -935,14 +940,6 @@ export const TabStrip: React.FC<TabStripProps> = ({
 };
 
 export default TabStrip;
-
-/** The guest chip's paper: the one guest accent, stronger on the selected chip. */
-function guestChipStyle(isActive: boolean): React.CSSProperties {
-  return {
-    background: `hsl(var(--guest) / ${isActive ? 0.28 : 0.18})`,
-    borderTopColor: 'hsl(var(--guest))',
-  };
-}
 
 /** The guest line in a tab's card: whose content it is, and a way to open it there. */
 function GuestNote({ guest }: { guest: NonNullable<TabStripItem['guest']> }): React.ReactElement {

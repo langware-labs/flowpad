@@ -334,6 +334,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 "steer",
                 # `ticket_event`: an act on a help-desk ticket, re-derived from the hub's metadata like `steer`.
                 "ticket_event",
+                "desk_reply",
                 # `app`: an app message's status and header line, written by this machine when it posts one.
                 "app",
                 # `message_processing`: this machine's classification, tag provenance and automation queue.
@@ -471,6 +472,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 "participants",
                 "room",
                 "untrusted_count",
+                "blocked",
                 "started_at",
                 "ended_at",
                 "channel_provider",
@@ -514,6 +516,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 "participants",
                 "room",
                 "untrusted_count",
+                "blocked",
                 "private_context_entities_",
                 "shared_context_entities",
             ],

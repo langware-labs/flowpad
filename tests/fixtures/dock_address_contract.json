@@ -88,7 +88,8 @@
     "assistant",
     "vibe",
     "inbound",
-    "machines"
+    "machines",
+    "my-tasks"
   ],
   "subview_vocabularies": {
     "credentials": [
@@ -780,6 +781,14 @@
       "addressable": true,
       "pointer": "none",
       "folds_pointer": false,
+      "scope_keyed": false,
+      "folds_sub_pointer": false,
+      "chrome": "workspace"
+    },
+    "my-tasks": {
+      "addressable": true,
+      "pointer": "optional",
+      "folds_pointer": true,
       "scope_keyed": false,
       "folds_sub_pointer": false,
       "chrome": "workspace"

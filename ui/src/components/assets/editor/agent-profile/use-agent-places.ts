@@ -16,11 +16,13 @@ export interface AgentPlace {
  */
 export function useAgentPlaces(agent: Agent | TypeId | null | undefined): {
   places: AgentPlace[] | null;
+  /** The read answered, with the places or with an error: `places` stays `null` after a failed read. */
+  settled: boolean;
   reload: () => Promise<void>;
 } {
   const agentId = agent?.id ?? null;
   const request = useMemo(() => Deployment.forMainAgentQuery(agentId ?? ''), [agentId]);
-  const { data, refetch } = useEntitiesQuery<Deployment>(request, { enabled: !!agentId });
+  const { data, isError, refetch } = useEntitiesQuery<Deployment>(request, { enabled: !!agentId });
   const places = useMemo(
     () =>
       data
@@ -30,7 +32,7 @@ export function useAgentPlaces(agent: Agent | TypeId | null | undefined): {
         : null,
     [data],
   );
-  return { places, reload: refetch };
+  return { places, settled: places !== null || isError, reload: refetch };
 }
 
 /**

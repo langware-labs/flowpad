@@ -114,6 +114,7 @@ async def test_a_verified_box_stays_signed_in_across_a_hub_socket_reconnect(hub)
 @pytest.mark.parametrize('identity', [False, True])
 async def test_verification_uses_authenticated_principal_for_humans_and_agents(hub, identity):
     hub.principal = {'id': USER_ID, 'type': 'identity' if identity else 'user'}
+    set_user(hub.principal)
     result = await hub_ws_manager.verify_current_user()
     assert result['hub_user_id'] == USER_ID
     assert result['verified'] is True

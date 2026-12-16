@@ -1,8 +1,7 @@
-"""A help task moves only when a person acts — Fixed / Need info / Works / Still happening / Close.
+"""A person task follows whose turn it is: the assignee's message → waiting_reply, anyone else's → to_do; a
+form (Fixed / Need info / Works / Still happening) says it outright; an older message never moves it.
 
-On 2026-12-03 every message flipped the task, on every machine that received it (a catch-up and a copy
-of the data included), and each flip was written as a "Status:" post. These drive the real send handler
-and the real arrival path (real entities, real persistence, no mocks).
+These drive the real send handler and the real arrival path (real entities, real persistence, no mocks).
 """
 
 from __future__ import annotations
@@ -51,7 +50,9 @@ def records_root(tmp_path):
         default_service_config.development = prev_dev
 
 
-async def _help_task(*, assignee: str, status: str = TaskStatus.TO_DO.value, kind: TaskKind = TaskKind.VIBE) -> tuple[str, Task]:
+async def _help_task(
+    *, assignee: str, status: str = TaskStatus.TO_DO.value, kind: TaskKind = TaskKind.VIBE
+) -> tuple[str, Task]:
     conv_id = str(uuid.uuid4())
     await Conversation.model_validate({"id": conv_id, "remote": False}).save(None)
     task = Task(
@@ -78,9 +79,15 @@ async def _status(task: Task) -> str:
     return str((await Task.get_one({"id": task.id})).status)
 
 
-async def _their_message(conv_id: str) -> None:
+async def _their_message(conv_id: str, **extra) -> None:
     await materialize_flow_message(
-        {"id": str(uuid.uuid4()), "conversation_id": conv_id, "text": "it happened again", "sender_id": "someone-else"},
+        {
+            "id": str(uuid.uuid4()),
+            "conversation_id": conv_id,
+            "text": "it happened again",
+            "sender_id": "someone-else",
+            **extra,
+        },
         conv_id,
         someone_typeid=None,
         notify=False,
@@ -108,17 +115,41 @@ async def _send(conv_id: str, sender: str, text: str = "", attachment: dict | No
 
 
 @pytest.mark.asyncio
-async def test_chat_and_arrivals_move_nothing(records_root):
+@pytest.mark.parametrize("kind", [TaskKind.VIBE, TaskKind.STANDARD])
+async def test_the_turn_follows_the_last_message(records_root, kind):
     me, sender = await _me()
-    conv_id, task = await _help_task(assignee=me)
-    await _send(conv_id, sender, "looking into it")
+    conv_id, task = await _help_task(assignee=me, kind=kind)
+    await _send(conv_id, sender, "fixed, please check")
+    assert await _status(task) == "waiting_reply"
     await _their_message(conv_id)
     assert await _status(task) == "to_do"
-    await _send(conv_id, sender, attachment=_form("help-check-1"))
+
+
+@pytest.mark.asyncio
+async def test_their_message_keeps_in_progress(records_root):
+    me, _ = await _me()
+    conv_id, task = await _help_task(assignee=me, status=TaskStatus.IN_PROGRESS.value)
+    await _their_message(conv_id)
+    assert await _status(task) == "in_progress"
+
+
+@pytest.mark.asyncio
+async def test_an_older_message_moves_nothing(records_root):
+    me, sender = await _me()
+    conv_id, task = await _help_task(assignee=me)
+    await _send(conv_id, sender, "done on my side")
+    await _their_message(conv_id, sent_at="2020-01-01T00:00:00+00:00")  # a catch-up of an old one
     assert await _status(task) == "waiting_reply"
-    await _their_message(conv_id)  # a catch-up / live arrival: never a transition
-    await _send(conv_id, sender, "still there?")
-    assert await _status(task) == "waiting_reply"
+
+
+@pytest.mark.asyncio
+async def test_a_delegated_task_keeps_its_lifecycle(records_root):
+    me, sender = await _me()
+    conv_id, task = await _help_task(assignee=me)
+    task.owner = "subagent:general-worker"
+    await task.save()
+    await _send(conv_id, sender, "status?")
+    assert await _status(task) == "to_do"
 
 
 @pytest.mark.asyncio
@@ -153,6 +184,7 @@ async def test_a_finished_task_is_not_reopened(records_root):
     me, sender = await _me()
     conv_id, task = await _help_task(assignee=me, status=TaskStatus.DONE.value)
     await _send(conv_id, sender, attachment=_form("help-check-z"))
+    await _their_message(conv_id)
     assert await _status(task) == "done"
 
 
@@ -299,8 +331,17 @@ async def test_a_change_missed_while_offline_arrives_on_reconnect(records_root, 
         asked.extend(match["operands"][1])
         later = (datetime.now(timezone.utc) + timedelta(minutes=1)).isoformat()
         out = HubWalk()
-        out.rows = [{"id": i, "title": task.title, "assignee": me, "kind": "vibe",
-                     "status": "waiting_reply", "updated_date": later} for i in match["operands"][1]]
+        out.rows = [
+            {
+                "id": i,
+                "title": task.title,
+                "assignee": me,
+                "kind": "vibe",
+                "status": "waiting_reply",
+                "updated_date": later,
+            }
+            for i in match["operands"][1]
+        ]
         return out
 
     monkeypatch.setattr(HubProxy, "walk", hub_walk)

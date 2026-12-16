@@ -5,6 +5,10 @@ A message whose sender the user has not trusted is stamped ``classification="blo
 to rules. Only the user lifts it — for one message (:func:`release`, "Run once") or by trusting the
 contact (``User.set_trusted`` → :func:`release_contacts`, "Run always").
 
+A BLOCKED CONTACT (``User.blocked``, "Block") is another thing than a held message: the user refused the
+sender. Their messages stay held, and a conversation only blocked contacts wrote in is stamped
+``Conversation.blocked`` (:func:`restamp`), which the stream inbox does not list.
+
 Desktop only: a message on a channel an Agent answers is never held; the agent's own gate decides.
 """
 from __future__ import annotations
@@ -30,16 +34,14 @@ async def answered_by_agent(message) -> bool:
     return source is not None and await _agent_sender_for(source) is not None
 
 
-async def _blocked_messages(conversation_id: str | None = None) -> list:
-    """The held messages — of one conversation, or all of them."""
+async def _messages_where(field: str, op: str, *values: str) -> list:
+    """The messages whose ``field`` answers ``op`` for any of ``values``, in one read."""
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
-    match = ExpressionNode(op=QueryOp.LIKE, operands=["message_processing", f"%{BLOCKED}%"])
-    if conversation_id:
-        match = ExpressionNode(op=QueryOp.AND, operands=[
-            ExpressionNode(op=QueryOp.EQ, operands=["conversation_id", conversation_id]), match])
-    return [m for m in await FlowMessage.get_all(QueryFilter(match=match), hydrate=False) or [] if held(m)]
+    clauses = [ExpressionNode(op=QueryOp(op), operands=[field, value]) for value in values]
+    match = clauses[0] if len(clauses) == 1 else ExpressionNode(op=QueryOp.OR, operands=clauses)
+    return await FlowMessage.get_all(QueryFilter(match=match), hydrate=False) or []
 
 
 def _sender_key(message) -> str:
@@ -47,18 +49,51 @@ def _sender_key(message) -> str:
     return message.sender.wire_id if message.sender is not None else str(message.sender_id or "")
 
 
-async def recount_untrusted(conversation_id: str) -> None:
-    """Stamp ``Conversation.untrusted_count``: how many :func:`held_senders` it has."""
+async def _blocked_keys(messages: list) -> set[str]:
+    """The :func:`_sender_key` of every sender of ``messages`` who is a contact the user blocked."""
+    from flow_sdk.builtin.user import User  # noqa: PLC0415
+
+    senders = {_sender_key(m): m.sender for m in messages}
+    return {key for key, sender in senders.items() if await User.sender_blocked(sender)}
+
+
+async def restamp(conversation_ids) -> None:
+    """Stamp what the senders' verdicts make of these conversations, from one read of their messages:
+    ``untrusted_count``, the senders a message is held from, and ``blocked``, whether everything received
+    came from contacts the user blocked."""
     from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+    from flow_sdk.builtin.user import User  # noqa: PLC0415
     from flow_sdk.core.entity.projected_fields import PROJECTION_SENTINEL  # noqa: PLC0415
 
-    if not conversation_id:
+    received: dict[str, list] = {str(i): [] for i in conversation_ids if i}
+    if not received:
         return
-    senders = await held_senders(str(conversation_id))
-    conversation = await Conversation.get_by_id(str(conversation_id))
-    if conversation is not None and int(conversation.untrusted_count or 0) != len(senders):
-        conversation._set_projection("untrusted_count", len(senders), PROJECTION_SENTINEL)
+    self_ids = await User.self_ids()
+    for message in await _messages_where("conversation_id", "$EQ", *received):
+        sender = message.sender
+        if not message.outbound and sender is not None and sender.names_someone and not sender.authored_by(self_ids):
+            received[str(message.conversation_id)].append(message)
+    refused = await _blocked_keys([m for messages in received.values() for m in messages])
+    for conversation_id, messages in received.items():
+        wrote = {_sender_key(m) for m in messages}
+        untrusted = {_sender_key(m) for m in messages if held(m)} - refused
+        stamp = (len(untrusted), bool(wrote) and wrote <= refused)
+        conversation = await Conversation.get_by_id(conversation_id)
+        if conversation is None or (int(conversation.untrusted_count or 0), bool(conversation.blocked)) == stamp:
+            continue
+        conversation._set_projection("untrusted_count", stamp[0], PROJECTION_SENTINEL)
+        conversation._set_projection("blocked", stamp[1], PROJECTION_SENTINEL)
         await conversation.save(None, notify=True)
+
+
+async def restamp_contacts(contacts: list) -> None:
+    """:func:`restamp` every conversation these contacts wrote in."""
+    names = {n for c in contacts for n in (*c.identity_tokens(), *(p.address for p in c.profiles)) if n}
+    if not names:
+        return
+    # LIKE narrows the scan to messages naming one of them; ``is_sender`` decides.
+    wrote = await _messages_where("sender", "$LIKE", *(f"%{name}%" for name in sorted(names)))
+    await restamp({m.conversation_id for m in wrote if any(c.is_sender(m.sender) for c in contacts)})
 
 
 async def release(message_id: str, *, recount: bool = True):
@@ -82,28 +117,34 @@ async def release(message_id: str, *, recount: bool = True):
         return None
     publish_tag(await message_tags.message_event(message))
     if recount:
-        await recount_untrusted(str(message.conversation_id or ""))
+        await restamp([message.conversation_id])
     return message
 
 
 async def release_contacts(contacts: list) -> None:
     """Release every held message these contacts wrote: one read of the held messages for all of them."""
     conversations = set()
-    for message in await _blocked_messages():
-        if any(c.is_sender(message.sender) for c in contacts) and await release(str(message.id), recount=False) is not None:
-            conversations.add(str(message.conversation_id or ""))
-    for conversation_id in conversations:
-        await recount_untrusted(conversation_id)
+    for message in await _messages_where("message_processing", "$LIKE", f"%{BLOCKED}%"):
+        if not held(message) or not any(c.is_sender(message.sender) for c in contacts):
+            continue
+        if await release(str(message.id), recount=False) is not None:
+            conversations.add(message.conversation_id)
+    await restamp(conversations)
 
 
 async def held_senders(conversation_id: str) -> list[tuple]:
     """Everyone a message of this conversation is held from, once each: (sender, the name they wrote under).
-    A held message that names nobody (a channel's own notice) has no sender to trust; "Run once" releases it."""
+    A held message that names nobody (a channel's own notice) has no sender to trust; "Run once" releases it.
+    A blocked contact is not listed: the user already answered about them."""
+    messages = [m for m in await _messages_where("conversation_id", "$EQ", str(conversation_id))
+                if held(m) and m.sender is not None and m.sender.names_someone]
+    refused = await _blocked_keys(messages)
     senders = {}
-    for message in await _blocked_messages(str(conversation_id)):
-        if message.sender is not None and message.sender.names_someone:
-            senders.setdefault(_sender_key(message), (message.sender, message.sender_name))
+    for message in messages:
+        if (key := _sender_key(message)) not in refused:
+            senders.setdefault(key, (message.sender, message.sender_name))
     return list(senders.values())
 
 
-__all__ = ["BLOCKED", "answered_by_agent", "held", "held_senders", "recount_untrusted", "release", "release_contacts"]
+__all__ = ["BLOCKED", "answered_by_agent", "held", "held_senders", "release", "restamp", "restamp_contacts",
+           "release_contacts"]

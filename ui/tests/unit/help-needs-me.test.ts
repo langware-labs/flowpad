@@ -45,6 +45,16 @@ describe('splitHelpRows', () => {
     expect(s.tickets).toHaveLength(1);
   });
 
+  it('a request is in exactly one tab: the rest waits on the other side', () => {
+    const incoming = [row('asked', TaskStatus.TO_DO), row('answered', TaskStatus.WAITING_REPLY)];
+    const mine = [row('quiet', TaskStatus.TO_DO), row('check-the-fix', TaskStatus.WAITING_REPLY)];
+    const tickets = [{ unread: 0 }, { unread: 1 }];
+    const others = splitHelpRows(mine, incoming, tickets, false);
+    expect(others.incoming.map((r) => r.task.id)).toEqual(['answered']);
+    expect(others.outgoing.map((r) => r.task.id)).toEqual(['quiet']);
+    expect(others.tickets).toEqual([{ unread: 0 }]);
+  });
+
   it("Shani's case: 4 open, the answered one drops the badge to 3", () => {
     const incoming = [
       row('shani', TaskStatus.WAITING_REPLY),
@@ -109,6 +119,13 @@ describe('an open shared task waits on exactly one person', () => {
   it('a Task-it task waits on the person I assign it to; kept to myself it waits on me', () => {
     expect(waitsOn({ kind: 'standard', remote: true, reporter: ERAN, assignee: AMI })).toEqual([AMI]);
     expect(waitsOn({ kind: 'standard', reporter: ERAN, assignee: ERAN })).toEqual([ERAN]);
+  });
+
+  it('a task I gave myself is my own even when the hub holds it, not one I asked', () => {
+    const task = Object.assign(new Task(), { id: 't', title: 't', status: TaskStatus.TO_DO });
+    Object.assign(task, { kind: 'standard', remote: true, reporter: ERAN, assignee: ERAN });
+    const { open, asked, local } = pendingTaskGroups([], [task], ERAN);
+    expect([open, asked, local]).toEqual([[], [], [task]]);
   });
 
   it('a person is their hub user id: a task with ids and no emails waits on its assignee', () => {

@@ -24,6 +24,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import 
     restart_payload_from_cli_options,
     run_worker_auth_probe,
 )
+from flow_sdk.builtin.agentic_process.cli_drivers.current_model import observe_model
 from flow_sdk.builtin.agentic_process.cli_drivers.headless_turn import run_headless_turn
 from flow_sdk.builtin.agentic_process.cli_drivers.mcp_projection import (
     to_opencode_mcp,
@@ -43,6 +44,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.opencode.session_history impor
     external_session_ids,
     find_latest_opencode_session,
     find_opencode_session,
+    opencode_session_model,
     opencode_transcript_path_for_process,
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.opencode.session_history import (
@@ -135,6 +137,24 @@ class OpenCodeDriver:
     # ------------------------------------------------------------------
     # CLI shape
     # ------------------------------------------------------------------
+
+    async def get_current_model(self, process: "AgenticProcess") -> str | None:
+        from flow_sdk.assets.asset_discovery import project_ancestors
+        from flow_sdk.instance_settings import get_instance_settings
+        from flow_sdk.instances.atomic import read_json
+
+        def session():
+            started = process._worker_started_at() if process.pty_mode else None
+            return opencode_session_model(process.session_id, int(started.timestamp() * 1000) if started else 0)
+
+        def configured():
+            roots = project_ancestors(process.workdir) if process.workdir else []
+            for root in [*roots, get_instance_settings().opencode_config_dir]:
+                if model := read_json(root / "opencode.json").get("model"):
+                    return model
+            return None
+
+        return await observe_model(process, session, configured)
 
     def cli_options(self, process: "AgenticProcess") -> OpenCodeAgentOptions:
         cmd = OpenCodeAgentOptions.from_json(process.cli_config)

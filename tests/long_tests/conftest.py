@@ -15,6 +15,7 @@ import subprocess
 import sys
 import time
 import uuid
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Awaitable, Callable
@@ -274,6 +275,45 @@ async def _real_home_for_cli_subprocess_tests(request, _rebind_session_db_driver
             await _forget_login_verdicts()
     else:
         yield
+
+
+@pytest.fixture(autouse=True)
+def _seed_claude_launch_answers(request, monkeypatch) -> Iterator[None]:
+    """Answer Claude's launch prompts for the tests that spawn it, as the person would on the launch card,
+    and put the developer's Claude config back afterwards (these modules run Claude with the real home).
+
+    Flowpad leaves folder trust, first-run setup, the bypass-permissions warning and the auto-mode suggestion to the
+    person, so a fresh Claude home (``FLOWPAD_CLAUDE_HOME``) stops at the first one instead of reaching the composer.
+    Trust goes to ``tmp_path`` (for Claude spawned directly there) and to each launch's own workdir: a trusted parent
+    covers a plain subfolder but not a git repository inside it, and some tests launch outside ``tmp_path``.
+    """
+    if request.path.stem not in _REAL_HOME_TEST_MODULES:
+        yield
+        return
+    from flow_sdk.builtin.agentic_process.cli_drivers.claude.cli import ClaudeAgentOptions
+    from tests.utils.claude_launch_seed import ClaudeLaunchSeed
+
+    seed = ClaudeLaunchSeed()
+    prepare_launch = ClaudeAgentOptions.prepare_launch
+
+    def prepare_launch_in_trusted_workdir(
+        options: ClaudeAgentOptions, workdir: str | None, dependency_dirs: Sequence[str] = ()
+    ) -> None:
+        if workdir:
+            seed.seed(trust_folders=[workdir])
+        prepare_launch(options, workdir, dependency_dirs)
+
+    try:
+        seed.seed(
+            trust_folders=[str(request.getfixturevalue("tmp_path"))],
+            onboarding=True,
+            bypass=True,
+            dismiss_auto_mode_suggestions=True,
+        )
+        monkeypatch.setattr(ClaudeAgentOptions, "prepare_launch", prepare_launch_in_trusted_workdir)
+        yield
+    finally:
+        seed.restore()
 
 
 from tests.api.conftest import (  # noqa: F401, E402

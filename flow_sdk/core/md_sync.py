@@ -28,7 +28,8 @@ logger = logging.getLogger(__name__)
 EXECUTABLE = "syncmd"
 #: The first version with sources and the ``unconfigured`` report.
 MIN_VERSION = Semver(0, 2, 0, "")
-INSTALL_HINT = "npm install -g syncmd"
+#: Installs from the GitHub release: the package is not on the npm registry yet.
+INSTALL_HINT = "npm install -g https://github.com/langware-labs/syncmd/releases/download/v0.2.0/syncmd-0.2.0.tgz"
 
 _STALE = {"propagated", "diverged_resolved", "conflict"}
 _WRITES = {"write", "create", "delete"}

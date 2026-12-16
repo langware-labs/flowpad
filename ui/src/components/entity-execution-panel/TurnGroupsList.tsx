@@ -1,6 +1,7 @@
 import { AgenticProcess, FlowData, FlowElementTypes, PrefKey, type Agent } from '@sdk';
 import { Fragment, memo, useMemo } from 'react';
 import { ThinkingSummary } from '@src/components/floating-chat/ThinkingSummary';
+import { SubagentLaunchRow } from '@src/components/floating-chat/SubagentLaunchRow';
 import { ToolEntryRow } from '@src/components/floating-chat/ToolEntryRow';
 import { planTurnFiles } from '@src/components/floating-chat/turnFiles';
 import type { TurnGroup } from '@src/components/floating-chat/groupTurnEvents';
@@ -8,7 +9,6 @@ import { usePreference } from '@src/hooks/use-preference';
 import ExecutionMessage from './execution-message/execution-message';
 import { MetaMessageChip } from './MetaMessageChip';
 import { TurnFilesChips } from './TurnFilesChips';
-import { BuiltAgentCard, builtAgentFiles } from './BuiltAgentCard';
 import { WorkerUnavailableNotice } from './WorkerUnavailableNotice';
 import { useRecentWindow } from './use-recent-window';
 import { ProcessLaunchFailureCard, readLaunchFailure } from '@src/components/launch-failure/LaunchFailureCard';
@@ -47,7 +47,7 @@ function TurnDivider() {
  * is touched.
  */
 export function isRenderedGroup(g: TurnGroup, showTools: boolean): boolean {
-  if (g.kind === 'worker-unavailable' || g.kind === 'launch-failure') return true;
+  if (g.kind === 'worker-unavailable' || g.kind === 'launch-failure' || g.kind === 'subagent-launch') return true;
   // Mirrors ToolEntryRow's own `totalCount === 0 → null`: its `total` counts
   // every event exactly once (a result either fills its call's pair or lands
   // in `orphanResults`), so `total === 0` is precisely an empty run. A
@@ -142,18 +142,11 @@ export function TurnGroupsList({
     [groups, rendered, turnActive],
   );
 
-  // The agent card shows in every mode (vibe included); only the file chips are opt-in.
+  // The file chips are opt-in. A built agent gets no card here: its page opens beside the chat.
   const chipsForRow = (row: number) => {
     const files = turnFiles.byRow.get(row);
-    if (!files) return null;
-    return (
-      <>
-        {builtAgentFiles(files).map((f) => (
-          <BuiltAgentCard key={f.path} file={f} process={process} />
-        ))}
-        {showTurnFiles && <TurnFilesChips files={files} process={process} />}
-      </>
-    );
+    if (!files || !showTurnFiles) return null;
+    return <TurnFilesChips files={files} process={process} />;
   };
 
   return (
@@ -170,7 +163,7 @@ export function TurnGroupsList({
         const key =
           g.kind === 'message'
             ? `msg-${i}-${g.flowData.timestamp ?? ''}`
-            : g.kind === 'worker-unavailable' || g.kind === 'launch-failure'
+            : 'flowData' in g
               ? `${g.kind}-${i}-${g.flowData.timestamp ?? ''}`
               : g.kind === 'thinking'
                 ? `thinking-${i}`
@@ -249,6 +242,8 @@ const TurnGroupRow = memo(function TurnGroupRow({
       )
     ) : group.kind === 'thinking' ? (
       <ThinkingSummary events={group.events} />
+    ) : group.kind === 'subagent-launch' ? (
+      <SubagentLaunchRow call={group.flowData} />
     ) : (
       <ToolEntryRow events={group.events} />
     );

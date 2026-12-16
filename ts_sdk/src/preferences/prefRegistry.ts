@@ -9,6 +9,7 @@
  * ({@link InstancePreferences}) persists these as a flat JSON object keyed by PrefKey.
  */
 
+import { NATIVE_MODEL } from '../process/agentic-types';
 import { TerminalType } from '../services/shell/builtInShells';
 
 /** The four value shapes a preference can hold. Drives control rendering + (de)serialization. */
@@ -488,10 +489,11 @@ export const PREF_REGISTRY: Record<PrefKey, PrefInfo> = {
     surfaced: true,
     category: 'llm',
     label: 'Default model size',
-    description: 'The size a worker runs when none is named. Each token source decides which model that size is.',
+    description: 'Let each worker choose its own model, or use a saved size mapping for device logins.',
     dataType: PrefDataType.STRING,
-    defaultValue: 'md',
+    defaultValue: NATIVE_MODEL,
     options: [
+      { value: NATIVE_MODEL, label: 'Default' },
       { value: 'sm', label: 'Small (sm)' },
       { value: 'md', label: 'Medium (md)' },
       { value: 'lg', label: 'Large (lg)' },

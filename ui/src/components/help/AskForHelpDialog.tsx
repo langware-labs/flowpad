@@ -134,7 +134,12 @@ export function AskForHelpDialog({
       .then((r) => {
         if (!live) return;
         setRecipients(r);
-        setCheckedDesks((current) => current ?? [desk?.desk_project_id ?? r.desks[0]?.desk_project_id ?? '']);
+        if (r.desk_only) {
+          setPicked([]);
+          setCheckedDesks(r.desks.map((d) => d.desk_project_id ?? ''));
+        } else {
+          setCheckedDesks((current) => current ?? [desk?.desk_project_id ?? r.desks[0]?.desk_project_id ?? '']);
+        }
       });
     return () => {
       live = false;
@@ -143,6 +148,7 @@ export function AskForHelpDialog({
 
   const desks = useMemo(() => {
     const list = recipients?.desks ?? [];
+    if (recipients?.desk_only) return list;
     return desk && !list.some((d) => d.desk_project_id === desk.desk_project_id) ? [desk, ...list] : list;
   }, [recipients, desk]);
   // What the dialog offers: the known desks, or "the nearest desk" while the hub cannot say which they are.
@@ -173,10 +179,10 @@ export function AskForHelpDialog({
     text: text.trim(),
     project_id: projectId,
     origin,
-    diagnose: runDiagnosis && !diagnosisId,
+    diagnose: !recipients?.desk_only && runDiagnosis && !diagnosisId,
     // The diagnosis is `flow diagnose`'s agent (minutes, reads the report), not the generic quick checks.
     purpose: 'repair',
-    diagnosis_id: diagnosisId,
+    diagnosis_id: recipients?.desk_only ? null : diagnosisId,
     share_context: shareContext,
     left_out: leftOut,
     send: 'when_diagnosed',
@@ -211,7 +217,7 @@ export function AskForHelpDialog({
       onAsked?.(result);
       // The conversation is where the request lives from now on.
       navigateTo(DockPointer.forConversation(result.conversation_id).toUrl());
-      if (result.delivery.failure?.kind === 'signed_out') {
+      if (result.delivery.failure?.kind === 'signed_out' && !recipients?.desk_only) {
         const gate = await ensureCloudLogin();
         if (!gate.ok) {
           notify.warning({
@@ -234,7 +240,13 @@ export function AskForHelpDialog({
   const holdWhileBusy = (event: Event) => {
     if (busy) event.preventDefault();
   };
-  const sendLabel = chosen.length ? t`Diagnose and Send` : t`Diagnose`;
+  const sendLabel = recipients?.desk_only
+    ? chosen.length
+      ? t`Send`
+      : t`Save on this machine`
+    : chosen.length
+      ? t`Diagnose and Send`
+      : t`Diagnose`;
 
   return (
     <>
@@ -280,21 +292,26 @@ export function AskForHelpDialog({
             />
 
             <div className="flex flex-wrap items-center gap-1.5">
+              {!recipients?.desk_only && (
+                <label
+                  className={PILL}
+                  title={diagnosisId ? t`The one you already took` : t`Checks this computer when you send`}
+                >
+                  <Stethoscope className="h-3 w-3" />
+                  {t`Diagnosis`}
+                  <input
+                    type="checkbox"
+                    checked={runDiagnosis}
+                    onChange={(e) => setRunDiagnosis(e.target.checked)}
+                    disabled={busy}
+                    data-testid="ask-for-help-run-diagnosis"
+                  />
+                </label>
+              )}
               <label
                 className={PILL}
-                title={diagnosisId ? t`The one you already took` : t`Checks this computer when you send`}
+                title={recipients?.desk_only ? t`Machine ID, provider and size` : t`Your screen, session and diagnosis`}
               >
-                <Stethoscope className="h-3 w-3" />
-                {t`Diagnosis`}
-                <input
-                  type="checkbox"
-                  checked={runDiagnosis}
-                  onChange={(e) => setRunDiagnosis(e.target.checked)}
-                  disabled={busy}
-                  data-testid="ask-for-help-run-diagnosis"
-                />
-              </label>
-              <label className={PILL} title={t`Your screen, session and diagnosis`}>
                 <Paperclip className="h-3 w-3" />
                 {t`Context`}
                 <input
@@ -336,7 +353,9 @@ export function AskForHelpDialog({
                         key={d.desk_project_id ?? 'nearest'}
                         className={cn(
                           'flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs',
-                          checked ? 'border-primary bg-primary/10 text-foreground' : 'border-border text-muted-foreground',
+                          checked
+                            ? 'border-primary bg-primary/10 text-foreground'
+                            : 'border-border text-muted-foreground',
                         )}
                       >
                         <input
@@ -344,7 +363,9 @@ export function AskForHelpDialog({
                           className="h-3 w-3 accent-[hsl(var(--primary))]"
                           checked={checked}
                           onChange={() =>
-                            setCheckedDesks((now) => (checked ? (now ?? []).filter((x) => x !== id) : [...(now ?? []), id]))
+                            setCheckedDesks((now) =>
+                              checked ? (now ?? []).filter((x) => x !== id) : [...(now ?? []), id],
+                            )
                           }
                           data-testid={`ask-for-help-desk-${d.desk_project_id}`}
                         />
@@ -354,16 +375,18 @@ export function AskForHelpDialog({
                   })}
                 </div>
               )}
-              <ContactPicker
-                value={picked}
-                onChange={(next) => {
-                  // A person added: the help desks are unchecked — check one to send it there too.
-                  if (next.length > picked.length) setCheckedDesks([]);
-                  setPicked(next);
-                }}
-                placeholder={t`Add people — pick a person or type an email`}
-                testId="vibe-assign-person"
-              />
+              {!recipients?.desk_only && (
+                <ContactPicker
+                  value={picked}
+                  onChange={(next) => {
+                    // A person added: the help desks are unchecked — check one to send it there too.
+                    if (next.length > picked.length) setCheckedDesks([]);
+                    setPicked(next);
+                  }}
+                  placeholder={t`Add people — pick a person or type an email`}
+                  testId="vibe-assign-person"
+                />
+              )}
               {alreadyAsked && onOpenExisting && (
                 <p
                   className="rounded border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-xs text-foreground"
@@ -382,7 +405,9 @@ export function AskForHelpDialog({
               )}
               {!chosen.length && (
                 <p className="text-xs text-muted-foreground" data-testid="ask-for-help-private">
-                  {t`Nobody picked: it stays a private conversation on this computer, with the diagnosis.`}
+                  {recipients?.desk_only
+                    ? t`This request will stay on this machine.`
+                    : t`Nobody picked: it stays a private conversation on this computer, with the diagnosis.`}
                 </p>
               )}
             </div>
@@ -413,8 +438,12 @@ export function AskForHelpDialog({
             <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
               {t`Cancel`}
             </Button>
-            <Button onClick={() => void submit()} disabled={busy || !text.trim()} data-testid="vibe-assign-submit">
-              {busy ? t`Diagnosing…` : sendLabel}
+            <Button
+              onClick={() => void submit()}
+              disabled={busy || !recipients || !text.trim()}
+              data-testid="vibe-assign-submit"
+            >
+              {busy ? (recipients?.desk_only ? t`Saving…` : t`Diagnosing…`) : sendLabel}
             </Button>
           </div>
         </DialogContent>

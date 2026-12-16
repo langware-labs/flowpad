@@ -1097,6 +1097,16 @@ class Agent(Entity):
 
         return ApiSuccessResponse(data={"text": await channels_block(str(self.id))})
 
+    @action.get(action_name="channels")
+    async def channels_action(self):
+        """`GET /agent/<id>/channels` — what this agent is wired to on the hub: ``{deployments, people, webhooks,
+        connections}``. The hub answers for a published agent (``remote``); one only this desktop holds is wired to
+        nothing there, so every list is empty. A published agent reaches here only when the hub can't be asked.
+        """
+        if self.remote:
+            return ApiFailResponse(message="Sign in to the hub to see this agent's channels", status_code=409)
+        return ApiSuccessResponse(data={"deployments": [], "people": [], "webhooks": [], "connections": []})
+
     @action.post(action_name="allocate_mailbox")
     @_mailbox_failures("allocate a mailbox")
     async def allocate_mailbox_action(self):

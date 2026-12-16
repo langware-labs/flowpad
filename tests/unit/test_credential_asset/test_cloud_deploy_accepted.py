@@ -4,9 +4,8 @@ agent at a time. The hub is the in-memory double. No network."""
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock
-
 import asyncio
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -86,6 +85,7 @@ async def test_a_deploy_answers_once_ready_and_before_its_machine_starts(agent, 
         ("dependencies", ActivityState.COMPLETED),
         ("plan", ActivityState.COMPLETED),
         ("values", ActivityState.COMPLETED),
+        ("monitor_key", ActivityState.COMPLETED),
         ("readiness", ActivityState.COMPLETED),
         ("machine", ActivityState.PENDING),
     ]
@@ -112,6 +112,7 @@ async def test_a_step_refused_before_the_answer_is_the_answer_and_ends_the_deplo
         ("dependencies", ActivityState.COMPLETED, None),
         ("plan", ActivityState.FAILED, "the hub refused"),
         ("values", ActivityState.INTERRUPTED, None),
+        ("monitor_key", ActivityState.INTERRUPTED, None),
         ("readiness", ActivityState.INTERRUPTED, None),
         ("machine", ActivityState.INTERRUPTED, None),
     ]
@@ -120,7 +121,9 @@ async def test_a_step_refused_before_the_answer_is_the_answer_and_ends_the_deplo
 
 
 async def test_the_machine_failing_after_the_answer_is_told_only_on_the_activity(agent, hub, monkeypatch):
-    async def refused(entity, environment=None, *, provider=None, require=None, deployment_id=None, machine_size=None, **_):
+    async def refused(
+        entity, environment=None, *, provider=None, require=None, deployment_id=None, machine_size=None, **_
+    ):
         raise HubError(500, "the provider is out of machines")
 
     monkeypatch.setattr("flow_sdk.builtin.cloud_deploy.deploy_entity_to_cloud", refused)
@@ -146,7 +149,9 @@ def _dropped_answer(monkeypatch, hub, *, placed: bool) -> None:
         pushed = {**planned, "updated_date": f"2099-01-01T00:00:{seconds:02d}Z", **fields}
         await hub_ws_bridge._handle_deployment_op("update", planned["id"], pushed)
 
-    async def dropped(entity, environment=None, *, provider=None, require=None, deployment_id=None, machine_size=None, **_):
+    async def dropped(
+        entity, environment=None, *, provider=None, require=None, deployment_id=None, machine_size=None, **_
+    ):
         planned = hub.rows[deployment_id]  # the row its plan made
         await push(planned, 1)
         if placed:

@@ -17,8 +17,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 import psutil
 
@@ -34,11 +35,14 @@ FIELD = "worker_proc"
 MARKER_ENV = "FLOWPAD_WORKER_OF"
 #: psutil create_time is a float; two reads of one process agree well inside this.
 _SAME_START = 0.5
-#: Per session process id: the worker this backend started, and every process seen under it
-#: (pid -> start time). A tool the CLI put in a session of its own is linked to the worker only by
-#: its parent, so it is noted while the worker lives. In memory only: after a backend restart the
-#: orphaned worker itself is still alive, and ``terminate_tree`` walks its tree.
-_SEEN: dict[str, tuple[dict, dict[int, float]]] = {}
+
+
+class NotedWorker(NamedTuple):
+    """A worker this backend started, and every process seen under it."""
+    ident: dict
+    seen: dict[int, float]
+#: Per session process id: its worker and every process seen under it, while the worker lives (in memory only).
+_SEEN: dict[str, NotedWorker] = {}
 
 
 def _same(pid: int, started_at: float) -> psutil.Process | None:
@@ -70,13 +74,21 @@ def alive(ident: dict | None) -> bool:
     return bool(ident) and _same(ident["pid"], ident["started_at"]) is not None
 
 
+def _get_parent_process_id(p: psutil.Process, start_of: dict[int, float]) -> int:
+    """*p*'s parent pid, or 0 if it started after *p* (Windows reused a dead parent's pid) or is gone."""
+    ppid = p.info["ppid"]
+    return ppid if start_of.get(ppid, math.inf) <= start_of.get(p.pid, -math.inf) else 0
+
+
 def note_descendants() -> None:
     """Note what every live worker runs now (the recovery watchdog's tick): one process scan for all."""
     if not _SEEN:
         return
+    procs = list(psutil.process_iter(["ppid", "create_time"]))
+    start_of = {p.pid: p.info["create_time"] for p in procs if p.info["create_time"] is not None}
     children: dict[int, list[psutil.Process]] = {}
-    for p in psutil.process_iter(["ppid"]):
-        children.setdefault(p.info["ppid"], []).append(p)
+    for p in procs:
+        children.setdefault(_get_parent_process_id(p, start_of), []).append(p)
     for ident, seen in _SEEN.values():
         if not alive(ident):
             continue
@@ -99,7 +111,7 @@ def _members(ident: dict) -> list[psutil.Process]:
     sid, since, of = ident.get("sid"), ident.get("started_at"), ident.get("of")
     if since is None or (sid is not None and sid == _sid(0)):
         return []  # never this backend's own session
-    _ident, seen = _SEEN.get(of or "", (None, {}))
+    seen = _SEEN[of].seen if of in _SEEN else {}
     found = []
     for p in psutil.process_iter(["create_time"]):
         try:
@@ -134,7 +146,7 @@ async def record(process: "AgenticProcess", pid: int | None, *, persist: bool = 
     of = getattr(process, "id", None)
     ident = identify(pid, of) if pid else None
     if ident and of:
-        _SEEN[of] = (ident, {})
+        _SEEN[of] = NotedWorker(ident, {})
     elif of:
         _SEEN.pop(of, None)
     process.worker_proc = ident

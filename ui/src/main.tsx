@@ -1,5 +1,5 @@
 import '@src/i18n-init';
-import { AgenticProcess, setLaunchSurface, Shell, toplog } from '@sdk';
+import { AgenticProcess, connectionManager, offlineTagFollows, setLaunchSurface, Shell, toplog } from '@sdk';
 import { sdkConfig } from '@sdk/config/index';
 import { initDesktopBackend } from '@sdk/config/desktop';
 import '@src/styles/index.css';
@@ -81,6 +81,7 @@ async function init() {
   defineGlobals();
   bindNavigationTrace();
   bindUncaughtErrorTrace();
+  offlineTagFollows(connectionManager);
   // Follows the bootstrap `initSdk` stores (and every later write) — it never fetches anything.
   startSentryReaction();
   await initDesktopBackend(sdkConfig);
