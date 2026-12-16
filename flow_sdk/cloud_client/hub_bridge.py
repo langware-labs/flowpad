@@ -891,10 +891,26 @@ class HubWsBridge:
                 return
             existing = await FlowMessage.get_one({"id": fm_id})
             if existing is None:
-                # Update before create — race or out-of-order delivery. Best
-                # effort: upsert via materialize without conversation context
-                # so the row exists for the UI to read.
-                logger.debug("hub_bridge: update for unknown flow_message %s — skipping", fm_id)
+                # A graph requester can act directly on the hub. Its own replies and
+                # lifecycle events arrive as a full UPDATE, with no preceding local send.
+                from flow_sdk.cli.app_config import graph_principal
+
+                graph = graph_principal()
+                parent = parent_conv_id or data.get("conversation_id")
+                if (
+                    graph
+                    and data.get("sender_id") == graph["typeid"]
+                    and data.get("id") == fm_id
+                    and "text" in data
+                    and parent
+                    and not self.conversation_materialization_suppressed(parent)
+                    and await _conversation_allows_inbound_materialization(parent)
+                ):
+                    from flow_sdk.app.actions.materialize_flow_message import materialize_flow_message
+
+                    await materialize_flow_message(
+                        data, conversation_id=parent, someone_typeid=graph["typeid"], remote=True
+                    )
                 return
             local_user = await User.get_local()
             someone_typeid = local_user.typeid if local_user else None

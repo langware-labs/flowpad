@@ -62,11 +62,11 @@ const isLineKind = (kind: unknown) =>
   kind === FlowMessageKind.SEALED_NOTE ||
   HUB_ONLY_KINDS.has(String(kind));
 import { claimTabSwitchReady, sinceTabSwitch } from '@src/navigation/tab-switch-state';
-import { useAuth, useEntitiesQuery, useEntity, useOnTag, useProject } from '@sdk/react/hooks';
+import { useAuth, useCloudStatus, useEntitiesQuery, useEntity, useOnTag, useProject } from '@sdk/react/hooks';
 import type { FlowEvent } from '@sdk/tags/EventBus';
 import type { ITask, TaskableMessage } from '@sdk/entities/task';
 import { isClosedConversation, isHelpdeskKind, type ConversationParticipant } from '@sdk/entities/conversation';
-import { conversationFacets, type TicketState } from './conversation-category';
+import { conversationSenderId, conversationFacets, type TicketState } from './conversation-category';
 import { TicketStatusControl } from './TicketStatusControl';
 import {
   replyPickedUp,
@@ -1287,7 +1287,7 @@ export function ConversationView({
   // message; a sender, their own while it is fresh. The per-bubble sender check is done
   // inside FlowMessageBubble — this only supplies the owner half of the gate.
   const { cloudUser } = useAuth();
-  const cloudUserId = cloudUser?.id ?? null;
+  const cloudUserId = conversationSenderId(cloudUser?.id, useCloudStatus().login.user);
   const taskPeople = useMemo(
     () => ({ members: participants ?? [], me: myEmail, cloudUserId, sourceBacked: !!channel }),
     [participants, myEmail, cloudUserId, channel],

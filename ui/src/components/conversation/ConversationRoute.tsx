@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, EllipsisVertical, FolderOpen, Loader2 } from 'lucide-react';
 import { Agent, Conversation, Project, type Task, TypeId, isHelpdeskKind, isStaffTicket } from '@sdk';
-import { useAuth, useProject } from '@sdk/react/hooks';
+import { conversationSenderId } from './conversation-category';
+import { useAuth, useCloudStatus, useProject } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
@@ -125,6 +126,7 @@ export function ConversationRoute() {
   const { t } = useLingui();
   const { navigation, currentDock } = useDockNavigation();
   const { cloudUser } = useAuth();
+  const viewerId = conversationSenderId(cloudUser?.id, useCloudStatus().login.user);
   // Signed in as a person OR an agent Identity: `cloudUser` alone is empty on an agent's box.
   const signedIn = useCloudAuthed();
   const hub = isHubOnly();
@@ -244,7 +246,7 @@ export function ConversationRoute() {
   // the conversation's own click-to-rename title (same component as the panel
   // header) — a rename here saves with Hub-Reflect and fans out to every
   // member. Untitled conversations fall back to the generic "Conversation".
-  const staffTicket = isStaffTicket(conversation, cloudUser?.id);
+  const staffTicket = isStaffTicket(conversation, viewerId);
   const headerTools = (
     <>
       {/* Open-the-session / launch-a-worker — the conversation always shows

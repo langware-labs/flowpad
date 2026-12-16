@@ -4,7 +4,8 @@ import { ItOperationChip } from './ItOperationChip';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { Conversation, GraphContext, Task, TypeId, isRemoteControlKind, isStaffTicket, remoteControlTitle } from '@sdk';
-import { useAuth, useEntity } from '@sdk/react/hooks';
+import { conversationSenderId } from './conversation-category';
+import { useAuth, useCloudStatus, useEntity } from '@sdk/react/hooks';
 import { History, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { cn } from '@src/lib/utils';
 import { OpenProjectComponent } from '@src/components/open-project-component/open-project-component';
@@ -341,6 +342,7 @@ export function ConversationPanel({
   );
 
   const { cloudUser } = useAuth();
+  const viewerId = conversationSenderId(cloudUser?.id, useCloudStatus().login.user);
   const viewProps = {
     conversationId,
     task,
@@ -353,7 +355,7 @@ export function ConversationPanel({
     onThreadNavigate,
     agentId,
   };
-  const staffTicket = variant !== 'compact' && isStaffTicket(convEntity, cloudUser?.id);
+  const staffTicket = variant !== 'compact' && isStaffTicket(convEntity, viewerId);
 
   return (
     <div className={`flex h-full min-h-0 flex-1 flex-col ${className ?? ''}`}>

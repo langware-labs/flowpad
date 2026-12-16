@@ -121,6 +121,7 @@ import { OpenTasksButton } from './OpenTasksButton';
 import { useContext } from '@src/hooks/useContext';
 import { useStreamInboxManager } from '@src/hooks/useStreamInboxManager';
 import {
+  conversationSenderId,
   conversationFacets,
   actionsFor,
   compareConversationsByRecency,
@@ -1119,8 +1120,8 @@ export function StreamInboxView({
       setColumnInput((cur) => ({ ...cur, [key]: value })),
     [setColumnInput],
   );
-  const cloudUserId = cloudUser?.id ?? null;
-  const { connection } = useCloudStatus();
+  const { connection, login } = useCloudStatus();
+  const cloudUserId = conversationSenderId(cloudUser?.id, login.user);
   const hubReachable = connection.status === 'connected' || connection.status === 'verified';
 
   // Bulk-delete + per-row-delete dialog state.
