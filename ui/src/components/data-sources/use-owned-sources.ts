@@ -12,11 +12,12 @@ const NONE: DataSource[] = [];
 export function useOwnedSources(
   owner: TypeId | null | undefined,
   accepts: (source: DataSource, spec: DataDriver | undefined) => boolean,
+  options?: { enabled?: boolean },
 ) {
-  const { specs, specFor, loading: specsLoading } = useSourceSpecs();
+  const { specs, specFor, loading: specsLoading } = useSourceSpecs(options);
   // `localUser.id`, not `userTypeId`: that alias is the `@local` pointer, and rows carry the user's real id.
   const { localUser } = useContext();
-  const { data: all = NONE, isLoading } = useEntitiesQuery<DataSource>(sourcesQuery);
+  const { data: all = NONE, isLoading } = useEntitiesQuery<DataSource>(sourcesQuery, options);
   const localKey = localUser?.id ? new TypeId(User.type, localUser.id).toString() : '';
   const ownerKey = owner === undefined ? localKey : (owner?.toString() ?? '');
   const sources = useMemo(

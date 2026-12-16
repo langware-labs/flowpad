@@ -28,12 +28,17 @@ test 4: one entry
 - [browser] press it: its time, place, people and answers, its source, Join meeting and Open in Google
 - [browser] refresh keeps it open; Back closes it; an unknown entry says it is no longer on the calendar
 
-test 5: what changes in Google changes here
+test 5: answer an invitation
+- [browser] two meetings today not answered: the rail's Calendar counts 2
+- [browser] open one, press Maybe: it is marked, the row says Maybe, the counter says 1; still so after Refresh and a reload
+- [browser] No on the other: the counter is gone
+
+test 6: what changes in Google changes here
 - [browser] one event renamed, one moved, one deleted, one added; Refresh shows exactly that, no duplicates
 
-test 6: failures keep the entries
+test 7: failures keep the entries
 - [browser] Google down, then the sign-in refused: the entries stay and the calendar's mark says why
 
-test 7: a second calendar
+test 8: a second calendar
 - [browser] pick "Team" in the form; its entry joins the list; removing it removes only its entry
-- [api] the stand-in was only ever read (GET)
+- [api] the two answers of test 5 are all that was written to the stand-in

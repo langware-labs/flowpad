@@ -13,6 +13,7 @@ import { APIEntity, dataManager, registerEntity } from '../APIEntity';
 import { IEntity, EntityMerge } from '../IEntity';
 import type { SetupStageState } from './data-driver';
 import type { ProjectSetupRun } from './project';
+import type { CalendarAnswer } from './source-item';
 import type { ChannelRouteClaim } from './inbound-webhook';
 import type { ReturnedValue } from '../models/ReturnedValue';
 
@@ -458,6 +459,11 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
    *  is kept here at once. 404 no such item · 403 a read-only source · 400 a driver that cannot. */
   async updateItem(itemId: string, changes: Record<string, unknown>): Promise<DataSourceWriteBack> {
     return this.post('update_item', { item_id: itemId, changes });
+  }
+
+  /** Answer an invitation on this calendar, at its provider (as `updateItem`). 422 the provider refused it. */
+  async answerItem(itemId: string, answer: Exclude<CalendarAnswer, 'none'>): Promise<DataSourceWriteBack> {
+    return this.post('answer_item', { item_id: itemId, answer });
   }
 
   /** Remove one record FROM THE OUTSIDE SYSTEM, through the driver (as `updateItem`). */

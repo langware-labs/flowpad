@@ -1724,15 +1724,15 @@ class DataSource(SetupSkippable, Entity):
             raise LookupError(f"no item {item_id!r} on this source")
         return CloudOrigin(kind=item.origin_kind, namespace=item.origin_namespace, key=item.origin_key)
 
-    async def _mutable(self, verb: str):
-        """This source opened for a write the driver's contract names (``sources.protocols.Mutable``):
-        refused before any I/O when the row is ``read_only`` or the driver cannot."""
+    async def _writable(self, verb: str, protocol: Optional[type] = None):
+        """This source opened for a write the driver's contract names (``sources.protocols``, ``Mutable`` unless
+        ``protocol`` says another): refused before any I/O when the row is ``read_only`` or the driver cannot."""
         from flow_sdk.sources.protocols import Mutable  # noqa: PLC0415
 
         if self.read_only:
             raise PermissionError(f"this source is read-only: it does not {verb} in {self.provider}")
         live = await self.open()
-        if not isinstance(live.source, Mutable):
+        if not isinstance(live.source, protocol or Mutable):
             raise NotImplementedError(f"the {self.provider} driver cannot {verb} a record")
         return live
 
@@ -1767,7 +1767,7 @@ class DataSource(SetupSkippable, Entity):
 
         if not isinstance(data, dict) or not data:
             raise ValueError("data: a non-empty object is required")
-        async with await self._mutable("create") as live:
+        async with await self._writable("create") as live:
             try:  # the shape the driver's own `create(data: ...)` names
                 shape = get_type_hints(type(live.source).create).get("data", RecordData)
             except Exception:  # noqa: BLE001 -- an annotation that does not resolve: the base record
@@ -1790,9 +1790,23 @@ class DataSource(SetupSkippable, Entity):
         if not isinstance(changes, dict) or not changes:
             raise ValueError("changes: a non-empty object is required")
         origin = await self._item_origin(item_id)
-        async with await self._mutable("update") as live:
+        async with await self._writable("update") as live:
             written = await live.source.update(origin, dict(changes))
         return await self._record(written, "updated")
+
+    async def answer_item(self, item_id: str, answer: str) -> dict:
+        """Answer an invitation on this calendar, at the provider (as ``update_item``): ``accepted``, ``maybe`` or
+        ``declined`` (``CalendarAnswer``). The entry as it then is is kept here at once."""
+        from flow_sdk.sources.protocols import EntryAnswering  # noqa: PLC0415
+        from flow_sdk.sources.values.items import CalendarAnswer  # noqa: PLC0415
+
+        given = CalendarAnswer(answer)
+        if given is CalendarAnswer.NONE:
+            raise ValueError("an answer is accepted, maybe or declined")
+        origin = await self._item_origin(item_id)
+        async with await self._writable("answer", EntryAnswering) as live:
+            written = await live.source.answer_entry(origin, given)
+        return await self._record(written, "answered")
 
     async def delete_item(self, item_id: str) -> dict:
         """Remove one record FROM THE OUTSIDE SYSTEM, through the driver (as ``update_item``), and the
@@ -1800,7 +1814,7 @@ class DataSource(SetupSkippable, Entity):
         from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
 
         origin = await self._item_origin(item_id)
-        async with await self._mutable("delete") as live:
+        async with await self._writable("delete") as live:
             await live.source.delete(origin)
         kept = await SourceItem.get_one({"id": item_id, "data_source_id": self.id})
         if kept is not None:
@@ -1808,6 +1822,8 @@ class DataSource(SetupSkippable, Entity):
         return {"item_id": item_id, "origin": origin.model_dump(mode="json"), "status": "deleted"}
 
     async def _write_back(self, write: Any) -> ApiResponse:
+        from flow_sdk.sources.errors import SourceError  # noqa: PLC0415
+
         try:
             return ApiSuccessResponse(data=await write())
         except LookupError as exc:
@@ -1816,6 +1832,8 @@ class DataSource(SetupSkippable, Entity):
             return ApiFailResponse(message=str(exc), status_code=403)
         except (ValueError, NotImplementedError) as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
+        except SourceError as exc:  # the provider refused it, or could not be reached: its words, never a 500
+            return ApiFailResponse(message=str(exc), status_code=422)
 
     @core_action.post(action_name="create_item")
     async def create_item_action(self) -> ApiResponse:
@@ -1833,6 +1851,17 @@ class DataSource(SetupSkippable, Entity):
         that cannot, or no changes."""
         body = await self._body()
         return await self._write_back(lambda: self.update_item(str(body.get("item_id") or ""), body.get("changes")))
+
+    @core_action.post(action_name="answer_item")
+    async def answer_item_action(self) -> ApiResponse:
+        """POST /api/v1/graph/data_source/{id}/answer_item — answer an invitation on this calendar.
+
+        Body: ``{"item_id", "answer"}``. 404 no such entry · 403 a read-only source · 400 a calendar that takes
+        no answers, or no such answer · 422 the provider refused it."""
+        body = await self._body()
+        return await self._write_back(
+            lambda: self.answer_item(str(body.get("item_id") or ""), str(body.get("answer") or ""))
+        )
 
     @core_action.post(action_name="delete_item")
     async def delete_item_action(self) -> ApiResponse:

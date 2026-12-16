@@ -242,6 +242,15 @@ class DataDriver(DriverRuntime, Entity):
 
     @computed_field
     @property
+    def answers_entries(self) -> bool:
+        """Whether an invitation on this calendar can be answered Yes / No / Maybe from here (``EntryAnswering``)."""
+        from flow_sdk.sources.protocols import EntryAnswering  # noqa: PLC0415
+
+        driver = self._loaded()
+        return driver is not None and issubclass(driver.cls, EntryAnswering)
+
+    @computed_field
+    @property
     def holds_rows(self) -> bool:
         """Whether a source of this driver can be a DATA STORE -- hold a dataset's rows whole: its source is
         ``RowFiles`` and places a dataset's folder inside its own (``rows_within``), or keeps the rows in a

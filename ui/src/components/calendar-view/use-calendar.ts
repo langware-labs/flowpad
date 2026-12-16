@@ -1,27 +1,38 @@
-import { useEffect, useMemo, useState } from 'react';
-import type { DataDriver, DataSource, ReadProgress, SourceItem } from '@sdk';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { DataDriver, DataSource, QueryRequest, ReadProgress, SourceItem } from '@sdk';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useOwnedSources } from '@src/components/data-sources/use-owned-sources';
 import { isCalendarDriverSpec } from '@src/components/data-sources/use-source-specs';
 import { isFinished, useChannelReads } from '@src/components/stream-inbox-view/useChannelReads';
-import { calendarEntriesRequest, dayOf, toEntry, type CalendarEntry } from './calendar-entries';
+import {
+  calendarEntriesRequest,
+  dayOf,
+  toEntry,
+  unansweredToday,
+  unansweredTodayRequest,
+  type CalendarEntry,
+} from './calendar-entries';
 
 const isCalendar = (_source: DataSource, spec: DataDriver | undefined) => isCalendarDriverSpec(spec);
 
 /** The person's own calendar sources, by name. */
-export const useCalendarSources = () => useOwnedSources(undefined, isCalendar);
+export const useCalendarSources = (options?: { enabled?: boolean }) => useOwnedSources(undefined, isCalendar, options);
 
 /** Whether a finished read may have changed what is stored; one that says it changed nothing did not. */
 const changedSomething = ({ result }: ReadProgress): boolean =>
   !result || result.created + result.updated + result.removed > 0;
 
-/** The entries of these calendars, live. `reading`: one of them is being read now. */
-export function useCalendarEntries(sources: DataSource[]) {
+/** The entries of these calendars, live: all of them, or what `requestOf` (stable) asks for. `reading`: one of them is
+ *  being read now. */
+export function useCalendarEntries(
+  sources: DataSource[],
+  requestOf: (sourceIds: string[]) => QueryRequest = calendarEntriesRequest,
+) {
   const key = sources
     .map((s) => s.id)
     .sort()
     .join(',');
-  const request = useMemo(() => calendarEntriesRequest(key ? key.split(',') : []), [key]);
+  const request = useMemo(() => requestOf(key ? key.split(',') : []), [key, requestOf]);
   const { data, isLoading, isError, refetch, hasMore, isLoadingMore, loadMore } = useEntitiesQuery<SourceItem>(
     request,
     {
@@ -38,7 +49,7 @@ export function useCalendarEntries(sources: DataSource[]) {
   // changed something ends. One that had ended before this list was asked for is already in it.
   const reads = useChannelReads(sources);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the moment THIS list was asked for
-  const asked = useMemo(() => Date.now(), [key]);
+  const asked = useMemo(() => Date.now(), [request]);
   const ended = Object.values(reads)
     .filter((r) => isFinished(r) && changedSomething(r) && Date.parse(r.ended_at ?? '') >= asked)
     .map((r) => r.run_id)
@@ -58,6 +69,15 @@ export function useCalendarEntries(sources: DataSource[]) {
     loading: !!key && isLoading && !data,
     reading: Object.values(reads).some((r) => !isFinished(r)),
   };
+}
+
+/** How many of today's meetings the person has not answered, over all their calendars, live. */
+export function useUnansweredToday(options?: { enabled?: boolean }): number {
+  const { sources } = useCalendarSources(options);
+  const today = useToday();
+  const requestOf = useCallback((ids: string[]) => unansweredTodayRequest(ids, today), [today]);
+  const { entries } = useCalendarEntries(sources, requestOf);
+  return useMemo(() => unansweredToday(entries, today), [entries, today]);
 }
 
 /** Today, for a page left open: a new value only once the day changes. */

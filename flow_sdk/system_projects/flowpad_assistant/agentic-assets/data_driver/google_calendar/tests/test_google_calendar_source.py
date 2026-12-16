@@ -19,6 +19,7 @@ from flow_sdk.ingest.testing import local_http_server, make_data_source, positio
 from flow_sdk.sources import CloudOrigin
 from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.credentials import AuthShape, ResolvedSecrets
+from flow_sdk.sources.errors import AccessDenied, Rejected
 from flow_sdk.sources.protocols import ByteStore, Mutable
 from flow_sdk.sources.testing import Subject, checks_for
 from flow_sdk.sources.values.items import CalendarAnswer, CalendarStatus
@@ -69,7 +70,7 @@ def seed(count: int = 4, *, now: datetime | None = None) -> list[dict]:
 
 
 class FakeCalendar:
-    """The three routes the source reads. ``calendars`` maps an id to its name and events; ``fail`` is the answer
+    """The three routes the source reads, and the PATCH of one's own answer. ``calendars`` maps an id to its name and events; ``fail`` is the answer
     every request gets while set; ``page`` the most events one page carries."""
 
     def __init__(self, events: list[dict] | None = None):
@@ -80,6 +81,7 @@ class FakeCalendar:
         #: Fail only from this page of a listing on (an outage in the middle of a pass).
         self.fail_from_page = 0
         self.requests: list[tuple[str, str, dict]] = []
+        self.patches: list[dict] = []
 
     @property
     def events(self) -> list[dict]:
@@ -109,8 +111,18 @@ class FakeCalendar:
             return self._error(404, "Not Found")
         if len(parts) == 4:
             hit = next((e for e in calendar["events"] if e["id"] == parts[3]), None)
+            if hit and headers.get("_method") == "PATCH":
+                return self._patch(hit, json.loads(headers["_body"]))
             return self._ok(hit) if hit else self._error(404, "Not Found")
         return self._list(calendar, params, page)
+
+    def _patch(self, hit: dict, body: dict):
+        """As Google does: the listed people replace the event's, unless ``attendeesOmitted`` says they are only some."""
+        self.patches.append(body)
+        sent = {p["email"]: p for p in body["attendees"]}
+        kept = hit["attendees"] if body.get("attendeesOmitted") else []
+        hit["attendees"] = [sent.pop(p["email"], p) for p in kept] + list(sent.values())
+        return self._ok({"id": hit["id"]})
 
     def _list(self, calendar: dict, params: dict, page: int):
         def at(value: dict) -> datetime:
@@ -326,13 +338,60 @@ async def test_verify_says_what_is_missing(google):
     assert not nobody.ready and "Connect Google" in nobody.detail
 
 
-async def test_it_only_reads(google):
+async def test_reading_writes_nothing(google):
     await _entries(google)
     async with _source(google) as source:
         await source.choices("calendar")
         await source.get(source.origin("ev1"))
         assert not isinstance(source, (Mutable, ByteStore))
     assert {method for method, _, _ in google.requests} == {"GET"}
+
+
+def _invited(id: str = "ev1", **more) -> dict:
+    people = [person(DANA, "accepted"), person(AMIT), {**person(ME), "comment": "maybe late"}]
+    return event(id, "Planning", datetime.now(timezone.utc), **{"organizer": {"email": DANA}, "attendees": people, **more})
+
+
+@pytest.mark.parametrize("answer, sent", [("accepted", "accepted"), ("maybe", "tentative"), ("declined", "declined")])
+async def test_an_answer_changes_only_the_owners_own_row(google, answer, sent):
+    google.events = [_invited()]
+    async with _source(google) as source:
+        item = await source.answer_entry(source.origin("ev1"), CalendarAnswer(answer))
+    assert item.data.my_answer == answer
+    assert google.patches == [{"attendeesOmitted": True, "attendees": [{**person(ME, sent), "comment": "maybe late"}]}]
+    assert [params for method, _, params in google.requests if method == "PATCH"][0]["sendUpdates"] == "externalOnly"
+    stored = (await _entries(google))["ev1"]
+    assert stored == item.data, "what is stored at once is what the next pass reads"
+    assert [p.answer for p in stored.attendees] == ["accepted", "none", answer]
+
+
+@pytest.mark.parametrize("more", [{"attendees": [person(DANA)]}, {"status": "cancelled"}])
+async def test_a_meeting_with_nothing_to_answer_is_refused_before_any_write(google, more):
+    google.events = [_invited(**more)]
+    async with _source(google) as source:
+        with pytest.raises(Rejected):
+            await source.answer_entry(source.origin("ev1"), CalendarAnswer.ACCEPTED)
+    assert not google.patches
+
+
+async def test_on_somebody_elses_calendar_nobody_is_me_and_nothing_is_answered(google):
+    """Google marks the calendar's own person ``self``, whoever reads it."""
+    google.calendars[TEAM] = {"name": "Team", "events": [_invited()]}
+    entry = (await _entries(google, TEAM))["ev1"]
+    assert entry.my_answer is None and not any(p.me for p in entry.attendees)
+    async with _source(google, TEAM) as source:
+        with pytest.raises(Rejected):
+            await source.answer_entry(source.origin("ev1"), CalendarAnswer.ACCEPTED)
+    assert not google.patches
+
+
+async def test_a_read_only_source_answers_nothing(google):
+    google.events = [_invited()]
+    source = GoogleCalendarSource(SourceBinding(config={"base_url": google.url}, credentials=secrets(), read_only=True))
+    async with source:
+        with pytest.raises(AccessDenied):
+            await source.answer_entry(source.origin("ev1"), CalendarAnswer.ACCEPTED)
+    assert not google.requests
 
 
 async def test_the_driver_is_a_calendar_kept_out_of_projects():

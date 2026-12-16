@@ -1,7 +1,7 @@
 """``GoogleCalendarSource`` — the events of one Google calendar, read through the Calendar API v3.
 
-**It only reads.** The Google sign-in this driver uses may write to the calendar too; nothing here does:
-every call is a GET, and the class has no create, update or delete for the application to find.
+**It reads, and answers.** The one thing it writes is the owner's own answer to an invitation
+(``answer_entry``); the class has no create, update or delete for the application to find.
 
 **A pass lists the window whole** (``CalendarSource.window``): repeating events expanded into their
 occurrences, every page read before the first item is handed over. So a listing is one consistent picture,
@@ -28,7 +28,7 @@ from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.config import ChoiceEntry, SourceConfig, choice_id, config_field
 from flow_sdk.sources.errors import AccessDenied, NotFound, Rejected, SourceError, is_transient
 from flow_sdk.sources.families import CalendarSource
-from flow_sdk.sources.protocols import Verdict
+from flow_sdk.sources.protocols import EntryAnswering, Verdict
 from flow_sdk.sources.values.items import (
     CalendarAnswer,
     CalendarAttendeeSpec,
@@ -58,6 +58,7 @@ _ANSWERS = {
     "tentative": CalendarAnswer.MAYBE,
     "declined": CalendarAnswer.DECLINED,
 }
+_RESPONSES = {answer: status for status, answer in _ANSWERS.items()}
 
 
 class GoogleCalendarConfig(SourceConfig):
@@ -68,7 +69,7 @@ class GoogleCalendarConfig(SourceConfig):
     base_url: str = ""
 
 
-class GoogleCalendarSource(CalendarSource, CollectionSource):
+class GoogleCalendarSource(CalendarSource, CollectionSource, EntryAnswering):
 
     Config = GoogleCalendarConfig
     provider = "google_calendar"
@@ -90,6 +91,16 @@ class GoogleCalendarSource(CalendarSource, CollectionSource):
     @property
     def _calendar(self) -> str:
         return choice_id(self.config.get("calendar")) or PRIMARY
+
+    def _is_me(self, person: dict) -> bool:
+        """Whether ``person`` (an attendee or organizer) is the account's owner. Google's ``self`` is whoever the
+        CALENDAR belongs to, so on any but the account's own it is somebody else."""
+        return self._calendar == PRIMARY and bool(person.get("self"))
+
+    def _events(self, key: str = "") -> str:
+        """The route of the calendar's events, or of one of them."""
+        path = f"/calendars/{quote(self._calendar, safe='')}/events"
+        return f"{path}/{quote(key, safe='')}" if key else path
 
     def origin(self, key: str, *within: str) -> CloudOrigin:
         return super().origin(key, *(within or (self._calendar,)))
@@ -116,7 +127,7 @@ class GoogleCalendarSource(CalendarSource, CollectionSource):
         }
         found: dict[str, dict] = {}
         while True:
-            page = await self._get(f"/calendars/{quote(self._calendar, safe='')}/events", params)
+            page = await self._get(self._events(), params)
             self._calendar_name = str(page.get("summary") or "")
             found.update({str(e["id"]): e for e in page.get("items") or [] if _shown(e)})
             token = page.get("nextPageToken")
@@ -125,9 +136,8 @@ class GoogleCalendarSource(CalendarSource, CollectionSource):
             params["pageToken"] = str(token)
 
     async def _lookup(self, key: str) -> Optional[dict]:
-        path = f"/calendars/{quote(self._calendar, safe='')}/events/{quote(key, safe='')}"
         try:
-            event = await self._get(path, {"fields": EVENT_FIELDS})
+            event = await self._get(self._events(key), {"fields": EVENT_FIELDS})
         except NotFound:
             return None
         return event if _shown(event) else None
@@ -137,7 +147,7 @@ class GoogleCalendarSource(CalendarSource, CollectionSource):
         end, _ = _when(raw.get("end"))
         assert start is not None  # ``_shown`` keeps no event without one
         people = [p for p in raw.get("attendees") or [] if isinstance(p, dict) and not p.get("resource")]
-        mine = next((p for p in people if p.get("self")), None)
+        mine = next(filter(self._is_me, people), None)
         organizer = raw.get("organizer") if isinstance(raw.get("organizer"), dict) else None
         link = str(raw.get("htmlLink") or "")
         data = CalendarEntryData(
@@ -149,8 +159,8 @@ class GoogleCalendarSource(CalendarSource, CollectionSource):
             end=max(end or start, start),
             all_day=all_day,
             timezone=str((raw.get("start") or {}).get("timeZone") or ""),
-            organizer=_person(organizer, people) if organizer else None,
-            attendees=tuple(_person(p) for p in people),
+            organizer=_person(organizer, people, me=self._is_me(organizer)) if organizer else None,
+            attendees=tuple(_person(p, me=self._is_me(p)) for p in people),
             my_answer=_answer(mine) if mine else None,
             location=str(raw.get("location") or ""),
             join_url=_join_url(raw),
@@ -161,6 +171,21 @@ class GoogleCalendarSource(CalendarSource, CollectionSource):
         )
         return SourceItemSpec(origin=self.origin(key).model_copy(update={"url": link or None}), data=data)
 
+    # ── answer ──────────────────────────────────────────────────────────────
+    async def answer_entry(self, target: CloudOrigin, answer: CalendarAnswer) -> SourceItemSpec:
+        self._require_writable()
+        key = self._key_of(target)
+        event = await self._get(self._events(key), {})
+        mine = next(filter(self._is_me, event.get("attendees") or []), None)
+        if mine is None or event.get("status") == "cancelled":
+            raise Rejected("You are not invited to this meeting, so there is nothing to answer.")
+        mine["responseStatus"] = _RESPONSES[answer]
+        # ``attendeesOmitted``: only this person's row is sent, so nobody else's answer can be overwritten.
+        # Google tells an organizer on Google Calendar by itself; ``externalOnly`` mails one who is not.
+        only_mine = {"attendeesOmitted": True, "attendees": [mine]}
+        await self._call("PATCH", self._events(key), {"sendUpdates": "externalOnly", "fields": "id"}, only_mine)
+        return self._item(key, event)
+
     # ── setup ───────────────────────────────────────────────────────────────
     async def verify(self) -> Verdict:
         """Can this machine's Google sign-in read the chosen calendar?"""
@@ -169,7 +194,7 @@ class GoogleCalendarSource(CalendarSource, CollectionSource):
         try:
             async with self:
                 # The events, not the calendar: one shared as busy / free only lists those.
-                await self._get(f"/calendars/{quote(self._calendar, safe='')}/events", {"maxResults": "1", "fields": "summary"})
+                await self._get(self._events(), {"maxResults": "1", "fields": "summary"})
         except NotFound:
             return Verdict(ready=False, detail="This Google account has no such calendar. Pick another one, then verify the source.")
         except SourceError as exc:
@@ -198,8 +223,11 @@ class GoogleCalendarSource(CalendarSource, CollectionSource):
                 return out
             params["pageToken"] = str(token)
 
-    # ── transport: the only call there is, and it is a GET ───────────────────
+    # ── transport ───────────────────────────────────────────────────────────
     async def _get(self, path: str, params: dict[str, str]) -> dict:
+        return await self._call("GET", path, params)
+
+    async def _call(self, method: str, path: str, params: dict[str, str], payload: Optional[dict] = None) -> dict:
         self._require_open()
         assert self._http is not None
         if self.credentials.token is None:
@@ -207,9 +235,10 @@ class GoogleCalendarSource(CalendarSource, CollectionSource):
         base = str(self.config.get("base_url") or CALENDAR_API_BASE).rstrip("/")
         response = await http.request(
             self._http,
-            "GET",
+            method,
             f"{base}{path}",
             params=params,
+            json=payload,
             headers={"Authorization": f"Bearer {self.credentials.token.get_secret_value()}"},
             ok_statuses=tuple(range(400, 600)),  # read below, with the words Google nests in its error
         )
@@ -223,7 +252,7 @@ class GoogleCalendarSource(CalendarSource, CollectionSource):
             status = 404 if response.status_code == 410 else response.status_code  # Gone: deleted at Google
             raise http.error_for_status(status, "check the sign-in and the calendar", reason=reason, headers=response.headers)
         if not isinstance(body, dict):
-            raise Rejected("Google Calendar answered with something other than an object")
+            raise Rejected("Google Calendar body with something other than an object")
         return body
 
 
@@ -256,7 +285,7 @@ def _answer(person: dict) -> CalendarAnswer:
     return _ANSWERS.get(str(person.get("responseStatus") or ""), CalendarAnswer.NONE)
 
 
-def _person(raw: dict, people: Any = ()) -> CalendarAttendeeSpec:
+def _person(raw: dict, people: Any = (), *, me: bool = False) -> CalendarAttendeeSpec:
     """One person; the organizer's answer is on their row among ``people``, when they have one."""
     address = str(raw.get("email") or "")
     listed = next((p for p in people if address and p.get("email") == address), raw)
@@ -264,7 +293,7 @@ def _person(raw: dict, people: Any = ()) -> CalendarAttendeeSpec:
         name=str(raw.get("displayName") or listed.get("displayName") or ""),
         address=address,
         answer=_answer(listed),
-        me=bool(raw.get("self")),
+        me=me,
     )
 
 

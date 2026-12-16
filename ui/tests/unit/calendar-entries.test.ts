@@ -10,6 +10,7 @@ import {
   othersOn,
   timeRange,
   toEntry,
+  unansweredToday,
   type CalendarEntry,
 } from '@src/components/calendar-view/calendar-entries';
 
@@ -75,7 +76,9 @@ describe('the days', () => {
   });
 
   it('leaves out an item with no times', () => {
-    expect(toEntry(new SourceItem({ id: '00000000-0000-4000-8000-000000000000', data: { title: 'no times' } }))).toBeNull();
+    expect(
+      toEntry(new SourceItem({ id: '00000000-0000-4000-8000-000000000000', data: { title: 'no times' } })),
+    ).toBeNull();
   });
 });
 
@@ -95,5 +98,22 @@ describe('a row', () => {
     expect(said({ attendees: [{ address: 'dana@acme.test' }] })).toBe('dana');
     expect(said({ organizer: { name: 'Maya Oz' } })).toBe('Maya');
     expect(said({ organizer: { name: 'Noa Bar', me: true } })).toBe('');
+  });
+});
+
+describe('the counter', () => {
+  it('counts what today lists and waits for an answer: nothing cancelled, answered, my own, or of another day', () => {
+    const waits = { my_answer: 'none' } as const;
+    const entries = [
+      entry('later today', at(16, 15), at(16, 16), waits),
+      entry('earlier today', at(16, 9), at(16, 10), waits),
+      entry('began yesterday, still on', at(15, 9), at(17, 10), waits),
+      entry('called off', at(16, 15), at(16, 16), { ...waits, status: 'cancelled' }),
+      entry('answered', at(16, 15), at(16, 16), { my_answer: 'maybe' }),
+      entry('nobody invited me', at(16, 15), at(16, 16)),
+      entry('yesterday', at(15, 9), at(15, 10), waits),
+      entry('tomorrow', at(17, 9), at(17, 10), waits),
+    ];
+    expect(unansweredToday(entries, NOW)).toBe(3);
   });
 });

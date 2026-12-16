@@ -196,7 +196,42 @@ test('4. one entry', async ({ page }) => {
   await expect(page.getByTestId('calendar-entry-gone')).toBeVisible();
 });
 
-test('5. what changes in Google changes here', async ({ page }) => {
+test('5. answer an invitation', async ({ page }) => {
+  const invited = (id: string, summary: string, days: number) =>
+    event(id, summary, days, 12, {
+      attendees: [
+        { email: 'dana@acme.test', displayName: 'Dana Levi', responseStatus: 'accepted' },
+        { email: 'noa@acme.test', displayName: 'Noa Bar', self: true, responseStatus: 'needsAction' },
+      ],
+    });
+  await setEvents([REVIEW, PLANNING, FOCUS, RETRO, invited('lunch', 'Team lunch', 0), invited('sync', 'Quick sync', 0)]);
+  await open(page);
+  await page.getByTestId('calendar-refresh').click();
+  const counter = page.locator('[data-rail-item=calendar]');
+  await expect(counter).toHaveText('2');
+
+  await row(page, 'Team lunch').click();
+  const card = page.getByTestId('calendar-entry');
+  const maybe = card.getByTestId('calendar-invite-tentative');
+  await expect(maybe).toHaveAttribute('aria-pressed', 'false');
+  await maybe.click();
+  await expect(maybe).toHaveAttribute('aria-pressed', 'true');
+  await expect(row(page, 'Team lunch').getByTestId('calendar-entry-chip')).toHaveText('Maybe');
+  await expect(counter).toHaveText('1');
+  await page.getByTestId('calendar-refresh').click();
+  await page.reload();
+  await expect(maybe).toHaveAttribute('aria-pressed', 'true');
+
+  await row(page, 'Quick sync').click();
+  await card.getByTestId('calendar-invite-declined').click();
+  await expect(card.getByTestId('calendar-invite-declined')).toHaveAttribute('aria-pressed', 'true');
+  await expect(counter).toHaveText('');
+  await setEvents([REVIEW, PLANNING, FOCUS, RETRO]);
+  await page.getByTestId('calendar-refresh').click();
+  await expect(rows(page)).toHaveCount(3);
+});
+
+test('6. what changes in Google changes here', async ({ page }) => {
   await open(page);
   await expect(rows(page)).toHaveCount(3);
   await setEvents([
@@ -210,7 +245,7 @@ test('5. what changes in Google changes here', async ({ page }) => {
   await expect(rows(page)).toHaveText([/Release planning/, /Design sign-off/, /Added in Google/]);
 });
 
-test('6. failures keep the entries', async ({ page }) => {
+test('7. failures keep the entries', async ({ page }) => {
   await open(page);
   await expect(rows(page)).toHaveCount(3);
   await tell('/fail', { status: 500, message: 'Backend Error' });
@@ -224,7 +259,7 @@ test('6. failures keep the entries', async ({ page }) => {
   await tell('/fail');
 });
 
-test('7. a second calendar', async ({ page }) => {
+test('8. a second calendar', async ({ page }) => {
   await open(page);
   await page.getByTestId('calendar-add').click();
   await page.getByRole('dialog').getByTestId('provider-google_calendar').click();
@@ -252,5 +287,9 @@ test('7. a second calendar', async ({ page }) => {
   await expect(rows(page)).toHaveCount(others);
 
   const asked = (await (await api.get(`${control}/requests`)).json()) as [string, string][];
-  expect([...new Set(asked.map(([method]) => method))]).toEqual(['GET']);
+  // The two answers of test 5 are all that was ever written.
+  expect(asked.filter(([method]) => method !== 'GET').map(([method, at]) => `${method} ${at.split('/').pop()}`)).toEqual([
+    'PATCH lunch',
+    'PATCH sync',
+  ]);
 });

@@ -6,7 +6,7 @@ import type { DataDriver } from '@sdk';
 import { cn } from '@src/lib/utils';
 import { sourceGlyphs } from '@src/components/data-sources/source-icon';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
-import { byDay, dayOf, formatter, othersOn, timeRange, type CalendarEntry } from './calendar-entries';
+import { byDay, dayOf, formatter, othersOn, timeRange, waitsForAnswer, type CalendarEntry } from './calendar-entries';
 
 interface Props {
   entries: CalendarEntry[];
@@ -88,7 +88,7 @@ const EntryRow = memo(function EntryRow({
   const cancelled = data.status === 'cancelled';
   const answer = { maybe: t`Maybe`, declined: t`Declined`, none: t`Not answered`, accepted: '' };
   const chip = cancelled ? t`Cancelled` : data.my_answer ? answer[data.my_answer] : '';
-  const waits = !cancelled && data.my_answer === 'none';
+  const waits = waitsForAnswer(entry);
   return (
     <button
       type="button"

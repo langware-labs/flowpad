@@ -7,16 +7,19 @@ import { Card } from '@src/components/ui/card';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
 import { localZone } from '@src/components/automations/time-zone';
 import { sourceGlyphs } from '@src/components/data-sources/source-icon';
+import { AnswerRow } from '@src/components/ics-viewer/AnswerRow';
 import { EventCard } from '@src/components/ics-viewer/IcsViewer';
 import type { IcsEvent } from '@src/components/ics-viewer/parse-ics';
 import { useLocaleInfo } from '@src/contexts/locale-context';
 import { openExternal } from '@src/lib/open-external';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { ViewType } from '@src/types/ViewType';
-import { attendeeName, type CalendarEntry } from './calendar-entries';
+import { attendeeName, isInvitation, type CalendarEntry } from './calendar-entries';
 
 /** A calendar answer in the event card's words (RFC 5545 PARTSTAT). */
 const PARTSTAT = { none: 'needs-action', accepted: 'accepted', maybe: 'tentative', declined: 'declined' } as const;
+/** The answer row's words, as a calendar entry keeps them. */
+const ANSWER = { accepted: 'accepted', tentative: 'maybe', declined: 'declined' } as const;
 
 interface Props {
   /** Null: the address names an entry that is not stored (it was deleted, or left the window). */
@@ -71,6 +74,8 @@ export function CalendarEntryPanel({ entry, source, spec, onClose }: Props) {
     method: '',
   };
   const calendar = data.calendar || t`Main calendar`;
+  // An invitation of the person's own, still on, on a calendar that takes answers.
+  const canAnswer = isInvitation(entry) && !!spec?.answers_entries && !!source && !source.read_only;
   const provider = spec?.sign_in_title || spec?.title;
   return (
     <div data-testid="calendar-entry" data-entry={entry.id}>
@@ -112,6 +117,15 @@ export function CalendarEntryPanel({ entry, source, spec, onClose }: Props) {
           )
         }
       />
+      {canAnswer && (
+        <AnswerRow
+          key={entry.id}
+          answer={PARTSTAT[data.my_answer ?? 'none']}
+          onAnswer={async (value) => {
+            await source.answerItem(entry.id, ANSWER[value]);
+          }}
+        />
+      )}
     </div>
   );
 }

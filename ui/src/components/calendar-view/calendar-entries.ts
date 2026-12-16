@@ -28,24 +28,39 @@ export interface CalendarDay {
   entries: CalendarEntry[];
 }
 
-/** Every stored entry of these calendars, in time order: a source keeps only its own window, so this is bounded. */
-export const calendarEntriesRequest = (sourceIds: readonly string[]): QueryRequest =>
+const entriesRequest = (name: string, sourceIds: readonly string[], narrowed: ExpressionNode[]): QueryRequest =>
   new QueryRequest({
     type: SourceItem.type,
     scope: [],
-    name: 'calendar:entries',
+    name,
     query: new QueryFilter({
       match: new ExpressionNode({
         op: '$AND',
         operands: [
           new ExpressionNode({ op: '$EQ', operands: ['kind', CALENDAR_ENTRY_KIND] }),
           new ExpressionNode({ op: '$IN', operands: ['data_source_id', [...sourceIds].sort()] }),
+          ...narrowed,
         ],
       }),
       order_by: [{ occurred_at: 'asc' }, { id: 'asc' }],
       limit: 500,
     }),
   });
+
+/** Every stored entry of these calendars, in time order: a source keeps only its own window, so this is bounded. */
+export const calendarEntriesRequest = (sourceIds: readonly string[]): QueryRequest =>
+  entriesRequest('calendar:entries', sourceIds, []);
+
+/** The unanswered entries on `today` (local midnight), and perhaps an all-day one of tomorrow: `unansweredToday` is
+ *  exact. Bounded by the entry's END, so one that began earlier and still runs is in it. */
+export const unansweredTodayRequest = (sourceIds: readonly string[], today: Date): QueryRequest => {
+  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  return entriesRequest('calendar:unanswered-today', sourceIds, [
+    new ExpressionNode({ op: '$EQ', operands: ['data.my_answer', 'none'] }),
+    new ExpressionNode({ op: '$LT', operands: ['occurred_at', tomorrow.toISOString()] }),
+    new ExpressionNode({ op: '$GE', operands: ['data.end', today.toISOString()] }),
+  ]);
+};
 
 /** An all-day date is a calendar day, not a moment: the day it names, wherever the reader is. */
 function localDay(iso: string): Date {
@@ -73,6 +88,12 @@ export const isPast = (entry: CalendarEntry, now: Date): boolean => {
   return entry.end <= today && entry.start < today;
 };
 
+/** Somebody invited the person, and it is still on. */
+export const isInvitation = ({ data }: CalendarEntry): boolean => !!data.my_answer && data.status !== 'cancelled';
+
+/** An invitation the person has not answered. */
+export const waitsForAnswer = (entry: CalendarEntry): boolean => isInvitation(entry) && entry.data.my_answer === 'none';
+
 /**
  * Entries under the day they are on: upcoming from today on, past from the latest day back. An entry that began
  * before today and still runs is listed today. All-day ones lead their day.
@@ -98,6 +119,12 @@ export function byDay(entries: CalendarEntry[], now: Date, past: boolean): Calen
   }
   return [...days.values()].sort((a, b) => (past ? -1 : 1) * (a.day.getTime() - b.day.getTime()));
 }
+
+/** How many of the entries listed under Today wait for the person's answer. */
+export const unansweredToday = (entries: CalendarEntry[], now: Date): number =>
+  byDay(entries, now, false)
+    .find(({ day }) => day.getTime() === dayOf(now).getTime())
+    ?.entries.filter(waitsForAnswer).length ?? 0;
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 /** A date formatter, built once per locale and shape: one costs more than the hundreds of rows it formats. */

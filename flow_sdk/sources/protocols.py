@@ -11,7 +11,14 @@ from typing import Any, AsyncIterator, ClassVar, Mapping, Optional, Protocol, ru
 from flow_sdk.schema.data_spec.channel_spec import ActionSpec
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.sources.values.call import CallEvent, IncomingCall
-from flow_sdk.sources.values.items import FileItem, MessageData, MessageItem, SourceItemSpec, UserProfile
+from flow_sdk.sources.values.items import (
+    CalendarAnswer,
+    FileItem,
+    MessageData,
+    MessageItem,
+    SourceItemSpec,
+    UserProfile,
+)
 from flow_sdk.sources.values.origin import CloudOrigin
 from flow_sdk.sources.values.page import DataPage
 
@@ -110,6 +117,15 @@ class InviteAnswering(Protocol):
     message sent. Only the transport is the driver's; the reply's content is the generic iTIP one."""
 
     async def answer_invite(self, target: CloudOrigin, ics: str, subject: str, organizer: str) -> MessageItem: ...
+
+
+@runtime_checkable
+class EntryAnswering(Protocol):
+    """Answer a calendar entry the account owner is invited to, at the provider itself (no reply mail, unlike
+    ``InviteAnswering``). ``target`` is the entry; only the owner's own answer changes. Answers the entry as it
+    now is. One the owner is not invited to is refused (``Rejected``)."""
+
+    async def answer_entry(self, target: CloudOrigin, answer: CalendarAnswer) -> SourceItemSpec: ...
 
 
 @runtime_checkable
@@ -222,6 +238,7 @@ CAPABILITIES: dict[str, type] = {
     "reacting": Reacting,
     "read_marking": ReadMarking,
     "invite_answering": InviteAnswering,
+    "entry_answering": EntryAnswering,
     "acting": Acting,
     "verifiable": Verifiable,
     "choosing": Choosing,
@@ -244,6 +261,7 @@ __all__ = [
     "ByteStore",
     "Choosing",
     "Drafting",
+    "EntryAnswering",
     "Identified",
     "InviteAnswering",
     "Listable",

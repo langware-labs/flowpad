@@ -27,7 +27,7 @@ from flow_sdk.schema.data_spec.data_driver_spec import DataDriverSpec
 from flow_sdk.sources.base import CollectionSource
 from flow_sdk.sources.errors import SourceUnavailable
 from flow_sdk.sources.families import CalendarSource
-from flow_sdk.sources.protocols import Verdict
+from flow_sdk.sources.protocols import EntryAnswering, Verdict
 from flow_sdk.sources.values.items import CalendarEntryData, SourceItemSpec
 from flow_sdk.stream_inbox.projection import is_message
 
@@ -135,6 +135,27 @@ async def test_a_failed_pass_removes_nothing_and_an_empty_calendar_clears_it(cal
     source.next_poll_at = None
     await sync_source(source)
     assert await _stored(source) == {}
+
+
+async def test_an_answer_is_stored_at_once_and_a_calendar_that_takes_none_says_so(calendar):
+    source = await _source()
+    await sync_source(source)
+    item = (await _stored(source))["soon"]
+    with pytest.raises(NotImplementedError):
+        await source.answer_item(item.id, "accepted")
+
+    class _Answering(_Calendar, EntryAnswering):
+        async def answer_entry(self, target, answer):
+            written = self._item(target.key, self.entries[target.key])
+            return written.model_copy(update={"data": written.data.model_copy(update={"my_answer": answer})})
+
+    _driver(_Answering)
+    with pytest.raises(ValueError):
+        await source.answer_item(item.id, "none")
+    await source.answer_item(item.id, "maybe")
+    stored = await _stored(source)
+    assert stored["soon"].id == item.id and stored["soon"].data.my_answer == "maybe"
+    assert len(stored) == 3
 
 
 async def test_a_calendar_is_saved_for_its_person_even_when_a_project_is_named(calendar, project):
