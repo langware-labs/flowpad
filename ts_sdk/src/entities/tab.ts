@@ -580,6 +580,17 @@ export class Tab extends APIEntity<Tab> implements ITab {
     return Tab.fromResponse(res?.tabs ?? []);
   }
 
+  /** POST /graph/tab/<id>/move_out — a nested tab becomes a top-level tab in the
+   *  drop-gap. Returns that tab's id: another row than `id`, since a workspace's tab
+   *  and the content's own tab are two identities. */
+  static async moveOutById(id: string, afterId: string | null, beforeId: string | null): Promise<string | null> {
+    const info = new ActionInfo('move_out', Tab.type, id, 'POST');
+    // The caller re-reads the list itself (`TabManager.moveOut`).
+    info.bodyParameters = { after_tab_id: afterId, before_tab_id: beforeId, ping_caller: false };
+    const res = await dataManager.callAction<unknown, { tab_id: string }>(info);
+    return res?.tab_id ?? null;
+  }
+
   // Action-by-id helpers — invoke a backend Tab action WITHOUT constructing a
   // throwaway `new Tab({id})`. The strip renders from plain Tab data (not
   // entities), so a fresh `Tab` with an already-cached id collides in the entity

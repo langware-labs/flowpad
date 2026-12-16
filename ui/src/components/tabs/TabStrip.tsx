@@ -27,6 +27,15 @@ import {
 } from '@src/components/ui/context-menu';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 import { TabTipBodyContext, TabTooltipName } from '@src/components/tabs/TabTooltipName';
+import {
+  DragOutOverlay,
+  dropGapAt,
+  dropSpotAt,
+  TAB_DROP_TARGET,
+  trackChipDrag,
+  type DropGap,
+  type ShowDragOut,
+} from '@src/components/tabs/tab-drag-out';
 import { TabFavoriteStar } from '@src/components/tabs/TabFavoriteStar';
 import type { FavoriteRef } from '@src/hooks/use-favorites';
 import type { Annotation } from '@sdk';
@@ -198,6 +207,10 @@ export interface TabStripProps {
   onReorderPreview?: (reorderKey: string, afterKey: string | null, beforeKey: string | null) => void;
   onReorderCommit?: (reorderKey: string, afterKey: string | null, beforeKey: string | null) => void;
   onReorderCancel?: () => void;
+  /** A chip of this NESTED strip was dropped on the global strip, in that gap (its chip keys). */
+  onDragOut?: (key: string, gap: DropGap) => void;
+  /** This strip is where a nested strip's chips can be dropped. */
+  acceptsDraggedOutTabs?: boolean;
   testId?: string;
 }
 
@@ -235,6 +248,8 @@ export const TabStrip: React.FC<TabStripProps> = ({
   onReorderPreview,
   onReorderCommit,
   onReorderCancel,
+  onDragOut,
+  acceptsDraggedOutTabs,
   testId = 'terminal-tab-bar',
 }) => {
   const { t } = useLingui();
@@ -426,66 +441,61 @@ export const TabStrip: React.FC<TabStripProps> = ({
   // chip flows under the cursor). Commit on drop; a no-move release is just a
   // click (suppressed so it doesn't navigate after a drag).
   const [dragKey, setDragKey] = useState<string | null>(null);
-  const movedRef = useRef(false);
   const justDraggedRef = useRef(false);
+  const showDragOut = useRef<ShowDragOut>(null);
 
   const anchorsAt = useCallback(
-    (clientX: number, draggedKey: string): { after: string | null; before: string | null } => {
-      // Single pass over the (non-dragged) chips: the gap is between the last
-      // chip the cursor has passed (`after`) and the first one still ahead
-      // (`before`) — "passed" follows the reading direction.
-      let after: string | null = null;
-      let before: string | null = null;
-      for (const it of items) {
-        if (it.key === draggedKey) continue;
-        const el = tabRefs.current[it.key];
-        if (!el) continue;
-        const r = el.getBoundingClientRect();
-        const mid = r.left + r.width / 2;
-        if (dir === 'rtl' ? clientX <= mid : clientX >= mid) {
-          after = it.key;
-        } else {
-          before = it.key;
-          break;
-        }
-      }
-      return { after, before };
+    (clientX: number, draggedKey: string): DropGap => {
+      const chips = items.flatMap((it): [string, Element][] => {
+        const el = it.key === draggedKey ? null : tabRefs.current[it.key];
+        return el ? [[it.key, el]] : [];
+      });
+      return dropGapAt(chips, clientX, dir);
     },
     [items, dir],
   );
 
-  const startDrag = useCallback(
-    (e: React.PointerEvent, key: string, isDisabled: boolean) => {
-      if (!onReorderPreview || isDisabled || editingKey) return;
-      if ((e.target as HTMLElement).closest('button,input')) return;
-      const startX = e.clientX;
-      movedRef.current = false;
-      const onMove = (ev: PointerEvent) => {
-        if (!movedRef.current && Math.abs(ev.clientX - startX) < 5) return;
-        if (!movedRef.current) {
-          movedRef.current = true;
+  const startDrag = (e: React.PointerEvent, key: string, title: string) => {
+    const endDrag = () => {
+      setDragKey(null);
+      justDraggedRef.current = true;
+      setTimeout(() => (justDraggedRef.current = false), 0);
+    };
+    if (onDragOut) {
+      const chip = e.currentTarget;
+      const { pointerId } = e;
+      trackChipDrag(e, {
+        distance: Math.hypot,
+        onStart: () => {
           setDragKey(key);
-        }
-        const { after, before } = anchorsAt(ev.clientX, key);
-        onReorderPreview(key, after, before);
-      };
-      const onUp = (ev: PointerEvent) => {
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-        if (movedRef.current) {
+          // Keeps the moves coming while the pointer is over a web app's iframe.
+          chip.setPointerCapture?.(pointerId);
+        },
+        onMove: ({ clientX: x, clientY: y }) => showDragOut.current?.({ title, x, y, spot: dropSpotAt(x, y, dir) }),
+        onEnd: (ev, dropped) => {
+          showDragOut.current?.(null);
+          endDrag();
+          const spot = dropped ? dropSpotAt(ev.clientX, ev.clientY, dir) : null;
+          if (spot) onDragOut(key, spot);
+        },
+      });
+    } else if (onReorderPreview) {
+      trackChipDrag(e, {
+        distance: Math.abs,
+        onStart: () => setDragKey(key),
+        onMove: (ev) => {
           const { after, before } = anchorsAt(ev.clientX, key);
-          onReorderCommit?.(key, after, before);
-          justDraggedRef.current = true;
-          setTimeout(() => (justDraggedRef.current = false), 0);
-        }
-        setDragKey(null);
-        movedRef.current = false;
-      };
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
-    },
-    [onReorderPreview, onReorderCommit, anchorsAt, editingKey],
-  );
+          onReorderPreview(key, after, before);
+        },
+        onEnd: (ev, dropped) => {
+          const { after, before } = anchorsAt(ev.clientX, key);
+          if (dropped) onReorderCommit?.(key, after, before);
+          else onReorderCancel?.();
+          endDrag();
+        },
+      });
+    }
+  };
 
   const activeIndex = allVisibleItems.findIndex((i) => i.key === activeKey);
 
@@ -611,7 +621,10 @@ export const TabStrip: React.FC<TabStripProps> = ({
                   // active chip so activation never shifts neighbors.
                   'cursor-pointer border-transparent text-muted-foreground hover:bg-foreground/5 hover:text-foreground'
         } ${dragKey === key ? 'opacity-60' : ''}`}
-        onPointerDown={(e) => startDrag(e, key, isDisabled)}
+        onPointerDown={(e) => {
+          if (e.button || isDisabled || editingKey || (e.target as HTMLElement).closest('button,input')) return;
+          startDrag(e, key, displayTitle);
+        }}
         onClick={(e) => {
           if (isDisabled) return;
           if (justDraggedRef.current) return; // a drag just ended — don't navigate
@@ -878,6 +891,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
     // One tooltip provider for the whole strip: the first tip waits, and sliding
     // on to the next chip shows its tip at once.
     <TooltipProvider delayDuration={600}>
+      {onDragOut && <DragOutOverlay ref={showDragOut} />}
       {notesView && notesItem?.notes && (
         <TabNotesPopover
           view={notesView}
@@ -893,6 +907,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
         className={`flex min-w-0 max-w-full items-end bg-muted ${TAB_LINE_HEIGHT_CLASS}`}
         ref={stripRef}
         data-testid={testId}
+        {...(acceptsDraggedOutTabs ? { [TAB_DROP_TARGET]: '' } : {})}
         onPointerLeave={onPointerLeave}
         onPointerEnter={onPointerEnter}
       >

@@ -3,9 +3,12 @@ import { tabKey, tabManager, Tab } from '@sdk';
 import { Monitor } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import { TabStrip, type TabStripItem } from '@src/components/tabs/TabStrip';
+import type { DropGap } from '@src/components/tabs/tab-drag-out';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useTabCloser } from '@src/tabs/tab-close-request';
+import { tabDock } from '@src/tabs/project-entry';
+import { notify } from '@src/notifications';
 import { closeTabWithLifecycle } from '@src/tabs/tab-content-lifecycle';
 import { useTabStripItems } from '@src/tabs/tab-row-item';
 import { useTabLifecycles, useWorkspaceChildren } from '@src/tabs/use-tab-manager';
@@ -79,6 +82,23 @@ export function WorkspaceChildStrip({ processTab, processDock, trailing }: Works
     [childByKey, activeKey, processDock, navigation],
   );
 
+  // Dropped on the global strip: the tab moves there, and the user goes with it.
+  const handleDragOut = useCallback(
+    (key: string, gap: DropGap) => {
+      const tab = childByKey.get(key);
+      if (!tab) return;
+      const idOf = (chip: string | null) => tabManager.findByDockKey(chip)?.id ?? null;
+      void tabManager.moveOut(tab.id, idOf(gap.after), idOf(gap.before)).then(
+        (moved) => {
+          const dock = tabDock(moved);
+          if (dock) navigation.openDock(dock, undefined, { topLevel: true });
+        },
+        () => notify.error({ title: t`Could not move the tab` }),
+      );
+    },
+    [childByKey, navigation, t],
+  );
+
   // Content asking to close the tab it is shown in closes it the same way the X does.
   useTabCloser(childByKey, handleClose);
 
@@ -113,6 +133,7 @@ export function WorkspaceChildStrip({ processTab, processDock, trailing }: Works
           activeKey={activeKey}
           onSelect={handleSelect}
           onClose={handleClose}
+          onDragOut={handleDragOut}
           hideCloseAllButton
           testId="workspace-child-strip"
         />

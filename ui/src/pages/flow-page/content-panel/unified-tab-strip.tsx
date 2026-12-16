@@ -292,6 +292,7 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
           onRename={handleRename}
           onPopout={handlePopout}
           onFullScreen={handleFullScreen}
+          acceptsDraggedOutTabs
           onReorderPreview={handleReorderPreview}
           onReorderCommit={handleReorderCommit}
           onReorderCancel={() => void tabManager.refresh()}

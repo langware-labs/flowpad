@@ -41,6 +41,7 @@ export interface TabGateway {
     beforeId: string | null,
     projectId?: string | null,
   ): Promise<Tab[]>;
+  moveOutById(tabId: string, afterId: string | null, beforeId: string | null): Promise<string | null>;
 }
 
 export interface TabManagerOptions {
@@ -407,6 +408,13 @@ export class TabManager {
     projectId?: string | null,
   ): Promise<Tab[]> {
     return this.gateway.reorder(tabId, afterId, beforeId, projectId);
+  }
+
+  /** Move a workspace's nested tab to the top level, into the drop-gap; the top-level tab. */
+  async moveOut(tabId: string, afterId: string | null, beforeId: string | null): Promise<Tab | null> {
+    const movedId = await this.gateway.moveOutById(tabId, afterId, beforeId);
+    const tabs = await this.refresh();
+    return tabs.find((tab) => tab.id === movedId) ?? null;
   }
 
   async getTerminalTabsSnapshot(scope: TabScope = 'all', projectId: string | null = null): Promise<Tab[]> {

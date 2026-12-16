@@ -21,6 +21,7 @@ from flow_sdk.builtin.tab import (
     _build_list,
     _http_close,
     _http_close_many,
+    _http_move_out,
     _http_new_tab,
     _http_order,
     _http_set_name,
@@ -365,6 +366,40 @@ async def test_a_child_whose_document_is_already_a_tab_closes_into_it_on_the_way
     folded = await Tab.get_one({"id": child.id})
     assert folded is not None and folded.visible is False, "one document, one tab"
     assert (await Tab.get_one({"id": own.id})).visible is True
+
+
+async def test_a_nested_tab_moved_out_lands_in_the_drop_gap_and_stays_out() -> None:
+    proc = "agentic_process-%s" % uuid.uuid4()
+    vibe = '{"viewType":"vibe","pointer":"%s","tabHash":"shell|%s"}' % (proc, proc)
+    doc = "t/%s.md" % uuid.uuid4()
+    first = await ensure_tab("m/first", project_id=P1)
+    second = await ensure_tab("m/second", project_id=P1)
+    host = await ensure_tab(vibe, project_id=P1)
+    nested = '{"viewType":"editor","pointer":"%s","tabHash":"editor|%s|@%s"}' % (doc, doc, proc)
+    child = await ensure_tab(nested, project_id=P1, parent_tab_id=host.id, name="Mine")
+
+    moved_id = (await _http_move_out(child, after_tab_id=first.id, before_tab_id=second.id)).data["tab_id"]
+
+    assert await _order(P1) == [first.id, moved_id, second.id, host.id]
+    # Through the terminal and back into Vibe: the workspace does not take it back.
+    await ensure_tab('{"viewType":"shell","pointer":"%s"}' % proc, project_id=P1)
+    await ensure_tab(vibe, project_id=P1)
+    moved = await Tab.get_one({"id": moved_id})
+    assert moved is not None and moved.visible and moved.parent_tab_id is None and moved.name == "Mine"
+
+
+async def test_moving_out_a_document_that_has_its_own_tab_moves_that_tab() -> None:
+    proc = "agentic_process-%s" % uuid.uuid4()
+    doc = "t/%s.md" % uuid.uuid4()
+    own = await ensure_tab('{"viewType":"editor","pointer":"%s"}' % doc, project_id=P1)
+    host = await ensure_tab('{"viewType":"vibe","pointer":"%s","tabHash":"shell|%s"}' % (proc, proc), project_id=P1)
+    nested = '{"viewType":"editor","pointer":"%s","tabHash":"editor|%s|@%s"}' % (doc, doc, proc)
+    child = await ensure_tab(nested, project_id=P1, parent_tab_id=host.id)
+
+    moved_id = (await _http_move_out(child, after_tab_id=host.id)).data["tab_id"]
+
+    assert moved_id == own.id
+    assert await _order(P1) == [host.id, own.id]
 
 
 async def test_http_close_returns_before_teardown() -> None:
