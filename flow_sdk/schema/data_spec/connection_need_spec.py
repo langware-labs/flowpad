@@ -10,6 +10,32 @@ from pydantic import ConfigDict, Field, field_validator
 from flow_sdk.schema.data_spec.spec import DataSpec
 
 
+class ConnectionRef(DataSpec):
+    """Which connection: a provider, one of its scope groups, and (from phase 7) the account."""
+
+    model_config = ConfigDict(frozen=True)
+    spec_kind: ClassVar[str] = "connection.ref"
+
+    provider: str
+    #: The provider's scope group; empty — its default group, whose token is the provider's own.
+    group: str = ""
+    #: The account signed in; empty — the one account a provider has today.
+    account: str = ""
+
+    def token_name(self, base: str, default_group: str = "") -> str:
+        """The name its token is stored under, from the provider's own (:func:`token_name`)."""
+        return token_name(base, self.group, default_group)
+
+
+def token_name(base: str, group: str, default_group: str = "") -> str:
+    """A scope group's stored token name, from the provider's own (``google_credentials`` + ``gmail`` →
+    ``google_gmail_credentials``). The default group's token is the provider's own."""
+    if not group or group == default_group:
+        return base
+    stem = base.removesuffix("_credentials")
+    return f"{stem}_{group}_credentials" if stem != base else f"{base}_{group}"
+
+
 class ConnectionNeedSpec(DataSpec):
     """A provider's connection and what its grant must cover. Never a token: the hub holds that."""
 
@@ -33,4 +59,4 @@ class ConnectionNeedSpec(DataSpec):
         return value.strip()
 
 
-__all__ = ["ConnectionNeedSpec"]
+__all__ = ["ConnectionNeedSpec", "ConnectionRef", "token_name"]

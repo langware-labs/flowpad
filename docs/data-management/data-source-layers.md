@@ -36,7 +36,7 @@ Each phase needs the owner's go. Phase 0 cleared the ground, 1 to 6 build the la
 
 | Layer | Works, keep | Has a gap (fixed in phase) |
 |---|---|---|
-| 1 | source families and capabilities, conformance kit, driver manifest | a refused sign-in looks like any refusal (1); only the first dependency is read (1) |
+| 1 | source families and capabilities, conformance kit, driver manifest, one need shape, sign-in methods, `SignInRefused` | – |
 | 2 | connect, test, token refresh, Google scope groups on the hub | coverage ignores the group (2); disconnect never reaches the hub (2); one account per provider (7) |
 | 3 | declare in a project, stores, vaults, sealed sharing, values for agents and terminals | no list of what is missing (3); a running agent cannot load (8); web apps and compute ops get nothing (8) |
 | 4 | deploy check; an agent's and a source's `dependencies` are read by one function | a requirement loses its group (4); two readiness functions (4) |
@@ -62,19 +62,23 @@ Size: S, M, L.
 Left for phase 2: a second computer of the same person does not find a group's token the hub holds, because the
 hub's list does not say which groups it holds. The person signs in there once.
 
-#### Phase 1: shapes
-Pure code, no I/O. Nothing visible changes. Already there: one shape for a need (`DependencySpec`), read by
-`declared_dependencies`, with a connection's group and scopes in it.
+#### Phase 1: shapes (done, December 2026)
 
-| # | Change | Size |
-|---|---|---|
-| 1.1 | `ConnectionRef {provider, group, account}`, and one function that names its stored token | S |
-| 1.2 | Sign-in method: each lists its `vars`; `connection` means a login fills one of them. A single method is allowed | M |
-| 1.3 | `satisfied_method(spec, held, covered, choice)`: which method is met, or what is missing | M |
-| 1.4 | `declared_dependencies` keeps every entry: a driver's own come through `auth` and `permissions`, which lose the optional mark and all but the first | S |
-| 1.5 | A setup need carries provider, group and scopes | S |
-| 1.6 | One typed sign-in error, `SignInRefused`, apart from "no access to this item"; it names what to reconnect | S |
-| 1.7 | A test that lists today's upward imports; the list may only shrink | S |
+| # | What holds now |
+|---|---|
+| 1.1 | `ConnectionRef {provider, group, account}` (`connection_need_spec.py`); `token_name` is the one rule for a group's stored token. `account` stays empty until phase 7 |
+| 1.2 | A Credential may have one sign-in method. A connection method may list the one variable its login fills |
+| 1.3 | `satisfied_method(spec, held, covered, choice)` (`credential_spec.py`): the method met, else what the one to offer lacks. Nothing calls it yet: phase 3 moves status, load and setup onto it |
+| 1.4 | `of_driver` reads every entry of a driver's `dependencies`, with its optional mark; a permission's scopes join the entry declared for that connection |
+| 1.5 | A setup row holds its need as a `RequirementSpec` with provider, group and scopes |
+| 1.6 | `SignInRefused` (`sources/errors.py`), an `AccessDenied` that names the connection, the scopes it lacks, or the Credential. Drivers raise it from phase 5 |
+| 1.7 | `tests/unit/test_layer_imports.py`: 23 imports reach a higher layer today (`layer_imports_up.json`); a new one fails, a fixed one must be removed from the list |
+
+A Credential file with sign-in methods is written as schema 3, which an older Flowpad refuses instead of
+asking for every value; one without methods is still written as 2.
+
+Still open for later phases: a requirement still loses its group (4.1), and project setup still drops the
+optional mark when it collects needs (6.3).
 
 #### Phase 2: connection, by group
 
@@ -188,7 +192,7 @@ Together, so people reconnect Google once. Desktop and hub release as a pair.
 
 | Before phase | Question | Recommendation |
 |---|---|---|
-| 1 | Older Flowpad versions misread new Credential files | Raise the file version so they refuse it |
+| 1 | Older Flowpad versions misread new Credential files | Taken: schema 3 for files with sign-in methods (to confirm) |
 | 2 | Connect Google with no group named | Refuse and list the groups |
 | 5 | Delete a source: what about the Credential it created? | Ask |
 | 6 | Same Credential in Me and the project | The project's wins; only different Credentials conflict |

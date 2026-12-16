@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from flow_sdk.schema.data_spec.credential_spec import CredentialSpec, authored
+from flow_sdk.schema.data_spec.credential_spec import CredentialSpec, authored, satisfied_method
 
 DRIVERS = Path(__file__).resolve().parents[3] / "flow_sdk/system_projects/flowpad_assistant/agentic-assets/data_driver"
 
@@ -39,10 +39,41 @@ def test_an_older_file_reads_as_methods_and_keeps_its_variable_names():
     assert list(spec.vars) == ["GOOGLE", "PASSWORD"]
 
 
-@pytest.mark.parametrize("method", [{"vars": ["ADDR"], "connection": {"provider": "google"}}, {"label": "nothing"}])
-def test_a_method_is_values_or_a_connection_never_both_or_neither(method):
-    with pytest.raises(ValidationError, match="exactly one of vars"):
+@pytest.mark.parametrize("method, refusal", [
+    ({"label": "nothing"}, "lists the variables it gives"),
+    ({"vars": ["A", "B"], "connection": {"provider": "google"}}, "at most one"),
+])
+def test_a_method_gives_values_or_a_connection_whose_login_fills_one_variable(method, refusal):
+    with pytest.raises(ValidationError, match=refusal):
         CredentialSpec.model_validate({**MAIL, "signin_methods": {**MAIL["signin_methods"], "app": method}})
+
+
+def test_one_method_is_enough_and_a_login_fills_the_variable_it_names():
+    spec = CredentialSpec.model_validate({"schema": 3, "name": "drive", "signin_methods": {
+        "signin": {"vars": ["DRIVE_TOKEN"], "connection": {"provider": "google", "scopes": ["s"]}}}})
+    assert spec.vars["DRIVE_TOKEN"].provider == "google" and spec.recommended == "signin"
+
+
+def test_the_method_met_is_the_one_answer_the_chosen_one_alone_when_chosen():
+    spec = CredentialSpec.model_validate(MAIL)
+    connected = {"no": lambda _c: False, "yes": lambda _c: True}
+    signin, app, app_vars = "signin", "app", ["ADDR", "PASSWORD"]
+
+    offered = satisfied_method(spec, set(), connected["no"])
+    assert (offered.method, offered.met, offered.connection.provider) == (signin, False, "google")
+    assert satisfied_method(spec, set(app_vars), connected["no"]).method == app, "any one met is enough"
+    assert satisfied_method(spec, set(), connected["yes"]).met
+    chosen = satisfied_method(spec, set(), connected["yes"], choice=app)
+    assert (chosen.method, chosen.met, chosen.missing) == (app, False, app_vars), "a chosen method alone counts"
+
+
+def test_a_file_with_sign_in_methods_is_written_as_a_version_older_flowpad_refuses():
+    from flow_sdk.schema.data_spec.credential_spec import READABLE_SCHEMAS
+
+    file = CredentialSpec.model_validate(MAIL).model_dump(by_alias=True, context={"sectioned": True})
+    assert file["schema"] == 3 and 3 in READABLE_SCHEMAS and 2 in READABLE_SCHEMAS
+    plain = CredentialSpec.model_validate({"schema": 3, "name": "k", "vars": {"KEY": {}}})
+    assert plain.model_dump(by_alias=True, context={"sectioned": True})["schema"] == 2, "older Flowpad still reads it"
 
 
 def test_a_method_names_only_declared_variables_and_recommends_only_a_method():

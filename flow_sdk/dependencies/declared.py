@@ -57,7 +57,10 @@ def sign_in_of(driver: Any) -> DependencySpec | None:
 def _merge_connection(
     out: dict, provider: str, *, group: str = "", scopes=(), write_scopes=(), row_scopes=(), permission: str = ""
 ) -> None:
-    key = f"connection.{provider}" + (f".{group}" if group else "")
+    key = next(  # the entry the driver declared for this connection, else a new one
+        (k for k, d in out.items() if d.connection is not None and (d.connection.provider, d.connection.group) == (provider, group)),
+        f"connection.{provider}" + (f".{group}" if group else ""),
+    )
     have = out.get(key)
     if have is None:
         have = DependencySpec(connection=ConnectionNeedSpec(provider=provider, group=group))
@@ -84,10 +87,14 @@ def dependencies_of_auth(auth: Any, *, name: str = "driver") -> dict[str, dict]:
 
 
 def of_driver(driver: Any) -> dict[str, DependencySpec]:
-    """A ``DataDriverSpec``: its ``auth`` (one shape) and its ``permissions``, as dependencies."""
+    """A ``DataDriverSpec``: every entry of its ``dependencies`` as written (each with its optional mark; the
+    first is the one its sources sign in with), else its older ``auth``; then its ``permissions``."""
     out: dict[str, DependencySpec] = {}
     auth, name = getattr(driver, "auth", None), getattr(driver, "name", "") or "driver"
-    if auth is not None:  # FIRST: the entry the source signs in with (``sign_in_of``)
+    own = getattr(driver, "dependencies", None)
+    if isinstance(own, dict) and own:
+        out.update({key: DependencySpec.of(dep) for key, dep in own.items()})
+    elif auth is not None:  # FIRST: the entry the source signs in with (``sign_in_of``)
         if auth.connector:
             _merge_connection(out, auth.connector, group=auth.group, scopes=auth.scopes)
         elif auth.credential:

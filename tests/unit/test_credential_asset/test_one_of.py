@@ -77,12 +77,6 @@ def _spec(vars: dict) -> CredentialSpec:
     return CredentialSpec(schema=2, name="x", setup="…", vars=vars)
 
 
-async def test_one_of_is_a_choice_so_one_alone_is_refused():
-    with pytest.raises(ValidationError, match="at least two ONE_OF"):
-        _spec({"A": {"required": "ONE_OF"}, "B": {}})
-    assert _spec({"A": {"required": "ONE_OF"}, "B": {"required": "ONE_OF"}})
-
-
 async def test_a_cli_variable_declares_its_login_and_check_and_nothing_else_does():
     with pytest.raises(ValidationError, match="login and its check"):
         _spec({"A": {"kind": "cli"}})
@@ -424,8 +418,6 @@ async def test_a_way_is_its_members_and_a_sign_in_is_alone_in_its_way():
 
     spec = CredentialSpec.model_validate({**paired(), "schema": 2})
     assert ways(spec.vars) == {"google": [GOOGLE], "app_password": [ADDRESS, APP_PASSWORD]}
-    with pytest.raises(ValidationError, match="at least two ONE_OF ways"):
-        _spec({"A": {"required": "ONE_OF", "way": "w"}, "B": {"required": "ONE_OF", "way": "w"}})
     with pytest.raises(ValidationError, match="alone in its way"):
         _spec({**paired()["vars"], GOOGLE: {**paired()["vars"][GOOGLE], "way": "app_password"}})
     with pytest.raises(ValidationError, match="belongs to a ONE_OF"):

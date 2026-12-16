@@ -34,7 +34,10 @@ from flow_sdk.schema.data_spec.secret_vault_spec import SecretRefSpec
 from flow_sdk.schema.data_spec.setup_stage_spec import SetupStageSpec, unique_stages
 from flow_sdk.schema.data_spec.spec import DataSpec
 
-CURRENT_SCHEMA = 2
+#: 3: a file whose sign-in methods are its own field. A Flowpad that reads only 2 refuses it rather than
+#: misread it (it would ask for every value and ignore a sign-in). A file without methods is still written 2.
+CURRENT_SCHEMA = 3
+READABLE_SCHEMAS = (2, 3)
 
 LM_PROVIDERS = tuple(p.value for p in LMApiProvider if p is not LMApiProvider.FLOWPAD)
 
@@ -146,7 +149,8 @@ class CredentialVarSpec(DataSpec):
 
 class SignInMethodSpec(DataSpec):
     """One way a person satisfies a Credential: values they give (``vars``, names of its variables), or a
-    connection (provider, group, scopes) they sign in to. Any one method satisfied is enough."""
+    connection (provider, group, scopes) they sign in to, whose login fills the one variable it lists (none
+    listed: a name made from the Credential's and the method's). Any one method satisfied is enough."""
 
     model_config = ConfigDict(frozen=True)
     spec_kind: ClassVar[str] = "credential.signin_method"
@@ -158,8 +162,10 @@ class SignInMethodSpec(DataSpec):
 
     @model_validator(mode="after")
     def _values_or_connection(self) -> "SignInMethodSpec":
-        if bool(self.vars) == (self.connection is not None):
-            raise ValueError("a sign-in method holds exactly one of vars (values given) or connection (a sign-in)")
+        if self.connection is None and not self.vars:
+            raise ValueError("a sign-in method lists the variables it gives, or the connection a person signs in to")
+        if self.connection is not None and len(self.vars) > 1:
+            raise ValueError("a connection's login fills one variable: list at most one")
         return self
 
 
@@ -194,7 +200,8 @@ def _expand_methods(data: dict) -> dict:
         if conn := raw.get("connection"):
             conn = _plain(conn)
             kept = next((v for v, spec in given.items() if _is_oauth(spec) and (spec.get("way") or v) == method), None)
-            members[kept or env_name(f"{data.get('name', '')}_{method}")] = {
+            named = (raw.get("vars") or [None])[0]
+            members[named or kept or env_name(f"{data.get('name', '')}_{method}")] = {
                 "label": raw.get("label", ""), "hint": raw.get("hint", ""), "secret": False,
                 "required": "ONE_OF", "way": method, "kind": "oauth", "provider": conn.get("provider", ""),
                 "group": conn.get("group", ""), "scopes": list(conn.get("scopes") or []),
@@ -243,6 +250,46 @@ def authored(manifest: dict) -> dict:
         for name, var in given.items() if not _is_oauth(var)
     }
     return {**{k: v for k, v in manifest.items() if k != "ways"}, "vars": held}
+
+
+class SignInVerdictSpec(DataSpec):
+    """Which sign-in method of a Credential is met; else what the method to offer still lacks."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: The method met, or the one to offer (the chosen one, else the recommended one).
+    method: str = ""
+    met: bool = False
+    #: Its variables that hold no value yet.
+    missing: list[str] = Field(default_factory=list)
+    #: Its connection, when that is not connected or lacks a scope.
+    connection: Optional[ConnectionNeedSpec] = None
+
+
+def satisfied_method(
+    spec: "CredentialSpec", held: Any, covered: Any, choice: str = ""
+) -> SignInVerdictSpec:
+    """The ONE answer to "is this Credential's sign-in met": ``held`` — the variable names holding a value;
+    ``covered(connection)`` — whether that connection is connected with its scopes. A method chosen here is the
+    only one that counts; else any one met is enough, the recommended one first. Pure: the caller asks."""
+    methods = spec.signin_methods
+    if choice in methods:
+        order = [choice]
+    else:
+        order = sorted(methods, key=lambda m: m != spec.recommended)
+    verdicts = []
+    for name in order:
+        method = methods[name]
+        if method.connection is not None:
+            met = bool(covered(method.connection))
+            verdict = SignInVerdictSpec(method=name, met=met, connection=None if met else method.connection)
+        else:
+            missing = [v for v in method.vars if v not in held]
+            verdict = SignInVerdictSpec(method=name, met=not missing, missing=missing)
+        if verdict.met:
+            return verdict
+        verdicts.append(verdict)
+    return verdicts[0] if verdicts else SignInVerdictSpec(met=True)
 
 
 class CredentialSpec(DataSpec):
@@ -332,8 +379,8 @@ class CredentialSpec(DataSpec):
     @field_validator("manifest_schema")
     @classmethod
     def _current_schema(cls, value: int) -> int:
-        if value != CURRENT_SCHEMA:
-            raise ValueError(f"unsupported schema {value}; this build reads {CURRENT_SCHEMA}")
+        if value not in READABLE_SCHEMAS:
+            raise ValueError(f"unsupported schema {value}; this build reads {', '.join(map(str, READABLE_SCHEMAS))}")
         return value
 
     @field_validator("lm_provider")
@@ -374,8 +421,6 @@ class CredentialSpec(DataSpec):
             for way, members in grouped.items():
                 if len(members) > 1 and any(not self.vars[m].holds_value for m in members):
                     raise ValueError(f"way {way!r}: a sign-in (cli or oauth) variable is alone in its way")
-            if len(grouped) == 1:
-                raise ValueError("ONE_OF is a choice: a credential declares at least two ONE_OF ways, or none")
             if unknown := sorted(set(self.ways) - set(grouped)):
                 raise ValueError(f"ways {unknown} name no ONE_OF way of this credential")
             if self.lm_provider and any(v.is_one_of or not v.holds_value for v in self.vars.values()):
@@ -397,8 +442,10 @@ class CredentialSpec(DataSpec):
     def _file_holds_what_was_authored(self, nxt: Any, info: SerializationInfo) -> Any:
         """The computed view is for readers: the FILE (``sectioned``, ``assets/serialization.py``) never holds it."""
         data = nxt(self)
-        for_file = bool(info.context and info.context.get("sectioned"))
-        return authored(data) if for_file and isinstance(data, dict) else data
+        if not (info.context and info.context.get("sectioned")) or not isinstance(data, dict):
+            return data
+        key = "schema" if "schema" in data else "manifest_schema"
+        return {**authored(data), key: CURRENT_SCHEMA if self.signin_methods else 2}
 
     @model_validator(mode="after")
     def _recommended_is_a_method(self) -> "CredentialSpec":

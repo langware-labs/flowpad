@@ -126,6 +126,17 @@ def test_permissions_split_read_and_write_scopes_and_api_keys():
     assert list(deps["probe-keys"].credential.vars) == ["OPENAI_API_KEY"]
 
 
+def test_every_entry_a_driver_declares_is_read_with_its_optional_mark():
+    driver = DataDriverSpec.model_validate({"name": "mail", "schema": 1, "title": "Mail", "dependencies": {
+        "mail": {"connection": {"provider": "google", "group": "gmail", "scopes": ["m"]}},
+        "calendar": {"connection": {"provider": "google", "group": "calendar", "scopes": ["c"]}, "optional": True},
+    }, "permissions": {"permission.google.gmail.read": {"mechanism": "oauth", "oauth_scopes": ["m"]}}})
+    deps = of_driver(driver)
+    assert list(deps) == ["mail", "calendar"], "the permission's scopes join the entry the driver declared"
+    assert deps["calendar"].optional and not deps["mail"].optional
+    assert deps["mail"].permissions == ["permission.google.gmail.read"]
+
+
 async def test_an_agents_declared_needs_are_its_requirements():
     from types import SimpleNamespace
 

@@ -14,6 +14,7 @@ from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.credentials import AuthShape, ResolvedSecrets
 from flow_sdk.sources.errors import (
     AccessDenied,
+    SignInRefused,
     AccountChanged,
     BrowserRefused,
     BrowserUnavailable,
@@ -106,6 +107,7 @@ __all__ = [
     "read_file",
     "DEFAULT_PAGE_SIZE",
     "AccessDenied",
+    "SignInRefused",
     "Conflict",
     "Altitude",
     "AuthShape",

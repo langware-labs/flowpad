@@ -783,8 +783,9 @@ def user_credentials_name(name: str) -> Optional[str]:
 def group_credentials_name(base: str, group: str) -> str:
     """The local SOD name of a provider's NON-default scope group's token, from its default name:
     ``google_credentials`` + ``gmail`` → ``google_gmail_credentials``. Each group keeps its own token."""
-    stem = base.removesuffix("_credentials")
-    return f"{stem}_{group}_credentials" if stem != base else f"{base}_{group}"
+    from flow_sdk.schema.data_spec.connection_need_spec import token_name  # noqa: PLC0415
+
+    return token_name(base, group)
 
 
 def app_credentials_name(name: str) -> Optional[str]:
