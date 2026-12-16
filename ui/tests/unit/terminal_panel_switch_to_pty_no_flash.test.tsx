@@ -11,6 +11,7 @@
 import { type PropsWithChildren } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgenticProcess, connectionManager, dataManager, Shell, Tab, tabManager } from '@sdk';
 import { DockPointer } from '@src/navigation/DockPointer';
@@ -35,11 +36,15 @@ import { TerminalPool } from '@src/components/terminal/TerminalPool';
 import { terminalPool } from '@src/components/terminal/terminal-pool';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+// The pool loads `TerminalPanel` lazily, and the panel's `SessionPaneViewMode`
+// reached the real `useCurrentDock` (useLocation) — a router keeps it renderable.
 const Wrap = ({ children }: PropsWithChildren) => (
-  <QueryClientProvider client={queryClient}>
-    {children}
-    <TerminalPool />
-  </QueryClientProvider>
+  <MemoryRouter>
+    <QueryClientProvider client={queryClient}>
+      {children}
+      <TerminalPool />
+    </QueryClientProvider>
+  </MemoryRouter>
 );
 
 let proc: AgenticProcess;
