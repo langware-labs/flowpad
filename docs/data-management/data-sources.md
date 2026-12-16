@@ -15,6 +15,8 @@ id: 44d26316-873d-49f6-95c2-e61d74dee7e6
 > `DataSource.config` is coerced by the definition's field types on every save
 > (`lines`/`csv` → list, `number` → number), so a value sent as the person typed
 > it never reaches a driver in the wrong shape.
+>
+> The layers this is built in, and the order of the coming changes: [data-source-layers.md](data-source-layers.md).
 
 The filesystem indexer walks local roots. A **data source** walks something
 else — a feed, a mailbox, a channel, a repository — and lands what it finds in
@@ -158,8 +160,8 @@ another asset.
 
 The loader (`flow_sdk/ingest/driver_registry.py`: `load_driver`, `asset_module`) builds each folder into a **source
 type** (`DataDriver`, `flow_sdk/builtin/data_driver.py`) from the manifest and the class. What
-differs between sources, the source says itself: the credential shape is the manifest's
-`auth` (one resolver, `flow_sdk/ingest/credentials.py`); `build` constructs it over an
+differs between sources, the source says itself: what it signs in with is declared in the
+[manifest](data-source-asset.md#auth) (one resolver, `flow_sdk/ingest/credentials.py`); `build` constructs it over an
 application transport; `message_for` reads a send's arguments; `query` names the one stream it reads; `local_tree_key` / `origin_id_for` place and name reflected files;
 `permalink` addresses its channel's UI; `webhook_challenge` / `webhook_account` /
 `events_from_webhook` take provider delivery through the generic route,
@@ -263,9 +265,10 @@ up. A Slack source whose bot was never invited is neither disabled nor broken;
 it is `setup`, and that state has to be representable.
 
 One behavioural rule: **`config_error` stops polling, `transient_error`
-never does.** `SourceError.for_status` is the one status→health table — a 429
-read as permanent would park a source forever over a rate limit. Anything a
-driver raises that is not a `SourceError` classifies as transient: guessing
+never does.** Two tables decide it: `error_for_status` (`flow_sdk/sources/http.py`) turns an
+HTTP status into the contract's error — a 429 read as permanent would park a source
+forever over a rate limit — and `classify` (`flow_sdk/ingest/health.py`) turns that error
+into a health. Anything else a driver raises classifies as transient: guessing
 "permanent" on an error never seen before would silently stop a working source.
 
 A source reads one stream, so its health IS that stream's: a `config_error`
@@ -472,7 +475,7 @@ can overlap (see *Known gaps*).
    their comments, as messages, would be a separate driver).
 6. On an `ObjectSource` whose bytes are not yours to write, set `stamps_identity = False` and
    give the class an `origin_id_for` classmethod.
-7. Write the manifest beside it, `data_driver.json` — `kind`, `auth`, `config`,
+7. Write the manifest beside it, `data_driver.json` — `kind`, what it signs in with, `config`,
    `reflect`, and `ns` if the driver is not shipped by us. The create form is generated
    from its `config` block; nothing in `ui/` is edited, and nothing is registered
    anywhere else.

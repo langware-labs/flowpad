@@ -1,0 +1,201 @@
+---
+id: db782822-f4f5-4535-aec4-8027ac9d11c0
+---
+# Data source management: layers and phases
+
+> The layers connections, Credentials and data sources are built in, then the plan (December 2026) for building
+> what [connections.md](../connections.md) states. The layers stay; the plan goes out of date as phases ship.
+
+## The rule
+
+1. Code in a layer imports only its own layer or lower ones.
+2. A phase ships on its own: tests green, nothing half-connected, and it says what the user gains.
+3. One question has one function. Callers ask it; none works the answer out again.
+
+## The layers
+
+| Layer | Answers | Main code | May not know about |
+|---|---|---|---|
+| 1 Shapes | What does a need, a connection, a Credential look like? | `schema/data_spec/`, `sources/` values, errors and protocols, `dependencies/declared.py` | storage, network, rows |
+| 2 Connection | Is this account connected, and does it cover these scopes? | `core/oauth/`, `core/connections/`, hub plugins | Credentials, sources |
+| 3 Credential and load | Which values exist, what is missing, give me them | `credential_service.py`, `credential_resolver.py`, `credential_store.py`, `secrets/` | sources, setup |
+| 4 Needs and readiness | What does this project, agent or source need, and is it met? | `builtin/readiness.py` | how setup asks |
+| 5 Data source | Create, sign in, verify, sync, send | source classes (`sources/`, the drivers), `data_source.py`, `data_driver.py`, `ingest/`, `stream_inbox/` | setup, screens |
+| 6 Setup | Ask the person for what is missing | `project_setup.py`, `core/setup/` | – |
+
+Layer 5 has its own inner line: source classes never import the runtime that syncs them
+([source-contract-boundary.md](source-contract-boundary.md)).
+
+Screens, CLI and SDK sit on top. Each of their changes ships in the phase whose answer it shows.
+
+## The plan
+
+Each phase needs the owner's go. Phase 0 clears the ground, 1 to 6 build the layers in order, 7 to 9 add to them.
+
+### What exists today, by layer
+
+| Layer | Works, keep | Has a gap (fixed in phase) |
+|---|---|---|
+| 1 | source families and capabilities, conformance kit, driver manifest | a refused sign-in looks like any refusal (1); only the first dependency is read (1) |
+| 2 | connect, test, token refresh, Google scope groups on the hub | coverage ignores the group (2); disconnect never reaches the hub (2); one account per provider (7) |
+| 3 | declare in a project, stores, vaults, sealed sharing, values for agents and terminals | no list of what is missing (3); a running agent cannot load (8); web apps and compute ops get nothing (8) |
+| 4 | deploy check | `dependencies` of an agent is accepted but not read (4); two readiness functions (4) |
+| 5 | driver loader, scope (Me or project), one source per account, sync and cursor, limits and Stop, reflection, write-back, inbox, webhooks, hub routes, send and reply, pause, deployed sources | Gmail for Me cannot reach Google sign-in (5); a refused poll shows text, not Connect (5); delete leaves files behind (5) |
+| 6 | project setup run, skip, steps | Me sources (6); one step per provider (6); optional connections lost (6) |
+
+### The phases
+
+Size: S, M, L.
+
+#### Phase 0: clear the ground
+Independent fixes. 0.1 to 0.3 are faults in, or next to, code that is not committed yet.
+
+| # | Change | Size |
+|---|---|---|
+| 0.1 | Saving a Credential writes only `signin_methods`; today it also writes the old `ways` and `ONE_OF` | S |
+| 0.2 | A dataset stored in Drive asks for write access again (`wanted_scopes._scopes_of`) | S |
+| 0.3 | Setup deletes only Credentials it created. Today every oauth Credential counts as its own, so a person's own can be deleted, values included (`is_derived`) | S |
+| 0.4 | One token read for every caller, always refreshed (`_token_for_spec_local` goes, `token_for` stays) | S |
+| 0.5 | The routes that return values answer only the CLI and workers. First step: prove whether a served web app page can call them | S |
+| 0.6 | A finished sign-in carries its group, so a Drive sign-in cannot complete a waiting Gmail one | S |
+| 0.7 | Remove unused `ingest/http.py` | S |
+
+**User gains:** no lost Credentials, no expired tokens.
+
+#### Phase 1: shapes
+Pure code, no I/O. Nothing visible changes.
+
+| # | Change | Size |
+|---|---|---|
+| 1.1 | `ConnectionRef {provider, group, account}`, and one function that names its stored token | S |
+| 1.2 | Sign-in method: each lists its `vars`; `connection` means a login fills one of them. A single method is allowed | M |
+| 1.3 | `satisfied_method(spec, held, covered, choice)`: which method is met, or what is missing | M |
+| 1.4 | `needs_of(spec)`: every need, with group, scopes and the optional mark | M |
+| 1.5 | A setup need carries provider, group and scopes | S |
+| 1.6 | One typed sign-in error, `SignInRefused`, apart from "no access to this item"; it names what to reconnect | S |
+| 1.7 | A test that lists today's upward imports; the list may only shrink | S |
+
+#### Phase 2: connection, by group
+
+| # | Change | Size |
+|---|---|---|
+| 2.1 | The catalogue keeps the hub's groups (`union_providers` drops them) | S |
+| 2.2 | One coverage function, by group; five copies go | M |
+| 2.3 | Connect, test, disconnect by group. Disconnect also removes it at the hub, and never revokes Google's other groups | M |
+| 2.4 | One list row per provider and group; its state comes from the backend | M |
+| 2.5 | SDK and CLI: `--group`, `--scope`, `disconnect` | M |
+| 2.6 | One `ConnectButton`, used everywhere; Add connection asks which service | M |
+| 2.7 | A test that every needed scope belongs to its group | S |
+
+**User gains:** Gmail, Drive and Calendar connect and disconnect separately, with or without a project.
+
+#### Phase 3: Credential and load
+
+| # | Change | Size |
+|---|---|---|
+| 3.1 | Status, load and setup all use `satisfied_method`; the screens compute nothing | M |
+| 3.2 | One card per sign-in method, recommended first, with a working Connect | M |
+| 3.3 | Declare a Credential for Me, with no project | S |
+| 3.4 | `load(wanted)` returns values and a list of what is missing and why | M |
+| 3.5 | A connection's variable holds its token | S |
+| 3.6 | `flow secrets run` uses `load` | S |
+| 3.7 | Remove the `way` and `ONE_OF` view; cred-scan writes the new shape | M |
+
+**User gains:** choose how to sign in, in one place, for Me or a project.
+
+#### Phase 4: needs and readiness
+
+| # | Change | Size |
+|---|---|---|
+| 4.1 | A requirement carries its group | M |
+| 4.2 | The optional mark survives; an optional need never blocks a deploy | S |
+| 4.3 | `dependencies` of agents and projects are read | M |
+| 4.4 | An inline Credential becomes a real one on create; a sign-in method counts as a connection need | M |
+| 4.5 | Agents and projects share one readiness answer; the deploy gate gets Connect | M |
+| 4.6 | `connect-data-source` teaches `dependencies` | S |
+
+**User gains:** deploy says exactly what is missing, with a button.
+
+#### Phase 5: data source
+
+| # | Change | Size |
+|---|---|---|
+| 5.1 | `DataSource.needs()` replaces `_auth`, `_signs_in`, `_declared_sign_in`; Verify uses it | M |
+| 5.2 | Create declares the Credential where the source lives, Me included | S |
+| 5.3 | A data source gets its values from `load` | M |
+| 5.4 | A refused poll or send sets `setup` and the typed need, not error text | M |
+| 5.5 | Reconnect on source rows, inbox and calendar; waiting sources resume by themselves | M |
+| 5.6 | Drivers drop their own reconnect sentences, one driver at a time, after 5.4 | L |
+| 5.7 | Calendar moves to `dependencies`; the old `auth` is refused | M |
+| 5.8 | A source can use a Credential's value under its own variable name | M |
+| 5.9 | One delete path that removes files, cache and hub claims | S |
+
+**User gains:** Gmail for Me works end to end, and a broken sign-in is one click to fix. The staging Gmail test
+can be completed here.
+
+The source's [states](data-sources.md#status-health-and-what-stops-a-poll) stay as they are, with one new
+rule: a refused sign-in, or a missing scope, moves a source from `active` to `setup`.
+
+#### Phase 6: setup
+
+| # | Change | Size |
+|---|---|---|
+| 6.1 | Steps are per provider and group | M |
+| 6.2 | One setup for a project and for a Me source | M |
+| 6.3 | Optional needs appear as suggestions, asked last | S |
+| 6.4 | Connect inside the setup row; the CLI prints the exact command | M |
+| 6.5 | Two different Credentials with one variable name: setup asks for another name | M |
+
+**User gains:** one setup that never sends you to another screen.
+
+#### Phase 7: accounts, and `google`
+Together, so people reconnect Google once. Desktop and hub release as a pair.
+
+| # | Change | Size |
+|---|---|---|
+| 7.1 | The hub learns the account at sign-in and stores a token per account; local sign-in does the same | M |
+| 7.2 | The desktop stores and reads by account; one list row per account | M |
+| 7.3 | A source is tied to one account. Setup asks only when several match. The choice stays out of git | M |
+| 7.4 | Old connections show "Needs reconnect"; reconnecting replaces them | M |
+| 7.5 | The owner adds the new callback address in the Google console. Nothing else there changes | S |
+| 7.6 | `googledrive` becomes `google` on hub and desktop, no alias; the old manifest row is deleted | M |
+
+**User gains:** two Gmail accounts side by side.
+**Cost:** a desktop that was not updated loses Google until it updates.
+
+#### Phase 8: load everywhere
+
+| # | Change | Size |
+|---|---|---|
+| 8.1 | `flow credentials load NAME` for a running agent. It prints names, never values | M |
+| 8.2 | Claude picks the loaded values up in every later command; tokens refresh at each turn | S |
+| 8.3 | Web apps get the project's Credentials at start | S |
+| 8.4 | Compute ops, wizards, trigger scripts and workflow functions too | M |
+
+**Limit:** a process already running cannot receive new values; it has to restart.
+
+#### Phase 9: remove the old
+
+| # | Change | Size |
+|---|---|---|
+| 9.1 | `kind: oauth` Credentials go; a source that only needs a connection declares no Credential | L |
+| 9.2 | Old-shape files are refused with a clear message and a Rewrite button per file | M |
+| 9.3 | Hub routing, setup steps and messaging move out of `data_source.py`, as pure moves; it shrinks by about 40% | L |
+| 9.4 | The upward-import list from 1.7 reaches zero | M |
+
+### Open decisions
+
+| Before phase | Question | Recommendation |
+|---|---|---|
+| 1 | Older Flowpad versions misread new Credential files | Raise the file version so they refuse it |
+| 2 | Connect Google with no group named | Refuse and list the groups |
+| 5 | Delete a source: what about the Credential it created? | Ask |
+| 6 | Same Credential in Me and the project | The project's wins; only different Credentials conflict |
+| 7 | Slack, GitHub, Microsoft connections from before | Keep working, marked, until reconnected |
+| 7 | Show the account's email in the connections list | Yes, on this machine only |
+| 7 | Google through a person's own `GOOGLE_CLIENT_ID` | Remove; it ignores groups |
+| 8 | Do web apps get Me's Credentials? | No, only the project's |
+| 9 | Rewriting old files is a migration | Only by a click, per file |
+
+### Not included
+Auth0 (untouched), moving Microsoft sign-in to the hub, new data sources.

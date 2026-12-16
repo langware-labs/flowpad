@@ -161,6 +161,12 @@ A data source as a **folder asset**: `data_driver.json` is the manifest and ever
 
 ***
 
+### [Data Source Layers](data-management/data-source-layers.md)
+
+The six layers connections, Credentials, data sources and setup are built in, and the plan for the changes [connections](connections.md) states.
+
+***
+
 ### [Stream Inbox Projection](data-management/stream-inbox-projection.md)
 
 The one-way projection from ingested cloud records (`SourceItem`) to stream inbox conversations (`FlowMessage` reference rows whose `text` is hydrated at read time), owned by `flow_sdk/stream_inbox/projection.py`.

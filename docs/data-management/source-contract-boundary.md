@@ -110,4 +110,5 @@ carries the mailbox's change counter), and `mark_read_in_gmail` on the source fo
   computes it from the row's config. Together with `key` they make the origin triple.
 
 Related: [data-sources.md](data-sources.md) (the runtime in detail), [data-source-asset.md](data-source-asset.md)
-(a source type as a folder asset), [items_origins.md](items_origins.md) (origins).
+(a source type as a folder asset), [items_origins.md](items_origins.md) (origins),
+[data-source-layers.md](data-source-layers.md) (the layers around both).
