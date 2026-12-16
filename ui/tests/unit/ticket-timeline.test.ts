@@ -45,11 +45,11 @@ describe('ticketTimeline — a ticket and its team conversation on one timeline'
     expect(t.teamRuns).toEqual([]);
   });
 
-  it('places nothing until both sides have answered, then both at once', () => {
+  it('places the ticket messages before the team side answers, and the notes when it does', () => {
     const ticket = { items: [at('ask', 10), at('answer', 40)], hasOlder: false, loaded: true };
     const early = ticketTimeline(ticket, { items: [], hasOlder: false, loaded: false });
     expect(early.ready).toBe(false);
-    expect(early.rowOf.size).toBe(0);
+    expect(early.rowOf.get(timelineKey('customer', 'answer'))).toBe(2);
     const both = ticketTimeline(ticket, { items: [at('note', 20)], hasOlder: false, loaded: true });
     expect(both.ready).toBe(true);
     expect(both.rowOf.get(timelineKey('customer', 'answer'))).toBe(3);
