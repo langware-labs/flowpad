@@ -70,15 +70,34 @@ export const TAB_LINE_HEIGHT_CLASS = 'h-[35px]';
  * A chip's hover card. It is hoverable (it carries a copy button), and Radix
  * dismisses it on a press elsewhere in this document — but a press inside a
  * web app tab's iframe never reaches the document, so that closes it too.
+ * `opensOnClick`: a click on the selected tab has nothing to select, so it opens
+ * the card at once instead of waiting for the hover delay.
  */
-function TabChipTooltip({ trigger, children }: { trigger: React.ReactNode; children: React.ReactNode }) {
+function TabChipTooltip({
+  trigger,
+  opensOnClick,
+  children,
+}: {
+  trigger: React.ReactNode;
+  opensOnClick: () => boolean;
+  children: React.ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   useCloseOnIframeFocus(open, close);
 
   return (
     <Tooltip open={open} onOpenChange={setOpen}>
-      <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+      <TooltipTrigger
+        asChild
+        onClick={(e) => {
+          if (!opensOnClick()) return;
+          e.preventDefault(); // Radix closes the card on a click otherwise
+          setOpen(true);
+        }}
+      >
+        {trigger}
+      </TooltipTrigger>
       {children}
     </Tooltip>
   );
@@ -717,7 +736,10 @@ export const TabStrip: React.FC<TabStripProps> = ({
       <React.Fragment key={key}>
         {separator}
         <ContextMenu>
-          <TabChipTooltip trigger={<ContextMenuTrigger asChild>{tabContent}</ContextMenuTrigger>}>
+          <TabChipTooltip
+            trigger={<ContextMenuTrigger asChild>{tabContent}</ContextMenuTrigger>}
+            opensOnClick={() => isActive && !isDisabled && !isEditing && !justDraggedRef.current}
+          >
             {(displayTitle || tipBody) && (
               <TooltipContent side="bottom" className="p-0">
                 {displayTitle && (
