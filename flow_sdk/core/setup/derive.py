@@ -493,15 +493,20 @@ class SourceTree(ProjectTree):
         provider = str(getattr(auth, "connector", "") or "")
         needs = []
         if provider:
+            from flow_sdk.schema.data_spec.requirement_spec import (  # noqa: PLC0415
+                REQUIREMENT_CONNECTION,
+                RequirementSpec,
+            )
+
             grants = [g for r in await requirements_of_source(self.source) if (g := connection_of(r)) is not None]
             scopes = dict.fromkeys(s for name, wanted in grants if name == provider for s in wanted)
             req = SetupRequirementSpec(
                 kind=REQUIREMENT_PACK,
                 credential_kind="oauth",
                 name=provider,
-                provider=provider,
-                group=str(auth.group or ""),
-                scopes=list(scopes),
+                requirement=RequirementSpec(
+                    kind=REQUIREMENT_CONNECTION, name=provider, group=str(auth.group or ""), scopes=list(scopes)
+                ),
                 title=await _provider_title(provider),
                 used_by=[str(self.source.name or self.source.provider)],
             )

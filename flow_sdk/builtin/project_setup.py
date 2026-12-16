@@ -60,7 +60,7 @@ from flow_sdk.schema.data_spec.project_setup_spec import (
     SetupVarSpec,
     input_name,
 )
-from flow_sdk.schema.data_spec.requirement_spec import REQUIREMENT_TOOL
+from flow_sdk.schema.data_spec.requirement_spec import REQUIREMENT_CONNECTION, REQUIREMENT_TOOL, RequirementSpec
 from flow_sdk.schema.data_spec.wizard_spec import WizardSpec
 
 if TYPE_CHECKING:
@@ -222,7 +222,6 @@ async def _needs_of_roots(project: "Project", known: Any = None) -> _Needs:
     from flow_sdk.schema.data_spec.requirement_spec import (  # noqa: PLC0415
         REQUIREMENT_CREDENTIAL,
         REQUIREMENT_VARIABLE,
-        RequirementSpec,
     )
 
     needs = _Needs()
@@ -359,8 +358,7 @@ def _from_row(row: "CredentialStatusRowSpec", roots: list[RootRef], project: "Pr
             name=row.name,
             title=row.title,
             typeid=row.typeid,
-            provider=row.provider,
-            scopes=list(row.scopes),
+            requirement=RequirementSpec(kind=REQUIREMENT_CONNECTION, name=row.provider, scopes=list(row.scopes)),
             help_url=row.help_url,
             **_why(row),
             satisfied=row.state == "connected",
@@ -489,8 +487,7 @@ async def _undeclared_connections(
             kind=REQUIREMENT_PACK,
             credential_kind="oauth",
             name=str(template.name) if template else provider,
-            provider=provider,
-            scopes=scopes,
+            requirement=RequirementSpec(kind=REQUIREMENT_CONNECTION, name=provider, scopes=list(scopes)),
             declared=False,
             title=(template.title if template else "") or await _provider_title(provider),
             typeid=str(template.typeid) if template else str(project.typeid),
@@ -575,9 +572,10 @@ async def _collect(project: "Project", deployment_id: str = "") -> tuple[list[Se
         if name in rows:
             req = _refused(_from_row(rows[name], roots, project), roots, refused)
             if wider := narrow.get(name):  # the setup step widens the row (``requirement_step``) before connecting
+                need = req.requirement or RequirementSpec(kind=REQUIREMENT_CONNECTION, name=rows[name].provider)
                 req = req.model_copy(
                     update={
-                        "scopes": [*req.scopes, *wider],
+                        "requirement": need.model_copy(update={"scopes": [*need.scopes, *wider]}),
                         "satisfied": False,
                         "note": grant_gap(wider, req.title or req.name),
                     }

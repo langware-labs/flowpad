@@ -20,6 +20,7 @@ from flow_sdk.builtin.data_source import DataSource, SourceStatus
 from flow_sdk.builtin.project import Project
 from flow_sdk.builtin.source_item import SourceItem
 from flow_sdk.core.oauth import hub_oauth, provider_probe, provider_registry
+from flow_sdk.dependencies.declared import dependencies_of_auth
 from flow_sdk.ingest.envelope_lift import CALENDAR_KIND
 from flow_sdk.ingest.sync import sync_source
 from flow_sdk.responses.response import ApiSuccessResponse
@@ -65,7 +66,7 @@ class _Calendar(CalendarSource, CollectionSource):
 
 
 def _driver(cls=_Calendar, **auth) -> None:
-    raw = {"schema": 1, "name": PROVIDER, "reflect": ["record"], **({"auth": auth} if auth else {})}
+    raw = {"schema": 1, "name": PROVIDER, "reflect": ["record"], **({"dependencies": dependencies_of_auth(auth)} if auth else {})}
     DataDriver.register(DataDriver.for_class(cls, DataDriverSpec.model_validate(raw), kind="datasource.calendar.test"))
 
 

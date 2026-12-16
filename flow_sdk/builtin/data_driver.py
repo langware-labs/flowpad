@@ -152,6 +152,8 @@ class DataDriver(DriverRuntime, Entity):
     ) -> "DataDriver":
         """A driver for ``source_cls``: the loader builds one per folder, a test one per double. Not
         registered — ``DataDriver.register`` does that."""
+        if "auth" in fields:
+            raise TypeError("a driver declares `dependencies`, not `auth` (dependencies_of_auth converts one)")
         header = manifest.model_dump(exclude={"name"}, exclude_unset=True) if manifest is not None else {}
         header = {k: v for k, v in header.items() if k in cls.model_fields}
         kind = kind or (

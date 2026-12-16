@@ -57,6 +57,8 @@ class RequirementSpec(DataSpec):
     vars: list[str] = Field(default_factory=list)
     #: A connection's raw scopes.
     scopes: list[str] = Field(default_factory=list)
+    #: A connection's scope group at its provider (Google's ``calendar``); empty — the default.
+    group: str = ""
     #: The resource a permission is needed on (a bucket, a channel).
     on: str = ""
     why: str = ""

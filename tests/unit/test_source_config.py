@@ -7,6 +7,7 @@ import pytest
 from pydantic import Field, SecretStr, StringConstraints, ValidationError
 
 from flow_sdk.builtin.data_driver import DataDriver
+from flow_sdk.dependencies.declared import dependencies_of_auth
 from flow_sdk.ingest.driver_registry import DriverLoadError, check_config
 from flow_sdk.schema.data_spec.data_driver_spec import DataDriverSpec
 from flow_sdk.sources.config import SourceConfig
@@ -27,7 +28,7 @@ class _Source(RecordSource):
 
 
 def _manifest(fields, **auth) -> DataDriverSpec:
-    return DataDriverSpec(name="config-test", schema=1, config={k: {"label": k} for k in fields}, **({"auth": auth} if auth else {}))
+    return DataDriverSpec(name="config-test", schema=1, config={k: {"label": k} for k in fields}, **({"dependencies": dependencies_of_auth(auth)} if auth else {}))
 
 
 def test_a_create_is_validated_whole_and_typed_strings_are_shaped():
