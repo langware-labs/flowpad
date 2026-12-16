@@ -11,76 +11,9 @@
  * otherwise idle, without adding any unused chunks to other routes.
  */
 
-const swallow = () => undefined;
+import { preloadEditorModule } from '@src/components/assets/editor/editor-modules';
 
-function preloadAssetEditor(editor: string): void {
-  switch (editor) {
-    case 'skill':
-      void import('@src/components/assets/editor/skill/SkillAssetEditor').catch(swallow);
-      break;
-    case 'markdown':
-    case 'claude_md':
-    case 'plan':
-    case 'claude_memory':
-    case 'claude_rules':
-    case 'note':
-      void import('@src/components/assets/editor/markdown/PlainMarkdownAssetEditor').catch(swallow);
-      break;
-    case 'html':
-      void import('@src/components/html-preview/HtmlPreview').catch(swallow);
-      break;
-    case 'mcp_app':
-      void import('@src/components/mcp-app-preview/McpAppPreview').catch(swallow);
-      break;
-    case 'image':
-    case 'video':
-    case 'audio':
-      void import('@src/components/media-viewer/MediaViewer').catch(swallow);
-      break;
-    case 'code':
-      void import('@src/components/code-editor/CodeEditor').catch(swallow);
-      break;
-    case 'pdf':
-      void import('@src/components/pdf-viewer/PdfViewer').catch(swallow);
-      break;
-    case 'docx':
-      void import('@src/components/docx-viewer/DocxViewer').catch(swallow);
-      break;
-    case 'ics':
-      void import('@src/components/ics-viewer/IcsViewer').catch(swallow);
-      break;
-    case 'archive':
-      void import('@src/components/archive-preview/ArchivePreview').catch(swallow);
-      break;
-    case 'value':
-      void import('@src/components/value-viewer/ValueViewer').catch(swallow);
-      break;
-    case 'task':
-      void import('@src/components/assets/editor/task/TaskAssetEditor').catch(swallow);
-      break;
-    case 'agent':
-      void import('@src/components/assets/editor/agent-profile/AgentProfileEditor').catch(swallow);
-      break;
-    case 'app':
-      void import('@src/components/assets/editor/app-profile/AppEditor').catch(swallow);
-      break;
-    case 'spreadsheet':
-      void import('@src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor').catch(swallow);
-      break;
-    case 'chart':
-      void import('@src/components/assets/editor/chart/ChartAssetEditor').catch(swallow);
-      break;
-    case 'deck':
-      void import('@src/components/assets/editor/deck/DeckViewer').catch(swallow);
-      break;
-    case 'document':
-    case 'document_file':
-      void import('@src/components/assets/editor/document-file/DocumentFileViewer').catch(swallow);
-      break;
-    default:
-      break;
-  }
-}
+const swallow = () => undefined;
 
 const LAYOUT_VIEW_RE = /^\/(?:dock|dev|win)\/([^/]+)/;
 
@@ -125,7 +58,7 @@ export function preloadDockModules(requestUrl: URL): void {
     void import('@src/components/assets/AssetsPage').catch(swallow);
     const editorMatch = pathname.match(/\/editor\/([^/]+)/);
     if (editorMatch?.[1]) {
-      preloadAssetEditor(editorMatch[1]);
+      preloadEditorModule(editorMatch[1]);
     } else if (!hasDisplay) {
       void import('@src/components/assets/AssetsBrowsePage').catch(swallow);
     }
