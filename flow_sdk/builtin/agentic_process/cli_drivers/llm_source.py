@@ -146,6 +146,14 @@ class Candidate(NamedTuple):
     source: LLMSource
 
 
+class PreflightLLM(NamedTuple):
+    """The endpoint createProcess already picked, handed to the launch so it isn't resolved twice."""
+
+    worker_type: str
+    project_id: str
+    candidate: Candidate
+
+
 class LLMSourceError(Exception):
     """No source can fund this spawn. Carries every candidate's reason.
 
@@ -840,21 +848,18 @@ async def resolve_llm_endpoint(process) -> Candidate:
     # Reuse the identical preflight verdict from createProcess when no process/project pin
     # or spent-budget recheck invalidates it (avoids a second full _inventory() + sodot scan
     # inside the same HTTP request).
-    preflight = process.__dict__.pop("_preflight_llm_source", None)
+    preflight = getattr(process, "_preflight_llm_source", None)
+    if preflight is not None:
+        process._preflight_llm_source = None  # used once, even when a check below rejects it
     if preflight is not None and not BUDGETS_USED:
-        preflight_worker, preflight_pid, preflight_candidate = preflight
-        if (
-            preflight_candidate is not None
-            and preflight_worker == worker_type
-            and not getattr(process, "llm_endpoint_typeid", None)
-        ):
+        if preflight.worker_type == worker_type and not getattr(process, "llm_endpoint_typeid", None):
             scope_pid = str(getattr(process, "project_id", "") or "")
-            if scope_pid and scope_pid == preflight_pid:
-                return preflight_candidate
-            if not preflight_pid and "_resolved_project" in process.__dict__:
+            if scope_pid and scope_pid == preflight.project_id:
+                return preflight.candidate
+            if not preflight.project_id and "_resolved_project" in process.__dict__:
                 resolved_proj = process.__dict__.get("_resolved_project")
                 if resolved_proj is None or not getattr(resolved_proj, "llm_endpoint_typeid", None):
-                    return preflight_candidate
+                    return preflight.candidate
     await check_unchecked_login(worker_type)
     if BUDGETS_USED:  # a spawn is an action: ask the hub whether a spent budget has money again
         from flow_sdk.builtin.agentic_process.cli_drivers.hub_endpoint_binding import (  # noqa: PLC0415

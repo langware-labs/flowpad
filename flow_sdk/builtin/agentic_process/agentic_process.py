@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Awaitable, Callable, ClassVar, List, NamedTuple
 from uuid import uuid4
 
-from pydantic import SerializationInfo, model_serializer, model_validator
+from pydantic import PrivateAttr, SerializationInfo, model_serializer, model_validator
 
 from flow_sdk import toplog
 from flow_sdk._compat import StrEnum
@@ -114,6 +114,7 @@ if TYPE_CHECKING:
     from starlette.responses import JSONResponse
 
     from flow_sdk.builtin.agentic_process.cli_drivers.auth_probe import WorkerAuthResult
+    from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import PreflightLLM
     from flow_sdk.builtin.agentic_process.prompt_queue import PromptQueue
     from flow_sdk.builtin.hooks.process_manager import ProcessHooksManager
     from flow_sdk.builtin.shell import Shell
@@ -928,6 +929,8 @@ class AgenticProcess(Entity):
     #: A worker still runs this session with no terminal attached (``Shell.detached_workers``): not dead,
     #: so nothing may relaunch beside it. Refreshed by ``is_detached``.
     detached: bool = APIField(default=False)
+    #: The endpoint createProcess already picked for this launch; ``resolve_llm_endpoint`` uses it once.
+    _preflight_llm_source: PreflightLLM | None = PrivateAttr(default=None)
     session_id: str | None = APIField(default=None)
     use_worker_history: bool = APIField(default=False)
     shell_mode: bool = APIField(
@@ -1913,9 +1916,10 @@ class AgenticProcess(Entity):
             # ``fresh``, so a value left on ``self`` never reaches the worker.
             if terminal_theme:
                 fresh.terminal_theme = terminal_theme
-            preflight_llm = self.__dict__.pop("_preflight_llm_source", None)
+            preflight_llm = self._preflight_llm_source
             if preflight_llm is not None:
-                fresh.__dict__["_preflight_llm_source"] = preflight_llm
+                self._preflight_llm_source = None  # cleared first: ``fresh`` may be this same object
+                fresh._preflight_llm_source = preflight_llm
 
             # Suppress the restart-required auto-flag while start_pty() mutates
             # fields (status, session_id are tracked, but those mutations are

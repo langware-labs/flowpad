@@ -90,7 +90,7 @@ async def test_resolve_llm_endpoint_reuses_preflight_source_when_matching():
         worker_type="claude_code",
         project_id="proj-1",
     )
-    proc.__dict__["_preflight_llm_source"] = ("claude_code", "proj-1", chosen)
+    proc._preflight_llm_source = llm_source.PreflightLLM("claude_code", "proj-1", chosen)
 
     with (
         patch.object(llm_source, "BUDGETS_USED", False),
@@ -100,7 +100,7 @@ async def test_resolve_llm_endpoint_reuses_preflight_source_when_matching():
         assert result is chosen
         mock_list.assert_not_awaited()
         # Consumed once — not left dangling.
-        assert "_preflight_llm_source" not in proc.__dict__
+        assert proc._preflight_llm_source is None
 
 
 async def test_resolve_llm_endpoint_ignores_mismatched_preflight_source():
@@ -113,7 +113,7 @@ async def test_resolve_llm_endpoint_ignores_mismatched_preflight_source():
         worker_type="claude_code",
         project_id="proj-2",
     )
-    proc.__dict__["_preflight_llm_source"] = ("claude_code", "proj-1", stale)
+    proc._preflight_llm_source = llm_source.PreflightLLM("claude_code", "proj-1", stale)
 
     with (
         patch.object(llm_source, "BUDGETS_USED", False),

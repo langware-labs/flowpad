@@ -681,6 +681,7 @@ class ScanActionsMixin:
             # that has a project passes it, so this is narrow — but it is a real
             # false refusal, not a theoretical one, and belongs written down.
             from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import (  # noqa: PLC0415
+                PreflightLLM,
                 check_unchecked_login,
                 llm_picker_view,
             )
@@ -919,10 +920,8 @@ class ScanActionsMixin:
             # next ``/prompt`` to land on a stale session and emit nothing.
             if visible:
                 try:
-                    process.__dict__["_preflight_llm_source"] = (
-                        worker_type.value,
-                        preflight_project_id,
-                        funding.chosen,
+                    process._preflight_llm_source = PreflightLLM(
+                        worker_type.value, preflight_project_id, funding.chosen
                     )
                     start_resp = await process.start_pty(visible=visible, terminal_theme=terminal_theme)
                 except Exception as start_err:
