@@ -86,6 +86,7 @@ from flow_sdk.builtin.agentic_process.switch_mode_spec import (
     SwitchToCliBody,
     parse_switch_mode_body,
 )
+from flow_sdk.builtin.agentic_process.turn_error import turn_error_reason
 from flow_sdk.builtin.agentic_process.worker_turns import WorkerTurns, worker_turns_for
 from flow_sdk.builtin.process_lifecycle import backend_restart_requested, is_recoverable_worker_interruption
 from flow_sdk.core import Entity, action
@@ -1153,7 +1154,7 @@ class AgenticProcess(Entity):
                 return False
             return await self.transition(StatusEvent.TURN_FAILED, notify=False, reason="timeout")
         if raw is WorkerStatus.ERROR:
-            return await self.transition(StatusEvent.TURN_FAILED, notify=False, reason=self._turn_error_reason(raw))
+            return await self.transition(StatusEvent.TURN_FAILED, notify=False, reason=turn_error_reason(self._worker_status_detail(raw)))
         # A turn the runner ended that the tail does not call finished was cut short — also one whose
         # worker died before writing any transcript at all.
         if raw in (WorkerStatus.INTERRUPTED, WorkerStatus.INACTIVE) or ended:
@@ -1178,12 +1179,6 @@ class AgenticProcess(Entity):
             path = transcript_cache.transcript_path(self) if kind else None
             plan = bool(path) and transcript_cache.settled_read(path, "asked", lambda: kind(path)) == "plan"
         return StatusEvent.PLAN_PRESENTED if plan else StatusEvent.QUESTION_ASKED
-
-    def _turn_error_reason(self, worker_status: "WorkerStatus | None") -> str:
-        """Why the last turn failed, as the driver names it (``error.turn.<reason>``); "" when it cannot say."""
-        name = getattr(self.driver, "turn_error_reason", None)
-        detail = self._worker_status_detail(worker_status) if name else None
-        return name(detail.text) if detail else ""
 
     async def set_dismissed(self, dismissed: bool = True) -> bool:
         """The person reviewed this status (or took that back). True when the flag changed."""

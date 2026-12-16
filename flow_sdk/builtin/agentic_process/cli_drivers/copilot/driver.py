@@ -46,7 +46,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.copilot.session_history import
 from flow_sdk.builtin.agentic_process.cli_drivers.copilot.session_history import (
     user_turn_count as _user_turn_count,
 )
-from flow_sdk.builtin.agentic_process.cli_drivers.copilot.status import copilot_tail_status
+from flow_sdk.builtin.agentic_process.cli_drivers.copilot.status import copilot_error_detail, copilot_tail_status
 from flow_sdk.builtin.agentic_process.cli_drivers.copilot.stream_worker import (
     CopilotCLIStreamWorker,
 )
@@ -72,7 +72,7 @@ from flow_sdk.transcript_analyzer import (
     TranscriptFormat,
     TranscriptSource,
 )
-from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
+from flow_sdk.transcript_analyzer.worker_status import StatusDetail, WorkerStatus
 
 VENDOR = vendor_for("copilot")
 
@@ -535,6 +535,10 @@ class CopilotDriver:
 
     def tail_status(self, transcript_path: Path) -> WorkerStatus:
         return copilot_tail_status(transcript_path)
+
+    def status_detail(self, transcript_path: Path) -> "StatusDetail | None":
+        """The CLI's own words for the turn that failed."""
+        return copilot_error_detail(transcript_path)
 
     def has_resumable_session(self, process: "AgenticProcess") -> bool:
         return self._has_session(process)

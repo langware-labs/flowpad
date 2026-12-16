@@ -99,6 +99,13 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
         {t`Approve`}
       </Button>,
     );
+  } else if (status === 'error.turn.refused') {
+    // Sent again as it is, it is refused again: the way on is other words.
+    actions.push(
+      <Button key="rephrase" size="sm" className={COMPACT} title={t`The model declined this request: write it another way`} onClick={() => setReplying(true)}>
+        {t`Rephrase`}
+      </Button>,
+    );
   } else if (isTurnError(status) || status === SessionStatus.READY_INTERRUPTED) {
     actions.push(
       <Button

@@ -254,3 +254,25 @@ suggestions. Four parts, each usable alone:
 A suggestion is a fast prompt: `label` is the button, `description` is the message sent
 to the session when it is clicked. In the menu a click dismisses the item and sends it.
 `flow process recap` (and the `recapit` skill) run the same `write_recap` on demand.
+
+## 9. Looking at a session, and why a turn failed
+
+Both rules are the backend's, and the same for every worker.
+
+**Looking clears a result.** Opening a session, or having it on screen when its status changes, is one
+call: `activate`. `session_status.seen_by_looking` decides what that takes off "Needs you": a finished
+result or a failed turn. A question, a plan and a session that is down (a crash, a launch failure) wait for
+an act, so they stay. `error.turn.timeout` stays too: its recap is still judging whether the turn works,
+and a dismiss would cancel that.
+
+**Why a turn failed** is the last part of `error.turn.<reason>`. A driver only hands over what its CLI wrote
+(`status_detail`: the sentence, its entry id and, when there is one, the CLI's code);
+`builtin/agentic_process/turn_error.py` reads it. A code outranks the sentence.
+
+| reason | from |
+|---|---|
+| `refused` | Claude `stop_reason: refusal`, Codex `cyber_policy`. The menu offers Rephrase, not Retry |
+| `limit` | `rate_limit`, `usage_limit_exceeded`, HTTP 429, or a sentence naming a limit |
+| `signed_out` | an authentication code, HTTP 401, or a "not logged in" sentence |
+| `timeout` | no output for too long; decided by `follow_worker`, not by the CLI's words |
+| none | anything else: plain `error.turn` |
