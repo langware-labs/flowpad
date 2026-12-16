@@ -8,8 +8,9 @@ A hub endpoint that names no provider still has a dialect (``openrouter``), so i
 from types import SimpleNamespace
 
 import pytest
+from cryptography.fernet import Fernet
 
-from flow_sdk.builtin.llm_endpoint import LLMEndpoint
+from flow_sdk.builtin.llm_endpoint import PUBLIC_ENDPOINT_TOKEN, LLMEndpoint
 from flow_sdk.core.compute_op import runner
 
 
@@ -53,12 +54,24 @@ def test_hub_stub_preserves_real_hub_endpoint_id():
     assert a.id == b.id
 
 
-def test_hub_invoke_url_uses_public_binding_origin(monkeypatch, tmp_path):
+@pytest.mark.parametrize("signed_in_by", ["login", "cloud_api_key"])
+def test_hub_invoke_url_uses_public_binding_origin(monkeypatch, tmp_path, signed_in_by):
+    """A public binding may name another hub. The call goes there, and this box's own hub key does not:
+    it signs only calls to the hub that issued it, under either of that hub's addresses."""
+    from flow_sdk.cli.auth.hub_login import resolve_hub_api_key, set_api_key
+    from flow_sdk.cli.auth.lm_api_keys import get_lm_api
+    from flow_sdk.config import default_service_config
     from flow_sdk.instance_settings import llm_endpoint as bound_settings
     from flow_sdk.instance_settings import reset_instance_settings
 
     monkeypatch.setenv("FLOW_HOME", str(tmp_path))
     monkeypatch.setenv("FLOW_INSTANCE", "boxllm-public-origin")
+    monkeypatch.setenv("SOD_ENC_KEY", Fernet.generate_key().decode())
+    monkeypatch.delenv("FLOWPAD_HUB_WEB_URL", raising=False)
+    monkeypatch.delenv("FLOWPAD_CLOUD_API_KEY", raising=False)
+    if signed_in_by == "cloud_api_key":
+        monkeypatch.setenv("FLOWPAD_CLOUD_API_KEY", "fp-own-hub-key")
+    monkeypatch.setattr(default_service_config, "flowpad_hub_url", "https://own.hub.test")
     reset_instance_settings()
     try:
         real_id = "22222222-2222-4333-8444-555555555555"
@@ -73,6 +86,19 @@ def test_hub_invoke_url_uses_public_binding_origin(monkeypatch, tmp_path):
         )
         ep = LLMEndpoint(id=real_id, kind="hub", provider="vertex", public=True)
         assert ep._hub_invoke_url() == f"http://127.0.0.1:19999/api/v1/graph/llm_endpoint/{real_id}/invoke"
+
+        if signed_in_by == "login":
+            set_api_key("fp-own-hub-key")
+        assert resolve_hub_api_key() == "fp-own-hub-key", "the premise: this box is signed in to its own hub"
+        assert ep.resolve_api_key() == PUBLIC_ENDPOINT_TOKEN
+        assert get_lm_api("flowpad") is None, "the key probe and the model list ask the bound hub too"
+
+        own = LLMEndpoint(id="44444444-2222-4333-8444-555555555555", kind="hub", provider="openrouter")
+        assert own.resolve_api_key() == "fp-own-hub-key"
+        monkeypatch.setenv("FLOWPAD_HUB_WEB_URL", "https://web.own.hub.test")
+        assert own._hub_invoke_url().startswith("https://web.own.hub.test/")
+        assert own.resolve_api_key() == "fp-own-hub-key"
+        assert ep.resolve_api_key() == PUBLIC_ENDPOINT_TOKEN
     finally:
         bound_settings.clear_hub_llm_endpoint()
         bound_settings.reset_cache()

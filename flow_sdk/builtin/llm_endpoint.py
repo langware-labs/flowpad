@@ -424,7 +424,7 @@ class LLMEndpoint(Entity):
 
     # ── credentials and the client ──────────────────────────────────────────
 
-    def resolve_api_key(self, *, allow_environment: bool = True) -> str | None:
+    def resolve_api_key(self, *, allow_environment: bool = True, hub_url: str | None = None) -> str | None:
         """The key that pays for a call through this endpoint, or ``None``.
 
         Four sources, most specific first: an explicit constructor argument, the sod store
@@ -442,15 +442,20 @@ class LLMEndpoint(Entity):
         credential on the far side. A PUBLIC hub endpoint needs none: the hub admits whoever
         holds its id, so a box with no login sends ``PUBLIC_ENDPOINT_TOKEN`` -- a placeholder,
         because every harness refuses to start with an empty token variable. A login key still
-        wins when there is one, so a signed-in box is attributed as itself. A DEVICE endpoint
-        has no key at all, by definition.
+        wins when there is one, so a signed-in box is attributed as itself -- but only on the hub
+        that issued it: a public binding may name another hub, and the login is not that hub's to
+        see. ``hub_url`` is where the call goes, this endpoint's own invoke URL when not given. A
+        DEVICE endpoint has no key at all, by definition.
         """
         if self.kind == LLMEndpointKind.DEVICE:
             return None
         if self.kind == LLMEndpointKind.HUB:
-            from flow_sdk.cli.auth.hub_login import resolve_hub_api_key  # noqa: PLC0415
+            from flow_sdk.cli.auth.hub_login import hub_key_issued_by, resolve_hub_api_key  # noqa: PLC0415
 
-            return resolve_hub_api_key() or (PUBLIC_ENDPOINT_TOKEN if self.public else None)
+            key = resolve_hub_api_key()
+            if key and not hub_key_issued_by(hub_url or self._hub_invoke_url()):
+                key = None
+            return key or (PUBLIC_ENDPOINT_TOKEN if self.public else None)
         if self._explicit_api_key:
             return self._explicit_api_key
         if self.secret_name:
