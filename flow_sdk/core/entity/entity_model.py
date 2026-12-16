@@ -3164,12 +3164,7 @@ class Entity(DBEntity):
             # check so the disk→DB adopt / bulk-indexer path never triggers it.
             # Best-effort — the Tab type may be absent (e.g. a pytest env without
             # register_all), so a failure here must never block the save.
-            if (
-                not self._inserted
-                and self.type != "tab"
-                and hasattr(self, "project_id")
-                and self.__dict__.pop("_project_id_changed", True)
-            ):
+            if not self._inserted and self.type != "tab" and hasattr(self, "project_id"):
                 try:
                     from flow_sdk.builtin.tab import reconcile_tab_project
 

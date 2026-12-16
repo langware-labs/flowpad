@@ -1581,9 +1581,6 @@ class Shell(Entity):
         """Return a tab_order value that places a new shell after all existing
         ones. Never returns 0 — 0 means "unassigned" on the base-Entity field
         (lets AgenticProcess lazily claim its own order in ``_make_shell``)."""
-        max_fn = getattr(cls._db, "max_tab_order", None)
-        if callable(max_fn):
-            return max(0, await max_fn(cls.get_type())) + 1
         all_shells = await cls.get_all()
         if not all_shells:
             return 1

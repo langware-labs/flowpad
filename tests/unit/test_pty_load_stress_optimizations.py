@@ -4,11 +4,9 @@ Covers:
 - ``_terminate_pty`` joins the reader thread and calls ``process.close()``
   off-loop so GC never triggers ``PtyProcess.__del__`` on the asyncio loop.
 - ``_OutputFeed.next`` coalesces queued chunks while preserving close sentinels.
-- ``Shell.next_tab_order`` uses ``driver.max_tab_order`` instead of full scans.
 - ``resolve_llm_endpoint`` consumes matching ``_preflight_llm_source`` and
   ignores mismatches.
 - ``worker_identity.record(..., persist=False)`` skips the separate DB write.
-- ``SQLiteDBDriver.save`` sets ``_project_id_changed`` accurately on updates.
 - ``_PTY_CAP`` FIFO eviction runs ``pty_registry.close_session`` concurrently
   and batches evicted ``Shell`` closes in one write transaction.
 """
@@ -70,15 +68,6 @@ async def test_output_feed_coalesces_queued_chunks_and_preserves_close():
     second = await feed.next(timeout=1.0)
     assert second == b""
     assert feed.closed is True
-
-
-async def test_shell_next_tab_order_uses_driver_max_tab_order():
-    from flow_sdk.builtin.shell import Shell
-
-    fake_db = SimpleNamespace(max_tab_order=AsyncMock(return_value=42))
-    with patch.object(Shell, "_db", fake_db):
-        assert await Shell.next_tab_order() == 43
-    fake_db.max_tab_order.assert_awaited_once_with(Shell.get_type())
 
 
 async def test_resolve_llm_endpoint_reuses_preflight_source_when_matching():
@@ -145,31 +134,6 @@ async def test_worker_identity_record_respects_persist_flag():
             )
     finally:
         worker_identity._SEEN.pop("proc-b37-1", None)
-
-
-async def test_sqlite_driver_save_tracks_project_id_change_flag(tmp_path):
-    from flow_sdk.builtin.shell import Shell
-    from flow_sdk.db.drivers.db_driver import DBConfig
-    from flow_sdk.db.drivers.sqlite.sqlite_driver import SQLiteDBDriver
-
-    driver = SQLiteDBDriver(DBConfig(database=str(tmp_path / "test_b37.db")))
-    await driver.open()
-    try:
-        shell = Shell(name="s1", project_id="proj-a", tab_order=7)
-        await driver.save(shell)
-        assert await driver.max_tab_order(Shell.get_type()) == 7
-
-        # Same project_id on update -> _project_id_changed is False.
-        shell.name = "s1-renamed"
-        await driver.save(shell)
-        assert shell.__dict__.get("_project_id_changed") is False
-
-        # Changed project_id on update -> _project_id_changed is True.
-        shell.project_id = "proj-b"
-        await driver.save(shell)
-        assert shell.__dict__.get("_project_id_changed") is True
-    finally:
-        await driver.close()
 
 
 async def test_pty_cap_eviction_closes_sessions_concurrently_in_one_tx():
