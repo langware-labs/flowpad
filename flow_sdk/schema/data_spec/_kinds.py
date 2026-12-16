@@ -91,7 +91,6 @@ def register_builtin_kinds() -> None:
     import flow_sdk.schema.data_spec.eval_spec  # noqa: F401  — registers ``eval.spec`` / ``eval.row`` / ``eval.run``
     import flow_sdk.schema.data_spec.flow_json_spec  # noqa: F401  — registers ``flow.json`` / ``flow.dependency*``
     import flow_sdk.schema.data_spec.folder_change_spec  # noqa: F401  — registers ``ingest.folder_change``
-    import flow_sdk.schema.data_spec.read_progress_spec  # noqa: F401  — registers ``ingest.read_progress``
     import flow_sdk.schema.data_spec.git_share_spec  # noqa: F401  — registers ``project.git_share``
     import flow_sdk.schema.data_spec.guest_message_spec  # noqa: F401  — registers ``message.guest_message`` / ``message.steer``
     import flow_sdk.schema.data_spec.health_spec  # noqa: F401  — registers ``health.endpoint`` / ``health.node``
@@ -123,8 +122,10 @@ def register_builtin_kinds() -> None:
     import flow_sdk.schema.data_spec.project_manifest_spec  # noqa: F401  — registers ``project.manifest`` / ``project.manifest.entry`` / ``project.cloud_link``
     import flow_sdk.schema.data_spec.project_setup_spec  # noqa: F401  — registers ``project.setup.requirement`` / ``project.setup.var``
     import flow_sdk.schema.data_spec.project_status_spec  # noqa: F401  — registers ``project.status`` / ``project.status.part``
+    import flow_sdk.schema.data_spec.project_version_spec  # noqa: F401  — registers ``deployment.project_version``
     import flow_sdk.schema.data_spec.prompt_run_summary_spec  # noqa: F401  — registers ``prompt.run_summary``
     import flow_sdk.schema.data_spec.rag_spec  # noqa: F401  — registers ``rag.chunk`` / ``rag.hit``
+    import flow_sdk.schema.data_spec.read_progress_spec  # noqa: F401  — registers ``ingest.read_progress``
     import flow_sdk.schema.data_spec.recap_spec  # noqa: F401  — registers ``session.recap`` / ``session.recap.suggestion``
     import flow_sdk.schema.data_spec.requirement_spec  # noqa: F401  — registers ``agent.requirement`` / ``agent.readiness`` / ``agent.readiness.item``
     import flow_sdk.schema.data_spec.returned_value_spec  # noqa: F401  — registers ``compute.returned`` and its ``.cli`` / ``.prompt`` / ``.ask`` / ``.wizard`` / ``.decision`` answers
