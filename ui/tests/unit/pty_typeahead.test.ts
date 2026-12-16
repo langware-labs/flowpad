@@ -22,7 +22,13 @@ vi.mock('../../../ts_sdk/src/websocket', () => ({
 }));
 
 import { dataContext } from '../../../ts_sdk/src/FlowSync/context';
-import { PtyConnection } from '../../../ts_sdk/src/services/shell/ptyConnection';
+import { ActionInfo } from '../../../ts_sdk/src/models/index';
+import { dataManager } from '../../../ts_sdk/src/APIEntity';
+import { ConnectionManager } from '../../../ts_sdk/src/websocket';
+import { bindPtyConnectionRuntime, PtyConnection } from '../../../ts_sdk/src/services/shell/ptyConnection';
+
+// `main.ts` pre-binds the real singletons; bind the fakes so the test never reaches a real dataManager.
+bindPtyConnectionRuntime({ ActionInfo, dataManager, ConnectionManager });
 
 function inputs(): string[] {
   return calls.filter((c) => c.subpath === 'input').map((c) => String(c.body.data));
