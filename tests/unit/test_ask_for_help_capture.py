@@ -225,3 +225,18 @@ async def test_lost_open_response_requires_the_original_message(monkeypatch, mat
                 await afh._open_ticket(conv, opening)
     assert [c.args[0] for c in call.await_args_list] == ["POST", "GET"]
     assert call.await_args_list[-1].args[2:] == (conv.id, "messages")
+
+
+async def test_queued_flush_rechecks_opening_after_acquiring_delivery_lock():
+    response = await _ask({"recipient": {"kind": "desk"}, "text": "Keep my attachment"})
+    conv = await Conversation.get_one({"id": response.data["conversation_id"]})
+    waiting = conv.model_copy()
+    assert waiting.awaits_hub and not waiting.remote
+    conv.remote = True
+    conv.awaits_hub = False
+    await conv.save()
+
+    with patch.object(Conversation, "_open_on_hub", AsyncMock()) as opened:
+        await waiting.open_on_hub_only()
+    opened.assert_not_awaited()
+    assert waiting.remote and not waiting.awaits_hub

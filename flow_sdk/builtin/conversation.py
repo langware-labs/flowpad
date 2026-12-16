@@ -1171,6 +1171,15 @@ class Conversation(ProjectedFields, Entity):
 
     async def _stage_zero(self, *, force: bool) -> bool:
         """Open on the hub when still owed; False when that failed. Call under the delivery lock."""
+        if self.awaits_hub and not self.remote:
+            # A reconnect flush can load this row before the original POST
+            # finishes, then wait for its delivery lock. The opening may now
+            # be confirmed even though its attachment still needs uploading.
+            current = await Conversation.get_one({"id": self.id})
+            if current and current.remote and not current.awaits_hub:
+                self.remote = True
+                self.awaits_hub = False
+                return True
         if self.awaits_hub and self.remote:
             # Already on the hub: stage 0 is done. A copy saved from before it finished (the hub mirror's
             # read-modify-write) can bring the flag back; opening again would re-share with people who
