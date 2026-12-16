@@ -31,6 +31,7 @@ from typing_extensions import Annotated
 
 from flow_sdk.cli.commands._common import (
     backend_frames,
+    current_process_id,
     discover_port,
     fail,
     get_graph_json,
@@ -243,7 +244,9 @@ def schedule(
     deliver_to: Annotated[
         str,
         typer.Option(
-            "--deliver-to", help="Who each run's result goes to: their email. Each run opens a new conversation."
+            "--deliver-to",
+            help="Who each run's result goes to, in a conversation of their own: their email. Left out by a deployed "
+            "agent asked in a Flowpad conversation, the results go to that conversation.",
         ),
     ] = "",
     timezone: Annotated[str, typer.Option("--timezone", help="IANA timezone of the cron expression.")] = "",
@@ -257,6 +260,8 @@ def schedule(
         body["deliver_to"] = deliver_to
     if timezone:
         body["timezone"] = timezone
+    if process_id := current_process_id():
+        body["process_id"] = process_id
     data = post_graph_json(graph_url(port, f"agent/{row['id']}/add_schedule"), body, on_error=_refused)
     ok({"agent_id": str(row["id"]), "schedule": data, "link": f"/dock/automations?trigger={data['id']}"})
 

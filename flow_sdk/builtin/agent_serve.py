@@ -81,6 +81,12 @@ def turns_of(ap) -> dict:
     return turns if isinstance(turns, dict) else {}
 
 
+def current_turn(ap) -> str:
+    """The key (:func:`turn_key`) of the message this session is answering now, or ``""``."""
+    started = [key for key, record in turns_of(ap).items() if record.get("status") == STARTED]
+    return started[-1] if started else ""
+
+
 async def stamp_turn(ap, key: str, entry: dict) -> None:
     """Write one turn's record, bounded so a long-lived session cannot grow it forever."""
     turns = dict(turns_of(ap))
