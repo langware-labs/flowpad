@@ -30,13 +30,7 @@ import { TabTipBodyContext, TabTooltipName } from '@src/components/tabs/TabToolt
 import { TabFavoriteStar } from '@src/components/tabs/TabFavoriteStar';
 import type { FavoriteRef } from '@src/hooks/use-favorites';
 import type { Annotation } from '@sdk';
-import {
-  deleteNote,
-  notesByTarget,
-  setTabMark,
-  useNotesAndMarks,
-  type NoteTarget,
-} from '@src/hooks/use-entity-notes';
+import { deleteNote, notesByTarget, setTabMark, useNotesAndMarks, type NoteTarget } from '@src/hooks/use-entity-notes';
 import { noteColor, notePaperStyle } from '@src/components/notes/note-palette';
 import { NoteColorPicker } from '@src/components/notes/NoteViews';
 import { TabNotesBadge, TabNotesPopover, type TabNotesView } from '@src/components/notes/TabNotes';
@@ -97,6 +91,8 @@ export interface TabStripItem {
   icon?: React.ReactNode;
   /** Extra inline markers after the icon (e.g. worktree badge). */
   badge?: React.ReactNode;
+  /** The tab's session is on the "Needs you" list: a plain blue dot on the icon. */
+  needsYou?: boolean;
   isDisabled?: boolean;
   hasError?: boolean;
   statusReason?: string;
@@ -563,9 +559,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
         // Only the SELECTED colored chip is filled with its paper (3px border in the fold shade);
         // an unselected one shows its color as a line along its bottom edge, so a fill always means selected.
         style={
-          tint && isActive
-            ? { ...sizing, ...notePaperStyle(tint), borderColor: tint.fold, borderWidth: 3 }
-            : sizing
+          tint && isActive ? { ...sizing, ...notePaperStyle(tint), borderColor: tint.fold, borderWidth: 3 } : sizing
         }
         data-tab-color={tint?.token}
         // `border-t-2` on EVERY state, colored only when active: the accent has
@@ -624,6 +618,13 @@ export const TabStrip: React.FC<TabStripProps> = ({
             >
               <TabFavoriteStar favorite={item.favorite} chip={() => tabRefs.current[key] ?? null} />
             </span>
+          )}
+          {item.needsYou && (
+            <span
+              aria-hidden
+              data-testid="tab-needs-you"
+              className="pointer-events-none absolute -end-1 -top-1 h-2 w-2 rounded-full bg-blue-600"
+            />
           )}
         </span>
         {!iconOnly && item.badge}
