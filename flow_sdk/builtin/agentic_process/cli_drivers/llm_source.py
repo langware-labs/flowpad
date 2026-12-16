@@ -76,6 +76,7 @@ from flow_sdk.schema.data_spec.llm_source_spec import (
 )
 
 if TYPE_CHECKING:
+    from flow_sdk.builtin.agentic_process import AgenticProcess
     from flow_sdk.builtin.llm_endpoint import LLMEndpoint
     from flow_sdk.core.status import InstallState, LoginState
 
@@ -837,7 +838,7 @@ def _worker_type_of(process) -> str:
     return getattr(getattr(process, "driver", None), "name", None) or getattr(process, "worker_type", "")
 
 
-async def resolve_llm_endpoint(process) -> Candidate:
+async def resolve_llm_endpoint(process: AgenticProcess) -> Candidate:
     """The endpoint that funds this spawn, and the verdict that chose it.
 
     What a spawn actually wants: the key, the provider and the model slugs all hang off the
