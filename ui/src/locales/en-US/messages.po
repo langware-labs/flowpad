@@ -852,7 +852,7 @@ msgid "{0} indexed"
 msgstr "{0} indexed"
 
 #. placeholder {0}: result.name || result.record_id
-#: src/components/assets/AssetsPage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 msgid "{0} is indexed without a valid source path and cannot be opened."
 msgstr "{0} is indexed without a valid source path and cannot be opened."
 
@@ -5750,7 +5750,7 @@ msgstr "Asset folder"
 msgid "Asset has changes"
 msgstr "Asset has changes"
 
-#: src/components/assets/AssetsPage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 msgid "Asset has no file on disk"
 msgstr "Asset has no file on disk"
 
@@ -5773,9 +5773,9 @@ msgstr "asset_ref is unset — has this MarkdownIndex ever been built?"
 #: src/components/asset-manager/AssetManagerPopover.tsx
 #: src/components/asset-manager/AssetManagerPopover.tsx
 #: src/components/asset-manager/AssetManagerPopover.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 #: src/components/assets/AssetsNavigator.tsx
-#: src/components/assets/AssetsPage.tsx
-#: src/components/assets/AssetsPage.tsx
 #: src/pages/hub-project/HubProjectPage.tsx
 #: src/types/ViewType.ts
 #: src/types/ViewType.ts
@@ -7151,7 +7151,7 @@ msgstr "Cancelled by user"
 msgid "Cancelled."
 msgstr "Cancelled."
 
-#: src/components/assets/AssetsPage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 #: src/components/assets/useAssetsModel.tsx
 msgid "Cannot create {newTypeTarget}"
 msgstr "Cannot create {newTypeTarget}"
@@ -8095,8 +8095,8 @@ msgstr "clear filters"
 msgid "Clear filters"
 msgstr "Clear filters"
 
-#: src/components/assets/AssetsPage.tsx
-#: src/components/assets/AssetsPage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 msgid "Clear folder filter"
 msgstr "Clear folder filter"
 
@@ -15048,7 +15048,7 @@ msgstr "Failed to copy links"
 msgid "Failed to copy path to clipboard"
 msgstr "Failed to copy path to clipboard"
 
-#: src/components/assets/AssetsPage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 #: src/components/assets/useAssetsModel.tsx
 #: src/components/quick-create/QuickCreateDialog.tsx
 msgid "Failed to create"
@@ -27992,8 +27992,8 @@ msgid "Project Artifacts"
 msgstr "Project Artifacts"
 
 #: src/components/asset-manager/AssetManagerPopover.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 #: src/components/assets/AssetsNavigator.tsx
-#: src/components/assets/AssetsPage.tsx
 msgid "Project assets"
 msgstr "Project assets"
 
@@ -32331,7 +32331,7 @@ msgstr "Select a task"
 msgid "Select a thread to see what happened in it."
 msgstr "Select a thread to see what happened in it."
 
-#: src/components/assets/AssetsPage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 msgid "Select a type to browse"
 msgstr "Select a type to browse"
 
