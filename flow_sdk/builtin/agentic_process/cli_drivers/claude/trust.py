@@ -1,34 +1,51 @@
-"""Claude Code's workspace trust. A workdir's trust stays the person's step in Claude's prompt; the folders Flowpad
-itself mounts with ``--add-dir`` (its own folders and the project's dependencies) are trusted before launch."""
+"""Claude Code's workspace trust. A workdir's trust, like Claude's first-run setup, its bypass-permissions warning
+and its auto-mode suggestion, stays the person's step in Claude's prompt; the folders Flowpad itself mounts with
+``--add-dir`` (its own folders and the project's dependencies) are trusted before launch."""
 
 from __future__ import annotations
 
 import json
 from collections.abc import Sequence
 from pathlib import Path
+from typing import NamedTuple
 
+from flow_sdk.fs_store.operations.claude_settings import claude_json_path
 from flow_sdk.instance_settings import get_instance_settings
 
-#: ``~/.claude.json``'s projects map, kept until the file changes (it is megabytes, and read per worktree launch).
-_cached: tuple[tuple[float, int], dict] | None = None
+
+class ClaudeJsonStamp(NamedTuple):
+    """Which ``.claude.json`` was read, and the version of it: a change to any field invalidates the cache."""
+
+    path: Path
+    mtime_ns: int
+    size: int
+
+
+class CachedProjects(NamedTuple):
+    stamp: ClaudeJsonStamp
+    projects: dict
+
+
+#: ``.claude.json``'s projects map, kept until the file changes (it is megabytes, and read per worktree launch).
+_cached: CachedProjects | None = None
 
 
 def _projects() -> dict:
     global _cached
-    path = get_instance_settings().user_home / ".claude.json"
+    path = claude_json_path()
     try:
         stat = path.stat()
     except OSError:
         return {}
-    key = (stat.st_mtime, stat.st_size)
-    if _cached is None or _cached[0] != key:
+    stamp = ClaudeJsonStamp(path, stat.st_mtime_ns, stat.st_size)
+    if _cached is None or _cached.stamp != stamp:
         try:
             settings = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
         projects = settings.get("projects") if isinstance(settings, dict) else None
-        _cached = (key, projects if isinstance(projects, dict) else {})
-    return _cached[1]
+        _cached = CachedProjects(stamp, projects if isinstance(projects, dict) else {})
+    return _cached.projects
 
 
 def claude_trusts(workdir: str | None) -> bool:

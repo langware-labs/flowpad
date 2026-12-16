@@ -26,6 +26,8 @@ export class User extends APIEntity<User> implements IUser {
   occupation?: string;
   profiles: IContactProfile[];
   trusted: boolean;
+  /** The user blocked this contact: their conversations are not listed. */
+  blocked: boolean;
   static type: string = 'user';
 
   constructor(entity: Partial<IUser> = {}) {
@@ -41,6 +43,7 @@ export class User extends APIEntity<User> implements IUser {
     this.occupation = entity.occupation;
     this.profiles = entity.profiles ?? [];
     this.trusted = entity.trusted ?? false;
+    this.blocked = entity.blocked ?? false;
   }
 
   /** The user adds a contact: a name with a profile (`channel` + `address`), an `email` or a hub `user_id`.
@@ -61,6 +64,11 @@ export class User extends APIEntity<User> implements IUser {
   /** The user trusts this contact, or stops. Trusting runs the messages held from them. */
   async setTrusted(trusted: boolean): Promise<void> {
     await this.contactAction('trust', { trusted });
+  }
+
+  /** The user blocks this contact, or stops. Blocking ends trust; trusting lifts the block. */
+  async setBlocked(blocked: boolean): Promise<void> {
+    await this.contactAction('block', { blocked });
   }
 
   /** The user adds a way to reach this contact. */

@@ -7,6 +7,7 @@ import logging
 from typing import Any
 
 from flow_sdk.builtin.agentic_process.cli_drivers.replay_envelope import wrap_live
+from flow_sdk.builtin.agentic_process.cli_drivers.subagent_envelope import stamp_owning_agent, SubagentTurnEnds
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import (
     FlowData,
     FlowDataType,
@@ -32,8 +33,20 @@ class CopilotEventConverter:
         self._line_index = 0
         self._message_ids_with_deltas: set[str] = set()
         self._reasoning_ids_with_deltas: set[str] = set()
+        #: Subagent ``agentId`` to the ``toolCallId`` that started it.
+        self._subagent_calls: dict[str, str] = {}
+        self._subagent_ends = SubagentTurnEnds()
 
     def convert_event(self, event: dict[str, Any]) -> list[FlowData]:
+        agent_id = str(event.get("agentId") or "")
+        data = event.get("data")
+        if event.get("type") == "subagent.started" and agent_id and isinstance(data, dict):
+            # A subagent's events name only its agent; this one also names the call that started it.
+            self._subagent_calls[agent_id] = str(data.get("toolCallId") or "")
+        return stamp_owning_agent(self._subagent_calls.get(agent_id, ""), self._convert_without_owner(event))
+
+    def _convert_without_owner(self, event: dict[str, Any]) -> list[FlowData]:
+        """The frames for *event*, before ``convert_event`` names the subagent that produced them."""
         event_type = event.get("type")
         flowpad_terminal = flowpad_terminal_event_frames(event)
         if flowpad_terminal is not None:
@@ -62,6 +75,7 @@ class CopilotEventConverter:
                 if entry.thinking and entry.entry_id in self._reasoning_ids_with_deltas:
                     continue
             out.append(_wrap_live(entry))
+        out += self._subagent_ends.frames_for(entries)
         if not out:
             return [status_frame(str(event_type) or "unknown", safe_dump(event))]
         return out

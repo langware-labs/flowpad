@@ -29,7 +29,8 @@ describe('guest tab', () => {
     );
     const chip = document.querySelector<HTMLElement>('[data-terminal-target="g"]')!;
     expect(chip.querySelector('[data-testid="tab-guest-project"]')).toBeNull();
-    expect(chip.style.background).toContain('var(--guest)');
+    expect(chip.style.background).toBe('');
+    expect(chip.querySelector('[data-testid="tab-guest-underline"]')).not.toBeNull();
 
     fireEvent.pointerEnter(chip);
     fireEvent.mouseEnter(chip);

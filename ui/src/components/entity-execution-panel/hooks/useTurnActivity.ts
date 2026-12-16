@@ -1,5 +1,6 @@
 import { AgenticProcess, TypeId, WorkerStatus, isWorking, type FlowData } from '@sdk';
 import { useEffect, useMemo, useState } from 'react';
+import { ownerOf } from '@src/components/floating-chat/subagents';
 import { useEntity } from '@src/hooks/entity-hooks';
 
 // Keep the "working" state up through brief WS lulls / a mistimed idle read so
@@ -14,13 +15,14 @@ function tsToMs(ts: string | undefined): number | null {
 }
 
 /** Timestamp of the most recent user message in the stream — "the current turn
- *  started at". Falls back to null so the caller can use `Date.now()`. */
+ *  started at". A subagent's prompt is not one: it starts the subagent's turn, not the main one.
+ *  Falls back to null so the caller can use `Date.now()`. */
 function lastTurnStart(process: AgenticProcess): number | null {
   const items = process.flowDataStream.items as FlowData[];
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i];
     const role = it.attributes?.role as string | undefined;
-    if (it.elementType === 'user-message' || (it.elementType === 'chat' && role === 'user')) {
+    if (!ownerOf(it) && (it.elementType === 'user-message' || (it.elementType === 'chat' && role === 'user'))) {
       // Measured against the browser's now: the echo's browser submit time, not its host `t`.
       return tsToMs(it.submittedAt ?? it.timestamp);
     }

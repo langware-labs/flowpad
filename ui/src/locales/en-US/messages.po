@@ -1483,16 +1483,24 @@ msgstr "{childCount, plural, one {Show # child conversation} other {Show # child
 #~ msgstr "{cloudPlaces} cloud deployments"
 
 #: src/components/launch-failure/LaunchFailureCard.tsx
-msgid "{code, select, folder_not_trusted {{folder} — {h} asks once per folder} first_run_setup {Theme and sign-in screens are waiting} bypass_warning {Flowpad runs it without per-step prompts} signed_out {No sign-in or key} budget_not_ready {{h} starts by itself when it's ready} budget_used {Your Flowpad budget is used up} not_installed {Install takes about a minute} cli_outdated {Update it to the newest version} pinned_source_unavailable {It isn't set up on this computer} other {}}"
-msgstr "{code, select, folder_not_trusted {{folder} — {h} asks once per folder} first_run_setup {Theme and sign-in screens are waiting} bypass_warning {Flowpad runs it without per-step prompts} signed_out {No sign-in or key} budget_not_ready {{h} starts by itself when it's ready} budget_used {Your Flowpad budget is used up} not_installed {Install takes about a minute} cli_outdated {Update it to the newest version} pinned_source_unavailable {It isn't set up on this computer} other {}}"
+msgid "{code, select, folder_not_trusted {{folder} — {h} asks once per folder} first_run_setup {Theme and sign-in screens are waiting} bypass_warning {Flowpad runs it without per-step prompts} auto_mode_suggestions {Flowpad keeps running it with full access} signed_out {No sign-in or key} budget_not_ready {{h} starts by itself when it's ready} budget_used {Your Flowpad budget is used up} not_installed {Install takes about a minute} cli_outdated {Update it to the newest version} pinned_source_unavailable {It isn't set up on this computer} other {}}"
+msgstr "{code, select, folder_not_trusted {{folder} — {h} asks once per folder} first_run_setup {Theme and sign-in screens are waiting} bypass_warning {Flowpad runs it without per-step prompts} auto_mode_suggestions {Flowpad keeps running it with full access} signed_out {No sign-in or key} budget_not_ready {{h} starts by itself when it's ready} budget_used {Your Flowpad budget is used up} not_installed {Install takes about a minute} cli_outdated {Update it to the newest version} pinned_source_unavailable {It isn't set up on this computer} other {}}"
+
+#: src/components/launch-failure/LaunchFailureCard.tsx
+#~ msgid "{code, select, folder_not_trusted {{folder} — {h} asks once per folder} first_run_setup {Theme and sign-in screens are waiting} bypass_warning {Flowpad runs it without per-step prompts} signed_out {No sign-in or key} budget_not_ready {{h} starts by itself when it's ready} budget_used {Your Flowpad budget is used up} not_installed {Install takes about a minute} cli_outdated {Update it to the newest version} pinned_source_unavailable {It isn't set up on this computer} other {}}"
+#~ msgstr "{code, select, folder_not_trusted {{folder} — {h} asks once per folder} first_run_setup {Theme and sign-in screens are waiting} bypass_warning {Flowpad runs it without per-step prompts} signed_out {No sign-in or key} budget_not_ready {{h} starts by itself when it's ready} budget_used {Your Flowpad budget is used up} not_installed {Install takes about a minute} cli_outdated {Update it to the newest version} pinned_source_unavailable {It isn't set up on this computer} other {}}"
 
 #: src/components/launch-failure/LaunchFailureCard.tsx
 #~ msgid "{code, select, folder_not_trusted {{folder} — {h} asks once per folder} first_run_setup {Theme and sign-in screens are waiting} bypass_warning {Flowpad runs it without per-step prompts} signed_out {No sign-in or key} budget_not_ready {{h} starts by itself when it's ready} not_installed {Install takes about a minute} cli_outdated {Update it to the newest version} pinned_source_unavailable {It isn't set up on this computer} other {}}"
 #~ msgstr "{code, select, folder_not_trusted {{folder} — {h} asks once per folder} first_run_setup {Theme and sign-in screens are waiting} bypass_warning {Flowpad runs it without per-step prompts} signed_out {No sign-in or key} budget_not_ready {{h} starts by itself when it's ready} not_installed {Install takes about a minute} cli_outdated {Update it to the newest version} pinned_source_unavailable {It isn't set up on this computer} other {}}"
 
 #: src/components/launch-failure/LaunchFailureCard.tsx
-msgid "{code, select, folder_not_trusted {Trust folder {name}?} first_run_setup {{h} needs a one-time setup} bypass_warning {{h} asks to confirm full access} signed_out {{h} isn't connected to an account} key_rejected {{provider} key ****{key_hint} was rejected} budget_not_ready {Getting your Flowpad budget ready…} budget_used {You're out of tokens} not_installed {{h} isn't installed on this computer} cli_crashed {{h} crashed on start} cli_outdated {{h} is too old for this model} pinned_source_unavailable {This project requires {source_name}} other {{h} couldn't start}}"
-msgstr "{code, select, folder_not_trusted {Trust folder {name}?} first_run_setup {{h} needs a one-time setup} bypass_warning {{h} asks to confirm full access} signed_out {{h} isn't connected to an account} key_rejected {{provider} key ****{key_hint} was rejected} budget_not_ready {Getting your Flowpad budget ready…} budget_used {You're out of tokens} not_installed {{h} isn't installed on this computer} cli_crashed {{h} crashed on start} cli_outdated {{h} is too old for this model} pinned_source_unavailable {This project requires {source_name}} other {{h} couldn't start}}"
+msgid "{code, select, folder_not_trusted {Trust folder {name}?} first_run_setup {{h} needs a one-time setup} bypass_warning {{h} asks to confirm full access} auto_mode_suggestions {{h} suggests auto mode as your default} signed_out {{h} isn't connected to an account} key_rejected {{provider} key ****{key_hint} was rejected} budget_not_ready {Getting your Flowpad budget ready…} budget_used {You're out of tokens} not_installed {{h} isn't installed on this computer} cli_crashed {{h} crashed on start} cli_outdated {{h} is too old for this model} pinned_source_unavailable {This project requires {source_name}} other {{h} couldn't start}}"
+msgstr "{code, select, folder_not_trusted {Trust folder {name}?} first_run_setup {{h} needs a one-time setup} bypass_warning {{h} asks to confirm full access} auto_mode_suggestions {{h} suggests auto mode as your default} signed_out {{h} isn't connected to an account} key_rejected {{provider} key ****{key_hint} was rejected} budget_not_ready {Getting your Flowpad budget ready…} budget_used {You're out of tokens} not_installed {{h} isn't installed on this computer} cli_crashed {{h} crashed on start} cli_outdated {{h} is too old for this model} pinned_source_unavailable {This project requires {source_name}} other {{h} couldn't start}}"
+
+#: src/components/launch-failure/LaunchFailureCard.tsx
+#~ msgid "{code, select, folder_not_trusted {Trust folder {name}?} first_run_setup {{h} needs a one-time setup} bypass_warning {{h} asks to confirm full access} signed_out {{h} isn't connected to an account} key_rejected {{provider} key ****{key_hint} was rejected} budget_not_ready {Getting your Flowpad budget ready…} budget_used {You're out of tokens} not_installed {{h} isn't installed on this computer} cli_crashed {{h} crashed on start} cli_outdated {{h} is too old for this model} pinned_source_unavailable {This project requires {source_name}} other {{h} couldn't start}}"
+#~ msgstr "{code, select, folder_not_trusted {Trust folder {name}?} first_run_setup {{h} needs a one-time setup} bypass_warning {{h} asks to confirm full access} signed_out {{h} isn't connected to an account} key_rejected {{provider} key ****{key_hint} was rejected} budget_not_ready {Getting your Flowpad budget ready…} budget_used {You're out of tokens} not_installed {{h} isn't installed on this computer} cli_crashed {{h} crashed on start} cli_outdated {{h} is too old for this model} pinned_source_unavailable {This project requires {source_name}} other {{h} couldn't start}}"
 
 #: src/components/launch-failure/LaunchFailureCard.tsx
 #~ msgid "{code, select, folder_not_trusted {Trust folder {name}?} first_run_setup {{h} needs a one-time setup} bypass_warning {{h} asks to confirm full access} signed_out {{h} isn't connected to an account} key_rejected {{provider} key ****{key_hint} was rejected} budget_not_ready {Getting your Flowpad budget ready…} not_installed {{h} isn't installed on this computer} cli_crashed {{h} crashed on start} cli_outdated {{h} is too old for this model} pinned_source_unavailable {This project requires {source_name}} other {{h} couldn't start}}"
@@ -1676,8 +1684,12 @@ msgstr "{firstName} is still uploading the bundle. Try again in a moment."
 #~ msgstr "{fix, select, trust_folder {Trust} finish_setup {Finish setup} accept_bypass {Allow} connect {Connect} replace_key {Replace key} install {Install} reinstall {Reinstall} ask_owner {Set up} other {Try again}}"
 
 #: src/components/launch-failure/LaunchFailureCard.tsx
-msgid "{fix, select, trust_folder {Trust} finish_setup {Finish setup} accept_bypass {Allow} connect {Connect} replace_key {Replace key} install {Install} reinstall {Reinstall} ask_owner {Set up} upgrade {Upgrade} other {Try again}}"
-msgstr "{fix, select, trust_folder {Trust} finish_setup {Finish setup} accept_bypass {Allow} connect {Connect} replace_key {Replace key} install {Install} reinstall {Reinstall} ask_owner {Set up} upgrade {Upgrade} other {Try again}}"
+#~ msgid "{fix, select, trust_folder {Trust} finish_setup {Finish setup} accept_bypass {Allow} connect {Connect} replace_key {Replace key} install {Install} reinstall {Reinstall} ask_owner {Set up} upgrade {Upgrade} other {Try again}}"
+#~ msgstr "{fix, select, trust_folder {Trust} finish_setup {Finish setup} accept_bypass {Allow} connect {Connect} replace_key {Replace key} install {Install} reinstall {Reinstall} ask_owner {Set up} upgrade {Upgrade} other {Try again}}"
+
+#: src/components/launch-failure/LaunchFailureCard.tsx
+msgid "{fix, select, trust_folder {Trust} finish_setup {Finish setup} accept_bypass {Allow} dismiss_auto_mode_suggestions {Keep full access} connect {Connect} replace_key {Replace key} install {Install} reinstall {Reinstall} ask_owner {Set up} upgrade {Upgrade} other {Try again}}"
+msgstr "{fix, select, trust_folder {Trust} finish_setup {Finish setup} accept_bypass {Allow} dismiss_auto_mode_suggestions {Keep full access} connect {Connect} replace_key {Replace key} install {Install} reinstall {Reinstall} ask_owner {Set up} upgrade {Upgrade} other {Try again}}"
 
 #: src/components/share-to-conversation/GitShareGateDialog.tsx
 msgid "{folderName} has changes that haven't been pushed yet. The receiver can only pull what's on the remote."
@@ -1784,6 +1796,7 @@ msgstr "{label} — click to open Indexing info"
 msgid "{label} — click to open Records Scanner"
 msgstr "{label} — click to open Records Scanner"
 
+#: src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx
 #: src/components/terminal/interactive-terminal/SessionSurfaceSwitch.tsx
 msgid "{label} — not while the agent is working"
 msgstr "{label} — not while the agent is working"
@@ -2566,6 +2579,10 @@ msgstr "+ New flow"
 #: src/components/organization/tabs/shared.tsx
 msgid "+ New team"
 msgstr "+ New team"
+
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "+ Someone new (email)"
+msgstr "+ Someone new (email)"
 
 #: src/components/terminal/HubTerminal.tsx
 msgid "+ Terminal"
@@ -4121,6 +4138,7 @@ msgid "Address"
 msgstr "Address"
 
 #: src/components/contact-picker/AddressBookButton.tsx
+#: src/components/my-tasks/MyTasksView.tsx
 #: src/components/stakeholders/PeoplePanel.tsx
 msgid "Address book"
 msgstr "Address book"
@@ -4183,6 +4201,10 @@ msgstr "After"
 msgid "After {0} min idle"
 msgstr "After {0} min idle"
 
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "Age"
+msgstr "Age"
+
 #: src/components/assets/editor/agent-profile/ItMessageDialog.tsx
 #: src/components/assets/editor/usage-report/UsageReportAssetEditor.tsx
 #: src/components/assets/editor/wizard/wizard-texts.ts
@@ -4202,8 +4224,6 @@ msgstr "agent"
 #: src/components/automations/automation-words.ts
 #: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/contact-picker/ContactPicker.tsx
-#: src/components/conversation/MembersAvatarStack.tsx
-#: src/components/conversation/MembersAvatarStack.tsx
 #: src/components/home-tiles/HomeTiles.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/quick-create/registry.ts
@@ -5707,7 +5727,6 @@ msgstr "Asked by: {who}"
 #~ msgstr "Asked for"
 
 #: src/components/help/AskForHelpButton.tsx
-#: src/components/help/AskForHelpButton.tsx
 msgid "Asked of you"
 msgstr "Asked of you"
 
@@ -6249,6 +6268,8 @@ msgstr "AWS region for Bedrock"
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/collaboration/LiveSessionView.tsx
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/git/GitSetupWizard.tsx
 #: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
@@ -6471,12 +6492,22 @@ msgstr "Billing & keys →"
 msgid "Bless \"{name}\" — create its Tag entity"
 msgstr "Bless \"{name}\" — create its Tag entity"
 
+#: src/components/conversation/trust-marks.tsx
+msgid "Block"
+msgstr "Block"
+
+#: src/components/conversation/trust-marks.tsx
+msgid "Block this contact: their messages are not shown"
+msgstr "Block this contact: their messages are not shown"
+
 #: src/components/footer/activity-words.ts
 #: src/components/lens-viewer/shared/transcript-features/TranscriptEntryItem.tsx
 msgid "blocked"
 msgstr "blocked"
 
 #: src/components/agents/MailboxListsEditor.tsx
+#: src/components/conversation/ContactDialog.tsx
+#: src/components/conversation/ContactDialog.tsx
 msgid "Blocked"
 msgstr "Blocked"
 
@@ -10556,6 +10587,7 @@ msgid "Could not release the message"
 msgstr "Could not release the message"
 
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #: src/components/home-tiles/HomePropertiesPanel.tsx
 #: src/components/organization/budgets/OrgSharePanel.tsx
 #: src/components/organization/org-detail-panel.tsx
@@ -12012,6 +12044,9 @@ msgstr "default"
 #: src/components/links/LinkMenu.tsx
 #: src/components/project-home/HomeCustomizationCard.tsx
 #: src/components/terminal/openers/AskInstallOneOfDialog.tsx
+#: src/hooks/use-current-model.ts
+#: src/pages/flow-page/vibe-model-select.tsx
+#: src/pages/flow-page/vibe-model-select.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Default"
 msgstr "Default"
@@ -12096,6 +12131,10 @@ msgstr "Default permission mode"
 #: src/components/rag/RagView.tsx
 msgid "Default RAG"
 msgstr "Default RAG"
+
+#: src/hooks/use-current-model.ts
+msgid "Default({model})"
+msgstr "Default({model})"
 
 #: src/components/show-view/ShowView.tsx
 msgid "Defaults: page=\"{DEFAULT_PAGE}\", component=\"{DEFAULT_COMPONENT}\""
@@ -13355,6 +13394,7 @@ msgstr "done"
 #: src/components/conversation/DiagnosisCard.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
+#: src/components/entity-execution-panel/SubagentStreams.tsx
 #: src/components/git/GitSetupWizard.tsx
 #: src/components/harness-login/HarnessSignInDialog.tsx
 #: src/components/harness-login/HarnessSignInDialog.tsx
@@ -14197,8 +14237,8 @@ msgid "Endpoint"
 msgstr "Endpoint"
 
 #: src/pages/flow-page/vibe-model-select.tsx
-msgid "Endpoint default"
-msgstr "Endpoint default"
+#~ msgid "Endpoint default"
+#~ msgstr "Endpoint default"
 
 #: src/components/assets/editor/llm-endpoint/LlmEndpointAssetView.tsx
 #: src/components/webapp-display/AppInfoPopover.tsx
@@ -19458,6 +19498,10 @@ msgstr "Launch sandbox"
 msgid "Launch workspace"
 msgstr "Launch workspace"
 
+#: src/components/floating-chat/SubagentLaunchRow.tsx
+msgid "Launched subagent"
+msgstr "Launched subagent"
+
 #. placeholder {0}: mainAgent?.displayName ?? project.name
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Launching {0}…"
@@ -19868,6 +19912,10 @@ msgstr "Live copy: {basisLabel}."
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Live only — this page does not store the conversation."
 msgstr "Live only — this page does not store the conversation."
+
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+msgid "Live output is not available for this subagent."
+msgstr "Live output is not available for this subagent."
 
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
@@ -20589,6 +20637,10 @@ msgstr "Machine {0} added — it is connecting now."
 msgid "Machine denied"
 msgstr "Machine denied"
 
+#: src/components/help/AskForHelpDialog.tsx
+msgid "Machine ID, provider and size"
+msgstr "Machine ID, provider and size"
+
 #: src/pages/hub-home/HubHome.tsx
 msgid "Machine secrets"
 msgstr "Machine secrets"
@@ -20653,6 +20705,10 @@ msgstr "Mailbox settings could not be saved."
 #: src/components/stream-inbox-view/AgentStreamInboxView.tsx
 msgid "Mailbox settings saved"
 msgstr "Mailbox settings saved"
+
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+msgid "Main"
+msgstr "Main"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Main agent"
@@ -21668,6 +21724,10 @@ msgstr "My role"
 msgid "My Schedule"
 msgstr "My Schedule"
 
+#: src/types/ViewType.ts
+msgid "My tasks"
+msgstr "My tasks"
+
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "My team"
 msgstr "My team"
@@ -21882,6 +21942,7 @@ msgstr "Needs values"
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/help/AskForHelpButton.tsx
+#: src/components/my-tasks/MyTasksView.tsx
 msgid "Needs you"
 msgstr "Needs you"
 
@@ -23947,6 +24008,10 @@ msgstr "No wizard named {0} is installed."
 msgid "No working directory for this project."
 msgstr "No working directory for this project."
 
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "Nobody"
+msgstr "Nobody"
+
 #: src/pages/hub-home/LoginAccessField.tsx
 msgid "Nobody can log in to this sandbox, including its owner."
 msgstr "Nobody can log in to this sandbox, including its owner."
@@ -24756,6 +24821,15 @@ msgid "Nothing to talk to yet."
 msgstr "Nothing to talk to yet."
 
 #: src/components/help/AskForHelpButton.tsx
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "Nothing waits on someone else."
+msgstr "Nothing waits on someone else."
+
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "Nothing waits on you."
+msgstr "Nothing waits on you."
+
+#: src/components/help/AskForHelpButton.tsx
 msgid "Nothing waits on you. Open tasks lists the requests waiting for a reply."
 msgstr "Nothing waits on you. Open tasks lists the requests waiting for a reply."
 
@@ -25036,6 +25110,10 @@ msgstr "On this machine"
 #: src/components/project-setup/ProjectSetupDialog.tsx
 #~ msgid "On this machine only — undo any time"
 #~ msgstr "On this machine only — undo any time"
+
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "On this task"
+msgstr "On this task"
 
 #: src/pages/entry/DesktopDownload.tsx
 msgid "On Windows on ARM, FlowPad runs through Windows' built-in x64 emulation."
@@ -25981,6 +26059,7 @@ msgid "Open task"
 msgstr "Open task"
 
 #: src/components/help/AskForHelpButton.tsx
+#: src/components/my-tasks/MyTasksView.tsx
 msgid "Open tasks"
 msgstr "Open tasks"
 
@@ -26072,6 +26151,10 @@ msgstr "Open the event bus"
 #: src/components/workspace/workspace-switcher.tsx
 msgid "Open the folder of {name}"
 msgstr "Open the folder of {name}"
+
+#: src/components/help/AskForHelpButton.tsx
+msgid "Open the full list"
+msgstr "Open the full list"
 
 #: src/components/help/AskForHelpDialog.tsx
 msgid "Open the help desk"
@@ -26316,6 +26399,7 @@ msgid "Opened Asset compare."
 msgstr "Opened Asset compare."
 
 #: src/components/conversation/TaskParticipantsLine.tsx
+#: src/components/my-tasks/MyTasksView.tsx
 msgid "Opened by"
 msgstr "Opened by"
 
@@ -26725,6 +26809,7 @@ msgstr "Own codes"
 #: src/components/data-sources/DataSourcePage.tsx
 #: src/components/git/RepoPicker.tsx
 #: src/components/items/role.ts
+#: src/components/my-tasks/MyTasksView.tsx
 #: src/pages/hub-home/LoginAccessField.tsx
 msgid "Owner"
 msgstr "Owner"
@@ -28950,6 +29035,15 @@ msgstr "Rebuild the index from the assets page."
 msgid "Rebuilding…"
 msgstr "Rebuilding…"
 
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "Recap"
+msgstr "Recap"
+
+#. placeholder {0}: selected.size
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "Recap selected ({0})"
+msgstr "Recap selected ({0})"
+
 #: src/components/token-plan/TokenSourcesTree.tsx
 msgid "Received"
 msgstr "Received"
@@ -29000,11 +29094,16 @@ msgstr "Recency Boost"
 msgid "Recency Factor (k)"
 msgstr "Recency Factor (k)"
 
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/floating-chat/AssistantChat.tsx
 #: src/components/open-project-component/open-project-component.tsx
 #: src/pages/flow-page/vibe-chat-pane.tsx
 msgid "Recent"
 msgstr "Recent"
+
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+msgid "Recent · last {RECENT_SESSIONS}"
+msgstr "Recent · last {RECENT_SESSIONS}"
 
 #: src/pages/flow-page/vibe-recent-sessions.tsx
 #: src/pages/flow-page/vibe-recent-sessions.tsx
@@ -29027,6 +29126,10 @@ msgstr "Recent conversations"
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Recent Sessions"
 msgstr "Recent Sessions"
+
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+msgid "Recent sessions, newest first"
+msgstr "Recent sessions, newest first"
 
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Recent Transcripts"
@@ -29576,6 +29679,11 @@ msgstr "Remove from Flowpad"
 msgid "Remove from folder"
 msgstr "Remove from folder"
 
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+msgid "Remove from list"
+msgstr "Remove from list"
+
 #: src/components/organization/tabs/MembersTab.tsx
 msgid "Remove from organization"
 msgstr "Remove from organization"
@@ -30009,6 +30117,7 @@ msgid "Reply:"
 msgstr "Reply:"
 
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 msgid "Reply…"
 msgstr "Reply…"
 
@@ -31530,6 +31639,10 @@ msgstr "Save details"
 msgid "Save failed"
 msgstr "Save failed"
 
+#: src/components/help/AskForHelpDialog.tsx
+msgid "Save on this machine"
+msgstr "Save on this machine"
+
 #: src/components/tags/StreamInboxTags.tsx
 #~ msgid "Save preferences"
 #~ msgstr "Save preferences"
@@ -31640,6 +31753,7 @@ msgstr "Saving the recording"
 #: src/components/credentials/CredentialDialog.tsx
 #: src/components/credentials/DetectedKeys.tsx
 #: src/components/cron-view/CronForm.tsx
+#: src/components/help/AskForHelpDialog.tsx
 #: src/components/organization/budgets/OrgSharePanel.tsx
 #: src/components/spec-editor/SpecEditor.tsx
 #: src/components/top-nav-bar/RecordScreenButton.tsx
@@ -32338,6 +32452,7 @@ msgstr "Select a version to install:"
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/ProjectPickerModal.tsx
 #: src/components/graph-context/GraphContextViewer.tsx
+#: src/components/my-tasks/MyTasksView.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Select all"
 msgstr "Select all"
@@ -32461,9 +32576,11 @@ msgstr "Self-Summary"
 #: src/components/assets/editor/agent-profile/ItMessageDialog.tsx
 #: src/components/assets/editor/task/TaskComments.tsx
 #: src/components/automations/BusView.tsx
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/conversation/ConversationActions.tsx
 #: src/components/conversation/MessageComposer.tsx
 #: src/components/entity-execution-panel/CompactExecutionInput.tsx
+#: src/components/help/AskForHelpDialog.tsx
 #: src/components/nano-app/ReceivedNanoAppFrame.tsx
 #: src/components/organization/invite-row.tsx
 #: src/pages/home-landing/feed/FeedEntryCard.tsx
@@ -32550,6 +32667,10 @@ msgstr "Send securely"
 #: src/components/conversation/MessageComposer.tsx
 msgid "Send the first message to start the conversation, then a live session can run"
 msgstr "Send the first message to start the conversation, then a live session can run"
+
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+msgid "Send the reply to the agent"
+msgstr "Send the reply to the agent"
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 msgid "Send the turn again"
@@ -35059,6 +35180,7 @@ msgstr "status"
 #: src/components/lens-viewer/LlmIndexersViewer.tsx
 #: src/components/machine-overview/machine-overview.tsx
 #: src/components/machine-overview/machine-overview.tsx
+#: src/components/my-tasks/MyTasksView.tsx
 #: src/components/record-search-bar/RecordSearchBar.tsx
 #: src/components/schema-tree/SchemaTreeView.tsx
 #: src/components/terminal/interactive-terminal/SessionInfoPopover.tsx
@@ -35257,6 +35379,7 @@ msgstr "stopped"
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel.tsx
 #: src/components/assets/editor/app-profile/AppPlacesColumn.tsx
+#: src/components/entity-execution-panel/SubagentStreams.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 #: src/components/tags/ClassifyTable.tsx
 msgid "Stopped"
@@ -35397,6 +35520,11 @@ msgstr "Sub-team created"
 #: src/components/organization/org-node-management.tsx
 msgid "Sub-team name…"
 msgstr "Sub-team name…"
+
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+#: src/components/entity-execution-panel/SubagentStreams.tsx
+msgid "Subagent"
+msgstr "Subagent"
 
 #: src/components/asset-manager/EntityTypeBar.tsx
 #: src/components/floating-chat/toolEventDescriptor.ts
@@ -35602,6 +35730,11 @@ msgstr "Switch provider"
 #: src/pages/flow-page/VibeWorkerSwitchDialog.tsx
 msgid "Switch to {0}?"
 msgstr "Switch to {0}?"
+
+#: src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx
+#: src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx
+msgid "Switch to {label}"
+msgstr "Switch to {label}"
 
 #: src/components/theme-toggle/theme-toggle.tsx
 msgid "Switch to dark mode"
@@ -35825,6 +35958,7 @@ msgstr "target node (optional — otherwise routes via $external edges)"
 #: src/components/conversation/ConversationTasksPanel.tsx
 #: src/components/conversation/MessageComposer.tsx
 #: src/components/conversation/task-it.tsx
+#: src/components/my-tasks/MyTasksView.tsx
 #: src/components/quick-create/registry.ts
 #: src/i18n/type-labels.ts
 msgid "Task"
@@ -37992,6 +38126,10 @@ msgstr "This removes the project from the list on this computer. It has no files
 msgid "This removes the schedule from the agent. Past runs stay in the run history."
 msgstr "This removes the schedule from the agent. Past runs stay in the run history."
 
+#: src/components/help/AskForHelpDialog.tsx
+msgid "This request will stay on this machine."
+msgstr "This request will stay on this machine."
+
 #: src/components/llm-endpoints/ApiEndpointFields.tsx
 msgid "This root is priced by the tokens each answer reports. That is set through the API, not here."
 msgstr "This root is priced by the tokens each answer reports. That is set through the API, not here."
@@ -39256,6 +39394,7 @@ msgstr "Untitled event"
 #: src/components/help/AskForHelpButton.tsx
 #: src/components/help/AskForHelpButton.tsx
 #: src/components/help/MyHelpRequests.tsx
+#: src/components/my-tasks/MyTasksView.tsx
 msgid "Untitled request"
 msgstr "Untitled request"
 
@@ -41212,6 +41351,11 @@ msgstr "Write & plan"
 msgid "Write a note…"
 msgstr "Write a note…"
 
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+msgid "Write a reply"
+msgstr "Write a reply"
+
 #: src/components/quick-create/McpCreateDialog.tsx
 msgid "Write it here"
 msgstr "Write it here"
@@ -41240,6 +41384,10 @@ msgstr "Writes debug lines for the tags turned on below into this instance's log
 #: src/components/entity-execution-panel/current-activity.ts
 msgid "Writing"
 msgstr "Writing"
+
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "Writing the recap…"
+msgstr "Writing the recap…"
 
 #. placeholder {0}: when(row.written)
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx

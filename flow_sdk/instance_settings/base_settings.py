@@ -84,6 +84,23 @@ def _canonical_lexical_path(path: str | os.PathLike[str]) -> Path:
     return Path(os.path.abspath(os.path.expanduser(os.fspath(path))))
 
 
+def pinned_claude_config_dir(claude_home: Path, worker_override: str | None = None) -> Path | None:
+    """The ``CLAUDE_CONFIG_DIR`` a Claude worker starts with, or ``None`` to leave it unset.
+
+    Pinned only for a genuinely NON-default Claude root: one set explicitly (``FLOWPAD_CLAUDE_HOME``,
+    ``CLAUDE_CONFIG_DIR``, or the worker's own ``worker_override``) that is not the native ``~/.claude``. When the
+    root is the native one, even set explicitly, it must stay UNSET: Claude keeps its account and config in
+    ``~/.claude.json`` *beside* the default ``~/.claude/`` dir, and ``CLAUDE_CONFIG_DIR=~/.claude`` makes it read
+    ``~/.claude/.claude.json`` (a different, usually stale file), lose the OAuth account and fall back to the
+    "Select login method" picker, which silently breaks every real-Claude worker turn. So a pinned worker reads
+    ``<claude_home>/.claude.json`` and an unpinned one ``~/.claude.json``.
+    """
+    explicit = bool(
+        os.environ.get(ENV_FLOWPAD_CLAUDE_HOME) or os.environ.get(ENV_CLAUDE_CONFIG_DIR) or worker_override is not None
+    )
+    return claude_home if explicit and claude_home != _canonical_lexical_path(Path.home() / ".claude") else None
+
+
 # Phase B additions — instance identity + sod accessor.
 INSTANCE_NAME_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
 SOD_KEY_KEYCHAIN_SERVICE = "Flowpad.ai.sod_key"

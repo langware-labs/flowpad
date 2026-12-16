@@ -1284,7 +1284,7 @@ usage and cancellation, which are transcript-derived.
 ### Sub-agent dispatch: Agent tool_use (formerly Task)
 - **Need:** Detect when the worker spawns a sub-agent so the UI can thread the child transcript under the parent call.
 - **Claude:** `tool_use` with `name in ("Task", "Agent")` — `Agent` is the current name, `Task` its alias since the rename — `input.subagent_type` (or `input.agent_type`), `input.prompt`, `input.description` (transcript_analyzer/parsers/claude.py:393-399; transcript_analyzer/entries/agent_spawn.py:15-43)
-- **Codex:** not supported
+- **Codex:** a `collab_tool_call` item with `tool == "spawn_agent"`: one spawn per `receiver_thread_ids` entry, the thread id standing for the call and the prompt for its description (no agent type); a later `wait` call's `agents_states` says how each ended. The subagent's own output is not in the stream (transcript_analyzer/parsers/codex.py:688-719)
 - **Required:** Optional
 - **Vendor must expose:** a tool_use carrying agent type, prompt, and description for each spawned sub-agent
 - [ ] Supported · [ ] Partial · [ ] Not supported · [ ] N/A
@@ -1360,7 +1360,7 @@ the hand-written residue. Each is a table row, never an `if` — a missing row f
 
 ### Model tiers
 - **Need:** `sm`/`md`/`lg` must resolve to a valid selection for this vendor, so prompts/tests stay portable.
-- **Device login (no endpoint):** `CLAUDE_MODEL_TIERS` is the claude CLI's own size words (haiku/sonnet/opus); other harnesses resolve sizes through their device-login endpoint row (`LLMEndpoint` kind `device`, edited in the endpoint editor). An unmapped explicit size is refused; only an omitted model delegates to the vendor default. No model ids live in code: all maps are in `agentic_process/model_tiers.py`, preserve the raw persisted tier, and resolve only when the command is emitted. **Funded by an LLM endpoint:** the worker runs the model the endpoint declares for the size (its `tiers`, inherited down the hub chain; see §11), and a size the endpoint does not declare is refused.
+- **Device login (no endpoint):** `CLAUDE_MODEL_TIERS` is the claude CLI's own size words (haiku/sonnet/opus); other harnesses resolve sizes through their device-login endpoint row (`LLMEndpoint` kind `device`, edited in the endpoint editor). An unmapped explicit size is refused; an omitted model inherits the device size preference. The initial size and the explicit session choice `na` delegate to the worker. Every driver must expose the effective selection via a read-only `get_current_model(process)`, returning `None` when unknown. No model ids live in code: all maps are in `agentic_process/model_tiers.py`, preserve the raw persisted tier, and resolve only when the command is emitted. **Funded by an LLM endpoint:** the worker runs the model the endpoint declares for the size (its `tiers`, inherited down the hub chain; see §11), and a size the endpoint does not declare is refused.
 - **Required:** Yes
 - **Vendor must expose:** three valid tier outcomes: concrete model names or an explicit vendor-auto/no-flag outcome. An empty map means pass-through only, and every tier-valued config breaks.
 - [ ] Supported · [ ] Partial · [ ] Not supported · [ ] N/A

@@ -615,6 +615,9 @@ def derive_steer(fm: "FlowMessage", payload: dict) -> None:
 
 def derive_ticket_event(fm: "FlowMessage", payload: dict) -> None:
     """Carry a ticket event's ``metadata.ticket_event`` (hub-written) onto ``ticket_event``. Idempotent."""
+    metadata = payload.get("metadata")
+    if isinstance(metadata, dict) and metadata.get("desk_reply") is True:
+        fm.desk_reply = True
     ref = hub_refs(payload).get(FlowMessageKind.TICKET_EVENT)
     if ref is not None:
         fm.ticket_event = ref
@@ -1024,6 +1027,7 @@ class FlowMessage(Entity):
     steer: Optional[SteerRef] = APIField(None, sharing=Sharing.PRIVATE)
     # An act on a help-desk ticket: the hub's ``metadata.ticket_event``. PRIVATE, re-derived like ``steer``.
     ticket_event: Optional[TicketEventRef] = APIField(None, sharing=Sharing.PRIVATE)
+    desk_reply: bool = APIField(False, sharing=Sharing.PRIVATE)
     # An app message (it carries ``APP_FILE``): its status and its app's header slot as text, written when it
     # is posted (``post_app_message``). PRIVATE: a message posted on this machine, never the hub's to reset.
     app: Optional[MessageAppSpec] = APIField(None, sharing=Sharing.PRIVATE)

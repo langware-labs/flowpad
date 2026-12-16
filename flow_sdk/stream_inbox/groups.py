@@ -103,6 +103,7 @@ class StreamInboxQuery(DataSpec):
             filters.append(field("carries_invite") == 1)
         else:
             filters.append(func.coalesce(field("archived"), 0) == int(self.view == "archived"))
+            filters.append(func.coalesce(field("blocked"), 0) == 0)
             if self.view == "unread":
                 filters.append(field("is_unread") == 1)
 

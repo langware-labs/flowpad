@@ -112,6 +112,8 @@ session runs as: on opens the workspace around it, off goes to the tab of
 whichever of Terminal | Chat is lit. The one exception is a vibe-only agent's
 session (`Agent.vibe_only`): it has no switch to come back with, so its workspace
 still states the chat.
+It draws no tab strip either, but it is a tab like any other: its Close closes it and
+lands where the strip's X would (`landAfterClose`) — the next open tab, else home.
 Both directions reach the backend through the **same** action, `switch-mode`:
 `→Interactive` spawns the PTY and returns the same open payload the `open`
 action does, so the client still does its live attach off the response, while
@@ -360,6 +362,7 @@ Assertions:
 - **No-arg `setDev()` toggles Dev ↔ Advanced.** Developers use `window.setDev()` to toggle dev mode without reaching the console to type true/false. Non-developers never see Dev mode in the UI (normal users don't have access to the 3-state footer pill cycle).
 - **Reserve-by-default (visibility:hidden) over unmount.** A View toggle should feel like flipping a skin, not reflowing the page. Reserving space keeps it shift-free; `reserve={false}` is the opt-out for flow layouts. (The footer trace-heartbeat and UsageBar shipped this way.)
 - **Vibe is a layout, not a transport (2026-12-05).** A workspace shows its session on whichever transport it is on; Terminal | Chat is picked inside it as a request to the session. Considered and rejected: a `pane=` option in the address. A workspace spans its host address and every child address, about ten navigation builders write those addresses from scratch and a tab row stores no options — one builder dropping the option makes the screen ask for the chat, which ends the PTY (the `chatMode` failure, reverted 2026-07-28). The session already stores the one fact needed (`pty_mode`). This is not the one-way latch of FLOWPAD-2105: that drew a chat over a PTY nobody could see; here the pane IS the terminal, and Chat is one click away in every layout. Known and left: a Chat or Terminal TAB address still states a transport, so Back to a Chat-tab address returns the session to chat.
+- **Entering and leaving Vibe cross-fades; every other switch glows (2026-12-15).** The user's own switch across the Vibe boundary (`animatesModeSwitch`) navigates with React Router's `viewTransition`, and `index.css` times the browser's cross-fade. The router replays it on Back/Forward. Chat ⇄ Terminal stays instant and keeps the window-edge glow. The fade moves nothing: scaling the page made the unchanged top bar and rail double up.
 - **One global flag, not per-surface toggles.** View mode is a single mental model for the user and a single read path (`useIsAdvanced`, `useIsDev`) for devs. A per-tab/per-surface toggle was rejected as a second concept to manage.
 - **Slots + two layout components over boolean props into one layout.** A single component with `isAdvanced &&` sprinkled through its JSX drifts toward forked logic and accidental conditional hooks. Splitting "build the controls" (stateful container) from "arrange the controls" (presentational layouts) keeps the skin rule enforceable by construction.
 ```

@@ -180,6 +180,8 @@ async def create_agentic_process_from_agent(agent, prompt: str = "", *, override
         context_data["instructions"] = "\n\n".join(p for p in (agent.system_prompt.strip(), existing) if p)
     context_data.setdefault("launched_by_agent", agent.name)
     context_data[DEFINITION] = stamp
+    if opts.model:
+        context_data["agent_model"] = opts.model
     # The agent's own skills (``<agent>/skills/<name>/SKILL.md``) reach its session; a project skill of the
     # same name replaces one (``process_projection.link_mounted_skills``).
     if agent.asset_ref:

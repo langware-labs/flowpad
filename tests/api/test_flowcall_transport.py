@@ -255,3 +255,30 @@ def test_a_slow_call_does_not_hold_the_next_request_on_the_same_socket(tmp_path)
                     answered.append(reply['response_message_id'])
                     gate.touch()  # the slow call may finish once the quick one is answered
             assert answered == [quick, slow], 'the quick request waited for the slow call ahead of it'
+
+
+def test_a_slow_call_on_its_own_task_is_still_logged_as_slow(tmp_path, caplog):
+    """Moving each REST call onto its own task left it outside the slow-message timer: a 0.4 s call
+    over the socket wrote no ``ws_slow_message`` line, the line that names a stalled terminal open."""
+    import logging
+
+    from flow_sdk import toplog
+
+    script = tmp_path / 'wait.py'
+    script.write_text("import time\ntime.sleep(0.2)\nprint('1')\n")
+    spec = ComputeOpSpec(name='slow-call', subkind='cli', output_spec_kind='int',
+                         exe_data=CliOp(commands={sys.platform: f'{shlex.quote(sys.executable)} {shlex.quote(str(script))}'}))
+    op = ComputeOp(name=spec.name, asset_ref=str(tmp_path / 'agentic-assets' / 'compute_op' / spec.name), subkind='cli', exe_data=spec.exe_data, output_spec_kind='int')
+    caplog.set_level(logging.INFO, logger='toplog')
+    with TestClient(app) as client:
+        client.portal.call(op.save)
+        toplog.enable()
+        toplog.on('pty')
+        try:
+            with client.websocket_connect(f'/api/v1/connect/ws/{mint_uuid()}') as ws:
+                ws.receive_json()  # handshake
+                _ws_call(ws, 'compute_op', str(op.id), 'run', {'approved': True})
+        finally:
+            toplog.disable()
+    assert any('ws_slow_message' in r.getMessage() and 'action=run' in r.getMessage() for r in caplog.records), \
+        'a slow REST call over the socket left no ws_slow_message line'

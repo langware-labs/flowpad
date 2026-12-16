@@ -161,6 +161,9 @@ class User(Entity):
     #: The user trusts this contact: their messages may be classified and may start automations.
     #: PRIVATE and set only by the user (``set_trusted``); nobody starts trusted.
     trusted: bool = APIField(default=False, sharing=Sharing.PRIVATE)
+    #: The user blocked this contact: never trusted, and a conversation only blocked contacts wrote in is
+    #: not listed. PRIVATE and set only by the user (``set_blocked``).
+    blocked: bool = APIField(default=False, sharing=Sharing.PRIVATE)
     salt_: str | None = EntityField(default=None, sharing=Sharing.PRIVATE)
     hashed_password_: str | None = EntityField(default=None, sharing=Sharing.PRIVATE)
     _unique: ClassVar[list[str]] = ["email"]
@@ -216,6 +219,7 @@ class User(Entity):
         override = override_name.strip() if override_name and override_name.strip() else ""
         try:
             from flow_sdk.cli.app_config import get_principal
+            from flow_sdk.cli.auth.credentials import credential_id
             from flow_sdk.cli.auth.hub_login import is_logged_in
 
             if is_logged_in():
@@ -224,7 +228,7 @@ class User(Entity):
                 if isinstance(cloud_user, dict) and cloud_user.get("id"):
                     email = normalize_email(str(cloud_user.get("email") or "")) or ""
                     return {
-                        "user_id": str(cloud_user.get("id") or ""),
+                        "user_id": credential_id(cloud_user),
                         "name": override or str(cloud_user.get("name") or email),
                         "email": email,
                     }
@@ -251,13 +255,14 @@ class User(Entity):
             ids.add(local_user.id)
         try:
             from flow_sdk.cli.app_config import get_principal
+            from flow_sdk.cli.auth.credentials import credential_id
             from flow_sdk.cli.auth.hub_login import is_logged_in
 
             if is_logged_in():
                 # The signed-in principal: a person, or the agent's Identity on its box.
                 cloud_user = get_principal()
                 if isinstance(cloud_user, dict) and cloud_user.get("id"):
-                    ids.add(str(cloud_user["id"]))
+                    ids.add(credential_id(cloud_user))
         except Exception:
             pass
         return ids
@@ -391,6 +396,12 @@ class User(Entity):
         contact = await cls.find_for_sender(sender)
         return bool(contact is not None and contact.trusted)
 
+    @classmethod
+    async def sender_blocked(cls, sender) -> bool:
+        """Whether a message's sender is a contact the user blocked."""
+        contact = await cls.find_for_sender(sender)
+        return bool(contact is not None and contact.blocked)
+
     async def add_profile(self, channel: str, address: str, name: str | None = None) -> "User":
         """The user adds a way to reach this contact. Idempotent on ``(channel, address)``."""
         channel, address = (channel or "").strip(), (address or "").strip()
@@ -402,33 +413,48 @@ class User(Entity):
         return await self.save()
 
     async def set_trusted(self, trusted: bool) -> "User":
-        """The user trusts this contact, or stops. Trusting lets the messages held from them run."""
-        if self.trusted != bool(trusted):
-            self.trusted = bool(trusted)
-            await self.save()
-        if self.trusted:
-            from flow_sdk.stream_inbox.trust import release_contacts  # noqa: PLC0415
+        """The user trusts this contact, or stops. Trusting lets the messages held from them run, and
+        lifts a block."""
+        await self._judge([self], trusted=bool(trusted), blocked=self.blocked and not trusted)
+        return self
 
-            await release_contacts([self])
+    async def set_blocked(self, blocked: bool) -> "User":
+        """The user blocks this contact, or stops. A blocked contact is not trusted, and the conversations
+        only blocked contacts wrote in leave the stream inbox."""
+        await self._judge([self], trusted=self.trusted and not blocked, blocked=bool(blocked))
         return self
 
     @classmethod
     async def trust_senders(cls, senders: list[tuple]) -> list["User"]:
         """The user trusts whoever wrote under each (sender, name): each becomes a trusted contact (added
         when new), and everything held from them runs. Answers the contacts; a sender naming nobody is skipped."""
-        from flow_sdk.stream_inbox.trust import release_contacts  # noqa: PLC0415
+        return await cls._judge(await cls._contacts_for(senders), trusted=True, blocked=False)
 
-        contacts = []
-        for sender, name in senders:
-            contact = await cls.contact_for_sender(sender, name)
-            if contact is None:
-                continue
-            if not contact.trusted:
-                contact.trusted = True
+    @classmethod
+    async def block_senders(cls, senders: list[tuple]) -> list["User"]:
+        """``trust_senders``, to block them."""
+        return await cls._judge(await cls._contacts_for(senders), trusted=False, blocked=True)
+
+    @classmethod
+    async def _contacts_for(cls, senders: list[tuple]) -> list["User"]:
+        contacts = [await cls.contact_for_sender(sender, name) for sender, name in senders]
+        return [contact for contact in contacts if contact is not None]
+
+    @classmethod
+    async def _judge(cls, contacts: list["User"], *, trusted: bool, blocked: bool) -> list["User"]:
+        """The one writer of ``trusted`` and ``blocked`` (never both), and of what follows from them in the
+        stream inbox: one pass for all the contacts."""
+        from flow_sdk.stream_inbox.trust import release_contacts, restamp_contacts  # noqa: PLC0415
+
+        block_moved = [contact for contact in contacts if contact.blocked != blocked]
+        for contact in contacts:
+            if (contact.trusted, contact.blocked) != (trusted, blocked):
+                contact.trusted, contact.blocked = trusted, blocked
                 await contact.save()
-            contacts.append(contact)
-        if contacts:
+        if trusted and contacts:
             await release_contacts(contacts)
+        if block_moved:
+            await restamp_contacts(block_moved)
         return contacts
 
     @classmethod

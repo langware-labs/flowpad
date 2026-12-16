@@ -58,6 +58,14 @@ def _scoped_key(field: str, user_id: str) -> str:
     return f"{SOD_USER_PREFIX}::{user_id}::{field}"
 
 
+def credential_id(record: dict | None) -> str | None:
+    if not record or not record.get("id"):
+        return None
+    uid = str(record["id"])
+    # Graph ids share the UUID space with users. Never borrow a personal login.
+    return f"context_graph-{uid}" if record.get("type") == "context_graph" else uid
+
+
 def _active_user_id() -> str | None:
     """Resolve the signed-in hub principal's id (a person or an agent's Identity) from config.json.
 
@@ -66,9 +74,7 @@ def _active_user_id() -> str | None:
     Returns None when nobody is signed in (then callers fall back to the
     legacy flat keys)."""
     from flow_sdk.cli.app_config import get_principal  # noqa: PLC0415
-    user = get_principal()
-    uid = user.get("id") if user else None
-    return str(uid) if uid else None
+    return credential_id(get_principal())
 
 
 def _sod():
@@ -156,8 +162,7 @@ def save_credentials(creds: UserHubCredentials) -> None:
     """
     sod = _sod()
 
-    uid = creds.user.get("id") if creds.user else None
-    uid = str(uid) if uid else None
+    uid = credential_id(creds.user)
 
     def key(field: str) -> str:
         return _scoped_key(field, uid) if uid else field
@@ -219,7 +224,7 @@ def load_credentials(user_id: str | None = None) -> UserHubCredentials | None:
         try:
             if uid:
                 scoped = sod.read(_scoped_key(field, uid))
-                if scoped:
+                if scoped or uid.startswith("context_graph-"):
                     return scoped
             return sod.read(field)
         except Exception:

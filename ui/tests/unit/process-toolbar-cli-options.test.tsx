@@ -16,6 +16,7 @@
  * through the real gating in ProcessToolbar.
  */
 import { act, cleanup, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { dataManager, SessionStatus, type AgenticProcess, type Shell } from '@sdk';
 import React from 'react';
@@ -64,6 +65,9 @@ function makeProcess(workerType: string): AgenticProcess {
     pty_mode: true,
     workerStatus: undefined,
     restart_required: false,
+    restart_changes: [],
+    getCurrentModel: () => Promise.resolve('native-choice'),
+    on: () => () => {},
     session_id: SESSION_ID,
     worker_type: workerType,
     workdir: '/tmp/proj',
@@ -74,7 +78,7 @@ function makeProcess(workerType: string): AgenticProcess {
       debug: false,
       worktree: false,
       permission_mode: 'bypassPermissions',
-      model: null,
+      model: 'previous-launch',
     },
     save: () => Promise.resolve(),
   } as unknown as AgenticProcess;
@@ -103,6 +107,7 @@ function renderToolbar(workerType: string, process = makeProcess(workerType), em
       embedded={embedded}
       shell={null as unknown as Shell}
     />,
+    { wrapper: ({ children }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider> },
   );
 }
 
@@ -295,6 +300,7 @@ describe('ProcessToolbar — vendor-gated Session Info popover', () => {
     expect(screen.queryByText('Chrome')).toBeNull();
     expect(screen.queryByText('Debug')).toBeNull();
     expect(screen.queryByText('Worktree')).toBeNull();
+    expect(await screen.findByText('native-choice')).toBeTruthy();
     expect(
       screen.getByText(`cd '/tmp/proj' && codex --dangerously-bypass-approvals-and-sandbox resume ${SESSION_ID}`),
     ).toBeTruthy();

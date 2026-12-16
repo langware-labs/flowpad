@@ -365,11 +365,14 @@ adapter file per the naming rule (`<family>_on_tag.py`).
   `_emit_status_report` (agentic_process.py): lean data
   `{worker_status, process_status, busy}`, target `agentic_process:<id>`;
   the full report keeps riding its legacy watcher-scoped channel.
-- Hub relay — `hub_bridge._dispatch_event` re-emits as **`hub.entity.<op>`**
-  (NOT `entity.*`): until phase-9 scope authorization, hub-origin events stay
-  in their own family so no TAG trigger / flow subscription treats them as
-  local writes by accident; `origin: "hub"`, target = colon form. Documented
-  deviation from the original table.
+- Hub relay — `hub_bridge._dispatch_event` publishes **`hub.entity.<op>`**
+  with `origin: "hub"`. This separate family keeps local write triggers from
+  firing on hub changes. For `child_created`, `child_updated` and
+  `child_deleted`, the target is the child in `from_entity`. The parent in
+  `to_entity` supplies `parent_type` and `parent_id`. A child deletion carries
+  null data. The bridge uses the envelope for its ID. A listener watching both
+  a page and its graph may receive `update` and `child_updated` for one write.
+  Match one operation or deduplicate before starting a turn.
 - `node.connected/disconnected/…` — emitted from `auth_state.
   set_connection_status` (the ONE funnel every hub-connection transition
   already flows through), target = the local ComputeNode; the wider

@@ -12,6 +12,31 @@ Built from 13 per-issue analyses (desk + hub), reconciled into one contract.
 
 **Rule.** Sign-in, network and hub health gate **delivery**, never **capture**. Only Local privacy mode refuses to capture.
 
+## Ask from an invited machine
+
+A machine signed in as its ContextGraph uses the deployment's configured desk.
+Open **Ask for help**, enter the question and choose **Send**. The message goes
+through the same outbox and shared conversation as a person's request. There is
+no personal sign-in step. With no configured desk, the dialog can save locally.
+
+An agent can ask from its session and use the existing reply callback.
+
+```sh
+flow conversation ask-for-help "Which lesson should I open?" --on-reply "Read the lesson number and open the lesson."
+```
+
+The result includes the conversation ID, message ID and delivery state. A local
+save may still be waiting for the hub. Continue in the same conversation with
+`flow conversation send`. A human or support agent can answer. Only an incoming
+answer marked by the hub as coming from the desk wakes the waiting process.
+A missed reply is recovered when the instance reconnects.
+
+The hub identifies the machine on the ticket. Optional context contains the
+node ID, provider and size. The machine does not collect a screenshot, session
+history, logs or diagnosis for the ticket. Files explicitly attached by the
+sender go with the message. A pending request keeps its original graph and
+desk. Changing the login or desk cannot redirect it.
+
 ## Why it fails today (one paragraph)
 
 Two channels — Vibe "Ask someone for help" and the help desk ticket — each make the hub the first durable write. The

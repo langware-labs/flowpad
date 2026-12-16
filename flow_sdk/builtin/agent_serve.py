@@ -351,14 +351,21 @@ class TurnEngine:
         current = await type(self.agent).get_by_id(str(self.agent.id)) or self.agent
         overrides = self.deployment.overrides_for(current)
         held = dict(process.context_data or {})
+        pinned, requested = held.get("agent_model"), (process.cli_config or {}).get("model")
         if held.get(DEFINITION) == definition_stamp(current, overrides):
-            return False
+            if not pinned or requested == pinned:
+                return False
+            process.cli_config = {**(process.cli_config or {}), "model": pinned}
+            return True
         fresh = await create_agentic_process_from_agent(
             current, overrides=overrides, context_data=dict(context or {}), worker_type=process.worker_type
         )
         held.pop("instructions", None)
+        held.pop("agent_model", None)
         process.context_data = {**held, **fresh.context_data}
         config = dict(fresh.cli_config or {})
+        if requested and requested != pinned and not fresh.context_data.get("agent_model"):
+            config["model"] = requested  # the person's own choice: the definition names no model
         if config.get("allowed_tools"):
             config["allowed_tools"] = [*config["allowed_tools"], *(held.get(GRANTED) or [])]
         process.cli_config = config

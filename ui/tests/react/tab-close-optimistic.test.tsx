@@ -27,13 +27,14 @@ const h = vi.hoisted(() => ({
   openDock: vi.fn(),
   openDockInWindow: vi.fn(),
   closeDock: vi.fn(),
+  goHome: vi.fn(),
   currentDock: null as DockPointer | null,
 }));
 
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useCurrentDock: () => h.currentDock,
   useDockNavigation: () => ({
-    navigation: { openDock: h.openDock, openDockInWindow: h.openDockInWindow, closeDock: h.closeDock },
+    navigation: { openDock: h.openDock, openDockInWindow: h.openDockInWindow, closeDock: h.closeDock, goHome: h.goHome },
     currentDock: h.currentDock,
   }),
 }));

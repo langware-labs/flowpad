@@ -37,8 +37,8 @@ export function AgentPlacesColumn({ agent, onOpenInvite }: AgentPlacesColumnProp
   // The hub answers what is wired to the agent (links, connections) in one read.
   const wired = useAgentChannels(agent);
   const hub = isHubOnly();
-  // The place a new conversation is being opened with: its deployment is the conversation's member.
-  const [talkingTo, setTalkingTo] = useState<AgentPlace | null>(null);
+  /** The deployment a new conversation is being opened with. */
+  const [talkingTo, setTalkingTo] = useState<string | null>(null);
   const stateOf = usePlaceState();
 
   const modeLabel = useModeLabel();
@@ -147,7 +147,7 @@ export function AgentPlacesColumn({ agent, onOpenInvite }: AgentPlacesColumnProp
                     variant="ghost"
                     size="icon"
                     className="shrink-0 text-muted-foreground"
-                    onClick={() => setTalkingTo(place)}
+                    onClick={() => setTalkingTo(place.deployment.id)}
                     aria-label={t`New conversation`}
                     title={t`New conversation`}
                     data-testid={`agent-place-new-conversation-${place.deployment.id}`}
@@ -220,17 +220,10 @@ export function AgentPlacesColumn({ agent, onOpenInvite }: AgentPlacesColumnProp
         </div>
       )}
       <NewConversationDialog
-        open={talkingTo !== null}
+        open={!!talkingTo}
         onClose={() => setTalkingTo(null)}
         initialParticipants={
-          talkingTo
-            ? [
-                deploymentParticipant(
-                  talkingTo.deployment.id,
-                  `${agent.displayName || agent.name || ''} · ${talkingTo.deployment.name}`,
-                ),
-              ]
-            : []
+          talkingTo ? [deploymentParticipant(talkingTo, agent.displayName || agent.name || '')] : undefined
         }
       />
     </section>

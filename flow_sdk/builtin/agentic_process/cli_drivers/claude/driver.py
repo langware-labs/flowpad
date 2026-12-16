@@ -8,8 +8,10 @@ location, history loading, and the prompt-composition compatibility hook.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import os
 import re
 import sys
 from pathlib import Path
@@ -45,6 +47,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import 
     restart_payload_from_cli_options,
     run_worker_auth_probe,
 )
+from flow_sdk.builtin.agentic_process.cli_drivers.current_model import latest_model, observe_model
 from flow_sdk.builtin.agentic_process.cli_drivers.headless_turn import run_headless_turn
 from flow_sdk.builtin.agentic_process.cli_drivers.mcp_projection import (
     to_mcp_config_json,
@@ -166,9 +169,32 @@ _HOOK_CAPABILITIES: "HookCapabilities" = {
     HookScope.PROCESS: HookCapability(events=_PROCESS_EVENTS, response_events=_RESPONSE_EVENTS),
 }
 
-#: How much of the transcript's tail to read for the model: its last assistant entry is near the end,
-#: and a long session's whole file is not worth reading after every turn.
-_MODEL_TAIL_BYTES = 256 * 1024
+def _assistant_model(event: dict) -> str | None:
+    message = event.get("message")
+    if event.get("type") != "assistant" or event.get("isSidechain") or not isinstance(message, dict):
+        return None
+    model = message.get("model")
+    return model if model != "<synthetic>" else None
+
+
+def _configured_model(process: "AgenticProcess") -> str | None:
+    from flow_sdk.instance_settings import get_instance_settings
+
+    settings = get_instance_settings()
+    env = (process.cli_config or {}).get("env_vars") or {}
+    model = env.get("ANTHROPIC_MODEL", os.environ.get("ANTHROPIC_MODEL"))
+    if model:
+        return model
+    paths = [settings.claude_managed_settings_path]
+    if process.workdir:
+        project = Path(process.workdir) / ".claude"
+        paths.extend([project / "settings.local.json", project / "settings.json"])
+    paths.append(settings.claude_settings_json_path)
+    for path in paths:
+        config = read_json(path)
+        if model := (config.get("env") or {}).get("ANTHROPIC_MODEL") or config.get("model"):
+            return model
+    return None
 
 
 async def _fill_resolved_model_slug(process: "AgenticProcess", transcript: Path | None) -> None:
@@ -182,26 +208,13 @@ async def _fill_resolved_model_slug(process: "AgenticProcess", transcript: Path 
     """
     if process.resolved_model_slug or transcript is None:
         return
-    try:
-        with transcript.open("rb") as fh:
-            fh.seek(0, 2)
-            fh.seek(max(0, fh.tell() - _MODEL_TAIL_BYTES))
-            lines = fh.read().decode("utf-8", errors="replace").splitlines()
-    except OSError:
-        return
-    for line in reversed(lines):
+    model = await asyncio.to_thread(latest_model, transcript, _assistant_model)
+    if model:
+        process.resolved_model_slug = model
         try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
-        model = (entry.get("message") or {}).get("model") if entry.get("type") == "assistant" else None
-        if model and model != "<synthetic>":
-            process.resolved_model_slug = str(model)
-            try:
-                await process.save()
-            except Exception:
-                logger.exception("ClaudeDriver: failed to record resolved_model_slug for %s", process.id)
-            return
+            await process.save()
+        except Exception:
+            logger.exception("ClaudeDriver: failed to record resolved_model_slug for %s", process.id)
 
 
 
@@ -259,6 +272,12 @@ class ClaudeDriver:
         """Claude records a ``turn_duration`` system row after its
         assistant/stop hooks — that row IS the end of the PTY turn."""
         return getattr(entry, "subtype", "") == "turn_duration"
+
+    async def get_current_model(self, process: "AgenticProcess") -> str | None:
+        return await observe_model(
+            process, lambda: latest_model(self.transcript_path(process), _assistant_model, process=process),
+            lambda: _configured_model(process),
+        )
 
     def cli_options(self, process: "AgenticProcess") -> ClaudeAgentOptions:
         """Build a Claude CLI command for ``process``.

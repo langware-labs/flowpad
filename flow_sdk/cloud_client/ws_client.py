@@ -36,8 +36,14 @@ if TYPE_CHECKING:
 
 def load_credentials() -> "UserHubCredentials | None":
     # Lazy: flow_sdk.cli imports cloud_client; a module-level import would close the cycle.
+    from flow_sdk.cli.auth.credentials import UserHubCredentials
     from flow_sdk.cli.auth.credentials import load_credentials as _load
+    from flow_sdk.instance_settings import get_instance_settings
 
+    # Use the same headless override as resolve_hub_credential on HTTP.
+    configured = get_instance_settings().cloud_api_key
+    if configured:
+        return UserHubCredentials(api_key=configured, hub=ApiConfig.from_env().api_base_url)
     return _load()
 
 
@@ -170,6 +176,8 @@ async def connect_hub_websocket(
     creds = credentials or await _load_ws_credentials()
 
     api_base_url = (config or ApiConfig.from_env()).api_base_url
+    if not creds.issued_by(api_base_url):
+        raise HubWebSocketAuthError("The stored login belongs to another hub.")
     url = build_hub_ws_url(api_base_url, connection_id)
     # ``X-Flowpad-Client: desktop`` tells the hub this socket is a desktop
     # BACKEND, not a browser tab — the hub routes "install on my desktop"
@@ -856,7 +864,13 @@ class HubWebSocketManager:
         data = response.get("data")
         hub_users = data if isinstance(data, list) else [data] if isinstance(data, dict) else []
         matching_user = next(
-            (user for user in hub_users if isinstance(user, dict) and user.get("id") == local_user_id), None
+            (
+                user for user in hub_users
+                if isinstance(user, dict)
+                and user.get("id") == local_user_id
+                and user.get("type", "user") == local_user.get("type", "user")
+            ),
+            None,
         )
         if not matching_user:
             hub_ids = [user.get("id") for user in hub_users if isinstance(user, dict) and user.get("id")]
@@ -870,7 +884,8 @@ class HubWebSocketManager:
             await self._set_state(HubConnectionStatus.VERIFIED, connected=True, verified=True, error=None)
         # Signed in and verified: publish (or rotate, or withdraw) this install's secured-transfer key, so members
         # can send it values. Detached and best effort — a hub that refuses it leaves receiving off, nothing else.
-        asyncio.create_task(_publish_device_key(), name="sealed-device-key-publish")
+        if matching_user.get("type") != "context_graph":
+            asyncio.create_task(_publish_device_key(), name="sealed-device-key-publish")
         return {
             "verified": True,
             "local_user_id": local_user_id,

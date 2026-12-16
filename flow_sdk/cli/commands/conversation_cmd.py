@@ -551,6 +551,28 @@ def _link_task(port: int, task_id: Optional[str], conversation_id: str, sent: di
     sent["task_id"] = task_id
 
 
+@conversation_app.command("ask-for-help")
+def ask_for_help(
+    message: Annotated[str, typer.Argument(help="What the machine needs help with.")],
+    on_reply: Annotated[Optional[str], typer.Option("--on-reply", help=_ON_REPLY_HELP)] = None,
+) -> None:
+    """Open a ticket at this machine's configured help desk."""
+    from flow_sdk.cli.app_config import graph_principal  # noqa: PLC0415
+
+    graph = graph_principal()
+    desk = ((graph or {}).get("support") or {}).get("desk_id")
+    if not desk:
+        _fail(EXIT_ACTION_FAILED, "NOT_CONFIGURED", "This machine has no configured help desk.")
+    body = {
+        "text": message,
+        "recipients": [{"kind": "desk", "desk_project_id": desk}],
+        "diagnose": False,
+        **_origin_session(),
+        **_on_reply_fields(on_reply, None),
+    }
+    _ok(_post_json(_graph_url(_discover_port(), "ask-for-help"), body))
+
+
 @conversation_app.command(
     "send",
     help=(

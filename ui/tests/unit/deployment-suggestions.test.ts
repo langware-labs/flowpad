@@ -6,7 +6,7 @@
  *    agent, and its machine signs in as an Identity. Public templates, visitors' machines and a deployment on a
  *    person's own computer are never offered.
  *  - A row read without its permissions is never offered.
- *  - It is named by its agent, then itself.
+ *  - It is named by its agent, with the environment when the agent has several.
  *  - A picked deployment is one participant keyed `deployment-<id>`, granted reader + runner.
  */
 import { describe, expect, it } from 'vitest';
@@ -27,6 +27,7 @@ function deployment(n: number, over: Partial<HubDeploymentRow> = {}): HubDeploym
     id: UUID(n),
     name: `cloud-${n}`,
     main_agent_id: `agent-${AGENT.id}`,
+    environment: 'production',
     agent_mode: 'shared',
     identity: 'deployment',
     target: { provider: 'e2b' },
@@ -36,22 +37,27 @@ function deployment(n: number, over: Partial<HubDeploymentRow> = {}): HubDeploym
 }
 
 describe('invitableDeployments', () => {
-  it('offers a deployment the caller may use, named by its agent', () => {
-    expect(invitableDeployments([deployment(1)], [AGENT])).toEqual([{ id: UUID(1), name: 'helper · cloud-1' }]);
+  it('offers a deployment the caller may use, under its agent\u2019s name', () => {
+    expect(invitableDeployments([AGENT], [deployment(1)])).toEqual([{ id: UUID(1), name: 'helper' }]);
+  });
+
+  it('names the environment when the agent has several', () => {
+    const rows = [deployment(1), deployment(2, { environment: 'staging' })];
+    expect(invitableDeployments([AGENT], rows).map((d) => d.name)).toEqual(['helper · production', 'helper · staging']);
   });
 
   it('offers one to its owner, whose actions the hub spells out by type', () => {
     const owned = deployment(1, { expand: { roles: ['owner'], allowed_actions: ['agent.use', 'deployment.use'] } });
-    expect(invitableDeployments([owned], [AGENT])).toHaveLength(1);
+    expect(invitableDeployments([AGENT], [owned])).toHaveLength(1);
   });
 
   it('offers a private deployment: the hub places the person their own machine', () => {
-    expect(invitableDeployments([deployment(1, { agent_mode: 'private' })], [AGENT])).toHaveLength(1);
+    expect(invitableDeployments([AGENT], [deployment(1, { agent_mode: 'private' })])).toHaveLength(1);
   });
 
   it('never offers one the caller may only read, or read without its permissions', () => {
     const readOnly = deployment(1, { expand: { roles: ['reader'], allowed_actions: ['read'] } });
-    expect(invitableDeployments([readOnly, deployment(2, { expand: null })], [AGENT])).toEqual([]);
+    expect(invitableDeployments([AGENT], [readOnly, deployment(2, { expand: null })])).toEqual([]);
   });
 
   it('never offers one that cannot answer', () => {
@@ -62,16 +68,18 @@ describe('invitableDeployments', () => {
       deployment(4, { template_deployment_id: UUID(9) }),
       deployment(5, { target: { provider: 'local' } }),
     ];
-    expect(invitableDeployments(rows, [AGENT])).toEqual([]);
+    expect(invitableDeployments([AGENT], rows)).toEqual([]);
   });
 
   it('names one whose agent is not listed by itself', () => {
-    expect(invitableDeployments([deployment(1)], [])).toEqual([{ id: UUID(1), name: 'cloud-1' }]);
+    expect(invitableDeployments([], [deployment(1)])).toEqual([{ id: UUID(1), name: 'cloud-1' }]);
   });
 
   it('matches the name as the person types', () => {
-    const offered = invitableDeployments([deployment(1), deployment(2)], [AGENT]);
-    expect(filterDeployments(offered, 'CLOUD-2')).toEqual([{ id: UUID(2), name: 'helper · cloud-2' }]);
+    const other = { id: UUID(91), name: 'other' };
+    const rows = [deployment(1), deployment(2, { main_agent_id: `agent-${other.id}` })];
+    const offered = invitableDeployments([AGENT, other], rows);
+    expect(filterDeployments(offered, 'OTHER')).toEqual([{ id: UUID(2), name: 'other' }]);
   });
 });
 

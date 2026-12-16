@@ -1,6 +1,6 @@
 import { msg } from '@lingui/core/macro';
 import type { MessageDescriptor } from '@lingui/core';
-import { shellQuote } from '@sdk';
+import { NATIVE_MODEL, shellQuote, WorkerModelTier } from '@sdk';
 
 export const CODEX_CLI_REFERENCE_URL = 'https://developers.openai.com/codex/cli/reference#global-flags';
 
@@ -103,8 +103,11 @@ export interface ResumeCommandOptions {
   chrome?: boolean;
   debug?: boolean;
   worktree?: boolean;
-  model?: string | null;
+  pendingModel?: string | null;
+  pinnedModel?: string | null;
 }
+
+const MODEL_POLICIES = new Set<string>([NATIVE_MODEL, ...Object.values(WorkerModelTier)]);
 
 /** Build the vendor command run by the Session Info "open terminal" action. */
 export function buildSessionResumeCommand({
@@ -114,11 +117,14 @@ export function buildSessionResumeCommand({
   chrome,
   debug,
   worktree,
-  model,
+  pendingModel,
+  pinnedModel,
 }: ResumeCommandOptions): string | null {
   const vendor = workerCliVendor(workerType);
   const session = shellQuote(sessionId || '?');
-  const selectedModel = model ? shellQuote(model) : null;
+  // Let the CLI resume its own session. A new request or agent pin must be a native ID.
+  const model = pinnedModel || pendingModel;
+  const selectedModel = model && !MODEL_POLICIES.has(model) ? shellQuote(model) : null;
 
   if (vendor === 'codex') {
     const parts = ['codex'];

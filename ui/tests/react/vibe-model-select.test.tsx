@@ -5,12 +5,19 @@ import { WorkerModelTier } from '@sdk';
 import { normalizeVibeModelTier, VIBE_MODEL_DEFAULT, VibeModelSelect } from '@src/pages/flow-page/vibe-model-select';
 
 describe('VibeModelSelect', () => {
-  it('shows Endpoint default without an explicit model', () => {
-    render(<VibeModelSelect value={undefined} onChange={vi.fn()} />);
+  it('lets an inherited choice explicitly bypass the saved size without copying the displayed model', async () => {
+    const onChange = vi.fn();
+    render(
+      <VibeModelSelect value={undefined} onChange={onChange} defaultLabel="Default(current)" customNames={['na']} />,
+    );
 
-    expect(screen.getByTestId('vibe-model-select')).toHaveTextContent('Endpoint default');
+    expect(screen.getByTestId('vibe-model-select')).toHaveTextContent('Default(current)');
     expect(screen.getByTestId('vibe-model-select')).toHaveTextContent('Model');
     expect(normalizeVibeModelTier(undefined)).toBe(VIBE_MODEL_DEFAULT);
+    await userEvent.click(screen.getByTestId('vibe-model-select'));
+    expect(screen.queryByTestId('vibe-model-option-na')).toBeNull();
+    await userEvent.click(await screen.findByTestId('vibe-model-option-default'));
+    expect(onChange).toHaveBeenCalledWith('na');
   });
 
   it('clears an explicit concrete model without serializing the UI option', async () => {
@@ -19,7 +26,7 @@ describe('VibeModelSelect', () => {
     expect(screen.getByTestId('vibe-model-select')).toHaveTextContent('provider/exact-model');
     await userEvent.click(screen.getByTestId('vibe-model-select'));
     await userEvent.click(await screen.findByTestId('vibe-model-option-default'));
-    expect(onChange).toHaveBeenCalledWith(null);
+    expect(onChange).toHaveBeenCalledWith('na');
   });
 
   it('emits portable worker model tiers', async () => {

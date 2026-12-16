@@ -5139,10 +5139,21 @@ async def message_run_always(self: FlowMessage) -> ApiResponse:
 async def conversation_trust_senders(self: Conversation) -> ApiResponse:
     """The user trusts every sender this conversation holds a message from."""
     from flow_sdk.builtin.user import User
-    from flow_sdk.stream_inbox.trust import held_senders, recount_untrusted
+    from flow_sdk.stream_inbox.trust import held_senders, restamp
 
     if not await User.trust_senders(await held_senders(str(self.id))):
-        await recount_untrusted(str(self.id))  # nobody to trust, nothing released: the count may still be stale
+        await restamp([self.id])  # nobody to trust, nothing released: the count may still be stale
+    return ApiSuccessResponse(data=None)
+
+
+@action.post(action_name="block-senders", types=["conversation"])
+async def conversation_block_senders(self: Conversation) -> ApiResponse:
+    """The user blocks every sender this conversation holds a message from."""
+    from flow_sdk.builtin.user import User
+    from flow_sdk.stream_inbox.trust import held_senders, restamp
+
+    if not await User.block_senders(await held_senders(str(self.id))):
+        await restamp([self.id])  # nobody to block: the count may still be stale
     return ApiSuccessResponse(data=None)
 
 

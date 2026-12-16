@@ -13,7 +13,7 @@ import {
 export interface DeploymentSuggestion {
   /** The deployment's id. */
   id: string;
-  /** The agent it runs, then the deployment: `helper · production`. */
+  /** Its agent's name, with the environment when the agent has several: `helper · staging`. */
   name: string;
 }
 
@@ -28,6 +28,7 @@ export interface HubDeploymentRow {
   id?: string | null;
   name?: string | null;
   main_agent_id?: string | null;
+  environment?: string | null;
   agent_mode?: string | null;
   template_deployment_id?: string | null;
   identity?: string | null;
@@ -67,16 +68,18 @@ function answersConversations(row: HubDeploymentRow): boolean {
 }
 
 /**
- * The deployments to offer (`answersConversations`), each named by its agent and then itself. The hub decides the
- * rest when one is added: which machine answers (a private deployment places the person's own) and whether the
- * caller may use it -- a refusal comes back as the answer.
+ * The deployments to offer (`answersConversations`), each under its agent's name, with the environment when the agent
+ * has several. The hub decides the rest when one is added: which machine answers (a private deployment places the
+ * person's own) and whether the caller may use it -- a refusal comes back as the answer.
  */
-export function invitableDeployments(deployments: HubDeploymentRow[], agents: HubAgentRow[]): DeploymentSuggestion[] {
-  const agentNames = new Map(agents.map((a) => [`agent-${a.id ?? ''}`, (a.name ?? '').trim()]));
-  return deployments.filter(answersConversations).map((d) => {
-    const own = (d.name ?? '').trim() || (d.id as string);
-    const agent = agentNames.get(d.main_agent_id as string);
-    return { id: d.id as string, name: agent ? `${agent} · ${own}` : own };
+export function invitableDeployments(agents: HubAgentRow[], deployments: HubDeploymentRow[]): DeploymentSuggestion[] {
+  const names = new Map(agents.map((a) => [`agent-${a.id}`, (a.name ?? '').trim()]));
+  const offered = deployments.filter(answersConversations);
+  return offered.map((d) => {
+    const id = d.id as string;
+    const name = names.get(d.main_agent_id as string) || (d.name ?? '').trim() || id;
+    const several = offered.some((other) => other.id !== id && other.main_agent_id === d.main_agent_id);
+    return { id, name: several && d.environment ? `${name} · ${d.environment}` : name };
   });
 }
 
@@ -92,10 +95,10 @@ export function deploymentParticipant(deployment: DeploymentSuggestion): Convers
   return deploymentAsParticipant(deployment.id, deployment.name);
 }
 
-/** The hub rows of *type* the caller may see, with `query`. */
-async function hubRows<T>(type: string, query: Record<string, string>): Promise<T[]> {
+/** The caller's hub rows of *type*, each with the caller's permissions on it. */
+async function hubRows<T>(type: string): Promise<T[]> {
   const action = hubAction('', type, null, 'GET');
-  action.queryParameters = query;
+  action.queryParameters = { expand: 'permissions' };
   const rows = await dataManager.callAction<undefined, T[]>(action);
   return Array.isArray(rows) ? rows : [];
 }
@@ -109,11 +112,8 @@ export function useDeploymentSuggestions(enabled: boolean): { deployments: Deplo
   useEffect(() => {
     if (!enabled) return;
     let current = true;
-    void Promise.all([
-      hubRows<HubDeploymentRow>(Deployment.type, { expand: 'permissions' }),
-      hubRows<HubAgentRow>(Agent.type, {}),
-    ])
-      .then(([rows, agents]) => invitableDeployments(rows, agents))
+    void Promise.all([hubRows<HubAgentRow>(Agent.type), hubRows<HubDeploymentRow>(Deployment.type)])
+      .then(([agentRows, deploymentRows]) => invitableDeployments(agentRows, deploymentRows))
       .catch(() => [])
       .then((offered) => {
         if (current) setDeployments(offered);
