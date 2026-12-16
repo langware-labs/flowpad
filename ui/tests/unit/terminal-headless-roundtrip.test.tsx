@@ -372,7 +372,7 @@ const ui = (marker: string) => (
 );
 
 describe('InteractiveTerminal — headless (pty_mode) round trip re-initializes xterm', () => {
-  it('re-opens a terminal into the re-mounted container after chat → terminal', () => {
+  it('re-opens a terminal into the re-mounted container after chat → terminal', async () => {
     headless = false;
     const { container, rerender } = render(ui('r1'));
 
@@ -390,7 +390,8 @@ describe('InteractiveTerminal — headless (pty_mode) round trip re-initializes 
     act(() => {
       vi.advanceTimersByTime(20);
     });
-    expect(container.querySelector('[data-testid="simple-chat"]')).toBeTruthy();
+    // The chat pane is a lazy chunk: wait for it to load, not just to mount.
+    await vi.waitFor(() => expect(container.querySelector('[data-testid="simple-chat"]')).toBeTruthy());
     expect(container.contains(firstContainer)).toBe(false);
     expect(xtermSpies.open.calls).toBe(1); // no phantom re-init while headless
 
