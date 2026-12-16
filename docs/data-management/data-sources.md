@@ -148,9 +148,9 @@ what its items ARE — and the loader refuses a class that extends `Source` dire
 | `MessageSource` (a `RecordSource`) | messages (`MessageData`) in conversations | `SourceItem`s, projected into the stream inbox; answered through the source | the other 15 |
 
 The family is declared (it is the payload shape and the destination); the class then implements
-the access protocols it can honour the access protocols it can honour
+the access protocols it can honour
 (`Listable`, `Readable`, `Messaging`, `Verifiable`, `Choosing`,
-`Identified`, `StableHandle`) — a capability is discovered by `isinstance`, never
+`Identified`, `StableHandle`, `EntryAnswering`) — a capability is discovered by `isinstance`, never
 declared. A source class may also offer `ensure_sources()` (a classmethod): on start and login
 `ensure_driver_sources` calls it so the driver makes the sources this login should have (the
 help desk makes one per desk the user staffs). A source answers *what is there* and *what
@@ -232,6 +232,15 @@ protocols the class implements. The registry is a `KindRegistry` keyed on `provi
 miss answers `None`, and `sync_source` records that as the `unknown_provider` config
 error rather than crashing the poller.
 
+### Writing to the outside system
+
+`DataSource.create_item` / `update_item` / `delete_item` change one record in the outside system (a `Mutable`
+driver); `answer_item` sets only the person's own Yes / No / Maybe on a calendar entry (an `EntryAnswering` driver).
+A read-only source refuses all four before any provider I/O. The record the provider answers is stored at once
+through `ingest_items`; a deleted one is removed here too. Over REST a failure is 404 (no such record), 403 (a
+read-only source, or the provider denied access), 400 (bad input, or a driver that cannot) or 422 (the provider
+refused it or did not answer, in its own words).
+
 Callers send through `DataSource.send(MessageSpec)`, which validates the common
 message shape before delegating to the driver's `send()` hook. Its files are checked
 against the class's `files` before any provider I/O (a refusal names the file, the limit
@@ -287,6 +296,8 @@ deliberately, so the poller reaches `sync_source` and the card can show
 runs two layers in order — the channel's OAuth probe (the same one the
 Connections "Test" button uses), then the source's own `Verdict` — and
 moves the source to `ACTIVE` (due on the next tick) only when both pass.
+A source in a project is set up as a node of that project's setup tree. One in no project has a run of its own when
+its driver signs in (`start_source_setup`, `flow_sdk/builtin/project_setup.py`); any other is only verified.
 A `Verdict` that is not ready because the provider turned the credential itself
 down says so (`refused=True`, or the driver raises `AccessDenied`): the source is
 stamped `access_denied`, and its setup asks for that credential again instead of

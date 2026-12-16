@@ -29,6 +29,7 @@ one, and shows whether each is actually alive. Everything lives under
 | `DataSourceDialog.tsx` | Add/edit form driven entirely by the installed `DataDriver`s. Writes `name`, `provider`, `account_key`, `config`, `status`, `poll_interval_seconds`, `window_days`; never `kind` or `channel` (the driver sets those on first poll). |
 | `SourceMenu.tsx` | The "more" menu: pause/resume, edit, replay, open a spec-shipped editor app, Events, Runs, delete. |
 | `ReplayDialog.tsx` | Optional `since` date, then `source.replay(since)`. |
+| `use-owned-sources.ts` | `useOwnedSources(owner, accepts)`: one owner's sources of one sort, by name. The stream inbox's channel line and the Calendar page both read it. Call it once per screen (one subscription per mount), with a stable `accepts`. |
 | `use-source-specs.ts` | `sourcesQuery` (shared with the stream inbox) and `useSourceSpecs()` → `{ specs, specFor(provider) }`. |
 | `source-form.ts` | Pure draft/validation helpers (`emptyDraft`, `specFields`, `validateDraft`, `buildConfig`, `accountKeyFor`); unit-tested in `ui/tests/unit/data-source-form.test.ts`. |
 | `status-style.ts`, `health-style.ts` | Chip label/colour tables keyed by `SourceStatus` and `SourceHealth`. |
@@ -62,6 +63,7 @@ each `this.post('<action>')` → `dataManager.callAction(ActionInfo)` →
 | `verify()` | `verify` | card **Verify** (setup panel) |
 | `replay(since?)` | `replay` | `ReplayDialog` |
 | `requestPoll()` | `request_poll` | `useAttentionPolling` |
+| `answerItem(itemId, answer)` | `answer_item` | the Calendar page's **Yes / No / Maybe** (`CalendarEntryPanel`) |
 | `reset()`, `purgeItems()` | `reset`, `purge_items` | not wired to this screen |
 
 Pause/resume is not an action: the card sets `status` to `'disabled'` or back to

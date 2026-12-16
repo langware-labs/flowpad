@@ -28,7 +28,9 @@ agentic-assets/data_source/work_gmail/
                    #  "data_driver_name": "gmail", "data_driver_config": {...}, "owner": ...}
 ```
 
-**Where it is saved is asked, not inferred.** The add form offers **Me** (the user scope:
+**Where it is saved is asked, not inferred.** A driver that does not support projects
+([`supports_projects`](data-sources.md#traits) is `False`: a calendar) settles it first: its source is always saved
+for Me, whatever agent or project it was created for. For every other driver the add form offers **Me** (the user scope:
 `~/agentic-assets/data_source/` on prod, `<instance>/home/agentic-assets/data_source/` elsewhere —
 in no project, never in git) or **Project** (the open project's folder). A message channel starts on
 Me: whose LinkedIn or WhatsApp it is is not the project's business. Any other data source starts on
