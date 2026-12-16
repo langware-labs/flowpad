@@ -244,7 +244,7 @@ async def test_failed_launch_after_shell_bind_stops_partial_shell_and_rolls_back
             AgenticProcess,
             "_get_or_create_shell",
             new_callable=AsyncMock,
-            return_value=launch_shell,
+            return_value=(launch_shell, False, None),
         ),
         patch.object(AgenticProcess, "save", new_callable=AsyncMock),
     ):

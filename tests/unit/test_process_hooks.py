@@ -539,8 +539,8 @@ async def test_each_worker_launch_entry_prepares_once_with_runtime_parity(
 
     shell = Shell()
 
-    async def get_shell(_self):
-        return shell
+    async def get_shell(_self, *, save=True):
+        return shell if save else (shell, False, None)
 
     monkeypatch.setattr(AgenticProcess, "_get_or_create_shell", get_shell)
     monkeypatch.setattr(cli_worker_base_driver, "worker_path_env", lambda _worker: {"PATH": "/bin"})
