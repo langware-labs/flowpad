@@ -79,6 +79,11 @@ async def _next_unseen_pty_output(
 _TYPING: set[asyncio.Task] = set()
 
 
+#: Most queued chunks one ``_OutputFeed.next`` joins, so a flooding terminal returns in bounded batches.
+#: 32 is libuv's cap on reads per wakeup; at the PTY's 16 KiB reads that is about 512 KiB.
+_MAX_CHUNKS_PER_NEXT = 32
+
+
 class _OutputFeed:
     """A terminal's output from one moment on: what it had printed (this PTY generation) when the
     feed opened, then each new chunk as it is written — the live queue, never a re-read of the
@@ -94,7 +99,8 @@ class _OutputFeed:
         """The next chunk(s) not already in ``initial``; ``b""`` after *timeout* or once the PTY closed.
 
         Coalesces any additional unseen chunks already queued so bursty PTY output is
-        decoded and scanned once instead of once per read frame.
+        decoded and scanned once instead of once per read frame, up to ``_MAX_CHUNKS_PER_NEXT``;
+        the rest stays queued for the next call.
         """
         if self.closed:
             return b""
@@ -106,7 +112,7 @@ class _OutputFeed:
             self.closed = True
             return b""
         parts = [chunk]
-        while True:
+        for _ in range(_MAX_CHUNKS_PER_NEXT - 1):
             try:
                 item = self._queue.get_nowait()
             except asyncio.QueueEmpty:
