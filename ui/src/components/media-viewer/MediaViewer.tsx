@@ -2,7 +2,7 @@ import { Trans } from '@lingui/react/macro';
 import { AssetEditor } from '@sdk';
 import { PrimaryContentFallback, usePrimaryContentPending } from '@sdk/react/primary-content';
 import { AlertCircle, Pencil } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useDownloadUrl } from '@src/hooks/use-download-url';
 import { MediaPager } from './MediaPager';
 
@@ -26,11 +26,10 @@ export function MediaViewer({
 }) {
   const { url, subPath, revision, typeId } = useDownloadUrl(path);
   const [editing, setEditing] = useState(false);
-  // Which source settled, not a flag reset by an effect: a cached image can fire
-  // onLoad before any reset effect would run.
-  const sourceKey = `${url}|${revision}`;
-  const [settledKey, setSettledKey] = useState<string | null>(null);
-  const imageSettled = settledKey === sourceKey;
+  const [imageSettled, setImageSettled] = useState(false);
+  useEffect(() => {
+    setImageSettled(false);
+  }, [url, revision]);
   usePrimaryContentPending(kind === AssetEditor.IMAGE && !!url && !editing && !imageSettled);
 
   if (!url) {
@@ -73,8 +72,8 @@ export function MediaViewer({
             key={revision}
             src={url}
             alt={subPath}
-            onLoad={() => setSettledKey(sourceKey)}
-            onError={() => setSettledKey(sourceKey)}
+            onLoad={() => setImageSettled(true)}
+            onError={() => setImageSettled(true)}
             className="max-h-full max-w-full object-contain"
             data-testid="media-viewer-image"
           />

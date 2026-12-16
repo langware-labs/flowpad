@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { onDependencyLoaded } from '@sdk';
 import { Button } from '@src/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { AskForm } from '@src/components/ask/AskForm';
@@ -7,10 +8,23 @@ import { SetupFailureActions } from './SetupFailureActions';
 import { useSetupFix } from './use-setup-fix';
 import { SetupTreeView } from './SetupTreeView';
 import { useProjectLoad } from './use-project-load';
-import { useProjectLoadStore, type ProjectLoadPayload } from './project-load-store';
+import { openProjectLoad, useProjectLoadStore, type ProjectLoadPayload } from './project-load-store';
 
 export function ProjectLoadDialogRoot() {
   const { open, payload, setOpen } = useProjectLoadStore();
+  useEffect(
+    () =>
+      onDependencyLoaded((dependency) => {
+        if (dependency.project_id && dependency.lifecycle && dependency.lifecycle.state !== 'ready') {
+          openProjectLoad({
+            projectId: dependency.project_id,
+            projectName: dependency.label || dependency.name,
+            initial: dependency.lifecycle,
+          });
+        }
+      }),
+    [],
+  );
   return open && payload ? (
     <ProjectLoadDialog key={payload.projectId} {...payload} onClose={() => setOpen(false)} />
   ) : null;
