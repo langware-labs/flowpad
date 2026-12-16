@@ -142,12 +142,12 @@ describe('AskForHelpDialog — one screen', () => {
 });
 
 describe('AskForHelpButton — the current task button', () => {
-  it('with no open help task, a click asks anew', () => {
+  it('with no open help task, a click asks anew', async () => {
     render(<AskForHelpButton projectId={P1} sessionTypeId={null} origin="vibe" />);
 
     fireEvent.click(screen.getByTestId('vibe-assign-task'));
 
-    expect(screen.getByTestId('ask-for-help-form')).toBeInTheDocument();
+    expect(await screen.findByTestId('ask-for-help-form')).toBeInTheDocument();
   });
 
   it('lists my open help tasks here, each opening the conversation it was asked in', async () => {
@@ -256,7 +256,7 @@ describe('AskForHelpButton — the current task button', () => {
     });
     fireEvent.click(await screen.findByTestId('vibe-help-new'));
 
-    expect(screen.getByTestId('ask-for-help-form')).toBeInTheDocument();
+    expect(await screen.findByTestId('ask-for-help-form')).toBeInTheDocument();
   });
 });
 
