@@ -371,7 +371,9 @@ const TerminalPanelBody: React.FC<{
       !activeProcess.isHeadless &&
       (runtimeStatus === 'idle' || runtimeStatus === 'starting'));
   const isHydratingProcess = isProcess && !activeProcess;
-  usePrimaryContentPending(isActive && (isStartingState || isHydratingProcess));
+  // Only identity/content reads hold the barrier (docs/boot.md); a session that is
+  // still starting must not delay the top bar, footer or harness login gate.
+  usePrimaryContentPending(isActive && isHydratingProcess);
 
   return (
     <div
