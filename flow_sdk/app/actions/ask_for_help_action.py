@@ -42,6 +42,7 @@ from flow_sdk.builtin.conversation import Conversation, ConversationKind
 from flow_sdk.builtin.conversation_channel import DIAGNOSIS
 from flow_sdk.builtin.flow_message import (
     HELP_REQUEST_FILE,
+    AttachmentType,
     DeliveryStatus,
     FlowMessage,
     FlowMessageKind,
@@ -410,9 +411,30 @@ async def _dependencies_said(project_id: Optional[str]) -> str:
     return f"\n\nThis project's dependencies -- not the person's files, never edit them:\n{listed}"
 
 
+async def _files_said(conversation_id: Optional[str]) -> str:
+    """The files the person attached to the request, as paths the agent can open: a screenshot often says more
+    than the words."""
+    from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
+    from flow_sdk.storage import get_entity_embedded_storage  # noqa: PLC0415
+
+    conv = await Conversation.get_one({"id": conversation_id}) if conversation_id else None
+    fm = await _opening_message(conv) if conv is not None else None
+    if fm is None:
+        return ""
+    storage = get_entity_embedded_storage(TypeId(type="flow_message", id=fm.id))
+    attached = [
+        storage.get_storage_path(a.data)
+        for a in fm.attachment or []
+        if a.attachment_type == AttachmentType.FILE and not a.data.endswith(".value.json")
+    ]
+    if not attached:
+        return ""
+    return "The person attached these files -- open them first:\n" + "\n".join(f"- {path}" for path in attached)
+
+
 async def _diagnose(ask: AskForHelpRequest):
-    """Report requests use the project's checks. Diagnose & fix uses the CLI agent
-    to assess shared requests and attempt repairs only for private requests."""
+    """Report requests use the project's checks. Diagnose & fix uses the CLI agent: for a shared request it finds
+    the root cause and changes nothing, for a private one it also repairs."""
     from flow_sdk.diagnose import DiagnosePurpose, build_flow_context, run_diagnose  # noqa: PLC0415
     from flow_sdk.schema.data_spec.diagnose_spec import DiagnosisSpec  # noqa: PLC0415
 
@@ -432,7 +454,9 @@ async def _diagnose(ask: AskForHelpRequest):
             DEFAULT_TRANSCRIPT_TIMEOUT_S,
             emit=emit,
             triage=triage,
-            prompt_extra="" if triage else _REPAIR_ASK + await _dependencies_said(ask.project_id),
+            prompt_extra=await _files_said(ask.conversation_id)
+            if triage
+            else _REPAIR_ASK + await _dependencies_said(ask.project_id),
             project_id=ask.project_id,
             connection_id=ask.connection_id,
             feed=False,
@@ -452,15 +476,33 @@ async def _diagnose(ask: AskForHelpRequest):
     return await run_diagnose(ctx, label=f"Diagnosing for {to}"), None
 
 
+def _diagnosis_files(diagnosis, *, proof: bool) -> dict[str, bytes]:
+    """What a diagnosis adds to its request: its value and, with ``proof``, the logs again -- now with the
+    excerpts the agent proved the cause with."""
+    from flow_sdk.schema.data_spec.logs_spec import LogsSpec  # noqa: PLC0415
+
+    if diagnosis is None:
+        return {}
+    files = {DIAGNOSIS_FILE: value_json(diagnosis.model_copy(update={"logs": [], "context": None}))}
+    if proof and diagnosis.logs:
+        files[LOGS_FILE] = value_json(LogsSpec(files=diagnosis.logs))
+    return files
+
+
 async def _diagnose_then_deliver(conv_ids: list[str], ask: AskForHelpRequest, someone) -> None:
     """Diagnose, post the diagnosis into each of the request's conversations, then deliver them. The
     diagnosis goes with the request only when the person shares the context; otherwise it waits here."""
+    from flow_sdk.diagnose import DiagnosePurpose  # noqa: PLC0415
+
     try:
-        diagnosis, diagnosis_id = await _diagnose(ask)
+        diagnosis, diagnosis_id = await _diagnose(ask.model_copy(update={"conversation_id": conv_ids[0]}))
     except Exception:  # noqa: BLE001 — the request stands without its diagnosis
         logger.warning("[ask-for-help] diagnosis failed", exc_info=True)
         diagnosis, diagnosis_id = None, None
     shared = _shares_context(ask) and DIAGNOSIS_FILE not in set(ask.left_out)
+    # Logs the person left out stay out, the agent's excerpts of them included.
+    investigated = ask.purpose is DiagnosePurpose.REPAIR and bool(ask.recipients)
+    files = _diagnosis_files(diagnosis, proof=investigated and LOGS_FILE not in ask.left_out)
     for conv_id in conv_ids:
         conv = await Conversation.get_one({"id": conv_id})
         if conv is None:
@@ -468,15 +510,16 @@ async def _diagnose_then_deliver(conv_ids: list[str], ask: AskForHelpRequest, so
         try:
             # Going to someone: the diagnosis joins the request, which has not left this computer. Anything else
             # (a private run, a request already written by an earlier send) keeps a message of its own.
-            if not (conv.hub_bound and await _fold_diagnosis(conv, diagnosis, diagnosis_id, someone, shared=shared)):
-                await _post_diagnosis(conv, diagnosis, diagnosis_id, someone, shared=shared)
+            said = (conv, diagnosis, diagnosis_id, files, someone)
+            if not (conv.hub_bound and await _fold_diagnosis(*said, shared=shared)):
+                await _post_diagnosis(*said, shared=shared)
         except Exception:  # noqa: BLE001
             logger.warning("[ask-for-help] posting the diagnosis into %s failed", conv_id, exc_info=True)
         if conv.hub_bound:
             await _first_delivery(conv, "ask-for-help")
 
 
-async def _fold_diagnosis(conv, diagnosis, diagnosis_id, someone, *, shared: bool) -> bool:
+async def _fold_diagnosis(conv, diagnosis, diagnosis_id, files, someone, *, shared: bool) -> bool:
     """Put the diagnosis into the request message itself: its last line says what was found, ``diagnosis.value.json``
     and the diagnosis chip ride on it, and its carrier stops saying "diagnosing". Done before the first delivery, so
     the hub only ever sees the finished message. False -- nothing changed -- when the message is not the one this
@@ -498,11 +541,6 @@ async def _fold_diagnosis(conv, diagnosis, diagnosis_id, someone, *, shared: boo
     if carrier_file is None:
         return False
 
-    files = (
-        {DIAGNOSIS_FILE: value_json(diagnosis.model_copy(update={"logs": [], "context": None}))}
-        if diagnosis is not None
-        else {}
-    )
     if files and not shared:
         await asyncio.to_thread(_hold, conv.id, files)  # the person reviews it before it leaves
     line = bottom_line(diagnosis) if diagnosis is not None else "could not run. You can still report it."
@@ -522,20 +560,23 @@ async def _fold_diagnosis(conv, diagnosis, diagnosis_id, someone, *, shared: boo
     carrier_path.write_bytes(value_json(carrier))
 
     if shared and files:
-        await _attach_uploaded_files(fm, [Upload(n, c) for n, c in files.items()])
+        # The logs captured on the click already ride on the message: the file is replaced, never attached twice.
+        riding = {a.data.rsplit("/", 1)[-1]: a.data for a in fm.attachment if a.attachment_type == AttachmentType.FILE}
+        for name in files.keys() & riding.keys():
+            Path(storage.get_storage_path(riding[name])).write_bytes(files[name])
+        await _attach_uploaded_files(fm, [Upload(n, c) for n, c in files.items() if n not in riding])
     if shared and diagnosis_id:
         await _attach_asset_references(fm, [f"flowpad_diagnosis-{diagnosis_id}"])
     await fm.save(someone)
     return True
 
 
-async def _post_diagnosis(conv, diagnosis, diagnosis_id, someone, *, shared: bool) -> None:
+async def _post_diagnosis(conv, diagnosis, diagnosis_id, files, someone, *, shared: bool) -> None:
     """The diagnosis, as a message of its own. ``shared``: its details go with it; else they wait here."""
     if diagnosis is None:
-        text, files = "The diagnosis could not run. You can still report it.", {}
+        text = "The diagnosis could not run. You can still report it."
     else:
         text = bottom_line(diagnosis)
-        files = {DIAGNOSIS_FILE: value_json(diagnosis.model_copy(update={"logs": [], "context": None}))}
     if files and not shared:
         await asyncio.to_thread(_hold, conv.id, files)
     await post_message(
@@ -803,7 +844,8 @@ async def _fix_then_post(conv_id: str, worker: str, recorded: frozenset[str], sh
         )
         return
     diagnosis = DiagnosisSpec.model_validate({k: v for k, v in last["diagnosis"].items() if k != "spec_kind"})
-    await _post_diagnosis(conv, diagnosis, last.get("diagnosis_id"), someone, shared=shared)
+    files = _diagnosis_files(diagnosis, proof=False)
+    await _post_diagnosis(conv, diagnosis, last.get("diagnosis_id"), files, someone, shared=shared)
 
 
 @action.post(action_name="help-request-fix", types=["conversation"])
@@ -1017,12 +1059,22 @@ async def _opening_messages(conv_ids: list[str]) -> dict[str, FlowMessage]:
     the event loop for 2.5 s on prod (RCA 2026-12-03)."""
     if not conv_ids:
         return {}
-    written_here = ExpressionNode(op=QueryOp.OR, operands=[
-        ExpressionNode(op=QueryOp.EQ, operands=["outbound", True]),
-        ExpressionNode(op=QueryOp.EQ, operands=["delivery_status", DeliveryStatus.PENDING_SEND.value]),
-    ])
-    rows = await FlowMessage.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.AND, operands=[
-        ExpressionNode(op=QueryOp.IN, operands=["conversation_id", conv_ids]), written_here])), hydrate=False)
+    written_here = ExpressionNode(
+        op=QueryOp.OR,
+        operands=[
+            ExpressionNode(op=QueryOp.EQ, operands=["outbound", True]),
+            ExpressionNode(op=QueryOp.EQ, operands=["delivery_status", DeliveryStatus.PENDING_SEND.value]),
+        ],
+    )
+    rows = await FlowMessage.get_all(
+        QueryFilter(
+            match=ExpressionNode(
+                op=QueryOp.AND,
+                operands=[ExpressionNode(op=QueryOp.IN, operands=["conversation_id", conv_ids]), written_here],
+            )
+        ),
+        hydrate=False,
+    )
     firsts: dict[str, FlowMessage] = {}
     # Same order as ``Conversation.messages``: event time first, then arrival; drafts are not in a conversation.
     for fm in sorted((r for r in rows if not r.is_draft), key=lambda m: str(m.sent_at or m.created_date or "")):
@@ -1281,8 +1333,14 @@ async def help_requests() -> ApiResponse:
     task_match = {"kind": "vibe", **({"project_id": project_id} if project_id else {})}
     tasks = [t for t in await Task.get_all(QueryFilter(match=task_match)) if t.conversation_id]
     task_ids = sorted({str(t.conversation_id) for t in tasks})
-    task_convs = {str(c.id): c for c in (await Conversation.get_all(QueryFilter(
-        match=ExpressionNode(op=QueryOp.IN, operands=["id", task_ids]))) if task_ids else [])}
+    task_convs = {
+        str(c.id): c
+        for c in (
+            await Conversation.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", task_ids])))
+            if task_ids
+            else []
+        )
+    }
     openings = await _opening_messages(sorted({str(c.id) for c in convs} | set(task_convs)))
 
     for conv in convs:

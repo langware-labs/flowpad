@@ -285,6 +285,20 @@ Root cause   the diagnosis, one line (`DiagnosisSpec.title`)
 - Any failure calls `onNoPortal` with the reason, and the ask dialog shows "Guides couldn't load — Retry guides".
 - On `not_configured`, the ask dialog opens on the person picker.
 
+### The diagnosis looks for the root cause (2026-12-16)
+
+A request sent to someone with a diagnosis is investigated first, by the same agent and skill as `flow diagnose`
+(`flow-diagnose`, `references/problem-types.md`): which kind of problem it is, when it happened, what proves the cause.
+The kinds live in the skill, not in code: a crash, a button that never works and a wording complaint need different proof.
+
+- It reads whatever it needs on this computer and changes nothing (`_run_diagnose(triage=True)`). The files the person
+  attached are handed to it by path.
+- The excerpts that prove the cause go into a temporary folder; the runner puts them first in the request's
+  `logs.value.json`. Every log line that travels loses secrets, emails, the name in a home folder, and addresses beyond
+  the kind of screen (`hide_personal`). Logs the person left out stay out, the excerpts too.
+- A cause it cannot prove is said to be unknown, with the exact question to ask or file to get.
+- The request leaves when the diagnosis ends, so it arrives later than one with only the fixed checks.
+
 ### What the top bar button counts (2026-12-13)
 
 The badge is how many things wait on me, and the "Asked of you" tab lists them. One rule, in
