@@ -90,6 +90,7 @@ import { attachmentFileName, messageSummary } from './ChannelMessageExtras';
 import { SessionEventLine } from './SessionEventLine';
 import { SessionCard } from './SessionCard';
 import { PromptRequestAnswerContext } from './attachment-actions';
+import { LatestScroll } from './LatestScroll';
 import { MessageComposer } from './MessageComposer';
 import { ConversationActions, ConversationEndedLine } from './ConversationActions';
 import { useImplementPlan } from './useImplementPlan';
@@ -1765,7 +1766,8 @@ export function ConversationView({
     </>
   );
 
-  const footer = (
+  /** The lines that close the feed; they scroll with it (embedded, they sit with the composer, in its slot). */
+  const notices = (
     <>
       {/* A channel's conversation is answered by the owning agent's run, not by this pane —
           so show that run working, and a caller mid-sentence, while it happens. */}
@@ -1779,11 +1781,6 @@ export function ConversationView({
         </p>
       )}
 
-      {/* Always render the reply composer. A pending draft (e.g. an "Approve &
-          Execute" auto-reply awaiting review) renders above as its own editable
-          bubble with Send/Discard — but it must not block composing a fresh reply.
-          The plain composer never auto-creates a draft, so there's no duplication
-          loop. */}
       {/* Deliberately does NOT name the outcome. Whether a reply is delivered
           or parked as a draft is the transport's business — Agentmail sends,
           the Gmail connector can only draft — and the composer learns which
@@ -1811,68 +1808,66 @@ export function ConversationView({
         members={memberRoster}
         projectId={attachmentProjectId}
       />
-      {/* Held until the message window lands: on an empty feed it would sit at the top for a frame, then jump. */}
-      {feedLoaded && (
-        // On a phone the composer stays pinned to the bottom of the screen while the feed scrolls.
-        <div className="max-md:sticky max-md:bottom-0 max-md:z-10 max-md:bg-background max-md:pb-2">
-          {closedNotice ? (
-            <TicketClosedBar
-              closedBy={closedNotice.closedBy}
-              at={closedNotice.at}
-              busy={settling}
-              onReopen={() => void handleSettle()}
-              onAskNew={() => requestUiAction('ask-for-help-dialog')}
-            />
-          ) : (
-            <>
-              <HelpRequestBar conversationId={conversationId} />
-              <MessageComposer
-                // One composer per conversation and thread: each holds its own draft.
-                key={threadId ?? ''}
-                draftThread={threadId ?? null}
-                onRestoreReply={(id) => {
-                  const answered = messagesById.get(id);
-                  if (answered) setReplyTo(answered);
-                }}
-                conversationId={conversationId}
-                onSent={() => void refetch()}
-                // A source-backed conversation replies into its channel, not the hub.
-                channel={channel}
-                onChannelSent={(text) => {
-                  setNotSent(null);
-                  setSendingText(text);
-                }}
-                mentionable={embed?.mentionable ?? participants}
-                viewerId={cloudUserId}
-                placeholder={
-                  lockedText ??
-                  (remoteLocked
-                    ? remoteNotApproved
-                      ? t`This phone is not approved`
-                      : t`Locked`
-                    : isRemoteControl
-                      ? t`Message the assistant…`
-                      : (embed?.placeholder ?? composerPlaceholder))
-                }
-                disabled={!!lockedText || remoteLocked}
-                onSend={sendItAgain}
-                agentId={agentId ?? undefined}
-                sessionHost={channelSpec && !channelSpec.hosts_sessions ? null : sessionHost}
-                onStartLiveSession={() => void startLiveSession()}
-                channelAcceptsFiles={!!channelSpec?.accepts_attachments}
-                replyTo={
-                  replyTo
-                    ? { id: replyTo.id ?? '', ...messageSummary(replyTo, t`Someone`), inThread: !channelSpec?.quotes }
-                    : null
-                }
-                onClearReply={() => setReplyTo(null)}
-                threadTarget={threadTarget}
-                onTaskIt={handleTaskIt}
-              />
-            </>
-          )}
-        </div>
-      )}
+    </>
+  );
+
+  /** The input line: never part of the scroll. Held until the message window lands, which says if it is closed.
+   *  A pending draft (e.g. an "Approve & Execute" auto-reply awaiting review) is its own editable bubble in the
+   *  feed and does not block a fresh reply here: this composer never auto-creates a draft. */
+  const composer = !feedLoaded ? null : closedNotice ? (
+    <TicketClosedBar
+      closedBy={closedNotice.closedBy}
+      at={closedNotice.at}
+      busy={settling}
+      onReopen={() => void handleSettle()}
+      onAskNew={() => requestUiAction('ask-for-help-dialog')}
+    />
+  ) : (
+    <>
+      <HelpRequestBar conversationId={conversationId} />
+      <MessageComposer
+        // One composer per conversation and thread: each holds its own draft.
+        key={threadId ?? ''}
+        draftThread={threadId ?? null}
+        onRestoreReply={(id) => {
+          const answered = messagesById.get(id);
+          if (answered) setReplyTo(answered);
+        }}
+        conversationId={conversationId}
+        onSent={() => void refetch()}
+        // A source-backed conversation replies into its channel, not the hub.
+        channel={channel}
+        onChannelSent={(text) => {
+          setNotSent(null);
+          setSendingText(text);
+        }}
+        mentionable={embed?.mentionable ?? participants}
+        viewerId={cloudUserId}
+        placeholder={
+          lockedText ??
+          (remoteLocked
+            ? remoteNotApproved
+              ? t`This phone is not approved`
+              : t`Locked`
+            : isRemoteControl
+              ? t`Message the assistant…`
+              : (embed?.placeholder ?? composerPlaceholder))
+        }
+        disabled={!!lockedText || remoteLocked}
+        onSend={sendItAgain}
+        agentId={agentId ?? undefined}
+        sessionHost={channelSpec && !channelSpec.hosts_sessions ? null : sessionHost}
+        onStartLiveSession={() => void startLiveSession()}
+        channelAcceptsFiles={!!channelSpec?.accepts_attachments}
+        replyTo={
+          replyTo
+            ? { id: replyTo.id ?? '', ...messageSummary(replyTo, t`Someone`), inThread: !channelSpec?.quotes }
+            : null
+        }
+        onClearReply={() => setReplyTo(null)}
+        threadTarget={threadTarget}
+        onTaskIt={handleTaskIt}
+      />
     </>
   );
 
@@ -1881,15 +1876,24 @@ export function ConversationView({
       <>
         {embed.controlsSlot && createPortal(controls, embed.controlsSlot)}
         {feed}
-        {embed.composerSlot && createPortal(<div className="space-y-1.5">{footer}</div>, embed.composerSlot)}
+        {embed.composerSlot &&
+          createPortal(
+            <div className="space-y-1.5">
+              {notices}
+              {composer}
+            </div>,
+            embed.composerSlot,
+          )}
       </>
     );
   }
   return (
-    <div className="space-y-3">
-      {controls}
-      {feed}
-      {footer}
-    </div>
+    <LatestScroll className="relative px-4 pt-3" after={<div className="shrink-0 px-4 py-2">{composer}</div>}>
+      <div className="space-y-3">
+        {controls}
+        {feed}
+        {notices}
+      </div>
+    </LatestScroll>
   );
 }

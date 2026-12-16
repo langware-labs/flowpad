@@ -24,7 +24,6 @@ import { TicketHeaderChips } from './TicketHeaderChips';
 import { HelpTurnChip } from '@src/components/help/help-request';
 import { ConversationMarkChips } from './ChannelMessageExtras';
 import { ProjectChip } from '@src/components/project/ProjectChip';
-import { LatestScroll } from '@src/components/conversation/LatestScroll';
 import { TicketPage } from './TicketPage';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { ConversationTasksPanel } from './ConversationTasksPanel';
@@ -284,7 +283,6 @@ export function ConversationPanel({
     variant === 'compact'
       ? 'flex items-center gap-1.5 text-xs font-medium text-muted-foreground'
       : 'flex h-9 flex-shrink-0 items-center gap-2 border-y border-border px-4 text-xs font-medium text-muted-foreground';
-  const bodyWrapper = variant === 'compact' ? 'mt-1' : 'px-4 pt-3';
 
   // The Tasks tab: every task of this conversation, counted.
   const conversationTasks = useConversationTasks(conversationId);
@@ -391,11 +389,9 @@ export function ConversationPanel({
             // A help-desk ticket, for its desk's staff: the ticket and the team's conversation, side by side.
             <TicketPage key={conversationId} {...viewProps} />
           ) : (
-            <LatestScroll className={`${bodyWrapper} relative`}>
-              {/* Keyed so switching conversations RESETS the view's local state. Without it the instance is
-                  reused and an in-flight "composing…" line follows you into the next conversation. */}
-              <ConversationView key={conversationId} {...viewProps} />
-            </LatestScroll>
+            // Keyed so switching conversations RESETS the view's local state. Without it the instance is
+            // reused and an in-flight "composing…" line follows you into the next conversation.
+            <ConversationView key={conversationId} {...viewProps} />
           )}
         </div>
 
