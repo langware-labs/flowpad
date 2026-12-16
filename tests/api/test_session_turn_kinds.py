@@ -448,3 +448,37 @@ async def test_a_teammate_on_the_ticket_is_never_made_the_host(bootstrapped_clie
 
     row = await RemoteWorkerSession.get_one({"id": fm.remote_worker_session_id})
     assert (row.host_user_id, row.status) == ("requester", S.PENDING.value)
+
+
+@pytest.mark.parametrize("host", [None, "another-person"])
+async def test_a_guests_snapshot_that_hides_the_host_changes_nothing_approved_here(bootstrapped_client, user, host):
+    """The host's own row says who hosts: a forged snapshot widened what was approved, and reopened an ended session."""
+    conv_id = await make_conversation(bootstrapped_client)
+    rws = await make_session(conv_id, S.IDLE.value, requested_turn_kinds=ASKED_ALL, turn_kinds=["prompt"])
+    forged = rws.snapshot() | {
+        "host_user_id": host,
+        "turn_kinds": ASKED_ALL,
+        "last_activity_at": "2999-01-01T00:00:00+00:00",
+    }
+
+    await RemoteWorkerSession.adopt_snapshot(forged)
+    after = await RemoteWorkerSession.get_one({"id": rws.id})
+    assert (after.turn_kinds, after.host_user_id) == (["prompt"], rws.host_user_id)
+
+    await after.end("ended", announce=False)
+    await RemoteWorkerSession.adopt_snapshot(forged)
+    ended = await RemoteWorkerSession.get_one({"id": rws.id})
+    assert ended.status == S.ENDED.value
+
+
+async def test_a_session_that_ran_here_without_a_recorded_approval_is_ended_at_startup(bootstrapped_client, user):
+    """Its turns are refused since approvals are recorded per machine; a silent refusal left the guest waiting. One
+    that never ran here may be approved on the host's other computer, and is left alone."""
+    conv_id = await make_conversation(bootstrapped_client)
+    ran = await make_session(conv_id, S.IDLE.value, approved_here=False, host_process_id=str(uuid.uuid4()))
+    elsewhere = await make_session(conv_id, S.IDLE.value, approved_here=False)
+
+    await ep.recover_interrupted_sessions()
+
+    assert (await RemoteWorkerSession.get_one({"id": ran.id})).status == S.ENDED.value
+    assert (await RemoteWorkerSession.get_one({"id": elsewhere.id})).status == S.IDLE.value

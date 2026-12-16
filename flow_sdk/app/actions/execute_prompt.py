@@ -1339,7 +1339,13 @@ async def recover_interrupted_sessions() -> None:
         return
 
     sessions = await _sessions_in(ACTIVE_STATUSES)
-    mine = [s for s in sessions if s.conversation_id and s.host_user_id == me and s.approved_here]
+    hosted = [s for s in sessions if s.conversation_id and s.host_user_id == me]
+    for session in hosted:
+        # It ran here (the process is never shipped) and was approved before approvals were recorded per machine: its
+        # turns are refused now, so the guest is told instead of left waiting.
+        if session.host_process_id and not session.approved_here:
+            await session.end("ended", announce=True, someone_typeid=someone_typeid)
+    mine = [s for s in hosted if s.approved_here]
     if not mine:
         return
 

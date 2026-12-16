@@ -341,7 +341,9 @@ class TurnEngine:
         tools, skills and servers -- keeping what was said in it. Whether anything changed.
 
         An update that moved the agent to another prompt or model must not leave every ongoing conversation on the old
-        one. Its worker stays: a session lives in the vendor's own transcript."""
+        one. Its worker stays: a session lives in the vendor's own transcript. So when the definition moved to another
+        worker, its model and options are that worker's, and this session keeps the model it has."""
+        from flow_sdk.builtin.agent import worker_type_value  # noqa: PLC0415
         from flow_sdk.builtin.agent_run import (  # noqa: PLC0415
             DEFINITION,
             create_agentic_process_from_agent,
@@ -357,15 +359,21 @@ class TurnEngine:
                 return False
             process.cli_config = {**(process.cli_config or {}), "model": pinned}
             return True
+        stamp = definition_stamp(current, overrides)
+        moved = worker_type_value(overrides.get("worker_type") or current.worker_type) != process.worker_type
+        if moved:
+            current = current.model_copy(update={"model": None, "cli_options": {}})
+            overrides = {k: v for k, v in overrides.items() if k not in ("worker_type", "model", "cli_options")}
         fresh = await create_agentic_process_from_agent(
             current, overrides=overrides, context_data=dict(context or {}), worker_type=process.worker_type
         )
+        fresh.context_data[DEFINITION] = stamp
         held.pop("instructions", None)
         held.pop("agent_model", None)
         process.context_data = {**held, **fresh.context_data}
         config = dict(fresh.cli_config or {})
-        if requested and requested != pinned and not fresh.context_data.get("agent_model"):
-            config["model"] = requested  # the person's own choice: the definition names no model
+        if requested and (moved or requested != pinned) and not fresh.context_data.get("agent_model"):
+            config["model"] = requested  # the person's own choice, or the one this session's worker knows
         if config.get("allowed_tools"):
             config["allowed_tools"] = [*config["allowed_tools"], *(held.get(GRANTED) or [])]
         process.cli_config = config

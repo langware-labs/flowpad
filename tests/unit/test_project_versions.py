@@ -129,3 +129,48 @@ def test_a_folder_without_git_is_refused_and_untouched(machine):
     with pytest.raises(ValueError, match="not a git checkout"):
         release(agent="two")
     assert store.versions(PROJECT) == [] and (project / "agent.md").read_text() == "one"
+
+
+def test_what_the_agent_wrote_where_a_version_has_its_own_file_comes_back_with_the_version_before(machine):
+    project, release = machine
+    (project / "notes.md").write_text("the agent's")
+    (project / "יומן").mkdir()
+    (project / "יומן" / "a.md").write_text("the agent's too")
+    release(notes="the release's", **{"יומן": "x"})
+    store.switch_to(PROJECT, 2, project)
+    assert (project / "notes.md").read_text() == "the release's"
+
+    store.switch_to(PROJECT, 1, project)
+
+    assert (project / "notes.md").read_text() == "the agent's"
+    (project / "notes.md").write_text("newer")
+    store.switch_to(PROJECT, 1, project)  # asked again: what is newer stays
+    assert (project / "notes.md").read_text() == "newer"
+    assert (project / "יומן" / "a.md").read_text() == "the agent's too"
+
+
+def test_a_version_that_could_not_be_written_leaves_nothing_behind(machine, tmp_path, monkeypatch):
+    project, release = machine
+    release(agent="two")
+
+    def _full(*_a):
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "_zip_tree", _full)
+        with pytest.raises(OSError):
+            release(agent="three")
+    shutil.rmtree(tmp_path / "staged")
+    assert release(agent="four").number == 3
+    assert sorted(p.name for p in store.versions_root(PROJECT).iterdir()) == ["v1", "v2", "v3"]
+
+
+def test_a_refresh_of_a_versioned_project_is_its_next_version(machine, tmp_path):
+    project, release = machine
+    release(agent="two")
+    _commit(tmp_path / "upstream", agent="three")
+
+    commit = store.refresh(PROJECT, tmp_path / "upstream", project)
+
+    now = store.running(PROJECT)
+    assert (now.number, now.commit) == (3, commit) and (project / "agent.md").read_text() == "three"

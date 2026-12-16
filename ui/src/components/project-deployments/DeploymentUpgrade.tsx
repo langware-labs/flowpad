@@ -1,31 +1,17 @@
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { Deployment, PendingUpgrade } from '@sdk';
 import { Loader2 } from 'lucide-react';
-import { useState } from 'react';
 
 import { Button } from '@src/components/ui/button';
-import { errorMessage } from '@src/lib/error-message';
-import { notify } from '@src/notifications';
+import { useDeploymentUpdate } from './use-deployment-update';
 
 /** The update a deployment is waiting for or taking: which version, what it waits for, and Update now. */
 export function DeploymentUpgrade({ deployment, upgrade }: { deployment: Deployment; upgrade: PendingUpgrade }) {
   const { t } = useLingui();
-  const [busy, setBusy] = useState(false);
+  const { update, updating } = useDeploymentUpdate(deployment);
   const number = upgrade.version?.number;
   const commit = upgrade.commit.slice(0, 8);
   const version = number ? t`Version ${number} (${commit})` : t`The new version`;
-
-  const updateNow = async () => {
-    setBusy(true);
-    try {
-      await deployment.update({ now: true });
-    } catch (e) {
-      const failure = t`Could not update the deployment`;
-      notify.error({ title: failure, message: errorMessage(e, failure), forceToast: true });
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <div
@@ -47,11 +33,11 @@ export function DeploymentUpgrade({ deployment, upgrade }: { deployment: Deploym
             size="sm"
             variant="outline"
             className="h-7"
-            disabled={busy}
-            onClick={() => void updateNow()}
+            disabled={updating}
+            onClick={() => void update({ now: true })}
             data-testid="deployment-update-now"
           >
-            {busy && <Loader2 className="me-1 h-3 w-3 animate-spin" />}
+            {updating && <Loader2 className="me-1 h-3 w-3 animate-spin" />}
             <Trans>Update now</Trans>
           </Button>
         </>

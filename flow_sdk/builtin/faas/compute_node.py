@@ -63,28 +63,6 @@ _LOCAL_UNAME = "local"
 TERMINAL_TAB_TYPES = frozenset({"shell", "agentic_process"})
 
 
-def _refresh_tree(staging: str, target: str) -> str:
-    """Lay a delivered tree over an existing project folder; the commit it lands on, or "".
-
-    With git on both sides the folder MOVES to the delivered commit (``fetch`` +
-    ``reset --hard``): files deleted upstream go, and files this node wrote that
-    git does not track stay. ``--update-shallow`` because the hub's clone may be
-    shallow. Without git, the delivered files are copied over the folder.
-    """
-    import shutil  # noqa: PLC0415
-    import subprocess  # noqa: PLC0415
-
-    def git(cwd: str, *args: str) -> str:
-        return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
-
-    if os.path.isdir(os.path.join(staging, ".git")) and os.path.isdir(os.path.join(target, ".git")):
-        git(target, "fetch", "--quiet", "--update-shallow", staging, "HEAD")
-        git(target, "reset", "--hard", "--quiet", "FETCH_HEAD")
-        return git(target, "rev-parse", "HEAD")
-    shutil.copytree(staging, target, dirs_exist_ok=True)
-    return git(target, "rev-parse", "HEAD") if os.path.isdir(os.path.join(target, ".git")) else ""
-
-
 def build_dir_zip(local_path: str) -> BytesIO:
     """Zip a local directory tree in memory, entries relative to its root.
 
@@ -1547,6 +1525,8 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
         import shutil  # noqa: PLC0415
         import subprocess  # noqa: PLC0415
 
+        from flow_sdk.core.compute import project_versions  # noqa: PLC0415
+
         request_info = get_current_request_info()
         body = (await request_info.get_post_data() if request_info else {}) or {}
         staging_path = str(body.get("staging_path") or "")
@@ -1557,8 +1537,10 @@ print(hashlib.sha256("|".join(parts).encode()).hexdigest())
             return error
 
         try:
-            head_commit = await asyncio.to_thread(_refresh_tree, staging_path, path)
-        except (OSError, subprocess.CalledProcessError) as exc:
+            head_commit = await asyncio.to_thread(
+                project_versions.refresh, str(project.id), Path(staging_path), Path(path)
+            )
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
             detail = getattr(exc, "stderr", "") or str(exc)
             return ApiFailResponse(message=f"could not refresh the project: {str(detail)[:300]}", status_code=500)
         finally:

@@ -274,9 +274,8 @@ Root cause   the diagnosis, one line (`DiagnosisSpec.title`)
   dependency's desk>** (an adopted desk whose root is that dependency), or **Report it for me** (no desk: Flowpad
   support with `pass_on`). `help-request-report` turns the private conversation into that desk's ticket and sends
   what was held, in the same conversation; `help-request-diagnosis` says what the message offers.
-- **Ask for help** opens the conversation at once. When sending to a person or desk, the diagnosis agent
-  reviews the reported symptom and the completed checks, then records its assessment in the same message.
-  If the evidence is inconclusive it suggests what the helper can check next. It does not attempt a repair.
+- **Ask for help** opens the conversation at once. When sending to a person or desk, the diagnosis agent looks for the
+  root cause (below, "The diagnosis looks for the root cause") and records it in the same message. It repairs nothing.
 - Removed with this: the Diagnose window and its people picker, "Send report once done", `diagnose-send`, the
   `/graph/diagnose` stream and `flow_sdk/diagnose/share.py`.
 

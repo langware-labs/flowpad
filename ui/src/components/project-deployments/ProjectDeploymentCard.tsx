@@ -22,6 +22,7 @@ import { AgentPlaceConfig } from '@src/components/assets/editor/agent-profile/Ag
 import { AgentPlaceSecrets } from '@src/components/assets/editor/agent-profile/AgentPlaceSecrets';
 import { DeployedAgentChatPanel } from '@src/components/assets/editor/agent-profile/DeployedAgentChatPanel';
 import { PROJECT_DEPLOYMENT_OPTION } from './project-deployments-url';
+import { useDeploymentUpdate } from './use-deployment-update';
 
 const TABS = ['activity', 'config', 'secrets'] as const;
 type CardTab = (typeof TABS)[number];
@@ -44,7 +45,9 @@ interface ProjectDeploymentCardProps {
 export function ProjectDeploymentCard({ project, deployment, mainAgent }: ProjectDeploymentCardProps) {
   const { t } = useLingui();
   const { navigation, currentDock } = useDockNavigation();
-  const [busy, setBusy] = useState<string | null>(null);
+  const [acting, setBusy] = useState<string | null>(null);
+  const { update: requestUpdate, updating } = useDeploymentUpdate(deployment);
+  const busy = updating ? 'update' : acting;
   const [ref, setRef] = useState('');
   const local = deployment.isLocal;
 
@@ -70,15 +73,9 @@ export function ProjectDeploymentCard({ project, deployment, mainAgent }: Projec
     }
   };
 
-  const update = () =>
-    act(
-      'update',
-      async () => {
-        await deployment.update(ref.trim() ? { kind: deployment.source_kind, ref: ref.trim() } : {});
-        setRef('');
-      },
-      t`Could not update the deployment`,
-    );
+  const update = async () => {
+    if (await requestUpdate(ref.trim() ? { kind: deployment.source_kind, ref: ref.trim() } : {})) setRef('');
+  };
 
   const remove = () =>
     showDeleteAssetModal({

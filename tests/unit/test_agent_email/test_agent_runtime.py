@@ -140,6 +140,21 @@ async def test_a_reused_session_runs_on_the_definitions_current_model(mail_db, t
     assert (await engine.process_for(session)).cli_config["model"] == "user-choice"
 
 
+async def test_an_ongoing_conversation_keeps_its_model_when_the_agent_moves_to_another_worker(mail_db, tmp_path):
+    """Its worker stays, so the new worker's model is not one it can run; the new prompt still reaches it."""
+    agent = await _agent(f"worker-moves-{mint_uuid()[:8]}")
+    engine = TurnEngine(agent, await agent.local_deployment(), workdir=str(tmp_path))
+    session = f"conversation-{mint_uuid()}"
+    first = await engine.process_for(session)
+
+    agent.worker_type, agent.model, agent.system_prompt = "codex", "gpt-5", "Answer as the new agent."
+    await agent.save()
+    for _ in range(2):  # and the next message, which finds nothing more to change
+        again = await engine.process_for(session)
+        assert (again.id, again.worker_type, again.cli_config["model"]) == (first.id, first.worker_type, "haiku")
+        assert again.context_data["instructions"].startswith("Answer as the new agent.")
+
+
 async def test_an_ongoing_conversation_follows_an_upgraded_definition(mail_db, tmp_path):
     """The new prompt and tools reach it; what was said, and the files its messages were granted, stay."""
     agent = await _agent(f"prompt-moves-{mint_uuid()[:8]}")

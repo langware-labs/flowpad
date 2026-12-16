@@ -429,6 +429,8 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
           <p className="text-muted-foreground/70" data-testid="live-session-empty">
             {isHost ? (
               <Trans>No prompts yet — {guestName}'s prompts will run here, in your Claude Code.</Trans>
+            ) : observing ? (
+              <Trans>No prompts yet.</Trans>
             ) : (
               <Trans>No prompts yet — type one below; it runs in Claude Code on {hostName}'s machine.</Trans>
             )}
@@ -438,7 +440,7 @@ export function LiveSessionView({ sessionId }: { sessionId: string }) {
             {messages.map((fm) => {
               if (fm.kind === FlowMessageKind.SESSION_EVENT) {
                 const retry =
-                  !isHost && failed && conversationId && fm === failed.line
+                  role === 'guest' && failed && conversationId && fm === failed.line
                     ? () => void runAction('retry', () => retryFailedPrompt(conversationId, sessionId, failed.text))
                     : undefined;
                 return (

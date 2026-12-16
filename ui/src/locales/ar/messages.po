@@ -11138,8 +11138,7 @@ msgstr "تعذر تحديث الأسرار المرفقة"
 msgid "Could not update schedule"
 msgstr "تعذّر تحديث الجدول الزمني"
 
-#: src/components/project-deployments/DeploymentUpgrade.tsx
-#: src/components/project-deployments/ProjectDeploymentCard.tsx
+#: src/components/project-deployments/use-deployment-update.ts
 msgid "Could not update the deployment"
 msgstr "تعذّر تحديث النشر"
 
@@ -23520,6 +23519,10 @@ msgstr "لا توجد موجّهات بعد — ستعمل موجّهات {guest
 #: src/components/collaboration/LiveSessionView.tsx
 msgid "No prompts yet — type one below; it runs in Claude Code on {hostName}'s machine."
 msgstr "لا توجد موجّهات بعد — اكتبوا واحدًا أدناه؛ سيعمل في Claude Code على جهاز {hostName}."
+
+#: src/components/collaboration/LiveSessionView.tsx
+msgid "No prompts yet."
+msgstr ""
 
 #: src/components/terminal/interactive-terminal/pty-events-viewer/PTYEventsViewer.tsx
 msgid "No PTY events have fired yet."

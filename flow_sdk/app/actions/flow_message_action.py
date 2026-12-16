@@ -3654,8 +3654,9 @@ async def _ensure_local_conversation_synced(conv_id: str, someone_typeid: str) -
 
     # Join the hub-side conv so we enter ``members`` and start
     # receiving WS fanout. Idempotent — already-a-member is a no-op.
-    # Never a ticket: joining one IS picking it up, and opening a link to it is only looking.
-    if not (isinstance(hub_conv, dict) and hub_conv.get("kind") == ConversationKind.HELPDESK):
+    # Never a ticket: joining one IS picking it up, and opening a link to it is only looking. Nor one the hub did not
+    # answer for: it may be a ticket.
+    if isinstance(hub_conv, dict) and hub_conv.get("kind") != ConversationKind.HELPDESK:
         try:
             await HubProxy.call("POST", BuiltinEntityType.CONVERSATION, conv_id, "join", payload={})
         except Exception as e:

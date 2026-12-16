@@ -11138,8 +11138,7 @@ msgstr "Could not update attached secrets"
 msgid "Could not update schedule"
 msgstr "Could not update schedule"
 
-#: src/components/project-deployments/DeploymentUpgrade.tsx
-#: src/components/project-deployments/ProjectDeploymentCard.tsx
+#: src/components/project-deployments/use-deployment-update.ts
 msgid "Could not update the deployment"
 msgstr "Could not update the deployment"
 
@@ -23520,6 +23519,10 @@ msgstr "No prompts yet — {guestName}'s prompts will run here, in your Claude C
 #: src/components/collaboration/LiveSessionView.tsx
 msgid "No prompts yet — type one below; it runs in Claude Code on {hostName}'s machine."
 msgstr "No prompts yet — type one below; it runs in Claude Code on {hostName}'s machine."
+
+#: src/components/collaboration/LiveSessionView.tsx
+msgid "No prompts yet."
+msgstr "No prompts yet."
 
 #: src/components/terminal/interactive-terminal/pty-events-viewer/PTYEventsViewer.tsx
 msgid "No PTY events have fired yet."

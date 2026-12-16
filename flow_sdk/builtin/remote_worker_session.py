@@ -505,9 +505,11 @@ class RemoteWorkerSession(Entity):
             return None
         existing = await cls.get_one({"id": sid})
         cloud_uid = (_get_cloud_user() or {}).get("id")
+        # What this machine already knows decides, before what the snapshot says: a guest's that leaves the host out
+        # would otherwise be taken for the host's own word, and widen or reopen what was approved here.
         local_is_host = bool(
-            (existing is not None and getattr(existing, "host_process_id", None))
-            or (cloud_uid and snap.get("host_user_id") == cloud_uid)
+            (existing is not None and (existing.host_process_id or existing.approved_here))
+            or (cloud_uid and cloud_uid in (existing and existing.host_user_id, snap.get("host_user_id")))
         )
         before = None if existing is None else existing.snapshot()
         rws = cls.apply_snapshot(existing, {**snap, "id": sid}, local_is_host=local_is_host)

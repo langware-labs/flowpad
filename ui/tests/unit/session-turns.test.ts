@@ -36,11 +36,15 @@ describe('sessionEventOf', () => {
 });
 
 describe('lastAnsweredTurnOf', () => {
-  it('pairs each answer with the prompt it settles, also when several were sent ahead', () => {
-    const sent = [prompt('p1', 'a'), prompt('p2', 'b'), prompt('p3', 'c')];
+  it('pairs an answer with the one prompt that waits for it', () => {
+    const sent = [prompt('p1', 'a'), prompt('p2', 'b')];
     expect(lastAnsweredTurnOf(sent)).toBeNull();
-    expect(lastAnsweredTurnOf([...sent, reply('r1')])).toEqual({ prompt: 'a', answer: 'ok' });
     expect(lastAnsweredTurnOf([...sent, failedLine('e1'), reply('r2')])).toEqual({ prompt: 'b', answer: 'ok' });
+  });
+
+  it('never shows an answer under another question, as after the host discarded a held reply', () => {
+    const afterDiscard = [prompt('p1', 'a'), prompt('p2', 'b'), reply('r2')];
+    expect(lastAnsweredTurnOf(afterDiscard)).toEqual({ prompt: '', answer: 'ok' });
   });
 
   it('an answer the host still holds as a draft is not shown', () => {

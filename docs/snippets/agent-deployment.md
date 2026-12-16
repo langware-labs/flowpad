@@ -192,6 +192,21 @@ step warns (`Secret <name> missing`); `use_mine(deployment_id)` copies this
 computer's values and the hub places them on the machine when it starts or when
 they are re-placed. Live only.
 
+### Updating a running deployment
+
+**Update** (its card, or `flow agent deploy` again) sends the new version to the machine beside the one that runs; the
+request is answered then, not once the new version runs.
+
+1. The machine keeps it under `versions/<project id>/v<N>/` (the newest five stay; `core/compute/project_versions.py`).
+2. It waits until the agent was quiet for 10 minutes. **Update now** waits only for the answer being given.
+3. The agent stands by: what arrives meanwhile is answered after. The machine checks that the deployment works, switches
+   the project's files, checks again, and the deployer agent judges the two (`builtin/deployment_check.py`).
+4. A version that does not work is undone: the previous one runs again, and the outcome is told in the deployment's
+   upgrade conversation. Ongoing conversations follow the new definition, on the worker they started with.
+
+Files the agent wrote that git does not track are never part of a version. Where the new version has a file of its own at
+such a path, the agent's is kept and put back when the version before it runs again.
+
 A placement has a credential **environment**. A deploy that names none (`flow agent deploy` without
 `--environment`) takes the deploy dialog's default — `staging` when this instance is signed in to a staging
 hub, else `production` (`cloud_deploy.default_cloud_environment`) — so it continues the placement the dialog

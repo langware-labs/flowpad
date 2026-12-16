@@ -1349,10 +1349,6 @@ class Deployment(Entity):
         On: answered once the answer being given is out and the loop ended; one still being given after
         ``STANDBY_WAIT_SECONDS`` is a 409 ``answering`` and nothing is changed. Off: the loop runs again at once (this
         write is what tells the supervisor) and answers what waited."""
-        import asyncio  # noqa: PLC0415
-        import time  # noqa: PLC0415
-
-        from flow_sdk.builtin import deployment_process  # noqa: PLC0415
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
         from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
 
@@ -1360,22 +1356,33 @@ class Deployment(Entity):
         on = ((await request_info.get_post_data() if request_info else None) or {}).get("on")
         if not self.is_local or not isinstance(on, bool):
             return ApiFailResponse(message="a local deployment's standby takes {on: true|false}", status_code=400)
+        if not await self.stand_by(on):
+            return ApiFailResponse(message="the agent is still answering", status_code=409, data={"code": "answering"})
+        return ApiSuccessResponse(data={"on": on})
+
+    async def stand_by(self, on: bool) -> bool:
+        """Stop this local deployment's loop once the answer being given is out, or run it again. ``False``: an answer
+        was still being given after ``STANDBY_WAIT_SECONDS``, and it keeps running."""
+        import asyncio  # noqa: PLC0415
+        import time  # noqa: PLC0415
+
+        from flow_sdk.builtin import deployment_process  # noqa: PLC0415
+
         own = str(self.id)
         if on:
             deployment_process.enter_standby(own)
             until = time.monotonic() + STANDBY_WAIT_SECONDS
             while await asyncio.to_thread(deployment_process.alive, self):
                 if time.monotonic() > until:
-                    deployment_process.leave_standby(own)
-                    await self.save()  # the loop may have just ended: it is to run again
-                    return ApiFailResponse(
-                        message="the agent is still answering", status_code=409, data={"code": "answering"}
-                    )
+                    break
                 await asyncio.sleep(0.25)
-        else:
-            deployment_process.leave_standby(own)
-            await self.save()
-        return ApiSuccessResponse(data={"on": on})
+            else:
+                return True
+        deployment_process.leave_standby(own)
+        # The write is what tells the supervisor to run it; on the row as it is now, not as it was before the wait.
+        if row := await type(self).get_by_id(own):
+            await row.save()
+        return not on
 
     @action.post(action_name="check")
     async def check_action(self):

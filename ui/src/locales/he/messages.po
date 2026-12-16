@@ -11138,8 +11138,7 @@ msgstr "לא ניתן היה לעדכן את הסודות המצורפים"
 msgid "Could not update schedule"
 msgstr "עדכון התזמון נכשל"
 
-#: src/components/project-deployments/DeploymentUpgrade.tsx
-#: src/components/project-deployments/ProjectDeploymentCard.tsx
+#: src/components/project-deployments/use-deployment-update.ts
 msgid "Could not update the deployment"
 msgstr "לא ניתן לעדכן את הפריסה"
 
@@ -23520,6 +23519,10 @@ msgstr "אין עדיין פרומפטים — הפרומפטים של {guestNam
 #: src/components/collaboration/LiveSessionView.tsx
 msgid "No prompts yet — type one below; it runs in Claude Code on {hostName}'s machine."
 msgstr "אין עדיין פרומפטים — כתבו אחד למטה; הוא ירוץ ב-Claude Code במחשב של {hostName}."
+
+#: src/components/collaboration/LiveSessionView.tsx
+msgid "No prompts yet."
+msgstr ""
 
 #: src/components/terminal/interactive-terminal/pty-events-viewer/PTYEventsViewer.tsx
 msgid "No PTY events have fired yet."

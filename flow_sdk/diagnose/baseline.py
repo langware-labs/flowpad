@@ -40,7 +40,8 @@ _REDACTIONS: tuple[tuple[re.Pattern[str], str], ...] = (
 
 
 _URL = re.compile(r"(?:https?|flowpad)://[^\s\"'<>)]+")
-_EMAIL = re.compile(r"[\w.+-]+(?:@|%40)[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}")
+# Starts only where a word does: tried from every letter of a long token, it would take minutes.
+_EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+(?:@|%40)[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}")
 # The name in a home folder, also as it is spelled in a folder named after a path (``-Users-dana-work``). This
 # computer's own name is matched first: it may hold a space or a dash.
 _HOME = re.compile(
