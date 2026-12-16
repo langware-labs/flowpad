@@ -63,6 +63,7 @@ async def test_output_feed_coalesces_queued_chunks_and_preserves_close():
 
     first = await feed.next(timeout=1.0)
     assert first == b"hello world!"
+    assert feed.closed is False  # readers drop what comes with a closed feed
     second = await feed.next(timeout=1.0)
     assert second == b""
     assert feed.closed is True

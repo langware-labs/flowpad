@@ -94,14 +94,17 @@ class _OutputFeed:
         self._queue = queue
         self._snapshot_max_seq = snapshot_max_seq
         self.closed = False
+        self._ended = False
 
     async def next(self, timeout: float | None = None) -> bytes:
         """The next chunk(s) not already in ``initial``; ``b""`` after *timeout* or once the PTY closed.
 
         Coalesces any additional unseen chunks already queued so bursty PTY output is
         decoded and scanned once instead of once per read frame, up to ``_MAX_CHUNKS_PER_NEXT``;
-        the rest stays queued for the next call.
+        the rest stays queued for the next call. The PTY's last output is returned before ``closed`` is set.
         """
+        if self._ended:
+            self.closed = True
         if self.closed:
             return b""
         try:
@@ -118,7 +121,7 @@ class _OutputFeed:
             except asyncio.QueueEmpty:
                 break
             if item is None:
-                self.closed = True
+                self._ended = True  # the next call reports the close, so no reader drops this output
                 break
             seq, more = item
             if seq > self._snapshot_max_seq and more:
