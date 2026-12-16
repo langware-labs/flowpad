@@ -23,21 +23,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flow_sdk.assets.placement import AGENTIC_ASSETS_DIR
 from flow_sdk.fs_store.fs_ref import FSRef
 from flow_sdk.fs_store.indexer.index_function import IndexerOptions
 from flow_sdk.fs_store.indexer.walk import gitignore_walk
 from flow_sdk.fs_store.record_types import RecordType
-
-# ``agentic-assets/`` is Flowpad's structured REPO-asset tree, walked by its own
-# sibling walker (``repo_assets_fn``). None of the FOLDER-scaffold consumers
-# (markdown/document_file, loose skills, loose spreadsheets) own assets inside
-# another repo asset's subtree — markdown/document_file explicitly fence it out,
-# and spreadsheet's ``agentic-assets/spreadsheet/`` mount is walked by
-# ``repo_assets_fn``. Pruning it here avoids descending tens of thousands of
-# repo-asset record folders (e.g. qa_test_case / qa_test_execution / rca) on
-# every per-type scan such as ``?type=skill``.
-_PROJECT_WALK_PRUNE: frozenset[str] = frozenset({AGENTIC_ASSETS_DIR})
 
 
 def project_folder_walker_fn(
@@ -82,7 +71,6 @@ def project_folder_walker_fn(
             gitignore=opts.gitignore,
             denylist=opts.gitignore,
             include_files=False,
-            extra_deny_basenames=_PROJECT_WALK_PRUNE,
         ):
             out.append(FSRef(dir_path, record_type=RecordType.FOLDER, parent=node))
     return out
@@ -101,14 +89,8 @@ def _stage1_folders(node: FSRef, root_path: Path, opts: IndexerOptions) -> list[
     from flow_sdk.diskio.stage1 import stage1_items  # noqa: PLC0415
 
     # Only the folder-rooted walks: root-kind scans stay with their own walkers.
-    items = stage1_items(
-        str(root_path),
-        gitignore=opts.gitignore,
-        denylist=opts.gitignore,
-        file_exts=(),
-        specs=folder_scan_specs(),
-        extra_deny_basenames=tuple(sorted(_PROJECT_WALK_PRUNE)),
-    )
+    items = stage1_items(str(root_path), gitignore=opts.gitignore, denylist=opts.gitignore,
+                         file_exts=(), specs=folder_scan_specs())
     if items is None:
         return None
     out: list[FSRef] = []
