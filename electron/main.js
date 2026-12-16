@@ -64,7 +64,8 @@ if (isDev) {
 
 // Enforce single-instance so Windows/Linux deep links reach the running app
 // via the 'second-instance' event rather than spawning a second process.
-if (!app.requestSingleInstanceLock()) {
+const isPrimaryInstance = app.requestSingleInstanceLock();
+if (!isPrimaryInstance) {
   app.quit();
 }
 
@@ -210,6 +211,19 @@ const restartApplier = createRestartApplier({
   },
   log,
 });
+
+/**
+ * Reopen the app after the exit that follows. On Windows a downloaded update installs on that same exit
+ * (autoInstallOnAppQuit), and the installer kills a copy reopened beside it: let the installer reopen it.
+ */
+function relaunchApp() {
+  if (process.platform === 'win32' && desktopDownloadedVersion) {
+    log.info(`[electron-updater] installing ${desktopDownloadedVersion} first — the installer reopens FlowPad`);
+    autoUpdater.quitAndInstall(true, updateTest.forceRunAfter(true));
+    return;
+  }
+  app.relaunch();
+}
 
 let updaterInitialized = false;
 
@@ -1497,7 +1511,7 @@ app.on('second-instance', (_event, argv) => {
     relaunchAfterStop({
       pendingStop: pendingBackendStop,
       log,
-      relaunch: () => app.relaunch(),
+      relaunch: relaunchApp,
       exit: code => app.exit(code),
     });
     return;
@@ -3103,6 +3117,9 @@ process.on('unhandledRejection', (reason) => {
 
 // App lifecycle events
 app.whenReady().then(() => {
+  // `ready` still fires after the app.quit() of a launch that lost the single-instance lock. It must not
+  // start: it would write its own start over the running app's journal, which reads as a crashed run.
+  if (!isPrimaryInstance) return undefined;
   // macOS / Linux shutting down or logging out: nobody is there to answer.
   powerMonitor.on('shutdown', () => quitGate.allow('the system is shutting down'));
   return startApp();
@@ -3122,7 +3139,7 @@ app.on('activate', () => {
     relaunchAfterStop({
       pendingStop: pendingBackendStop,
       log,
-      relaunch: () => app.relaunch(),
+      relaunch: relaunchApp,
       exit: code => app.exit(code),
     });
     return;
@@ -3181,7 +3198,7 @@ app.on('before-quit', (event) => {
       uvManager,
       log,
       exit: code => app.exit(code),
-      relaunch: () => app.relaunch(),
+      relaunch: relaunchApp,
     });
     shutdown.run();
   }

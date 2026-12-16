@@ -34,6 +34,7 @@ module.exports.__t = {
   setLaunchDesktopCheck: (p) => { launchDesktopCheckRan = true; launchDesktopCheck = p; },
   setMainWindow: (w) => { mainWindow = w; },
   setQuitting: (v) => { isQuitting = v; },
+  relaunchApp,
   setUvManager: (u) => { uvManager = u; },
   instanceDir: INSTANCE_DIR,
 };`;
@@ -78,7 +79,7 @@ function load(opts = {}) {
   const saveDialogs = [];
   const electron = {
     app: {
-      requestSingleInstanceLock: () => true, setAsDefaultProtocolClient() {}, getPath: (k) => (k === 'desktop' ? HOME : userData), whenReady: () => new Promise(() => {}),
+      requestSingleInstanceLock: () => !opts.lockLost, setAsDefaultProtocolClient() {}, getPath: (k) => (k === 'desktop' ? HOME : userData), whenReady: () => (opts.lockLost ? Promise.resolve() : new Promise(() => {})),
       on() {}, isPackaged: true, getVersion: () => opts.appVersion || '0.2.47', quit() { electron.quits = (electron.quits || 0) + 1; }, exit() {}, commandLine: { appendSwitch() {} }, setName() {}, setAppUserModelId() {},
     },
     BrowserWindow: BW,
@@ -166,6 +167,32 @@ function load(opts = {}) {
 }
 
 (async () => {
+  // ── a second launch that lost the single-instance lock leaves no trace: its start in the journal read as a crash ──
+  {
+    const env = load({ lockLost: true });
+    await settle(10);
+    eq(env.electron.quits, 1, 'it quits');
+    ok(!fs.existsSync(path.join(env.userData, 'startup-journal.json')), 'and writes no startup journal');
+  }
+
+  // ── reopened while quitting: with an update downloaded, Windows reopens through the installer, never beside it ──
+  {
+    const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
+    const reopen = (platform, downloaded) => {
+      const env = load();
+      env.t.setupElectronAutoUpdater();
+      let relaunches = 0;
+      env.electron.app.relaunch = () => { relaunches++; };
+      if (downloaded) env.autoUpdater.emit('update-downloaded', { version: '0.2.48' });
+      Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+      try { env.t.relaunchApp(); } finally { Object.defineProperty(process, 'platform', realPlatform); }
+      return [relaunches, env.autoUpdater.quits];
+    };
+    eq(reopen('win32', true), [0, [[true, true]]], 'Windows, update downloaded: install, then the installer reopens the app');
+    eq(reopen('win32', false), [1, []], 'Windows, nothing downloaded: a plain relaunch');
+    eq(reopen('darwin', true), [1, []], 'macOS: unchanged');
+  }
+
   // ── 1: a fatal record for the unchanged runtime → no start at all ────────
   {
     const env = load({ binReady: false });
