@@ -90,41 +90,5 @@ export function preloadDockModules(requestUrl: URL): void {
       void import('@src/pages/flow-page/vibe-chat-pane').catch(swallow);
       void import('@src/pages/flow-page/workspace-session-pane').catch(swallow);
     }
-    return;
-  }
-
-  if (topView === 'stream_inbox') {
-    void import('@src/components/stream-inbox-view/StreamInboxView').catch(swallow);
-    return;
-  }
-
-  if (topView === 'agent') {
-    void import('@src/components/stream-inbox-view/AgentStreamInboxView').catch(swallow);
-    void import('@src/components/stream-inbox-view/StreamInboxView').catch(swallow);
-    return;
-  }
-
-  if (topView === 'data-sources') {
-    void import('@src/components/data-sources/DataSourcesView').catch(swallow);
-    const tail = pathname.replace(/^\/(?:dock|dev|win)\/data-sources\/?/, '');
-    const [head, tab, conversation] = tail.split('/').filter(Boolean);
-    if (head === 'drivers') {
-      void import('@src/components/data-sources/DataDriversView').catch(swallow);
-    } else if (head === 'channels') {
-      void import('@src/components/data-sources/MessageChannelsList').catch(swallow);
-    } else if (head) {
-      void import('@src/components/data-sources/DataSourcePage').catch(swallow);
-      if (tab === 'messages') {
-        if (conversation) {
-          void import('@src/components/conversation/ConversationPanel').catch(swallow);
-        } else {
-          void import('@src/components/stream-inbox-view/StreamInboxView').catch(swallow);
-        }
-      } else if (tab === 'events') {
-        void import('@src/components/automations/BusStream').catch(swallow);
-      } else if (tab === 'files') {
-        void import('@src/components/data-sources/SourceFiles').catch(swallow);
-      }
-    }
   }
 }

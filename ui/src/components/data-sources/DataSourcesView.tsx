@@ -15,9 +15,8 @@
  * Before this, sources rendered only inside the dev-only Signals pane and could
  * not be created from the UI at all.
  */
-import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { DataSource } from '@sdk';
-import { PrimaryContentFallback, usePrimaryContentPending } from '@sdk/react/primary-content';
 import { Eye, Plus, Waypoints } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
@@ -36,22 +35,15 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useIsAdvanced } from '@src/contexts/view-mode-context';
 import { openChannels, openDriver, parseDataSourcesPointer } from './data-sources-pointer';
+import { DataDriverPage, DataDriversList } from './DataDriversView';
+import { MessageChannelsList } from './MessageChannelsList';
+import { DataSourcePage } from './DataSourcePage';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
-
-// Sub-views are lazy-split so cold `/dock/data-sources` loads do not eagerly pull
-// `DataSourcePage` (and its message/event/file viewers) or the drivers/channels screens.
-const DataSourcePage = lazy(() => import('./DataSourcePage').then((m) => ({ default: m.DataSourcePage })));
-const DataDriverPage = lazy(() => import('./DataDriversView').then((m) => ({ default: m.DataDriverPage })));
-const DataDriversList = lazy(() => import('./DataDriversView').then((m) => ({ default: m.DataDriversList })));
-const MessageChannelsList = lazy(() =>
-  import('./MessageChannelsList').then((m) => ({ default: m.MessageChannelsList })),
-);
 
 export function DataSourcesView() {
   const { t } = useLingui();
   const { start: startVibe, installDialog } = useStartVibeSession();
-  const { data: sources = [], refetch, isLoading } = useEntitiesQuery<DataSource>(sourcesQuery);
-  usePrimaryContentPending(isLoading);
+  const { data: sources = [], refetch } = useEntitiesQuery<DataSource>(sourcesQuery);
   const { specFor } = useSourceSpecs();
   const { navigation, currentDock } = useDockNavigation();
   // What is shown comes from the URL: the sources, the drivers, or one driver.
@@ -107,29 +99,23 @@ export function DataSourcesView() {
   const pageSource = route.section === 'source' ? (sources.find((s) => s.id === route.id) ?? null) : null;
   const body =
     route.section === 'source' ? (
-      <Suspense fallback={<PrimaryContentFallback />}>
-        <DataSourcePage
-          source={pageSource}
-          id={route.id}
-          tab={route.tab}
-          conversation={route.conversation}
-          thread={route.thread}
-          files={route.files}
-          spec={pageSource ? specFor(pageSource.provider) : null}
-          onEdit={openEdit}
-          onReplay={setReplaying}
-          onDelete={setDeleting}
-        />
-      </Suspense>
+      <DataSourcePage
+        source={pageSource}
+        id={route.id}
+        tab={route.tab}
+        conversation={route.conversation}
+        thread={route.thread}
+        files={route.files}
+        spec={pageSource ? specFor(pageSource.provider) : null}
+        onEdit={openEdit}
+        onReplay={setReplaying}
+        onDelete={setDeleting}
+      />
     ) : route.section === 'channels' ? (
-      <Suspense fallback={<PrimaryContentFallback />}>
-        <MessageChannelsList />
-      </Suspense>
+      <MessageChannelsList />
     ) : route.section === 'drivers' ? (
       route.driver ? (
-        <Suspense fallback={<PrimaryContentFallback />}>
-          <DataDriverPage name={route.driver} sources={sources} />
-        </Suspense>
+        <DataDriverPage name={route.driver} sources={sources} />
       ) : (
         <>
           <p className="mb-5 max-w-2xl text-sm text-muted-foreground">
@@ -138,9 +124,7 @@ export function DataSourcesView() {
               and its tests. Pick one to see its config and the sources made from it.
             </Trans>
           </p>
-          <Suspense fallback={<PrimaryContentFallback />}>
-            <DataDriversList sources={sources} />
-          </Suspense>
+          <DataDriversList sources={sources} />
         </>
       )
     ) : (
