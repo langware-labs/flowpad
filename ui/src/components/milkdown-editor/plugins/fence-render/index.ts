@@ -43,7 +43,7 @@ export const fenceRenderPlugins: MilkdownPlugin[] = [
   ),
 ];
 
-export { registerFenceRenderer, registerLazyFenceRenderer, getFenceRenderer } from './registry';
+export { registerFenceRenderer, getFenceRenderer } from './registry';
 export type { FenceRenderer, FenceRenderContext, FenceTheme } from './registry';
 export { setFenceMode, fenceModeFromDecorations, fenceModeKey } from './fence-mode';
 export { fenceHostServicesCtx, NO_HOST_SERVICES } from './host-services';

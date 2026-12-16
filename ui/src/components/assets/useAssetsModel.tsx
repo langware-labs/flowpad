@@ -13,7 +13,7 @@ import { dataContext, DiagnosisRequest, fsManager, fsStore, Project, RecordType,
 import { useEntity } from '@sdk/react/hooks';
 import { ViewType } from '@src/types/ViewType';
 import { notify } from '@src/notifications';
-import { getDescriptor } from '@src/components/quick-create/registry';
+import { getDescriptor } from '@src/components/quick-create';
 import { useAssetStats } from '@src/hooks/use-asset-stats';
 import { useAssetTypes } from '@src/hooks/use-asset-types';
 import { useAssetTreeRefresh } from '@src/hooks/useAssetTreeRefresh';
