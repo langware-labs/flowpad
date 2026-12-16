@@ -280,3 +280,24 @@ async def test_a_credential_the_setup_check_refused_is_asked_again(project, cata
     assert await after(Verdict(ready=False, detail="Invite the bot.")) == (True, "")
     assert await after(refused) == (False, why)
     assert await after(Verdict(ready=True)) == (True, "")
+
+
+async def test_an_optional_scope_group_is_its_own_suggestion_never_counted(project, catalogue, monkeypatch):
+    from flow_sdk.builtin import readiness
+    from flow_sdk.builtin.data_source import DataSource
+    from flow_sdk.schema.data_spec.requirement_spec import RequirementSpec
+
+    catalogue("google")
+    source = DataSource(name="mail", provider="gmail", project_id=str(project.id), config={})
+    _only(monkeypatch, source)
+
+    async def needs(_source, *_a, **_k):
+        return [
+            RequirementSpec(kind="connection", name="google", scopes=["drive.readonly"]),
+            RequirementSpec(kind="connection", name="google", group="gmail", scopes=["gmail.readonly"], optional=True),
+        ]
+
+    monkeypatch.setattr(readiness, "requirements_of_source", needs)
+    rows = {r.requirement.group: r for r in await project_setup.collect_requirements(project) if r.requirement}
+    assert rows[""].required and not rows["gmail"].required, "Gmail is its own row, suggested, beside Drive"
+    assert rows["gmail"].requirement.scopes == ["gmail.readonly"]

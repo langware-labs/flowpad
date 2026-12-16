@@ -150,15 +150,14 @@ can be completed here.
 The source's [states](data-sources.md#status-health-and-what-stops-a-poll) stay as they are, with one new
 rule: a refused sign-in, or a missing scope, moves a source from `active` to `setup`.
 
-#### Phase 6: setup
+#### Phase 6: setup (6.1 and 6.3 done, December 2026)
 
-| # | Change | Size |
-|---|---|---|
-| 6.1 | Steps are per provider and group | M |
-| 6.2 | One setup for a project and for a Me source | M |
-| 6.3 | Optional needs appear as suggestions, asked last | S |
-| 6.4 | Connect inside the setup row; the CLI prints the exact command | M |
-| 6.5 | Two different Credentials with one variable name: setup asks for another name | M |
+| # | What holds now |
+|---|---|
+| 6.1 | Setup's connection rows are per provider and group (since 4.1) |
+| 6.3 | A connection every root marks optional is setup's suggestion (`required: false`): listed under `optional`, never counted toward "Setup required" |
+
+Not started: 6.2, 6.4, 6.5, and from phases 2 and 3 the one Connect button and one card per sign-in method.
 
 **User gains:** one setup that never sends you to another screen.
 

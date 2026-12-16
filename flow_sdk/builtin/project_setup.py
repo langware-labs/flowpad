@@ -497,6 +497,8 @@ async def _undeclared_connections(
                 kind=REQUIREMENT_CONNECTION, name=provider, group=group, scopes=list(scopes), optional=conn.optional
             ),
             declared=False,
+            # Optional for every root that needs it: a suggestion, listed after what is required, never counted.
+            required=not conn.optional,
             title=(template.title if template else "") or await _provider_title(provider),
             typeid=str(template.typeid) if template else str(project.typeid),
             help_url=str(getattr(template, "help_url", "") or ""),
