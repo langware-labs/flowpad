@@ -94,8 +94,12 @@ function panel(epoch: number) {
 it("reloads the shown HTML page's frame when the host's content epoch advances (an agent turn wrote)", async () => {
   const view = render(panel(0));
   await act(async () => {});
-  const [frame] = pageFrames();
-  expect(frame).toBeDefined();
+  // The page body is lazy-loaded: wait for its frame to be parked.
+  const frame = await vi.waitFor(() => {
+    const [parked] = pageFrames();
+    expect(parked).toBeDefined();
+    return parked;
+  });
   const navigations = vi.spyOn(frame, 'src', 'set');
 
   // The agent's turn ended after writing: the host re-keys its body with a new epoch.
