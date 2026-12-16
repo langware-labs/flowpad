@@ -377,59 +377,57 @@ async def set_credential_values(
 
 
 @lru_cache(maxsize=4)
-def _shipped_templates_on_disk(root: str) -> tuple["Credential", ...]:
-    """Read the shipped credential templates directly from the installed system project.
-
-    The startup system-asset index runs as a detached background task, so a CLI run
-    or early setup call can query ``shipped_templates()`` before (or midway through)
-    those rows landing in SQLite. Scanning the shipped tree directly keeps the
-    catalogue complete on a cold or mid-index DB, matching ``DataDriver`` discovery.
-    """
+def _shipped_template_folders(root: str) -> frozenset[str]:
+    """The folders of the credential templates shipped under ``root``, in canonical form. They are package
+    data, so the walk is done once per process."""
     from flow_sdk.assets.scanning import scan_repo_tree  # noqa: PLC0415
-    from flow_sdk.builtin.credential import Credential  # noqa: PLC0415
-    from flow_sdk.fs_store.origin.local_origin import local_origin_for_path  # noqa: PLC0415
+    from flow_sdk.fs_store.path_utils import canonical_posix_path  # noqa: PLC0415
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
-    from flow_sdk.fs_store.serializer.disk import DiskSerializer  # noqa: PLC0415
-    from flow_sdk.schema.data_spec.credential_contract import SCOPE_SYSTEM  # noqa: PLC0415
     from flow_sdk.schema.types import EntityType  # noqa: PLC0415
 
-    base = Path(root)
-    if not base.is_dir():
-        return ()
-    result = scan_repo_tree(base, SchemaRegistry.repo_family_to_info(), types={EntityType.CREDENTIAL.value})
-    serializer = DiskSerializer()
-    templates: list[Credential] = []
-    for candidate in result.candidates:
-        if not candidate.included:
-            continue
-        try:
-            spec = serializer.load(Credential, local_origin_for_path(candidate.path))
-        except Exception:  # noqa: BLE001 — one unreadable folder must not drop the whole catalogue
-            logger.warning("shipped credential template at %s could not be loaded", candidate.path, exc_info=True)
-            continue
-        if spec is None:
-            continue
-        spec.scope = SCOPE_SYSTEM
-        spec.asset_ref = str(candidate.path)
-        templates.append(spec)
-    return tuple(templates)
+    scan = scan_repo_tree(Path(root), SchemaRegistry.repo_family_to_info(), types={EntityType.CREDENTIAL.value})
+    return frozenset(canonical_posix_path(candidate.path) for candidate in scan.candidates if candidate.included)
+
+
+def _unindexed_template_folders(root: str, indexed: list[str]) -> list[str]:
+    """The shipped template folders under ``root`` that no ``indexed`` ``asset_ref`` names."""
+    from flow_sdk.fs_store.path_utils import canonical_posix_path  # noqa: PLC0415
+
+    held = {canonical_posix_path(ref) for ref in indexed if ref}
+    return sorted(_shipped_template_folders(root) - held)
+
+
+async def _index_missing_shipped_templates(rows: list["Credential"]) -> bool:
+    """Index the shipped templates ``rows`` does not hold yet; ``True`` when there were any.
+
+    The startup system index runs detached, so a CLI run or an early request can read the catalogue before
+    (or while) it lands. Indexed through the indexer, each row gets the scope, project and path the system
+    index gives it."""
+    import asyncio  # noqa: PLC0415
+
+    from flow_sdk.config import flowpad_assistant_project_root  # noqa: PLC0415
+    from flow_sdk.fs_store.reindex import reindex_paths  # noqa: PLC0415
+
+    indexed = [str(row.asset_ref or "") for row in rows]
+    missing = await asyncio.to_thread(_unindexed_template_folders, str(flowpad_assistant_project_root()), indexed)
+    if missing:
+        # Package data: every template commits its id, so nothing is written into the shipped folders.
+        await reindex_paths(missing, write=False)
+    return bool(missing)
 
 
 async def shipped_templates() -> list["Credential"]:
-    """The catalogue: every credential Flowpad ships as a template, by name."""
+    """The catalogue: every credential Flowpad ships as a template, by name. A template the startup index
+    has not reached yet is indexed first."""
     from flow_sdk.builtin.credential import Credential  # noqa: PLC0415
-    from flow_sdk.config import flowpad_assistant_project_root  # noqa: PLC0415
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
     from flow_sdk.schema.data_spec.credential_contract import SCOPE_SYSTEM  # noqa: PLC0415
 
-    by_name: dict[str, Credential] = {
-        str(spec.name): spec.model_copy(deep=True)
-        for spec in _shipped_templates_on_disk(str(flowpad_assistant_project_root()))
-    }
-    match = ExpressionNode(op=QueryOp.EQ, operands=["scope", SCOPE_SYSTEM])
-    for row in await Credential.get_all(QueryFilter(match=match)):
-        by_name[str(row.name)] = row
-    return sorted(by_name.values(), key=lambda spec: str(spec.name))
+    query = QueryFilter(match=ExpressionNode(op=QueryOp.EQ, operands=["scope", SCOPE_SYSTEM]))
+    rows = await Credential.get_all(query)
+    if await _index_missing_shipped_templates(rows):
+        rows = await Credential.get_all(query)
+    return sorted(rows, key=lambda spec: str(spec.name))
 
 
 async def credential_for_need(
