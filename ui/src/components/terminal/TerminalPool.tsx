@@ -1,11 +1,13 @@
 import { AgenticProcess, isEnded, tabKey, tabManager, TypeId } from '@sdk';
+import { PrimaryContentFallback, PrimaryContentRegion } from '@sdk/react/primary-content';
 import { useEntity } from '@src/hooks/entity-hooks';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useTerminalTabs } from '@src/tabs/use-tab-manager';
-import { Fragment, memo, useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { Fragment, lazy, memo, Suspense, useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { isPanelActive, panelTakesFocus, terminalPool, type TerminalPoolSnapshot } from './terminal-pool';
-import { TerminalPanel } from './TerminalPanel';
+
+const TerminalPanel = lazy(() => import('./TerminalPanel').then((m) => ({ default: m.TerminalPanel })));
 
 /**
  * Owns every terminal runtime for the life of its TAB (docs/navigation/dock-loading.md,
@@ -87,14 +89,18 @@ function PooledPanels({ snapshot, hostedKey }: { snapshot: TerminalPoolSnapshot;
                 />
               )}
               {createPortal(
-                <TerminalPanel
-                  tab={tab}
-                  isActive={isActive}
-                  bare={snapshot.adopted.has(key)}
-                  // Read only while active: a panel off screen keeps one value, so an
-                  // address change does not re-render every pooled terminal.
-                  autoFocus={!isActive || panelTakesFocus(key, urlKey, liveKeys.has(urlKey))}
-                />,
+                <PrimaryContentRegion active={isActive}>
+                  <Suspense fallback={<PrimaryContentFallback />}>
+                    <TerminalPanel
+                      tab={tab}
+                      isActive={isActive}
+                      bare={snapshot.adopted.has(key)}
+                      // Read only while active: a panel off screen keeps one value, so an
+                      // address change does not re-render every pooled terminal.
+                      autoFocus={!isActive || panelTakesFocus(key, urlKey, liveKeys.has(urlKey))}
+                    />
+                  </Suspense>
+                </PrimaryContentRegion>,
                 terminalPool.container(key),
               )}
             </Fragment>

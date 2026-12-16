@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { AgenticProcess, QueryFilter, QueryRequest, SessionStatus, toplog } from '@sdk';
 import { useEntitiesQuery } from '@sdk/react/hooks';
+import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 
 /**
  * Live, cross-project lists of sessions, read straight from their saved status. The backend
@@ -43,12 +44,14 @@ export function useRecentSessions(): AgenticProcess[] {
 
 /** Sessions with a turn in flight or a worker starting, in every project. */
 export function useRunningSessions(): AgenticProcess[] {
-  return useEntitiesQuery<AgenticProcess>(RUNNING).data ?? [];
+  const started = useAfterPrimaryContent();
+  return useEntitiesQuery<AgenticProcess>(RUNNING, { enabled: started }).data ?? [];
 }
 
 /** Sessions waiting for their person (`needs_you`), in every project — the "Needs you" badge and menu. */
 export function useNeedsYouSessions(): AgenticProcess[] {
-  const sessions = useEntitiesQuery<AgenticProcess>(NEEDS_YOU).data ?? [];
+  const started = useAfterPrimaryContent();
+  const sessions = useEntitiesQuery<AgenticProcess>(NEEDS_YOU, { enabled: started }).data ?? [];
   // toplog `needs_you`: one line when the list's membership or a member's status/recap changes.
   const seen = useRef(new Map<string, string>());
   const on = toplog.isOn('needs_you');

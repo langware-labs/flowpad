@@ -32,10 +32,10 @@ import {
 import { useEntity } from '@sdk/react/hooks';
 import { isFolderShape, type TypeShape } from '@sdk/FlowSync/schema';
 import { lazy, Suspense, useMemo } from 'react';
+import { EDITOR_MODULES } from './editor-modules';
 import { useQuery } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { useAgentContext } from '@src/components/agent-layout/agent-layout';
-import CodeEditor from '@src/components/code-editor/CodeEditor';
 import { AssetDocPointer } from '@src/navigation/AssetDocPointer';
 import {
   AssetEditor,
@@ -46,59 +46,121 @@ import {
   primaryTypeForEditor,
 } from '@src/navigation/asset-doc-types';
 import { useEntityByPath } from '@src/hooks/use-entity-by-path';
-import { HtmlPreview } from '@src/components/html-preview/HtmlPreview';
 import { PageAllowGate } from '@src/components/page-allow/PageAllowGate';
-import { MediaViewer } from '@src/components/media-viewer/MediaViewer';
-import { PdfViewer } from '@src/components/pdf-viewer/PdfViewer';
-import { DocxViewer } from '@src/components/docx-viewer/DocxViewer';
-import { IcsViewer } from '@src/components/ics-viewer/IcsViewer';
-import { ArchivePreview } from '@src/components/archive-preview/ArchivePreview';
-import { ValueViewer } from '@src/components/value-viewer/ValueViewer';
 import { EntityResolutionGate } from './EntityResolutionGate';
 import { MissingAssetCard } from './MissingAssetCard';
 import { GitConnectionRequiredCard } from './GitConnectionRequiredCard';
 import { gitConnectionRequired, needsGitConnection } from './git-connection';
 import { errorStatus } from '@src/lib/error-message';
-import { PlainMarkdownAssetEditor } from './markdown/PlainMarkdownAssetEditor';
-import { MarkdownEditor, type WikiLinkTarget } from './markdown/MarkdownEditor';
+import { type WikiLinkTarget } from './markdown/MarkdownEditor';
 import { type AgenticProcess, detectLanguage } from '@sdk';
-import { SkillAssetEditor } from './skill/SkillAssetEditor';
-import { TaskAssetEditor } from './task/TaskAssetEditor';
-import { AgentProfileEditor } from './agent-profile/AgentProfileEditor';
-import { AppEditor } from './app-profile/AppEditor';
-import { AgentChildView } from './agent-profile/AgentChildView';
-import { CredentialView } from '@src/components/credentials-view/CredentialView';
 import { useNestedHost } from './nested-host';
 import { useAssetReadOnly, useHostReadOnlyOccurrence, useReadOnlyOccurrenceType } from './read-only';
-import { SubAgentAssetEditor } from './subagent/SubAgentAssetEditor';
-import { AgentTraceAssetEditor } from './agent-trace/AgentTraceAssetEditor';
-import { DynamicWorkflowAssetEditor } from './dynamic-workflow/DynamicWorkflowAssetEditor';
-import { UsageReportAssetEditor } from './usage-report/UsageReportAssetEditor';
-import { AssetCleanupReportAssetEditor } from './asset-cleanup/AssetCleanupReportAssetEditor';
-import { JourneyViewer } from '@src/journey/JourneyViewer';
-import { WizardViewer } from './wizard/WizardViewer';
-import { AssetSetupViewer } from './asset-setup/AssetSetupViewer';
-import { ComputeOpViewer } from './compute-op/ComputeOpViewer';
-import { LlmEndpointAssetView } from './llm-endpoint/LlmEndpointAssetView';
-import { DiagnosisRequestView } from './diagnosis-request/DiagnosisRequestView';
-import { McpViewer } from '@src/components/assets/editor/mcp/McpViewer';
-import { ChartAssetEditor } from './chart/ChartAssetEditor';
-import { DeckTemplateViewer } from './deck-template/DeckTemplateViewer';
-import { DeckViewer } from './deck/DeckViewer';
 import { AssetCollisionProvider, AssetCollisionShell } from './AssetCollisionUI';
 import { GitShareFrame } from './GitShareBar';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { assetOccurrenceMainRef, ReadOnlyAssetPreview } from './ReadOnlyAssetPreview';
 
+const CodeEditor = lazy(() => EDITOR_MODULES.code());
+const HtmlPreview = lazy(() =>
+  EDITOR_MODULES.html().then((m) => ({ default: m.HtmlPreview })),
+);
+const MediaViewer = lazy(() =>
+  EDITOR_MODULES.image().then((m) => ({ default: m.MediaViewer })),
+);
+const PdfViewer = lazy(() =>
+  EDITOR_MODULES.pdf().then((m) => ({ default: m.PdfViewer })),
+);
+const DocxViewer = lazy(() =>
+  EDITOR_MODULES.docx().then((m) => ({ default: m.DocxViewer })),
+);
+const IcsViewer = lazy(() =>
+  EDITOR_MODULES.ics().then((m) => ({ default: m.IcsViewer })),
+);
+const ArchivePreview = lazy(() =>
+  EDITOR_MODULES.archive().then((m) => ({ default: m.ArchivePreview })),
+);
+const ValueViewer = lazy(() =>
+  EDITOR_MODULES.value().then((m) => ({ default: m.ValueViewer })),
+);
+const PlainMarkdownAssetEditor = lazy(() =>
+  EDITOR_MODULES.markdown().then((m) => ({ default: m.PlainMarkdownAssetEditor })),
+);
+const MarkdownEditor = lazy(() =>
+  import('./markdown/MarkdownEditor').then((m) => ({ default: m.MarkdownEditor })),
+);
+const SkillAssetEditor = lazy(() =>
+  EDITOR_MODULES.skill().then((m) => ({ default: m.SkillAssetEditor })),
+);
+const TaskAssetEditor = lazy(() =>
+  EDITOR_MODULES.task().then((m) => ({ default: m.TaskAssetEditor })),
+);
+const AgentProfileEditor = lazy(() =>
+  EDITOR_MODULES.agent().then((m) => ({ default: m.AgentProfileEditor })),
+);
+const AppEditor = lazy(() =>
+  EDITOR_MODULES.app().then((m) => ({ default: m.AppEditor })),
+);
+const AgentChildView = lazy(() =>
+  import('./agent-profile/AgentChildView').then((m) => ({ default: m.AgentChildView })),
+);
+const CredentialView = lazy(() =>
+  import('@src/components/credentials-view/CredentialView').then((m) => ({ default: m.CredentialView })),
+);
+const SubAgentAssetEditor = lazy(() =>
+  import('./subagent/SubAgentAssetEditor').then((m) => ({ default: m.SubAgentAssetEditor })),
+);
+const AgentTraceAssetEditor = lazy(() =>
+  import('./agent-trace/AgentTraceAssetEditor').then((m) => ({ default: m.AgentTraceAssetEditor })),
+);
+const DynamicWorkflowAssetEditor = lazy(() =>
+  import('./dynamic-workflow/DynamicWorkflowAssetEditor').then((m) => ({ default: m.DynamicWorkflowAssetEditor })),
+);
+const UsageReportAssetEditor = lazy(() =>
+  import('./usage-report/UsageReportAssetEditor').then((m) => ({ default: m.UsageReportAssetEditor })),
+);
+const AssetCleanupReportAssetEditor = lazy(() =>
+  import('./asset-cleanup/AssetCleanupReportAssetEditor').then((m) => ({ default: m.AssetCleanupReportAssetEditor })),
+);
+const JourneyViewer = lazy(() =>
+  import('@src/journey/JourneyViewer').then((m) => ({ default: m.JourneyViewer })),
+);
+const WizardViewer = lazy(() =>
+  import('./wizard/WizardViewer').then((m) => ({ default: m.WizardViewer })),
+);
+const AssetSetupViewer = lazy(() =>
+  import('./asset-setup/AssetSetupViewer').then((m) => ({ default: m.AssetSetupViewer })),
+);
+const ComputeOpViewer = lazy(() =>
+  import('./compute-op/ComputeOpViewer').then((m) => ({ default: m.ComputeOpViewer })),
+);
+const LlmEndpointAssetView = lazy(() =>
+  import('./llm-endpoint/LlmEndpointAssetView').then((m) => ({ default: m.LlmEndpointAssetView })),
+);
+const DiagnosisRequestView = lazy(() =>
+  import('./diagnosis-request/DiagnosisRequestView').then((m) => ({ default: m.DiagnosisRequestView })),
+);
+const McpViewer = lazy(() =>
+  import('@src/components/assets/editor/mcp/McpViewer').then((m) => ({ default: m.McpViewer })),
+);
+const ChartAssetEditor = lazy(() =>
+  EDITOR_MODULES.chart().then((m) => ({ default: m.ChartAssetEditor })),
+);
+const DeckTemplateViewer = lazy(() =>
+  import('./deck-template/DeckTemplateViewer').then((m) => ({ default: m.DeckTemplateViewer })),
+);
+const DeckViewer = lazy(() =>
+  EDITOR_MODULES.deck().then((m) => ({ default: m.DeckViewer })),
+);
 const McpAppPreview = lazy(() =>
-  import('@src/components/mcp-app-preview/McpAppPreview').then((m) => ({ default: m.McpAppPreview })),
+  EDITOR_MODULES.mcp_app().then((m) => ({ default: m.McpAppPreview })),
 );
 const SpreadsheetAssetEditor = lazy(() =>
-  import('./spreadsheet/SpreadsheetAssetEditor').then((m) => ({ default: m.SpreadsheetAssetEditor })),
+  EDITOR_MODULES.spreadsheet().then((m) => ({ default: m.SpreadsheetAssetEditor })),
 );
 const DocumentFileViewer = lazy(() =>
-  import('./document-file/DocumentFileViewer').then((m) => ({ default: m.DocumentFileViewer })),
+  EDITOR_MODULES.document_file().then((m) => ({ default: m.DocumentFileViewer })),
 );
 
 interface AssetEditorRouterProps {
@@ -184,7 +246,9 @@ function ConnectingFallback() {
 export function AssetEditorRouter(props: AssetEditorRouterProps) {
   return (
     <ViewerChatSlotProvider>
-      <AssetEditorRouterInner {...props} />
+      <Suspense fallback={<ConnectingFallback />}>
+        <AssetEditorRouterInner {...props} />
+      </Suspense>
     </ViewerChatSlotProvider>
   );
 }

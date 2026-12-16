@@ -305,6 +305,8 @@ identity, reference, body and Suspense work through
 `usePrimaryContentPending()` inside `PrimaryContentRegion`. A primary view
 must demand-load anything it awaits, or it would wait on its own readiness.
 This barrier schedules optional work; it never waits for all resources.
+Deferred chrome (top bar, footer, login gate) waits on it through
+`useAfterPrimaryContent`; only identity and content reads may hold it.
 
 The inventory is split by when a read is useful:
 

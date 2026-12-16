@@ -1,7 +1,5 @@
-import CodeEditor from '@src/components/code-editor/CodeEditor';
 import { rememberLaunch } from '@src/components/terminal/openers/last-launch';
 import { ViewMode } from '@src/contexts/view-mode-context';
-import DiffViewer from '@src/components/code-editor/DiffViewer';
 import { DisplayToolbar } from '@src/components/display-toolbar';
 import { ResizablePanel, ResizablePanelGroup, ResizableHandle } from '@src/components/ui/resizable';
 import { useAgentContext } from '@src/contexts/agent-context';
@@ -24,14 +22,14 @@ import { WorkspaceChildStrip } from './workspace-child-strip';
 import { ContentPanel } from './content-panel/content-panel';
 import { DisplayChrome } from './display-chrome';
 import { launchVibeSessionForProject } from './use-start-vibe-session';
+import { VibeChatPane } from './vibe-chat-pane';
 import { VIBE_STARTER_PROMPTS } from './vibe-starter-prompts';
+import { WorkspaceSessionPane } from './workspace-session-pane';
 import {
   type VibeWorkspaceSession,
   useSessionShowState,
   useVibeWorkspaceSessionHost,
 } from './use-vibe-workspace-session';
-import { VibeChatPane } from './vibe-chat-pane';
-import { WorkspaceSessionPane } from './workspace-session-pane';
 import {
   displayAnnotationContextForDock,
   displayAnnotationContextForPath,
@@ -39,8 +37,11 @@ import {
 } from './display-annotation';
 
 import { submitDisplayAnnotation } from './display-annotation-submit';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
+
+const CodeEditor = lazy(() => import('@src/components/code-editor/CodeEditor'));
+const DiffViewer = lazy(() => import('@src/components/code-editor/DiffViewer'));
 
 interface VibeFocus {
   viewType: ViewType | null;
@@ -323,7 +324,14 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
 
     switch (focus.viewType) {
       case ViewType.EDITOR:
-        return focus.path ? wrapAsset(focus.path, <CodeEditor activePath={focus.path} readOnly />) : empty;
+        return focus.path
+          ? wrapAsset(
+              focus.path,
+              <Suspense fallback={null}>
+                <CodeEditor activePath={focus.path} readOnly />
+              </Suspense>,
+            )
+          : empty;
       case ViewType.DIFF: {
         const diffContext: DisplayAnnotationContext = {
           kind: 'diff',
@@ -338,7 +346,9 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
               void handleAnnotateDisplay(target, diffContext);
             }}
           >
-            <DiffViewer checkpoint_hash={focus.path} />
+            <Suspense fallback={null}>
+              <DiffViewer checkpoint_hash={focus.path} />
+            </Suspense>
           </DisplayToolbar>
         ) : (
           empty

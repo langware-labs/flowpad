@@ -20,6 +20,7 @@ from flow_sdk.settings import is_desktop
 
 if TYPE_CHECKING:
     from flow_sdk.db.drivers.sqlite.sqlite_driver import FtsEntry
+    from flow_sdk.server.search_filters import ScopeFilter
 
 #: The id of the row being created that its writer proved absent inside the current writer
 #: transaction (``Entity.mirror_batch``). A driver may skip what only an existing row needs — the
@@ -438,6 +439,10 @@ class DBDriver(Generic[RecordType]):
         few fields: building the entities is what costs (Pydantic, FsRef resolution).
         ``fields`` names the only stored fields to read; a field a row lacks reads as None."""
         raise NotImplementedError("get_all_rows is not implemented")
+
+    async def count_entities_grouped_by_type(self, scope: "ScopeFilter | None" = None) -> dict[str, int]:
+        """Entity count per type, optionally narrowed by ``scope``. A type with no rows is absent."""
+        raise NotImplementedError("count_entities_grouped_by_type is not implemented")
 
     async def fts_upsert(
         self,

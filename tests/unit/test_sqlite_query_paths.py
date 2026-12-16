@@ -300,3 +300,33 @@ async def test_a_date_column_compares_as_a_datetime_not_as_text(driver):
 
     assert [r.body for r in await driver.get_all(QueryFilter(type=t, match=_cmp(QueryOp.LT)))] == ["older"]
     assert [r.body for r in await driver.get_all(QueryFilter(type=t, match=_cmp(QueryOp.GT)))] == ["newer"]
+
+
+async def test_count_entities_grouped_by_type_matches_per_type_counts(driver: SQLiteDBDriver):
+    """Single-query grouped type counting matches per-type count_entities_by_type (unscoped and scoped)."""
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.skill import Skill
+    from flow_sdk.server.search_filters import ScopeFilter
+
+    await driver.save(Skill(name="s1-a", scope="project", project_id="proj-1"))
+    await driver.save(Skill(name="s1-b", scope="project", project_id="proj-1"))
+    await driver.save(Skill(name="s2-a", scope="project", project_id="proj-2"))
+    await driver.save(Skill(name="su", scope="user"))
+    await driver.save(AgenticProcess(name="p1", project_id="proj-1"))
+
+    types = (Skill.get_type(), AgenticProcess.get_type())
+    for sf in (
+        None,
+        ScopeFilter(user=False, projects=("proj-1",), record_projects=("proj-1",)),
+        ScopeFilter(user=True, projects=("proj-2",), record_projects=("proj-2",)),
+    ):
+        grouped = await driver.count_entities_grouped_by_type(scope=sf)
+        for t in types:
+            expected = await driver.count_entities_by_type(t, scope=sf)
+            assert grouped.get(t, 0) == expected, f"mismatch for type={t} scope={sf}"
+
+    p1_counts = await driver.count_entities_grouped_by_type(
+        scope=ScopeFilter(user=False, projects=("proj-1",), record_projects=("proj-1",))
+    )
+    assert p1_counts.get(Skill.get_type(), 0) == 2
+

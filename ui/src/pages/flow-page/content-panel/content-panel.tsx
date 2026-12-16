@@ -42,7 +42,6 @@ import { CapabilitiesView } from '@src/components/capabilities-view';
 import { ConversationRoute } from '@src/components/conversation';
 import { StreamInboxView } from '@src/components/stream-inbox-view/StreamInboxView';
 import { AgentStreamInboxView } from '@src/components/stream-inbox-view/AgentStreamInboxView';
-import { TabbedTerminal } from '@src/components/terminal';
 import { HubTerminal } from '@src/components/terminal/HubTerminal';
 import { WebappViewer } from '@src/components/webapp-viewer';
 import { useActiveViewer } from '@src/hooks/flow-hooks';
@@ -75,6 +74,7 @@ import { AlertTriangle } from 'lucide-react';
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo } from 'react';
 import { lazyWebglView } from '@src/components/graph-view/webglSupport';
 
+const TabbedTerminal = lazy(() => import('@src/components/terminal/TabbedTerminal'));
 // Lazy-loaded: GraphView pulls in sigma.js + @sigma/node-image, which run
 // WebGL init (gl.getParameter) at module load. Importing it eagerly crashes
 // the entire app in any WebGL-less context (headless browsers, GPU-disabled
@@ -746,7 +746,9 @@ function ContentPanelBody({
               Undefined for every other host, which keeps the default a plain
               uncontrolled body. */}
           <div key={contentEpoch} className="absolute inset-0 mt-0 h-full flex-1 overflow-auto">
-            <ContentEpochContext.Provider value={contentEpoch}>{body}</ContentEpochContext.Provider>
+            <ContentEpochContext.Provider value={contentEpoch}>
+              <Suspense fallback={<PrimaryContentFallback />}>{body}</Suspense>
+            </ContentEpochContext.Provider>
           </div>
         </div>
       </div>

@@ -1,5 +1,6 @@
 import { Annotation, ExpressionNode, QueryFilter, QueryRequest, TypeId, type AnnotationSubkind } from '@sdk';
 import { useEntitiesQuery } from '@sdk/react/hooks';
+import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { DEFAULT_NOTE_COLOR, type NoteColorToken } from '@src/components/notes/note-palette';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { computeReorder } from '@sdk/tabs/tab-order';
@@ -114,6 +115,7 @@ export function useAllNotes(enabled = true): Annotation[] {
 
 /** The same one query, split: the notes, and the tabs' colour marks (never listed as notes). */
 export function useNotesAndMarks(enabled = true): { notes: Annotation[]; marks: Annotation[] } {
+  const started = useAfterPrimaryContent();
   const request = useMemo(
     () =>
       new QueryRequest({
@@ -124,7 +126,7 @@ export function useNotesAndMarks(enabled = true): { notes: Annotation[]; marks: 
       }),
     [],
   );
-  const { data = [] } = useEntitiesQuery<Annotation>(request, { enabled: enabled && !isHubOnly() });
+  const { data = [] } = useEntitiesQuery<Annotation>(request, { enabled: enabled && started && !isHubOnly() });
   return useMemo(() => {
     const all = notesOf(data);
     return { notes: all.filter((n) => !isTabMark(n)), marks: all.filter(isTabMark) };

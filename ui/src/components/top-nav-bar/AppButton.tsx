@@ -2,6 +2,7 @@ import { useLingui } from '@lingui/react/macro';
 import { Check, LayoutGrid, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { WebApp, type Project } from '@sdk';
+import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { useProjectAgents } from '@src/hooks/use-project-agents';
 import { useAgentLauncher } from '@src/components/agents/use-agent-launcher';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
@@ -38,8 +39,9 @@ import { useOpenProjectApp, useProjectApps, type ProjectApp } from './use-projec
 export function AppButton({ project }: { project?: Project | null }) {
   const { t } = useLingui();
   const { currentDock, navigation } = useDockNavigation();
+  const started = useAfterPrimaryContent();
   const apps = useProjectApps(project);
-  const { agents } = useProjectAgents(project);
+  const { agents } = useProjectAgents(project, { enabled: started });
   const { launch } = useAgentLauncher();
   const [menuOpen, setMenuOpen] = useState(false);
   const openApp = useOpenProjectApp(project ? String(project.id) : '');

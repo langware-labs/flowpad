@@ -14,6 +14,7 @@ import {
   type TaskViewer,
 } from '@sdk';
 import { useAuth, useEntitiesQuery } from '@sdk/react/hooks';
+import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { ticketStaff, ticketState } from '@src/components/conversation/conversation-category';
 import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator';
 import { allOf } from '@src/components/stream-inbox-view/channel-owner';
@@ -201,9 +202,10 @@ export function useMyVibeTasks(): {
   staffTickets: Conversation[];
   unread: number;
 } {
-  const { data: help = NO_TASKS } = useEntitiesQuery<Task>(VIBE_HELP_TASKS);
-  const { data: plain = NO_TASKS } = useEntitiesQuery<Task>(OPEN_PLAIN_TASKS);
-  const { data: tickets = NO_TICKETS } = useEntitiesQuery<Conversation>(OPEN_DESK_TICKETS);
+  const started = useAfterPrimaryContent();
+  const { data: help = NO_TASKS } = useEntitiesQuery<Task>(VIBE_HELP_TASKS, { enabled: started });
+  const { data: plain = NO_TASKS } = useEntitiesQuery<Task>(OPEN_PLAIN_TASKS, { enabled: started });
+  const { data: tickets = NO_TICKETS } = useEntitiesQuery<Conversation>(OPEN_DESK_TICKETS, { enabled: started });
   const me = useTaskViewer();
   const cloudUserId = useAuth().cloudUser?.id ?? null;
 

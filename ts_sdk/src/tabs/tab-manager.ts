@@ -147,7 +147,10 @@ export class TabManager {
   }
 
   ensureInitialLoad(): void {
-    if (this.loadedOnce) return;
+    if (this.loadedOnce || this.hydrated) {
+      this.loadedOnce = true;
+      return;
+    }
     this.loadedOnce = true;
     this.refreshInBackground();
   }
