@@ -417,7 +417,9 @@ function ContentPanelBody({
       case ViewType.VIBE:
         // A slot of the terminal pool: unmounting it (any view change) moves the
         // terminal back to the pool, it never tears the runtime down.
-        return <TabbedTerminal className="h-full" />;
+        // `session-window`: the full-size session, which shrinks into the Vibe pane
+        // (index.css). Not in an embedded panel: the pane beside it is the session.
+        return <TabbedTerminal className={minimalChrome ? 'h-full' : 'session-window h-full'} />;
       case ViewType.EDITOR:
         return <CodeEditor activePath={editorActivePath} />;
       case ViewType.WEB_APP:

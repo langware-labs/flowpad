@@ -443,7 +443,7 @@ export function isViewModeSwitchState(state: unknown): boolean {
 
 /**
  * Whether a mode switch `from` → `to` is ANIMATED: it enters or leaves Vibe (the
- * whole screen is rearranged), and the browser can cross-fade the two screens.
+ * session window moves between layouts, index.css), and the browser can animate it.
  * The switch navigates with `viewTransition` (`NavigationActions`), and its
  * animation stands in for the glow. A switch that stays on one side of Vibe
  * (Chat ⇄ Terminal) is instant and keeps the glow. An unstated mode is the app's one.
