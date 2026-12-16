@@ -135,6 +135,7 @@ import { useApproveLiveSession } from '@src/components/collaboration/useApproveL
 import {
   failedPromptOf,
   heldResultOf,
+  lastAnsweredTurnOf,
   pendingPromptOf,
   promptTextOf,
   sentResultOf,
@@ -948,6 +949,7 @@ export function ConversationView({
           {
             failed: failedPromptOf(fms),
             pending: pendingPromptOf(fms),
+            lastAnswered: lastAnsweredTurnOf(fms),
             result: sentResultOf(fms),
             held: heldResultOf(fms),
             runSummary: sentRunSummaryOf(fms),
@@ -1731,6 +1733,7 @@ export function ConversationView({
                     resultText={promptRequest ? (turns?.held ?? turns?.result ?? null) : null}
                     resultHeld={promptRequest && !!turns?.held}
                     promptText={turns?.prompt ?? null}
+                    lastTurn={isHelpdeskConversation ? (turns?.lastAnswered ?? null) : null}
                     runSummary={role === 'guest' && promptRequest ? (turns?.runSummary ?? null) : null}
                     onRunAgain={
                       role === 'host' && promptRequest && session

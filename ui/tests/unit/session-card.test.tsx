@@ -41,6 +41,7 @@ function renderCard(props: Partial<Parameters<typeof SessionCard>[0]> = {}) {
       resultHeld={props.resultHeld}
       promptText={props.promptText}
       runSummary={props.runSummary}
+      lastTurn={props.lastTurn}
     />,
   );
   return { onOpen };
@@ -56,6 +57,20 @@ describe("SessionCard — the session's one line in the conversation", () => {
     expect(screen.queryByTestId('session-card-open')).toBeNull();
     expect(screen.queryByText('Open')).toBeNull();
   });
+
+  it.each(['host', 'guest', 'observer'] as const)(
+    'on a ticket the %s reads the last command and its answer',
+    (role) => {
+      renderCard({
+        session: session(RemoteWorkerSessionStatus.IDLE),
+        role,
+        lastTurn: { prompt: 'flow --version', answer: 'exit 0\n0.2.298' },
+      });
+      const shown = screen.getByTestId('session-card-last-turn').textContent;
+      expect(shown).toContain('flow --version');
+      expect(shown).toContain('0.2.298');
+    },
+  );
 
   it('the whole line opens the session and never touches window.location', () => {
     const before = window.location.href;
