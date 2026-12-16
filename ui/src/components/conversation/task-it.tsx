@@ -1,5 +1,5 @@
 import { t } from '@lingui/core/macro';
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Cloud, HardDrive, UserPlus } from 'lucide-react';
 import {
@@ -31,6 +31,7 @@ import {
   statusFamily,
   taskOwner,
   TaskStatus,
+  type TaskStatusFamily,
 } from '@src/components/task-bar/task-utils';
 import { ContactPicker } from '@src/components/contact-picker/ContactPicker';
 import { Button } from '@src/components/ui/button';
@@ -272,6 +273,49 @@ export function TaskStatusMenu({ task, readOnly }: { task: Task; readOnly?: bool
   );
 }
 
+/** A task's status in the open — New | In progress | Done, the current one lit — set in one click.
+ *  Read-only (the chip) for a delegated task and for someone who cannot edit it. */
+export function TaskStatusSwitch({
+  task,
+  readOnly,
+  disabled,
+  onPick,
+}: {
+  task: Task;
+  readOnly?: boolean;
+  disabled?: boolean;
+  onPick: (status: TaskStatusFamily) => void;
+}) {
+  if (readOnly || isDelegatedTask(task)) return <TaskStatusChip status={task.status} />;
+  const current = statusFamily(task.status);
+  const lit =
+    current === TaskStatus.TO_DO
+      ? 'border border-border bg-background text-foreground shadow-sm'
+      : STATUS_FAMILY_CHIP[current];
+  return (
+    <div
+      className="inline-flex items-center gap-0.5 rounded-full border bg-muted/30 p-0.5"
+      role="group"
+      aria-label={t`Task status`}
+      data-testid="task-status-switch"
+    >
+      {STATUS_FAMILIES.map((status) => (
+        <button
+          key={status}
+          type="button"
+          disabled={disabled}
+          aria-pressed={status === current}
+          onClick={() => status !== current && onPick(status)}
+          className={`${CHIP_LAYOUT} whitespace-nowrap ${status === current ? lit : 'text-muted-foreground hover:text-foreground'}`}
+          data-testid={`task-status-${status}`}
+        >
+          {statusLabel(status)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** A task's owner as a menu: where it lives and who owns it, and — on click — hand it to someone: the
  *  conversation's members first, then the address book or an email. Handing it to someone else shares it
  *  through the cloud (`Task.assign`); in Local privacy mode only "Me" is offered. */
@@ -446,13 +490,47 @@ export function TaskOwnerMenu({
   );
 }
 
-function SharedTaskMenus({ task, people }: { task: Task; people: TaskPeople }) {
-  const access = useTaskAccess(task, people);
+interface TaskMenusProps {
+  task: Task;
+  people?: TaskPeople;
+  /** Draws the status; the menu chip when absent. */
+  status?: (readOnly: boolean) => ReactNode;
+}
+
+function MenusRow({ task, people, status, access }: TaskMenusProps & { access?: ReturnType<typeof useTaskAccess> }) {
+  const readOnly = !!access && !access.canEdit;
   return (
     <>
-      <TaskStatusMenu task={task} readOnly={!access.canEdit} />
+      {status ? status(readOnly) : <TaskStatusMenu task={task} readOnly={readOnly} />}
       <TaskOwnerMenu task={task} people={people} access={access} />
     </>
+  );
+}
+
+function SharedTaskMenus(props: TaskMenusProps) {
+  return <MenusRow {...props} access={useTaskAccess(props.task, props.people)} />;
+}
+
+/** A task's status and owner, both of which act — as far as this person may. */
+export function TaskMenus(props: TaskMenusProps) {
+  const shared = props.people?.sourceBacked && props.task.remote && !isDelegatedTask(props.task);
+  return shared ? <SharedTaskMenus {...props} /> : <MenusRow {...props} />;
+}
+
+/** The task as a chip that opens it. */
+export function TaskOpenChip({ label, onOpen, testId }: { label: string; onOpen: () => void; testId: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={`${CHIP_LAYOUT} ${chipStyleFor(Task.type)}`}
+      title={t`Open task`}
+      aria-label={t`Open task`}
+      data-testid={testId}
+    >
+      <TaskItIcon className="h-3 w-3 shrink-0" />
+      <span className="max-w-[24rem] truncate">{label}</span>
+    </button>
   );
 }
 
@@ -461,25 +539,8 @@ function SharedTaskMenus({ task, people }: { task: Task; people: TaskPeople }) {
 export function TaskChips({ task, onOpen, people }: { task: Task; onOpen: () => void; people?: TaskPeople }) {
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-1.5" data-testid="message-task-chips">
-      <button
-        type="button"
-        onClick={onOpen}
-        className={`${CHIP_LAYOUT} ${chipStyleFor(Task.type)}`}
-        title={t`Open task`}
-        aria-label={t`Open task`}
-        data-testid="message-task-it"
-      >
-        <TaskItIcon className="h-3 w-3 shrink-0" />
-        <span className="max-w-[24rem] truncate">{task.title || t`Task`}</span>
-      </button>
-      {people?.sourceBacked && task.remote && !isDelegatedTask(task) ? (
-        <SharedTaskMenus task={task} people={people} />
-      ) : (
-        <>
-          <TaskStatusMenu task={task} />
-          <TaskOwnerMenu task={task} people={people} />
-        </>
-      )}
+      <TaskOpenChip label={task.title || t`Task`} onOpen={onOpen} testId="message-task-it" />
+      <TaskMenus task={task} people={people} />
     </div>
   );
 }

@@ -15,7 +15,7 @@ function orderConversationTasks(tasks: Task[], me: TaskViewer): Task[] {
 }
 
 /**
- * Every task of one conversation — the drawer's Tasks tab and the header's Tasks dialog. A row opens its
+ * Every task of one conversation — the header's Tasks dialog. A row opens its
  * task; "Message" selects the message it was made from.
  */
 export function ConversationTasksPanel({
@@ -25,9 +25,9 @@ export function ConversationTasksPanel({
 }: {
   tasks: Task[];
   /** Select a message in the conversation (the one a task was made from). */
-  onShowMessage?: (messageId: string) => void;
-  /** After a row opened its task (the dialog closes). */
-  onOpen?: () => void;
+  onShowMessage: (messageId: string) => void;
+  /** A row opened its task (the dialog closes). */
+  onOpen: () => void;
 }) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
@@ -62,7 +62,7 @@ export function ConversationTasksPanel({
               type="button"
               onClick={() => {
                 navigation.openDock(task.dockPointer);
-                onOpen?.();
+                onOpen();
               }}
               className="flex min-w-0 flex-1 items-center gap-2 text-start"
               title={t`Open task`}
@@ -73,7 +73,7 @@ export function ConversationTasksPanel({
                 {people && <span className="block truncate text-xs text-muted-foreground">{people}</span>}
               </span>
             </button>
-            {task.messageId && onShowMessage && (
+            {task.messageId && (
               <button
                 type="button"
                 onClick={() => onShowMessage(task.messageId!)}

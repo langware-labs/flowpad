@@ -10,7 +10,7 @@ vi.mock('@src/hooks/use-my-email', () => ({
   useTaskViewer: () => ({ user_id: 'u-eran', email: 'eran@x.com' }),
 }));
 
-/** Every task of one conversation — the drawer's Tasks tab and the header's Tasks dialog. */
+/** Every task of one conversation — the header's Tasks dialog. */
 describe('ConversationTasksPanel', () => {
   const task = (id: string, title: string, status: string, extra: Partial<Task> = {}) =>
     ({
@@ -35,7 +35,7 @@ describe('ConversationTasksPanel', () => {
   const panel = (props: Partial<Parameters<typeof ConversationTasksPanel>[0]> = {}) =>
     render(
       <MemoryRouter>
-        <ConversationTasksPanel tasks={tasks} {...props} />
+        <ConversationTasksPanel tasks={tasks} onShowMessage={vi.fn()} onOpen={vi.fn()} {...props} />
       </MemoryRouter>,
     );
   const rows = () => screen.getAllByTestId('conversation-task-row');

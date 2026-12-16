@@ -1824,7 +1824,15 @@ export function ConversationView({
     />
   ) : (
     <>
-      <HelpRequestBar conversationId={conversationId} />
+      <HelpRequestBar
+        conversationId={conversationId}
+        people={taskPeople}
+        onLaunchWorker={
+          mobile || !diagnosisCardId || manualSessions.has(diagnosisCardId)
+            ? undefined
+            : (worker) => launchWorkerOnMessage(diagnosisCardId, worker)
+        }
+      />
       <MessageComposer
         // One composer per conversation and thread: each holds its own draft.
         key={threadId ?? ''}

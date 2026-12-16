@@ -292,7 +292,11 @@ export function ConversationRoute() {
         {/* The one who asked sees their ticket as one (the desk, its state); staff see theirs above. */}
         {!staffTicket && <TicketHeaderChips conv={conversation ?? null} />}
         {conversationId && <HelpTurnChip conversationId={conversationId} />}
-        <ConversationTasksButton tasks={conversationTasks} title={conversation?.title} />
+        <ConversationTasksButton
+          tasks={conversationTasks}
+          title={conversation?.title}
+          onShowMessage={handleMessageNavigate}
+        />
         <ItOperationChip conv={conversation ?? null} />
         <ConversationMarkChips marks={conversation?.marks} />
       </div>

@@ -1446,6 +1446,10 @@ msgstr ""
 msgid "{asker} asked you for help"
 msgstr ""
 
+#: src/components/help/help-request.tsx
+msgid "{asker} says it works"
+msgstr "{asker}: يعمل الآن"
+
 #: src/components/tags/MessageTags.tsx
 msgid "{automations} automations run on these tags"
 msgstr ""
@@ -5602,6 +5606,10 @@ msgstr "ستظهر هنا الملفات التي يتم إنشاؤها أثنا
 msgid "Ask"
 msgstr "سؤال"
 
+#: src/components/help/help-request.tsx
+msgid "Ask {asker}"
+msgstr "سؤال إلى {asker}"
+
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
 msgid "Ask {managers} — who manages the budget you were given — to make you its admin, or to give you a budget of your own."
 msgstr "اطلبوا من {managers} — الذي يدير الميزانية الممنوحة لكم — أن يجعلكم مسؤولين عنها، أو أن يمنحكم ميزانية خاصة بكم."
@@ -5981,7 +5989,7 @@ msgstr ""
 
 #: src/components/contact-picker/ContactsDialog.tsx
 msgid "Attached"
-msgstr ""
+msgstr "مرفق"
 
 #: src/components/conversation/FlowMessageBubble.tsx
 msgid "Attached asset types"
@@ -33062,6 +33070,10 @@ msgstr "الجلسة غير متاحة"
 msgid "Session: {sessionId}"
 msgstr "الجلسة: {sessionId}"
 
+#: src/components/conversation/context-files.ts
+msgid "Session: {title}"
+msgstr "الجلسة: {title}"
+
 #: src/components/assets/editor/usage-report/UsageReportAssetEditor.tsx
 msgid "sessions"
 msgstr "الجلسات"
@@ -36007,6 +36019,10 @@ msgstr "تحويل إلى مهمة — جعل هذه الرسالة مهمة"
 #: src/routes/loaders/load-tasks.ts
 msgid "Task not found"
 msgstr "المهمة غير موجودة"
+
+#: src/components/conversation/task-it.tsx
+msgid "Task status"
+msgstr "حالة المهمة"
 
 #: src/routes/loaders/load-tasks.ts
 msgid "Task unavailable"
@@ -40373,6 +40389,18 @@ msgstr "زائر"
 #: src/components/help/help-request.tsx
 #~ msgid "Waiting for {0}"
 #~ msgstr ""
+
+#: src/components/help/help-request.tsx
+msgid "Waiting for {asker}"
+msgstr "بانتظار {asker}"
+
+#: src/components/help/help-request.tsx
+msgid "Waiting for {asker} to answer"
+msgstr "بانتظار إجابة {asker}"
+
+#: src/components/help/help-request.tsx
+msgid "Waiting for {asker} to check"
+msgstr "بانتظار تحقق {asker}"
 
 #: src/components/collaboration/LiveSessionView.tsx
 msgid "Waiting for {hostName} to approve the live session…"

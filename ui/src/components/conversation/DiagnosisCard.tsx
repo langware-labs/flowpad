@@ -23,19 +23,11 @@ import { CardLine } from './StatusCard';
 import { useHelpRequestDiagnosis } from './use-help-request-diagnosis';
 
 type State = HelpRequestDiagnosis['state'];
-const TONE: Record<State, 'warning' | 'success' | 'muted'> = {
-  diagnosing: 'warning',
-  open: 'warning',
-  fixing: 'warning',
-  help_requested: 'warning',
-  fixed: 'success',
-  ok: 'success',
-  done: 'muted',
-};
 
 /**
- * A help request and its diagnosis, as ONE card on the request's message: where it stands (the chip), the
- * issue and the root cause in a line each, the rest folded under Details, and what the person can do next --
+ * A help request and its diagnosis, as ONE card on the request's message: where it stands (the chip, until
+ * someone is asked: then the conversation's own turn chip says it), the issue, the root cause and the fix in a
+ * line each, the rest folded under Details, and what the person can do next --
  * Fix (only when the diagnosis can apply its fix here), Ask for help, Done.
  */
 export function DiagnosisCard({ conversationId, isMine }: { conversationId: string; isMine: boolean }) {
@@ -79,15 +71,17 @@ export function DiagnosisCard({ conversationId, isMine }: { conversationId: stri
   const d = state.diagnosis;
   const s = state.state;
   const running = s === 'diagnosing' || s === 'fixing';
-  const label: Record<State, string> = {
-    diagnosing: t`Diagnosing`,
-    open: t`Open`,
-    fixing: t`Fixing`,
-    fixed: t`Fixed`,
-    help_requested: t`Help requested`,
-    ok: t`No problem found`,
-    done: t`Done`,
+  // Nothing once someone is asked: the conversation's own turn chip says where it stands.
+  const status: Record<State, { label: string; tone: 'warning' | 'success' | 'muted' } | null> = {
+    diagnosing: { label: t`Diagnosing`, tone: 'warning' },
+    open: { label: t`Open`, tone: 'warning' },
+    fixing: { label: t`Fixing`, tone: 'warning' },
+    fixed: { label: t`Fixed`, tone: 'success' },
+    help_requested: null,
+    ok: { label: t`No problem found`, tone: 'success' },
+    done: { label: t`Done`, tone: 'muted' },
   };
+  const chip = status[s];
   const contextRow: [string, React.ReactNode] = [
     t`Context`,
     held.length > 0 && (
@@ -144,12 +138,14 @@ export function DiagnosisCard({ conversationId, isMine }: { conversationId: stri
       <DiagnosisSummary
         state={state}
         lead={
-          <CardLine name={t`Status`}>
-            <Badge variant={TONE[s]} className="gap-1" data-testid="diagnosis-status">
-              {running && <Loader2 className="h-3 w-3 animate-spin" />}
-              {label[s]}
-            </Badge>
-          </CardLine>
+          chip && (
+            <CardLine name={t`Status`}>
+              <Badge variant={chip.tone} className="gap-1" data-testid="diagnosis-status">
+                {running && <Loader2 className="h-3 w-3 animate-spin" />}
+                {chip.label}
+              </Badge>
+            </CardLine>
+          )
         }
         beside={
           state.worker_process_id && (

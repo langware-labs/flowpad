@@ -152,14 +152,16 @@ test('Fixed → Works: the helper acts, the asker confirms from 🙋, both see i
   await gotoConversation(bob, conv);
   // Next step: one obvious action for the helper. What is expected: "Your turn".
   await expect(bob.getByTestId('help-turn-chip')).toHaveAttribute('data-turn', 'mine');
-  await expect(bob.getByTestId('help-request-bar')).toContainText('Alice asked you for help');
+  await expect(bob.getByTestId('help-fixed')).toContainText('ask Alice to check');
   await noStatusPosts(bob);
   await shot(bob, '1-bob-your-turn');
 
   await bob.getByTestId('help-fixed').click();
   await expect(bob.getByTestId('help-turn-chip')).toHaveAttribute('data-turn', 'theirs');
   await expect(bob.getByTestId('help-turn-chip')).toContainText('Waiting for Alice');
-  await expect(bob.getByTestId('help-request-bar')).toHaveCount(0); // nothing waits on bob now
+  // The task stays in his bar; nothing is asked of bob now.
+  await expect(bob.getByTestId('help-request-note')).toContainText('Waiting for Alice to check');
+  await expect(bob.getByTestId('help-fixed')).toHaveCount(0);
   await shot(bob, '2-bob-waiting');
 
   // The asker: 🙋 says what is asked of her, and the answer is one click there.
@@ -169,6 +171,7 @@ test('Fixed → Works: the helper acts, the asker confirms from 🙋, both see i
   await shot(alice, '3-alice-popover');
   await row.getByTestId('help-answer-works').click();
   await expect(bob.getByTestId('help-turn-chip')).toHaveAttribute('data-turn', 'done');
+  await expect(bob.getByTestId('help-request-note')).toContainText('Alice says it works');
   await noStatusPosts(bob);
   await shot(bob, '4-bob-done');
   expect(await statusOf(BOB, task)).toBe('done');
@@ -184,7 +187,7 @@ test('Still happening gives the turn back to the helper', async () => {
   const bob = await person(BOB);
   await gotoConversation(bob, conv);
   await expect(bob.getByTestId('help-turn-chip')).toHaveAttribute('data-turn', 'mine');
-  await expect(bob.getByTestId('help-request-bar')).toBeVisible();
+  await expect(bob.getByTestId('help-fixed')).toBeVisible();
   await shot(bob, '5-bob-back-to-him');
 });
 
