@@ -317,6 +317,9 @@ describe('per-type index SLO', () => {
       const running = await sdk.apiClient.get<IndexProgressTable | null>(`${CN_FS_BASE}/activity-status`);
       expect(running, 'an index is still running').toBeNull();
     }, wait);
+    // The first index on a new backend parses every shipped skill (4.2s in CI
+    // against 0.8s on a used backend). The SLO is for a repeat index.
+    await sdk.apiClient.post(`${CN_FS_BASE}/index?type=skill`);
   }, adjusted(150_000));
 
   afterAll(async () => {
