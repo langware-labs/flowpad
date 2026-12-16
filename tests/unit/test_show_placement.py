@@ -121,6 +121,26 @@ async def test_a_show_carries_the_process_project(tmp_path) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("address", ["typeid", "path"])
+async def test_an_indexed_item_whose_file_is_gone_is_not_shown(tmp_path, address) -> None:
+    from flow_sdk.builtin.claude_memory_entities import Markdown
+
+    file = tmp_path / "gone.md"
+    doc = Markdown(name="gone", asset_ref=str(file))
+    await doc.save()  # writes the file
+    process = AgenticProcess(workdir=str(tmp_path), pty_mode=False)
+    await process.save()
+    file.unlink()
+
+    target = {"typeid": str(doc.typeid), "path": str(file)}[address]
+    response = await call_local("POST", f"agentic_process/{process.id}/show", json={address: target})
+
+    answer = response.json()["data"]
+    assert (answer["exit_code"], answer["verdict"], answer["delivered"]) == (4, "not_found", False)
+    assert "last_shown" not in ((await AgenticProcess.get_by_id(process.id)).context_data or {})
+
+
+@pytest.mark.asyncio
 async def test_cross_project_show_tab_keeps_callers_project(tmp_path) -> None:
     from flow_sdk.builtin.claude_memory_entities import Docs
 

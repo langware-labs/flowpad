@@ -3,7 +3,9 @@ import { AssetEditor } from '@sdk';
 import { AlertCircle, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { SmartImageEditor } from '@src/components/image-editor/SmartImageEditor';
+import { FileNotFound } from '@src/components/ui/file-not-found';
 import { useDownloadUrl } from '@src/hooks/use-download-url';
+import { useFS } from '@src/hooks/useFS';
 import { MediaPager } from './MediaPager';
 
 /**
@@ -22,6 +24,16 @@ export function MediaViewer({
 }) {
   const { url, subPath, revision, typeId } = useDownloadUrl(path);
   const [editing, setEditing] = useState(false);
+  const fs = useFS(typeId);
+  // The version of the file found missing: a tab can outlive its file, and the file can come back.
+  const version = `${path}@${revision}`;
+  const [missing, setMissing] = useState<string | null>(null);
+  // Failing to load is not proof: a damaged file exists, so ask before saying it is gone.
+  const checkMissing = () => {
+    fs?.fetch(subPath)
+      .then((entry) => entry === null && setMissing(version))
+      .catch((error) => console.error('[MediaViewer] Failed to check the file:', subPath, error));
+  };
 
   if (!url) {
     return (
@@ -30,6 +42,9 @@ export function MediaViewer({
         <Trans>Cannot resolve media source: {path}</Trans>
       </div>
     );
+  }
+  if (missing === version) {
+    return <FileNotFound path={subPath} testId="media-viewer-not-found" />;
   }
   if (editing && kind === AssetEditor.IMAGE) {
     return <SmartImageEditor path={path} onExit={() => setEditing(false)} />;
@@ -59,15 +74,30 @@ export function MediaViewer({
             key={revision}
             src={url}
             alt={subPath}
+            onError={checkMissing}
             className="max-h-full max-w-full object-contain"
             data-testid="media-viewer-image"
           />
         )}
         {kind === AssetEditor.VIDEO && (
-          <video key={revision} src={url} controls className="max-h-full max-w-full" data-testid="media-viewer-video" />
+          <video
+            key={revision}
+            src={url}
+            controls
+            onError={checkMissing}
+            className="max-h-full max-w-full"
+            data-testid="media-viewer-video"
+          />
         )}
         {kind === AssetEditor.AUDIO && (
-          <audio key={revision} src={url} controls className="w-full max-w-xl" data-testid="media-viewer-audio" />
+          <audio
+            key={revision}
+            src={url}
+            controls
+            onError={checkMissing}
+            className="w-full max-w-xl"
+            data-testid="media-viewer-audio"
+          />
         )}
         {kind !== AssetEditor.AUDIO && typeId && <MediaPager path={path} typeId={typeId} filePath={subPath} />}
       </div>
