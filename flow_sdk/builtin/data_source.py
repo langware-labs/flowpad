@@ -716,13 +716,12 @@ class DataSource(SetupSkippable, Entity):
         finally:
             _RUNTIME_WRITE.reset(runtime)
             _SUPPRESS_STORE.reset(token)
-        if moved:
-            # Its project's load verdict was checked against the old status (``core/setup/load.forget``).
-            from flow_sdk.core.setup.load import forget  # noqa: PLC0415
-
+        if moved and _on_status_moved:
+            # What was checked against the old status (a project's load verdict, ``core/setup/load``) forgets it.
             project = await self.setup_project()
             if project is not None:
-                forget(project.id)
+                for listener in _on_status_moved:
+                    listener(str(project.id))
 
     async def _existing_account(self) -> "Optional[DataSource]":
         """The source this owner already has on the same account, if any — one source per (driver,
@@ -3339,6 +3338,15 @@ async def teardown_sources() -> dict[str, str]:
     sources = [s for batch in rows for s in batch or []]
     reports = await asyncio.gather(*(s.teardown() for s in sources))
     return {str(s.name or s.id): r for s, r in zip(sources, reports)}
+
+
+#: Told ``(project_id)`` when one of the project's sources changes status. A layer above registers (setup's load
+#: verdicts); a cache whose module is not loaded holds nothing to forget.
+_on_status_moved: list = []
+
+
+def on_status_moved(listener) -> None:
+    _on_status_moved.append(listener)
 
 
 def _listen_for_sign_ins() -> None:
