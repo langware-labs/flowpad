@@ -254,6 +254,14 @@ export function sessionOpenViewMode(session: { last_mode?: string | null } | nul
   return rememberedViewMode(session) ?? lastSelectedViewMode();
 }
 
+/** The mode a NEW chat opens in: Chat or Terminal, whichever the user last picked
+ *  on a session's switch (`SessionRunsAsSwitch`); Terminal until they pick one. */
+export function newSessionViewMode(): ViewMode {
+  return instancePreferences.get(PrefKey.NEW_SESSION_MODE) === ViewMode.Standard
+    ? ViewMode.Standard
+    : ViewMode.Advanced;
+}
+
 // A launch that names no transport starts on the one its new session opens in.
 AgenticProcess.defaultPtyMode = () => viewModePtyMode(sessionOpenViewMode(null));
 

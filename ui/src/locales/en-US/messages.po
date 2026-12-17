@@ -1796,7 +1796,7 @@ msgstr "{label} — click to open Indexing info"
 msgid "{label} — click to open Records Scanner"
 msgstr "{label} — click to open Records Scanner"
 
-#: src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx
+#: src/components/terminal/interactive-terminal/SessionRunsAsSwitch.tsx
 msgid "{label} — not while the agent is working"
 msgstr "{label} — not while the agent is working"
 
@@ -10754,6 +10754,7 @@ msgid "Could not revoke the code"
 msgstr "Could not revoke the code"
 
 #: src/components/automations/MessageRulePage.tsx
+#: src/components/conversation/DiagnosisSummary.tsx
 msgid "Could not run"
 msgstr "Could not run"
 
@@ -12983,6 +12984,7 @@ msgstr "Diagnosing… you'll get a message when it's done"
 
 #: src/components/conversation/asset-review/ContentReviewDialog.tsx
 #: src/components/conversation/channel-attribution.tsx
+#: src/components/conversation/DiagnosisSummary.tsx
 #: src/components/diagnosis-viewer/DiagnosisViewer.tsx
 #: src/components/help/AskForHelpDialog.tsx
 #: src/components/version-popover/diagnosis-report-modal.tsx
@@ -20626,8 +20628,8 @@ msgid "Looking for recent events…"
 msgstr "Looking for recent events…"
 
 #: src/components/conversation/DiagnosisSummary.tsx
-msgid "Looking into it…"
-msgstr "Looking into it…"
+#~ msgid "Looking into it…"
+#~ msgstr "Looking into it…"
 
 #: src/components/task-receive/IncomingTaskDialog.tsx
 msgid "Looking up project…"
@@ -24415,6 +24417,10 @@ msgstr "Not ready yet"
 msgid "Not reported"
 msgstr "Not reported"
 
+#: src/components/conversation/DiagnosisSummary.tsx
+msgid "Not requested"
+msgstr "Not requested"
+
 #: src/components/tags/MessageTags.tsx
 msgid "Not run"
 msgstr "Not run"
@@ -25106,6 +25112,10 @@ msgstr "On Disk"
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "on first browser step"
 #~ msgstr "on first browser step"
+
+#: src/components/conversation/DiagnosisSummary.tsx
+msgid "On its way"
+msgstr "On its way"
 
 #: src/components/assets/editor/asset-setup/AssetSetupViewer.tsx
 msgid "On load — each time it is shown"
@@ -28991,6 +29001,7 @@ msgid "ready"
 msgstr "ready"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
+#: src/components/conversation/DiagnosisSummary.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/pages/home-landing/InlineSearchResults.tsx
@@ -31307,9 +31318,9 @@ msgstr "Run this live session in which project?"
 msgid "Run this on your machine"
 msgstr "Run this on your machine"
 
-#: src/components/terminal/interactive-terminal/SessionSurfaceSwitch.tsx
-#~ msgid "Run this session as"
-#~ msgstr "Run this session as"
+#: src/components/terminal/interactive-terminal/SessionRunsAsSwitch.tsx
+msgid "Run this session as"
+msgstr "Run this session as"
 
 #: src/components/conversation/MessageActionsMenu.tsx
 msgid "Run, and trust this sender from now on"
@@ -35773,8 +35784,8 @@ msgstr "Switch to {0}?"
 
 #: src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx
 #: src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx
-msgid "Switch to {label}"
-msgstr "Switch to {label}"
+#~ msgid "Switch to {label}"
+#~ msgstr "Switch to {label}"
 
 #: src/components/theme-toggle/theme-toggle.tsx
 msgid "Switch to dark mode"
@@ -36636,8 +36647,8 @@ msgid "The diagnosis could not run — you can report it from the conversation"
 msgstr "The diagnosis could not run — you can report it from the conversation"
 
 #: src/components/conversation/DiagnosisSummary.tsx
-msgid "The diagnosis could not run."
-msgstr "The diagnosis could not run."
+#~ msgid "The diagnosis could not run."
+#~ msgstr "The diagnosis could not run."
 
 #: src/pages/discover-page/DiscoverDetailPage.tsx
 msgid "The document could not be put on the hub the last time it was published."

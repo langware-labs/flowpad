@@ -13,13 +13,13 @@ export interface OnScreenSessionInput {
   layout: DockLayout;
   /** The Vibe workspace session's process (`useVibeWorkspaceSession`), if any. */
   vibeProcessId: string | null;
-  /** Sessions a terminal panel is showing right now → its runtime is started (`active-panels.ts`). */
+  /** Sessions a terminal panel is showing right now → its startup is over (`active-panels.ts`). */
   activePanels: ReadonlyMap<string, boolean>;
 }
 
 export interface OnScreenSession {
   processId: string;
-  /** Its panel does not have it running (still starting, or the start failed): a mode change waits. */
+  /** Its panel is still starting it: a mode change waits. */
   held: boolean;
   /** A workspace shows it, on whichever transport it is on: the screen states none. */
   workspace: boolean;

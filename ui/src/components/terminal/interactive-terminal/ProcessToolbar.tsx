@@ -24,7 +24,7 @@ import { normalizeWorkerType } from '@src/components/workers/worker-types';
 import { X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { useSessionSurface, useViewMode } from '@src/contexts/view-mode-context';
+import { useSessionSurface } from '@src/contexts/view-mode-context';
 import { openNewChatOrExplain } from '@src/navigation/open-new-chat';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import type { DebugControls } from './DebugMenu';
@@ -81,7 +81,6 @@ export function ProcessToolbar({
   const handleInjectPrompt = useCallback((text: string) => void shell?.sendInput(text + '\r'), [shell]);
   // An embedded terminal is always an xterm, whatever the app's mode says; in a
   // workspace the pane says which one is on screen.
-  const viewMode = useViewMode();
   const tabSurface = useSessionSurface();
   const onTerminalSurface = workspace ? workspace.terminal : tabSurface === 'terminal' || !!embedded;
 
@@ -114,8 +113,7 @@ export function ProcessToolbar({
   );
 
   // + New: in Vibe a new build (the workspace's own New); on the session's tab a new
-  // chat with the same harness, in the mode on screen — passed, since the saved
-  // preference `openNewChat` falls back to can differ from what this tab shows.
+  // chat with the same harness, in the Chat | Terminal last picked (`openNewChat`).
   const [startingChat, setStartingChat] = useState(false);
   const startNewChat = () => {
     if (startingChat) return;
@@ -123,7 +121,6 @@ export function ProcessToolbar({
     void openNewChatOrExplain(navigation, {
       workerType: normalizeWorkerType(process.worker_type),
       projectId: process.project_id ?? undefined,
-      mode: viewMode,
     }).finally(() => setStartingChat(false));
   };
   const newButton = (

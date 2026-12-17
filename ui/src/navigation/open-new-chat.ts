@@ -1,5 +1,10 @@
 import { AgenticProcess, dataContext, ProcessKind, toplog, type ComputeNode } from '@sdk';
-import { surfaceForViewMode, ViewMode, viewModePtyMode } from '@src/contexts/view-mode-context';
+import {
+  newSessionViewMode,
+  surfaceForViewMode,
+  type ViewMode,
+  viewModePtyMode,
+} from '@src/contexts/view-mode-context';
 import { chatTargetForProject } from '@src/lib/chat-target';
 import { rememberLaunch } from '@src/components/terminal/openers/last-launch';
 import { workerToOpener } from '@src/components/terminal/openers/useLastWorkerType';
@@ -16,7 +21,7 @@ export interface OpenNewChatOptions {
   projectId?: string;
   /** Working directory; defaults to the active project's mount path. */
   cwd?: string;
-  /** The surface to open in; defaults to the mode on screen. */
+  /** The surface to open in; defaults to the last picked Chat | Terminal. */
   mode?: ViewMode;
   /** The session's first prompt — typed into a terminal, sent as the first turn of a chat. */
   prompt?: string;
@@ -35,12 +40,8 @@ export interface OpenNewChatOptions {
  * recovery): those pin their own transport and must never follow a UI
  * preference.
  *
- * The view mode is the one read, and decides all three of the below. It is the
- * mode ON SCREEN — the dock URL's `?viewMode=` when it carries one, else the
- * saved preference — not the saved preference alone: loading a mode from the
- * URL only displays it (the preference is saved on a switch), so a page
- * showing Terminal from its URL over a saved Standard spawned a headless chat
- * and flipped the user out of the mode they were looking at.
+ * The view mode decides all three of the below: the caller's, else the Chat |
+ * Terminal the user last picked on a session (`newSessionViewMode`).
  *
  *   - TRANSPORT: only the terminal surface runs an interactive PTY; vibe and
  *     chat are headless print-mode.
@@ -68,9 +69,9 @@ export async function openNewChat(
     console.error('[openNewChat] No compute node');
     return null;
   }
-  // An opener that names no surface opens a TERMINAL — the same as the strip's
-  // openers. The home prompt and Vibe's New/Recent pass Vibe explicitly.
-  const mode = options.mode ?? ViewMode.Advanced;
+  // An opener that names no surface opens the one last picked on a session's
+  // Chat | Terminal switch. The home prompt and Vibe's New/Recent pass Vibe explicitly.
+  const mode = options.mode ?? newSessionViewMode();
   const ptyMode = viewModePtyMode(mode);
   const project = dataContext.project;
   const projectId = options.projectId ?? project?.id;

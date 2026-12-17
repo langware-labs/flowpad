@@ -133,6 +133,7 @@ async def flush_pending_outbox(reason: str) -> None:
 
 
 async def _flush(reason: str) -> None:
+    from flow_sdk.app.actions.ask_for_help_action import settle_interrupted_request  # noqa: PLC0415
     from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
     from flow_sdk.builtin.flow_message import BodyStatus, DeliveryStatus, FlowMessage  # noqa: PLC0415
     from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
@@ -155,6 +156,7 @@ async def _flush(reason: str) -> None:
         if conversation is None or not conversation.hub_bound:
             continue
         try:
+            await settle_interrupted_request(conversation)
             await conversation.deliver()
             flushed += 1
         except Exception:  # noqa: BLE001

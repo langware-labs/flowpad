@@ -238,12 +238,15 @@ message itself is not drawn beside a request (it still arrives, so its notificat
 ```
 Status       [Open]            Diagnosing · Open · Fixing · Fixed · Help requested · No problem found · Done
 Issue        the request, one line (the conversation's title)
-Root cause   the diagnosis, one line (`DiagnosisSpec.title`)
+Diagnosis    [Ready]           Not requested · On its way · Ready · Could not run
+Root cause   the diagnosis, one line (`DiagnosisSpec.title`); absent while there is none
 › Details    [▷ Open <the diagnosis worker's session>]
 [Fix] [Ask for help] [Done]
 ```
 
 - **The chip has one author:** `state` in `help-request-diagnosis` (`_state`).
+- **The Diagnosis line** is `availability` there (`_availability`): not requested and could not run mean none will
+  come; on its way means it still runs, or its file has not landed here yet. The help task's page shows it too.
 - **Fix** is offered only when the diagnosis says it can apply its own fix here (`DiagnosisSpec.local_fix`,
   `report.py --local-fix yes`). `help-request-fix` sends the turn into the SAME worker session
   (`_run_diagnose(fix_of=…)`); what that session records lands as the request's diagnosis.
@@ -265,6 +268,8 @@ Root cause   the diagnosis, one line (`DiagnosisSpec.title`)
   the context is shared). One message, never a second `diagnosis` message. Only then is the request delivered.
   The one exception: a request that already left before its diagnosis finished (a repeat Send, an edited or already
   delivered message — `_fold_diagnosis` answers False) gets the diagnosis as a `diagnosis` message of its own.
+  A quit ends the run: the next outbox flush says it could not run before it sends the request
+  (`settle_interrupted_request`).
 - **Diagnose & fix** (warnings popover, error toasts, the error screen, Error details — `diagnoseAndFix`) is one click,
   no window: `recipients: []`, `purpose: repair` (the repairing agent, told it was asked to fix and which folders are
   the project's dependencies). Private by design: nothing reaches the hub until **Report it**.

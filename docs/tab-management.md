@@ -88,10 +88,10 @@ and, on a child's URL, lights the host's chip.
   it. A carried-out tab keeps its row and is that document's own tab while out;
   re-pointing the session to its host presentation (`enterVibe`) nests the ones
   still open again. See [Vibe Mode → Entering and leaving](modes/vibe_mode.md#entering-and-leaving-vibe).
-- **Surface switch:** every session has one Terminal | Chat switch, the rail's
-  `SessionSurfaceRailButton` (shown Vibe open or closed), and the one Vibe switch
+- **Surface switch:** every session has one Terminal | Chat switch,
+  `SessionRunsAsSwitch` (in the bottom ribbon; in the composer of Vibe's chat), and the one Vibe switch
   (`VibeSwitch`: enter / exit) in its session bar. The strip's
-  agent openers and history always open a terminal (PTY) session; "New Vibe"
+  agent openers open the one last picked on it (`newSessionViewMode`); "New Vibe"
   opens the Vibe home.
 - **Closing a project's last tab** lands where Home does (`goHome({ homePage:
   true })`): the project's home agent, else the tabless home. A session launched

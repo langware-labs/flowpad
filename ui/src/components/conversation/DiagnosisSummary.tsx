@@ -1,7 +1,34 @@
 import { type ReactNode, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import type { HelpRequestDiagnosis } from '@sdk';
+import { DiagnosisAvailability, type HelpRequestDiagnosis } from '@sdk';
+import { Badge } from '@src/components/ui/badge';
 import { CardLine, DetailsList, DetailsToggle } from './StatusCard';
+
+const TONE: Record<DiagnosisAvailability, 'warning' | 'success' | 'muted'> = {
+  [DiagnosisAvailability.NOT_REQUESTED]: 'muted',
+  [DiagnosisAvailability.ON_ITS_WAY]: 'warning',
+  [DiagnosisAvailability.READY]: 'success',
+  [DiagnosisAvailability.FAILED]: 'muted',
+};
+
+/** Whether there is a diagnosis, one is coming, or none will come. */
+export function DiagnosisAvailabilityLine({ availability }: { availability: DiagnosisAvailability | null }) {
+  const { t } = useLingui();
+  if (!availability) return null;
+  const label: Record<DiagnosisAvailability, string> = {
+    [DiagnosisAvailability.NOT_REQUESTED]: t`Not requested`,
+    [DiagnosisAvailability.ON_ITS_WAY]: t`On its way`,
+    [DiagnosisAvailability.READY]: t`Ready`,
+    [DiagnosisAvailability.FAILED]: t`Could not run`,
+  };
+  return (
+    <CardLine name={t`Diagnosis`}>
+      <Badge variant={TONE[availability]} data-testid="diagnosis-availability" data-availability={availability}>
+        {label[availability]}
+      </Badge>
+    </CardLine>
+  );
+}
 
 /**
  * A help request's diagnosis in a few lines — the issue and the root cause, the rest folded under
@@ -28,8 +55,7 @@ export function DiagnosisSummary({
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
   const d = state.diagnosis;
-  const running = state.state === 'diagnosing' || state.state === 'fixing';
-  const rootCause = d ? d.title || d.summary : running ? t`Looking into it…` : t`The diagnosis could not run.`;
+  const rootCause = d ? d.title || d.summary : state.finding;
   const bug = d?.bug
     ? [d.bug.package, d.bug.version].filter(Boolean).join(' ') + (d.bug.suspected ? `\n${d.bug.suspected}` : '')
     : '';
@@ -54,7 +80,8 @@ export function DiagnosisSummary({
       <div className="space-y-1 break-words">
         {lead}
         <CardLine name={t`Issue`}>{state.issue || state.request.split('\n')[0]}</CardLine>
-        <CardLine name={t`Root cause`}>{rootCause}</CardLine>
+        <DiagnosisAvailabilityLine availability={state.availability} />
+        {rootCause && <CardLine name={t`Root cause`}>{rootCause}</CardLine>}
         {fix && d?.fix && <CardLine name={t`Fix`}>{d.fix}</CardLine>}
       </div>
       <div className="flex items-center gap-2">

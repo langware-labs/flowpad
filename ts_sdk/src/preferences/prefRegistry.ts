@@ -90,6 +90,8 @@ export enum PrefKey {
   LAST_OPENER_MODE = 'preferences.terminal.last_opener_mode',
   /** Pages the user chose to always allow to run in Flowpad (`PageAllowGate`): one `<view>|<pointer>` each. */
   PAGE_TRUST = 'preferences.pages.trusted',
+  /** Chat (`standard`) or Terminal (`advanced`), as last picked on a session: what a new chat opens in. */
+  NEW_SESSION_MODE = 'preferences.terminal.new_session_mode',
   PINNED_OPENERS = 'preferences.terminal.pinned_openers',
   COMMAND_LINK_MODE = 'preferences.terminal.command_link_mode',
   COMMAND_LINK_BROWSER = 'preferences.terminal.command_link_browser',
@@ -688,6 +690,13 @@ export const PREF_REGISTRY: Record<PrefKey, PrefInfo> = {
     label: 'View mode of the last launched session',
     dataType: PrefDataType.JSON,
     defaultValue: null,
+  },
+  [PrefKey.NEW_SESSION_MODE]: {
+    key: PrefKey.NEW_SESSION_MODE,
+    category: 'terminal',
+    label: 'Mode a new chat opens in',
+    dataType: PrefDataType.STRING,
+    defaultValue: 'advanced',
   },
   [PrefKey.COMMAND_LINK_MODE]: {
     key: PrefKey.COMMAND_LINK_MODE,

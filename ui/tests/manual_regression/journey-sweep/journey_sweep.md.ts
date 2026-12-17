@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { adjusted } from '../../adjustableTimeout';
-import { selectViewMode } from '../_shared/view-mode';
+import { forgetNewChatMode, selectViewMode } from '../_shared/view-mode';
 import { API, destroyVibeFixture, seedLastVibeChat, type VibeFixture } from '../vibe/_helpers';
 
 /**
@@ -52,6 +52,7 @@ test.beforeAll(async ({ browser, request }) => {
 test.afterAll(async ({ request }) => {
   await page.close();
   await destroyVibeFixture(request, fixture);
+  forgetNewChatMode();
 });
 
 const url = () => new URL(page.url());

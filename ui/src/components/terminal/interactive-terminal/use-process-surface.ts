@@ -71,7 +71,7 @@ export function useAskedTransport(processId: string | null | undefined): WorkerM
 /**
  * What selecting `viewMode` would do to a session's transport, and whether the
  * server would accept it right now — the one predicate the session's
- * `SessionSurfaceSwitch` greys its segments on (`transportGate`). Keyed on a turn
+ * `SessionRunsAsSwitch` greys its segments on (`transportGate`). Keyed on a turn
  * in flight, NOT readiness: a FAILED session and an `/exit`-ed PTY are not ready
  * but need the click. Vibe is a layout: it states no transport, so selecting it
  * never switches and is never refused.
