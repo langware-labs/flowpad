@@ -2687,12 +2687,12 @@ msgstr "ל-<0>{0}</0> יש שינויים. לבצע commit לפני השיתוף
 #. placeholder {0}: file.name
 #: src/components/credentials-view/RefusedFiles.tsx
 msgid "<0>{0}</0> is not read: a sign-in is no longer kept as a Credential. Rewrite removes the file; a sign-in the project asked for itself moves to its flow.json."
-msgstr ""
+msgstr "<0>{0}</0> לא נקרא: התחברות כבר אינה נשמרת כפרטי גישה. כתיבה מחדש מסירה את הקובץ; התחברות שהפרויקט ביקש בעצמו עוברת אל flow.json שלו."
 
 #. placeholder {0}: file.name
 #: src/components/credentials-view/RefusedFiles.tsx
 msgid "<0>{0}</0> is not read: its file lists its sign-in the older way. Rewrite updates the file; its variables and values stay."
-msgstr ""
+msgstr "<0>{0}</0> לא נקרא: ההתחברות בקובץ כתובה בפורמט הישן. כתיבה מחדש מעדכנת את הקובץ, והמשתנים והערכים נשארים כפי שהם."
 
 #: src/components/task-receive/IncomingProjectDialog.tsx
 msgid "<0>{attemptedName}</0> already exists in this workspace. Choose a different folder name."
@@ -3786,7 +3786,7 @@ msgstr "הוספת עוד אחד"
 
 #: src/components/connections-manager.tsx
 msgid "Add another account"
-msgstr ""
+msgstr "הוספת חשבון נוסף"
 
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 #: src/components/llm-endpoints/LlmEndpointsList.tsx
@@ -10091,7 +10091,7 @@ msgstr "לא ניתן היה לבדוק את הכספת."
 
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 msgid "Could not choose the account."
-msgstr ""
+msgstr "בחירת החשבון נכשלה."
 
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Could not classify"
@@ -10115,15 +10115,15 @@ msgstr ""
 #. placeholder {0}: m.label
 #: src/components/credentials-view/CredentialView.tsx
 msgid "Could not connect {0}"
-msgstr ""
+msgstr "החיבור ל-{0} נכשל"
 
 #: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
 msgid "Could not connect {key}"
-msgstr ""
+msgstr "החיבור ל-{key} נכשל"
 
 #: src/components/project-setup/ProjectSetupDialog.tsx
 msgid "Could not connect {name}"
-msgstr ""
+msgstr "החיבור ל-{name} נכשל"
 
 #: src/components/connections-manager.tsx
 msgid "Could not connect to {displayName}."
@@ -31085,7 +31085,7 @@ msgstr "לבטל את ההזמנה של {revokingWho}?"
 
 #: src/components/credentials-view/RefusedFiles.tsx
 msgid "Rewrite"
-msgstr ""
+msgstr "כתיבה מחדש"
 
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Right-click the channel → Copy → Copy link, and paste it here:"
@@ -33655,7 +33655,7 @@ msgstr "נדרשת הגדרה"
 
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 msgid "Several are signed in. {name} reads one of them."
-msgstr ""
+msgstr "מחוברים כמה חשבונות. {name} קורא באחד מהם."
 
 #: src/components/conversation/MembersAvatarStack.tsx
 msgid "Several contacts match — pick one from the list"
@@ -40934,7 +40934,7 @@ msgstr "דרכים לענות"
 
 #: src/components/credentials-view/CredentialView.tsx
 msgid "Ways to sign in"
-msgstr ""
+msgstr "דרכי התחברות"
 
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "We couldn't confirm this sign-in: {statusReason}"
@@ -41375,7 +41375,7 @@ msgstr "האם הטקסט שבו הסוכן מסיים סבב נשלח לאדם.
 #. placeholder {0}: account.title
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 msgid "Which {0} account?"
-msgstr ""
+msgstr "איזה חשבון {0}?"
 
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Which agent is this?"
