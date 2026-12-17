@@ -104,7 +104,7 @@ def register_builtin_kinds() -> None:
     import flow_sdk.schema.data_spec.logs_spec  # noqa: F401  — registers ``logs`` / ``diagnosis.log_tail``
     import flow_sdk.schema.data_spec.lw_spec  # noqa: F401  — registers ``lw.statements`` / ``lw.requirements`` / ``lw.statement`` / ``lw.requirement`` / ``lw.file``
     import flow_sdk.schema.data_spec.mcp_spec  # noqa: F401  — registers ``mcp.server``
-    import flow_sdk.schema.data_spec.md_sync_spec  # noqa: F401  — registers ``md_sync.status``
+    import flow_sdk.schema.data_spec.md_sync_spec  # noqa: F401  — registers ``md_sync.status`` / ``md_sync.projects``
     import flow_sdk.schema.data_spec.media_spec  # noqa: F401  — registers ``image.request`` / ``image.result`` / ``video.request`` / ``video.result``
     import flow_sdk.schema.data_spec.message_app_spec  # noqa: F401  — registers ``message.app``
     import flow_sdk.schema.data_spec.message_form_spec  # noqa: F401  — registers ``message.form`` / ``message.form_answers``

@@ -44,32 +44,42 @@ export interface MdSyncStatus {
   detail: string;
 }
 
+/** One git repository of the list: the open project's, or a package's it uses. */
+export interface MdSyncProject {
+  name: string;
+  /** The repository's folder: what a sync names. */
+  root: string;
+  /** A package of the open project, not the project itself. */
+  package: boolean;
+  status: MdSyncStatus;
+}
+
 export class MdSyncService {
   constructor(private readonly node: { type: string; id: string }) {}
 
-  private async call(subpath: string, projectId: string, body?: Record<string, unknown>): Promise<MdSyncStatus | null> {
+  private async call<T>(subpath: string, projectId: string, body?: Record<string, unknown>): Promise<T | null> {
     // The hub has no project folder of this machine to look at.
     if (isHubOnly()) return null;
     const action = new ActionInfo('md_sync', this.node.type, this.node.id, body ? 'POST' : 'GET');
     action.subpath = subpath;
     if (body) action.bodyParameters = { project_id: projectId, ...body };
     else action.queryParameters = { project_id: projectId };
-    return (await dataManager.callAction<unknown, MdSyncStatus>(action)) ?? null;
+    return (await dataManager.callAction<unknown, T>(action)) ?? null;
   }
 
-  /** What a sync of the project would do. Writes nothing. */
-  status(projectId: string): Promise<MdSyncStatus | null> {
-    return this.call('status', projectId);
+  /** What a sync would do in the project (always first) and in each package it uses. Writes nothing. */
+  async status(projectId: string): Promise<MdSyncProject[] | null> {
+    return (await this.call<{ projects: MdSyncProject[] }>('status', projectId))?.projects ?? null;
   }
 
-  /** Bring the stale files together; answers the status as it is now, with `written`. */
-  sync(projectId: string): Promise<MdSyncStatus | null> {
-    return this.call('sync', projectId, {});
+  /** Bring the stale files of the repository at `root` together; answers its status as it is now, with `written`. */
+  sync(projectId: string, root: string): Promise<MdSyncStatus | null> {
+    return this.call('sync', projectId, { root });
   }
 
-  /** Start syncing source `name` (saved in the project's syncmd.toml). */
-  addSource(projectId: string, name: string): Promise<MdSyncStatus | null> {
-    return this.call('source/add', projectId, { name });
+  /** Start syncing source `name` in the repository at `root` (saved in its syncmd.toml). */
+  addSource(projectId: string, root: string, name: string): Promise<MdSyncStatus | null> {
+    return this.call('source/add', projectId, { root, name });
   }
 }
 

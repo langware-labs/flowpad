@@ -91,11 +91,14 @@ export function useWarnings() {
     // Fetching dependency remotes is network work: in the background, after the readiness read.
     void checkProjectUpdatesOnce(projectId);
   }, [projectId]);
-  // Markdown sync (syncmd): read on project change here, and again whenever git status is checked.
+  // Markdown sync (syncmd): read here when the project or the folders of its packages change, and again
+  // whenever git status is checked. The row is watched below (`useProjectStatus`), and updated in place.
+  const packageFolders = JSON.stringify(context.project?.include_dirs ?? []);
   useEffect(() => {
-    void refreshMdSync(isDesktop ? projectId : null);
-  }, [isDesktop, projectId]);
-  const mdSync = useMdSync();
+    void refreshMdSync(isDesktop ? projectId : null, true);
+  }, [isDesktop, projectId, packageFolders]);
+  // The tool is one per computer: the project's own answer speaks for it.
+  const mdSync = useMdSync()?.[0]?.status;
   // The backend answers `not_a_repo` first, so this is only ever true for a git project.
   const syncmdMissing =
     mdSync?.state === MdSyncState.UNAVAILABLE || mdSync?.state === MdSyncState.OUTDATED ? mdSync : null;

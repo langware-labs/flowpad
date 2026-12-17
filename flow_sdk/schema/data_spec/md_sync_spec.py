@@ -63,3 +63,23 @@ class MdSyncStatusSpec(DataSpec):
     install_hint: str = ""
     #: ``error``: what syncmd said.
     detail: str = ""
+
+
+class MdSyncProjectSpec(DataSpec):
+    """One git repository of the list: the open project's, or a package's it uses."""
+
+    name: str
+    #: The repository's folder: what a sync names. syncmd always works on the whole repository.
+    root: str = ""
+    #: A package (a dependency) of the open project, not the project itself.
+    package: bool = False
+    status: MdSyncStatusSpec
+
+
+class MdSyncProjectsSpec(DataSpec):
+    """The open project's markdown sync status, then its packages'."""
+
+    spec_kind: ClassVar[str] = "md_sync.projects"
+
+    #: The open project is always first.
+    projects: list[MdSyncProjectSpec] = Field(default_factory=list)

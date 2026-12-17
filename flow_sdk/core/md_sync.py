@@ -13,8 +13,11 @@ import logging
 import os
 import shutil
 from pathlib import Path
+from typing import TYPE_CHECKING, NamedTuple
 
 from flow_sdk.schema.data_spec.md_sync_spec import (
+    MdSyncProjectSpec,
+    MdSyncProjectsSpec,
     MdSyncStaleSpec,
     MdSyncState,
     MdSyncStatusSpec,
@@ -22,6 +25,9 @@ from flow_sdk.schema.data_spec.md_sync_spec import (
 )
 from flow_sdk.utils.git import find_project_root
 from flow_sdk.utils.semver import Semver, compare_semver, string2semver
+
+if TYPE_CHECKING:
+    from flow_sdk.builtin.project import Project
 
 logger = logging.getLogger(__name__)
 
@@ -127,6 +133,71 @@ async def status(root: str | None) -> MdSyncStatusSpec:
     """What a sync of the project at ``root`` would do. Writes nothing."""
     exe, refused = await _tool(root)
     return refused or await _plan(exe, str(root))
+
+
+class Repo(NamedTuple):
+    """One repository to ask about: the open project's, or a package's it uses."""
+
+    name: str
+    root: str
+    package: bool = False
+
+
+#: How many repositories are asked about at once.
+_AT_ONCE = 4
+
+
+async def repos_of(project: "Project | None") -> list[Repo]:
+    """The project's own repository, then one per package it uses, each repository once.
+
+    syncmd always works on a whole repository, so a package is its repository: two packages in one
+    show once, and one inside the project's own adds nothing.
+    """
+    from flow_sdk.builtin.project_dependencies import package_folders  # noqa: PLC0415
+
+    if project is None:
+        return [Repo("", "")]
+    mount = project.fs_storage_mount_path or ""
+    try:
+        packages = await package_folders(project)
+    except Exception:  # noqa: BLE001 — the project's own repository is still answered for
+        logger.warning("md sync: reading the packages of %s failed", project.id, exc_info=True)
+        packages = []
+    # Walking up to each ``.git`` reads the disk: off the loop, in one go.
+    own, *roots = await asyncio.to_thread(lambda: [find_project_root(p) if p else None for p in [mount, *(f for _, f in packages)]])
+    repos = [Repo(project.name, own or mount)]
+    seen = {repos[0].root}
+    for (name, _folder), root in zip(packages, roots):
+        if root and root not in seen:
+            seen.add(root)
+            repos.append(Repo(name, root, package=True))
+    return repos
+
+
+async def projects_status(project: "Project | None") -> MdSyncProjectsSpec:
+    """What a sync would do in the project (always first) and in each package it uses. Writes nothing.
+    A repository that fails is its own ``error``, never the others'."""
+    gate = asyncio.Semaphore(_AT_ONCE)
+
+    async def one(repo: Repo) -> MdSyncProjectSpec:
+        async with gate:
+            try:
+                answer = await status(repo.root)
+            except Exception as e:  # noqa: BLE001 — one repository never hides the rest
+                logger.warning("md sync status of %s failed", repo.root, exc_info=True)
+                answer = MdSyncStatusSpec(state=MdSyncState.ERROR, detail=str(e))
+        return MdSyncProjectSpec(name=repo.name, root=repo.root, package=repo.package, status=answer)
+
+    return MdSyncProjectsSpec(projects=list(await asyncio.gather(*(one(repo) for repo in await repos_of(project)))))
+
+
+async def root_to_write(project: "Project | None", asked: str) -> str | None:
+    """The repository a sync or an added source goes to: the project's own when none is ``asked`` for,
+    else ``asked`` when it is one of the project's. ``None`` for any other folder."""
+    repos = await repos_of(project)
+    if not asked:
+        return repos[0].root
+    return asked if any(repo.root == asked for repo in repos) else None
 
 
 async def sync(root: str | None) -> MdSyncStatusSpec:
