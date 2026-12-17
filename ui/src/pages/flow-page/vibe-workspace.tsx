@@ -6,7 +6,6 @@ import { ResizablePanel, ResizablePanelGroup, ResizableHandle } from '@src/compo
 import { useAgentContext } from '@src/contexts/agent-context';
 import { useAgenticProcessStream } from '@src/hooks/use-agentic-process-stream';
 import { useLaunchingAgent } from '@src/hooks/use-launching-agent';
-import { SessionAnchor } from '@src/components/terminal/interactive-terminal/SessionAnchor';
 import { AssetDocPointer } from '@src/navigation/AssetDocPointer';
 import { editorForPath } from '@src/navigation/asset-doc-types';
 import { DisplayHistoryButton } from './display-history-button';
@@ -26,6 +25,7 @@ import { launchVibeSessionForProject } from './use-start-vibe-session';
 import { VibeChatPane } from './vibe-chat-pane';
 import { VIBE_STARTER_PROMPTS } from './vibe-starter-prompts';
 import { WorkspaceSessionPane } from './workspace-session-pane';
+import { useNewBuild } from './use-new-build';
 import {
   type VibeWorkspaceSession,
   useSessionShowState,
@@ -238,11 +238,12 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
   // chat reply reloaded a running page. Anything the gate cannot read refreshes.
   // Tradeoff (accepted): a remount drops unsaved in-editor user edits; the
   // editors autosave within ~2s, so the window is small.
-  // Owned HERE, not in the chat pane that sets it: `New` rebinds the URL as soon
+  // Owned HERE, not in the pane whose bar starts it: `New` rebinds the URL as soon
   // as the process lands, and this workspace stops rendering the pane while the
   // new entity resolves — pane-local state would die mid-flight and leave the
   // display's chips greyed out forever.
   const [newSessionPending, setNewSessionPending] = useState(false);
+  const startNewBuild = useNewBuild(activeProcess, newSessionPending, setNewSessionPending);
 
   const [refreshStamp, setRefreshStamp] = useState(0);
   // The listener is bound once per process, so it reads the stream and the
@@ -380,13 +381,9 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
           <WorkspaceSessionPane
             process={activeProcess}
             tabKey={session.processDock.tabHash}
-            chat={
-              <VibeChatPane
-                process={activeProcess}
-                newSessionPending={newSessionPending}
-                onNewSessionPendingChange={setNewSessionPending}
-              />
-            }
+            chat={<VibeChatPane process={activeProcess} newSessionPending={newSessionPending} />}
+            onNewBuild={startNewBuild}
+            newBuildPending={newSessionPending}
           />
         )}
       </ResizablePanel>
@@ -395,11 +392,7 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
         {/* Tagged so a journey can point at the half of the workspace that
             disappears the moment Vibe is left — the display and its tab strip. */}
         <div className="flex h-full flex-col" {...tagAttrs('VibeDisplay', 'label')}>
-          <WorkspaceChildStrip
-            processTab={session.processTab}
-            processDock={session.processDock}
-            trailing={activeProcess && <SessionAnchor process={activeProcess} workspace />}
-          />
+          <WorkspaceChildStrip processTab={session.processTab} processDock={session.processDock} />
           <div className="min-h-0 flex-1">
             {/* On the display URL: the agent-driven pin. On a child URL: the
                 child's ContentPanel (chrome-less). */}
