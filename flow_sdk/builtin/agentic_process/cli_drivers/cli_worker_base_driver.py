@@ -739,7 +739,10 @@ async def apply_worker_secret_env(env: dict[str, str], process: "AgenticProcess"
         if api_auth.endpoint_typeid:
             process.resolved_llm_endpoint_typeid = api_auth.endpoint_typeid
             process.resolved_model_slug = api_auth.model_slug
-            await process.save()
+            try:
+                await process.save()
+            except Exception:
+                logger.exception("AgenticProcess %s: failed to persist resolved_model_slug", process.id)
     return env
 
 
