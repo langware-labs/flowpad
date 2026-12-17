@@ -596,6 +596,9 @@ class ScanActionsMixin:
             # shared_context_entities before save — e.g. the anchor FlowMessage
             # a conversation session is started from.
             shared_context_entities_raw = context_data.pop("shared_context_entities", None) or []
+            # What an entry is for (its sidecar, by TypeId string). A later share-context would race the worker
+            # start, which saves the row it already holds.
+            shared_context_data = context_data.pop("shared_context_entity_data", None) or {}
 
             # Worker selection — accept ``worker_type`` from the AgenticContext
             # so the UI can launch alternate CLI tabs from the same opener flow
@@ -833,8 +836,8 @@ class ScanActionsMixin:
                         tids.append(raw if isinstance(raw, _TypeId) else _TypeId(str(raw)))
                     except Exception:
                         logging.debug(f"createProcess: skipping unparseable shared_context_entity {raw!r}")
-                if tids:
-                    process.add_shared_context_entities(*tids, via="user")  # what the launch was opened on
+                for tid in tids:  # what the launch was opened on
+                    process.add_shared_context_entities(tid, data=shared_context_data.get(str(tid)), via="user")
             await process.save(owner)
             if launch_title:
                 try:

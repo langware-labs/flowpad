@@ -136,6 +136,16 @@ An automation may carry an **`if`** and a **`then`** (`docs/snippets/stream-inbo
 removed `ActivationRule` engine is not restored: testing that unsupported legacy
 rule-folder form returns the existing configuration-refusal response (422).
 
+### Built from a message
+
+The wand on a message starts a session on the shipped `auto-stream-inbox` skill with the person's words. It puts the
+message under the right tag (adding one if none fits), takes the simplest design that does the job — a ready-made
+step, a script, a prompt, or a new skill a prompt uses — and saves the automation **switched on**: the person asked
+for it on this machine. The message is tagged before the rule is saved, so the rule does not run on it. With the
+classifier off a tag never reaches a new message, so the skill uses a condition alone. The session carries the
+message in its context with the role `automate` (stamped at `createProcess`, `shared_context_entity_data`), and the
+message's chip reads "ready" once the session is linked to a trigger.
+
 ## On, off and recommended
 
 **On/off belongs to the machine, never to the file.** A rule's switch is its row's `enabled` (with

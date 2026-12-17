@@ -113,6 +113,7 @@ import { FormAnswersCard } from './FormAnswersCard';
 import type { AnswersEntry, MessageForm } from './message-form';
 import type { ProcessCall, ReturnedValue } from '@sdk';
 import { messageDirection } from './message-direction';
+import { useMessagePanel } from '@src/components/tags/MessageTags';
 import { useIsMobile } from '@src/hooks/use-mobile';
 
 /** How long a sender may delete their own message on a hub conversation — the backend's
@@ -276,8 +277,10 @@ interface FlowMessageBubbleProps {
    *  `native`: Flowpad's own chat, where any sent message can be answered by its id; a channel
    *  reply instead needs the message's source record (`fm.origin`). */
   channelTraits?: { quotes?: boolean; reacts?: boolean; answersInvites?: boolean; native?: boolean } | null;
-  /** Start a rule on messages like this one (the ⋮ item). Channel messages only. */
-  onAutomate?: (fm: FlowMessage) => void;
+  /** Start the session that automates messages like this one, with the person's words. Received messages only. */
+  onAutomate?: (messageId: string, request: string) => Promise<unknown>;
+  /** The session building an automation from this message (`useMessageSessions`). */
+  automateSession?: AgenticProcess | null;
   /** The session an automation started on this message (`useMessageAutomationSessions`). */
   automationSession?: AgenticProcess | null;
   /** The session started by hand from this message's ⋮ menu (`useMessageSessions`). */
@@ -368,6 +371,7 @@ export function FlowMessageBubble({
   channelTraits = null,
   lifecycle = null,
   onAutomate,
+  automateSession = null,
   automationSession = null,
   session = null,
   onDetachSession,
@@ -436,6 +440,7 @@ export function FlowMessageBubble({
     fm?.sender_id !== localUser.id
   );
   const { navigation } = useDockNavigation();
+  const panel = useMessagePanel(messageId);
   const [overrideName, setOverrideName] = useState<string | null>(null);
   // The single attachment surface: per-file chip state + url, the live progress
   // bar, the per-message download-error slot, and the one download entrypoint.
@@ -1076,7 +1081,16 @@ export function FlowMessageBubble({
                 ? { onClick: () => onTaskIt(fm) }
                 : undefined
         }
-        onAutomate={onAutomate && fm?.origin && !fm.is_draft ? () => onAutomate(fm) : undefined}
+        automate={
+          // A rule never catches our own messages, so only a received one is an example to automate.
+          onAutomate &&
+          !fm.is_draft &&
+          fm.kind !== FlowMessageKind.INVITATION &&
+          messageDirection(fm, localUser?.id) === 'received'
+            ? { onOpen: () => panel.setOpen('automate', true), onSubmit: (request) => onAutomate(messageId, request) }
+            : undefined
+        }
+        automateSession={automateSession}
         automation={
           automationSession
             ? {

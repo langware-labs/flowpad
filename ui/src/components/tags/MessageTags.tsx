@@ -267,19 +267,21 @@ export function TagTreeList({
 
 type PickerTab = 'tags' | 'automations';
 
-/** The message's quick-menu panel lives in the URL (`message_tags=<id>:picker|queue`); the picker's
+type MessagePanel = 'picker' | 'queue' | 'automate';
+
+/** The message's open panel lives in the URL (`message_tags=<id>:picker|queue|automate`); the picker's
  *  Automations tab is `<id>:picker:automations`. */
-function useMessagePanel(message: FlowMessage) {
+export function useMessagePanel(messageId: string | null | undefined) {
   const { navigation, currentDock } = useDockNavigation();
   const [id, kind, sub] = currentDock?.options?.message_tags?.split(':') ?? [];
   const write = (value: string | null) =>
     currentDock && navigation.openDock(currentDock.withOption('message_tags', value));
-  const isOpen = (panel: 'picker' | 'queue') => id === message.id && kind === panel;
-  const setOpen = (panel: 'picker' | 'queue', open: boolean) => {
-    if (open || isOpen(panel)) write(open ? `${message.id}:${panel}` : null);
+  const isOpen = (panel: MessagePanel) => !!messageId && id === messageId && kind === panel;
+  const setOpen = (panel: MessagePanel, open: boolean) => {
+    if (open || isOpen(panel)) write(open ? `${messageId}:${panel}` : null);
   };
   const tab: PickerTab = isOpen('picker') && sub === 'automations' ? 'automations' : 'tags';
-  const setTab = (next: PickerTab) => write(`${message.id}:picker${next === 'automations' ? ':automations' : ''}`);
+  const setTab = (next: PickerTab) => write(`${messageId}:picker${next === 'automations' ? ':automations' : ''}`);
   return { navigation, isOpen, setOpen, tab, setTab };
 }
 
@@ -646,7 +648,7 @@ function useTagChange(message: FlowMessage) {
 
 /** The quick menu around `children` (its trigger). Content mounts only while open. */
 function QuickMenu({ message, children }: { message: FlowMessage; children: ReactNode }) {
-  const { isOpen, setOpen } = useMessagePanel(message);
+  const { isOpen, setOpen } = useMessagePanel(message.id);
   return (
     <Popover open={isOpen('picker')} onOpenChange={(open) => setOpen('picker', open)}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
@@ -666,7 +668,7 @@ function QuickMenu({ message, children }: { message: FlowMessage; children: Reac
 function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => void }) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
-  const { tab, setTab } = useMessagePanel(message);
+  const { tab, setTab } = useMessagePanel(message.id);
   const rulesOf = useTagAutomations();
   const { error, change } = useTagChange(message);
   const tags = message.tags ?? [];
@@ -819,7 +821,7 @@ function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => vo
 /** A message bubble's tags: up to three chips (each opens its tag), the quick menu, the automation queue. */
 function MessageTagStrip({ message }: { message: FlowMessage }) {
   const { t } = useLingui();
-  const { navigation, isOpen, setOpen } = useMessagePanel(message);
+  const { navigation, isOpen, setOpen } = useMessagePanel(message.id);
   const { error, change } = useTagChange(message);
   const [rerunError, setRerunError] = useState<string | null>(null);
   const context = messageTagContext(message);

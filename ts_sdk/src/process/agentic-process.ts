@@ -742,6 +742,8 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     enableAssistant?: boolean;
     /** String TypeIds stamped onto the process's `shared_context_entities`. */
     sharedContextEntities?: string[];
+    /** What an entry is for: its sidecar data, by TypeId string. Stamped with it, before the worker starts. */
+    sharedContextEntityData?: Record<string, Record<string, unknown>>;
     /** Discriminator stamped on the new process (e.g. ProcessKind.Conversation). */
     processType?: ProcessKind;
     /** Attachment key stamped onto `target_typeid_str` — entity-scoped
@@ -769,6 +771,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
         ...(opts.workerType ? { workerType: opts.workerType } : {}),
         ...(opts.enableAssistant ? { loadFlowpadAssistant: true } : {}),
         ...(opts.sharedContextEntities?.length ? { sharedContextEntities: opts.sharedContextEntities } : {}),
+        ...(opts.sharedContextEntityData ? { sharedContextEntityData: opts.sharedContextEntityData } : {}),
         ...(opts.processType ? { processType: opts.processType } : {}),
         ...(opts.target ? { targetVfsPath: opts.target } : {}),
         ...headlessOutput(ptyMode),

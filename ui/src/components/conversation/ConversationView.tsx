@@ -151,7 +151,8 @@ import { useCloudLoginGate } from '@src/hooks/use-cloud-login-gate';
 import { notify } from '@src/notifications';
 import type { WorkerType } from './conversation-session-constants';
 import { buildConversationStatusPrompt, buildMessageStartPrompt, withLiveSessionNote } from './prompt-building';
-import { detachMessageFromSession, useConversationSession } from './useConversationSession';
+import { detachMessageFromSession, startAutomateSession, useConversationSession } from './useConversationSession';
+import { usePrimaryWorkerType } from '@src/components/terminal/openers/useLastWorkerType';
 import { applyProjectToConversation } from './apply-project-choice';
 import type { ConversationProject } from './useConversationProject';
 import { useIsMobile } from '@src/hooks/use-mobile';
@@ -615,7 +616,11 @@ export function ConversationView({
   const handledKeys = useHandledKeys(answered ? conversation?.channel_source_id : null);
   // The sessions automations started on this conversation's messages (one live query): the chip on each
   // message, and the lifecycle line's handling / didn't-finish states.
-  const { automation: automationSessions, manual: manualSessions } = useMessageSessions(conversationId);
+  const {
+    automation: automationSessions,
+    manual: manualSessions,
+    automate: automateSessions,
+  } = useMessageSessions(conversationId);
   // X on a message's session chip. Removing the conversation's last session un-files it from its project: the
   // next launch picks one again. A conversation from a remote project keeps it — its mapping would file it there again.
   const detachSession = useCallback(
@@ -641,17 +646,13 @@ export function ConversationView({
     const all = lifecyclesOf(ordered, handledKeys, automationSessions);
     return answered ? all : onlyWithSessions(all, automationSessions);
   }, [answered, orderedItems, messagesById, handledKeys, automationSessions]);
-  // "Automate messages like this": the builder, prefilled with this channel and this message. URL-first.
+  // "Automate messages like this": a background session builds it; the page stays on the conversation.
+  const automateWorker = usePrimaryWorkerType();
   const handleAutomate = useCallback(
-    (fm: FlowMessage) =>
-      dockNavigation.openDock(
-        DockPointer.forAutomations({
-          creating: 'message',
-          source: conversation?.channel_source_id ?? null,
-          message: fm.id ?? null,
-        }),
-      ),
-    [dockNavigation, conversation?.channel_source_id],
+    async (messageId: string, request: string) => {
+      if (conversation) await startAutomateSession({ conversation, messageId, worker: automateWorker, request });
+    },
+    [conversation, automateWorker],
   );
   const quotedFor = (fm: FlowMessage | null) => {
     if (!fm?.reply_to_id) return null;
@@ -1097,7 +1098,8 @@ export function ConversationView({
           showEmailHeaders={!!agentId}
           channelTraits={channelTraits}
           lifecycle={lifecycles?.get(id) ?? null}
-          onAutomate={conversation?.channel_source_id ? handleAutomate : undefined}
+          onAutomate={!mobile && conversation && dataContext.caps.localFiles ? handleAutomate : undefined}
+          automateSession={automateSessions.get(id) ?? null}
           automationSession={automationSessions.get(id) ?? null}
           session={manualSessions.get(id) ?? null}
           onDetachSession={detachSession}
