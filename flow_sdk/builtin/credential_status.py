@@ -29,6 +29,7 @@ from flow_sdk.schema.data_spec.credential_contract import (
     vault_name,
 )
 from flow_sdk.schema.data_spec.credential_status_spec import (
+    CredentialMethodSpec,
     CredentialsStatusSpec,
     CredentialStatusRowSpec,
     CredentialVarStatusSpec,
@@ -276,7 +277,7 @@ class _Draft:
         has_group = any(v.is_one_of for v in self.vars)
         needed = self.required or (set() if has_group else {v.env_var for v in self.vars})
         state = self._state(met, needed)
-        return CredentialStatusRowSpec(**self.fields, state=state, vars=self.vars, signin=signin)
+        return CredentialStatusRowSpec(**self.fields, state=state, vars=self.vars, signin=signin, methods=_methods(self.spec))
 
     def _covered(self, need) -> bool:
         key = _grant_key(need.provider, need.scopes, need.group)
@@ -435,3 +436,16 @@ def _secret_vault_names(project) -> list[str]:
     from flow_sdk.builtin.credential_store import vaults_of  # noqa: PLC0415
 
     return sorted(vaults_of(project))
+
+
+def _methods(spec: "Credential") -> list[CredentialMethodSpec]:
+    """The Credential's sign-in methods as cards, the recommended one first."""
+    methods = getattr(spec, "signin_methods", None) or {}
+    order = sorted(methods, key=lambda name: name != spec.recommended)
+    return [
+        CredentialMethodSpec(
+            name=name, label=methods[name].label or name, hint=methods[name].hint, vars=list(methods[name].vars),
+            connection=methods[name].connection, recommended=name == spec.recommended,
+        )
+        for name in order
+    ]

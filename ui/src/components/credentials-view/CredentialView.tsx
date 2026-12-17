@@ -1,3 +1,4 @@
+import { ConnectButton } from '@src/components/oauth/ConnectButton';
 import { useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { AlertTriangle, Check, CircleDashed, ExternalLink, Pencil, Trash2 } from 'lucide-react';
@@ -175,6 +176,43 @@ export function CredentialView({ typeid, onGone }: { typeid: string; onGone: () 
             missing={source.vars.some((v) => holdsValue(v) && !v.present)}
             onChanged={refresh}
           />
+        )}
+
+        {/* One card per sign-in method: any one met is enough. The verdict is the backend's (`signin`). */}
+        {(source.methods?.length ?? 0) > 0 && (
+          <section aria-labelledby="credential-methods">
+            <h2 id="credential-methods" className="mb-2 text-[13px] font-semibold">
+              <Trans>Ways to sign in</Trans>
+            </h2>
+            <ul className="flex flex-col gap-2" data-testid="credential-methods">
+              {source.methods!.map((m) => {
+                const met = source.signin?.met && source.signin.method === m.name;
+                return (
+                  <li key={m.name} className="flex items-start gap-3 rounded-md border px-3 py-2" data-testid={`credential-method-${m.name}`} data-met={met || undefined}>
+                    {met ? <Check className="mt-0.5 h-4 w-4 shrink-0 text-green-600" /> : <CircleDashed className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 text-sm font-medium">
+                        {m.label}
+                        {m.recommended && <span className="rounded-full border px-2 text-xs font-normal text-muted-foreground"><Trans>Recommended</Trans></span>}
+                      </div>
+                      {m.hint && <div className="text-xs text-muted-foreground">{m.hint}</div>}
+                      {m.vars.length > 0 && <div className="mt-1 font-mono text-xs text-muted-foreground">{m.vars.join(', ')}</div>}
+                    </div>
+                    {m.connection && !met && (
+                      <ConnectButton
+                        provider={m.connection.provider}
+                        group={m.connection.group || undefined}
+                        size="sm"
+                        testId={`credential-method-connect-${m.name}`}
+                        onGranted={() => void refresh()}
+                        onError={(e) => notify.error({ title: t`Could not connect ${m.label}`, message: errorMessage(e, t`It failed.`) })}
+                      />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         )}
 
         <section aria-labelledby="credential-vars">

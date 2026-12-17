@@ -111,10 +111,22 @@ export interface CredentialStatusRow {
   /** A Credential with sign-in methods: the method met, else the one to offer and what it lacks. Worked out
    *  by the backend (`satisfied_method`); a screen shows it, never recomputes it. */
   signin?: SignInVerdict | null;
+  /** Its sign-in methods, one card each, the recommended one first (`CredentialMethodSpec`). */
+  methods?: CredentialMethod[];
   /** The credential declares a `test` (Test runs it; without one, Test asks an agent to write it). */
   has_test?: boolean;
   /** The last test run on this machine; absent = never tested here. */
   test_result?: CredentialTestResult | null;
+}
+
+/** One sign-in method of a Credential: values it is given by, or a connection to sign in to. */
+export interface CredentialMethod {
+  name: string;
+  label: string;
+  hint: string;
+  vars: string[];
+  connection?: { provider: string; group?: string; scopes?: string[] } | null;
+  recommended: boolean;
 }
 
 /** A credential test's answer — value-free. `untested`: it declares no test. */

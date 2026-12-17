@@ -47,6 +47,20 @@ class SignInVerdictSpec(DataSpec):
     connection: Optional[ConnectionNeedSpec] = None
 
 
+class CredentialMethodSpec(DataSpec):
+    """One sign-in method of a Credential, as its screen draws it: one card each, the recommended one first."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    label: str = ""
+    hint: str = ""
+    #: The variables this method is given by (empty for a connection).
+    vars: list[str] = Field(default_factory=list)
+    connection: Optional[ConnectionNeedSpec] = None
+    recommended: bool = False
+
+
 class CredentialWaySpec(DataSpec):
     """How a ONE_OF way of several variables is offered: its title and one line under it. A way of one variable
     is offered by that variable's own label and hint."""
@@ -213,6 +227,8 @@ class CredentialStatusRowSpec(DataSpec):
     setup_choice: str = ""
     #: How each ONE_OF way of several variables is offered (``CredentialSpec.ways``).
     ways: dict[str, CredentialWaySpec] = {}
+    #: Its sign-in methods, one card each (``CredentialSpec.signin_methods``); empty for an older Credential.
+    methods: list[CredentialMethodSpec] = []
     #: Its sign-in, for a Credential with sign-in methods (``satisfied_method``): the method met, else the one
     #: to offer and what it lacks. The screens show it; they never work it out.
     signin: Optional[SignInVerdictSpec] = None
