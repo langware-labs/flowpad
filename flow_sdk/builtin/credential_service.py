@@ -832,45 +832,21 @@ async def place_values(deployment_id: str, project_id: str, file: str, environme
     return {"placed": sorted(placed), "failed": failed, "verified": await _verify_readers(placed)}
 
 
+#: Who answers "which sources read these names, and are they ready now" after values are placed: the data source
+#: layer registers itself (``data_source.verify_readers``). A layer below never calls up to it.
+_readers_verifiers: list = []
+
+
+def on_values_placed(verify) -> None:
+    """Register ``async verify(names) -> {source: verdict}``, asked after ``place_values``."""
+    _readers_verifiers.append(verify)
+
+
 async def _verify_readers(names: list[str]) -> dict[str, str]:
-    """Verify every source on this machine that loads one of ``names`` (``DataSource.credentials``): a source
-    that arrived with the project waits in SETUP for this machine's own account, and on a deployment's machine
-    that account IS the placed values. ``{source name: "ready" | detail}`` — a verify that fails is reported,
-    never raised."""
-    import asyncio  # noqa: PLC0415
-
-    from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
-    from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
-
-    placed = set(names)
-    # Only drivers that can read a store at all; each of their sources is then asked what it loads.
-    providers = [p for p, d in DRIVERS.items() if d.manifest is not None and d.manifest.auth is not None]
-    rows = await asyncio.gather(*(DataSource.get_all({"provider": p}) for p in providers))
-    readers = [s for batch in rows for s in batch or [] if placed & set(s.credentials.names())]
-
-    async def verify(source) -> str:
-        try:
-            verdict = await source.verify() or {}
-        except Exception as e:  # noqa: BLE001 — a class only: a detail may quote a provider's answer
-            return type(e).__name__
-        return "ready" if verdict.get("ready") else str(verdict.get("detail") or "not ready")
-
-    verdicts = await asyncio.gather(*(verify(s) for s in readers))
-    return {str(s.name or s.id): v for s, v in zip(readers, verdicts)}
-
-
-async def teardown_sources() -> dict[str, str]:
-    """Every source on this machine undoes what it set up at its provider (``DataSource.teardown``) --
-    what a deployment's machine does just before the hub destroys it. ``{source name: report}``."""
-    import asyncio  # noqa: PLC0415
-
-    from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
-    from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
-
-    rows = await asyncio.gather(*(DataSource.get_all({"provider": p}) for p in DRIVERS.keys()))
-    sources = [s for batch in rows for s in batch or []]
-    reports = await asyncio.gather(*(s.teardown() for s in sources))
-    return {str(s.name or s.id): r for s, r in zip(sources, reports)}
+    out: dict[str, str] = {}
+    for verify in _readers_verifiers:
+        out.update(await verify(names))
+    return out
 
 
 async def unplace_values(

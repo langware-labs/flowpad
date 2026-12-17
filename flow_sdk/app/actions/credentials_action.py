@@ -179,7 +179,7 @@ async def credentials_action() -> ApiResponse:
                 )
             if sub_path == "teardown":
                 # The deployment's machine is about to go: its sources undo what they set up at providers.
-                from flow_sdk.builtin.credential_service import teardown_sources  # noqa: PLC0415
+                from flow_sdk.builtin.data_source import teardown_sources  # noqa: PLC0415
 
                 return ApiSuccessResponse(data={"sources": await teardown_sources()})
             if sub_path == "use-mine":

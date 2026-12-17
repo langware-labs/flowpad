@@ -3393,10 +3393,52 @@ def _routed(claim: Optional[dict], instance: str, *, by_hub: bool = False) -> st
     return "nowhere"
 
 
+async def verify_readers(names: list[str]) -> dict[str, str]:
+    """Verify every source on this machine that loads one of ``names`` (``DataSource.credentials``): a source
+    that arrived with the project waits in SETUP for this machine's own account, and on a deployment's machine
+    that account IS the placed values. ``{source name: "ready" | detail}`` — a verify that fails is reported,
+    never raised."""
+    import asyncio  # noqa: PLC0415
+
+    from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
+
+    placed = set(names)
+    # Only drivers that can read a store at all; each of their sources is then asked what it loads.
+    providers = [p for p, d in DRIVERS.items() if d.manifest is not None and d.manifest.auth is not None]
+    rows = await asyncio.gather(*(DataSource.get_all({"provider": p}) for p in providers))
+    readers = [s for batch in rows for s in batch or [] if placed & set(s.credentials.names())]
+
+    async def verify(source) -> str:
+        try:
+            verdict = await source.verify() or {}
+        except Exception as e:  # noqa: BLE001 — a class only: a detail may quote a provider's answer
+            return type(e).__name__
+        return "ready" if verdict.get("ready") else str(verdict.get("detail") or "not ready")
+
+    verdicts = await asyncio.gather(*(verify(s) for s in readers))
+    return {str(s.name or s.id): v for s, v in zip(readers, verdicts)}
+
+
+async def teardown_sources() -> dict[str, str]:
+    """Every source on this machine undoes what it set up at its provider (``DataSource.teardown``) --
+    what a deployment's machine does just before the hub destroys it. ``{source name: report}``."""
+    import asyncio  # noqa: PLC0415
+
+    from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
+
+    rows = await asyncio.gather(*(DataSource.get_all({"provider": p}) for p in DRIVERS.keys()))
+    sources = [s for batch in rows for s in batch or []]
+    reports = await asyncio.gather(*(s.teardown() for s in sources))
+    return {str(s.name or s.id): r for s, r in zip(sources, reports)}
+
+
 def _listen_for_sign_ins() -> None:
     from flow_sdk.core.oauth import flows  # noqa: PLC0415
 
     flows.on_connected(resume_waiting)
+    from flow_sdk.builtin import credential_service  # noqa: PLC0415
+
+    credential_service.on_values_placed(verify_readers)
 
 
 _listen_for_sign_ins()
