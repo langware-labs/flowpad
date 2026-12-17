@@ -230,7 +230,8 @@ Together, so people reconnect Google once. Desktop and hub release as a pair.
 
 9.1 in progress (approved 2026-12-17): a source's create declares no Credential (5.2), and the setup tree no longer
 installs one under a connection — it checks that the provider's sign-in offers the scope group, the same node for a
-project's source and a person's own. Still to go: setup reading `kind: oauth` rows, `declare_oauth`, the nine shipped
+project's source and a person's own. `declare_oauth` is gone: nothing writes a `kind: oauth` Credential.
+A file left from before is still read, and one marked `derived` goes when no source needs it. Still to go: setup reading `kind: oauth` rows, the nine shipped
 `kind: oauth` templates (a provider's title needs another home), and 9.2.
 
 9.3 in progress: a message channel's claim-routing reads moved to `builtin/message_channel_routes.py`

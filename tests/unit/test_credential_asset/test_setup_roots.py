@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from flow_sdk.builtin import project_setup
-from flow_sdk.builtin.credential_service import declare_oauth, save_credential
+from flow_sdk.builtin.credential_service import declare_credential, save_credential
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase timeout without approval
 
@@ -134,7 +134,11 @@ async def test_always_takes_the_credentials_a_root_installed(project, catalogue,
 
     catalogue("google")
     source = await _gmail_source(project)
-    spec, _ = await declare_oauth(project, "google", ["s"])
+    # A file from before sources stopped declaring their connection: derived, so it goes with its root.
+    spec = await declare_credential(
+        {"name": "google", "kind": "oauth", "provider": "google", "scopes": ["s"], "derived": True},
+        project_id=str(project.id), require_setup=False,
+    )
     _only(monkeypatch, source)
     _no_running(monkeypatch)
     _commit_all(Path(project.fs_storage_mount_path))

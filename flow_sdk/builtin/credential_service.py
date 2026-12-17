@@ -524,54 +524,6 @@ async def _provider_title(provider: str) -> str:
     return provider.title()
 
 
-async def declare_oauth(project: "Project", provider: str, scopes: list[str]) -> tuple["Credential", bool]:
-    """The project's oauth credential for ``provider``, covering at least ``scopes`` — declared from the shipped
-    template (or, for a provider only the hub defines, from its catalogue row) when the project has none, and
-    widened in place when a source needs more. Declaring what is already declared writes nothing.
-    Returns ``(credential, changed)``."""
-    from flow_sdk.builtin.credential_resolver import credentials_in_scope  # noqa: PLC0415
-
-    provider = str(provider or "").strip().lower()
-    wanted = [str(scope) for scope in scopes or []]
-    # Found by what it IS — the project's oauth credential for this provider — whatever it is named.
-    pairs = await credentials_in_scope(project)
-    own = next(
-        (
-            spec
-            for spec, _ in pairs
-            if spec.is_oauth and spec.scope == SCOPE_PROJECT and str(spec.provider or "").lower() == provider
-        ),
-        None,
-    )
-    if own is not None:
-        merged = list(dict.fromkeys([*(own.scopes or []), *wanted]))
-        if merged == list(own.scopes or []):
-            return own, False
-        return await declare_credential(
-            {**_manifest_of(own), "scopes": merged}, project_id=str(project.id), require_setup=False
-        ), True
-    # A new one is named for its provider — unless an env credential (an API key named "google") has that name.
-    taken = {str(spec.name) for spec, _ in pairs}
-    name = provider if provider not in taken else f"{provider}-oauth"
-    template = await template_named(provider)
-    if template is not None and template.is_oauth:
-        manifest = {
-            **_manifest_of(template),
-            "name": name,
-            "scopes": list(dict.fromkeys([*(template.scopes or []), *wanted])),
-        }
-    else:
-        manifest = {
-            "name": name,
-            "title": await _provider_title(provider),
-            "kind": CredentialKind.OAUTH.value,
-            "provider": provider,
-            "scopes": wanted,
-        }
-    manifest["derived"] = True  # a root's connection: needed while one acts through it
-    return await declare_credential(manifest, project_id=str(project.id), require_setup=False), True
-
-
 async def declare_credential(manifest: dict[str, Any], *, project_id: str, require_setup: bool = True) -> "Credential":
     """``flow credentials declare``: save ``manifest`` in the project — updating the project's own
     credential of that name in place, so declaring twice is declaring once. (``save_credential``
