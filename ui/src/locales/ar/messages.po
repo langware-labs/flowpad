@@ -6165,6 +6165,20 @@ msgstr "إيقاف مؤقت تلقائي"
 msgid "Auto-send"
 msgstr "إرسال تلقائي"
 
+#: src/components/conversation/AutomateMessage.tsx
+msgid "Automate"
+msgstr ""
+
+#: src/components/conversation/useConversationSession.ts
+msgid "Automate messages"
+msgstr ""
+
+#: src/components/conversation/AutomateMessage.tsx
+#: src/components/conversation/AutomateMessage.tsx
+#: src/components/conversation/AutomateMessage.tsx
+msgid "Automate messages like this"
+msgstr "أتمتة رسائل مثل هذه"
+
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/conversation/MessageBubble.tsx
 #~ msgid "Automate messages like this"
@@ -6174,9 +6188,17 @@ msgstr "إرسال تلقائي"
 msgid "Automate messages like this…"
 msgstr "أتمتة رسائل مثل هذه…"
 
+#: src/components/conversation/useConversationSession.ts
+msgid "Automate: {title}"
+msgstr ""
+
 #: src/components/conversation/SealedValuesPanel.tsx
 msgid "automatic"
 msgstr "تلقائي"
+
+#: src/components/conversation/AutomateMessage.tsx
+msgid "Automating…"
+msgstr ""
 
 #: src/components/automations/RunsView.tsx
 #: src/components/conversation/AutomationMessageActions.tsx
@@ -6194,6 +6216,18 @@ msgstr ""
 #: src/components/automations/AutomationPage.tsx
 msgid "Automation created"
 msgstr "تم إنشاء الأتمتة"
+
+#: src/components/conversation/AutomateMessage.tsx
+msgid "Automation failed"
+msgstr ""
+
+#: src/components/conversation/AutomateMessage.tsx
+msgid "Automation needs you"
+msgstr ""
+
+#: src/components/conversation/AutomateMessage.tsx
+msgid "Automation ready"
+msgstr ""
 
 #: src/components/tags/MessageTags.tsx
 #~ msgid "Automation queue"
@@ -11096,6 +11130,10 @@ msgstr "تعذّر بدء التثبيت على جهازك."
 #: src/components/conversation/ConversationView.tsx
 msgid "Could not start the live session"
 msgstr "تعذّر بدء الجلسة المباشرة"
+
+#: src/components/conversation/AutomateMessage.tsx
+msgid "Could not start the session"
+msgstr ""
 
 #: src/components/project-setup/ProjectSetupDialog.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
@@ -26335,6 +26373,10 @@ msgstr "فتح البرنامج النصي"
 msgid "Open the session"
 msgstr "فتح الجلسة"
 
+#: src/components/conversation/AutomateMessage.tsx
+msgid "Open the session in Vibe"
+msgstr ""
+
 #: src/components/conversation/MessageBubble.tsx
 msgid "Open the session started from this message"
 msgstr "فتح الجلسة التي بدأت من هذه الرسالة"
@@ -40895,6 +40937,11 @@ msgstr "ما يراه الناس في تطبيق البريد لديهم."
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 msgid "What should change here?"
 msgstr "ما الذي يجب تغييره هنا؟"
+
+#: src/components/conversation/AutomateMessage.tsx
+#: src/components/conversation/AutomateMessage.tsx
+msgid "What should happen with messages like this?"
+msgstr ""
 
 #: src/components/llm-setup/LlmSetupView.tsx
 #~ msgid "What should issue your LLM calls?"
