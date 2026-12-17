@@ -300,9 +300,9 @@ def deployments(agent: Annotated[str, typer.Argument(help="The agent's name or i
     """List the deployments of AGENT's project and where each stands. Reads only; deploys nothing."""
     port = discover_port(required=True)
     project_id = str(_agent_row(port, agent)["project_id"])
-    rows = get_graph_json(
-        graph_url(port, "deployment"), params={"filter": json.dumps({"project_id": project_id})}, on_error=_refused
-    )
+    # By parent: a hub placement's ``project_id`` can name the project's clone on its machine.
+    match = {"parent_type_id": f"project-{project_id}"}
+    rows = get_graph_json(graph_url(port, "deployment"), params={"filter": json.dumps(match)}, on_error=_refused)
     ok(
         {
             "deployments": [

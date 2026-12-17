@@ -68,25 +68,42 @@ conversation with nothing to set up — never add that one by hand. Any other (a
 a WhatsApp number) is added with *Give it a channel* in `references/screens.md`; its
 setup, credentials and verification are the `connect-data-source` skill's job.
 
-## Deploy — the user's clicks
+## Deploy — on the agent's page
 
-Say who will be able to reach the agent, get an explicit go, then:
+**"Deploy the agent" in the chat opens the agent's page; it does not deploy.** Open it with
+`flow show file <agent>/agent.json`, give the *Deploy it* clicks from `references/screens.md`,
+and end your turn: the user picks the machine, who uses it and the values there, and
+launches. Ask nothing in the chat first, and do not run `flow agent deploy`.
 
-- *Deploy it* and *Give it credentials* from `references/screens.md`. A missing
-  credential does not stop a launch (the agent runs without it until it is set); a
-  missing permission or connection does.
-- Before asking for a token or key the agent needs (GitHub, Gmail, Slack…), run
-  `flow connections list` — if the user already has that connection and it is
-  `connected`, use it and don't ask for a token again; only send them to *Give it a
-  channel* / *Give it credentials* for what is missing.
 - The chat is not told when the user clicks Launch. Run `flow agent deployments <name>`
   (reads only; never `flow agent deploy` to find out) when the user says they finished
-  the dialog, and before guiding the next step or deploying yourself.
-- The command-line equivalent is `flow agent deploy <name> [--environment <env>]`;
-  prefer the screen so the user sees the missing credentials.
+  the dialog, and before guiding the next step.
+- A missing credential does not stop a launch (the agent runs without it until it is
+  set); a missing permission or connection does.
+- Before sending the user to fill in a token or key (GitHub, Gmail, Slack…), run
+  `flow connections list`: one that is already `connected` is used, not asked for again.
 - A deployment places the agent's project with the agent as its main agent; per-deployment
   differences are the deployment's own overrides, set in its settings — never agent.json.
 - A recurring job is *Schedule it* from `references/screens.md`, after deploying.
+
+### Only when the user insists on the chat
+
+The user has seen the page offered, or said up front not to use it ("do it from here",
+"without the screen"). "Deploy it" or "on a new machine" alone is not that.
+
+1. Run `flow agent deployments <name>` **on its own**, and read the answer before anything
+   else. If it lists a cloud deployment, stop and ask: deploying again updates that one, it
+   does not add a machine.
+2. Say what the defaults are: a Flowpad cloud machine (the agent's `machine_size`, else small), open to everyone the project is
+   shared with, reachable on the agent's channels. Their request is the go; do not ask them
+   to choose.
+3. Run `flow agent deploy <name>` with no other option. If it refuses, say why in plain
+   words and what fixes it. Commit or push only if the user agrees.
+4. **Never ask for a secret, and never take one in the chat** — no "paste your token", no
+   `--value`. Secrets are filled in the app only. If the command names a missing one, the
+   agent still launched, without it.
+5. End by saying so every time: open the page and give the *Give it credentials* clicks,
+   naming each missing secret, or saying that secrets are filled there if one is needed later.
 
 ## Show and test
 
