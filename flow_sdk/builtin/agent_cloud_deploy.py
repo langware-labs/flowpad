@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal, Optional
 from pydantic import ConfigDict, Field, field_validator
 
 from flow_sdk.flowpad_types.runtime_environment import DeployMachineSize
-from flow_sdk.schema.data_spec.credential_contract import is_valid_environment
+from flow_sdk.schema.data_spec.credential_contract import DEFAULT_ENVIRONMENT, is_valid_environment
 from flow_sdk.schema.data_spec.requirement_spec import (
     REQUIREMENT_CREDENTIAL,
     REQUIREMENT_FUNDING,
@@ -147,17 +147,18 @@ class AlreadyPlaced(RuntimeError):
         self.deployment_id = deployment_id
 
 
-class PlacedInOtherEnvironment(RuntimeError):
-    """The main agent already answers from a placement in another environment of this provider: a second one
-    beside it would leave the hub two places to send its conversations, and it refuses them all."""
+class SeveralPlacements(RuntimeError):
+    """Several running placements match a deploy that names none of them."""
 
-    def __init__(self, agent: str, environment: str, deployment_id: str) -> None:
+    def __init__(self, agent: str, environment: str, rows: list["Deployment"]) -> None:
+        self.deployments = [
+            {"id": str(row.id), "name": row.name, "created": str(row.created_date or "")} for row in rows
+        ]
+        listed = "; ".join(f"{d['id']} (made {d['created'][:16]})" for d in self.deployments)
         super().__init__(
-            f"{agent} already runs in {environment}. Nothing was deployed. Deploy it to {environment}, or delete "
-            "that deployment first."
+            f"{agent} has {len(rows)} deployments in {environment}: {listed}. Nothing was deployed. Update the one you "
+            "mean from its card (CLI: --deployment <id>), or delete the others."
         )
-        self.environment = environment
-        self.deployment_id = deployment_id
 
 
 @dataclass
@@ -208,27 +209,47 @@ async def _share_dependencies(ctx: DeployContext) -> None:
         await share_hub_dependencies(ctx.agent, ctx.project)
 
 
-async def _unplaced(ctx: DeployContext) -> Optional[str]:
-    """This project's placement on the same provider and environment with the same main agent: a deploy
-    continues it, planned or already on a machine, so its stored values and the triggers that run on it
-    keep their deployment id. The hub brings a placed one's machine to the new commit in place.
+async def _continuable(ctx: DeployContext) -> list["Deployment"]:
+    """This project's placements with the same main agent on the provider and in the environment this deploy names.
+    A placement of another agent (or of none) is never one of them, nor is one person's copy of a private template.
 
-    A deploy to the person's own machine (``node_id``) continues only the placement already on that machine:
-    naming any other would put it there."""
+    On the person's own machine (``node_id``): the placement already on it, else one planned for an own machine and on
+    none yet (a deploy refused or taken back). Naming any other would put it there."""
     from flow_sdk.builtin.cloud_deploy import DEFAULT_CLOUD_ENVIRONMENT, DEFAULT_CLOUD_PROVIDER  # noqa: PLC0415
     from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
     from flow_sdk.config import ComputeProviderType  # noqa: PLC0415
 
     node_id = ctx.mode_fields.get("node_id")
-    row = await Deployment.find_existing(
-        str(ctx.project.typeid),
-        ComputeProviderType.USER_MACHINE.value if node_id else ctx.provider or DEFAULT_CLOUD_PROVIDER,
-        environment=ctx.environment or DEFAULT_CLOUD_ENVIRONMENT,
-        node_id=node_id,
-    )
-    if row is None:
-        return None
-    return str(row.id) if row.main_agent_id == _main_typeid(ctx) else None
+    provider = ComputeProviderType.USER_MACHINE.value if node_id else ctx.provider or DEFAULT_CLOUD_PROVIDER
+    environment = ctx.environment or DEFAULT_CLOUD_ENVIRONMENT
+    rows = [
+        row
+        for row in await Deployment.get_all({"match": {"parent_type_id": str(ctx.project.typeid)}})
+        if row.target.provider == provider
+        and (row.environment or DEFAULT_ENVIRONMENT) == environment
+        and row.main_agent_id == _main_typeid(ctx)
+        and not row.template_deployment_id
+    ]
+    if node_id:
+        return [r for r in rows if r.compute_node_id == node_id] or [r for r in rows if r.compute_node_id is None]
+    return [r for r in rows if r.compute_node_id] or rows
+
+
+async def _unplaced(ctx: DeployContext) -> Optional[str]:
+    """The placement a deploy that names none continues (:func:`_continuable`), planned or already on a machine, so
+    its stored values, its conversations and the triggers that run on it keep their deployment id. The hub brings a
+    placed one's machine to the new commit in place. None: the deploy plans a new one."""
+    return next((str(row.id) for row in await _continuable(ctx)), None)
+
+
+async def _refuse_several(ctx: DeployContext) -> None:
+    """More than one running placement could be the one meant: guessing would leave people talking to the other."""
+    if ctx.deployment_id or ctx.move_from:
+        return
+    placed = [row for row in await _continuable(ctx) if row.compute_node_id]
+    if len(placed) > 1:
+        name = (ctx.agent.name or str(ctx.agent.id)) if ctx.agent is not None else ctx.project.name or "The project"
+        raise SeveralPlacements(name, ctx.environment or "", placed)
 
 
 async def _shared_placements(ctx: DeployContext, rows: Optional[list] = None) -> list["Deployment"]:
@@ -248,24 +269,6 @@ async def _shared_placements(ctx: DeployContext, rows: Optional[list] = None) ->
         and row.agent_mode != AgentMode.PRIVATE
         and not row.template_deployment_id
     ]
-
-
-async def _placed_in_other_environment(ctx: DeployContext) -> Optional["Deployment"]:
-    """The main agent's shared placement on this deploy's provider in another environment than the one asked for.
-    A deploy naming its row, or a private one (a template per environment), never meets it."""
-    from flow_sdk.builtin.cloud_deploy import DEFAULT_CLOUD_PROVIDER  # noqa: PLC0415
-
-    if ctx.deployment_id:
-        return None
-    provider = ctx.provider or DEFAULT_CLOUD_PROVIDER
-    return next(
-        (
-            row
-            for row in await _shared_placements(ctx)
-            if row.target.provider == provider and row.environment != ctx.environment
-        ),
-        None,
-    )
 
 
 async def _placed_elsewhere(ctx: DeployContext) -> Optional["Deployment"]:
@@ -480,13 +483,20 @@ def dependency_blockers(data: Any) -> list[str]:
     return out
 
 
-async def _start_machine(ctx: DeployContext) -> None:
+#: How the deploy of a running deployment ends: its new version is delivered, and runs later.
+_UPGRADE_WAITS = (
+    "The new version was delivered. It runs once the agent has been quiet for ten minutes, or sooner if its machine "
+    "goes to sleep, and your IT conversation says how it went."
+)
+
+
+async def _start_machine(ctx: DeployContext) -> Optional[str]:
     from flow_sdk.builtin.cloud_deploy import deploy_entity_to_cloud, wait_until_placed  # noqa: PLC0415
     from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
     from flow_sdk.schema.data_spec.hub_failure_spec import HubFailureKind  # noqa: PLC0415
 
     try:
-        await deploy_entity_to_cloud(
+        answer = await deploy_entity_to_cloud(
             ctx.project,
             ctx.environment,
             provider=ctx.provider,
@@ -506,11 +516,12 @@ async def _start_machine(ctx: DeployContext) -> None:
             await wait_until_placed(
                 str(ctx.deployment.id), leaving=ctx.move_from.compute_node_id if ctx.move_from else None
             )
-            return
+            return None
         if blockers := dependency_blockers(exc.data):
             # Said as what to do, not as a status code: the person deploying reads this.
             raise RuntimeError("Cannot deploy: " + "; ".join(blockers)) from exc
         raise
+    return _UPGRADE_WAITS if (answer.get("deployment") or {}).get("pending_upgrade") else None
 
 
 DEPLOYMENT_STEPS = [
@@ -605,8 +616,7 @@ async def run_deployment_steps(
             name = main_agent.name or str(main_agent.id)
             raise AlreadyPlaced(name, await _machine_name(elsewhere), str(elsewhere.id))
         ctx.move_from = elsewhere
-    elif other := await _placed_in_other_environment(ctx):
-        raise PlacedInOtherEnvironment(main_agent.name or str(main_agent.id), other.environment, str(other.id))
+    await _refuse_several(ctx)
     subject = str(project.typeid)
     try:
         # Held for as long as the hub may take to place the machine; a holder past it is claimable again.
@@ -618,7 +628,9 @@ async def run_deployment_steps(
         [{"name": step.name, "label": step.label} for step in DEPLOYMENT_STEPS]
     )
 
-    async def run(steps: list[DeployStep]) -> None:
+    async def run(steps: list[DeployStep]) -> Optional[str]:
+        """Run *steps*; what the last one said."""
+        message = None
         for step in steps:
             node = root.child(step.name).label(step.label)
             try:
@@ -626,11 +638,13 @@ async def run_deployment_steps(
             except BaseException as exc:
                 node.fail(str(exc) or type(exc).__name__)
                 raise
-            node.done(message if isinstance(message, str) and message else None)
+            message = message if isinstance(message, str) and message else None
+            node.done(message)
+        return message
 
     async def run_after_the_answer(steps: list[DeployStep]) -> None:
         try:
-            await run(steps)
+            ended = await run(steps)
         except BaseException as exc:
             reason = str(exc) or type(exc).__name__
             root.fail(reason)
@@ -640,7 +654,7 @@ async def run_deployment_steps(
             if not ctx.mode_fields.get("node_id"):  # a deploy to your own machine shows its failure in its dialog
                 await _tell_deploy_failed(project, reason)
             return
-        root.done()
+        root.done(ended)
 
     try:
         await run([step for step in DEPLOYMENT_STEPS if step.inline])
@@ -663,6 +677,7 @@ __all__ = [
     "AlreadyPlaced",
     "DeployRequest",
     "DeployRunning",
+    "SeveralPlacements",
     "dependency_blockers",
     "run_deployment_steps",
 ]

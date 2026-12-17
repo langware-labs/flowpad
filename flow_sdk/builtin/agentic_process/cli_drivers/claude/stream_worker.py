@@ -63,7 +63,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.claude.claude_cron_job import 
     cron_job_from_result,
     restored_cron_jobs,
 )
-from flow_sdk.builtin.agentic_process.cli_drivers.claude.cli import ClaudeAgentOptions
+from flow_sdk.builtin.agentic_process.cli_drivers.claude.cli import ClaudeAgentOptions, fresh_instructions_flags
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.credential import (
     ensure_fresh_before_turn,
 )
@@ -327,6 +327,8 @@ class ClaudeCLIStreamWorker(AgenticWorker):
             # turn runner latches status=FAILED + start_failure.
             yield error_frame(str(e))
             raise
+        if context.follows_definition and context.system_prompt_file:
+            argv.extend(await asyncio.to_thread(fresh_instructions_flags, env))
 
         # A cancel that landed before spawn stops the process creation.
         if self._cancel_requested:

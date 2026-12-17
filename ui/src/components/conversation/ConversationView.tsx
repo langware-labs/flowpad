@@ -41,6 +41,7 @@ import {
   remoteControlTitle,
   REMOTE_CONTROL_CHANNEL,
 } from '@sdk';
+import { ticketSenderId } from '@sdk/models/MessageSender';
 import { sendReply } from '@sdk/entities/notifications';
 import { RemoteControlBanner } from '@src/components/remote-control/RemoteControlBanner';
 import {
@@ -135,6 +136,7 @@ import { useApproveLiveSession } from '@src/components/collaboration/useApproveL
 import {
   failedPromptOf,
   heldResultOf,
+  lastAnsweredTurnOf,
   pendingPromptOf,
   promptTextOf,
   sentResultOf,
@@ -142,7 +144,7 @@ import {
   sessionEventOf,
 } from './session-turns';
 import { participantLabelByUserId } from './participant-display';
-import { activityOf, type TicketActivity } from './ticket-timeline';
+import { activityOf, ticketActorName, type TicketActivity } from './ticket-timeline';
 import { isSessionExpired, sessionCardState } from './session-card-state';
 import { LiveSessionActivity } from './LiveSessionActivity';
 import { useRetryFailedPrompt } from './useRetryFailedPrompt';
@@ -216,6 +218,8 @@ export interface ConversationEmbed {
   placeholder?: string;
   /** Who this side's composer can tag, when it is more than the conversation's members. */
   mentionable?: ConversationParticipant[];
+  /** A ticket's side: the desk's staff, in the ticket or not -- they name who acted on its team side. */
+  staff?: ConversationParticipant[];
 }
 
 /** The file a message carries, by name (a row a channel delivered may have lost its kind; the file still says it). */
@@ -948,6 +952,7 @@ export function ConversationView({
           {
             failed: failedPromptOf(fms),
             pending: pendingPromptOf(fms),
+            lastAnswered: lastAnsweredTurnOf(fms),
             result: sentResultOf(fms),
             held: heldResultOf(fms),
             runSummary: sentRunSummaryOf(fms),
@@ -993,7 +998,7 @@ export function ConversationView({
   // relays; this masks the one written here before the hub had answered).
   const asTheRequesterReadsIt = (fm: FlowMessage): string => {
     const text = fm.text ?? '';
-    if (!isHelpdeskConversation || !deskName || !fm.sender_id || fm.sender_id === conversation?.initiated_by)
+    if (!isHelpdeskConversation || !deskName || !fm.sender_id || ticketSenderId(fm) === conversation?.initiated_by)
       return text;
     const names = [
       participantLabelByUserId(participants, fm.sender_id),
@@ -1484,17 +1489,11 @@ export function ConversationView({
   // An embedded side that may not be written on yet says why, in place of its placeholder.
   const lockedText = !embed?.locked ? null : isClosed ? embed.locked.closed : canPickup ? embed.locked.unpicked : null;
   const onFeed = embed?.onFeed;
+  const staff = embed?.staff;
   useEffect(() => {
     if (!onFeed) return;
     const asker = conversation?.initiated_by ?? null;
-    // The real name behind a sender: the roster, else this account's own name, else what the wire says.
-    const realName = (senderId: string | null | undefined, wire: string | null | undefined) =>
-      (senderId && participantLabelByUserId(participants, senderId)) ||
-      (senderId && selfIds.includes(senderId)
-        ? (cloudUserId && participantLabelByUserId(participants, cloudUserId)) || localUser?.name?.trim()
-        : null) ||
-      wire?.trim() ||
-      '';
+    const selfName = participantLabelByUserId(participants, cloudUserId) || localUser?.name;
     const activity = (item: (typeof groupedItems)[number]) => {
       if (!isHelpdeskConversation || !asker) return null;
       if (item.kind === ConversationItemKind.SESSION_ANCHOR) {
@@ -1512,8 +1511,8 @@ export function ConversationView({
       const fm = messagesById.get(item.messageId);
       if (!fm) return null;
       return activityOf({
-        fromAsker: fm.sender_id === asker || fm.ticket_event?.by === 'requester',
-        who: realName(fm.sender_id, fm.sender_name),
+        fromAsker: ticketSenderId(fm) === asker || fm.ticket_event?.by === 'requester',
+        who: ticketActorName(fm, { participants, staff, selfIds, selfName }),
         ticketEvent: fm.kind === FlowMessageKind.TICKET_EVENT ? (fm.ticket_event?.event ?? null) : null,
         sessionEvent: fm.kind === FlowMessageKind.SESSION_EVENT ? sessionEventOf(fm) : null,
       });
@@ -1526,7 +1525,7 @@ export function ConversationView({
       requester:
         (asker &&
           (participantLabelByUserId(participants, asker) ||
-            [...messagesById.values()].find((fm) => fm.sender_id === asker)?.sender_name)) ||
+            [...messagesById.values()].find((fm) => ticketSenderId(fm) === asker)?.sender_name)) ||
         null,
     });
     // `loadOlder` changes with every loaded page; the feed it pages is what matters here.
@@ -1540,6 +1539,7 @@ export function ConversationView({
     conversation?.initiated_by,
     isHelpdeskConversation,
     participants,
+    staff,
     selfIds,
     localUser?.name,
     sessionsById,
@@ -1731,6 +1731,7 @@ export function ConversationView({
                     resultText={promptRequest ? (turns?.held ?? turns?.result ?? null) : null}
                     resultHeld={promptRequest && !!turns?.held}
                     promptText={turns?.prompt ?? null}
+                    lastTurn={isHelpdeskConversation ? (turns?.lastAnswered ?? null) : null}
                     runSummary={role === 'guest' && promptRequest ? (turns?.runSummary ?? null) : null}
                     onRunAgain={
                       role === 'host' && promptRequest && session

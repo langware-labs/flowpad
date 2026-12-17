@@ -138,3 +138,16 @@ async def test_an_it_reply_pulled_by_catch_up_keeps_its_it_fields(records_root):
 
     fresh = await FlowMessage.get_one({"id": fm_id})
     assert fresh is not None and fresh.it_reply == it
+    assert fresh.is_read
+
+    upgrade_id = str(uuid.uuid4())
+    await _process_single_hub_message(
+        {
+            "id": upgrade_id,
+            "text": "Version 2 is running.",
+            "metadata": {"it": {**it, "op_id": f"upgrade-{uuid.uuid4()}"}},
+            "conversation_id": conv.id,
+            "updated_date": "2030-01-01T00:00:00+00:00",
+        }
+    )
+    assert not (await FlowMessage.get_one({"id": upgrade_id})).is_read, "how an upgrade ended arrives unread"

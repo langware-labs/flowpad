@@ -30,12 +30,23 @@ const h = vi.hoisted(() => ({
   tabsProjectId: null as string | null,
   closeDock: vi.fn(),
   currentDock: null as DockPointer | null,
+  needsYou: [] as { id: string }[],
+}));
+
+vi.mock('@src/store/session-queries', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useNeedsYouSessions: () => h.needsYou,
 }));
 
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useCurrentDock: () => h.currentDock,
   useDockNavigation: () => ({
-    navigation: { openDock: h.openDock, openDockInWindow: h.openDockInWindow, closeDock: h.closeDock, goHome: h.goHome },
+    navigation: {
+      openDock: h.openDock,
+      openDockInWindow: h.openDockInWindow,
+      closeDock: h.closeDock,
+      goHome: h.goHome,
+    },
     currentDock: h.currentDock,
   }),
 }));
@@ -117,21 +128,40 @@ afterEach(() => {
   tabManager.adoptGlobal([]);
   h.currentDock = null;
   h.tabsProjectId = null;
+  h.needsYou = [];
 });
 
 describe('ancestor-active highlight in the global strip', () => {
-  it.each(['my agent', `agentic_process-${AP}`])('sends explicit process rename %s even when unchanged or identifier-shaped', async (name) => {
-    const { processRow } = setupStrip();
-    h.currentDock = DockPointer.fromTabHash(processRow.pointer);
-    const rename = vi.spyOn(Tab, 'renameById').mockResolvedValue([]);
-    vi.spyOn(Tab, 'listAll').mockResolvedValue([]);
-    vi.spyOn(dataManager, 'getByTypeId').mockResolvedValue(null as never);
+  it.each(['my agent', `agentic_process-${AP}`])(
+    'sends explicit process rename %s even when unchanged or identifier-shaped',
+    async (name) => {
+      const { processRow } = setupStrip();
+      h.currentDock = DockPointer.fromTabHash(processRow.pointer);
+      const rename = vi.spyOn(Tab, 'renameById').mockResolvedValue([]);
+      vi.spyOn(Tab, 'listAll').mockResolvedValue([]);
+      vi.spyOn(dataManager, 'getByTypeId').mockResolvedValue(null as never);
+      render(<UnifiedTabStrip />);
+      fireEvent.doubleClick(screen.getByText('my agent'));
+      const input = screen.getByRole('textbox');
+      fireEvent.change(input, { target: { value: name } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      await waitFor(() => expect(rename).toHaveBeenCalledWith(PROCESS_TAB_ID, name));
+    },
+  );
+
+  it('dots only the chip whose session is on the "Needs you" list, and clears with it', () => {
+    const { processRow, siblingRow } = setupStrip();
+    const dot = (r: TabRow) => chipFor(r)!.querySelector('[data-testid="tab-needs-you"]');
+    h.needsYou = [{ id: AP }];
+    const { unmount } = render(<UnifiedTabStrip />);
+    expect(dot(processRow)).not.toBeNull();
+    expect(dot(processRow)!.textContent).toBe('');
+    expect(dot(siblingRow)).toBeNull();
+    unmount();
+
+    h.needsYou = [];
     render(<UnifiedTabStrip />);
-    fireEvent.doubleClick(screen.getByText('my agent'));
-    const input = screen.getByRole('textbox');
-    fireEvent.change(input, { target: { value: name } });
-    fireEvent.keyDown(input, { key: 'Enter' });
-    await waitFor(() => expect(rename).toHaveBeenCalledWith(PROCESS_TAB_ID, name));
+    expect(dot(processRow)).toBeNull();
   });
 
   it('lights the ancestor chip — exactly one — while a child fills the panel', () => {
@@ -182,7 +212,12 @@ describe('ancestor-active highlight in the global strip', () => {
 
   it("closing a project's LAST tab lands on the project's home (home agent or tabless home)", () => {
     h.tabsProjectId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-    const only = row({ id: SIBLING_TAB_ID, pointer: `shell|shell-${SIBLING_TAB_ID}`, target_id: SIBLING_TAB_ID, name: 'Only' });
+    const only = row({
+      id: SIBLING_TAB_ID,
+      pointer: `shell|shell-${SIBLING_TAB_ID}`,
+      target_id: SIBLING_TAB_ID,
+      name: 'Only',
+    });
     tabManager.adoptGlobal([only]);
     h.currentDock = DockPointer.fromTabHash(only.pointer);
     vi.spyOn(Tab, 'closeById').mockResolvedValue([]);

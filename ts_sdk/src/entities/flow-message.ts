@@ -78,7 +78,7 @@ export interface SteerMeta {
 
 /** An act on a help-desk ticket (`metadata.ticket_event`); the message's `sender_id` is who did it. */
 export interface TicketEventMeta {
-  event: 'picked_up' | 'returned' | 'closed' | 'reopened' | 'solved';
+  event: 'picked_up' | 'returned' | 'closed' | 'reopened' | 'solved' | 'viewed';
   by: string;
 }
 
@@ -586,7 +586,7 @@ export function ticketEventOf(metadata: Record<string, unknown> | null | undefin
   const raw = metadata?.ticket_event as { event?: unknown; status?: unknown; by?: unknown } | undefined;
   if (!raw || typeof raw !== 'object') return null;
   const event = raw.event ?? (raw.status === 'open' ? 'reopened' : raw.status);
-  const known: TicketEventMeta['event'][] = ['picked_up', 'returned', 'closed', 'reopened', 'solved'];
+  const known: TicketEventMeta['event'][] = ['picked_up', 'returned', 'closed', 'reopened', 'solved', 'viewed'];
   const act = known.find((k) => k === event);
   return act ? { event: act, by: typeof raw.by === 'string' ? raw.by : 'desk' } : null;
 }

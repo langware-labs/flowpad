@@ -16,6 +16,9 @@ Derive 4–6 turns from the prompt itself — one per rule that matters:
 - **Edge case** — empty input, a wrong guess, an off-topic question, a state the
   agent has not seen.
 - **One per response kind** — each event or reply type the prompt defines.
+- **A denied or partial call** — when the agent reads an outside service, one turn
+  where a call fails or returns less than the source holds. A good reply names what it
+  could not check; a bad one presents the partial result as complete.
 
 Hand it to the user in exactly this shape:
 
@@ -50,7 +53,14 @@ For each reply the user flags:
 One change per round keeps each fix attributable: two edits at once hide which one
 worked and which one broke something else.
 
-## 4. Repeat
+## 4. Check the output against the source
+
+For an agent that reports on data (logs, a list, a count), pull the same data yourself
+and compare it with what the agent said: totals, groups, and each distinct item. A group
+that merges different items, or a total that is too low, is a bug in the agent's script
+or prompt, so fix it there. Do this before declaring the agent ready.
+
+## 5. Repeat
 
 Run at least two rounds. After each change, re-run every turn of the affected
 response kind, not only the one that failed — a tightened rule often breaks its

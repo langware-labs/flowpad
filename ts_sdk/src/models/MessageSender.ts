@@ -42,6 +42,14 @@ export function senderOf(message: {
   return message.sender ?? fromWire(message.sender_id);
 }
 
+/** The hub user id behind a help-desk ticket message. A copy that arrived through a data source names its sender as
+ *  `<channel>:<hub user id>`, the mirrored one as the bare id; both are the same person. Read from the wire string:
+ *  the typed sender of our own message is the local user, not the hub one. */
+export function ticketSenderId(message: { sender_id?: string | null }): string | null {
+  const sender = fromWire(message.sender_id);
+  return (sender?.kind === SenderKind.External ? sender.address : sender?.id) || null;
+}
+
 /** Whether this machine wrote the message: one of our user ids, or an Agent we host —
  *  `MessageSender.authored_by`. */
 export function authoredBy(sender: IMessageSender | null, selfIds: ReadonlyArray<string | null | undefined>): boolean {

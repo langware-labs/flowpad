@@ -6,7 +6,11 @@ deployments of one agent, each running the stock loop on the mock worker
 answered by THAT deployment's own process; pausing one ends its process, while the other keeps
 answering.
 """
+
 from __future__ import annotations
+
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
@@ -49,8 +53,10 @@ def test_two_local_deployments_are_two_processes_each_answering_its_chat(deploym
         assert len(pids) == 2, "two deployments, two processes"
         for deployment in (first, second):
             assert f"deployment {deployment.id}:" in logs[deployment.id].read_text(), "the process runs THIS deployment"
-            assert f"deployment {deployment.id}: pid {deployment_process.pid_of(deployment)}" in logs[deployment.id].read_text(), \
-                "its terminal is where it runs"
+            assert (
+                f"deployment {deployment.id}: pid {deployment_process.pid_of(deployment)}"
+                in logs[deployment.id].read_text()
+            ), "its terminal is where it runs"
 
         chats = {d.id: run(ServiceEndpoint.find_existing(str(d.typeid), "chat")) for d in (first, second)}
         for deployment in (first, second):
@@ -65,3 +71,30 @@ def test_two_local_deployments_are_two_processes_each_answering_its_chat(deploym
         _answered(deployments_backend, chats[second.id], "still there?")
     finally:
         end(first, second)  # processes outlive the app by design: a test that fails half-way must end them
+
+
+@pytest.mark.long  # 23.7s: as above, its process ended and started again, 12s of it in standby
+def test_a_message_sent_in_standby_is_answered_when_the_agent_is_back(deployments_backend, tmp_path):
+    project = Project(name="standby-proj", fs_storage_mount_path=str(tmp_path))
+    run(project.save())
+    deployment = run(agent("standby-agent", project_id=project.id).run_locally(snippet=WRAPPER))
+    standby = f"{deployments_backend}/api/v1/graph/deployment/{deployment.id}/standby"
+    try:
+        ready(deployment, 1)
+        chat = run(ServiceEndpoint.find_existing(str(deployment.typeid), "chat"))
+        _answered(deployments_backend, chat, "hello")
+        before = deployment_process.pid_of(deployment)
+
+        stopped = httpx.post(standby, json={"on": True}, timeout=70)
+        assert stopped.status_code == 200, stopped.text
+        assert not deployment_process.alive(deployment)
+        with ThreadPoolExecutor(1) as pool:
+            waiting = pool.submit(_chat, deployments_backend, chat, "are you there?")
+            time.sleep(12)  # longer than the supervisor's own look: it must not start the agent by itself
+            assert not waiting.done() and not deployment_process.alive(deployment)
+            httpx.post(standby, json={"on": False}, timeout=70)
+            answer = waiting.result()
+        assert answer.json()["choices"][0]["message"]["content"].startswith("Mock reply"), answer.text
+        assert deployment_process.pid_of(deployment) != before
+    finally:
+        end(deployment)

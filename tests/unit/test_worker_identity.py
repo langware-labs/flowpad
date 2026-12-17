@@ -29,8 +29,9 @@ _WORKER_WITH_TOOL = (
 
 def _spawn_worker(of: str = "p1") -> tuple[subprocess.Popen, int]:
     env = {**os.environ, worker_identity.MARKER_ENV: of}
-    worker = subprocess.Popen([sys.executable, "-c", _WORKER_WITH_TOOL], stdout=subprocess.PIPE, text=True,
-                              start_new_session=True, env=env)
+    worker = subprocess.Popen(
+        [sys.executable, "-c", _WORKER_WITH_TOOL], stdout=subprocess.PIPE, text=True, start_new_session=True, env=env
+    )
     return worker, int(worker.stdout.readline())
 
 
@@ -60,6 +61,32 @@ async def test_a_killed_workers_orphaned_tool_is_ended_with_its_session() -> Non
 
 
 @pytest.mark.asyncio
+async def test_another_process_scan_at_the_same_time_hides_no_tool(monkeypatch) -> None:
+    """psutil shares its Process objects between scans, and each scan replaces their ``info``."""
+    real = psutil.process_iter
+
+    def overlapped(*args):
+        for p in real(*args):
+            p.info = {"name": "from another scan"}
+            yield p
+
+    worker, tool = _spawn_worker()
+    process = SimpleNamespace(id="p1", worker_proc=None)
+    try:
+        await worker_identity.record(process, worker.pid)
+        monkeypatch.setattr(psutil, "process_iter", overlapped)
+        worker_identity.note_descendants()
+        assert tool in worker_identity._SEEN["p1"].seen
+        assert worker_identity.kill_session(process.worker_proc) >= 2  # the worker and its tool
+        assert worker.wait(timeout=5) is not None and _gone(tool)
+    finally:
+        worker_identity._SEEN.pop("p1", None)
+        for pid in (worker.pid, tool):
+            if not _gone(pid):
+                psutil.Process(pid).kill()
+
+
+@pytest.mark.asyncio
 async def test_without_sessions_as_on_windows_a_worker_is_known_and_ended_by_its_marker(monkeypatch) -> None:
     monkeypatch.delattr(os, "getsid")  # Windows has no os.getsid; starting Claude raised on it (0.2.287)
     worker, tool = _spawn_worker()
@@ -79,7 +106,10 @@ async def test_without_sessions_as_on_windows_a_worker_is_known_and_ended_by_its
 def test_a_reused_pid_is_not_the_worker_and_is_never_touched() -> None:
     stranger = subprocess.Popen(["sleep", "60"], start_new_session=True)
     try:
-        ident = {**worker_identity.identify(stranger.pid), "started_at": psutil.Process(stranger.pid).create_time() + 60}
+        ident = {
+            **worker_identity.identify(stranger.pid),
+            "started_at": psutil.Process(stranger.pid).create_time() + 60,
+        }
         assert not worker_identity.alive(ident)
         assert worker_identity.kill_session(ident) == 0
         assert stranger.poll() is None
@@ -157,15 +187,21 @@ async def test_a_chat_worker_killed_before_its_first_line_ends_its_turn_and_its_
         f"while not os.path.exists({str(noted)!r}): time.sleep(0.05)\n"  # the watchdog saw the tool
         "os.kill(os.getpid(), signal.SIGKILL)\n"
     )
-    patch_build_spawn(monkeypatch, ClaudeCLIStreamWorker, [sys.executable, str(cli)], env=dict(os.environ), stdin="hi\n")
+    patch_build_spawn(
+        monkeypatch, ClaudeCLIStreamWorker, [sys.executable, str(cli)], env=dict(os.environ), stdin="hi\n"
+    )
     proc = AgenticProcess(id=str(uuid.uuid4()), pty_mode=False, visible=True)
     set_status(proc, ss.READY)
     await proc.save(notify=False)
     seen: list = []
     monkeypatch.setattr(worker_identity, "record", _spy(worker_identity.record, seen))
     await headless_turn.run_headless_turn(
-        NS(name="claude"), proc, ClaudeCLIStreamWorker(), prompt="hi",
-        context=base.AgenticContext(workdir=str(tmp_path)), logger=logging.getLogger(__name__),
+        NS(name="claude"),
+        proc,
+        ClaudeCLIStreamWorker(),
+        prompt="hi",
+        context=base.AgenticContext(workdir=str(tmp_path)),
+        logger=logging.getLogger(__name__),
     )
     while not tool_pid.exists() or not tool_pid.read_text():
         await asyncio.sleep(0.05)

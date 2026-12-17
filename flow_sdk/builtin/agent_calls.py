@@ -82,6 +82,7 @@ async def ring(source, call: IncomingCall) -> bool:
     """A call reached *source*: answer it on this machine, in the background. ``False`` when nothing here answers it."""
     from flow_sdk.builtin.agent import Agent  # noqa: PLC0415
     from flow_sdk.builtin.agent_serve import TurnEngine, answers_here  # noqa: PLC0415
+    from flow_sdk.builtin.deployment_process import in_standby  # noqa: PLC0415
     from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
     from flow_sdk.schema.types import EntityType  # noqa: PLC0415
     from flow_sdk.stream_inbox.projection import owner_of  # noqa: PLC0415
@@ -95,9 +96,14 @@ async def ring(source, call: IncomingCall) -> bool:
     if not await answers_here(source, deployment):
         logger.info("[voice] call %s on %s is answered elsewhere", call.call_id, source.id)
         return False
+    if in_standby(str(deployment.id)):
+        logger.info("[voice] call %s on %s: its code is being changed, nobody answers", call.call_id, source.id)
+        return False
     engine = TurnEngine(agent, deployment)
     _CALLS[call.call_id] = {"source_id": str(source.id), "caller": call.caller}
-    _CALLS[call.call_id]["task"] = create_detached_task(answer_call(engine, source, call), name=f"voice-call:{call.call_id}")
+    _CALLS[call.call_id]["task"] = create_detached_task(
+        answer_call(engine, source, call), name=f"voice-call:{call.call_id}"
+    )
     return True
 
 
@@ -143,7 +149,9 @@ async def _hold(engine, driver, live_source, source, call: IncomingCall, entry: 
     entry["session"] = session
     conversation = await record(driver, source, call, CallEvent(kind="said", text=call_started(call), item_id="start"))
     entry["conversation_id"] = conversation
-    turn_session = str(TypeId(type=EntityType.CONVERSATION.value, id=conversation)) if conversation else f"call-{call.call_id}"
+    turn_session = (
+        str(TypeId(type=EntityType.CONVERSATION.value, id=conversation)) if conversation else f"call-{call.call_id}"
+    )
     #: The caller's sentence so far, per sentence: a partial carries only its newest words.
     speaking: dict[str, str] = {}
     asking: set = set()
@@ -160,7 +168,8 @@ async def _hold(engine, driver, live_source, source, call: IncomingCall, entry: 
                 session=turn_session,
                 key=f"{call.call_id}:{event.ask_id or next(_SEQ)}",
                 body=turn_body(call, event.text),
-                name=" · ".join(p for p in (engine.agent.name, source.channel or source.provider, call.caller) if p) or None,
+                name=" · ".join(p for p in (engine.agent.name, source.channel or source.provider, call.caller) if p)
+                or None,
             )
             asking.add(asyncio.get_running_loop().create_task(_delegate(engine, session, turn, event.ask_id)))
         elif event.kind == "ended":
@@ -190,7 +199,9 @@ async def record(driver, source, call: IncomingCall, event: CallEvent) -> Option
     from flow_sdk.stream_inbox.projection import conversation_of  # noqa: PLC0415
 
     item = sentence_item(source, driver, call, event)
-    result = await driver.ingest_events(source, [DataSourceEvent(id=item.origin.key, kind=EventKind.UPSERT, origin=item.origin, item=item)])
+    result = await driver.ingest_events(
+        source, [DataSourceEvent(id=item.origin.key, kind=EventKind.UPSERT, origin=item.origin, item=item)]
+    )
     ids = [i for i in result.get("ids") or [] if i]
     row = await SourceItem.get_by_id(ids[0]) if ids else None
     return await conversation_of(row, source=source) if row is not None else None
@@ -210,7 +221,9 @@ def sentence_item(source, driver, call: IncomingCall, event: CallEvent):
     sentence = f"{call.call_id}:{event.item_id or f's{next(_SEQ)}'}"
     attachments = ()
     if event.audio is not None:
-        attachments = (FileItem(origin=sentence_origin(kind, account, call.caller, f"{sentence}:audio"), data=event.audio),)
+        attachments = (
+            FileItem(origin=sentence_origin(kind, account, call.caller, f"{sentence}:audio"), data=event.audio),
+        )
     return MessageItem(
         origin=sentence_origin(kind, account, call.caller, sentence),
         data=VoiceTurnData(

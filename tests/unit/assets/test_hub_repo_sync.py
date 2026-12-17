@@ -151,6 +151,9 @@ async def test_local_tree_matches_the_published_tree_until_the_folder_changes(wo
     _, project, asset, mirror = world
     first = await _publish(mirror, asset, None)
     assert local_tree(mirror.root, project, REL) == first.tree
+    (asset / "__pycache__").mkdir()
+    (asset / "__pycache__" / "check.cpython-311.pyc").write_bytes(b"\0junk")
+    assert local_tree(mirror.root, project, REL) == first.tree
     (asset / "SKILL.md").write_text("changed\n")
     assert local_tree(mirror.root, project, REL) != first.tree
 

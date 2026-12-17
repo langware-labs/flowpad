@@ -70,7 +70,10 @@ async def _ran_in_the_temp_folder(conv_id: str, session_id: str) -> None:
 
 @pytest.mark.parametrize("conversation_project", [None, "a project with no folder on this machine"])
 async def test_approving_with_nothing_picked_runs_in_the_temp_folder(
-    bootstrapped_client, user, fake_worker, conversation_project  # noqa: F811
+    bootstrapped_client,
+    user,
+    fake_worker,  # noqa: F811
+    conversation_project,
 ):
     """The second case is the real one (2026-11-25, prod): Approve took the conversation's
     project unchecked, and the guest got "the host's project has no folder to run in"."""
@@ -92,7 +95,7 @@ async def test_a_session_approved_into_a_project_without_a_folder_still_runs(boo
     """A row approved before the place was checked: its next prompt runs, in the temp folder."""
     conv_id, rws = await _projectless_chat_with_a_pending_session()
     rws.project_id = str(uuid.uuid4())
-    rws.status = S.ERROR.value
+    rws.status, rws.approved_here = S.ERROR.value, True
     await rws.save(notify=False)
 
     retry = inbound_prompt_fm(conv_id, rws.id, fm_id=str(uuid.uuid4()))

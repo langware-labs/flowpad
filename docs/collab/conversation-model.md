@@ -59,7 +59,8 @@ hub and **never** honored from a client-supplied payload (anti-spoof). Treat any
 - **Every act on a ticket is a `ticket_event` message the hub writes** in the call that does it: `picked_up`
   (pickup, join, or the reply that seats a staffer), `returned`, `closed`, `reopened`, `solved` —
   `metadata.ticket_event = {event, by}`, kept as `FlowMessage.ticket_event`. Its text is for the requester,
-  under the desk's name. State fields (`picked_up_by`, `status`) say what is true now; the messages are the history.
+  under the desk's name. (`viewed` is the exception: it is said only in the team conversation, and it is never
+  unread and never a notification.) State fields (`picked_up_by`, `status`) say what is true now; the messages are the history.
 - **A ticket is one thread.** Its messages are never folded into threads of their own, and a reply quoting a
   ticket message never roots a thread.
 

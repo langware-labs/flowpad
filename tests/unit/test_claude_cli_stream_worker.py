@@ -658,3 +658,19 @@ async def test_close_session_during_spawn_terminates_subprocess(tmp_path: Path, 
     assert worker._proc is not None and worker._proc.returncode is not None
     assert any(fd.element_type == "end" for fd in frames)
 
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("follows", [True, False])
+async def test_only_an_agents_turn_asks_for_fresh_instructions(tmp_path: Path, monkeypatch, follows: bool):
+    claude, seen = tmp_path / "claude", tmp_path / "argv"
+    claude.write_text(f"#!/bin/sh\n[ \"$1\" = --version ] && echo '2.1.349 (Claude Code)' || echo \"$@\" > '{seen}'\n")
+    claude.chmod(0o755)
+    env = {"PATH": f"{tmp_path}:/usr/bin:/bin"}
+    patch_build_spawn(monkeypatch, ClaudeCLIStreamWorker, [str(claude), "-p"], env=env)
+
+    await _collect(
+        ClaudeCLIStreamWorker(),
+        AgenticContext(workdir=str(tmp_path), system_prompt_file="CLAUDE.md", follows_definition=follows),
+    )
+
+    assert seen.read_text().split() == (["-p", "--system-prompt-snapshot", "off"] if follows else ["-p"])

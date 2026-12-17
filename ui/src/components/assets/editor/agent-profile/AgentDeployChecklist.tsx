@@ -14,7 +14,6 @@ import { isHubOnly } from '@src/navigation/hub-runtime';
 import { notify } from '@src/notifications';
 import type { Step, StepStatus } from '@src/hooks/use-step-flow';
 
-import { AgentPublishButton } from './AgentPublishButton';
 import {
   DEPLOY_STEP_IDS,
   deployBlocker,
@@ -47,19 +46,17 @@ const STEP_STATUS: Record<DeployStepState, StepStatus> = {
 /**
  * What still has to happen before this agent can be deployed to the cloud.
  *
- * Asks the backend's deploy gates BEFORE the click, and gives the first unmet
- * one the button that fixes it: sign in to Flowpad cloud, give the agent a project,
- * then link that project to the cloud. A deploy publishes the agent into its
- * project's hub-hosted repository, so no git repository, remote, push or GitHub
- * connection is needed on this computer.
+ * Asks the backend's deploy gates BEFORE the click and lists only the unmet ones,
+ * the first with the button that fixes it: sign in to Flowpad cloud, then link the
+ * project to the cloud. A deploy publishes the agent into its project's
+ * hub-hosted repository, so there is nothing to publish by hand and no git
+ * repository, remote, push or GitHub connection is needed on this computer.
  *
- * The last row: whether the published version already has this computer's edits
- * (`agent.versionState().pending_changes`). It offers Publish when it doesn't and
- * never disables Deploy. In a git checkout it is a gate, and offers the commit
- * and push the deploy refuses to go without.
+ * A project that is a git checkout deploys its commits, so there the last row is
+ * a gate too, and offers the commit and push the deploy refuses to go without.
  *
  * Re-checks are EVENT-driven: the version is re-read when the agent changes and
- * after a publish. No interval, no polling.
+ * after a commit. No interval, no polling.
  */
 export function AgentDeployChecklist({ project, agent, onReadinessChange }: AgentDeployChecklistProps) {
   const { t } = useLingui();
@@ -157,12 +154,10 @@ export function AgentDeployChecklist({ project, agent, onReadinessChange }: Agen
     }
   }, [version, project, runCommit, t]);
 
-  const pending = version?.pending_changes ?? 0;
-
   const labels: Record<DeployStepId, string> = {
     'cloud-login': t`Signed in to Flowpad cloud`,
     project: t`Project linked to cloud`,
-    version: version?.git_native ? t`Project committed and pushed` : t`Published version up to date`,
+    version: t`Project committed and pushed`,
   };
 
   const blocker = deployBlocker(states);
@@ -184,52 +179,35 @@ export function AgentDeployChecklist({ project, agent, onReadinessChange }: Agen
         // linked — which is why it is mounted only while this row is the
         // blocker, so that chip never doubles up with the row's Done marker.
         return <ProjectCloudLinkButton project={project} />;
-      case 'version':
-        // A git checkout is fixed in git, not by a Publish button.
-        if (version?.git_native) {
-          const label =
-            (version.uncommitted ?? 0) === 0 ? t`Push` : version.has_remote ? t`Commit and push` : t`Commit`;
-          if (commitFiles) return undefined; // the review below carries its own buttons
-          return actionButton(label, 'agent-deploy-action-commit', gitBusy, () => void reviewCommit());
-        }
-        // Publishes, then re-reads the version.
-        return (
-          agent && (
-          <AgentPublishButton
-            agent={agent}
-            onPublished={loadVersion}
-            className="h-6 px-2 text-xs"
-            testId="agent-deploy-action-version"
-          />
-          )
-        );
+      case 'version': {
+        if (!version || commitFiles) return undefined; // the review below carries its own buttons
+        const label = (version.uncommitted ?? 0) === 0 ? t`Push` : version.has_remote ? t`Commit and push` : t`Commit`;
+        return actionButton(label, 'agent-deploy-action-commit', gitBusy, () => void reviewCommit());
+      }
       default:
         return undefined;
     }
   };
 
   const detailFor = (id: DeployStepId, state: DeployStepState): string | undefined => {
-    if (id === 'version' && state === 'todo' && version?.git_native) {
-      const uncommitted = version.uncommitted ?? 0;
-      const unpushed = version.unpushed ?? 0;
-      if (uncommitted > 0) {
-        const then = version.has_remote ? t`commit and push, then deploy` : t`commit, then deploy`;
-        return uncommitted === 1
-          ? t`1 change not committed — ${then}`
-          : t`${uncommitted} changes not committed — ${then}`;
-      }
-      return unpushed === 1
-        ? t`1 commit not pushed — push, then deploy`
-        : t`${unpushed} commits not pushed — push, then deploy`;
+    if (id !== 'version' || state !== 'todo' || !version) return undefined;
+    const uncommitted = version.uncommitted ?? 0;
+    const unpushed = version.unpushed ?? 0;
+    if (uncommitted > 0) {
+      const then = version.has_remote ? t`commit and push, then deploy` : t`commit, then deploy`;
+      return uncommitted === 1
+        ? t`1 change not committed — ${then}`
+        : t`${uncommitted} changes not committed — ${then}`;
     }
-    if (id === 'version' && state === 'todo') {
-      return pending === 1 ? t`1 change not published` : t`${pending} changes not published`;
-    }
-    if (id === 'version' && state === 'done' && version && !version.published) return t`Published when you deploy`;
-    return state === 'done' ? t`Done` : undefined;
+    return unpushed === 1
+      ? t`1 commit not pushed — push, then deploy`
+      : t`${unpushed} commits not pushed — push, then deploy`;
   };
 
-  const steps: Step<DeployStepId>[] = DEPLOY_STEP_IDS.map((id) => {
+  // Only what is still in the way. The version row is a gate in a git checkout alone: elsewhere the deploy
+  // itself uploads this computer's version.
+  const unmet = DEPLOY_STEP_IDS.filter((id) => states[id] !== 'done' && (id !== 'version' || version?.git_native));
+  const steps: Step<DeployStepId>[] = unmet.map((id) => {
     const state = states[id];
     return {
       id,
@@ -248,10 +226,14 @@ export function AgentDeployChecklist({ project, agent, onReadinessChange }: Agen
 
   return (
     <div className="mb-3">
-      <p className="mb-1.5 text-xs font-medium text-muted-foreground">
-        <Trans>Before you can deploy</Trans>
-      </p>
-      <StepList steps={steps} testId="agent-deploy-checklist" testIdPrefix="agent-deploy" />
+      {steps.length > 0 && (
+        <>
+          <p className="mb-1.5 text-xs font-medium text-muted-foreground">
+            <Trans>Before you can deploy</Trans>
+          </p>
+          <StepList steps={steps} testId="agent-deploy-checklist" testIdPrefix="agent-deploy" />
+        </>
+      )}
       {commitFiles && (
         <div className="mt-2 rounded-md border p-2" data-testid="agent-deploy-commit-review">
           <p className="mb-1 text-xs text-muted-foreground">
@@ -296,9 +278,7 @@ export function AgentDeployChecklist({ project, agent, onReadinessChange }: Agen
         </p>
       )}
       {/* No git yet: neither its own checkout nor Flowpad git (the hub repo a linked project gets). */}
-      {version?.git_native === false && !projectPublished && (
-        <GitRequiredStrip project={project} className="mt-2" />
-      )}
+      {version?.git_native === false && !projectPublished && <GitRequiredStrip project={project} className="mt-2" />}
     </div>
   );
 }

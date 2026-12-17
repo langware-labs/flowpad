@@ -274,9 +274,8 @@ Root cause   the diagnosis, one line (`DiagnosisSpec.title`)
   dependency's desk>** (an adopted desk whose root is that dependency), or **Report it for me** (no desk: Flowpad
   support with `pass_on`). `help-request-report` turns the private conversation into that desk's ticket and sends
   what was held, in the same conversation; `help-request-diagnosis` says what the message offers.
-- **Ask for help** opens the conversation at once. When sending to a person or desk, the diagnosis agent
-  reviews the reported symptom and the completed checks, then records its assessment in the same message.
-  If the evidence is inconclusive it suggests what the helper can check next. It does not attempt a repair.
+- **Ask for help** opens the conversation at once. When sending to a person or desk, the diagnosis agent looks for the
+  root cause (below, "The diagnosis looks for the root cause") and records it in the same message. It repairs nothing.
 - Removed with this: the Diagnose window and its people picker, "Send report once done", `diagnose-send`, the
   `/graph/diagnose` stream and `flow_sdk/diagnose/share.py`.
 
@@ -309,6 +308,20 @@ Root cause   the diagnosis, one line (`DiagnosisSpec.title`)
 - Steps: `helpdesk-ensure`, then index only if `never_indexed`, then open.
 - Any failure calls `onNoPortal` with the reason, and the ask dialog shows "Guides couldn't load — Retry guides".
 - On `not_configured`, the ask dialog opens on the person picker.
+
+### The diagnosis looks for the root cause (2026-12-16)
+
+A request sent to someone with a diagnosis is investigated first, by the same agent and skill as `flow diagnose`
+(`flow-diagnose`, `references/problem-types.md`): which kind of problem it is, when it happened, what proves the cause.
+The kinds live in the skill, not in code: a crash, a button that never works and a wording complaint need different proof.
+
+- It reads whatever it needs on this computer and changes nothing (`_run_diagnose(triage=True)`). The files the person
+  attached are handed to it by path.
+- The excerpts that prove the cause go into a temporary folder; the runner puts them first in the request's
+  `logs.value.json`. Every log line that travels loses secrets, emails, the name in a home folder, and addresses beyond
+  the kind of screen (`hide_personal`). Logs the person left out stay out, the excerpts too.
+- A cause it cannot prove is said to be unknown, with the exact question to ask or file to get.
+- The request leaves when the diagnosis ends, so it arrives later than one with only the fixed checks.
 
 ### What the top bar button counts (2026-12-13)
 

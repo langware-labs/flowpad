@@ -121,6 +121,12 @@ do not repeat them; confirm, explain and repair from there, and record (Step 7) 
 A `status` of `partial` means the sweep itself failed or timed out: then run the checks below
 yourself.
 
+### Step 0b — What kind of problem is it
+
+When the person described a problem, read **`references/problem-types.md`** before you search anything. A crash, a button
+that never works, a refused connection, wrong data and a wording complaint are each proven in a different
+place, and for some of them the logs have nothing to say. It also says how to find out **when** it happened.
+
 ### Step 1 — Detect platform, read optional error text
 
 Detect OS first — all subsequent commands branch on this:
@@ -488,7 +494,7 @@ c) Disk space (from 2f). If < 500 MB free, that is likely the cause — tell use
 
 c2) Memory (the sweep's `A5.memory_low`). A computer out of memory freezes the Flowpad window — the
 cause is the machine, not Flowpad: say so, name the biggest processes, and tell the user to close what
-they are not using. Window freezes (`G18.renderer_hangs`) with low free memory in their reports are this
+they are not using. The sweep measures memory NOW: it neither proves nor rules out memory for an earlier freeze. Window freezes (`G18.renderer_hangs`) with low free memory in their reports are this
 case, not a Flowpad bug.
 
 d) If no specific cause found: tail the most recent server and monitor log lines and quote the
@@ -854,6 +860,8 @@ Do not end your turn before the reporter script has printed its JSON. Do **not**
 this step errors; the console report from Step 6 still stands.
 
 ## Reference Files
+
+* [Kinds of problems: where the proof is, when it happened, what to send](references/problem-types.md)
 
 * [Full known-issue catalog with detection commands](references/catalog.md)
 

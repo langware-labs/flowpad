@@ -116,6 +116,12 @@ Where a message goes is the "Sending a message" rule of your instructions; this 
    message: a help request, a ticket, a message you were asked to answer). An answer, status or fix about it
    goes THERE, as a reply to the message that raised it. `flow conversation new` from such a session is refused
    (`ATTACHED`) and names this conversation; `--force` only when the user asked for a new one.
+   **A help-desk ticket is the one place its work happens.** This session is the user's own room: think and
+   decide here, and write in the ticket only what the user tells you to. Everything then goes through the
+   ticket: the customer is answered in it (`flow conversation send <ticket> …`), a live session is opened in it, and
+   the team is updated on its team side, which the customer never sees (`flow conversation team <ticket> "<text>"`
+   opens it and answers its id; once it is open, `flow conversation send <team id> …`). `send`, `attach` and
+   `live-session` anywhere else are refused (`ATTACHED`); `--force` only when the user asked for that conversation.
 2. A conversation the user named, or one they opened about the same subject in this session.
 3. Otherwise `flow conversation list`, and pick by participants and title: just you and that person, about
    this subject. A group, or one about something else, is not a match — everyone in it would read it. Never pick
@@ -241,6 +247,6 @@ changes whose turn it is without a form, set it right after the send:
 | `Conversation not found: <id>` | wrong id / wrong instance | re-run Step 1; confirm `FLOW_INSTANCE` |
 | connection refused on `$BASE` | backend down | tell the user; do not start servers yourself |
 | `message, prompt, files, or asset_references required` | empty send | provide at least one of `message`/`text`, `files`, `asset_references`, `prompt_text` |
-| `ATTACHED` (`flow conversation new`) | this session works in another conversation | send there (the error names it); `--force` only when the user asked for a new conversation |
+| `ATTACHED` | this session works in another conversation | send there (the error names it); `--force` only when the user asked for the other conversation |
 | `not sent: this conversation is on <channel>` | `send` does not reach a channel's person | use the command the error names (`flow conversation reply …`) |
 | any other failure | — | tell the user the error as it is and stop (the "Sending a message" rule) |

@@ -5,6 +5,7 @@ it answers **200 with ``ok: false``**; it will not let an app read a channel nob
 to, which is a SETUP state; and it allows **one history request a minute**, so a pass reads one
 page of the channel. A stubbed client would let all three pass while broken.
 """
+
 from __future__ import annotations
 
 import itertools
@@ -22,6 +23,7 @@ from pydantic import SecretStr
 
 from flow_sdk.blocks import StreamInbox, workflow
 from flow_sdk.blocks.merge import pages
+from flow_sdk.builtin.agent_run import DEFINITION, definition_stamp
 from flow_sdk.builtin.agentic_process import AgenticProcess
 from flow_sdk.builtin.consumer_position import ConsumerPosition
 from flow_sdk.builtin.data_driver import DataDriver
@@ -71,8 +73,12 @@ def _source(*, identified: bool = True, **config) -> DataSource:
     """A source that already knows who it reads as (as a verified one does), so a traverse goes
     straight to the channel instead of asking ``auth.test`` first; ``identified=False`` for one
     that does not know yet."""
-    return DataSource(provider="slack", name=f"Slack test {uuid.uuid4().hex[:8]}", account_key="@flowpad-bot" if identified else "",
-                      config={"channel": CHANNEL, "base_url": BASE, **config})
+    return DataSource(
+        provider="slack",
+        name=f"Slack test {uuid.uuid4().hex[:8]}",
+        account_key="@flowpad-bot" if identified else "",
+        config={"channel": CHANNEL, "base_url": BASE, **config},
+    )
 
 
 def _view(cursor: str | None = None, window_start: str | None = None):
@@ -137,7 +143,13 @@ class _FakeSlack:
 
     def __init__(self):
         self.clock = 300.0
-        self.channels = {"C1": [_message("100.000100", "root"), _message("150.000150", "in thread", thread_ts="100.000100"), _message("200.000200", "later")]}
+        self.channels = {
+            "C1": [
+                _message("100.000100", "root"),
+                _message("150.000150", "in thread", thread_ts="100.000100"),
+                _message("200.000200", "later"),
+            ]
+        }
         self.posts: list[dict] = []
         #: ``users.info``'s handle per member id; a member not here has no profile.
         self.people: dict[str, str] = {"U1": "dana", self.me: "flowpad"}
@@ -153,7 +165,16 @@ class _FakeSlack:
         self.clock = max(time.time(), self.clock + 0.000001)
         return f"{self.clock:.6f}"
 
-    def arrive(self, channel: str, text: str, *, user: str, thread_ts: str | None = None, files: tuple = (), reactions: dict | None = None) -> dict:
+    def arrive(
+        self,
+        channel: str,
+        text: str,
+        *,
+        user: str,
+        thread_ts: str | None = None,
+        files: tuple = (),
+        reactions: dict | None = None,
+    ) -> dict:
         """``files``: ``(name, bytes)`` pairs the message carries; ``reactions``: ``{name: [user, ...]}``."""
         extra: dict = {"thread_ts": thread_ts} if thread_ts else {}
         if files:
@@ -166,15 +187,25 @@ class _FakeSlack:
 
     def _store_file(self, name: str, content: bytes | None = None, length: int | None = None) -> str:
         file_id = f"F{len(self.files) + 1:08d}"
-        self.files[file_id] = {"name": name, "length": len(content) if content is not None else length, "bytes": content}
+        self.files[file_id] = {
+            "name": name,
+            "length": len(content) if content is not None else length,
+            "bytes": content,
+        }
         return file_id
 
     def _file_entry(self, file_id: str, host: str = "") -> dict:
         import mimetypes
 
         f = self.files[file_id]
-        entry = {"id": file_id, "name": f["name"], "title": f["name"], "mimetype": mimetypes.guess_type(f["name"])[0] or "application/octet-stream",
-                 "size": len(f["bytes"] or b""), "permalink": f"https://example.slack.com/files/{file_id}"}
+        entry = {
+            "id": file_id,
+            "name": f["name"],
+            "title": f["name"],
+            "mimetype": mimetypes.guess_type(f["name"])[0] or "application/octet-stream",
+            "size": len(f["bytes"] or b""),
+            "permalink": f"https://example.slack.com/files/{file_id}",
+        }
         if host:
             entry["url_private_download"] = f"http://{host}/download/{file_id}"
         return entry
@@ -206,10 +237,17 @@ class _FakeSlack:
             rows = [self._conversation(c) for c in sorted(self.channels)]
             start, limit = int(params.get("cursor") or 0), int(params.get("limit") or 100)
             more = start + limit < len(rows)
-            return self._ok(channels=rows[start:start + limit], response_metadata={"next_cursor": str(start + limit) if more else ""})
+            return self._ok(
+                channels=rows[start : start + limit],
+                response_metadata={"next_cursor": str(start + limit) if more else ""},
+            )
         if method == "users.info":
             name = self.people.get(params.get("user") or "")
-            return self._ok(user={"id": params.get("user"), "name": name}) if name else self._ok(ok=False, error="user_not_found")
+            return (
+                self._ok(user={"id": params.get("user"), "name": name})
+                if name
+                else self._ok(ok=False, error="user_not_found")
+            )
         if method.startswith("download/"):
             self.downloads.append(str(headers.get("Authorization") or ""))
             f = self.files.get(method.split("/", 1)[1])
@@ -239,15 +277,25 @@ class _FakeSlack:
             return self._ok(ts=ts, channel=channel)
         if method == "conversations.replies":
             return self._thread(channel, params)
-        rows = sorted((self._listed(channel, m) for m in self.channels[channel] if not self._is_reply(m)), key=lambda m: float(m["ts"]), reverse=True)
+        rows = sorted(
+            (self._listed(channel, m) for m in self.channels[channel] if not self._is_reply(m)),
+            key=lambda m: float(m["ts"]),
+            reverse=True,
+        )
         if "latest" in params:
             inclusive = params.get("inclusive") not in ("false", "0")
-            rows = [m for m in rows if float(m["ts"]) < float(params["latest"]) or (inclusive and float(m["ts"]) == float(params["latest"]))]
+            rows = [
+                m
+                for m in rows
+                if float(m["ts"]) < float(params["latest"]) or (inclusive and float(m["ts"]) == float(params["latest"]))
+            ]
         if "oldest" in params:
             rows = [m for m in rows if float(m["ts"]) > float(params["oldest"])]
         start, limit = int(params.get("cursor") or 0), int(params.get("limit") or 100)
         more = start + limit < len(rows)
-        return self._ok(messages=rows[start:start + limit], response_metadata={"next_cursor": str(start + limit) if more else ""})
+        return self._ok(
+            messages=rows[start : start + limit], response_metadata={"next_cursor": str(start + limit) if more else ""}
+        )
 
     @staticmethod
     def _is_reply(message: dict) -> bool:
@@ -256,14 +304,26 @@ class _FakeSlack:
 
     def _listed(self, channel: str, root: dict) -> dict:
         """``root`` as history lists it: a thread's count and newest reply on it, the replies themselves not."""
-        replies = [m["ts"] for m in self.channels[channel] if m.get("thread_ts") == root["ts"] and m["ts"] != root["ts"]]
-        return {**root, "thread_ts": root["ts"], "reply_count": len(replies), "latest_reply": max(replies, key=float)} if replies else root
+        replies = [
+            m["ts"] for m in self.channels[channel] if m.get("thread_ts") == root["ts"] and m["ts"] != root["ts"]
+        ]
+        return (
+            {**root, "thread_ts": root["ts"], "reply_count": len(replies), "latest_reply": max(replies, key=float)}
+            if replies
+            else root
+        )
 
     def _thread(self, channel: str, params: dict):
         """``conversations.replies``: the root whatever ``oldest`` says, then its replies after it, oldest first."""
         root, floor = params["ts"], float(params.get("oldest") or 0)
-        rows = sorted((m for m in self.channels[channel] if m["ts"] == root or m.get("thread_ts") == root), key=lambda m: float(m["ts"]))
-        return self._ok(messages=[m for m in rows if m["ts"] == root or float(m["ts"]) > floor], response_metadata={"next_cursor": ""})
+        rows = sorted(
+            (m for m in self.channels[channel] if m["ts"] == root or m.get("thread_ts") == root),
+            key=lambda m: float(m["ts"]),
+        )
+        return self._ok(
+            messages=[m for m in rows if m["ts"] == root or float(m["ts"]) > floor],
+            response_metadata={"next_cursor": ""},
+        )
 
     def _complete(self, body: dict):
         channel, thread = body.get("channel_id"), body.get("thread_ts") or None
@@ -274,9 +334,18 @@ class _FakeSlack:
             return self._ok(ok=False, error="upload_incomplete")
         ts, text = self.fresh_ts(), body.get("initial_comment") or ""
         extra = {"thread_ts": thread} if thread else {}
-        self.channels[channel].append({**_message(ts, text, **extra), "user": self.me, "files": [self._file_entry(i) for i in ids]})
-        self.posts.append({"to": channel, "text": text, "thread": thread, "external_id": ts,
-                           "files": [(self.files[i]["name"], self.files[i]["bytes"]) for i in ids]})
+        self.channels[channel].append(
+            {**_message(ts, text, **extra), "user": self.me, "files": [self._file_entry(i) for i in ids]}
+        )
+        self.posts.append(
+            {
+                "to": channel,
+                "text": text,
+                "thread": thread,
+                "external_id": ts,
+                "files": [(self.files[i]["name"], self.files[i]["bytes"]) for i in ids],
+            }
+        )
         return self._ok(files=[{"id": i, "title": self.files[i]["name"]} for i in ids])
 
     def _react(self, method: str, args: dict):
@@ -329,14 +398,18 @@ async def test_conformance(check, fake_slack):
     binding = _binding(fake_slack.base)
     probe = SlackSource(binding)
     file_id = fake_slack.slack._store_file("notes.txt", b"handed out")
-    await check.run(Subject(
-        source=lambda: SlackSource(binding),
-        seeded=tuple(probe.origin(ts, "C1") for ts in ("100.000100", "200.000200")),  # 150 is a reply: not in a first read
-        conversation=probe.origin("100.000100", "C1"),
-        recipient=UserProfile(origin=probe.origin("U1"), name="Ada"),
-        inbound_file=FileItem(origin=probe.origin(file_id, "C1"), data=MessageFileData(name="notes.txt")),
-        inbound_bytes=b"handed out",
-    ))
+    await check.run(
+        Subject(
+            source=lambda: SlackSource(binding),
+            seeded=tuple(
+                probe.origin(ts, "C1") for ts in ("100.000100", "200.000200")
+            ),  # 150 is a reply: not in a first read
+            conversation=probe.origin("100.000100", "C1"),
+            recipient=UserProfile(origin=probe.origin("U1"), name="Ada"),
+            inbound_file=FileItem(origin=probe.origin(file_id, "C1"), data=MessageFileData(name="notes.txt")),
+            inbound_bytes=b"handed out",
+        )
+    )
 
 
 # ── the double, as the matrix and a doubles process use it ───────────────────
@@ -361,11 +434,22 @@ async def test_the_double_delivers_after_the_source_exists_and_records_the_reply
         delivered = double.deliver("anyone home?", sender="U42")
         second = await driver.traverse(source, _view(first.cursor))
         (item,) = second.items
-        assert (item.external_id, item.body, item.author_external_id) == (delivered["external_id"], "anyone home?", "U42")
+        assert (item.external_id, item.body, item.author_external_id) == (
+            delivered["external_id"],
+            "anyone home?",
+            "U42",
+        )
         assert delivered["thread"] == delivered["external_id"], "a top-level message is its own thread"
 
         outcome = await driver.send(source, thread_key=item.thread_key, to=double.config["channel"], text="yes, here")
-        assert double.sent() == [{"to": double.config["channel"], "text": "yes, here", "thread": item.thread_key, "external_id": outcome.external_id}]
+        assert double.sent() == [
+            {
+                "to": double.config["channel"],
+                "text": "yes, here",
+                "thread": item.thread_key,
+                "external_id": outcome.external_id,
+            }
+        ]
 
         third = await driver.traverse(source, _view(second.cursor))
         assert [i.body for i in third.items] == ["yes, here"], "the post did not land in the channel history"
@@ -410,10 +494,16 @@ async def test_the_cursor_resumes_from_the_last_ts(serve):
 
 
 async def test_new_messages_past_a_page_are_paged_from_the_position(serve):
-    full = {"ok": True, "messages": [_message(f"{n}.0", str(n)) for n in range(315, 300, -1)], "response_metadata": {"next_cursor": "more"}}
+    full = {
+        "ok": True,
+        "messages": [_message(f"{n}.0", str(n)) for n in range(315, 300, -1)],
+        "response_metadata": {"next_cursor": "more"},
+    }
     slack = serve([full, full])
     result = await DataDriver.loaded("slack").traverse(_source(), _view(SlackSource.resume_after("200.000200")))
-    assert "oldest" not in slack.requests[0] and "oldest=200.000200" in slack.requests[1], "the page cursor does not stop at the position"
+    assert "oldest" not in slack.requests[0] and "oldest=200.000200" in slack.requests[1], (
+        "the page cursor does not stop at the position"
+    )
     assert len(result.items) == 15
 
 
@@ -431,10 +521,17 @@ async def test_the_first_run_is_bounded_by_the_window(serve):
 
 async def test_a_backward_read_asks_for_history_before_the_bound_newest_first(serve):
     slack = serve([{"ok": True, "messages": [_message("150.000150", "middle"), _message("100.000100", "first")]}])
-    source = SlackSource(SourceBinding(account_key="T1", config={"channel": CHANNEL, "base_url": BASE},
-                                       credentials=ResolvedSecrets(shape=AuthShape.CONNECTOR, token=SecretStr("xoxb-test"))))
+    source = SlackSource(
+        SourceBinding(
+            account_key="T1",
+            config={"channel": CHANNEL, "base_url": BASE},
+            credentials=ResolvedSecrets(shape=AuthShape.CONNECTOR, token=SecretStr("xoxb-test")),
+        )
+    )
     async with source:
-        page = await source.fetch(None, page_size=2, narrow={"before": datetime.fromtimestamp(200.0002, tz=timezone.utc)})
+        page = await source.fetch(
+            None, page_size=2, narrow={"before": datetime.fromtimestamp(200.0002, tz=timezone.utc)}
+        )
     query = parse_qs(slack.requests[0].split("?", 1)[1])
     assert query["latest"] == ["200.000200"] and query["inclusive"] == ["false"] and query["limit"] == ["2"]
     assert "oldest" not in query and "cursor" not in query, "a backward read ignores the window and the forward cursor"
@@ -446,7 +543,9 @@ async def test_a_backward_read_over_the_double_lists_only_older_and_leaves_the_f
     source = SlackSource(_binding(fake_slack.base))
     async with source:
         forward = await source.fetch()
-        older = await source.fetch(None, page_size=5, narrow={"before": datetime.fromtimestamp(200.0002, tz=timezone.utc)})
+        older = await source.fetch(
+            None, page_size=5, narrow={"before": datetime.fromtimestamp(200.0002, tz=timezone.utc)}
+        )
         again = await source.fetch()
     assert [i.origin.key for i in older.items] == ["100.000100"], "a thread's reply is not in the channel's history"
     assert [i.origin.key for i in again.items] == [i.origin.key for i in forward.items]
@@ -454,12 +553,16 @@ async def test_a_backward_read_over_the_double_lists_only_older_and_leaves_the_f
 
 
 async def test_a_pass_reads_one_page_and_never_paginates(serve):
-    slack = serve([{
-        "ok": True,
-        "messages": [_message(f"{n}.0", str(n)) for n in range(1, 16)],
-        "has_more": True,
-        "response_metadata": {"next_cursor": "dXNlcjpVMDYxTkZUVDI="},
-    }])
+    slack = serve(
+        [
+            {
+                "ok": True,
+                "messages": [_message(f"{n}.0", str(n)) for n in range(1, 16)],
+                "has_more": True,
+                "response_metadata": {"next_cursor": "dXNlcjpVMDYxTkZUVDI="},
+            }
+        ]
+    )
     result = await DataDriver.loaded("slack").traverse(_source(), _view())
     assert len(slack.requests) == 1, "paginated into the next minute's budget"
     assert "limit=15" in slack.requests[0] and len(result.items) == 15
@@ -473,11 +576,18 @@ async def test_an_empty_page_reports_unchanged(serve):
 
 
 async def test_joins_and_leaves_are_not_messages_but_the_cursor_passes_them(serve):
-    serve([{"ok": True, "messages": [
-        _message("100.0", "hello"),
-        _message("110.0", "x joined", subtype="channel_join"),
-        _message("120.0", "renamed", subtype="channel_name"),
-    ]}])
+    serve(
+        [
+            {
+                "ok": True,
+                "messages": [
+                    _message("100.0", "hello"),
+                    _message("110.0", "x joined", subtype="channel_join"),
+                    _message("120.0", "renamed", subtype="channel_name"),
+                ],
+            }
+        ]
+    )
     result = await DataDriver.loaded("slack").traverse(_source(), _view())
     assert [i.body for i in result.items] == ["hello"]
     assert result.cursor == SlackSource.resume_after("120.0")
@@ -485,8 +595,15 @@ async def test_joins_and_leaves_are_not_messages_but_the_cursor_passes_them(serv
 
 async def test_a_threaded_reply_joins_its_parents_conversation_without_a_guessed_reply_target(serve):
     root = _message("100.0", "parent", thread_ts="100.0", reply_count=1, latest_reply="150.0")
-    serve([{"ok": True, "messages": [root]}, {"ok": True, "messages": [root, _message("150.0", "reply", thread_ts="100.0")]}])
-    parent, reply =(await DataDriver.loaded("slack").traverse(_source(), _view(SlackSource.resume_after("90.0")))).items
+    serve(
+        [
+            {"ok": True, "messages": [root]},
+            {"ok": True, "messages": [root, _message("150.0", "reply", thread_ts="100.0")]},
+        ]
+    )
+    parent, reply = (
+        await DataDriver.loaded("slack").traverse(_source(), _view(SlackSource.resume_after("90.0")))
+    ).items
     assert parent.thread_key == reply.thread_key == "100.0"
     assert parent.reply_to_external_id is None and reply.reply_to_external_id is None
 
@@ -510,7 +627,9 @@ async def test_a_cursor_from_before_replies_were_read_hands_over_no_old_reply(fa
         upgraded = await source.fetch("resume:120.0")  # the in-thread reply at 150 is past the position, and old
         late = fake_slack.slack.arrive("C1", "late", user="U2", thread_ts="100.000100")
         after = await source.fetch(upgraded.resume_cursor)
-    assert [i.origin.key for i in upgraded.items] == ["200.000200"] and upgraded.resume_cursor == "resume:200.000200|replies:200.000200"
+    assert [i.origin.key for i in upgraded.items] == [
+        "200.000200"
+    ] and upgraded.resume_cursor == "resume:200.000200|replies:200.000200"
     assert [i.origin.key for i in after.items] == [late["ts"]]
 
 
@@ -518,7 +637,14 @@ async def test_a_cursor_from_before_replies_were_read_hands_over_no_old_reply(fa
 async def test_a_failed_thread_read_keeps_the_channel_page_and_the_next_pass_reads_the_reply(serve, error):
     root = _message("100.0", "parent", thread_ts="100.0", reply_count=1, latest_reply="250.0")
     listing = {"ok": True, "messages": [_message("300.0", "next"), root]}
-    serve([listing, {"ok": False, "error": error}, listing, {"ok": True, "messages": [root, _message("250.0", "reply", thread_ts="100.0")]}])
+    serve(
+        [
+            listing,
+            {"ok": False, "error": error},
+            listing,
+            {"ok": True, "messages": [root, _message("250.0", "reply", thread_ts="100.0")]},
+        ]
+    )
     first = await DataDriver.loaded("slack").traverse(_source(), _view(SlackSource.resume_after("200.000200")))
     assert [i.body for i in first.items] == ["next"] and first.cursor == "resume:300.0|replies:200.000200"
     second = await DataDriver.loaded("slack").traverse(_source(), _view(first.cursor))
@@ -528,8 +654,13 @@ async def test_a_failed_thread_read_keeps_the_channel_page_and_the_next_pass_rea
 async def test_a_thread_deleted_since_it_was_listed_is_skipped(serve):
     kept = _message("110.0", "kept", thread_ts="110.0", reply_count=1, latest_reply="260.0")
     gone = _message("100.0", "gone", thread_ts="100.0", reply_count=1, latest_reply="250.0")
-    serve([{"ok": True, "messages": [kept, gone]}, {"ok": True, "messages": [kept, _message("260.0", "reply", thread_ts="110.0")]},
-           {"ok": False, "error": "thread_not_found"}])
+    serve(
+        [
+            {"ok": True, "messages": [kept, gone]},
+            {"ok": True, "messages": [kept, _message("260.0", "reply", thread_ts="110.0")]},
+            {"ok": False, "error": "thread_not_found"},
+        ]
+    )
     result = await DataDriver.loaded("slack").traverse(_source(), _view(SlackSource.resume_after("200.000200")))
     assert [i.body for i in result.items] == ["reply"] and result.cursor == "resume:200.000200|replies:260.0"
 
@@ -559,11 +690,17 @@ async def test_a_listed_root_reaches_a_consumer_once_and_its_reply_next(serve):
     threaded = {**root, "thread_ts": root_ts, "reply_count": 1, "latest_reply": reply_ts}
     reply = _message(reply_ts, "in the thread", thread_ts=root_ts)
     me = {"ok": True, "user_id": "UBOT", "bot_id": "B1", "user": "flowpad-bot"}  # every read asks who it reads as first
-    serve([
-        me, {"ok": True, "messages": [root]},
-        me, {"ok": True, "messages": [root]},
-        me, {"ok": True, "messages": [threaded]}, {"ok": True, "messages": [threaded, reply]},
-    ])
+    serve(
+        [
+            me,
+            {"ok": True, "messages": [root]},
+            me,
+            {"ok": True, "messages": [root]},
+            me,
+            {"ok": True, "messages": [threaded]},
+            {"ok": True, "messages": [threaded, reply]},
+        ]
+    )
     source = _source(channel=_saved_channel())
     await source.save()
     source_id, name = str(source.id), f"agent-serve:{uuid.uuid4()}"
@@ -595,11 +732,14 @@ async def test_the_permalink_is_a_formula_not_a_fetch(serve):
 # ── Slack's failure convention ───────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(("error", "health"), [
-    ("invalid_auth", SourceHealth.CONFIG_ERROR),
-    ("ratelimited", SourceHealth.TRANSIENT_ERROR),
-    ("not_in_channel", SourceHealth.CONFIG_ERROR),
-])
+@pytest.mark.parametrize(
+    ("error", "health"),
+    [
+        ("invalid_auth", SourceHealth.CONFIG_ERROR),
+        ("ratelimited", SourceHealth.TRANSIENT_ERROR),
+        ("not_in_channel", SourceHealth.CONFIG_ERROR),
+    ],
+)
 async def test_a_200_with_ok_false_is_a_failure_classified_by_what_fixes_it(serve, error, health):
     serve([{"ok": False, "error": error}])
     with pytest.raises(Exception) as caught:
@@ -679,17 +819,21 @@ async def test_verify_of_everything_needs_a_persons_token_not_a_bots(serve):
 
 
 async def test_verify_of_everything_names_the_missing_scopes_and_the_person_it_reads_as(serve):
-    slack = serve([
-        {"ok": True, "user_id": "U1", "user": "eran", "team_id": "T1"},
-        {"ok": False, "error": "missing_scope"},
-        {"ok": True, "user_id": "U1", "user": "eran", "team_id": "T1"},
-        {"ok": True, "channels": [{"id": "D1", "is_im": True}]},
-    ])
+    slack = serve(
+        [
+            {"ok": True, "user_id": "U1", "user": "eran", "team_id": "T1"},
+            {"ok": False, "error": "missing_scope"},
+            {"ok": True, "user_id": "U1", "user": "eran", "team_id": "T1"},
+            {"ok": True, "channels": [{"id": "D1", "is_im": True}]},
+        ]
+    )
     source = _source()
     source.config = {"base_url": BASE}
     refused = await DataDriver.loaded("slack").verify(source)
     ready = await DataDriver.loaded("slack").verify(source)
-    assert refused.ready is False and refused.refused and "im:history" in refused.detail and "reinstall" in refused.detail
+    assert (
+        refused.ready is False and refused.refused and "im:history" in refused.detail and "reinstall" in refused.detail
+    )
     assert ready.ready is True and "@eran" in ready.detail and "DMs" in ready.detail
     assert [r.split("?")[0] for r in slack.requests] == ["/auth.test", "/users.conversations"] * 2
 
@@ -698,10 +842,17 @@ async def test_verify_of_everything_names_the_missing_scopes_and_the_person_it_r
 
 
 async def test_send_posts_into_the_thread_and_returns_the_ts(serve):
-    slack = serve([{"ok": True, "ts": "300.000300", "channel": CHANNEL}, {"ok": True, "user_id": "UBOT", "bot_id": "B1", "user": "flowpad"}])
+    slack = serve(
+        [
+            {"ok": True, "ts": "300.000300", "channel": CHANNEL},
+            {"ok": True, "user_id": "UBOT", "bot_id": "B1", "user": "flowpad"},
+        ]
+    )
     source = _source(channel=_saved_channel())
     await source.save()
-    outcome = await DataDriver.loaded("slack").send(source, thread_key="100.000100", to=CHANNEL, text="on it", in_reply_to="100.000100")
+    outcome = await DataDriver.loaded("slack").send(
+        source, thread_key="100.000100", to=CHANNEL, text="on it", in_reply_to="100.000100"
+    )
     assert outcome.external_id == "300.000300" and outcome.recorded is True
     (row,) = await SourceItem.get_all({"data_source_id": str(source.id), "external_id": "300.000300"})
     assert row.sent_by_us, "on record at send, marked ours — the echo lands on this row"
@@ -744,7 +895,12 @@ def post_as(serve, monkeypatch):
             return agent
 
         monkeypatch.setattr("flow_sdk.builtin.agent.Agent.get_by_id", _get)
-        slack = serve([{"ok": True, "ts": "300.000300", "channel": CHANNEL}, {"ok": True, "user_id": "UBOT", "bot_id": "B1", "user": "flowpad"}])
+        slack = serve(
+            [
+                {"ok": True, "ts": "300.000300", "channel": CHANNEL},
+                {"ok": True, "user_id": "UBOT", "bot_id": "B1", "user": "flowpad"},
+            ]
+        )
         source = _source(channel=_saved_channel(), agent_id="a-1")
         await source.save()
         outcome = await DataDriver.loaded("slack").send(source, thread_key="100.000100", to=CHANNEL, text="on it")
@@ -785,8 +941,18 @@ async def test_find_for_account_matches_the_rows_channel():
 
 async def test_slack_message_spec_replies_into_the_channel_thread():
     from flow_sdk.builtin.source_item import ChannelMessageSpec
-    ingested = SlackSource(SourceBinding(account_key="T1", config={"channel": CHANNEL}))._message_origin("100.000100", CHANNEL)
-    m = SimpleNamespace(origin_namespace=ingested.namespace, thread_key="100.000100", external_id="100.000100", author_external_id="U1", name="", body="ship it?")
+
+    ingested = SlackSource(SourceBinding(account_key="T1", config={"channel": CHANNEL}))._message_origin(
+        "100.000100", CHANNEL
+    )
+    m = SimpleNamespace(
+        origin_namespace=ingested.namespace,
+        thread_key="100.000100",
+        external_id="100.000100",
+        author_external_id="U1",
+        name="",
+        body="ship it?",
+    )
     r = ChannelMessageSpec.reply_to(m, body="shipping")
     assert (r.to, r.thread_key, r.reply_to_external_id) == ([CHANNEL], "100.000100", "100.000100")
     assert DataDriver.loaded("slack").outbound_spec(_source()) is ChannelMessageSpec
@@ -819,11 +985,19 @@ async def test_files_go_up_in_three_steps_with_the_text_as_their_comment_in_the_
     source = _source(**double.config)
     await source.save()
     outcome = await DataDriver.loaded("slack").send(
-        source, thread_key="100.000100", to=double.channel, text="the numbers", files=(local_file(report), local_file(photo))
+        source,
+        thread_key="100.000100",
+        to=double.channel,
+        text="the numbers",
+        files=(local_file(report), local_file(photo)),
     )
     (post,) = double.sent()
-    assert post["files"] == [("report.pdf", b"%PDF-1.7 report"), ("site.jpg", b"\xff\xd8JPEG")], "the bytes that arrived are the file's"
-    assert (post["text"], post["thread"]) == ("the numbers", "100.000100"), "one message: the text rides as initial_comment"
+    assert post["files"] == [("report.pdf", b"%PDF-1.7 report"), ("site.jpg", b"\xff\xd8JPEG")], (
+        "the bytes that arrived are the file's"
+    )
+    assert (post["text"], post["thread"]) == ("the numbers", "100.000100"), (
+        "one message: the text rides as initial_comment"
+    )
     methods = [m for m, _ in double.slack.calls]
     assert methods.count("files.getUploadURLExternal") == 2 and methods.count("files.completeUploadExternal") == 1
     assert "chat.postMessage" not in methods
@@ -840,7 +1014,7 @@ async def test_a_files_only_send_has_no_comment_and_lands_top_level(double, tmp_
     source = _source(**double.config)
     await source.save()
     await DataDriver.loaded("slack").send(source, thread_key="", to=double.channel, text="", files=(local_file(clip),))
-    (_, done), = [c for c in double.slack.calls if c[0] == "files.completeUploadExternal"]
+    ((_, done),) = [c for c in double.slack.calls if c[0] == "files.completeUploadExternal"]
     assert "initial_comment" not in done and "thread_ts" not in done and done["channel_id"] == double.channel
 
 
@@ -864,7 +1038,12 @@ async def test_inbound_files_are_mapped_and_their_bytes_read_with_the_token(fake
         page = await s.fetch(SlackSource.resume_after("200.000200"))
         (item,) = page.items
         png, docx = item.data.attachments
-        assert (png.data.name, png.data.media_type, png.data.as_, png.data.size) == ("plan.png", "image/png", FileKind.IMAGE, 4)
+        assert (png.data.name, png.data.media_type, png.data.as_, png.data.size) == (
+            "plan.png",
+            "image/png",
+            FileKind.IMAGE,
+            4,
+        )
         assert docx.data.as_ is FileKind.DOCUMENT and png.origin == s.origin(png.origin.key, "C1")
         assert png.origin.url.startswith("https://example.slack.com/files/"), "the file's permalink, a link for people"
         got = b""
@@ -898,7 +1077,12 @@ def test_a_file_slack_will_not_serve_keeps_its_metadata_and_says_why():
 
 
 async def test_a_messages_reactions_are_one_set_per_person(fake_slack):
-    fake_slack.slack.arrive("C1", "ship it?", user="U2", reactions={"+1": ["U3", "U4"], "eyes": ["U3"], "partyparrot": ["U4"], "thumbsup::skin-tone-3": ["U5"]})
+    fake_slack.slack.arrive(
+        "C1",
+        "ship it?",
+        user="U2",
+        reactions={"+1": ["U3", "U4"], "eyes": ["U3"], "partyparrot": ["U4"], "thumbsup::skin-tone-3": ["U5"]},
+    )
     async with SlackSource(_binding(fake_slack.base)) as s:
         page = await s.fetch(SlackSource.resume_after("200.000200"))
     message, *reactions = page.items
@@ -934,7 +1118,9 @@ async def test_we_react_by_slack_name_and_already_reacted_is_done(fake_slack):
     assert added[0] == {"channel": "C1", "timestamp": "100.000100", "name": "+1"}
     assert [a["name"] for a in added] == ["+1", "+1", "heart", "partyparrot"]
     assert {r["name"]: r["users"] for r in fake_slack.slack.message("C1", "100.000100")["reactions"]} == {
-        "+1": ["UBOT"], "heart": ["UBOT"], "partyparrot": ["UBOT"]
+        "+1": ["UBOT"],
+        "heart": ["UBOT"],
+        "partyparrot": ["UBOT"],
     }
 
 
@@ -950,15 +1136,23 @@ async def test_an_emoji_slack_has_no_name_for_is_refused_before_any_request(fake
 async def test_unreact_takes_back_one_or_all_of_ours_and_leaves_others(fake_slack):
     slack = fake_slack.slack
     slack.message("C1", "100.000100")["reactions"] = [
-        {"name": "+1", "users": ["UBOT", "U2"], "count": 2}, {"name": "eyes", "users": ["UBOT"], "count": 1}, {"name": "fire", "users": ["U2"], "count": 1},
+        {"name": "+1", "users": ["UBOT", "U2"], "count": 2},
+        {"name": "eyes", "users": ["UBOT"], "count": 1},
+        {"name": "fire", "users": ["U2"], "count": 1},
     ]
     async with SlackSource(_binding(fake_slack.base)) as s:
         target = s.origin("100.000100", "C1")
         await s.unreact(target, "👀")
         await s.unreact(target, "👀")  # no_reaction: already gone
-        assert {r["name"]: r["users"] for r in slack.message("C1", "100.000100")["reactions"]} == {"+1": ["UBOT", "U2"], "fire": ["U2"]}
+        assert {r["name"]: r["users"] for r in slack.message("C1", "100.000100")["reactions"]} == {
+            "+1": ["UBOT", "U2"],
+            "fire": ["U2"],
+        }
         await s.unreact(target)
-    assert {r["name"]: r["users"] for r in slack.message("C1", "100.000100")["reactions"]} == {"+1": ["U2"], "fire": ["U2"]}
+    assert {r["name"]: r["users"] for r in slack.message("C1", "100.000100")["reactions"]} == {
+        "+1": ["U2"],
+        "fire": ["U2"],
+    }
     removed = [args["name"] for m, args in slack.calls if m == "reactions.remove"]
     assert removed == ["eyes", "eyes", "+1"]
 
@@ -968,7 +1162,9 @@ async def test_the_runtime_reacts_through_the_driver(double):
     source = _source(**double.config)
     await source.save()
     driver = DataDriver.loaded("slack")
-    target = SlackSource(SourceBinding(account_key=source.account_key, config=double.config)).origin(delivered["external_id"], double.channel)
+    target = SlackSource(SourceBinding(account_key=source.account_key, config=double.config)).origin(
+        delivered["external_id"], double.channel
+    )
     await driver.react(source, target, "✅")
     assert double.reactions(delivered["external_id"]) == {"white_check_mark": ["UBOT"]}
     await driver.react(source, target, "", remove=True)
@@ -990,8 +1186,9 @@ def _everything(base: str, **config) -> SourceBinding:
     return SourceBinding(
         account_key="T1",
         config={"base_url": base, "team_id": "T1", "user_id": "UBOT", **config},
-        credentials=ResolvedSecrets(shape=AuthShape.SECRETS, choice="app",
-                                    values={"SLACK_USER_TOKEN": SecretStr("xoxp-mine")}),
+        credentials=ResolvedSecrets(
+            shape=AuthShape.SECRETS, choice="app", values={"SLACK_USER_TOKEN": SecretStr("xoxp-mine")}
+        ),
     )
 
 
@@ -1000,12 +1197,16 @@ def test_no_channel_is_everything_and_a_channel_row_is_not_its_twin():
     one = SlackSource(SourceBinding(account_key="T1", config={"channel": CHANNEL}))
     assert everything.everything and everything.query().conversation is None
     assert not one.everything
-    assert SlackSource.account_part({}) == SlackSource.EVERYTHING and SlackSource.account_part({"channel": CHANNEL}) == ""
+    assert (
+        SlackSource.account_part({}) == SlackSource.EVERYTHING and SlackSource.account_part({"channel": CHANNEL}) == ""
+    )
     assert SlackSource.account_part({"channel": {"id": CHANNEL, "name": "eng"}}) == ""
 
 
 async def test_an_everything_row_is_never_found_by_a_channel_lookup_and_may_share_the_workspace():
-    everything = DataSource(provider="slack", name=f"Slack all {uuid.uuid4().hex[:8]}", account_key="@eran", config={"base_url": BASE})
+    everything = DataSource(
+        provider="slack", name=f"Slack all {uuid.uuid4().hex[:8]}", account_key="@eran", config={"base_url": BASE}
+    )
     mine = _saved_channel()
     one = _source(channel=mine)
     one.account_key = "@eran"
@@ -1017,7 +1218,9 @@ async def test_an_everything_row_is_never_found_by_a_channel_lookup_and_may_shar
         whole = await DataSource.find_for_account("slack", "", "@eran", part=SlackSource.EVERYTHING)
         assert whole is not None and whole.id == everything.id
         found_as_account = await DataSource.find_for_account("slack", "", "@eran")
-        assert found_as_account is not None and found_as_account.id == one.id, "the default part is the channel row's, as every channel lookup expects"
+        assert found_as_account is not None and found_as_account.id == one.id, (
+            "the default part is the channel row's, as every channel lookup expects"
+        )
     finally:
         await everything.delete()
         await one.delete()
@@ -1073,7 +1276,9 @@ async def test_everything_reads_every_conversation_from_the_window_then_only_wha
     async with source:
         first = await source.fetch(None, narrow={"since": datetime.fromtimestamp(110, tz=timezone.utc)})
         texts = sorted(i.data.text for i in first.items if isinstance(i, slack_source.MessageItem))
-        assert texts == ["a dm", "a group dm", "later"], "every conversation, floored at the window (root at 100 is older; a reply comes live)"
+        assert texts == ["a dm", "a group dm", "later"], (
+            "every conversation, floored at the window (root at 100 is older; a reply comes live)"
+        )
         dm = next(i for i in first.items if i.data.text == "a dm")
         assert dm.origin.namespace == "T1/D1" and dm.data.sender.name == "@dana", "named through users.info"
         unknown = next(i for i in first.items if i.data.text == "a group dm")
@@ -1093,7 +1298,15 @@ async def test_everything_reads_every_conversation_from_the_window_then_only_wha
         stale.swept = 0
         fourth = await source.fetch(stale.encode())
         assert [i.data.text for i in fourth.items] == ["a brand new dm"]
-    assert slack.calls.count(("users.conversations", {"types": slack_source.CONVERSATION_TYPES, "exclude_archived": "true", "limit": "200"})) == 2
+    assert (
+        slack.calls.count(
+            (
+                "users.conversations",
+                {"types": slack_source.CONVERSATION_TYPES, "exclude_archived": "true", "limit": "200"},
+            )
+        )
+        == 2
+    )
 
 
 async def test_a_busy_conversation_is_paged_across_passes_without_skipping(fake_slack, monkeypatch):
@@ -1109,7 +1322,11 @@ async def test_a_busy_conversation_is_paged_across_passes_without_skipping(fake_
             seen.extend(i.data.text for i in page.items if isinstance(i, slack_source.MessageItem))
             cursor = page.resume_cursor
         state = slack_source._AllCursor.decode(cursor)
-        assert sorted(seen) == ["m0", "m1", "m2", "m3", "m4"] and not state.pending and state.newest == {"D1": "104.000000"}
+        assert (
+            sorted(seen) == ["m0", "m1", "m2", "m3", "m4"]
+            and not state.pending
+            and state.newest == {"D1": "104.000000"}
+        )
         slack.arrive("D1", "m5", user="U1")
         assert [i.data.text for i in (await source.fetch(cursor)).items] == ["m5"]
 
@@ -1130,16 +1347,28 @@ async def test_a_conversation_the_person_left_is_forgotten_and_a_step_back_in_ti
 
 def test_the_credential_way_picks_the_token():
     def source(choice, **values):
-        return SlackSource(SourceBinding(account_key="T1", config={}, credentials=ResolvedSecrets(
-            shape=AuthShape.SECRETS, choice=choice, token=SecretStr("xoxp-signin") if "signin" in values else None,
-            values={k: SecretStr(v) for k, v in values.items() if k != "signin"})))
+        return SlackSource(
+            SourceBinding(
+                account_key="T1",
+                config={},
+                credentials=ResolvedSecrets(
+                    shape=AuthShape.SECRETS,
+                    choice=choice,
+                    token=SecretStr("xoxp-signin") if "signin" in values else None,
+                    values={k: SecretStr(v) for k, v in values.items() if k != "signin"},
+                ),
+            )
+        )
+
     both = {"SLACK_BOT_TOKEN": "xoxb-bot", "SLACK_USER_TOKEN": "xoxp-me"}
     assert source("app", **both)._token() == "xoxp-me"
     assert source("bot", **both)._token() == "xoxb-bot"
     assert source("", **both)._token() == "xoxb-bot"
     assert source("", SLACK_USER_TOKEN="xoxp-me")._token() == "xoxp-me"
     assert source("signin", signin=True, **both)._token() == "xoxp-signin"
-    assert source("app", signin=True)._token() == "xoxp-signin", "an app way with no token yet falls back to the sign-in"
+    assert source("app", signin=True)._token() == "xoxp-signin", (
+        "an app way with no token yet falls back to the sign-in"
+    )
 
 
 def test_a_room_is_the_conversations_address_and_a_dm_is_with_its_other_side():
@@ -1161,7 +1390,11 @@ def test_an_event_lands_as_the_same_record_the_poll_reads():
         {"type": "event_callback", "team_id": "T1", "api_app_id": "A1", "event": {"type": "message", **message}},
     ):
         (event,) = source.events_from_webhook(payload)
-        assert event.kind is slack_source.EventKind.UPSERT and event.origin == polled.origin and event.item.data.text == "hello"
+        assert (
+            event.kind is slack_source.EventKind.UPSERT
+            and event.origin == polled.origin
+            and event.item.data.text == "hello"
+        )
         assert event.item.data.conversation == polled.data.conversation and event.id == "C1:200.000200"
     assert event.item.data.sender.name is None, "nobody looked U1 up yet"
     slack_source._NAMES[(source.base_url, "T1", "U1")] = "@dana"
@@ -1170,51 +1403,117 @@ def test_an_event_lands_as_the_same_record_the_poll_reads():
         assert named.item.data.sender.name == "@dana", "a sender a pass already named is named on a pushed event too"
     finally:
         slack_source._NAMES.pop((source.base_url, "T1", "U1"), None)
-    assert source.events_from_webhook({"team_id": "T9", "event": {"type": "message", **message}}) == [], "another workspace"
-    assert source.events_from_webhook({"team_id": "T1", "event": {"type": "message", "subtype": "channel_join", "channel": "C1", "ts": "1.0", "user": "U2"}}) == []
+    assert source.events_from_webhook({"team_id": "T9", "event": {"type": "message", **message}}) == [], (
+        "another workspace"
+    )
+    assert (
+        source.events_from_webhook(
+            {
+                "team_id": "T1",
+                "event": {"type": "message", "subtype": "channel_join", "channel": "C1", "ts": "1.0", "user": "U2"},
+            }
+        )
+        == []
+    )
     assert source.events_from_webhook({"team_id": "T1", "event": {"type": "pin_added", "channel": "C1"}}) == []
     assert source.events_from_webhook("garbage") == [] and source.events_from_webhook({"team_id": "T1"}) == []
 
 
 def test_an_edit_a_deletion_a_file_and_reactions_each_do_their_thing():
     source = SlackSource(_everything(""))
-    edited = {"type": "message", "subtype": "message_changed", "channel": "C1", "ts": "201.000000", "event_ts": "201.000000",
-              "message": _message("200.000200", "hello!", edited={"ts": "201.000000"})}
+    edited = {
+        "type": "message",
+        "subtype": "message_changed",
+        "channel": "C1",
+        "ts": "201.000000",
+        "event_ts": "201.000000",
+        "message": _message("200.000200", "hello!", edited={"ts": "201.000000"}),
+    }
     (event,) = source.events_from_webhook({"team_id": "T1", "event": edited})
-    assert event.kind is slack_source.EventKind.UPSERT and event.origin.key == "200.000200" and event.item.data.text == "hello!"
+    assert (
+        event.kind is slack_source.EventKind.UPSERT
+        and event.origin.key == "200.000200"
+        and event.item.data.text == "hello!"
+    )
 
-    (gone,) = source.events_from_webhook({"team_id": "T1", "event": {"type": "message", "subtype": "message_deleted", "channel": "C1", "deleted_ts": "200.000200", "ts": "202.0"}})
-    assert gone.kind is slack_source.EventKind.DELETE and gone.origin == source._message_origin("200.000200", "C1") and gone.item is None
+    (gone,) = source.events_from_webhook(
+        {
+            "team_id": "T1",
+            "event": {
+                "type": "message",
+                "subtype": "message_deleted",
+                "channel": "C1",
+                "deleted_ts": "200.000200",
+                "ts": "202.0",
+            },
+        }
+    )
+    assert (
+        gone.kind is slack_source.EventKind.DELETE
+        and gone.origin == source._message_origin("200.000200", "C1")
+        and gone.item is None
+    )
 
-    shared = {"type": "message", "subtype": "file_share", "channel": "D1", "user": "U1", "ts": "300.000300", "text": "see",
-              "files": [{"id": "F1", "name": "a.png", "mimetype": "image/png", "size": 3}]}
+    shared = {
+        "type": "message",
+        "subtype": "file_share",
+        "channel": "D1",
+        "user": "U1",
+        "ts": "300.000300",
+        "text": "see",
+        "files": [{"id": "F1", "name": "a.png", "mimetype": "image/png", "size": 3}],
+    }
     (with_file,) = source.events_from_webhook({"team_id": "T1", "event": shared})
-    assert [f.data.name for f in with_file.item.data.attachments] == ["a.png"] and with_file.item.origin.namespace == "T1/D1"
+    assert [f.data.name for f in with_file.item.data.attachments] == [
+        "a.png"
+    ] and with_file.item.origin.namespace == "T1/D1"
 
-    liked = {"type": "reaction_added", "user": "U2", "reaction": "thumbsup", "event_ts": "400.0", "item": {"type": "message", "channel": "C1", "ts": "200.000200"}}
+    liked = {
+        "type": "reaction_added",
+        "user": "U2",
+        "reaction": "thumbsup",
+        "event_ts": "400.0",
+        "item": {"type": "message", "channel": "C1", "ts": "200.000200"},
+    }
     (thumb,) = source.events_from_webhook({"team_id": "T1", "event": liked})
     assert isinstance(thumb.item, slack_source.ReactionItem) and thumb.item.data.mode is ReactionMode.ADD
     assert thumb.item.data.emojis == ("👍",) and thumb.item.data.target == source.origin("200.000200", "C1")
     assert thumb.item.origin == source.origin("200.000200#reaction:U2", "C1"), "the same report key the poll uses"
-    (unthumb,) = source.events_from_webhook({"team_id": "T1", "event": {**liked, "type": "reaction_removed", "event_ts": "401.0"}})
+    (unthumb,) = source.events_from_webhook(
+        {"team_id": "T1", "event": {**liked, "type": "reaction_removed", "event_ts": "401.0"}}
+    )
     assert unthumb.item.data.mode is ReactionMode.REMOVE and unthumb.id != thumb.id
-    assert source.events_from_webhook({"team_id": "T1", "event": {**liked, "item": {"type": "file", "file": "F1"}}}) == []
+    assert (
+        source.events_from_webhook({"team_id": "T1", "event": {**liked, "item": {"type": "file", "file": "F1"}}}) == []
+    )
 
 
 async def test_a_pushed_event_is_ingested_through_the_runtime_like_a_polled_one(monkeypatch):
     double = asset_module("slack", "tests.matrix").Double(everything=True)
     with double:
         monkeypatch.setattr(DataDriver.loaded("slack"), "credentials_for", double.credentials)
-        source = DataSource(provider="slack", name=f"Slack all {uuid.uuid4().hex[:8]}", account_key="@me", config=double.config)
+        source = DataSource(
+            provider="slack", name=f"Slack all {uuid.uuid4().hex[:8]}", account_key="@me", config=double.config
+        )
         await source.save()
         try:
             arrived = double.deliver("pushed to you", sender="U42", channel="D7")
-            result = await DataDriver.loaded("slack").ingest_pushed(source, double.push(arrived["external_id"], channel="D7"), verified_by_hub=True)
+            result = await DataDriver.loaded("slack").ingest_pushed(
+                source, double.push(arrived["external_id"], channel="D7"), verified_by_hub=True
+            )
             assert result["ingested"] == 1
             (row,) = await SourceItem.get_all({"data_source_id": str(source.id)})
-            assert (row.body, row.author_external_id, row.external_id) == ("pushed to you", "U42", arrived["external_id"])
-            again = await DataDriver.loaded("slack").ingest_pushed(source, double.push(arrived["external_id"], channel="D7"), verified_by_hub=True)
-            assert again["ingested"] == 1 and len(await SourceItem.get_all({"data_source_id": str(source.id)})) == 1, "a redelivery upserts in place"
+            assert (row.body, row.author_external_id, row.external_id) == (
+                "pushed to you",
+                "U42",
+                arrived["external_id"],
+            )
+            again = await DataDriver.loaded("slack").ingest_pushed(
+                source, double.push(arrived["external_id"], channel="D7"), verified_by_hub=True
+            )
+            assert again["ingested"] == 1 and len(await SourceItem.get_all({"data_source_id": str(source.id)})) == 1, (
+                "a redelivery upserts in place"
+            )
         finally:
             await source.delete()
 
@@ -1225,11 +1524,19 @@ async def test_a_pushed_event_is_ingested_through_the_runtime_like_a_polled_one(
 def test_the_hub_claim_is_pending_until_the_app_is_known_then_proven_with_it():
     secrets = {"SLACK_USER_TOKEN": "xoxp-me"}
     assert SlackSource.hub_claim({}, {}) == {"provider": "slack", "key": ""}, "the URL first"
-    assert SlackSource.hub_claim({"team_id": "T1"}, {"SLACK_USER_TOKEN": "xoxp-me"}) == {"provider": "slack", "key": "T1", "proof": {"credential": "xoxp-me"}}, (
-        "the token proves the workspace"
+    assert SlackSource.hub_claim({"team_id": "T1"}, {"SLACK_USER_TOKEN": "xoxp-me"}) == {
+        "provider": "slack",
+        "key": "T1",
+        "proof": {"credential": "xoxp-me"},
+    }, "the token proves the workspace"
+    assert SlackSource.hub_claim({"team_id": "T1"}, secrets) == {
+        "provider": "slack",
+        "key": "T1",
+        "proof": {"credential": "xoxp-me"},
+    }
+    assert SlackSource.hub_claim({"channel": CHANNEL, "team_id": "T1"}, secrets) is None, (
+        "one channel as a bot is polled"
     )
-    assert SlackSource.hub_claim({"team_id": "T1"}, secrets) == {"provider": "slack", "key": "T1", "proof": {"credential": "xoxp-me"}}
-    assert SlackSource.hub_claim({"channel": CHANNEL, "team_id": "T1"}, secrets) is None, "one channel as a bot is polled"
 
 
 def test_the_manifest_link_creates_the_app_with_its_request_url_scopes_and_events():
@@ -1243,7 +1550,10 @@ def test_the_manifest_link_creates_the_app_with_its_request_url_scopes_and_event
     manifest = json.loads(query["manifest_json"][0])
     assert manifest["settings"]["event_subscriptions"]["request_url"] == "https://hub.example/api/v1/webhook/abc"
     assert set(manifest["settings"]["event_subscriptions"]["user_events"]) == set(slack_source.USER_EVENTS)
-    assert set(manifest["oauth_config"]["scopes"]["user"]) == set(slack_source.USER_SCOPES) and "bot" not in manifest["oauth_config"]["scopes"]
+    assert (
+        set(manifest["oauth_config"]["scopes"]["user"]) == set(slack_source.USER_SCOPES)
+        and "bot" not in manifest["oauth_config"]["scopes"]
+    )
     assert manifest["settings"]["socket_mode_enabled"] is False and len(link) < 2000
 
 
@@ -1268,8 +1578,15 @@ async def test_the_manifest_step_waits_for_the_url_and_a_channel_row_has_no_app(
 
     waiting = SlackSource(SourceBinding(account_key="T1", config={}, credentials=ResolvedSecrets()))
     assert (await waiting._manifest_step(check=False, values={})).exit_code is ExitCode.NOT_YET
-    held = SlackSource(SourceBinding(account_key="T1", config={}, credentials=ResolvedSecrets(
-        shape=AuthShape.SECRETS, values={"webhook_url": SecretStr("https://hub.example/api/v1/webhook/abc")})))
+    held = SlackSource(
+        SourceBinding(
+            account_key="T1",
+            config={},
+            credentials=ResolvedSecrets(
+                shape=AuthShape.SECRETS, values={"webhook_url": SecretStr("https://hub.example/api/v1/webhook/abc")}
+            ),
+        )
+    )
     shown = await held._manifest_step(check=False, values={})
     assert shown.ok and shown.value.shown.link.startswith("https://api.slack.com/apps?new_app=1&manifest_json=")
     one = SlackSource(SourceBinding(account_key="T1", config={"channel": CHANNEL}))
@@ -1278,7 +1595,9 @@ async def test_the_manifest_step_waits_for_the_url_and_a_channel_row_has_no_app(
 
 
 async def test_the_app_step_asks_slack_who_the_token_is_and_keeps_it(fake_slack):
-    source = SlackSource(SourceBinding(account_key="", config={"base_url": fake_slack.base}, credentials=ResolvedSecrets()))
+    source = SlackSource(
+        SourceBinding(account_key="", config={"base_url": fake_slack.base}, credentials=ResolvedSecrets())
+    )
     missing = await source._app_step(check=False, values={})
     bot = await source._app_step(check=False, values={"user_token": "xoxb-a-bot"})
     kept = await source._app_step(check=False, values={"user_token": "xoxp-mine"})
@@ -1290,8 +1609,13 @@ async def test_the_app_step_asks_slack_who_the_token_is_and_keeps_it(fake_slack)
     assert update.config == {"team_id": "T1", "user_id": "UBOT"}
     assert update.allowed_senders == ["UBOT"] and update.shown.connected and update.shown.name == "@flowpad"
     assert fake_slack.slack.calls[-1][0] == "auth.test"
-    held = SlackSource(SourceBinding(account_key="T1", config={"base_url": fake_slack.base, "team_id": "T1"}, credentials=ResolvedSecrets(
-        shape=AuthShape.SECRETS, values={"SLACK_USER_TOKEN": SecretStr("xoxp-mine")})))
+    held = SlackSource(
+        SourceBinding(
+            account_key="T1",
+            config={"base_url": fake_slack.base, "team_id": "T1"},
+            credentials=ResolvedSecrets(shape=AuthShape.SECRETS, values={"SLACK_USER_TOKEN": SecretStr("xoxp-mine")}),
+        )
+    )
     checked = await held._app_step(check=True, values={})
     assert checked.ok and not checked.ran
 
@@ -1299,7 +1623,9 @@ async def test_the_app_step_asks_slack_who_the_token_is_and_keeps_it(fake_slack)
 async def test_a_probe_judges_the_typed_token_and_keeps_nothing(fake_slack):
     """The question's Verify button: ``probe`` judges the typed token by Slack (``auth.test``), names the
     verdict, keeps nothing — and a refused token is refused in words."""
-    source = SlackSource(SourceBinding(account_key="", config={"base_url": fake_slack.base}, credentials=ResolvedSecrets()))
+    source = SlackSource(
+        SourceBinding(account_key="", config={"base_url": fake_slack.base}, credentials=ResolvedSecrets())
+    )
     probe = await source._app_step(check=True, values={"user_token": "xoxp-mine"}, probe=True)
     assert probe.ok and not probe.ran and probe.detail == "Connected as @flowpad in T1" and probe.value is None
     fake_slack.slack.refuse = "invalid_auth"
@@ -1310,7 +1636,9 @@ async def test_a_probe_judges_the_typed_token_and_keeps_nothing(fake_slack):
 async def test_a_check_ignores_a_typed_token_so_the_step_still_runs(fake_slack):
     """The wizard's completion check runs with the run's env — the typed token included. A check judges only
     what is KEPT: with nothing kept it is not satisfied, so the step runs and keeps the token."""
-    source = SlackSource(SourceBinding(account_key="", config={"base_url": fake_slack.base}, credentials=ResolvedSecrets()))
+    source = SlackSource(
+        SourceBinding(account_key="", config={"base_url": fake_slack.base}, credentials=ResolvedSecrets())
+    )
     before = await source._app_step(check=True, values={"user_token": "xoxp-mine"})
     assert not before.ok, "typed is not kept"
     kept = await source._app_step(check=False, values={"user_token": "xoxp-mine"})
@@ -1324,7 +1652,6 @@ async def test_the_card_names_a_new_source_the_way_the_app_is_named(monkeypatch)
     profile = await SlackSource.profile()
     assert profile == {"available": True, "default_name": "Eran's inbox"}
     assert profile["default_name"] == slack_source.app_name(), "one name, defined once"
-
 
 
 # ── which agentic process answers: polled and pushed agree ──────────────────
@@ -1366,7 +1693,7 @@ class _InProcess:
 
     def events(self) -> list[dict]:
         """Every message written since the last call, as Slack pushes it."""
-        written, self.pushed = self.slack.channels["C1"][self.pushed:], len(self.slack.channels["C1"])
+        written, self.pushed = self.slack.channels["C1"][self.pushed :], len(self.slack.channels["C1"])
         return [{"team_id": "T1", "event": {**m, "channel": "C1", "channel_type": "channel"}} for m in written]
 
 
@@ -1394,7 +1721,28 @@ class _Webhook:
         self.slack, self.source = slack, SlackSource(_everything("", user_id=PERSON))
 
     async def arrivals(self) -> list:
-        return [e.item for payload in self.slack.events() for e in self.source.events_from_webhook(payload) if isinstance(e.item, MessageItem)]
+        return [
+            e.item
+            for payload in self.slack.events()
+            for e in self.source.events_from_webhook(payload)
+            if isinstance(e.item, MessageItem)
+        ]
+
+
+class _Agent:
+    """The agent as ``process_for`` reads it; its definition never changes, so an AP made from it is current."""
+
+    id, name, model = AGENT.id, "qa-cycle-manager", None
+
+    @staticmethod
+    async def get_by_id(_id):
+        return None
+
+    def model_dump(self, **_kwargs) -> dict:
+        return {"name": self.name}
+
+
+_AGENT = _Agent()
 
 
 class _Rows:
@@ -1414,14 +1762,24 @@ class _Rows:
 
     async def local_rows(self, query: dict) -> list:
         match = query.get("match") or {}
-        return [p for p in reversed(self.processes) if all(getattr(p, k) == v for k, v in match.items())]  # newest first
+        return [
+            p for p in reversed(self.processes) if all(getattr(p, k) == v for k, v in match.items())
+        ]  # newest first
 
     async def create_process(self, prompt: str, **kwargs):
         """Recorded, never run: a row with the fields ``find_process`` reads."""
         self.created.append(kwargs)
         process = SimpleNamespace(
-            id=f"ap-{next(self._ids)}", status="stopped", deployment_id=DEPLOYMENT_ID, shell_id=None, cli_config={}, context_data={},
-            target_typeid_str=kwargs["target_typeid_str"], workdir=kwargs["workdir"], visible=kwargs["visible"], pty_mode=kwargs["pty_mode"],
+            id=f"ap-{next(self._ids)}",
+            status="stopped",
+            deployment_id=DEPLOYMENT_ID,
+            shell_id=None,
+            cli_config={},
+            context_data={DEFINITION: definition_stamp(_AGENT)},
+            target_typeid_str=kwargs["target_typeid_str"],
+            workdir=kwargs["workdir"],
+            visible=kwargs["visible"],
+            pty_mode=kwargs["pty_mode"],
             save=_nothing,
         )
         self.processes.append(process)
@@ -1442,7 +1800,9 @@ def rows(monkeypatch) -> _Rows:
 
     monkeypatch.setattr(MessageThread, "find_existing", rows.find_existing)
     monkeypatch.setattr(MessageThread, "find_unclaimed", _nothing)
-    monkeypatch.setattr(MessageThread, "save", lambda thread, *_args, **_kwargs: rows.save(thread))  # called on the thread
+    monkeypatch.setattr(
+        MessageThread, "save", lambda thread, *_args, **_kwargs: rows.save(thread)
+    )  # called on the thread
     monkeypatch.setattr("flow_sdk.db.get_db_driver", lambda: SimpleNamespace(write_transaction=transaction))
     monkeypatch.setattr(AgenticProcess, "local_rows", rows.local_rows)
     return rows
@@ -1455,16 +1815,21 @@ class _Flowpad:
     def __init__(self, slack: _InProcess, receiver, rows: _Rows):
         from flow_sdk.builtin.agent_serve import TurnEngine
 
-        agent = type("Agent", (), {"id": AGENT.id, "name": "qa-cycle-manager", "model": None, "get_by_id": staticmethod(_nothing)})()
-        deployment = SimpleNamespace(id=DEPLOYMENT_ID, overrides_for=lambda _agent: {}, create_process=rows.create_process)
-        self.slack, self.receiver, self.engine = slack, receiver, TurnEngine(agent, deployment, workdir="/agent")
+        deployment = SimpleNamespace(
+            id=DEPLOYMENT_ID, overrides_for=lambda _agent: {}, create_process=rows.create_process
+        )
+        self.slack, self.receiver, self.engine = slack, receiver, TurnEngine(_AGENT, deployment, workdir="/agent")
 
     async def place(self, item: MessageItem) -> str:
         """The conversation ``item`` lands in (``project_source_item``'s thread step)."""
         spec = envelope_of(item, data_source_id=ROW.id, provider="slack")
         thread = await resolve_thread(
-            channel_of(ROW), thread_key_for(spec, spec.name or ""), await owner_of(ROW),
-            data_source_id=ROW.id, title=spec.body or "", conversation_id=str(spec.conversation_id or ""),
+            channel_of(ROW),
+            thread_key_for(spec, spec.name or ""),
+            await owner_of(ROW),
+            data_source_id=ROW.id,
+            title=spec.body or "",
+            conversation_id=str(spec.conversation_id or ""),
         )
         return thread.conversation_id
 
@@ -1475,7 +1840,11 @@ class _Flowpad:
 
     async def arrivals(self) -> list:
         """What the person wrote that reached Flowpad since the last look."""
-        return [i for i in await self.receiver.arrivals() if i.data.sender is not None and i.data.sender.origin.key == PERSON]
+        return [
+            i
+            for i in await self.receiver.arrivals()
+            if i.data.sender is not None and i.data.sender.origin.key == PERSON
+        ]
 
     async def top_level(self, text: str):
         """The person writes ``text`` at the top of the channel: the message as it lands, and its AP."""
@@ -1486,7 +1855,9 @@ class _Flowpad:
     async def agent_posts_top_level(self, process, text: str) -> MessageItem:
         """``process`` writes a new top-level message from its own conversation; its sent copy is placed."""
         source = self.receiver.source
-        data, answered = source.message_for(thread_key="", to="C1", text=text, conversation_id=TypeId(process.target_typeid_str).id)
+        data, answered = source.message_for(
+            thread_key="", to="C1", text=text, conversation_id=TypeId(process.target_typeid_str).id
+        )
         assert answered is None
         sent = await source.send(data)
         await self.place(sent)
@@ -1523,7 +1894,9 @@ async def test_a_reply_in_the_thread_reuses_the_messages_ap(flowpad, rows):
     assert len(rows.created) == 1, "a fresh AP was asked for the reply"
 
 
-@pytest.mark.xfail(strict=True, reason="Slack's message_for drops the sending conversation, so the agent's own message opens a new one")
+@pytest.mark.xfail(
+    strict=True, reason="Slack's message_for drops the sending conversation, so the agent's own message opens a new one"
+)
 async def test_a_reply_to_the_agents_top_level_message_reuses_the_ap_that_wrote_it(flowpad, rows):
     _, ap = await flowpad.top_level("give status")
     status = await flowpad.agent_posts_top_level(ap, "QA flowpad: iteration i08 is running")
@@ -1532,5 +1905,7 @@ async def test_a_reply_to_the_agents_top_level_message_reuses_the_ap_that_wrote_
     replies = await flowpad.arrivals()
 
     assert [r.data.text for r in replies] == ["why is p12 red?"], "the thread reply never reached Flowpad"
-    assert await flowpad.answer(replies[0]) is ap, "the reply to the agent's message got another AP than the one that wrote it"
+    assert await flowpad.answer(replies[0]) is ap, (
+        "the reply to the agent's message got another AP than the one that wrote it"
+    )
     assert len(rows.created) == 1, "a fresh AP was asked for the reply to the agent's message"

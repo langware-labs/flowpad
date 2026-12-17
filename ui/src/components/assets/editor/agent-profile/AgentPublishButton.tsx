@@ -11,7 +11,7 @@ import { notify } from '@src/notifications';
  * Publish this computer's edits of `agent` into its project's hub repo (`agent.publish({force: true})`),
  * then `onPublished` — called after a refusal too, so the caller re-reads the version either way.
  *
- * The one publish control: the deploy checklist's version row and the Sharing section both render it.
+ * The one publish control, rendered by the Sharing section.
  */
 export function AgentPublishButton({
   agent,

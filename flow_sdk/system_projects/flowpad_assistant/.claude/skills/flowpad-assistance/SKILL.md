@@ -5,7 +5,7 @@ description: >-
   Drives the Flowpad app on behalf of the user: reads the current context (project,
   process, workspace) so other actions compose without needing an id; creates and
   indexes records (tasks, skills, agents, workflows); searches local assets via FTS;
-  restarts the calling agentic-process; reads messages the user received ("X sent me
+  opens a new session in its own tab, and restarts the calling agentic-process; reads messages the user received ("X sent me
   a message") and sends messages with attachments into a conversation, or starts one with a contact. Use for "the current X" / "this X", "create a task / skill / agent",
   "find or look up X", "restart this session", "what did X send me", or "send X to my
   conversation with Y", and finding Flow SDK guidance for FlowCall (calls, outcomes, returned values, and composition), channel webhooks and deployment routing.
@@ -148,7 +148,7 @@ For records, search, process or message actions, open the matching file in this 
 | --- | --- |
 | records  | [`records.md`](records.md) — data schemas and datasets are the **data-management** skill |
 | search   | [`search.md`](search.md) |
-| process  | [`process.md`](process.md) |
+| process  | [`process.md`](process.md) — open a new session in its own tab, or restart one |
 | doc comments | [`doc-comments.md`](doc-comments.md) — ask the person questions, or leave a note, ON a doc (drawn under the passage, never written into the file); reply in a comment's thread |
 | message  | [`message.md`](message.md) — read what someone sent (Flowpad conversations, never Slack/Gmail unprompted; needs cloud login) or send, and open a task for the person with the message (`--task`) |
 | credential test | `flow credentials test <name>` — is a key GOOD, not only present (exit 0 = the provider takes it). No test declared → the **cred-scan** skill, `cred-scan test <name>`, writes one |

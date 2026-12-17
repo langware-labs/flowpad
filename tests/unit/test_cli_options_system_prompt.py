@@ -2,7 +2,9 @@
 
 import json
 
-from flow_sdk.builtin.agentic_process.cli_drivers.claude.cli import ClaudeAgentOptions
+import pytest
+
+from flow_sdk.builtin.agentic_process.cli_drivers.claude.cli import ClaudeAgentOptions, fresh_instructions_flags
 from flow_sdk.builtin.agentic_process.cli_drivers.claude.stream_worker import ClaudeCLIStreamWorker
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import AgenticContext
 from flow_sdk.builtin.agentic_process.cli_drivers.codex.cli import CodexAgentOptions
@@ -83,3 +85,15 @@ def test_language_has_no_vendor_side_channel():
         instruction="hi"
     )
     assert "--settings" not in argv
+
+
+@pytest.mark.parametrize(
+    ("version", "flags"), [("2.1.256", []), ("2.1.257", ["--system-prompt-snapshot", "off"]), ("broken", [])]
+)
+def test_an_agents_conversation_gets_its_instructions_fresh_where_the_cli_can(tmp_path, version, flags):
+    """An upgraded agent's open conversations follow its new instructions; a CLI too old for the flag still starts."""
+    claude = tmp_path / "claude"
+    claude.write_text(f"#!/bin/sh\necho '{version} (Claude Code)'\n")
+    claude.chmod(0o755)
+
+    assert fresh_instructions_flags({"PATH": str(tmp_path)}) == flags

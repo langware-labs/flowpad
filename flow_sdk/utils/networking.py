@@ -7,6 +7,7 @@ import anyio
 from httpx import AsyncClient
 
 from .file_system import cwd_as_root_folder
+from .loopback import is_loopback as is_loopback
 
 global_httpx_async_client = AsyncClient(http2=True)
 
@@ -31,14 +32,6 @@ async def fetch_json(url) -> dict[str, Any]:
     Fetches a JSON file from the provided local / remote url
     """
     return json.loads(await fetch_url(url))
-
-
-_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
-
-
-def is_loopback(host: str | None) -> bool:
-    """Whether ``host`` is this machine."""
-    return (host or "").strip("[]") in _LOOPBACK_HOSTS
 
 
 def is_url(maybe_url: str) -> bool:
