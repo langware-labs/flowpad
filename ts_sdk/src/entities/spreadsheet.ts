@@ -6,8 +6,9 @@ import { DockPointerData } from '../models/DockPointer';
  * SpreadsheetRecord on disk, discovered anywhere in a project (like markdown).
  *
  * `asset_ref` is the file itself. The grid editor reads it: CSV is editable and
- * saved back through the plain-text FS write path; XLSX is parsed frontend-side
- * (SheetJS) and shown read-only. `format` ("csv" | "xlsx") drives that branch.
+ * saved back through the plain-text FS write path; XLSX opens in the workbook
+ * editor (Univer over ExcelJS) and is saved back into the file — read-only only when
+ * a save would lose part of it. `format` ("csv" | "xlsx") drives that branch.
  */
 @registerEntity
 export class Spreadsheet extends APIEntity<Spreadsheet> {
@@ -17,7 +18,7 @@ export class Spreadsheet extends APIEntity<Spreadsheet> {
   title: string = '';
   description: string = '';
   asset_ref?: string;
-  /** "csv" | "xlsx" — the on-disk format; drives the editable-vs-readonly branch. */
+  /** "csv" | "xlsx" — the on-disk format; picks the CSV grid or the workbook editor. */
   format?: string;
   num_rows?: number;
   num_cols?: number;

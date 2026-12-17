@@ -2684,6 +2684,11 @@ msgstr "<0>{0}</0> موجود بالفعل في مساحة العمل."
 msgid "<0>{0}</0> has changes. Commit before share?"
 msgstr "توجد تغييرات في <0>{0}</0>. هل تُودَع قبل المشاركة؟"
 
+#. placeholder {0}: file.name
+#: src/components/credentials-view/RefusedFiles.tsx
+msgid "<0>{0}</0> is not read: its file lists its sign-in the older way. Rewrite updates the file; its variables and values stay."
+msgstr ""
+
 #: src/components/task-receive/IncomingProjectDialog.tsx
 msgid "<0>{attemptedName}</0> already exists in this workspace. Choose a different folder name."
 msgstr "<0>{attemptedName}</0> موجود بالفعل في مساحة العمل هذه. يُرجى اختيار اسم مجلد مختلف."
@@ -15412,7 +15417,7 @@ msgstr "تعذر تحميل الإحصائيات"
 msgid "Failed to load tasks"
 msgstr "تعذر تحميل المهام"
 
-#: src/components/assets/editor/spreadsheet/XlsxGrid.tsx
+#: src/components/assets/editor/spreadsheet/UniverXlsxEditor.tsx
 msgid "Failed to load workbook: {error}"
 msgstr "فشل تحميل المصنف: {error}"
 
@@ -20525,7 +20530,7 @@ msgstr "جاري التحميل..."
 #: src/components/assets/editor/llm-endpoint/LlmEndpointAssetView.tsx
 #: src/components/assets/editor/ReportAssetShell.tsx
 #: src/components/assets/editor/spreadsheet/CsvGrid.tsx
-#: src/components/assets/editor/spreadsheet/XlsxGrid.tsx
+#: src/components/assets/editor/spreadsheet/UniverXlsxEditor.tsx
 #: src/components/assets/editor/task/TaskAssetEditor.tsx
 #: src/components/assets/LlmEndpointsAssetList.tsx
 #: src/components/assets/MarkdownIndexPanel.tsx
@@ -31067,6 +31072,10 @@ msgstr "إلغاء {0} دعوات؟"
 msgid "Revoke {revokingWho}'s invite?"
 msgstr "إلغاء دعوة {revokingWho}؟"
 
+#: src/components/credentials-view/RefusedFiles.tsx
+msgid "Rewrite"
+msgstr ""
+
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Right-click the channel → Copy → Copy link, and paste it here:"
 msgstr "انقروا بزر الماوس الأيمن على القناة → نسخ → نسخ الرابط، ثم الصقوه هنا:"
@@ -31823,6 +31832,7 @@ msgstr "تمت ترقية البيئة المعزولة"
 #: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 #: src/components/assets/editor/dynamic-workflow/DynamicWorkflowAssetEditor.tsx
+#: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/contact-picker/AddProfileRow.tsx
@@ -31904,6 +31914,10 @@ msgstr "حفظ التفاصيل"
 #: src/components/triggers-view/ScheduleTriggerEditor.tsx
 msgid "Save failed"
 msgstr "فشل الحفظ"
+
+#: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
+msgid "Save failed: {saveError}"
+msgstr ""
 
 #: src/components/help/AskForHelpDialog.tsx
 msgid "Save on this machine"
@@ -38690,6 +38704,10 @@ msgstr "يعمل هذا المعالج كمحادثة مع {0}، وتبدأ من
 msgid "This wizard ships with Flowpad and cannot be edited here."
 msgstr "هذا المعالج مضمّن مع Flowpad ولا يمكن تعديله هنا."
 
+#: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
+msgid "This workbook contains {readOnlyReason}, which would be lost on save. Edit it in a spreadsheet app."
+msgstr ""
+
 #: src/components/entity-execution-panel/WorkerUnavailableNotice.tsx
 msgid "This worker cannot continue the chat right now."
 msgstr "لا يمكن لهذا العامل متابعة المحادثة الآن."
@@ -41778,8 +41796,8 @@ msgid "XKCD-J3F2"
 msgstr "XKCD-J3F2"
 
 #: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
-msgid "XLSX is opened read-only — edit the source in a spreadsheet app, or export to CSV to edit here."
-msgstr "يُفتح XLSX للقراءة فقط — حرّر المصدر في تطبيق جداول بيانات، أو صدّره إلى CSV لتحريره هنا."
+#~ msgid "XLSX is opened read-only — edit the source in a spreadsheet app, or export to CSV to edit here."
+#~ msgstr "يُفتح XLSX للقراءة فقط — حرّر المصدر في تطبيق جداول بيانات، أو صدّره إلى CSV لتحريره هنا."
 
 #. placeholder {0}: data.totalChunks
 #. placeholder {1}: formatBytes(data.totalSizeBytes)

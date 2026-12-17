@@ -2684,6 +2684,11 @@ msgstr "<0>{0}</0> already exists in the workspace."
 msgid "<0>{0}</0> has changes. Commit before share?"
 msgstr "<0>{0}</0> has changes. Commit before share?"
 
+#. placeholder {0}: file.name
+#: src/components/credentials-view/RefusedFiles.tsx
+msgid "<0>{0}</0> is not read: its file lists its sign-in the older way. Rewrite updates the file; its variables and values stay."
+msgstr "<0>{0}</0> is not read: its file lists its sign-in the older way. Rewrite updates the file; its variables and values stay."
+
 #: src/components/task-receive/IncomingProjectDialog.tsx
 msgid "<0>{attemptedName}</0> already exists in this workspace. Choose a different folder name."
 msgstr "<0>{attemptedName}</0> already exists in this workspace. Choose a different folder name."
@@ -15412,7 +15417,7 @@ msgstr "Failed to load stats"
 msgid "Failed to load tasks"
 msgstr "Failed to load tasks"
 
-#: src/components/assets/editor/spreadsheet/XlsxGrid.tsx
+#: src/components/assets/editor/spreadsheet/UniverXlsxEditor.tsx
 msgid "Failed to load workbook: {error}"
 msgstr "Failed to load workbook: {error}"
 
@@ -20525,7 +20530,7 @@ msgstr "Loading..."
 #: src/components/assets/editor/llm-endpoint/LlmEndpointAssetView.tsx
 #: src/components/assets/editor/ReportAssetShell.tsx
 #: src/components/assets/editor/spreadsheet/CsvGrid.tsx
-#: src/components/assets/editor/spreadsheet/XlsxGrid.tsx
+#: src/components/assets/editor/spreadsheet/UniverXlsxEditor.tsx
 #: src/components/assets/editor/task/TaskAssetEditor.tsx
 #: src/components/assets/LlmEndpointsAssetList.tsx
 #: src/components/assets/MarkdownIndexPanel.tsx
@@ -31067,6 +31072,10 @@ msgstr "Revoke {0} invites?"
 msgid "Revoke {revokingWho}'s invite?"
 msgstr "Revoke {revokingWho}'s invite?"
 
+#: src/components/credentials-view/RefusedFiles.tsx
+msgid "Rewrite"
+msgstr "Rewrite"
+
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Right-click the channel → Copy → Copy link, and paste it here:"
 msgstr "Right-click the channel → Copy → Copy link, and paste it here:"
@@ -31823,6 +31832,7 @@ msgstr "Sandbox upgraded"
 #: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 #: src/components/assets/editor/dynamic-workflow/DynamicWorkflowAssetEditor.tsx
+#: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/MessageRulePage.tsx
 #: src/components/contact-picker/AddProfileRow.tsx
@@ -31904,6 +31914,10 @@ msgstr "Save details"
 #: src/components/triggers-view/ScheduleTriggerEditor.tsx
 msgid "Save failed"
 msgstr "Save failed"
+
+#: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
+msgid "Save failed: {saveError}"
+msgstr "Save failed: {saveError}"
 
 #: src/components/help/AskForHelpDialog.tsx
 msgid "Save on this machine"
@@ -38690,6 +38704,10 @@ msgstr "This wizard runs as a conversation with {0}, started from wherever it is
 msgid "This wizard ships with Flowpad and cannot be edited here."
 msgstr "This wizard ships with Flowpad and cannot be edited here."
 
+#: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
+msgid "This workbook contains {readOnlyReason}, which would be lost on save. Edit it in a spreadsheet app."
+msgstr "This workbook contains {readOnlyReason}, which would be lost on save. Edit it in a spreadsheet app."
+
 #: src/components/entity-execution-panel/WorkerUnavailableNotice.tsx
 msgid "This worker cannot continue the chat right now."
 msgstr "This worker cannot continue the chat right now."
@@ -41778,8 +41796,8 @@ msgid "XKCD-J3F2"
 msgstr "XKCD-J3F2"
 
 #: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
-msgid "XLSX is opened read-only — edit the source in a spreadsheet app, or export to CSV to edit here."
-msgstr "XLSX is opened read-only — edit the source in a spreadsheet app, or export to CSV to edit here."
+#~ msgid "XLSX is opened read-only — edit the source in a spreadsheet app, or export to CSV to edit here."
+#~ msgstr "XLSX is opened read-only — edit the source in a spreadsheet app, or export to CSV to edit here."
 
 #. placeholder {0}: data.totalChunks
 #. placeholder {1}: formatBytes(data.totalSizeBytes)
