@@ -111,8 +111,8 @@ Not done here:
 Not done here, moved on:
 - The Credential screen reads `signin.met` when a Credential has sign-in methods, instead of recomputing the
   one-of rule. 3.2: the Credential screen draws one card per sign-in method (`CredentialStatusRowSpec.methods`), the met one
-  checked, a connection one with its own Connect. 3.7 (remove the `way` / `ONE_OF` view) is not started: the variable
-  list still draws ways below the cards. They move
+  checked, a connection one with its own Connect. 3.7, screen half: under the cards the variable list draws no
+  "one of"; `ways` / `ONE_OF` still exist in the files until 9.1. They move
   to phase 6, which rebuilds setup's rows and reads `signin`.
 - 3.3, a Credential for Me with no project: saving with `scope: user` already works; the screen's choice is phase 6.
 - Readiness still names a ONE_OF group's values by `active_way` (`_needed_names`); it moves with phase 4.

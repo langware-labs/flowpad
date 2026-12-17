@@ -141,6 +141,8 @@ describe('agent credentials', () => {
     expect(screen.getByTestId('credential-method-key')).toHaveAttribute('data-met', 'true');
     expect(screen.getByTestId('credential-method-signin')).toHaveTextContent('Recommended');
     expect(screen.getByTestId('credential-method-connect-signin')).toBeInTheDocument();
+    // The either-or lives in the cards; the variable list says no "one of".
+    expect(screen.getByTestId('credential-child-vars')).not.toHaveTextContent('one of');
   });
 
   it('Set values opens the one credential form with a values draft', async () => {
