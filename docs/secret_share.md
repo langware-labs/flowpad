@@ -97,7 +97,7 @@ placement gives it that store (`Agent.plan_deployment(environment)` →
 adopted here). Every write, delete, placement and token handed out is audited on the hub
 (`SecretEvent`: who, which deployment, which name, when — never a value).
 
-**Use mine** (`credential_service.use_mine`, `POST …/credentials/use-mine`,
+**Use mine** (`readiness.use_mine`, which copies through `credential_service.copy_mine`, `POST …/credentials/use-mine`,
 `flow credentials use-mine <deployment> [--name VAR]`) copies this computer's values into
 a deployment's store — by default what its agent needs and the store lacks (per variable:
 a value the store holds, such as the webhook URL the hub stored for the deployment, is never
