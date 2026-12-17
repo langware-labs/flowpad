@@ -1,6 +1,4 @@
 [
- "flow_sdk/builtin/credential_service.py -> flow_sdk.builtin.data_source",
- "flow_sdk/builtin/credential_service.py -> flow_sdk.builtin.readiness",
  "flow_sdk/builtin/data_source.py -> flow_sdk.builtin.project_setup",
  "flow_sdk/builtin/data_source.py -> flow_sdk.core.setup.load",
  "flow_sdk/builtin/data_source.py -> flow_sdk.core.setup.skip_mark",

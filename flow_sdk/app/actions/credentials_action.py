@@ -183,7 +183,7 @@ async def credentials_action() -> ApiResponse:
 
                 return ApiSuccessResponse(data={"sources": await teardown_sources()})
             if sub_path == "use-mine":
-                from flow_sdk.builtin.credential_service import use_mine  # noqa: PLC0415
+                from flow_sdk.builtin.readiness import use_mine  # noqa: PLC0415
 
                 names = payload.get("names")
                 return ApiSuccessResponse(

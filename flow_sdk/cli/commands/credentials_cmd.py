@@ -438,7 +438,8 @@ def use_mine_cmd(
         result = post_graph_json(f"{_url(port)}/use-mine", payload, on_error=_refused)
     else:
         async def here() -> dict:
-            from flow_sdk.builtin.credential_service import CredentialError, use_mine  # noqa: PLC0415
+            from flow_sdk.builtin.credential_service import CredentialError  # noqa: PLC0415
+            from flow_sdk.builtin.readiness import use_mine  # noqa: PLC0415
 
             try:
                 return await use_mine(deployment, name or None)

@@ -12,9 +12,11 @@ import pytest
 from pydantic import ValidationError
 
 from flow_sdk.builtin.agent import Agent
-from flow_sdk.builtin.credential_service import drop_folder, place_values, save_credential, use_mine
+from flow_sdk.builtin.credential_service import drop_folder, place_values, save_credential
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.data_source import DataSource, SourceStatus
+from flow_sdk.builtin.readiness import use_mine
+from flow_sdk.dependencies.declared import dependencies_of_auth
 from flow_sdk.ingest.driver_runtime import DRIVERS
 from flow_sdk.ingest.testing import make_data_source
 from flow_sdk.schema.data_spec.data_driver_spec import CURRENT_SCHEMA, AuthSpec, DataDriverSpec
@@ -23,7 +25,6 @@ from flow_sdk.sources.families import RecordSource
 from tests.utils import fake_hub_store
 from tests.utils.deploy_run import deploy_ended, plan_for
 from tests.utils.deployments import make_deployment
-from flow_sdk.dependencies.declared import dependencies_of_auth
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase timeout without approval
 

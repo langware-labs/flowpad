@@ -686,3 +686,19 @@ __all__ = [
     "tool_op",
     "tools_blocker",
 ]
+
+
+async def use_mine(deployment_id: str, names: Optional[list[str]] = None) -> dict[str, Any]:
+    """Copy this computer's values into ``deployment_id``'s store (``credential_service.copy_mine``); with no
+    ``names``, every value the deployment's readiness says is missing."""
+    from flow_sdk.builtin import credential_service  # noqa: PLC0415
+
+    deployment = await credential_service._deployment(deployment_id)
+    agent = await deployment.main_agent()
+    element = await deployment.element()
+    project = element if getattr(element, "type", None) == "project" else (await project_of(agent) if agent else None)
+    if names is None:
+        if agent is None and project is None:
+            raise credential_service.CredentialError("name the values to copy: this deployment runs no project")
+        names = (await readiness(agent, deployment, project=project)).value_names(missing_only=True)
+    return await credential_service.copy_mine(deployment_id, names, project)

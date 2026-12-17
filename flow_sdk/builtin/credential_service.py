@@ -480,21 +480,19 @@ async def set_credential_by_name(
     return stored
 
 
-async def _reverify_waiting_sources(name: str, project: Any) -> None:
-    """The project's sources still in setup that read credential ``name`` check again now: setting the credential
-    is what they waited on, and nothing else re-checks a source in setup (the poller runs active ones only)."""
-    from flow_sdk.builtin.data_source import DataSource, SourceStatus  # noqa: PLC0415
+#: Who checks again once a Credential is set: data sources waiting on it register (``data_source``). A layer
+#: below never calls up to them.
+_on_set: list = []
 
-    for source in await DataSource.get_all({"status": SourceStatus.SETUP.value}):
-        auth = source._auth()
-        if getattr(auth, "credential", "") != name or (
-            project is not None and str(source.project_id) != str(project.id)
-        ):
-            continue
-        try:
-            await source.verify()
-        except Exception:  # noqa: BLE001 — storing the value succeeded; a failed re-check leaves the source as it was
-            logger.warning("credential %s: could not re-check source %s", name, source.id, exc_info=True)
+
+def on_credential_set(listener) -> None:
+    """Register ``async listener(name, project)``, told after credential ``name``'s values are stored."""
+    _on_set.append(listener)
+
+
+async def _reverify_waiting_sources(name: str, project: Any) -> None:
+    for listener in _on_set:
+        await listener(name, project)
 
 
 def shipped_provider_title(provider: str) -> str:
@@ -867,7 +865,7 @@ async def unplace_values(
 # ── "use mine": this computer's values into a deployment's store ──────────────
 
 
-async def use_mine(deployment_id: str, names: Optional[list[str]] = None) -> dict[str, Any]:
+async def copy_mine(deployment_id: str, names: list[str], project: Any) -> dict[str, Any]:
     """Copy this computer's values for ``names`` (default: what the deployment's agent needs and its
     store lacks) into the store ``deployment_id`` keeps them in — for a cloud deployment, the hub, which
     places them on its machine. A value is read and written here, never shown or logged:
@@ -876,20 +874,11 @@ async def use_mine(deployment_id: str, names: Optional[list[str]] = None) -> dic
     entered directly.
     """
     from flow_sdk.builtin.credential_resolver import declared_vars, resolve_project_secrets  # noqa: PLC0415
-    from flow_sdk.builtin.readiness import project_of, readiness  # noqa: PLC0415
 
     deployment = await _deployment(deployment_id)
     placement = await Placement.of(deployment)
     if placement.secrets.protected:
         raise CredentialError("a protected deployment's values are entered directly, never copied in", code="protected")
-    agent = await deployment.main_agent()
-    element = await deployment.element()
-    project = element if getattr(element, "type", None) == "project" else (await project_of(agent) if agent else None)
-    if names is None:
-        if agent is None and project is None:
-            raise CredentialError("name the values to copy: this deployment runs no project")
-        ready = await readiness(agent, deployment, project=project)
-        names = ready.value_names(missing_only=True)
     declared = await declared_vars(project)
     funded = sorted(n for n in names if n in declared and declared[n].spec.lm_provider)
     names = [n for n in names if n not in funded]

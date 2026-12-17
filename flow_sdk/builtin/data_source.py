@@ -3287,6 +3287,21 @@ async def _post_unless_unconfigured(
         return None
 
 
+async def reverify_waiting(name: str, project: Any) -> None:
+    """The project's sources still in setup that read credential ``name`` check again now: setting the credential
+    is what they waited on, and nothing else re-checks a source in setup (the poller runs active ones only)."""
+    for source in await DataSource.get_all({"status": SourceStatus.SETUP.value}):
+        auth = source._auth()
+        if getattr(auth, "credential", "") != name or (
+            project is not None and str(source.project_id) != str(project.id)
+        ):
+            continue
+        try:
+            await source.verify()
+        except Exception:  # noqa: BLE001 — storing the value succeeded; a failed re-check leaves the source as it was
+            logger.warning("credential %s: could not re-check source %s", name, source.id, exc_info=True)
+
+
 async def verify_readers(names: list[str]) -> dict[str, str]:
     """Verify every source on this machine that loads one of ``names`` (``DataSource.credentials``): a source
     that arrived with the project waits in SETUP for this machine's own account, and on a deployment's machine
@@ -3333,6 +3348,7 @@ def _listen_for_sign_ins() -> None:
     from flow_sdk.builtin import credential_service  # noqa: PLC0415
 
     credential_service.on_values_placed(verify_readers)
+    credential_service.on_credential_set(reverify_waiting)
 
 
 _listen_for_sign_ins()

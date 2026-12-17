@@ -11,10 +11,10 @@ import pytest
 
 from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.agent_cloud_deploy import funding_warnings
-from flow_sdk.builtin.credential_service import CredentialError, delete_credential, save_credential, use_mine
+from flow_sdk.builtin.credential_service import CredentialError, delete_credential, save_credential
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.deployment import Deployment
-from flow_sdk.builtin.readiness import readiness
+from flow_sdk.builtin.readiness import readiness, use_mine
 from flow_sdk.ingest.driver_registry import asset_module
 from flow_sdk.ingest.testing import make_data_source
 from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
