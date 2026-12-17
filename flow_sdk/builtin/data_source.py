@@ -1251,14 +1251,13 @@ class DataSource(SetupSkippable, Entity):
 
     @classmethod
     async def delete_by_id(cls, eid: str):
-        """The path `DELETE /api/v1/graph/data_source/{id}` takes."""
+        """The path `DELETE /api/v1/graph/data_source/{id}` takes: the same one delete as in-process callers
+        (provider teardown, hub claims, child rows, the row, its folder); a row already gone leaves only its children."""
         row = await cls.get_by_id(str(eid))
         if row is not None:
-            await row.release_hub_claims()
+            return await row.delete()
         await cls.delete_children_of(str(eid))
-        result = await super().delete_by_id(eid)
-        remove_source_folder(getattr(row, "asset_ref", None))
-        return result
+        return await super().delete_by_id(eid)
 
     async def save(self, *args, **kwargs):
         """Resolve NEW on the way in, so a source is never stuck un-runnable.
@@ -3105,8 +3104,9 @@ class DataSource(SetupSkippable, Entity):
         await self.teardown()
         await self.release_hub_claims()
         await self.delete_children_of(self.id)
-        await super().delete()
+        deleted = await super().delete()
         remove_source_folder(self.asset_ref)
+        return deleted
 
     # ── shared bodies — the actions above are thin wrappers over these ────────
 

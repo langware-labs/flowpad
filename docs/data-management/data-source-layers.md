@@ -141,7 +141,10 @@ Still open:
 of a scope, when the caller names its connection; Calendar, Drive and Gmail (its XOAUTH2 login) name theirs. Other
 drivers still say their own sentence.
 
-Not started: 5.1 (`needs()`), 5.2, 5.3 (sources reading through `load`), the other drivers of 5.6, 5.8, 5.9, and
+5.9: `DELETE /data_source/{id}` and in-process callers share `DataSource.delete` (provider teardown, hub claims,
+child rows, the row, its folder); before, the route skipped the provider teardown.
+
+Not started: 5.1 (`needs()`), 5.2, 5.3 (sources reading through `load`), the other drivers of 5.6, 5.8, and
 Reconnect on the inbox and calendar rows.
 
 **User gains:** Gmail for Me works end to end, and a broken sign-in is one click to fix. The staging Gmail test
