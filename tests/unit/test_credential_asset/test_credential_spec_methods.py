@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from flow_sdk.schema.data_spec.credential_spec import CredentialSpec, authored, satisfied_method
+from flow_sdk.schema.data_spec.credential_spec import CredentialSpec, authored, rewritten, satisfied_method
 
 DRIVERS = Path(__file__).resolve().parents[3] / "flow_sdk/system_projects/flowpad_assistant/agentic-assets/data_driver"
 
@@ -29,14 +29,20 @@ def test_methods_are_the_shape_and_the_recommended_one_comes_first():
     assert {spec.vars[v].way for v in ("ADDR", "PASSWORD")} == {"app"}
 
 
-def test_an_older_file_reads_as_methods_and_keeps_its_variable_names():
+def test_an_older_file_is_refused_and_its_rewrite_reads_with_the_same_variable_names():
     old = {"schema": 2, "name": "mail", "vars": {
         "GOOGLE": {"required": "ONE_OF", "kind": "oauth", "provider": "google", "secret": False},
         "PASSWORD": {"required": "ONE_OF"}}}
-    spec = CredentialSpec.model_validate(old)
+    with pytest.raises(ValidationError, match="flow credentials rewrite"):
+        CredentialSpec.model_validate(old)
+
+    new = rewritten(old)
+    assert new["schema"] == 3 and "ways" not in new and new["vars"] == {"PASSWORD": {}}
+    spec = CredentialSpec.model_validate(new)
     assert spec.signin_methods["GOOGLE"].connection.provider == "google"
     assert spec.signin_methods["PASSWORD"].vars == ["PASSWORD"] and spec.recommended == "GOOGLE"
     assert list(spec.vars) == ["GOOGLE", "PASSWORD"]
+    assert rewritten(new) == new, "a current file comes back as it is"
 
 
 @pytest.mark.parametrize("method, refusal", [

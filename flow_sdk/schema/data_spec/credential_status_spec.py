@@ -298,6 +298,18 @@ class DeploymentChoiceSpec(DataSpec):
     this_computer: bool = False
 
 
+class CredentialFileRefusedSpec(DataSpec):
+    """A ``credential.json`` that is not read: where it is and why (``credential_service.refused_files``).
+    ``flow credentials rewrite <name>`` writes it as it is written today; ``reason`` is then empty."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    path: str
+    scope: str
+    reason: str = ""
+
+
 class CredentialsStatusSpec(DataSpec):
     model_config = ConfigDict(frozen=True)
 
@@ -309,6 +321,8 @@ class CredentialsStatusSpec(DataSpec):
     deployments: list[DeploymentChoiceSpec] = []
     vault_enabled: bool = False
     credentials: list[CredentialStatusRowSpec] = []
+    #: Credential files in scope that are not read, each with a Rewrite.
+    refused: list[CredentialFileRefusedSpec] = []
     files: list[ScopeFileStatusSpec] = []
     #: The project's vault names (``secret_vaults`` in ``project_manifest.json``) — where a teammate's
     #: values are fetched from. Empty: the project has none (or no project).

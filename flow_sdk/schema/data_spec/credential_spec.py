@@ -216,9 +216,30 @@ def _expand_methods(data: dict) -> dict:
     return {**data, "vars": {**members, **rest}, "ways": ways_, "recommended": recommended or (order[0] if order else "")}
 
 
+#: What a file in the older shape is refused with (``flow credentials rewrite`` writes it as it is written today).
+OLD_SHAPE = "lists its sign-in the older way (ONE_OF variables) — rewrite it: flow credentials rewrite <name>"
+
+
+def is_old_shape(data: Any) -> bool:
+    """A manifest from before ``signin_methods``: its either-or is marked on the variables themselves."""
+    return (
+        isinstance(data, dict)
+        and not data.get("signin_methods")
+        and any(_is_one_of(_plain(var)) for var in (data.get("vars") or {}).values())
+    )
+
+
+def rewritten(data: dict) -> dict:
+    """An older manifest as it is written today: its ONE_OF variables as ``signin_methods``, schema
+    ``CURRENT_SCHEMA``, and none of the per-variable view. A current one comes back as it is."""
+    if not is_old_shape(data):
+        return data
+    return authored({**_methods_of_ways(data), "schema": CURRENT_SCHEMA})
+
+
 def _methods_of_ways(data: dict) -> dict:
-    """An older file's ONE_OF variables, each tagged with its ``way``, read as ``signin_methods`` (in memory:
-    the file is never rewritten). The first way is the recommended one."""
+    """An older file's ONE_OF variables, each tagged with its ``way``, as ``signin_methods``. The first way is
+    the recommended one."""
     labels = {way: _plain(label) for way, label in (data.get("ways") or {}).items()}
     methods: dict = {}
     for var, spec in (data.get("vars") or {}).items():
@@ -229,10 +250,10 @@ def _methods_of_ways(data: dict) -> dict:
         label = labels.get(way, {})
         method = methods.setdefault(way, {"label": label.get("label", ""), "hint": label.get("hint", ""), "vars": []})
         if _is_oauth(spec):
-            method.pop("vars", None)
+            method["vars"] = [var]  # the variable keeps its name
             method["connection"] = {"provider": spec.get("provider", ""), "group": spec.get("group", ""),
                                     "scopes": list(spec.get("scopes") or [])}
-        elif "vars" in method:
+        else:
             method["vars"].append(var)
     if not methods:
         return data
@@ -417,12 +438,14 @@ class CredentialSpec(DataSpec):
     @classmethod
     def _one_shape_of_methods(cls, data: Any) -> Any:
         """``signin_methods`` is the authored shape; the per-variable view is computed from it. A file in the
-        older shape (ONE_OF variables tagged with a ``way``) is read the other way round."""
+        older shape (ONE_OF variables tagged with a ``way``) is refused: ``rewritten`` is its way forward."""
         if not isinstance(data, dict):
             return data
         if data.get("signin_methods"):
             return _expand_methods(data)
-        return _methods_of_ways(data)
+        if is_old_shape(data):
+            raise ValueError(OLD_SHAPE)
+        return data
 
     @model_serializer(mode="wrap")
     def _file_holds_what_was_authored(self, nxt: Any, info: SerializationInfo) -> Any:

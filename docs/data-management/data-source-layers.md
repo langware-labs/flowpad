@@ -232,7 +232,12 @@ Together, so people reconnect Google once. Desktop and hub release as a pair.
 installs one under a connection — it checks that the provider's sign-in offers the scope group, the same node for a
 project's source and a person's own. `declare_oauth` is gone: nothing writes a `kind: oauth` Credential.
 A file left from before is still read, and one marked `derived` goes when no source needs it. Still to go: setup reading `kind: oauth` rows, the nine shipped
-`kind: oauth` templates (a provider's title needs another home), and 9.2.
+`kind: oauth` templates (a provider's title needs another home).
+
+9.2 done (approved 2026-12-17): a `credential.json` that marks its either-or on the variables (`required: ONE_OF`, no
+`signin_methods`) is refused at load with the command that fixes it. `flow credentials rewrite <name>` (the Rewrite
+button on the Credentials page, one row per refused file) writes the file as schema 3 with `signin_methods`; variable
+names, labels and stored values are untouched. A form edit that sends only variables keeps the file's sign-in methods.
 
 9.3 in progress: a message channel's claim-routing reads moved to `builtin/message_channel_routes.py`
 (`data_source` imports them back; the hub calls that fetch claims stay, tests patch them there). A source's sign-in

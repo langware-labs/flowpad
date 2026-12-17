@@ -13,6 +13,8 @@ behind. No function here returns a value.
 
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 import re
 from contextlib import contextmanager
@@ -43,7 +45,7 @@ from flow_sdk.schema.data_spec.credential_contract import (
     CredentialKind,
     CredentialVarKind,
 )
-from flow_sdk.schema.data_spec.credential_status_spec import CredentialDeletedSpec
+from flow_sdk.schema.data_spec.credential_status_spec import CredentialDeletedSpec, CredentialFileRefusedSpec
 from flow_sdk.schema.data_spec.deployment_secrets_spec import store_ref
 from flow_sdk.secrets import SecretStore, VaultNotEnabled
 
@@ -260,6 +262,14 @@ async def save_credential(
     if typeid:
         existing, target_scope, project = await _owned_credential(typeid)
         manifest_in["name"] = existing.name
+        if existing.signin_methods and not manifest_in.get("signin_methods"):
+            # The form edits variables, never the sign-in methods: they stay as the file has them.
+            from flow_sdk.schema.data_spec.credential_spec import authored  # noqa: PLC0415
+
+            kept = _manifest_of(existing)
+            manifest_in = authored(
+                {**manifest_in, "signin_methods": kept["signin_methods"], "recommended": kept["recommended"]}
+            )
     else:
         target_scope, project = await _new_scope(str(scope or "").strip(), project_id)
 
@@ -522,6 +532,77 @@ async def _provider_title(provider: str) -> str:
     except Exception:  # noqa: BLE001 — a title is cosmetic; the name serves
         pass
     return provider.title()
+
+
+async def _credential_folders(scope: CredentialScope) -> Optional[Path]:
+    """Where ``scope`` keeps its Credentials' folders — the place a new one is created in."""
+    from flow_sdk.builtin.asset_placement import resolve_default_harness, resolve_destination  # noqa: PLC0415
+    from flow_sdk.schema.types import EntityType  # noqa: PLC0415
+
+    return resolve_destination(
+        EntityType.CREDENTIAL,
+        scope.scope,
+        default_worker=await resolve_default_harness(),
+        project_mount=scope.root if scope.scope == SCOPE_PROJECT else None,
+    )
+
+
+async def _older_files(scope: CredentialScope) -> dict[str, tuple[Path, dict]]:
+    """``scope``'s ``credential.json`` files written the older way, by folder name, each with what it holds."""
+    from flow_sdk.schema.data_spec.credential_spec import is_old_shape  # noqa: PLC0415
+
+    folders = await _credential_folders(scope)
+
+    def read() -> dict[str, tuple[Path, dict]]:
+        found: dict[str, tuple[Path, dict]] = {}
+        for file in sorted(folders.glob("*/credential.json")) if folders is not None else ():
+            try:
+                held = json.loads(file.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue  # not readable at all: the indexer reports it
+            if is_old_shape(held):
+                found[file.parent.name] = (file, held)
+        return found
+
+    return await asyncio.to_thread(read)
+
+
+def _scopes(project: Optional["Project"]) -> list[CredentialScope]:
+    return ([project_scope(project)] if project is not None else []) + [user_scope()]
+
+
+async def refused_files(project: Optional["Project"]) -> list[CredentialFileRefusedSpec]:
+    """The Credential files in scope that are not read because they are written the older way."""
+    from flow_sdk.schema.data_spec.credential_spec import OLD_SHAPE  # noqa: PLC0415
+
+    return [
+        CredentialFileRefusedSpec(
+            name=name, path=str(file), scope=scope.scope, reason=OLD_SHAPE.replace("<name>", name)
+        )
+        for scope in _scopes(project)
+        for name, (file, _) in (await _older_files(scope)).items()
+    ]
+
+
+async def rewrite_file(name: str, project_id: Optional[str] = None) -> CredentialFileRefusedSpec:
+    """``flow credentials rewrite``: write ``name``'s older ``credential.json`` as it is written today (the
+    project's first, else the user's) and read it again. Variables, labels and values are untouched."""
+    from flow_sdk.fs_store.reindex import reindex_paths  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.credential_spec import CredentialSpec, rewritten  # noqa: PLC0415
+
+    for scope in _scopes(await get_project(project_id)):
+        if (found := (await _older_files(scope)).get(name)) is None:
+            continue
+        file, held = found
+        new = rewritten(held)
+        try:
+            CredentialSpec.model_validate(new)
+        except ValidationError as e:
+            raise CredentialError("; ".join(str(err["msg"]).removeprefix("Value error, ") for err in e.errors())) from e
+        await asyncio.to_thread(file.write_text, json.dumps(new, indent=2) + "\n", "utf-8")
+        await reindex_paths([str(file)])
+        return CredentialFileRefusedSpec(name=name, path=str(file), scope=scope.scope)
+    raise CredentialError(f"no credential named {name!r} is written the older way here")
 
 
 async def declare_credential(manifest: dict[str, Any], *, project_id: str, require_setup: bool = True) -> "Credential":
