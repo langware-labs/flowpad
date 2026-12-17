@@ -15,7 +15,5 @@
  "flow_sdk/schema/data_spec/_kinds.py -> flow_sdk.ingest",
  "flow_sdk/schema/data_spec/_kinds.py -> flow_sdk.secrets",
  "flow_sdk/schema/data_spec/_kinds.py -> flow_sdk.sources.calendar",
- "flow_sdk/schema/data_spec/_kinds.py -> flow_sdk.sources.setup_steps",
- "flow_sdk/secrets/managers.py -> flow_sdk.ingest.driver_registry",
- "flow_sdk/secrets/setup_wizard.py -> flow_sdk.builtin.project_setup"
+ "flow_sdk/schema/data_spec/_kinds.py -> flow_sdk.sources.setup_steps"
 ]
