@@ -109,7 +109,8 @@ Not done here:
 | 3.6 | `flow secrets run` reads through `load` and refuses to start the command when a value is missing, naming each and why |
 
 Not done here, moved on:
-- 3.2 (one card per method) and 3.7 (remove the `way` / `ONE_OF` view): the screens still draw ways. They move
+- The Credential screen reads `signin.met` when a Credential has sign-in methods, instead of recomputing the
+  one-of rule. 3.2 (one card per method) and 3.7 (remove the `way` / `ONE_OF` view): the screens still draw ways. They move
   to phase 6, which rebuilds setup's rows and reads `signin`.
 - 3.3, a Credential for Me with no project: saving with `scope: user` already works; the screen's choice is phase 6.
 - Readiness still names a ONE_OF group's values by `active_way` (`_needed_names`); it moves with phase 4.

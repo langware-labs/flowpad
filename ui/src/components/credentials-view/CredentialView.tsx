@@ -45,8 +45,9 @@ export function CredentialView({ typeid, onGone }: { typeid: string; onGone: () 
   }
 
   const source = row.source;
-  // An unset member of the either-or group is a warning only while NO member is set.
-  const groupMet = groupSatisfied(source.vars, source.setup_choice);
+  // An unset member of the either-or group is a warning only while its sign-in is unmet. The backend's verdict
+  // (`signin`, from `satisfied_method`) decides when the Credential has sign-in methods; the screen recomputes nothing.
+  const groupMet = source.signin ? source.signin.met : groupSatisfied(source.vars, source.setup_choice);
   // How one variable stands — whole phrases, so a translation orders its own words.
   const words = { in: t`signed in`, out: t`not signed in`, set: t`set`, unset: t`optional · not set`, missing: t`missing` };
   const oneOfWords = { ...words, in: t`one of · signed in`, out: t`one of · not signed in`, set: t`one of · set`, unset: t`one of · not set` };
