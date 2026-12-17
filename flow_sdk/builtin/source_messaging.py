@@ -170,9 +170,9 @@ class SourceMessaging:
         driver = await DataDriver.find(self.provider or "")
         if driver is None or not driver.sends:
             raise RuntimeError(f"{self.provider} cannot send")
-        if not (text or "").strip() and not (html or "").strip():
-            raise ValueError("text is required")
         if not (text or "").strip():
+            if not (html or "").strip():
+                raise ValueError("text is required")
             # An HTML-only email still carries a plain part (clients without HTML, and the record's text).
             text = _plain_text_of(html)
         extra = {k: v for k, v in (("cc", cc), ("html", html)) if v}

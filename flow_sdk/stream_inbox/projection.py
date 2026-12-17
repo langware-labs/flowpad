@@ -399,7 +399,7 @@ async def project_source_item(
         changed = True
     if await _follow_subject(source, thread, conversation, subject):
         changed = True
-    from flow_sdk.builtin.data_source import answered_by  # noqa: PLC0415
+    from flow_sdk.builtin.message_channel_routes import answered_by  # noqa: PLC0415
 
     answered = answered_by(source) != "nobody"
     if str(conversation.channel_source_id or "") == str(source.id) and conversation.channel_answered is not answered:

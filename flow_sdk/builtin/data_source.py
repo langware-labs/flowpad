@@ -27,7 +27,7 @@ from pydantic import computed_field, field_validator, model_validator
 
 from flow_sdk._compat import StrEnum
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing, persist_policy
-from flow_sdk.builtin.message_channel_routes import _claims_for, answered_by  # noqa: F401 — read from here too
+from flow_sdk.builtin.message_channel_routes import _claims_for
 from flow_sdk.builtin.source_messaging import SourceMessaging
 from flow_sdk.builtin.source_needs import _declared_sign_in, _read_why, _sign_in_need, connection_need  # noqa: F401
 from flow_sdk.builtin.source_routing import SourceRouting

@@ -1373,12 +1373,13 @@ async def load_credential(name: str, project_id: str = "") -> dict[str, Any]:
     from flow_sdk.schema.data_spec.credential_spec import satisfied_method  # noqa: PLC0415
     from flow_sdk.schema.data_spec.credential_status_spec import active_way, way_order, ways  # noqa: PLC0415
 
-    spec = await credential_named(name, await get_project(project_id))
+    project = await get_project(project_id)
+    spec = await credential_named(name, project)
     if spec is None:
         raise CredentialError(f"no credential named {name!r} here")
     vars = spec.vars or {}
     grouped = ways(vars)
-    got = await load(project_id, [n for n, var in vars.items() if not var.is_cli])
+    got = await load(project_id, [n for n, var in vars.items() if not var.is_cli], project=project)
     held = set(got["values"])
     uncovered = None
     if spec.signin_methods:

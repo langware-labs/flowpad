@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from flow_sdk.actions import action
 from flow_sdk.builtin.source_messaging import _address_line
-from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 
 
@@ -13,8 +12,7 @@ from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccess
 async def step_action(self) -> ApiResponse:
     """POST /api/v1/graph/data_source/{id}/step ``{"step", "check"?, "probe"?, "values"?}`` — :meth:`step`.
     The answer is the ``ReturnedValue`` with a 200 either way: its exit code is the answer."""
-    request_info = get_current_request_info()
-    body = (await request_info.get_post_data() if request_info else None) or {}
+    body = await self._body()
     values = body.get("values") if isinstance(body.get("values"), dict) else {}
     answer = await self.step(
         str(body.get("step") or ""), check=bool(body.get("check")), probe=bool(body.get("probe")), values=values

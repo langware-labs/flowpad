@@ -222,7 +222,7 @@ class Conversation(ProjectedFields, Entity):
     # driver's. Stamped with ``channel_source_id``.
     channel_provider: Optional[str] = APIField(default=None, sharing=Sharing.PRIVATE)
     # Whether someone other than the person answers this channel's messages — an Agent or a deployment
-    # (``data_source.answered_by``). ``False`` for a person's own channel (their Tasks channel): an inbound
+    # (``message_channel_routes.answered_by``). ``False`` for a person's own channel (their Tasks channel): an inbound
     # message there waits for no one, so the surface shows no "picked up / handling / replied" line.
     # ``None`` = not yet known (stamped by the projection with ``channel_source_id``).
     channel_answered: Optional[bool] = APIField(default=None, sharing=Sharing.PRIVATE)
