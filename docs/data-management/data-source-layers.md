@@ -223,7 +223,8 @@ Together, so people reconnect Google once. Desktop and hub release as a pair.
 
 9.3 in progress: a message channel's claim-routing reads moved to `builtin/message_channel_routes.py`
 (`data_source` imports them back; the hub calls that fetch claims stay, tests patch them there). A source's sign-in
-need builders (`connection_need` and its helpers) moved to `builtin/source_needs.py`.
+need builders (`connection_need` and its helpers) moved to `builtin/source_needs.py`, and the two boot sweeps
+(split a retired list config, remove fileless rows) to `builtin/data_source_sweeps.py`.
 
 9.4 in progress: 8 upward imports remain (from 23). `wanted_scopes` (which scopes a project's sources and agents want) moved up from `core/oauth` to `core/setup`. A folder's code hash is `utils/hashing.folder_code_hash`; the vault wizard builds its own `flow` commands. The per-loop lock idiom moved to `flow_sdk/utils/loop_locks.py`,
 and `SecretStoreRef` to `schema/data_spec/secret_store_ref_spec.py`; their old modules re-export them.

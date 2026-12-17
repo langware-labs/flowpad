@@ -18,8 +18,8 @@ from flow_sdk.builtin.data_source import (
     RUNTIME_FIELDS,
     DataSource,
     SourceStatus,
-    prune_fileless_data_sources,
 )
+from flow_sdk.builtin.data_source_sweeps import prune_fileless_data_sources
 from flow_sdk.db.db_entity import DBEntity
 from flow_sdk.schema.data_spec.data_source_spec import DataSourceSpec
 from flow_sdk.sources.config import SourceConfig, config_field

@@ -648,7 +648,7 @@ async def _prune_web_delivery_rows() -> None:
 async def _prune_fileless_data_sources() -> None:
     """A configured data source is an asset now; rows with no ``data_source.json`` go, with their records."""
     try:
-        from flow_sdk.builtin.data_source import prune_fileless_data_sources
+        from flow_sdk.builtin.data_source_sweeps import prune_fileless_data_sources
 
         pruned = await prune_fileless_data_sources()
         if pruned:
@@ -660,7 +660,7 @@ async def _prune_fileless_data_sources() -> None:
 async def _migrate_list_configs() -> None:
     """One source reads one stream: a stored config listing N containers becomes N sources."""
     try:
-        from flow_sdk.builtin.data_source import migrate_list_configs
+        from flow_sdk.builtin.data_source_sweeps import migrate_list_configs
 
         split = await migrate_list_configs()
         if split:
