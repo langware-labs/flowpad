@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from flow_sdk.builtin.faas.compute_node import _refresh_tree
+from flow_sdk.core.compute.project_versions import refresh_tree
 
 pytestmark = pytest.mark.timeout(5)  # do not increase timeout without approval
 
@@ -53,7 +53,7 @@ def test_a_checkout_moves_to_the_delivered_commit_and_keeps_what_the_node_wrote(
     staging = tmp_path / "staging"
     shutil.copytree(upstream, staging)  # the hub's second clone, staged
 
-    head = _refresh_tree(str(staging), str(project))
+    head = refresh_tree(staging, project)
 
     assert head == _git(upstream, "rev-parse", "HEAD")
     assert (project / "agent.md").read_text() == "v2\n"
@@ -70,6 +70,6 @@ def test_a_folder_without_git_gets_the_files_copied_over(tmp_path):
     (project / "agent.md").write_text("old\n")
     (project / "keep.txt").write_text("k\n")
 
-    assert _refresh_tree(str(staging), str(project)) == ""
+    assert refresh_tree(staging, project) == ""
     assert (project / "agent.md").read_text() == "new\n"
     assert (project / "keep.txt").exists()

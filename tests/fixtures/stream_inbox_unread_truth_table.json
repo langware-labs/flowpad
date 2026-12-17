@@ -758,6 +758,84 @@
         "isInvitation": false,
         "unreadCount": 1
       }
+    },
+    {
+      "name": "a teammate only looking at a ticket is not unread",
+      "conversations": [
+        {
+          "id": "c1",
+          "archived_at": null,
+          "pointers": [
+            {
+              "fm": "m1",
+              "ts": "2026-07-15T10:00:00+00:00"
+            }
+          ]
+        }
+      ],
+      "messages": {
+        "m1": {
+          "is_read": false,
+          "sender_id": "alice",
+          "kind": "ticket_event",
+          "ticket_event": {
+            "event": "viewed",
+            "by": "desk"
+          }
+        }
+      },
+      "invitations": [],
+      "expected": 0,
+      "facets": {
+        "conversation": "c1",
+        "isUnread": false,
+        "isArchived": false,
+        "isInvitation": false,
+        "unreadCount": 0
+      }
+    },
+    {
+      "name": "a look at a ticket does not hide the unread message before it",
+      "conversations": [
+        {
+          "id": "c1",
+          "archived_at": null,
+          "pointers": [
+            {
+              "fm": "m1",
+              "ts": "2026-07-15T10:00:00+00:00"
+            },
+            {
+              "fm": "m2",
+              "ts": "2026-07-15T11:00:00+00:00"
+            }
+          ]
+        }
+      ],
+      "messages": {
+        "m1": {
+          "is_read": false,
+          "sender_id": "alice"
+        },
+        "m2": {
+          "is_read": false,
+          "sender_id": "alice",
+          "kind": "ticket_event",
+          "ticket_event": {
+            "event": "viewed",
+            "by": "desk"
+          }
+        }
+      },
+      "invitations": [],
+      "expected": 1,
+      "facets": {
+        "conversation": "c1",
+        "isUnread": true,
+        "isArchived": false,
+        "isInvitation": false,
+        "unreadCount": 1
+      }
     }
   ]
 }

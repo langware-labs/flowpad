@@ -1880,9 +1880,12 @@ class Project(SetupSkippable, Entity):
             return None
 
         canonical_mp = canonical_posix_path(mount_path)
-        existing = await cls.find_by_cwd(canonical_mp)
+        # Two rows can share one folder: the record updates its own row, not the first one found.
+        owners = await cls._mount_owners(canonical_mp)
+        existing = next((p for p in owners if str(p.id) == str(data.get("id"))), next(iter(owners), None))
 
         if existing is not None:
+            current_name = existing.name
             # Update in place — apply meta fields the entity understands.
             for k, v in data.items():
                 if k in ("id", "type"):
@@ -1912,7 +1915,13 @@ class Project(SetupSkippable, Entity):
                 existing.session_count = int(data.get("session_count") or 0)
             if "last_session_at" in data:
                 existing.last_session_at = data.get("last_session_at")
-            await existing.save(notify=notify)
+            try:
+                await existing.save(notify=notify)
+            except DuplicateProjectNameError as e:
+                # A taken name must not cost the project the rest of its refresh: it keeps the name it has.
+                log.info("[project] %s keeps its name %r on refresh: %s", existing.id, current_name, e)
+                existing.name = current_name
+                await existing.save(notify=notify)
             return existing
 
         # Net-new project: opaque uuid4 entity id (via ``allocate_id``). Records
@@ -3436,7 +3445,7 @@ class Project(SetupSkippable, Entity):
         from flow_sdk.builtin.agent_cloud_deploy import (  # noqa: PLC0415
             AlreadyPlaced,
             DeployRunning,
-            PlacedInOtherEnvironment,
+            SeveralPlacements,
         )
         from flow_sdk.builtin.readiness import NotReady  # noqa: PLC0415
         from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
@@ -3476,15 +3485,11 @@ class Project(SetupSkippable, Entity):
                 message=str(exc),
                 data={"code": "already_placed", "machine": exc.machine, "deployment_id": exc.deployment_id},
             )
-        except PlacedInOtherEnvironment as exc:
+        except SeveralPlacements as exc:
             return ApiFailResponse(
                 status_code=409,
                 message=str(exc),
-                data={
-                    "code": "placed_in_other_environment",
-                    "environment": exc.environment,
-                    "deployment_id": exc.deployment_id,
-                },
+                data={"code": "several_placements", "deployments": exc.deployments},
             )
         except NotReady as exc:
             return ApiFailResponse(

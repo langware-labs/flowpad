@@ -20,7 +20,7 @@ attributes) stay in this module. Callers use:
 * ``get_cookie_gate``   — the raw token, for the hub-signed caller check only
 
 Keeping the token on this machine is the caller's job:
-``flow_sdk.utils.networking.is_loopback`` tells it whether a host is this machine.
+``flow_sdk.utils.loopback.is_loopback`` tells it whether a host is this machine.
 """
 
 from __future__ import annotations
@@ -31,15 +31,17 @@ import os
 import secrets
 import urllib.request
 from pathlib import Path
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 from urllib.parse import urlsplit
 
-import httpx
-from starlette.datastructures import URL
-from starlette.requests import HTTPConnection
-
 from flow_sdk.instance_settings import get_instance_settings
-from flow_sdk.utils.networking import is_loopback
+from flow_sdk.utils.loopback import is_loopback
+
+if TYPE_CHECKING:
+    # Types only: every ``flow`` command and every hook report imports this module.
+    import httpx
+    from starlette.datastructures import URL
+    from starlette.requests import HTTPConnection
 
 logger = logging.getLogger(__name__)
 
@@ -199,21 +201,22 @@ def install_gate_opener() -> None:
     urllib.request.install_opener(urllib.request.build_opener(urllib.request.HTTPCookieProcessor(_GateCookieJar())))
 
 
-class CookieGateAuthHttpx(httpx.Auth):
+class CookieGateAuthHttpx:
     """Presents this instance's token, as the ``X-Cookie-Gate`` header, on every request
     an httpx client sends to this machine's loopback hosts and nowhere else. Set once
-    where the client is built: ``httpx.AsyncClient(auth=CookieGateAuthHttpx())``.
+    where the client is built: ``httpx.AsyncClient(auth=CookieGateAuthHttpx())``. A plain callable,
+    which httpx accepts as an auth, so that this module does not import httpx.
 
     It runs once per request, before httpx follows any redirect, and httpx strips only
     ``Authorization`` on a cross-origin redirect -- so a client that turns
     ``follow_redirects`` on would carry the token to wherever it is sent next. Leave
     redirects off on a client that uses this."""
 
-    def auth_flow(self, request: httpx.Request):
+    def __call__(self, request: httpx.Request) -> httpx.Request:
         token = _token() if is_loopback(request.url.host) else None
         if token:
             request.headers[_HEADER_NAME] = token
-        yield request
+        return request
 
 
 # ---------------------------------------------------------------------------

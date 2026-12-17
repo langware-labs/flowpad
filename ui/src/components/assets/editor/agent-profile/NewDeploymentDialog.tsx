@@ -207,9 +207,10 @@ export function NewDeploymentDialog({
       .deployDefaults()
       .then((defaults) => {
         if (!alive) return;
-        setEnvironments(defaults.environments);
-        setEnvironment((current) => (environmentChosen ? current : defaults.environment));
-        setRecommended(defaults.main_agent_id ?? null);
+        // The hub answers with just these two; a reply missing either leaves the dialog's own defaults.
+        if (Array.isArray(defaults?.environments)) setEnvironments(defaults.environments);
+        if (defaults?.environment) setEnvironment((current) => (environmentChosen ? current : defaults.environment));
+        setRecommended(defaults?.main_agent_id ?? null);
         setHeadCommit(defaults.source_ref ?? '');
       })
       .catch(() => {});

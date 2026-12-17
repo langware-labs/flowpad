@@ -7,6 +7,7 @@ exists for. Sites that walk something other than a user project tree (a
 sessions dir under ~/.codex, a temp extraction dir, a mount already pruned by
 the caller) are allowed with the reason recorded beside them.
 """
+
 from __future__ import annotations
 
 import re
@@ -31,6 +32,7 @@ ALLOWED: dict[str, str] = {
         "walks ONE app's folder for its newest mtime, pruning generated dirs, dot dirs and the app's "
         "own build output on every level, and gives up past WALK_LIMIT files"
     ),
+    "flow_sdk/core/compute/project_versions.py": "lists ONE project's .git folder to keep it in a version; its files come from git",
     "flow_sdk/datasets/stores.py": "walks ONE dataset's rows/ folder (its store folder or working copy), never a project tree",
     "flow_sdk/assets/hub_repo_sync.py": (
         "pull-back mirrors ONE asset folder from its hub checkout: every file of the checkout in, and the "

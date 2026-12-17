@@ -158,6 +158,9 @@ def test_deployments_lists_the_projects_deployments_and_deploys_nothing(app, mon
 
     assert result.exit_code == 0, result.stdout
     assert "d-1" in result.stdout and "running" in result.stdout
+    # By parent: a hub placement's project_id can name the project's clone on its machine.
+    asked = next(json.loads(c[2]["filter"]) for c in calls if c[1].endswith("/deployment"))
+    assert list(asked) == ["parent_type_id"] and asked["parent_type_id"].startswith("project-")
     assert not [c for c in calls if c[0] == "POST"]
 
 

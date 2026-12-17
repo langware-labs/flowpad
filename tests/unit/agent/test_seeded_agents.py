@@ -4,6 +4,7 @@ Every flowpad-internal launch runs through one of these, so a malformed
 agent.json or a missing model would show up as a mysterious expensive launch
 rather than a parse error. Pin both here, where it is a fast unit test.
 """
+
 from pathlib import Path
 
 import pytest
@@ -14,10 +15,33 @@ from tests.unit.agent._parse import parse_agent_document
 AGENT_ROOT = Path(flowpad_assistant_project_root()) / "agentic-assets" / "agent"
 
 EXPECTED = {
-    "artifact-setup", "asset-cleanup", "capability-installer", "chrome-auth",
-    "cloud-error-fixer", "contact_match", "diagnose", "email-summarizer", "emailer", "git-setup", "linkedin-poster", "linkedin-reader", "stream-inbox-classifier",
-    "migration-runner", "prompt-runner", "provisioner", "recap", "setup-fixer", "slack-poster", "slack-summarizer", "task-analyze", "task_recap",
-    "telegram-poster", "telegram-reader", "vibe", "whatsapp-reader",
+    "artifact-setup",
+    "asset-cleanup",
+    "capability-installer",
+    "chrome-auth",
+    "cloud-error-fixer",
+    "deployer",
+    "contact_match",
+    "diagnose",
+    "email-summarizer",
+    "emailer",
+    "git-setup",
+    "linkedin-poster",
+    "linkedin-reader",
+    "stream-inbox-classifier",
+    "migration-runner",
+    "prompt-runner",
+    "provisioner",
+    "recap",
+    "setup-fixer",
+    "slack-poster",
+    "slack-summarizer",
+    "task-analyze",
+    "task_recap",
+    "telegram-poster",
+    "telegram-reader",
+    "vibe",
+    "whatsapp-reader",
 }
 
 
@@ -83,12 +107,7 @@ def test_shipped_agent_parses_and_is_cheap(path: Path):
     expected = COSTLIER_BY_DESIGN.get(path.parent.name)
     model = parsed.get("model")
     if expected is None:
-        assert model in CHEAP, (
-            f"{path.parent.name} is on {model}, expected the cheap tier "
-            f"(one of {sorted(CHEAP)})"
-        )
+        assert model in CHEAP, f"{path.parent.name} is on {model}, expected the cheap tier (one of {sorted(CHEAP)})"
     else:
-        assert model == expected, (
-            f"{path.parent.name} is on {model}, expected {expected}"
-        )
+        assert model == expected, f"{path.parent.name} is on {model}, expected {expected}"
     assert parsed.get("worker_type") == "claude"

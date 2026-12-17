@@ -16,7 +16,9 @@ id: c6dd1677-6502-4d36-95e8-5036b01e58bc
 > the one enforced tool limit is `disallowed_tools` on a Claude worker — use it too for a
 > command the agent must never run.
 > **4. Done means a reply the user saw.** An agent is finished after a test round the
-> user ran (`references/validation-loop.md`), not when its files exist.
+> user ran (`references/validation-loop.md`), not when its files exist. Before you call
+> it done, check the agent's output against its source (the real logs, API or file it
+> reports on): the counts and the items must match, not only look plausible.
 > **5. Deploying, credentials, email and phone reach real people.** Do them only on
 > the user's explicit go, after saying who will be reachable.
 

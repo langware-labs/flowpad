@@ -10,8 +10,8 @@ implementing the ``WorkerDriver`` Protocol and registering with ``get_driver``.
 from __future__ import annotations
 
 import asyncio
-import functools
 import contextvars
+import functools
 import json
 import logging
 import os
@@ -39,8 +39,7 @@ from flow_sdk.assets.folder import AssetFolder
 from flow_sdk.assets.usage import AssetUsage
 from flow_sdk.builtin.agent_hook import HookEventType
 from flow_sdk.builtin.agentic_process import session_status as ss
-from flow_sdk.builtin.agentic_process import transcript_cache
-from flow_sdk.builtin.agentic_process import worker_identity
+from flow_sdk.builtin.agentic_process import transcript_cache, worker_identity
 from flow_sdk.builtin.agentic_process.activity_bridge import (
     end_process_activity,
     sync_process_activity,
@@ -1077,11 +1076,19 @@ class AgenticProcess(Entity):
             toplog.log(
                 "needs_you",
                 "status process=%s %s->%s needs_you %s->%s dismissed=%s visible=%s type=%s",
-                self.id, before, status, needed_you, self.needs_you, dismissed, bool(self.visible), self.process_type,
+                self.id,
+                before,
+                status,
+                needed_you,
+                self.needs_you,
+                dismissed,
+                bool(self.visible),
+                self.process_type,
             )
 
-            recap_trigger.note(str(self.id), status, self.needs_you, needed_you=needed_you,
-                               launch_failure=self.launch_failure)
+            recap_trigger.note(
+                str(self.id), status, self.needs_you, needed_you=needed_you, launch_failure=self.launch_failure
+            )
 
     def apply_status(self, event: StatusEvent, **facts) -> bool:
         """Move ``status`` by *event* on this instance; True when it changed. The caller saves.
@@ -1167,8 +1174,11 @@ class AgenticProcess(Entity):
         the live worker wrote a finished turn. A tail older than this worker is a previous worker's."""
         from flow_sdk.builtin.agentic_process.status_predicates import _tail_predates_worker  # noqa: PLC0415
 
-        return bool(self.pty_mode) and self.status == ss.READY and not _tail_predates_worker(self) and bool(
-            (self.context_data or {}).get(AgenticProcessContextKey.WORKER_STARTED_AT.value)
+        return (
+            bool(self.pty_mode)
+            and self.status == ss.READY
+            and not _tail_predates_worker(self)
+            and bool((self.context_data or {}).get(AgenticProcessContextKey.WORKER_STARTED_AT.value))
         )
 
     def _asked_event(self) -> StatusEvent:
@@ -1183,8 +1193,14 @@ class AgenticProcess(Entity):
 
     async def set_dismissed(self, dismissed: bool = True) -> bool:
         """The person reviewed this status (or took that back). True when the flag changed."""
-        toplog.log("needs_you", "dismiss process=%s dismissed=%s changed=%s status=%s",
-                   self.id, dismissed, self.dismissed != dismissed, self.status)
+        toplog.log(
+            "needs_you",
+            "dismiss process=%s dismissed=%s changed=%s status=%s",
+            self.id,
+            dismissed,
+            self.dismissed != dismissed,
+            self.status,
+        )
         if self.dismissed == dismissed:
             return False
         self._project_status(self.status, dismissed)
@@ -3004,9 +3020,16 @@ class AgenticProcess(Entity):
         """
         if ss.family(self.status) == "waiting":
             return False  # the agent asked: a queued prompt is held, never sent as the answer
+        if self._deployment_in_standby():
+            return False  # its code is being changed: ``Deployment.stand_by`` drains the queue when that is over
         if is_ready_for_input(self, worker_status=worker_status):
             return True
         return not self.pty_mode and not getattr(self, "_turn_in_flight", False) and ss.is_startable(self.status)
+
+    def _deployment_in_standby(self) -> bool:
+        from flow_sdk.builtin.deployment_process import in_standby  # noqa: PLC0415
+
+        return bool(self.deployment_id) and in_standby(str(self.deployment_id))
 
     def _schedule_queue_drain(self, source: str) -> None:
         """Fire-and-forget a drain attempt; never block the caller."""
@@ -4790,6 +4813,16 @@ class AgenticProcess(Entity):
                 message=f"process not sendable (status={self.status})",
                 status_code=409,
             )
+
+        if self._deployment_in_standby():
+            if _turn_permission_mode is not None:  # the queue carries text only: the turn would run in another mode
+                return ApiFailResponse(
+                    message="the agent is being updated: send this again when that is done", status_code=409
+                )
+            await self._enqueue(message, source="ui")
+            held = StreamingResponseHandler()
+            await held.on_end()
+            return _sse_response(held)  # no turn to follow yet: it runs, like any queued one, after the standby
 
         lock = keyed_loop_lock(_PROMPT_LOCKS, str(self.id))
         if lock.locked():
@@ -6746,10 +6779,12 @@ class AgenticProcess(Entity):
             "custom_instruction_dirs": [str(assets.assets_dir)],
         }
 
-    @classmethod
-    def _process_asset_context_kwargs(cls, prepared: PreparedProcessAssets) -> dict[str, Any]:
+    def _process_asset_context_kwargs(self, prepared: PreparedProcessAssets) -> dict[str, Any]:
+        from flow_sdk.builtin.agent_run import DEFINITION  # noqa: PLC0415
+
         return {
-            **cls._instruction_context_kwargs(prepared.instruction_assets),
+            **self._instruction_context_kwargs(prepared.instruction_assets),
+            "follows_definition": DEFINITION in (self.context_data or {}),
             "plugin_dirs": list(prepared.hook_runtime.plugin_dirs),
             "extra_config_overrides": [
                 *prepared.hook_runtime.config_overrides,
@@ -8052,7 +8087,9 @@ class AgenticProcess(Entity):
     @property
     def is_idle(self) -> bool:
         """True when the session has no worker and none is coming up or going down."""
-        return not (bool(self.shell_id) or not self.pty_mode) or not ss.has_worker(self.status, pty_mode=bool(self.pty_mode))
+        return not (bool(self.shell_id) or not self.pty_mode) or not ss.has_worker(
+            self.status, pty_mode=bool(self.pty_mode)
+        )
 
     async def is_detached(self) -> bool:
         """Whether this session's worker runs with no terminal attached; keeps ``detached`` current."""

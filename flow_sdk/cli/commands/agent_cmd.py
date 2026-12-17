@@ -31,6 +31,7 @@ from typing_extensions import Annotated
 
 from flow_sdk.cli.commands._common import (
     backend_frames,
+    current_process_id,
     discover_port,
     fail,
     get_graph_json,
@@ -117,6 +118,10 @@ def deploy(
         bool,
         typer.Option("--move", help="The agent runs on another machine: move that deployment, cleaning the old one."),
     ] = False,
+    deployment: Annotated[
+        Optional[str],
+        typer.Option("--deployment", help="The deployment to update, by id, when the agent has several there."),
+    ] = None,
     machine_size: Annotated[
         Optional[DeployMachineSize], typer.Option("--machine-size", help="The cloud machine's size for this deploy.")
     ] = None,
@@ -140,6 +145,8 @@ def deploy(
         body["identity"] = identity
     if move:
         body["confirm_move"] = True
+    if deployment:
+        body["deployment_id"] = deployment
     if machine_size:
         body["machine_size"] = machine_size.value
     if value:
@@ -243,7 +250,9 @@ def schedule(
     deliver_to: Annotated[
         str,
         typer.Option(
-            "--deliver-to", help="Who each run's result goes to: their email. Each run opens a new conversation."
+            "--deliver-to",
+            help="Who each run's result goes to, in a conversation of their own: their email. Left out by a deployed "
+            "agent asked in a Flowpad conversation, the results go to that conversation.",
         ),
     ] = "",
     timezone: Annotated[str, typer.Option("--timezone", help="IANA timezone of the cron expression.")] = "",
@@ -257,6 +266,8 @@ def schedule(
         body["deliver_to"] = deliver_to
     if timezone:
         body["timezone"] = timezone
+    if process_id := current_process_id():
+        body["process_id"] = process_id
     data = post_graph_json(graph_url(port, f"agent/{row['id']}/add_schedule"), body, on_error=_refused)
     ok({"agent_id": str(row["id"]), "schedule": data, "link": f"/dock/automations?trigger={data['id']}"})
 
@@ -289,9 +300,9 @@ def deployments(agent: Annotated[str, typer.Argument(help="The agent's name or i
     """List the deployments of AGENT's project and where each stands. Reads only; deploys nothing."""
     port = discover_port(required=True)
     project_id = str(_agent_row(port, agent)["project_id"])
-    rows = get_graph_json(
-        graph_url(port, "deployment"), params={"filter": json.dumps({"project_id": project_id})}, on_error=_refused
-    )
+    # By parent: a hub placement's ``project_id`` can name the project's clone on its machine.
+    match = {"parent_type_id": f"project-{project_id}"}
+    rows = get_graph_json(graph_url(port, "deployment"), params={"filter": json.dumps(match)}, on_error=_refused)
     ok(
         {
             "deployments": [

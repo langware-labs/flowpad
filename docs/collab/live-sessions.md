@@ -105,6 +105,7 @@ contact's prompts ran on a host 2 s after arrival with no click).
 | `prompts_used` | host authoritative | answered turns; a failed turn does not count |
 | `requested_turn_kinds` | guest proposes via the start marker; host fill-only | the kinds the guest asked to run; None = prompts only |
 | `turn_kinds` | host, at Approve | the kinds this session may run; never taken from a guest's snapshot |
+| `approved_here` | host, at Approve | this machine is the one it was approved on, so the only one that runs its turns: not another member's, nor the host's second computer. Never shipped |
 | `host_version` | host, at Approve | the host's Flowpad version; None on an approved session = a host that predates turn kinds |
 | `host_process_id`, `project_id` | host, never shipped | host-local, excluded from `SNAPSHOT_FIELDS` |
 
@@ -114,6 +115,9 @@ message; the starting prompt's carrier carries
 `prompt_preview = {"session_start": {"reply_policy": …, "prompt_limit": 1}}` (`prompt_limit` only on a prompt request); lifecycle lines
 carry `{"live_session_event": …}`. The hub stores and fans out; it never
 inspects or approves. The host backend is the trust boundary.
+
+**Who may act:** only the host approves, declines or changes its settings; the host or the guest ends it; anyone else in
+the conversation reads it. What this machine already holds decides who the host is, never what a snapshot leaves out.
 
 **The one inbound gate** (`decide_inbound_prompt(status)`):
 terminal → ignore; IDLE/RUNNING/ERROR →

@@ -50,6 +50,8 @@ export interface SessionCardProps {
   promptText?: string | null;
   /** Prompt request, guest + done: what the host's run did, as sent back with the answer — opens from View run. */
   runSummary?: PromptRunSummary | null;
+  /** On a ticket: the live session's newest answered turn, shown under the line to everyone on the ticket. */
+  lastTurn?: { prompt: string; answer: string } | null;
 }
 
 const TONE: Record<SessionCardState, string> = {
@@ -127,6 +129,7 @@ export function SessionCard({
   onRunAgain,
   promptText,
   runSummary,
+  lastTurn,
 }: SessionCardProps) {
   const [runOpen, setRunOpen] = useState(false);
   const { t } = useLingui();
@@ -295,7 +298,8 @@ export function SessionCard({
                 </button>
               )}
               {done && chatProcessId && <OpenSessionChatButton processId={chatProcessId} />}
-              {(state === 'active' || done) && button('open', async () => onOpen(), secondary, <Trans>Open</Trans>)}
+              {(state === 'active' || done) &&
+                button('open', () => Promise.resolve(onOpen()), secondary, <Trans>Open</Trans>)}
               {((role === 'guest' && (state === 'pending' || state === 'requesting')) || state === 'active') &&
                 button('disconnect', onDisconnect, secondary, <Trans>Cancel</Trans>)}
             </span>
@@ -337,7 +341,7 @@ export function SessionCard({
     );
   }
 
-  return row(
+  const line = row(
     'live',
     state,
     t`Open the live session`,
@@ -385,7 +389,7 @@ export function SessionCard({
           approvedKinds={approved.length > 1 ? kindsLine(approved) : undefined}
         />
       )}
-      {role === 'guest' && session && (state === 'active' || state === 'pending') && (
+      {role !== 'host' && session && (state === 'active' || state === 'pending') && (
         <HostApprovalChip hostName={host} pending={state === 'pending'} />
       )}
       {failedLive && (
@@ -425,5 +429,18 @@ export function SessionCard({
           )}
       </span>
     </>,
+  );
+  if (!lastTurn) return line;
+  return (
+    <div className="flex flex-col gap-0.5">
+      {line}
+      <div
+        className="me-2 ms-6 max-w-2xl border-s-2 border-border ps-3 font-mono text-xs"
+        data-testid="session-card-last-turn"
+      >
+        {lastTurn.prompt && <p className="truncate text-foreground">❯ {sessionTitle(lastTurn.prompt, 200)}</p>}
+        <p className="line-clamp-3 whitespace-pre-wrap break-words text-muted-foreground">{lastTurn.answer}</p>
+      </div>
+    </div>
   );
 }

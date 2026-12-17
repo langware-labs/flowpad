@@ -92,3 +92,36 @@ def test_one_freeze_is_a_warning_and_none_is_silent(tmp_path):
     (folder / "a_hang.json").write_text(json.dumps(_hang(time.time() - 60, 4000000)))
     (finding,) = d.check_renderer_failures(settings)
     assert finding.severity == "warning"
+
+
+def test_an_exception_is_quoted_not_the_header_of_its_traceback():
+    lines = ["Traceback (most recent call last):", '  File "a.py", line 1', "    x()", "ValueError: taken", "INFO ok"]
+    assert _diagnose().errors_in([*lines, *lines, "2026 ERROR: boom"]) == ["ValueError: taken", "2026 ERROR: boom"]
+
+
+def test_the_agents_proof_travels_without_secrets_or_what_was_open(tmp_path):
+    from flow_sdk.cli.commands.diagnose_cmd import _read_evidence
+
+    page = "http://localhost:9007/dock/project/p1/editor/html/vfs/Users/dana/secret-plan.html?stateKey=abc"
+    (tmp_path / "1-froze.log").write_text(f"18:41:21 renderer hung url={page}\napi_key=abcd1234efgh\n")
+    (tmp_path / "2-empty.log").write_text("")
+
+    (proof,) = _read_evidence(tmp_path)
+
+    assert proof.file == "1-froze.log"
+    assert proof.lines[0] == "18:41:21 renderer hung url=http://localhost:9007/dock/project/editor"
+    assert "abcd1234efgh" not in proof.lines[1]
+
+
+def test_a_log_line_does_not_say_who_the_person_is():
+    from flow_sdk.diagnose.baseline import hide_personal
+
+    said = {
+        "login dana.levi@example.co.il ok": "login [email] ok",
+        "GET /api/user?mail=dana%40example.com": "GET /api/user?mail=[email]",
+        'File "/Users/dana/work/a.py", line 3': 'File "/Users/[user]/work/a.py", line 3',
+        r"C:\\Users\\dana\\a.py": r"C:\\Users\\[user]\\a.py",
+        "/home/dana/.claude/projects/-Users-dana-work": "/home/[user]/.claude/projects/-Users-[user]-work",
+        "flowpad@0.2.297 loaded /api/v1/users/list": "flowpad@0.2.297 loaded /api/v1/users/list",
+    }
+    assert {line: hide_personal(line) for line in said} == said

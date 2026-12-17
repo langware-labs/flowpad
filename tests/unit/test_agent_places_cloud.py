@@ -190,6 +190,49 @@ async def test_a_redeploy_is_adopted_after_the_hubs_row_was_mirrored_onto_this_m
     assert (await adopt_deployment(record)).parent_type_id == f"project-{agent.project_id}"
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.redeploy_same_placement.rules: FAILING? a redeploy must continue
+#       its agent's own placement - read this tag's rules before touching _continuable
+# flowpad:endcapsule tag
+@pytest.mark.asyncio
+async def test_a_redeploy_continues_its_agents_placement_behind_one_with_no_agent(tmp_path):
+    from flow_sdk.builtin.agent_cloud_deploy import DeployContext, _unplaced
+    from flow_sdk.builtin.project import Project
+
+    agent = await _agent(tmp_path, "redeploy")
+    project = await Project.get_by_id(agent.project_id)
+    bare = await _cloud_place(agent, environment="production")
+    bare.main_agent_id = None
+    await bare.save()
+    live = await _cloud_place(agent, environment="production")
+
+    ctx = DeployContext(project, agent, None, "production", "e2b", None)
+    assert await _unplaced(ctx) == str(live.id)
+
+
+@pytest.mark.asyncio
+async def test_a_deploy_that_could_mean_two_placements_is_refused_unless_it_names_one(tmp_path):
+    from flow_sdk.builtin.agent_cloud_deploy import DeployContext, SeveralPlacements, _refuse_several
+    from flow_sdk.builtin.project import Project
+
+    agent = await _agent(tmp_path, "two-places")
+    project = await Project.get_by_id(agent.project_id)
+    first = await _cloud_place(agent, environment="production")
+    second = await _cloud_place(agent, environment="production")
+    await _cloud_place(agent, environment="staging")
+
+    ctx = DeployContext(project, agent, None, "production", "e2b", None)
+    with pytest.raises(SeveralPlacements) as refused:
+        await _refuse_several(ctx)
+    assert {d["id"] for d in refused.value.deployments} == {str(first.id), str(second.id)}
+
+    ctx.deployment_id = str(second.id)
+    await _refuse_several(ctx)
+
+
 @pytest.mark.asyncio
 async def test_an_own_machine_deploy_continues_only_the_placement_on_that_machine(tmp_path):
     from flow_sdk.builtin.agent_cloud_deploy import DeployContext, _unplaced
@@ -220,7 +263,7 @@ async def test_an_own_machine_deploy_continues_only_the_placement_on_that_machin
 # data:
 #   tags:
 #     breadcrumb.test.own_machine_continue.rules: FAILING? a retried own-machine deploy
-#       must continue its planned row - read this tag's rules before touching Deployment.find_existing
+#       must continue its planned row - read this tag's rules before touching _continuable
 # flowpad:endcapsule tag
 @pytest.mark.asyncio
 async def test_an_own_machine_deploy_continues_the_row_it_planned_before_a_machine(tmp_path):
@@ -287,19 +330,6 @@ async def test_a_deploy_to_another_machine_is_refused_until_the_move_is_confirme
     monkeypatch.setattr(agent_cloud_deploy, "_machine_name", named)
     with pytest.raises(AlreadyPlaced, match="move already runs on box-x"):
         await agent_cloud_deploy.run_deployment_steps(project, None, agent, provider="e2b")
-
-
-@pytest.mark.asyncio
-async def test_a_deploy_to_another_environment_is_refused_while_the_agent_runs_in_one(tmp_path):
-    from flow_sdk.builtin.agent_cloud_deploy import PlacedInOtherEnvironment, run_deployment_steps
-
-    agent = await _agent(tmp_path, "envs")
-    staging = await _cloud_place(agent, environment="staging")
-    project = SimpleNamespace(typeid=f"project-{agent.project_id}", name="p", id=agent.project_id)
-
-    with pytest.raises(PlacedInOtherEnvironment, match="envs already runs in staging") as refused:
-        await run_deployment_steps(project, None, agent, "production", provider="e2b")
-    assert refused.value.deployment_id == str(staging.id)
 
 
 @pytest.mark.asyncio

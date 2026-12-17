@@ -252,6 +252,8 @@ async def test_on_a_deployment_of_the_agent_the_schedule_is_flowpad_clouds(tmp_p
         remove_deployed_schedule,
         schedule_block,
     )
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.data_source import DataSource
     from flow_sdk.cloud_client.hub_proxy import HubProxy
 
     agent = await _agent(tmp_path, "sched-cloud")
@@ -284,6 +286,17 @@ async def test_on_a_deployment_of_the_agent_the_schedule_is_flowpad_clouds(tmp_p
     assert row["deliver_to"] == "me@example.com"
     assert f"flow agent schedule {agent.id}" in await schedule_block(agent)
     assert f"flow agent unschedule {agent.id}" in await schedule_block(agent)
+
+    # Asked in one of the agent's hub conversations, the hub is told which message asked.
+    assert row["asked_in"] == ""
+    source = DataSource(name="conversations", provider="conversations", status="active")
+    await source.save()
+    process = AgenticProcess(name="answering")
+    done, now = (f"{source.id}:conversations:acct/conv:{key}" for key in ("earlier", "asking"))
+    process.context_data = {"turns": {now: {"status": "started"}, done: {"status": "done"}}}
+    await process.save()
+    await add_cloud_schedule(agent, {**BODY, "process_id": process.id})
+    assert sent[-1][3]["asked_in"] == "asking"
 
     sent.clear()
     listed = await list_schedules(agent)

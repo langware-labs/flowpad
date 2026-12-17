@@ -34,7 +34,7 @@ import {
 } from '@sdk';
 import { isValidIdentifier } from '@sdk/models/TypeId';
 import { profileLabel } from '@sdk/models/MessageEnvelope';
-import { SenderKind, senderOf } from '@sdk/models/MessageSender';
+import { SenderKind, senderOf, ticketSenderId } from '@sdk/models/MessageSender';
 import { useEntity } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useStagedMessageReview } from '@src/components/conversation/StagedMessageReview';
@@ -586,7 +586,9 @@ export function FlowMessageBubble({
   const wireSenderName = fm.sender_name?.trim() || null;
   // A ticket's side is read as its requester reads it, by everyone: every sender but the requester is the desk.
   const deskBrand =
-    isHelpdesk && (requesterId ? fm.sender_id !== requesterId : !isCurrentUser) ? deskName || wireSenderName : null;
+    isHelpdesk && (requesterId ? ticketSenderId(fm) !== requesterId : !isCurrentUser)
+      ? deskName || wireSenderName
+      : null;
   let displayName: string;
   if (overrideName) {
     displayName = overrideName;

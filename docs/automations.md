@@ -181,6 +181,10 @@ cloud schedule keeps it on the hub row's action.
 | this machine, signed in as an agent | fails: an agent may not open a conversation |
 | Flowpad cloud, on a machine signed in as an agent | writes into the schedule's one conversation, which the hub makes. Only the schedule's owner may receive it |
 
+**Asked in a Flowpad conversation, a deployed agent reports there**, to everyone in it, when no `--deliver-to` is
+given. The app sends the hub the message the session is answering (`_asked_in`, from the turn record, never the
+agent's word); the hub checks that the agent's owner wrote it and that both are in that conversation.
+
 **A deployed agent schedules itself** with `flow agent schedule <agent> "<prompt>" --name … --cron …
 [--timezone …] [--deliver-to …]`; its system prompt tells it to (`schedule_block`). The row is made on Flowpad
 cloud, whose clock wakes a paused machine; it belongs to the person who deployed the agent. The hub limits how

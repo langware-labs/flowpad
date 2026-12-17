@@ -15,12 +15,14 @@ mistakes a recycled pid for it. The typed command names the deployment (``python
 a loop still importing — before it takes the lock — is found by its command line. The shell stays when the loop ends: its output is the record of
 what ran, and ↑ Enter runs it again.
 """
+
 from __future__ import annotations
 
 import asyncio
 import os
 import shlex
 import sys
+import time
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from pathlib import Path
@@ -49,7 +51,11 @@ def stock(deployment_id: str) -> str:
     the line that runs it for *deployment_id* — what the app runs by default, as editable code."""
     from flow_sdk.builtin import deployment_loop  # noqa: PLC0415
 
-    return Path(deployment_loop.__file__).read_text(encoding="utf-8").rstrip("\n") + "\n" + RUN.format(deployment_id=deployment_id)
+    return (
+        Path(deployment_loop.__file__).read_text(encoding="utf-8").rstrip("\n")
+        + "\n"
+        + RUN.format(deployment_id=deployment_id)
+    )
 
 
 def _home() -> Path:
@@ -147,6 +153,33 @@ def pid_of(deployment) -> Optional[int]:
     return _starting(deployment)
 
 
+#: A standby nobody ended (whoever asked for it died) is over after this long, so an agent never stays silent.
+STANDBY_SECONDS = 1800
+
+
+def _standby_path(deployment_id: str) -> Path:
+    return _home() / f"{deployment_id}.standby"
+
+
+def enter_standby(deployment_id: str) -> None:
+    """Have the deployment answer nobody while its code is changed: its loop ends after the answer it is giving and is
+    not started again. Messages wait in their channels, and are answered once the standby ends."""
+    path = _standby_path(deployment_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.touch()
+
+
+def leave_standby(deployment_id: str) -> None:
+    _standby_path(deployment_id).unlink(missing_ok=True)
+
+
+def in_standby(deployment_id: str) -> bool:
+    try:
+        return time.time() - _standby_path(deployment_id).stat().st_mtime < STANDBY_SECONDS
+    except FileNotFoundError:
+        return False
+
+
 class ProcessKey(NamedTuple):
     """A process's last two argv words — ``<file> <deployment id>`` for a deployment's loop."""
 
@@ -228,6 +261,8 @@ def loop_state(deployment) -> tuple[str, str]:
             if not _try_lock(fh):
                 return "alive", ""
             _unlock(fh)
+    if in_standby(str(deployment.id)):
+        return "starting", "the agent is being upgraded"
     if _starting(deployment) is not None:
         return "starting", "the loop's process is starting"
     return "failing", "no process runs this deployment's loop"
@@ -330,6 +365,16 @@ async def close_shell(deployment) -> None:
 
 
 __all__ = [
-    "DEPLOYMENT_ENV", "SHELL_LABEL", "alive", "close_shell", "command_of", "file_of", "hold", "pid_of", "process_table",
-    "shell_id_of", "start", "stop",
+    "DEPLOYMENT_ENV",
+    "SHELL_LABEL",
+    "alive",
+    "close_shell",
+    "command_of",
+    "file_of",
+    "hold",
+    "pid_of",
+    "process_table",
+    "shell_id_of",
+    "start",
+    "stop",
 ]

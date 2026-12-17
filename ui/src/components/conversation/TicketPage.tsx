@@ -33,7 +33,7 @@ const SPLIT_KEY = 'flowpad.ticket-page.split';
 const SPLIT_MIN = 28;
 const SPLIT_MAX = 72;
 const EMPTY_FEED = { items: [], hasOlder: false };
-/** A side that has not answered yet: the merge draws nothing until it has. */
+/** A side that has not answered yet. */
 const PENDING_FEED = { items: [], hasOlder: false, loaded: false };
 const DIM = 0.45;
 
@@ -180,13 +180,14 @@ export function TicketPage(props: TicketPageProps) {
     () => ({
       place: place('customer'),
       onFeed: setCustomer,
+      staff: candidates,
       controlsSlot,
       statusSlot,
       composerSlot: replySlot,
       placeholder: t`Reply to ${asker}`,
       locked: { unpicked: t`Pick up to reply to ${asker}`, closed: t`Closed — reopen to reply to ${asker}` },
     }),
-    [place, controlsSlot, statusSlot, replySlot, asker, t],
+    [place, candidates, controlsSlot, statusSlot, replySlot, asker, t],
   );
   const teamEmbed = useMemo<ConversationEmbed>(
     () => ({

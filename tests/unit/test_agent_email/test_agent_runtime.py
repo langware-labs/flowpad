@@ -6,7 +6,7 @@ import pytest
 
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.builtin.agent import Agent
-from flow_sdk.builtin.agent_serve import TurnEngine, answer
+from flow_sdk.builtin.agent_serve import Turn, TurnEngine, _grant_reads, answer, stamp_turn, turns_of
 from flow_sdk.builtin.agentic_process import AgenticProcess
 from flow_sdk.builtin.data_source import DataSource
 from flow_sdk.builtin.message_thread import MessageThread
@@ -134,3 +134,45 @@ async def test_a_reused_session_runs_on_the_definitions_current_model(mail_db, t
     cleared.cli_config = {**cleared.cli_config, "model": "user-choice"}
     await cleared.save()
     assert (await engine.process_for(session)).cli_config["model"] == "user-choice"
+
+    agent.system_prompt = "Answer as the new agent."  # a new definition that still names no model
+    await agent.save()
+    assert (await engine.process_for(session)).cli_config["model"] == "user-choice"
+
+
+async def test_an_ongoing_conversation_keeps_its_model_when_the_agent_moves_to_another_worker(mail_db, tmp_path):
+    """Its worker stays, so the new worker's model is not one it can run; the new prompt still reaches it."""
+    agent = await _agent(f"worker-moves-{mint_uuid()[:8]}")
+    engine = TurnEngine(agent, await agent.local_deployment(), workdir=str(tmp_path))
+    session = f"conversation-{mint_uuid()}"
+    first = await engine.process_for(session)
+
+    agent.worker_type, agent.model, agent.system_prompt = "codex", "gpt-5", "Answer as the new agent."
+    await agent.save()
+    for _ in range(2):  # and the next message, which finds nothing more to change
+        again = await engine.process_for(session)
+        assert (again.id, again.worker_type, again.cli_config["model"]) == (first.id, first.worker_type, "haiku")
+        assert again.context_data["instructions"].startswith("Answer as the new agent.")
+
+
+async def test_an_ongoing_conversation_follows_an_upgraded_definition(mail_db, tmp_path):
+    """The new prompt and tools reach it; what was said, and the files its messages were granted, stay."""
+    agent = await _agent(f"prompt-moves-{mint_uuid()[:8]}")
+    agent.allowed_tools = ["Bash(old)"]
+    await agent.save()
+    engine = TurnEngine(agent, await agent.local_deployment(), workdir=str(tmp_path))
+    session = f"conversation-{mint_uuid()}"
+    first = await engine.process_for(session, context={"workflow": "mail"})
+    await _grant_reads(first, Turn(session=session, key="k", body="b", reads=("/in/a.pdf",)))
+    first.session_id = mint_uuid()
+    await stamp_turn(first, "k", {"status": "done", "text": "hi"})
+
+    agent.system_prompt, agent.allowed_tools = "Answer as the new agent.", ["Bash(new)"]
+    await agent.save()
+    again = await engine.process_for(session, context={"workflow": "mail"})
+
+    assert again.id == first.id and again.session_id == first.session_id
+    assert again.context_data["instructions"].startswith("Answer as the new agent.")
+    assert "formal mail agent" not in again.context_data["instructions"]
+    assert again.cli_config["allowed_tools"] == ["Bash(new)", "Read(//in/a.pdf)"]
+    assert again.context_data["workflow"] == "mail" and turns_of(again)["k"]["text"] == "hi"
