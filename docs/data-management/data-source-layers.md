@@ -158,7 +158,10 @@ its setup is the person's alone both ask it. `_auth` stays for `credentials` (va
 5.8 holds already: a dependency's `vars` maps the source's own key to the Credential's variable
 (`ingest/credentials._declared`), so a source reads a value under its own name.
 
-Waiting on a decision: 5.2 (with 9.1) and 5.3 (sources reading through `load`).
+5.2: creating a source declares no Credential. A connection it reads through is derived from the source each
+time setup is read, and goes when the source goes (approved 2026-12-17).
+
+Waiting on a decision: 5.3 (sources reading through `load`).
 
 Reconnect: a source whose sign-in was refused says Reconnect on its row, and its setup panel asks for the group the refusal named.
 

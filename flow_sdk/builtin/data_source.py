@@ -1380,11 +1380,7 @@ class DataSource(SetupSkippable, Entity):
                 if stamped:
                     self.channel = stamped
         self._stamp_origin()
-        created = not self.exist_in_db
-        saved = await super().save(*args, **kwargs)
-        if created:
-            await self._declare_connections()
-        return saved
+        return await super().save(*args, **kwargs)
 
     async def resolve_new(self) -> None:
         """Settle a row the indexer left NEW because its driver was not loaded: load it, decide, save
@@ -1475,28 +1471,6 @@ class DataSource(SetupSkippable, Entity):
         if is_agent_owner(self.owner):
             return await owning_agent(self) is not None
         return names_owner and str(self.owner) == str(await default_owner())
-
-    async def _declare_connections(self) -> None:
-        """A connection this source acts through IS a credential of its project (``kind: oauth``): declared at
-        create, covering the scopes this source needs — so the project's setup lists it like any credential.
-        Never fails a save: setup's own collect declares whatever this missed."""
-        if not self.project_id:
-            return
-        try:
-            from flow_sdk.builtin import credential_service  # noqa: PLC0415
-            from flow_sdk.builtin.project import Project  # noqa: PLC0415
-
-            needs = self.connections
-            wanted = {provider: needs.scopes(provider) for provider in needs.names()}
-            if not wanted:
-                return
-            project = await Project.get_by_id(str(self.project_id))
-            if project is None:
-                return
-            for provider, scopes in wanted.items():
-                await credential_service.declare_oauth(project, provider, list(scopes))
-        except Exception:  # noqa: BLE001 — a declaration is setup's to retry, never a reason to lose a source
-            logger.warning("data source %s: its connections were not declared", self.name, exc_info=True)
 
     def _needs_spec(self) -> bool:
         """True when any save-time rule below still has a question for the spec.

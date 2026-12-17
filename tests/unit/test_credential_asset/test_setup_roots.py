@@ -99,16 +99,12 @@ async def test_a_driver_or_template_alone_needs_nothing(project, templates, monk
     assert await project_setup.collect_requirements(project) == []
 
 
-async def test_a_derived_credential_stops_being_needed_with_its_source(project, catalogue, monkeypatch):
+async def test_a_connection_stops_being_needed_with_its_source(project, catalogue, monkeypatch):
     from flow_sdk.builtin.data_source import DataSource
 
     catalogue("google")
     source = DataSource(name="drive", provider="gdrive", project_id=str(project.id), read_only=True, config={})
-    await source.save()  # its create declares the connection, installed by the source
-    from flow_sdk.builtin.credential import Credential
-
-    google = await Credential.get("google", project)
-    assert google.derived, "a root installed it"
+    await source.save()  # declares no Credential: the need is derived from the source each time
 
     _only(monkeypatch, source)
     assert "google" in [r.name for r in await project_setup.collect_requirements(project)]

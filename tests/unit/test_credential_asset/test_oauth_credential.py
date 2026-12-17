@@ -142,8 +142,9 @@ async def test_an_oauth_credential_reads_its_state_from_the_connection(project, 
 
 
 @pytest.mark.asyncio
-async def test_creating_a_source_declares_the_connection_it_acts_through(project, catalogue):
-    from flow_sdk.builtin.credential import Credential
+async def test_creating_a_source_declares_no_credential_and_setup_still_lists_its_connection(project, catalogue):
+    from flow_sdk.builtin import project_setup
+    from flow_sdk.builtin.credential_resolver import credentials_in_scope
     from flow_sdk.builtin.data_source import DataSource
 
     catalogue("google")
@@ -151,9 +152,9 @@ async def test_creating_a_source_declares_the_connection_it_acts_through(project
                         config={})
     await source.save()
 
-    google = await Credential.get("google", project)
-    assert google.scope == "project" and google.is_oauth
-    assert DRIVE in google.scopes, "declared at create with what the source reads"
+    assert not [spec for spec, scope in await credentials_in_scope(project) if scope.project_id and spec.is_oauth]
+    (google,) = [r for r in await project_setup.collect_requirements(project) if r.name == "google"]
+    assert google.credential_kind == "oauth" and DRIVE in google.scopes
 
 
 @pytest.mark.asyncio
