@@ -301,3 +301,14 @@ async def test_an_optional_scope_group_is_its_own_suggestion_never_counted(proje
     rows = {r.requirement.group: r for r in await project_setup.collect_requirements(project) if r.requirement}
     assert rows[""].required and not rows["gmail"].required, "Gmail is its own row, suggested, beside Drive"
     assert rows["gmail"].requirement.scopes == ["gmail.readonly"]
+
+
+async def test_two_credentials_with_one_variable_name_are_told_to_rename_one(project):
+    def manifest(name: str) -> dict:
+        return {"name": name, "vars": {"SHARED_TOKEN": {}}, "setup": "`flow credentials set --stdin`."}
+
+    await save_credential(scope="user", manifest=manifest("mine-api"))
+    await save_credential(scope="project", project_id=str(project.id), manifest=manifest("project-api"))
+
+    (own,) = [r for r in await project_setup.collect_requirements(project) if r.name == "project-api"]
+    assert "shares a variable name with mine-api" in own.note

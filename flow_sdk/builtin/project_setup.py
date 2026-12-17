@@ -640,7 +640,24 @@ async def _collect(project: "Project", deployment_id: str = "") -> tuple[list[Se
         )
     # Checked on THIS computer, so a deployment's list has none: its machine installs its own.
     tools = [] if deployment_id else await _tool_rows(project, needs, skips)
-    return dependencies + tools + out + needs.gaps, needs
+    return dependencies + tools + _name_clashes(out, pairs) + needs.gaps, needs
+
+
+def _name_clashes(reqs: list[SetupRequirementSpec], pairs: Any) -> list[SetupRequirementSpec]:
+    """Two DIFFERENT Credentials (yours and the project's) declaring one variable name: the project's silently wins
+    when a value is read, so setup says it on each, and asks for another name (saving refuses it within one scope)."""
+    owners: dict[str, set[str]] = {}
+    for spec, _scope in pairs:
+        for var in spec.stored_var_names():
+            owners.setdefault(var, set()).add(spec.name)
+    out = []
+    for req in reqs:
+        others = sorted({o for v in req.vars for o in owners.get(v.env_var, ()) if o != req.name})
+        if req.kind == REQUIREMENT_PACK and others:
+            said = f"shares a variable name with {', '.join(others)}: give one of them another name"
+            req = req.model_copy(update={"note": f"{req.note}; {said}" if req.note else said})
+        out.append(req)
+    return out
 
 
 async def collect_requirements(project: "Project", deployment_id: str = "") -> list[SetupRequirementSpec]:
