@@ -24,12 +24,16 @@ BLOCK = ComputeOp(id=json.loads((FOLDER / "compute_op.json").read_text())["id"],
 
 @pytest.fixture
 def agent(monkeypatch):
-    """Answers the first Flowpad user in the digest; ``read`` is the digest it got."""
-    seen = []
+    """Answers ``seen.answer`` (else the first Flowpad user in the digest); ``seen`` is the digests it got."""
+
+    class Seen(list):
+        answer: str | None = None
+
+    seen = Seen()
 
     async def call(op, *, input, **_kw):
         seen.append(input)
-        return ReturnedValue.satisfied(value=ContactMatchSpec(candidate=input.people[0].id, reasons=["Same name"]))
+        return ReturnedValue.satisfied(value=ContactMatchSpec(candidate=seen.answer or input.people[0].id, reasons=["Same name"]))
 
     async def block():
         return BLOCK
@@ -54,6 +58,7 @@ async def row(conversation_id: str):
 @async_context
 async def test_trust_asks_who_the_sender_is_and_match_moves_them_onto_that_flowpad_user(agent):
     gadi = await User.upsert_contact(user_id=str(mint_uuid()), email=f"gadi-{mint_uuid()}@langware.ai", name="Gadi Tunes")
+    agent.answer = str(gadi.id)  # a shared database holds other users, so the digest's first is anyone
     conversation_id, handle = str(mint_uuid()), f"GadiTunes{mint_uuid()[:6]}"
     held = await github_message(conversation_id, handle)
     assert held.message_processing.classification == "blocked"
@@ -64,8 +69,7 @@ async def test_trust_asks_who_the_sender_is_and_match_moves_them_onto_that_flowp
     assert agent and agent[0].address == handle and str(gadi.id) in {p.id for p in agent[0].people}
     shown = await row(conversation_id)
     assert shown.display_name == handle and not shown.matching
-    offered = next((c for c in shown.candidates if c.id == str(gadi.id)), None)  # other tests' contacts may share the name
-    assert offered and offered.reasons == ["Same name"], "the row's ?"
+    assert shown.candidates[0].id == str(gadi.id) and shown.candidates[0].reasons == ["Same name"], "the row's ?"
 
     source = await User.get_by_id(shown.id)
     await match.accept(source, await User.get_by_id(gadi.id))
