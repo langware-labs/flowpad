@@ -9,7 +9,7 @@
  * the CopyRow redesign). The Command row reflects current CLI flags.
  */
 import { test, expect, type Page } from '@playwright/test';
-import { dismissSetupModal, gotoNewShell, startClaude, processIdFromUrl, waitForRunningSession, apiBase, sessionPopover, sessionAction, debugMenuButton, AP_HAS_CLAUDE_ONLY_CLI_FLAGS, AP_OPENER } from './_ap_helpers';
+import { dismissSetupModal, gotoNewShell, startClaude, processIdFromUrl, waitForRunningSession, apiBase, sessionPopover, sessionAction, openDebugMenu, AP_HAS_CLAUDE_ONLY_CLI_FLAGS, AP_OPENER } from './_ap_helpers';
 import { adjusted } from '../../adjustableTimeout';
 
 const popover = sessionPopover;
@@ -102,7 +102,7 @@ test.describe('session info popover', () => {
     await expect(popover(page)).toHaveCount(0);
 
     // Toggle Chrome ON via the debug menu's CLI options (persists to entity on toggle).
-    await debugMenuButton(page).click();
+    await openDebugMenu(page);
     await page.getByRole('menuitemcheckbox', { name: /Chrome browser/ }).click();
     await page.keyboard.press('Escape');
 

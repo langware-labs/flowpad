@@ -56,9 +56,14 @@ export function VibeChatPane({
   // The bar's New blanks this chat at once, for instant feedback while the real
   // process spins up; the effective reset once it lands is `initialProcessId`
   // changing underneath, same as picking a session from history.
+  // Only when New turns on under this chat: a pane that first mounts while New is
+  // still pending (New pressed on the terminal pane) is already the NEW session,
+  // and blanking it would make the first send create yet another one.
   const blankChat = useRef<(() => void) | null>(null);
+  const wasPending = useRef(newSessionPending);
   useEffect(() => {
-    if (newSessionPending) blankChat.current?.();
+    if (newSessionPending && !wasPending.current) blankChat.current?.();
+    wasPending.current = newSessionPending;
   }, [newSessionPending]);
 
   // `tab_switch` ready point for the vibe workspace chat: the process history is

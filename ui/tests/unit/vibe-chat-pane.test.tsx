@@ -154,6 +154,15 @@ describe('VibeChatPane', () => {
     await waitFor(() => expect(onPendingChange.mock.calls).toEqual([[true], [false]]));
   });
 
+  it('New from the terminal pane: the chat that first mounts while New is pending is the new session, left unblanked', () => {
+    // On the terminal pane no chat is mounted. New rebinds the URL while still
+    // pending, so the chat mounts already bound to the NEW session; blanking it
+    // would force the first send into yet another session.
+    const view = render(<VibeChatPane process={hostProcess()} newSessionPending />);
+    view.rerender(<VibeChatPane process={hostProcess()} newSessionPending={false} />);
+    expect(mocks.startNewSession).not.toHaveBeenCalled();
+  });
+
   it('offers exactly start new, continue, and cancel outcomes', () => {
     render(<VibeChatPane process={hostProcess()} />);
     fireEvent.click(screen.getByTestId('switch-worker'));

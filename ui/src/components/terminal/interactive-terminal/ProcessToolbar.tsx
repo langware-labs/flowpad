@@ -138,11 +138,11 @@ export function ProcessToolbar({
 
   const restart = onTerminalSurface && <RestartButton process={process} />;
 
-  // Entity name — absolutely centered in the header (truncated for header fit;
-  // full name lives in the tab tooltip). Stays put across surfaces, Restart right beside it.
+  // Entity name — centered in the header, truncated before it would reach the
+  // buttons on either side (full name lives in the tab tooltip). Restart right beside it.
   // A tab note shows here too, beside the name, so it is seen while working in the session.
   const titleSlot = !embedded && (
-    <span className="flex items-center gap-1.5">
+    <span className="flex min-w-0 items-center gap-1.5">
       <span
         className="max-w-[240px] truncate text-xs font-medium text-foreground"
         title={processDisplayName}
@@ -151,7 +151,7 @@ export function ProcessToolbar({
         {processDisplayName}
       </span>
       <EntityNotesBadge target={{ typeId: process.typeId, name: processDisplayName }} />
-      {restart && <span className="pointer-events-auto flex">{restart}</span>}
+      {restart && <span className="flex shrink-0">{restart}</span>}
     </span>
   );
 

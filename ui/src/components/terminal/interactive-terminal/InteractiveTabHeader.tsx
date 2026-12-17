@@ -10,12 +10,18 @@ import type { ReactNode } from 'react';
 // bg-background (not bg-muted) so this header reads as one surface with the
 // active tab above it — the selected tab flows straight into the terminal body.
 // Shared with PaneBar so both terminal header rows stay in lockstep.
-export const ROW = 'flex items-center gap-0.5 border-b bg-background px-2 py-1';
+const ROW_SURFACE = 'border-b bg-background px-2 py-1';
+export const ROW = `flex items-center gap-0.5 ${ROW_SURFACE}`;
+
+// Three columns: the sides take at least their content and split what is left
+// evenly, so the title sits centered while both sides fit, slides aside when
+// one side is wider, and truncates rather than overlap a side's buttons.
+const HEADER_GRID = 'grid grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-0.5';
 
 interface HeaderSlots {
   /** Left: + New (Restart instead, in an embedded terminal, which has no title). */
   leading: ReactNode;
-  /** Entity title (and Restart beside it) — absolutely centered in the row so it stays put across surfaces. */
+  /** Entity title (and Restart beside it) — centered in the row, never over the sides' buttons. */
   title: ReactNode;
   /** Right cluster: source chips, then the SessionAnchor ([Fork] | [Vibe] [menu]) last. */
   right: ReactNode;
@@ -27,15 +33,10 @@ interface HeaderSlots {
  *  duplication. */
 export function InteractiveTabHeader({ leading, title, right }: HeaderSlots) {
   return (
-    <div data-testid="process-toolbar" className={`${ROW} relative shrink-0`}>
-      {leading}
-      {/* Centered overlay, so the title stays put whichever slots are filled.
-          pointer-events-none keeps it from eating clicks on whatever sits
-          beneath it; the title carries a native tooltip only, and a control in
-          it (Restart) takes its clicks back itself. */}
-      <div className="pointer-events-none absolute inset-x-0 flex justify-center">{title}</div>
-      <div className="flex-1" />
-      {right}
+    <div data-testid="process-toolbar" className={`${HEADER_GRID} ${ROW_SURFACE} shrink-0`}>
+      <div className="flex items-center">{leading}</div>
+      <div className="flex min-w-0 justify-center">{title}</div>
+      <div className="flex items-center justify-end gap-0.5">{right}</div>
     </div>
   );
 }

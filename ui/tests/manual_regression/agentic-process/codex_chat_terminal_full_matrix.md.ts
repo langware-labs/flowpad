@@ -195,8 +195,9 @@ test.describe('Codex durable transcript projection', () => {
       'utf8',
     );
     const modeSwitch = readFileSync(join(repo, 'ui/src/components/terminal/interactive-terminal/SessionSurfaceSwitch.tsx'), 'utf8');
+    const railSwitch = readFileSync(join(repo, 'ui/src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx'), 'utf8');
     // R09: the Codex-specific controls and command rendering. CLI options live
-    // in the debug menu, Session Info in the session actions menu, and both ask
+    // in the session actions menu's Debug row, Session Info in the session actions menu, and both ask
     // the per-vendor presentation module what a Codex session offers and runs.
     const interactive = join(repo, 'ui/src/components/terminal/interactive-terminal');
     const debugMenu = readFileSync(join(interactive, 'DebugMenu.tsx'), 'utf8');
@@ -215,8 +216,10 @@ test.describe('Codex durable transcript projection', () => {
     const transportController = readFileSync(join(repo, 'ts_sdk/src/process/transport/transport-controller.ts'), 'utf8');
     expect(transportController).toContain('loadHistory({ force: true })');
     expect(terminalPanel).toContain('data-pty-mode');
-    expect(modeSwitch).toContain('session-surface-${segment}');
-    // Vibe in and out is the one shared switch, drawn beside the Terminal | Chat segments.
+    // Terminal | Chat is the rail's one switch; in Vibe it asks the session to switch.
+    expect(railSwitch).toContain('data-testid="session-surface-rail-button"');
+    expect(railSwitch).toContain('askSessionTransport(');
+    // Vibe in and out is the one shared switch, in the session bar.
     expect(modeSwitch).toContain('<VibeSwitch');
     expect(cliPresentation).toContain("if (normalized === 'codex') return 'codex'");
     expect(cliPresentation).toContain("const parts = ['codex']");

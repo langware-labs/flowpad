@@ -39,7 +39,7 @@ export function useNewBuild(
     const projectId = project?.id ?? process?.project_id ?? null;
     onPendingChange(true);
     try {
-      if (!projectId) throw new Error('no project to start the build in');
+      // No project: the build runs in the instance's chat scratch folder (`createVibeProcessForProject`).
       // An agent's workspace: New is a new chat WITH that agent (its auto prompt, its auto_open).
       const agentTypeId = process?.target_typeid_str?.startsWith(`${Agent.type}-`) ? process.target_typeid_str : null;
       const agent = agentTypeId ? await Agent.getById<Agent>(new TypeId(agentTypeId).id) : null;
