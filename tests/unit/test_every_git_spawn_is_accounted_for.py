@@ -19,7 +19,7 @@ SDK = Path(__file__).resolve().parents[2] / "flow_sdk"
 
 #: Direct spawns that exist because the person chose Git. The reason is the point of the entry.
 USER_CHOSEN = {
-    "builtin/faas/compute_node.py": "delivering a shared project tree onto this node: the tree carries its own .git",
+    "core/compute/project_versions.py": "delivering a shared project tree onto this node: the tree carries its own .git",
     "system_projects/flowpad_assistant/agentic-assets/data_driver/git/source.py": (
         "a Git data source the person connected; a data driver asset may only import the public SDK"
     ),
@@ -105,6 +105,6 @@ def test_the_scan_finds_what_it_is_supposed_to_find():
         "cli/cli_context.py",
         "core/flow/flow_source_control.py",
         "assets/hub_repo_sync.py",
-        "builtin/faas/compute_node.py",
+        "core/compute/project_versions.py",
     ):
         assert expected in spawners, f"the scan no longer sees {expected}"

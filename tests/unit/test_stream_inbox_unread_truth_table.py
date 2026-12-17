@@ -16,6 +16,7 @@ import pytest
 
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.fs_store.type_id import TypeId
+from flow_sdk.schema.data_spec.guest_message_spec import TicketEventRef
 from flow_sdk.schema.data_spec.message_sender_spec import MessageSender
 from flow_sdk.stream_inbox import project_unread
 
@@ -31,9 +32,7 @@ def _conversation(row: dict) -> Conversation:
     # The REAL entity, no DB — message-ref parsing (message_refs) and the
     # archive auto-revive rule (is_archived) are Conversation behavior, so the
     # truth table exercises them where they live.
-    pointers = [
-        {"typeid": f"flow_message-{p['fm']}", "ts": p["ts"]} for p in row.get("pointers", [])
-    ]
+    pointers = [{"typeid": f"flow_message-{p['fm']}", "ts": p["ts"]} for p in row.get("pointers", [])]
     return Conversation(
         id=row["id"],
         owner=TypeId(row["owner"]) if row.get("owner") else None,
@@ -49,6 +48,7 @@ def _message(mid: str, row: dict) -> SimpleNamespace:
         sender=MessageSender.from_wire(row.get("sender_id") or ""),
         is_draft=bool(row.get("is_draft")),
         kind=row.get("kind", "user"),
+        ticket_event=TicketEventRef.from_hub(row.get("ticket_event")),
     )
 
 
@@ -91,12 +91,22 @@ def test_an_invite_the_viewer_already_joined_does_not_keep_the_row_unread():
     viewer = TABLE["viewer"]
     conv = Conversation(
         id="conv-joined",
-        members=[{"type": "user", "id": viewer["cloud_user_id"], "user_id": viewer["cloud_user_id"],
-                  "email": viewer["email"], "status": "approved", "roles": ["reader"]}],
-        message_ids=json.dumps([
-            {"typeid": "flow_message-m-theirs", "ts": "2026-07-15T10:00:00+00:00"},
-            {"typeid": "flow_message-m-mine", "ts": "2026-07-15T11:00:00+00:00"},
-        ]),
+        members=[
+            {
+                "type": "user",
+                "id": viewer["cloud_user_id"],
+                "user_id": viewer["cloud_user_id"],
+                "email": viewer["email"],
+                "status": "approved",
+                "roles": ["reader"],
+            }
+        ],
+        message_ids=json.dumps(
+            [
+                {"typeid": "flow_message-m-theirs", "ts": "2026-07-15T10:00:00+00:00"},
+                {"typeid": "flow_message-m-mine", "ts": "2026-07-15T11:00:00+00:00"},
+            ]
+        ),
     )
     projection = project_unread(
         conversations=[conv],
@@ -104,8 +114,16 @@ def test_an_invite_the_viewer_already_joined_does_not_keep_the_row_unread():
             "m-theirs": _message("m-theirs", {"is_read": True, "sender_id": "user:someone-else"}),
             "m-mine": _message("m-mine", {"is_read": True, "sender_id": f"user:{viewer['cloud_user_id']}"}),
         },
-        invitations=[_invitation({"id": "inv-1", "accepted": False, "recipient_email": viewer["email"],
-                                  "target_url_path": "/conversation/conv-joined"})],
+        invitations=[
+            _invitation(
+                {
+                    "id": "inv-1",
+                    "accepted": False,
+                    "recipient_email": viewer["email"],
+                    "target_url_path": "/conversation/conv-joined",
+                }
+            )
+        ],
         self_ids={viewer["cloud_user_id"], viewer["local_user_id"]},
         viewer_email=viewer["email"],
         now=_dt(TABLE["now"]),
@@ -151,7 +169,9 @@ async def test_reading_only_what_the_rule_walks_projects_the_same(case):
         [_conversation(c) for c in case["conversations"]], {viewer["cloud_user_id"], viewer["local_user_id"]}, fetch
     )
     full, lazy = _project(case, messages), _project(case, read)
-    assert (lazy.total, lazy.by_conversation, lazy.counts) == (full.total, full.by_conversation, full.counts), case["name"]
+    assert (lazy.total, lazy.by_conversation, lazy.counts) == (full.total, full.by_conversation, full.counts), case[
+        "name"
+    ]
 
 
 async def test_a_read_conversation_costs_one_message_and_an_unread_streak_only_its_length():
@@ -167,6 +187,8 @@ async def test_a_read_conversation_costs_one_message_and_an_unread_streak_only_i
     fetch, asked = _reader(messages)
     read = await _messages_the_formula_reads([quiet, streak], {"user-self"}, fetch)
     assert [i for i in asked if i.startswith("q")] == ["q39"], "a read conversation: its newest message only"
-    assert {i for i in asked if i.startswith("s")} >= {f"s{i}" for i in range(34, 40)}, "the streak and the read one ending it"
+    assert {i for i in asked if i.startswith("s")} >= {f"s{i}" for i in range(34, 40)}, (
+        "the streak and the read one ending it"
+    )
     assert len([i for i in asked if i.startswith("s")]) <= 8, "windows of 1, 2, 4: never the whole conversation"
     assert len(read) < len(messages)

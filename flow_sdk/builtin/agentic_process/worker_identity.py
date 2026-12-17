@@ -39,8 +39,11 @@ _SAME_START = 0.5
 
 class NotedWorker(NamedTuple):
     """A worker this backend started, and every process seen under it."""
+
     ident: dict
     seen: dict[int, float]
+
+
 #: Per session process id: its worker and every process seen under it, while the worker lives (in memory only).
 _SEEN: dict[str, NotedWorker] = {}
 
@@ -76,7 +79,10 @@ def alive(ident: dict | None) -> bool:
 
 def _get_parent_process_id(p: psutil.Process, start_of: dict[int, float]) -> int:
     """*p*'s parent pid, or 0 if it started after *p* (Windows reused a dead parent's pid) or is gone."""
-    ppid = p.info["ppid"]
+    try:
+        ppid = p.ppid()
+    except psutil.Error:
+        return 0
     return ppid if start_of.get(ppid, math.inf) <= start_of.get(p.pid, -math.inf) else 0
 
 
@@ -84,8 +90,14 @@ def note_descendants() -> None:
     """Note what every live worker runs now (the recovery watchdog's tick): one process scan for all."""
     if not _SEEN:
         return
-    procs = list(psutil.process_iter(["ppid", "create_time"]))
-    start_of = {p.pid: p.info["create_time"] for p in procs if p.info["create_time"] is not None}
+    # Read off the process, never ``p.info``: psutil shares it with every scan running at the same time.
+    procs = list(psutil.process_iter())
+    start_of: dict[int, float] = {}
+    for p in procs:
+        try:
+            start_of[p.pid] = p.create_time()
+        except psutil.Error:
+            continue
     children: dict[int, list[psutil.Process]] = {}
     for p in procs:
         children.setdefault(_get_parent_process_id(p, start_of), []).append(p)
@@ -113,9 +125,9 @@ def _members(ident: dict) -> list[psutil.Process]:
         return []  # never this backend's own session
     seen = _SEEN[of].seen if of in _SEEN else {}
     found = []
-    for p in psutil.process_iter(["create_time"]):
+    for p in psutil.process_iter():
         try:
-            started = p.info["create_time"]
+            started = p.create_time()
             if started < since - _SAME_START:
                 continue
             if (

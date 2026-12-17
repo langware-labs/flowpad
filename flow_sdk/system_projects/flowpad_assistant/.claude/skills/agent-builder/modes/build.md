@@ -16,7 +16,9 @@ id: 9075033e-47fb-48df-99dc-e7c157767b7e
 > the one enforced tool limit is `disallowed_tools` on a Claude worker — use it too for a
 > command the agent must never run.
 > **4. Done means a reply the user saw.** An agent is finished after a test round the
-> user ran (`references/validation-loop.md`), not when its files exist.
+> user ran (`references/validation-loop.md`), not when its files exist. Before you call
+> it done, check the agent's output against its source (the real logs, API or file it
+> reports on): the counts and the items must match, not only look plausible.
 > **5. Deploying, credentials, email and phone reach real people.** Do them only on
 > the user's explicit go, after saying who will be reachable.
 
@@ -97,6 +99,16 @@ question the first batch did not cover.
    `disallowed_tools` (`"Bash(gcloud * delete*)"`) and in the prompt. When there is a
    key, ask the user for a read-only one. Say plainly that command patterns narrow what
    the agent runs but are not a wall: the key's own permissions are.
+8. **Permissions the key must hold.** For every outside service the agent reads, list each
+   call it makes and the permission (role) that call needs (logs and metrics are separate
+   from the resource itself). Then run each call once with the real key and compare its result
+   with the source. A denied call, or a result smaller than the source shows, means a permission
+   is missing: stop and tell the user what is missing and why. Never carry on with a partial
+   result. The agent's own prompt and script must also report any call that was denied or
+   partial, instead of showing the rest as the whole picture. The key's role is the user's to
+   change, so write the grant to a script file in your scratchpad, show what it grants, and end
+   the message with one line `! bash <script>` naming what you wait for. Never run it
+   yourself, and never print the key.
 
 ## 4. Make it visible
 

@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Optional
 
 from pydantic import BaseModel, PrivateAttr, field_validator
@@ -47,6 +48,7 @@ from flow_sdk.builtin.agentic_process.system_prompt import launch_surface_fields
 from flow_sdk.core import Entity, action
 from flow_sdk.schema.data_spec.credential_contract import DEFAULT_ENVIRONMENT
 from flow_sdk.schema.data_spec.deployment_secrets_spec import DeploymentSecretsSpec, hub_store
+from flow_sdk.schema.data_spec.project_version_spec import LocalVersionSpec, PendingUpgradeSpec
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 from flow_sdk.schema.data_spec.service_endpoint_spec import EndpointDeclaration
 from flow_sdk.schema.data_spec.spec import DataSpec
@@ -63,6 +65,7 @@ from flow_sdk.worldview.models import (
 )
 
 if TYPE_CHECKING:
+    from flow_sdk.api.api_types.identifier import TypeId
     from flow_sdk.builtin.agent import Agent
     from flow_sdk.builtin.agentic_process import AgenticProcess
     from flow_sdk.schema.data_spec.returned_value_spec import PromptResult
@@ -96,6 +99,10 @@ NODE_PROVIDERS = frozenset({"local", "local_machine", "e2b", "docker", "gcp_vm",
 HUB_MADE_PROVIDERS = frozenset({"e2b", "docker", "gcp_vm"})
 
 logger = logging.getLogger(__name__)
+
+
+#: How long entering standby waits for the answer being given: short of the time a request to a machine may take.
+STANDBY_WAIT_SECONDS = 30.0
 
 
 class AgentUnavailable(RuntimeError):
@@ -246,6 +253,9 @@ class Deployment(Entity):
         description="Provider-normalized cost, size, and activity observations",
     )
     source_revision: str | None = APIField(default=None)
+    #: The number its machine gave the version it runs, counted per machine; None until its first upgrade.
+    source_version: int | None = APIField(default=None, description="The running version's number")
+    pending_upgrade: PendingUpgradeSpec | None = APIField(default=None, description="The update in progress")
     #: The credential environment processes placed here read their values from.
     #: ``development`` is this computer; a cloud placement defaults to ``production``.
     environment: str = APIField(
@@ -518,10 +528,8 @@ class Deployment(Entity):
         provider: str,
         *,
         environment: str | None = None,
-        node_id: str | None = None,
     ) -> Optional["Deployment"]:
-        """The placement of *parent_type_id* on *provider* (in *environment* and on the machine *node_id*, when
-        given), or None.
+        """The placement of *parent_type_id* on *provider* (in *environment*, when given), or None.
 
         THE idempotency seam. Re-deploying converges here rather than on a
         derived id: an id is a name, not a fact about the thing, and a key baked
@@ -536,18 +544,14 @@ class Deployment(Entity):
         wanted = str(provider).strip()
         # One placement per environment: a staging and a production machine of the same element on the same
         # provider are two rows.
-        found = [
-            row
-            for row in rows
-            if row.target.provider == wanted
-            and (environment is None or (row.environment or DEFAULT_ENVIRONMENT) == environment)
-        ]
-        if node_id is None:
-            return next(iter(found), None)
-        # The row already on that machine; else one planned for an own machine and on none yet (a deploy refused or
-        # taken back), continued there.
-        return next((row for row in found if row.compute_node_id == node_id), None) or next(
-            (row for row in found if row.compute_node_id is None), None
+        return next(
+            (
+                row
+                for row in rows
+                if row.target.provider == wanted
+                and (environment is None or (row.environment or DEFAULT_ENVIRONMENT) == environment)
+            ),
+            None,
         )
 
     @classmethod
@@ -1007,16 +1011,60 @@ class Deployment(Entity):
         await self.save()
         return True
 
-    async def update(self) -> dict[str, Any]:
-        """Bring a cloud machine to the published definition.
+    async def _placed_project(self):
+        """The project this places, when this computer has its folder; by parent, since a hub row's ``project_id``
+        can name the clone on its machine."""
+        from flow_sdk.builtin.project import Project  # noqa: PLC0415
 
-        The hub re-clones the published repository into the box's project and
-        re-indexes it, then stamps ``source_revision``. This computer has no
-        "update": its definition IS the files on disk.
+        parent = str(self.parent_type_id or "")
+        project = await Project.get_by_id(parent.removeprefix("project-")) if parent.startswith("project-") else None
+        mount = project.fs_storage_mount_path if project is not None else None
+        return project if mount and Path(mount).is_dir() else None
+
+    async def local_version(self) -> LocalVersionSpec:
+        """How this computer's copy of the project stands against what the cloud machine runs."""
+        import asyncio  # noqa: PLC0415
+
+        from flow_sdk.assets.hub_repo_sync import commits_since, git_source_state  # noqa: PLC0415
+        from flow_sdk.builtin.agent_places import version_state  # noqa: PLC0415
+
+        project = None if self.is_local else await self._placed_project()
+        if project is None:
+            return LocalVersionSpec()
+        checkout = Path(project.fs_storage_mount_path)
+        git = await asyncio.to_thread(git_source_state, checkout)
+        if git is not None:
+            newer = await asyncio.to_thread(commits_since, checkout, self.source_revision)
+            return LocalVersionSpec(
+                commit=git.head, newer=newer, uncommitted=len(git.uncommitted), unpushed=git.unpushed or 0
+            )
+        agent = await self.main_agent()
+        state = await asyncio.to_thread(version_state, agent) if agent is not None else {}
+        return LocalVersionSpec(newer=state.get("pending_changes"))
+
+    async def publish_local(self, actor: "TypeId") -> None:
+        """Publish this computer's copy of the project, so an update brings it: what a deploy publishes first."""
+        project = await self._placed_project()
+        if project is None:
+            raise DeploymentActionError("this project has no folder on this computer to publish", status_code=409)
+        await project.ensure_on_hub()
+        agent = await self.main_agent()
+        if agent is not None:
+            await agent.ensure_on_hub(actor, force=True)
+        else:
+            await project.publish_files_to_hub()
+
+    async def update(self, *, now: bool = False, send_id: str = "") -> dict[str, Any]:
+        """Bring a cloud machine to the published definition, once its agent has been quiet for ten minutes or
+        the machine sleeps; *now* waits only for the answer it is giving. With *send_id* (``pending_upgrade.send_id``)
+        *now* runs that waiting upgrade, whatever was published since.
+
+        The hub runs it in the background: the row it answers carries ``pending_upgrade`` until it ends. This
+        computer has no "update": its definition IS the files on disk.
         """
         if self.is_local:
             raise DeploymentActionError("this computer already runs the definition on disk", status_code=409)
-        return await self._hub_action("update")
+        return await self._hub_action("update", {"now": now, **({"send_id": send_id} if send_id else {})})
 
     async def remote_runs(self, limit: int) -> list[dict[str, Any]]:
         """The latest runs ON a cloud machine, read through the hub.
@@ -1054,14 +1102,14 @@ class Deployment(Entity):
             raise DeploymentActionError("the hub did not answer for this cloud machine", status_code=502)
         return data
 
-    async def _hub_action(self, verb: str) -> dict[str, Any]:
+    async def _hub_action(self, verb: str, payload: Optional[dict[str, Any]] = None) -> dict[str, Any]:
         """POST one action on this placement's hub row; the row itself comes back down the bridge."""
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
         from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
         from flow_sdk.schema.data_spec.hub_failure_spec import HubFailureKind  # noqa: PLC0415
 
         try:
-            data = await HubProxy.call("POST", self.get_type(), self.id, verb, payload={})
+            data = await HubProxy.call("POST", self.get_type(), self.id, verb, payload=payload or {})
         except HubError as e:
             if e.kind is not HubFailureKind.NOT_CONFIGURED:
                 raise
@@ -1109,8 +1157,9 @@ class Deployment(Entity):
 
     @action.post(action_name="update")
     async def update_action(self):
-        """`POST /deployment/<id>/update {source_kind?, source_ref?}` — move a cloud machine to that source
-        (none: the published definition)."""
+        """`POST /deployment/<id>/update {source_kind?, source_ref?, publish?, now?, send_id?}` — move a cloud machine to
+        that source (none: the published definition), ``publish`` after publishing this computer's copy of the project,
+        ``now`` without waiting for it to be quiet; ``send_id`` names the waiting upgrade ``now`` is about."""
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
 
         request_info = get_current_request_info()
@@ -1123,7 +1172,29 @@ class Deployment(Entity):
         if kind or ref:
             self.source_kind, self.source_ref = kind or self.source_kind, ref or self.source_ref
             await self.save()
-        return await self._answer("update", self.update)
+
+        async def run():
+            from flow_sdk.assets.git_publish import AssetPublishError  # noqa: PLC0415
+
+            if body.get("publish") is True:
+                if request_info is None or not request_info.someone_typeid:
+                    raise DeploymentActionError("publish requires an authenticated user", status_code=401)
+                try:
+                    await self.publish_local(request_info.someone_typeid)
+                except AssetPublishError as exc:
+                    raise DeploymentActionError(exc.actionable, status_code=exc.status_code) from exc
+            return await self.update(now=body.get("now") is True, send_id=str(body.get("send_id") or ""))
+
+        return await self._answer("update", run)
+
+    @action.get(action_name="local_version")
+    async def local_version_action(self):
+        """`GET /deployment/<id>/local_version` — what this computer has that the machine does not run."""
+
+        async def run():
+            return (await self.local_version()).model_dump(mode="json")
+
+        return await self._answer("local_version", run)
 
     @action.post(action_name="set_main_agent")
     async def set_main_agent_action(self):
@@ -1236,16 +1307,17 @@ class Deployment(Entity):
         """`GET /deployment/<id>/tool_problems` — what this machine still lacks for it, checked now: the declared
         tools, and (:class:`MachineProblemsSpec`) each variable its vault choice points at a vault this machine
         cannot read. The hub asks the machine this on its health sweep, and keeps the answer on its row."""
-        from flow_sdk.builtin.readiness import recheck_tools  # noqa: PLC0415
         from flow_sdk.responses.response import ApiSuccessResponse  # noqa: PLC0415
 
-        if self.is_local:
-            answer = MachineProblemsSpec(
-                tool_problems=await recheck_tools(self), vault_problems=await self._vault_problems()
-            )
-        else:
-            answer = MachineProblemsSpec(tool_problems=self.tool_problems)
-        return ApiSuccessResponse(data=answer.model_dump(mode="json"))
+        return ApiSuccessResponse(data=(await self.machine_problems()).model_dump(mode="json"))
+
+    async def machine_problems(self) -> MachineProblemsSpec:
+        """What this machine lacks for it, checked now when it runs here; else as last recorded."""
+        from flow_sdk.builtin.readiness import recheck_tools  # noqa: PLC0415
+
+        if not self.is_local:
+            return MachineProblemsSpec(tool_problems=self.tool_problems)
+        return MachineProblemsSpec(tool_problems=await recheck_tools(self), vault_problems=await self._vault_problems())
 
     async def _vault_problems(self) -> dict[str, VaultUnread]:
         """Each variable this deployment points at a vault (``FLOWPAD_VAULT_REFS``) this machine cannot read it from."""
@@ -1338,6 +1410,86 @@ class Deployment(Entity):
             return ApiFailResponse(message="its process did not stop", status_code=500)
         await self.save()
         return ApiSuccessResponse(data=(await asyncio.to_thread(self._local_process)).model_dump(mode="json"))
+
+    @action.post(action_name="standby")
+    async def standby_action(self):
+        """`POST /deployment/<id>/standby {on}` — stop answering while its code is changed, and start again.
+
+        On: answered once the answer being given is out and the loop ended; one still being given after
+        ``STANDBY_WAIT_SECONDS`` is a 409 ``answering`` and nothing is changed. Off: the loop runs again at once (this
+        write is what tells the supervisor) and answers what waited."""
+        from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
+        from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
+
+        request_info = get_current_request_info()
+        on = ((await request_info.get_post_data() if request_info else None) or {}).get("on")
+        if not self.is_local or not isinstance(on, bool):
+            return ApiFailResponse(message="a local deployment's standby takes {on: true|false}", status_code=400)
+        if not await self.stand_by(on):
+            return ApiFailResponse(message="the agent is still answering", status_code=409, data={"code": "answering"})
+        return ApiSuccessResponse(data={"on": on})
+
+    async def stand_by(self, on: bool) -> bool:
+        """Have this local deployment answer nobody, once the answers being given are out, or answer again. ``False``: an
+        answer was still being given after ``STANDBY_WAIT_SECONDS``, and it keeps running. What is sent to an open chat
+        meanwhile waits in that chat's queue, and runs when the standby is over."""
+        import asyncio  # noqa: PLC0415
+        import time  # noqa: PLC0415
+
+        from flow_sdk.builtin import deployment_process  # noqa: PLC0415
+        from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
+        from flow_sdk.builtin.agentic_process.agentic_process import (  # noqa: PLC0415
+            prompt_lock_locked,
+            prompt_worker_active,
+        )
+
+        own = str(self.id)
+        if on:
+            deployment_process.enter_standby(own)
+            # No chat turn starts from here on, so the ones to wait for are among these.
+            chats = [str(p.id) for p in await AgenticProcess.local_rows({"match": {"deployment_id": own}})]
+            until = time.monotonic() + STANDBY_WAIT_SECONDS
+            while any(prompt_lock_locked(c) or prompt_worker_active(c) for c in chats) or await asyncio.to_thread(
+                deployment_process.alive, self
+            ):
+                if time.monotonic() > until:
+                    break
+                await asyncio.sleep(0.25)
+            else:
+                return True
+        deployment_process.leave_standby(own)
+        # The write is what tells the supervisor to run it; on the row as it is now, not as it was before the wait.
+        if row := await type(self).get_by_id(own):
+            await row.save()
+        for chat in await AgenticProcess.local_rows({"match": {"deployment_id": own}}):
+            chat._schedule_queue_drain("standby")
+        return not on
+
+    @action.post(action_name="check")
+    async def check_action(self):
+        """`POST /deployment/<id>/check {before?}` — start checking that it works here (``builtin/deployment_check``);
+        answers the call, read with ``check_result``. ``before``: the ``deployment.facts`` an upgrade is judged by."""
+        from flow_sdk.builtin.deployment_check import CHECK_BLOCK, block  # noqa: PLC0415
+        from flow_sdk.core.compute.declared_value import DeclaredShapeError  # noqa: PLC0415
+        from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
+        from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse  # noqa: PLC0415
+
+        request_info = get_current_request_info()
+        before = ((await request_info.get_post_data() if request_info else None) or {}).get("before")
+        if not self.is_local:
+            return ApiFailResponse(message="only a deployment on this machine is checked here", status_code=400)
+        try:
+            call = await (await block(CHECK_BLOCK)).start(input={"deployment": str(self.id), "before": before})
+        except DeclaredShapeError as exc:
+            return ApiFailResponse(message=str(exc), status_code=422)
+        return ApiSuccessResponse(data=call.model_dump(mode="json"))
+
+    @action.get(action_name="check_result")
+    async def check_result_action(self, call_id: str):
+        """`GET /deployment/<id>/check_result?call_id=` — a started check: its state and, completed, its answer."""
+        from flow_sdk.builtin.deployment_check import CHECK_BLOCK, block  # noqa: PLC0415
+
+        return await (await block(CHECK_BLOCK)).get_call_action(call_id)
 
     @action.get(action_name="runs")
     async def runs_action(self):
@@ -1558,6 +1710,14 @@ class Deployment(Entity):
         if not is_valid_entity_id(candidate):
             raise ValueError("artifact_id must be a UUID v4 or v5")
         return candidate
+
+    @field_validator("pending_upgrade", mode="before")
+    @classmethod
+    def _known_upgrade_fields(cls, value: Any) -> Any:
+        # The hub's row also holds what it needs to run and undo the upgrade, which is not for here.
+        if not isinstance(value, dict):
+            return value
+        return {name: value[name] for name in PendingUpgradeSpec.model_fields if name in value}
 
     @field_validator("provider_labels", mode="before")
     @classmethod

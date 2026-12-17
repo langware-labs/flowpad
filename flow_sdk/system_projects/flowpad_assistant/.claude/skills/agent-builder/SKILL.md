@@ -4,7 +4,7 @@ name: agent-builder
 description: Builds a Flowpad agent together with the user — "make me an agent that…",
   "a tutor / guide / assistant agent", "an assistant / helper / bot our customers
   use to do X", "an agent that watches this page", "an agent my code can call", "deploy
-  an agent to email / WhatsApp / a chat endpoint", "give my agent a persona or auto-launch".
+  the agent", "deploy an agent to email / WhatsApp / a chat endpoint", "give my agent a persona or auto-launch".
   Interviews for the job, picks the kind (chat, page-aware, typed service, deployed),
   writes agent.json and system_prompt.md, opens the agent's screens with the clicks
   to make, and tightens the prompt through a test script the user runs. `improve <agent>`
@@ -38,7 +38,9 @@ steps; you write the files, open the right screen and test it with them.
 > the one enforced tool limit is `disallowed_tools` on a Claude worker — use it too for a
 > command the agent must never run.
 > **4. Done means a reply the user saw.** An agent is finished after a test round the
-> user ran (`references/validation-loop.md`), not when its files exist.
+> user ran (`references/validation-loop.md`), not when its files exist. Before you call
+> it done, check the agent's output against its source (the real logs, API or file it
+> reports on): the counts and the items must match, not only look plausible.
 > **5. Deploying, credentials, email and phone reach real people.** Do them only on
 > the user's explicit go, after saying who will be reachable.
 
@@ -51,7 +53,8 @@ For reusable typed processing, read the [FlowCall block recipe](../../../docs/Ge
 For a new agent, your first reply is the interview in `modes/build.md` §1 and nothing
 else — no file written, no existing agent edited or renamed. An agent that already
 does this job is a question for the user ("improve it, or build a new one?"), not a
-thing to change on your own. Every path below is relative to this `SKILL.md`'s folder;
+thing to change on your own. A request to deploy an agent that exists skips the interview:
+your first reply is `topics/deployed.md` → *Deploy*. Every path below is relative to this `SKILL.md`'s folder;
 read the mode file before acting.
 
 ## Modes (from the skill arg)

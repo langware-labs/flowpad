@@ -2104,7 +2104,6 @@ msgstr "נוצלו {pct}% מהתקציב שלך {windowText}"
 msgid "{pending} changes not applied"
 msgstr "{pending} שינויים לא הוחלו"
 
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "{pending} changes not published"
 msgstr "{pending} שינויים לא פורסמו"
@@ -2369,6 +2368,10 @@ msgstr "{trimmed} נוסף אל {parentLabel}."
 msgid "{typeLabel} · shared by {sender}"
 msgstr "{typeLabel} · שותף על ידי {sender}"
 
+#: src/components/project-deployments/DeploymentVersionNote.tsx
+msgid "{uncommitted, plural, one {# changed file is not committed. Commit it to publish it from here.} other {# changed files are not committed. Commit them to publish them from here.}}"
+msgstr ""
+
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 msgid "{uncommitted} changes not committed — {then}"
 msgstr "{uncommitted} שינויים לא נשמרו ב-commit — {then}"
@@ -2380,6 +2383,10 @@ msgstr "{unfinished} לא הסתיימו"
 #: src/components/browseable-tree/adapters/useFavoritesRoots.tsx
 msgid "{unopened} new"
 msgstr "{unopened} חדשים"
+
+#: src/components/project-deployments/DeploymentVersionNote.tsx
+msgid "{unpushed, plural, one {# commit is not pushed. Push it to publish it from here.} other {# commits are not pushed. Push them to publish them from here.}}"
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 msgid "{unpushed} commits not pushed — push, then deploy"
@@ -2412,6 +2419,22 @@ msgstr "{value}"
 #: src/components/automations/blocks/TimeZonePicker.tsx
 msgid "{value} — not this computer's time zone ({here})"
 msgstr "{value} — לא אזור הזמן של המחשב הזה ({here})"
+
+#: src/components/project-deployments/DeploymentUpgrade.tsx
+msgid "{version} is being installed and checked. New messages are answered when it ends."
+msgstr "{version} מותקנת ונבדקת כעת. הודעות חדשות ייענו בסיום."
+
+#: src/components/project-deployments/DeploymentUpgrade.tsx
+msgid "{version} runs as soon as the agent finishes its answer."
+msgstr "{version} תופעל ברגע שהסוכן יסיים את תשובתו."
+
+#: src/components/project-deployments/DeploymentUpgrade.tsx
+#~ msgid "{version} runs once the agent has been quiet for 10 minutes, or sooner if its machine goes to sleep."
+#~ msgstr "{version} תופעל לאחר 10 דקות ללא פעילות של הסוכן, או קודם אם המכונה שלו נכנסת למצב שינה."
+
+#: src/components/project-deployments/DeploymentUpgrade.tsx
+msgid "{version} runs once the agent has been quiet for 10 minutes, or sooner if its machine goes to sleep. To run it sooner, open Settings, check Update now and press Update."
+msgstr ""
 
 #: src/components/token-plan/FundingChain.tsx
 msgid "{who} allowance"
@@ -2829,7 +2852,6 @@ msgstr "שינוי אחד לא הוחל"
 msgid "1 change not committed — {then}"
 msgstr "שינוי אחד לא נשמר ב-commit — {then}"
 
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "1 change not published"
 msgstr "שינוי אחד לא פורסם"
@@ -11128,7 +11150,7 @@ msgstr "לא ניתן היה לעדכן את הסודות המצורפים"
 msgid "Could not update schedule"
 msgstr "עדכון התזמון נכשל"
 
-#: src/components/project-deployments/ProjectDeploymentCard.tsx
+#: src/components/project-deployments/use-deployment-update.ts
 msgid "Could not update the deployment"
 msgstr "לא ניתן לעדכן את הפריסה"
 
@@ -13382,7 +13404,6 @@ msgstr "אל תציגו שוב עד להפעלה מחדש של Flowpad"
 msgid "done"
 msgstr "הושלם"
 
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
@@ -23511,6 +23532,10 @@ msgstr "אין עדיין פרומפטים — הפרומפטים של {guestNam
 msgid "No prompts yet — type one below; it runs in Claude Code on {hostName}'s machine."
 msgstr "אין עדיין פרומפטים — כתבו אחד למטה; הוא ירוץ ב-Claude Code במחשב של {hostName}."
 
+#: src/components/collaboration/LiveSessionView.tsx
+msgid "No prompts yet."
+msgstr "אין עדיין פרומפטים."
+
 #: src/components/terminal/interactive-terminal/pty-events-viewer/PTYEventsViewer.tsx
 msgid "No PTY events have fired yet."
 msgstr "לא הופעלו אירועי PTY עדיין."
@@ -24822,6 +24847,10 @@ msgstr "אין מה להציג"
 #: src/components/assets/editor/agent-profile/AgentIdeTab.tsx
 msgid "Nothing to talk to yet."
 msgstr "עדיין אין עם מי לדבר."
+
+#: src/components/project-deployments/DeploymentVersionNote.tsx
+msgid "Nothing to update: the machine already runs the latest published version. "
+msgstr ""
 
 #: src/components/help/AskForHelpButton.tsx
 #: src/components/my-tasks/MyTasksView.tsx
@@ -28540,6 +28569,10 @@ msgstr "פרסמו"
 msgid "Publish {name} to the cloud before inviting people — invitees get the project from there."
 msgstr "יש לפרסם את {name} לענן לפני הזמנת אנשים — המוזמנים מקבלים את הפרויקט משם."
 
+#: src/components/project-deployments/ProjectDeploymentCard.tsx
+msgid "Publish and update"
+msgstr ""
+
 #: src/components/assets/editor/agent-profile/AgentPublishButton.tsx
 msgid "Publish failed."
 msgstr "הפרסום נכשל."
@@ -28593,12 +28626,12 @@ msgid "Published version — edit it on the author's computer"
 msgstr "גרסה מפורסמת — עריכתה אפשרית במחשב של היוצר"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "Published version up to date"
-msgstr "הגרסה שפורסמה מעודכנת"
+#~ msgid "Published version up to date"
+#~ msgstr "הגרסה שפורסמה מעודכנת"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "Published when you deploy"
-msgstr "יפורסם בעת הפריסה"
+#~ msgid "Published when you deploy"
+#~ msgstr "יפורסם בעת הפריסה"
 
 #: src/components/conversation/asset-review/SharedOpenPanel.tsx
 #: src/components/status-bar/GitPullButton.tsx
@@ -36902,6 +36935,10 @@ msgstr "התקציב החדש נכנס לתוקף מיד, והנוכחי נסג�
 msgid "The new provider does not offer the models these budgets are set to. Open each team and pick a model it can use, or its members will be refused: {0}"
 msgstr "הספק החדש אינו מציע את המודלים שהתקציבים האלה מוגדרים אליהם. יש לפתוח כל צוות ולבחור מודל שאפשר להשתמש בו, אחרת חבריו יידחו: {0}"
 
+#: src/components/project-deployments/DeploymentUpgrade.tsx
+msgid "The new version"
+msgstr "הגרסה החדשה"
+
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "The number before the colon in the bot token."
 msgstr "המספר שלפני הנקודתיים בטוקן הבוט."
@@ -37556,6 +37593,14 @@ msgstr "המחשב הזה · לא בענן"
 #: src/components/data-sources/MessageChannelsList.tsx
 msgid "This computer (fetches its own)"
 msgstr "המחשב הזה (שולף בעצמו)"
+
+#: src/components/project-deployments/DeploymentVersionNote.tsx
+msgid "This computer has a newer version ({commit}) that the machine does not run. "
+msgstr ""
+
+#: src/components/project-deployments/DeploymentVersionNote.tsx
+msgid "This computer has changes that the machine does not run. "
+msgstr ""
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
 msgid "This computer is not signed in to the secret manager yet — Set up signs in, then fetches."
@@ -39497,6 +39542,10 @@ msgstr "העדכון נכשל"
 msgid "Update from {host}"
 msgstr "עדכון מ-{host}"
 
+#: src/components/project-deployments/ProjectDeploymentCard.tsx
+msgid "Update now"
+msgstr "עדכון כעת"
+
 #: src/components/project-setup/DependencyUpdatesStrip.tsx
 msgid "Update packages"
 msgstr "עדכון חבילות"
@@ -39594,6 +39643,10 @@ msgstr "שדרוג FlowPad בסנדבוקס הזה"
 #: src/pages/hub-home/HubHome.tsx
 msgid "Upgrade FlowPad on this sandbox?"
 msgstr "לשדרג את FlowPad בסנדבוקס הזה?"
+
+#: src/components/project-deployments/DeploymentContext.tsx
+msgid "Upgrade history"
+msgstr ""
 
 #. placeholder {0}: String(upgradeVersion)
 #: src/components/version-popover/version-popover.tsx
@@ -40138,6 +40191,14 @@ msgstr "מאמת…"
 msgid "Version"
 msgstr "גרסה"
 
+#: src/components/project-deployments/DeploymentContext.tsx
+msgid "version {number}"
+msgstr "גרסה {number}"
+
+#: src/components/project-deployments/DeploymentUpgrade.tsx
+msgid "Version {number} ({commit})"
+msgstr "גרסה {number} ({commit})"
+
 #: src/components/assets/editor/skill/UsagePanel.tsx
 msgid "Version-bump + commit the asset"
 msgstr "Version-bump + commit את הנכס"
@@ -40470,6 +40531,10 @@ msgstr "ממתינים להודעה שלכם…"
 #: src/journey/JourneyTray.tsx
 msgid "Waiting…"
 msgstr "ממתין…"
+
+#: src/components/project-deployments/ProjectDeploymentCard.tsx
+msgid "Waits only for an answer being given, not until the agent has been quiet for 10 minutes"
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 msgid "Waking up…"

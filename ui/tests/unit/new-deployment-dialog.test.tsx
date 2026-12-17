@@ -157,6 +157,15 @@ describe('New deployment', () => {
     );
   });
 
+  it('a hub reply without the environment list leaves the dialog on its own defaults', async () => {
+    const { project, requirements } = renderDialog();
+    vi.spyOn(project, 'deployDefaults').mockResolvedValue({} as never);
+    pick('hourly', 'md');
+    openSettings();
+    await waitFor(() => expect(requirements).toHaveBeenCalled());
+    expect(screen.getByTestId('new-deployment-environment')).toHaveTextContent('production');
+  });
+
   it('a monthly machine deploys on its own provider; taken on, the dialog says it started, then Done closes', async () => {
     const { deploy, onLaunched, onOpenChange } = renderDialog();
     deploy.mockResolvedValue({ deployment_id: 'dep-3' } as never);

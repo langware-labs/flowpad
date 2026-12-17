@@ -13,6 +13,9 @@
  * fires; any probe that answers, or any heartbeat that arrives while a probe waits, resets the clock.
  * Chromium's `unresponsive` signal goes through the same probes (`suspect`): a suspicion, not a verdict.
  *
+ * A sleeping machine stops this watchdog too: when its own timer comes back more than `silenceMs` late, the
+ * silence was the sleep's, and the count restarts from the wake. A page still frozen after it is caught as usual.
+ *
  * `onHang` fires once per arming; the caller re-arms after the recovery load.
  */
 
@@ -41,6 +44,7 @@ function createRendererWatchdog({ onScreen, probe, onHang, silenceMs = DEFAULT_S
   let suspected = null; // an outside signal ('unresponsive') asked for a probe now
   let failed = []; // this suspicion's probes, newest last: { ms } answered, { ms: null } no answer
   let handle = null;
+  let lastRun = now(); // when this watchdog itself last ran
 
   function reset() { lastBeat = now(); failed = []; suspected = null; }
 
@@ -50,8 +54,17 @@ function createRendererWatchdog({ onScreen, probe, onHang, silenceMs = DEFAULT_S
     onHang({ silentMs: now() - lastBeat, source, probes: failed.slice() });
   }
 
+  /** True when this process did not run for longer than a hang takes to suspect: the machine slept. */
+  function slept() {
+    const gap = now() - lastRun;
+    lastRun = now();
+    return gap > silenceMs;
+  }
+
   async function tick() {
-    if (!armed || probing) return;
+    const woke = slept();
+    if (woke) reset();
+    if (!armed || probing || woke) return;
     // Off screen, timers are throttled: silence there proves nothing, and the clock restarts on return.
     if (!onScreen()) { reset(); return; }
     if (!suspected && now() - lastBeat < silenceMs) return;
@@ -60,6 +73,7 @@ function createRendererWatchdog({ onScreen, probe, onHang, silenceMs = DEFAULT_S
     let answered = false;
     try { answered = await probe(probeMs); } catch { answered = false; }
     probing = false;
+    if (slept()) { reset(); return; } // the probe timed out across a sleep
     if (!armed) return;
     // A heartbeat that arrived while the probe waited proves the page alive, even when the probe itself
     // did not answer in time: a slow page is not a hung one, so the kill is cancelled.
@@ -75,6 +89,7 @@ function createRendererWatchdog({ onScreen, probe, onHang, silenceMs = DEFAULT_S
     arm() {
       armed = true;
       reset();
+      lastRun = now();
       if (handle === null) handle = t.setInterval(() => void tick(), tickMs);
     },
     /** Stop counting (recovery in progress, quitting). */

@@ -159,3 +159,28 @@ def test_a_stream_that_ends_without_a_result_is_a_failure_that_says_so(capsys):
     assert printer.result() == 1
     assert "ended before it reported a result" in capsys.readouterr().err
 
+
+def test_open_creates_a_visible_session_and_shows_it_beside_the_caller(monkeypatch, tmp_path):
+    calls = []
+
+    def post(url, payload, **_):
+        calls.append((url.split("/graph/")[1], payload))
+        return {"id": "new"} if url.endswith("createProcess") else {"delivered": True}
+
+    monkeypatch.setattr(process_cmd, "_discover_port", lambda: 1)
+    monkeypatch.setattr(process_cmd, "_post_graph_json", post)
+    result = CliRunner().invoke(
+        process_cmd.process_app, ["open", "review PR 1", "--title", "PR 1", "--workdir", str(tmp_path), "-p", "me"]
+    )
+    assert result.exit_code == 0, result.output
+    (create, body), (show, view) = calls
+    assert create == "compute_node/@local/createProcess"
+    assert body == {
+        "context": {"workdir": str(tmp_path)},
+        "visible": True,
+        "pty_mode": True,
+        "launch_prompt": "review PR 1",
+        "title": "PR 1",
+    }
+    assert (show, view) == ("agentic_process/me/show", {"view": "shell/agentic_process-new"})
+    assert '"process_id": "agentic_process-new"' in result.output

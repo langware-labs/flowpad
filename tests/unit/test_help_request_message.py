@@ -209,6 +209,33 @@ async def test_review_first_sends_nothing_until_share(hub):
     hub.assert_awaited()
 
 
+@pytest.mark.parametrize("left_out", [[], [afh.LOGS_FILE]], ids=["logs-shared", "logs-left-out"])
+async def test_the_agents_proof_joins_the_logs_of_the_request_unless_they_were_left_out(hub, monkeypatch, left_out):
+    proof = DiagnosisSpec(
+        status="needs_action", title="Froze on wake", logs=[{"file": "1-froze.log", "lines": ["18:41 hung"]}]
+    )
+    monkeypatch.setattr(afh, "_diagnose", AsyncMock(return_value=(proof, None)))
+    ask = _ask(purpose="repair", left_out=left_out)
+
+    await _call(afh.ask_for_help, ask)
+    await _settle()
+
+    (request,) = await _messages(ask["conversation_id"])
+    names = [a.data.rsplit("/", 1)[-1] for a in request.attachment]
+    assert names.count(afh.LOGS_FILE) == (0 if left_out else 1), "replaced, never attached twice"
+    assert ("18:41 hung" in "".join(_files(request).values())) is not bool(left_out)
+
+
+async def test_the_agent_is_handed_the_files_the_person_attached(hub):
+    ask = _ask()
+    await _call(afh.ask_for_help, {**ask, "files": [afh.Upload("screen shot.png", b"png")]})
+    await _settle()
+
+    said = await afh._files_said(ask["conversation_id"])
+
+    assert said.count("\n- ") == 1 and said.endswith(".png"), "the person's file, not the context beside it"
+
+
 def _verdict(cause: str, asset: str = "") -> DiagnosisSpec:
     return DiagnosisSpec(status="needs_action", title="Plan route rejects plans", cause=cause, cause_asset=asset)
 

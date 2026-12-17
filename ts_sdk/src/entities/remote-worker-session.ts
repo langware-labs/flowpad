@@ -146,7 +146,8 @@ export class RemoteWorkerSession extends APIEntity<RemoteWorkerSession> implemen
    *  a row carrying the host-local process is the host's own, whoever is signed in. */
   roleFor(cloudUserId: string | null | undefined): 'host' | 'guest' | 'observer' {
     if (this.isHost(cloudUserId) || !!this.host_process_id) return 'host';
-    if (this.guest_user_id && this.guest_user_id === cloudUserId) return 'guest';
+    // Signed out of the cloud, who is looking is unknown: a guest must not lose the session's controls over it.
+    if (this.guest_user_id && (!cloudUserId || this.guest_user_id === cloudUserId)) return 'guest';
     return 'observer';
   }
 

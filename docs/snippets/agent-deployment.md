@@ -192,14 +192,31 @@ step warns (`Secret <name> missing`); `use_mine(deployment_id)` copies this
 computer's values and the hub places them on the machine when it starts or when
 they are re-placed. Live only.
 
+### Updating a running deployment
+
+**Update** (its card, or `flow agent deploy` again) sends the new version to the machine beside the one that runs; the
+request is answered then, not once the new version runs. When this computer has commits the machine does not run, the
+button is **Publish and update** and publishes them first; when there is nothing new it says so.
+
+1. The machine keeps it under `versions/<project id>/v<N>/` (the newest five stay; `core/compute/project_versions.py`).
+2. It waits until the agent was quiet for 10 minutes; a cloud machine that went to sleep (after a few idle minutes)
+   counts as quiet. With **Update now** checked under the button, Update waits only for the answer being given; when
+   there is nothing else to send it runs the version that waits, even when a newer one was published since.
+3. The agent stands by: what arrives meanwhile is answered after. The machine checks that the deployment works, switches
+   the project's files, checks again, and the deployer agent judges the two (`builtin/deployment_check.py`).
+4. A version that does not work is undone: the previous one runs again, and the outcome is told in the deployment's
+   upgrade conversation, whose message notifies the person who asked (**Upgrade history** on the deployment's page
+   opens it). Ongoing conversations follow the new definition, on the worker they started with.
+
+Files the agent wrote that git does not track are never part of a version. Where the new version has a file of its own at
+such a path, the agent's is kept and put back when the version before it runs again.
+
 A placement has a credential **environment**. A deploy that names none (`flow agent deploy` without
 `--environment`) takes the deploy dialog's default — `staging` when this instance is signed in to a staging
 hub, else `production` (`cloud_deploy.default_cloud_environment`) — so it continues the placement the dialog
-made. While the main agent already runs from a shared placement on the same provider in another environment, a
-deploy to a second one is refused before anything is done: **409 `placed_in_other_environment`** with that
-`environment` and `deployment_id` (deploy to that environment, or delete that deployment first) — the hub
-refuses conversations with an agent that has two shared placements. A private deploy, or one naming its row,
-never meets it.
+made. When several running placements of the agent match, the deploy is refused (409
+`several_placements`) and lists them: name one (`flow agent deploy --deployment <id>`, or Update on its card). A deploy to another environment makes a second placement beside it; a conversation adds the placement that
+answers it, so the two never compete.
 
 A credential requirement marked `hub_made` (a read-only cloud key) is not typed: the hub makes it at Launch
 (read-only; **Renew** makes a new one) and stores it on the deployment under the credential variable
