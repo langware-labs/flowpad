@@ -149,7 +149,10 @@ child rows, the row, its folder); before, the route skipped the provider teardow
 `dependencies` (`auth.connector` only for a driver that says nothing else). A new source's first need and whether
 its setup is the person's alone both ask it. `_auth` stays for `credentials` (values), which phase 9 moves.
 
-Not started: 5.2, 5.3 (sources reading through `load`), the other drivers of 5.6, 5.8, and
+5.8 holds already: a dependency's `vars` maps the source's own key to the Credential's variable
+(`ingest/credentials._declared`), so a source reads a value under its own name.
+
+Not started: 5.2, 5.3 (sources reading through `load`), the other drivers of 5.6, and
 Reconnect on the inbox and calendar rows.
 
 **User gains:** Gmail for Me works end to end, and a broken sign-in is one click to fix. The staging Gmail test
