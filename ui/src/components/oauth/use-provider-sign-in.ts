@@ -5,7 +5,8 @@ import { useOAuthFlowComplete } from '@sdk/react/hooks';
 /**
  * Sign in to `provider` in this browser, the one way every setup screen does it: `signIn` starts the connect,
  * `connecting` holds until the flow completes, then `onGranted` (the grant landed) or `onNotFinished` (denied,
- * cancelled, failed). A connect that cannot even start calls `onError`.
+ * cancelled, failed). A connect that cannot even start calls `onError`. `cancel` stops waiting, so the person
+ * can start the sign-in again; a grant that still lands is taken as usual.
  *
  * Only the sign-in this screen started is its own: the provider's other sign-ins (Drive beside Gmail) finish
  * under the same provider name. `listen`: a screen waiting on a sign-in also takes a grant made elsewhere, when
@@ -58,5 +59,5 @@ export function useProviderSignIn(
     },
     listen ?? connecting,
   );
-  return { connecting, signIn };
+  return { connecting, signIn, cancel: () => setConnecting(false) };
 }

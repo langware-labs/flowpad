@@ -127,7 +127,11 @@ export function SourceSetupPanel({
   // A provider may have several sign-ins (Google's calendar is not its Drive): the driver names the one it reads
   // through, and what the flow ends with is checked against that one.
   const group = specFor(source.provider)?.signIn().group;
-  const { connecting, signIn: connect } = useProviderSignIn(signIn?.provider ?? '', {
+  const {
+    connecting,
+    signIn: connect,
+    cancel,
+  } = useProviderSignIn(signIn?.provider ?? '', {
     onGranted: begin,
     onError: (e) => setRefused(errorMessage(e, t`Could not start the ${signIn?.title ?? ''} sign-in.`)),
     listen: !!signIn,
@@ -181,10 +185,15 @@ export function SourceSetupPanel({
                 <Trans>Connect {signIn.title}</Trans>
               </Button>
               {connecting && (
-                <span className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Loader2 className="size-4 animate-spin" />
-                  <Trans>Waiting for you to approve on {signIn.title}…</Trans>
-                </span>
+                <>
+                  <Button variant="outline" onClick={cancel} data-testid="source-setup-cancel">
+                    <Trans>Cancel</Trans>
+                  </Button>
+                  <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 className="size-4 animate-spin" />
+                    <Trans>Waiting for you to approve on {signIn.title}…</Trans>
+                  </span>
+                </>
               )}
             </div>
           </div>

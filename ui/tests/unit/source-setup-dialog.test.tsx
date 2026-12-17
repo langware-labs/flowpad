@@ -86,6 +86,11 @@ describe('SourceSetupDialog', () => {
       group: 'calendar',
       requester: expect.any(String),
     });
+    // Cancel stops the wait: Connect can be pressed again.
+    const button = screen.getByTestId('source-setup-connect') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('source-setup-cancel'));
+    expect(button.disabled).toBe(false);
     connect.mockRestore();
 
     // Drive finishing under the same provider leaves the calendar waiting; a calendar grant made elsewhere is it.
