@@ -75,6 +75,8 @@ async def credentials_in_scope(project: Optional["Project"]) -> CredentialPairs:
     users: CredentialPairs = []
     projects: CredentialPairs = []
     for spec in await Credential.get_all(QueryFilter(match=match)):
+        if spec.is_oauth:
+            continue  # a sign-in kept as a Credential, from before: its file is refused, its row never read
         name = spec_scope_name(spec)
         if name == SCOPE_USER and _declared_under(spec, user_assets):
             users.append((spec, user))

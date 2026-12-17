@@ -4,8 +4,8 @@ import { useRefreshCredentials } from '@src/components/credentials/use-credentia
 import { Button } from '@src/components/ui/button';
 import React, { useState } from 'react';
 
-/** Credential files that are not read because they are written the older way: one row each, with the
- *  Rewrite that writes the file as it is written today. */
+/** Credential files that are not read because they are written an older way: one row each, with the
+ *  Rewrite that writes the file as it is written today (or moves a sign-in out of the Credentials). */
 export const RefusedFiles: React.FC<{ refused: CredentialFileRefused[]; projectId: string | null }> = ({
   refused,
   projectId,
@@ -37,10 +37,17 @@ export const RefusedFiles: React.FC<{ refused: CredentialFileRefused[]; projectI
         >
           <div className="min-w-0 flex-1">
             <p>
-              <Trans>
-                <span className="font-medium">{file.name}</span> is not read: its file lists its sign-in the older way.
-                Rewrite updates the file; its variables and values stay.
-              </Trans>
+              {file.signin ? (
+                <Trans>
+                  <span className="font-medium">{file.name}</span> is not read: a sign-in is no longer kept as a
+                  Credential. Rewrite removes the file; a sign-in the project asked for itself moves to its flow.json.
+                </Trans>
+              ) : (
+                <Trans>
+                  <span className="font-medium">{file.name}</span> is not read: its file lists its sign-in the older
+                  way. Rewrite updates the file; its variables and values stay.
+                </Trans>
+              )}
             </p>
             <p className="truncate text-xs text-muted-foreground" title={file.path}>
               {failed[file.path] ?? file.path}

@@ -95,13 +95,7 @@ export interface CredentialStatusRow {
   /** Where that deployment keeps this credential; `mixed` when its variables are split. */
   value_store: CredentialValueStore;
   lm_provider: string;
-  /** `env` (values are variables) or `oauth` (a provider's grant, held by the connection). */
-  kind?: CredentialKind;
-  /** oauth: the connection provider, the scopes the project needs, and those the held grant does not cover. */
-  provider?: string;
-  scopes?: string[];
-  missing_scopes?: string[];
-  /** `partial`: some values / a grant missing scopes; `needs_reauth`: oauth, the grant went stale. */
+  /** `partial`: some values are missing. */
   state: 'connected' | 'partial' | 'missing' | 'needs_reauth';
   vars: CredentialVarStatus[];
   /** The ONE_OF way set up on this machine (the credential row's `setup_choice`); empty when none is chosen. */
@@ -138,8 +132,6 @@ export interface CredentialTestResult {
 
 /** What `credentials/test` answers: the result, and whether the credential declares a test at all. */
 export type CredentialTestAnswer = CredentialTestResult & { has_test: boolean };
-
-export type CredentialKind = 'env' | 'oauth';
 
 export interface DetectedEnvKey {
   key: string;
@@ -185,6 +177,8 @@ export interface CredentialFileRefused {
   path: string;
   scope: string;
   reason: string;
+  /** The file keeps a sign-in as a Credential: Rewrite removes it (the project's own moves to its flow.json). */
+  signin?: boolean;
 }
 
 export interface CredentialsStatus {

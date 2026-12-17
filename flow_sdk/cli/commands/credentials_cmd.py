@@ -215,7 +215,8 @@ def rewrite_credential(
     project: Annotated[Optional[str], typer.Option("--project", help="Project id (default: the working directory's).")] = None,
 ) -> None:
     """Write NAME's credential.json, refused for listing its sign-in the older way, as it is written today.
-    Its variables and their values are untouched."""
+    Its variables and their values are untouched. A file that keeps a sign-in as a Credential (kind: oauth) is
+    removed instead; the project's own becomes an entry of its flow.json naming the connection."""
     port = discover_port(required=False)
     if port is not None:
         ok(post_graph_json(f"{_url(port)}/rewrite", {"name": name, "project_id": _project_id(port, project)}, on_error=_refused))

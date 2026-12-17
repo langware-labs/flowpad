@@ -254,11 +254,16 @@ dialog shows one button per address and sets up again). A copy of a token the hu
 | 9.3 | Hub routing, setup steps and messaging move out of `data_source.py`, as pure moves; it shrinks by about 40% | L |
 | 9.4 | The upward-import list from 1.7 reaches zero | M |
 
-9.1 in progress (approved 2026-12-17): a source's create declares no Credential (5.2), and the setup tree no longer
-installs one under a connection — it checks that the provider's sign-in offers the scope group, the same node for a
-project's source and a person's own. `declare_oauth` is gone: nothing writes a `kind: oauth` Credential.
-A file left from before is still read, and one marked `derived` goes when no source needs it. Still to go: setup reading `kind: oauth` rows, the nine shipped
-`kind: oauth` templates (a provider's title needs another home).
+9.1 done (approved 2026-12-17; the Rewrite below is the approved migration, one click per file). A connection is
+never a Credential: what needs one names it (a driver's `dependencies`, the project's own `flow.json`, 4.3), and
+setup builds its connection rows from those needs alone (`project_setup._connections`), one per provider and scope
+group, titled from the provider registry. Gone: `declare_oauth`, the nine shipped `kind: oauth` templates, setup
+reading `kind: oauth` rows, the Credential's `provider` / `scopes` / `optional_scopes` fields, and the Connections
+list's rows for a sign-in a project declared but nobody holds (setup asks for those). A `credential.json` of
+`kind: oauth` left from before is refused at load and listed with a Rewrite (`flow credentials rewrite <name>`):
+the project's own becomes an entry of its `flow.json` naming the connection; one a source installed (`derived`), or
+a person's own, is only removed. A row of that kind still in the index is never read (`credentials_in_scope`).
+**Cost:** a connection row in setup no longer has the provider's "manage access" link the template carried.
 
 9.2 done (approved 2026-12-17): a `credential.json` that marks its either-or on the variables (`required: ONE_OF`, no
 `signin_methods`) is refused at load with the command that fixes it. `flow credentials rewrite <name>` (the Rewrite

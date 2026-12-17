@@ -1,63 +1,50 @@
-"""An OAuth connection is a kind of credential: ``kind: oauth`` names a provider and the scopes its grant must
-cover, and carries no variables — the token is held by the connection, never a value a person types.
-
-Every provider this build can sign in with ships a template, so a project that needs one declares it the way it
-declares an API-key credential.
+"""A connection is never a Credential: what needs one names it (a source's driver, an agent, the project's own
+``flow.json``), and setup lists it from those needs. A ``credential.json`` that keeps a sign-in as a Credential
+(``kind: oauth``, from before) is refused, and one Rewrite moves it out.
 """
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
-from flow_sdk.schema.data_spec.credential_contract import CredentialKind
 from flow_sdk.schema.data_spec.credential_spec import CredentialSpec
-from tests.unit.test_credential_asset._shipped import shipped_credential_folders
 
 pytestmark = pytest.mark.timeout(30)  # do not increase timeout without approval
 
-SHIPPED = shipped_credential_folders()
 
-#: Flowpad's own sign-in is not something a project needs: no template.
-NOT_A_PROJECT_CREDENTIAL = {"flowpad"}
-
-
-def _registry_providers() -> list[str]:
-    from flow_sdk.core.oauth.provider_registry import _PROVIDERS
-
-    names = list(_PROVIDERS) if isinstance(_PROVIDERS, dict) else [p.name for p in _PROVIDERS]
-    return [n for n in names if n not in NOT_A_PROJECT_CREDENTIAL]
+def test_a_sign_in_kept_as_a_credential_is_a_load_error():
+    with pytest.raises(ValueError, match="keeps a sign-in as a Credential"):
+        CredentialSpec.model_validate({"schema": 2, "name": "google", "kind": "oauth", "provider": "google"})
 
 
-@pytest.mark.parametrize("provider", _registry_providers())
-def test_every_provider_this_build_signs_in_with_ships_an_oauth_template(provider):
-    assert provider in SHIPPED, f"OAuth provider {provider!r} has no credential template (credential/{provider}/)"
-    spec = CredentialSpec.model_validate(json.loads((SHIPPED[provider] / "credential.json").read_text()))
-    assert spec.kind is CredentialKind.OAUTH and spec.provider == provider and spec.vars == {}
+def _signin_file(project, name: str, **more) -> Path:
+    file = Path(project.fs_storage_mount_path) / "agentic-assets" / "credential" / name / "credential.json"
+    file.parent.mkdir(parents=True)
+    file.write_text(json.dumps({"schema": 2, "name": name, "kind": "oauth", "provider": "slack", **more}))
+    return file
 
 
-def test_an_oauth_credential_is_a_provider_and_scopes_and_no_variables():
-    spec = CredentialSpec.model_validate({"schema": 2, "name": "google", "kind": "oauth", "provider": "Google",
-                                          "scopes": ["https://www.googleapis.com/auth/drive.readonly"]})
-    assert spec.provider == "google", "provider names are matched lower-case"
-    assert spec.scopes == ["https://www.googleapis.com/auth/drive.readonly"] and spec.title == "google"
+@pytest.mark.asyncio
+async def test_rewrite_moves_the_projects_own_sign_in_into_its_flow_json_and_a_derived_one_just_goes(project):
+    from flow_sdk.assets import flow_json
+    from flow_sdk.builtin import credential_service
 
+    own = _signin_file(project, "chat", scopes=["chat:write"], needed_for="Posts to the team channel.")
+    derived = _signin_file(project, "slack", derived=True)
+    refused = {r.name: r for r in await credential_service.refused_files(project)}
+    assert set(refused) == {"chat", "slack"} and refused["chat"].signin
+    assert "flow credentials rewrite chat" in refused["chat"].reason
 
-@pytest.mark.parametrize("manifest, why", [
-    ({"kind": "oauth"}, "names its provider"),
-    ({"kind": "oauth", "provider": "google", "lm_provider": "openai", "vars": {"K": {}}}, "cannot fund"),
-    ({}, "at least one variable"),
-    ({"vars": {"K": {}}, "provider": "google"}, "belong to an oauth credential"),
-    ({"vars": {"K": {}}, "scopes": ["x"]}, "belong to an oauth credential"),
-])
-def test_the_kind_rules_are_load_errors(manifest, why):
-    with pytest.raises(ValueError, match=why):
-        CredentialSpec.model_validate({"schema": 2, "name": "x", **manifest})
+    await credential_service.rewrite_file("chat", str(project.id))
+    await credential_service.rewrite_file("slack", str(project.id))
 
-
-def test_an_env_credential_is_unchanged_by_the_new_kind():
-    spec = CredentialSpec.model_validate({"schema": 2, "name": "twilio", "vars": {"TWILIO_AUTH_TOKEN": {}}})
-    assert spec.kind is CredentialKind.ENV and spec.provider == "" and spec.scopes == []
+    assert not own.parent.exists() and not derived.parent.exists()
+    assert await credential_service.refused_files(project) == []
+    (name, need), = flow_json.read(Path(project.fs_storage_mount_path)).declared().items()
+    assert (name, need.connection.provider, need.connection.scopes, need.why) == (
+        "chat", "slack", ["chat:write"], "Posts to the team channel.")
 
 
 # ── declared by the project, its status read from the connection ─────────────
@@ -82,12 +69,11 @@ def _grants(monkeypatch, state=None, missing=()):
 
 
 @pytest.mark.asyncio
-async def test_creating_a_source_declares_no_credential_and_setup_still_lists_its_connection(project, catalogue):
+async def test_creating_a_source_declares_no_credential_and_setup_still_lists_its_connection(project):
     from flow_sdk.builtin import project_setup
     from flow_sdk.builtin.credential_resolver import credentials_in_scope
     from flow_sdk.builtin.data_source import DataSource
 
-    catalogue("google")
     source = DataSource(name="drive", provider="gdrive", project_id=str(project.id), read_only=True,
                         config={})
     await source.save()
@@ -98,11 +84,10 @@ async def test_creating_a_source_declares_no_credential_and_setup_still_lists_it
 
 
 @pytest.mark.asyncio
-async def test_an_oauth_credential_a_source_outside_the_project_needs_is_skipped_locally_only(project, catalogue, monkeypatch):
+async def test_a_connection_a_source_outside_the_project_needs_is_skipped_locally_only(project, monkeypatch):
     from flow_sdk.builtin import project_setup
     from flow_sdk.builtin.data_source import DataSource
 
-    catalogue("google")
     rows = [DataSource(name="drive", provider="gdrive")]
 
     async def of_project(_project):

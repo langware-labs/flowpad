@@ -211,12 +211,6 @@ class CredentialStatusRowSpec(DataSpec):
     #: ``mixed`` when its variables are split (each var row says its own).
     value_store: str
     lm_provider: str = ""
-    #: ``env`` (values are variables) or ``oauth`` (a provider's grant).
-    kind: str = "env"
-    #: oauth: the provider, the scopes the project needs, and those the held grant does not cover.
-    provider: str = ""
-    scopes: list[str] = []
-    missing_scopes: list[str] = []
     #: Skipped in the project's setup on this machine (the record's ``setup_skipped``).
     setup_skipped: Optional[SetupSkipSpec] = None
     #: Where its folder is on this machine — what "Skip → Always" would remove.
@@ -308,6 +302,9 @@ class CredentialFileRefusedSpec(DataSpec):
     path: str
     scope: str
     reason: str = ""
+    #: The file keeps a sign-in as a Credential: Rewrite removes it, and names the connection in the project's
+    #: ``flow.json`` when the project declared it itself.
+    signin: bool = False
 
 
 class CredentialsStatusSpec(DataSpec):

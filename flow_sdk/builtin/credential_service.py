@@ -69,9 +69,6 @@ _MANIFEST_FIELDS = (
     "setup_timeout_seconds",
     "lm_provider",
     "kind",
-    "provider",
-    "scopes",
-    "optional_scopes",
     "vars",
     "ways",
     "signin_methods",
@@ -281,8 +278,7 @@ async def save_credential(
         parsed = CredentialSpec.model_validate({**manifest_in, "schema": CURRENT_SCHEMA})
     except ValidationError as e:
         raise CredentialError("; ".join(str(err["msg"]).removeprefix("Value error, ") for err in e.errors())) from e
-    # An oauth credential's "setup" is a person's consent click — there are no values to obtain by hand.
-    if require_setup and parsed.kind is not CredentialKind.OAUTH and not parsed.setup.strip():
+    if require_setup and not parsed.setup.strip():
         raise CredentialError(
             "a credential needs setup instructions: how to obtain its values and store them "
             f"(piped as `VAR=VALUE` lines into `flow credentials set {parsed.name} --stdin`)"
@@ -397,7 +393,8 @@ async def shipped_templates() -> list["Credential"]:
     from flow_sdk.schema.data_spec.credential_contract import SCOPE_SYSTEM  # noqa: PLC0415
 
     match = ExpressionNode(op=QueryOp.EQ, operands=["scope", SCOPE_SYSTEM])
-    return sorted(await Credential.get_all(QueryFilter(match=match)), key=lambda spec: str(spec.name))
+    rows = [spec for spec in await Credential.get_all(QueryFilter(match=match)) if not spec.is_oauth]
+    return sorted(rows, key=lambda spec: str(spec.name))
 
 
 async def credential_for_need(
@@ -548,8 +545,8 @@ async def _credential_folders(scope: CredentialScope) -> Optional[Path]:
 
 
 async def _older_files(scope: CredentialScope) -> dict[str, tuple[Path, dict]]:
-    """``scope``'s ``credential.json`` files written the older way, by folder name, each with what it holds."""
-    from flow_sdk.schema.data_spec.credential_spec import is_old_shape  # noqa: PLC0415
+    """``scope``'s ``credential.json`` files written an older way, by folder name, each with what it holds."""
+    from flow_sdk.schema.data_spec.credential_spec import refusal_of  # noqa: PLC0415
 
     folders = await _credential_folders(scope)
 
@@ -560,7 +557,7 @@ async def _older_files(scope: CredentialScope) -> dict[str, tuple[Path, dict]]:
                 held = json.loads(file.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue  # not readable at all: the indexer reports it
-            if is_old_shape(held):
+            if refusal_of(held):
                 found[file.parent.name] = (file, held)
         return found
 
@@ -572,28 +569,54 @@ def _scopes(project: Optional["Project"]) -> list[CredentialScope]:
 
 
 async def refused_files(project: Optional["Project"]) -> list[CredentialFileRefusedSpec]:
-    """The Credential files in scope that are not read because they are written the older way."""
-    from flow_sdk.schema.data_spec.credential_spec import OLD_SHAPE  # noqa: PLC0415
+    """The Credential files in scope that are not read because they are written an older way."""
+    from flow_sdk.schema.data_spec.credential_spec import is_signin_kind, refusal_of  # noqa: PLC0415
 
     return [
         CredentialFileRefusedSpec(
-            name=name, path=str(file), scope=scope.scope, reason=OLD_SHAPE.replace("<name>", name)
+            name=name, path=str(file), scope=scope.scope, reason=refusal_of(held).replace("<name>", name),
+            signin=is_signin_kind(held),
         )
         for scope in _scopes(project)
-        for name, (file, _) in (await _older_files(scope)).items()
+        for name, (file, held) in (await _older_files(scope)).items()
     ]
+
+
+async def _move_signin_out(file: Path, held: dict, scope: CredentialScope) -> None:
+    """A sign-in kept as a Credential goes. One the project declared itself becomes an entry of its ``flow.json``
+    naming the connection; one a source installed (``derived``), or a person's own, is only removed — the source
+    that needs the connection says so itself."""
+    import shutil  # noqa: PLC0415
+
+    from flow_sdk.assets import flow_json  # noqa: PLC0415
+    from flow_sdk.fs_store.reindex import reindex_paths  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.connection_need_spec import ConnectionNeedSpec  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.dependency_spec import DependencySpec  # noqa: PLC0415
+
+    if scope.scope == SCOPE_PROJECT and not held.get("derived"):
+        need = DependencySpec(
+            connection=ConnectionNeedSpec(provider=str(held.get("provider") or ""), scopes=list(held.get("scopes") or [])),
+            why=str(held.get("needed_for") or ""),
+        )
+        await asyncio.to_thread(flow_json.write_need, Path(scope.root), file.parent.name, need)
+    await asyncio.to_thread(shutil.rmtree, file.parent)
+    await reindex_paths([str(file)])
 
 
 async def rewrite_file(name: str, project_id: Optional[str] = None) -> CredentialFileRefusedSpec:
     """``flow credentials rewrite``: write ``name``'s older ``credential.json`` as it is written today (the
-    project's first, else the user's) and read it again. Variables, labels and values are untouched."""
+    project's first, else the user's) and read it again. Variables, labels and values are untouched. A file
+    that keeps a sign-in as a Credential is moved out instead (``_move_signin_out``)."""
     from flow_sdk.fs_store.reindex import reindex_paths  # noqa: PLC0415
-    from flow_sdk.schema.data_spec.credential_spec import CredentialSpec, rewritten  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.credential_spec import CredentialSpec, is_signin_kind, rewritten  # noqa: PLC0415
 
     for scope in _scopes(await get_project(project_id)):
         if (found := (await _older_files(scope)).get(name)) is None:
             continue
         file, held = found
+        if is_signin_kind(held):
+            await _move_signin_out(file, held, scope)
+            return CredentialFileRefusedSpec(name=name, path=str(file), scope=scope.scope)
         new = rewritten(held)
         try:
             CredentialSpec.model_validate(new)

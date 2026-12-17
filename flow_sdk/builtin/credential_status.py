@@ -222,22 +222,27 @@ def _vault_whys(project: Optional["Project"]):
     return why
 
 
-def _grant_key(provider: str, scopes, group: str = "") -> tuple[str, tuple[str, ...], str]:
+def _grant_key(provider: str, scopes, group: str = "") -> "GrantKey":
     return str(provider or "").lower(), tuple(scopes or ()), str(group or "")
 
 
-async def oauth_states(specs: list["Credential"]) -> dict[tuple[str, tuple[str, ...], str], tuple[str, list[str]]]:
-    """``{(provider, scopes, group): (state, missing scopes)}`` for every grant ``specs`` ask for — an oauth credential's,
-    and an ``oauth`` way of an env credential's ONE_OF group — read from the ONE truth about grants (the
-    connection list, ``core/connections/specs``), and the SDK's own scope check for what a held grant covers,
-    by group (``coverage``). Never a store read: a grant is no variable."""
+GrantKey = tuple[str, tuple[str, ...], str]
+
+
+async def oauth_states(specs: list["Credential"]) -> dict[GrantKey, tuple[str, list[str]]]:
+    """:func:`grant_states` for every connection a sign-in method of ``specs`` names."""
+    return await grant_states(
+        [_grant_key(var.provider, var.scopes, var.group) for spec in specs for var in (spec.vars or {}).values() if var.is_oauth]
+    )
+
+
+async def grant_states(keys: list[GrantKey]) -> dict[GrantKey, tuple[str, list[str]]]:
+    """``{(provider, scopes, group): (state, missing scopes)}`` for every grant asked for — read from the ONE
+    truth about grants (the connection list, ``core/connections/specs``), and the SDK's own scope check for
+    what a held grant covers, by group (``coverage``). Never a store read: a grant is no variable."""
     from flow_sdk.core.connections.specs import _list_connection_specs_local, coverage  # noqa: PLC0415
 
-    wanted = list(dict.fromkeys(
-        [_grant_key(spec.provider, spec.scopes, getattr(spec, "group", "")) for spec in specs if spec.is_oauth]
-        + [_grant_key(var.provider, var.scopes, var.group) for spec in specs if not spec.is_oauth
-           for var in (spec.vars or {}).values() if var.is_oauth]
-    ))
+    wanted = list(dict.fromkeys(keys))
     if not wanted:
         return {}
     try:
@@ -326,13 +331,6 @@ async def credentials_status(
             setup_skipped=spec.setup_skipped, asset_ref=str(spec.asset_ref or ""),
             derived=spec.derived,
         )
-        if spec.is_oauth:
-            state, missing_scopes = grants.get(_grant_key(spec.provider, spec.scopes), ("missing", []))
-            rows.append(CredentialStatusRowSpec(
-                **common, value_store="connection", kind="oauth", provider=str(spec.provider or ""),
-                scopes=list(spec.scopes or []), missing_scopes=missing_scopes, state=state,
-            ))
-            continue
         keys = env_keys.get(scope.key, set())
         var_rows: list[CredentialVarStatusSpec] = []
         required = set(placement.required(spec))

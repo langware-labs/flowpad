@@ -220,6 +220,25 @@ def _expand_methods(data: dict) -> dict:
 OLD_SHAPE = "lists its sign-in the older way (ONE_OF variables) — rewrite it: flow credentials rewrite <name>"
 
 
+#: What a file that keeps a sign-in as a Credential is refused with (the same command moves it out).
+SIGNIN_KIND = (
+    "keeps a sign-in as a Credential (kind: oauth); a connection is named by what needs it — "
+    "rewrite it: flow credentials rewrite <name>"
+)
+
+
+def is_signin_kind(data: Any) -> bool:
+    """A manifest from before connections were needs of their own: the whole Credential is one sign-in."""
+    return isinstance(data, dict) and str(data.get("kind", "")).lower() == CredentialKind.OAUTH.value
+
+
+def refusal_of(data: Any) -> str:
+    """Why a manifest written an older way is not read (``<name>`` stands for its name); empty for a current one."""
+    if is_signin_kind(data):
+        return SIGNIN_KIND
+    return OLD_SHAPE if is_old_shape(data) else ""
+
+
 def is_old_shape(data: Any) -> bool:
     """A manifest from before ``signin_methods``: its either-or is marked on the variables themselves."""
     return (
@@ -342,15 +361,10 @@ class CredentialSpec(DataSpec):
     #: The LLM provider this credential's single key funds. Its value always lives in the vault
     #: entry the funding resolver reads (``lm_api.<provider>``), whatever a deployment says.
     lm_provider: str = ""
-    #: ``env``: values are variables. ``oauth``: the value is a grant (``provider``, ``scopes``).
+    #: Always ``env``: values are variables. A file of the older ``oauth`` kind (a sign-in kept as a Credential)
+    #: is refused (``SIGNIN_KIND``).
     kind: CredentialKind = CredentialKind.ENV
-    #: oauth: the connection provider the grant is from (the OAuth registry's or the hub's name).
-    provider: str = ""
-    #: oauth: the scopes the grant must cover — the union of what the project's sources need.
-    scopes: list[str] = Field(default_factory=list)
-    #: oauth: scopes that turn an extra feature on; never needed for the credential to count as connected.
-    optional_scopes: list[str] = Field(default_factory=list)
-    #: The variables, keyed by env var NAME. Required for ``env``; an ``oauth`` credential needs none.
+    #: The variables, keyed by env var NAME.
     vars: dict[str, CredentialVarSpec] = Field(default_factory=dict)
     #: ONE_OF: how each way of several variables is offered (its title and one line under it), by way name.
     #: A way of one variable is offered by that variable's own label and hint.
@@ -406,32 +420,19 @@ class CredentialSpec(DataSpec):
                 raise ValueError(f"{name!r} is not a valid environment variable name")
         return value
 
-    @field_validator("provider")
-    @classmethod
-    def _provider_name(cls, value: str) -> str:
-        return str(value or "").strip().lower()
-
     @model_validator(mode="after")
     def _kind_rules(self) -> "CredentialSpec":
-        """An ``env`` credential IS its variables; an ``oauth`` one IS its provider's grant."""
-        if self.kind is CredentialKind.OAUTH:
-            if not self.provider:
-                raise ValueError("an oauth credential names its provider")
-            if self.lm_provider:
-                raise ValueError("an oauth credential cannot fund an LLM provider (lm_provider is a key)")
-        else:
-            if not self.vars:
-                raise ValueError("a credential declares at least one variable")
-            if self.provider or self.scopes or self.optional_scopes:
-                raise ValueError("provider and scopes belong to an oauth credential (kind: oauth)")
-            grouped = ways(self.vars)
-            for way, members in grouped.items():
-                if len(members) > 1 and any(not self.vars[m].holds_value for m in members):
-                    raise ValueError(f"way {way!r}: a sign-in (cli or oauth) variable is alone in its way")
-            if unknown := sorted(set(self.ways) - set(grouped)):
-                raise ValueError(f"ways {unknown} name no ONE_OF way of this credential")
-            if self.lm_provider and any(v.is_one_of or not v.holds_value for v in self.vars.values()):
-                raise ValueError("an lm_provider credential is one stored key (no ONE_OF, no cli variable)")
+        """A credential IS its variables."""
+        if not self.vars:
+            raise ValueError("a credential declares at least one variable")
+        grouped = ways(self.vars)
+        for way, members in grouped.items():
+            if len(members) > 1 and any(not self.vars[m].holds_value for m in members):
+                raise ValueError(f"way {way!r}: a sign-in (cli or oauth) variable is alone in its way")
+        if unknown := sorted(set(self.ways) - set(grouped)):
+            raise ValueError(f"ways {unknown} name no ONE_OF way of this credential")
+        if self.lm_provider and any(v.is_one_of or not v.holds_value for v in self.vars.values()):
+            raise ValueError("an lm_provider credential is one stored key (no ONE_OF, no cli variable)")
         return self
 
     @model_validator(mode="before")
@@ -441,6 +442,8 @@ class CredentialSpec(DataSpec):
         older shape (ONE_OF variables tagged with a ``way``) is refused: ``rewritten`` is its way forward."""
         if not isinstance(data, dict):
             return data
+        if is_signin_kind(data):
+            raise ValueError(SIGNIN_KIND)
         if data.get("signin_methods"):
             return _expand_methods(data)
         if is_old_shape(data):

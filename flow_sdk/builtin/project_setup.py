@@ -212,8 +212,6 @@ class _Needs:
 
     def needs_credential(self, spec: Any) -> bool:
         """Whether a root still needs the credential row ``spec`` — what keeps a derived row alive."""
-        if spec.is_oauth:
-            return any(provider == str(spec.provider or "").lower() for provider, _ in self.oauth)
         return str(spec.name) in self.packs
 
 
@@ -381,29 +379,6 @@ def _names(roots: list[RootRef]) -> list[str]:
 
 def _from_row(row: "CredentialStatusRowSpec", roots: list[RootRef], project: "Project") -> SetupRequirementSpec:
     always = skip_always_of(project, roots)
-    if row.kind == "oauth":
-        title = row.title or row.name
-        note = {
-            "needs_reauth": f"Your {title} sign-in expired — connect again",
-            "partial": grant_gap(row.missing_scopes, title),
-        }
-        return SetupRequirementSpec(
-            kind=REQUIREMENT_PACK,
-            credential_kind="oauth",
-            name=row.name,
-            title=row.title,
-            typeid=row.typeid,
-            requirement=RequirementSpec(kind=REQUIREMENT_CONNECTION, name=row.provider, scopes=list(row.scopes)),
-            help_url=row.help_url,
-            **_why(row),
-            satisfied=row.state == "connected",
-            used_by=_names(roots),
-            note=note.get(row.state, ""),
-            skipped=row.setup_skipped,
-            has_test=row.has_test,
-            test_result=row.test_result,
-            **always,
-        )
     # Required when any value is MUST or ONE_OF, and then only those are asked (a ONE_OF group as one choice);
     # a credential of OPTIONAL values alone is listed as optional, with those.
     must = [v for v in row.vars if v.is_must or v.is_one_of]
@@ -445,7 +420,7 @@ def _refused(req: SetupRequirementSpec, roots: list[RootRef], refused: dict[str,
     """A value credential a root source's login was refused with: every value asked again, the presence check off
     (``rejected``) — else "Set up again" finds them present, asks nothing and retries the same refused values."""
     why = next((refused[r.typeid] for r in roots if r.typeid in refused), "")
-    if not why or req.is_oauth:
+    if not why:
         return req
     vars = [v.model_copy(update={"present": False}) for v in req.vars]
     return req.model_copy(update={"vars": vars, "satisfied": False, "rejected": why})
@@ -492,50 +467,41 @@ def _from_template(
     return req.model_copy(update={"skipped": (skips or {}).get(_project_skip_key(req))})
 
 
-async def _undeclared_connections(
-    project: "Project", wanted: dict[tuple[str, str], _Connection], templates: dict[str, Any], skips: dict
+async def _connections(
+    project: "Project", wanted: dict[tuple[str, str], _Connection], skips: dict
 ) -> list[SetupRequirementSpec]:
-    """The connections the roots act through that no project row holds yet. Nothing is written here: the setup
-    step (``requirement_step``) or the source's create declares the row; until then the template (or the
-    provider alone) says what to connect, and the grants — read once for all of them — say which are connected."""
-    from types import SimpleNamespace  # noqa: PLC0415
-
+    """The connections the roots act through, one row per (provider, scope group), each as the grants — read once
+    for all of them — say it is held. Nothing is written: a connection is the person's, never a file."""
     from flow_sdk.builtin.credential_service import _provider_title  # noqa: PLC0415
-    from flow_sdk.builtin.credential_status import _grant_key, oauth_states  # noqa: PLC0415
+    from flow_sdk.builtin.credential_status import _grant_key, grant_states  # noqa: PLC0415
 
     if not wanted:
         return []
-    asked = {}
-    for (provider, group), conn in wanted.items():
-        template = None if group else templates.get(provider)
-        template = template if template is not None and template.is_oauth else None
-        asked[(provider, group)] = (template, _union([*(getattr(template, "scopes", None) or []), *conn.scopes]))
-    grants = await oauth_states(
-        [
-            SimpleNamespace(is_oauth=True, provider=p, scopes=sc, group=g)  # type: ignore[misc]
-            for (p, g), (_, sc) in asked.items()
-        ]
-    )
+    grants = await grant_states([_grant_key(p, conn.scopes, g) for (p, g), conn in wanted.items()])
     out = []
-    for (provider, group), (template, scopes) in sorted(asked.items()):
-        conn = wanted[(provider, group)]
-        roots = conn.roots
+    for (provider, group), conn in sorted(wanted.items()):
+        title = await _provider_title(provider)
+        state, missing = grants.get(_grant_key(provider, conn.scopes, group), ("missing", []))
+        note = {
+            "needs_reauth": f"Your {title} sign-in expired — connect again",
+            "partial": grant_gap(missing, title),
+        }
         req = SetupRequirementSpec(
             kind=REQUIREMENT_PACK,
             credential_kind="oauth",
-            name=str(template.name) if template else provider,
+            name=provider,
             requirement=RequirementSpec(
-                kind=REQUIREMENT_CONNECTION, name=provider, group=group, scopes=list(scopes), optional=conn.optional
+                kind=REQUIREMENT_CONNECTION, name=provider, group=group, scopes=list(conn.scopes), optional=conn.optional
             ),
             declared=False,
             # Optional for every root that needs it: a suggestion, listed after what is required, never counted.
             required=not conn.optional,
-            title=(template.title if template else "") or await _provider_title(provider),
-            typeid=str(template.typeid) if template else str(project.typeid),
-            help_url=str(getattr(template, "help_url", "") or ""),
-            satisfied=grants.get(_grant_key(provider, scopes, group), ("missing", []))[0] == "connected",
-            used_by=_names(roots),
-            **skip_always_of(project, roots),
+            title=title,
+            typeid=str(project.typeid),
+            satisfied=state == "connected",
+            used_by=_names(conn.roots),
+            note=note.get(state, ""),
+            **skip_always_of(project, conn.roots),
         )
         out.append(req.model_copy(update={"skipped": skips.get(_project_skip_key(req))}))
     return out
@@ -587,21 +553,7 @@ async def _collect(project: "Project", deployment_id: str = "") -> tuple[list[Se
 
     templates = {str(t.name): t for t in shipped}
     skips = getattr(project, "setup_skipped", None) or {}
-    undeclared: dict[tuple[str, str], _Connection] = {}
-    narrow: dict[str, list[str]] = {}  # a held row whose scopes do not cover what its roots need yet
-    for (provider, group), conn in sorted(needs.oauth.items()):
-        # An oauth Credential row is the provider's default group's; a further group has none (phase 9 drops them).
-        held = None if group else next(
-            (r for r in rows.values() if r.kind == "oauth" and r.scope == "project" and r.provider == provider), None
-        )
-        if held is None:
-            undeclared[(provider, group)] = conn
-            continue
-        packs[held.name] = _union([*packs.get(held.name, []), *conn.roots], _by_typeid)
-        if wider := [sc for sc in conn.scopes if sc not in held.scopes]:
-            narrow[held.name] = wider
-
-    out = await _undeclared_connections(project, undeclared, templates, skips)
+    out = await _connections(project, needs.oauth, skips)
     # A source whose provider refused its login: the values it read with are wrong, not merely present.
     refused = {
         str(s.typeid): str(s.error_detail or "the login was refused")
@@ -612,17 +564,7 @@ async def _collect(project: "Project", deployment_id: str = "") -> tuple[list[Se
         if gap := _undeclared_for_agents(name, roots, rows):
             out.append(gap)
         if name in rows:
-            req = _refused(_from_row(rows[name], roots, project), roots, refused)
-            if wider := narrow.get(name):  # the setup step widens the row (``requirement_step``) before connecting
-                need = req.requirement or RequirementSpec(kind=REQUIREMENT_CONNECTION, name=rows[name].provider)
-                req = req.model_copy(
-                    update={
-                        "requirement": need.model_copy(update={"scopes": [*need.scopes, *wider]}),
-                        "satisfied": False,
-                        "note": grant_gap(wider, req.title or req.name),
-                    }
-                )
-            out.append(req)
+            out.append(_refused(_from_row(rows[name], roots, project), roots, refused))
         elif name in templates:
             out.append(_from_template(templates[name], roots, project, skips))
         else:
