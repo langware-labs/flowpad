@@ -41,7 +41,11 @@ async def _people(contact: "User") -> list["User"]:
 
     self_ids = await User.self_ids()
     excluded = {str(contact.id), *contact.match_refused, *self_ids}
-    return [row for row in await User.get_all() or []
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+
+    # Only contacts the hub knows (a hub id): the query carries that, not a walk of every contact.
+    on_hub = QueryFilter(match=ExpressionNode(op=QueryOp.IS_NOT_NULL, operands=["user_id"]))
+    return [row for row in await User.get_all(on_hub) or []
             if row.user_id and not row.blocked and not row.uname
             and str(row.id) not in excluded and row.user_id not in self_ids]
 

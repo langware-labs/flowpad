@@ -15,7 +15,7 @@ AGENT_ROOT = Path(flowpad_assistant_project_root()) / "agentic-assets" / "agent"
 
 EXPECTED = {
     "artifact-setup", "asset-cleanup", "capability-installer", "chrome-auth",
-    "cloud-error-fixer", "diagnose", "email-summarizer", "emailer", "git-setup", "linkedin-poster", "linkedin-reader", "stream-inbox-classifier",
+    "cloud-error-fixer", "contact_match", "diagnose", "email-summarizer", "emailer", "git-setup", "linkedin-poster", "linkedin-reader", "stream-inbox-classifier",
     "migration-runner", "prompt-runner", "provisioner", "recap", "setup-fixer", "slack-poster", "slack-summarizer", "task-analyze", "task_recap",
     "telegram-poster", "telegram-reader", "vibe", "whatsapp-reader",
 }
