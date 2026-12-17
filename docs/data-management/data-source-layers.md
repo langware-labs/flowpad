@@ -129,8 +129,8 @@ Still open:
   projects; today a project declares a connection only as a `kind: oauth` Credential, which phase 9 removes.
 - 4.4, second half: a Credential holding none of its values, whose sign-in verdict names a connection, reads in
   readiness as that connection's need, with its connect command. The first half (an inline Credential becomes a
-  real one) is not started. 4.5: the deploy gate has Connect on a connection not held on this computer; one readiness
-  answer for agents and projects is not started.
+  real one) is not started. 4.5: the deploy gate has Connect on a connection not held on this computer; agents and
+  projects already ask the one `readiness(agent, deployment, project=)`.
 - 4.6 was done before.
 
 **User gains:** deploy says exactly what is missing, with a button.
