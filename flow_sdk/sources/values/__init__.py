@@ -3,6 +3,10 @@
 from flow_sdk.sources.values.call import CallEvent, IncomingCall, VoiceTurnData
 from flow_sdk.sources.values.event import ChangeHandler, DataSourceEvent, EventKind
 from flow_sdk.sources.values.items import (
+    CalendarAnswer,
+    CalendarAttendeeSpec,
+    CalendarEntryData,
+    CalendarStatus,
     EmailMessageData,
     FeedItemData,
     FileData,
@@ -48,6 +52,10 @@ __all__ = [
     "DataQuery",
     "DataSourceEvent",
     "EmailMessageData",
+    "CalendarAnswer",
+    "CalendarAttendeeSpec",
+    "CalendarEntryData",
+    "CalendarStatus",
     "FeedItemData",
     "EventKind",
     "FileData",

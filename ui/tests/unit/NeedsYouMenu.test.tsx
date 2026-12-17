@@ -66,6 +66,16 @@ describe('NeedsYouMenu — recap', () => {
     await userEvent.click(within(first).getByRole('button', { name: 'Restart session' }));
     expect(restart).toHaveBeenCalled();
   });
+
+  it('a refused turn is rephrased in the reply box, never sent again as it is', async () => {
+    render(<NeedsYouMenu sessions={[session({ status: 'error.turn.refused' })]} onDone={() => {}} />);
+    const item = screen.getByTestId('needs-you-item');
+    expect(item).toHaveTextContent('Refused');
+    expect(within(item).queryByRole('button', { name: 'Retry' })).toBeNull();
+
+    await userEvent.click(within(item).getByRole('button', { name: 'Rephrase' }));
+    expect(within(item).getByTestId('needs-you-reply-input')).toBeInTheDocument();
+  });
 });
 
 describe('NeedsYouMenu — Recent', () => {

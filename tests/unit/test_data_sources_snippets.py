@@ -265,7 +265,7 @@ async def test_10_a_source_behind_a_connection(tmp_path, monkeypatch):
     # credentials they double do.
     signed_in = {"ok": False, "code": "missing_token"}
 
-    async def connection_answer(_provider, _url=None):
+    async def connection_answer(_provider, _url=None, **_kw):
         return dict(signed_in)
 
     monkeypatch.setattr(provider_probe, "connection_answer", connection_answer)
@@ -296,10 +296,10 @@ async def test_10_a_source_behind_a_connection(tmp_path, monkeypatch):
         await ns["src"].delete()
 
 
-async def test_13_three_families():
+async def test_13_four_families():
     """The family each shipped driver declares, and that only a message source answers."""
     ns = await _section("13.")
-    assert ns["families"] == ("object", "record", "message")
+    assert ns["families"] == ("object", "record", "message", "calendar")
     assert ns["answers"] == (False, False, True)
 
 

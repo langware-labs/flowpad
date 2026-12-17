@@ -27,12 +27,21 @@ from pydantic import computed_field, field_validator, model_validator
 
 from flow_sdk._compat import StrEnum
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing, persist_policy
+from flow_sdk.builtin.message_channel_routes import (  # noqa: F401 — answered_by is read from here too
+    _channel_row,
+    _claims_for,
+    _parent_rank,
+    _place_of,
+    _routed,
+    answered_by,
+)
 from flow_sdk.builtin.source_item import MessageSpec
+from flow_sdk.builtin.source_needs import _declared_sign_in, _read_why, _sign_in_need, connection_need  # noqa: F401
 from flow_sdk.core import Entity
 from flow_sdk.core import action as core_action
 from flow_sdk.core.entity.entity_model import _SUPPRESS_STORE
+from flow_sdk.core.entity.setup_skip_mark import SetupSkippable
 from flow_sdk.core.named_lookup import NameAmbiguous, NameNotFound
-from flow_sdk.core.setup.skip_mark import SetupSkippable
 from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
 from flow_sdk.fs_store.origin.field import OriginField
 from flow_sdk.fs_store.type_id import TypeId
@@ -42,6 +51,7 @@ from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.asset_setup_spec import SetupSkipSpec
 from flow_sdk.schema.data_spec.data_driver_spec import ReflectMode
+from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 from flow_sdk.schema.data_spec.setup_stage_spec import NEED_CONNECTION, NEED_CREDENTIAL, NEED_SETUP, SetupNeedSpec
 from flow_sdk.schema.data_spec.source_item_spec import SourceItemSpec
 from flow_sdk.schema.data_spec.webhook_spec import WebhookDelivery
@@ -157,7 +167,7 @@ def parse_since(raw: str) -> "tuple[Optional[datetime], Optional[str]]":
 
 
 #: A source in one of these states is not picked for a channel on its own (``pick``).
-_UNUSABLE_HEALTH = ("config_error", "auth_error")
+_UNUSABLE_HEALTH = ("config_error",)
 _NOT_RUNNING = (SourceStatus.DISABLED.value, SourceStatus.SETUP.value)
 
 #: What a data source that arrived as a file waits for.
@@ -169,6 +179,7 @@ _PERSON_SETS_STATUS: ContextVar[bool] = ContextVar("data_source_person_sets_stat
 _RUNTIME_WRITE: "ContextVar[bool]" = ContextVar("_data_source_runtime_write", default=False)
 RECEIVED_SETUP_DETAIL = "Received — connect your own account, then press Verify."
 #: Why a source's own Set up cannot start: the setup tree is a project's.
+#: One whose driver only needs a sign-in has its own (``project_setup.start_source_setup``).
 NO_SETUP_PROJECT = "This source belongs to no project, so there is no setup to run for it — press Verify."
 
 
@@ -230,9 +241,8 @@ class DataSource(SetupSkippable, Entity):
     )
 
     # ── gating ──
-    required_capabilities: list[str] = APIField(
-        default_factory=list, description="Capability kinds that must be AVAILABLE to poll"
-    )
+    #: What it needs, in the one dependency shape (``schema/data_spec/dependency_spec.py``).
+    dependencies: dict[str, DependencySpec] = APIField(default_factory=dict)
 
     # ── driver config — provider-opaque, the subsystem never reads inside ──
     config: dict = APIField(default_factory=dict)
@@ -356,7 +366,10 @@ class DataSource(SetupSkippable, Entity):
     secret_store: Optional[SecretStoreRef] = APIField(default=None, sharing=Sharing.PRIVATE)
     #: The provider of the account this source acts as; unbound is the manifest's ``auth.connector``.
     connection: str = APIField(default="", sharing=Sharing.PRIVATE)
-    #: Skipped in its project's setup on THIS machine (``SetupSkipSpec``, ``core/setup/skip_mark``). PRIVATE.
+    #: Which of the person's accounts at that provider (its key or its address), when several are signed in;
+    #: unbound is the first.
+    connection_account: str = APIField(default="", sharing=Sharing.PRIVATE)
+    #: Skipped in its project's setup on THIS machine (``SetupSkipSpec``, ``core/entity/setup_skip_mark``). PRIVATE.
     setup_skipped: Optional[SetupSkipSpec] = APIField(default=None, sharing=Sharing.PRIVATE, persist=Persist.FALSE)
 
     _api_visible: ClassVar[bool] = True
@@ -531,17 +544,40 @@ class DataSource(SetupSkippable, Entity):
 
     @property
     def connections(self) -> "ConnectionRequirements":
-        """The provider this source acts as, and the scopes it needs — its manifest's ``auth.connector``."""
+        """The providers this source acts as, and the scopes it needs — the connections of its one dependency
+        shape (``declared_dependencies``); writing back adds each connection's write scopes."""
         from flow_sdk.connections import ConnectionRequirements  # noqa: PLC0415
-        from flow_sdk.permissions import write_scopes_of_driver  # noqa: PLC0415
+        from flow_sdk.dependencies.declared import declared_dependencies  # noqa: PLC0415
 
-        auth = self._auth()
-        wanted = {auth.connector: list(auth.scopes)} if auth is not None and auth.connector else {}
-        if not self.read_only:
-            # Writing back takes more than reading: the driver's ``writes`` permissions, on the same connection.
-            for connector, scopes in write_scopes_of_driver(self.provider or "").items():
-                wanted[connector] = list(dict.fromkeys([*wanted.get(connector, []), *scopes]))
+        stype = self._driver()
+        wanted: dict[str, list[str]] = {}
+        for dep in declared_dependencies(self, driver=getattr(stype, "manifest", None)).values():
+            if (conn := dep.connection) is not None:
+                scopes = [*conn.scopes, *([] if self.read_only else conn.write_scopes)]
+                wanted[conn.provider] = list(dict.fromkeys([*wanted.get(conn.provider, []), *scopes]))
         return ConnectionRequirements(wanted)
+
+    def needs(self) -> list[SetupNeedSpec]:
+        """The sign-ins this source reads through, one per (provider, group), from its one dependency shape
+        (``declared_dependencies``) — what a new source names before anything is verified, and what decides whether
+        its setup is the person's alone. An optional connection is no need. A driver that still says only
+        ``auth.connector`` is read the old way."""
+        from flow_sdk.builtin.credential_service import shipped_provider_title  # noqa: PLC0415
+        from flow_sdk.dependencies.declared import declared_dependencies  # noqa: PLC0415
+
+        stype = self._driver()
+        manifest = getattr(stype, "manifest", None)
+        out: dict[tuple[str, str], SetupNeedSpec] = {}
+        for dep in declared_dependencies(self, driver=manifest).values():
+            conn = dep.connection
+            if conn is None or dep.optional or (conn.provider, conn.group) in out:
+                continue
+            title = shipped_provider_title(conn.provider) or conn.provider.title()
+            need = _sign_in_need(conn.provider, title, "unverified", why=_read_why(manifest))
+            out[(conn.provider, conn.group)] = need.model_copy(update={"group": conn.group})
+        if not out and (legacy := _declared_sign_in(stype)) is not None:
+            return [legacy]
+        return list(out.values())
 
     async def set_secret_store(self, store) -> None:
         """Bind the store this source loads its names from, and save it; ``None`` unbinds."""
@@ -552,6 +588,12 @@ class DataSource(SetupSkippable, Entity):
         """Bind the account this source acts as (a ``Connection`` or its provider), and save it;
         ``None`` unbinds. Refuses a provider the source does not declare."""
         self.connection = self.connections.bind(connection, who=self.name or self.provider)
+        await self.save()
+
+    async def set_connection_account(self, account: str) -> None:
+        """Bind which signed-in account this source reads with (its key or its address), and save it;
+        ``""`` unbinds — the first account."""
+        self.connection_account = str(account or "").strip()
         await self.save()
 
     async def open(self, *, persona: bool = False):
@@ -631,6 +673,8 @@ class DataSource(SetupSkippable, Entity):
         driver = DataDriver.loaded(self.provider or "")
         if driver is not None and getattr(driver.cls, "principal_channel", False):
             return None  # one principal's channel on this machine (its Tasks): never a project file
+        if driver is not None and not driver.supports_projects:
+            return None  # its driver keeps it its person's (a calendar), whoever created it and from where
         agent = await owning_agent(self)
         if agent is not None and getattr(agent, "project_id", None):
             # A shipped agent's project is the SDK's own read-only tree: its channels land in the user
@@ -681,13 +725,12 @@ class DataSource(SetupSkippable, Entity):
         finally:
             _RUNTIME_WRITE.reset(runtime)
             _SUPPRESS_STORE.reset(token)
-        if moved:
-            # Its project's load verdict was checked against the old status (``core/setup/load.forget``).
-            from flow_sdk.core.setup.load import forget  # noqa: PLC0415
-
+        if moved and _on_status_moved:
+            # What was checked against the old status (a project's load verdict, ``core/setup/load``) forgets it.
             project = await self.setup_project()
             if project is not None:
-                forget(project.id)
+                for listener in _on_status_moved:
+                    listener(str(project.id))
 
     async def _existing_account(self) -> "Optional[DataSource]":
         """The source this owner already has on the same account, if any — one source per (driver,
@@ -927,8 +970,15 @@ class DataSource(SetupSkippable, Entity):
         self.next_poll_at = due.replace(second=0, microsecond=0)
         return self.next_poll_at
 
+    @property
+    def required_capabilities(self) -> list[str]:
+        """The capability kinds that must be AVAILABLE to poll: its ``capability`` dependencies."""
+        from flow_sdk.schema.data_spec.dependency_spec import matches_of
+
+        return matches_of(self.dependencies, "capability")
+
     async def capabilities_ready(self) -> bool:
-        """Every declared capability is AVAILABLE. Empty list ⇒ always ready."""
+        """Every declared capability is AVAILABLE. None declared ⇒ always ready."""
         if not self.required_capabilities:
             return True
         from flow_sdk.core.capabilities import capability_available  # noqa: PLC0415
@@ -1239,14 +1289,13 @@ class DataSource(SetupSkippable, Entity):
 
     @classmethod
     async def delete_by_id(cls, eid: str):
-        """The path `DELETE /api/v1/graph/data_source/{id}` takes."""
+        """The path `DELETE /api/v1/graph/data_source/{id}` takes: the same one delete as in-process callers
+        (provider teardown, hub claims, child rows, the row, its folder); a row already gone leaves only its children."""
         row = await cls.get_by_id(str(eid))
         if row is not None:
-            await row.release_hub_claims()
+            return await row.delete()
         await cls.delete_children_of(str(eid))
-        result = await super().delete_by_id(eid)
-        remove_source_folder(getattr(row, "asset_ref", None))
-        return result
+        return await super().delete_by_id(eid)
 
     async def save(self, *args, **kwargs):
         """Resolve NEW on the way in, so a source is never stuck un-runnable.
@@ -1340,11 +1389,7 @@ class DataSource(SetupSkippable, Entity):
                 if stamped:
                     self.channel = stamped
         self._stamp_origin()
-        created = not self.exist_in_db
-        saved = await super().save(*args, **kwargs)
-        if created:
-            await self._declare_connections()
-        return saved
+        return await super().save(*args, **kwargs)
 
     async def resolve_new(self) -> None:
         """Settle a row the indexer left NEW because its driver was not loaded: load it, decide, save
@@ -1370,7 +1415,7 @@ class DataSource(SetupSkippable, Entity):
         set_up = getattr(getattr(stype, "cls", None), "set_up_by_config", None)
         if stype is not None and stype.has_setup and not (callable(set_up) and set_up(self.config or {})):
             self.status = SourceStatus.SETUP.value
-            need = _declared_sign_in(stype)
+            need = next(iter(self.needs()), None)
             if need is not None and not self.setup_needs:
                 # What it reads through is known before anything is verified: say it now, so the strip names
                 # the sign-in from the first moment, not "Setup required" until someone presses Verify.
@@ -1435,28 +1480,6 @@ class DataSource(SetupSkippable, Entity):
         if is_agent_owner(self.owner):
             return await owning_agent(self) is not None
         return names_owner and str(self.owner) == str(await default_owner())
-
-    async def _declare_connections(self) -> None:
-        """A connection this source acts through IS a credential of its project (``kind: oauth``): declared at
-        create, covering the scopes this source needs — so the project's setup lists it like any credential.
-        Never fails a save: setup's own collect declares whatever this missed."""
-        if not self.project_id:
-            return
-        try:
-            from flow_sdk.builtin import credential_service  # noqa: PLC0415
-            from flow_sdk.builtin.project import Project  # noqa: PLC0415
-
-            needs = self.connections
-            wanted = {provider: needs.scopes(provider) for provider in needs.names()}
-            if not wanted:
-                return
-            project = await Project.get_by_id(str(self.project_id))
-            if project is None:
-                return
-            for provider, scopes in wanted.items():
-                await credential_service.declare_oauth(project, provider, list(scopes))
-        except Exception:  # noqa: BLE001 — a declaration is setup's to retry, never a reason to lose a source
-            logger.warning("data source %s: its connections were not declared", self.name, exc_info=True)
 
     def _needs_spec(self) -> bool:
         """True when any save-time rule below still has a question for the spec.
@@ -1721,15 +1744,15 @@ class DataSource(SetupSkippable, Entity):
             raise LookupError(f"no item {item_id!r} on this source")
         return CloudOrigin(kind=item.origin_kind, namespace=item.origin_namespace, key=item.origin_key)
 
-    async def _mutable(self, verb: str):
-        """This source opened for a write the driver's contract names (``sources.protocols.Mutable``):
-        refused before any I/O when the row is ``read_only`` or the driver cannot."""
+    async def _writable(self, verb: str, protocol: Optional[type] = None):
+        """This source opened for a write the driver's contract names (``sources.protocols``, ``Mutable`` unless
+        ``protocol`` says another): refused before any I/O when the row is ``read_only`` or the driver cannot."""
         from flow_sdk.sources.protocols import Mutable  # noqa: PLC0415
 
         if self.read_only:
             raise PermissionError(f"this source is read-only: it does not {verb} in {self.provider}")
         live = await self.open()
-        if not isinstance(live.source, Mutable):
+        if not isinstance(live.source, protocol or Mutable):
             raise NotImplementedError(f"the {self.provider} driver cannot {verb} a record")
         return live
 
@@ -1764,7 +1787,7 @@ class DataSource(SetupSkippable, Entity):
 
         if not isinstance(data, dict) or not data:
             raise ValueError("data: a non-empty object is required")
-        async with await self._mutable("create") as live:
+        async with await self._writable("create") as live:
             try:  # the shape the driver's own `create(data: ...)` names
                 shape = get_type_hints(type(live.source).create).get("data", RecordData)
             except Exception:  # noqa: BLE001 -- an annotation that does not resolve: the base record
@@ -1787,9 +1810,23 @@ class DataSource(SetupSkippable, Entity):
         if not isinstance(changes, dict) or not changes:
             raise ValueError("changes: a non-empty object is required")
         origin = await self._item_origin(item_id)
-        async with await self._mutable("update") as live:
+        async with await self._writable("update") as live:
             written = await live.source.update(origin, dict(changes))
         return await self._record(written, "updated")
+
+    async def answer_item(self, item_id: str, answer: str) -> dict:
+        """Answer an invitation on this calendar, at the provider (as ``update_item``): ``accepted``, ``maybe`` or
+        ``declined`` (``CalendarAnswer``). The entry as it then is is kept here at once."""
+        from flow_sdk.sources.protocols import EntryAnswering  # noqa: PLC0415
+        from flow_sdk.sources.values.items import CalendarAnswer  # noqa: PLC0415
+
+        given = CalendarAnswer(answer)
+        if given is CalendarAnswer.NONE:
+            raise ValueError("an answer is accepted, maybe or declined")
+        origin = await self._item_origin(item_id)
+        async with await self._writable("answer", EntryAnswering) as live:
+            written = await live.source.answer_entry(origin, given)
+        return await self._record(written, "answered")
 
     async def delete_item(self, item_id: str) -> dict:
         """Remove one record FROM THE OUTSIDE SYSTEM, through the driver (as ``update_item``), and the
@@ -1797,7 +1834,7 @@ class DataSource(SetupSkippable, Entity):
         from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
 
         origin = await self._item_origin(item_id)
-        async with await self._mutable("delete") as live:
+        async with await self._writable("delete") as live:
             await live.source.delete(origin)
         kept = await SourceItem.get_one({"id": item_id, "data_source_id": self.id})
         if kept is not None:
@@ -1805,6 +1842,8 @@ class DataSource(SetupSkippable, Entity):
         return {"item_id": item_id, "origin": origin.model_dump(mode="json"), "status": "deleted"}
 
     async def _write_back(self, write: Any) -> ApiResponse:
+        from flow_sdk.sources.errors import SourceError  # noqa: PLC0415
+
         try:
             return ApiSuccessResponse(data=await write())
         except LookupError as exc:
@@ -1813,6 +1852,8 @@ class DataSource(SetupSkippable, Entity):
             return ApiFailResponse(message=str(exc), status_code=403)
         except (ValueError, NotImplementedError) as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
+        except SourceError as exc:  # the provider refused it, or could not be reached: its words, never a 500
+            return ApiFailResponse(message=str(exc), status_code=422)
 
     @core_action.post(action_name="create_item")
     async def create_item_action(self) -> ApiResponse:
@@ -1830,6 +1871,17 @@ class DataSource(SetupSkippable, Entity):
         that cannot, or no changes."""
         body = await self._body()
         return await self._write_back(lambda: self.update_item(str(body.get("item_id") or ""), body.get("changes")))
+
+    @core_action.post(action_name="answer_item")
+    async def answer_item_action(self) -> ApiResponse:
+        """POST /api/v1/graph/data_source/{id}/answer_item — answer an invitation on this calendar.
+
+        Body: ``{"item_id", "answer"}``. 404 no such entry · 403 a read-only source · 400 a calendar that takes
+        no answers, or no such answer · 422 the provider refused it."""
+        body = await self._body()
+        return await self._write_back(
+            lambda: self.answer_item(str(body.get("item_id") or ""), str(body.get("answer") or ""))
+        )
 
     @core_action.post(action_name="delete_item")
     async def delete_item_action(self) -> ApiResponse:
@@ -2024,6 +2076,13 @@ class DataSource(SetupSkippable, Entity):
             }
         )
 
+    @core_action.post(action_name="set_connection_account")
+    async def set_connection_account_action(self) -> ApiResponse:
+        """POST /api/v1/graph/data_source/{id}/set_connection_account — ``{"account": "<address>"}``: which of the
+        person's signed-in accounts this source reads with (``""``: the first)."""
+        await self.set_connection_account(str((await self._body()).get("account") or ""))
+        return ApiSuccessResponse(data={"connection_account": self.connection_account})
+
     @core_action.post(action_name="set_enabled")
     async def set_enabled_action(self) -> ApiResponse:
         """POST /api/v1/graph/data_source/{id}/set_enabled — ``{"enabled": bool}``. Disabled stops polling."""
@@ -2090,19 +2149,18 @@ class DataSource(SetupSkippable, Entity):
         """POST /api/v1/graph/data_source/{id}/setup — set THIS source up: its node of its project's setup
         tree (what its driver needs — a connection, credential values — then its stages, or Verify). The
         questions come to the app; answers at once with the run's address, which a screen claims."""
-        from flow_sdk.builtin.project_setup import start_setup  # noqa: PLC0415
+        from flow_sdk.builtin.project_setup import start_source_setup  # noqa: PLC0415
         from flow_sdk.core.wizard.first_run import FirstRunPending  # noqa: PLC0415
 
         project = await self.setup_project()
-        if project is None:
+        if project is None and not await self._signs_in():
             return ApiFailResponse(message=NO_SETUP_PROJECT, status_code=409)
         # A credential the last check refused may have been fixed at the provider since (a reinstalled app
         # keeps its token): check once more, so only one still refused is asked again.
         if self.status == SourceStatus.SETUP.value and self.error_code == ACCESS_DENIED:
             await self.verify()
-        # The app's Connect button signs the person in; the run only checks a connection (``connect_here``).
         try:
-            run = await start_setup(project, root=str(self.typeid), connect_here=False)
+            run = await start_source_setup(self, project)
         except FirstRunPending as exc:
             return ApiFailResponse(message=str(exc), status_code=412, data={"error_code": exc.code})
         return ApiSuccessResponse(data={"run": run})
@@ -2111,19 +2169,33 @@ class DataSource(SetupSkippable, Entity):
     async def setup_run_action(self) -> ApiResponse:
         """GET /api/v1/graph/data_source/{id}/setup-run — whether this source's setup is running, and its
         tree so far. A source no project holds has no run: ``{run: "", running: false, tree: null}``."""
-        from flow_sdk.builtin.project_setup import setup_run  # noqa: PLC0415
+        from flow_sdk.builtin.project_setup import source_setup_run  # noqa: PLC0415
 
         project = await self.setup_project()
-        if project is None:
+        if project is None and not await self._signs_in():
             return ApiSuccessResponse(data={"run": "", "running": False, "tree": None})
-        return ApiSuccessResponse(data=setup_run(str(project.id), str(self.typeid)))
+        return ApiSuccessResponse(data=source_setup_run(self, project))
+
+    async def _signs_in(self) -> bool:
+        """Whether this source reads through a provider's sign-in (its driver's ``auth.connector``) — all its setup
+        needs is then the person's, never a project's."""
+        from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+
+        await DataDriver.find(self.provider or "")  # the manifest ``needs`` reads
+        return bool(self.needs())
 
     async def setup_project(self):
         """The project whose setup tree holds this source's node: the one that owns its file (the row's
         own project, else the project its folder sits under), else its owning agent's. ``None`` for a
         source in the user scope."""
         from flow_sdk.builtin.asset_publishing import owning_project  # noqa: PLC0415
+        from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+        from flow_sdk.builtin.readiness import driver_of  # noqa: PLC0415
 
+        # The loaded driver first: `setup-run` asks this every second, and an authored one is re-read from disk.
+        driver = DataDriver.loaded(self.provider or "") or await driver_of(self.provider or "")
+        if driver is not None and not driver.supports_projects:
+            return None  # never a project's, so no project's tree holds it
         return await owning_project(self) or await self._own_project()
 
     # ── routing: which place a hub webhook claim hands this channel's messages to ──────────────────────
@@ -2838,6 +2910,7 @@ class DataSource(SetupSkippable, Entity):
             return None
 
         need = await self._verify_connection(driver) or (await self._verify_credentials() if self.holds_rows else None)
+        need = need or await self._which_account()
         if need is not None:
             self.status = SourceStatus.SETUP.value
             self.setup_detail = need.detail
@@ -2924,9 +2997,30 @@ class DataSource(SetupSkippable, Entity):
         if get_probe(provider) is None:
             return None  # no probe defined — not a failure, just unverifiable
         need = await connection_need(
-            provider, driver.cls.connection_probe_url(self.config or {}), why=_read_why(manifest)
+            provider, driver.cls.connection_probe_url(self.config or {}), why=_read_why(manifest),
+            group=str(manifest.auth.group or ""), account=self.connection_account,
         )
         return need or await self._missing_grant(provider, manifest)
+
+    async def _which_account(self) -> Optional[SetupNeedSpec]:
+        """Several accounts are signed in where this source reads, and it is tied to none: which one is the
+        person's to say (``set_connection_account``). None when it is tied, reads with no sign-in, or one
+        account is signed in — then there is nothing to ask."""
+        from flow_sdk.builtin.credential_service import shipped_provider_title  # noqa: PLC0415
+        from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+        from flow_sdk.core.oauth.hub_oauth import signed_in_accounts  # noqa: PLC0415
+
+        stype = await DataDriver.find(self.provider or "")
+        if self.connection_account or stype is None:
+            return None
+        ref = (await stype.credentials_for(self)).connection
+        accounts = await signed_in_accounts(ref.provider, ref.group) if ref is not None else []
+        if len(accounts) < 2:
+            return None
+        title = shipped_provider_title(ref.provider) or ref.provider.title()
+        detail = f"Several {title} accounts are signed in. Choose the one {self.name or self.provider} reads."
+        need = _sign_in_need(ref.provider, title, "choose_account", detail)
+        return need.model_copy(update={"group": ref.group, "accounts": accounts})
 
     async def _missing_grant(self, provider: str, manifest) -> Optional[SetupNeedSpec]:
         """A working sign-in that lacks a scope THIS source needs (a read-only grant for a source that writes
@@ -2946,7 +3040,7 @@ class DataSource(SetupSkippable, Entity):
         if not wants:
             return None
         # One read of THIS source's scope group's grant (Gmail's token, not Drive's), whatever the needs.
-        name = await group_credentials(provider, str(manifest.auth.group or ""))
+        name = await group_credentials(provider, str(manifest.auth.group or ""), self.connection_account)
         granted = await granted_scopes(provider, await _connection_user(), name=name)
         for req, scopes in wants:
             if missing := [s for s in scopes if granted and s not in granted]:
@@ -2977,6 +3071,24 @@ class DataSource(SetupSkippable, Entity):
             state="missing",
             detail=f"Needs the {title} credential ({', '.join(names)})",
         )
+
+    def sign_in_refused(self, exc: Any) -> None:
+        """A poll or send whose sign-in was refused (``SignInRefused``): back to setup, holding what to reconnect —
+        the connection, its group and the scopes it lacks, or the Credential. The caller saves the row."""
+        from flow_sdk.builtin.credential_service import shipped_provider_title  # noqa: PLC0415
+
+        ref = getattr(exc, "connection", None)
+        detail = str(exc) or "The sign-in was refused"
+        if ref is not None and getattr(ref, "provider", ""):
+            title = shipped_provider_title(ref.provider) or ref.provider.title()
+            need = _sign_in_need(ref.provider, title, "refused", detail=detail).model_copy(
+                update={"group": getattr(ref, "group", "") or "", "scopes": list(exc.missing_scopes)}
+            )
+        else:
+            need = SetupNeedSpec(kind=NEED_SETUP, name=exc.credential, state="refused", detail=detail)
+        self.status = SourceStatus.SETUP.value
+        self.setup_detail = detail
+        self.setup_needs = [need]
 
     async def _verify_setup(self, stype):
         """The type's setup verdict; a source that raises becomes a verdict, never a 500 — or the exception itself
@@ -3030,8 +3142,9 @@ class DataSource(SetupSkippable, Entity):
         await self.teardown()
         await self.release_hub_claims()
         await self.delete_children_of(self.id)
-        await super().delete()
+        deleted = await super().delete()
         remove_source_folder(self.asset_ref)
+        return deleted
 
     # ── shared bodies — the actions above are thin wrappers over these ────────
 
@@ -3067,54 +3180,16 @@ RUNTIME_FIELDS: tuple[str, ...] = tuple(
 _NOT_ADOPTED = frozenset({"id", "type", "env_vars", "expand"})
 
 
-def _sign_in_need(provider: str, title: str, state: str, detail: str = "", why: str = "") -> SetupNeedSpec:
-    """The one shape of "this source needs <title> sign-in" — at create, from Verify and from a setup step alike."""
-    return SetupNeedSpec(
-        kind=NEED_CONNECTION,
-        name=provider,
-        title=title,
-        state=state,
-        detail=detail or f"Needs {title} sign-in",
-        why=why,
-    )
-
-
-def _declared_sign_in(driver) -> Optional[SetupNeedSpec]:
-    """The sign-in a driver reads through (its ``auth.connector``), as the need a new source starts with."""
-    manifest = getattr(driver, "manifest", None)
-    connector = manifest.auth.connector if manifest is not None and manifest.auth is not None else ""
-    if not connector:
-        return None
-    from flow_sdk.builtin.credential_service import shipped_provider_title  # noqa: PLC0415
-
-    return _sign_in_need(
-        connector, shipped_provider_title(connector) or connector.title(), "unverified", why=_read_why(manifest)
-    )
-
-
-def _read_why(manifest) -> str:
-    """What reading through a driver's sign-in lets a source do: its first read permission's own reason."""
-    from flow_sdk import permissions  # noqa: PLC0415
-
-    name = getattr(manifest, "name", "") or ""
-    return next((need.why for need in permissions.needs_of_driver(name, writes=False) if need.why), "")
-
-
-async def connection_need(provider: str, url: Optional[str] = None, why: str = "") -> Optional[SetupNeedSpec]:
-    """None when ``provider``'s sign-in works for what runs here (``provider_probe.connection_answer``);
-    otherwise the need it is — the answer a source's Verify and its setup step's sign-in node both give."""
-    from flow_sdk.builtin.credential_service import _provider_title  # noqa: PLC0415
-    from flow_sdk.core.oauth.provider_probe import connection_answer  # noqa: PLC0415
-
-    # The source's own probe URL only when it names one: every other caller asks the provider's default.
-    data = await (connection_answer(provider, url) if url else connection_answer(provider))
-    if data.get("ok") is not False:
-        return None
-    code = str(data.get("code") or "")
-    state = "missing" if code == "missing_token" else (code or "refused")
-    title = await _provider_title(provider)
-    detail = "" if state == "missing" else str(data.get("detail") or f"{title} did not accept the sign-in")
-    return _sign_in_need(provider, title, state, detail, why)
+async def resume_waiting(provider: str, group: str = "") -> None:
+    """A sign-in to ``provider`` (its ``group``) succeeded: every source in setup waiting on that connection checks
+    again, so it runs without anyone pressing Verify. A need naming no group waits on the provider's default."""
+    waiting = await DataSource.get_all({"status": SourceStatus.SETUP.value}) or []
+    for source in waiting:
+        if any(
+            need.kind == NEED_CONNECTION and need.name == provider and (not need.group or need.group == group)
+            for need in source.setup_needs or []
+        ):
+            await source.verify()
 
 
 def remove_source_folder(asset_ref: Optional[str]) -> None:
@@ -3122,74 +3197,6 @@ def remove_source_folder(asset_ref: Optional[str]) -> None:
     from flow_sdk.assets.folder import remove_asset_files  # noqa: PLC0415
 
     remove_asset_files(EntityType.DATA_SOURCE.value, asset_ref)
-
-
-async def migrate_list_configs() -> int:
-    """Split every source whose config still lists N containers into one source per entry. One time:
-    a source reads one stream now. The original goes, with what it ingested; each new source re-reads
-    its window. A driver names its retired list key (``Config.retired_list``); a config that cannot
-    split stays, and its missing single field parks it with ``config.<field> is required``.
-    Returns how many sources were split."""
-    from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
-    from flow_sdk.schema.data_spec.data_source_spec import DataSourceSpec  # noqa: PLC0415
-
-    split = 0
-    retiring = [
-        driver for _, driver in DRIVERS.items() if driver.config_cls is not None and driver.config_cls.retired_list
-    ]
-    rows = [(driver, row) for driver in retiring for row in await DataSource.get_all({"provider": driver.provider})]
-    for driver, row in rows:
-        parts = driver.config_cls.split(row.config or {})
-        if not parts:
-            continue
-        if len(parts) == 1:  # one entry: the same source, under the single key
-            row.config = parts[0][1]
-            await row.save()
-            split += 1
-            continue
-        authored = {
-            name: getattr(row, name)
-            for name in DataSourceSpec.model_fields
-            if name not in ("name", "provider", "config") and getattr(row, name, None) is not None
-        }
-        try:
-            for label, config in parts:
-                await driver.create_source(
-                    config,
-                    name=f"{row.name} {label}".strip(),
-                    project_id=row.project_id,
-                    scope=row.scope,
-                    account_key=row.account_key,
-                    **authored,
-                ).save()
-        except Exception:  # noqa: BLE001 — the fallback is the park, never a failed boot
-            logger.warning("could not split data source %s", row.id, exc_info=True)
-            continue
-        await row.delete()
-        split += 1
-    return split
-
-
-async def prune_fileless_data_sources() -> int:
-    """Remove every configured source that has no ``data_source.json``, with what it ingested.
-
-    A data source is an asset: the file is the truth and the row is its index. Rows written before
-    sources were files have no file to be re-indexed from, so they go — through the cascade, so no
-    record, cursor or projected message is left pointing at a source that is gone. Also takes rows a
-    development build wrote under ``data_driver``, the type string the definition now owns.
-    Idempotent: after the first run every row has a file and this reads a handful of rows.
-    """
-    from flow_sdk.db import get_db_driver  # noqa: PLC0415
-    from flow_sdk.fs_store.orphan_removal import remove_orphan_row  # noqa: PLC0415
-
-    no_file = ExpressionNode(op=QueryOp.IS_NULL, operands=["asset_ref"])
-    removed = 0
-    for type_name in (EntityType.DATA_SOURCE.value, "data_driver"):
-        for record in await get_db_driver().get_all(QueryFilter(type=type_name, match=no_file)):
-            if type_name != EntityType.DATA_SOURCE.value:  # a data_source row's cascade is its type's orphan hook
-                await DataSource.delete_children_of(str(record.id))
-            removed += bool(await remove_orphan_row(str(record.id), type_name))
-    return removed
 
 
 async def _hub_claims() -> list[dict]:
@@ -3218,64 +3225,77 @@ async def _post_unless_unconfigured(
         return None
 
 
-def _claims_for(claims: list[dict], source_id: str) -> list[dict]:
-    """The claims that deliver to the channel ``source_id`` (one per place it is delivered to), oldest first."""
-    found = [c for c in claims if str((c.get("target") or {}).get("data_source_id") or "") == source_id]
-    return sorted(found, key=lambda c: (float(c.get("proven_at") or 0), str(c.get("id") or "")))
+async def reverify_waiting(name: str, project: Any) -> None:
+    """The project's sources still in setup that read credential ``name`` check again now: setting the credential
+    is what they waited on, and nothing else re-checks a source in setup (the poller runs active ones only)."""
+    for source in await DataSource.get_all({"status": SourceStatus.SETUP.value}):
+        auth = source._auth()
+        if getattr(auth, "credential", "") != name or (
+            project is not None and str(source.project_id) != str(project.id)
+        ):
+            continue
+        try:
+            await source.verify()
+        except Exception:  # noqa: BLE001 — storing the value succeeded; a failed re-check leaves the source as it was
+            logger.warning("credential %s: could not re-check source %s", name, source.id, exc_info=True)
 
 
-def _place_of(claim: dict, places: list[dict], instance: str) -> Optional[dict]:
-    """The route place ``claim`` delivers to (``this`` computer, or the cloud place whose node it targets), or None
-    when it is none of them (another computer, nowhere yet)."""
-    if _routed(claim, instance) == "this":
-        return next((p for p in places if p["key"] == "this"), None)
-    node = str((claim.get("target") or {}).get("node_typeid") or "")
-    return next((p for p in places if node and p.get("node_typeid") == node), None)
+async def verify_readers(names: list[str]) -> dict[str, str]:
+    """Verify every source on this machine that loads one of ``names`` (``DataSource.credentials``): a source
+    that arrived with the project waits in SETUP for this machine's own account, and on a deployment's machine
+    that account IS the placed values. ``{source name: "ready" | detail}`` — a verify that fails is reported,
+    never raised."""
+    import asyncio  # noqa: PLC0415
+
+    from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
+
+    placed = set(names)
+    # Only drivers that can read a store at all; each of their sources is then asked what it loads.
+    providers = [p for p, d in DRIVERS.items() if d.manifest is not None and d.manifest.auth is not None]
+    rows = await asyncio.gather(*(DataSource.get_all({"provider": p}) for p in providers))
+    readers = [s for batch in rows for s in batch or [] if placed & set(s.credentials.names())]
+
+    async def verify(source) -> str:
+        try:
+            verdict = await source.verify() or {}
+        except Exception as e:  # noqa: BLE001 — a class only: a detail may quote a provider's answer
+            return type(e).__name__
+        return "ready" if verdict.get("ready") else str(verdict.get("detail") or "not ready")
+
+    verdicts = await asyncio.gather(*(verify(s) for s in readers))
+    return {str(s.name or s.id): v for s, v in zip(readers, verdicts)}
 
 
-def answered_by(source) -> str:
-    """Who answers a message source's messages: a ``deployment`` (it has an answer place), an ``agent``
-    (an Agent owns it), or ``nobody`` (a person's own channel — they read and answer it themselves)."""
-    owner = str(getattr(source, "owner", "") or "")  # a TypeId on the row
-    return (
-        "deployment" if getattr(source, "answer_place", None) else "agent" if owner.startswith("agent-") else "nobody"
-    )
+async def teardown_sources() -> dict[str, str]:
+    """Every source on this machine undoes what it set up at its provider (``DataSource.teardown``) --
+    what a deployment's machine does just before the hub destroys it. ``{source name: report}``."""
+    import asyncio  # noqa: PLC0415
+
+    from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
+
+    rows = await asyncio.gather(*(DataSource.get_all({"provider": p}) for p in DRIVERS.keys()))
+    sources = [s for batch in rows for s in batch or []]
+    reports = await asyncio.gather(*(s.teardown() for s in sources))
+    return {str(s.name or s.id): r for s, r in zip(sources, reports)}
 
 
-def _channel_row(claim: Optional[dict], instance: str, source=None, *, by_hub: bool = False) -> dict:
-    """One MessageChannel row: the source here (if any), the claim that delivers to it, and who answers it."""
-    return {
-        "source_id": str(getattr(source, "id", "") or ""),
-        "name": str((source.name or source.provider) if source is not None else (claim or {}).get("name") or ""),
-        "provider": str(getattr(source, "provider", "") or ""),
-        "channel": str(getattr(source, "channel", "") or (claim or {}).get("provider") or ""),
-        "claim": claim,
-        "routed": _routed(claim, instance, by_hub=by_hub),
-        "answered_by": "" if source is None else answered_by(source),
-    }
+#: Told ``(project_id)`` when one of the project's sources changes status. A layer above registers (setup's load
+#: verdicts); a cache whose module is not loaded holds nothing to forget.
+_on_status_moved: list = []
 
 
-def _parent_rank(claim: dict, instance: str) -> tuple:
-    """Which of several claims a part (a group) chains under: the one the vendor's deliveries reach first — routed
-    HERE, then routed anywhere at all (a claim left with no target delivers nothing, so a part under it would never
-    be reached) — then the oldest."""
-    routed = _routed(claim, instance)
-    return (
-        routed != "this",
-        routed in ("nowhere", "polls"),
-        float(claim.get("proven_at") or 0),
-        str(claim.get("id") or ""),
-    )
+def on_status_moved(listener) -> None:
+    _on_status_moved.append(listener)
 
 
-def _routed(claim: Optional[dict], instance: str, *, by_hub: bool = False) -> str:
-    """Where a claim hands its messages, from this instance's point of view."""
-    if claim is None:
-        return "unclaimed" if by_hub else "polls"
-    target = claim.get("target") or {}
-    kind = target.get("kind")
-    if kind == "desktop":
-        return "this" if target.get("instance_id") == instance else "instance"
-    if kind == "node":
-        return "node"
-    return "nowhere"
+def _listen_for_sign_ins() -> None:
+    from flow_sdk.core.oauth import flows  # noqa: PLC0415
+
+    flows.on_connected(resume_waiting)
+    from flow_sdk.builtin import credential_service  # noqa: PLC0415
+
+    credential_service.on_values_placed(verify_readers)
+    credential_service.on_credential_set(reverify_waiting)
+
+
+_listen_for_sign_ins()

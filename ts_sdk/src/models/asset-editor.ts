@@ -18,7 +18,7 @@ export enum AssetEditor {
   CHART = 'chart',
   DECK_TEMPLATE = 'deck_template',
   DECK = 'deck',
-  SPREADSHEET = 'spreadsheet', // CSV (editable) / XLSX (read-only) grid — entity-backed
+  SPREADSHEET = 'spreadsheet', // CSV grid / XLSX workbook editor — entity-backed
   DOCUMENT_FILE = 'document_file', // .docx / .txt read-only preview — entity-backed
   AGENT_TRACE = 'agent_trace',
   DYNAMIC_WORKFLOW = 'dynamic_workflow',
@@ -326,7 +326,7 @@ export function extToEditor(): Record<string, AssetEditor> {
   return {
     ...Object.fromEntries(markdownExtensions().map((ext) => [ext, AssetEditor.MARKDOWN])),
     // Tabular files — same dual routing as markdown (entity-backed AND
-    // extension-routed). XLSX opens read-only; CSV is editable.
+    // extension-routed).
     ...Object.fromEntries(spreadsheetExtensions().map((ext) => [ext, AssetEditor.SPREADSHEET])),
     ...STATIC_EXT_TO_EDITOR,
   };

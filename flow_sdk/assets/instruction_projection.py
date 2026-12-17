@@ -3,6 +3,10 @@ from pathlib import Path
 
 from flow_sdk.assets.directory import AssetDir
 
+#: The visible files a launch writes at the assets root (``project_instructions`` and the drivers'
+#: ``discovery_file``); anything else visible there is the session's own.
+INSTRUCTION_FILES = ("CLAUDE.md", "AGENTS.md")
+
 
 def _project(assets: AssetDir, relative_path: str, content: str) -> Path:
     """Write ``content`` unless the file already holds exactly it.

@@ -375,13 +375,14 @@ async with await merge(support, sales).open() as live:
 There is no `merged.send`: a new message needs a channel, so call `send` on the source you mean.
 A push-only source has no pages to read and is refused at `open()`.
 
-## 13. Three families: files, records, messages
+## 13. Four families: files, records, messages, calendar entries
 
 Every driver's class extends one family — what its items ARE, and so where they land. An
 `ObjectSource` yields files, reflected onto disk and indexed as assets (§4, §10). A `RecordSource`
 yields records, kept as `SourceItem` rows updated in place (§1). A `MessageSource` is a record
 source of messages in conversations, threaded into the stream inbox and answered through the
-source (§8). The row says which as `family`; only a message source `sends`.
+source (§8). A `CalendarSource` is a record source of calendar entries, shown on the Calendar page.
+The row says which as `family`; only a message source `sends`.
 
 ```python
 from flow_sdk.builtin.data_driver import DataDriver
@@ -389,8 +390,9 @@ from flow_sdk.builtin.data_driver import DataDriver
 drive = await DataDriver.get("gdrive")
 jira = await DataDriver.get("jira")
 slack = await DataDriver.get("slack")
+calendar = await DataDriver.get("google_calendar")
 
-families = (drive.family, jira.family, slack.family)   # ("object", "record", "message")
+families = (drive.family, jira.family, slack.family, calendar.family)   # ("object", "record", "message", "calendar")
 answers = (drive.sends, jira.sends, slack.sends)       # (False, False, True)
 ```
 

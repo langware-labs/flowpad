@@ -225,6 +225,12 @@ export const VIOLET_CHIP = 'border-violet-500/40 bg-violet-500/15 text-violet-60
 export const MUTED_CHIP = 'border-border/60 bg-muted text-muted-foreground';
 const SKY_CHIP = 'border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300';
 
+/** The hub keys a graph's messages and membership by typed id, and a person's by bare id. */
+export function conversationSenderId(userId: string | undefined, principal?: Record<string, unknown> | null) {
+  if (userId && principal?.type === 'context_graph' && principal.id === userId) return `context_graph-${userId}`;
+  return userId ?? null;
+}
+
 /** Whether `senderId` is the viewer. BOTH ids count: a locally written row is
  *  stamped with the desktop user id, a hub-mirrored row with the cloud user id,
  *  and the same person owns both — a message of mine that came back through the

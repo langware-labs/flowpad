@@ -47,8 +47,8 @@ class Altitude(StrEnum):
 
 class Family(StrEnum):
     """What a source's items ARE, and so where they land. Declared by the base a driver extends —
-    ``ObjectSource``, ``RecordSource`` or ``MessageSource`` (``flow_sdk.sources.families``) — never
-    set by hand. Capabilities (``ByteStore``, ``Mutable``, ``Messaging``) stay discovered."""
+    ``ObjectSource``, ``RecordSource``, ``CalendarSource`` or ``MessageSource``
+    (``flow_sdk.sources.families``) — never set by hand. Capabilities (``ByteStore``, ``Mutable``, ``Messaging``) stay discovered."""
 
     #: Files: reflected onto disk and indexed as assets; a page of changes is a ``SourceChange``.
     OBJECT = "object"
@@ -56,6 +56,8 @@ class Family(StrEnum):
     RECORD = "record"
     #: Messages: records threaded into the stream inbox, answered through the source.
     MESSAGE = "message"
+    #: Calendar entries: records with a start and an end, shown on the Calendar page, never in the Stream Inbox.
+    CALENDAR = "calendar"
 
 
 class Source:
@@ -85,6 +87,8 @@ class Source:
     #: A first read (no cursor) starts at the row's window floor (``window_days`` back). False for a
     #: source whose whole current set is small and live however old (open pull requests): it lists all of it.
     windowed: ClassVar[bool] = True
+    #: A source of this driver may be saved in a project; False for one that is always its person's own.
+    supports_projects: ClassVar[bool] = True
     #: Pages one pass may read; ``None`` reads a traversal to its end. A provider whose rate cap
     #: allows one request per interval declares 1.
     pages_per_pass: ClassVar[Optional[int]] = None

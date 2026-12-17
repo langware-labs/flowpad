@@ -108,7 +108,7 @@ class _Walk:
                 self._ended = True
                 return None, False
             text = _as_str(error.get("message")) if isinstance(error, dict) else None
-            self.error = StatusDetail(text=text, entry_id=_as_str(payload.get("turn_id"))) if text else None
+            self.error = StatusDetail(text, _as_str(payload.get("turn_id")), _error_code(error)) if text else None
         status, terminal = _classify_codex_entry(raw)
         if status is WorkerStatus.PENDING_USER:
             self.asked = "question"
@@ -155,21 +155,12 @@ def codex_tail_status(path: str | Path) -> WorkerStatus:
     return codex_tail(path).status
 
 
-#: Codex's error sentence -> why the turn failed (``error.turn.<reason>``).
-_TURN_ERROR_SENTENCES = (
-    ("401", "signed_out"),
-    ("unauthorized", "signed_out"),
-    ("unauthenticated", "signed_out"),
-    ("usage limit", "limit"),
-    ("rate limit", "limit"),
-    ("429", "limit"),
-)
-
-
-def codex_turn_error_reason(detail: str) -> str:
-    """``""`` when the sentence names no known cause: the status is then plain ``error.turn``."""
-    text = (detail or "").lower()
-    return next((reason for needle, reason in _TURN_ERROR_SENTENCES if needle in text), "")
+def _error_code(error: dict[str, Any]) -> str | None:
+    """Codex names the failure as a word, or as ``{kind: {"http_status_code": N}}``."""
+    info = error.get("codex_error_info")
+    if isinstance(info, dict):
+        info = next((v.get("http_status_code") for v in info.values() if isinstance(v, dict)), None)
+    return str(info) if info else None
 
 
 def _payload(raw: dict[str, Any]) -> dict[str, Any]:

@@ -179,6 +179,23 @@ export function isHelpdeskKind(kind?: ConversationKind | string | null): boolean
   return kind === ConversationKind.HELPDESK;
 }
 
+/** The Flowpad user a sender may be (the `contact.sender_candidate` value). */
+export interface ISenderCandidate {
+  id: string;
+  display_name: string;
+  email: string;
+  reasons: string[];
+}
+
+/** A conversation's sender as its row shows them (the `contact.sender` value). */
+export interface ISenderContact {
+  id: string;
+  display_name: string;
+  matching: boolean;
+  /** The Flowpad user they may be: one, or none. */
+  candidates: ISenderCandidate[];
+}
+
 export interface IConversation extends IEntity {
   /** How this conversation is interpreted. Defaults to ``direct``; the hub sets
    *  ``helpdesk`` for guest-opened support tickets. */
@@ -224,6 +241,8 @@ export interface IConversation extends IEntity {
   untrusted_count?: number;
   /** Everything it received came from contacts the user blocked: the StreamInbox does not list it. */
   blocked?: boolean;
+  /** Who wrote it from another channel: their contact, the matcher at work on them, the Flowpad user they may be. */
+  sender_contact?: ISenderContact | null;
   /** When the conversation's first message was sent or received. */
   started_at?: string | Date | null;
   /** When it ended: a call hung up, or a thread retired by its channel's timeout. */
@@ -305,6 +324,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   room?: IChatRoom | null;
   untrusted_count?: number;
   blocked?: boolean;
+  sender_contact?: ISenderContact | null;
   started_at?: string | Date | null;
   ended_at?: string | Date | null;
   marks: IMessageMark[];
@@ -347,6 +367,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     this.room = entity.room ?? null;
     this.untrusted_count = entity.untrusted_count ?? 0;
     this.blocked = entity.blocked ?? false;
+    this.sender_contact = entity.sender_contact ?? null;
     this.started_at = entity.started_at ?? null;
     this.ended_at = entity.ended_at ?? null;
     this.marks = entity.marks ?? [];

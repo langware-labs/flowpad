@@ -34,10 +34,10 @@ from flow_sdk.builtin.worker_sessions import get_worker_sessions
 from flow_sdk.config import PLATFORM_WIN32, StorageProvider
 from flow_sdk.core import Entity, action
 from flow_sdk.core.entity.entity_model import migrate_presence_shaped_members
+from flow_sdk.core.entity.setup_skip_mark import SetupSkippable
 from flow_sdk.core.flow.flow_source_control import ComputeSourceControlInitializeOptions
 from flow_sdk.core.flow.models.execution.env_context import get_env_vars_context
 from flow_sdk.core.project_status import changes_status as _changes_status
-from flow_sdk.core.setup.skip_mark import SetupSkippable
 from flow_sdk.core.urls.service_urls import build_hub_url
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.db.load_context import stored_row_load_active
@@ -492,7 +492,7 @@ class Project(SetupSkippable, Entity):
     type: str = APIField(default=BuiltinEntityType.PROJECT.value)
     name: str | None = APIField(default=None, description="Display name of the project")
     #: The ``flow.json`` dependencies skipped in this project's setup on THIS machine, by dependency name
-    #: (``SetupSkipSpec``, ``core/setup/skip_mark``). PRIVATE: a dependency has no row of its own here — the
+    #: (``SetupSkipSpec``, ``core/entity/setup_skip_mark``). PRIVATE: a dependency has no row of its own here — the
     #: project's flow.json declares it — so the project carries its mark.
     setup_skipped: dict[str, SetupSkipSpec] = APIField(default_factory=dict, sharing=Sharing.PRIVATE)
     #: Stored, never read off the path: a test project lives under the temp dir too. Not ``hidden``, which would

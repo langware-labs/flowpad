@@ -33,7 +33,7 @@ from flow_sdk.secrets.sealed import (
     open_sealed,
     seal,
 )
-from flow_sdk.stream_inbox._locks import loop_lock, new_registry
+from flow_sdk.utils.loop_locks import loop_lock, new_registry
 
 logger = logging.getLogger(__name__)
 

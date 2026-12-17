@@ -1,7 +1,8 @@
 /**
  * Where a new source is saved is the person's choice: "Me" (their own, in no project) or "Project"
  * (the one open). A message channel starts on Me, a data source on Project; an agent's source is
- * not asked, and with no project open only Me can be picked.
+ * not asked, and with no project open only Me can be picked. A driver that cannot be saved in a project (a calendar)
+ * is the person's own, and nothing is asked.
  */
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -44,11 +45,12 @@ afterEach(() => {
 });
 
 /** Opens the add form of `driver` and returns the spy on what the save is scoped to. */
-function addForm(driver: 'chat' | 'feed', { project = PROJECT as Project | null, owner = ME } = {}) {
+function addForm(driver: 'chat' | 'feed' | 'agenda', { project = PROJECT as Project | null, owner = ME } = {}) {
   hoisted.project = project;
   hoisted.specs = [
     new DataDriver({ name: 'chat', title: 'Chat', sends: true, listed: true } as never),
     new DataDriver({ name: 'feed', title: 'Feed', sends: false, listed: true } as never),
+    new DataDriver({ name: 'agenda', title: 'Agenda', family: 'calendar', supports_projects: false, listed: true } as never),
   ];
   const save = vi.spyOn(DataSource.prototype, 'save').mockResolvedValue(undefined as never);
   render(
@@ -99,6 +101,13 @@ it.each([
 ] as const)('does not ask for %s', async (_why, options, hub) => {
   vi.spyOn(dataContext, 'caps', 'get').mockReturnValue({ localFiles: !hub } as never);
   const save = addForm('feed', options);
+  expect(screen.queryByTestId('ds-scope')).toBeNull();
+  add();
+  expect(await savedInto(save)).toEqual([]);
+});
+
+it("saves a calendar for the person, and asks nothing: its driver can't be saved in a project", async () => {
+  const save = addForm('agenda');
   expect(screen.queryByTestId('ds-scope')).toBeNull();
   add();
   expect(await savedInto(save)).toEqual([]);

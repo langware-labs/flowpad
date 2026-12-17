@@ -2,7 +2,7 @@
 
 **Requirements** are derived from what the agent owns — each data source's ``auth`` and its driver's
 ``permissions``, each MCP server's ``${VAR}`` references — and merged with entries a person authored
-(``AgentSpec.requirements``); :func:`refresh_requirements` writes them into ``agent.json`` so they ship.
+(its ``dependencies``); :func:`refresh_requirements` keeps them on the agent's row.
 
 **Readiness** answers per requirement at one deployment (``credential_store.Placement``):
 
@@ -43,9 +43,12 @@ from flow_sdk.schema.data_spec.requirement_spec import (
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from flow_sdk.builtin.agent import Agent
     from flow_sdk.builtin.data_source import DataSource
     from flow_sdk.builtin.deployment import Deployment
+    from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 
 logger = logging.getLogger(__name__)
 
@@ -84,42 +87,44 @@ def connection_of(req: RequirementSpec) -> Optional[tuple[str, list[str]]]:
     return None
 
 
-async def requirements_of_source(
-    source: "DataSource", project: Any = None, *, known: Any = None
+async def requirements_of_dependencies(
+    dependencies: "Iterable[DependencySpec]", project: Any = None, *, used_by: list[str], writes: bool = True,
+    derived: bool = True, known: Any = None,
 ) -> list[RequirementSpec]:
-    """What one data source needs, from its driver: permissions, a credential, variables. ``known``:
-    ``(credentials in scope, shipped templates)`` the caller already read (either may be ``None``)."""
+    """``dependencies`` as the requirements a person acts on: permissions, connections, credentials, variables,
+    tools. ``writes``: whether the asset writes (a write-only permission or scope is asked only then).
+    ``known``: ``(credentials in scope, shipped templates)`` the caller already read (either may be ``None``)."""
     from flow_sdk import permissions  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.credential_spec import CredentialSpec  # noqa: PLC0415
 
-    auth = await auth_of(source)
-    if auth is None:
-        return []
-    used_by = [str(source.name or source.id)]
-    out = [
-        RequirementSpec(kind=REQUIREMENT_PERMISSION, name=need.permission, why=need.why, derived=True, used_by=used_by)
-        for need in permissions.needs_of_driver(source.provider or "", writes=not getattr(source, "read_only", False))
-    ]
-    if auth.connector and not any(r.kind == REQUIREMENT_PERMISSION for r in out):
-        out.append(
-            RequirementSpec(
-                kind=REQUIREMENT_CONNECTION,
-                name=auth.connector,
-                scopes=list(auth.scopes),
-                derived=True,
-                used_by=used_by,
-            )
-        )
-    if auth.credential:
-        out.append(
-            RequirementSpec(
-                kind=REQUIREMENT_CREDENTIAL,
-                name=auth.credential,
-                vars=list(auth.vars.values()),
-                derived=True,
-                used_by=used_by,
-            )
-        )
-    names = list(auth.env) if auth.env else list(auth.secrets)
+    out: list[RequirementSpec] = []
+    names: list[str] = []
+    for dep in dependencies:
+        common = {"why": dep.why, "derived": derived, "used_by": used_by, "optional": dep.optional}
+        asked = [
+            (name, mapping) for name in dep.permissions
+            if not ((mapping := permissions.mapping(name)) is not None and mapping.writes and not writes)
+        ]
+        if asked:  # the permission words, each asked only when the asset uses it
+            out += [
+                RequirementSpec(kind=REQUIREMENT_PERMISSION, name=name, **{**common, "why": mapping.why if mapping else dep.why})
+                for name, mapping in asked
+            ]
+        elif dep.connection is not None:
+            conn = dep.connection
+            scopes = list(dict.fromkeys([*conn.scopes, *(conn.write_scopes if writes else [])]))
+            out.append(RequirementSpec(
+                kind=REQUIREMENT_CONNECTION, name=conn.provider, group=conn.group, scopes=scopes, **common
+            ))
+        elif isinstance(dep.credential, str):
+            out.append(RequirementSpec(
+                kind=REQUIREMENT_CREDENTIAL, name=dep.credential, vars=list(dep.vars.values()), hub_made=dep.hub_made,
+                **common,
+            ))
+        elif isinstance(dep.credential, CredentialSpec):
+            names += list(dep.vars) or list(dep.credential.vars)
+        elif dep.kind in (REQUIREMENT_TOOL, REQUIREMENT_FUNDING) and isinstance(dep.match, str):
+            out.append(RequirementSpec(kind=dep.kind, name=dep.match, **common))
     if names:
         from flow_sdk.builtin.credential_service import credential_for_need  # noqa: PLC0415
 
@@ -133,12 +138,28 @@ async def requirements_of_source(
             if name in owner:
                 by_credential.setdefault(owner[name], []).append(name)
             else:
-                out.append(RequirementSpec(kind=REQUIREMENT_VARIABLE, name=name, derived=True, used_by=used_by))
+                out.append(RequirementSpec(kind=REQUIREMENT_VARIABLE, name=name, derived=derived, used_by=used_by))
         out += [
-            RequirementSpec(kind=REQUIREMENT_CREDENTIAL, name=cred, vars=vars_, derived=True, used_by=used_by)
+            RequirementSpec(kind=REQUIREMENT_CREDENTIAL, name=cred, vars=vars_, derived=derived, used_by=used_by)
             for cred, vars_ in by_credential.items()
         ]
     return out
+
+
+async def requirements_of_source(
+    source: "DataSource", project: Any = None, *, known: Any = None
+) -> list[RequirementSpec]:
+    """What one data source needs: its one dependency shape (``declared_dependencies``: the driver's needs,
+    then the source's own) as requirements."""
+    from flow_sdk.dependencies.declared import declared_dependencies  # noqa: PLC0415
+
+    driver = await driver_of(source.provider or "")
+    if driver is None:
+        return []
+    return await requirements_of_dependencies(
+        declared_dependencies(source, driver=driver).values(), project, known=known,
+        used_by=[str(source.name or source.id)], writes=not getattr(source, "read_only", False),
+    )
 
 
 def merge(requirements: list[RequirementSpec]) -> list[RequirementSpec]:
@@ -194,10 +215,16 @@ async def derive_requirements(agent: "Agent", project: Any = None) -> list[Requi
     return merge(out)
 
 
+async def authored_requirements(agent: "Agent", project: Any = None) -> list[RequirementSpec]:
+    """What ``agent`` declares it needs itself (its ``dependencies``), as requirements."""
+    return await requirements_of_dependencies(
+        (agent.dependencies or {}).values(), project, used_by=[str(agent.name)], derived=False
+    )
+
+
 async def requirements(agent: "Agent", project: Any = None) -> list[RequirementSpec]:
-    """The agent's requirements now: its authored entries, then what it owns."""
-    authored = [r for r in agent.requirements or [] if not r.derived]
-    return merge([*authored, *await derive_requirements(agent, project)])
+    """The agent's requirements now: what it declares, then what it owns."""
+    return merge([*await authored_requirements(agent, project), *await derive_requirements(agent, project)])
 
 
 def _in_a_fixed_order(wanted: list[RequirementSpec]) -> list[RequirementSpec]:
@@ -211,7 +238,8 @@ def _in_a_fixed_order(wanted: list[RequirementSpec]) -> list[RequirementSpec]:
 
 
 async def refresh_requirements(agent: "Agent") -> bool:
-    """Write the current requirements into ``agent.json``; ``True`` when they changed."""
+    """Keep the current requirements on the agent's row (never its file: they are computed from what it declares
+    and owns); ``True`` when they changed."""
     current = await requirements(agent)
     if _in_a_fixed_order(current) == _in_a_fixed_order(agent.requirements or []):
         return False  # the sources are read in no fixed order: the same needs must not dirty the checkout
@@ -242,15 +270,20 @@ def _tool_fix(name: str, op: Any) -> str:
     return f"{name} is not installed: run the project's setup on that machine (`flow project setup`)"
 
 
+def declared_tools(agent: "Agent") -> list[str]:
+    """The command-line tools ``agent`` declares (its ``tool`` dependencies)."""
+    from flow_sdk.schema.data_spec.dependency_spec import matches_of
+
+    return matches_of(getattr(agent, "dependencies", None), REQUIREMENT_TOOL)
+
+
 async def missing_tools(agent: "Agent") -> list[tuple[str, Any]]:
     """``(name, op)`` for each tool ``agent`` declares that is not on THIS machine. Only checks."""
     missing = []
-    for req in getattr(agent, "requirements", None) or []:
-        if req.kind != REQUIREMENT_TOOL:
-            continue
-        op = await tool_op(req.name)
+    for name in declared_tools(agent):
+        op = await tool_op(name)
         if op is None or (await op.check()).exit_code is not ExitCode.OK:
-            missing.append((req.name, op))
+            missing.append((name, op))
     return missing
 
 
@@ -275,7 +308,7 @@ async def prepare_tools(
     if owner_approved:
         names = await installable_missing(agent, worker_type)
     elif row is not None and row.machine_provider in HUB_MADE_PROVIDERS:
-        names = [r.name for r in getattr(agent, "requirements", None) or [] if r.kind == REQUIREMENT_TOOL]
+        names = declared_tools(agent)
     else:
         names = None
     if names is None:
@@ -360,30 +393,21 @@ class NotReady(RuntimeError):
 
 
 async def _connection_item(req: RequirementSpec, connector: str, scopes: list[str]) -> ReadinessItemSpec:
-    from flow_sdk.connections import Connection, MissingScopes, NotConnected  # noqa: PLC0415
+    from flow_sdk import connections  # noqa: PLC0415
+    from flow_sdk.core.connections.specs import coverage  # noqa: PLC0415
 
-    where = f"connection {connector}"
-    try:
-        connection = await Connection.get(connector)
-        if scopes:
-            await connection.validate_scopes(scopes)
-    except NotConnected:
-        return ReadinessItemSpec(
-            requirement=req,
-            status=STATUS_MISSING,
-            where=where,
-            connection=connector,
-            fix=f"flow connections connect {connector}",
-        )
-    except MissingScopes as e:
-        return ReadinessItemSpec(
-            requirement=req,
-            status=STATUS_MISSING,
-            where=where,
-            connection=connector,
-            fix=f"reconnect {connector}, granting {', '.join(e.missing)}",
-        )
-    return ReadinessItemSpec(requirement=req, status=STATUS_VERIFIED, where=where, connection=connector)
+    group = getattr(req, "group", "") or ""
+    where = f"connection {connector}" + (f" ({group})" if group else "")
+    try:  # the SDK's list: readiness also runs in a CLI or worker process, which asks the backend
+        rows = await connections.list_connections(include_unconnected=True)
+    except Exception:  # noqa: BLE001 — no answer about grants reads as not connected
+        rows = []
+    state, missing = coverage(rows, connector, scopes, group)
+    if state == "connected":
+        return ReadinessItemSpec(requirement=req, status=STATUS_VERIFIED, where=where, connection=connector)
+    named = connector + (f" --group {group}" if group else "")
+    fix = f"reconnect {named}, granting {', '.join(missing)}" if missing else f"flow connections connect {named}"
+    return ReadinessItemSpec(requirement=req, status=STATUS_MISSING, where=where, connection=connector, fix=fix)
 
 
 async def _funding_item(deployment: "Deployment") -> Optional[ReadinessItemSpec]:
@@ -578,6 +602,16 @@ async def readiness(
     use_mine = "use_mine" if cloud else ""
 
     def credential_item(req: RequirementSpec, row: Any, declared: list[str]) -> ReadinessItemSpec:
+        signin = getattr(row, "signin", None)
+        holds_any = any(present.get(v.env_var, (False,))[0] for v in getattr(row, "vars", []))
+        if signin is not None and not signin.met and signin.connection is not None and not holds_any:
+            # Nothing held, and the method it would sign in with is a connection: the need is that connection.
+            conn = signin.connection
+            named = conn.provider + (f" --group {conn.group}" if conn.group else "")
+            return ReadinessItemSpec(
+                requirement=req, status=STATUS_MISSING, where=f"connection {named}", connection=conn.provider,
+                fix=f"flow connections connect {named}",
+            )
         names = _needed_names(row, declared=declared)
         if not names and row.state == "connected":
             # Held with no stored value at all: a sign-in on this computer settles its ONE_OF group.
@@ -651,3 +685,19 @@ __all__ = [
     "tool_op",
     "tools_blocker",
 ]
+
+
+async def use_mine(deployment_id: str, names: Optional[list[str]] = None) -> dict[str, Any]:
+    """Copy this computer's values into ``deployment_id``'s store (``credential_service.copy_mine``); with no
+    ``names``, every value the deployment's readiness says is missing."""
+    from flow_sdk.builtin import credential_service  # noqa: PLC0415
+
+    deployment = await credential_service._deployment(deployment_id)
+    agent = await deployment.main_agent()
+    element = await deployment.element()
+    project = element if getattr(element, "type", None) == "project" else (await project_of(agent) if agent else None)
+    if names is None:
+        if agent is None and project is None:
+            raise credential_service.CredentialError("name the values to copy: this deployment runs no project")
+        names = (await readiness(agent, deployment, project=project)).value_names(missing_only=True)
+    return await credential_service.copy_mine(deployment_id, names, project)

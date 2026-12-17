@@ -16,8 +16,9 @@ import json
 import logging
 from typing import TYPE_CHECKING, Any, ClassVar, Iterable, Mapping, Optional, Union
 
-from pydantic import ConfigDict, Field, SecretStr
+from pydantic import SecretStr
 
+from flow_sdk.schema.data_spec.secret_store_ref_spec import SecretStoreRef  # noqa: F401 — its old home
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.secrets.errors import MissingSecrets, NoCurrentProject, UnknownSecretStore
 
@@ -30,26 +31,6 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _TYPES: dict[str, type["SecretStore"]] = {}
-
-
-class SecretStoreRef(DataSpec):
-    """A store as a value — what a consumer persists to find its store again. Never a value."""
-
-    model_config = ConfigDict(frozen=True)
-    spec_kind: ClassVar[str] = "secrets.store_ref"
-
-    type: str
-    config: dict[str, Any] = Field(default_factory=dict)
-    #: The provider of the connection a store that acts as an account is bound to (``""``: none).
-    #: Not config: the account comes from the connection, and a restart re-binds it from here.
-    #: Omitted when empty, so an unbound store — every local store's ref, and every row saved
-    #: before a store could act as an account — dumps byte-identical as ``{type, config}``.
-    connection: str = Field(default="", exclude_if=lambda v: not v)
-
-    @property
-    def key(self) -> tuple[str, str]:
-        """Equal for two refs that name the same place."""
-        return (self.type, json.dumps(self.config, sort_keys=True))
 
 
 def register_store(cls: type["SecretStore"]) -> type["SecretStore"]:

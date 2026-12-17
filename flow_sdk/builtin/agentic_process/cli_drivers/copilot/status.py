@@ -5,14 +5,19 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from flow_sdk.builtin.agentic_process.cli_drivers.transcript_tail_status import tail_status
+from flow_sdk.builtin.agentic_process.cli_drivers.transcript_tail_status import tail_error_detail, tail_status
 from flow_sdk.core.capabilities.models import CapabilityKind
-from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
+from flow_sdk.transcript_analyzer.worker_status import StatusDetail, WorkerStatus
 
 
 def copilot_tail_status(path: str | Path) -> WorkerStatus:
     """Copilot's classifier over the shared JSONL tail scanner."""
     return tail_status(path, _classify, capability_kind=CapabilityKind.COPILOT_CLI.value)
+
+
+def copilot_error_detail(path: str | Path) -> StatusDetail | None:
+    """What the CLI said about the turn that failed."""
+    return tail_error_detail(path, "user.message")
 
 
 def _classify(raw: dict[str, Any]) -> tuple[WorkerStatus | None, bool]:

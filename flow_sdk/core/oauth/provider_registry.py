@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Optional
 
-from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
+from flow_sdk.utils.loop_locks import keyed_loop_lock, new_registry
 
 logger = logging.getLogger(__name__)
 
@@ -145,7 +145,7 @@ class LocalOAuthProvider:
     kind: OAuthFlowKind = OAuthFlowKind.LOOPBACK
     scopes: tuple[str, ...] = ()
     #: Scopes a connect adds only when a data source on this machine needs them, to read or to write
-    #: back (``core/oauth/wanted_scopes.py``). Nothing outside this list is ever requested that way.
+    #: back (``core/setup/wanted_scopes.py``). Nothing outside this list is ever requested that way.
     optional_scopes: tuple[str, ...] = ()
 
     #: Where the flow goes. ``None`` means "only the hub can run this one" — the
@@ -193,11 +193,9 @@ class LocalOAuthProvider:
     #: `_ensure_identity` was written to stamp. None means the provider has no
     #: second identity, which is every other provider we ship.
     app_credentials_name: Optional[str] = None
-    #: OPTIONAL. The name the hub publishes this provider under when it is not
-    #: ours (Google: ``googledrive``). Out-bound hub calls go through
-    #: ``hub_provider_name``, in-bound rows through ``local_provider_name``.
-    #: None means both sides agree, which is every other provider we ship.
-    hub_name: Optional[str] = None
+    #: OPTIONAL. The scope group whose token is the provider's own, for a machine that cannot read the hub's
+    #: catalogue (``hub_oauth.resolve_group``). Empty: the provider is one group.
+    default_group: str = ""
 
 
 _PROVIDERS: dict[str, LocalOAuthProvider] = {
@@ -286,10 +284,12 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
         # Full mail access, asked for only while a declared credential offers a sign-in with this provider
         # covering it as one of its ways (``wanted_scopes``).
         # Read-write Storage, asked for only while a dataset keeps its rows in a GCS bucket.
+        # The calendar, asked for only while a calendar source reads it.
         optional_scopes=(
             "https://www.googleapis.com/auth/drive",
             "https://mail.google.com/",
             "https://www.googleapis.com/auth/devstorage.read_write",
+            "https://www.googleapis.com/auth/calendar",
         ),
         endpoints=OAuthEndpoints(
             authorize_url="https://accounts.google.com/o/oauth2/v2/auth",
@@ -305,9 +305,7 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
         client_id_default=None,
         # Google's token endpoint wants a Desktop client's secret alongside PKCE.
         client_secret_env="GOOGLE_CLIENT_SECRET",
-        # The hub's plugin keeps this name: the Google web client registers its
-        # callback URL by it on every hub host.
-        hub_name="googledrive",
+        default_group="drive",
         pkce=True,
         # Google returns access_token + refresh_token + expiry, and the refresh
         # token is the half that matters — an access token lasts an hour.
@@ -581,10 +579,6 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
     ),
 }
 
-#: The hub-name aliases, both ways, read off the static table once. Test
-#: providers declare none, so neither map needs the dynamic set.
-_HUB_NAME_OF: dict[str, str] = {name: p.hub_name for name, p in _PROVIDERS.items() if p.hub_name}
-_LOCAL_NAME_OF: dict[str, str] = {hub.lower(): name for name, hub in _HUB_NAME_OF.items()}
 
 
 def _client_id(provider: LocalOAuthProvider) -> Optional[str]:
@@ -751,15 +745,14 @@ def local_providers() -> list[LocalOAuthProvider]:
 
 def publishable_local_providers() -> list[LocalOAuthProvider]:
     """Providers with a complete connection contract: a probe, a credential
-    name, and a flow that can run — here, or on the hub. An entry that declares
-    a ``hub_name`` is hub-run by construction: the hub's row merges onto it in
-    ``union_providers`` under OUR name and credential entry."""
+    name, and a flow that can run — here, or on the hub (``hub_required``: the hub's row merges onto
+    it in ``union_providers`` under the same name, which both sides use)."""
     return [
         provider
         for provider in local_providers()
         if provider.probe is not None
         and bool(provider.user_credentials_name)
-        and (provider.hub_required or bool(provider.hub_name) or local_flow_executable(provider))
+        and (provider.hub_required or local_flow_executable(provider))
     ]
 
 
@@ -777,8 +770,9 @@ def user_credentials_name(name: str) -> Optional[str]:
 def group_credentials_name(base: str, group: str) -> str:
     """The local SOD name of a provider's NON-default scope group's token, from its default name:
     ``google_credentials`` + ``gmail`` → ``google_gmail_credentials``. Each group keeps its own token."""
-    stem = base.removesuffix("_credentials")
-    return f"{stem}_{group}_credentials" if stem != base else f"{base}_{group}"
+    from flow_sdk.schema.data_spec.connection_need_spec import token_name  # noqa: PLC0415
+
+    return token_name(base, group)
 
 
 def app_credentials_name(name: str) -> Optional[str]:
@@ -789,20 +783,6 @@ def app_credentials_name(name: str) -> Optional[str]:
     """
     provider = get_local_provider(name)
     return provider.app_credentials_name if provider else None
-
-
-def hub_provider_name(name: str) -> str:
-    """The name the hub knows ``name`` by — ``name`` itself unless the registry
-    entry declares a ``hub_name``. Applied wherever a provider name is put into
-    a hub URL or a hub credential name."""
-    key = (name or "").strip()
-    return _HUB_NAME_OF.get(key.lower(), key)
-
-
-def local_provider_name(hub_name: str) -> str:
-    """The inverse: what a hub row is called here."""
-    key = (hub_name or "").strip()
-    return _LOCAL_NAME_OF.get(key.lower(), key)
 
 
 def prefers_hub_flow(name: str) -> bool:
@@ -961,7 +941,14 @@ def _refresh_lock(provider: str, user_id: str) -> asyncio.Lock:
 
 
 async def credential_for(
-    provider: str, *, user: Any = None, hub: bool = True, name: str | None = None, fresh: bool = False
+    provider: str,
+    *,
+    user: Any = None,
+    hub: bool = True,
+    name: str | None = None,
+    group: str = "",
+    account: str = "",
+    fresh: bool = False,
 ) -> Any:
     """The stored credential for ``provider`` in whatever shape it was saved
     (GitHub: the token string; Anthropic: the normalized OAuth dict), or ``None``.
@@ -989,21 +976,32 @@ async def credential_for(
     a hub that cannot be reached raises ``SourceUnavailable``: "could not ask" is not
     "signed out", and a source polled during an outage must retry, not park.
     """
-    # ``name`` reads a NON-default credential for the same provider — Slack's
-    # bot token beside the user's. The hub tier is skipped for it: that tier
-    # resolves the provider's user-token name, which is not this one.
-    entry = name or user_credentials_name(provider)
+    # ``name`` reads a NON-default credential for the same provider (Slack's bot token beside the user's);
+    # ``group`` a scope group's own (Gmail's beside Drive's); ``account`` one account's, of several signed in.
+    # A group the hub does not have, or an account that is not signed in, holds nothing.
+    from flow_sdk.core.oauth import resolve_user_credentials_name  # noqa: PLC0415
+    from flow_sdk.core.oauth.hub_oauth import resolve_group  # noqa: PLC0415
+
+    scope = await resolve_group(provider, group, account) if (group or account) and not name else None
+    if scope is not None and scope.refusal:
+        return None
+    if scope is not None and scope.own_token:  # else the default group's first account: the provider's own token
+        entry = scope.local_name
+    else:
+        scope = None
+        entry = name or user_credentials_name(provider)
+        entry = entry or (await resolve_user_credentials_name(provider) if hub else None)
     if not entry:
         return None
 
     from flow_sdk.builtin.user import User  # noqa: PLC0415
     from flow_sdk.core.oauth.hub_mirror import HubMirrorUnavailable  # noqa: PLC0415
-    from flow_sdk.sources.errors import SourceUnavailable  # noqa: PLC0415
     from flow_sdk.request_context.methods import (  # noqa: PLC0415
         get_current_request_user_fresh,
         get_user_credentials,
         set_user_credentials,
     )
+    from flow_sdk.sources.errors import SourceUnavailable  # noqa: PLC0415
 
     async def _read(target: Any) -> Any:
         u = target if isinstance(target, User) else await User.get_by_typeid(target)
@@ -1051,7 +1049,14 @@ async def credential_for(
             hub_credential_value,
             hub_credentials_name_for,
         )
+        from flow_sdk.instance_settings.runtime import get_assigned_compute_node  # noqa: PLC0415
 
+        if scope is not None:
+            # A deployment's machine holds no copy, so it asks for the group's own token. A person's computer keeps
+            # one from the sign-in, and the hub's table does not say whether it holds a group's.
+            if not get_assigned_compute_node():
+                return None
+            return await hub_credential_value(scope.hub_name)
         if name:
             # The provider's APP (bot) token is the one non-default name the hub holds too (Slack's bot beside
             # the user's grant). The hub does not advertise it, so it is read without the held pre-check. Any
@@ -1087,19 +1092,19 @@ async def granted_scopes(provider: str, user: Any, *, name: str | None = None) -
     return tuple(str(s) for s in scopes) if isinstance(scopes, list) else ()
 
 
-async def group_credentials(provider: str, group: str) -> str | None:
-    """The local token name of ``provider``'s scope group ``group`` (``gmail`` → ``google_gmail_credentials``);
-    ``None`` for no group or the default one, whose token is the provider's own."""
-    if not group:
+async def group_credentials(provider: str, group: str, account: str = "") -> str | None:
+    """The local token name of ``provider``'s scope group ``group`` (``gmail`` → ``google_gmail_credentials``),
+    for one ``account``; ``None`` for the default group's first account, whose token is the provider's own."""
+    if not group and not account:
         return None
     from flow_sdk.core.oauth.hub_oauth import resolve_group  # noqa: PLC0415
 
-    names = await resolve_group(provider, group)
-    return names.local_name if names.sent else None
+    names = await resolve_group(provider, group, account)
+    return names.local_name if names.own_token else None
 
 
 async def missing_granted(
-    provider: str, scopes: "list[str] | tuple[str, ...]", *, name: str | None = None, group: str = ""
+    provider: str, scopes: "list[str] | tuple[str, ...]", *, name: str | None = None, group: str = "", account: str = ""
 ) -> list[str]:
     """The scopes of ``scopes`` the provider did NOT grant this machine's token (``name``: a group's own).
     An unrecorded grant (one made before grants were kept) is taken as covering: ``[]``."""
@@ -1107,7 +1112,7 @@ async def missing_granted(
         return []
     from flow_sdk.core.connections.specs import _connection_user  # noqa: PLC0415
 
-    name = name or await group_credentials(provider, group)
+    name = name or await group_credentials(provider, group, account)
     granted = await granted_scopes(provider, await _connection_user(), name=name)
     return [s for s in dict.fromkeys(scopes) if granted and s not in granted]
 
@@ -1119,15 +1124,17 @@ def grant_gap(missing: "list[str] | tuple[str, ...]", title: str = "") -> str:
 
 
 async def token_for(
-    provider: str, *, user: Any = None, hub: bool = True, name: str | None = None, group: str = ""
+    provider: str, *, user: Any = None, hub: bool = True, name: str | None = None, group: str = "", account: str = ""
 ) -> Optional[str]:
     """The bearer token for ``provider`` — ``credential_for`` unwrapped by
     ``token_from_credential`` (a dict credential yields its ``access_token``).
 
     ``name`` selects a non-default credential for the same provider (Slack's bot
     token beside the user's) and is passed straight through, so a caller never
-    has to unwrap by hand. ``group`` selects a scope group's own token (Gmail beside Drive)."""
+    has to unwrap by hand. ``group`` selects a scope group's own token (Gmail beside Drive); ``account`` one
+    account's (its key or its address), of several signed in — none named is the first."""
     from flow_sdk.core.oauth.provider_probe import token_from_credential  # noqa: PLC0415
 
-    name = name or await group_credentials(provider, group)
-    return token_from_credential(await credential_for(provider, user=user, hub=hub, name=name, fresh=True))
+    return token_from_credential(
+        await credential_for(provider, user=user, hub=hub, name=name, group=group, account=account, fresh=True)
+    )

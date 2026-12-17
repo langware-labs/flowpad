@@ -7,6 +7,7 @@ import { useProviderSignIn } from '@src/components/oauth/use-provider-sign-in';
 import { Button } from '@src/components/ui/button';
 import { Dialog } from '@src/components/ui/dialog';
 import { SteppedDialogContent } from '@src/components/ui/stepped-dialog';
+import { useSourceSpecs } from '@src/components/data-sources/use-source-specs';
 import { AskForm } from '@src/components/ask/AskForm';
 import { useSourceSetupRun } from '@src/components/project-setup/use-setup-run';
 import { countDrawn, SetupTreeView } from '@src/components/project-setup/SetupTreeView';
@@ -47,7 +48,7 @@ export function SourceSetupDialogRoot() {
 export function pendingConnection(
   tree: SetupTreeResult | null,
   needs: SetupNeed[] = [],
-): { provider: string; title: string; why: string } | null {
+): { provider: string; title: string; why: string; group: string } | null {
   const walk = (node: SetupNodeResult | null): SetupNodeResult | null => {
     if (!node) return null;
     for (const child of node.children) {
@@ -62,7 +63,7 @@ export function pendingConnection(
   // The source names the sign-in it waits on (`setup_needs`); the node's label is only the fallback.
   const need = needs.find((n) => n.name === provider);
   const title = need?.title || node.label.replace(/ sign-in$/, '') || provider;
-  return { provider, title, why: need?.why ?? '' };
+  return { provider, title, why: need?.why ?? '', group: need?.group ?? '' };
 }
 
 /**
@@ -122,14 +123,37 @@ export function SourceSetupPanel({
   const name = source.name || source.provider;
   // The grant landed (code flow, device flow, or a grant the hub already held): set up again — the
   // connection now checks out and the walk goes on to the source's own Verify.
-  const { connecting, signIn: connect } = useProviderSignIn(signIn?.provider ?? '', {
+  const { specFor } = useSourceSpecs();
+  // A provider may have several sign-ins (Google's calendar is not its Drive): the driver names the one it reads
+  // through, and what the flow ends with is checked against that one.
+  const group = specFor(source.provider)?.signIn().group;
+  const {
+    connecting,
+    signIn: connect,
+    cancel,
+  } = useProviderSignIn(signIn?.provider ?? '', {
     onGranted: begin,
     onError: (e) => setRefused(errorMessage(e, t`Could not start the ${signIn?.title ?? ''} sign-in.`)),
     listen: !!signIn,
     source: source.id,
+    // A refused sign-in names its own group (`setup_needs`); else the one the driver reads through.
+    group: signIn?.group || (typeof group === 'string' ? group : ''),
   });
   const done = !running && tree?.state === 'done';
   useEffect(() => onListening?.(done), [done, onListening]);
+  // Several accounts are signed in and the source is tied to none: the person says which, then setup goes on.
+  const account =
+    !running && !setup.starting && !signIn
+      ? (source.setup_needs ?? []).find((n) => n.state === 'choose_account' && n.accounts?.length)
+      : undefined;
+  const chooseAccount = async (address: string) => {
+    try {
+      await source.setConnectionAccount(address);
+      begin();
+    } catch (e) {
+      setRefused(errorMessage(e, t`Could not choose the account.`));
+    }
+  };
 
   return (
     <div className="flex flex-col gap-4" data-testid="source-setup-panel">
@@ -174,12 +198,41 @@ export function SourceSetupPanel({
                 <Trans>Connect {signIn.title}</Trans>
               </Button>
               {connecting && (
-                <span className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Loader2 className="size-4 animate-spin" />
-                  <Trans>Waiting for you to approve on {signIn.title}…</Trans>
-                </span>
+                <>
+                  <Button variant="outline" onClick={cancel} data-testid="source-setup-cancel">
+                    <Trans>Cancel</Trans>
+                  </Button>
+                  <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 className="size-4 animate-spin" />
+                    <Trans>Waiting for you to approve on {signIn.title}…</Trans>
+                  </span>
+                </>
               )}
             </div>
+          </div>
+        </div>
+      )}
+      {account && (
+        <div className="flex flex-col gap-3 rounded border p-3" data-testid="source-setup-account">
+          <div className="flex flex-col gap-1">
+            <h1 className="text-base font-medium">
+              <Trans>Which {account.title} account?</Trans>
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              <Trans>Several are signed in. {name} reads one of them.</Trans>
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {(account.accounts ?? []).map((address) => (
+              <Button
+                key={address}
+                variant="outline"
+                onClick={() => void chooseAccount(address)}
+                data-testid={`source-setup-account-${address}`}
+              >
+                {address}
+              </Button>
+            ))}
           </div>
         </div>
       )}

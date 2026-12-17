@@ -19,7 +19,7 @@ indexed.
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, ClassVar, Optional, Union
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, ClassVar, Optional, Union
 
 from pydantic import computed_field, model_validator
 
@@ -290,11 +290,14 @@ class ComputeOp(Entity):
         return data_dir_for(EntityType.COMPUTE_OP.value, self.id) / "calls"
 
     async def start(self, *, input: Any = MISSING, approved: bool = False, workdir: Optional[Path] = None,
-                    invocation_id: str | None = None, parent_call_id: str | None = None) -> CallRecord:
+                    invocation_id: str | None = None, parent_call_id: str | None = None,
+                    around: Callable[[Callable[[], Awaitable["ReturnedValue"]]], Awaitable["ReturnedValue"]] | None = None,
+                    ) -> CallRecord:
         """Persist admission and run independently of the requesting connection.
 
         A caller's ``invocation_id`` joins its run (``parent_call_id`` names the calling call);
-        without one, this call is a run's root.
+        without one, this call is a run's root. ``around`` wraps the run (wait for a turn, keep its
+        answer): the call reads completed only once it returns.
         """
         from flow_sdk.core.compute_op import durable
         from flow_sdk.core.compute_op.runner import validate_call_input
@@ -302,13 +305,20 @@ class ComputeOp(Entity):
         spec = self.spec()
         if spec is not None and (approved or self.is_system()):
             input = validate_call_input(spec, input)
+
+        def execute(identity: str, attach: Callable[[str], None]) -> Awaitable["ReturnedValue"]:
+            def run() -> Awaitable["ReturnedValue"]:
+                return self.call(input=input, approved=approved, workdir=workdir,
+                                 invocation_id=invocation_id or identity, call_id=identity,
+                                 parent_call_id=parent_call_id, on_executor=attach)
+
+            return around(run) if around is not None else run()
+
         return durable.start(
             self._calls_folder(), block=str(self.typeid), project_id=self.project_id,
             input=None if input is MISSING else input, input_present=input is not MISSING,
             invocation_id=invocation_id, parent_call_id=parent_call_id,
-            execute=lambda identity, attach: self.call(input=input, approved=approved, workdir=workdir,
-                                                      invocation_id=invocation_id or identity, call_id=identity,
-                                                      parent_call_id=parent_call_id, on_executor=attach),
+            execute=execute,
         )
 
     async def get_call(self, call_id: str) -> CallRecord | None:

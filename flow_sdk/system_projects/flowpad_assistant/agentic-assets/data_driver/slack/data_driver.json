@@ -7,12 +7,31 @@
   "description": "See your Slack messages in Flowpad.",
   "kind": "datasource.api.slack",
   "setup_wiki": "Slack channels",
-  "auth": {
-    "credential": "slack_channel",
-    "vars": {
-      "SLACK_BOT_TOKEN": "SLACK_BOT_TOKEN",
-      "SLACK_USER_TOKEN": "SLACK_USER_TOKEN",
-      "webhook_url": "SLACK_WEBHOOK_URL"
+  "dependencies": {
+    "slack_channel": {
+      "credential": "slack_channel",
+      "vars": {
+        "SLACK_BOT_TOKEN": "SLACK_BOT_TOKEN",
+        "SLACK_USER_TOKEN": "SLACK_USER_TOKEN",
+        "webhook_url": "SLACK_WEBHOOK_URL"
+      }
+    },
+    "slack-keys": {
+      "credential": {
+        "name": "slack-keys",
+        "title": "slack-keys",
+        "schema": 2,
+        "vars": {
+          "SLACK_USER_TOKEN": {}
+        }
+      },
+      "permissions": [
+        "permission.slack.channels.read",
+        "permission.slack.chat.write",
+        "permission.slack.files",
+        "permission.slack.reactions",
+        "permission.slack.conversations.read"
+      ]
     }
   },
   "permissions": {

@@ -43,7 +43,7 @@ class AssetEditor(StrEnum):
     CHART = "chart"
     DECK_TEMPLATE = "deck_template"
     DECK = "deck"
-    SPREADSHEET = "spreadsheet"  # CSV (editable) / XLSX (read-only) grid
+    SPREADSHEET = "spreadsheet"  # CSV grid / XLSX workbook editor
     DOCUMENT_FILE = "document_file"  # .docx / .txt read-only preview
     AGENT_TRACE = "agent_trace"
     DYNAMIC_WORKFLOW = "dynamic_workflow"

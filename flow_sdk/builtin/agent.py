@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Optional
 
 from pydantic import PrivateAttr, computed_field
 
+from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 from flow_sdk.api.api_types.api_field import APIField, Sharing
 from flow_sdk.auth import LoginRequired
 from flow_sdk.builtin.agent_auto_open import (
@@ -356,6 +357,8 @@ class Agent(Entity):
         default=None,
         description="What this agent needs to run anywhere: credentials, permissions, variables. Names only.",
     )
+    #: What it needs, in the one dependency shape (``schema/data_spec/dependency_spec.py``).
+    dependencies: dict[str, DependencySpec] = APIField(default_factory=dict)
 
     _api_visible: ClassVar[bool] = True
 

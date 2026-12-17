@@ -36,3 +36,24 @@ async def test_create_process_keeps_effort(client, bootstrap_payload, worker, pt
     if worker == "codex" and effort is None:
         assert "effort" not in saved["cli_config"]
     assert "effort" not in saved["context_data"]
+
+
+async def test_create_process_stamps_what_a_link_is_for(client, bootstrap_payload, worker):
+    """The link's data is saved with the row: a later share-context is lost to the starting worker's own save."""
+    message = "flow_message-6f1f0c0e-5d0b-4c55-9f0e-3a1f6f0d2b11"
+    response = await client.post(
+        f"/api/v1/graph/compute_node/{default_compute_node_id(bootstrap_payload)}/createProcess",
+        json={
+            "context": {
+                "worker_type": worker,
+                "shared_context_entities": [message],
+                "shared_context_entity_data": {message: {"role": "automate"}},
+            },
+            "visible": False,
+            "pty_mode": False,
+        },
+    )
+    assert response.status_code == 200, response.text
+    saved = await get_agentic_process(client, response.json()["data"]["id"])
+    assert message in saved["shared_context_entities"]
+    assert saved["shared_context_entity_data"][message]["role"] == "automate"

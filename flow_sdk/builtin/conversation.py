@@ -18,6 +18,7 @@ from flow_sdk.core.urls.service_urls import build_hub_url
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType, TypeId
 from flow_sdk.schema.data_spec.channel_spec import ChannelSpec
 from flow_sdk.schema.data_spec.chat_room_spec import ChatRoom
+from flow_sdk.schema.data_spec.contact_match_spec import SenderContactSpec
 from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile
 from flow_sdk.schema.types import MEMBERSHIP_CONTAINER_TYPES, EntityType
 from flow_sdk.sources.values.items import MessageMarkSpec
@@ -113,7 +114,7 @@ if TYPE_CHECKING:  # pragma: no cover
 _PROJECTION_SENTINEL = PROJECTION_SENTINEL
 
 _PROJECTED_FIELDS = frozenset(
-    {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived", "untrusted_count", "blocked"}
+    {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived", "untrusted_count", "blocked", "sender_contact"}
 )
 
 
@@ -256,6 +257,8 @@ class Conversation(ProjectedFields, Entity):
     untrusted_count: int = APIField(0, sharing=Sharing.PRIVATE)
     # Everything it received came from contacts the user blocked (``stream_inbox.trust``): not listed.
     blocked: bool = APIField(default=False, sharing=Sharing.PRIVATE)
+    # The contact who wrote it from another channel, with the matcher's state on them (``stream_inbox.trust``).
+    sender_contact: Optional[SenderContactSpec] = APIField(None, sharing=Sharing.PRIVATE)
     # Who is in the conversation: the hub's ``members``, copied as is.
     members: List[dict] = APIField(default_factory=list, sharing=Sharing.HUB_READ)
     # JSON-encoded [{"typeid": ..., "ts": ...}] — a projection of the pointer
@@ -1171,6 +1174,15 @@ class Conversation(ProjectedFields, Entity):
 
     async def _stage_zero(self, *, force: bool) -> bool:
         """Open on the hub when still owed; False when that failed. Call under the delivery lock."""
+        if self.awaits_hub and not self.remote:
+            # A reconnect flush can load this row before the original POST
+            # finishes, then wait for its delivery lock. The opening may now
+            # be confirmed even though its attachment still needs uploading.
+            current = await Conversation.get_one({"id": self.id})
+            if current and current.remote and not current.awaits_hub:
+                self.remote = True
+                self.awaits_hub = False
+                return True
         if self.awaits_hub and self.remote:
             # Already on the hub: stage 0 is done. A copy saved from before it finished (the hub mirror's
             # read-modify-write) can bring the flag back; opening again would re-share with people who

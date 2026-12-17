@@ -41,6 +41,8 @@ async def credentials_action() -> ApiResponse:
         declare_credential,
         delete_credential,
         get_project,
+        refused_files,
+        rewrite_file,
         save_credential,
         set_credential_by_name,
         set_credential_values,
@@ -67,6 +69,7 @@ async def credentials_action() -> ApiResponse:
                 status = await credentials_status(project, params.get("deployment_id") or "")
             except ValueError as e:
                 return ApiFailResponse(message=str(e))
+            status = status.model_copy(update={"refused": await refused_files(project)})
             return ApiSuccessResponse(data=status.model_dump(mode="json"))
         if sub_path.startswith("managers/") or sub_path.startswith("cloud/") or sub_path == "cloud-link":
             from flow_sdk.builtin import credential_service as svc  # noqa: PLC0415
@@ -126,6 +129,9 @@ async def credentials_action() -> ApiResponse:
                     auto_declare=payload.get("auto_declare") is True,
                 )
                 return ApiSuccessResponse(data=_summary(spec))
+            if sub_path == "rewrite":
+                done = await rewrite_file(payload.get("name") or "", payload.get("project_id"))
+                return ApiSuccessResponse(data=done.model_dump(mode="json"))
             if sub_path == "values":
                 spec = await set_credential_values(
                     payload.get("typeid") or "", payload.get("values") or {}, payload.get("deployment_id")
@@ -179,11 +185,11 @@ async def credentials_action() -> ApiResponse:
                 )
             if sub_path == "teardown":
                 # The deployment's machine is about to go: its sources undo what they set up at providers.
-                from flow_sdk.builtin.credential_service import teardown_sources  # noqa: PLC0415
+                from flow_sdk.builtin.data_source import teardown_sources  # noqa: PLC0415
 
                 return ApiSuccessResponse(data={"sources": await teardown_sources()})
             if sub_path == "use-mine":
-                from flow_sdk.builtin.credential_service import use_mine  # noqa: PLC0415
+                from flow_sdk.builtin.readiness import use_mine  # noqa: PLC0415
 
                 names = payload.get("names")
                 return ApiSuccessResponse(
@@ -240,9 +246,13 @@ async def credentials_action() -> ApiResponse:
                     if payload.get("spec"):
                         await svc.prepare_vault(payload["spec"])
                     return ApiSuccessResponse(data=svc.set_global_vault(payload.get("spec")))
-                # The one route that answers VALUES: `flow secrets run` asks the backend to read, because the
-                # backend holds the manager's access (``credential_service.vault_read``). Everything else: names.
+                # Answers VALUES, so only to a caller on this machine: `flow secrets run` asks the backend to read,
+                # because the backend holds the manager's access (``credential_service.vault_read``). The rest: names.
                 if sub_path == "vault-read":
+                    from flow_sdk.server import page_state  # noqa: PLC0415
+
+                    if not page_state.machine_only(request_info.request):
+                        return ApiFailResponse(message="A page cannot read a secret's value.", status_code=403)
                     return ApiSuccessResponse(data=await svc.vault_read(pid, list(payload.get("names") or [])))
                 if sub_path == "vault-link":
                     return ApiSuccessResponse(data=await svc.vault_link(pid, vault, payload.get("scope") or ""))

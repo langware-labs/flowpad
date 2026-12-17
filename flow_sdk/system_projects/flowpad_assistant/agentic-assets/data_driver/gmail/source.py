@@ -35,11 +35,20 @@ from email.utils import formatdate, getaddresses, make_msgid, parseaddr, parseda
 from functools import partial
 from typing import Any, AsyncGenerator, AsyncIterator, ClassVar, Mapping, Optional, Sequence
 
+from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
 from flow_sdk.sources.base import on_stop, positive_int
 from flow_sdk.sources.charsets import body_text, header_text
 from flow_sdk.sources.config import Sharing, SourceConfig, config_field
 from flow_sdk.sources.email import EmailAddressing, add_calendar_reply, calendar_part
-from flow_sdk.sources.errors import AccessDenied, InvalidCursor, NotFound, Rejected, SourceUnavailable, Unsupported
+from flow_sdk.sources.errors import (
+    AccessDenied,
+    InvalidCursor,
+    NotFound,
+    Rejected,
+    SignInRefused,
+    SourceUnavailable,
+    Unsupported,
+)
 from flow_sdk.sources.families import MessageSource
 from flow_sdk.sources.files import FileSupport, check_files, chunked, kind_of, read_file
 from flow_sdk.sources.protocols import InviteAnswering, Verdict
@@ -370,7 +379,7 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
         try:
             await self._blocking(send_smtp, self._mailbox(self.config.get("smtp_host")), message)
         except smtplib.SMTPAuthenticationError as exc:
-            raise AccessDenied(f"Gmail refused the SMTP login: {exc}") from exc
+            raise self._refused(f"Gmail refused the SMTP login: {exc}") from exc
         except smtplib.SMTPRecipientsRefused as exc:
             raise Rejected(f"Gmail refused the recipient: {exc}") from exc
         except smtplib.SMTPException as exc:
@@ -387,6 +396,13 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
             return Mailbox(self.address, "", host, token=self.credentials.token.get_secret_value())
         return Mailbox(self.address, self._password(), host)
 
+    def _refused(self, message: str) -> AccessDenied:
+        """A refused login: through the Google sign-in, that sign-in is refused (one Reconnect of Gmail fixes it);
+        through an app password, the password is wrong."""
+        if self.credentials.token is not None:
+            return SignInRefused(message, connection=ConnectionRef(provider="google", group="gmail"))
+        return AccessDenied(message)
+
     def _password(self) -> str:
         """``GMAIL_APP_PASSWORD``, with presentation whitespace dropped — Google shows an app password
         in four spaced groups."""
@@ -400,7 +416,7 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
         try:
             return await self._blocking(fn, *args)
         except LoginRefused as exc:
-            raise AccessDenied(f"Gmail refused the login: {exc}") from exc
+            raise self._refused(f"Gmail refused the login: {exc}") from exc
         except (imaplib.IMAP4.error, EOFError) as exc:
             raise SourceUnavailable(f"IMAP: {exc}") from exc
 

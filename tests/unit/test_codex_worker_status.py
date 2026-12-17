@@ -22,7 +22,6 @@ from flow_sdk.builtin.agentic_process.cli_drivers.codex.driver import CodexDrive
 from flow_sdk.builtin.agentic_process.cli_drivers.codex.status import (
     codex_tail,
     codex_tail_status,
-    codex_turn_error_reason,
 )
 from flow_sdk.flowpad_types.enums import WorkerType
 from flow_sdk.instance_settings import reset_instance_settings
@@ -293,7 +292,7 @@ def test_codex_failed_turn_is_an_error_with_its_sentence(tmp_path: Path):
 
     found = codex_tail(transcript)
     assert found.status == WorkerStatus.ERROR
-    assert codex_turn_error_reason(found.error.text) == "signed_out"
+    assert found.error.text == "unexpected status 401 Unauthorized"
 
 
 def test_codex_oversized_last_line_does_not_hide_the_status(tmp_path: Path):

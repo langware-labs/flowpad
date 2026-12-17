@@ -21,6 +21,7 @@ EXPECTED = {
     "chrome-auth",
     "cloud-error-fixer",
     "deployer",
+    "contact_match",
     "diagnose",
     "email-summarizer",
     "emailer",

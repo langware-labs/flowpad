@@ -1,0 +1,15 @@
+{
+  "type": "compute_op",
+  "id": "e80e8e3f-a323-4171-85a0-e0a5c1e30cd8",
+  "name": "contact-match",
+  "label": "Match a contact",
+  "description": "Which Flowpad user in the address book a just-trusted sender is, or nobody, with up to three short reasons. Its input is a contact.match_digest; it writes nothing.",
+  "subkind": "agent",
+  "exe_data": {
+    "agent": "contact_match",
+    "retries": 1,
+    "prompt": "Match the sender in your input folder (a contact.match_digest) to one of its people, or to nobody. Your result is a contact.match."
+  },
+  "input": "contact.match_digest",
+  "output": "contact.match"
+}

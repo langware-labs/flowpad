@@ -104,9 +104,11 @@ def needs_you(status: str | None) -> bool:
     return family(status) in ("waiting", "error") or status in _UNREVIEWED
 
 
-def is_unreviewed(status: str | None) -> bool:
-    """A resting result the person has not looked at yet (opening the session is looking)."""
-    return status in _UNREVIEWED
+def seen_by_looking(status: str | None) -> bool:
+    """Looking at the session is enough to take it off the list: a finished result, or a failed turn.
+    A question, a plan and a session that is down wait for an act. So does a timed-out turn: its recap
+    is still judging whether it works (``recap_trigger``), and a dismiss would cancel that."""
+    return status in _UNREVIEWED or (is_turn_error(status) and status != error_turn("timeout"))
 
 
 def worker_up(status: str | None) -> bool:

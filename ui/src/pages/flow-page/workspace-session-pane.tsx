@@ -22,10 +22,17 @@ interface WorkspaceSessionPaneProps {
 export function WorkspaceSessionPane({ process, tabKey, chat }: WorkspaceSessionPaneProps) {
   const switchingTo = useTransportSwitching(process?.id);
   const pane = workspacePane({ onPty: process?.pty_mode === true, switchingTo });
-  if (pane === 'chat') return <>{chat}</>;
+  // `session-window`: entering or leaving Vibe, the full-size session shrinks into
+  // this pane and grows back out of it (index.css).
   return (
-    <div className="relative h-full w-full overflow-hidden" data-testid="workspace-terminal-pane">
-      <TerminalSlot adopt tabKey={tabKey ?? ''} />
+    <div className="session-window relative h-full w-full overflow-hidden">
+      {pane === 'chat' ? (
+        chat
+      ) : (
+        <div className="absolute inset-0" data-testid="workspace-terminal-pane">
+          <TerminalSlot adopt tabKey={tabKey ?? ''} />
+        </div>
+      )}
     </div>
   );
 }

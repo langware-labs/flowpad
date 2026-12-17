@@ -85,6 +85,7 @@ from flow_sdk.builtin.agentic_process.switch_mode_spec import (
     SwitchToCliBody,
     parse_switch_mode_body,
 )
+from flow_sdk.builtin.agentic_process.turn_error import turn_error_reason
 from flow_sdk.builtin.agentic_process.worker_turns import WorkerTurns, worker_turns_for
 from flow_sdk.builtin.process_lifecycle import backend_restart_requested, is_recoverable_worker_interruption
 from flow_sdk.core import Entity, action
@@ -1161,7 +1162,7 @@ class AgenticProcess(Entity):
                 return False
             return await self.transition(StatusEvent.TURN_FAILED, notify=False, reason="timeout")
         if raw is WorkerStatus.ERROR:
-            return await self.transition(StatusEvent.TURN_FAILED, notify=False, reason=self._turn_error_reason(raw))
+            return await self.transition(StatusEvent.TURN_FAILED, notify=False, reason=turn_error_reason(self._worker_status_detail(raw)))
         # A turn the runner ended that the tail does not call finished was cut short — also one whose
         # worker died before writing any transcript at all.
         if raw in (WorkerStatus.INTERRUPTED, WorkerStatus.INACTIVE) or ended:
@@ -1190,12 +1191,6 @@ class AgenticProcess(Entity):
             plan = bool(path) and transcript_cache.settled_read(path, "asked", lambda: kind(path)) == "plan"
         return StatusEvent.PLAN_PRESENTED if plan else StatusEvent.QUESTION_ASKED
 
-    def _turn_error_reason(self, worker_status: "WorkerStatus | None") -> str:
-        """Why the last turn failed, as the driver names it (``error.turn.<reason>``); "" when it cannot say."""
-        name = getattr(self.driver, "turn_error_reason", None)
-        detail = self._worker_status_detail(worker_status) if name else None
-        return name(detail.text) if detail else ""
-
     async def set_dismissed(self, dismissed: bool = True) -> bool:
         """The person reviewed this status (or took that back). True when the flag changed."""
         toplog.log(
@@ -1216,18 +1211,18 @@ class AgenticProcess(Entity):
         return True
 
     async def on_activated(self) -> None:
-        """Opening a session is looking at its finished result: it leaves "Needs you".
-        A question or an error still waits for an answer, so it stays."""
+        """The person is looking at this session — opened it, or has it on screen when its status
+        changes. THE rule for what that takes off "Needs you" is ``session_status.seen_by_looking``."""
         stored = await AgenticProcess.get_by_id(self.id)
-        if stored is not None and ss.is_unreviewed(stored.status):
-            await stored.set_dismissed(True)
+        if stored is not None and not stored.dismissed and ss.seen_by_looking(stored.status):
+            await stored.http_dismiss()
 
     @action.post(action_name="dismiss")
     async def http_dismiss(self) -> ApiSuccessResponse:
         """The person reviewed this session: it leaves the "Needs you" menu. Its status is unchanged."""
+        await self.set_dismissed(True)  # a deployed session's row here too: it is what this menu lists
         if self.hub_route:
             return await self._relay_json("dismiss", body={}, refresh=False)
-        await self.set_dismissed(True)
         return ApiSuccessResponse(data={"status": self.status, "dismissed": self.dismissed})
 
     auto_rename: bool = APIField(
@@ -7759,9 +7754,7 @@ class AgenticProcess(Entity):
         land on the row, the derived axes in ``context_data["remote_projection"]``."""
         changed = False
         if "status" in descriptor and ss.from_remote(descriptor["status"]) != self.status:
-            self._project_status(
-                ss.from_remote(descriptor["status"]), self.dismissed
-            )  # the worker's machine decided it
+            self._project_status(ss.from_remote(descriptor["status"]), False)  # a new status, not looked at yet; the worker's machine decided it
             changed = True
         for name in ("session_id", "last_active_at"):
             if name in descriptor and getattr(self, name, None) != descriptor[name]:

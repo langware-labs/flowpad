@@ -25,6 +25,7 @@ import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { TAB_LINE_HEIGHT_CLASS } from '@src/components/tabs/TabStrip';
 import { JourneyBadge } from '@src/journey/JourneyBadge';
 import { AMBIENT_JOURNEYS_ENABLED } from '@src/journey/journeys-enabled';
+import { useUnansweredToday } from '@src/components/calendar-view/use-calendar';
 import { NavBadge } from '@src/components/ui/nav-badge';
 import { useLingui } from '@lingui/react/macro';
 import { tagAttrs } from '@src/tags/tag-attrs';
@@ -34,7 +35,7 @@ import { tagAttrs } from '@src/tags/tag-attrs';
  * the Vibe-mode spacer that reserves this footprint (flow-page.tsx) can't drift.
  */
 export const RAIL_WIDTH_CLASS = 'w-[50px]';
-import { Bug, Mail, Plug, Zap } from 'lucide-react';
+import { Bug, CalendarDays, Mail, Plug, Zap } from 'lucide-react';
 import React, { useMemo, useRef, useState } from 'react';
 import { Popover, PopoverAnchor, PopoverContent } from '@src/components/ui/popover';
 import { useNeedsYouSessions } from '@src/store/session-queries';
@@ -90,6 +91,10 @@ function useRailItems(): RailEntry[] {
   const { navigation, currentDock } = useDockNavigation();
   const { unread: unreadCount } = useStreamInboxManager();
   const needsYou = useNeedsYouSessions();
+  // Hub page has its own minimal rail — Home + the browse entries. It bypasses
+  // the desk RAIL_ITEMS entirely (those views don't exist on hub).
+  const hubMode = currentDock?.page === PageId.HUB;
+  const unanswered = useUnansweredToday({ enabled: !hubMode });
   const { t } = useLingui();
 
   /** Title/icon/target per id. A LOOKUP, not an order — see RAIL_ITEMS. */
@@ -119,6 +124,13 @@ function useRailItems(): RailEntry[] {
       },
       badge: unreadCount,
     },
+    calendar: {
+      title: t`Calendar`,
+      icon: CalendarDays,
+      viewType: ViewType.CALENDAR,
+      open: () => navigation.openDock(DockPointer.forCalendar()),
+      badge: unanswered,
+    },
     automations: {
       title: t`Automations`,
       icon: Zap,
@@ -138,9 +150,6 @@ function useRailItems(): RailEntry[] {
     },
   };
 
-  // Hub page has its own minimal rail — Home + the browse entries. It bypasses
-  // the desk RAIL_ITEMS entirely (those views don't exist on hub).
-  const hubMode = currentDock?.page === PageId.HUB;
   // Built only in hub mode (desk is the common case — don't allocate/translate 7
   // unused entries every desk render).
   const hubItems = useMemo(() => (hubMode ? buildHubRailItems(t) : NO_HUB_ITEMS), [hubMode, t]);

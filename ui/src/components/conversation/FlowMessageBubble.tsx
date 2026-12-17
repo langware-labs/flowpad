@@ -30,6 +30,7 @@ import {
   type WorkerStatus,
   type AnyEntity,
   isRemoteControlAssistant,
+  FlowpadDiagnosis,
 } from '@sdk';
 import { isValidIdentifier } from '@sdk/models/TypeId';
 import { profileLabel } from '@sdk/models/MessageEnvelope';
@@ -38,7 +39,7 @@ import { useEntity } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useStagedMessageReview } from '@src/components/conversation/StagedMessageReview';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { ITask } from '@sdk/entities/task';
+import { type ITask, TaskKind } from '@sdk/entities/task';
 import type { ConversationMessage, ConversationParticipant } from '@sdk/entities/conversation';
 import {
   AttachmentType,
@@ -46,12 +47,13 @@ import {
   FlowMessageKind,
   APP_FILE,
   CARD_FILE,
+  DIAGNOSIS_FILE,
   HELP_REQUEST_FILE,
   forwardMessage,
   isAttachmentMissing,
 } from '@sdk/entities/flow-message';
 import { Braces, Download, File, Forward, Loader2, Play, X, Zap } from 'lucide-react';
-import { useValueKind, valueKindMeta } from '@src/components/value-viewer/useValueKind';
+import { useValueKind } from '@src/components/value-viewer/useValueKind';
 import { MessageBubble } from './MessageBubble';
 import { attachmentFileName } from './ChannelMessageExtras';
 import { MessageRunStatus } from './MessageRunStatus';
@@ -71,7 +73,9 @@ import { MessageValueCard } from './MessageValueCard';
 import { NanoAppFrame } from '@src/components/nano-app/NanoAppFrame';
 import { ReceivedNanoAppFrame } from '@src/components/nano-app/ReceivedNanoAppFrame';
 import type { MessageMenuExtra } from './MessageActionsMenu';
+import { byContextOrder, contextFile, useFileLook } from './context-files';
 import { DiagnosisCard } from './DiagnosisCard';
+import { CARD_LABEL } from './StatusCard';
 import { IssueReplyLine } from './IssueReplyLine';
 import { namesOfMentioned } from './mentions';
 import { ItReplyLine } from './ItReplyLine';
@@ -109,6 +113,7 @@ import { FormAnswersCard } from './FormAnswersCard';
 import type { AnswersEntry, MessageForm } from './message-form';
 import type { ProcessCall, ReturnedValue } from '@sdk';
 import { messageDirection } from './message-direction';
+import { useMessagePanel } from '@src/components/tags/MessageTags';
 import { useIsMobile } from '@src/hooks/use-mobile';
 
 /** How long a sender may delete their own message on a hub conversation — the backend's
@@ -272,8 +277,10 @@ interface FlowMessageBubbleProps {
    *  `native`: Flowpad's own chat, where any sent message can be answered by its id; a channel
    *  reply instead needs the message's source record (`fm.origin`). */
   channelTraits?: { quotes?: boolean; reacts?: boolean; answersInvites?: boolean; native?: boolean } | null;
-  /** Start a rule on messages like this one (the ⋮ item). Channel messages only. */
-  onAutomate?: (fm: FlowMessage) => void;
+  /** Start the session that automates messages like this one, with the person's words. Received messages only. */
+  onAutomate?: (messageId: string, request: string) => Promise<unknown>;
+  /** The session building an automation from this message (`useMessageSessions`). */
+  automateSession?: AgenticProcess | null;
   /** The session an automation started on this message (`useMessageAutomationSessions`). */
   automationSession?: AgenticProcess | null;
   /** The session started by hand from this message's ⋮ menu (`useMessageSessions`). */
@@ -364,6 +371,7 @@ export function FlowMessageBubble({
   channelTraits = null,
   lifecycle = null,
   onAutomate,
+  automateSession = null,
   automationSession = null,
   session = null,
   onDetachSession,
@@ -432,6 +440,7 @@ export function FlowMessageBubble({
     fm?.sender_id !== localUser.id
   );
   const { navigation } = useDockNavigation();
+  const panel = useMessagePanel(messageId);
   const [overrideName, setOverrideName] = useState<string | null>(null);
   // The single attachment surface: per-file chip state + url, the live progress
   // bar, the per-message download-error slot, and the one download entrypoint.
@@ -661,6 +670,8 @@ export function FlowMessageBubble({
       !(t.type === Task.type && parentTaskIds.has(String(t.id))) &&
       !isAttachmentMissing(fm, { attachment_type: AttachmentType.TYPE_ID, data: t.toString() }),
   );
+  // A help request asked of someone: its task lives in the bar above the composer (HelpRequestBar), not here.
+  const helpTask = diagnosisCard && messageTask?.kind === TaskKind.VIBE ? messageTask : null;
   const hasAttachments = attachmentItems.length > 0 || entities.length > 0;
   const bodyStatus = fm.body_status ?? BodyStatus.NA;
   const hasBody = bodyStatus !== BodyStatus.NA;
@@ -724,6 +735,51 @@ export function FlowMessageBubble({
 
   const progressPct = progress && progress.bytesTotal > 0 ? Math.round(progress.fraction * 100) : null;
 
+  // The diagnosis rides a help request twice, as a record and as a file: its card lists the file only.
+  const diagnosisFileShown =
+    diagnosisCard &&
+    [...fileAttachments.map((ma) => ma.name), ...senderLocalValueItems.map((i) => i.filename)].includes(DIAGNOSIS_FILE);
+  const shownEntities = otherEntities.filter(
+    (t) =>
+      !(diagnosisFileShown && t.type === FlowpadDiagnosis.type) &&
+      !(t.type === Task.type && String(t.id) === helpTask?.id),
+  );
+  const entityChips = shownEntities.map((typeId) => (
+    <MessageEntityChip
+      key={`asset:${typeId.type}-${typeId.id}`}
+      typeId={typeId}
+      conversationId={fm.conversation_id ?? ''}
+      projectId={attachmentProjectId}
+      // Entity chips need no project context: staged chips open the
+      // review modal, installed chips navigate by TypeId. `downloaded`
+      // alone unhides them (file chips keep the project gate).
+      forceShow={downloaded}
+      attachment={messageAttachments?.find((ma) => ma.asset_type === typeId.type && ma.asset_id === String(typeId.id))}
+      // The whole message's attachments — the review modal lists them
+      // all on the left, with the clicked chip pinned + selected.
+      siblingAttachments={reviewAttachments}
+      carried={fm.attachment?.find((a) => String(a.data ?? '') === `${typeId.type}-${typeId.id}`)?.prompt_preview}
+    />
+  ));
+  const fileChips = fileAttachments
+    .sort((a, b) => byContextOrder(a.name, b.name))
+    .map((ma) =>
+      ma.name?.toLowerCase().endsWith('.flowmsg') ? (
+        <FlowmsgFileChip key={`file:${ma.id}`} attachment={ma} projectId={attachmentProjectId} />
+      ) : (
+        <MessageFileChip
+          key={`file:${ma.id}`}
+          attachment={ma}
+          localPath={attachmentItems.find((i) => i.filename === ma.name)?.localPath}
+          projectId={attachmentProjectId}
+          siblingAttachments={reviewAttachments}
+        />
+      ),
+    );
+  const localValueChips = senderLocalValueItems
+    .sort((a, b) => byContextOrder(a.filename, b.filename))
+    .map((item) => <LocalValueChip key={item.key} filename={item.filename} localPath={item.localPath ?? ''} />);
+
   const attachmentFooter =
     hasAttachments || downloadError ? (
       <div className="mt-2 space-y-1.5">
@@ -757,55 +813,34 @@ export function FlowMessageBubble({
             entity is already on disk). A not-yet-local (cross-user) entity stays
             hidden until the bundle is downloaded (`forceShow`), where the
             DownloadAttachmentsButton below still drives materialization. */}
-        {otherEntities.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {otherEntities.map((typeId) => (
-              <MessageEntityChip
-                key={`asset:${typeId.type}-${typeId.id}`}
-                typeId={typeId}
-                conversationId={fm.conversation_id ?? ''}
-                projectId={attachmentProjectId}
-                // Entity chips need no project context: staged chips open the
-                // review modal, installed chips navigate by TypeId. `downloaded`
-                // alone unhides them (file chips keep the project gate).
-                forceShow={downloaded}
-                attachment={messageAttachments?.find(
-                  (ma) => ma.asset_type === typeId.type && ma.asset_id === String(typeId.id),
-                )}
-                // The whole message's attachments — the review modal lists them
-                // all on the left, with the clicked chip pinned + selected.
-                siblingAttachments={reviewAttachments}
-                carried={
-                  fm.attachment?.find((a) => String(a.data ?? '') === `${typeId.type}-${typeId.id}`)?.prompt_preview
-                }
-              />
-            ))}
-          </div>
-        )}
-        {/* Received raw files: dashed staged chip → review modal → install
-            (solid). No project gate — the review modal resolves the target. */}
-        {fileAttachments.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {fileAttachments.map((ma) =>
-              ma.name?.toLowerCase().endsWith('.flowmsg') ? (
-                <FlowmsgFileChip key={`file:${ma.id}`} attachment={ma} projectId={attachmentProjectId} />
-              ) : (
-                <MessageFileChip
-                  key={`file:${ma.id}`}
-                  attachment={ma}
-                  projectId={attachmentProjectId}
-                  siblingAttachments={reviewAttachments}
-                />
-              ),
+        {diagnosisCard ? (
+          // A help request says what was attached in one line of its card.
+          fileChips.length + localValueChips.length + entityChips.length > 0 && (
+            // A record chip draws nothing until its record is here: a row with no chips has no label either.
+            <div
+              className="flex items-baseline gap-3 text-sm has-[>div:empty]:hidden"
+              data-testid="help-request-attached"
+            >
+              <span className={CARD_LABEL}>{t`Attached`}</span>
+              <div className="flex min-w-0 flex-wrap gap-1">
+                {fileChips}
+                {localValueChips}
+                {entityChips}
+              </div>
+            </div>
+          )
+        ) : (
+          <>
+            {entityChips.length > 0 && <div className="flex flex-wrap gap-1">{entityChips}</div>}
+            {/* Received raw files: dashed staged chip → review modal → install
+                (solid). No project gate — the review modal resolves the target. */}
+            {fileChips.length > 0 && <div className="flex flex-wrap gap-1">{fileChips}</div>}
+            {localValueChips.length > 0 && (
+              <div className="flex flex-wrap gap-1" data-testid="sender-value-chips">
+                {localValueChips}
+              </div>
             )}
-          </div>
-        )}
-        {senderLocalValueItems.length > 0 && (
-          <div className="flex flex-wrap gap-1" data-testid="sender-value-chips">
-            {senderLocalValueItems.map((item) => (
-              <LocalValueChip key={item.key} filename={item.filename} localPath={item.localPath ?? ''} />
-            ))}
-          </div>
+          </>
         )}
         {/* Sender's own local files (no staged row): open/reveal off local_path. */}
         {senderLocalFileItems.map((item) => (
@@ -1040,13 +1075,24 @@ export function FlowMessageBubble({
             : null
         }
         taskIt={
-          messageTask
-            ? { onClick: () => navigation.openDock(messageTask.dockPointer), task: messageTask, people: taskPeople }
-            : onTaskIt && !fm.is_draft
-              ? { onClick: () => onTaskIt(fm) }
-              : undefined
+          helpTask
+            ? undefined
+            : messageTask
+              ? { onClick: () => navigation.openDock(messageTask.dockPointer), task: messageTask, people: taskPeople }
+              : onTaskIt && !fm.is_draft
+                ? { onClick: () => onTaskIt(fm) }
+                : undefined
         }
-        onAutomate={onAutomate && fm?.origin && !fm.is_draft ? () => onAutomate(fm) : undefined}
+        automate={
+          // A rule never catches our own messages, so only a received one is an example to automate.
+          onAutomate &&
+          !fm.is_draft &&
+          fm.kind !== FlowMessageKind.INVITATION &&
+          messageDirection(fm, localUser?.id) === 'received'
+            ? { onOpen: () => panel.setOpen('automate', true), onSubmit: (request) => onAutomate(messageId, request) }
+            : undefined
+        }
+        automateSession={automateSession}
         automation={
           automationSession
             ? {
@@ -1072,6 +1118,7 @@ export function FlowMessageBubble({
         mentionsViewer={mentionsViewer}
         mentionedNames={mentionedNames}
         latest={latest}
+        hoverOnly={!!helpTask}
       />
       {remoteControlQuestion && (
         <RemoteControlOptions question={remoteControlQuestion} onPick={remoteControlQuestion.onPick} />
@@ -1150,17 +1197,20 @@ function FlowmsgFileChip({ attachment, projectId }: { attachment: MessageAttachm
  */
 function MessageFileChip({
   attachment,
+  localPath,
   projectId,
   siblingAttachments,
 }: {
   attachment: MessageAttachment;
+  /** Its bytes on this machine, when they are here. */
+  localPath?: string | null;
   projectId?: string | null;
   siblingAttachments?: MessageAttachment[];
 }) {
   const [reviewOpen, setReviewOpen] = useState(false);
   const typeId = new TypeId('file', String(attachment.asset_id ?? ''));
   // A value of a kind (`*.value.json`) is named by its kind, not shown as a bare file.
-  const value = attachment.value_kind ? valueKindMeta(attachment.value_kind) : null;
+  const value = useFileLook(attachment.name, attachment.value_kind, localPath);
   return (
     <>
       <EntityChip
@@ -1171,7 +1221,8 @@ function MessageFileChip({
           name: value?.label ?? attachment.name ?? 'file',
           icon: value?.Icon ?? File,
         }}
-        staged={!attachment.installed}
+        // What went wrong is read, never installed: it is not marked as waiting for that.
+        staged={!contextFile(attachment.name) && !attachment.installed}
         onClick={() => setReviewOpen(true)}
       />
       {reviewOpen && (
@@ -1302,8 +1353,7 @@ function ProjectMessageChip({
 /** The sender's own value file, drawn as the chip the receiver gets: named by its kind, opening the value. */
 function LocalValueChip({ filename, localPath }: { filename: string; localPath: string }) {
   const { navigation } = useDockNavigation();
-  const kind = useValueKind(localPath);
-  const value = kind ? valueKindMeta(kind) : null;
+  const value = useFileLook(filename, useValueKind(contextFile(filename) ? null : localPath), localPath);
   return (
     <EntityChip
       entity={{ type: 'file', name: value?.label ?? filename, icon: value?.Icon ?? File }}

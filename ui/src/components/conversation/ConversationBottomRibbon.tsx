@@ -1,11 +1,11 @@
 import { History, type LucideIcon } from 'lucide-react';
-import { GraphContext, Task } from '@sdk';
+import { GraphContext } from '@sdk';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { Button } from '@src/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 import { cn } from '@src/lib/utils';
 
-export type ConversationSideTab = 'runs' | 'context' | 'tasks';
+export type ConversationSideTab = 'runs' | 'context';
 
 interface RibbonTab {
   id: ConversationSideTab;
@@ -23,8 +23,6 @@ interface ConversationBottomRibbonProps {
   /** Hide the Runs button entirely (e.g. hub-direct conversations with no task). */
   showRuns?: boolean;
   runsBadge?: number;
-  /** Open tasks of the conversation — the Tasks button's badge. */
-  tasksBadge?: number;
 }
 
 export function ConversationBottomRibbon({
@@ -32,13 +30,9 @@ export function ConversationBottomRibbon({
   onToggleSideTab,
   showRuns = true,
   runsBadge,
-  tasksBadge,
 }: ConversationBottomRibbonProps) {
-  // Order matches the drawer's tab strip: Context, Tasks, then Runs.
-  const tabs: RibbonTab[] = [
-    { id: 'context', icon: iconForType(GraphContext.type), description: 'Context' },
-    { id: 'tasks', icon: iconForType(Task.type), description: 'Tasks', badge: tasksBadge },
-  ];
+  // Order matches the drawer's tab strip: Context, then Runs.
+  const tabs: RibbonTab[] = [{ id: 'context', icon: iconForType(GraphContext.type), description: 'Context' }];
   if (showRuns) {
     tabs.push({ id: 'runs', icon: History, description: 'Runs', badge: runsBadge });
   }

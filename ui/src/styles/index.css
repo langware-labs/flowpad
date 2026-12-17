@@ -343,20 +343,37 @@
     animation: view-mode-glow-flicker 640ms ease-out forwards;
   }
 
-  /* Entering or leaving Vibe (`animatesModeSwitch`): the browser's own cross-fade,
-     only timed here. Both sides keep ONE duration and easing, so what the two
-     screens share (top bar, rail, footer) stays still instead of dimming. Only
-     that switch navigates with a view transition. */
-  ::view-transition-group(root),
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
-    animation-duration: 280ms;
-    animation-timing-function: ease-out;
+  /* Entering or leaving Vibe (`animatesModeSwitch`): the session is ONE window in
+     both layouts (`.session-window`: the full-size body, the workspace's side pane),
+     so the browser moves and resizes it from one to the other while the rest of the
+     page cross-fades behind it. Its content keeps its real size and is clipped by the
+     moving edge, never squashed. Only that switch navigates with a view transition,
+     and the name is worn only while it runs. At most ONE on screen: a second element
+     with the same name cancels the animation. */
+  :root:active-view-transition .session-window {
+    view-transition-name: session-window;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 380ms;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  ::view-transition-group(session-window) {
+    overflow: hidden;
+    background: hsl(var(--background));
+    box-shadow: 0 0 0 1px hsl(var(--border));
+  }
+  ::view-transition-old(session-window),
+  ::view-transition-new(session-window) {
+    height: 100%;
+    object-fit: none;
+    object-position: left top;
   }
   @media (prefers-reduced-motion: reduce) {
-    ::view-transition-group(root),
-    ::view-transition-old(root),
-    ::view-transition-new(root) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
       animation: none;
     }
   }

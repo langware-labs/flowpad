@@ -266,7 +266,7 @@ def test_gmail_is_a_registered_message_source_read_with_the_gmail_credential():
     )
     driver = DataDriver.loaded("gmail")
     assert (driver.kind, driver.sends, driver.identity_config_key) == ("datasource.api.gmail", True, "address")
-    assert manifest["auth"]["credential"] == "gmail" and "app_password" not in manifest["config"]
+    assert manifest["dependencies"]["gmail"]["credential"] == "gmail" and "app_password" not in manifest["config"]
     assert driver.has_setup  # a new source owes Setup: its verify logs in
 
 

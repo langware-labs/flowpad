@@ -8,6 +8,7 @@ import { DockPointerData } from '../models/DockPointer';
 import { IEntity, EntityMerge } from '../IEntity';
 import type { GitOrigin } from '../models/GitOrigin';
 import { normalizeEmail } from '../utils/utils';
+import type { ComputeCall } from './compute-op';
 import type { ConversationParticipant } from './conversation';
 import { createAndSendConversation, type ConversationSendPayload } from './conversation-send';
 
@@ -72,6 +73,18 @@ export interface TaskAssignResult {
   conversationId: string | null;
   /** True when the assignee is the caller — a local stamp, nothing delivered. */
   self: boolean;
+}
+
+/** A task's kept recap: the `task.recap` value, and the task as it was when it was read. */
+export interface TaskSavedRecap {
+  recap: { task: string; summary: string; actions?: unknown[] };
+  at: string;
+  title?: string;
+  status?: string;
+  assignee?: string;
+  assignee_id?: string | null;
+  /** The conversation's `message_count` then. */
+  messages?: number | null;
 }
 
 export interface ITask extends IEntity {
@@ -151,6 +164,10 @@ export interface ITask extends IEntity {
   result?: string | null;
   /** `repo` — a folder asset in the project (git); `instance` — this machine only, until kept. */
   placement?: string | null;
+  /** This machine's last recap (flow_sdk/tasks/recap.py): the backend writes it, a save never does. */
+  recap?: TaskSavedRecap | null;
+  /** The run recapping it now, or the last one that failed. */
+  recap_call?: string | null;
 }
 
 // `implements ITask` only checks the class; it contributes no members, so every
@@ -227,6 +244,10 @@ export class Task extends APIEntity<Task> implements ITask {
   result?: string | null;
   /** `repo` — a folder asset in the project (git); `instance` — this machine only, until kept. */
   placement?: string | null;
+  /** This machine's last recap (flow_sdk/tasks/recap.py): the backend writes it, a save never does. */
+  recap?: TaskSavedRecap | null;
+  /** The run recapping it now, or the last one that failed. */
+  recap_call?: string | null;
 
   static type: string = 'task';
 
@@ -294,6 +315,8 @@ export class Task extends APIEntity<Task> implements ITask {
     this.cost_usd = entity.cost_usd;
     this.result = entity.result;
     this.placement = entity.placement;
+    this.recap = entity.recap;
+    this.recap_call = entity.recap_call;
   }
 
   /** Default open target: the generic task asset editor (URL-first). */
@@ -354,6 +377,18 @@ export class Task extends APIEntity<Task> implements ITask {
    *  unwraps a legacy Lexical JSON body; writing never produces one. */
   set descriptionPlainText(text: string) {
     this.description = text;
+  }
+
+  /** Recap this task on this machine, in the background; the recap lands on `recap`. Joins a run at work. */
+  startRecap(): Promise<ComputeCall> {
+    const info = new ActionInfo('start-recap', Task.type, this.id, 'POST');
+    info.bodyParameters = {};
+    return dataManager.callAction<unknown, ComputeCall>(info);
+  }
+
+  /** The run `recap_call` names, as it stands now. */
+  readRecapCall(): Promise<ComputeCall | null> {
+    return dataManager.callAction<unknown, ComputeCall | null>(new ActionInfo('recap-call', Task.type, this.id, 'GET'));
   }
 
   /**

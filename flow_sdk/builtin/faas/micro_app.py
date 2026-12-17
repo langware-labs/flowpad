@@ -18,7 +18,7 @@ from pydantic import computed_field
 
 from flow_sdk.api.api_types.api_field import APIField, EntityField, Sharing
 from flow_sdk.core import Entity, action
-from flow_sdk.core.setup.skip_mark import SetupSkippable
+from flow_sdk.core.entity.setup_skip_mark import SetupSkippable
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.schema.data_spec.asset_setup_spec import SetupSkipSpec
 from flow_sdk.schema.data_spec.webapp_spec import WebappMountSpec, WebappServiceSpec, WebappViewSpec
@@ -31,7 +31,7 @@ class WebApp(SetupSkippable, Entity):
     #: The app FOLDER on disk, stamped by the indexer. A plain string, not an
     #: FSRef — same shape as ``Dataset.asset_ref``.
     asset_ref: str = APIField(default="", sharing=Sharing.PRIVATE)
-    #: Skipped in its project's setup on THIS machine (``SetupSkipSpec``, ``core/setup/skip_mark``). PRIVATE.
+    #: Skipped in its project's setup on THIS machine (``SetupSkipSpec``, ``core/entity/setup_skip_mark``). PRIVATE.
     setup_skipped: Optional[SetupSkipSpec] = APIField(default=None, sharing=Sharing.PRIVATE)
     description: Optional[str] = APIField(default=None, description="What the app is, for the asset browser")
     icon: Optional[str] = APIField(default=None, description="Lucide icon name or emoji; unset = the type's icon")

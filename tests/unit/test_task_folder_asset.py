@@ -140,6 +140,7 @@ _NOT_ROUND_TRIPPED = {
     # A task.md exists only for a repo task (the default a reindex restores); an instance task has no file.
     "placement",
     "received_by", "received_at",                                   # this machine's receipt of an invitation
+    "recap", "recap_call",                                          # this machine's recap of the task
 }
 
 

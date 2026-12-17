@@ -86,6 +86,9 @@ export const isKnowledgeSource = (
 /** A driver whose items are files (the `object` family): its page shows those files. */
 export const isObjectDriverSpec = (spec: DataDriver | undefined | null): boolean => spec?.family === 'object';
 
+/** A driver whose items are calendar entries: its sources show on the Calendar page. */
+export const isCalendarDriverSpec = (spec: DataDriver | undefined | null): boolean => spec?.family === 'calendar';
+
 /** A group's members, in their declared order (``group_order``, then title). */
 export function groupMembers(specs: DataDriver[], group: string): DataDriver[] {
   return specs
@@ -163,6 +166,12 @@ export const messageChannelChoices = (specs: DataDriver[], forAgent: boolean): S
     .filter((c) => (c.offer ? c.offer.featured : featured.has(c.key)))
     .sort((a, b) => a.label.localeCompare(b.label));
 };
+
+/** The calendars an empty Calendar page offers: every listed calendar driver that declares `featured`. */
+export const calendarChoices = (specs: DataDriver[]): SourceChoice[] =>
+  sourceChoices(offeredSpecs(specs, false).filter((s) => isCalendarDriverSpec(s) && s.featured)).sort((a, b) =>
+    a.label.localeCompare(b.label),
+  );
 
 /** A channel still to connect, as a stream inbox draws it by default. */
 export type ChannelOffer = SourceChoice;

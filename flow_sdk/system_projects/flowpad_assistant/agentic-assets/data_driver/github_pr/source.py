@@ -43,6 +43,7 @@ from datetime import datetime, timezone
 from typing import Any, AsyncGenerator, ClassVar, Literal, Mapping, Optional, Union
 
 from flow_sdk.schema.data_spec.channel_spec import ActionSpec
+from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
 from flow_sdk.sources import http
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import SourceBinding
@@ -655,7 +656,11 @@ class GithubPrSource(MessageSource):
 
     def _wire(self, origin: Optional[CloudOrigin] = None) -> dict:
         """What every GitHub call carries: the token, the hint, the origin an error names."""
-        return {"headers": self._headers(), "hint": "check the GitHub connection and the repositories", "origin": origin}
+        return {
+            "headers": self._headers(), "hint": "check the GitHub connection and the repositories", "origin": origin,
+            # A 401 is the GitHub sign-in refused: said as that need, so one Reconnect fixes it.
+            "connection": ConnectionRef(provider="github"),
+        }
 
     async def _get(self, path: str, **params: Any) -> Any:
         response = await self._request("GET", path, params=params)

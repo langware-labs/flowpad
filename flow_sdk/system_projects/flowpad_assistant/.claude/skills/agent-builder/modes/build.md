@@ -89,7 +89,7 @@ question the first batch did not cover.
    declared, even when this computer already has it. Prefer a Python
    library or the vendor's web API over a command-line tool. A tool Flowpad ships an op
    for (`flow op list`, names ending `-on-path`) is declared in `agent.json`:
-   `"requirements": [{"kind": "tool", "name": "gcloud"}]` (the op's name without
+   `"dependencies": {"gcloud": {"kind": "tool", "match": "gcloud"}}` (the op's name without
    `-on-path`). A cloud machine installs it when it starts; on the user's own machine
    nothing is installed without them — it is a step of the project's setup, and the prompt
    says to ask them to run that setup. A tool with no shipped op cannot be installed this way:

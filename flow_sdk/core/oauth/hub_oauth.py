@@ -28,13 +28,12 @@ which stores the local copy and confirms in the screen that asked. The hub's
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Optional
 
 if TYPE_CHECKING:  # pragma: no cover
     import httpx
 
-from flow_sdk.core.oauth.provider_registry import hub_provider_name
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 
 logger = logging.getLogger(__name__)
@@ -89,7 +88,12 @@ async def _hub_data(
 
 
 async def hub_start_auth(
-    provider: str, *, return_to: str = "", scopes: "list[str] | tuple[str, ...]" = (), group: str = ""
+    provider: str,
+    *,
+    return_to: str = "",
+    scopes: "list[str] | tuple[str, ...]" = (),
+    group: str = "",
+    add_account: bool = False,
 ) -> Optional[dict[str, Any]]:
     """Ask the hub to open an OAuth session for ``provider``.
 
@@ -97,7 +101,8 @@ async def hub_start_auth(
     A hub that predates it ignores the parameter and shows its own page. ``scopes`` are
     asked for on top of the group's own set (what the use point needs); the hub refuses
     one its manifest does not list as optional. ``group`` names a non-default scope group
-    (``resolve_group``): its consent and its token are its own.
+    (``resolve_group``): its consent and its token are its own. ``add_account`` makes the provider ask
+    which account, so a second one can be signed in beside the first.
 
     Returns the hub's ``OauthClientRequestInfo`` payload, or ``None`` when the
     hub is unreachable / not logged in / does not know the provider — callers
@@ -120,9 +125,10 @@ async def hub_start_auth(
         BuiltinEntityType.USER,
         user_id,
         "oauth",
-        f"{hub_provider_name(provider)}/auth",
-        params={k: v for k, v in (("return_to", return_to), ("scopes", " ".join(scopes)), ("group", group)) if v}
-        or None,
+        f"{provider}/auth",
+        params=_params(
+            return_to=return_to, scopes=" ".join(scopes), group=group, add_account="1" if add_account else ""
+        ),
     )
     if not data.get("auth_url"):
         logger.warning("[oauth] hub returned no auth_url for %r", provider)
@@ -130,8 +136,14 @@ async def hub_start_auth(
     return data
 
 
-async def hub_test_provider(provider: str, group: str = "") -> Optional[dict[str, Any]]:
-    """Delegate verification for a Hub-defined descriptor to its owner — one scope group's token."""
+def _params(**named: str) -> Optional[dict[str, str]]:
+    """The named query parameters that have a value, or None."""
+    return {k: v for k, v in named.items() if v} or None
+
+
+async def hub_test_provider(provider: str, group: str = "", account: str = "") -> Optional[dict[str, Any]]:
+    """Delegate verification for a Hub-defined descriptor to its owner — one scope group's token, of one
+    account (none named: the first)."""
     from flow_sdk.core.oauth.hub_providers import _cloud_user_id, _hub_reachable  # noqa: PLC0415
 
     if not _hub_reachable():
@@ -142,13 +154,13 @@ async def hub_test_provider(provider: str, group: str = "") -> Optional[dict[str
     return await _hub_data(
         user_id,
         action="oauth",
-        sub_path=f"{hub_provider_name(provider)}/test",
+        sub_path=f"{provider}/test",
         on_error=f"[oauth] hub verification failed for {provider!r}",
-        params={"group": group} if group else None,
+        params=_params(group=group, account=account),
     )
 
 
-async def hub_granted_scopes(provider: str, group: str = "") -> list[str]:
+async def hub_granted_scopes(provider: str, group: str = "", account: str = "") -> list[str]:
     """The scopes the hub says ``provider``'s (group's) token was GRANTED; empty when it never said."""
     from flow_sdk.core.oauth.hub_providers import _cloud_user_id, _hub_reachable  # noqa: PLC0415
 
@@ -157,10 +169,10 @@ async def hub_granted_scopes(provider: str, group: str = "") -> list[str]:
     data = await _hub_data(
         user_id,
         action="oauth",
-        sub_path=f"{hub_provider_name(provider)}/status",
+        sub_path=f"{provider}/status",
         on_error=f"[oauth] hub status failed for {provider!r}",
         level=logging.DEBUG,
-        params={"group": group} if group else None,
+        params=_params(group=group, account=account),
     )
     granted = data.get("granted_scopes") if data else None
     return [str(s) for s in granted] if isinstance(granted, list) else []
@@ -181,9 +193,31 @@ async def hub_wait_auth(provider: str, oauth_request_id: str) -> dict[str, Any]:
         BuiltinEntityType.USER,
         user_id,
         "oauth",
-        f"{hub_provider_name(provider)}/wait-callback",
+        f"{provider}/wait-callback",
         params={"oauth_request_id": oauth_request_id},
     )
+
+
+async def hub_disconnect(provider: str, group: str = "", account: str = "") -> bool:
+    """Remove the user's token for ``provider``'s scope ``group`` at the hub (its default group's: none named),
+    for one ``account`` (none named: the first). The hub removes that one name only, so Google's other groups
+    and accounts stay connected. ``False``: no hub, or no token."""
+    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+    from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
+    from flow_sdk.core.oauth.hub_providers import _cloud_user_id  # noqa: PLC0415
+
+    user_id = _cloud_user_id()
+    if not user_id:
+        return False
+    try:
+        await HubProxy.call(
+            "POST", BuiltinEntityType.USER, user_id, "oauth", f"{provider}/disconnect",
+            params=_params(group=group, account=account), payload={},
+        )
+    except HubError as e:  # not held there (404), or no hub: nothing to remove
+        logger.debug("[oauth] hub disconnect of %s/%s: %s", provider, group or "-", e)
+        return False
+    return True
 
 
 async def hub_cancel_auth(provider: str, oauth_request_id: str) -> dict[str, Any]:
@@ -204,7 +238,7 @@ async def hub_cancel_auth(provider: str, oauth_request_id: str) -> dict[str, Any
             BuiltinEntityType.USER,
             user_id,
             "oauth",
-            f"{hub_provider_name(provider)}/cancel",
+            f"{provider}/cancel",
             params={"oauth_request_id": oauth_request_id},
             payload={},
         )
@@ -219,50 +253,110 @@ async def hub_cancel_auth(provider: str, oauth_request_id: str) -> dict[str, Any
 class ScopeGroup:
     """A use point's scope group, resolved against the hub's catalogue in one pass."""
 
+    #: The group's own name, the default one's included: what a finished sign-in says it was for.
+    name: str = ""
     #: What to send the hub as ``group``: "" for the provider's default group (and on a hub with no groups).
     sent: str = ""
     #: The token's name on the hub, and on this machine.
     hub_name: str = ""
     local_name: str = ""
-    #: Why the group cannot be connected (a hub that lists groups, but not this one); "" when it can.
+    #: Why the group cannot be connected (a hub that lists groups, but not this one; an account that is not
+    #: signed in); "" when it can.
     refusal: str = ""
+    #: The account whose token this is, as the hub lists it: its key and what a person reads (an address).
+    #: Empty: the hub names no account for the group.
+    account: str = ""
+    identity: str = ""
+    #: The token is a FURTHER account's: it has a name of its own, beside the group's.
+    further: bool = False
+
+    @property
+    def own_token(self) -> bool:
+        """Its token is not the provider's own: a non-default group's, or a further account's."""
+        return bool(self.sent) or self.further
 
 
 async def hub_provider_row(provider: str) -> Any:
     """The hub catalogue's row for ``provider`` (matched by its hub name), or None."""
     from flow_sdk.core.oauth.hub_providers import hub_provider_rows  # noqa: PLC0415
 
-    wanted = hub_provider_name(provider).lower()
+    wanted = provider.strip().lower()
     return next((r for r in (await hub_provider_rows()).values if r.name.strip().lower() == wanted), None)
 
 
-async def resolve_group(provider: str, group: str) -> ScopeGroup:
-    """``group`` of ``provider`` as the hub defines it. The default group — and any group on a hub that predates
+#: The mark the hub puts in a further account's token name (``<name>__ACCT_<hash>``); its hash names the local copy.
+ACCOUNT_MARK = "__ACCT_"
+
+
+def _of_account(scope: ScopeGroup, provider: str, row: Any, account: str) -> ScopeGroup:
+    """``scope`` narrowed to one account's token: the one ``account`` names (its key, or its address), else the
+    first the hub lists. A named account that is not signed in is a refusal, never another account's token."""
+    listed = [a for a in (getattr(row, "oauth_accounts", None) or []) if str(a.get("group") or "") == scope.name]
+    wanted = account.strip().lower()
+    if wanted:
+        names = lambda a: (str(a.get("account_key") or "").lower(), str(a.get("identity") or "").lower())  # noqa: E731
+        chosen = next((a for a in listed if wanted in names(a)), None)
+    else:
+        chosen = listed[0] if listed else None
+    if chosen is None:
+        return replace(scope, refusal=f"{provider} has no connected account {account!r}") if wanted else scope
+    hub_name = str(chosen["credentials_name"])
+    _, mark, tail = hub_name.partition(ACCOUNT_MARK)
+    return replace(
+        scope,
+        hub_name=hub_name,
+        local_name=f"{scope.local_name}{ACCOUNT_MARK.lower()}{tail.lower()}" if mark else scope.local_name,
+        account=str(chosen.get("account_key") or ""),
+        identity=str(chosen.get("identity") or ""),
+        further=bool(mark),
+    )
+
+
+async def signed_in_accounts(provider: str, group: str = "") -> list[str]:
+    """The accounts signed in to ``provider``'s scope ``group``, as a person reads them (addresses). Empty when
+    the hub names none."""
+    scope = await resolve_group(provider, group)
+    row = await hub_provider_row(provider)
+    listed = [a for a in (getattr(row, "oauth_accounts", None) or []) if str(a.get("group") or "") == scope.name]
+    return [str(a["identity"]) for a in listed if a.get("identity")]
+
+
+async def resolve_group(provider: str, group: str, account: str = "") -> ScopeGroup:
+    """``group`` of ``provider`` as the hub defines it, for one ``account`` (:func:`_of_account`).
+    The default group — and any group on a hub that predates
     groups — is the provider's own consent and token, exactly as before. A group the catalogue lists without
-    it is a refusal, never a silent default."""
+    it is a refusal, never a silent default. Where the catalogue cannot be read (a deployment's machine, an
+    unreachable hub) the token is named by the hub's own rule, so asking for Gmail never answers Drive's. A
+    provider this machine signs in to with its own client keeps the one token it has."""
     from flow_sdk.core.oauth import resolve_user_credentials_name  # noqa: PLC0415
-    from flow_sdk.core.oauth.provider_registry import group_credentials_name  # noqa: PLC0415
+    from flow_sdk.core.oauth.provider_registry import client_id_for, get_local_provider, group_credentials_name  # noqa: PLC0415
 
     row = await hub_provider_row(provider)
     base_hub = (row.ref_name if row is not None and row.ref_name else "") or hub_credentials_name_for(provider)
     base_local = await resolve_user_credentials_name(provider) or base_hub
     entries = list(row.oauth_groups) if row is not None else []
-    if not group or not entries:
-        return ScopeGroup(hub_name=base_hub, local_name=base_local)
+    if group and row is None and not client_id_for(provider):
+        local = get_local_provider(provider)
+        is_default = local is not None and group == local.default_group
+        entries = [{"name": group, "credentials_name": hub_credentials_name_for(provider, "" if is_default else group)}]
+    # The hub marks its default group; an older hub that does not is told by the token name it shares.
+    default = next((e for e in entries if e.get("default", e.get("credentials_name") == base_hub)), None)
+    own = ScopeGroup(name=str(default["name"]) if default else group, hub_name=base_hub, local_name=base_local)
+    if not group or not entries or (default and default["name"] == group):
+        return _of_account(own, provider, row, account)
     entry = next((e for e in entries if e.get("name") == group), None)
     if entry is None:
-        return ScopeGroup(hub_name=base_hub, local_name=base_local, refusal=f"{provider} has no scope group {group!r}")
-    # The hub marks its default group; an older hub that does not is told by the token name it shares.
-    if entry.get("default", entry.get("credentials_name") == base_hub):
-        return ScopeGroup(hub_name=base_hub, local_name=base_local)
-    return ScopeGroup(sent=group, hub_name=str(entry["credentials_name"]), local_name=group_credentials_name(base_local, group))
+        return replace(own, refusal=f"{provider} has no scope group {group!r}")
+    grouped = ScopeGroup(name=group, sent=group, hub_name=str(entry["credentials_name"]),
+                         local_name=group_credentials_name(base_local, group))
+    return _of_account(grouped, provider, row, account)
 
 
 async def hub_credentials_ref(provider: str) -> str:
     """The Hub catalogue's credential ref, including dynamic providers."""
     from flow_sdk.core.oauth.hub_providers import hub_provider_rows  # noqa: PLC0415
 
-    wanted = hub_provider_name(provider).lower()
+    wanted = provider.strip().lower()
     for row in (await hub_provider_rows()).values:
         if row.name.strip().lower() == wanted and row.ref_name:
             return row.ref_name
@@ -274,7 +368,7 @@ async def hub_holds_credential(credentials_name: str, *, unreachable_raises: boo
 
     Read against the hub's own table rather than a status endpoint, so there is
     no second source to disagree with — but read the RIGHT row. That table holds
-    PROVIDER rows (``googledrive``, ``github``), not the token rows credentials
+    PROVIDER rows (``google``, ``github``), not the token rows credentials
     are stored under, so the credentials name is never a row *name* in it. The
     provider row carries both facts instead: ``ref_name`` IS the credentials
     name, and ``var_status`` says whether the hub holds it.
@@ -356,15 +450,16 @@ async def hub_credential_value(credentials_name: str, *, verify_held: bool = Tru
     return str(value) if value else None
 
 
-def hub_credentials_name_for(provider: str) -> str:
-    """The hub's own naming for a provider's user token: ``{PROVIDER}_OAUTH_USER_TOKEN``.
+def hub_credentials_name_for(provider: str, group: str = "") -> str:
+    """The hub's own naming for a provider's user token: ``{PROVIDER}_OAUTH_USER_TOKEN``, or
+    ``{PROVIDER}_{GROUP}_OAUTH_USER_TOKEN`` for a scope group that is not the default one.
 
     Mirrors ``OauthProviderConfig.user_credentials_name`` on the hub. Needed
     because a provider can be named differently on each side — GitHub's token is
     ``github_credentials`` locally and ``GITHUB_OAUTH_USER_TOKEN`` on the hub —
     and the poll has to watch the hub's name while the local row keeps ours.
     """
-    return f"{hub_provider_name(provider).upper()}_OAUTH_USER_TOKEN"
+    return f"{'_'.join(filter(None, (provider.strip(), group))).upper()}_OAUTH_USER_TOKEN"
 
 
 def hub_app_credentials_name_for(provider: str) -> str:
@@ -378,7 +473,7 @@ def hub_app_credentials_name_for(provider: str) -> str:
     (one row per provider, pointing at the user token), so a caller must read it
     with ``hub_credential_value(..., verify_held=False)``.
     """
-    return f"{hub_provider_name(provider).upper()}_OAUTH_APP_TOKEN"
+    return f"{provider.strip().upper()}_OAUTH_APP_TOKEN"
 
 
 #: Ceiling on the redirect-reachability preflight. Not a retry or backoff budget:

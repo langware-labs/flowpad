@@ -383,7 +383,7 @@ export class NavigationActions {
       void this.navigate(routerUrl, {
         ...(opts?.replace ? { replace: true } : {}),
         ...(opts?.viewModeSwitch ? { state: VIEW_MODE_SWITCH_STATE } : {}),
-        // Into or out of Vibe: the two screens cross-fade (`::view-transition-*` in index.css).
+        // Into or out of Vibe: the session window moves between layouts (`.session-window`, index.css).
         ...(opts?.viewModeSwitch && animatesModeSwitch(NavigationActions.currentBrowserDock().viewMode, target.viewMode)
           ? { viewTransition: true }
           : {}),

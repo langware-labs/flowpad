@@ -749,7 +749,7 @@ def schedule_add(project: "Project", name: str, *, install: Iterable[str] = ()) 
 
 async def _resolve(
     project: "Project", root: Path, *, fetch: bool, install: Iterable[str], update: bool, index: bool,
-    read_only: bool = False, asset: Optional[str] = None, declarations: Optional[AssetFlowJsonSpec] = None,
+    read_only: bool = False, local: bool = False, asset: Optional[str] = None, declarations: Optional[AssetFlowJsonSpec] = None,
     declarers: Optional[list[DependencyDeclarer]] = None,
     own_entries: Optional[list[tuple[str, list[FlowDependency], Optional[str], Path]]] = None,
 ) -> list[DependencyState]:
@@ -759,7 +759,7 @@ async def _resolve(
         # A broken file declares nothing — but it must not tear down what resolved before.
         return [DependencyState(name="flow.json", source="", state="invalid", reason=str(exc))]
     spec = spec or flow_json.FlowJsonSpec()
-    locals_ = [] if asset or read_only else local_packages(str(project.id))
+    locals_ = [] if asset or (read_only and not local) else local_packages(str(project.id))
     wanted_optionals = _installed_optionals(project) | set(install) | {d.name for d in locals_}
     pid, root_canon = str(project.id), canonical_posix_path(str(root))
 
@@ -1148,6 +1148,27 @@ async def inspect_dependencies(
         read_only=True, asset=asset, declarations=declarations,
     )
     return [await describe_dependency(state) for state in states]
+
+
+async def package_folders(project: "Project") -> list[tuple[str, str]]:
+    """``(name, folder)`` of every package ``project`` uses that is on this computer: its own, one reached
+    through another package, one only this device uses. An id that names one asset (a skill, a chart) is
+    not a package. A read: nothing is fetched or linked, and a resolve that is running is not waited for."""
+    from flow_sdk.schema.data_spec.flow_json_spec import parse_id  # noqa: PLC0415
+    from flow_sdk.schema.types import EntityType  # noqa: PLC0415
+
+    root = getattr(project, "fs_storage_mount_path", None)
+    if not root:
+        return []
+    states = await _resolve(
+        project, Path(root), fetch=False, install=(), update=False, index=False, read_only=True, local=True,
+    )
+    folders = []
+    for state in states:
+        ref = parse_id(state.typeid or "")
+        if state.state == "ready" and state.local_path and (ref is None or ref[1] == EntityType.PROJECT):
+            folders.append((state.name, state.local_path))
+    return folders
 
 
 async def source_candidates(project: "Project", *, asset: str) -> list[str]:

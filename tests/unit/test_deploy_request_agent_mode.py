@@ -7,6 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from flow_sdk.builtin.agent_cloud_deploy import DeployRequest
+from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 
 
 def test_private_mode_fields_are_taken_and_passed_on():
@@ -242,7 +243,6 @@ async def test_the_hub_makes_the_cloud_key_only_when_asked(monkeypatch):
     from flow_sdk.cloud_client.hub_proxy import HubProxy
 
     calls = []
-    from flow_sdk.schema.data_spec.requirement_spec import RequirementSpec
 
     async def call(method, *parts, payload=None, **kw):
         calls.append((method, parts, payload))
@@ -251,7 +251,7 @@ async def test_the_hub_makes_the_cloud_key_only_when_asked(monkeypatch):
     monkeypatch.setattr(HubProxy, "call", call)
     row = Deployment(name="d", target={"provider": "e2b", "scope": "s"})
     agent = SimpleNamespace(
-        requirements=[RequirementSpec(kind="credential", name="gcp", vars=["MY_SA"], hub_made=True)]
+        dependencies={"gcp": DependencySpec(credential="gcp", vars={"MY_SA": "MY_SA"}, hub_made=True)}
     )
     await acd._make_monitor_key(SimpleNamespace(monitor_key=False, deployment=row, agent=agent))
     assert calls == []
@@ -275,5 +275,5 @@ async def test_a_refused_monitor_key_says_what_to_do_about_it(monkeypatch):
     row = Deployment(name="d", target={"provider": "e2b", "scope": "s"})
     with pytest.raises(RuntimeError, match="MY_SA is set on this deployment as a plain value. Delete it on the Env"):
         await acd._make_monitor_key(
-            SimpleNamespace(monitor_key=True, deployment=row, agent=SimpleNamespace(requirements=[]))
+            SimpleNamespace(monitor_key=True, deployment=row, agent=SimpleNamespace(dependencies={}))
         )

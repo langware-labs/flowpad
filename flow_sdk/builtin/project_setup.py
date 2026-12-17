@@ -60,7 +60,7 @@ from flow_sdk.schema.data_spec.project_setup_spec import (
     SetupVarSpec,
     input_name,
 )
-from flow_sdk.schema.data_spec.requirement_spec import REQUIREMENT_TOOL
+from flow_sdk.schema.data_spec.requirement_spec import REQUIREMENT_CONNECTION, REQUIREMENT_TOOL, RequirementSpec
 from flow_sdk.schema.data_spec.wizard_spec import WizardSpec
 
 if TYPE_CHECKING:
@@ -192,6 +192,8 @@ class _Connection:
 
     scopes: list[str] = field(default_factory=list)
     roots: list[RootRef] = field(default_factory=list)
+    #: Every root that needs it marked it optional: setup suggests it, never blocks on it.
+    optional: bool = True
 
 
 @dataclass
@@ -200,7 +202,7 @@ class _Needs:
     by provider, what nothing declares (gaps) — and the sources walked, for whoever reads on."""
 
     packs: dict[str, list[RootRef]] = field(default_factory=dict)
-    oauth: dict[str, _Connection] = field(default_factory=dict)
+    oauth: dict[tuple[str, str], _Connection] = field(default_factory=dict)
     gaps: list[SetupRequirementSpec] = field(default_factory=list)
     tools: dict[str, list[RootRef]] = field(default_factory=dict)
     sources: list[Any] = field(default_factory=list)
@@ -210,7 +212,7 @@ class _Needs:
     def needs_credential(self, spec: Any) -> bool:
         """Whether a root still needs the credential row ``spec`` — what keeps a derived row alive."""
         if spec.is_oauth:
-            return str(spec.provider or "").lower() in self.oauth
+            return any(provider == str(spec.provider or "").lower() for provider, _ in self.oauth)
         return str(spec.name) in self.packs
 
 
@@ -218,11 +220,10 @@ async def _needs_of_roots(project: "Project", known: Any = None) -> _Needs:
     """The one walk from installed roots to needs: each data source (from its driver, ``builtin/readiness.py``),
     then what each of the project's agents authored. A driver or template alone needs nothing. ``known``:
     ``(credentials in scope, shipped templates)`` already read by the caller."""
-    from flow_sdk.builtin.readiness import connection_of, requirements_of_source  # noqa: PLC0415
+    from flow_sdk.builtin.readiness import authored_requirements, connection_of, requirements_of_source  # noqa: PLC0415
     from flow_sdk.schema.data_spec.requirement_spec import (  # noqa: PLC0415
         REQUIREMENT_CREDENTIAL,
         REQUIREMENT_VARIABLE,
-        RequirementSpec,
     )
 
     needs = _Needs()
@@ -231,8 +232,10 @@ async def _needs_of_roots(project: "Project", known: Any = None) -> _Needs:
         """Fold one requirement into the plan; the variable name when nothing declares it."""
         if grant := connection_of(req):
             provider, scopes = grant
-            conn = needs.oauth.setdefault(str(provider).lower(), _Connection())
+            # By (provider, scope group): Gmail is its own sign-in beside Drive.
+            conn = needs.oauth.setdefault((str(provider).lower(), req.group or ""), _Connection())
             conn.scopes = _union([*conn.scopes, *scopes])
+            conn.optional = conn.optional and req.optional
             conn.roots = _union([*conn.roots, root], _by_typeid)
         elif req.kind == REQUIREMENT_CREDENTIAL:
             needs.packs[req.name] = _union([*needs.packs.get(req.name, []), root], _by_typeid)
@@ -259,8 +262,8 @@ async def _needs_of_roots(project: "Project", known: Any = None) -> _Needs:
             )
     for agent in await project_agents(project):
         root = _root(agent, ROOT_AGENT)
-        for req in agent.requirements or []:
-            if not req.derived and (name := need(req, root)):
+        for req in await authored_requirements(agent, project):
+            if name := need(req, root):
                 needs.gaps.append(
                     SetupRequirementSpec(
                         kind=REQUIREMENT_GAP,
@@ -359,8 +362,7 @@ def _from_row(row: "CredentialStatusRowSpec", roots: list[RootRef], project: "Pr
             name=row.name,
             title=row.title,
             typeid=row.typeid,
-            provider=row.provider,
-            scopes=list(row.scopes),
+            requirement=RequirementSpec(kind=REQUIREMENT_CONNECTION, name=row.provider, scopes=list(row.scopes)),
             help_url=row.help_url,
             **_why(row),
             satisfied=row.state == "connected",
@@ -386,6 +388,7 @@ def _from_row(row: "CredentialStatusRowSpec", roots: list[RootRef], project: "Pr
         vars=[_setup_var(v.env_var, v, login=v.login, present=v.present) for v in (must or row.vars)],
         setup_choice=row.setup_choice,
         ways=dict(row.ways),
+        signin=row.signin,
         origin=_origin(row, project),
         satisfied=row.state == "connected",
         used_by=_names(roots),
@@ -459,7 +462,7 @@ def _from_template(
 
 
 async def _undeclared_connections(
-    project: "Project", wanted: dict[str, _Connection], templates: dict[str, Any], skips: dict
+    project: "Project", wanted: dict[tuple[str, str], _Connection], templates: dict[str, Any], skips: dict
 ) -> list[SetupRequirementSpec]:
     """The connections the roots act through that no project row holds yet. Nothing is written here: the setup
     step (``requirement_step``) or the source's create declares the row; until then the template (or the
@@ -472,30 +475,34 @@ async def _undeclared_connections(
     if not wanted:
         return []
     asked = {}
-    for provider, conn in wanted.items():
-        template = templates.get(provider)
+    for (provider, group), conn in wanted.items():
+        template = None if group else templates.get(provider)
         template = template if template is not None and template.is_oauth else None
-        asked[provider] = (template, _union([*(getattr(template, "scopes", None) or []), *conn.scopes]))
+        asked[(provider, group)] = (template, _union([*(getattr(template, "scopes", None) or []), *conn.scopes]))
     grants = await oauth_states(
         [
-            SimpleNamespace(is_oauth=True, provider=p, scopes=sc)  # type: ignore[misc]
-            for p, (_, sc) in asked.items()
+            SimpleNamespace(is_oauth=True, provider=p, scopes=sc, group=g)  # type: ignore[misc]
+            for (p, g), (_, sc) in asked.items()
         ]
     )
     out = []
-    for provider, (template, scopes) in sorted(asked.items()):
-        roots = wanted[provider].roots
+    for (provider, group), (template, scopes) in sorted(asked.items()):
+        conn = wanted[(provider, group)]
+        roots = conn.roots
         req = SetupRequirementSpec(
             kind=REQUIREMENT_PACK,
             credential_kind="oauth",
             name=str(template.name) if template else provider,
-            provider=provider,
-            scopes=scopes,
+            requirement=RequirementSpec(
+                kind=REQUIREMENT_CONNECTION, name=provider, group=group, scopes=list(scopes), optional=conn.optional
+            ),
             declared=False,
+            # Optional for every root that needs it: a suggestion, listed after what is required, never counted.
+            required=not conn.optional,
             title=(template.title if template else "") or await _provider_title(provider),
             typeid=str(template.typeid) if template else str(project.typeid),
             help_url=str(getattr(template, "help_url", "") or ""),
-            satisfied=grants.get(_grant_key(provider, scopes), ("missing", []))[0] == "connected",
+            satisfied=grants.get(_grant_key(provider, scopes, group), ("missing", []))[0] == "connected",
             used_by=_names(roots),
             **skip_always_of(project, roots),
         )
@@ -504,9 +511,9 @@ async def _undeclared_connections(
 
 
 def is_derived(row: Any) -> bool:
-    """A credential a root installed (``derived``), not one the project authored. An oauth row always is: only a
-    source or a setup step ever declares one (rows from before the marker carry none)."""
-    return bool(getattr(row, "derived", False)) or row.kind == "oauth" or str(row.kind) == "oauth"
+    """A credential a root installed (``derived``), not one the project declared itself. Only the marker says so:
+    a row without it is the project's own, and setup never deletes it."""
+    return bool(getattr(row, "derived", False))
 
 
 def _undeclared_for_agents(
@@ -549,14 +556,15 @@ async def _collect(project: "Project", deployment_id: str = "") -> tuple[list[Se
 
     templates = {str(t.name): t for t in shipped}
     skips = getattr(project, "setup_skipped", None) or {}
-    undeclared: dict[str, _Connection] = {}
+    undeclared: dict[tuple[str, str], _Connection] = {}
     narrow: dict[str, list[str]] = {}  # a held row whose scopes do not cover what its roots need yet
-    for provider, conn in sorted(needs.oauth.items()):
-        held = next(
+    for (provider, group), conn in sorted(needs.oauth.items()):
+        # An oauth Credential row is the provider's default group's; a further group has none (phase 9 drops them).
+        held = None if group else next(
             (r for r in rows.values() if r.kind == "oauth" and r.scope == "project" and r.provider == provider), None
         )
         if held is None:
-            undeclared[provider] = conn
+            undeclared[(provider, group)] = conn
             continue
         packs[held.name] = _union([*packs.get(held.name, []), *conn.roots], _by_typeid)
         if wider := [sc for sc in conn.scopes if sc not in held.scopes]:
@@ -575,9 +583,10 @@ async def _collect(project: "Project", deployment_id: str = "") -> tuple[list[Se
         if name in rows:
             req = _refused(_from_row(rows[name], roots, project), roots, refused)
             if wider := narrow.get(name):  # the setup step widens the row (``requirement_step``) before connecting
+                need = req.requirement or RequirementSpec(kind=REQUIREMENT_CONNECTION, name=rows[name].provider)
                 req = req.model_copy(
                     update={
-                        "scopes": [*req.scopes, *wider],
+                        "requirement": need.model_copy(update={"scopes": [*need.scopes, *wider]}),
                         "satisfied": False,
                         "note": grant_gap(wider, req.title or req.name),
                     }
@@ -631,7 +640,24 @@ async def _collect(project: "Project", deployment_id: str = "") -> tuple[list[Se
         )
     # Checked on THIS computer, so a deployment's list has none: its machine installs its own.
     tools = [] if deployment_id else await _tool_rows(project, needs, skips)
-    return dependencies + tools + out + needs.gaps, needs
+    return dependencies + tools + _name_clashes(out, pairs) + needs.gaps, needs
+
+
+def _name_clashes(reqs: list[SetupRequirementSpec], pairs: Any) -> list[SetupRequirementSpec]:
+    """Two DIFFERENT Credentials (yours and the project's) declaring one variable name: the project's silently wins
+    when a value is read, so setup says it on each, and asks for another name (saving refuses it within one scope)."""
+    owners: dict[str, set[str]] = {}
+    for spec, _scope in pairs:
+        for var in spec.stored_var_names():
+            owners.setdefault(var, set()).add(spec.name)
+    out = []
+    for req in reqs:
+        others = sorted({o for v in req.vars for o in owners.get(v.env_var, ()) if o != req.name})
+        if req.kind == REQUIREMENT_PACK and others:
+            said = f"shares a variable name with {', '.join(others)}: give one of them another name"
+            req = req.model_copy(update={"note": f"{req.note}; {said}" if req.note else said})
+        out.append(req)
+    return out
 
 
 async def collect_requirements(project: "Project", deployment_id: str = "") -> list[SetupRequirementSpec]:
@@ -757,7 +783,7 @@ def compile_setup(
             provider = req.provider or req.name
             scopes = [arg for s in req.scopes for arg in ("--scope", s)]
             # The scopes ride along: a sign-in that cannot do what its requesters need is not set up yet.
-            checked_here = {"requirement_step": f"connection:{provider}::{','.join(req.scopes)}"}
+            checked_here = {"requirement_step": f"connection:{provider}:{req.group}:{','.join(req.scopes)}"}
             add(
                 {
                     "name": f"connect-{provider}",
@@ -1165,6 +1191,23 @@ def setup_run_address(project_id: str, root: str = "") -> str:
     return setup_activity_path(root or f"project-{project_id}")
 
 
+async def start_source_setup(source: "DataSource", project: Optional["Project"] = None) -> str:
+    """Start ONE source's setup and return its address — the one entry for a project's source (its node of the
+    project's tree) and a person's own (``derive.SourceTree``, its own one-source tree): the same run either way."""
+    from flow_sdk.core.setup.derive import SourceTree  # noqa: PLC0415
+
+    # The app's Connect button signs the person in; the run only checks a connection (``connect_here``).
+    if project is not None:
+        return await start_setup(project, root=str(source.typeid), connect_here=False)
+    tree = await SourceTree(source).load()
+    return await start_setup(tree.project, root=tree.root, tree=tree, connect_here=False, load_after=False)
+
+
+def source_setup_run(source: "DataSource", project: Optional["Project"]) -> dict[str, Any]:
+    """Whether ``source``'s setup is running, and its tree so far — a project's source or a person's own."""
+    return setup_run(str(project.id) if project is not None else "", str(source.typeid))
+
+
 async def start_setup(
     project: "Project",
     *,
@@ -1242,7 +1285,7 @@ async def start_setup(
                     root or tree.root,
                     resolve_node=tree.resolve_node,
                     resolve_op=tree.resolve_op,
-                    subject_entity=f"project-{pid}",
+                    subject_entity=f"project-{pid}" if pid else root,
                     cwd=Path(mount) if mount else None,
                     inputs=scope,
                     shell=functools.partial(_setup_shell, inner=base),
@@ -1289,18 +1332,13 @@ async def start_setup(
 async def requirement_step(project_id: str, which: str, *, check: bool) -> tuple[bool, str]:
     """What a setup requirement itself needs, for ``project_id`` — the nodes below a connection in the tree.
 
-    * ``credential:<provider>:<project id>:<scope>,...``: the project holds an oauth credential for the provider. Run (not a
-      check), a missing one is installed from the catalog's template (``declare_oauth``) — the same declaration a
-      source makes when it is created.
+    * ``connection:<provider>:<scope group>:<scope>,...``: that sign-in works, and covers the scopes.
     * ``provider:<provider>``: a sign-in for the provider exists — shipped with this build, or on the hub.
+    * ``group:<provider>:<scope group>``: the provider's sign-in offers that scope group.
     """
-    from flow_sdk.builtin import credential_service  # noqa: PLC0415
-    from flow_sdk.builtin.credential_resolver import credentials_in_scope  # noqa: PLC0415
-
     # Scopes go last: one may hold a colon itself (GitHub's ``read:org``).
-    kind, provider, named, scopes = (which.split(":", 3) + ["", "", ""])[:4]
+    kind, provider, named, scopes = (which.split(":", 3) + ["", "", ""])[:4]  # named: a project, or a scope group
     provider = provider.strip().lower()
-    project_id = named or project_id  # the step names its project: a run rooted at one source carries none
     if kind == "provider":
         from flow_sdk.core.oauth.provider_registry import get_local_provider  # noqa: PLC0415
 
@@ -1315,34 +1353,23 @@ async def requirement_step(project_id: str, which: str, *, check: bool) -> tuple
             return False, f"Could not ask the hub about {provider}: {exc}"
         return False, f"No {provider} sign-in on this computer or on the hub"
     if kind == "connection":
-        from flow_sdk.builtin.data_source import connection_need  # noqa: PLC0415
+        from flow_sdk.builtin.source_needs import connection_need  # noqa: PLC0415
 
-        need = await connection_need(provider)
+        need = await connection_need(provider, group=named)
         if need is not None:
             return False, need.detail
         from flow_sdk.core.oauth.provider_registry import missing_granted  # noqa: PLC0415
 
         # Checked against what the provider GRANTED, when that is known: a read-only grant cannot write back.
-        if missing := await missing_granted(provider, [s for s in scopes.split(",") if s]):
+        if missing := await missing_granted(provider, [s for s in scopes.split(",") if s], group=named):
             return False, grant_gap(missing)
         return True, "Connected"
-    if kind != "credential":
-        return False, f"unknown requirement step {which!r}"
-    try:
-        project = await credential_service.get_project(project_id)
-    except ValueError:  # not an id at all — said as a verdict, like any other answer of a step
-        project = None
-    if project is None:
-        return False, f"no project {project_id}"
-    wanted = [s for s in scopes.split(",") if s]
-    pairs = await credentials_in_scope(project)
-    held = next((spec for spec, _ in pairs if spec.is_oauth and str(spec.provider or "").lower() == provider), None)
-    if held is not None and set(wanted) <= set(held.scopes or []):
-        return True, "In this project"
-    if check:
-        return False, "Not in this project yet" if held is None else "In this project, without every scope it needs"
-    await credential_service.declare_oauth(project, provider, wanted)
-    return True, "Added from the catalog" if held is None else "Widened to what the project needs"
+    if kind == "group":
+        from flow_sdk.core.oauth.hub_oauth import resolve_group  # noqa: PLC0415
+
+        refusal = (await resolve_group(provider, named)).refusal
+        return not refusal, refusal or "Available"
+    return False, f"unknown requirement step {which!r}"
 
 
 def _own_check(command: str) -> Optional[tuple[str, str, str]]:
@@ -1452,7 +1479,8 @@ def _status_after_run(project_id: str, _task: "asyncio.Task") -> None:
     from flow_sdk.builtin.credential_status import forget_signins  # noqa: PLC0415
 
     forget_signins()
-    _status_changed(project_id)
+    if project_id:  # a source's own run belongs to none
+        _status_changed(project_id)
 
 
 def _log_failure(task: "asyncio.Task") -> None:
@@ -1537,15 +1565,15 @@ async def skip_requirement(
 ) -> None:
     """Skip a requirement of ``project``'s setup.
 
-    * ``local`` — a mark on its own record, on this machine (``core/setup/skip_mark``): it stops counting and its
+    * ``local`` — a mark on its own record, on this machine (``core/entity/setup_skip_mark``): it stops counting and its
       tree node settles SKIPPED. Undone by :func:`unskip_requirement`.
     * ``always`` — the requirement stops existing: its ROOTS are uninstalled (a source, an agent, a credential the
       project authored; a dependency leaves flow.json), with every credential they installed, and the removal is
       STAGED in git for the person to commit. Only when every root is the project's own (``can_skip_always``)."""
     import time  # noqa: PLC0415
 
+    from flow_sdk.core.entity.setup_skip_mark import write_setup_skip  # noqa: PLC0415
     from flow_sdk.core.setup.derive import skip_detail  # noqa: PLC0415
-    from flow_sdk.core.setup.skip_mark import write_setup_skip  # noqa: PLC0415
     from flow_sdk.schema.data_spec.asset_setup_spec import SetupSkipSpec  # noqa: PLC0415
 
     req = await requirement_of(project, typeid, name)
@@ -1597,7 +1625,7 @@ def _skip_live(project: "Project", req: SetupRequirementSpec, detail: str) -> No
 
 async def unskip_requirement(project: "Project", typeid: str, *, name: str = "") -> None:
     """Undo a local skip: the requirement is listed and counted again."""
-    from flow_sdk.core.setup.skip_mark import write_setup_skip  # noqa: PLC0415
+    from flow_sdk.core.entity.setup_skip_mark import write_setup_skip  # noqa: PLC0415
 
     req = await requirement_of(project, typeid, name)
     if _marks_project(req):

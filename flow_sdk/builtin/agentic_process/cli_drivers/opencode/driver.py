@@ -53,7 +53,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.opencode.session_history impor
 from flow_sdk.builtin.agentic_process.cli_drivers.opencode.session_history import (
     load_transcript_history as _opencode_load_transcript_history,
 )
-from flow_sdk.builtin.agentic_process.cli_drivers.opencode.status import opencode_tail_status
+from flow_sdk.builtin.agentic_process.cli_drivers.opencode.status import opencode_error_detail, opencode_tail_status
 from flow_sdk.builtin.agentic_process.cli_drivers.opencode.stream_worker import (
     OpenCodeCLIStreamWorker,
 )
@@ -71,7 +71,7 @@ from flow_sdk.transcript_analyzer import (
     TranscriptFormat,
     TranscriptSource,
 )
-from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
+from flow_sdk.transcript_analyzer.worker_status import StatusDetail, WorkerStatus
 
 VENDOR = vendor_for("opencode")
 
@@ -418,6 +418,10 @@ class OpenCodeDriver:
 
     def tail_status(self, transcript_path: Path) -> WorkerStatus:
         return opencode_tail_status(transcript_path)
+
+    def status_detail(self, transcript_path: Path) -> "StatusDetail | None":
+        """The CLI's own words for the turn that failed."""
+        return opencode_error_detail(transcript_path)
 
     def has_resumable_session(self, process: "AgenticProcess") -> bool:
         return self._has_session(process)

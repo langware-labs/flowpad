@@ -236,12 +236,19 @@ A help request and its diagnosis read as ONE card on the request's message (`Dia
 message itself is not drawn beside a request (it still arrives, so its notification is raised).
 
 ```
-Status       [Open]            Diagnosing · Open · Fixing · Fixed · Help requested · No problem found · Done
-Issue        the request, one line (the conversation's title)
-Root cause   the diagnosis, one line (`DiagnosisSpec.title`)
-› Details    [▷ Open <the diagnosis worker's session>]
+Status         [Open]            Diagnosing · Open · Fixing · Fixed · No problem found · Done
+Issue          the request, one line (the conversation's title)
+Root cause     the diagnosis, one line (`DiagnosisSpec.title`)
+Suggested fix  `DiagnosisSpec.fix` ("What was done" once it is fixed)
+› Details      [▷ Open <the diagnosis worker's session>]
 [Fix] [Ask for help] [Done]
+Attached       Diagnosis · Session: <title> · Screen · Logs, then the person's own files
 ```
+
+- **Once someone is asked** (`help_requested`) the Status line goes: the task bar below says where it stands.
+- **Attached** is one row on the request's message. The files are named by `conversation/context-files.ts`, the
+  same names the review dialog and the task page use; a session says its title once its file is on this computer.
+- **The message carries no task chips**, and its Reply / Forward buttons appear on hover.
 
 - **The chip has one author:** `state` in `help-request-diagnosis` (`_state`).
 - **Fix** is offered only when the diagnosis says it can apply its own fix here (`DiagnosisSpec.local_fix`,
@@ -252,8 +259,23 @@ Root cause   the diagnosis, one line (`DiagnosisSpec.title`)
 - **Ask for help** is `help-request-report`: the request becomes a support conversation with the configured
   help desk (Flowpad support by default), whatever the cause.
 - **Done** archives the conversation and settles the warning or error it was started from.
-- **Details** holds the rest: the request in full, what happened, the root cause, the fix, whose it is, the
+- **Details** holds the rest: the request in full, what happened, the root cause, whose it is, the
   suspected bug, what else was noticed, the environment, and the context kept here (Share | Open).
+
+### The task bar: one line above the reply box (2026-12-16)
+
+`HelpRequestBar` (`ui/src/components/help/help-request.tsx`) stays as long as the conversation has a help task:
+
+```
+Task · [New | In progress | Done] · owner · note                 Claude · Need info · Fixed — ask <asker> to check
+```
+
+- **The status is one click** and sends nothing, except the helper's **Done**: it sends "Closed this request."
+  first, then closes the task. A send that fails leaves the task as it was.
+- **The right side is the helper's, on their turn.** Need info turns the line into the question field; Claude opens
+  a session on the request's message. The asker sees the status and the owner only.
+- **The note** says who it waits for, or that the asker says it works.
+- **The conversation's Tasks list** opens from the top bar only (`ConversationTasksButton`).
 
 ### One backbone: minimal input → background → the conversation (2026-11-07)
 

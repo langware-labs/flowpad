@@ -171,3 +171,72 @@ async def test_only_the_desks_incoming_answer_can_resume_a_graph():
     ):
         assert not _answers(asked, answer.model_copy(update=change), set())
     assert not _answers(asked, answer, {answer.id})
+
+
+async def test_graph_echo_only_materializes_complete_own_messages(monkeypatch):
+    from flow_sdk.api.api_types.identifier import mint_uuid
+    from flow_sdk.cloud_client.hub_bridge import HubWsBridge
+
+    sender = f"context_graph-{mint_uuid()}"
+    monkeypatch.setattr("flow_sdk.cli.app_config.graph_principal", lambda: {"typeid": sender})
+    conv = await Conversation(id=mint_uuid(), kind="helpdesk", initiated_by=sender, remote=True).save()
+    bridge = HubWsBridge()
+    message = {"id": mint_uuid(), "sender_id": sender, "text": "Still waiting", "conversation_id": conv.id}
+
+    async def update(data):
+        await bridge._handle_flow_message_op("update", message["id"], data, conv.id)
+
+    await update({"id": message["id"], "delivery_status": "sent"})
+    await update({**message, "sender_id": mint_uuid()})
+    assert not await _messages(conv.id)
+    await update(message)
+    await update({**message, "text": "stale"})
+    assert [(m.id, m.text) for m in await _messages(conv.id)] == [(message["id"], message["text"])]
+
+
+@pytest.mark.parametrize("match", ["confirmed", "wrong_id", "wrong_sender", "absent"])
+async def test_lost_open_response_requires_the_original_message(monkeypatch, match):
+    from flow_sdk.api.api_types.identifier import mint_uuid
+    from flow_sdk.cloud_client.hub_proxy import HubProxy
+    from flow_sdk.cloud_client.shared.errors import HubError
+
+    desk = mint_uuid()
+    sender = f"context_graph-{mint_uuid()}"
+    graph = {"typeid": sender, "support": {"desk_id": desk}}
+    monkeypatch.setattr(afh, "graph_principal", lambda: graph)
+    conv = Conversation(id=mint_uuid(), kind="helpdesk", initiated_by=sender, remote_project_id=desk)
+    opening = FlowMessage(id=mint_uuid(), text="Help", sender_id=sender, conversation_id=conv.id)
+    row = {
+        "id": mint_uuid() if match == "wrong_id" else opening.id,
+        "sender_id": mint_uuid() if match == "wrong_sender" else sender,
+    }
+    call = AsyncMock(side_effect=[HubError(0, "lost response"), [] if match == "absent" else [row]])
+    with (
+        patch(
+            "flow_sdk.cloud_client.transport.hub_http.get_info",
+            AsyncMock(return_value={"capabilities": [afh.IDEMPOTENT_TICKETS]}),
+        ),
+        patch.object(HubProxy, "call", call),
+    ):
+        if match == "confirmed":
+            assert await afh._open_ticket(conv, opening) is None
+        else:
+            with pytest.raises(HubError, match="lost response"):
+                await afh._open_ticket(conv, opening)
+    assert [c.args[0] for c in call.await_args_list] == ["POST", "GET"]
+    assert call.await_args_list[-1].args[2:] == (conv.id, "messages")
+
+
+async def test_queued_flush_rechecks_opening_after_acquiring_delivery_lock():
+    response = await _ask({"recipient": {"kind": "desk"}, "text": "Keep my attachment"})
+    conv = await Conversation.get_one({"id": response.data["conversation_id"]})
+    waiting = conv.model_copy()
+    assert waiting.awaits_hub and not waiting.remote
+    conv.remote = True
+    conv.awaits_hub = False
+    await conv.save()
+
+    with patch.object(Conversation, "_open_on_hub", AsyncMock()) as opened:
+        await waiting.open_on_hub_only()
+    opened.assert_not_awaited()
+    assert waiting.remote and not waiting.awaits_hub

@@ -88,6 +88,11 @@ and, on a child's URL, lights the host's chip.
   it. A carried-out tab keeps its row and is that document's own tab while out;
   re-pointing the session to its host presentation (`enterVibe`) nests the ones
   still open again. See [Vibe Mode → Entering and leaving](modes/vibe_mode.md#entering-and-leaving-vibe).
+- **Dragging one child out:** a nested chip dropped on the global strip becomes its
+  content's own top-level tab in that gap, and is opened (`tab-drag-out.tsx` →
+  `tabManager.moveOut` → the `move_out` action). It is a separate row from the nested
+  one, which hides without a teardown, so re-entering Vibe does not take it back;
+  content that already had a top-level tab moves that tab.
 - **Surface switch:** every session shows Terminal | Chat (`SessionSurfaceSwitch`)
   and, beside it, the one Vibe switch (`VibeSwitch`: enter / exit). The strip's
   agent openers and history always open a terminal (PTY) session; "New Vibe"
@@ -105,6 +110,7 @@ Collection-level: `list?project=<id>` (the exact project scope;
 `project=` is the separate Global scope, via `filter_for_project`), `list_all` (every visible tab, all
 projects — the global source the client store reads), `new_tab` (loader-driven
 get-or-create + global-order placement), `order` (drag-reorder commit).
+By-id, `move_out`: a nested tab dropped on the global strip (above).
 By-id: `close` (soft `visible=false` + per-`target_type` teardown via
 `teardown_for_tab`), `rename` (reflects explicit user input onto the target;
 worker processes update their canonical name and linked tabs atomically), and

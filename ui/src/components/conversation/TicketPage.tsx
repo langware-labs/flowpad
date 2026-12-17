@@ -7,7 +7,8 @@
  */
 import { Conversation, TypeId, openTeamConversation, teamCandidatesOf, teamConversationOf, ticketViewed } from '@sdk';
 import type { ConversationParticipant } from '@sdk/entities/conversation';
-import { useAuth } from '@sdk/react/hooks';
+import { conversationSenderId } from './conversation-category';
+import { useAuth, useCloudStatus } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { GripVertical, Lock } from 'lucide-react';
 import {
@@ -63,7 +64,7 @@ export function TicketPage(props: TicketPageProps) {
   const [teamId, setTeamId] = useState<string | null | undefined>(undefined);
   // Who the first note can tag: until the team conversation exists there is no roster to read.
   const [candidates, setCandidates] = useState<ConversationParticipant[]>([]);
-  const viewerId = useAuth().cloudUser?.id ?? null;
+  const viewerId = conversationSenderId(useAuth().cloudUser?.id, useCloudStatus().login.user);
   const [customer, setCustomer] = useState<EmbeddedFeed | null>(null);
   const [team, setTeam] = useState<EmbeddedFeed | null>(null);
   const lookUp = useCallback(() => {

@@ -496,10 +496,10 @@ class DriverRuntime:
 
     # ── binding ─────────────────────────────────────────────────────────────
     async def credentials_for(self, row: Any) -> ResolvedSecrets:
-        """What the row reads with, resolved from the manifest's ``auth``."""
+        """What the row reads with, resolved from the manifest's sign-in dependency."""
         from flow_sdk.ingest.credentials import resolve_credentials  # noqa: PLC0415
 
-        return await resolve_credentials(self.manifest.auth if self.manifest is not None else None, row)
+        return await resolve_credentials(self.manifest, row)
 
     async def open(self, row: Any, *, persona: bool = False, credentials: Optional[ResolvedSecrets] = None) -> Source:
         """The configured source (not yet in a session). A configuration the class refuses is a

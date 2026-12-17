@@ -408,7 +408,21 @@ async def probe_display_target(target: dict[str, Any]) -> tuple[ExitCode, Option
         return await _probe_endpoint(str(target["typeid"]).split("-", 1)[1], target.get("route"))
     if kind == DisplayTargetKind.DOCK:
         return await probe_target(str(target.get("view_type") or ""), str(target.get("pointer") or ""), None)
-    return ExitCode.OK, None, ""  # an entity: resolving it was the check
+    return await _probe_entity_file(target)
+
+
+async def _probe_entity_file(target: dict[str, Any]) -> tuple[ExitCode, Optional[str], str]:
+    """An entity target: its row resolved, but a row can outlive its file, and there is nothing to show then."""
+    from flow_sdk.core.entity.entity_model import Entity  # noqa: PLC0415
+
+    file = target.get("path")
+    if not file and target.get("typeid"):
+        entity = await Entity.get_by_typeid(target["typeid"])
+        if getattr(entity, "owns_asset_ref", True):  # an Artifact only references the asset it points at
+            file = getattr(entity, "asset_ref", None)
+    if file and Path(str(file)).is_absolute():
+        return await probe_target("", "", Path(str(file)))
+    return ExitCode.OK, None, ""
 
 
 async def show_target(

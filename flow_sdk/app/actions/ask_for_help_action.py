@@ -28,6 +28,7 @@ import json
 import logging
 import shutil
 import uuid
+import weakref
 from pathlib import Path
 from typing import Optional
 
@@ -1158,6 +1159,11 @@ def _delivery(fm: FlowMessage) -> dict:
 # ---------------------------------------------------------------------------
 
 
+# A reconnect or burst of asks can otherwise fill the hub with opening transactions
+# while the same client is still uploading their bodies and processing receipts.
+_ticket_slots: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = weakref.WeakKeyDictionary()
+
+
 async def open_on_hub(conv: Conversation, opening: FlowMessage) -> Optional[HubFailure]:
     """Create on the hub the conversation a request was captured in — ``None`` once it is there.
 
@@ -1166,8 +1172,11 @@ async def open_on_hub(conv: Conversation, opening: FlowMessage) -> Optional[HubF
     conversation with them; the opening message follows in stage 1. Every step is safe to repeat.
     """
     try:
-        if conv.kind == ConversationKind.HELPDESK.value or conv.kind == ConversationKind.HELPDESK:
-            failure = await _open_ticket(conv, opening)
+        if conv.kind == ConversationKind.HELPDESK:
+            loop = asyncio.get_running_loop()
+            slots = _ticket_slots.get(loop) or _ticket_slots.setdefault(loop, asyncio.Semaphore(4))
+            async with slots:
+                failure = await _open_ticket(conv, opening)
             if failure is not None:
                 return failure
         else:
@@ -1230,14 +1239,29 @@ async def _open_ticket(conv: Conversation, opening: FlowMessage) -> Optional[Hub
         "attachment": [a.model_dump(mode="json") for a in (opening.attachment or [])],
         **({"body_status": "uploading"} if opening.has_body() else {}),
     }
-    data = await HubProxy.call(
-        "POST",
-        BuiltinEntityType.PROJECT,
-        conv.remote_project_id,
-        "start_guest_conversation",
-        payload=payload,
-        strict=True,
-    )
+    try:
+        data = await HubProxy.call(
+            "POST",
+            BuiltinEntityType.PROJECT,
+            conv.remote_project_id,
+            "start_guest_conversation",
+            payload=payload,
+            strict=True,
+        )
+    except HubError as exc:
+        if exc.kind not in (HubFailureKind.OFFLINE, HubFailureKind.SERVER_ERROR):
+            raise
+        # The POST may have committed before the connection broke. Only the
+        # original opening under this exact ticket proves delivery.
+        rows = await HubProxy.try_call("GET", BuiltinEntityType.CONVERSATION, conv.id, "messages", strict=True)
+        if (
+            not isinstance(rows, list)
+            or not rows
+            or rows[0].get("id") != opening.id
+            or rows[0].get("sender_id") != conv.initiated_by
+        ):
+            raise
+        data = {"id": conv.id}
     if (data or {}).get("id") != conv.id:
         return HubFailure(
             kind=HubFailureKind.REJECTED, code="hub_too_old", message="The hub opened the ticket under another id."

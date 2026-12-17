@@ -6,7 +6,6 @@ import { Button } from '@src/components/ui/button';
 import { ConversationView } from '@src/components/conversation/ConversationView';
 import { useAuth } from '@src/hooks/useAuth';
 import { useEntity } from '@src/hooks/entity-hooks/useEntity';
-import { LatestScroll } from '@src/components/conversation/LatestScroll';
 
 interface Props {
   sessionId: string;
@@ -76,9 +75,7 @@ export function SharedSessionView({ sessionId }: Props) {
         </div>
       )}
       {conversationId ? (
-        <LatestScroll>
-          <ConversationView conversationId={conversationId} />
-        </LatestScroll>
+        <ConversationView conversationId={conversationId} />
       ) : (
         <div className="flex min-h-0 flex-1 items-center justify-center text-sm text-muted-foreground">
           <Trans>This session has no bound conversation.</Trans>

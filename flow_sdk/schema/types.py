@@ -152,7 +152,7 @@ class EntityType(StrEnum):
     # A generated presentation — a folder under agentic-assets/deck/ holding the
     # self-contained deck HTML + its deck.json build record (see decker skill).
     DECK = "deck"
-    # A flat tabular file asset — a .csv (editable) or .xlsx (read-only view)
+    # A flat tabular file asset — a .csv or an .xlsx workbook, both editable,
     # discovered anywhere in a project, rendered in a grid editor.
     SPREADSHEET = "spreadsheet"
     # A read-only document file (.docx / .txt) inside a docs folder — listed with

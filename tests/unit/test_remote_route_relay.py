@@ -333,3 +333,21 @@ async def test_delete_removes_the_remote_process_first_and_keeps_the_row_on_fail
     await route.delete()
     assert ("DELETE", "agentic_process", route.id, None, None) in hub.calls
     assert await AgenticProcess.get_by_id(route.id) is None
+
+
+@pytest.mark.asyncio
+async def test_looking_at_a_deployed_session_clears_it_here_and_there_until_its_next_status(hub):
+    route = await _route(hub)
+    route.visible = True
+    route.apply_remote_projection({"status": "error.turn"})
+    await route.save()
+    assert (await AgenticProcess.get_by_id(route.id)).needs_you is True
+
+    await route.on_activated()
+    await route.on_activated()  # looked at already: no second hub call
+    assert [call[3] for call in hub.calls if call[0] == "POST"] == ["dismiss"]
+    seen = await AgenticProcess.get_by_id(route.id)
+    assert seen.needs_you is False
+
+    seen.apply_remote_projection({"status": ss.READY_DONE})
+    assert seen.needs_you is True

@@ -23,14 +23,13 @@ from pydantic import field_validator
 
 from flow_sdk.api.api_types.api_field import APIField, Sharing
 from flow_sdk.core import Entity
+from flow_sdk.core.entity.setup_skip_mark import SetupSkippable, write_projection
 from flow_sdk.core.named_lookup import NameAmbiguous, NameNotFound
-from flow_sdk.core.setup.skip_mark import SetupSkippable, write_projection
 from flow_sdk.schema.data_spec.asset_setup_spec import SetupSkipSpec
-from flow_sdk.schema.data_spec.credential_contract import SCOPE_PROJECT, SCOPE_SYSTEM, SCOPE_USER, CredentialKind
 from flow_sdk.schema.data_spec.compute_op_spec import CliOp
-from flow_sdk.schema.data_spec.credential_spec import CURRENT_SCHEMA, CredentialVarSpec
-from flow_sdk.schema.data_spec.credential_status_spec import CredentialTestResultSpec
-from flow_sdk.schema.data_spec.credential_status_spec import CredentialWaySpec
+from flow_sdk.schema.data_spec.credential_contract import SCOPE_PROJECT, SCOPE_SYSTEM, SCOPE_USER, CredentialKind
+from flow_sdk.schema.data_spec.credential_spec import CURRENT_SCHEMA, CredentialVarSpec, SignInMethodSpec
+from flow_sdk.schema.data_spec.credential_status_spec import CredentialTestResultSpec, CredentialWaySpec
 from flow_sdk.schema.data_spec.setup_stage_spec import SetupStageSpec
 from flow_sdk.schema.types import EntityType
 from flow_sdk.secrets.requirements import SecretRequirements
@@ -63,7 +62,7 @@ class Credential(SetupSkippable, Entity):
     """The ROW; its shape on disk is ``CredentialSpec`` (``TypeInfo.asset_spec``)."""
 
     projected_fields: ClassVar[FrozenSet[str]] = SetupSkippable.projected_fields | {CHOICE_FIELD, TEST_FIELD}
-    projection_writer: ClassVar[str] = "core.setup.skip_mark.write_setup_skip / builtin.credential.write_setup_choice"
+    projection_writer: ClassVar[str] = "core.entity.setup_skip_mark.write_setup_skip / builtin.credential.write_setup_choice"
 
     type: str = APIField(default=EntityType.CREDENTIAL.value)
 
@@ -95,6 +94,8 @@ class Credential(SetupSkippable, Entity):
     vars: dict[str, CredentialVarSpec] = APIField(default_factory=dict)
     #: How each ONE_OF way of several variables is offered (``CredentialSpec.ways``).
     ways: dict[str, CredentialWaySpec] = APIField(default_factory=dict)
+    signin_methods: dict[str, SignInMethodSpec] = APIField(default_factory=dict)
+    recommended: str = APIField(default="")
     #: A root installed it (``CredentialSpec.derived``); else the project authored it.
     derived: bool = APIField(default=False)
     #: Skipped in this project's setup on THIS machine (``SetupSkipSpec``). PRIVATE: a skip is a person's choice

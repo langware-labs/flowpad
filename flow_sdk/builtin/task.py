@@ -1,14 +1,17 @@
 from datetime import datetime
-from typing import Any, ClassVar, List, Optional
+from typing import Any, ClassVar, FrozenSet, List, Optional
 
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing
-from flow_sdk.core import Entity
+from flow_sdk.core import Entity, action
+from flow_sdk.core.entity.projected_fields import ProjectedFields
 from flow_sdk.fs_store.origin.field import OriginField
 from flow_sdk.fs_store.type_id import TypeId
+from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
+from flow_sdk.schema.data_spec.task_recap_spec import TaskSavedRecapSpec
 from flow_sdk.schema.data_spec.task_spec import TaskKind, TaskStatus, TaskType
 
 
-class Task(Entity):
+class Task(ProjectedFields, Entity):
     type: str = APIField(default="task")
     title: str = APIField("")
     # Task is a folder-backed markdown asset (see task_type_info): asset_ref is
@@ -100,6 +103,13 @@ class Task(Entity):
     #: runtime bookkeeping never touches the project's git tree. ``flow task keep`` promotes one.
     placement: str = APIField("repo", persist=Persist.TRUE, sharing=Sharing.PRIVATE)
 
+    #: This machine's last recap of the task, and the run working on the next one (or the last that
+    #: failed). Written only by ``flow_sdk/tasks/recap.py``: a save of an older copy keeps the stored ones.
+    recap: Optional[TaskSavedRecapSpec] = APIField(None, persist=Persist.TRUE, sharing=Sharing.PRIVATE)
+    recap_call: Optional[str] = APIField(None, persist=Persist.FALSE, sharing=Sharing.PRIVATE)
+    projected_fields: ClassVar[FrozenSet[str]] = frozenset({"recap", "recap_call"})
+    projection_writer: ClassVar[str] = "flow_sdk.tasks.recap.start_recap"
+
     @staticmethod
     def same_person(a_id: Optional[str], a_email: Optional[str], b_id: Optional[str], b_email: Optional[str]) -> bool:
         """Are these one person? The ids decide when both sides have one; else the emails do."""
@@ -136,7 +146,12 @@ class Task(Entity):
     async def save(self, owner=None, notify: bool = True) -> "Task":
         """Save, and record a local change of status, assignee or title as history (``task_changes``)."""
         from flow_sdk.builtin import task_changes  # noqa: PLC0415
+        from flow_sdk.core.entity.entity_model import store_suppressed  # noqa: PLC0415
 
+        if self.description is None and not self.is_expanded_blobs() and not store_suppressed():
+            # A row is read without its description, and a save renders task.md whole: read it first,
+            # or the save empties the document. (A re-index writes no file: there the file is right.)
+            await self.expand_blobs()
         before = await task_changes.before(self)
         saved = await super().save(owner, notify)
         if before is not None:
@@ -183,6 +198,25 @@ class Task(Entity):
         tests += [ExpressionNode(operands=[field, value]) for field, value in match.items()]
         asked = QueryFilter(match=ExpressionNode(op=QueryOp.AND, operands=tests), order_by={"created_date": "asc"})
         return await cls.get_all(asked) or []
+
+    @action.post(action_name="start-recap")
+    async def start_recap_action(self) -> ApiResponse:
+        """Recap this task on this machine. Answers the call at work; the recap lands on the row (``recap``)."""
+        from flow_sdk.tasks.recap import start_recap  # noqa: PLC0415
+
+        try:
+            record = await start_recap(self)
+        except LookupError as exc:
+            return ApiFailResponse(message=str(exc), status_code=404)
+        return ApiSuccessResponse(data=record.model_dump(mode="json"))
+
+    @action.get(action_name="recap-call")
+    async def recap_call_action(self) -> ApiResponse:
+        """The run named by ``recap_call``, as it stands; null when there is none. Starts nothing."""
+        from flow_sdk.tasks.recap import recap_call  # noqa: PLC0415
+
+        record = await recap_call(self)
+        return ApiSuccessResponse(data=record.model_dump(mode="json") if record else None)
 
     async def after_own_hub_update(self, before: "Task") -> None:
         """An edit made here but held by the hub (an assignee's move) is still a local change: its history."""

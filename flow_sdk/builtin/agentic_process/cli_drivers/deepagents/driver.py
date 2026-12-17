@@ -43,7 +43,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.deepagents.session_history imp
 from flow_sdk.builtin.agentic_process.cli_drivers.deepagents.session_history import (
     load_transcript_history as _load_transcript_history,
 )
-from flow_sdk.builtin.agentic_process.cli_drivers.deepagents.status import deepagents_tail_status
+from flow_sdk.builtin.agentic_process.cli_drivers.deepagents.status import deepagents_error_detail, deepagents_tail_status
 from flow_sdk.builtin.agentic_process.cli_drivers.deepagents.stream_worker import (
     DeepAgentsCLIStreamWorker,
 )
@@ -56,7 +56,7 @@ from flow_sdk.transcript_analyzer import (
     TranscriptFormat,
     TranscriptSource,
 )
-from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
+from flow_sdk.transcript_analyzer.worker_status import StatusDetail, WorkerStatus
 
 VENDOR = vendor_for("deepagents")
 
@@ -313,6 +313,10 @@ class DeepAgentsDriver:
 
     def tail_status(self, transcript_path: Path) -> WorkerStatus:
         return deepagents_tail_status(transcript_path)
+
+    def status_detail(self, transcript_path: Path) -> "StatusDetail | None":
+        """The CLI's own words for the turn that failed."""
+        return deepagents_error_detail(transcript_path)
 
     def has_resumable_session(self, process: "AgenticProcess") -> bool:
         return self._has_session(process)

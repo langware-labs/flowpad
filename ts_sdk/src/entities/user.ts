@@ -26,6 +26,8 @@ export class User extends APIEntity<User> implements IUser {
   occupation?: string;
   profiles: IContactProfile[];
   trusted: boolean;
+  /** When each profile was linked onto this contact by a match, by `channel:address`. */
+  linked_at: Record<string, string>;
   /** The user blocked this contact: their conversations are not listed. */
   blocked: boolean;
   static type: string = 'user';
@@ -43,6 +45,7 @@ export class User extends APIEntity<User> implements IUser {
     this.occupation = entity.occupation;
     this.profiles = entity.profiles ?? [];
     this.trusted = entity.trusted ?? false;
+    this.linked_at = entity.linked_at ?? {};
     this.blocked = entity.blocked ?? false;
   }
 
@@ -74,6 +77,14 @@ export class User extends APIEntity<User> implements IUser {
   /** The user adds a way to reach this contact. */
   async addProfile(channel: string, address: string): Promise<void> {
     await this.contactAction('add-profile', { channel, address });
+  }
+
+  /** The user answers the matcher on contact `id`: `accept` (Match) moves it onto the Flowpad user it may be,
+   *  else (Not them) that person is never suggested again. */
+  static async answerMatch(id: string, accept: boolean): Promise<void> {
+    const action = new ActionInfo('match', User.type, id, 'POST');
+    action.bodyParameters = { accept };
+    await dataManager.callAction<unknown, IUser>(action);
   }
 
   /** Whether `address` on `channel` is this contact: one of their profiles, or their email. */

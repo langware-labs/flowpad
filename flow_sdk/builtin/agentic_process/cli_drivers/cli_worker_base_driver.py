@@ -74,7 +74,7 @@ if TYPE_CHECKING:
     from flow_sdk.core.flow.models.webhook_flow_data import AgentHookData
     from flow_sdk.responses.response import ApiResponse
     from flow_sdk.schema.data_spec.mcp_spec import McpSpec
-    from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
+    from flow_sdk.transcript_analyzer.worker_status import StatusDetail, WorkerStatus
 
 
 # Per-line StreamReader limit shared by every JSONL CLI transport. Asyncio's
@@ -2052,6 +2052,10 @@ class WorkerDriver(Protocol):
 
     def tail_status(self, transcript_path: Path) -> "WorkerStatus":
         """Map the tail of the transcript to a WorkerStatus."""
+        ...
+
+    def status_detail(self, transcript_path: Path) -> "StatusDetail | None":
+        """What the CLI wrote about the newest turn's failure. What it means is ``turn_error``'s."""
         ...
 
     def has_resumable_session(self, process: "AgenticProcess") -> bool:

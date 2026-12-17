@@ -19,7 +19,6 @@ per-record sync, which imports under the import lock.
 """
 from __future__ import annotations
 
-import hashlib
 import inspect
 import json
 import logging
@@ -36,6 +35,7 @@ from flow_sdk.schema.data_spec._namespace import loading as loading_ns
 from flow_sdk.schema.data_spec.data_driver_spec import SOURCE_FILE, DataDriverSpec, ReflectMode
 from flow_sdk.sources.base import Family, Source
 from flow_sdk.sources.protocols import Messaging
+from flow_sdk.utils.hashing import folder_code_hash
 
 if TYPE_CHECKING:  # pragma: no cover
     from flow_sdk.builtin.data_driver import DataDriver
@@ -67,11 +67,7 @@ def read_manifest(folder: Path) -> DataDriverSpec:
 
 def content_hash(folder: Path) -> str:
     """The folder's code, hashed: every top-level module, by name and bytes."""
-    digest = hashlib.sha256()
-    for path in sorted(folder.glob("*.py")):
-        digest.update(path.name.encode())
-        digest.update(path.read_bytes())
-    return digest.hexdigest()
+    return folder_code_hash(folder)
 
 
 def load_module(folder: Path, module: str = "source", *, digest: str = "") -> ModuleType:

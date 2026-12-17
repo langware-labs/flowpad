@@ -1260,6 +1260,29 @@ async def _carry_children_out(tab: Tab) -> None:
         await _move_block([t for t in visible if t.visible], carried, tab.id)
 
 
+async def _move_out(child: Tab, after_tab_id: str | None) -> Tab:
+    """One nested tab dragged out of its workspace: its content's OWN top-level tab, which
+    stays out when the session leaves and re-enters Vibe. The nested row hides without a
+    teardown — a terminal moved out keeps running."""
+    data = _json.loads(child.pointer)
+    if data.get("tabHash"):
+        data["tabHash"] = _content_hash(child.pointer)
+    own = await ensure_tab(
+        _json.dumps(data),
+        target_type=child.target_type,
+        target_id=child.target_id,
+        project_id=child.project_id,
+        name=child.name,
+        icon_key=child.icon_key,
+        worktree=child.worktree,
+        after_tab_id=after_tab_id,
+        parent_tab_id="",
+    )
+    if own.id != child.id:
+        await child._soft_hide()
+    return own
+
+
 def _carried_out_tab(pointer: str, visible: list[Tab]) -> "Tab | None":
     """The top-level tab that came out of a workspace showing ``pointer``'s content —
     the tab an un-nested open of that content lands on, instead of a second row."""
@@ -2167,6 +2190,34 @@ _action_registry.register(
     action_name="order",
     function_name="order",
     handler=_http_order,
+    methods="post",
+    types=["tab"],
+)
+
+
+async def _http_move_out(
+    self: Tab,
+    after_tab_id: str | None = None,
+    before_tab_id: str | None = None,
+    ping_caller: bool = True,
+):
+    """POST /graph/tab/<id>/move_out — a nested tab dropped on the global strip: it becomes
+    a top-level tab in that drop-gap. ``tab_id`` names the top-level tab, which is the
+    already-open one when the content had its own."""
+    from flow_sdk.responses.response import ApiSuccessResponse  # noqa: PLC0415
+
+    own = await _move_out(self, after_tab_id) if self.parent_tab_id else self
+    visible = await _visible_in_order()
+    order = compute_reorder([t.id for t in visible], own.id, after_tab_id, before_tab_id)
+    await _persist_global_order(order, {t.id: t for t in visible})
+    await broadcast_tabs_changed(_connection_to_skip(ping_caller))
+    return ApiSuccessResponse(data={"tab_id": own.id})
+
+
+_action_registry.register(
+    action_name="move_out",
+    function_name="move_out",
+    handler=_http_move_out,
     methods="post",
     types=["tab"],
 )

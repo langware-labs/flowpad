@@ -31,7 +31,7 @@ from typing import Optional
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.data_source import DataSource
 from flow_sdk.ingest.driver_runtime import Pass, position_of
-from flow_sdk.ingest.health import SourceHealth, classify, stamp_error
+from flow_sdk.ingest.health import ACCESS_DENIED, SourceHealth, classify, stamp_error
 from flow_sdk.ingest.ingest_on_tag import emit_sync_tag
 from flow_sdk.ingest.ingestor import ingest_items
 from flow_sdk.ingest.models import IngestMode, IngestReport
@@ -39,7 +39,7 @@ from flow_sdk.ingest.read_run import ReadRun, ReadStopped, current_run, enter, l
 from flow_sdk.ingest.reflect import get_reflector, keep_out_of_git, reflect_refs
 from flow_sdk.ingest.write_back import write_back
 from flow_sdk.schema.data_spec.read_progress_spec import ReadStage
-from flow_sdk.sources.errors import SourceUnavailable
+from flow_sdk.sources.errors import SignInRefused, SourceUnavailable
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
 
 logger = logging.getLogger(__name__)
@@ -133,9 +133,7 @@ async def _sync_source(source: DataSource, run: ReadRun, *, now: Optional[dateti
         emit_sync_tag(source.provider, source.id, "completed", report=report)
         return report
     except Exception as exc:  # noqa: BLE001 — classified, recorded, never re-raised
-        health, code, detail = classify(exc)
-        source.consecutive_failures = (source.consecutive_failures or 0) + 1
-        await _fail_source(source, code, detail, now, health=health)
+        await _record_failure(source, exc, now)
         emit_sync_tag(source.provider, source.id, "completed", report=report)
         return report
     if placed is not None:
@@ -200,9 +198,7 @@ async def _verify_only(source: DataSource, stype, report: IngestReport, now: dat
         emit_sync_tag(source.provider, source.id, "completed", report=report)
         return report
     except Exception as exc:  # noqa: BLE001 — classified, recorded, never re-raised
-        health, code, detail = classify(exc)
-        source.consecutive_failures = (source.consecutive_failures or 0) + 1
-        await _fail_source(source, code, detail, now, health=health)
+        await _record_failure(source, exc, now)
         emit_sync_tag(source.provider, source.id, "completed", report=report)
         return report
     source.consecutive_failures = 0
@@ -305,6 +301,17 @@ async def _fail_source(
         run.fail(code, detail)
     emit_sync_tag(source.provider, source.id, "failed", error_code=code, error_detail=detail)
     await source.save_runtime()
+
+
+async def _record_failure(source: DataSource, exc: BaseException, now: datetime) -> None:
+    """A run's failure, classified. A refused sign-in is no error to retry: the source goes back to setup,
+    holding the typed need (which connection, which group, the scopes it lacks), so one Reconnect fixes it."""
+    health, code, detail = classify(exc)
+    source.consecutive_failures = (source.consecutive_failures or 0) + 1
+    if isinstance(exc, SignInRefused):
+        source.sign_in_refused(exc)
+        code = ACCESS_DENIED  # what setup asks a refused source's sign-in again by (``project_setup._refused``)
+    await _fail_source(source, code, detail, now, health=health)
 
 
 def _stamp_source(source: DataSource, health: SourceHealth, code: Optional[str], detail: Optional[str], now: datetime) -> None:

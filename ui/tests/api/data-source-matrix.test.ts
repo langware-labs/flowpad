@@ -156,7 +156,14 @@ const CASES: Case[] = [
  * this instance already holds a real one: the matrix never overwrites, or deletes, a person's secret.
  */
 async function seedAuth(provider: string, values: Record<string, string>): Promise<(() => Promise<unknown>) | null> {
-  const auth = JSON.parse(readFileSync(path.join(ASSETS, provider, 'data_driver.json'), 'utf8')).auth ?? {};
+  const manifest = JSON.parse(readFileSync(path.join(ASSETS, provider, 'data_driver.json'), 'utf8'));
+  // The dependency it signs in with (`dependencies`): a Credential with its key → variable map.
+  const dep: any = Object.values<Record<string, unknown>>(manifest.dependencies ?? {}).find((d) => d.credential);
+  // An inline Credential keeps its values in machine secrets (`secret_ref`): key → the secret's own name.
+  const inline = dep && typeof dep.credential === 'object';
+  const auth: any = inline
+    ? { secrets: Object.fromEntries(Object.entries<string>(dep.vars).map(([key, v]) => [key, dep.credential.vars[v].secret_ref.key])) }
+    : dep ?? manifest.auth ?? {};
   if (auth.credential) {
     const vars: Record<string, string> = auth.vars ?? {};
     const status = await credentialsService.status();

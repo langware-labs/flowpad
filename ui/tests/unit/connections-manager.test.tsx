@@ -141,6 +141,49 @@ describe('ConnectionsManager', () => {
     expect(h.notifyError).not.toHaveBeenCalled();
   });
 
+  it('lists each account of a group as its own row, and adds another from the menu', async () => {
+    h.providers = [{ name: 'google', display_name: 'Google', icon: undefined }];
+    h.grants = { google: 'held' };
+    h.statuses = { google: 'AVAILABLE' };
+    const gmail = { provider: 'google', group: 'gmail', kind: 'oauth', display_name: 'Google — Gmail', scopes: [] };
+    h.connections = [
+      { provider: 'google', group: 'drive', kind: 'oauth', state: 'connected', connected: true, display_name: 'Google', scopes: [] },
+      { ...gmail, state: 'connected', connected: true, identity: 'work@example.com', account_key: 'id-work' },
+      { ...gmail, state: 'disconnected', connected: false, identity: 'home@example.com', account_key: 'id-home' },
+    ];
+    render(<ConnectionsManager />);
+
+    expect(screen.getByTestId('connection-account-google:gmail').textContent).toBe('work@example.com');
+    expect(screen.getByTestId('connection-account-google:gmail:id-home').textContent).toBe('home@example.com');
+    // A further account's sign-in names it; the group's first is the one read when none is named.
+    await userEvent.click(screen.getByTestId('connection-connect-google:gmail:id-home'));
+    expect(h.connect).toHaveBeenLastCalledWith('google:gmail:id-home', 'google', undefined, {
+      group: 'gmail',
+      account: 'id-home',
+    });
+    await userEvent.click(screen.getByTestId('connection-more-google:gmail'));
+    await userEvent.click(await screen.findByTestId('connection-add-account-google:gmail'));
+    expect(h.connect).toHaveBeenLastCalledWith('google:gmail', 'google', undefined, { addAccount: true, group: 'gmail' });
+    h.connections = null;
+  });
+
+  it('lists each further scope group as its own row, signed in and removed alone', async () => {
+    h.providers = [{ name: 'google', display_name: 'Google', icon: undefined }];
+    h.grants = { google: 'held' };
+    h.statuses = { google: 'AVAILABLE' };
+    h.connections = [
+      { provider: 'google', group: 'drive', kind: 'oauth', state: 'connected', connected: true, display_name: 'Google', scopes: [] },
+      { provider: 'google', group: 'gmail', kind: 'oauth', state: 'disconnected', connected: false, display_name: 'Google — Gmail', scopes: [] },
+    ];
+    render(<ConnectionsManager />);
+
+    expect(screen.getByTestId('connection-row-google:gmail').textContent).toContain('Google — Gmail');
+    await userEvent.click(screen.getByTestId('connection-connect-google:gmail'));
+    expect(h.connect).toHaveBeenCalledWith('google:gmail', 'google', undefined, { group: 'gmail' });
+    expect(screen.queryByTestId('connection-connect-google')).toBeNull();
+    h.connections = null;
+  });
+
   it('calls a held credential Connected — the Status column is about the account, not a project', () => {
     // It used to read "Ready to connect" here, because the column showed the
     // per-project status: with no project attached, a credential you are holding
@@ -313,9 +356,9 @@ describe('ConnectionsManager — a credential that is held but dead', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
-    h.providers = [{ name: 'googledrive', display_name: 'Google Drive', icon: undefined }];
-    h.statuses = { googledrive: 'NEEDS_REAUTH' };
-    h.grants = { googledrive: 'needs_reauth' };
+    h.providers = [{ name: 'google', display_name: 'Google Drive', icon: undefined }];
+    h.statuses = { google: 'NEEDS_REAUTH' };
+    h.grants = { google: 'needs_reauth' };
     h.projects = [];
     h.usage = {};
     h.blocked = false;
@@ -332,7 +375,7 @@ describe('ConnectionsManager — a credential that is held but dead', () => {
   it('runs the full flow, not attach — attaching would re-share the refused token', async () => {
     render(<ConnectionsManager projectTypeId={PROJECT} />);
     await userEvent.click(screen.getByRole('button', { name: /reconnect/i }));
-    expect(h.connect).toHaveBeenCalledWith('googledrive', 'googledrive', undefined, {});
+    expect(h.connect).toHaveBeenCalledWith('google', 'google', undefined, {});
     expect(h.attach).not.toHaveBeenCalled();
   });
 });
