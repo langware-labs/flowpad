@@ -279,10 +279,16 @@ a person's own, is only removed. A row of that kind still in the index is never 
 button on the Credentials page, one row per refused file) writes the file as schema 3 with `signin_methods`; variable
 names, labels and stored values are untouched. A form edit that sends only variables keeps the file's sign-in methods.
 
-9.3 in progress: a message channel's claim-routing reads moved to `builtin/message_channel_routes.py`
+9.3 done: a message channel's claim-routing reads moved to `builtin/message_channel_routes.py`
 (`data_source` imports them back; the hub calls that fetch claims stay, tests patch them there). A source's sign-in
 need builders (`connection_need` and its helpers) moved to `builtin/source_needs.py`, and the two boot sweeps
-(split a retired list config, remove fileless rows) to `builtin/data_source_sweeps.py`.
+(split a retired list config, remove fileless rows) to `builtin/data_source_sweeps.py`. The setup steps of a message
+channel moved to `builtin/source_setup_steps.py`, sending to `builtin/source_messaging.py` and the hub route reads
+to `builtin/source_routing.py`; `DataSource` inherits the three, so callers did not change. Their routes (`route`,
+`channels`, `set_route`, `probe_reach`, `add_route`, `step`, `send`, `reply`) moved to
+`app/actions/source_route_action.py` and `source_message_action.py`. `data_source.py` went from 3,270 lines to
+2,394: 27% less, not the 40% estimated; what is left (create and save rules, verify, the item routes) was not part
+of this step.
 
 9.4 done (the order approved 2026-12-17): readiness sits above data sources (layers 4 and 5 swapped; the phase
 numbers keep the earlier order), so nothing imports a higher layer except the kind registration, the one recorded

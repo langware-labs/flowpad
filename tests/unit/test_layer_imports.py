@@ -17,7 +17,9 @@ LAYERS = {
     "flow_sdk/builtin/credential_service.py": 3, "flow_sdk/builtin/credential_resolver.py": 3,
     "flow_sdk/builtin/credential_store.py": 3, "flow_sdk/secrets/": 3,
     "flow_sdk/sources/": 4, "flow_sdk/builtin/data_source.py": 4, "flow_sdk/builtin/data_driver.py": 4,
-    "flow_sdk/builtin/source_requirements.py": 4, "flow_sdk/ingest/": 4, "flow_sdk/stream_inbox/": 4,
+    "flow_sdk/builtin/source_requirements.py": 4, "flow_sdk/builtin/source_setup_steps.py": 4,
+    "flow_sdk/builtin/source_messaging.py": 4, "flow_sdk/builtin/source_routing.py": 4,
+    "flow_sdk/ingest/": 4, "flow_sdk/stream_inbox/": 4,
     "flow_sdk/builtin/readiness.py": 5,
     "flow_sdk/builtin/project_setup.py": 6, "flow_sdk/core/setup/": 6,
 }
