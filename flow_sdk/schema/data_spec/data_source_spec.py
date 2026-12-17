@@ -19,11 +19,11 @@ from typing import Any, ClassVar, Optional
 
 from pydantic import ConfigDict, Field, model_validator
 
-from flow_sdk.schema.data_spec.dependency_spec import Dependencies
 from flow_sdk.schema.data_spec.credential_contract import assert_value_free
+from flow_sdk.schema.data_spec.dependency_spec import Dependencies
 from flow_sdk.schema.data_spec.frontmatter import AssetDocumentSpec
+from flow_sdk.schema.data_spec.secret_store_ref_spec import SecretStoreRef
 from flow_sdk.schema.data_spec.webhook_spec import WebhookDelivery
-from flow_sdk.secrets.store import SecretStoreRef
 
 
 class DataSourceSpec(AssetDocumentSpec):

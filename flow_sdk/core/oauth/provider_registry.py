@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Optional
 
-from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
+from flow_sdk.utils.loop_locks import keyed_loop_lock, new_registry
 
 logger = logging.getLogger(__name__)
 
@@ -1015,12 +1015,12 @@ async def credential_for(
 
     from flow_sdk.builtin.user import User  # noqa: PLC0415
     from flow_sdk.core.oauth.hub_mirror import HubMirrorUnavailable  # noqa: PLC0415
-    from flow_sdk.sources.errors import SourceUnavailable  # noqa: PLC0415
     from flow_sdk.request_context.methods import (  # noqa: PLC0415
         get_current_request_user_fresh,
         get_user_credentials,
         set_user_credentials,
     )
+    from flow_sdk.sources.errors import SourceUnavailable  # noqa: PLC0415
 
     async def _read(target: Any) -> Any:
         u = target if isinstance(target, User) else await User.get_by_typeid(target)

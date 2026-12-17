@@ -206,6 +206,9 @@ Together, so people reconnect Google once. Desktop and hub release as a pair.
 | 9.3 | Hub routing, setup steps and messaging move out of `data_source.py`, as pure moves; it shrinks by about 40% | L |
 | 9.4 | The upward-import list from 1.7 reaches zero | M |
 
+9.4 in progress: 19 upward imports remain (from 23). The per-loop lock idiom moved to `flow_sdk/utils/loop_locks.py`,
+and `SecretStoreRef` to `schema/data_spec/secret_store_ref_spec.py`; their old modules re-export them.
+
 ### Open decisions
 
 | Before phase | Question | Recommendation |
