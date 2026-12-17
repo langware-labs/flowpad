@@ -49,14 +49,10 @@ async def _group_of(source) -> str:
     if group := str(getattr(auth, "group", "") or ""):
         return group
     # A driver reading through a credential (Gmail): the group its sign-in way names.
-    if name := str(getattr(auth, "credential", "") or ""):
-        from flow_sdk.builtin.credential_resolver import credentials_in_scope  # noqa: PLC0415
-        from flow_sdk.ingest.credentials import owner_project  # noqa: PLC0415
+    from flow_sdk.builtin.source_requirements import credential_sign_in  # noqa: PLC0415
 
-        for spec, _ in await credentials_in_scope(await owner_project(source)):
-            if spec.name == name:
-                return next((v.group for v in (spec.vars or {}).values() if v.is_oauth and v.group), "")
-    return ""
+    way = await credential_sign_in(source)
+    return way[1] if way is not None else ""
 
 
 async def _scopes_of(provider: str, source) -> list[str]:

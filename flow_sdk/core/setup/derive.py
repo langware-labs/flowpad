@@ -479,7 +479,11 @@ class SourceTree(ProjectTree):
 
     async def load(self) -> "SourceTree":
         from flow_sdk.builtin.credential_service import _provider_title  # noqa: PLC0415
-        from flow_sdk.builtin.source_requirements import connection_of, requirements_of_source  # noqa: PLC0415
+        from flow_sdk.builtin.source_requirements import (  # noqa: PLC0415
+            connection_of,
+            credential_sign_in,
+            requirements_of_source,
+        )
         from flow_sdk.schema.data_spec.project_setup_spec import (  # noqa: PLC0415
             REQUIREMENT_PACK,
             SetupRequirementSpec,
@@ -487,6 +491,10 @@ class SourceTree(ProjectTree):
 
         auth = getattr(await self._driver(self.source.provider or ""), "auth", None)
         provider = str(getattr(auth, "connector", "") or "")
+        group, scopes = str(getattr(auth, "group", "") or ""), {}
+        # A driver that names a Credential (Gmail): the connection that Credential offers to sign in with.
+        if not provider and (way := await credential_sign_in(self.source)) is not None:
+            provider, group, scopes = way[0], way[1], dict.fromkeys(way[2])
         needs = []
         if provider:
             from flow_sdk.schema.data_spec.requirement_spec import (  # noqa: PLC0415
@@ -495,13 +503,13 @@ class SourceTree(ProjectTree):
             )
 
             grants = [g for r in await requirements_of_source(self.source) if (g := connection_of(r)) is not None]
-            scopes = dict.fromkeys(s for name, wanted in grants if name == provider for s in wanted)
+            scopes = scopes or dict.fromkeys(s for name, wanted in grants if name == provider for s in wanted)
             req = SetupRequirementSpec(
                 kind=REQUIREMENT_PACK,
                 credential_kind="oauth",
                 name=provider,
                 requirement=RequirementSpec(
-                    kind=REQUIREMENT_CONNECTION, name=provider, group=str(auth.group or ""), scopes=list(scopes)
+                    kind=REQUIREMENT_CONNECTION, name=provider, group=group, scopes=list(scopes)
                 ),
                 title=await _provider_title(provider),
                 used_by=[str(self.source.name or self.source.provider)],

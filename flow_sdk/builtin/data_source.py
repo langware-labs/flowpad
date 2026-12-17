@@ -1925,12 +1925,13 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
         return states
 
     async def _signs_in(self) -> bool:
-        """Whether this source reads through a provider's sign-in (its driver's ``auth.connector``) — all its setup
-        needs is then the person's, never a project's."""
+        """Whether this source reads through a provider's sign-in (its driver's connection, or the connection
+        sign-in of the Credential it names) — all its setup needs is then the person's, never a project's."""
         from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+        from flow_sdk.builtin.source_requirements import credential_sign_in  # noqa: PLC0415
 
         await DataDriver.find(self.provider or "")  # the manifest ``needs`` reads
-        return bool(self.needs())
+        return bool(self.needs()) or await credential_sign_in(self) is not None
 
     async def setup_project(self):
         """The project whose setup tree holds this source's node: the one that owns its file (the row's

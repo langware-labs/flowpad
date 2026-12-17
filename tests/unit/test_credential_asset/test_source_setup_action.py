@@ -121,3 +121,18 @@ async def test_a_source_created_from_the_cli_belongs_to_the_open_project_and_can
     answer = await setup_action(source)
     assert started == [(str(project.id), str(source.typeid))]
     assert answer.data == {"run": project_setup.setup_run_address(str(project.id), str(source.typeid))}
+
+
+async def test_a_me_source_whose_driver_names_a_credential_sets_up_through_its_sign_in(home, templates):
+    """Gmail saved for Me: nothing declared anywhere, and the shipped Credential's Google sign-in is its setup."""
+    from flow_sdk.builtin.source_requirements import credential_sign_in
+    from flow_sdk.core.setup.derive import SourceTree
+
+    source = DataSource(name="my mail", provider="gmail", config={"address": "me@gmail.com"})
+
+    provider, group, scopes = await credential_sign_in(source)
+
+    assert (provider, group) == ("google", "gmail") and scopes
+    assert await source._signs_in()
+    tree = await SourceTree(source).load()
+    assert any(node.id.startswith("connection:google") for node in tree.nodes.values())

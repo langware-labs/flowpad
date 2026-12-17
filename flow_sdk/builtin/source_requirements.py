@@ -38,6 +38,23 @@ async def auth_of(source: "DataSource") -> Any:
     return source._auth() if await driver_of(source.provider or "") is not None else None
 
 
+async def credential_sign_in(source: "DataSource") -> Optional[tuple[str, str, list[str]]]:
+    """``(provider, group, scopes)`` of the connection sign-in offered by the Credential ``source``'s driver names
+    (Gmail) — the declared one, else the shipped one (a source saved for Me declared nothing). ``None`` when its
+    driver names no Credential, or the Credential has no connection sign-in."""
+    name = getattr(await auth_of(source), "credential", None)
+    if not name or not isinstance(name, str):
+        return None
+    from flow_sdk.builtin.credential_resolver import credentials_in_scope  # noqa: PLC0415
+    from flow_sdk.builtin.credential_service import template_named  # noqa: PLC0415
+    from flow_sdk.ingest.credentials import owner_project  # noqa: PLC0415
+
+    declared = [spec for spec, _ in await credentials_in_scope(await owner_project(source)) if spec.name == name]
+    spec = declared[-1] if declared else await template_named(name)
+    way = next((v for v in (getattr(spec, "vars", None) or {}).values() if v.is_oauth), None)
+    return (str(way.provider).lower(), str(way.group or ""), list(way.scopes or [])) if way is not None else None
+
+
 def connection_of(req: RequirementSpec) -> Optional[tuple[str, list[str]]]:
     """``(connection provider, scopes)`` a requirement is granted through, or ``None`` when no
     connection grants it (a credential, a variable, an API-key or IAM permission)."""
