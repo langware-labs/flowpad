@@ -156,7 +156,7 @@ its setup is the person's alone both ask it. `_auth` stays for `credentials` (va
 (`ingest/credentials._declared`), so a source reads a value under its own name.
 
 Not started: 5.2, 5.3 (sources reading through `load`), the other drivers of 5.6, and
-Reconnect on the StreamInbox and calendar rows (the source setup panel now asks for the group a refused sign-in names).
+Reconnect: a source whose sign-in was refused says Reconnect on its row, and its setup panel asks for the group the refusal named.
 
 **User gains:** Gmail for Me works end to end, and a broken sign-in is one click to fix. The staging Gmail test
 can be completed here.
