@@ -145,9 +145,7 @@ def test_interactive_spawn_args_use_bare_codex():
         "/repo",
         "-m",
         "gpt-5.2",
-        "--add-dir",
-        "/extra",
-        "resume",
+        "resume",  # no --add-dir: codex 0.178.0 refuses it on an interactive resume
         "abc-123",
     ]
     assert env == {}
