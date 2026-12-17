@@ -19,7 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@sdk', async (orig) => ({ ...(await orig<typeof import('@sdk')>()), initSdk: vi.fn(async () => {}) }));
 
-import { ComputeNode, ContextEntitiesEnum, dataContext, Project, tabManager, TypeId } from '@sdk';
+import { ComputeNode, ContextEntitiesEnum, dataContext, Project, tabManager, TypeId, WebApp } from '@sdk';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { getDockLoadError } from '@src/routes/loaders/dock-load-error-store';
 import { dockForProjectEntry } from '@src/tabs/project-entry';
@@ -97,4 +97,23 @@ describe('project switch always lands in the entered project', () => {
     expect(getDockLoadError(dock)?.kind).toBe('plan_not_found');
     expect(dataContext.project?.id).toBe(ENTERED);
   });
+});
+
+/**
+ * RCA 2026-12-17 (prod 0.2.298): `/dock/app/micro_app-<id>` showed the app with no
+ * selected tab. The tab is filed under the app's OWN project, nothing entered it, and
+ * the strip lists only the active project's tabs. Proven both ways on :9007.
+ */
+it("an app's bare URL enters the app's project, so its tab is in the strip on screen", async () => {
+  new WebApp({ id: MICRO_APP, name: 'app', project_id: ENTERED } as never).markAsExpanded();
+  recordRequests([
+    fakeTabStore(),
+    (req) => (req.method === 'GET' && req.path === '/graph/project' ? projectList() : undefined),
+  ]);
+
+  const outcome = await runDockLoader(new DockPointer(ViewType.APP, `micro_app-${MICRO_APP}`).toUrl('/'));
+
+  expect(outcome).toEqual({ outcome: 'ok' });
+  const strip = tabManager.forProject(dataContext.project?.id ?? null);
+  expect(strip.map((tab) => tab.target_id)).toContain(MICRO_APP);
 });
