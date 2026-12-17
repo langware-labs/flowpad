@@ -6,7 +6,7 @@ id: 4ad84cbc-f597-5149-9124-caf0112f51a6
 test 1: PTY Viewer opens from the debug menu (always available, no dev-mode gate)
 - navigate to {APP_URL}/dock/shell/new_terminal, then open the tab-opener "+" (data-testid="opener-plus-button") and pick the "Claude Code" row (data-testid="opener-menu-row-claude")
 - wait for the Claude banner
-- open the debug menu (bug icon, left of the process toolbar)
+- open the debug menu (the Debug row of the session actions menu ☰, terminal only)
 - validate the menu contains an item "PTY Viewer" in its "Viewers" section
 - click "PTY Viewer"
 - validate a modal mounts showing the raw PTY stream for the current shell (non-empty content, matches the banner text)

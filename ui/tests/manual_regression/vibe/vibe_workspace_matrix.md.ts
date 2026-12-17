@@ -487,8 +487,9 @@ test.describe('Claude Vibe Workspace browser matrix', () => {
 
       // VW-26: turning Vibe OFF re-points the session's one tab to what it runs as
       // — a chat here (`exitVibe`): no host survives, and the shown app
-      // is carried out of the workspace as a top-level tab of its own.
-      await expect(page.getByTestId('session-surface-chat')).toHaveAttribute('aria-checked', 'true');
+      // is carried out of the workspace as a top-level tab of its own. It runs as a
+      // chat, so the rail's one switch offers Terminal.
+      await expect(page.getByTestId('session-surface-rail-button')).toHaveAttribute('data-tag', 'ViewModeTerminal');
       await page.getByTestId('vibe-switch').click();
       await expect(page).not.toHaveURL(/[?&]host=/);
       await expect(page).toHaveURL(new RegExp(`/dock/shell/agentic_process-${fixture.processId}`));

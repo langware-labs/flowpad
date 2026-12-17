@@ -8,8 +8,9 @@
  * command. A Claude process must keep the exact pre-vendor-split surface. An
  * unknown worker gets no CLI options section at all.
  *
- * Also the bar's one arrangement: the debug menu on the terminal surface only,
- * and every other action in the session actions menu on every surface.
+ * Also the bar's one arrangement: + New on the left, Restart beside the name and
+ * the session actions menu's Debug row on the terminal surface only, and every
+ * other action in the session actions menu on every surface.
  *
  * The toolbar is rendered for real (chrome-only siblings stubbed); the vendor
  * knowledge itself lives in process-cli-presentation.ts and is consumed here
@@ -116,8 +117,12 @@ afterEach(() => {
   viewMode.current = 'advanced';
 });
 
-const openDebug = () => userEvent.click(screen.getByRole('button', { name: 'Debug' }));
 const openActions = () => userEvent.click(screen.getByRole('button', { name: 'Session actions' }));
+/** Debug is a row of the session actions menu: open the menu, then its submenu. */
+const openDebug = async () => {
+  await openActions();
+  await userEvent.click(screen.getByTestId('session-action-debug'));
+};
 const openSessionInfo = async () => {
   await openActions();
   await userEvent.click(screen.getByRole('menuitem', { name: /Session info/ }));
@@ -172,22 +177,29 @@ describe('ProcessToolbar — one bar for every surface', () => {
     renderToolbar('claude', makeProcess('claude'), false);
   };
 
-  it('terminal: debug menu and Restart on the left, Fork and the session actions menu on the right', () => {
+  it('terminal: + New on the left, Restart beside the name, Debug in the session actions menu', async () => {
     standalone('advanced');
-    expect(screen.getByRole('button', { name: 'Debug' })).toBeTruthy();
-    expect(screen.getByTestId('process-toolbar-restart-button')).toBeTruthy();
+    const bar = screen.getByTestId('process-toolbar');
+    expect(bar.firstElementChild?.contains(screen.getByTestId('entity-execution-new'))).toBe(true);
+    const title = screen.getByTestId('process-header-name').parentElement!;
+    expect(title.contains(screen.getByTestId('process-toolbar-restart-button'))).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Debug' }), 'no Debug button on the bar').toBeNull();
     expect(screen.getByTestId('process-toolbar-fork')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Session actions' })).toBeTruthy();
+
+    await openActions();
+    expect(screen.getByTestId('session-action-debug')).toBeTruthy();
   });
 
   it.each(['standard', 'vibe'])(
-    '%s: no debug menu or Restart button, the same Fork and session actions menu',
-    (mode) => {
+    '%s: no Debug row or Restart button, the same + New, Fork and session actions menu',
+    async (mode) => {
       standalone(mode);
-      expect(screen.queryByRole('button', { name: 'Debug' })).toBeNull();
+      expect(screen.getByTestId('entity-execution-new')).toBeTruthy();
       expect(screen.queryByTestId('process-toolbar-restart-button')).toBeNull();
       expect(screen.getByTestId('process-toolbar-fork')).toBeTruthy();
-      expect(screen.getByRole('button', { name: 'Session actions' })).toBeTruthy();
+
+      await openActions();
+      expect(screen.queryByTestId('session-action-debug')).toBeNull();
     },
   );
 
@@ -200,8 +212,8 @@ describe('ProcessToolbar — one bar for every surface', () => {
         .map((el) => el.getAttribute('data-testid'))
         .filter((id) => ['process-toolbar-fork', 'session-surface-switch', 'process-toolbar-menu'].includes(id!));
       expect(order).toEqual(['process-toolbar-fork', 'session-surface-switch', 'process-toolbar-menu']);
-      // Nothing after the anchor: it is the row's last child.
-      expect(bar.lastElementChild?.getAttribute('data-testid')).toBe('session-anchor');
+      // Nothing after the anchor: it is the last child of the row's right column.
+      expect(bar.lastElementChild?.lastElementChild?.getAttribute('data-testid')).toBe('session-anchor');
     },
   );
 
@@ -239,6 +251,8 @@ describe('ProcessToolbar — one bar for every surface', () => {
       'session-action-assets',
       'process-toolbar-restart',
       'session-action-side-tab-analysis',
+      // An embedded terminal is always a terminal: the Debug row is there.
+      'session-action-debug',
     ]);
   });
 

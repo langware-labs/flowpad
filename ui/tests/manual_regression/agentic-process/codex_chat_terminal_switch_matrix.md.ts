@@ -41,8 +41,8 @@ test('C01/C03/C09/C10: a new headless Codex opens as chat and reload preserves t
     await expect(active).toHaveAttribute('data-pty-mode', 'false');
     await expect(active.getByTestId('simple-chat-pane')).toBeVisible();
     await expect(active.locator('.xterm')).toHaveCount(0);
-    // Headless ⇒ the Chat surface, which the footer mode selector shows selected.
-    await expect(page.getByTestId('session-surface-chat')).toHaveAttribute('aria-checked', 'true');
+    // Headless ⇒ the Chat surface, so the rail's one switch offers Terminal.
+    await expect(page.getByTestId('session-surface-rail-button')).toHaveAttribute('data-tag', 'ViewModeTerminal');
 
     await page.reload();
     await expect(page).toHaveURL(new RegExp(`/dock/shell/agentic_process-${processId}`));
@@ -62,10 +62,10 @@ test('C01/C03/C09/C10: a new headless Codex opens as chat and reload preserves t
 
 test('C02-C16: transport switching stays one URL-first process with busy and accessibility guards', () => {
   const repo = join(process.cwd(), '..');
-  // The chat⇄terminal switch is the 3-mode control in the terminal footer; the
+  // The chat⇄terminal switch is the rail's one button (Vibe open or closed); the
   // always-mounted TerminalPanel owns the transport hook so its startup child
   // cannot swallow a mode change.
-  const modeSwitch = readFileSync(join(repo, 'ui/src/components/terminal/interactive-terminal/SessionSurfaceSwitch.tsx'), 'utf8');
+  const modeSwitch = readFileSync(join(repo, 'ui/src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx'), 'utf8');
   const modeSwitchHook = readFileSync(
     join(repo, 'ui/src/components/terminal/interactive-terminal/use-process-surface.ts'),
     'utf8',
@@ -84,9 +84,9 @@ test('C02-C16: transport switching stays one URL-first process with busy and acc
   expect(modeSwitchHook).toContain('.switchMode(');
   expect(terminalPanel).toContain('data-worker-session-id');
   expect(terminalPanel).toContain('data-pty-mode');
-  expect(modeSwitch).toContain('role="radiogroup"');
-  expect(modeSwitch).toContain('aria-label={label}');
-  expect(modeSwitch).toContain('aria-checked={active}');
+  expect(modeSwitch).toContain('data-testid="session-surface-rail-button"');
+  expect(modeSwitch).toContain('aria-label={t`Switch to ${label}`}');
+  expect(modeSwitch).toContain('aria-disabled={gated || undefined}');
   expect(sdk).toContain('_pendingTransport');
   expect(sdk).toMatch(/switchMode\(\s*mode: WorkerMode\b/);
   expect(backend).toContain('@action.post(action_name="switch-mode")');

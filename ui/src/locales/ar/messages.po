@@ -1797,7 +1797,6 @@ msgid "{label} — click to open Records Scanner"
 msgstr "{label} — انقروا لفتح ماسح السجلات"
 
 #: src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx
-#: src/components/terminal/interactive-terminal/SessionSurfaceSwitch.tsx
 msgid "{label} — not while the agent is working"
 msgstr "{label} — غير متاح أثناء عمل الوكيل"
 
@@ -8227,6 +8226,10 @@ msgstr "مستوى السجل في سطر الأوامر"
 msgid "CLI Options"
 msgstr "خيارات سطر الأوامر"
 
+#: src/components/terminal/interactive-terminal/DebugMenu.tsx
+msgid "CLI options, gutters, viewers"
+msgstr ""
+
 #: src/components/terminal/interactive-terminal/SessionInfoPopover.tsx
 msgid "CLI worker status"
 msgstr "حالة عامل سطر الأوامر"
@@ -10996,8 +10999,8 @@ msgstr "تعذّر تخطي {name}"
 #: src/components/conversation/asset-review/useRunReceivedSkill.tsx
 #: src/components/conversation/asset-review/useRunReceivedSkill.tsx
 #: src/navigation/open-new-chat.ts
+#: src/pages/flow-page/use-new-build.ts
 #: src/pages/flow-page/use-start-vibe-session.ts
-#: src/pages/flow-page/vibe-chat-pane.tsx
 #: src/pages/flow-page/vibe-chat-pane.tsx
 #: src/pages/flow-page/vibe-no-process-pane.tsx
 #: src/pages/flow-page/vibe-no-process-workspace.tsx
@@ -11957,8 +11960,8 @@ msgid "Debug"
 msgstr "تصحيح"
 
 #: src/components/terminal/interactive-terminal/DebugMenu.tsx
-msgid "Debug — CLI options, gutters, viewers"
-msgstr "تصحيح الأخطاء — خيارات CLI والهوامش والعارضات"
+#~ msgid "Debug — CLI options, gutters, viewers"
+#~ msgstr "تصحيح الأخطاء — خيارات CLI والهوامش والعارضات"
 
 #: src/components/account/settings-section.tsx
 msgid "Debug level includes hook invocations."
@@ -15427,8 +15430,8 @@ msgstr "تعذر تعيين المشروع"
 msgid "Failed to start session"
 msgstr "تعذر بدء الجلسة"
 
+#: src/pages/flow-page/use-new-build.ts
 #: src/pages/flow-page/use-start-vibe-session.ts
-#: src/pages/flow-page/vibe-chat-pane.tsx
 #: src/pages/flow-page/vibe-chat-pane.tsx
 #: src/pages/flow-page/vibe-no-process-pane.tsx
 #: src/pages/flow-page/vibe-no-process-workspace.tsx
@@ -22120,7 +22123,7 @@ msgstr "مجلد إشارات مرجعية جديد"
 msgid "New budget in dollars"
 msgstr "ميزانية جديدة بالدولار"
 
-#: src/pages/flow-page/vibe-chat-pane.tsx
+#: src/components/terminal/interactive-terminal/ProcessToolbar.tsx
 msgid "New build"
 msgstr "إصدار جديد"
 
@@ -22130,6 +22133,7 @@ msgstr "مخطط جديد"
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 #: src/components/floating-chat/AssistantChat.tsx
+#: src/components/terminal/interactive-terminal/ProcessToolbar.tsx
 msgid "New chat"
 msgstr "محادثة جديدة"
 
@@ -31315,8 +31319,8 @@ msgid "Run this on your machine"
 msgstr "شغّل هذا على جهازك"
 
 #: src/components/terminal/interactive-terminal/SessionSurfaceSwitch.tsx
-msgid "Run this session as"
-msgstr ""
+#~ msgid "Run this session as"
+#~ msgstr ""
 
 #: src/components/conversation/MessageActionsMenu.tsx
 msgid "Run, and trust this sender from now on"

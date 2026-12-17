@@ -271,9 +271,10 @@ const SURFACES: Surface[] = [
     } else {
       await openVibe(page, processId);
     }
-    // Vibe is a layout: a session run as a terminal shows its terminal. This surface is the chat.
-    const chat = page.getByRole('radio', { name: 'Chat' });
-    if ((await chat.getAttribute('aria-checked')) !== 'true') await chat.click();
+    // Vibe is a layout: a session run as a terminal shows its terminal. This surface is the chat,
+    // so when the rail's one switch offers Chat, take it.
+    const rail = page.getByTestId('session-surface-rail-button');
+    if ((await rail.getAttribute('data-tag')) === 'ViewModeChat') await rail.click();
     await expect(assistantTurn(page)).toContainText('mark.sh line');
   }),
 ];
