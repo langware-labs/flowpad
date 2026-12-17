@@ -31,11 +31,12 @@ def _sod_name(provider: LMApiProvider | str) -> str:
 
 
 def _hub_key_if_bound() -> str | None:
-    """The FLOWPAD provider's key: the hub login key, iff the hub bound an endpoint."""
-    from flow_sdk.cli.auth.hub_login import resolve_hub_api_key  # noqa: PLC0415
-    from flow_sdk.instance_settings.llm_endpoint import get_hub_llm_endpoint  # noqa: PLC0415
+    """The FLOWPAD provider's key: the hub login key, iff an endpoint is bound on the hub that issued it."""
+    from flow_sdk.cli.auth.hub_login import hub_key_issued_by, resolve_hub_api_key  # noqa: PLC0415
+    from flow_sdk.instance_settings.llm_endpoint import hub_llm_endpoint_invoke_url  # noqa: PLC0415
 
-    return resolve_hub_api_key() if get_hub_llm_endpoint() else None
+    invoke_url = hub_llm_endpoint_invoke_url()
+    return resolve_hub_api_key() if invoke_url and hub_key_issued_by(invoke_url) else None
 
 
 def _flowpad_probe() -> tuple[str, Callable[[str], dict[str, str]]] | None:
@@ -92,8 +93,8 @@ def get_lm_api(provider: LMApiProvider | str) -> str | None:
     """Read the stored key for *provider*, or ``None`` if unset. In-process only —
     never exposed over HTTP. This is what a worker calls when it needs the key.
 
-    For ``FLOWPAD`` this is the hub login key, present only while the hub has
-    bound this instance to an ``LLMEndpoint`` AND the box is logged in."""
+    For ``FLOWPAD`` this is the hub login key, present only while this instance is bound
+    to an ``LLMEndpoint`` on the hub it is logged in to."""
     provider = LMApiProvider(provider)
     if provider is LMApiProvider.FLOWPAD:
         return _hub_key_if_bound()

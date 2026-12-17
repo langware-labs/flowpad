@@ -62,7 +62,7 @@ function expectPanelSizes(container: HTMLElement, chat: string, content: string)
 }
 
 describe('AssetVibeWorkspace panel layout', () => {
-  it('mounts and transitions against the real panel primitive after layout initialization', () => {
+  it('mounts and transitions against the real panel primitive after layout initialization', async () => {
     let view: ReturnType<typeof render> | undefined;
     expect(() => {
       view = render(
@@ -81,7 +81,7 @@ describe('AssetVibeWorkspace panel layout', () => {
         </React.StrictMode>,
       );
     }).not.toThrow();
-    expect(screen.getByTestId('vibe-start-new-chat')).toBeTruthy();
+    expect(await screen.findByTestId('vibe-start-new-chat')).toBeTruthy();
     expectPanelSizes(view!.container, '36.0', '64.0');
 
     expect(() => {

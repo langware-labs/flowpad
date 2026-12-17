@@ -39,13 +39,19 @@ export interface UseProjectStatus {
   part: <T = unknown>(name: string) => ProjectStatusPart<T> | undefined;
 }
 
-export function useProjectStatus(projectId: string | null | undefined, parts: string[] = ['setup']): UseProjectStatus {
+export function useProjectStatus(
+  projectId: string | null | undefined,
+  parts: string[] = ['setup'],
+  options?: { enabled?: boolean },
+): UseProjectStatus {
+  const enabled = options?.enabled !== false;
   const typeId = useMemo(() => projectTypeId(projectId), [projectId]);
-  const { data: project } = useEntity<Project>(typeId, { watch: true });
+  const { data: project } = useEntity<Project>(typeId, { watch: true, enabled });
   const [answered, setAnswered] = useState<ProjectStatus | null>(null);
   const partsKey = parts.join(',');
 
   useEffect(() => {
+    if (!enabled) return;
     setAnswered(null);
     if (!projectId) return;
     let live = true;
@@ -57,7 +63,7 @@ export function useProjectStatus(projectId: string | null | undefined, parts: st
     return () => {
       live = false;
     };
-  }, [projectId, partsKey]);
+  }, [projectId, partsKey, enabled]);
 
   const pushed = project?.local_status ?? null;
   const status = useMemo(() => {

@@ -852,7 +852,16 @@ export class PtyConnection {
     const { ActionInfo } = await import('../../models/index.js');
     const { dataManager } = await import('../../APIEntity.js');
     const { ConnectionManager } = await import('../../websocket.js');
-    const connection_id = ConnectionManager.getInstance().id;
+    const cm = ConnectionManager.getInstance();
+    // initSdk() leaves the WebSocket closed until something live needs it, so open it before attaching.
+    if (!cm.connected && !dataContext.isConnected) {
+      if (typeof cm.waitForConnected === 'function') {
+        await cm.waitForConnected(timeout);
+      } else if (typeof cm.connect === 'function') {
+        await cm.connect();
+      }
+    }
+    const connection_id = cm.id;
     const action = new ActionInfo('terminal-command', 'compute_node', this.computeNodeId, 'POST');
     action.subpath = 'attach';
     action.bodyParameters = {

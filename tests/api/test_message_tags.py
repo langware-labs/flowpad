@@ -3,11 +3,20 @@
 import asyncio
 
 import pytest
+import pytest_asyncio
 
 from flow_sdk.builtin.flow_message import FlowMessage
 from flow_sdk.api.api_types.identifier import mint_uuid
 
 pytestmark = pytest.mark.asyncio
+
+
+@pytest_asyncio.fixture
+async def seeded_classifier():
+    """The classifier's trigger row, which the app creates at startup; the in-process ``client`` runs no startup."""
+    from flow_sdk.server.builtin_triggers import set_service_triggers
+
+    await set_service_triggers()
 
 
 async def test_message_tag_actions_share_persisted_provenance(client):
@@ -31,7 +40,7 @@ async def test_message_tag_actions_share_persisted_provenance(client):
     assert {"customer.refund", "customer.review"} <= set(stored.message_processing.suppressed_tags)
 
 
-async def test_classification_settings_roundtrip_and_invalid_input(client):
+async def test_classification_settings_roundtrip_and_invalid_input(client, seeded_classifier):
     url = "/api/v1/graph/flow_message/classification-settings"
     before = await client.get(url)
     assert before.status_code == 200, before.text
@@ -45,7 +54,8 @@ async def test_classification_settings_roundtrip_and_invalid_input(client):
         invalid = await client.post(url, json={"enabled": {"invalid": True}})
         assert 400 <= invalid.status_code < 500, invalid.text
     finally:
-        await client.post(url, json=original)
+        # The answer also carries the read-only ``trigger_id``, which POST does not take.
+        await client.post(url, json={k: v for k, v in original.items() if k != "trigger_id"})
 
 
 async def test_stream_inbox_tag_uses_generic_crud_with_color(client):

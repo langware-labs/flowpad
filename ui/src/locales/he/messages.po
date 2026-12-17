@@ -861,7 +861,7 @@ msgid "{0} indexed"
 msgstr "{0} אונדקסו"
 
 #. placeholder {0}: result.name || result.record_id
-#: src/components/assets/AssetsPage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 msgid "{0} is indexed without a valid source path and cannot be opened."
 msgstr "\"{0}\" מאונדקסת ללא נתיב מקור תקף, ולא ניתן לפתוח אותה."
 
@@ -1598,7 +1598,7 @@ msgstr "{currentProjectName} והתלויות שלו"
 msgid "{d}d ago"
 msgstr "לפני {d} ימים"
 
-#: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
+#: src/components/assets/editor/agent-profile/agent-schedule-helpers.ts
 msgid "{day} at {time}"
 msgstr "{day} בשעה {time}"
 
@@ -5813,7 +5813,7 @@ msgstr "תיקיית נכסים"
 msgid "Asset has changes"
 msgstr "שינויים לא שמורים בנכס"
 
-#: src/components/assets/AssetsPage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 msgid "Asset has no file on disk"
 msgstr "אין קובץ בדיסק לנכס זה"
 
@@ -5836,9 +5836,9 @@ msgstr "asset_ref לא הוגדר — האם MarkdownIndex זה בנוי אי פ
 #: src/components/asset-manager/AssetManagerPopover.tsx
 #: src/components/asset-manager/AssetManagerPopover.tsx
 #: src/components/asset-manager/AssetManagerPopover.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 #: src/components/assets/AssetsNavigator.tsx
-#: src/components/assets/AssetsPage.tsx
-#: src/components/assets/AssetsPage.tsx
 #: src/pages/hub-project/HubProjectPage.tsx
 #: src/types/ViewType.ts
 #: src/types/ViewType.ts
@@ -7281,7 +7281,7 @@ msgstr "בוטל על ידי המשתמש"
 msgid "Cancelled."
 msgstr "בוטל."
 
-#: src/components/assets/AssetsPage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 #: src/components/assets/useAssetsModel.tsx
 msgid "Cannot create {newTypeTarget}"
 msgstr "לא ניתן ליצור {newTypeTarget}"
@@ -8225,8 +8225,8 @@ msgstr "ניקוי מסננים"
 msgid "Clear filters"
 msgstr "נקו סינונים"
 
-#: src/components/assets/AssetsPage.tsx
-#: src/components/assets/AssetsPage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 msgid "Clear folder filter"
 msgstr "נקו סנן תיקייה"
 
@@ -11763,7 +11763,7 @@ msgstr "פרטי הגישה והגדרות המודל נשמרים במחשב ה
 msgid "Credentials this agent uses."
 msgstr "פרטי גישה שהסוכן הזה משתמש בהם."
 
-#: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
+#: src/components/assets/editor/agent-profile/agent-schedule-helpers.ts
 msgid "Cron {expr}"
 msgstr "Cron {expr}"
 
@@ -11912,7 +11912,7 @@ msgstr "\"{0}\" נגזר"
 msgid "Cut {0} items"
 msgstr "נגזרו {0} פריטים"
 
-#: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
+#: src/components/assets/editor/agent-profile/agent-schedule-helpers.ts
 msgid "Daily at {time}"
 msgstr "כל יום בשעה {time}"
 
@@ -12018,7 +12018,7 @@ msgstr "מאגרי נתונים"
 msgid "Day {d}"
 msgstr "יום {d}"
 
-#: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
+#: src/components/assets/editor/agent-profile/agent-schedule-helpers.ts
 msgid "Day {day} of each month at {time}"
 msgstr "ביום ה-{day} בכל חודש בשעה {time}"
 
@@ -14675,7 +14675,7 @@ msgstr "כל"
 msgid "Every {day} at {time}"
 msgstr "כל {day} בשעה {time}"
 
-#: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
+#: src/components/assets/editor/agent-profile/agent-schedule-helpers.ts
 msgid "Every {interval}"
 msgstr "כל {interval}"
 
@@ -15224,7 +15224,7 @@ msgstr "העתקת קישורים נכשלה"
 msgid "Failed to copy path to clipboard"
 msgstr "העתקת הנתיב ללוח נכשלה"
 
-#: src/components/assets/AssetsPage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 #: src/components/assets/useAssetsModel.tsx
 #: src/components/quick-create/QuickCreateDialog.tsx
 msgid "Failed to create"
@@ -25320,7 +25320,7 @@ msgstr "פעם אחת"
 msgid "Once"
 msgstr "פעם אחת"
 
-#: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
+#: src/components/assets/editor/agent-profile/agent-schedule-helpers.ts
 msgid "Once at {when}"
 msgstr "פעם אחת ב-{when}"
 
@@ -28274,8 +28274,8 @@ msgid "Project Artifacts"
 msgstr "ארטיפקטים של הפרויקט"
 
 #: src/components/asset-manager/AssetManagerPopover.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 #: src/components/assets/AssetsNavigator.tsx
-#: src/components/assets/AssetsPage.tsx
 msgid "Project assets"
 msgstr "נכסי פרויקט"
 
@@ -32675,7 +32675,7 @@ msgstr "בחרו משימה"
 msgid "Select a thread to see what happened in it."
 msgstr "בחרו שרשור כדי לראות מה קרה בו."
 
-#: src/components/assets/AssetsPage.tsx
+#: src/components/assets/AssetsBrowsePage.tsx
 msgid "Select a type to browse"
 msgstr "בחרו סוג לעיון"
 

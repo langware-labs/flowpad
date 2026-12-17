@@ -1,4 +1,5 @@
 import { ARTIFACT_KINDS, TypeId, WebApp, kindMatches, type Project } from '@sdk';
+import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { useCallback, useMemo } from 'react';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { appsQuery, EDITOR_APP_KIND } from '@src/hooks/flow-hooks/useAssetApps';
@@ -43,8 +44,9 @@ export function pickProjectApps(apps: WebApp[], projectIds: string[]): ProjectAp
 
 /** The current project's apps — its own, then its dependencies'. */
 export function useProjectApps(project: Project | null | undefined): ProjectApp[] {
-  const { data: apps } = useEntitiesQuery<WebApp>(appsQuery);
-  const { dependencies } = useProjectDependencies(project);
+  const started = useAfterPrimaryContent();
+  const { data: apps } = useEntitiesQuery<WebApp>(appsQuery, { enabled: started });
+  const { dependencies } = useProjectDependencies(project, { fetchStates: started });
   const projectId = project?.id ? String(project.id) : '';
   // A string key: `dependencies` is a new array on every render.
   const providerKey = [...new Set([projectId, ...dependencies.map((dependency) => dependency.project_id ?? '')])]

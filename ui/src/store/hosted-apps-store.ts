@@ -6,8 +6,9 @@
  * polls and nothing here writes a row.
  */
 import { dataContext, HOSTED_APPS_ELEMENT, WebApp, type HostedApp } from '@sdk';
+import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { connectionManager } from '@sdk/websocket';
-import { useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 
 const EMPTY: ReadonlyArray<HostedApp> = [];
 let snapshot: ReadonlyArray<HostedApp> = EMPTY;
@@ -43,10 +44,20 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+function subscribePassive(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 const getSnapshot = () => snapshot;
 
 export function useHostedApps(): ReadonlyArray<HostedApp> {
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const started = useAfterPrimaryContent();
+  const sub = useCallback(
+    (listener: () => void) => (started || attached ? subscribe(listener) : subscribePassive(listener)),
+    [started],
+  );
+  return useSyncExternalStore(sub, getSnapshot, getSnapshot);
 }
 
 export function __resetHostedAppsStoreForTest(): void {

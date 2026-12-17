@@ -10,7 +10,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import apiClient from '@sdk/client';
-import { Journey, JourneyJournal } from '@sdk';
+import { dataContext, dataManager, FSRef, Journey, JourneyJournal, TypeId } from '@sdk';
 
 const JID = '5eaa7e57-1111-4222-8333-444455556666';
 const JOURNAL_ID = '3f1c9b6e-2222-4333-8444-555566667777';
@@ -76,6 +76,45 @@ describe('Journey interface → apiClient', () => {
 
   it('opens in the journey viewer, not the markdown editor', () => {
     expect(journey().dockPointer.pointer).toContain('editor/journey/');
+  });
+
+  it('loadSteps() fetches blobs expansion and graph.json concurrently', async () => {
+    vi.spyOn(dataContext, 'getContextEntityTypeId').mockReturnValue(
+      new TypeId('compute_node', '@local'),
+    );
+    let resolveBlobs!: (val: unknown) => void;
+    let resolveRead!: (val: string) => void;
+    const blobsSpy = vi.spyOn(dataManager, 'getByTypeId').mockReturnValue(
+      new Promise((resolve) => {
+        resolveBlobs = resolve;
+      }) as never,
+    );
+    const readSpy = vi.spyOn(FSRef.prototype, 'read').mockReturnValue(
+      new Promise<string>((resolve) => {
+        resolveRead = resolve;
+      }),
+    );
+
+    const j = new Journey({ id: JID, type: 'journey', asset_ref: '/tmp/j-test' });
+    const promise = j.loadSteps();
+
+    // Both requests must be in flight before either settles.
+    expect(blobsSpy).toHaveBeenCalledTimes(1);
+    expect(readSpy).toHaveBeenCalledTimes(1);
+
+    resolveBlobs({ project_root: '/tmp/proj' });
+    resolveRead(
+      JSON.stringify({
+        version: 1,
+        name: 'parallel',
+        nodes: [{ id: 's1', name: 'Step one', node_type: 'guided_step', node_data: { present: { dock: { kind: 'stay' } } } }],
+        edges: [],
+      }),
+    );
+
+    const graph = await promise;
+    expect(j.projectRoot).toBe('/tmp/proj');
+    expect(graph.steps.map((s) => s.node_id)).toEqual(['s1']);
   });
 });
 

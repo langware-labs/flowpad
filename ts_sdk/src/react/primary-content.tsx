@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 /** A render/paint barrier, not a timer or an all-assets-ready promise. */
 export class ContentReadiness {
@@ -51,13 +51,24 @@ export function PrimaryContentProvider({ navigationKey, children }: { navigation
   return <ReadinessContext.Provider value={readiness}>{children}</ReadinessContext.Provider>;
 }
 
-export function PrimaryContentRegion({ children }: { children: ReactNode }) {
-  return <PrimaryRegion.Provider value={true}>{children}</PrimaryRegion.Provider>;
+export function PrimaryContentRegion({ active = true, children }: { active?: boolean; children: ReactNode }) {
+  return <PrimaryRegion.Provider value={active}>{children}</PrimaryRegion.Provider>;
 }
 
 export function usePrimaryContentReady(): boolean {
   const readiness = useContext(ReadinessContext);
   return useSyncExternalStore(readiness?.subscribe ?? subscribeNothing, readiness?.getSnapshot ?? alreadyReady, alreadyReady);
+}
+
+/** Latches true once primary content has painted at least once, so global chrome
+ *  subscriptions do not churn on subsequent tab switches. */
+export function useAfterPrimaryContent(): boolean {
+  const primaryReady = usePrimaryContentReady();
+  const [started, setStarted] = useState(primaryReady);
+  useEffect(() => {
+    if (primaryReady) setStarted(true);
+  }, [primaryReady]);
+  return started;
 }
 
 /** Only identity/ref/content reads in the selected content region participate. */

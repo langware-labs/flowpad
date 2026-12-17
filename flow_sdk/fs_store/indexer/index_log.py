@@ -21,10 +21,14 @@ import json
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.instance_settings import get_instance_settings
+
+if TYPE_CHECKING:
+    from flow_sdk.db.drivers.db_driver import DBDriver
+    from flow_sdk.server.search_filters import ScopeFilter
 
 _MAX_LOG_ENTRIES: int = 100
 
@@ -352,7 +356,7 @@ async def clear_index(types: list[str] | None = None) -> ClearResult:
 
 async def get_index_status(
     types: list[str] | None = None,
-    scope: object | None = None,
+    scope: ScopeFilter | None = None,
 ) -> IndexStatus:
     """Snapshot of index state. DB-free for freshness.
 
@@ -363,7 +367,7 @@ async def get_index_status(
       ("changes pending"). No child aggregation.
     * **Unscoped / type list** — footer/scanner view. ``last_indexed_at``
       per type from the JSONL run-history (audit); ``entity_count`` from
-      ``count_entities_by_type`` (the live searchable count).
+      ``count_entities_grouped_by_type`` (the live searchable count).
 
     ``stale`` means "changes pending next index", not a 24h timer.
     Orphan counts come from a scan, not from here.
@@ -390,17 +394,17 @@ async def get_index_status(
 
     stale_by_type = await asyncio.to_thread(_stale_by_type)
     nested = await _nested_counts(driver, scope)
+    counts = await _counts_by_type(driver, target_types, scope, nested)
 
     for type_name in target_types:
         type_last = get_last_index_at(type_name)  # JSONL run-history (audit)
         if type_last and (latest_iso is None or type_last > latest_iso):
             latest_iso = type_last
-        count = await _safe_count(driver, type_name, scope, nested)
         per_type.append(
             TypeIndexStatus(
                 type_name=type_name,
                 last_indexed_at=type_last,
-                entity_count=count,
+                entity_count=counts.get(type_name, 0),
                 stale=stale_by_type.get(type_name, False),
                 orphan_count=0,
             )
@@ -430,32 +434,6 @@ async def get_index_status(
     )
 
 
-async def _safe_count(
-    driver,
-    type_name: str,
-    scope: object | None,
-    nested: dict[str, int] | None = None,
-) -> int:
-    """Per-type live count, tolerant of a driver whose
-    ``count_entities_by_type`` predates the ``scope`` kwarg. Shared by
-    ``get_index_status`` and ``get_asset_stats`` so there is one counting
-    path, not two.
-
-    ``nested`` (from ``_nested_counts``) is subtracted so the badge agrees
-    with the list the user actually sees: ``/search?top_level=true`` drops
-    assets nested inside another browseable asset, and a count that still
-    included them would read 8 over a 4-row list. Clamped at 0 — the two
-    queries are separate reads, so a concurrent write must not go negative.
-    """
-    try:
-        total = await driver.count_entities_by_type(type_name, scope=scope)
-    except TypeError:
-        total = await driver.count_entities_by_type(type_name)
-    except Exception:
-        return 0
-    return max(0, total - (nested or {}).get(type_name, 0))
-
-
 async def _nested_counts(driver, scope: object | None) -> dict[str, int]:
     """Per-type count of rows nested inside a browseable asset, or ``{}``.
 
@@ -471,7 +449,18 @@ async def _nested_counts(driver, scope: object | None) -> dict[str, int]:
         return {}
 
 
-async def get_asset_stats(scope: object | None = None) -> AssetStats:
+async def _counts_by_type(
+    driver: DBDriver,
+    target_types: list[str],
+    scope: ScopeFilter | None,
+    nested: dict[str, int],
+) -> dict[str, int]:
+    """Live count per target type, minus ``nested`` rows so badges match the top-level list (never below 0)."""
+    counts = await driver.count_entities_grouped_by_type(scope=scope)
+    return {t: max(0, counts.get(t, 0) - nested.get(t, 0)) for t in target_types}
+
+
+async def get_asset_stats(scope: ScopeFilter | None = None) -> AssetStats:
     """Live per-type asset counts for a ScopeFilter, over the registry's
     default index types (derived, not hardcoded). Counts only; reuses the
     same per-type count path as ``get_index_status``."""
@@ -480,10 +469,8 @@ async def get_asset_stats(scope: object | None = None) -> AssetStats:
 
     driver = get_db_driver()
     nested = await _nested_counts(driver, scope)
-    per_type = {
-        str(type_name): await _safe_count(driver, type_name, scope, nested)
-        for type_name in SchemaRegistry.get_default_index_types()
-    }
+    target_types = list(SchemaRegistry.get_default_index_types())
+    per_type = await _counts_by_type(driver, target_types, scope, nested)
     return AssetStats(per_type=per_type, total=sum(per_type.values()))
 
 

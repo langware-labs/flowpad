@@ -75,7 +75,9 @@ export const VIBE_EXIT_MODE_SWITCH = new JourneyGraph({
         present: { dock: { kind: 'root' }, highlight: 'RailChats' },
         act: { kind: 'click', target: 'RailChats' },
         // The session's own dock is on screen — its mode switch is what the next steps press.
-        waitFor: [{ location: { viewType: 'shell' } }],
+        // Gate on the switch itself as well as the route: the shell pane is lazy-loaded, so
+        // the location commits before `ViewModeVibe` mounts.
+        waitFor: [{ location: { viewType: 'shell' } }, { element: { present: 'ViewModeVibe' } }],
       },
     ),
     // Waits for the workspace to BE there, not for the wand to be pressed: ending on the click would

@@ -33,6 +33,7 @@ import { canonicalizeDockUrl } from './canonicalize';
 import { assetDocumentById } from './load-asset';
 import { adoptScopeProject, loadDockPointer } from './load-dock-pointer';
 import { processRouteCarry, resolveShellRoute } from './load-shell';
+import { preloadDockModules } from './preload-dock-modules';
 import { runLoadRedirects } from './load-redirects';
 import { getDockLoadError } from './dock-load-error-store';
 import { rememberLastPlace } from '@src/tabs/last-tab-restore';
@@ -150,6 +151,10 @@ export async function loadAgentApp(args: LoaderArgs) {
 async function loadAgentAppBody(args: LoaderArgs) {
   const { params } = args;
   const requestUrl = new URL(args.request.url);
+  // Start fetching the active route's lazy view/editor chunks immediately so
+  // they overlap with cold SDK bootstrap and tab materialization instead of
+  // queuing behind the post-mount shell API burst.
+  preloadDockModules(requestUrl);
   // Stamp the per-nav perf clock at EVERY loader entry — not just click-nav.
   // The `[PERF]` breakdown (perfTime/perfLog/PtyConnection.attach) is gated on
   // `__shellNavT0`, previously stamped only by the strip/sidebar click

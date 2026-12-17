@@ -66,6 +66,25 @@ def resolve_hub_api_key(*, require_live: bool = False) -> str | None:
     return creds.api_key
 
 
+def hub_key_issued_by(url: str) -> bool:
+    """Whether the key ``resolve_hub_api_key`` answers belongs to the hub at ``url``, so may be sent there.
+
+    A stored login names the hub that issued it. A ``cloud_api_key``, and a login stored before its hub was
+    recorded, belong to the hub this instance points at.
+    """
+    from urllib.parse import urlsplit
+
+    from flow_sdk.cloud_client.client import ApiConfig
+    from flow_sdk.instance_settings import get_instance_settings
+
+    own = ApiConfig.from_env()
+    # ``FLOWPAD_HUB_WEB_URL`` gives this instance's hub a second origin: the same hub, under its browser address.
+    target = own.api_base_url if urlsplit(url).netloc == urlsplit(own.app_base_url).netloc else url
+    creds = None if get_instance_settings().cloud_api_key else load_credentials()
+    issuer = (creds.hub if creds else None) or own.api_base_url
+    return urlsplit(issuer).netloc == urlsplit(target).netloc
+
+
 def delete_api_key() -> None:
     """Delete the API key from the system keyring (idempotent)."""
     clear_credentials()

@@ -125,7 +125,7 @@ afterEach(() => {
 });
 
 describe('AssetVibeWorkspace', () => {
-  it('preserves the same dirty editor instance across Standard → Vibe', () => {
+  it('preserves the same dirty editor instance across Standard → Vibe', async () => {
     const { rerender } = render(
       <AssetVibeWorkspace chatBeside={false} session={session} />,
     );
@@ -137,10 +137,10 @@ describe('AssetVibeWorkspace', () => {
     expect(screen.getByTestId('sentinel-editor')).toBe(editor);
     expect(screen.getByDisplayValue('unsaved text')).toBe(editor);
     expect(editor.dataset.minimal).toBe('true');
-    expect(screen.getByTestId('vibe-chat-pane')).toBeTruthy();
+    expect(await screen.findByTestId('vibe-chat-pane')).toBeTruthy();
   });
 
-  it('offers session creation without inventing a host for a standalone document', () => {
+  it('offers session creation without inventing a host for a standalone document', async () => {
     // A document's home is its asset address. What used to happen here was a
     // project resolve, a query for a Chat discussing this asset, and CREATING a
     // process when none matched — which is why a reload could land on a
@@ -149,7 +149,7 @@ describe('AssetVibeWorkspace', () => {
     render(<AssetVibeWorkspace chatBeside session={null} />);
 
     // The existing start action is offered; opening alone does not create a session.
-    expect(screen.getByTestId('vibe-start-new-chat')).toBeTruthy();
+    expect(await screen.findByTestId('vibe-start-new-chat')).toBeTruthy();
     expect(screen.queryByTestId('vibe-chat-pane')).toBeNull();
     expect(screen.queryByTestId('workspace-child-strip')).toBeNull();
     expect(setupMocks.setupTabAndAdopt).not.toHaveBeenCalled();

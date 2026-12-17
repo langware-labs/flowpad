@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { ScreenLoading } from '@src/components/ui/screen-loading';
+import { lazy, Suspense, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { CalendarClock, Plus } from 'lucide-react';
 import { Agent, Trigger, placeOf, type TypeId } from '@sdk';
@@ -6,17 +7,22 @@ import { useEntity } from '@sdk/react/hooks';
 import { NavigatorSection } from '@src/components/navigator-panel/NavigatorSection';
 import { describeSchedule } from '@src/components/cron-view/describe-schedule';
 import {
-  AgentScheduleSection,
   scheduleOf,
   useAgentSchedules,
   useScheduleLabels,
-} from '@src/components/assets/editor/agent-profile/AgentScheduleSection';
+} from '@src/components/assets/editor/agent-profile/agent-schedule-helpers';
 import { useAgentPlaces, type AgentPlace } from '@src/components/assets/editor/agent-profile/use-agent-places';
 import { usePlaceBadge, usePlaceDisplay } from '@src/components/assets/editor/agent-profile/use-place-display';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { Empty, IconButton, ResourceRow } from './parts';
+
+const AgentScheduleSection = lazy(() =>
+  import('@src/components/assets/editor/agent-profile/AgentScheduleSection').then((m) => ({
+    default: m.AgentScheduleSection,
+  })),
+);
 
 /**
  * The agent's schedules, in the resources menu. A schedule belongs to one place (the machine it
@@ -28,7 +34,7 @@ export function AgentSchedulesSection({ agentTypeId }: { agentTypeId: TypeId }) 
   const display = usePlaceDisplay();
   const { navigation, currentDock } = useDockNavigation();
   const { data: agent } = useEntity<Agent>(agentTypeId);
-  const { places: loaded } = useAgentPlaces(agent);
+  const { places: loaded } = useAgentPlaces(agentTypeId);
   const places: AgentPlace[] = loaded ?? [];
   const badge = usePlaceBadge(places);
   const [adding, setAdding] = useState(false);
@@ -97,12 +103,14 @@ export function AgentSchedulesSection({ agentTypeId }: { agentTypeId: TypeId }) 
                 <Trans>Schedules · {display(selected).label}</Trans>
               </DialogTitle>
             </DialogHeader>
-            <AgentScheduleSection
-              agent={agent}
-              autoLaunchPrompt={agent.auto_launch_prompt ?? ''}
-              deploymentId={selected.deployment.id}
-              isLocal={selected.is_local}
-            />
+            <Suspense fallback={<ScreenLoading />}>
+              <AgentScheduleSection
+                agent={agent}
+                autoLaunchPrompt={agent.auto_launch_prompt ?? ''}
+                deploymentId={selected.deployment.id}
+                isLocal={selected.is_local}
+              />
+            </Suspense>
           </DialogContent>
         </Dialog>
       )}

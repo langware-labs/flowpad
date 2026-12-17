@@ -11,11 +11,11 @@ const EMPTY: SecretVaultList = { vaults: {}, rows: [], global: null, active: nul
  * per project, shared by every surface. One request; it runs no manager, so reading it never raises an
  * unlock prompt.
  */
-export function useSecretManager(projectId: string | null) {
+export function useSecretManager(projectId: string | null, options?: { enabled?: boolean }) {
   const query = useQuery({
     queryKey: [...SECRET_MANAGER_KEY, projectId ?? ''],
     queryFn: () => credentialsService.vaultList(projectId as string),
-    enabled: !!projectId,
+    enabled: !!projectId && options?.enabled !== false,
   });
   return { ...query, data: query.data ?? EMPTY };
 }
@@ -28,13 +28,13 @@ const accessKey = (projectId: string, vault: VaultRef) => ['vault-access', proje
  * read asks nothing of the person. It goes stale fast, because a manager seals itself (a timeout, a locked
  * app) without telling anyone.
  */
-export function useVaultAccess(projectId: string | null, vault: VaultRef | null) {
+export function useVaultAccess(projectId: string | null, vault: VaultRef | null, options?: { enabled?: boolean }) {
   const qc = useQueryClient();
   const on = !!projectId && !!vault;
   const query = useQuery({
     queryKey: on ? accessKey(projectId, vault) : ['vault-access'],
     queryFn: () => credentialsService.vaultAccess(projectId as string, vault as VaultRef),
-    enabled: on,
+    enabled: on && options?.enabled !== false,
     staleTime: 15_000,
   });
   const change = useCallback(

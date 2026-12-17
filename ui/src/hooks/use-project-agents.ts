@@ -83,10 +83,11 @@ function underDir(dir: string): ExpressionNode[] {
  * — `name` is not part of it — so matching those three is what makes the two
  * share one fetch and one subscription.
  */
-export function useProjectAgents(project?: Project | null) {
+export function useProjectAgents(project?: Project | null, options?: { enabled?: boolean }) {
   // Content-keyed: the roots drive both the query and its identity, and a fresh
   // array each render would rebuild the request forever.
   const rootsKey = (project?.context_roots ?? []).join('|');
+  const enabled = (options?.enabled ?? true) && rootsKey.length > 0;
   const request = useMemo(
     () => {
       const roots = rootsKey ? rootsKey.split('|') : [];
@@ -117,6 +118,6 @@ export function useProjectAgents(project?: Project | null) {
     // `name` embeds it, though it cannot change `QueryRequest.key`.
     [rootsKey, project?.id],
   );
-  const { data: agents = [], isLoading } = useEntitiesQuery<Agent>(request, { enabled: rootsKey.length > 0 });
-  return { agents, isLoading: rootsKey.length > 0 && isLoading };
+  const { data: agents = [], isLoading } = useEntitiesQuery<Agent>(request, { enabled });
+  return { agents, isLoading: enabled && isLoading };
 }

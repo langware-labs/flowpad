@@ -1,5 +1,6 @@
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { BrowserStatus, IBrowser, SessionBrowser, SessionBrowserLaunch } from '@sdk';
+import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@src/components/ui/dropdown-menu';
 import { SegmentedControl } from '@src/components/ui/segmented-control';
@@ -35,6 +36,7 @@ function useBrowserStatus() {
     currentDock && DockPointer.isSessionView(currentDock.viewType) && DockPointer.isAgenticProcessPointer(currentDock.pointer)
       ? DockPointer.extractAgenticProcessId(currentDock.pointer!)
       : undefined;
+  const started = useAfterPrimaryContent();
   const [status, setStatus] = useState<BrowserStatus | null>(null);
   const refresh = useCallback(async () => {
     if (!project) return setStatus(null);
@@ -45,6 +47,7 @@ function useBrowserStatus() {
     }
   }, [project, processId]);
   useEffect(() => {
+    if (!started) return;
     void refresh();
     // A hidden tab shows nothing: skip its polls, catch up when it is shown again.
     const tick = () => {
@@ -56,7 +59,7 @@ function useBrowserStatus() {
       window.clearInterval(id);
       document.removeEventListener('visibilitychange', tick);
     };
-  }, [refresh]);
+  }, [refresh, started]);
   return { project, processId, status, refresh };
 }
 
