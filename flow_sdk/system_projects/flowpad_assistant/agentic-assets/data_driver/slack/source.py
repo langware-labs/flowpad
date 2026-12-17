@@ -65,6 +65,7 @@ from urllib.parse import quote
 from pydantic import StringConstraints
 
 from flow_sdk.builtin.source_item import ChannelMessageSpec
+from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
 from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue
 from flow_sdk.sources import http
 from flow_sdk.sources.base import positive_int
@@ -75,6 +76,7 @@ from flow_sdk.sources.errors import (
     InvalidCursor,
     NotFound,
     Rejected,
+    SignInRefused,
     SourceError,
     SourceUnavailable,
     Unsupported,
@@ -655,7 +657,7 @@ class SlackSource(MessageSource):
         body = await self._api(method, {"channel": channel, "timestamp": ts, "name": name}, verb="POST")
         error = str(body.get("error") or "")
         if not body.get("ok") and error not in ALREADY:
-            raise _refusal(error or "unknown_error", channel)
+            raise _refusal(error or "unknown_error", channel, self._through_sign_in())
 
     def _message_origin(self, ts: str, channel: str) -> CloudOrigin:
         # A formula, not a `chat.getPermalink` call: one request per message against a
@@ -948,6 +950,11 @@ class SlackSource(MessageSource):
         async with http.client() as client:
             return await http.request_json(client, verb, f"{self.base_url}/{method}", headers=headers, **shape)
 
+    def _through_sign_in(self) -> bool:
+        """Whether the token in use is the Slack sign-in's (not a pasted app or bot token)."""
+        signin = self.credentials.token.get_secret_value() if self.credentials.token is not None else ""
+        return bool(signin) and self._token() == signin
+
     def _token(self) -> str:
         """Who the source acts as, by the credential's chosen way: the person's own app's user token
         (``app``: ``SLACK_USER_TOKEN``), the bot token (``bot``: ``SLACK_BOT_TOKEN``) or the Slack sign-in's
@@ -980,16 +987,19 @@ class SlackSource(MessageSource):
         body = await self._api(method, payload, verb=verb)
         if body.get("ok"):
             return body
-        raise _refusal(str(body.get("error") or "unknown_error"), str(payload.get("channel") or ""))
+        raise _refusal(str(body.get("error") or "unknown_error"), str(payload.get("channel") or ""), self._through_sign_in())
 
 
-def _refusal(error: str, channel: str) -> Exception:
+def _refusal(error: str, channel: str, through_sign_in: bool = False) -> Exception:
     if error in NOT_A_MEMBER:
         return AccessDenied(f"The bot is not in {channel}. Invite it, then press Verify. ({error})")
     if error in NO_SUCH_CHANNEL:
         return NotFound(f"Slack has no channel {channel} this app can see ({error})")
     if error in NO_SUCH_THREAD:
         return NotFound(f"Slack has no such message in {channel} ({error})")
+    if error in REFUSED_CREDENTIAL and through_sign_in:
+        # The Slack sign-in itself was refused: one Reconnect of Slack fixes it, so it is said as that need.
+        return SignInRefused(f"Slack refused the sign-in: {error}", connection=ConnectionRef(provider="slack"))
     if error in REFUSED_CREDENTIAL:
         return AccessDenied(f"Slack refused the credential: {error}")
     if error in TRANSIENT:

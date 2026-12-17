@@ -1534,3 +1534,12 @@ async def test_a_reply_to_the_agents_top_level_message_reuses_the_ap_that_wrote_
     assert [r.data.text for r in replies] == ["why is p12 red?"], "the thread reply never reached Flowpad"
     assert await flowpad.answer(replies[0]) is ap, "the reply to the agent's message got another AP than the one that wrote it"
     assert len(rows.created) == 1, "a fresh AP was asked for the reply to the agent's message"
+
+
+async def test_a_refused_sign_in_is_said_as_reconnect_slack_and_a_pasted_token_as_its_credential():
+    from flow_sdk.sources.errors import AccessDenied, SignInRefused
+
+    module = sys.modules[(await DataDriver.find("slack")).cls.__module__]
+    signed_in = module._refusal("token_revoked", "#general", True)
+    assert isinstance(signed_in, SignInRefused) and signed_in.connection.provider == "slack"
+    assert type(module._refusal("token_revoked", "#general")) is AccessDenied
