@@ -363,6 +363,8 @@ def test_retention_keeps_a_session_whose_assets_were_just_written(tmp_records_ro
     gif = assets / "demo.gif"
     gif.write_bytes(b"GIF89a")  # the newest file of all, in the oldest record
     (launched_only / "CLAUDE.md").write_text("written by every launch")
+    # The oldest record by its own time: folders made in one instant can share a timestamp.
+    os.utime(root / "launched-only", (1, 1))
 
     run_old_record_cleanup()
     assert gif.exists(), "the startup cleanup deleted a file the session had just saved"

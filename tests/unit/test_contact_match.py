@@ -64,7 +64,8 @@ async def test_trust_asks_who_the_sender_is_and_match_moves_them_onto_that_flowp
     assert agent and agent[0].address == handle and str(gadi.id) in {p.id for p in agent[0].people}
     shown = await row(conversation_id)
     assert shown.display_name == handle and not shown.matching
-    assert shown.candidates[0].id == str(gadi.id) and shown.candidates[0].reasons == ["Same name"], "the row's ?"
+    offered = next((c for c in shown.candidates if c.id == str(gadi.id)), None)  # other tests' contacts may share the name
+    assert offered and offered.reasons == ["Same name"], "the row's ?"
 
     source = await User.get_by_id(shown.id)
     await match.accept(source, await User.get_by_id(gadi.id))
