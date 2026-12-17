@@ -1797,7 +1797,6 @@ msgid "{label} — click to open Records Scanner"
 msgstr "{label} — לחצו לפתיחת סורק הרשומות"
 
 #: src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx
-#: src/components/terminal/interactive-terminal/SessionSurfaceSwitch.tsx
 msgid "{label} — not while the agent is working"
 msgstr "{label} — לא בזמן שהסוכן עובד"
 
@@ -8227,6 +8226,10 @@ msgstr "רמת היומן של ממשק שורת הפקודה"
 msgid "CLI Options"
 msgstr "אפשרויות CLI"
 
+#: src/components/terminal/interactive-terminal/DebugMenu.tsx
+msgid "CLI options, gutters, viewers"
+msgstr ""
+
 #: src/components/terminal/interactive-terminal/SessionInfoPopover.tsx
 msgid "CLI worker status"
 msgstr "סטטוס עובד CLI"
@@ -10995,8 +10998,8 @@ msgstr "לא ניתן היה לדלג על {name}"
 #: src/components/conversation/asset-review/useRunReceivedSkill.tsx
 #: src/components/conversation/asset-review/useRunReceivedSkill.tsx
 #: src/navigation/open-new-chat.ts
+#: src/pages/flow-page/use-new-build.ts
 #: src/pages/flow-page/use-start-vibe-session.ts
-#: src/pages/flow-page/vibe-chat-pane.tsx
 #: src/pages/flow-page/vibe-chat-pane.tsx
 #: src/pages/flow-page/vibe-no-process-pane.tsx
 #: src/pages/flow-page/vibe-no-process-workspace.tsx
@@ -11956,8 +11959,8 @@ msgid "Debug"
 msgstr "ניפוי באגים"
 
 #: src/components/terminal/interactive-terminal/DebugMenu.tsx
-msgid "Debug — CLI options, gutters, viewers"
-msgstr "ניפוי שגיאות — אפשרויות CLI, שוליים ומציגים"
+#~ msgid "Debug — CLI options, gutters, viewers"
+#~ msgstr "ניפוי שגיאות — אפשרויות CLI, שוליים ומציגים"
 
 #: src/components/account/settings-section.tsx
 msgid "Debug level includes hook invocations."
@@ -15425,8 +15428,8 @@ msgstr "ההגדרה של הפרויקט נכשלה"
 msgid "Failed to start session"
 msgstr "כישלון בהתחלת הסשן"
 
+#: src/pages/flow-page/use-new-build.ts
 #: src/pages/flow-page/use-start-vibe-session.ts
-#: src/pages/flow-page/vibe-chat-pane.tsx
 #: src/pages/flow-page/vibe-chat-pane.tsx
 #: src/pages/flow-page/vibe-no-process-pane.tsx
 #: src/pages/flow-page/vibe-no-process-workspace.tsx
@@ -22118,7 +22121,7 @@ msgstr "תיקיית סימניות חדשה"
 msgid "New budget in dollars"
 msgstr "תקציב חדש בדולרים"
 
-#: src/pages/flow-page/vibe-chat-pane.tsx
+#: src/components/terminal/interactive-terminal/ProcessToolbar.tsx
 msgid "New build"
 msgstr "בנייה חדשה"
 
@@ -22128,6 +22131,7 @@ msgstr "תרשים חדש"
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 #: src/components/floating-chat/AssistantChat.tsx
+#: src/components/terminal/interactive-terminal/ProcessToolbar.tsx
 msgid "New chat"
 msgstr "צ'אט חדש"
 
@@ -31304,8 +31308,8 @@ msgid "Run this on your machine"
 msgstr "הריצו את זה על המכונה שלכם"
 
 #: src/components/terminal/interactive-terminal/SessionSurfaceSwitch.tsx
-msgid "Run this session as"
-msgstr ""
+#~ msgid "Run this session as"
+#~ msgstr ""
 
 #: src/components/conversation/MessageActionsMenu.tsx
 msgid "Run, and trust this sender from now on"

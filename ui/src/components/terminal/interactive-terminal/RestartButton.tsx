@@ -1,6 +1,6 @@
 /**
  * RestartButton — the always-visible Restart control of the terminal surface,
- * at the left of the top bar beside the debug menu.
+ * beside the session name in the top bar.
  *
  * Restart awareness is backend-driven: any worker-relevant change flips
  * `process.restart_required`, and the button glows. Hovering the glowing button

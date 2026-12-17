@@ -142,7 +142,7 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
     const processPointer = `agentic_process-${proc.id as string}`;
     try {
       // `openShellProcess` starts React Router navigation but does not await its
-      // loader. The footer toggle is global (it is already present on Home), so
+      // loader. The rail switch is not tied to this process's panel, so
       // destination readiness must be certified by the URL-owned active panel
       // for this exact process. Reuse the existing setup cap unchanged.
       await page.page
@@ -200,9 +200,9 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
     }
   }
 
-  /** Read the footer selector's presence and rendered chat surface in one
+  /** Read the rail switch's presence and rendered chat surface in one
    *  round-trip. Transport readiness/completion come from the watched process,
-   *  because the URL-first footer intentionally owns no worker lifecycle state. */
+   *  because the URL-first switch intentionally owns no worker lifecycle state. */
   async function readToggle(): Promise<{ present: boolean; ptyMode: boolean | null }> {
     return page!.page.evaluate((processPointer) => {
       const el = Array.from(
@@ -210,7 +210,7 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
       ).find((candidate) => candidate.dataset.sessionId === processPointer);
       const rawPtyMode = el?.getAttribute('data-pty-mode');
       return {
-        present: !!el && document.querySelector('[data-testid="session-surface-switch"]') !== null,
+        present: !!el && document.querySelector('[data-testid="session-surface-rail-button"]') !== null,
         ptyMode: rawPtyMode === 'true' ? true : rawPtyMode === 'false' ? false : null,
       };
     }, `agentic_process-${proc.id as string}`);
@@ -256,11 +256,13 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
    *  enqueue duplicate navigations before the first commit. */
   async function switchTransportTo(targetPty: boolean): Promise<void> {
     await waitToggleEnabled();
-    // Fire onClick directly: a Playwright pointer-click can miss on a small
-    // segment; el.click() always invokes the production URL-first handler.
-    await page!.page
-      .getByTestId(targetPty ? 'session-surface-terminal' : 'session-surface-chat')
-      .evaluate((el) => (el as HTMLButtonElement).click());
+    // The rail's one switch offers the OTHER surface; click it only when it
+    // offers the target (already there = no click, as the old segments' no-op).
+    // Fire onClick directly: el.click() always invokes the production URL-first handler.
+    const rail = page!.page.getByTestId('session-surface-rail-button');
+    if ((await rail.getAttribute('data-tag')) === (targetPty ? 'ViewModeTerminal' : 'ViewModeChat')) {
+      await rail.evaluate((el) => (el as HTMLButtonElement).click());
+    }
     const end = Date.now() + SWITCH_BUDGET_MS;
     while (Date.now() < end) {
       const browserPty = await currentPty();
@@ -281,8 +283,8 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
     const uiState = await page!.page.evaluate(() => ({
       url: `${window.location.pathname}${window.location.search}`,
       view: document.documentElement.getAttribute('data-view'),
-      selected: document.querySelector('[data-testid^="session-surface-"][aria-checked="true"]')
-        ?.getAttribute('data-testid') ?? null,
+      offers: document.querySelector('[data-testid="session-surface-rail-button"]')
+        ?.getAttribute('data-tag') ?? null,
     }));
     throw new Error(
       `transport never reached pty=${targetPty} — pty=${await currentPty()} ` +

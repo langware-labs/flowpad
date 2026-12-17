@@ -62,8 +62,16 @@ vi.mock('@src/pages/flow-page/use-start-vibe-session', async (orig) => ({
   embedVibeSubagent: embedMock,
 }));
 
-// The execution panel is a collaborator, not the unit under test. Render its
-// leadingSlot (the vibe "New" pill) and record the host's create hook.
+// The session bar over the pane carries the vibe "New" pill now; its chrome has its own
+// suite (process-toolbar-cli-options) and the session here is a stand-in.
+vi.mock('@src/components/terminal/interactive-terminal/ProcessToolbar', () => ({
+  ProcessToolbar: ({ workspace }: { workspace?: { onNew: () => void } | null }) => (
+    <button data-testid="entity-execution-new" onClick={workspace?.onNew} />
+  ),
+}));
+
+// The execution panel is a collaborator, not the unit under test. Call its
+// leadingSlot (the host's) and record the host's create hook.
 vi.mock('@src/components/entity-execution-panel', () => ({
   EntityExecutionPanel: (props: {
     onProcessCreated?: (p: unknown) => unknown;
@@ -152,7 +160,7 @@ describe('VIBE-006 — New must reach parity with the vibe-home creation path', 
     };
     render(<VibeWorkspace session={session} />);
 
-    // The vibe "New" pill mounts (host wired its leadingSlot into the panel).
+    // The vibe "New" pill mounts (the session bar the host draws over the pane).
     expect(screen.getByTestId('entity-execution-new')).toBeTruthy();
 
     const onProcessCreated = panelProps.onProcessCreated;

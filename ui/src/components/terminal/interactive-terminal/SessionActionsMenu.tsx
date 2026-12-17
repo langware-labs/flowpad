@@ -52,6 +52,7 @@ import { useSideWindows } from '@src/navigation';
 import { useIsAdvanced } from '@src/components/view-mode';
 import { sideTabsAt } from './side-windows/SideWindowTypes';
 import { CommandStatusViewer } from './command-status-viewer';
+import { DebugSubmenu, DebugViewers, type DebugControls, type DebugViewer } from './DebugMenu';
 import { EntityShareDialog } from './EntityShareDialog';
 import { SessionInfoPopover, sessionDetailsText } from './SessionInfoPopover';
 import { useChainSession } from './useChainSession';
@@ -71,6 +72,8 @@ interface SessionActionsMenuProps {
   /** Glow the menu button on restart_required. Off when the surface has its
    *  own RestartButton carrying the signal. */
   glowOnRestart?: boolean;
+  /** The Debug row (CLI options, gutters, viewers) — set on the terminal surface only. */
+  debug?: DebugControls | null;
 }
 
 export function SessionActionsMenu({
@@ -81,6 +84,7 @@ export function SessionActionsMenu({
   embedded,
   onInjectPrompt,
   glowOnRestart = true,
+  debug,
 }: SessionActionsMenuProps) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
@@ -99,6 +103,7 @@ export function SessionActionsMenu({
   const [assets, setAssets] = useState<'unmounted' | 'open' | 'closed'>('unmounted');
   const [exportOpen, setExportOpen] = useState(false);
   const [commandStatusOpen, setCommandStatusOpen] = useState(false);
+  const [debugViewer, setDebugViewer] = useState<DebugViewer | null>(null);
   const [isRestarting, setIsRestarting] = useState(false);
 
   const hasSession = !!process.session_id;
@@ -240,6 +245,8 @@ export function SessionActionsMenu({
               />
             ))}
 
+            {debug && <DebugSubmenu process={process} controls={debug} onOpenViewer={setDebugViewer} />}
+
             {browsers.length > 0 && (
               <BrowserProfileMenu browsers={browsers} testIdPrefix="session-action-browser-profile" />
             )}
@@ -324,6 +331,15 @@ export function SessionActionsMenu({
         onClose={() => setCommandStatusOpen(false)}
         process={process}
       />
+
+      {debug && (
+        <DebugViewers
+          viewer={debugViewer}
+          onClose={() => setDebugViewer(null)}
+          process={process}
+          shell={debug.shell ?? null}
+        />
+      )}
 
       {exportOpen && (
         <EntityShareDialog
