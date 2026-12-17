@@ -21,6 +21,10 @@ id: d44ec01e-eea6-4122-902c-f00e16bc4d8d
 > reports on): the counts and the items must match, not only look plausible.
 > **5. Deploying, credentials, email and phone reach real people.** Do them only on
 > the user's explicit go, after saying who will be reachable.
+> **6. Private unless told otherwise.** Every agent and every deployment starts private:
+> **Only me**, answering on its `chat` and its channels only. Publish it, share it with a team,
+> or open an `app` page, an `admin` page or any other port only when the user asked for that
+> one thing in their own words — never as a default, a convenience or a guess.
 
 The agent runs somewhere on its own — this computer or a cloud machine — and answers
 people on a channel: email, WhatsApp, a chat endpoint, or a schedule. Once deployed,
@@ -59,6 +63,22 @@ real people can reach it, so this topic is the one where the user's go matters m
    open a conversation, and an id saved on this computer ships with the deploy and fails there.
 6. `machine_size` (`sm` / `md` / `lg`) matters only for a cloud machine.
 
+## Private by default — what a deployment opens
+
+A deployment is reachable in four ways. Only the first is on without being asked for:
+
+| Door | What it opens | Open it when |
+| --- | --- | --- |
+| `chat` and the agent's channels | the agent answers the people allowed to use the deployment | always |
+| `app` | a web page for end users, on an address of its own (a `webapp.json` mount with `"audience": "app"` or no audience) | the user asked for a page other people open |
+| `admin` | an operator page (`"audience": "admin"`, `flow show webapp --admin`) | the user asked for an admin or back-office page |
+| any other port | a `services` entry in `webapp.json`, a server the agent starts (a REST API, a database port) | the user asked for that service, by name |
+
+- Opening one door opens no other: "give it an admin page" opens no `app` page and no port.
+- A page the agent only shows its own user in the app is not a door and needs no mount.
+- Never stamp an `app` page public (no sign-in) unless the user said anyone on the internet may open it.
+- With the *Deploy it* clicks, say in one line what will be open and to whom.
+
 ## Channels — how people reach it
 
 A deployment answers only the agent's **channels**. A channel is a data source whose
@@ -95,8 +115,8 @@ The user has seen the page offered, or said up front not to use it ("do it from 
    else. If it lists a cloud deployment, stop and ask: deploying again updates that one, it
    does not add a machine.
 2. Say what the defaults are: a Flowpad cloud machine (the agent's `machine_size`, else small), open to everyone the project is
-   shared with, reachable on the agent's channels. Their request is the go; do not ask them
-   to choose.
+   shared with, reachable on the agent's channels. The command cannot narrow that to **Only me**:
+   say so, and deploy only on the user's yes to that — for **Only me**, the page is the way.
 3. Run `flow agent deploy <name>` with no other option. If it refuses, say why in plain
    words and what fixes it. Commit or push only if the user agrees.
 4. **Never ask for a secret, and never take one in the chat** — no "paste your token", no

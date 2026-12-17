@@ -21,6 +21,10 @@ id: 9075033e-47fb-48df-99dc-e7c157767b7e
 > reports on): the counts and the items must match, not only look plausible.
 > **5. Deploying, credentials, email and phone reach real people.** Do them only on
 > the user's explicit go, after saying who will be reachable.
+> **6. Private unless told otherwise.** Every agent and every deployment starts private:
+> **Only me**, answering on its `chat` and its channels only. Publish it, share it with a team,
+> or open an `app` page, an `admin` page or any other port only when the user asked for that
+> one thing in their own words — never as a default, a convenience or a guess.
 
 
 ## FlowCall integration
