@@ -757,6 +757,7 @@ def compile_setup(
         elif req.is_oauth:
             provider = req.provider or req.name
             scopes = [arg for s in req.scopes for arg in ("--scope", s)]
+            group = ["--group", req.group] if req.group else []
             # The scopes ride along: a sign-in that cannot do what its requesters need is not set up yet.
             checked_here = {"requirement_step": f"connection:{provider}:{req.group}:{','.join(req.scopes)}"}
             add(
@@ -767,8 +768,10 @@ def compile_setup(
                     "subkind": "cli",
                     # Checked here, in this backend, when a screen signs the person in: no CLI start, and its answer
                     # is a sentence ("Needs GitHub sign-in"), not the CLI's log.
-                    "exe_data": _cli("connections", "connect", provider) if connect_here else checked_here,
-                    "completion_check": _cli("connections", "test", provider, *scopes)
+                    "exe_data": _cli("connections", "connect", provider, *group, *scopes)
+                    if connect_here
+                    else checked_here,
+                    "completion_check": _cli("connections", "test", provider, *group, *scopes)
                     if connect_here
                     else checked_here,
                 }
