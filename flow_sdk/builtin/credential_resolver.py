@@ -276,18 +276,23 @@ async def project_own_env(project_id: Any) -> dict[str, str]:
     project = await Project.get_by_id(str(project_id)) if project_id else None
     if project is None:
         return {}
-    own = {name for name, var in (await declared_vars(project)).items() if var.scope.scope == SCOPE_PROJECT}
+    # Declared once and narrowed here, so no store of the person's is opened.
+    own = {name: var for name, var in (await declared_vars(project)).items() if var.scope.scope == SCOPE_PROJECT}
     if not own:
         return {}
-    values = await resolve_attached_secrets(project)
-    return {name: value.get_secret_value() for name, value in values.items() if name in own}
+    values = await resolve_attached_secrets(project, declared=own)
+    return {name: value.get_secret_value() for name, value in values.items()}
 
 
 async def resolve_attached_secrets(
-    project: Optional["Project"], *, process: Any = None, placement: Optional[Placement] = None
+    project: Optional["Project"],
+    *,
+    process: Any = None,
+    placement: Optional[Placement] = None,
+    declared: Optional[dict[str, DeclaredVar]] = None,
 ) -> dict[str, SecretStr]:
     """The declared values the local node lets ``project``'s processes see, at ``placement`` — else
-    where ``process``'s deployment (default: this computer) keeps them.
+    where ``process``'s deployment (default: this computer) keeps them. ``declared``: only these, already read.
 
     The one entry point for spawns (worker, terminal, node command). Nothing
     declared — the common case — returns before the node and placement lookups.
@@ -296,7 +301,8 @@ async def resolve_attached_secrets(
     """
     from flow_sdk.secrets.active import read_deployment_refs  # noqa: PLC0415
 
-    declared = await declared_vars(project)
+    if declared is None:
+        declared = await declared_vars(project)
     if not declared:
         return {}
     only = await attached_env_vars_for(project)

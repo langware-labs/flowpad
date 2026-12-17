@@ -94,7 +94,8 @@ Not done here:
 - 2.6: `ConnectButton` (`ui/src/components/oauth/`) is the one button; `ConnectGithubButton` wraps it. The ask
   block and the source setup dialog share its hook (`useProviderSignIn`) and draw their own waiting text; the
   Connections screen's rows still connect through `useOAuthConnection`.
-- 2.7: a group's scopes are listed by the hub, not in this repo, so the check belongs to the hub's tests.
+- 2.7 done in the hub (2026-12-17): `flowpad/hub/tests/unit/test_google_needed_scopes_in_group.py` reads every
+  shipped driver and Credential of the desktop wheel and fails on a Google scope outside the group it names.
 - Two older checks of a token's own grant (`provider_registry.missing_scopes`, the data source's) still count an
   unrecorded grant as covering. They go with phases 3 and 5.
 - A second computer still does not see a group's token the hub holds until it signs in there once.
@@ -132,7 +133,7 @@ Still open:
   separate `connections` list: the entry shape already existed and was only never read.
 - 4.4, second half: a Credential holding none of its values, whose sign-in verdict names a connection, reads in
   readiness as that connection's need, with its connect command. The first half (an inline Credential becomes a
-  real one) is not started. 4.5: the deploy gate has Connect on a connection not held on this computer; agents and
+  real one) is dropped: since 5.2 creating a source declares no Credential, so there is no create to do it on. 4.5: the deploy gate has Connect on a connection not held on this computer; agents and
   projects already ask the one `readiness(agent, deployment, project=)`.
 - 4.6 was done before.
 

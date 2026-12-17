@@ -586,9 +586,9 @@ async def _move_signin_out(file: Path, held: dict, scope: CredentialScope) -> No
     """A sign-in kept as a Credential goes. One the project declared itself becomes an entry of its ``flow.json``
     naming the connection; one a source installed (``derived``), or a person's own, is only removed — the source
     that needs the connection says so itself."""
-    import shutil  # noqa: PLC0415
 
     from flow_sdk.assets import flow_json  # noqa: PLC0415
+    from flow_sdk.assets.materialize import remove_path  # noqa: PLC0415
     from flow_sdk.fs_store.reindex import reindex_paths  # noqa: PLC0415
     from flow_sdk.schema.data_spec.connection_need_spec import ConnectionNeedSpec  # noqa: PLC0415
     from flow_sdk.schema.data_spec.dependency_spec import DependencySpec  # noqa: PLC0415
@@ -599,7 +599,7 @@ async def _move_signin_out(file: Path, held: dict, scope: CredentialScope) -> No
             why=str(held.get("needed_for") or ""),
         )
         await asyncio.to_thread(flow_json.write_need, Path(scope.root), file.parent.name, need)
-    await asyncio.to_thread(shutil.rmtree, file.parent)
+    await asyncio.to_thread(remove_path, file.parent)
     await reindex_paths([str(file)])
 
 
@@ -1337,34 +1337,49 @@ async def load_credential(name: str, project_id: str = "") -> dict[str, Any]:
     """``flow credentials load``: read, now, every variable Credential ``name`` gives a process here, and answer
     their NAMES — ``{name, loaded, missing: [{name, why}], run}``, never a value. Nothing is kept: a command gets
     the values by running through ``run`` (``flow secrets run``), which reads them again, a token refreshed.
-    Of several sign-in methods: the one chosen here, else the first whose every variable is there."""
-    from flow_sdk.builtin.credential import Credential, CredentialNotFound  # noqa: PLC0415
-    from flow_sdk.schema.data_spec.credential_status_spec import way_order, ways  # noqa: PLC0415
+    Of several sign-in methods: the one status names (``satisfied_method``); none met, what that one lacks."""
+    from flow_sdk.builtin.credential_status import _grant_key, oauth_states  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.credential_spec import satisfied_method  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.credential_status_spec import active_way, way_order, ways  # noqa: PLC0415
 
-    project = await get_project(project_id)
-    try:
-        spec = await Credential.get(name, project)
-    except CredentialNotFound as e:
-        raise CredentialError(f"no credential named {name!r} here") from e
+    spec = await credential_named(name, await get_project(project_id))
+    if spec is None:
+        raise CredentialError(f"no credential named {name!r} here")
     vars = spec.vars or {}
     grouped = ways(vars)
-    one_of = {member for members in grouped.values() for member in members}
-    always = [n for n, var in vars.items() if n not in one_of and not var.is_cli]
-    answers: dict[str, dict] = {}
-    for method in way_order(vars, spec.chosen, grouped) or [""]:
-        got = await load(project_id, [*always, *(m for m in grouped.get(method, []) if not vars[m].is_cli)])
-        # An optional variable nobody gave is no reason to refuse.
-        got["missing"] = [m for m in got["missing"] if vars[m["name"]].is_must or vars[m["name"]].is_one_of]
-        answers[method] = got
-        if not got["missing"]:
-            break
-    # None is met: say what the recommended method lacks.
-    got = got if not got["missing"] else answers.get(spec.recommended) or next(iter(answers.values()))
-    loaded = sorted(got["values"])
+    got = await load(project_id, [n for n, var in vars.items() if not var.is_cli])
+    held = set(got["values"])
+    uncovered = None
+    if spec.signin_methods:
+        grants = await oauth_states([spec])
+
+        def covered(need) -> bool:
+            return grants.get(_grant_key(need.provider, need.scopes, need.group), ("missing", []))[0] == "connected"
+
+        verdict = satisfied_method(spec, held, covered, spec.chosen)
+        method, uncovered = verdict.method, verdict.connection
+    else:  # a row from before sign-in methods: the either-or is on its variables
+        method = active_way(vars, spec.chosen, held.__contains__, grouped) or next(iter(way_order(vars, grouped=grouped)), "")
+    other = {m for way, members in grouped.items() if way != method for m in members}
+    # Another method's variable is not asked for, nor an optional one nobody gave.
+    missing = [
+        m for m in got["missing"]
+        if m["name"] not in other and (vars[m["name"]].is_must or vars[m["name"]].is_one_of)
+    ]
+    if uncovered is not None:
+        # Signed in without every scope the method needs: a token that the provider will refuse is not loaded.
+        short = {n for n in grouped.get(method, []) if vars[n].is_oauth and n in held}
+        group = f" --group {uncovered.group}" if uncovered.group else ""
+        missing += [
+            {"name": n, "why": f"signed in without every permission: flow connections connect {uncovered.provider}{group}"}
+            for n in sorted(short)
+        ]
+        other |= short
+    loaded = sorted(held - other)
     return {
         "name": name,
         "loaded": loaded,
-        "missing": got["missing"],
+        "missing": missing,
         "run": f"flow secrets run {','.join(loaded)} -- <command>" if loaded else "",
     }
 

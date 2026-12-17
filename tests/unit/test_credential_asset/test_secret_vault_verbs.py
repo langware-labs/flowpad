@@ -434,15 +434,22 @@ async def test_loading_a_credential_answers_names_and_the_run_command_never_a_va
     async def read(names, _project):
         return {n: SecretStr("v") for n in names if n == "MAIL_ADDRESS"}
 
+    async def grants(keys):
+        return {key: (state, []) for key in keys}
+
     monkeypatch.setattr(provider_registry, "token_for", token_for)
     monkeypatch.setattr("flow_sdk.secrets.active.read_from_vault", read)
-    held = True
+    monkeypatch.setattr("flow_sdk.builtin.credential_status.grant_states", grants)
+    held, state = True, "connected"
     got = await svc.load_credential("mail", pid)
     assert got == {
         "name": "mail", "loaded": ["MAIL_ADDRESS", "MAIL_TOKEN"], "missing": [],
         "run": "flow secrets run MAIL_ADDRESS,MAIL_TOKEN -- <command>",
     }
-    held = False
+    state = "partial"  # signed in, short of a scope: the same verdict the Credentials screen shows
+    got = await svc.load_credential("mail", pid)
+    assert got["loaded"] == ["MAIL_ADDRESS"] and [m["name"] for m in got["missing"]] == ["MAIL_TOKEN"]
+    held, state = False, "missing"
     got = await svc.load_credential("mail", pid)
     assert [m["name"] for m in got["missing"]] == ["MAIL_TOKEN"] and "tok" not in str(got)
     with pytest.raises(svc.CredentialError, match="no credential named 'nope'"):

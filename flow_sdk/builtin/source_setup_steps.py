@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 from datetime import timezone
-from typing import Optional
+from typing import Any, Optional
 
 from flow_sdk.builtin.message_channel_routes import _claims_for, _parent_rank
 from flow_sdk.fs_store.type_id import TypeId
@@ -13,6 +13,23 @@ from flow_sdk.schema.data_spec.webhook_spec import WebhookDelivery
 from flow_sdk.utils.serialization import iso_to_utc
 
 logger = logging.getLogger(__name__)
+
+
+async def _post_unless_unconfigured(
+    entity_type: str, action: str, payload: dict, *, entity_id: Optional[str] = None
+) -> Any:
+    """POST to the hub (a class action, or ``entity_id``'s own); None when this box has no hub configured
+    (Local mode) — the caller's "sign in to Flowpad cloud first" path. Every other hub failure raises."""
+    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+    from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.hub_failure_spec import HubFailureKind  # noqa: PLC0415
+
+    try:
+        return await HubProxy.call("POST", entity_type, entity_id, action, payload=payload)
+    except HubError as e:
+        if e.kind is not HubFailureKind.NOT_CONFIGURED:
+            raise
+        return None
 
 
 class SourceSetupSteps:
@@ -306,7 +323,7 @@ class SourceSetupSteps:
         is empty) lets the hub answer the provider's handshake itself."""
         import secrets  # noqa: PLC0415
 
-        from flow_sdk.builtin.data_source import _hub_claims, _post_unless_unconfigured  # noqa: PLC0415
+        from flow_sdk.builtin.data_source import _hub_claims  # noqa: PLC0415
         from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue  # noqa: PLC0415
         from flow_sdk.schema.data_spec.webhook_spec import WEBHOOK_ROUTE  # noqa: PLC0415
         from flow_sdk.sources.setup_steps import SourceUpdateSpec  # noqa: PLC0415

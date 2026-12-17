@@ -880,7 +880,7 @@ class GraphWorkflowManager:
         try:
             from flow_sdk.builtin.credential_resolver import project_own_env
 
-            workflow = await GraphWorkflow.get_by_id(run.flow.flow_id)
+            workflow = await _resolve_flow_entity(run.flow.flow_id)
             secrets = await project_own_env(getattr(workflow, "project_id", ""))
             result = await run_function_subprocess(run.flow.folder, node, fe, run, folders, secrets)
         except BaseException:

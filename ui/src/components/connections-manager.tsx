@@ -37,7 +37,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { UsageCell } from './connections-manager/usage-cell';
 import { USAGE_EAGER_LIMIT, useCredentialUsage } from './connections-manager/use-credential-usage';
 import { CredentialConnectionRows } from './connections-manager/credential-rows-view';
-import { RequirementChip } from '@src/components/credentials-view/RequirementChip';
 import { FlowpadConnectionRow } from './connections-manager/flowpad-connection-row';
 import { HarnessConnectionRows } from './connections-manager/harness-connection-rows';
 import { methodForOAuthFlow, SignInMethodIcon } from './connections-manager/sign-in-method';
@@ -632,7 +631,6 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
   // array each time defeats the dialog's own memoization.
   const addableSpecs = React.useMemo(() => {
     const added = new Set(credentialRows.map((r) => r.name));
-    // An oauth template is a provider: it is added through the provider list below, never as values to type.
     return credentialTemplates.filter((spec) => !added.has(String(spec.name ?? '')));
   }, [credentialRows, credentialTemplates]);
   // The exact complement of the OAuth rows: not held.

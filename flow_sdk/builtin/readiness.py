@@ -42,7 +42,6 @@ from flow_sdk.schema.data_spec.requirement_spec import (
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 
 if TYPE_CHECKING:
-
     from flow_sdk.builtin.agent import Agent
     from flow_sdk.builtin.deployment import Deployment
 
@@ -157,7 +156,7 @@ async def tool_op(name: str) -> Any:
     return op if op is not None and op.asset_ref and is_running_install_path(op.asset_ref) else None
 
 
-def _tool_fix(name: str, op: Any) -> str:
+def tool_fix(name: str, op: Any) -> str:
     if op is None:
         return f"{name} is not available: Flowpad has no installer for it"
     return f"{name} is not installed: run the project's setup on that machine (`flow project setup`)"
@@ -183,7 +182,7 @@ async def missing_tools(agent: "Agent") -> list[tuple[str, Any]]:
 async def tools_blocker(agent: "Agent") -> str:
     """What a person's own machine lacks for ``agent``, pointing at the project's setup there; ``""`` when
     nothing can be installed by it. Nothing is installed."""
-    return "; ".join(_tool_fix(name, op) for name, op in await missing_tools(agent) if op is not None)
+    return "; ".join(tool_fix(name, op) for name, op in await missing_tools(agent) if op is not None)
 
 
 async def recheck_tools(deployment: "Deployment") -> dict[str, str]:
@@ -195,11 +194,11 @@ async def recheck_tools(deployment: "Deployment") -> dict[str, str]:
     still = {name for name, _ in await missing_tools(agent)} if agent is not None else set()
     problems = {name: why for name, why in deployment.tool_problems.items() if name in still}
     if problems != deployment.tool_problems:
-        await _record_tool_problems(str(deployment.id), problems)
+        await record_tool_problems(str(deployment.id), problems)
     return problems
 
 
-async def _record_tool_problems(deployment_id: str, problems: dict[str, str]) -> None:
+async def record_tool_problems(deployment_id: str, problems: dict[str, str]) -> None:
     from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
 
     # Read now: an install takes minutes, and saving the row held before it would undo what changed meanwhile.
@@ -216,7 +215,7 @@ async def describe_tools(wanted: list[RequirementSpec]) -> list[RequirementSpec]
     for req in wanted:
         if req.kind == REQUIREMENT_TOOL:
             op = await tool_op(req.name)
-            why = "installed when the machine starts" if op is not None else _tool_fix(req.name, None)
+            why = "installed when the machine starts" if op is not None else tool_fix(req.name, None)
             req = req.model_copy(update={"why": why})
         out.append(req)
     return out
@@ -228,13 +227,13 @@ async def _tool_item(req: RequirementSpec, deployment: Optional["Deployment"]) -
 
     op = await tool_op(req.name)
     if op is None:
-        return ReadinessItemSpec(requirement=req, status=STATUS_MISSING, fix=_tool_fix(req.name, None))
+        return ReadinessItemSpec(requirement=req, status=STATUS_MISSING, fix=tool_fix(req.name, None))
     if deployment is None:
         if (await op.check()).exit_code is ExitCode.OK:
             return ReadinessItemSpec(requirement=req, status=STATUS_VERIFIED, where="installed on this computer")
     elif deployment.target.provider in HUB_MADE_PROVIDERS:
         return ReadinessItemSpec(requirement=req, status=STATUS_DECLARED, where="installed when the machine starts")
-    return ReadinessItemSpec(requirement=req, status=STATUS_MISSING, fix=_tool_fix(req.name, op))
+    return ReadinessItemSpec(requirement=req, status=STATUS_MISSING, fix=tool_fix(req.name, op))
 
 
 # ── readiness ─────────────────────────────────────────────────────────────────

@@ -96,7 +96,7 @@ export interface CredentialStatusRow {
   value_store: CredentialValueStore;
   lm_provider: string;
   /** `partial`: some values are missing. */
-  state: 'connected' | 'partial' | 'missing' | 'needs_reauth';
+  state: 'connected' | 'partial' | 'missing';
   vars: CredentialVarStatus[];
   /** The ONE_OF way set up on this machine (the credential row's `setup_choice`); empty when none is chosen. */
   setup_choice?: string;

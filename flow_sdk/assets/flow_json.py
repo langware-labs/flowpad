@@ -94,19 +94,16 @@ def write_dependency(root: Path, dep: FlowDependency, spec: type[AssetFlowJsonSp
     return _update(root, lambda current: current.with_dependency(dep), spec)
 
 
-def write_need(root: Path, name: str, need: DependencySpec) -> str:
+def write_need(root: Path, name: str, need: DependencySpec) -> None:
     """Declare ``need`` (a connection, a Credential, a tool — no folder to fetch) in the project's file under
-    ``name``, or under ``<name>-need`` when that name is another entry's. Answers the name used."""
-    used = []
+    ``name``, or under ``<name>-need`` when that name is another entry's."""
 
     def change(current):
         taken = {**current.dependencies, **current.optional_dependencies}
         key = name if name not in taken else f"{name}-need"
-        used.append(key)
         return current.model_copy(update={"dependencies": {**current.dependencies, key: need}})
 
     _update(root, change)
-    return used[-1]
 
 
 def drop_dependency(root: Path, name: str, spec: type[AssetFlowJsonSpec] = FlowJsonSpec):

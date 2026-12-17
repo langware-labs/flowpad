@@ -27,14 +27,7 @@ from pydantic import computed_field, field_validator, model_validator
 
 from flow_sdk._compat import StrEnum
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing, persist_policy
-from flow_sdk.builtin.message_channel_routes import (  # noqa: F401 — answered_by is read from here too
-    _channel_row,
-    _claims_for,
-    _parent_rank,
-    _place_of,
-    _routed,
-    answered_by,
-)
+from flow_sdk.builtin.message_channel_routes import _claims_for, answered_by  # noqa: F401 — read from here too
 from flow_sdk.builtin.source_messaging import SourceMessaging
 from flow_sdk.builtin.source_needs import _declared_sign_in, _read_why, _sign_in_need, connection_need  # noqa: F401
 from flow_sdk.builtin.source_routing import SourceRouting
@@ -2299,23 +2292,6 @@ async def _hub_claims() -> list[dict]:
     mine = await HubProxy.try_call("GET", "webhook", None, "mine") or {}
     rows = mine.get("webhooks") if isinstance(mine, dict) else None
     return [r for r in rows or [] if isinstance(r, dict)]
-
-
-async def _post_unless_unconfigured(
-    entity_type: str, action: str, payload: dict, *, entity_id: Optional[str] = None
-) -> Any:
-    """POST to the hub (a class action, or ``entity_id``'s own); None when this box has no hub configured
-    (Local mode) — the caller's "sign in to Flowpad cloud first" path. Every other hub failure raises."""
-    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-    from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
-    from flow_sdk.schema.data_spec.hub_failure_spec import HubFailureKind  # noqa: PLC0415
-
-    try:
-        return await HubProxy.call("POST", entity_type, entity_id, action, payload=payload)
-    except HubError as e:
-        if e.kind is not HubFailureKind.NOT_CONFIGURED:
-            raise
-        return None
 
 
 async def reverify_waiting(name: str, project: Any) -> None:

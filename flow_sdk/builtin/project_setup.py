@@ -921,7 +921,7 @@ async def prepare_tools(
     else:
         names = None
     if names is None:
-        problems = {name: readiness._tool_fix(name, op) for name, op in await readiness.missing_tools(agent)}
+        problems = {name: readiness.tool_fix(name, op) for name, op in await readiness.missing_tools(agent)}
     else:
         try:
             problems = await install_tools(names, root=f"deployment-{deployment_id}") if names else {}
@@ -932,8 +932,8 @@ async def prepare_tools(
         logger.warning("deployment %s: %s", deployment_id, "; ".join(problems.values()))
     # A declared tool nothing here installs is still missing after an owner's install, though it was not asked for.
     missing = await readiness.missing_tools(agent) if owner_approved else []
-    unsolved = {n: readiness._tool_fix(n, op) for n, op in missing if op is None}
-    await readiness._record_tool_problems(deployment_id, {**unsolved, **problems})
+    unsolved = {n: readiness.tool_fix(n, op) for n, op in missing if op is None}
+    await readiness.record_tool_problems(deployment_id, {**unsolved, **problems})
     return problems
 
 

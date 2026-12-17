@@ -226,8 +226,7 @@ class CredentialStatusRowSpec(DataSpec):
     #: Its sign-in, for a Credential with sign-in methods (``satisfied_method``): the method met, else the one
     #: to offer and what it lacks. The screens show it; they never work it out.
     signin: Optional[SignInVerdictSpec] = None
-    #: ``connected`` (every MUST value present and one of the ONE_OF ones / the grant held and covering), ``partial`` (some values;
-    #: a grant missing scopes), ``needs_reauth`` (oauth: the grant went stale) or ``missing``.
+    #: ``connected`` (every MUST value present and its sign-in met), ``partial`` (some values) or ``missing``.
     state: str
     vars: list[CredentialVarStatusSpec] = []
     #: The credential declares a ``test`` (the Test button runs it; without one it asks an agent to write it).
