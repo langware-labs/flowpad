@@ -225,7 +225,7 @@ Together, so people reconnect Google once. Desktop and hub release as a pair.
 (`data_source` imports them back; the hub calls that fetch claims stay, tests patch them there). A source's sign-in
 need builders (`connection_need` and its helpers) moved to `builtin/source_needs.py`.
 
-9.4 in progress: 10 upward imports remain (from 23). `wanted_scopes` (which scopes a project's sources and agents want) moved up from `core/oauth` to `core/setup`. A folder's code hash is `utils/hashing.folder_code_hash`; the vault wizard builds its own `flow` commands. The per-loop lock idiom moved to `flow_sdk/utils/loop_locks.py`,
+9.4 in progress: 9 upward imports remain (from 23). `wanted_scopes` (which scopes a project's sources and agents want) moved up from `core/oauth` to `core/setup`. A folder's code hash is `utils/hashing.folder_code_hash`; the vault wizard builds its own `flow` commands. The per-loop lock idiom moved to `flow_sdk/utils/loop_locks.py`,
 and `SecretStoreRef` to `schema/data_spec/secret_store_ref_spec.py`; their old modules re-export them.
 
 ### Open decisions

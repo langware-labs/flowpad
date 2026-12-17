@@ -178,7 +178,7 @@ class SetupRequirementSpec(DataSpec):
     #: The project does not work without it. ``False``: it turns a feature on (an env credential with only
     #: OPTIONAL values, a dependency flow.json marks optional) — listed, never counted toward "Setup required".
     required: bool = True
-    #: Skipped in this project's setup on this machine — read off its record (``core/setup/skip_mark``).
+    #: Skipped in this project's setup on this machine — read off its record (``core/entity/setup_skip_mark``).
     skipped: Optional[SetupSkipSpec] = None
     #: Whether "Skip → Always" can remove it from the project (its asset is the project's own), and if not, why.
     can_skip_always: bool = False

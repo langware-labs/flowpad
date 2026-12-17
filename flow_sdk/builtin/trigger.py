@@ -1873,7 +1873,7 @@ async def set_trigger_on(trigger: Trigger, on: bool, *, notify: bool = True) -> 
     every edit ends: each kind honours off itself (a tag unsubscribes, a schedule's job pauses)."""
     from flow_sdk.builtin.trigger_arming import arm_trigger  # noqa: PLC0415
     from flow_sdk.core.entity.projected_fields import PROJECTION_SENTINEL  # noqa: PLC0415
-    from flow_sdk.core.setup.skip_mark import write_projection  # noqa: PLC0415
+    from flow_sdk.core.entity.setup_skip_mark import write_projection  # noqa: PLC0415
 
     trigger._set_projection("decided", True, PROJECTION_SENTINEL)
     await write_projection(trigger, "enabled", bool(on))
@@ -1886,7 +1886,7 @@ async def set_trigger_on(trigger: Trigger, on: bool, *, notify: bool = True) -> 
 async def set_trigger_delivery(trigger: Trigger, address: object) -> Trigger:
     """Say who gets ``trigger``'s results on THIS machine (empty: nobody) — the only writer of ``deliver_to``.
     The row alone is saved, like ``set_trigger_on``. Raises ``ValueError`` for a value that is no address."""
-    from flow_sdk.core.setup.skip_mark import write_projection  # noqa: PLC0415
+    from flow_sdk.core.entity.setup_skip_mark import write_projection  # noqa: PLC0415
 
     await write_projection(trigger, "deliver_to", delivery_address(address) or None)
     return trigger

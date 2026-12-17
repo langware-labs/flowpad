@@ -1580,15 +1580,15 @@ async def skip_requirement(
 ) -> None:
     """Skip a requirement of ``project``'s setup.
 
-    * ``local`` — a mark on its own record, on this machine (``core/setup/skip_mark``): it stops counting and its
+    * ``local`` — a mark on its own record, on this machine (``core/entity/setup_skip_mark``): it stops counting and its
       tree node settles SKIPPED. Undone by :func:`unskip_requirement`.
     * ``always`` — the requirement stops existing: its ROOTS are uninstalled (a source, an agent, a credential the
       project authored; a dependency leaves flow.json), with every credential they installed, and the removal is
       STAGED in git for the person to commit. Only when every root is the project's own (``can_skip_always``)."""
     import time  # noqa: PLC0415
 
+    from flow_sdk.core.entity.setup_skip_mark import write_setup_skip  # noqa: PLC0415
     from flow_sdk.core.setup.derive import skip_detail  # noqa: PLC0415
-    from flow_sdk.core.setup.skip_mark import write_setup_skip  # noqa: PLC0415
     from flow_sdk.schema.data_spec.asset_setup_spec import SetupSkipSpec  # noqa: PLC0415
 
     req = await requirement_of(project, typeid, name)
@@ -1640,7 +1640,7 @@ def _skip_live(project: "Project", req: SetupRequirementSpec, detail: str) -> No
 
 async def unskip_requirement(project: "Project", typeid: str, *, name: str = "") -> None:
     """Undo a local skip: the requirement is listed and counted again."""
-    from flow_sdk.core.setup.skip_mark import write_setup_skip  # noqa: PLC0415
+    from flow_sdk.core.entity.setup_skip_mark import write_setup_skip  # noqa: PLC0415
 
     req = await requirement_of(project, typeid, name)
     if _marks_project(req):
