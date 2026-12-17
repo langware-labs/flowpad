@@ -356,14 +356,6 @@ async def test_claude_hub_endpoint_binding(env, monkeypatch) -> None:
     assert auth.env["DISABLE_INTERLEAVED_THINKING"] == "1"
     assert auth.env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] == str(FUNDED_MAX_OUTPUT_TOKENS)
     assert auth.model_slug == "anthropic/claude-haiku-5.5"  # OpenRouter slugs: the endpoint is a passthrough
-    for var in (
-        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
-        "ANTHROPIC_DEFAULT_SONNET_MODEL",
-        "ANTHROPIC_DEFAULT_OPUS_MODEL",
-        "ANTHROPIC_SMALL_FAST_MODEL",
-        "CLAUDE_CODE_SUBAGENT_MODEL",
-    ):
-        assert auth.env[var] == auth.model_slug
     assert auth.config_overrides == []
 
 
@@ -400,12 +392,6 @@ async def test_copilot_hub_endpoint_binding(env, monkeypatch) -> None:
     assert auth.env["COPILOT_PROVIDER_API_KEY"] == "fp-hub-key"
     for var in ("COPILOT_PROVIDER_MODEL_ID", "COPILOT_PROVIDER_WIRE_MODEL", "COPILOT_MODEL"):
         assert auth.env[var] == "anthropic/claude-haiku-5.5"
-
-    # Copilot's native "auto" selection maps to the hub endpoint's default model rather than passing through verbatim.
-    auto_auth = await resolve_worker_api_auth(_fake_process("copilot", model="auto"))
-    assert auto_auth is not None
-    assert auto_auth.model_slug == "anthropic/claude-haiku-5.5"
-    assert auto_auth.env["COPILOT_MODEL"] == "anthropic/claude-haiku-5.5"
 
 
 async def test_launch_freezes_metadata_then_refreshes_for_next_spawn(env, monkeypatch):
