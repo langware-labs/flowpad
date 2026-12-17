@@ -176,7 +176,10 @@ rule: a refused sign-in, or a missing scope, moves a source from `active` to `se
 6.5: two different Credentials (yours and the project's) declaring one variable name: setup's row says so and asks
 for another name; saving already refuses it within one scope.
 
-Not started: 6.2, 6.4's Connect inside the app's row, and from phases 2 and 3 the one Connect button and one card per sign-in method.
+6.4, app half: an unconnected sign-in row in the setup dialog has its own Connect (`ConnectButton`, the row's
+provider and group); granting re-reads the list.
+
+Not started: 6.2, and from phases 2 and 3 the one Connect button and one card per sign-in method.
 
 **User gains:** one setup that never sends you to another screen.
 

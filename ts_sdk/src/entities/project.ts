@@ -241,6 +241,8 @@ export interface ProjectSetupRequirement {
   /** pack: `env` (values to provide) or `oauth` (a provider's grant to connect). */
   credential_kind?: 'env' | 'oauth';
   provider?: string;
+  /** oauth: the provider's scope group (empty: its default group). */
+  group?: string;
   scopes?: string[];
   vars: ProjectSetupVar[];
   used_by: string[];
