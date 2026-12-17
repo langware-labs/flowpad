@@ -2076,6 +2076,13 @@ class DataSource(SetupSkippable, Entity):
             }
         )
 
+    @core_action.post(action_name="set_connection_account")
+    async def set_connection_account_action(self) -> ApiResponse:
+        """POST /api/v1/graph/data_source/{id}/set_connection_account — ``{"account": "<address>"}``: which of the
+        person's signed-in accounts this source reads with (``""``: the first)."""
+        await self.set_connection_account(str((await self._body()).get("account") or ""))
+        return ApiSuccessResponse(data={"connection_account": self.connection_account})
+
     @core_action.post(action_name="set_enabled")
     async def set_enabled_action(self) -> ApiResponse:
         """POST /api/v1/graph/data_source/{id}/set_enabled — ``{"enabled": bool}``. Disabled stops polling."""
@@ -2903,6 +2910,7 @@ class DataSource(SetupSkippable, Entity):
             return None
 
         need = await self._verify_connection(driver) or (await self._verify_credentials() if self.holds_rows else None)
+        need = need or await self._which_account()
         if need is not None:
             self.status = SourceStatus.SETUP.value
             self.setup_detail = need.detail
@@ -2990,9 +2998,29 @@ class DataSource(SetupSkippable, Entity):
             return None  # no probe defined — not a failure, just unverifiable
         need = await connection_need(
             provider, driver.cls.connection_probe_url(self.config or {}), why=_read_why(manifest),
-            group=str(manifest.auth.group or ""),
+            group=str(manifest.auth.group or ""), account=self.connection_account,
         )
         return need or await self._missing_grant(provider, manifest)
+
+    async def _which_account(self) -> Optional[SetupNeedSpec]:
+        """Several accounts are signed in where this source reads, and it is tied to none: which one is the
+        person's to say (``set_connection_account``). None when it is tied, reads with no sign-in, or one
+        account is signed in — then there is nothing to ask."""
+        from flow_sdk.builtin.credential_service import shipped_provider_title  # noqa: PLC0415
+        from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+        from flow_sdk.core.oauth.hub_oauth import signed_in_accounts  # noqa: PLC0415
+
+        stype = await DataDriver.find(self.provider or "")
+        if self.connection_account or stype is None:
+            return None
+        ref = (await stype.credentials_for(self)).connection
+        accounts = await signed_in_accounts(ref.provider, ref.group) if ref is not None else []
+        if len(accounts) < 2:
+            return None
+        title = shipped_provider_title(ref.provider) or ref.provider.title()
+        detail = f"Several {title} accounts are signed in. Choose the one {self.name or self.provider} reads."
+        need = _sign_in_need(ref.provider, title, "choose_account", detail)
+        return need.model_copy(update={"group": ref.group, "accounts": accounts})
 
     async def _missing_grant(self, provider: str, manifest) -> Optional[SetupNeedSpec]:
         """A working sign-in that lacks a scope THIS source needs (a read-only grant for a source that writes
@@ -3012,7 +3040,7 @@ class DataSource(SetupSkippable, Entity):
         if not wants:
             return None
         # One read of THIS source's scope group's grant (Gmail's token, not Drive's), whatever the needs.
-        name = await group_credentials(provider, str(manifest.auth.group or ""))
+        name = await group_credentials(provider, str(manifest.auth.group or ""), self.connection_account)
         granted = await granted_scopes(provider, await _connection_user(), name=name)
         for req, scopes in wants:
             if missing := [s for s in scopes if granted and s not in granted]:

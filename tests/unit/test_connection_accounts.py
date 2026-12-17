@@ -82,3 +82,61 @@ async def test_a_source_reads_with_the_account_it_was_bound_to(monkeypatch):
     row = SimpleNamespace(connection_account="home@example.com")
     grant = await credentials._connector("google", "gmail", credentials._account(row))
     assert grant.token.get_secret_value() == "the-token" and asked == [("google", "gmail", "home@example.com")]
+
+
+@pytest.mark.parametrize(
+    "tied, signed_in, asked",
+    [("", ["work@example.com", "home@example.com"], True), ("", ["work@example.com"], False),
+     ("home@example.com", ["work@example.com", "home@example.com"], False)],
+)
+async def test_setup_asks_which_account_only_when_several_match(monkeypatch, tied, signed_in, asked):
+    from flow_sdk.builtin.data_driver import DataDriver
+    from flow_sdk.builtin.data_source import DataSource
+    from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
+    from flow_sdk.sources.credentials import ResolvedSecrets
+
+    async def credentials_for(_source):
+        return ResolvedSecrets(connection=ConnectionRef(provider="google", group="gmail"))
+
+    async def find(_provider):
+        return SimpleNamespace(credentials_for=credentials_for)
+
+    async def accounts(_provider, _group=""):
+        return signed_in
+
+    monkeypatch.setattr(DataDriver, "find", staticmethod(find))
+    monkeypatch.setattr(hub_oauth, "signed_in_accounts", accounts)
+    source = SimpleNamespace(provider="gmail", name="Mail", connection_account=tied)
+
+    need = await DataSource._which_account(source)
+    assert (need is not None) is asked
+    if asked:
+        assert (need.state, need.group, need.accounts) == ("choose_account", "gmail", signed_in)
+
+
+async def test_a_copy_of_a_token_the_hub_renamed_reads_needs_reconnect(monkeypatch):
+    """A connection made before the hub renamed its connector is still held here, but can never be refreshed."""
+    from flow_sdk.core import oauth
+    from flow_sdk.core.entity.entity_env.env_types import EntityEnvVars, EnvStatusEnum, EnvVarStatus
+    from flow_sdk.core.oauth import hub_mirror
+
+    old = {"access_token": "t", hub_mirror._MARKER: {"credential_name": "OLDNAME_OAUTH_USER_TOKEN"}}
+    stored = {"google_credentials": old}
+
+    async def read(_user, name, _key=None):
+        return stored[name]
+
+    monkeypatch.setattr("flow_sdk.request_context.methods.stored_user_credentials", read)
+    hub = EntityEnvVars(values=[EnvVar(name="google", ref_name="GOOGLE_OAUTH_USER_TOKEN")])
+    row = EnvVarStatus(name="google", ref_name="google_credentials", var_status=EnvStatusEnum.AVAILABLE)
+    user = SimpleNamespace(id="u-1")
+
+    await oauth._mark_renamed_copies(EntityEnvVars(values=[row]), hub, user)
+    assert row.needs_reauth, "held, but only a new sign-in makes it work"
+
+    # The same connection, signed in again: the copy names the hub's token — one account's own name included.
+    for name in ("GOOGLE_OAUTH_USER_TOKEN", "GOOGLE_OAUTH_USER_TOKEN__ACCT_0A1B2C3D4E5F"):
+        stored["google_credentials"] = {"access_token": "t", hub_mirror._MARKER: {"credential_name": name}}
+        row.needs_reauth = False
+        await oauth._mark_renamed_copies(EntityEnvVars(values=[row]), hub, user)
+        assert not row.needs_reauth

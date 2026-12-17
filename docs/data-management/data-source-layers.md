@@ -222,6 +222,13 @@ list has one row per provider, group and account (`ConnectionSpec.account_key`, 
 account" in a row's menu, and `flow connections connect|test|disconnect` take `--account` (`connect` also
 `--add-account`). 7.3, first half: a source is tied to an account by `DataSource.connection_account` (private to
 this machine, never in git; `set_connection_account`), which its token read follows.
+
+7.3 and 7.4 done, not released. Setup asks which account only when several are signed in where the source reads and
+it is tied to none (`DataSource._which_account`: a `choose_account` need listing the addresses; the source setup
+dialog shows one button per address and sets up again). A copy of a token the hub now keeps under another name
+(a connection made before 7.6) reads "Needs reconnect" in the Connections list and a new sign-in replaces it
+(`hub_mirror.mirrors_another_name`). **Left of phase 7:** 7.1's local half (a sign-in with this machine's own client
+still keeps one token per provider; it needs a place to list local accounts, a design question) and 7.5 (the owner's).
 **Cost:** a desktop that was not updated loses Google until it updates.
 
 #### Phase 8: load everywhere

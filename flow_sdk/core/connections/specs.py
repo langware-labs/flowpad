@@ -129,6 +129,7 @@ async def _group_rows(row, user) -> list[ConnectionSpec]:
     entries = [e for e in (getattr(row, "oauth_groups", None) or []) if e.get("name") != default]
     if not entries or user is None:
         return []
+    from flow_sdk.core.oauth.hub_mirror import mirrors_another_name  # noqa: PLC0415
     from flow_sdk.core.oauth.provider_registry import granted_scopes, group_credentials  # noqa: PLC0415
     from flow_sdk.request_context.methods import stored_user_credentials  # noqa: PLC0415
 
@@ -137,14 +138,20 @@ async def _group_rows(row, user) -> list[ConnectionSpec]:
         group = str(entry["name"])
         name = await group_credentials(row.name, group)
         try:
-            held = bool(name) and bool(await stored_user_credentials(user, name, user.id))
+            stored = await stored_user_credentials(user, name, user.id) if name else None
         except Exception:  # noqa: BLE001 — not held here
-            held = False
+            stored = None
+        # A copy of a token the hub renamed can never be refreshed: held, but it needs a new sign-in.
+        renamed = mirrors_another_name(stored, str(entry.get("credentials_name") or ""))
+        held = bool(stored) and not renamed
+        state = ConnectionState.NEEDS_REAUTH if renamed else (
+            ConnectionState.CONNECTED if held else ConnectionState.DISCONNECTED
+        )
         title = str(entry.get("title") or group.title())
         out.append(ConnectionSpec(
             provider=row.name, group=group, display_name=f"{_display_name(row)} — {title}",
             kind=ConnectionKind.OAUTH,
-            state=ConnectionState.CONNECTED if held else ConnectionState.DISCONNECTED, connected=held,
+            state=state, connected=held,
             credential_ref=name or "", scopes=tuple(entry.get("scopes") or ()),
             granted_scopes=await granted_scopes(row.name, user, name=name) if held else (), icon=row.icon or "",
         ))

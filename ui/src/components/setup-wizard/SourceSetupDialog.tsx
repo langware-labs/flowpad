@@ -141,6 +141,19 @@ export function SourceSetupPanel({
   });
   const done = !running && tree?.state === 'done';
   useEffect(() => onListening?.(done), [done, onListening]);
+  // Several accounts are signed in and the source is tied to none: the person says which, then setup goes on.
+  const account =
+    !running && !setup.starting && !signIn
+      ? (source.setup_needs ?? []).find((n) => n.state === 'choose_account' && n.accounts?.length)
+      : undefined;
+  const chooseAccount = async (address: string) => {
+    try {
+      await source.setConnectionAccount(address);
+      begin();
+    } catch (e) {
+      setRefused(errorMessage(e, t`Could not choose the account.`));
+    }
+  };
 
   return (
     <div className="flex flex-col gap-4" data-testid="source-setup-panel">
@@ -196,6 +209,30 @@ export function SourceSetupPanel({
                 </>
               )}
             </div>
+          </div>
+        </div>
+      )}
+      {account && (
+        <div className="flex flex-col gap-3 rounded border p-3" data-testid="source-setup-account">
+          <div className="flex flex-col gap-1">
+            <h1 className="text-base font-medium">
+              <Trans>Which {account.title} account?</Trans>
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              <Trans>Several are signed in. {name} reads one of them.</Trans>
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {(account.accounts ?? []).map((address) => (
+              <Button
+                key={address}
+                variant="outline"
+                onClick={() => void chooseAccount(address)}
+                data-testid={`source-setup-account-${address}`}
+              >
+                {address}
+              </Button>
+            ))}
           </div>
         </div>
       )}

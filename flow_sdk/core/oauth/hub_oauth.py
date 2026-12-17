@@ -312,6 +312,15 @@ def _of_account(scope: ScopeGroup, provider: str, row: Any, account: str) -> Sco
     )
 
 
+async def signed_in_accounts(provider: str, group: str = "") -> list[str]:
+    """The accounts signed in to ``provider``'s scope ``group``, as a person reads them (addresses). Empty when
+    the hub names none."""
+    scope = await resolve_group(provider, group)
+    row = await hub_provider_row(provider)
+    listed = [a for a in (getattr(row, "oauth_accounts", None) or []) if str(a.get("group") or "") == scope.name]
+    return [str(a["identity"]) for a in listed if a.get("identity")]
+
+
 async def resolve_group(provider: str, group: str, account: str = "") -> ScopeGroup:
     """``group`` of ``provider`` as the hub defines it, for one ``account`` (:func:`_of_account`).
     The default group — and any group on a hub that predates

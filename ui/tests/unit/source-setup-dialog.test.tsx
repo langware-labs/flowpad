@@ -156,6 +156,22 @@ describe('SourceSetupDialog', () => {
     expect(startSetup).toHaveBeenCalledTimes(2);
   });
 
+  it('with several accounts signed in and none chosen, asks which, ties the source to it and sets up again', async () => {
+    const { source, startSetup } = sourceWhoseRunReads(idle, { ...idle, tree: tree('failed', 'Choose an account') });
+    source.setup_needs = [
+      { kind: 'connection', name: 'google', title: 'Google', state: 'choose_account', accounts: ['work@x.com', 'home@x.com'] },
+    ];
+    source.setConnectionAccount = vi.fn(async () => {});
+    render(<SourceSetupDialog source={source} onClose={vi.fn()} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    await tick();
+    expect(screen.getByTestId('source-setup-account').textContent).toContain('Which Google account?');
+    fireEvent.click(screen.getByTestId('source-setup-account-home@x.com'));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(source.setConnectionAccount).toHaveBeenCalledWith('home@x.com');
+    expect(startSetup).toHaveBeenCalledTimes(2);
+  });
+
   it('a setup that cannot start says why, in the server’s words', async () => {
     const { source } = sourceWhoseRunReads(idle);
     source.startSetup = async () => {

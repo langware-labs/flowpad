@@ -186,10 +186,10 @@ def google(monkeypatch):
     async def token_for(provider, *, name=None, group="", **_kw):
         return held.get(name or await group_credentials(provider, group) or "google_credentials")
 
-    async def group_credentials(provider, group):
+    async def group_credentials(provider, group, account=""):
         return None if group in ("", "drive") else f"google_{group}_credentials"
 
-    async def hub_test_provider(provider, group=""):
+    async def hub_test_provider(provider, group="", account=""):
         tested.append((provider, group))
         return answer or None
 

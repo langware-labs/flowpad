@@ -237,7 +237,7 @@ async def test_a_source_in_a_scope_group_is_checked_against_that_groups_grant(pr
     async def held(_provider, _user, *, name=None):
         return grants.get(name or "google_credentials", ())
 
-    async def group_token(_provider, group):
+    async def group_token(_provider, group, _account=""):
         return f"google_{group}_credentials" if group else None
 
     monkeypatch.setattr(provider_registry, "granted_scopes", held)

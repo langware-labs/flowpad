@@ -155,7 +155,7 @@ async def test_secret_keys_load_from_the_bound_store_before_the_machine_secret_a
 async def test_a_connector_reads_the_bound_connection(monkeypatch):
     asked: list[str] = []
 
-    async def token_for(provider, name=None):
+    async def token_for(provider, name=None, **_which):
         asked.append(provider)
         return f"token-for-{provider}"
 

@@ -40,15 +40,16 @@ def _read_why(manifest) -> str:
 
 
 async def connection_need(
-    provider: str, url: Optional[str] = None, why: str = "", group: str = ""
+    provider: str, url: Optional[str] = None, why: str = "", group: str = "", account: str = ""
 ) -> Optional[SetupNeedSpec]:
     """None when ``provider``'s sign-in works for what runs here (``provider_probe.connection_answer``);
     otherwise the need it is — the answer a source's Verify and its setup step's sign-in node both give.
-    ``group``: the provider's scope group the source reads through (Google's ``calendar``) — its sign-in is its own."""
+    ``group``: the provider's scope group the source reads through (Google's ``calendar``) — its sign-in is its
+    own. ``account``: the account the source is tied to, of several signed in."""
     from flow_sdk.builtin.credential_service import _provider_title  # noqa: PLC0415
     from flow_sdk.core.oauth.provider_probe import connection_answer  # noqa: PLC0415
 
-    data = await connection_answer(provider, url or None, group=group)
+    data = await connection_answer(provider, url or None, group=group, account=account)
     if data.get("ok") is not False:
         return None
     code = str(data.get("code") or "")

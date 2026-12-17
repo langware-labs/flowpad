@@ -95,6 +95,7 @@ async def _declared(credential: str, keys: dict[str, str], row: Any) -> Resolved
     return ResolvedSecrets(
         shape=AuthShape.SECRETS, values=values, choice=choice,
         token=grant.token if grant else None, identity=grant.identity if grant else "",
+        connection=grant.connection if grant else None,
     )
 
 
@@ -167,15 +168,20 @@ async def _covers(oauth: Any, account: str = "") -> bool:
 async def _connector(
     provider: str, group: str = "", account: str = "", *, first: Optional[str] = None
 ) -> ResolvedSecrets:
-    """The provider's grant: a scope group's token (of ``account``, when the source is bound to one), else ``first`` when it is held (a named token the caller wants
-    before the person's — a connector source's app token), else the person's own."""
+    """The provider's grant: a scope group's token (of ``account``, when the source is bound to one), else
+    ``first`` when it is held (a named token the caller wants before the person's — a connector source's app
+    token), else the person's own."""
     from flow_sdk.core.oauth.provider_registry import token_for  # noqa: PLC0415
 
-    if group or account:
-        token = await token_for(provider, group=group, account=account)
-    else:
-        token = (await token_for(provider, name=first) if first else None) or await token_for(provider)
-    return ResolvedSecrets(shape=AuthShape.CONNECTOR, token=SecretStr(token)) if token else ResolvedSecrets()
+    from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef  # noqa: PLC0415
+
+    app = await token_for(provider, name=first) if first and not (group or account) else None
+    token = app or await token_for(provider, group=group, account=account)
+    if not token:
+        return ResolvedSecrets()
+    # The person's own token says which connection it is; the provider's app token is nobody's account.
+    ref = None if app else ConnectionRef(provider=provider, group=group, account=account)
+    return ResolvedSecrets(shape=AuthShape.CONNECTOR, token=SecretStr(token), connection=ref)
 
 
 async def _identity(provider: str, token: str, group: str = "", account: str = "") -> str:

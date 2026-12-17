@@ -107,3 +107,6 @@ class SetupNeedSpec(DataSpec):
     #: A connection's scope group (Google's ``gmail``) and the scopes its grant lacks — what Reconnect asks for.
     group: str = ""
     scopes: list[str] = Field(default_factory=list)
+    #: ``state == "choose_account"``: the accounts signed in where the source reads, as a person reads them
+    #: (addresses) — it is tied to none, so the person says which.
+    accounts: list[str] = Field(default_factory=list)

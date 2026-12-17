@@ -107,7 +107,8 @@ async def get_oauth_providers_as_env_table(user=None) -> EntityEnvVars:
     from flow_sdk.core.oauth.hub_providers import hub_held_providers, hub_provider_rows, union_providers  # noqa: PLC0415
     from flow_sdk.core.entity.entity_env.env_types import EnvStatusEnum  # noqa: PLC0415
 
-    providers = union_providers(oauth_provider_rows(), await hub_provider_rows())
+    hub_rows = await hub_provider_rows()
+    providers = union_providers(oauth_provider_rows(), hub_rows)
     # No user, nobody holds anything: merged against an empty table, so every row is
     # still an ``EnvVarStatus`` (MISSING) and readers never branch on the row type.
     table = merge_env_tables(providers, user.get_env_table() if user is not None else EntityEnvVars())
@@ -117,7 +118,28 @@ async def get_oauth_providers_as_env_table(user=None) -> EntityEnvVars:
     for row in table.values:
         if row.var_status == EnvStatusEnum.MISSING and (row.name or "").strip().lower() in held:
             row.var_status = EnvStatusEnum.AVAILABLE
+    await _mark_renamed_copies(table, hub_rows, user)
     return table
+
+
+async def _mark_renamed_copies(table: EntityEnvVars, hub_rows: EntityEnvVars, user) -> None:
+    """A held copy of a token the hub now keeps under another name reads "Needs reconnect": the hub renamed
+    the connection, so the copy can never be refreshed, and a new sign-in replaces it."""
+    from flow_sdk.core.entity.entity_env.env_types import EnvStatusEnum  # noqa: PLC0415
+    from flow_sdk.core.oauth.hub_mirror import mirrors_another_name  # noqa: PLC0415
+    from flow_sdk.request_context.methods import stored_user_credentials  # noqa: PLC0415
+
+    hub_names = {r.name.strip().lower(): r.ref_name for r in hub_rows.values if r.name and r.ref_name}
+    for row in table.values:
+        hub_name = hub_names.get((row.name or "").strip().lower())
+        if user is None or not hub_name or not row.ref_name or row.var_status != EnvStatusEnum.AVAILABLE:
+            continue
+        try:
+            stored = await stored_user_credentials(user, row.ref_name, user.id)
+        except Exception:  # noqa: BLE001 — not held on this machine: nothing to mark
+            continue
+        if mirrors_another_name(stored, hub_name):
+            row.needs_reauth = True
 
 
 async def resolve_user_credentials_name(provider: str) -> Optional[str]:

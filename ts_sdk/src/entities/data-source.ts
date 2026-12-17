@@ -495,6 +495,12 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
     return this.post('stop');
   }
 
+  /** Tie the source to one of the person's signed-in accounts, by its address (`''`: the first). Kept on this
+   *  computer only. */
+  async setConnectionAccount(account: string): Promise<void> {
+    await this.post('set_connection_account', { account });
+  }
+
   /** Stop polling, or resume it. A resumed source returns to where it stood and its driver re-checks
    *  it; this row takes where it landed — `active`, or `setup` with what it still waits on. */
   async setEnabled(enabled: boolean): Promise<void> {
@@ -581,6 +587,8 @@ export interface SetupNeed {
   /** A connection's scope group (`gmail`) and, after a refusal, the scopes its grant lacks. */
   group?: string;
   scopes?: string[];
+  /** `state: 'choose_account'`: the accounts signed in where the source reads (addresses) — it is tied to none. */
+  accounts?: string[];
 }
 
 /** What `DataSource.verify` answers — the same shape the stream inbox's attention bar shows in place. */
