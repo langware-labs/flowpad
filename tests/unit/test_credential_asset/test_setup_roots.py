@@ -292,3 +292,22 @@ async def test_two_credentials_with_one_variable_name_are_told_to_rename_one(pro
 
     (own,) = [r for r in await project_setup.collect_requirements(project) if r.name == "project-api"]
     assert "shares a variable name with mine-api" in own.note
+
+
+async def test_a_connection_the_projects_flow_json_names_is_its_need_and_always_drops_the_entry(
+    project, templates, monkeypatch
+):
+    """A project says what it needs itself in ``flow.json``, in the one dependency shape — no Credential stands
+    in for a connection."""
+    _only(monkeypatch)
+    root = Path(project.fs_storage_mount_path)
+    (root / "flow.json").write_text('{"dependencies": {"chat": {"connection": {"provider": "slack", "scopes": ["chat:write"]}}}}')
+    _commit_all(root)
+
+    (slack,) = [r for r in await project_setup.collect_requirements(project) if r.is_oauth]
+    assert (slack.requirement.name, slack.requirement.scopes, slack.used_by) == ("slack", ["chat:write"], ["project"])
+    assert slack.required and slack.can_skip_always, slack.why_not_always
+
+    await project_setup._uninstall(project, slack.roots)
+    assert not [r for r in await project_setup.collect_requirements(project) if r.is_oauth]
+    assert "flow.json" in _staged(root)

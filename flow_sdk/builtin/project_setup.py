@@ -64,6 +64,7 @@ from flow_sdk.schema.data_spec.requirement_spec import REQUIREMENT_CONNECTION, R
 from flow_sdk.schema.data_spec.wizard_spec import WizardSpec
 
 if TYPE_CHECKING:
+    from flow_sdk.builtin.agent import Agent
     from flow_sdk.builtin.credential import Credential
     from flow_sdk.builtin.data_source import DataSource
     from flow_sdk.builtin.project import Project
@@ -221,7 +222,11 @@ async def _needs_of_roots(project: "Project", known: Any = None) -> _Needs:
     then what each of the project's agents authored. A driver or template alone needs nothing. ``known``:
     ``(credentials in scope, shipped templates)`` already read by the caller."""
     from flow_sdk.builtin.readiness import authored_requirements  # noqa: PLC0415
-    from flow_sdk.builtin.source_requirements import connection_of, requirements_of_source  # noqa: PLC0415
+    from flow_sdk.builtin.source_requirements import (  # noqa: PLC0415
+        connection_of,
+        requirements_of_dependencies,
+        requirements_of_source,
+    )
     from flow_sdk.schema.data_spec.requirement_spec import (  # noqa: PLC0415
         REQUIREMENT_CREDENTIAL,
         REQUIREMENT_VARIABLE,
@@ -274,7 +279,31 @@ async def _needs_of_roots(project: "Project", known: Any = None) -> _Needs:
                         note=f"{root.name} needs {name}, and no credential declares it",
                     )
                 )
+    # What the project's own ``flow.json`` names without a location: a connection, a Credential, a tool.
+    mount = str(getattr(project, "fs_storage_mount_path", "") or "")
+    for entry, dep in (await asyncio.to_thread(_own_needs, mount)).items():
+        root = RootRef(
+            typeid=str(project.typeid), kind=ROOT_DEPENDENCY, name=entry, asset_ref=str(Path(mount) / "flow.json")
+        )
+        reqs = await requirements_of_dependencies([dep], project, used_by=[PROJECT], derived=False, known=known)
+        for name in [name for req in reqs if (name := need(req, root))]:
+            needs.gaps.append(
+                SetupRequirementSpec(
+                    kind=REQUIREMENT_GAP,
+                    name=name,
+                    used_by=[PROJECT],
+                    roots=[root],
+                    note=f"the project needs {name}, and no credential declares it",
+                )
+            )
     return needs
+
+
+def _own_needs(mount: str) -> dict[str, Any]:
+    """The entries of the project's ``flow.json`` that name a need, not a folder to fetch (an id or a location)."""
+    from flow_sdk.assets import flow_json  # noqa: PLC0415
+
+    return {name: dep for name, dep in flow_json.read(Path(mount) if mount else None).declared().items() if not dep.located}
 
 
 async def _tool_rows(project: "Project", needs: _Needs, skips: dict) -> list[SetupRequirementSpec]:
@@ -345,8 +374,9 @@ def _setup_var(env_var: str, var: Any, *, login: str, present: bool = False) -> 
 
 
 def _names(roots: list[RootRef]) -> list[str]:
-    """``used_by`` as it reads: each root's name — ``project`` for a credential the project authored itself."""
-    return _union(PROJECT if r.kind == ROOT_CREDENTIAL else r.name for r in roots)
+    """``used_by`` as it reads: each root's name — ``project`` for what the project declared itself (a credential
+    it authored, an entry of its ``flow.json``)."""
+    return _union(PROJECT if r.kind in (ROOT_CREDENTIAL, ROOT_DEPENDENCY) else r.name for r in roots)
 
 
 def _from_row(row: "CredentialStatusRowSpec", roots: list[RootRef], project: "Project") -> SetupRequirementSpec:

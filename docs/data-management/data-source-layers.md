@@ -125,8 +125,11 @@ Not done here, moved on:
 | 4.2 | The optional mark survives into setup's requirement, and `ReadinessItemSpec.blocks` is false for an optional need: it is suggested, never a reason to refuse a deploy |
 
 Still open:
-- 4.3 needs a decision: a project has no field for its own needs. flow.json's `dependencies` are other
-  projects; today a project declares a connection only as a `kind: oauth` Credential, which phase 9 removes.
+- 4.3 done (2026-12-17): a project says what it needs itself in its `flow.json`, in the one dependency shape
+  (`"dependencies": {"chat": {"connection": {"provider": "slack", "scopes": ["chat:write"]}}}`; `optionalDependencies`
+  for a suggestion). Setup reads every entry that names a need and not a folder to fetch (`project_setup._own_needs`):
+  a connection, a Credential by name, a tool. The row reads "for project", and Skip, always removes the entry. No
+  separate `connections` list: the entry shape already existed and was only never read.
 - 4.4, second half: a Credential holding none of its values, whose sign-in verdict names a connection, reads in
   readiness as that connection's need, with its connect command. The first half (an inline Credential becomes a
   real one) is not started. 4.5: the deploy gate has Connect on a connection not held on this computer; agents and
