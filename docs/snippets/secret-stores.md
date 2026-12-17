@@ -261,7 +261,7 @@ environment.
 A data source names the variables it needs in its manifest:
 
 ```json
-{ "name": "gmail", "auth": { "credential": "gmail", "vars": { "GMAIL_ADDRESS": "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD": "GMAIL_APP_PASSWORD" } } }
+{ "name": "gmail", "dependencies": { "gmail": { "credential": "gmail", "vars": { "GMAIL_ADDRESS": "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD": "GMAIL_APP_PASSWORD" } } } }
 ```
 
 ```python
@@ -269,7 +269,7 @@ from flow_sdk.builtin.data_source import DataSource
 from flow_sdk.secrets import SecretStore
 
 source = await DataSource.get("work gmail")  # the one instance with that name
-names = source.credentials.names()           # ["GMAIL_ADDRESS", "GMAIL_APP_PASSWORD"] — from the manifest's auth
+names = source.credentials.names()           # ["GMAIL_ADDRESS", "GMAIL_APP_PASSWORD"] — from the manifest's dependencies
 
 store = await SecretStore.get()       # default: the current project's .env.local
 await store.validate_keys(names)      # MissingSecrets if the file lacks any
@@ -279,23 +279,24 @@ async with await source.open() as live:  # open() loads `names` from the bound s
     ...
 ```
 
-What a source reads, per manifest `auth` shape — through the dependency it signs in with (`declared_dependencies.sign_in_of`, then `ingest/credentials.resolve_credentials`):
+What a source reads, per shape of the dependency it signs in with — its driver's first entry, or its own entry of the same name (`declared_dependencies.sign_in_of`, then `ingest/credentials.resolve_credentials`). A driver file that still writes `auth` is refused; the names below are the shapes a dependency takes:
 
-* **`env`** — the names, from the bound store. Unbound: the default store
+* **an inline Credential of plain variables** — the names, from the bound store. Unbound: the default store
   (`SecretStore.get()`, when there is a current project), then the process
   environment for any name still missing.
 
-* **`secrets`** — `{value key: machine secret name}`: the value key from the
+* **an inline Credential whose variables name a machine secret** (`secret_ref`) — the value key from the
   bound (or default) store, else the named machine secret. Never the row's
   config — a config is value-free.
 
 * **`credential`** + **`vars`** — `{value key: env var}` of a named credential: from
   the bound store first, else where the deployment that answers the row keeps it. A
   setting that differs per machine (a webhook URL) is one of these, not config. A
-  credential with a ONE_OF group also hands over which way is set up here
-  (`credentials.choice`) and, for a sign-in way, the grant's `token`.
+  credential with several sign-in methods also hands over which one is set up here
+  (`credentials.choice`) and, for a connection method, the grant's `token`. A Credential
+  nobody declared yet (a source saved for Me) is read from the shipped one of that name.
 
-* **`connector`** — the bound connection's provider, else the manifest's
+* **`connection`** — the bound connection's provider, else the manifest's
   ([§6](#6-connections--the-same-pattern-for-accounts)).
 
 No new auth shape: a data source's names are the same `ENV_VAR_NAME`s a
@@ -320,12 +321,14 @@ await home.set_secret_store(await SecretStore.get("vault", {"prefix": "gmail.hom
 ## 6. Connections — the same pattern, for accounts
 
 A data source that acts as an account declares it in its manifest instead of
-variable names — what reading takes in `auth`, and what only writing back takes as a
-`writes` permission:
+variable names — a `connection` dependency: what reading takes in `scopes`, and what only
+writing back takes in `write_scopes`:
 
 ```json
-{ "name": "gdrive", "auth": { "connector": "google", "scopes": ["https://www.googleapis.com/auth/drive.readonly"] },
-  "permissions": { "permission.google.drive.write": { "mechanism": "oauth", "oauth_scopes": ["https://www.googleapis.com/auth/drive"], "writes": true } } }
+{ "name": "gdrive", "dependencies": { "connection.google.drive": { "connection": {
+    "provider": "google", "group": "drive",
+    "scopes": ["https://www.googleapis.com/auth/drive.readonly"],
+    "write_scopes": ["https://www.googleapis.com/auth/drive"] } } } }
 ```
 
 `source.connections` is what THIS source needs: a source that writes back (the default) asks for both, a
@@ -406,15 +409,15 @@ each var `present`, `found_in: "env"`; it never carries a value.
 It **collects** what the project's installed roots need — its data sources, agents, dependencies and
 the credentials it authored itself (each requirement lists its `roots`; a driver or a template alone
 needs nothing, and collecting declares nothing) — from the dependencies of every data source it holds
-(`declared_dependencies`: its driver's `auth` and `permissions`, then its own) — a driver's
-`auth.connector` is a connection, `auth.credential` a credential, and `auth.env` /
-`auth.secrets` names map to whichever credential (declared, else a shipped template) declares
-them. A name nothing declares is reported, never guessed. It then **compiles** a wizard, held in
+(`declared_dependencies`: its driver's `dependencies` and `permissions`, then its own) — a
+`connection` entry is a connection, a `credential` entry a Credential (named, or written inline),
+and a plain variable name maps to whichever credential (declared, else a shipped template) declares
+it. A name nothing declares is reported, never guessed. It then **compiles** a wizard, held in
 memory and never written, and runs it with the stock runner:
 
 | requirement | steps (each `on_fail: continue`)                                                                  | check                                   |
 | ----------- | ------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| connection  | `flow connections connect <provider>` — consent is a person's click, so there is no AI rung        | `flow connections test <p> --scope …`   |
+| connection  | `flow connections connect <provider> --group <g> --scope …` — consent is a person's click, so there is no AI rung | `flow connections test <p> --group <g> --scope …` |
 | credential  | an `ask` per missing value (masked when `secret`, a file picker when `kind: "file"`), carrying the credential's `setup` as its guide and **AI Assist**; then `flow credentials set <name> --from-inputs` | `flow credentials check <name>`         |
 
 Every `CredentialSpec` carries `setup`: how to obtain its values, written for a person and an

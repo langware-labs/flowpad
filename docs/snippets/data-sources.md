@@ -289,8 +289,8 @@ value; picking three channels in the Add Source dialog creates three sources.
 Pinned by `tests/unit/test_data_sources_snippets.py` (the source itself by
 `flow_sdk/system_projects/flowpad_assistant/agentic-assets/data_driver/gdrive/tests/`).
 
-A Drive source carries no secret in its `config`. Its manifest declares
-`auth.connector: google`, and the token comes from the machine's **Google
+A Drive source carries no secret in its `config`. Its manifest declares a
+`connection` dependency (provider `google`, group `drive`), and the token comes from the machine's **Google
 connection**, made on the Connections screen. The scopes it grants,
 `drive.readonly` and `devstorage.read_only`, are what `gdrive` and `gcs` ask for.
 

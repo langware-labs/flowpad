@@ -177,7 +177,7 @@ class AskOp(ExeData):                         # compute_op.ask — a person
     until_answered: bool                      # no deadline — refuses alongside timeout_seconds
     recheck: bool                             # Send runs the completion check; until it holds the question stays open
     auto_continue: bool                       # the check re-runs while open and closes it by itself; needs recheck + confirm, or choices
-    choices: list[AskChoiceSpec]              # several ways to answer, the person picks one (a ONE_OF credential)
+    choices: list[AskChoiceSpec]              # several ways to answer, the person picks one (a credential with several sign-in methods)
     verify: AskVerifySpec | None              # a check run on the answer before the step it names; None: only send
     origin: AskOriginSpec | None              # where the asked-for credential is declared: a chip opening it there
 

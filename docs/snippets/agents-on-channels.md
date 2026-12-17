@@ -15,7 +15,7 @@ WhatsApp double; both variants are also proven in Docker by
 
 ## 1. The credential, once
 
-A channel's secrets are a **credential** the driver declares (`auth.credential` in its manifest),
+A channel's secrets are a **credential** the driver declares (a `credential` entry of its manifest's `dependencies`),
 never config. Declared once per machine (or per project), values in the vault; nothing lands in a
 file a project shares.
 
