@@ -175,6 +175,24 @@ describe('the deploy gate', () => {
 
     await waitFor(() => expect(authorize).toHaveBeenCalledWith('google', ['permission.google.drive.read']));
   });
+
+  it('a connection not held on this computer is connected right here', () => {
+    const gmail = item('google', {
+      requirement: { ...item('x').requirement, kind: 'connection', name: 'google', group: 'gmail' },
+      connection: 'google',
+      fix: 'flow connections connect google --group gmail',
+      remedy: '',
+    });
+    render(
+      <DeploymentSecretsGate
+        project={agent()}
+        deployment={new Deployment(DEPLOYMENT as never)}
+        readiness={readiness([gmail])}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('deployment-secret-connect-google')).toBeInTheDocument();
+  });
 });
 
 describe('the Secrets tab', () => {
