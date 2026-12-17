@@ -1351,7 +1351,7 @@ async def requirement_step(project_id: str, which: str, *, check: bool) -> tuple
             return False, f"Could not ask the hub about {provider}: {exc}"
         return False, f"No {provider} sign-in on this computer or on the hub"
     if kind == "connection":
-        from flow_sdk.builtin.data_source import connection_need  # noqa: PLC0415
+        from flow_sdk.builtin.source_needs import connection_need  # noqa: PLC0415
 
         need = await connection_need(provider, group=named)
         if need is not None:

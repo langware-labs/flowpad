@@ -29,6 +29,7 @@ from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 from flow_sdk._compat import StrEnum
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing, persist_policy
 from flow_sdk.builtin.source_item import MessageSpec
+from flow_sdk.builtin.source_needs import _declared_sign_in, _read_why, _sign_in_need, connection_need  # noqa: F401
 from flow_sdk.builtin.message_channel_routes import (  # noqa: F401 — answered_by is read from here too
     _channel_row,
     _claims_for,
@@ -3183,58 +3184,6 @@ async def resume_waiting(provider: str, group: str = "") -> None:
             for need in source.setup_needs or []
         ):
             await source.verify()
-
-
-def _sign_in_need(provider: str, title: str, state: str, detail: str = "", why: str = "") -> SetupNeedSpec:
-    """The one shape of "this source needs <title> sign-in" — at create, from Verify and from a setup step alike."""
-    return SetupNeedSpec(
-        kind=NEED_CONNECTION,
-        name=provider,
-        title=title,
-        state=state,
-        detail=detail or f"Needs {title} sign-in",
-        why=why,
-    )
-
-
-def _declared_sign_in(driver) -> Optional[SetupNeedSpec]:
-    """The sign-in a driver reads through (its ``auth.connector``), as the need a new source starts with."""
-    manifest = getattr(driver, "manifest", None)
-    connector = manifest.auth.connector if manifest is not None and manifest.auth is not None else ""
-    if not connector:
-        return None
-    from flow_sdk.builtin.credential_service import shipped_provider_title  # noqa: PLC0415
-
-    return _sign_in_need(
-        connector, shipped_provider_title(connector) or connector.title(), "unverified", why=_read_why(manifest)
-    )
-
-
-def _read_why(manifest) -> str:
-    """What reading through a driver's sign-in lets a source do: its first read permission's own reason."""
-    from flow_sdk import permissions  # noqa: PLC0415
-
-    name = getattr(manifest, "name", "") or ""
-    return next((need.why for need in permissions.needs_of_driver(name, writes=False) if need.why), "")
-
-
-async def connection_need(
-    provider: str, url: Optional[str] = None, why: str = "", group: str = ""
-) -> Optional[SetupNeedSpec]:
-    """None when ``provider``'s sign-in works for what runs here (``provider_probe.connection_answer``);
-    otherwise the need it is — the answer a source's Verify and its setup step's sign-in node both give.
-    ``group``: the provider's scope group the source reads through (Google's ``calendar``) — its sign-in is its own."""
-    from flow_sdk.builtin.credential_service import _provider_title  # noqa: PLC0415
-    from flow_sdk.core.oauth.provider_probe import connection_answer  # noqa: PLC0415
-
-    data = await connection_answer(provider, url or None, group=group)
-    if data.get("ok") is not False:
-        return None
-    code = str(data.get("code") or "")
-    state = "missing" if code == "missing_token" else (code or "refused")
-    title = await _provider_title(provider)
-    detail = "" if state == "missing" else str(data.get("detail") or f"{title} did not accept the sign-in")
-    return _sign_in_need(provider, title, state, detail, why)
 
 
 def remove_source_folder(asset_ref: Optional[str]) -> None:
