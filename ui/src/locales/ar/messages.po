@@ -10751,8 +10751,9 @@ msgid "Could not revoke the code"
 msgstr "تعذّر إلغاء الرمز"
 
 #: src/components/automations/MessageRulePage.tsx
+#: src/components/conversation/DiagnosisSummary.tsx
 msgid "Could not run"
-msgstr ""
+msgstr "تعذّر التشغيل"
 
 #. placeholder {0}: a.name
 #: src/components/automations/AutomationsList.tsx
@@ -12980,6 +12981,7 @@ msgstr "جارٍ التشخيص… ستصلك رسالة عند الانتهاء
 
 #: src/components/conversation/asset-review/ContentReviewDialog.tsx
 #: src/components/conversation/channel-attribution.tsx
+#: src/components/conversation/DiagnosisSummary.tsx
 #: src/components/diagnosis-viewer/DiagnosisViewer.tsx
 #: src/components/help/AskForHelpDialog.tsx
 #: src/components/version-popover/diagnosis-report-modal.tsx
@@ -20623,8 +20625,8 @@ msgid "Looking for recent events…"
 msgstr "جارٍ البحث عن الأحداث الأخيرة…"
 
 #: src/components/conversation/DiagnosisSummary.tsx
-msgid "Looking into it…"
-msgstr "جارٍ الفحص…"
+#~ msgid "Looking into it…"
+#~ msgstr "جارٍ الفحص…"
 
 #: src/components/task-receive/IncomingTaskDialog.tsx
 msgid "Looking up project…"
@@ -24411,6 +24413,10 @@ msgstr "ليس جاهزاً بعد"
 msgid "Not reported"
 msgstr "لم يُبلَّغ"
 
+#: src/components/conversation/DiagnosisSummary.tsx
+msgid "Not requested"
+msgstr "لم يُطلب"
+
 #: src/components/tags/MessageTags.tsx
 msgid "Not run"
 msgstr ""
@@ -25102,6 +25108,10 @@ msgstr "على القرص"
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "on first browser step"
 #~ msgstr ""
+
+#: src/components/conversation/DiagnosisSummary.tsx
+msgid "On its way"
+msgstr "في الطريق"
 
 #: src/components/assets/editor/asset-setup/AssetSetupViewer.tsx
 msgid "On load — each time it is shown"
@@ -28987,6 +28997,7 @@ msgid "ready"
 msgstr "جاهزة"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
+#: src/components/conversation/DiagnosisSummary.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/pages/home-landing/InlineSearchResults.tsx
@@ -36632,8 +36643,8 @@ msgid "The diagnosis could not run — you can report it from the conversation"
 msgstr "تعذّر تشغيل التشخيص — يمكنك الإبلاغ عنه من المحادثة"
 
 #: src/components/conversation/DiagnosisSummary.tsx
-msgid "The diagnosis could not run."
-msgstr "تعذّر تشغيل التشخيص."
+#~ msgid "The diagnosis could not run."
+#~ msgstr "تعذّر تشغيل التشخيص."
 
 #: src/pages/discover-page/DiscoverDetailPage.tsx
 msgid "The document could not be put on the hub the last time it was published."

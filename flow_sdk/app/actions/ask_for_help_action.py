@@ -58,6 +58,7 @@ from flow_sdk.request_context.methods import get_current_request_info, request_f
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.help_request_spec import (
     AskForHelpRequest,
+    DiagnosisAvailability,
     HelpOrigin,
     HelpRecipient,
     HelpRecipientKind,
@@ -372,13 +373,16 @@ def _shares_context(ask: AskForHelpRequest) -> bool:
 
 
 DIAGNOSIS_LINE = "Diagnosis: "
+#: What that line says while there is no finding to say; ``_availability`` reads the same words back.
+_ON_ITS_WAY, _ATTACHED, _NOT_REQUESTED = "on its way", "attached", "not requested"
+_COULD_NOT_RUN = "could not run. You can still report it."
 
 
 def diagnosis_line(*, diagnosing: bool, attached: bool) -> str:
     """The last line of a help request's text: whether a diagnosis is coming. A receiver reads the text long
     before it has the message's body (where ``help_request.value.json`` says the same), and a diagnosis that
     is on its way changes what it should conclude from the request."""
-    state = "on its way" if diagnosing else "attached" if attached else "not requested"
+    state = _ON_ITS_WAY if diagnosing else _ATTACHED if attached else _NOT_REQUESTED
     return DIAGNOSIS_LINE + state
 
 
@@ -580,7 +584,7 @@ async def _fold_diagnosis(conv, diagnosis, diagnosis_id, files, someone, *, shar
 
     if files and not shared:
         await asyncio.to_thread(_hold, conv.id, files)  # the person reviews it before it leaves
-    line = bottom_line(diagnosis) if diagnosis is not None else "could not run. You can still report it."
+    line = bottom_line(diagnosis) if diagnosis is not None else _COULD_NOT_RUN
     fm.text = (fm.text or "")[: -len(pending)] + f"\n\n{DIAGNOSIS_LINE}{line}"
 
     storage = get_entity_embedded_storage(TypeId(type="flow_message", id=fm.id))
@@ -611,7 +615,7 @@ async def _fold_diagnosis(conv, diagnosis, diagnosis_id, files, someone, *, shar
 async def _post_diagnosis(conv, diagnosis, diagnosis_id, files, someone, *, shared: bool) -> None:
     """The diagnosis, as a message of its own. ``shared``: its details go with it; else they wait here."""
     if diagnosis is None:
-        text = "The diagnosis could not run. You can still report it."
+        text = f"The diagnosis {_COULD_NOT_RUN}"
     else:
         text = bottom_line(diagnosis)
     if files and not shared:
@@ -777,6 +781,10 @@ def _kind(fm) -> str:
     return getattr(fm.kind, "value", fm.kind)
 
 
+def _carries_diagnosis(fm) -> bool:
+    return any(str(a.data).rsplit("/", 1)[-1] == DIAGNOSIS_FILE for a in fm.attachment or [])
+
+
 async def _posted_diagnosis(conv, messages=None):
     """The diagnosis held here (private), else the latest one a message carries: the diagnosis message when
     it was shared, or the request message that reported or shared the context later. ``posted``: a diagnosis
@@ -790,11 +798,7 @@ async def _posted_diagnosis(conv, messages=None):
         return held, True
     messages = messages if messages is not None else await conv.messages()
     # A diagnosis message of its own, or a request that took the diagnosis in (``_fold_diagnosis``).
-    posted = any(
-        _kind(fm) == FlowMessageKind.DIAGNOSIS.value
-        or any(str(a.data).rsplit("/", 1)[-1] == DIAGNOSIS_FILE for a in fm.attachment or [])
-        for fm in messages
-    )
+    posted = any(_kind(fm) == FlowMessageKind.DIAGNOSIS.value or _carries_diagnosis(fm) for fm in messages)
     for fm in reversed(messages):
         for a in fm.attachment or []:
             if str(a.data).rsplit("/", 1)[-1] != DIAGNOSIS_FILE:
@@ -806,6 +810,32 @@ async def _posted_diagnosis(conv, messages=None):
             except (OSError, ValueError, ValidationError):
                 break
     return None, posted
+
+
+def _availability(messages, request, diagnosis, *, diagnosing: bool) -> tuple[Optional[DiagnosisAvailability], str]:
+    """Whether the request has a diagnosis or one is still to come, and its finding in one line when only that
+    line was shared. ``None``: no request message here yet, so nothing says."""
+    if diagnosis is not None:
+        return DiagnosisAvailability.READY, ""
+    if diagnosing:
+        return DiagnosisAvailability.ON_ITS_WAY, ""
+    carrying = [fm for fm in messages if _carries_diagnosis(fm)]
+    if carrying:  # its file was sent: still landing, or it landed and cannot be read
+        landing = any(not fm.is_body_downloaded() for fm in carrying)
+        return DiagnosisAvailability.ON_ITS_WAY if landing else DiagnosisAvailability.FAILED, ""
+    own = next((fm for fm in reversed(messages) if _kind(fm) == FlowMessageKind.DIAGNOSIS.value), None)
+    if own is None and request is None:
+        return None, ""
+    said = (own.text or "") if own is not None else (request.text or "").rpartition(f"\n\n{DIAGNOSIS_LINE}")[2]
+    if own is None and said == (request.text or ""):  # a request written without the line
+        return DiagnosisAvailability.NOT_REQUESTED, ""
+    if said.endswith(_COULD_NOT_RUN):
+        return DiagnosisAvailability.FAILED, ""
+    if said == _NOT_REQUESTED:
+        return DiagnosisAvailability.NOT_REQUESTED, ""
+    if said == _ON_ITS_WAY:  # written here and nothing runs: its run died with the app
+        return DiagnosisAvailability.FAILED if request.written_here else DiagnosisAvailability.ON_ITS_WAY, ""
+    return DiagnosisAvailability.READY, "" if said == _ATTACHED else said
 
 
 def _diagnosis_refs(messages) -> list[str]:
@@ -940,9 +970,12 @@ async def help_request_diagnosis() -> ApiResponse:
         _id, desk, pass_on = await _report_target(conv, diagnosis)
     worker = await _diagnosis_worker(messages)
     request = next((m for m in messages if _kind(m) == FlowMessageKind.HELP_REQUEST.value), None)
+    availability, finding = _availability(messages, request, diagnosis, diagnosing=diagnosing)
     return ApiSuccessResponse(
         data={
             "state": state,
+            "availability": availability,
+            "finding": finding,
             #: The request in one line, and in full (its last line only says a diagnosis is coming).
             "issue": conv.title or "",
             "request": (request.text or "").split(f"\n\n{DIAGNOSIS_LINE}")[0] if request is not None else "",

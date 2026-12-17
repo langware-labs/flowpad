@@ -13,6 +13,7 @@ from typing import ClassVar, Optional
 
 from pydantic import model_validator
 
+from flow_sdk._compat import StrEnum
 from flow_sdk.schema.data_spec.diagnose_spec import DiagnosePurpose
 from flow_sdk.schema.data_spec.spec import DataSpec
 
@@ -126,6 +127,18 @@ class AskForHelpRequest(DataSpec):
     @property
     def people(self) -> list[HelpRecipient]:
         return [r for r in self.recipients if r.kind is HelpRecipientKind.PERSON]
+
+
+class DiagnosisAvailability(StrEnum):
+    """Whether a request has a diagnosis, and whether one is still to come."""
+
+    #: The person chose not to run one: none will come.
+    NOT_REQUESTED = "not_requested"
+    #: It is still running, or the file that holds it has not landed here yet.
+    ON_ITS_WAY = "on_its_way"
+    READY = "ready"
+    #: It ran and gave nothing: none will come.
+    FAILED = "failed"
 
 
 class HelpRequestCarrier(DataSpec):
