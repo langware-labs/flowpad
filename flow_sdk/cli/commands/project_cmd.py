@@ -147,10 +147,22 @@ def _state(req: "SetupRequirementSpec") -> str:
     if req.satisfied:
         return "ready"
     if req.is_oauth:
-        return f"not connected ({req.note})" if req.note else "not connected"
+        said = f"not connected ({req.note})" if req.note else "not connected"
+        return f"{said}: {_connect_command(req)}"
     ways = " or ".join(v.env_var for v in req.missing if v.is_one_of)
     names = ", ".join([v.env_var for v in req.missing if not v.is_one_of] + ([ways] if ways else []))
     return f"missing {names}" if names else "missing"
+
+
+def _connect_command(req: "SetupRequirementSpec") -> str:
+    """The exact command that connects a setup row's sign-in: its provider, group and scopes."""
+    need = req.requirement
+    provider = (need.name if need is not None else "") or req.provider or req.name
+    parts = ["flow connections connect", provider]
+    if need is not None and need.group:
+        parts.append(f"--group {need.group}")
+    parts += [f"--scope {scope}" for scope in (need.scopes if need is not None else [])]
+    return " ".join(parts)
 
 
 def _describe(req: "SetupRequirementSpec") -> dict[str, Any]:
@@ -163,6 +175,7 @@ def _describe(req: "SetupRequirementSpec") -> dict[str, Any]:
         "missing": [v.env_var for v in req.missing],
         "ai_setup": bool(req.setup.strip()),
         "note": req.note,
+        **({"command": _connect_command(req)} if req.is_oauth else {}),
     }
 
 

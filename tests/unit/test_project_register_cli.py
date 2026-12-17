@@ -43,3 +43,16 @@ def test_register_answers_the_folders_project_or_creates_it(monkeypatch, tmp_pat
         assert posted == [("http://127.0.0.1:1234/api/v1/graph/project", {
             "type": "project", "name": tmp_path.name, "fs_storage_mount_path": canonical_posix_path(str(tmp_path)),
         })]
+
+
+def test_a_connection_row_prints_the_exact_connect_command():
+    from flow_sdk.cli.commands import project_cmd
+    from flow_sdk.schema.data_spec.project_setup_spec import SetupRequirementSpec
+    from flow_sdk.schema.data_spec.requirement_spec import RequirementSpec
+
+    req = SetupRequirementSpec(
+        kind="pack", credential_kind="oauth", name="google", satisfied=False,
+        requirement=RequirementSpec(kind="connection", name="google", group="gmail", scopes=["gmail.readonly"]),
+    )
+    assert project_cmd._describe(req)["command"] == "flow connections connect google --group gmail --scope gmail.readonly"
+    assert project_cmd._state(req).endswith(": flow connections connect google --group gmail --scope gmail.readonly")

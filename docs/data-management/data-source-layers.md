@@ -157,7 +157,9 @@ rule: a refused sign-in, or a missing scope, moves a source from `active` to `se
 | 6.1 | Setup's connection rows are per provider and group (since 4.1) |
 | 6.3 | A connection every root marks optional is setup's suggestion (`required: false`): listed under `optional`, never counted toward "Setup required" |
 
-Not started: 6.2, 6.4, 6.5, and from phases 2 and 3 the one Connect button and one card per sign-in method.
+| 6.4 (CLI half) | `flow project setup` prints each unconnected row's exact command, with its group and scopes (`command` in `--json`) |
+
+Not started: 6.2, 6.4's Connect inside the app's row, 6.5, and from phases 2 and 3 the one Connect button and one card per sign-in method.
 
 **User gains:** one setup that never sends you to another screen.
 
