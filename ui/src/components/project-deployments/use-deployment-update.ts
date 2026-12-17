@@ -1,7 +1,7 @@
 import { useLingui } from '@lingui/react/macro';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
-import { isHubOnly, type Deployment, type IDeployment, type LocalVersion } from '@sdk';
+import { dataContext, type Deployment, type IDeployment, type LocalVersion } from '@sdk';
 
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
@@ -44,7 +44,7 @@ export function useLocalVersion(deployment: Deployment): LocalVersion | null {
       deployment.pending_upgrade?.commit,
     ],
     queryFn: () => deployment.localVersion(),
-    enabled: !deployment.isLocal && !isHubOnly(),
+    enabled: !deployment.isLocal && dataContext.caps.localFiles,
     refetchOnWindowFocus: true,
   });
   return data ?? null;
