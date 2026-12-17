@@ -1797,7 +1797,6 @@ msgid "{label} — click to open Records Scanner"
 msgstr "{label} — click to open Records Scanner"
 
 #: src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx
-#: src/components/terminal/interactive-terminal/SessionSurfaceSwitch.tsx
 msgid "{label} — not while the agent is working"
 msgstr "{label} — not while the agent is working"
 
@@ -8205,6 +8204,10 @@ msgstr "CLI Log Level"
 msgid "CLI Options"
 msgstr "CLI Options"
 
+#: src/components/terminal/interactive-terminal/DebugMenu.tsx
+msgid "CLI options, gutters, viewers"
+msgstr "CLI options, gutters, viewers"
+
 #: src/components/terminal/interactive-terminal/SessionInfoPopover.tsx
 msgid "CLI worker status"
 msgstr "CLI worker status"
@@ -10973,8 +10976,8 @@ msgstr "Could not skip {name}"
 #: src/components/conversation/asset-review/useRunReceivedSkill.tsx
 #: src/components/conversation/asset-review/useRunReceivedSkill.tsx
 #: src/navigation/open-new-chat.ts
+#: src/pages/flow-page/use-new-build.ts
 #: src/pages/flow-page/use-start-vibe-session.ts
-#: src/pages/flow-page/vibe-chat-pane.tsx
 #: src/pages/flow-page/vibe-chat-pane.tsx
 #: src/pages/flow-page/vibe-no-process-pane.tsx
 #: src/pages/flow-page/vibe-no-process-workspace.tsx
@@ -11934,8 +11937,8 @@ msgid "Debug"
 msgstr "Debug"
 
 #: src/components/terminal/interactive-terminal/DebugMenu.tsx
-msgid "Debug — CLI options, gutters, viewers"
-msgstr "Debug — CLI options, gutters, viewers"
+#~ msgid "Debug — CLI options, gutters, viewers"
+#~ msgstr "Debug — CLI options, gutters, viewers"
 
 #: src/components/account/settings-section.tsx
 msgid "Debug level includes hook invocations."
@@ -15404,8 +15407,8 @@ msgstr "Failed to set project"
 msgid "Failed to start session"
 msgstr "Failed to start session"
 
+#: src/pages/flow-page/use-new-build.ts
 #: src/pages/flow-page/use-start-vibe-session.ts
-#: src/pages/flow-page/vibe-chat-pane.tsx
 #: src/pages/flow-page/vibe-chat-pane.tsx
 #: src/pages/flow-page/vibe-no-process-pane.tsx
 #: src/pages/flow-page/vibe-no-process-workspace.tsx
@@ -22097,7 +22100,7 @@ msgstr "New bookmark folder"
 msgid "New budget in dollars"
 msgstr "New budget in dollars"
 
-#: src/pages/flow-page/vibe-chat-pane.tsx
+#: src/components/terminal/interactive-terminal/ProcessToolbar.tsx
 msgid "New build"
 msgstr "New build"
 
@@ -22107,6 +22110,7 @@ msgstr "New chart"
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 #: src/components/floating-chat/AssistantChat.tsx
+#: src/components/terminal/interactive-terminal/ProcessToolbar.tsx
 msgid "New chat"
 msgstr "New chat"
 
@@ -31271,8 +31275,8 @@ msgid "Run this on your machine"
 msgstr "Run this on your machine"
 
 #: src/components/terminal/interactive-terminal/SessionSurfaceSwitch.tsx
-msgid "Run this session as"
-msgstr "Run this session as"
+#~ msgid "Run this session as"
+#~ msgstr "Run this session as"
 
 #: src/components/conversation/MessageActionsMenu.tsx
 msgid "Run, and trust this sender from now on"
