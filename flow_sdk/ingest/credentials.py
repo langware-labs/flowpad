@@ -66,12 +66,8 @@ async def resolve_credentials(driver: Any, row: Any) -> ResolvedSecrets:
 
 
 async def _declared(credential: str, keys: dict[str, str], row: Any) -> ResolvedSecrets:
-    from flow_sdk.builtin.credential_resolver import (  # noqa: PLC0415
-        credentials_in_scope,
-        declare,
-        placement_for_source,
-        resolve_project_secrets,
-    )
+    from flow_sdk.builtin.credential_resolver import credentials_in_scope, placement_for_source  # noqa: PLC0415
+    from flow_sdk.builtin.credential_service import load  # noqa: PLC0415
 
     project = await owner_project(row)
     # Only the named credential's specs: another spec declaring the same variable must not win it.
@@ -79,13 +75,16 @@ async def _declared(credential: str, keys: dict[str, str], row: Any) -> Resolved
     # A store the row is bound to answers first (``DataSource.set_secret_store``): what is bound is what it uses.
     wanted = list(keys.values())
     bound = await _stored_values(row, wanted) if getattr(row, "secret_store", None) else {}
-    rest = [var for var in wanted if var not in bound]
-    loaded = await resolve_project_secrets(
-        project, only=rest, declared=declare(pairs), placement=await placement_for_source(row)
-    ) if pairs and rest else {}
+    # The rest through THE one read of a Credential's values (``load``). A sign-in's variable is not a value:
+    # its grant is resolved below (``_way``), with its account and its scopes.
+    signins = {n for spec, _ in pairs for n, v in (spec.vars or {}).items() if v.is_oauth}
+    rest = [var for var in wanted if var not in bound and var not in signins]
+    loaded = (await load(
+        "", rest, project=project, placement=await placement_for_source(row), credential=credential, strict=False
+    ))["values"] if pairs and rest else {}
     values = {}
     for key, var in keys.items():
-        if value := bound.get(var) or (loaded[var].get_secret_value().strip() if var in loaded else ""):
+        if value := bound.get(var) or loaded.get(var, ""):
             values[key] = SecretStr(value)
     spec = next((spec for spec, scope in pairs if scope.project_id), pairs[0][0]) if pairs else None
     held = set(wanted) & (set(loaded) | set(bound))

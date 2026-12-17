@@ -300,10 +300,14 @@ async def test_a_vault_read_follows_the_vault_a_variable_is_referenced_to(home, 
     await _vault(pid, "z-chosen")
     await _cred(pid, {"ACME_KEY": "k-secret"})
     await svc.publish("acme", pid, "z-chosen")
-    assert (await svc.vault_read(pid, ["ACME_KEY"]))["values"] == {"ACME_KEY": "k-secret"}
+    from flow_sdk.secrets.active import read_from_vault
+
+    assert (await read_from_vault(["ACME_KEY"], project))["ACME_KEY"].get_secret_value() == "k-secret"
     await svc.set_vault_pick(pid, "a-first")
-    with pytest.raises(svc.CredentialError, match="a-first"):
-        await svc.vault_read(pid, ["ACME_KEY"])  # the person's pick has the final word over the credential's pointer
+    with pytest.raises(Exception, match="a-first"):
+        await read_from_vault(["ACME_KEY"], project)  # the person's pick has the final word over the credential's pointer
+    # `flow secrets run` reads what is stored here first, so it still answers.
+    assert (await svc.vault_read(pid, ["ACME_KEY"]))["values"] == {"ACME_KEY": "k-secret"}
 
 
 async def test_a_deploys_vault_choice_travels_on_the_deployment_and_leaves_the_project_alone(

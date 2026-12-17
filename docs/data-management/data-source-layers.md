@@ -165,7 +165,12 @@ its setup is the person's alone both ask it. `_auth` stays for `credentials` (va
 5.2: creating a source declares no Credential. A connection it reads through is derived from the source each
 time setup is read, and goes when the source goes (approved 2026-12-17).
 
-Waiting on a decision: 5.3 (sources reading through `load`).
+5.3 done (approved 2026-12-17): `credential_service.load` is the one read of a Credential's values. It reads a
+variable the deployment points at a vault from that vault, the rest from where they are stored for the reader, and
+the vault for what is still missing. A source's values come through it (`ingest/credentials._declared`); a store
+bound to the source still answers first, and its sign-in (token, account, scopes) stays the source's own.
+**Cost:** `flow secrets run` now also finds a value stored in the project's env, and a source missing a value asks
+the active vault at each read.
 
 Reconnect: a source whose sign-in was refused says Reconnect on its row, and its setup panel asks for the group the refusal named.
 
