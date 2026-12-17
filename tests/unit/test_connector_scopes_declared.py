@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from flow_sdk.core.oauth.provider_registry import get_local_provider, local_provider_name
+from flow_sdk.core.oauth.provider_registry import get_local_provider
 
 ASSETS = Path(__file__).resolve().parents[2] / "flow_sdk" / "system_projects" / "flowpad_assistant" / "agentic-assets"
 
@@ -43,7 +43,7 @@ def _needs() -> list[tuple[str, str, str]]:
 def test_every_scope_a_source_needs_is_one_its_connector_may_grant():
     checked, outside = 0, []
     for where, connector, scope in _needs():
-        local = get_local_provider(local_provider_name(connector))
+        local = get_local_provider(connector)
         if local is None or not (local.scopes or local.optional_scopes):
             continue  # a hub-only connector: the hub's own manifest bounds it
         checked += 1

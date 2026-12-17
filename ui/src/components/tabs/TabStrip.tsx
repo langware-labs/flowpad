@@ -434,8 +434,9 @@ export const TabStrip: React.FC<TabStripProps> = ({
   // ── Native pointer-drag reorder (no dnd dependency) ─────────────────────────
   // The strip never reorders its own array: it emits the predicted drop-gap
   // anchors and the owner repaints from the backend-owned store (so the dragged
-  // chip flows under the cursor). Commit on drop; a no-move release is just a
-  // click (suppressed so it doesn't navigate after a drag).
+  // chip flows under the cursor). Commit on drop. A drag that moved the chip
+  // suppresses the click that follows it; one that ends where it began (a click
+  // whose pointer drifted past the threshold) is still a click.
   const [dragKey, setDragKey] = useState<string | null>(null);
   const justDraggedRef = useRef(false);
   const showDragOut = useRef<ShowDragOut>(null);
@@ -452,8 +453,9 @@ export const TabStrip: React.FC<TabStripProps> = ({
   );
 
   const startDrag = (e: React.PointerEvent, key: string, title: string) => {
-    const endDrag = () => {
+    const endDrag = (moved: boolean) => {
       setDragKey(null);
+      if (!moved) return;
       justDraggedRef.current = true;
       setTimeout(() => (justDraggedRef.current = false), 0);
     };
@@ -470,12 +472,16 @@ export const TabStrip: React.FC<TabStripProps> = ({
         onMove: ({ clientX: x, clientY: y }) => showDragOut.current?.({ title, x, y, spot: dropSpotAt(x, y, dir) }),
         onEnd: (ev, dropped) => {
           showDragOut.current?.(null);
-          endDrag();
           const spot = dropped ? dropSpotAt(ev.clientX, ev.clientY, dir) : null;
+          const r = chip.getBoundingClientRect();
+          const onChip =
+            ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+          endDrag(!!spot || !onChip);
           if (spot) onDragOut(key, spot);
         },
       });
     } else if (onReorderPreview) {
+      const home = anchorsAt(e.clientX, key);
       trackChipDrag(e, {
         distance: Math.abs,
         onStart: () => setDragKey(key),
@@ -487,7 +493,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
           const { after, before } = anchorsAt(ev.clientX, key);
           if (dropped) onReorderCommit?.(key, after, before);
           else onReorderCancel?.();
-          endDrag();
+          endDrag(after !== home.after || before !== home.before);
         },
       });
     }
