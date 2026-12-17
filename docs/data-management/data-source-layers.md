@@ -125,8 +125,9 @@ Not done here, moved on:
 Still open:
 - 4.3 needs a decision: a project has no field for its own needs. flow.json's `dependencies` are other
   projects; today a project declares a connection only as a `kind: oauth` Credential, which phase 9 removes.
-- 4.4 (an inline Credential becomes a real one; a sign-in method counts as a connection need) and 4.5 (one
-  readiness answer for agents and projects, Connect in the deploy gate) are not started.
+- 4.4, second half: a Credential holding none of its values, whose sign-in verdict names a connection, reads in
+  readiness as that connection's need, with its connect command. The first half (an inline Credential becomes a
+  real one) and 4.5 (one readiness answer for agents and projects, Connect in the deploy gate) are not started.
 - 4.6 was done before.
 
 **User gains:** deploy says exactly what is missing, with a button.

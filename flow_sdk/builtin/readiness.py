@@ -603,6 +603,16 @@ async def readiness(
     use_mine = "use_mine" if cloud else ""
 
     def credential_item(req: RequirementSpec, row: Any, declared: list[str]) -> ReadinessItemSpec:
+        signin = getattr(row, "signin", None)
+        holds_any = any(present.get(v.env_var, (False,))[0] for v in getattr(row, "vars", []))
+        if signin is not None and not signin.met and signin.connection is not None and not holds_any:
+            # Nothing held, and the method it would sign in with is a connection: the need is that connection.
+            conn = signin.connection
+            named = conn.provider + (f" --group {conn.group}" if conn.group else "")
+            return ReadinessItemSpec(
+                requirement=req, status=STATUS_MISSING, where=f"connection {named}", connection=conn.provider,
+                fix=f"flow connections connect {named}",
+            )
         names = _needed_names(row, declared=declared)
         if not names and row.state == "connected":
             # Held with no stored value at all: a sign-in on this computer settles its ONE_OF group.

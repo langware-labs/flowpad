@@ -187,3 +187,18 @@ def test_an_optional_need_is_suggested_and_never_blocks_a_deploy():
         return ReadinessItemSpec(requirement=need, status="missing")
 
     assert item(optional=False).blocks and not item(optional=True).blocks
+
+
+async def test_a_credential_whose_sign_in_is_a_connection_reads_as_that_connections_need(project, drivers, monkeypatch):
+    agent = await _agent(project)
+    fake_connections(monkeypatch, {})
+    await save_credential(scope="project", project_id=str(project.id), manifest={
+        "name": "stripe", "setup": "Sign in, or paste a key.", "recommended": "signin", "vars": {"STRIPE_KEY": {"label": "API key"}},
+        "signin_methods": {
+            "signin": {"label": "Sign in", "connection": {"provider": "stripe", "group": "payments"}},
+            "key": {"label": "API key", "vars": ["STRIPE_KEY"]},
+        },
+    })
+
+    stripe = next(i for i in (await readiness(agent)).items if i.requirement.name == "stripe")
+    assert (stripe.status, stripe.fix) == ("missing", "flow connections connect stripe --group payments")
