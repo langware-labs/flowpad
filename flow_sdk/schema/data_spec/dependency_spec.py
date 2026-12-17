@@ -125,6 +125,11 @@ class DependencySpec(DataSpec):
         return cls.model_validate(value)
 
 
+def matches_of(dependencies: Optional[dict], kind: str) -> list[str]:
+    """The names a ``kind`` dependency matches by (``{"kind": "tool", "match": "gcloud"}`` → ``gcloud``)."""
+    return [d.match for d in (dependencies or {}).values() if d.kind == kind and isinstance(d.match, str)]
+
+
 def sign_in_auth(dependencies: dict) -> Optional[dict]:
     """The ``auth`` a driver's runtime reads (value keys, connector), computed from the FIRST of its
     ``dependencies`` — the one its sources sign in with. ``None`` when that entry is no sign-in."""

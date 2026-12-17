@@ -272,10 +272,9 @@ def _tool_fix(name: str, op: Any) -> str:
 
 def declared_tools(agent: "Agent") -> list[str]:
     """The command-line tools ``agent`` declares (its ``tool`` dependencies)."""
-    return [
-        dep.match for dep in (getattr(agent, "dependencies", None) or {}).values()
-        if dep.kind == REQUIREMENT_TOOL and isinstance(dep.match, str)
-    ]
+    from flow_sdk.schema.data_spec.dependency_spec import matches_of
+
+    return matches_of(getattr(agent, "dependencies", None), REQUIREMENT_TOOL)
 
 
 async def missing_tools(agent: "Agent") -> list[tuple[str, Any]]:

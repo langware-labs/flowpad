@@ -148,7 +148,7 @@ def declared_dependencies(spec: Any, *, driver: Any = None) -> dict[str, Depende
     out: dict[str, DependencySpec] = {}
     if driver is not None:
         out.update(of_driver(driver))
-    if hasattr(spec, "auth") or hasattr(spec, "permissions"):
+    if hasattr(spec, "permissions"):
         out.update(of_driver(spec))
     if hasattr(spec, "declared"):
         out.update(spec.declared())

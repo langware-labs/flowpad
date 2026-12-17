@@ -964,10 +964,9 @@ class DataSource(SetupSkippable, Entity):
     @property
     def required_capabilities(self) -> list[str]:
         """The capability kinds that must be AVAILABLE to poll: its ``capability`` dependencies."""
-        return [
-            dep.match for dep in (self.dependencies or {}).values()
-            if dep.kind == "capability" and isinstance(dep.match, str)
-        ]
+        from flow_sdk.schema.data_spec.dependency_spec import matches_of
+
+        return matches_of(self.dependencies, "capability")
 
     async def capabilities_ready(self) -> bool:
         """Every declared capability is AVAILABLE. None declared ⇒ always ready."""
