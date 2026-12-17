@@ -45,3 +45,17 @@ class PendingUpgradeSpec(DataSpec):
     asked_at: datetime
     #: Set once the version is being changed.
     started_at: datetime | None = None
+
+
+class LocalVersionSpec(DataSpec):
+    """What this computer's copy of a deployment's project has that its machine does not run."""
+
+    spec_kind = "deployment.local_version"
+
+    #: This computer's commit; empty when the project is not a git checkout.
+    commit: str = ""
+    #: Commits (outside git: changed agent folders) the machine lacks; None when this computer cannot tell.
+    newer: int | None = None
+    #: Changed files no commit holds, and commits the project's own remote lacks: a publish refuses either.
+    uncommitted: int = 0
+    unpushed: int = 0

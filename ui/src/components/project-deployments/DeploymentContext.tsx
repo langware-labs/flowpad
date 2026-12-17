@@ -1,6 +1,10 @@
 import { Trans, useLingui } from '@lingui/react/macro';
+import { useQuery } from '@tanstack/react-query';
 import type { Agent, Deployment, Project } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
+
+import { DockPointer } from '@src/navigation/DockPointer';
+import { useDockNavigation } from '@src/navigation/useDockNavigation';
 
 /**
  * "commit 1a2b3c4d · version 3", "tag v1.2 · 1a2b3c4d" — what a deployment follows, and the commit and version
@@ -20,12 +24,38 @@ export function useSourceLabel(): (deployment: Deployment) => string {
   };
 }
 
-/** The source line on a deployment's page: what it follows, and what runs. */
-export function DeploymentSource({ deployment }: { deployment: Deployment }) {
+/** The conversation that tells how this deployment's upgrades went; null when the viewer started none. */
+function useUpgradeConversation(deployment: Deployment, agent: Agent | null): string | null {
+  const { data } = useQuery({
+    queryKey: ['deployment-upgrades', deployment.id, deployment.source_version, deployment.pending_upgrade?.send_id],
+    queryFn: async () => {
+      const operations = (await agent?.itOperations()) ?? [];
+      return operations.find((o) => o.op_id === `upgrade-${deployment.id}`)?.conversation_id ?? null;
+    },
+    enabled: !!agent && !deployment.isLocal,
+    retry: false,
+  });
+  return data ?? null;
+}
+
+/** The source line on a deployment's page: what it follows, what runs, and the way to its upgrades' conversation. */
+export function DeploymentSource({ deployment, agent }: { deployment: Deployment; agent: Agent | null }) {
+  const { navigation } = useDockNavigation();
   const label = useSourceLabel()(deployment);
+  const upgrades = useUpgradeConversation(deployment, agent);
   return (
     <p className="py-2 text-xs text-muted-foreground" data-testid="deployment-source">
       <Trans>Source</Trans>: <span className="font-mono">{label}</span>
+      {upgrades && (
+        <button
+          type="button"
+          className="ms-2 underline underline-offset-2 hover:text-foreground"
+          onClick={() => navigation.openDock(DockPointer.forConversation(upgrades))}
+          data-testid="deployment-upgrades-link"
+        >
+          <Trans>Upgrade history</Trans>
+        </button>
+      )}
     </p>
   );
 }

@@ -50,6 +50,12 @@ async def _automation_note(rule) -> FlowMessage:
         ({"sender_id": "u-dana", "remote_worker_session_id": "s-1"}, None, False),  # a turn's answer ("exit 0 …")
         ({"sender_id": "u-dana", "it_reply": {"node": "m-1"}}, None, False),  # a machine's IT reply
         (
+            {"sender_id": "a-1", "it_reply": {"op_id": "upgrade-6f37c40b-483f-485f-ba76-220f117a40d0"}},
+            None,
+            True,
+        ),  # how an upgrade ended
+        ({"sender_id": "a-1", "it_reply": {"op_id": "upgrade-all-tools"}}, None, False),  # an owner's own operation
+        (
             {
                 "sender_id": "u-dana",
                 "kind": FlowMessageKind.TICKET_EVENT,  # "Dana viewed this ticket."

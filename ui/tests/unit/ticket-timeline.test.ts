@@ -58,7 +58,7 @@ describe('ticketTimeline — a ticket and its team conversation on one timeline'
 
 describe('activityOf', () => {
   it("draws every act of the desk's side by real name, and nothing for the requester's own", () => {
-    const who = 'Gadi Tunes';
+    const who = 'Noa Levi';
     expect(activityOf({ fromAsker: false, who, ticketEvent: 'picked_up' })).toEqual({ who, act: 'picked_up' });
     expect(activityOf({ fromAsker: false, who, sessionAsk: ['commands'] })).toEqual({
       who,
@@ -75,13 +75,13 @@ describe('activityOf', () => {
 
 describe('ticketActorName', () => {
   const person = (user_id: string, name: string) => ({ user_id, name, role: 'runner' }) as never;
-  const known = { participants: [person('u-in', 'Dana')], staff: [person('u-out', 'Gadi Tunes')], selfIds: [] };
+  const known = { participants: [person('u-in', 'Dana')], staff: [person('u-out', 'Noa Levi')], selfIds: [] };
   const desk = 'Flowpad Support';
 
   it.each([
     ['in the ticket', 'u-in', 'Dana'],
-    ['no longer in the ticket', 'u-out', 'Gadi Tunes'],
-    ['named by a data source copy', 'helpdesk:u-out', 'Gadi Tunes'],
+    ['no longer in the ticket', 'u-out', 'Noa Levi'],
+    ['named by a data source copy', 'helpdesk:u-out', 'Noa Levi'],
     ['not on the desk', 'u-gone', desk],
   ])('names a staffer %s', (_case, sender_id, expected) => {
     expect(ticketActorName({ sender_id, sender_name: desk }, known)).toBe(expected);

@@ -536,6 +536,14 @@ def git_source_state(checkout: Path, *, remote: str | None = None) -> GitSourceS
     return GitSourceState(head=head, uncommitted=uncommitted, unpushed=unpushed)
 
 
+def commits_since(checkout: Path, revision: str | None) -> int | None:
+    """Commits on ``checkout``'s HEAD that ``revision`` lacks (blocking git); ``None`` when it does not know ``revision``."""
+    from flow_sdk.utils.git import _sync  # noqa: PLC0415
+
+    count = _sync(str(checkout), "rev-list", "--count", f"{revision}..HEAD") if revision else ""
+    return int(count) if count.isdigit() else None
+
+
 def github_deploy_source(checkout: Path) -> dict | None:
     """What a deploy of ``checkout`` runs straight from: its GitHub ``origin`` at HEAD, as the git
     origin the hub's deploy takes as ``source`` (blocking git; call off the loop).

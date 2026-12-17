@@ -6,6 +6,7 @@ import { Loader2, MessageSquare, MoreHorizontal } from 'lucide-react';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 import { Button } from '@src/components/ui/button';
+import { Checkbox } from '@src/components/ui/checkbox';
 import { Input } from '@src/components/ui/input';
 import {
   DropdownMenu,
@@ -22,7 +23,8 @@ import { AgentPlaceConfig } from '@src/components/assets/editor/agent-profile/Ag
 import { AgentPlaceSecrets } from '@src/components/assets/editor/agent-profile/AgentPlaceSecrets';
 import { DeployedAgentChatPanel } from '@src/components/assets/editor/agent-profile/DeployedAgentChatPanel';
 import { PROJECT_DEPLOYMENT_OPTION } from './project-deployments-url';
-import { useDeploymentUpdate } from './use-deployment-update';
+import { DeploymentVersionNote } from './DeploymentVersionNote';
+import { useDeploymentUpdate, useLocalVersion } from './use-deployment-update';
 
 const TABS = ['activity', 'config', 'secrets'] as const;
 type CardTab = (typeof TABS)[number];
@@ -49,6 +51,14 @@ export function ProjectDeploymentCard({ project, deployment, mainAgent }: Projec
   const { update: requestUpdate, updating } = useDeploymentUpdate(deployment);
   const busy = updating ? 'update' : acting;
   const [ref, setRef] = useState('');
+  const localVersion = useLocalVersion(deployment);
+  /** Run it without waiting for the agent to be quiet. */
+  const [now, setNow] = useState(false);
+  const [nothingNew, setNothingNew] = useState(false);
+  const blocked = !!localVersion && (localVersion.uncommitted > 0 || localVersion.unpushed > 0);
+  const waiting = !!localVersion?.commit && deployment.pending_upgrade?.commit === localVersion.commit;
+  const newer = !!localVersion?.newer && !waiting;
+  const publish = newer && !blocked && !ref.trim();
   const local = deployment.isLocal;
 
   const rawTab = currentDock?.options?.[TAB_OPTION];
@@ -74,7 +84,14 @@ export function ProjectDeploymentCard({ project, deployment, mainAgent }: Projec
   };
 
   const update = async () => {
-    if (await requestUpdate(ref.trim() ? { kind: deployment.source_kind, ref: ref.trim() } : {})) setRef('');
+    const source = ref.trim() ? { kind: deployment.source_kind, ref: ref.trim() } : publish ? { publish } : null;
+    // Nothing else asked for: "now" is about the upgrade that waits, whatever was published since.
+    const sendId = source ? undefined : deployment.pending_upgrade?.send_id;
+    const answer = await requestUpdate({ ...source, ...(now ? { now, sendId } : {}) });
+    setNothingNew(!!answer && !answer.pending_upgrade);
+    if (!answer) return;
+    setRef('');
+    setNow(false);
   };
 
   const remove = () =>
@@ -101,7 +118,7 @@ export function ProjectDeploymentCard({ project, deployment, mainAgent }: Projec
       className="overflow-hidden rounded-lg border bg-background"
       data-testid={`project-deployment-card-${deployment.id}`}
     >
-      <div className="flex flex-wrap items-center gap-2.5 px-3.5 py-2.5">
+      <div className="flex flex-wrap items-start gap-2.5 px-3.5 py-2.5">
         <div className="min-w-0 flex-1 truncate text-xs text-muted-foreground" data-testid="project-deployment-meta">
           {local ? t`Runs only while this computer is awake` : paused ? t`Paused` : t`Always on`}
         </div>
@@ -123,17 +140,32 @@ export function ProjectDeploymentCard({ project, deployment, mainAgent }: Projec
               onChange={(e) => setRef(e.target.value)}
               data-testid="project-deployment-update-ref"
             />
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-7"
-              disabled={!!busy || !!deployment.pending_upgrade?.started_at}
-              onClick={() => void update()}
-              data-testid="project-deployment-update"
-            >
-              {busy === 'update' && <Loader2 className="me-1 h-3 w-3 animate-spin" />}
-              <Trans>Update</Trans>
-            </Button>
+            <div className="flex flex-col gap-1.5">
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7"
+                disabled={!!busy || !!deployment.pending_upgrade?.started_at}
+                onClick={() => void update()}
+                data-testid="project-deployment-update"
+              >
+                {busy === 'update' && <Loader2 className="me-1 h-3 w-3 animate-spin" />}
+                {publish ? <Trans>Publish and update</Trans> : <Trans>Update</Trans>}
+              </Button>
+              <label
+                className="flex items-center gap-1.5 text-[11px] text-muted-foreground"
+                title={t`Waits only for an answer being given, not until the agent has been quiet for 10 minutes`}
+              >
+                <Checkbox
+                  className="h-3.5 w-3.5"
+                  checked={now}
+                  disabled={!!busy || !!deployment.pending_upgrade?.started_at}
+                  onCheckedChange={(checked) => setNow(checked === true)}
+                  data-testid="project-deployment-update-now"
+                />
+                <Trans>Update now</Trans>
+              </label>
+            </div>
           </>
         )}
         {mainAgent && (
@@ -181,6 +213,12 @@ export function ProjectDeploymentCard({ project, deployment, mainAgent }: Projec
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      <DeploymentVersionNote
+        local={localVersion}
+        newer={newer}
+        nothingNew={nothingNew && !deployment.pending_upgrade}
+      />
 
       {chatOpen && mainAgent && <DeployedAgentChatPanel agent={mainAgent} deployment={deployment} />}
 

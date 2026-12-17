@@ -308,3 +308,57 @@ async def test_the_update_in_progress_on_the_hub_is_shown_here_and_update_now_re
     assert await Deployment.mirror_hub_row(body)
     stored = await Deployment.get_by_id(deployment_id)
     assert (stored.source_version, stored.pending_upgrade) == (4, None)
+
+
+async def test_update_publishes_this_computers_newer_version_first(monkeypatch, tmp_path):
+    from flow_sdk.builtin.project import Project
+    from flow_sdk.cloud_client.hub_proxy import HubProxy
+    from flow_sdk.utils.git import _sync
+
+    folder = tmp_path / "trial"  # ``tmp_path`` itself holds this instance's own records
+    folder.mkdir()
+
+    def git(*args):
+        return _sync(str(folder), "-c", "user.name=t", "-c", "user.email=t@example.test", *args)
+
+    git("init", "-q")
+    (folder / "a.txt").write_text("one", encoding="utf-8")
+    project = Project(name="Trial", fs_storage_mount_path=str(folder))
+    await project.save()
+    git("add", "-A")
+    git("commit", "-qm", "one")
+    deployed = git("rev-parse", "HEAD")
+    row = await Deployment.adopt_from_hub(
+        {
+            "id": "0e0f5d0b-6a55-4a5c-9d0d-5a0f3c1f7a44",
+            "name": "Cloud",
+            "target": {"provider": "e2b", "scope": "m"},
+            "parent_type_id": f"project-{project.id}",
+            "source_revision": deployed,
+        }
+    )
+    assert (await row.local_version()).newer == 0
+
+    (folder / "a.txt").write_text("two", encoding="utf-8")
+    assert (await row.local_version()).uncommitted == 1
+    git("commit", "-qam", "two")
+    version = await row.local_version()
+    assert (version.commit, version.newer, version.uncommitted) == (git("rev-parse", "HEAD"), 1, 0)
+    row.source_revision = "f" * 40
+    assert (await row.local_version()).newer is None, "a revision this computer does not have is unknown, not new"
+
+    steps = []
+
+    async def _step(self, *_, **__):
+        steps.append("publish")
+
+    async def _call(*args, **_):
+        steps.append(args[-1])
+        return {}
+
+    monkeypatch.setattr(Project, "ensure_on_hub", _step)
+    monkeypatch.setattr(Project, "publish_files_to_hub", _step)
+    monkeypatch.setattr(HubProxy, "call", _call)
+    await row.publish_local(project.typeid)
+    await row.update()
+    assert steps == ["publish", "publish", "update"]

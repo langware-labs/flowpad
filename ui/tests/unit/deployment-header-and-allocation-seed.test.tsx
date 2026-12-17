@@ -12,10 +12,15 @@ const ENTRY = '55555555-5555-4555-8555-555555555555';
 const PARENT = '66666666-6666-4666-8666-666666666666';
 const DEPLOYMENT_ID = '44444444-4444-4444-8444-444444444444';
 
-const h = vi.hoisted(() => ({ chain: vi.fn(), deployment: null as unknown, agent: null as unknown }));
+const h = vi.hoisted(() => ({
+  chain: vi.fn(),
+  openDock: vi.fn(),
+  deployment: null as unknown,
+  agent: null as unknown,
+}));
 vi.mock('@src/notifications', () => ({ notify: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }));
 vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openDock: vi.fn() }, currentDock: null }),
+  useDockNavigation: () => ({ navigation: { openDock: h.openDock }, currentDock: null }),
 }));
 vi.mock('@src/components/llm-endpoints/use-llm-endpoints', () => ({
   useLlmEndpointChain: (id: string | undefined) => h.chain(id),
@@ -176,22 +181,33 @@ describe('an update in progress', () => {
     h.deployment = row;
     h.agent = agent;
     wrap(<ProjectDeploymentPage project={project} deploymentId={DEPLOYMENT_ID} />);
-    return row;
   };
 
-  it('names the version that runs and the one that waits, and Update now stops the wait', () => {
-    const row = show(upgrade);
-    const update = vi.spyOn(row, 'update').mockResolvedValue({});
+  it('names the version that runs and the one that waits', () => {
+    show(upgrade);
     expect(screen.getByTestId('deployment-source')).toHaveTextContent('version 3');
     expect(screen.getByTestId('deployment-upgrade')).toHaveTextContent('Version 4 (bbbbbbbb) runs once the agent');
-    fireEvent.click(screen.getByTestId('deployment-update-now'));
-    expect(update).toHaveBeenCalledWith({ now: true, sendId: 'u1' });
   });
 
-  it('offers no Update now once it runs', () => {
+  it('links to the conversation its upgrades are told in', async () => {
+    vi.spyOn(agent, 'itOperations').mockResolvedValue([
+      { op_id: 'class-status', name: 'Class status', conversation_id: 'c0', message_count: 1, last_message_at: '' },
+      {
+        op_id: `upgrade-${DEPLOYMENT_ID}`,
+        name: 'Upgrade',
+        conversation_id: 'c1',
+        message_count: 2,
+        last_message_at: '',
+      },
+    ]);
+    show(upgrade);
+    fireEvent.click(await screen.findByTestId('deployment-upgrades-link'));
+    expect(h.openDock.mock.calls[0][0].toUrl()).toContain('/conversation/c1');
+  });
+
+  it('says when it runs', () => {
     show({ ...upgrade, started_at: '2026-12-16T08:10:00Z' });
     expect(screen.getByTestId('deployment-upgrade')).toHaveTextContent('is being installed and checked');
-    expect(screen.queryByTestId('deployment-update-now')).not.toBeInTheDocument();
   });
 });
 

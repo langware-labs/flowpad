@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Optional
 
 from pydantic import BaseModel, PrivateAttr, field_validator
@@ -47,7 +48,7 @@ from flow_sdk.builtin.agentic_process.system_prompt import launch_surface_fields
 from flow_sdk.core import Entity, action
 from flow_sdk.schema.data_spec.credential_contract import DEFAULT_ENVIRONMENT
 from flow_sdk.schema.data_spec.deployment_secrets_spec import DeploymentSecretsSpec, hub_store
-from flow_sdk.schema.data_spec.project_version_spec import PendingUpgradeSpec
+from flow_sdk.schema.data_spec.project_version_spec import LocalVersionSpec, PendingUpgradeSpec
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 from flow_sdk.schema.data_spec.service_endpoint_spec import EndpointDeclaration
 from flow_sdk.schema.data_spec.spec import DataSpec
@@ -64,6 +65,7 @@ from flow_sdk.worldview.models import (
 )
 
 if TYPE_CHECKING:
+    from flow_sdk.api.api_types.identifier import TypeId
     from flow_sdk.builtin.agent import Agent
     from flow_sdk.builtin.agentic_process import AgenticProcess
     from flow_sdk.schema.data_spec.returned_value_spec import PromptResult
@@ -1009,6 +1011,49 @@ class Deployment(Entity):
         await self.save()
         return True
 
+    async def _placed_project(self):
+        """The project this places, when this computer has its folder; by parent, since a hub row's ``project_id``
+        can name the clone on its machine."""
+        from flow_sdk.builtin.project import Project  # noqa: PLC0415
+
+        parent = str(self.parent_type_id or "")
+        project = await Project.get_by_id(parent.removeprefix("project-")) if parent.startswith("project-") else None
+        mount = project.fs_storage_mount_path if project is not None else None
+        return project if mount and Path(mount).is_dir() else None
+
+    async def local_version(self) -> LocalVersionSpec:
+        """How this computer's copy of the project stands against what the cloud machine runs."""
+        import asyncio  # noqa: PLC0415
+
+        from flow_sdk.assets.hub_repo_sync import commits_since, git_source_state  # noqa: PLC0415
+        from flow_sdk.builtin.agent_places import version_state  # noqa: PLC0415
+
+        project = None if self.is_local else await self._placed_project()
+        if project is None:
+            return LocalVersionSpec()
+        checkout = Path(project.fs_storage_mount_path)
+        git = await asyncio.to_thread(git_source_state, checkout)
+        if git is not None:
+            newer = await asyncio.to_thread(commits_since, checkout, self.source_revision)
+            return LocalVersionSpec(
+                commit=git.head, newer=newer, uncommitted=len(git.uncommitted), unpushed=git.unpushed or 0
+            )
+        agent = await self.main_agent()
+        state = await asyncio.to_thread(version_state, agent) if agent is not None else {}
+        return LocalVersionSpec(newer=state.get("pending_changes"))
+
+    async def publish_local(self, actor: "TypeId") -> None:
+        """Publish this computer's copy of the project, so an update brings it: what a deploy publishes first."""
+        project = await self._placed_project()
+        if project is None:
+            raise DeploymentActionError("this project has no folder on this computer to publish", status_code=409)
+        await project.ensure_on_hub()
+        agent = await self.main_agent()
+        if agent is not None:
+            await agent.ensure_on_hub(actor, force=True)
+        else:
+            await project.publish_files_to_hub()
+
     async def update(self, *, now: bool = False, send_id: str = "") -> dict[str, Any]:
         """Bring a cloud machine to the published definition, once its agent has been quiet for ten minutes or
         the machine sleeps; *now* waits only for the answer it is giving. With *send_id* (``pending_upgrade.send_id``)
@@ -1112,9 +1157,9 @@ class Deployment(Entity):
 
     @action.post(action_name="update")
     async def update_action(self):
-        """`POST /deployment/<id>/update {source_kind?, source_ref?, now?, send_id?}` — move a cloud machine to that source
-        (none: the published definition), ``now`` without waiting for it to be quiet; ``send_id`` names the waiting
-        upgrade ``now`` is about."""
+        """`POST /deployment/<id>/update {source_kind?, source_ref?, publish?, now?, send_id?}` — move a cloud machine to
+        that source (none: the published definition), ``publish`` after publishing this computer's copy of the project,
+        ``now`` without waiting for it to be quiet; ``send_id`` names the waiting upgrade ``now`` is about."""
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
 
         request_info = get_current_request_info()
@@ -1127,9 +1172,29 @@ class Deployment(Entity):
         if kind or ref:
             self.source_kind, self.source_ref = kind or self.source_kind, ref or self.source_ref
             await self.save()
-        return await self._answer(
-            "update", lambda: self.update(now=body.get("now") is True, send_id=str(body.get("send_id") or ""))
-        )
+
+        async def run():
+            from flow_sdk.assets.git_publish import AssetPublishError  # noqa: PLC0415
+
+            if body.get("publish") is True:
+                if request_info is None or not request_info.someone_typeid:
+                    raise DeploymentActionError("publish requires an authenticated user", status_code=401)
+                try:
+                    await self.publish_local(request_info.someone_typeid)
+                except AssetPublishError as exc:
+                    raise DeploymentActionError(exc.actionable, status_code=exc.status_code) from exc
+            return await self.update(now=body.get("now") is True, send_id=str(body.get("send_id") or ""))
+
+        return await self._answer("update", run)
+
+    @action.get(action_name="local_version")
+    async def local_version_action(self):
+        """`GET /deployment/<id>/local_version` — what this computer has that the machine does not run."""
+
+        async def run():
+            return (await self.local_version()).model_dump(mode="json")
+
+        return await self._answer("local_version", run)
 
     @action.post(action_name="set_main_agent")
     async def set_main_agent_action(self):

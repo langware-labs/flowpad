@@ -195,16 +195,18 @@ they are re-placed. Live only.
 ### Updating a running deployment
 
 **Update** (its card, or `flow agent deploy` again) sends the new version to the machine beside the one that runs; the
-request is answered then, not once the new version runs.
+request is answered then, not once the new version runs. When this computer has commits the machine does not run, the
+button is **Publish and update** and publishes them first; when there is nothing new it says so.
 
 1. The machine keeps it under `versions/<project id>/v<N>/` (the newest five stay; `core/compute/project_versions.py`).
 2. It waits until the agent was quiet for 10 minutes; a cloud machine that went to sleep (after a few idle minutes)
-   counts as quiet. **Update now** waits only for the answer being given, and runs the version
-   that waits even when a newer one was published since.
+   counts as quiet. With **Update now** checked under the button, Update waits only for the answer being given; when
+   there is nothing else to send it runs the version that waits, even when a newer one was published since.
 3. The agent stands by: what arrives meanwhile is answered after. The machine checks that the deployment works, switches
    the project's files, checks again, and the deployer agent judges the two (`builtin/deployment_check.py`).
 4. A version that does not work is undone: the previous one runs again, and the outcome is told in the deployment's
-   upgrade conversation. Ongoing conversations follow the new definition, on the worker they started with.
+   upgrade conversation, whose message notifies the person who asked (**Upgrade history** on the deployment's page
+   opens it). Ongoing conversations follow the new definition, on the worker they started with.
 
 Files the agent wrote that git does not track are never part of a version. Where the new version has a file of its own at
 such a path, the agent's is kept and put back when the version before it runs again.

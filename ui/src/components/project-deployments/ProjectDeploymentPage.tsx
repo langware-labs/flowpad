@@ -175,9 +175,7 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
           ))}
         </ul>
       )}
-      {deployment?.pending_upgrade && (
-        <DeploymentUpgrade deployment={deployment} upgrade={deployment.pending_upgrade} />
-      )}
+      {deployment?.pending_upgrade && <DeploymentUpgrade upgrade={deployment.pending_upgrade} />}
       {deployment?.agent_mode === AgentMode.Private && (
         <p className="border-b px-6 py-2 text-sm text-muted-foreground" data-testid="deployment-private-note">
           <Trans>
@@ -187,7 +185,7 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
       )}
       {deployment && (
         <div className="px-4">
-          <DeploymentSource deployment={deployment} />
+          <DeploymentSource deployment={deployment} agent={agent} />
           <DeploymentResources deployment={deployment} />
           <DeploymentHealth deployment={deployment} />
           <DeploymentFundingCard project={project} agent={agent} deployment={deployment} />

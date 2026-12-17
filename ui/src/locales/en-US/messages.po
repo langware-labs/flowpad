@@ -2368,6 +2368,10 @@ msgstr "{trimmed} was added to {parentLabel}."
 msgid "{typeLabel} · shared by {sender}"
 msgstr "{typeLabel} · shared by {sender}"
 
+#: src/components/project-deployments/DeploymentVersionNote.tsx
+msgid "{uncommitted, plural, one {# changed file is not committed. Commit it to publish it from here.} other {# changed files are not committed. Commit them to publish them from here.}}"
+msgstr "{uncommitted, plural, one {# changed file is not committed. Commit it to publish it from here.} other {# changed files are not committed. Commit them to publish them from here.}}"
+
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 msgid "{uncommitted} changes not committed — {then}"
 msgstr "{uncommitted} changes not committed — {then}"
@@ -2379,6 +2383,10 @@ msgstr "{unfinished} did not finish"
 #: src/components/browseable-tree/adapters/useFavoritesRoots.tsx
 msgid "{unopened} new"
 msgstr "{unopened} new"
+
+#: src/components/project-deployments/DeploymentVersionNote.tsx
+msgid "{unpushed, plural, one {# commit is not pushed. Push it to publish it from here.} other {# commits are not pushed. Push them to publish them from here.}}"
+msgstr "{unpushed, plural, one {# commit is not pushed. Push it to publish it from here.} other {# commits are not pushed. Push them to publish them from here.}}"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 msgid "{unpushed} commits not pushed — push, then deploy"
@@ -2421,8 +2429,12 @@ msgid "{version} runs as soon as the agent finishes its answer."
 msgstr "{version} runs as soon as the agent finishes its answer."
 
 #: src/components/project-deployments/DeploymentUpgrade.tsx
-msgid "{version} runs once the agent has been quiet for 10 minutes, or sooner if its machine goes to sleep."
-msgstr "{version} runs once the agent has been quiet for 10 minutes, or sooner if its machine goes to sleep."
+#~ msgid "{version} runs once the agent has been quiet for 10 minutes, or sooner if its machine goes to sleep."
+#~ msgstr "{version} runs once the agent has been quiet for 10 minutes, or sooner if its machine goes to sleep."
+
+#: src/components/project-deployments/DeploymentUpgrade.tsx
+msgid "{version} runs once the agent has been quiet for 10 minutes, or sooner if its machine goes to sleep. To run it sooner, open Settings, check Update now and press Update."
+msgstr "{version} runs once the agent has been quiet for 10 minutes, or sooner if its machine goes to sleep. To run it sooner, open Settings, check Update now and press Update."
 
 #: src/components/token-plan/FundingChain.tsx
 msgid "{who} allowance"
@@ -24836,6 +24848,10 @@ msgstr "Nothing to show."
 msgid "Nothing to talk to yet."
 msgstr "Nothing to talk to yet."
 
+#: src/components/project-deployments/DeploymentVersionNote.tsx
+msgid "Nothing to update: the machine already runs the latest published version. "
+msgstr "Nothing to update: the machine already runs the latest published version. "
+
 #: src/components/help/AskForHelpButton.tsx
 #: src/components/my-tasks/MyTasksView.tsx
 msgid "Nothing waits on someone else."
@@ -28552,6 +28568,10 @@ msgstr "Publish"
 #: src/components/project-home/PublishProjectDialog.tsx
 msgid "Publish {name} to the cloud before inviting people — invitees get the project from there."
 msgstr "Publish {name} to the cloud before inviting people — invitees get the project from there."
+
+#: src/components/project-deployments/ProjectDeploymentCard.tsx
+msgid "Publish and update"
+msgstr "Publish and update"
 
 #: src/components/assets/editor/agent-profile/AgentPublishButton.tsx
 msgid "Publish failed."
@@ -37574,6 +37594,14 @@ msgstr "This computer · not in the cloud"
 msgid "This computer (fetches its own)"
 msgstr "This computer (fetches its own)"
 
+#: src/components/project-deployments/DeploymentVersionNote.tsx
+msgid "This computer has a newer version ({commit}) that the machine does not run. "
+msgstr "This computer has a newer version ({commit}) that the machine does not run. "
+
+#: src/components/project-deployments/DeploymentVersionNote.tsx
+msgid "This computer has changes that the machine does not run. "
+msgstr "This computer has changes that the machine does not run. "
+
 #: src/components/credentials-view/SecretVaultPanel.tsx
 msgid "This computer is not signed in to the secret manager yet — Set up signs in, then fetches."
 msgstr "This computer is not signed in to the secret manager yet — Set up signs in, then fetches."
@@ -39514,7 +39542,7 @@ msgstr "Update failed"
 msgid "Update from {host}"
 msgstr "Update from {host}"
 
-#: src/components/project-deployments/DeploymentUpgrade.tsx
+#: src/components/project-deployments/ProjectDeploymentCard.tsx
 msgid "Update now"
 msgstr "Update now"
 
@@ -39615,6 +39643,10 @@ msgstr "Upgrade FlowPad on this sandbox"
 #: src/pages/hub-home/HubHome.tsx
 msgid "Upgrade FlowPad on this sandbox?"
 msgstr "Upgrade FlowPad on this sandbox?"
+
+#: src/components/project-deployments/DeploymentContext.tsx
+msgid "Upgrade history"
+msgstr "Upgrade history"
 
 #. placeholder {0}: String(upgradeVersion)
 #: src/components/version-popover/version-popover.tsx
@@ -40499,6 +40531,10 @@ msgstr "Waiting for your message…"
 #: src/journey/JourneyTray.tsx
 msgid "Waiting…"
 msgstr "Waiting…"
+
+#: src/components/project-deployments/ProjectDeploymentCard.tsx
+msgid "Waits only for an answer being given, not until the agent has been quiet for 10 minutes"
+msgstr "Waits only for an answer being given, not until the agent has been quiet for 10 minutes"
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 msgid "Waking up…"

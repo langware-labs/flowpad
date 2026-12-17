@@ -2368,6 +2368,10 @@ msgstr "{trimmed} נוסף אל {parentLabel}."
 msgid "{typeLabel} · shared by {sender}"
 msgstr "{typeLabel} · שותף על ידי {sender}"
 
+#: src/components/project-deployments/DeploymentVersionNote.tsx
+msgid "{uncommitted, plural, one {# changed file is not committed. Commit it to publish it from here.} other {# changed files are not committed. Commit them to publish them from here.}}"
+msgstr ""
+
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 msgid "{uncommitted} changes not committed — {then}"
 msgstr "{uncommitted} שינויים לא נשמרו ב-commit — {then}"
@@ -2379,6 +2383,10 @@ msgstr "{unfinished} לא הסתיימו"
 #: src/components/browseable-tree/adapters/useFavoritesRoots.tsx
 msgid "{unopened} new"
 msgstr "{unopened} חדשים"
+
+#: src/components/project-deployments/DeploymentVersionNote.tsx
+msgid "{unpushed, plural, one {# commit is not pushed. Push it to publish it from here.} other {# commits are not pushed. Push them to publish them from here.}}"
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 msgid "{unpushed} commits not pushed — push, then deploy"
@@ -2421,8 +2429,12 @@ msgid "{version} runs as soon as the agent finishes its answer."
 msgstr "{version} תופעל ברגע שהסוכן יסיים את תשובתו."
 
 #: src/components/project-deployments/DeploymentUpgrade.tsx
-msgid "{version} runs once the agent has been quiet for 10 minutes, or sooner if its machine goes to sleep."
-msgstr "{version} תופעל לאחר 10 דקות ללא פעילות של הסוכן, או קודם אם המכונה שלו נכנסת למצב שינה."
+#~ msgid "{version} runs once the agent has been quiet for 10 minutes, or sooner if its machine goes to sleep."
+#~ msgstr "{version} תופעל לאחר 10 דקות ללא פעילות של הסוכן, או קודם אם המכונה שלו נכנסת למצב שינה."
+
+#: src/components/project-deployments/DeploymentUpgrade.tsx
+msgid "{version} runs once the agent has been quiet for 10 minutes, or sooner if its machine goes to sleep. To run it sooner, open Settings, check Update now and press Update."
+msgstr ""
 
 #: src/components/token-plan/FundingChain.tsx
 msgid "{who} allowance"
@@ -24836,6 +24848,10 @@ msgstr "אין מה להציג"
 msgid "Nothing to talk to yet."
 msgstr "עדיין אין עם מי לדבר."
 
+#: src/components/project-deployments/DeploymentVersionNote.tsx
+msgid "Nothing to update: the machine already runs the latest published version. "
+msgstr ""
+
 #: src/components/help/AskForHelpButton.tsx
 #: src/components/my-tasks/MyTasksView.tsx
 msgid "Nothing waits on someone else."
@@ -28552,6 +28568,10 @@ msgstr "פרסמו"
 #: src/components/project-home/PublishProjectDialog.tsx
 msgid "Publish {name} to the cloud before inviting people — invitees get the project from there."
 msgstr "יש לפרסם את {name} לענן לפני הזמנת אנשים — המוזמנים מקבלים את הפרויקט משם."
+
+#: src/components/project-deployments/ProjectDeploymentCard.tsx
+msgid "Publish and update"
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/AgentPublishButton.tsx
 msgid "Publish failed."
@@ -37574,6 +37594,14 @@ msgstr "המחשב הזה · לא בענן"
 msgid "This computer (fetches its own)"
 msgstr "המחשב הזה (שולף בעצמו)"
 
+#: src/components/project-deployments/DeploymentVersionNote.tsx
+msgid "This computer has a newer version ({commit}) that the machine does not run. "
+msgstr ""
+
+#: src/components/project-deployments/DeploymentVersionNote.tsx
+msgid "This computer has changes that the machine does not run. "
+msgstr ""
+
 #: src/components/credentials-view/SecretVaultPanel.tsx
 msgid "This computer is not signed in to the secret manager yet — Set up signs in, then fetches."
 msgstr "המחשב הזה עדיין לא מחובר למנהל הסודות — ההגדרה מתחברת ואז מביאה את הערכים."
@@ -39514,7 +39542,7 @@ msgstr "העדכון נכשל"
 msgid "Update from {host}"
 msgstr "עדכון מ-{host}"
 
-#: src/components/project-deployments/DeploymentUpgrade.tsx
+#: src/components/project-deployments/ProjectDeploymentCard.tsx
 msgid "Update now"
 msgstr "עדכון כעת"
 
@@ -39615,6 +39643,10 @@ msgstr "שדרוג FlowPad בסנדבוקס הזה"
 #: src/pages/hub-home/HubHome.tsx
 msgid "Upgrade FlowPad on this sandbox?"
 msgstr "לשדרג את FlowPad בסנדבוקס הזה?"
+
+#: src/components/project-deployments/DeploymentContext.tsx
+msgid "Upgrade history"
+msgstr ""
 
 #. placeholder {0}: String(upgradeVersion)
 #: src/components/version-popover/version-popover.tsx
@@ -40499,6 +40531,10 @@ msgstr "ממתינים להודעה שלכם…"
 #: src/journey/JourneyTray.tsx
 msgid "Waiting…"
 msgstr "ממתין…"
+
+#: src/components/project-deployments/ProjectDeploymentCard.tsx
+msgid "Waits only for an answer being given, not until the agent has been quiet for 10 minutes"
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 msgid "Waking up…"

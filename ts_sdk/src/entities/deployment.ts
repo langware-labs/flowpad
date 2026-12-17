@@ -133,6 +133,17 @@ export interface PendingUpgrade {
   started_at: string | null;
 }
 
+/** What this computer's copy of the project has that the machine does not run. Twin of `LocalVersionSpec`. */
+export interface LocalVersion {
+  /** This computer's commit; empty when the project is not a git checkout. */
+  commit: string;
+  /** Commits the machine lacks; null when this computer cannot tell. */
+  newer: number | null;
+  /** Changed files no commit holds, and commits the project's own remote lacks: a publish refuses either. */
+  uncommitted: number;
+  unpushed: number;
+}
+
 export interface IDeployment extends Omit<IEntity, 'status'> {
   name: string;
   /** Every service this deployment declares it exposes; its endpoint rows serve the declaration. */
@@ -490,18 +501,25 @@ export class Deployment extends APIEntity<Deployment> implements IDeployment {
   /**
    * Bring the machine to a source — the same one again when omitted. It runs once the agent has been quiet for ten
    * minutes or its machine sleeps (`pending_upgrade` until then); `now` waits only for the answer being given, and with
-   * `sendId` it runs that waiting upgrade, whatever was published since.
+   * `sendId` it runs that waiting upgrade, whatever was published since. `publish` first publishes this computer's copy.
+   * The answered row has no `pending_upgrade` when the machine already runs that version.
    */
   async update(
-    source: { kind?: DeploymentSourceKind; ref?: string | null; now?: boolean; sendId?: string } = {},
-  ): Promise<Record<string, unknown>> {
+    source: { kind?: DeploymentSourceKind; ref?: string | null; publish?: boolean; now?: boolean; sendId?: string } = {},
+  ): Promise<Partial<IDeployment>> {
     const body = {
+      ...(source.publish ? { publish: true } : {}),
       ...(source.kind ? { source_kind: source.kind } : {}),
       ...(source.ref ? { source_ref: source.ref } : {}),
       ...(source.now ? { now: true } : {}),
       ...(source.sendId ? { send_id: source.sendId } : {}),
     };
-    return ((await this.post('update', Object.keys(body).length ? body : undefined)) ?? {}) as Record<string, unknown>;
+    return ((await this.post('update', Object.keys(body).length ? body : undefined)) ?? {}) as Partial<IDeployment>;
+  }
+
+  /** How this computer's copy of the project stands against what the machine runs. */
+  async localVersion(): Promise<LocalVersion | null> {
+    return this.get<LocalVersion | null>('local_version');
   }
 
   /** Change (or clear, with null) the agent that answers on this box. */

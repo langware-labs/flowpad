@@ -2368,6 +2368,10 @@ msgstr "تمت إضافة {trimmed} إلى {parentLabel}."
 msgid "{typeLabel} · shared by {sender}"
 msgstr "{typeLabel} · شاركه {sender}"
 
+#: src/components/project-deployments/DeploymentVersionNote.tsx
+msgid "{uncommitted, plural, one {# changed file is not committed. Commit it to publish it from here.} other {# changed files are not committed. Commit them to publish them from here.}}"
+msgstr ""
+
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 msgid "{uncommitted} changes not committed — {then}"
 msgstr "{uncommitted} تغييرات غير محفوظة في commit — {then}"
@@ -2379,6 +2383,10 @@ msgstr "لم يكتمل {unfinished}"
 #: src/components/browseable-tree/adapters/useFavoritesRoots.tsx
 msgid "{unopened} new"
 msgstr "{unopened} جديد"
+
+#: src/components/project-deployments/DeploymentVersionNote.tsx
+msgid "{unpushed, plural, one {# commit is not pushed. Push it to publish it from here.} other {# commits are not pushed. Push them to publish them from here.}}"
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 msgid "{unpushed} commits not pushed — push, then deploy"
@@ -2421,8 +2429,12 @@ msgid "{version} runs as soon as the agent finishes its answer."
 msgstr "سيبدأ تشغيل {version} فور انتهاء الوكيل من إجابته."
 
 #: src/components/project-deployments/DeploymentUpgrade.tsx
-msgid "{version} runs once the agent has been quiet for 10 minutes, or sooner if its machine goes to sleep."
-msgstr "سيبدأ تشغيل {version} بعد مرور 10 دقائق دون نشاط من الوكيل، أو قبل ذلك إذا دخل جهازه في وضع السكون."
+#~ msgid "{version} runs once the agent has been quiet for 10 minutes, or sooner if its machine goes to sleep."
+#~ msgstr "سيبدأ تشغيل {version} بعد مرور 10 دقائق دون نشاط من الوكيل، أو قبل ذلك إذا دخل جهازه في وضع السكون."
+
+#: src/components/project-deployments/DeploymentUpgrade.tsx
+msgid "{version} runs once the agent has been quiet for 10 minutes, or sooner if its machine goes to sleep. To run it sooner, open Settings, check Update now and press Update."
+msgstr ""
 
 #: src/components/token-plan/FundingChain.tsx
 msgid "{who} allowance"
@@ -24836,6 +24848,10 @@ msgstr "لا يوجد ما يمكن عرضه."
 msgid "Nothing to talk to yet."
 msgstr "لا يوجد ما تتحدث إليه بعد."
 
+#: src/components/project-deployments/DeploymentVersionNote.tsx
+msgid "Nothing to update: the machine already runs the latest published version. "
+msgstr ""
+
 #: src/components/help/AskForHelpButton.tsx
 #: src/components/my-tasks/MyTasksView.tsx
 msgid "Nothing waits on someone else."
@@ -28552,6 +28568,10 @@ msgstr "نشر"
 #: src/components/project-home/PublishProjectDialog.tsx
 msgid "Publish {name} to the cloud before inviting people — invitees get the project from there."
 msgstr "يلزم نشر {name} إلى السحابة قبل دعوة الأشخاص، إذ يحصل المدعوّون على المشروع من هناك."
+
+#: src/components/project-deployments/ProjectDeploymentCard.tsx
+msgid "Publish and update"
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/AgentPublishButton.tsx
 msgid "Publish failed."
@@ -37574,6 +37594,14 @@ msgstr "هذا الحاسوب · ليس في السحابة"
 msgid "This computer (fetches its own)"
 msgstr "هذا الكمبيوتر (يجلب رسائله بنفسه)"
 
+#: src/components/project-deployments/DeploymentVersionNote.tsx
+msgid "This computer has a newer version ({commit}) that the machine does not run. "
+msgstr ""
+
+#: src/components/project-deployments/DeploymentVersionNote.tsx
+msgid "This computer has changes that the machine does not run. "
+msgstr ""
+
 #: src/components/credentials-view/SecretVaultPanel.tsx
 msgid "This computer is not signed in to the secret manager yet — Set up signs in, then fetches."
 msgstr "لم يُسجَّل الدخول إلى مدير الأسرار على هذا الحاسوب بعد — يقوم الإعداد بتسجيل الدخول ثم الجلب."
@@ -39514,7 +39542,7 @@ msgstr "فشل التحديث"
 msgid "Update from {host}"
 msgstr "تحديث من {host}"
 
-#: src/components/project-deployments/DeploymentUpgrade.tsx
+#: src/components/project-deployments/ProjectDeploymentCard.tsx
 msgid "Update now"
 msgstr "التحديث الآن"
 
@@ -39615,6 +39643,10 @@ msgstr "ترقية FlowPad على هذه البيئة المعزولة"
 #: src/pages/hub-home/HubHome.tsx
 msgid "Upgrade FlowPad on this sandbox?"
 msgstr "ترقية FlowPad على هذه البيئة المعزولة؟"
+
+#: src/components/project-deployments/DeploymentContext.tsx
+msgid "Upgrade history"
+msgstr ""
 
 #. placeholder {0}: String(upgradeVersion)
 #: src/components/version-popover/version-popover.tsx
@@ -40499,6 +40531,10 @@ msgstr "بانتظار رسالتكم…"
 #: src/journey/JourneyTray.tsx
 msgid "Waiting…"
 msgstr "في الانتظار…"
+
+#: src/components/project-deployments/ProjectDeploymentCard.tsx
+msgid "Waits only for an answer being given, not until the agent has been quiet for 10 minutes"
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
 msgid "Waking up…"
