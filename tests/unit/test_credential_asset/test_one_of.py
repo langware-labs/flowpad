@@ -543,6 +543,21 @@ async def test_a_source_reads_the_shipped_credentials_sign_in_when_nobody_declar
     assert read.token.get_secret_value() == "ya29.token" and read.identity == "me@gmail.com"
 
 
+async def test_a_sources_own_entry_of_the_same_name_replaces_its_drivers():
+    """One source reads the driver's keys from other variable names: its own entry, named as the driver's."""
+    from types import SimpleNamespace
+
+    from flow_sdk.dependencies.declared import sign_in_of
+    from flow_sdk.schema.data_spec.data_driver_spec import AuthSpec
+
+    driver = _driver(AuthSpec(credential="mailbox", vars={"password": "MAIL_PASSWORD"}))
+    source = SimpleNamespace(dependencies={"mailbox": {"credential": "mailbox", "vars": {"password": "WORK_MAIL_PASSWORD"}}})
+
+    assert sign_in_of(driver).vars == {"password": "MAIL_PASSWORD"}
+    assert sign_in_of(driver, source).vars == {"password": "WORK_MAIL_PASSWORD"}
+    assert sign_in_of(driver, SimpleNamespace(dependencies={"other": {"credential": "x"}})).vars == {"password": "MAIL_PASSWORD"}
+
+
 async def test_setting_the_credential_rechecks_the_sources_waiting_on_it(project, templates):
     """A source left in setup on this credential turns active when the credential is set — a person who closed
     Setup after storing it never reaches the source's own Verify, and the poller runs active sources only."""

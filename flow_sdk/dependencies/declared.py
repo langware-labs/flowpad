@@ -47,11 +47,17 @@ def _secrets(name: str, secrets: dict[str, str]) -> CredentialSpec:
     })
 
 
-def sign_in_of(driver: Any) -> DependencySpec | None:
-    """The entry a source of ``driver`` signs in with — what its code is handed (``ingest/credentials``)."""
+def sign_in_of(driver: Any, source: Any = None) -> DependencySpec | None:
+    """The entry a source of ``driver`` signs in with — what its code is handed (``ingest/credentials``): the
+    driver's first, or ``source``'s own entry of the same name (another Credential, or other variable names for
+    the same keys)."""
     if getattr(driver, "auth", None) is None:
         return None
-    return next(iter(of_driver(driver).values()), None)
+    key, dep = next(iter(of_driver(driver).items()), ("", None))
+    own = getattr(source, "dependencies", None)
+    if dep is not None and isinstance(own, dict) and key in own:
+        return DependencySpec.of(own[key])
+    return dep
 
 
 def _merge_connection(

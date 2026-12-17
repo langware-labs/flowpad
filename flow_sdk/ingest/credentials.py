@@ -37,7 +37,7 @@ async def resolve_credentials(driver: Any, row: Any) -> ResolvedSecrets:
     dependency shape (``declared_dependencies.sign_in_of``)."""
     from flow_sdk.dependencies.declared import sign_in_of  # noqa: PLC0415
 
-    dep = sign_in_of(driver) if driver is not None else None
+    dep = sign_in_of(driver, row) if driver is not None else None
     if dep is None:
         return ResolvedSecrets()
     if (conn := dep.connection) is not None:
