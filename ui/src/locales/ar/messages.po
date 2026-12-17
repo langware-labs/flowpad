@@ -10571,8 +10571,8 @@ msgid "Could not read the snippet"
 msgstr "تعذّرت قراءة المقطع البرمجي"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "Could not read this agent's deployments."
-msgstr "تعذّرت قراءة عمليات النشر الخاصة بهذا الوكيل."
+#~ msgid "Could not read this agent's deployments."
+#~ msgstr "تعذّرت قراءة عمليات النشر الخاصة بهذا الوكيل."
 
 #: src/components/organization/budgets/BudgetHistoryDialog.tsx
 msgid "Could not read this budget's history."

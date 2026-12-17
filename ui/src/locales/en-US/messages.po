@@ -10571,8 +10571,8 @@ msgid "Could not read the snippet"
 msgstr "Could not read the snippet"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-msgid "Could not read this agent's deployments."
-msgstr "Could not read this agent's deployments."
+#~ msgid "Could not read this agent's deployments."
+#~ msgstr "Could not read this agent's deployments."
 
 #: src/components/organization/budgets/BudgetHistoryDialog.tsx
 msgid "Could not read this budget's history."
