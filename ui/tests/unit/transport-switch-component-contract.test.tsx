@@ -10,8 +10,10 @@ import { resolve } from 'node:path';
  * This file pins the two things the user actually touches, driven with the
  * SAME server-shaped busy state the backend would be carrying:
  *
- *   • the session's `SessionSurfaceSwitch` — which segment greys, and whether a
- *     click on it switches (through the REAL `surfaceTransportGate`);
+ *   • the session's switch — the rail's `SessionSurfaceRailButton` (Terminal ⇄
+ *     Chat, on the tab and in Vibe) beside the `SessionSurfaceSwitch` (Vibe) —
+ *     which control greys, and whether a click on it switches (through the REAL
+ *     `surfaceTransportGate`);
  *   • `useProcessSurface` — which lifecycle call, if any, actually goes out.
  *
  * and asserts both behave the way the ROUTE behaves. There is one route now —
@@ -85,6 +87,11 @@ vi.mock('@src/navigation', () => ({
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useCurrentDock: () => dock,
   useDockNavigation: () => ({ currentDock: dock, navigation: nav }),
+}));
+// In Vibe the workspace is built around this session.
+vi.mock('@src/pages/flow-page/use-vibe-workspace-session', () => ({
+  useVibeWorkspaceSession: () =>
+    live.mode === 'vibe' ? { processId: 'p-1', processTab: null, processDock: null, onProcessUrl: true } : null,
 }));
 
 import { surfaceForViewMode, ViewMode } from '@src/contexts/view-mode-context';
@@ -295,17 +302,22 @@ describe('the session switch has two parts', () => {
       await Promise.resolve();
     });
   };
-  /** The workspace as mounted: the screen reports no transport, the strip draws the switch. */
+  /** The workspace as mounted: the screen reports no transport, the rail switches it, the bar draws Vibe. */
   const renderWorkspace = async () => {
+    live.mode = ViewMode.Vibe;
     const view = render(
-      <>
+      <TooltipProvider>
         <Surface workspace />
+        <SessionSurfaceRailButton />
         <SessionSurfaceSwitch process={live.proc as never} workspace />
-      </>,
+      </TooltipProvider>,
     );
     await act(async () => {});
     return view;
   };
+  /** The rail offers the surface the session does not run as. */
+  const rail = () => screen.getByTestId('session-surface-rail-button');
+  const railAimsAt = (label: 'Terminal' | 'Chat') => expect(rail().getAttribute('aria-label')).toBe(`Switch to ${label}`);
 
   it('on a tab: the rail button re-points the tab to the other surface; Vibe opens the workspace', () => {
     idle(true);
@@ -322,13 +334,14 @@ describe('the session switch has two parts', () => {
     ]);
   });
 
-  it('in a workspace: Terminal | Chat is what the session runs as, and a pick asks the session', async () => {
+  it('in a workspace: the rail follows what the session runs as, and a pick asks the session', async () => {
     idle(true);
     await renderWorkspace();
-    expect(part('terminal').getAttribute('aria-checked')).toBe('true');
+    expect(screen.queryByTestId('session-surface-terminal'), 'no second switch in the workspace').toBeNull();
+    railAimsAt('Chat');
     expect(part('vibe').getAttribute('aria-pressed')).toBe('true');
 
-    await clickAndSettle(part('chat'));
+    await clickAndSettle(rail());
     expect(switchMode.mock.calls).toEqual([['cli']]);
     expect(openDock, 'a pick in a workspace is not a navigation').not.toHaveBeenCalled();
   });
@@ -352,25 +365,24 @@ describe('the session switch has two parts', () => {
     switchMode.mockRejectedValueOnce(new Error('409: background tasks are running'));
     await renderWorkspace();
 
-    await clickAndSettle(part('chat'));
-    expect(part('chat').getAttribute('aria-checked')).toBe('true');
+    await clickAndSettle(rail());
+    railAimsAt('Terminal');
     fireEvent.click(part('vibe'));
     expect(openDock.mock.calls.at(-1), 'Vibe off follows the pick').toEqual(['p-1', ViewMode.Standard]);
 
-    await clickAndSettle(part('terminal'));
-    expect(part('terminal').getAttribute('aria-checked')).toBe('true');
+    await clickAndSettle(rail());
+    railAimsAt('Chat');
     expect(switchMode).toHaveBeenCalledTimes(1);
   });
 
   it('greys a pick mid-turn in a workspace too, and the click asks nothing', async () => {
     const busyPty = CASES.find((r) => r.needs_switch && r.busy && r.pty_mode)!;
     live.ptyMode = true;
-    live.mode = ViewMode.Advanced;
     live.proc = processFor(busyPty);
     await renderWorkspace();
 
-    expect(part('chat').getAttribute('aria-disabled')).toBe('true');
-    await clickAndSettle(part('chat'));
+    expect(rail().getAttribute('aria-disabled')).toBe('true');
+    await clickAndSettle(rail());
     expect(switchMode).not.toHaveBeenCalled();
     expect(part('vibe').getAttribute('aria-disabled'), 'the layout is never refused').toBeNull();
   });

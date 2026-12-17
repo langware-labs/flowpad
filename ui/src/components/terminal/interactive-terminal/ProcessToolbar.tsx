@@ -24,7 +24,7 @@ import { normalizeWorkerType } from '@src/components/workers/worker-types';
 import { X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { surfaceForViewMode, useViewMode } from '@src/contexts/view-mode-context';
+import { useSessionSurface, useViewMode } from '@src/contexts/view-mode-context';
 import { openNewChatOrExplain } from '@src/navigation/open-new-chat';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import type { DebugControls } from './DebugMenu';
@@ -82,7 +82,7 @@ export function ProcessToolbar({
   // An embedded terminal is always an xterm, whatever the app's mode says; in a
   // workspace the pane says which one is on screen.
   const viewMode = useViewMode();
-  const tabSurface = surfaceForViewMode(viewMode);
+  const tabSurface = useSessionSurface();
   const onTerminalSurface = workspace ? workspace.terminal : tabSurface === 'terminal' || !!embedded;
 
   // Entities mutate in place. Observe names as well as runtime state so a
