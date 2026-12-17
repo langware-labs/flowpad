@@ -19,6 +19,7 @@ import { AssetEditor, apiClient, editorForPath, editorForType, GRAPH_API_PREFIX,
 import { FSRef } from '@sdk/fs/FSRef';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { apiTestSetup, getTestSignupInfo } from '../utils/test-utils';
+import { blobBytes } from '../utils/blob-bytes';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -74,16 +75,7 @@ describe('spreadsheet entity — indexes with the editor shape and routes to the
     await ref.writeBlob(new Blob([new Uint8Array(replacement)]));
 
     expect(fs.readFileSync(xlsxPath).equals(replacement), 'the file on disk is the bytes written').toBe(true);
-    // jsdom's Blob has no `arrayBuffer()`; its FileReader does the same read.
-    const blob = await ref.readBlob();
-    const readBack = Buffer.from(
-      await new Promise<ArrayBuffer>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result as ArrayBuffer);
-        reader.onerror = () => reject(reader.error ?? new Error('read failed'));
-        reader.readAsArrayBuffer(blob);
-      }),
-    );
+    const readBack = Buffer.from(await blobBytes(await ref.readBlob()));
     expect(readBack.equals(replacement), 'readBlob returns the bytes written').toBe(true);
     expect(fs.readdirSync(root), 'written over the file, not beside it').toEqual(['book.xlsx']);
 

@@ -37,39 +37,42 @@ export function mountWorkbook({ container, data, darkMode, readOnly, onEdit }: M
     presets: [UniverSheetsCorePreset({ container, toolbar: !readOnly, contextMenu: !readOnly })],
   });
   const workbook = univerAPI.createWorkbook(data);
-  // Read-only is enforced here, by refusing every command that changes a sheet: Univer's own
-  // `setEditable(false)` greys the toolbar out but still lets a person type into a cell.
-  const guard = readOnly
-    ? univerAPI.addEvent(univerAPI.Event.BeforeCommandExecute, (event) => {
-        if (event.type === CommandType.COMMAND && event.id.startsWith('sheet.command.') && !VIEW_COMMAND.test(event.id)) {
+  const subscriptions: Array<{ dispose(): void }> = [];
+  if (readOnly) {
+    // Read-only is enforced here, by refusing every command that changes a sheet: Univer's own
+    // `setEditable(false)` greys the toolbar out but still lets a person type into a cell.
+    subscriptions.push(
+      univerAPI.addEvent(univerAPI.Event.BeforeCommandExecute, (event) => {
+        if (
+          event.type === CommandType.COMMAND &&
+          event.id.startsWith('sheet.command.') &&
+          !VIEW_COMMAND.test(event.id)
+        ) {
           event.cancel = true;
         }
-      })
-    : null;
-  const editGuard = readOnly
-    ? univerAPI.addEvent(univerAPI.Event.BeforeSheetEditStart, (event) => {
+      }),
+      univerAPI.addEvent(univerAPI.Event.BeforeSheetEditStart, (event) => {
         event.cancel = true;
-      })
-    : null;
-
-  // Sheet mutations only: the cell editor's own document (`doc.mutation.*`) changes nothing a
-  // save would write. Nor does a recalculation — the formula engine writes its results through
-  // the same `set-range-values` mutation a person's edit uses, marked `fromFormula`.
-  const listener = readOnly
-    ? null
-    : univerAPI.addEvent(univerAPI.Event.CommandExecuted, (event) => {
+      }),
+    );
+  } else {
+    // Sheet mutations only: the cell editor's own document (`doc.mutation.*`) changes nothing a
+    // save would write. Nor does a recalculation — the formula engine writes its results through
+    // the same `set-range-values` mutation a person's edit uses, marked `fromFormula`.
+    subscriptions.push(
+      univerAPI.addEvent(univerAPI.Event.CommandExecuted, (event) => {
         if (event.type !== CommandType.MUTATION || !event.id.startsWith('sheet.mutation.')) return;
         if ((event.options as { fromFormula?: boolean } | undefined)?.fromFormula) return;
         onEdit();
-      });
+      }),
+    );
+  }
 
   return {
     snapshot: () => workbook.save(),
     setDarkMode: (dark) => univerAPI.toggleDarkMode(dark),
     dispose: () => {
-      listener?.dispose();
-      guard?.dispose();
-      editGuard?.dispose();
+      subscriptions.forEach((s) => s.dispose());
       univerAPI.dispose();
     },
   };

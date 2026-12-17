@@ -2686,6 +2686,11 @@ msgstr "<0>{0}</0> has changes. Commit before share?"
 
 #. placeholder {0}: file.name
 #: src/components/credentials-view/RefusedFiles.tsx
+msgid "<0>{0}</0> is not read: a sign-in is no longer kept as a Credential. Rewrite removes the file; a sign-in the project asked for itself moves to its flow.json."
+msgstr "<0>{0}</0> is not read: a sign-in is no longer kept as a Credential. Rewrite removes the file; a sign-in the project asked for itself moves to its flow.json."
+
+#. placeholder {0}: file.name
+#: src/components/credentials-view/RefusedFiles.tsx
 msgid "<0>{0}</0> is not read: its file lists its sign-in the older way. Rewrite updates the file; its variables and values stay."
 msgstr "<0>{0}</0> is not read: its file lists its sign-in the older way. Rewrite updates the file; its variables and values stay."
 
@@ -3779,6 +3784,10 @@ msgstr "Add annotation"
 msgid "Add another"
 msgstr "Add another"
 
+#: src/components/connections-manager.tsx
+msgid "Add another account"
+msgstr "Add another account"
+
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 #: src/components/llm-endpoints/LlmEndpointsList.tsx
 msgid "Add API key"
@@ -4591,7 +4600,6 @@ msgstr "All my projects"
 msgid "All owners"
 msgstr "All owners"
 
-#: src/components/connections-manager.tsx
 #: src/components/connections-manager/credential-rows-view.tsx
 #: src/components/connections-manager/machine-wide-cell.tsx
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
@@ -10080,6 +10088,10 @@ msgstr "Could not check sign-in"
 #: src/components/assets/editor/agent-profile/SetValuePanel.tsx
 msgid "Could not check the vault."
 msgstr "Could not check the vault."
+
+#: src/components/setup-wizard/SourceSetupDialog.tsx
+msgid "Could not choose the account."
+msgstr "Could not choose the account."
 
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Could not classify"
@@ -21608,10 +21620,9 @@ msgstr "Missing on that machine: {0}"
 msgid "Missing packages"
 msgstr "Missing packages"
 
-#. placeholder {0}: credential.missingScopes.join(', ')
 #: src/components/connections-manager.tsx
-msgid "Missing permissions ({0}) — connect again"
-msgstr "Missing permissions ({0}) — connect again"
+#~ msgid "Missing permissions ({0}) — connect again"
+#~ msgstr "Missing permissions ({0}) — connect again"
 
 #: src/components/connections-manager/credential-rows-view.tsx
 msgid "Missing: {missing}"
@@ -33642,6 +33653,10 @@ msgstr "setup required"
 msgid "Setup required"
 msgstr "Setup required"
 
+#: src/components/setup-wizard/SourceSetupDialog.tsx
+msgid "Several are signed in. {name} reads one of them."
+msgstr "Several are signed in. {name} reads one of them."
+
 #: src/components/conversation/MembersAvatarStack.tsx
 msgid "Several contacts match — pick one from the list"
 msgstr "Several contacts match — pick one from the list"
@@ -38322,7 +38337,6 @@ msgid "this project"
 msgstr "this project"
 
 #: src/components/automations/AutomationsList.tsx
-#: src/components/connections-manager.tsx
 #: src/components/connections-manager/credential-rows-view.tsx
 #: src/components/credentials-view/CredentialView.tsx
 #: src/components/credentials/CredentialDialog.tsx
@@ -41357,6 +41371,11 @@ msgstr "Where: <0>This computer</0> (local)"
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "Whether the text the agent ends a turn with is sent to the person. \"Only while alone\": it is sent while no one on the team has picked the conversation up. \"Default\": the agent's channel decides; a help desk agent replies only while alone."
 msgstr "Whether the text the agent ends a turn with is sent to the person. \"Only while alone\": it is sent while no one on the team has picked the conversation up. \"Default\": the agent's channel decides; a help desk agent replies only while alone."
+
+#. placeholder {0}: account.title
+#: src/components/setup-wizard/SourceSetupDialog.tsx
+msgid "Which {0} account?"
+msgstr "Which {0} account?"
 
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 msgid "Which agent is this?"

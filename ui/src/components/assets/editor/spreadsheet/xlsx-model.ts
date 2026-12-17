@@ -86,7 +86,18 @@ export function readOnlyReason(entryNames: string[]): string | null {
 // ---------------------------------------------------------------------------
 
 /** Office's default theme, in the order Excel indexes it (lt1, dk1, lt2, dk2, accent1-6). */
-const DEFAULT_THEME = ['FFFFFF', '000000', 'E7E6E6', '44546A', '4472C4', 'ED7D31', 'A5A5A5', 'FFC000', '5B9BD5', '70AD47'];
+const DEFAULT_THEME = [
+  'FFFFFF',
+  '000000',
+  'E7E6E6',
+  '44546A',
+  '4472C4',
+  'ED7D31',
+  'A5A5A5',
+  'FFC000',
+  '5B9BD5',
+  '70AD47',
+];
 
 /** The workbook's own theme palette, falling back to Office's default. */
 function themePalette(wb: ExcelJS.Workbook): string[] {
@@ -132,7 +143,14 @@ function hexToArgb(rgb: string | null | undefined | void): string | undefined {
   m = /^#?([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(s);
   if (m) return ('FF' + m[1] + m[1] + m[2] + m[2] + m[3] + m[3]).toUpperCase();
   m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(s);
-  if (m) return 'FF' + [m[1], m[2], m[3]].map((n) => Number(n).toString(16).padStart(2, '0')).join('').toUpperCase();
+  if (m)
+    return (
+      'FF' +
+      [m[1], m[2], m[3]]
+        .map((n) => Number(n).toString(16).padStart(2, '0'))
+        .join('')
+        .toUpperCase()
+    );
   return undefined;
 }
 
@@ -160,7 +178,12 @@ const BORDER_TO_XLSX = Object.fromEntries(Object.entries(BORDER_TO_UNIVER).map((
   ExcelJS.BorderStyle
 >;
 const HALIGN_TO_UNIVER: Record<string, number> = { left: 1, center: 2, right: 3, justify: 4 };
-const HALIGN_TO_XLSX: Record<number, ExcelJS.Alignment['horizontal']> = { 1: 'left', 2: 'center', 3: 'right', 4: 'justify' };
+const HALIGN_TO_XLSX: Record<number, ExcelJS.Alignment['horizontal']> = {
+  1: 'left',
+  2: 'center',
+  3: 'right',
+  4: 'justify',
+};
 const VALIGN_TO_UNIVER: Record<string, number> = { top: 1, middle: 2, bottom: 3 };
 const VALIGN_TO_XLSX: Record<number, ExcelJS.Alignment['vertical']> = { 1: 'top', 2: 'middle', 3: 'bottom' };
 const WRAP = 3; // WrapStrategy.WRAP
@@ -210,7 +233,10 @@ function cellStyle(cell: ExcelJS.Cell, palette: string[]): Style {
     for (const [side, key] of SIDES) {
       const edge = border[side];
       if (edge?.style) {
-        bd[key] = { s: BORDER_TO_UNIVER[edge.style] ?? 1, cl: { rgb: colorToHex(edge.color as XlsxColor, palette) ?? '#000000' } };
+        bd[key] = {
+          s: BORDER_TO_UNIVER[edge.style] ?? 1,
+          cl: { rgb: colorToHex(edge.color as XlsxColor, palette) ?? '#000000' },
+        };
       }
     }
     if (Object.keys(bd).length) s.bd = bd;
@@ -308,6 +334,7 @@ export async function workbookToUniver(buf: ArrayBuffer): Promise<XlsxImport> {
 
   const styles: Record<string, Style> = {};
   const styleIds = new Map<string, string>();
+  const styleIdOf = new WeakMap<object, string | null>();
   const sheets: Record<string, Sheet> = {};
   const sheetOrder: string[] = [];
 
@@ -323,17 +350,19 @@ export async function workbookToUniver(buf: ArrayBuffer): Promise<XlsxImport> {
       row.eachCell({ includeEmpty: true }, (cell, c) => {
         if (cell.isMerged && cell.master !== cell) return; // only the anchor of a merge carries the value
         const d = cellContent(cell);
-        const st = cellStyle(cell, palette);
-        const key = JSON.stringify(st);
-        if (key !== '{}') {
-          let sid = styleIds.get(key);
-          if (!sid) {
-            sid = `s${styleIds.size}`;
+        // ExcelJS shares one style object between the cells of a format: map each once.
+        let sid = styleIdOf.get(cell.style);
+        if (sid === undefined) {
+          const st = cellStyle(cell, palette);
+          const key = JSON.stringify(st);
+          sid = key === '{}' ? null : (styleIds.get(key) ?? `s${styleIds.size}`);
+          if (sid !== null && !styleIds.has(key)) {
             styleIds.set(key, sid);
             styles[sid] = st;
           }
-          d.s = sid;
+          styleIdOf.set(cell.style, sid);
         }
+        if (sid !== null) d.s = sid;
         if (d.v === undefined && d.f === undefined && d.s === undefined) return;
         (cellData[r - 1] ??= {})[c - 1] = d;
       });
@@ -425,14 +454,10 @@ function writeContent(target: ExcelJS.Cell, cell: ICellData | undefined): void {
   target.value = v as ExcelJS.CellValue;
 }
 
-/** Give the cell its own style object: ExcelJS shares one between every cell read with the same format. */
-function ownStyle(target: ExcelJS.Cell): void {
-  target.style = { ...target.style };
-}
-
 function writeStyle(target: ExcelJS.Cell, before: Style, after: Style): void {
   if (same(before, after)) return;
-  ownStyle(target);
+  // A style object of its own: ExcelJS shares one between every cell read with the same format.
+  target.style = { ...target.style };
 
   const fontKeys = ['ff', 'fs', 'bl', 'it', 'ul', 'st', 'cl'] as const;
   if (fontKeys.some((k) => !same(before[k], after[k]))) {
@@ -453,7 +478,9 @@ function writeStyle(target: ExcelJS.Cell, before: Style, after: Style): void {
 
   if (!same(before.bg, after.bg)) {
     const argb = hexToArgb(after.bg?.rgb);
-    target.fill = argb ? { type: 'pattern', pattern: 'solid', fgColor: { argb } } : { type: 'pattern', pattern: 'none' };
+    target.fill = argb
+      ? { type: 'pattern', pattern: 'solid', fgColor: { argb } }
+      : { type: 'pattern', pattern: 'none' };
   }
 
   if (!same(before.bd, after.bd)) {
@@ -462,7 +489,10 @@ function writeStyle(target: ExcelJS.Cell, before: Style, after: Style): void {
       if (same(before.bd?.[key], after.bd?.[key])) continue;
       const edge = after.bd?.[key];
       if (edge && edge.s) {
-        border[side] = { style: BORDER_TO_XLSX[edge.s] ?? 'thin', color: { argb: hexToArgb(edge.cl?.rgb) ?? 'FF000000' } };
+        border[side] = {
+          style: BORDER_TO_XLSX[edge.s] ?? 'thin',
+          color: { argb: hexToArgb(edge.cl?.rgb) ?? 'FF000000' },
+        };
       } else {
         delete border[side];
       }
@@ -485,7 +515,8 @@ function writeStyle(target: ExcelJS.Cell, before: Style, after: Style): void {
 
 const rangeRef = (m: { startRow: number; startColumn: number; endRow: number; endColumn: number }) =>
   [m.startRow + 1, m.startColumn + 1, m.endRow + 1, m.endColumn + 1] as const;
-const rangeKey = (m: { startRow: number; startColumn: number; endRow: number; endColumn: number }) => rangeRef(m).join(',');
+const rangeKey = (m: { startRow: number; startColumn: number; endRow: number; endColumn: number }) =>
+  rangeRef(m).join(',');
 
 /** A shared formula's clones point at a master cell; rewriting one breaks the rest, so expand them all first. */
 function expandSharedFormulas(ws: ExcelJS.Worksheet): void {
@@ -503,47 +534,89 @@ function expandSharedFormulas(ws: ExcelJS.Worksheet): void {
   }
 }
 
-function patchSheet(ws: ExcelJS.Worksheet, base: IWorkbookData, baseSheet: Sheet, current: IWorkbookData, sheet: Sheet): void {
-  if (sheet.name && ws.name !== sheet.name) ws.name = sheet.name;
+/** One cell that differs between the snapshot the editor opened and the one it holds now. */
+interface CellChange {
+  r: number;
+  c: number;
+  now: ICellData | undefined;
+  /** Its value or formula differs, or (when not `edited`) only its formula's computed result. */
+  contentChanged: boolean;
+  /** A person changed it: content or style. A recalculated result alone is not an edit. */
+  edited: boolean;
+  wasStyle: Style;
+  nowStyle: Style;
+}
 
+/** Every cell of a sheet a save has to write. The one definition of "changed", for `hasEdits` and the patch. */
+function* changedCells(
+  base: IWorkbookData,
+  baseSheet: Sheet,
+  current: IWorkbookData,
+  sheet: Sheet,
+): Generator<CellChange> {
   const before = (baseSheet.cellData ?? {}) as CellMatrix;
   const after = (sheet.cellData ?? {}) as CellMatrix;
-  const rows = new Set([...Object.keys(before), ...Object.keys(after)].map(Number));
-  let sharedExpanded = false;
-  for (const r of rows) {
-    const cols = new Set([...Object.keys(before[r] ?? {}), ...Object.keys(after[r] ?? {})].map(Number));
-    for (const c of cols) {
+  // Most cells share a handful of style ids: compare each pair of ids once.
+  const sameById = new Map<string, boolean>();
+  for (const r of new Set([...Object.keys(before), ...Object.keys(after)].map(Number))) {
+    for (const c of new Set([...Object.keys(before[r] ?? {}), ...Object.keys(after[r] ?? {})].map(Number))) {
       const was = before[r]?.[c];
       const now = after[r]?.[c];
-      const contentChanged = contentKey(was) !== contentKey(now);
-      const resultChanged = !contentChanged && Boolean(now?.f) && !same(was?.v, now?.v);
       const wasStyle = resolveStyle(base, was);
       const nowStyle = resolveStyle(current, now);
-      if (!contentChanged && !resultChanged && same(wasStyle, nowStyle)) continue;
-      if (!sharedExpanded) {
-        expandSharedFormulas(ws);
-        sharedExpanded = true;
+      let styleSame: boolean;
+      if (typeof was?.s === 'string' && typeof now?.s === 'string') {
+        const pair = `${was.s}|${now.s}`;
+        styleSame = sameById.get(pair) ?? same(wasStyle, nowStyle);
+        sameById.set(pair, styleSame);
+      } else {
+        styleSame = same(wasStyle, nowStyle);
       }
-      const target = ws.getCell(r + 1, c + 1);
-      if (contentChanged || resultChanged) writeContent(target, now);
-      writeStyle(target, wasStyle, nowStyle);
+      const edited = contentKey(was) !== contentKey(now);
+      const resultChanged = !edited && Boolean(now?.f) && !same(was?.v, now?.v);
+      if (!edited && !resultChanged && styleSame) continue;
+      yield { r, c, now, contentChanged: edited || resultChanged, edited: edited || !styleSame, wasStyle, nowStyle };
     }
   }
+}
 
-  const colsBefore = (baseSheet.columnData ?? {}) as Record<number, { w?: number }>;
-  const colsAfter = (sheet.columnData ?? {}) as Record<number, { w?: number }>;
-  for (const key of new Set([...Object.keys(colsBefore), ...Object.keys(colsAfter)])) {
-    const i = Number(key);
-    const w = colsAfter[i]?.w;
-    if (w !== colsBefore[i]?.w && typeof w === 'number') ws.getColumn(i + 1).width = pxToWidth(w);
+/** Write each width or height that changed (`key` is `w` for columns, `h` for rows). */
+function patchSizes<K extends 'w' | 'h'>(
+  before: unknown,
+  after: unknown,
+  key: K,
+  apply: (index: number, px: number) => void,
+): void {
+  const was = (before ?? {}) as Record<number, Partial<Record<K, number>>>;
+  const now = (after ?? {}) as Record<number, Partial<Record<K, number>>>;
+  for (const index of new Set([...Object.keys(was), ...Object.keys(now)].map(Number))) {
+    const px = now[index]?.[key];
+    if (px !== was[index]?.[key] && typeof px === 'number') apply(index, px);
   }
-  const rowsBefore = (baseSheet.rowData ?? {}) as Record<number, { h?: number }>;
-  const rowsAfter = (sheet.rowData ?? {}) as Record<number, { h?: number }>;
-  for (const key of new Set([...Object.keys(rowsBefore), ...Object.keys(rowsAfter)])) {
-    const i = Number(key);
-    const h = rowsAfter[i]?.h;
-    if (h !== rowsBefore[i]?.h && typeof h === 'number') ws.getRow(i + 1).height = pxToHeight(h);
+}
+
+function patchSheet(
+  ws: ExcelJS.Worksheet,
+  base: IWorkbookData,
+  baseSheet: Sheet,
+  current: IWorkbookData,
+  sheet: Sheet,
+): void {
+  if (sheet.name && ws.name !== sheet.name) ws.name = sheet.name;
+
+  let sharedExpanded = false;
+  for (const change of changedCells(base, baseSheet, current, sheet)) {
+    if (!sharedExpanded) {
+      expandSharedFormulas(ws);
+      sharedExpanded = true;
+    }
+    const target = ws.getCell(change.r + 1, change.c + 1);
+    if (change.contentChanged) writeContent(target, change.now);
+    writeStyle(target, change.wasStyle, change.nowStyle);
   }
+
+  patchSizes(baseSheet.columnData, sheet.columnData, 'w', (i, px) => (ws.getColumn(i + 1).width = pxToWidth(px)));
+  patchSizes(baseSheet.rowData, sheet.rowData, 'h', (i, px) => (ws.getRow(i + 1).height = pxToHeight(px)));
 
   const mergedBefore = new Map((baseSheet.mergeData ?? []).map((m) => [rangeKey(m), m]));
   const mergedAfter = new Map((sheet.mergeData ?? []).map((m) => [rangeKey(m), m]));
@@ -552,11 +625,17 @@ function patchSheet(ws: ExcelJS.Worksheet, base: IWorkbookData, baseSheet: Sheet
 
   const freezeBefore = baseSheet.freeze;
   const freezeAfter = sheet.freeze;
-  if (!same([freezeBefore?.xSplit ?? 0, freezeBefore?.ySplit ?? 0], [freezeAfter?.xSplit ?? 0, freezeAfter?.ySplit ?? 0])) {
+  if (
+    !same([freezeBefore?.xSplit ?? 0, freezeBefore?.ySplit ?? 0], [freezeAfter?.xSplit ?? 0, freezeAfter?.ySplit ?? 0])
+  ) {
     const xSplit = freezeAfter?.xSplit ?? 0;
     const ySplit = freezeAfter?.ySplit ?? 0;
     const view = { ...(ws.views?.[0] ?? {}) } as Record<string, unknown>;
-    ws.views = [(xSplit || ySplit ? { ...view, state: 'frozen', xSplit, ySplit } : { ...view, state: 'normal' }) as ExcelJS.WorksheetView];
+    ws.views = [
+      (xSplit || ySplit
+        ? { ...view, state: 'frozen', xSplit, ySplit }
+        : { ...view, state: 'normal' }) as ExcelJS.WorksheetView,
+    ];
   }
 }
 
@@ -569,14 +648,7 @@ export function hasEdits(base: IWorkbookData, current: IWorkbookData): boolean {
     if (!a || !b || a.name !== b.name) return true;
     if (!same(a.mergeData ?? [], b.mergeData ?? []) || !same(a.columnData ?? {}, b.columnData ?? {})) return true;
     if (!same(a.rowData ?? {}, b.rowData ?? {})) return true;
-    const before = (a.cellData ?? {}) as CellMatrix;
-    const after = (b.cellData ?? {}) as CellMatrix;
-    for (const r of new Set([...Object.keys(before), ...Object.keys(after)].map(Number))) {
-      for (const c of new Set([...Object.keys(before[r] ?? {}), ...Object.keys(after[r] ?? {})].map(Number))) {
-        if (contentKey(before[r]?.[c]) !== contentKey(after[r]?.[c])) return true;
-        if (!same(resolveStyle(base, before[r]?.[c]), resolveStyle(current, after[r]?.[c]))) return true;
-      }
-    }
+    for (const change of changedCells(base, a, current, b)) if (change.edited) return true;
   }
   return false;
 }
@@ -585,7 +657,11 @@ export function hasEdits(base: IWorkbookData, current: IWorkbookData): boolean {
  * The original file with the difference between `base` and `current` written into it.
  * `base` must be the snapshot the editor opened from these same `original` bytes.
  */
-export async function univerToWorkbook(base: IWorkbookData, current: IWorkbookData, original: ArrayBuffer): Promise<ArrayBuffer> {
+export async function univerToWorkbook(
+  base: IWorkbookData,
+  current: IWorkbookData,
+  original: ArrayBuffer,
+): Promise<ArrayBuffer> {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(original);
   const byKey = new Map<string, ExcelJS.Worksheet>();

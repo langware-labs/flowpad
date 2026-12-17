@@ -2,6 +2,8 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { FSRef, Spreadsheet } from '@sdk';
 import { AssetEditorHeader } from '../AssetEditorHeader';
+import { Badge } from '@src/components/ui/badge';
+import { Button } from '@src/components/ui/button';
 import { entityReloadKey } from '@src/utils/entity-reload-key';
 import { CsvGrid } from './CsvGrid';
 import { UniverXlsxEditor, type UniverXlsxEditorHandle } from './UniverXlsxEditor';
@@ -59,13 +61,14 @@ export function SpreadsheetAssetEditor({ fsRef, spreadsheet }: SpreadsheetAssetE
 
   const xlsxActions =
     format !== 'xlsx' ? null : readOnlyReason ? (
-      <span
-        className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground"
+      <Badge
+        variant="secondary"
+        className="px-1.5 text-[11px] font-medium"
         title={t`This workbook contains ${readOnlyReason}, which would be lost on save. Edit it in a spreadsheet app.`}
         data-testid="xlsx-readonly-badge"
       >
         <Trans>Read-only</Trans>
-      </span>
+      </Badge>
     ) : (
       <>
         {saveError && (
@@ -73,15 +76,16 @@ export function SpreadsheetAssetEditor({ fsRef, spreadsheet }: SpreadsheetAssetE
             <Trans>Save failed: {saveError}</Trans>
           </span>
         )}
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-6 flex-shrink-0 px-2"
           onClick={onSave}
           disabled={!dirty}
           data-testid="xlsx-save"
-          className="flex-shrink-0 rounded px-2 py-0.5 text-xs font-medium text-foreground hover:bg-muted disabled:text-muted-foreground disabled:hover:bg-transparent"
         >
           <Trans>Save</Trans>
-        </button>
+        </Button>
       </>
     );
 

@@ -24,6 +24,14 @@ interface UniverXlsxEditorProps {
   onSaveError?: (message: string | null) => void;
 }
 
+/** What is on screen: the grid, and what it was opened from (the file's bytes, Univer's snapshot of them). */
+interface Session {
+  mounted: MountedWorkbook;
+  original: ArrayBuffer;
+  base: IWorkbookData;
+  readOnly: boolean;
+}
+
 function sameBytes(a: ArrayBuffer, b: ArrayBuffer): boolean {
   if (a.byteLength !== b.byteLength) return false;
   const x = new Uint8Array(a);
@@ -52,23 +60,17 @@ export const UniverXlsxEditor = forwardRef<UniverXlsxEditorHandle, UniverXlsxEdi
 ) {
   const { resolvedTheme } = useTheme();
   const dark = resolvedTheme === 'dark';
-  const darkRef = useRef(dark);
-  darkRef.current = dark;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const mountedRef = useRef<MountedWorkbook | null>(null);
-  // What the grid was opened from: the file's bytes, and Univer's snapshot of them.
-  const originalRef = useRef<ArrayBuffer | null>(null);
-  const baseRef = useRef<IWorkbookData | null>(null);
+  const sessionRef = useRef<Session | null>(null);
   const dirtyRef = useRef(false);
-  const readOnlyRef = useRef(false);
 
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Parent callbacks through refs: the load effect must not re-run because a parent re-rendered.
-  const callbacks = useRef({ onDirtyChange, onUserEdit, onReadOnlyReason, onSaveError });
-  callbacks.current = { onDirtyChange, onUserEdit, onReadOnlyReason, onSaveError };
+  // The latest props through a ref: opening and saving must not be redone because a parent re-rendered.
+  const callbacks = useRef({ fsRef, dark, onDirtyChange, onUserEdit, onReadOnlyReason, onSaveError });
+  callbacks.current = { fsRef, dark, onDirtyChange, onUserEdit, onReadOnlyReason, onSaveError };
 
   const setDirty = useCallback((dirty: boolean) => {
     if (dirtyRef.current === dirty) return;
@@ -82,22 +84,20 @@ export const UniverXlsxEditor = forwardRef<UniverXlsxEditorHandle, UniverXlsxEdi
       const { snapshot, readOnlyReason } = await runtime.workbookToUniver(bytes);
       const container = containerRef.current;
       if (isCancelled() || !container) return;
-      mountedRef.current?.dispose();
+      sessionRef.current?.mounted.dispose();
       container.replaceChildren();
-      readOnlyRef.current = readOnlyReason !== null;
+      const readOnly = readOnlyReason !== null;
       const mounted = runtime.mountWorkbook({
         container,
         data: snapshot,
-        darkMode: darkRef.current,
-        readOnly: readOnlyRef.current,
+        darkMode: callbacks.current.dark,
+        readOnly,
         onEdit: () => {
           setDirty(true);
           callbacks.current.onUserEdit?.();
         },
       });
-      mountedRef.current = mounted;
-      originalRef.current = bytes;
-      baseRef.current = mounted.snapshot();
+      sessionRef.current = { mounted, original: bytes, base: mounted.snapshot(), readOnly };
       setDirty(false);
       callbacks.current.onReadOnlyReason?.(readOnlyReason);
     },
@@ -114,7 +114,7 @@ export const UniverXlsxEditor = forwardRef<UniverXlsxEditorHandle, UniverXlsxEdi
       try {
         const bytes = await (await fsRef.readBlob()).arrayBuffer();
         if (cancelled) return;
-        if (mountedRef.current && originalRef.current && sameBytes(originalRef.current, bytes)) return;
+        if (sessionRef.current && sameBytes(sessionRef.current.original, bytes)) return;
         setLoading(true);
         setError(null);
         await open(bytes, () => cancelled);
@@ -135,21 +135,20 @@ export const UniverXlsxEditor = forwardRef<UniverXlsxEditorHandle, UniverXlsxEdi
 
   useEffect(
     () => () => {
-      mountedRef.current?.dispose();
-      mountedRef.current = null;
+      sessionRef.current?.mounted.dispose();
+      sessionRef.current = null;
     },
     [],
   );
 
   useEffect(() => {
-    mountedRef.current?.setDarkMode(dark);
+    sessionRef.current?.mounted.setDarkMode(dark);
   }, [dark]);
 
   const save = useCallback(async () => {
-    const mounted = mountedRef.current;
-    const base = baseRef.current;
-    const original = originalRef.current;
-    if (!mounted || !base || !original || readOnlyRef.current) return;
+    const session = sessionRef.current;
+    if (!session || session.readOnly) return;
+    const { mounted, base, original } = session;
     try {
       const runtime = await import('./univer-runtime');
       const current = mounted.snapshot();
@@ -158,11 +157,10 @@ export const UniverXlsxEditor = forwardRef<UniverXlsxEditorHandle, UniverXlsxEdi
         return;
       }
       const bytes = await runtime.univerToWorkbook(base, current, original);
-      await fsRef.writeBlob(new Blob([bytes], { type: XLSX_MIME }));
+      await callbacks.current.fsRef.writeBlob(new Blob([bytes], { type: XLSX_MIME }));
       callbacks.current.onSaveError?.(null);
       if (JSON.stringify(base.sheetOrder) === JSON.stringify(current.sheetOrder)) {
-        originalRef.current = bytes;
-        baseRef.current = current;
+        sessionRef.current = { ...session, original: bytes, base: current };
         setDirty(false);
       } else {
         // A sheet was added or removed: the file numbers its sheets anew, so reopen from it.
@@ -172,8 +170,7 @@ export const UniverXlsxEditor = forwardRef<UniverXlsxEditorHandle, UniverXlsxEdi
     } catch (err) {
       callbacks.current.onSaveError?.(err instanceof Error ? err.message : String(err));
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, open, setDirty]);
+  }, [open, setDirty]);
 
   useImperativeHandle(ref, () => ({ save }), [save]);
 

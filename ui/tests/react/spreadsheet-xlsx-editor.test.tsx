@@ -21,6 +21,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IWorkbookData } from '@univerjs/presets';
 import type { FSRef, Spreadsheet } from '@sdk';
+import { blobBytes } from '../utils/blob-bytes';
 
 interface FakeMount {
   data: IWorkbookData;
@@ -39,7 +40,12 @@ vi.mock('@src/components/assets/editor/spreadsheet/univer-runtime', async () => 
     univerToWorkbook: model.univerToWorkbook,
     workbookToUniver: model.workbookToUniver,
     mountWorkbook: (options: { data: IWorkbookData; readOnly: boolean; onEdit: () => void }) => {
-      const mount: FakeMount = { data: options.data, readOnly: options.readOnly, onEdit: options.onEdit, disposed: false };
+      const mount: FakeMount = {
+        data: options.data,
+        readOnly: options.readOnly,
+        onEdit: options.onEdit,
+        disposed: false,
+      };
       mounts.push(mount);
       return {
         snapshot: () => JSON.parse(JSON.stringify(mount.data)) as IWorkbookData,
@@ -66,22 +72,15 @@ vi.mock('@src/components/assets/editor/spreadsheet/CsvGrid', () => ({
 }));
 
 import { SpreadsheetAssetEditor } from '@src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor';
-import { UniverXlsxEditor, type UniverXlsxEditorHandle } from '@src/components/assets/editor/spreadsheet/UniverXlsxEditor';
+import {
+  UniverXlsxEditor,
+  type UniverXlsxEditorHandle,
+} from '@src/components/assets/editor/spreadsheet/UniverXlsxEditor';
 
 const FIXTURES = path.join(__dirname, '..', 'fixtures', 'xlsx');
 
 function fixtureBytes(name: string): ArrayBuffer {
   return new Uint8Array(fs.readFileSync(path.join(FIXTURES, name))).buffer;
-}
-
-/** jsdom's Blob has no `arrayBuffer()`; its FileReader does the same read. */
-function blobBytes(blob: Blob): Promise<ArrayBuffer> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as ArrayBuffer);
-    reader.onerror = () => reject(reader.error ?? new Error('read failed'));
-    reader.readAsArrayBuffer(blob);
-  });
 }
 
 /** An FSRef over one in-memory file: `readBlob` serves `bytes`, `writeBlob` replaces them. */
@@ -102,7 +101,10 @@ function fakeFsRef(name: string, bytes: ArrayBuffer) {
 
 function fakeSpreadsheet(format: string) {
   const markEdit = vi.fn();
-  return { markEdit, spreadsheet: { format, updated_date: '2026-12-17T10:00:00Z', markEdit } as unknown as Spreadsheet };
+  return {
+    markEdit,
+    spreadsheet: { format, updated_date: '2026-12-17T10:00:00Z', markEdit } as unknown as Spreadsheet,
+  };
 }
 
 /** What a person typing into B6 does to the workbook Univer holds. */
@@ -233,7 +235,13 @@ describe('UniverXlsxEditor', () => {
     const onSaveError = vi.fn();
     const onDirtyChange = vi.fn();
     render(
-      <UniverXlsxEditor ref={handle} fsRef={fsRef} reloadKey="1" onSaveError={onSaveError} onDirtyChange={onDirtyChange} />,
+      <UniverXlsxEditor
+        ref={handle}
+        fsRef={fsRef}
+        reloadKey="1"
+        onSaveError={onSaveError}
+        onDirtyChange={onDirtyChange}
+      />,
     );
     await waitFor(() => expect(mounts).toHaveLength(1));
 
