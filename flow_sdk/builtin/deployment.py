@@ -1009,16 +1009,17 @@ class Deployment(Entity):
         await self.save()
         return True
 
-    async def update(self, *, now: bool = False) -> dict[str, Any]:
+    async def update(self, *, now: bool = False, send_id: str = "") -> dict[str, Any]:
         """Bring a cloud machine to the published definition, once its agent has been quiet for ten minutes or
-        the machine sleeps; *now* waits only for the answer it is giving.
+        the machine sleeps; *now* waits only for the answer it is giving. With *send_id* (``pending_upgrade.send_id``)
+        *now* runs that waiting upgrade, whatever was published since.
 
         The hub runs it in the background: the row it answers carries ``pending_upgrade`` until it ends. This
         computer has no "update": its definition IS the files on disk.
         """
         if self.is_local:
             raise DeploymentActionError("this computer already runs the definition on disk", status_code=409)
-        return await self._hub_action("update", {"now": now})
+        return await self._hub_action("update", {"now": now, **({"send_id": send_id} if send_id else {})})
 
     async def remote_runs(self, limit: int) -> list[dict[str, Any]]:
         """The latest runs ON a cloud machine, read through the hub.
@@ -1111,8 +1112,9 @@ class Deployment(Entity):
 
     @action.post(action_name="update")
     async def update_action(self):
-        """`POST /deployment/<id>/update {source_kind?, source_ref?, now?}` — move a cloud machine to that source
-        (none: the published definition), ``now`` without waiting for it to be quiet."""
+        """`POST /deployment/<id>/update {source_kind?, source_ref?, now?, send_id?}` — move a cloud machine to that source
+        (none: the published definition), ``now`` without waiting for it to be quiet; ``send_id`` names the waiting
+        upgrade ``now`` is about."""
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
 
         request_info = get_current_request_info()
@@ -1125,7 +1127,9 @@ class Deployment(Entity):
         if kind or ref:
             self.source_kind, self.source_ref = kind or self.source_kind, ref or self.source_ref
             await self.save()
-        return await self._answer("update", lambda: self.update(now=body.get("now") is True))
+        return await self._answer(
+            "update", lambda: self.update(now=body.get("now") is True, send_id=str(body.get("send_id") or ""))
+        )
 
     @action.post(action_name="set_main_agent")
     async def set_main_agent_action(self):

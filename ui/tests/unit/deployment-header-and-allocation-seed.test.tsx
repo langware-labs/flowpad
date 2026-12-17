@@ -166,6 +166,7 @@ describe('an update in progress', () => {
     commit: 'bbbbbbbbbbbb',
     version: { number: 4, commit: 'bbbbbbbbbbbb' },
     now: false,
+    send_id: 'u1',
     asked_at: '2026-12-16T08:00:00Z',
     started_at: null,
   };
@@ -184,7 +185,7 @@ describe('an update in progress', () => {
     expect(screen.getByTestId('deployment-source')).toHaveTextContent('version 3');
     expect(screen.getByTestId('deployment-upgrade')).toHaveTextContent('Version 4 (bbbbbbbb) runs once the agent');
     fireEvent.click(screen.getByTestId('deployment-update-now'));
-    expect(update).toHaveBeenCalledWith({ now: true });
+    expect(update).toHaveBeenCalledWith({ now: true, sendId: 'u1' });
   });
 
   it('offers no Update now once it runs', () => {

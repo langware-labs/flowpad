@@ -36,7 +36,7 @@ export function DeploymentUpgrade({ deployment, upgrade }: { deployment: Deploym
             variant="outline"
             className="h-7"
             disabled={updating}
-            onClick={() => void update({ now: true })}
+            onClick={() => void update({ now: true, sendId: upgrade.send_id })}
             data-testid="deployment-update-now"
           >
             {updating && <Loader2 className="me-1 h-3 w-3 animate-spin" />}

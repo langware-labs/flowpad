@@ -299,8 +299,8 @@ async def test_the_update_in_progress_on_the_hub_is_shown_here_and_update_now_re
         return body
 
     monkeypatch.setattr(HubProxy, "call", _call)
-    await stored.update(now=True)
-    assert sent == [("update", {"now": True})]
+    await stored.update(now=True, send_id=stored.pending_upgrade.send_id)
+    assert sent == [("update", {"now": True, "send_id": "s"})]
 
     body.update(
         pending_upgrade=None, source_version=4, updated_date=(datetime.now(UTC) + timedelta(seconds=1)).isoformat()

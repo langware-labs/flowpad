@@ -121,6 +121,8 @@ export interface EndpointDeclaration {
 
 /** An update asked for and not finished. Twin of `PendingUpgradeSpec`. */
 export interface PendingUpgrade {
+  /** Names this one upgrade, for `update({ now: true, sendId })`. */
+  send_id: string;
   commit: string;
   /** Null while the machine's Flowpad is too old to keep versions: it is updated first. */
   version: { number: number; commit: string } | null;
@@ -487,15 +489,17 @@ export class Deployment extends APIEntity<Deployment> implements IDeployment {
 
   /**
    * Bring the machine to a source — the same one again when omitted. It runs once the agent has been quiet for ten
-   * minutes or its machine sleeps (`pending_upgrade` until then); `now` waits only for the answer being given.
+   * minutes or its machine sleeps (`pending_upgrade` until then); `now` waits only for the answer being given, and with
+   * `sendId` it runs that waiting upgrade, whatever was published since.
    */
   async update(
-    source: { kind?: DeploymentSourceKind; ref?: string | null; now?: boolean } = {},
+    source: { kind?: DeploymentSourceKind; ref?: string | null; now?: boolean; sendId?: string } = {},
   ): Promise<Record<string, unknown>> {
     const body = {
       ...(source.kind ? { source_kind: source.kind } : {}),
       ...(source.ref ? { source_ref: source.ref } : {}),
       ...(source.now ? { now: true } : {}),
+      ...(source.sendId ? { send_id: source.sendId } : {}),
     };
     return ((await this.post('update', Object.keys(body).length ? body : undefined)) ?? {}) as Record<string, unknown>;
   }

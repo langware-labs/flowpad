@@ -199,7 +199,8 @@ request is answered then, not once the new version runs.
 
 1. The machine keeps it under `versions/<project id>/v<N>/` (the newest five stay; `core/compute/project_versions.py`).
 2. It waits until the agent was quiet for 10 minutes; a cloud machine that went to sleep (after a few idle minutes)
-   counts as quiet. **Update now** waits only for the answer being given.
+   counts as quiet. **Update now** waits only for the answer being given, and runs the version
+   that waits even when a newer one was published since.
 3. The agent stands by: what arrives meanwhile is answered after. The machine checks that the deployment works, switches
    the project's files, checks again, and the deployer agent judges the two (`builtin/deployment_check.py`).
 4. A version that does not work is undone: the previous one runs again, and the outcome is told in the deployment's

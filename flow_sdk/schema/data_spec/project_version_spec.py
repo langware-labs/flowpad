@@ -35,6 +35,8 @@ class PendingUpgradeSpec(DataSpec):
 
     spec_kind = "deployment.pending_upgrade"
 
+    #: Names this one upgrade: "Update now" sends it back, so a newer publish is not run in its place.
+    send_id: str = ""
     commit: str = ""
     #: None while the machine's Flowpad is too old to keep versions: it is updated first.
     version: ProjectVersionSpec | None = None
