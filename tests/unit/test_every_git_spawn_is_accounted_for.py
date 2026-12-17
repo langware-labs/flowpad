@@ -19,6 +19,9 @@ SDK = Path(__file__).resolve().parents[2] / "flow_sdk"
 
 #: Direct spawns that exist because the person chose Git. The reason is the point of the entry.
 USER_CHOSEN = {
+    "system_projects/flowpad_assistant/.claude/skills/attack-surface-map/scripts/inventory.py": (
+        "a pentest skill the person runs over the repo they name; it reads that repo's own git"
+    ),
     "core/compute/project_versions.py": "delivering a shared project tree onto this node: the tree carries its own .git",
     "system_projects/flowpad_assistant/agentic-assets/data_driver/git/source.py": (
         "a Git data source the person connected; a data driver asset may only import the public SDK"

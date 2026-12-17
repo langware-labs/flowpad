@@ -3,7 +3,7 @@
  * message's chip says how it stands and opens it in Vibe — beside, never instead of, the worker started by hand.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AgenticProcess, FlowMessage, Trigger, TypeId, type Conversation } from '@sdk';
 
 const { openDock, dock } = vi.hoisted(() => ({
@@ -63,7 +63,7 @@ describe('the card', () => {
 
   it('stays open with the words when the session could not start', async () => {
     card(() => Promise.reject(new Error('no worker')));
-    expect((await screen.findByRole('alert')).textContent).toContain('no worker');
+    expect((await within(screen.getByTestId('message-automate-card')).findByRole('alert')).textContent).toContain('no worker');
     expect((screen.getByTestId('message-automate-request') as HTMLTextAreaElement).value).toBe(' draft the review ');
     expect(dock.withOption).not.toHaveBeenCalled();
   });

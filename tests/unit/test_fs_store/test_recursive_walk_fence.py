@@ -57,6 +57,9 @@ ALLOWED: dict[str, str] = {
     "flow_sdk/system_projects/flowpad_assistant/.claude/skills/flowmap/scripts/trace.py": (
         "walks a transcript's spawn tree in memory (entry.walk()), never the filesystem"
     ),
+    "flow_sdk/system_projects/flowpad_assistant/.claude/skills/attack-surface-map/scripts/inventory.py": (
+        "lists the repo's own *.py through git ls-files; rglob is only the fallback for a folder with no git"
+    ),
     "flow_sdk/system_projects/flowpad_assistant/.claude/skills/cred-scan/scripts/cred_scan.py": (
         "prunes dependency/build/cache dirs and nested repos on every level; must read the "
         "gitignored .env files (keys only), so gitignore_walk cannot serve it"
