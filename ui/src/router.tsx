@@ -1,3 +1,4 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import AgentLayout from '@src/components/agent-layout/agent-layout';
 import ErrorScreen from '@src/components/agent-layout/error-screen/error-screen';
 import { FloatingChatWindow } from '@src/components/floating-chat';
@@ -103,10 +104,12 @@ function DevToDockRedirect() {
  * below `<RouterProvider>` while still letting `FloatingChatProvider` (in
  * `<App>`) own the open/close state across route changes.
  */
-function TabSwitchPaintLogger() {
+function RootLayout() {
   // `tab_switch` paint point for EVERY tab kind — home, the dock, the `/win`
-  // focus window: mounted inside RootLayout without forcing RootLayout itself
-  // (and all of App's global overlays / pools) to re-render on every navigation.
+  // focus window: this is the one parent of every body, and a parent's effect
+  // runs after its children committed, so the rAF lands on the first frame that
+  // shows the new URL. Kinds with async content (terminal replay, chat
+  // history…) add their own `ready` line.
   const { pathname, search } = useLocation();
   useEffect(() => {
     if (!toplog.isOn('tab_switch')) return;
@@ -116,13 +119,10 @@ function TabSwitchPaintLogger() {
     });
     return () => cancelAnimationFrame(frame);
   }, [pathname, search]);
-  return null;
-}
 
-function RootLayout() {
   return (
     <App>
-      <Suspense fallback={null}>
+      <Suspense fallback={<div className="h-screen"><ScreenLoading /></div>}>
         <Outlet />
       </Suspense>
       <WizardHost />
@@ -133,7 +133,6 @@ function RootLayout() {
       <PooledTerminals />
       <SessionTransportSync />
       <AppPool />
-      <TabSwitchPaintLogger />
     </App>
   );
 }

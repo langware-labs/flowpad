@@ -1,3 +1,4 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import React, { lazy, Suspense } from 'react';
 import { Trans } from '@lingui/react/macro';
@@ -48,7 +49,7 @@ export const GitStatusModal: React.FC<GitStatusModalProps> = ({
         </DialogHeader>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {open && (
-            <Suspense fallback={null}>
+            <Suspense fallback={<ScreenLoading />}>
               <GitPanel
                 computeNodeId={computeNodeId}
                 workdir={workdir}

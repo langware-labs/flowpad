@@ -12,14 +12,6 @@ import { isHubOnly } from '../utils/hub-runtime';
 import { ViewType } from '../utils/ui/view-types';
 import type { CliResult } from '../models/ReturnedValue';
 
-type ConnectionManagerRef = (typeof import('../websocket'))['ConnectionManager'];
-let _shellConnectionManager: ConnectionManagerRef | null = null;
-
-/** Pre-bind ConnectionManager from `main.ts` to avoid dynamic `import()` stalls on Shell.start(). */
-export function bindShellConnectionManager(cm: ConnectionManagerRef): void {
-  _shellConnectionManager = cm;
-}
-
 export const ShellStatus = {
   IDLE: 'idle',
   RUNNING: 'running',
@@ -293,8 +285,7 @@ export class Shell extends APIEntity<Shell> implements IShell {
     const rows = opts.rows ?? Shell.DEFAULT_ROWS;
     const workdir = opts.workdir ?? this.workdir ?? undefined;
     if (isHubOnly()) return this.startOnHub(cols, rows, opts.timeout);
-    const ConnectionManager = _shellConnectionManager ?? (await import('../websocket')).ConnectionManager;
-    _shellConnectionManager = ConnectionManager;
+    const { ConnectionManager } = await import('../websocket');
     const connection_id = ConnectionManager.getInstance().id;
     const result = await this.post<Record<string, unknown> | null>('open', { connection_id, cols, rows, ...(workdir ? { working_dir: workdir } : {}) });
     if (!result) throw new Error(`Shell ${this.id} could not be opened`);
@@ -586,7 +577,8 @@ export class Shell extends APIEntity<Shell> implements IShell {
 
   static async list(computeNodeId: string): Promise<Shell[]> {
     if (isHubOnly()) return Shell.listOnHub(computeNodeId);
-    const action = new ActionInfo('list-shells', 'compute_node', computeNodeId, 'GET');
+    const { ComputeNode: ComputeNodeClass } = await import('./compute-node/compute-node');
+    const action = new ActionInfo('list-shells', ComputeNodeClass.type, computeNodeId, 'GET');
     const response = await dataManager.callAction<any, any>(action);
     const data = Array.isArray(response) ? response : response?.data || [];
     const results: Shell[] = [];

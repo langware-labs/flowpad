@@ -1,8 +1,9 @@
 import { t } from '@lingui/core/macro';
 import { ReleaseNotesSelect } from '@src/components/version-popover/release-notes-select';
-import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { MarkdownEditor, type WikiLinkTarget } from './MarkdownEditor';
 import type { ExtraSideTab } from '@src/components/milkdown-editor/EditorWithSidePanel';
+import { ProcessRunsPanel } from '@src/components/process-runs/ProcessRunsPanel';
 import type { ProcessEntry } from '@src/components/process-runs/process-run-store';
 import { useProcessesForTarget } from '@src/components/entity-execution-panel';
 import { useEntityByPath } from '@src/hooks/use-entity-by-path';
@@ -21,10 +22,6 @@ import { History } from 'lucide-react';
 import { AssetCollisionProvider } from '../AssetCollisionUI';
 import { PublishedToggle } from '@src/components/assets/editor/PublishedToggle';
 import { useNestedHost } from '../nested-host';
-
-const ProcessRunsPanel = lazy(() =>
-  import('@src/components/process-runs/ProcessRunsPanel').then((m) => ({ default: m.ProcessRunsPanel })),
-);
 
 interface PlainMarkdownAssetEditorProps {
   /** FSRef to the .md file. */
@@ -142,11 +139,7 @@ export function PlainMarkdownAssetEditor({
     label: runHistory.length > 0 ? `Runs ${runHistory.length}` : 'Runs',
     icon: History,
     description: t`Runs on this file`,
-    panel: (
-      <Suspense fallback={null}>
-        <ProcessRunsPanel entries={runHistory} />
-      </Suspense>
-    ),
+    panel: <ProcessRunsPanel entries={runHistory} />,
   };
 
   return (

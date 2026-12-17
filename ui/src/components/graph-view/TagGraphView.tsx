@@ -1,5 +1,5 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { PrimaryContentFallback } from '@sdk/react/primary-content';
 import { lazy, Suspense, useCallback, useMemo } from 'react';
 import { GitFork, Network } from 'lucide-react';
 import { ViewType } from '@src/types/ViewType';
@@ -117,7 +117,7 @@ export function TagGraphView() {
 
   return (
     activeDock?.options?.manage === 'stream_inbox' ? (
-      <Suspense fallback={<PrimaryContentFallback />}>
+      <Suspense fallback={<ScreenLoading />}>
         <StreamInboxTags />
       </Suspense>
     ) :

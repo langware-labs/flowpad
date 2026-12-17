@@ -109,7 +109,7 @@ export function useAssetTypes(options: UseAssetTypesOptions = {}): {
   // and browse page pass `withVaults: true` (non-Assets callers pass `false`,
   // and `startup.ts` handles background prefetch on other routes). Waiting on
   // `usePrimaryContentReady` stalled `GET /api/v1/assets/types` behind the
-  // right-hand pane's `<PrimaryContentFallback />` while the Assets sidebar
+  // right-hand pane's `<ScreenLoading />` while the Assets sidebar
   // sat in `Loading...`.
   const { data, isLoading, error, reload } = useLazyAsset(LazyAsset.AssetCatalog, undefined, {
     enabled: withVaults,

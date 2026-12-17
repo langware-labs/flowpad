@@ -38,7 +38,7 @@ source text into DOM.
 Renderers **self-register at module scope**; the plugin's `index.ts` never
 imports them. `MilkdownEditor.tsx` — the composition point — imports the
 concrete renderer modules for their side effect, the same direction
-`AssetsPage` loads its column modules. Registering them inside the plugin would
+the asset editor router loads its editor modules. Registering them inside the plugin would
 make the generic layer depend on every implementation of it.
 
 The contract is throw-based: a renderer that cannot draw its input throws, and

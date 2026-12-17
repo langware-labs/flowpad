@@ -26,6 +26,9 @@ const mocks = vi.hoisted(() => ({
   mounted: vi.fn(),
 }));
 
+// `_settle-imports.ts` turns the preload off for this tier; this file tests the real one.
+vi.unmock('@src/routes/loaders/preload-dock-modules');
+
 vi.mock('@excalidraw/excalidraw/index.css', () => ({}));
 vi.mock('@excalidraw/excalidraw', () => {
   mocks.excalidrawImports += 1;

@@ -112,51 +112,12 @@ export interface FenceRenderer {
    * the row the last good render left.
    */
   chrome?(code: string): FenceChrome;
-  /**
-   * Optional lazy loader for renderers registered via `registerLazyFenceRenderer`.
-   * Resolves to the concrete renderer registered for this language.
-   */
-  ensureLoaded?(): Promise<FenceRenderer>;
 }
 
 const RENDERERS = new Map<string, FenceRenderer>();
 
 export function registerFenceRenderer(renderer: FenceRenderer): void {
   RENDERERS.set(renderer.language, renderer);
-}
-
-/**
- * Register a fence language without eagerly importing its renderer module (and
- * heavy dependencies like yaml/zod/react-dom/server) until a document actually
- * renders a fence of that language.
- */
-export function registerLazyFenceRenderer(
-  spec: Pick<FenceRenderer, 'language' | 'tabLabel' | 'layout'>,
-  load: () => Promise<unknown>,
-): void {
-  if (RENDERERS.has(spec.language)) return;
-  let pending: Promise<FenceRenderer> | null = null;
-  const ensureLoaded = (): Promise<FenceRenderer> => {
-    const current = RENDERERS.get(spec.language);
-    if (current && current !== placeholder) return Promise.resolve(current);
-    pending ??= load().then(() => {
-      const loaded = RENDERERS.get(spec.language);
-      if (!loaded || loaded === placeholder) {
-        throw new Error(`Fence renderer "${spec.language}" did not register itself`);
-      }
-      return loaded;
-    });
-    return pending;
-  };
-  const placeholder: FenceRenderer = {
-    ...spec,
-    ensureLoaded,
-    async render(code, host, ctx) {
-      const real = await ensureLoaded();
-      return real.render(code, host, ctx);
-    },
-  };
-  RENDERERS.set(spec.language, placeholder);
 }
 
 /**

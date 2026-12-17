@@ -1,3 +1,4 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
@@ -60,7 +61,7 @@ export function WikiModalRoot() {
         </DialogHeader>
         <div className="h-[70vh] overflow-auto">
           {!open || !wikiword ? null : (
-            <Suspense fallback={null}>
+            <Suspense fallback={<ScreenLoading />}>
               {isHubOnly() ? (
                 <HubWikiMarkdown name={wikiword} />
               ) : space ? (

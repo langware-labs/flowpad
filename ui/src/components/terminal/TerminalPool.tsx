@@ -1,5 +1,6 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { AgenticProcess, isEnded, tabKey, tabManager, TypeId } from '@sdk';
-import { PrimaryContentFallback, PrimaryContentRegion } from '@sdk/react/primary-content';
+import { PrimaryContentRegion } from '@sdk/react/primary-content';
 import { useEntity } from '@src/hooks/entity-hooks';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useTerminalTabs } from '@src/tabs/use-tab-manager';
@@ -90,7 +91,7 @@ function PooledPanels({ snapshot, hostedKey }: { snapshot: TerminalPoolSnapshot;
               )}
               {createPortal(
                 <PrimaryContentRegion active={isActive}>
-                  <Suspense fallback={<PrimaryContentFallback />}>
+                  <Suspense fallback={<ScreenLoading />}>
                     <TerminalPanel
                       tab={tab}
                       isActive={isActive}

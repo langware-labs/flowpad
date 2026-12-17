@@ -1,3 +1,4 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { Button } from '@src/components/ui/button';
 import { ExternalLink, X } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -345,7 +346,7 @@ function FloatingChatWindowInner() {
       </div>
 
       {hasEverOpenedRef.current && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ScreenLoading />}>
           <AssistantChat
             followedDock={currentDock}
             visible={!isClosed && open}

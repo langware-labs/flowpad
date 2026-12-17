@@ -1,14 +1,12 @@
 import { useLingui } from '@lingui/react/macro';
-import { lazy, Suspense, type ReactNode, useMemo } from 'react';
+import type { ReactNode } from 'react';
+import { useMemo } from 'react';
 import { Link2, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { useIsAdvanced } from '@src/components/view-mode';
 import { TabbedSideDrawer, type TabDescriptor } from '@src/components/ui/side-drawer';
 import { CollapsedSideRail, SideRailButton } from '@src/components/ui/collapsed-side-rail';
 import { useSideWindows } from '@src/navigation/useSideWindows';
-
-const BacklinksTab = lazy(() =>
-  import('./side-windows/BacklinksTab').then((m) => ({ default: m.BacklinksTab })),
-);
+import { BacklinksTab } from './side-windows';
 
 /** The one built-in side window's id; its labels are built per-render below. */
 const BACKLINKS_TAB_ID = 'backlinks';
@@ -113,11 +111,7 @@ export function EditorWithSidePanel({ children, target, extraTabs }: EditorWithS
   // requires an authority a mid-load render does not have.
   const panels = useMemo<Record<string, ReactNode>>(() => {
     const map: Record<string, ReactNode> = {
-      backlinks: (
-        <Suspense fallback={null}>
-          <BacklinksTab target={target} />
-        </Suspense>
-      ),
+      backlinks: <BacklinksTab target={target} />,
     };
     for (const t of extraTabs ?? []) map[t.id] = t.panel;
     return map;

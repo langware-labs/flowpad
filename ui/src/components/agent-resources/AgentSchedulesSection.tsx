@@ -1,3 +1,4 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { lazy, Suspense, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { CalendarClock, Plus } from 'lucide-react';
@@ -102,7 +103,7 @@ export function AgentSchedulesSection({ agentTypeId }: { agentTypeId: TypeId }) 
                 <Trans>Schedules · {display(selected).label}</Trans>
               </DialogTitle>
             </DialogHeader>
-            <Suspense fallback={null}>
+            <Suspense fallback={<ScreenLoading />}>
               <AgentScheduleSection
                 agent={agent}
                 autoLaunchPrompt={agent.auto_launch_prompt ?? ''}

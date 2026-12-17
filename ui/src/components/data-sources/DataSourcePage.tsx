@@ -17,41 +17,30 @@
  * for the rows.
  */
 import { type DataSource, type DataDriver, Agent, Project } from '@sdk';
-import { PrimaryContentFallback } from '@sdk/react/primary-content';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { lazy, Suspense, useMemo } from 'react';
+import { useMemo } from 'react';
 import { ArrowLeft, ExternalLink, History, SlidersHorizontal } from 'lucide-react';
 import type { Conversation } from '@sdk';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator';
+import { ConversationPanel } from '@src/components/conversation/ConversationPanel';
 import { timeSince, timeUntil } from '@src/utils/duration';
 import { cn } from '@src/lib/utils';
 import { Button } from '@src/components/ui/button';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { StreamInboxView } from '@src/components/stream-inbox-view/StreamInboxView';
 import { ownerOf, sourceConversationsRequest } from '@src/components/stream-inbox-view/channel-owner';
+import { BusStream } from '@src/components/automations/BusStream';
 import { sourceGlyphs } from './source-icon';
 import { SourceActions, SourceSetupDetails, SourceStatusLine } from './source-parts';
 import { useSourceVerify } from './use-source-verify';
+import { SourceFiles } from './SourceFiles';
 import { openDriver, openSource, openSourceFile, type SourceTab } from './data-sources-pointer';
 import { OpenFolderButton } from './OpenFolderButton';
 import { HostedDatasets, useHostedDatasets } from './HostedDatasets';
 import { isMessageDriverSpec, isObjectDriverSpec } from './use-source-specs';
-
-// Heavy per-tab / per-kind subviews are lazy-split so `/dock/data-sources/<id>/settings`
-// (and non-message sources) never eagerly load the full StreamInbox, ConversationPanel,
-// file manager, or event-bus module graphs.
-const StreamInboxView = lazy(() =>
-  import('@src/components/stream-inbox-view/StreamInboxView').then((m) => ({ default: m.StreamInboxView })),
-);
-const ConversationPanel = lazy(() =>
-  import('@src/components/conversation/ConversationPanel').then((m) => ({ default: m.ConversationPanel })),
-);
-const BusStream = lazy(() =>
-  import('@src/components/automations/BusStream').then((m) => ({ default: m.BusStream })),
-);
-const SourceFiles = lazy(() => import('./SourceFiles').then((m) => ({ default: m.SourceFiles })));
 
 interface Props {
   /** The source, from the view's live list (null while it loads, or once it is deleted). */
@@ -112,18 +101,12 @@ export function DataSourcePage({ source, id, tab, conversation, thread, files, s
       <HostedDatasets datasets={hosted} />
     ) : spec === undefined ? null : carriesMessages ? (
       <div className="min-h-[24rem] flex-1 overflow-hidden rounded-lg border border-border">
-        <Suspense fallback={<PrimaryContentFallback />}>
-          <SourceStream source={source} agentId={agentId} />
-        </Suspense>
+        <SourceStream source={source} agentId={agentId} />
       </div>
     ) : isObjectDriverSpec(spec) ? (
-      <Suspense fallback={<PrimaryContentFallback />}>
-        <SourceFiles source={source} rel={files ?? null} />
-      </Suspense>
+      <SourceFiles source={source} rel={files ?? null} />
     ) : (
-      <Suspense fallback={<PrimaryContentFallback />}>
-        <BusStream target={`data_source:${source.id}`} />
-      </Suspense>
+      <BusStream target={`data_source:${source.id}`} />
     );
 
   return (
@@ -202,31 +185,27 @@ export function DataSourcePage({ source, id, tab, conversation, thread, files, s
 
       {advanced && active === 'messages' && (
         <div className="min-h-[24rem] flex-1 overflow-hidden rounded-lg border border-border">
-          <Suspense fallback={<PrimaryContentFallback />}>
-            {conversation ? (
-              <SourceConversation
-                sourceId={source.id}
-                conversationId={conversation}
-                thread={thread ?? null}
-                agentId={agentId}
-              />
-            ) : (
-              <StreamInboxView
-                sourceId={source.id}
-                agentId={agentId}
-                embedded
-                onOpenConversation={(conv) => openSource(navigation, source.id, 'messages', conv)}
-              />
-            )}
-          </Suspense>
+          {conversation ? (
+            <SourceConversation
+              sourceId={source.id}
+              conversationId={conversation}
+              thread={thread ?? null}
+              agentId={agentId}
+            />
+          ) : (
+            <StreamInboxView
+              sourceId={source.id}
+              agentId={agentId}
+              embedded
+              onOpenConversation={(conv) => openSource(navigation, source.id, 'messages', conv)}
+            />
+          )}
         </div>
       )}
 
       {advanced && active === 'events' && (
         <div className="flex flex-col gap-3">
-          <Suspense fallback={<PrimaryContentFallback />}>
-            <BusStream target={`data_source:${source.id}`} />
-          </Suspense>
+          <BusStream target={`data_source:${source.id}`} />
           <div className="flex gap-2">
             <Button
               size="sm"

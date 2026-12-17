@@ -25,14 +25,6 @@ import type { ToplogStateMessage } from '../websocket';
 type Tags = string | string[];
 type ToplogState = { enabled: boolean; filter?: Record<string, boolean>; persist?: boolean };
 type ClientLine = { tags: string[]; msg: string; ts: number };
-type ConnectionManagerRef = (typeof import('../websocket'))['ConnectionManager'];
-
-let _connectionManagerCache: ConnectionManagerRef | null = null;
-
-/** Pre-bind ConnectionManager from `main.ts` to avoid a cold dynamic `import()` stall during boot. */
-export function bindToplogConnectionManager(cm: ConnectionManagerRef): void {
-  _connectionManagerCache = cm;
-}
 
 /** One flush is ≤1s of lines; past this the queue drops and reports the count. */
 const MAX_QUEUED_LINES = 500;
@@ -100,8 +92,7 @@ class ToplogManager {
     if (this._initialized) return;
     this._initialized = true;
 
-    const ConnectionManager = _connectionManagerCache ?? (await import('../websocket')).ConnectionManager;
-    _connectionManagerCache = ConnectionManager;
+    const { ConnectionManager } = await import('../websocket');
     const connection = ConnectionManager.getInstance();
     connection.on('on_toplog_state_msg', (msg: ToplogStateMessage) => {
       this._apply(msg);

@@ -11,20 +11,24 @@ import {
 } from '@src/components/milkdown-editor/MilkdownEditor';
 import type { ChangeMark } from '@src/components/milkdown-editor/plugins/change-marks';
 import { docTagsOf } from '@src/components/milkdown-editor/plugins/doc-tags';
+import { ReviewSurface } from '@src/components/assets/editor/markdown/ReviewSurface';
 import { Button } from '@src/components/ui/button';
+import { WikiToolbar } from '@src/components/wiki-toolbar';
 import { useMarkdownContent } from '@src/hooks/use-markdown-content';
 import { useAssetRevisionStatus } from '@src/hooks/use-asset-revision-status';
 import { AssetGitPill } from './AssetGitPill';
+import { RevisionsPanel } from '@src/components/assets/editor/revisions/RevisionsPanel';
 import { History } from 'lucide-react';
 import { DockPointer, HIGHLIGHT_PARAM } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useAssetReadOnly } from '../read-only';
 import { useSideWindows } from '@src/navigation/useSideWindows';
 import { FSRef, PageId, TypeId, PrefKey, looksBinaryText } from '@sdk';
-import { usePrimaryContentPending } from '@sdk/react/primary-content';
 import { usePreference } from '@src/hooks/use-preference';
 import { CopyButton } from '@src/components/ui/copy-button';
 import { downloadFile } from '@sdk/utils/utils';
+import Editor, { type OnMount } from '@monaco-editor/react';
+import { applyShikiTheme, monacoTheme } from '@src/components/code-editor/shikiMonaco';
 import {
   ChevronDown,
   ChevronRight,
@@ -42,36 +46,15 @@ import {
 import { showDeleteAssetModal } from '@src/components/assets/delete-asset-modal';
 import { useIsAdvanced } from '@src/components/view-mode';
 import { ShareButton } from '@src/components/entity-actions/ShareButton';
+import { ShareToConversationDialog } from '@src/components/share-to-conversation/ShareToConversationDialog';
 import { genericEntityShareSource } from '@src/hooks/share-sources';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTheme } from 'next-themes';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { AssetCollisionBadge, useAssetCollisionSideTab } from '../AssetCollisionUI';
 import { useNestedHost } from '../nested-host';
 import { pointerForResult, pointerForAppLink, resolveSmartLink, type SmartLinkAnswer } from './smart-link';
-
-// Lazy-loaded non-default editor surfaces, side panels, and dialogs keep cold
-// markdown opens from downloading Monaco/Shiki, ReviewSurface, WikiToolbar, or
-// closed-panel chunks on the initial `view` path.
-const ReviewSurface = lazy(() =>
-  import('@src/components/assets/editor/markdown/ReviewSurface').then((m) => ({ default: m.ReviewSurface })),
-);
-const MonacoMarkdownEditor = lazy(() =>
-  import('./MonacoMarkdownEditor').then((m) => ({ default: m.MonacoMarkdownEditor })),
-);
-const WikiToolbar = lazy(() =>
-  import('@src/components/wiki-toolbar').then((m) => ({ default: m.WikiToolbar })),
-);
-const RevisionsPanel = lazy(() =>
-  import('@src/components/assets/editor/revisions/RevisionsPanel').then((m) => ({ default: m.RevisionsPanel })),
-);
-const ShareToConversationDialog = lazy(() =>
-  import('@src/components/share-to-conversation/ShareToConversationDialog').then((m) => ({
-    default: m.ShareToConversationDialog,
-  })),
-);
-const LinkSuggestDialog = lazy(() =>
-  import('./LinkSuggestDialog').then((m) => ({ default: m.LinkSuggestDialog })),
-);
+import { LinkSuggestDialog } from './LinkSuggestDialog';
 
 export const EDITOR_MODES = ['view', 'review', 'editor', 'markdown', 'learning'] as const;
 export type EditorMode = (typeof EDITOR_MODES)[number];
@@ -423,7 +406,6 @@ function MarkdownEditorContent({
     reload,
     lastSync,
   } = useMarkdownContent(fsRef, { autoSave: !readOnly, autoSaveMs: 2000, reloadKey });
-  usePrimaryContentPending(isLoading);
   const markEntityEdited = useCallback(() => {
     if (!readOnly) editEntity?.markEdit();
   }, [editEntity, readOnly]);
@@ -472,17 +454,15 @@ function MarkdownEditorContent({
       icon: History,
       description: t`Revision history of this file`,
       panel: (
-        <Suspense fallback={null}>
-          <RevisionsPanel
-            computeNodeId={gitComputeNodeId}
-            workdir={gitFileDir}
-            file={gitFileName}
-            revisions={revisionStatus.revisions}
-            hasRepo={revisionStatus.hasRepo}
-            refresh={revisionStatus.refresh}
-            onRestored={reload}
-          />
-        </Suspense>
+        <RevisionsPanel
+          computeNodeId={gitComputeNodeId}
+          workdir={gitFileDir}
+          file={gitFileName}
+          revisions={revisionStatus.revisions}
+          hasRepo={revisionStatus.hasRepo}
+          refresh={revisionStatus.refresh}
+          onRestored={reload}
+        />
       ),
     }),
     [t, revisionStatus, gitComputeNodeId, gitFileDir, gitFileName, reload],
@@ -576,9 +556,7 @@ function MarkdownEditorContent({
   ) : null;
   const shareDialog =
     shareSource && shareOpen ? (
-      <Suspense fallback={null}>
-        <ShareToConversationDialog open={shareOpen} onClose={() => setShareOpen(false)} source={shareSource} />
-      </Suspense>
+      <ShareToConversationDialog open={shareOpen} onClose={() => setShareOpen(false)} source={shareSource} />
     ) : null;
   const transientHeader =
     variant === 'plain' ? (
@@ -598,18 +576,16 @@ function MarkdownEditorContent({
 
   const [linkSuggest, setLinkSuggest] = useState<Extract<SmartLinkAnswer, { kind: 'suggest' }> | null>(null);
   const linkDialog = linkSuggest ? (
-    <Suspense fallback={null}>
-      <LinkSuggestDialog
-        name={linkSuggest.name}
-        results={linkSuggest.results}
-        onClose={() => setLinkSuggest(null)}
-        onPick={(r) => {
-          setLinkSuggest(null);
-          const pointer = pointerForResult(r);
-          if (pointer) navigation.openDock(pointer);
-        }}
-      />
-    </Suspense>
+    <LinkSuggestDialog
+      name={linkSuggest.name}
+      results={linkSuggest.results}
+      onClose={() => setLinkSuggest(null)}
+      onPick={(r) => {
+        setLinkSuggest(null);
+        const pointer = pointerForResult(r);
+        if (pointer) navigation.openDock(pointer);
+      }}
+    />
   ) : null;
 
   const handleLinkClick = useCallback(
@@ -788,32 +764,28 @@ function MarkdownEditorContent({
   // below stays within MilkdownEditorMode without a cast.
   const docTags = docTagsOf(typedFields);
   const milkdownBody = (mode: Exclude<ViewMode, 'markdown'>) => (
-    <Suspense fallback={<EditorBodyFallback />}>
-      <MilkdownEditor
-        content={body}
-        onRequestChange={onRequestChange}
-        changeMarks={changeMarks}
-        commentLayer={commentLayer}
-        onChange={handleBodyChange}
-        onUserEdit={markEntityEdited}
-        onLinkClick={handleLinkClick}
-        editorMode={mode === 'learning' ? 'view' : mode}
-        editorRef={milkdownRef}
-        onCursorLineChange={handleEditorLineChange}
-        initialLine={initialBodyLine}
-        scrollKey={sourcePath}
-        direction={normalizeDirection(fields.direction)}
-        docTags={docTags}
-        toolbarPortalTarget={mode === 'editor' ? editorToolbarTarget : undefined}
-        toolbarRight={
-          mode === 'editor' ? (
-            <Suspense fallback={null}>
-              <WikiToolbar editorRef={milkdownRef} sourceTypeId={chatTarget} onUserEdit={markEntityEdited} />
-            </Suspense>
-          ) : undefined
-        }
-      />
-    </Suspense>
+    <MilkdownEditor
+      content={body}
+      onRequestChange={onRequestChange}
+      changeMarks={changeMarks}
+      commentLayer={commentLayer}
+      onChange={handleBodyChange}
+      onUserEdit={markEntityEdited}
+      onLinkClick={handleLinkClick}
+      editorMode={mode === 'learning' ? 'view' : mode}
+      editorRef={milkdownRef}
+      onCursorLineChange={handleEditorLineChange}
+      initialLine={initialBodyLine}
+      scrollKey={sourcePath}
+      direction={normalizeDirection(fields.direction)}
+      docTags={docTags}
+      toolbarPortalTarget={mode === 'editor' ? editorToolbarTarget : undefined}
+      toolbarRight={
+        mode === 'editor' ? (
+          <WikiToolbar editorRef={milkdownRef} sourceTypeId={chatTarget} onUserEdit={markEntityEdited} />
+        ) : undefined
+      }
+    />
   );
 
   // ── Plain doc ────────────────────────────────────────────────────────────
@@ -919,19 +891,15 @@ function MarkdownEditorContent({
         ) : (
           <EditorWithSidePanel target={chatTarget} extraTabs={allSideTabs}>
             {viewMode === 'markdown' ? (
-              <Suspense fallback={<EditorBodyFallback />}>
-                <MonacoMarkdownEditor
-                  value={body}
-                  onChange={handleBodyChange}
-                  onUserEdit={markEntityEdited}
-                  onCursorLineChange={handleEditorLineChange}
-                  initialLine={initialBodyLine}
-                />
-              </Suspense>
+              <MonacoMarkdownEditor
+                value={body}
+                onChange={handleBodyChange}
+                onUserEdit={markEntityEdited}
+                onCursorLineChange={handleEditorLineChange}
+                initialLine={initialBodyLine}
+              />
             ) : viewMode === 'review' ? (
-              <Suspense fallback={<EditorBodyFallback />}>
-                <ReviewSurface body={body} docTypeId={chatTarget} />
-              </Suspense>
+              <ReviewSurface body={body} docTypeId={chatTarget} />
             ) : (
               milkdownBody(viewMode)
             )}
@@ -969,15 +937,77 @@ function CopyContentButton({ body }: { body: string }) {
   );
 }
 
-// Holds the primary-content barrier while a lazy editor surface (Milkdown,
-// ReviewSurface, or Monaco) finishes downloading, so deferred chrome queries
-// and the sidebar navigator do not compete for sockets until the body mounts.
-function EditorBodyFallback() {
-  usePrimaryContentPending(true);
+// ── Monaco markdown editor ────────────────────────────────────────────────────
+
+function MonacoMarkdownEditor({
+  value,
+  onChange,
+  onUserEdit,
+  onCursorLineChange,
+  initialLine,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  onUserEdit?: () => void;
+  onCursorLineChange?: (bodyLine: number) => void;
+  initialLine?: number | null;
+}) {
+  const { resolvedTheme } = useTheme();
+  // Capture initialLine at mount via a ref so handleMount can read the latest
+  // value supplied at first render without re-mounting on prop changes.
+  const initialLineRef = useRef(initialLine ?? null);
+  const onCursorLineChangeRef = useRef(onCursorLineChange);
+  onCursorLineChangeRef.current = onCursorLineChange;
+
+  const handleMount = useCallback<OnMount>((editor) => {
+    // Mark "user has interacted" only when restoring from a known line OR when
+    // the user actually clicks/types. Initial-mount cursor at line 1 with no
+    // restoration must not emit (matches Q3: no badge until first interaction).
+    let userInteracted = false;
+    const target = initialLineRef.current;
+    if (target != null && target > 0) {
+      editor.setPosition({ lineNumber: target, column: 1 });
+      editor.revealLineInCenter(target);
+      userInteracted = true;
+    }
+    const dom = editor.getDomNode();
+    if (dom) {
+      const onUser = () => {
+        userInteracted = true;
+      };
+      dom.addEventListener('mousedown', onUser);
+      dom.addEventListener('keydown', onUser);
+    }
+    editor.onDidChangeCursorPosition((e) => {
+      if (!userInteracted) return;
+      onCursorLineChangeRef.current?.(e.position.lineNumber);
+    });
+  }, []);
+
   return (
-    <div className="flex h-full items-center justify-center">
-      <RefreshCw className="h-5 w-5 animate-spin text-muted-foreground" />
-    </div>
+    <Editor
+      height="100%"
+      language="markdown"
+      value={value}
+      onChange={(v, event) => {
+        onChange(v ?? '');
+        if (!event.isFlush) onUserEdit?.();
+      }}
+      onMount={(editor, monaco) => {
+        handleMount(editor, monaco);
+        applyShikiTheme(monaco, 'markdown', resolvedTheme);
+      }}
+      theme={monacoTheme(resolvedTheme)}
+      options={{
+        minimap: { enabled: false },
+        wordWrap: 'on',
+        lineNumbers: 'on',
+        folding: false,
+        fontSize: 13,
+        scrollBeyondLastLine: false,
+        padding: { top: 12, bottom: 12 },
+      }}
+    />
   );
 }
 

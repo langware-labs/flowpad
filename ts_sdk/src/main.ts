@@ -17,24 +17,13 @@ import { navigator } from './services/navigationService';
 // import { authService } from './services/authService';
 import { ContextEntitiesEnum } from './FlowSync/context';
 import { getContextEntityFromLocalStorage, setContextEntityToLocalStorage } from './FlowSync/context-local-storage';
-import { bindCloudLoginRuntime, cloudManager } from './services/cloud_login';
-import { bindPrivacyConnectionManager, privacyManager } from './services/privacy_mode';
+import { cloudManager } from './services/cloud_login';
+import { privacyManager } from './services/privacy_mode';
 import { sentryInfoListener } from './services/sentry_info';
-import { bindToplogConnectionManager } from './services/toplog';
-import { bindPtyConnectionRuntime } from './services/shell/ptyConnection';
-import { bindShellConnectionManager } from './entities/shell';
 import { ConnectionManager } from './websocket';
 import type { BootstrapInfo } from './models/BootstrapInfo';
 import { applyBootstrapUser } from './session-refresh';
 import { adoptHostVisibility, appTypeId } from './apps/host';
-
-// Pre-bind already-loaded singletons so boot, route hydration, and PTY attach
-// never stall on dynamic `import()` roundtrips in Vite dev.
-bindCloudLoginRuntime({ dataManager, dataContext, ContextEntitiesEnum, ConnectionManager });
-bindToplogConnectionManager(ConnectionManager);
-bindPrivacyConnectionManager(ConnectionManager);
-bindPtyConnectionRuntime({ ActionInfo, dataManager, ConnectionManager });
-bindShellConnectionManager(ConnectionManager);
 
 declare global {
   interface Window {
