@@ -2160,7 +2160,7 @@ class DataSource(SetupSkippable, Entity):
         """POST /api/v1/graph/data_source/{id}/setup — set THIS source up: its node of its project's setup
         tree (what its driver needs — a connection, credential values — then its stages, or Verify). The
         questions come to the app; answers at once with the run's address, which a screen claims."""
-        from flow_sdk.builtin.project_setup import start_setup, start_source_setup  # noqa: PLC0415
+        from flow_sdk.builtin.project_setup import start_source_setup  # noqa: PLC0415
         from flow_sdk.core.wizard.first_run import FirstRunPending  # noqa: PLC0415
 
         project = await self.setup_project()
@@ -2170,11 +2170,8 @@ class DataSource(SetupSkippable, Entity):
         # keeps its token): check once more, so only one still refused is asked again.
         if self.status == SourceStatus.SETUP.value and self.error_code == ACCESS_DENIED:
             await self.verify()
-        # The app's Connect button signs the person in; the run only checks a connection (``connect_here``).
         try:
-            run = await (
-                start_setup(project, root=str(self.typeid), connect_here=False) if project else start_source_setup(self)
-            )
+            run = await start_source_setup(self, project)
         except FirstRunPending as exc:
             return ApiFailResponse(message=str(exc), status_code=412, data={"error_code": exc.code})
         return ApiSuccessResponse(data={"run": run})
@@ -2183,12 +2180,12 @@ class DataSource(SetupSkippable, Entity):
     async def setup_run_action(self) -> ApiResponse:
         """GET /api/v1/graph/data_source/{id}/setup-run — whether this source's setup is running, and its
         tree so far. A source no project holds has no run: ``{run: "", running: false, tree: null}``."""
-        from flow_sdk.builtin.project_setup import setup_run  # noqa: PLC0415
+        from flow_sdk.builtin.project_setup import source_setup_run  # noqa: PLC0415
 
         project = await self.setup_project()
         if project is None and not await self._signs_in():
             return ApiSuccessResponse(data={"run": "", "running": False, "tree": None})
-        return ApiSuccessResponse(data=setup_run(str(project.id) if project else "", str(self.typeid)))
+        return ApiSuccessResponse(data=source_setup_run(self, project))
 
     async def _signs_in(self) -> bool:
         """Whether this source reads through a provider's sign-in (its driver's ``auth.connector``) — all its setup

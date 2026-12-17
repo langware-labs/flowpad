@@ -1191,13 +1191,21 @@ def setup_run_address(project_id: str, root: str = "") -> str:
     return setup_activity_path(root or f"project-{project_id}")
 
 
-async def start_source_setup(source: "DataSource") -> str:
-    """Start the setup of a source no project holds (``derive.SourceTree``) and return its address: the same run a
-    project's source gets, over its own one-source tree. The app signs the person in; the run only checks."""
+async def start_source_setup(source: "DataSource", project: Optional["Project"] = None) -> str:
+    """Start ONE source's setup and return its address — the one entry for a project's source (its node of the
+    project's tree) and a person's own (``derive.SourceTree``, its own one-source tree): the same run either way."""
     from flow_sdk.core.setup.derive import SourceTree  # noqa: PLC0415
 
+    # The app's Connect button signs the person in; the run only checks a connection (``connect_here``).
+    if project is not None:
+        return await start_setup(project, root=str(source.typeid), connect_here=False)
     tree = await SourceTree(source).load()
     return await start_setup(tree.project, root=tree.root, tree=tree, connect_here=False, load_after=False)
+
+
+def source_setup_run(source: "DataSource", project: Optional["Project"]) -> dict[str, Any]:
+    """Whether ``source``'s setup is running, and its tree so far — a project's source or a person's own."""
+    return setup_run(str(project.id) if project is not None else "", str(source.typeid))
 
 
 async def start_setup(

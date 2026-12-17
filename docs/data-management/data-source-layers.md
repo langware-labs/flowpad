@@ -158,7 +158,8 @@ its setup is the person's alone both ask it. `_auth` stays for `credentials` (va
 5.8 holds already: a dependency's `vars` maps the source's own key to the Credential's variable
 (`ingest/credentials._declared`), so a source reads a value under its own name.
 
-Not started: 5.2, 5.3 (sources reading through `load`), the other drivers of 5.6, and
+Waiting on a decision: 5.2 (with 9.1) and 5.3 (sources reading through `load`).
+
 Reconnect: a source whose sign-in was refused says Reconnect on its row, and its setup panel asks for the group the refusal named.
 
 **User gains:** Gmail for Me works end to end, and a broken sign-in is one click to fix. The staging Gmail test
@@ -182,7 +183,10 @@ for another name; saving already refuses it within one scope.
 6.4, app half: an unconnected sign-in row in the setup dialog has its own Connect (`ConnectButton`, the row's
 provider and group); granting re-reads the list.
 
-Not started: 6.2, and from phases 2 and 3 the one Connect button and one card per sign-in method.
+6.2: one entry sets up a source, a project's or a person's own: `project_setup.start_source_setup(source,
+project)` and `source_setup_run` (the run was already the same; the caller no longer branches).
+
+Phase 6 has nothing left unstarted; the one Connect button (2.6) and the method cards (3.2) are in.
 
 **User gains:** one setup that never sends you to another screen.
 
