@@ -12,7 +12,7 @@ import { normalizeWorkerType, type WorkerType } from '@src/components/workers/wo
 import { useDefaultWorkerType } from '@src/contexts/HarnessCapabilitiesContext';
 import { AgenticProcess, ProcessKind, toplog } from '@sdk';
 import { claimTabSwitchReady, sinceTabSwitch } from '@src/navigation/tab-switch-state';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import type { AssetWorkContext } from './asset-work-context';
 import { useKeyedAssetPromptContext } from './asset-work-context';
@@ -52,6 +52,14 @@ export function VibeChatPane({
     empty: boolean;
   } | null>(null);
   const [workerSwitchIntent, setWorkerSwitchIntent] = useState<VibeWorkerSwitchIntent | null>(null);
+
+  // The bar's New blanks this chat at once, for instant feedback while the real
+  // process spins up; the effective reset once it lands is `initialProcessId`
+  // changing underneath, same as picking a session from history.
+  const blankChat = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (newSessionPending) blankChat.current?.();
+  }, [newSessionPending]);
 
   // `tab_switch` ready point for the vibe workspace chat: the process history is
   // in the stream (EntityExecutionPanel hydrates the same idempotent load) and
@@ -168,8 +176,12 @@ export function VibeChatPane({
         allowAttachments
         composerDisabled={newSessionPending}
         // New is the session bar's, over this pane (one affordance, not two): the function
-        // form hides the panel's own new-session button and renders nothing.
-        leadingSlot={() => null}
+        // form hides the panel's own new-session button, renders nothing, and hands over
+        // the panel's reset for that New to blank the chat with.
+        leadingSlot={({ startNewSession }) => {
+          blankChat.current = startNewSession;
+          return null;
+        }}
         emptyStateText={t`What do you want to work on`}
         historyLabel={t`Build history`}
         historyTriggerLabel={t`Recent`}

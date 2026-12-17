@@ -317,7 +317,8 @@ describe('the session switch has two parts', () => {
   };
   /** The rail offers the surface the session does not run as. */
   const rail = () => screen.getByTestId('session-surface-rail-button');
-  const railAimsAt = (label: 'Terminal' | 'Chat') => expect(rail().getAttribute('aria-label')).toBe(`Switch to ${label}`);
+  const railAimsAt = (label: 'Terminal' | 'Chat') =>
+    expect(rail().getAttribute('aria-label')).toBe(`Switch to ${label}`);
 
   it('on a tab: the rail button re-points the tab to the other surface; Vibe opens the workspace', () => {
     idle(true);

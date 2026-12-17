@@ -20,7 +20,8 @@ import type { VibeWorkspaceSession } from '@src/pages/flow-page/use-vibe-workspa
  * because the chip's click handler dropped the promise on the floor.
  *
  * This drives the REAL surfaces through the REAL entry points: the real
- * `VibeWorkspace`, the real `VibeChatPane` behind the real `New` pill, and the
+ * `VibeWorkspace`, the real `New` of its session bar (`useNewBuild`; only the
+ * bar's chrome is stubbed), the real `VibeChatPane` it blanks, and the
  * real `createVibeProcessForProject` — so the create-then-navigate ORDER that
  * opens the window is the product's own. The backend round trip is a deferred
  * the test holds open (that IS the in-flight window) and `enterVibe`
@@ -83,8 +84,17 @@ vi.mock('@src/hooks/flow-hooks', () => ({
   useAppDisplay: () => ({ runtime: null, available: [], src: '', endpoint: null, setRuntime: vi.fn() }),
 }));
 
-// The transcript UI is a collaborator, not where the bug lives. Render the
-// host's leadingSlot (the real "+ New" pill) and expose the composer gate.
+// The session bar's chrome has its own suite (process-toolbar-cli-options): here it is
+// just its New, wired to the workspace's real `useNewBuild`.
+vi.mock('@src/components/terminal/interactive-terminal/ProcessToolbar', () => ({
+  ProcessToolbar: ({ workspace }: { workspace?: { onNew: () => void; newPending: boolean } | null }) => (
+    <button data-testid="entity-execution-new" disabled={workspace?.newPending} onClick={workspace?.onNew} />
+  ),
+}));
+
+// The transcript UI is a collaborator, not where the bug lives. Call the
+// host's leadingSlot (it takes the panel's reset, for New to blank the chat
+// with) and expose the composer gate.
 vi.mock('@src/components/entity-execution-panel', () => ({
   EntityExecutionPanel: (props: Record<string, unknown>) => {
     const leadingSlot = props.leadingSlot as
