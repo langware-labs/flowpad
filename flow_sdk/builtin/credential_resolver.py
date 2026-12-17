@@ -267,6 +267,22 @@ async def attached_env_vars_for(project: Optional["Project"]) -> Optional[list[s
     return node.attached_env_vars(str(project.id))
 
 
+async def project_own_env(project_id: Any) -> dict[str, str]:
+    """What a process the project itself runs (a web app, a compute op, a wizard's step) is started with: the
+    values of the project's OWN Credentials, as environment. Never a person's (the user scope): those are for
+    the person's sessions. A value that cannot be read is left out, as for any spawn."""
+    from flow_sdk.builtin.project import Project  # noqa: PLC0415
+
+    project = await Project.get_by_id(str(project_id)) if project_id else None
+    if project is None:
+        return {}
+    own = {name for name, var in (await declared_vars(project)).items() if var.scope.scope == SCOPE_PROJECT}
+    if not own:
+        return {}
+    values = await resolve_attached_secrets(project)
+    return {name: value.get_secret_value() for name, value in values.items() if name in own}
+
+
 async def resolve_attached_secrets(
     project: Optional["Project"], *, process: Any = None, placement: Optional[Placement] = None
 ) -> dict[str, SecretStr]:

@@ -528,6 +528,10 @@ async def _start_all(app, folder: Path, *, check: bool, upto: Optional[int] = No
     # A check reads the process table once for the whole app; a start reads it as it goes.
     snapshot = await asyncio.to_thread(app_ports.listeners) if check else None
     env = {port_env(name): str(declared.port) for _who, name, declared in _declared_by(app) if name}
+    if not check:  # a start: the app's processes get the project's own Credentials
+        from flow_sdk.builtin.credential_resolver import project_own_env  # noqa: PLC0415
+
+        env = {**await project_own_env(getattr(app, "project_id", "")), **env}
     ran = False
     for process in processes:
         answer = await _start(app, folder, process, others, env, check=check, snapshot=snapshot)

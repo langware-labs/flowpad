@@ -1333,6 +1333,42 @@ async def load(project_id: str, names: list[str], *, read: Any = None, error: An
     return {"values": values, "missing": missing}
 
 
+async def load_credential(name: str, project_id: str = "") -> dict[str, Any]:
+    """``flow credentials load``: read, now, every variable Credential ``name`` gives a process here, and answer
+    their NAMES — ``{name, loaded, missing: [{name, why}], run}``, never a value. Nothing is kept: a command gets
+    the values by running through ``run`` (``flow secrets run``), which reads them again, a token refreshed.
+    Of several sign-in methods: the one chosen here, else the first whose every variable is there."""
+    from flow_sdk.builtin.credential import Credential, CredentialNotFound  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.credential_status_spec import way_order, ways  # noqa: PLC0415
+
+    project = await get_project(project_id)
+    try:
+        spec = await Credential.get(name, project)
+    except CredentialNotFound as e:
+        raise CredentialError(f"no credential named {name!r} here") from e
+    vars = spec.vars or {}
+    grouped = ways(vars)
+    one_of = {member for members in grouped.values() for member in members}
+    always = [n for n, var in vars.items() if n not in one_of and not var.is_cli]
+    answers: dict[str, dict] = {}
+    for method in way_order(vars, spec.chosen, grouped) or [""]:
+        got = await load(project_id, [*always, *(m for m in grouped.get(method, []) if not vars[m].is_cli)])
+        # An optional variable nobody gave is no reason to refuse.
+        got["missing"] = [m for m in got["missing"] if vars[m["name"]].is_must or vars[m["name"]].is_one_of]
+        answers[method] = got
+        if not got["missing"]:
+            break
+    # None is met: say what the recommended method lacks.
+    got = got if not got["missing"] else answers.get(spec.recommended) or next(iter(answers.values()))
+    loaded = sorted(got["values"])
+    return {
+        "name": name,
+        "loaded": loaded,
+        "missing": got["missing"],
+        "run": f"flow secrets run {','.join(loaded)} -- <command>" if loaded else "",
+    }
+
+
 async def _scoped_vault(project_id: str, vault: str, scope: str) -> tuple[str, Any]:
     """``(name, vault)`` for a vault named by where it was declared: this instance's for ``global``, the
     project's ``vault``, or — no name — the one in use for the project."""

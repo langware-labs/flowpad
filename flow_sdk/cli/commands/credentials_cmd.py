@@ -209,6 +209,34 @@ def declare_credential(
     ok({key: saved.get(key) for key in ("name", "typeid", "scope", "project_id")})
 
 
+@credentials_app.command("load")
+def load_credential_cmd(
+    name: Annotated[str, typer.Argument(help="The credential's name (e.g. gmail).")],
+    project: Annotated[Optional[str], typer.Option("--project", help="Project id (default: the working directory's).")] = None,
+) -> None:
+    """Read NAME's values now and print their NAMES, what is missing and why, and the command that runs
+    another command with them (`flow secrets run`). No value is printed and nothing is saved. Exit 1 when a
+    needed value is missing."""
+    port = discover_port(required=False)
+    if port is not None:
+        got = post_graph_json(f"{_url(port)}/load", {"name": name, "project_id": _project_id(port, project)}, on_error=_refused)
+    else:
+
+        async def here() -> dict:
+            from flow_sdk.builtin.credential_service import CredentialError, load_credential  # noqa: PLC0415
+
+            found = await _project(project)
+            try:
+                return await load_credential(name, str(found.id) if found is not None else "")
+            except CredentialError as e:
+                fail(EXIT_NOT_YET, e.code or "REFUSED", str(e))
+
+        got = _here(here())
+    ok(got)
+    if got.get("missing"):
+        raise typer.Exit(EXIT_NOT_YET)
+
+
 @credentials_app.command("rewrite")
 def rewrite_credential(
     name: Annotated[str, typer.Argument(help="The credential's folder name.")],

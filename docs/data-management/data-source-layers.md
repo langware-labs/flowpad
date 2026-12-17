@@ -245,6 +245,15 @@ dialog shows one button per address and sets up again). A copy of a token the hu
 
 **Limit:** a process already running cannot receive new values; it has to restart.
 
+Done (shape approved 2026-12-17). 8.1: `flow credentials load NAME` (`credential_service.load_credential`) reads the
+Credential's variables now and prints their names, what is missing with the reason, and the command to run with
+them; it prints no value and writes nothing to disk. 8.2 is closed by that shape: an agent runs each command
+through `flow secrets run NAME -- <command>`, which reads again every time, so a sign-in's token is fresh on every
+run and nothing is kept between commands. 8.3 and 8.4: a web app's processes, a project's own compute op (so a
+wizard's step and a trigger's script) and a workflow's function are started with the project's OWN Credentials
+(`credential_resolver.project_own_env`), never a person's; one of Flowpad's own ops gets none.
+**Cost:** a project's process now sees every Credential of its project, not only the ones it names.
+
 #### Phase 9: remove the old
 
 | # | Change | Size |

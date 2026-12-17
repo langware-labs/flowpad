@@ -41,6 +41,7 @@ async def credentials_action() -> ApiResponse:
         declare_credential,
         delete_credential,
         get_project,
+        load_credential,
         refused_files,
         rewrite_file,
         save_credential,
@@ -132,6 +133,10 @@ async def credentials_action() -> ApiResponse:
             if sub_path == "rewrite":
                 done = await rewrite_file(payload.get("name") or "", payload.get("project_id"))
                 return ApiSuccessResponse(data=done.model_dump(mode="json"))
+            if sub_path == "load":  # names only: no value leaves this process
+                return ApiSuccessResponse(
+                    data=await load_credential(payload.get("name") or "", payload.get("project_id") or "")
+                )
             if sub_path == "values":
                 spec = await set_credential_values(
                     payload.get("typeid") or "", payload.get("values") or {}, payload.get("deployment_id")
