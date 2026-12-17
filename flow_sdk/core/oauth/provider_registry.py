@@ -145,7 +145,7 @@ class LocalOAuthProvider:
     kind: OAuthFlowKind = OAuthFlowKind.LOOPBACK
     scopes: tuple[str, ...] = ()
     #: Scopes a connect adds only when a data source on this machine needs them, to read or to write
-    #: back (``core/oauth/wanted_scopes.py``). Nothing outside this list is ever requested that way.
+    #: back (``core/setup/wanted_scopes.py``). Nothing outside this list is ever requested that way.
     optional_scopes: tuple[str, ...] = ()
 
     #: Where the flow goes. ``None`` means "only the hub can run this one" — the

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from flow_sdk.core.oauth.wanted_scopes import group_for_source, scopes_for_source
+from flow_sdk.core.setup.wanted_scopes import group_for_source, scopes_for_source
 from flow_sdk.ingest.testing import make_data_source
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase timeout without approval

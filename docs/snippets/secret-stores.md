@@ -356,7 +356,7 @@ async with await source.open() as live:  # open() asks the bound connection for 
 default: there is one grant per provider per user, so the name is enough.
 `validate_scopes` compares with the scopes the provider's grant is configured to
 request — what a connect consents to: the provider's own, plus what a source on this machine
-needs now (`core/oauth/wanted_scopes.py`), so a connect made after a writing source exists asks for write access. `require(provider)` is the older name for
+needs now (`core/setup/wanted_scopes.py`), so a connect made after a writing source exists asks for write access. `require(provider)` is the older name for
 `Connection.get` and stays.
 
 An external store is a consumer of both kinds — it acts as an account and holds

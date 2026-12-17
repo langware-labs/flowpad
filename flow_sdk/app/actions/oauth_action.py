@@ -403,7 +403,7 @@ async def _handle_auth(provider: str, request_info) -> ApiResponse:
     # What THIS use point needs beyond its group's own scopes — named by the caller (``scopes``), or
     # read off the source it connects for (``source``: a Drive source that writes back). Never what
     # anything else on the machine needs: one use's need must not change another's consent.
-    from flow_sdk.core.oauth.wanted_scopes import use_point  # noqa: PLC0415
+    from flow_sdk.core.setup.wanted_scopes import use_point  # noqa: PLC0415
 
     source_group, source_scopes = await use_point(provider, str(params.get("source") or ""))
     extra = list(dict.fromkeys([*str(params.get("scopes") or "").split(), *source_scopes]))
