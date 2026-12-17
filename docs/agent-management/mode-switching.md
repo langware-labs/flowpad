@@ -60,8 +60,8 @@ The current code routes on `pty_mode`:
 - **UI caller:** `useProcessSurface`
   (`interactive-terminal/use-process-surface.ts`), driven by what the screen
   STATES: a session tab's view mode (Terminal → a PTY, Chat → headless), selected
-  with the session's one Terminal | Chat switch, the rail's
-  `SessionSurfaceRailButton`. A workspace — Vibe, and a document tab of one —
+  with the session's one Chat | Terminal switch,
+  `SessionRunsAsSwitch`. A workspace — Vibe, and a document tab of one —
   states none: it shows the session on whichever transport it is on, and a
   Terminal | Chat pick made there is a request to the session
   (`askSessionTransport`), answered by the same machine.
@@ -237,7 +237,7 @@ for good, and the switch back to chat was greyed ("not while the agent is workin
    itself is still unguarded on purpose (loaders, watchdog, auto-recovery);
    tightening it is FLOWPAD-2117.
 
-The session's Terminal | Chat switch (the rail's `SessionSurfaceRailButton`) greys
+The session's Terminal | Chat switch (`SessionRunsAsSwitch`) greys
 a pick the server would refuse right now — mid-turn — with the reason in its
 tooltip, on a tab and inside a workspace alike (`surfaceTransportGate`, the same
 predicate as the machine's guard). The Vibe switch in the session bar

@@ -23,8 +23,8 @@ title: View Modes
 > so another window's change is read as usual.
 
 > **2026-12-05 — Vibe is a layout; it states no transport.** A session's switch has
-> two parts: **Terminal | Chat** is what the session RUNS AS (the rail's one
-> button, `SessionSurfaceRailButton`, shown Vibe open or closed), **Vibe** turns the
+> two parts: **Terminal | Chat** is what the session RUNS AS (the pair
+> `SessionRunsAsSwitch`, shown Vibe open or closed), **Vibe** turns the
 > workspace layout on and off (in the session bar). A workspace shows its session on whichever transport
 > it is on — the terminal is its left pane while the session runs on a PTY — and
 > entering, leaving, reloading or moving between its tabs never starts or ends a
@@ -104,7 +104,7 @@ flight the pane is the one being left (`transportSwitching`) — a terminal moun
 on a PTY the server then refuses would start one beside the chat worker.
 
 Inside a workspace **Terminal | Chat is a request to the session**, not a
-navigation (`askSessionTransport`, from the rail's `SessionSurfaceRailButton`):
+navigation (`askSessionTransport`, from `SessionRunsAsSwitch`):
 the address does not change, the left pane does. It is answered by the same machine as a tab's request
 — once, one switch at a time, waiting out a turn or background work — and it is
 dropped when its switch fails, when a screen states a transport, or when the
@@ -311,8 +311,10 @@ Notes:
   the developer-mode switch: they are about the xterm, so they show on every
   terminal (a tab on the terminal surface, a workspace's terminal pane, an
   embedded terminal) and on no chat.
-- Terminal | Chat is not in the bar: it is the rail's one button
-  (`SessionSurfaceRailButton`), which shows what a click switches to.
+- Terminal | Chat is not in the bar: it is `SessionRunsAsSwitch`, two joined
+  segments in the bottom ribbon beside the quick prompts note (in Vibe's chat, which
+  has no ribbon, in the composer). A pick is also what the next new chat opens in
+  (`newSessionViewMode`); Vibe's own New stays a Vibe chat.
 - Share + Bookmark are deliberately absent — the top navigation bar already
   carries them.
 - The restart-required signal is on the session actions **button**, so it is

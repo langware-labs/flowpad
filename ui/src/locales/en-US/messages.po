@@ -1796,7 +1796,7 @@ msgstr "{label} — click to open Indexing info"
 msgid "{label} — click to open Records Scanner"
 msgstr "{label} — click to open Records Scanner"
 
-#: src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx
+#: src/components/terminal/interactive-terminal/SessionRunsAsSwitch.tsx
 msgid "{label} — not while the agent is working"
 msgstr "{label} — not while the agent is working"
 
@@ -31318,9 +31318,9 @@ msgstr "Run this live session in which project?"
 msgid "Run this on your machine"
 msgstr "Run this on your machine"
 
-#: src/components/terminal/interactive-terminal/SessionSurfaceSwitch.tsx
-#~ msgid "Run this session as"
-#~ msgstr "Run this session as"
+#: src/components/terminal/interactive-terminal/SessionRunsAsSwitch.tsx
+msgid "Run this session as"
+msgstr "Run this session as"
 
 #: src/components/conversation/MessageActionsMenu.tsx
 msgid "Run, and trust this sender from now on"
@@ -35784,8 +35784,8 @@ msgstr "Switch to {0}?"
 
 #: src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx
 #: src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx
-msgid "Switch to {label}"
-msgstr "Switch to {label}"
+#~ msgid "Switch to {label}"
+#~ msgstr "Switch to {label}"
 
 #: src/components/theme-toggle/theme-toggle.tsx
 msgid "Switch to dark mode"

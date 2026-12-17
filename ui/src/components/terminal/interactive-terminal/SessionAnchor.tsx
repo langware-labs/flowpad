@@ -3,7 +3,7 @@
  *
  * Every surface (Terminal, Chat, Vibe) renders this same group as the LAST thing
  * in its top bar (ProcessToolbar), so switching surfaces leaves the switch and the menu in place.
- * What the session runs as (Terminal | Chat) is the rail's SessionSurfaceRailButton.
+ * What the session runs as (Terminal | Chat) is the bottom ribbon's SessionRunsAsSwitch.
  * Anything optional (source chips, Close) goes left of it, never between.
  */
 

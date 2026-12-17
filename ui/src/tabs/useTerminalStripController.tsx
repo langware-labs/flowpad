@@ -154,14 +154,13 @@ export function useTerminalStripController({
         // openNewChat creates AND navigates — it owns the chat-mode propagation,
         // so a second openShellProcess here would re-navigate the same dock
         // without `?viewMode` and strip the mode back off the URL.
-        // The strip's openers start a terminal (PTY) session, whatever mode is
-        // on screen — a tab beside the current one, never another Vibe ("New
-        // Vibe" is its own opener). Only `launchIn` (the quick-launch slot)
-        // names another shape.
+        // The strip's openers start the Chat or Terminal the user last picked,
+        // whatever is on screen — never another Vibe ("New Vibe" is its own
+        // opener). Only `launchIn` (the quick-launch slot) names another shape.
         await openNewChat(navigation, {
           ...(spawnProjectId ? { projectId: spawnProjectId } : {}),
           ...(workerType ? { workerType } : {}),
-          mode: mode ?? ViewMode.Advanced,
+          ...(mode ? { mode } : {}),
         });
       } catch (error: unknown) {
         // Launch failure → its card (Try again re-runs this opener); a missing

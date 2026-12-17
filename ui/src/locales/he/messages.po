@@ -1796,7 +1796,7 @@ msgstr "{label} — לחצו לפתיחת פרטי האינדוקס"
 msgid "{label} — click to open Records Scanner"
 msgstr "{label} — לחצו לפתיחת סורק הרשומות"
 
-#: src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx
+#: src/components/terminal/interactive-terminal/SessionRunsAsSwitch.tsx
 msgid "{label} — not while the agent is working"
 msgstr "{label} — לא בזמן שהסוכן עובד"
 
@@ -31318,9 +31318,9 @@ msgstr "באיזה פרויקט להריץ את סשן זמן האמת הזה?"
 msgid "Run this on your machine"
 msgstr "הריצו את זה על המכונה שלכם"
 
-#: src/components/terminal/interactive-terminal/SessionSurfaceSwitch.tsx
-#~ msgid "Run this session as"
-#~ msgstr ""
+#: src/components/terminal/interactive-terminal/SessionRunsAsSwitch.tsx
+msgid "Run this session as"
+msgstr "הפעלת השיחה במצב"
 
 #: src/components/conversation/MessageActionsMenu.tsx
 msgid "Run, and trust this sender from now on"
@@ -35784,8 +35784,8 @@ msgstr "להחליף ל-{0}?"
 
 #: src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx
 #: src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx
-msgid "Switch to {label}"
-msgstr ""
+#~ msgid "Switch to {label}"
+#~ msgstr ""
 
 #: src/components/theme-toggle/theme-toggle.tsx
 msgid "Switch to dark mode"

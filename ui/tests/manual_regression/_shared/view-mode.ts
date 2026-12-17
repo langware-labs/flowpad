@@ -22,9 +22,6 @@ export function withViewMode(path: string, mode: QaViewMode): string {
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
-/** The rail switch's `data-tag` while it offers this mode (`MODE_TAGS`). */
-const OFFERS: Record<QaViewMode, string> = { vibe: 'ViewModeVibe', standard: 'ViewModeChat', advanced: 'ViewModeTerminal', dev: 'ViewModeTerminal' };
-
 /**
  * Select a mode through the session's own switch (the only mode control: a mode
  * belongs to a session tab) and wait for its URL-backed state to commit. On a
@@ -32,13 +29,12 @@ const OFFERS: Record<QaViewMode, string> = { vibe: 'ViewModeVibe', standard: 'Vi
  * so this is a no-op there.
  *
  * The switch has two parts: Vibe is the workspace layout (on / off, in the
- * session bar), Terminal | Chat is what the session runs as (the rail's one
- * button, which offers the other one). Inside the workspace a Terminal or Chat
+ * session bar), Chat | Terminal is what the session runs as (the pair in the
+ * bottom ribbon; in Vibe's chat, in the composer). Inside the workspace a Terminal or Chat
  * pick changes the pane and not the address, so a Terminal or Chat TAB is
  * reached by leaving the workspace first.
  */
 export async function selectViewMode(page: Page, mode: QaViewMode): Promise<void> {
-  const rail = page.locator('[data-testid="session-surface-rail-button"]:visible').first();
   const vibe = page.locator('[data-testid="vibe-switch"]:visible').first();
   if (!(await vibe.isVisible().catch(() => false))) return;
   const inVibe = (await vibe.getAttribute('aria-pressed')) === 'true';
@@ -49,7 +45,10 @@ export async function selectViewMode(page: Page, mode: QaViewMode): Promise<void
       await vibe.click();
       await expect(vibe).toHaveAttribute('aria-pressed', 'false');
     }
-    if ((await rail.getAttribute('data-tag')) === OFFERS[mode]) await rail.click();
+    const segment = page
+      .locator(`[data-testid="session-surface-${mode === 'standard' ? 'chat' : 'terminal'}"]:visible`)
+      .first();
+    if ((await segment.getAttribute('aria-checked')) !== 'true') await segment.click();
   }
   await expect(page.locator('html')).toHaveAttribute('data-view', mode === 'dev' ? 'advanced' : mode);
 }

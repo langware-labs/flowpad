@@ -1796,7 +1796,7 @@ msgstr "{label} — انقروا لفتح معلومات الفهرسة"
 msgid "{label} — click to open Records Scanner"
 msgstr "{label} — انقروا لفتح ماسح السجلات"
 
-#: src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx
+#: src/components/terminal/interactive-terminal/SessionRunsAsSwitch.tsx
 msgid "{label} — not while the agent is working"
 msgstr "{label} — غير متاح أثناء عمل الوكيل"
 
@@ -31318,9 +31318,9 @@ msgstr "في أي مشروع تريدون تشغيل هذه الجلسة الم�
 msgid "Run this on your machine"
 msgstr "شغّل هذا على جهازك"
 
-#: src/components/terminal/interactive-terminal/SessionSurfaceSwitch.tsx
-#~ msgid "Run this session as"
-#~ msgstr ""
+#: src/components/terminal/interactive-terminal/SessionRunsAsSwitch.tsx
+msgid "Run this session as"
+msgstr "تشغيل هذه الجلسة كـ"
 
 #: src/components/conversation/MessageActionsMenu.tsx
 msgid "Run, and trust this sender from now on"
@@ -35784,8 +35784,8 @@ msgstr "التبديل إلى {0}؟"
 
 #: src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx
 #: src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx
-msgid "Switch to {label}"
-msgstr ""
+#~ msgid "Switch to {label}"
+#~ msgstr ""
 
 #: src/components/theme-toggle/theme-toggle.tsx
 msgid "Switch to dark mode"

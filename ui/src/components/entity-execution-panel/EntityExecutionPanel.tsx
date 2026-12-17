@@ -214,6 +214,8 @@ interface EntityExecutionPanelProps {
   /** Default worker/vendor for newly-created processes. */
   defaultWorkerType?: WorkerType | null;
   /** Optional model control for surfaces that expose model selection. */
+  /** Rendered first among the composer's own controls, for the session on screen. */
+  composerLeadingSlot?: (process: AgenticProcess) => React.ReactNode;
   modelSelectSlot?: (args: {
     value: string | null;
     disabled: boolean;
@@ -341,6 +343,7 @@ export function EntityExecutionPanel({
   defaultWorkdir,
   defaultModel,
   defaultWorkerType,
+  composerLeadingSlot,
   modelSelectSlot,
   workerSelectSlot,
   onActiveWorkerChange,
@@ -1089,6 +1092,7 @@ export function EntityExecutionPanel({
         allowAttachments={allowAttachments}
         leadingSlot={
           <div className="flex items-center gap-2">
+            {activeProcess && composerLeadingSlot?.(activeProcess)}
             <QueueChip process={activeProcess} />
             <BackgroundWorkChip process={activeProcess} />
           </div>
