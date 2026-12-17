@@ -212,8 +212,8 @@ describe('ProcessToolbar — one bar for every surface', () => {
         .map((el) => el.getAttribute('data-testid'))
         .filter((id) => ['process-toolbar-fork', 'session-surface-switch', 'process-toolbar-menu'].includes(id!));
       expect(order).toEqual(['process-toolbar-fork', 'session-surface-switch', 'process-toolbar-menu']);
-      // Nothing after the anchor: it is the row's last child.
-      expect(bar.lastElementChild?.getAttribute('data-testid')).toBe('session-anchor');
+      // Nothing after the anchor: it is the last child of the row's right column.
+      expect(bar.lastElementChild?.lastElementChild?.getAttribute('data-testid')).toBe('session-anchor');
     },
   );
 
