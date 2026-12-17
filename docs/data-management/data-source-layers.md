@@ -145,7 +145,11 @@ drivers still say their own sentence.
 5.9: `DELETE /data_source/{id}` and in-process callers share `DataSource.delete` (provider teardown, hub claims,
 child rows, the row, its folder); before, the route skipped the provider teardown.
 
-Not started: 5.1 (`needs()`), 5.2, 5.3 (sources reading through `load`), the other drivers of 5.6, 5.8, and
+5.1: `DataSource.needs()` names the sign-ins a source reads through, one per (provider, group), from its
+`dependencies` (`auth.connector` only for a driver that says nothing else). A new source's first need and whether
+its setup is the person's alone both ask it. `_auth` stays for `credentials` (values), which phase 9 moves.
+
+Not started: 5.2, 5.3 (sources reading through `load`), the other drivers of 5.6, 5.8, and
 Reconnect on the inbox and calendar rows.
 
 **User gains:** Gmail for Me works end to end, and a broken sign-in is one click to fix. The staging Gmail test

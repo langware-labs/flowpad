@@ -55,4 +55,3 @@ def test_a_connection_row_prints_the_exact_connect_command():
         requirement=RequirementSpec(kind="connection", name="google", group="gmail", scopes=["gmail.readonly"]),
     )
     assert project_cmd._describe(req)["command"] == "flow connections connect google --group gmail --scope gmail.readonly"
-    assert project_cmd._state(req).endswith(": flow connections connect google --group gmail --scope gmail.readonly")

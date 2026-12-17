@@ -147,8 +147,7 @@ def _state(req: "SetupRequirementSpec") -> str:
     if req.satisfied:
         return "ready"
     if req.is_oauth:
-        said = f"not connected ({req.note})" if req.note else "not connected"
-        return f"{said}: {_connect_command(req)}"
+        return f"not connected ({req.note})" if req.note else "not connected"
     ways = " or ".join(v.env_var for v in req.missing if v.is_one_of)
     names = ", ".join([v.env_var for v in req.missing if not v.is_one_of] + ([ways] if ways else []))
     return f"missing {names}" if names else "missing"
@@ -186,6 +185,8 @@ def _print_plan(requirements: list["SetupRequirementSpec"]) -> None:
         typer.echo(f"  {label:<10} {req.name:<24} {_state(req)}{users}")
         if req.note:
             typer.echo(f"             {req.note}")
+        if req.is_oauth and not req.satisfied:
+            typer.echo(f"             {_connect_command(req)}")
 
 
 def _step_line(label: str, answer: Any, *, asked: bool = False) -> str:

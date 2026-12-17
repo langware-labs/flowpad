@@ -545,6 +545,28 @@ class DataSource(SetupSkippable, Entity):
                 wanted[conn.provider] = list(dict.fromkeys([*wanted.get(conn.provider, []), *scopes]))
         return ConnectionRequirements(wanted)
 
+    def needs(self) -> list[SetupNeedSpec]:
+        """The sign-ins this source reads through, one per (provider, group), from its one dependency shape
+        (``declared_dependencies``) — what a new source names before anything is verified, and what decides whether
+        its setup is the person's alone. An optional connection is no need. A driver that still says only
+        ``auth.connector`` is read the old way."""
+        from flow_sdk.builtin.credential_service import shipped_provider_title  # noqa: PLC0415
+        from flow_sdk.dependencies.declared import declared_dependencies  # noqa: PLC0415
+
+        stype = self._driver()
+        manifest = getattr(stype, "manifest", None)
+        out: dict[tuple[str, str], SetupNeedSpec] = {}
+        for dep in declared_dependencies(self, driver=manifest).values():
+            conn = dep.connection
+            if conn is None or dep.optional or (conn.provider, conn.group) in out:
+                continue
+            title = shipped_provider_title(conn.provider) or conn.provider.title()
+            need = _sign_in_need(conn.provider, title, "unverified", why=_read_why(manifest))
+            out[(conn.provider, conn.group)] = need.model_copy(update={"group": conn.group})
+        if not out and (legacy := _declared_sign_in(stype)) is not None:
+            return [legacy]
+        return list(out.values())
+
     async def set_secret_store(self, store) -> None:
         """Bind the store this source loads its names from, and save it; ``None`` unbinds."""
         self.secret_store = store.ref if store is not None else None
@@ -1381,7 +1403,7 @@ class DataSource(SetupSkippable, Entity):
         set_up = getattr(getattr(stype, "cls", None), "set_up_by_config", None)
         if stype is not None and stype.has_setup and not (callable(set_up) and set_up(self.config or {})):
             self.status = SourceStatus.SETUP.value
-            need = _declared_sign_in(stype)
+            need = next(iter(self.needs()), None)
             if need is not None and not self.setup_needs:
                 # What it reads through is known before anything is verified: say it now, so the strip names
                 # the sign-in from the first moment, not "Setup required" until someone presses Verify.
@@ -2163,9 +2185,10 @@ class DataSource(SetupSkippable, Entity):
     async def _signs_in(self) -> bool:
         """Whether this source reads through a provider's sign-in (its driver's ``auth.connector``) — all its setup
         needs is then the person's, never a project's."""
-        from flow_sdk.builtin.readiness import auth_of  # noqa: PLC0415
+        from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
 
-        return bool(getattr(await auth_of(self), "connector", ""))
+        await DataDriver.find(self.provider or "")  # the manifest ``needs`` reads
+        return bool(self.needs())
 
     async def setup_project(self):
         """The project whose setup tree holds this source's node: the one that owns its file (the row's
