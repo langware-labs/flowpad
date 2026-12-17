@@ -67,7 +67,7 @@ async def resolve_credentials(driver: Any, row: Any) -> ResolvedSecrets:
 
 async def _declared(credential: str, keys: dict[str, str], row: Any) -> ResolvedSecrets:
     from flow_sdk.builtin.credential_resolver import credentials_in_scope, placement_for_source  # noqa: PLC0415
-    from flow_sdk.builtin.credential_service import load  # noqa: PLC0415
+    from flow_sdk.builtin.credential_service import load, template_named  # noqa: PLC0415
 
     project = await owner_project(row)
     # Only the named credential's specs: another spec declaring the same variable must not win it.
@@ -86,7 +86,10 @@ async def _declared(credential: str, keys: dict[str, str], row: Any) -> Resolved
     for key, var in keys.items():
         if value := bound.get(var) or loaded.get(var, ""):
             values[key] = SecretStr(value)
-    spec = next((spec for spec, scope in pairs if scope.project_id), pairs[0][0]) if pairs else None
+    # Nobody declared it yet (a source saved for Me): the shipped Credential still says how to sign in.
+    spec = next((spec for spec, scope in pairs if scope.project_id), pairs[0][0]) if pairs else await template_named(
+        credential
+    )
     held = set(wanted) & (set(loaded) | set(bound))
     choice, grant = await _way(spec, held, _account(row)) if spec is not None else ("", None)
     if not values and grant is None:

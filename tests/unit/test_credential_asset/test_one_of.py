@@ -512,6 +512,37 @@ async def test_a_google_grant_without_the_ways_scope_does_not_take_the_way(proje
     assert with_mail.choice == GOOGLE and with_mail.token.get_secret_value() == "ya29.token"
 
 
+async def test_a_source_reads_the_shipped_credentials_sign_in_when_nobody_declared_it(templates, monkeypatch):
+    """A source saved for Me, its Credential declared nowhere: the shipped one's sign-in is still the way in."""
+    from types import SimpleNamespace
+
+    from flow_sdk.core.oauth import provider_registry
+    from flow_sdk.ingest import credentials as resolver
+    from flow_sdk.schema.data_spec.data_driver_spec import AuthSpec
+
+    async def token_for(provider, **_kw):
+        return "ya29.token" if provider == "google" else None
+
+    async def held_scopes(provider, _user, **_kw):
+        return ("https://mail.google.com/",) if provider == "google" else ()
+
+    async def nobody(_row):
+        return None
+
+    async def identity(_provider, _token, _group, _account=""):
+        return "me@gmail.com"
+
+    monkeypatch.setattr(provider_registry, "token_for", token_for)
+    monkeypatch.setattr(provider_registry, "granted_scopes", held_scopes)
+    monkeypatch.setattr(resolver, "owner_project", nobody)
+    monkeypatch.setattr(resolver, "_identity", identity)
+    auth = AuthSpec(credential="gmail", vars={"address": "GMAIL_ADDRESS", "app_password": "GMAIL_APP_PASSWORD"})
+
+    read = await resolver.resolve_credentials(_driver(auth), SimpleNamespace(secret_store=None, deployment_id=""))
+
+    assert read.token.get_secret_value() == "ya29.token" and read.identity == "me@gmail.com"
+
+
 async def test_setting_the_credential_rechecks_the_sources_waiting_on_it(project, templates):
     """A source left in setup on this credential turns active when the credential is set — a person who closed
     Setup after storing it never reaches the source's own Verify, and the poller runs active sources only."""
