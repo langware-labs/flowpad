@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import pytest
 
+from flow_sdk.app.actions.source_setup_action import setup_action, setup_run_action
 from flow_sdk.builtin import project_setup
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.data_source import NO_SETUP_PROJECT, DataSource
@@ -44,7 +45,7 @@ async def _source(**fields) -> DataSource:
 async def test_setup_runs_the_sources_own_node_of_its_projects_tree(project, started):
     source = await _source(project_id=str(project.id))
 
-    answer = await source.setup_action()
+    answer = await setup_action(source)
 
     assert started == [(str(project.id), str(source.typeid))]
     assert answer.data == {"run": project_setup.setup_run_address(str(project.id), str(source.typeid))}
@@ -53,7 +54,7 @@ async def test_setup_runs_the_sources_own_node_of_its_projects_tree(project, sta
 async def test_the_run_is_read_by_the_source_alone(project, started):
     source = await _source(project_id=str(project.id))
 
-    answer = await source.setup_run_action()
+    answer = await setup_run_action(source)
 
     assert answer.data == project_setup.setup_run(str(project.id), str(source.typeid))
     assert answer.data["running"] is False
@@ -62,11 +63,11 @@ async def test_the_run_is_read_by_the_source_alone(project, started):
 async def test_a_source_no_project_holds_has_no_setup_to_run(home, started):
     source = await _source()
 
-    answer = await source.setup_action()
+    answer = await setup_action(source)
 
     assert started == []
     assert (answer.status_code, answer.message) == (409, NO_SETUP_PROJECT)
-    assert (await source.setup_run_action()).data == {"run": "", "running": False, "tree": None}
+    assert (await setup_run_action(source)).data == {"run": "", "running": False, "tree": None}
 
 
 async def test_a_source_created_from_the_cli_belongs_to_the_open_project_and_can_be_set_up(
@@ -117,6 +118,6 @@ async def test_a_source_created_from_the_cli_belongs_to_the_open_project_and_can
 
     source = await DataSource.get_by_id(json.loads(result.stdout)["source"]["id"])
     assert str((await source.setup_project()).id) == str(project.id)
-    answer = await source.setup_action()
+    answer = await setup_action(source)
     assert started == [(str(project.id), str(source.typeid))]
     assert answer.data == {"run": project_setup.setup_run_address(str(project.id), str(source.typeid))}

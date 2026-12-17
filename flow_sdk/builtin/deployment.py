@@ -220,7 +220,7 @@ class Deployment(Entity):
     person_key: Optional[str] = APIField(default=None)
     #: On a machine that adopted a hub placement: what kind of machine the hub says it is.
     machine_provider: str = APIField(default="", sharing=Sharing.PRIVATE)
-    #: Declared command-line tools this machine lacks, by tool name: why, and what to do (``readiness.prepare_tools``).
+    #: Declared command-line tools this machine lacks, by tool name: why, and what to do (``project_setup.prepare_tools``).
     #: The machine's own to write; the hub reads it there (``tool_problems`` action) so every other computer sees it.
     tool_problems: dict[str, str] = APIField(default_factory=dict)
     #: The main agent's launch overrides on this box (keys: ``PLACE_OVERRIDABLE_FIELDS``).

@@ -77,7 +77,7 @@ async def test_only_a_machine_the_hub_made_installs(tmp_path: Path, monkeypatch,
     deployment = await deployment_on(provider)
     fake_tool(monkeypatch, marker)
 
-    await readiness.prepare_tools(AGENT, str(deployment.id))
+    await project_setup.prepare_tools(AGENT, str(deployment.id))
 
     assert marker.exists() is installs
     why = "gcloud is not installed: run the project's setup on that machine (`flow project setup`)"
@@ -93,7 +93,7 @@ async def test_a_missing_tool_is_rechecked_and_cleared_once_installed(tmp_path: 
         return AGENT
 
     monkeypatch.setattr(Deployment, "main_agent", main_agent)
-    await readiness.prepare_tools(AGENT, str(deployment.id))
+    await project_setup.prepare_tools(AGENT, str(deployment.id))
     row = await Deployment.get_by_id(deployment.id)
     assert list(await readiness.recheck_tools(row)) == ["gcloud"]
 

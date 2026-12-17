@@ -22,6 +22,7 @@ import re
 import shutil
 from typing import TYPE_CHECKING, Any, Optional
 
+from flow_sdk.builtin.source_requirements import connection_of, requirements_of_dependencies, requirements_of_source
 from flow_sdk.schema.data_spec.credential_status_spec import active_way, way_named, ways
 from flow_sdk.schema.data_spec.permission_spec import (
     MECHANISM_API_KEY,
@@ -30,10 +31,8 @@ from flow_sdk.schema.data_spec.permission_spec import (
     STATUS_VERIFIED,
 )
 from flow_sdk.schema.data_spec.requirement_spec import (
-    REQUIREMENT_CONNECTION,
     REQUIREMENT_CREDENTIAL,
     REQUIREMENT_FUNDING,
-    REQUIREMENT_PERMISSION,
     REQUIREMENT_TOOL,
     REQUIREMENT_VARIABLE,
     ReadinessItemSpec,
@@ -43,12 +42,9 @@ from flow_sdk.schema.data_spec.requirement_spec import (
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
 
     from flow_sdk.builtin.agent import Agent
-    from flow_sdk.builtin.data_source import DataSource
     from flow_sdk.builtin.deployment import Deployment
-    from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 
 logger = logging.getLogger(__name__)
 
@@ -57,109 +53,6 @@ _VAR_REF = re.compile(r"^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$")
 
 
 # ── requirements ──────────────────────────────────────────────────────────────
-
-
-async def driver_of(provider: str) -> Any:
-    """The loaded driver ``provider`` names (an authored driver's folder loads on first use); ``None`` when
-    it cannot load: it needs nothing we can name."""
-    from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
-
-    try:
-        return await DataDriver.find(provider or "")
-    except Exception:  # noqa: BLE001
-        return None
-
-
-async def auth_of(source: "DataSource") -> Any:
-    """``source``'s driver ``auth`` — its driver loaded first; ``None`` when the driver cannot load."""
-    return source._auth() if await driver_of(source.provider or "") is not None else None
-
-
-def connection_of(req: RequirementSpec) -> Optional[tuple[str, list[str]]]:
-    """``(connection provider, scopes)`` a requirement is granted through, or ``None`` when no
-    connection grants it (a credential, a variable, an API-key or IAM permission)."""
-    from flow_sdk import permissions  # noqa: PLC0415
-
-    if req.kind == REQUIREMENT_CONNECTION:
-        return req.name, list(req.scopes)
-    if req.kind == REQUIREMENT_PERMISSION:
-        return permissions.oauth_grant(req.name)
-    return None
-
-
-async def requirements_of_dependencies(
-    dependencies: "Iterable[DependencySpec]", project: Any = None, *, used_by: list[str], writes: bool = True,
-    derived: bool = True, known: Any = None,
-) -> list[RequirementSpec]:
-    """``dependencies`` as the requirements a person acts on: permissions, connections, credentials, variables,
-    tools. ``writes``: whether the asset writes (a write-only permission or scope is asked only then).
-    ``known``: ``(credentials in scope, shipped templates)`` the caller already read (either may be ``None``)."""
-    from flow_sdk import permissions  # noqa: PLC0415
-    from flow_sdk.schema.data_spec.credential_spec import CredentialSpec  # noqa: PLC0415
-
-    out: list[RequirementSpec] = []
-    names: list[str] = []
-    for dep in dependencies:
-        common = {"why": dep.why, "derived": derived, "used_by": used_by, "optional": dep.optional}
-        asked = [
-            (name, mapping) for name in dep.permissions
-            if not ((mapping := permissions.mapping(name)) is not None and mapping.writes and not writes)
-        ]
-        if asked:  # the permission words, each asked only when the asset uses it
-            out += [
-                RequirementSpec(kind=REQUIREMENT_PERMISSION, name=name, **{**common, "why": mapping.why if mapping else dep.why})
-                for name, mapping in asked
-            ]
-        elif dep.connection is not None:
-            conn = dep.connection
-            scopes = list(dict.fromkeys([*conn.scopes, *(conn.write_scopes if writes else [])]))
-            out.append(RequirementSpec(
-                kind=REQUIREMENT_CONNECTION, name=conn.provider, group=conn.group, scopes=scopes, **common
-            ))
-        elif isinstance(dep.credential, str):
-            out.append(RequirementSpec(
-                kind=REQUIREMENT_CREDENTIAL, name=dep.credential, vars=list(dep.vars.values()), hub_made=dep.hub_made,
-                **common,
-            ))
-        elif isinstance(dep.credential, CredentialSpec):
-            names += list(dep.vars) or list(dep.credential.vars)
-        elif dep.kind in (REQUIREMENT_TOOL, REQUIREMENT_FUNDING) and isinstance(dep.match, str):
-            out.append(RequirementSpec(kind=dep.kind, name=dep.match, **common))
-    if names:
-        from flow_sdk.builtin.credential_service import credential_for_need  # noqa: PLC0415
-
-        pairs, templates = known or (None, None)
-        owner = {
-            var: str(spec.name)
-            for var, spec in (await credential_for_need(names, project, pairs=pairs, templates=templates)).items()
-        }
-        by_credential: dict[str, list[str]] = {}
-        for name in names:
-            if name in owner:
-                by_credential.setdefault(owner[name], []).append(name)
-            else:
-                out.append(RequirementSpec(kind=REQUIREMENT_VARIABLE, name=name, derived=derived, used_by=used_by))
-        out += [
-            RequirementSpec(kind=REQUIREMENT_CREDENTIAL, name=cred, vars=vars_, derived=derived, used_by=used_by)
-            for cred, vars_ in by_credential.items()
-        ]
-    return out
-
-
-async def requirements_of_source(
-    source: "DataSource", project: Any = None, *, known: Any = None
-) -> list[RequirementSpec]:
-    """What one data source needs: its one dependency shape (``declared_dependencies``: the driver's needs,
-    then the source's own) as requirements."""
-    from flow_sdk.dependencies.declared import declared_dependencies  # noqa: PLC0415
-
-    driver = await driver_of(source.provider or "")
-    if driver is None:
-        return []
-    return await requirements_of_dependencies(
-        declared_dependencies(source, driver=driver).values(), project, known=known,
-        used_by=[str(source.name or source.id)], writes=not getattr(source, "read_only", False),
-    )
 
 
 def merge(requirements: list[RequirementSpec]) -> list[RequirementSpec]:
@@ -291,40 +184,6 @@ async def tools_blocker(agent: "Agent") -> str:
     """What a person's own machine lacks for ``agent``, pointing at the project's setup there; ``""`` when
     nothing can be installed by it. Nothing is installed."""
     return "; ".join(_tool_fix(name, op) for name, op in await missing_tools(agent) if op is not None)
-
-
-async def prepare_tools(
-    agent: "Agent", deployment_id: str, *, owner_approved: bool = False, worker_type: str = ""
-) -> dict[str, str]:
-    """Before deployment ``deployment_id`` answers on THIS machine, install what it needs where that was approved:
-    on a machine the hub made for it, the declared tools; with ``owner_approved`` (a person's own machine whose owner
-    pressed "Install it there"), what :func:`installable_missing` names for ``worker_type``; on any other, nothing.
-    What is still missing is written on the deployment (``tool_problems``); what this run could not install (or, on
-    no approval, what is missing) is returned."""
-    from flow_sdk.builtin.deployment import HUB_MADE_PROVIDERS, Deployment  # noqa: PLC0415
-    from flow_sdk.builtin.project_setup import install_tools  # noqa: PLC0415
-
-    row = None if owner_approved else await Deployment.get_by_id(deployment_id)
-    if owner_approved:
-        names = await installable_missing(agent, worker_type)
-    elif row is not None and row.machine_provider in HUB_MADE_PROVIDERS:
-        names = declared_tools(agent)
-    else:
-        names = None
-    if names is None:
-        problems = {name: _tool_fix(name, op) for name, op in await missing_tools(agent)}
-    else:
-        try:
-            problems = await install_tools(names, root=f"deployment-{deployment_id}") if names else {}
-        except Exception as exc:  # noqa: BLE001 -- the agent still answers; the owner is told
-            logger.exception("installing %s failed", ", ".join(names))
-            problems = {name: f"{name} could not be installed: {exc}" for name in names}
-    if problems:
-        logger.warning("deployment %s: %s", deployment_id, "; ".join(problems.values()))
-    # A declared tool nothing here installs is still missing after an owner's install, though it was not asked for.
-    unsolved = {n: _tool_fix(n, op) for n, op in await missing_tools(agent) if op is None} if owner_approved else {}
-    await _record_tool_problems(deployment_id, {**unsolved, **problems})
-    return problems
 
 
 async def recheck_tools(deployment: "Deployment") -> dict[str, str]:
@@ -669,19 +528,15 @@ async def readiness(
 
 
 __all__ = [
-    "auth_of",
-    "connection_of",
     "derive_requirements",
     "describe_tools",
     "installable_missing",
     "merge",
     "missing_tools",
-    "prepare_tools",
     "readiness",
     "recheck_tools",
     "refresh_requirements",
     "requirements",
-    "requirements_of_source",
     "tool_op",
     "tools_blocker",
 ]

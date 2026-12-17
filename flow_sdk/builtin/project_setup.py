@@ -220,7 +220,8 @@ async def _needs_of_roots(project: "Project", known: Any = None) -> _Needs:
     """The one walk from installed roots to needs: each data source (from its driver, ``builtin/readiness.py``),
     then what each of the project's agents authored. A driver or template alone needs nothing. ``known``:
     ``(credentials in scope, shipped templates)`` already read by the caller."""
-    from flow_sdk.builtin.readiness import authored_requirements, connection_of, requirements_of_source  # noqa: PLC0415
+    from flow_sdk.builtin.readiness import authored_requirements  # noqa: PLC0415
+    from flow_sdk.builtin.source_requirements import connection_of, requirements_of_source  # noqa: PLC0415
     from flow_sdk.schema.data_spec.requirement_spec import (  # noqa: PLC0415
         REQUIREMENT_CREDENTIAL,
         REQUIREMENT_VARIABLE,
@@ -903,7 +904,7 @@ def compile_setup(
 async def install_tools(names: list[str], *, root: str) -> dict[str, str]:
     """Install the tools ``names`` without asking anyone, where that was approved already: a machine the hub made
     (the deploy was its owner's approval), or a person's own machine whose owner pressed "Install it there" in the
-    deploy dialog (``readiness.prepare_tools``). The setup's own steps, walked as one node ``root``. A tool already
+    deploy dialog (:func:`prepare_tools`). The setup's own steps, walked as one node ``root``. A tool already
     there is left by its op's check. Returns why, for each tool that is still missing."""
     from flow_sdk.core.setup import SetupNode, execute_setup  # noqa: PLC0415
 
@@ -926,6 +927,41 @@ async def install_tools(names: list[str], *, root: str) -> dict[str, str]:
         answer = answers.get(spec.name)
         if answer is None or not answer.ok:
             problems[name] = f"{name} could not be installed: {answer.detail if answer else result.detail}"
+    return problems
+
+
+async def prepare_tools(
+    agent: "Agent", deployment_id: str, *, owner_approved: bool = False, worker_type: str = ""
+) -> dict[str, str]:
+    """Before deployment ``deployment_id`` answers on THIS machine, install what it needs where that was approved:
+    on a machine the hub made for it, the declared tools; with ``owner_approved`` (a person's own machine whose owner
+    pressed "Install it there"), what :func:`installable_missing` names for ``worker_type``; on any other, nothing.
+    What is still missing is written on the deployment (``tool_problems``); what this run could not install (or, on
+    no approval, what is missing) is returned."""
+    from flow_sdk.builtin import readiness  # noqa: PLC0415
+    from flow_sdk.builtin.deployment import HUB_MADE_PROVIDERS, Deployment  # noqa: PLC0415
+
+    row = None if owner_approved else await Deployment.get_by_id(deployment_id)
+    if owner_approved:
+        names = await readiness.installable_missing(agent, worker_type)
+    elif row is not None and row.machine_provider in HUB_MADE_PROVIDERS:
+        names = readiness.declared_tools(agent)
+    else:
+        names = None
+    if names is None:
+        problems = {name: readiness._tool_fix(name, op) for name, op in await readiness.missing_tools(agent)}
+    else:
+        try:
+            problems = await install_tools(names, root=f"deployment-{deployment_id}") if names else {}
+        except Exception as exc:  # noqa: BLE001 -- the agent still answers; the owner is told
+            logger.exception("installing %s failed", ", ".join(names))
+            problems = {name: f"{name} could not be installed: {exc}" for name in names}
+    if problems:
+        logger.warning("deployment %s: %s", deployment_id, "; ".join(problems.values()))
+    # A declared tool nothing here installs is still missing after an owner's install, though it was not asked for.
+    missing = await readiness.missing_tools(agent) if owner_approved else []
+    unsolved = {n: readiness._tool_fix(n, op) for n, op in missing if op is None}
+    await readiness._record_tool_problems(deployment_id, {**unsolved, **problems})
     return problems
 
 

@@ -76,7 +76,7 @@ async def acting_agent_of_process(process_id: str) -> str:
     whose source speaks as it."""
     from flow_sdk.builtin.agent_serve import deployed_agent_of  # noqa: PLC0415
     from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
-    from flow_sdk.builtin.readiness import driver_of  # noqa: PLC0415
+    from flow_sdk.builtin.source_requirements import driver_of  # noqa: PLC0415
 
     agent = await deployed_agent_of(process_id)
     if agent is None:

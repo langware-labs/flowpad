@@ -43,7 +43,7 @@ async def _source(source_id: str):
 
 
 async def _group_of(source) -> str:
-    from flow_sdk.builtin.readiness import auth_of  # noqa: PLC0415
+    from flow_sdk.builtin.source_requirements import auth_of  # noqa: PLC0415
 
     auth = await auth_of(source)
     if group := str(getattr(auth, "group", "") or ""):
@@ -60,7 +60,7 @@ async def _group_of(source) -> str:
 
 
 async def _scopes_of(provider: str, source) -> list[str]:
-    from flow_sdk.builtin.readiness import driver_of  # noqa: PLC0415
+    from flow_sdk.builtin.source_requirements import driver_of  # noqa: PLC0415
     from flow_sdk.core.oauth.provider_registry import get_local_provider  # noqa: PLC0415
     from flow_sdk.dependencies.declared import declared_dependencies  # noqa: PLC0415
 

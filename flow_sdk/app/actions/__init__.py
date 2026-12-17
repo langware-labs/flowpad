@@ -34,6 +34,7 @@ from . import (  # noqa: F401
     rag_index_action,
     screen_recording_action,
     share_action,
+    source_setup_action,
     stream_inbox_action,
     task_assign_action,
     task_receive_action,

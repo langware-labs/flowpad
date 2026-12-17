@@ -1,5 +1,6 @@
 """The data-source layers (docs/data-management/data-source-layers.md): code imports only its own layer or a
-lower one. The imports that still reach up are listed in ``layer_imports_up.json``; that list may only shrink."""
+lower one. ``layer_imports_up.json`` is the one recorded exception: the kind registration (``_kinds.py``) imports
+the modules whose kinds it registers. That list may only shrink."""
 
 import ast
 import json
@@ -15,9 +16,9 @@ LAYERS = {
     "flow_sdk/core/oauth/": 2, "flow_sdk/core/connections/": 2,
     "flow_sdk/builtin/credential_service.py": 3, "flow_sdk/builtin/credential_resolver.py": 3,
     "flow_sdk/builtin/credential_store.py": 3, "flow_sdk/secrets/": 3,
-    "flow_sdk/builtin/readiness.py": 4,
-    "flow_sdk/sources/": 5, "flow_sdk/builtin/data_source.py": 5, "flow_sdk/builtin/data_driver.py": 5,
-    "flow_sdk/ingest/": 5, "flow_sdk/stream_inbox/": 5,
+    "flow_sdk/sources/": 4, "flow_sdk/builtin/data_source.py": 4, "flow_sdk/builtin/data_driver.py": 4,
+    "flow_sdk/builtin/source_requirements.py": 4, "flow_sdk/ingest/": 4, "flow_sdk/stream_inbox/": 4,
+    "flow_sdk/builtin/readiness.py": 5,
     "flow_sdk/builtin/project_setup.py": 6, "flow_sdk/core/setup/": 6,
 }
 

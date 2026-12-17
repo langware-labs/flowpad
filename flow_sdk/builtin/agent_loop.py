@@ -77,7 +77,7 @@ async def run(deployment_id: str, *, stop: Optional[asyncio.Event] = None, loop=
 
     The deployment's turns run in THIS process, so the app's keep-alive cannot see them: this
     process reports its own, or a hub sandbox pauses under an agent working with nobody watching."""
-    from flow_sdk.builtin.readiness import prepare_tools  # noqa: PLC0415
+    from flow_sdk.builtin.project_setup import prepare_tools  # noqa: PLC0415
     from flow_sdk.compute.keep_alive import run_keep_alive_loop  # noqa: PLC0415
 
     stop = stop or asyncio.Event()

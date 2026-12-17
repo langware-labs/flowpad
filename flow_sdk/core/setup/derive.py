@@ -104,7 +104,7 @@ class ProjectTree:
 
     async def _driver(self, provider: str) -> Any:
         """A driver once per tree, however many sources run it."""
-        from flow_sdk.builtin.readiness import driver_of  # noqa: PLC0415
+        from flow_sdk.builtin.source_requirements import driver_of  # noqa: PLC0415
 
         if provider not in self._drivers:
             self._drivers[provider] = await driver_of(provider)
@@ -479,7 +479,7 @@ class SourceTree(ProjectTree):
 
     async def load(self) -> "SourceTree":
         from flow_sdk.builtin.credential_service import _provider_title  # noqa: PLC0415
-        from flow_sdk.builtin.readiness import connection_of, requirements_of_source  # noqa: PLC0415
+        from flow_sdk.builtin.source_requirements import connection_of, requirements_of_source  # noqa: PLC0415
         from flow_sdk.schema.data_spec.project_setup_spec import (  # noqa: PLC0415
             REQUIREMENT_PACK,
             SetupRequirementSpec,

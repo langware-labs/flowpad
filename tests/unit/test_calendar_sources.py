@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from flow_sdk.app.actions.source_setup_action import setup_action, setup_run_action
 from flow_sdk.builtin import project_setup
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.data_source import DataSource, SourceStatus
@@ -268,10 +269,10 @@ def setup_ready(monkeypatch):
 
 
 async def _set_up(source: DataSource) -> dict:
-    answer = await source.setup_action()
+    answer = await setup_action(source)
     assert isinstance(answer, ApiSuccessResponse), answer.message
     await asyncio.wait_for(project_setup._RUNS[("", str(source.typeid))], 20)
-    return (await source.setup_run_action()).data
+    return (await setup_run_action(source)).data
 
 
 def _states(node: dict) -> dict[str, str]:

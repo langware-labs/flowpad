@@ -19,11 +19,11 @@ id: db782822-f4f5-4535-aec4-8027ac9d11c0
 | 1 Shapes | What does a need, a connection, a Credential look like? | `schema/data_spec/`, `sources/` values, errors and protocols, `dependencies/declared.py` | storage, network, rows |
 | 2 Connection | Is this account connected, and does it cover these scopes? | `core/oauth/`, `core/connections/`, hub plugins | Credentials, sources |
 | 3 Credential and load | Which values exist, what is missing, give me them | `credential_service.py`, `credential_resolver.py`, `credential_store.py`, `secrets/` | sources, setup |
-| 4 Needs and readiness | What does this project, agent or source need, and is it met? | `builtin/readiness.py` | how setup asks |
-| 5 Data source | Create, sign in, verify, sync, send | source classes (`sources/`, the drivers), `data_source.py`, `data_driver.py`, `ingest/`, `stream_inbox/` | setup, screens |
+| 4 Data source | Create, sign in, verify, sync, send | source classes (`sources/`, the drivers), `data_source.py`, `data_driver.py`, `source_requirements.py` (what a source needs), `ingest/`, `stream_inbox/` | readiness, setup, screens |
+| 5 Needs and readiness | What does this project, agent or source need, and is it met? | `builtin/readiness.py` | how setup asks |
 | 6 Setup | Ask the person for what is missing | `project_setup.py`, `core/setup/` | – |
 
-Layer 5 has its own inner line: source classes never import the runtime that syncs them
+Layer 4 has its own inner line: source classes never import the runtime that syncs them
 ([source-contract-boundary.md](source-contract-boundary.md)).
 
 Screens, CLI and SDK sit on top. Each of their changes ships in the phase whose answer it shows.
@@ -39,8 +39,8 @@ Each phase needs the owner's go. Phase 0 cleared the ground, 1 to 6 build the la
 | 1 | source families and capabilities, conformance kit, driver manifest, one need shape, sign-in methods, `SignInRefused` | – |
 | 2 | connect, test, token refresh, Google scope groups on the hub | coverage ignores the group (2); disconnect never reaches the hub (2); one account per provider (7) |
 | 3 | declare in a project, stores, vaults, sealed sharing, values for agents and terminals | no list of what is missing (3); a running agent cannot load (8); web apps and compute ops get nothing (8) |
-| 4 | deploy check; an agent's and a source's `dependencies` are read by one function | a requirement loses its group (4); two readiness functions (4) |
-| 5 | driver loader, scope (Me or project), one source per account, sync and cursor, limits and Stop, reflection, write-back, StreamInbox, webhooks, hub routes, send and reply, pause, deployed sources | Gmail for Me cannot reach Google sign-in (5); a refused poll shows text, not Connect (5); delete leaves files behind (5) |
+| 4 | driver loader, scope (Me or project), one source per account, sync and cursor, limits and Stop, reflection, write-back, StreamInbox, webhooks, hub routes, send and reply, pause, deployed sources | Gmail for Me cannot reach Google sign-in (5); a refused poll shows text, not Connect (5); delete leaves files behind (5) |
+| 5 | deploy check; an agent's and a source's `dependencies` are read by one function | a requirement loses its group (4); two readiness functions (4) |
 | 6 | project setup run, skip, steps | Me sources (6); one step per provider (6); optional connections lost (6) |
 
 ### The phases
@@ -227,8 +227,8 @@ this machine, never in git; `set_connection_account`), which its token read foll
 it is tied to none (`DataSource._which_account`: a `choose_account` need listing the addresses; the source setup
 dialog shows one button per address and sets up again). A copy of a token the hub now keeps under another name
 (a connection made before 7.6) reads "Needs reconnect" in the Connections list and a new sign-in replaces it
-(`hub_mirror.mirrors_another_name`). **Left of phase 7:** 7.1's local half (a sign-in with this machine's own client
-still keeps one token per provider; it needs a place to list local accounts, a design question) and 7.5 (the owner's).
+(`hub_mirror.mirrors_another_name`). 7.1's local half is closed by removal (approved 2026-12-17): Google signs in through the hub only; a
+`GOOGLE_CLIENT_ID` in the environment is ignored. **Left of phase 7:** 7.5 (the owner's).
 **Cost:** a desktop that was not updated loses Google until it updates.
 
 #### Phase 8: load everywhere
@@ -267,8 +267,16 @@ names, labels and stored values are untouched. A form edit that sends only varia
 need builders (`connection_need` and its helpers) moved to `builtin/source_needs.py`, and the two boot sweeps
 (split a retired list config, remove fileless rows) to `builtin/data_source_sweeps.py`.
 
-9.4 in progress: 8 upward imports remain (from 23). `wanted_scopes` (which scopes a project's sources and agents want) moved up from `core/oauth` to `core/setup`. A folder's code hash is `utils/hashing.folder_code_hash`; the vault wizard builds its own `flow` commands. The per-loop lock idiom moved to `flow_sdk/utils/loop_locks.py`,
-and `SecretStoreRef` to `schema/data_spec/secret_store_ref_spec.py`; their old modules re-export them.
+9.4 done (the order approved 2026-12-17): readiness sits above data sources (layers 4 and 5 swapped; the phase
+numbers keep the earlier order), so nothing imports a higher layer except the kind registration, the one recorded
+exception (`schema/data_spec/_kinds.py` imports the four modules whose kinds it registers; `layer_imports_up.json`).
+What moved: what a source needs (`driver_of`, `requirements_of_source`, `requirements_of_dependencies`,
+`connection_of`, `auth_of`) from `readiness.py` down to `builtin/source_requirements.py`; `prepare_tools` (installing a
+deployment's tools) from `readiness.py` up to `project_setup.py`; a source's `setup` and `setup-run` routes from
+`data_source.py` up to `app/actions/source_setup_action.py`. Earlier: `wanted_scopes` moved up from `core/oauth` to
+`core/setup`; a folder's code hash is `utils/hashing.folder_code_hash`; the vault wizard builds its own `flow`
+commands; the per-loop lock idiom moved to `flow_sdk/utils/loop_locks.py`, and `SecretStoreRef` to
+`schema/data_spec/secret_store_ref_spec.py` (their old modules re-export them).
 
 ### Open decisions
 
@@ -280,7 +288,7 @@ and `SecretStoreRef` to `schema/data_spec/secret_store_ref_spec.py`; their old m
 | 6 | Same Credential in Me and the project | The project's wins; only different Credentials conflict |
 | 7 | Slack, GitHub, Microsoft connections from before | Keep working, marked, until reconnected |
 | 7 | Show the account's email in the connections list | Yes, on this machine only |
-| 7 | Google through a person's own `GOOGLE_CLIENT_ID` | Remove; it ignores groups |
+| 7 | Google through a person's own `GOOGLE_CLIENT_ID` | Removed (2026-12-17); it ignored groups |
 | 8 | Do web apps get Me's Credentials? | No, only the project's |
 | 9 | Rewriting old files is a migration | Only by a click, per file |
 
