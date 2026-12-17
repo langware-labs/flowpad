@@ -1,3 +1,4 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { rememberLaunch } from '@src/components/terminal/openers/last-launch';
 import { ViewMode } from '@src/contexts/view-mode-context';
 import { DisplayToolbar } from '@src/components/display-toolbar';
@@ -327,7 +328,7 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
         return focus.path
           ? wrapAsset(
               focus.path,
-              <Suspense fallback={null}>
+              <Suspense fallback={<ScreenLoading />}>
                 <CodeEditor activePath={focus.path} readOnly />
               </Suspense>,
             )
@@ -346,7 +347,7 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
               void handleAnnotateDisplay(target, diffContext);
             }}
           >
-            <Suspense fallback={null}>
+            <Suspense fallback={<ScreenLoading />}>
               <DiffViewer checkpoint_hash={focus.path} />
             </Suspense>
           </DisplayToolbar>

@@ -58,10 +58,28 @@ export function preloadDockModules(requestUrl: URL): void {
     void import('@src/components/assets/AssetsPage').catch(swallow);
     const editorMatch = pathname.match(/\/editor\/([^/]+)/);
     if (editorMatch?.[1]) {
+      // Preload the editor router + active editor chunk on the critical path;
+      // deferring AssetsNavigatorSwitch keeps ~50 sidebar modules and their
+      // mount-time inventory queries from starving loadAgentApp and the editor.
+      void import('@src/components/assets/editor/AssetEditorRouter').catch(swallow);
       preloadEditorModule(editorMatch[1]);
+      if (editorMatch[1] === 'agent') {
+        void import('@src/components/assets/AssetsNavigatorSwitch').catch(swallow);
+        void import('@src/components/agent-resources/AgentResourcesNavigator').catch(swallow);
+      }
     } else if (!hasDisplay) {
+      void import('@src/components/assets/AssetsNavigatorSwitch').catch(swallow);
+      void import('@src/components/assets/AssetsNavigator').catch(swallow);
       void import('@src/components/assets/AssetsBrowsePage').catch(swallow);
+      if (pathname.includes('/project-deployments') || /\/project\/[^/]+\/?$/.test(pathname)) {
+        void import('@src/components/project-home/ProjectHome').catch(swallow);
+      }
     }
+    return;
+  }
+
+  if (topView === 'tag') {
+    void import('@src/components/graph-view/TagGraphView').catch(swallow);
     return;
   }
 

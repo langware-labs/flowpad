@@ -1,7 +1,13 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
-import { GitPanel } from '@src/components/terminal/interactive-terminal/side-windows';
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { Trans } from '@lingui/react/macro';
+
+const GitPanel = lazy(() =>
+  import('@src/components/terminal/interactive-terminal/side-windows/GitPanel').then((m) => ({
+    default: m.GitPanel,
+  })),
+);
 
 interface GitStatusModalProps {
   open: boolean;
@@ -42,7 +48,16 @@ export const GitStatusModal: React.FC<GitStatusModalProps> = ({
           <DialogTitle className="text-sm font-medium"><Trans>Git changes</Trans></DialogTitle>
         </DialogHeader>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <GitPanel computeNodeId={computeNodeId} workdir={workdir} onPushed={onPushed} onReviewLaunched={onClose} />
+          {open && (
+            <Suspense fallback={<ScreenLoading />}>
+              <GitPanel
+                computeNodeId={computeNodeId}
+                workdir={workdir}
+                onPushed={onPushed}
+                onReviewLaunched={onClose}
+              />
+            </Suspense>
+          )}
         </div>
       </DialogContent>
     </Dialog>

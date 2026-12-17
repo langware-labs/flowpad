@@ -24,6 +24,20 @@ export const EDITOR_MODULES = {
   chart: () => import('./chart/ChartAssetEditor'),
   deck: () => import('./deck/DeckViewer'),
   document_file: () => import('./document-file/DocumentFileViewer'),
+  subagent: () => import('./subagent/SubAgentAssetEditor'),
+  deck_template: () => import('./deck-template/DeckTemplateViewer'),
+  agent_trace: () => import('./agent-trace/AgentTraceAssetEditor'),
+  dynamic_workflow: () => import('./dynamic-workflow/DynamicWorkflowAssetEditor'),
+  usage_report: () => import('./usage-report/UsageReportAssetEditor'),
+  asset_cleanup_report: () => import('./asset-cleanup/AssetCleanupReportAssetEditor'),
+  journey: () => import('@src/journey/JourneyViewer'),
+  wizard: () => import('./wizard/WizardViewer'),
+  asset_setup: () => import('./asset-setup/AssetSetupViewer'),
+  compute_op: () => import('./compute-op/ComputeOpViewer'),
+  llm_endpoint: () => import('./llm-endpoint/LlmEndpointAssetView'),
+  diagnosis_request: () => import('./diagnosis-request/DiagnosisRequestView'),
+  mcp: () => import('./mcp/McpViewer'),
+  credential: () => import('@src/components/credentials-view/CredentialView'),
 } as const satisfies Partial<Record<`${AssetEditor}`, () => Promise<unknown>>>;
 
 export function preloadEditorModule(editor: string): void {

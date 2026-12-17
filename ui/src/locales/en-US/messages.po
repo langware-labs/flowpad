@@ -1582,7 +1582,7 @@ msgstr "{currentProjectName} and its dependencies"
 msgid "{d}d ago"
 msgstr "{d}d ago"
 
-#: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
+#: src/components/assets/editor/agent-profile/agent-schedule-helpers.ts
 msgid "{day} at {time}"
 msgstr "{day} at {time}"
 
@@ -11632,7 +11632,7 @@ msgstr "Credentials and model settings are stored on this machine. Spending limi
 msgid "Credentials this agent uses."
 msgstr "Credentials this agent uses."
 
-#: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
+#: src/components/assets/editor/agent-profile/agent-schedule-helpers.ts
 msgid "Cron {expr}"
 msgstr "Cron {expr}"
 
@@ -11781,7 +11781,7 @@ msgstr "Cut \"{0}\""
 msgid "Cut {0} items"
 msgstr "Cut {0} items"
 
-#: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
+#: src/components/assets/editor/agent-profile/agent-schedule-helpers.ts
 msgid "Daily at {time}"
 msgstr "Daily at {time}"
 
@@ -11887,7 +11887,7 @@ msgstr "Datasets"
 msgid "Day {d}"
 msgstr "Day {d}"
 
-#: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
+#: src/components/assets/editor/agent-profile/agent-schedule-helpers.ts
 msgid "Day {day} of each month at {time}"
 msgstr "Day {day} of each month at {time}"
 
@@ -14539,7 +14539,7 @@ msgstr "Every"
 msgid "Every {day} at {time}"
 msgstr "Every {day} at {time}"
 
-#: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
+#: src/components/assets/editor/agent-profile/agent-schedule-helpers.ts
 msgid "Every {interval}"
 msgstr "Every {interval}"
 
@@ -25143,7 +25143,7 @@ msgstr "once"
 msgid "Once"
 msgstr "Once"
 
-#: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
+#: src/components/assets/editor/agent-profile/agent-schedule-helpers.ts
 msgid "Once at {when}"
 msgstr "Once at {when}"
 

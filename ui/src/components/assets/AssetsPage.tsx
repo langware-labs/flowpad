@@ -1,9 +1,12 @@
-import { PrimaryContentFallback } from '@sdk/react/primary-content';
-import { AssetEditorRouter } from '@src/components/assets/editor/AssetEditorRouter';
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { ViewType } from '@src/types/ViewType';
 import { lazy, Suspense } from 'react';
+
+const AssetEditorRouter = lazy(() =>
+  import('@src/components/assets/editor/AssetEditorRouter').then((m) => ({ default: m.AssetEditorRouter })),
+);
 
 // Lazy-loaded browsing surface (ProjectHome, AssetListView, ContextFolderBrowser,
 // MarkdownIndexPanel -> Milkdown, QuickCreate, column/filter registries): kept off
@@ -24,7 +27,9 @@ export function AssetsPage() {
       <div className="flex h-full flex-col">
         <div className="flex min-h-0 flex-1">
           <div className="min-w-0 flex-1">
-            <AssetEditorRouter pointer={effectivePointer} />
+            <Suspense fallback={<ScreenLoading />}>
+              <AssetEditorRouter pointer={effectivePointer} />
+            </Suspense>
           </div>
         </div>
       </div>
@@ -32,7 +37,7 @@ export function AssetsPage() {
   }
 
   return (
-    <Suspense fallback={<PrimaryContentFallback />}>
+    <Suspense fallback={<ScreenLoading />}>
       <AssetsBrowsePage />
     </Suspense>
   );

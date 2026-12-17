@@ -106,7 +106,12 @@ test.describe('Scan & Index Progress Events', () => {
       1500,
     );
 
-    for (const table of tables) {
+    // Assert on scan-labelled events only (matching progress_report_fast.test.ts):
+    // the collector grabs EVERY progress_report broadcast in the window, and a
+    // concurrent background pass (e.g. startup _index_system_assets or auto-index
+    // triggered by page load) legitimately interleaves job_name='index' snapshots.
+    const scanTables = tables.filter((t) => t.job_name === 'scan');
+    for (const table of scanTables) {
       assertTableShape(table, 'scan');
       expect(table.total).toBe(0);
     }

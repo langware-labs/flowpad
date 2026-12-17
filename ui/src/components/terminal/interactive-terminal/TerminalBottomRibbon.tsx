@@ -13,7 +13,7 @@ import { useIsAdvanced } from '@src/components/view-mode';
 import { compareArtifactsNewest } from '@src/hooks/use-process-artifacts';
 import { QuickPromptsMenu } from '@src/components/notes/QuickPromptsMenu';
 import { SideTabTooltipContent } from './LastPromptTooltip';
-import { SIDE_TABS, SideTabId, sideTabsAt, type SideTabId as SideTabIdType } from './side-windows';
+import { SIDE_TABS, SideTabId, sideTabsAt, type SideTabId as SideTabIdType } from './side-windows/SideWindowTypes';
 
 interface TerminalBottomRibbonProps {
   fileCount: number;

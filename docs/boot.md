@@ -288,7 +288,7 @@ import { LazyAsset } from '@sdk/lazy';
 import { useLazyAsset } from '@sdk/react/hooks';
 
 const { data, isLoading, isRefreshing, error, reload } = useLazyAsset(
-  LazyAsset.AssetCatalog, undefined, { priority: 'background' },
+  LazyAsset.AssetCatalog, undefined,
 );
 ```
 

@@ -1,3 +1,4 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { GitWorkdir, type GitFileDiff } from '@sdk';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -87,7 +88,7 @@ export const GitFileDiffModal: React.FC<GitFileDiffModalProps> = ({
               <Trans>No changes to show.</Trans>
             </div>
           ) : diffData?.diff ? (
-            <Suspense fallback={null}>
+            <Suspense fallback={<ScreenLoading />}>
               <DiffContent diffString={diffData.diff} />
             </Suspense>
           ) : null}
