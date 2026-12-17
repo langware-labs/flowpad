@@ -17,6 +17,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { apiBase, apiContext } from '../_shared/api';
 import { navigateInApp } from '../_shared/navigation';
+import { forgetNewChatMode } from '../_shared/view-mode';
 import { printedLinkPoint, sdkModule } from '../_shared/xterm';
 import { openVibe } from '../vibe/_helpers';
 
@@ -339,6 +340,7 @@ test.afterAll(async () => {
   await setWorkdirTrust(root, false).catch(() => undefined);
   await rm(root, { recursive: true, force: true });
   for (const dir of seededDirs) await rm(dir, { recursive: true, force: true });
+  forgetNewChatMode();
 });
 
 async function newPage(

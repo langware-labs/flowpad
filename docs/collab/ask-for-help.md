@@ -268,6 +268,8 @@ Root cause   the diagnosis, one line (`DiagnosisSpec.title`); absent while there
   the context is shared). One message, never a second `diagnosis` message. Only then is the request delivered.
   The one exception: a request that already left before its diagnosis finished (a repeat Send, an edited or already
   delivered message — `_fold_diagnosis` answers False) gets the diagnosis as a `diagnosis` message of its own.
+  A quit ends the run: the next outbox flush says it could not run before it sends the request
+  (`settle_interrupted_request`).
 - **Diagnose & fix** (warnings popover, error toasts, the error screen, Error details — `diagnoseAndFix`) is one click,
   no window: `recipients: []`, `purpose: repair` (the repairing agent, told it was asked to fix and which folders are
   the project's dependencies). Private by design: nothing reaches the hub until **Report it**.

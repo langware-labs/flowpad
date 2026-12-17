@@ -1,3 +1,6 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 
 export type QaViewMode = 'vibe' | 'standard' | 'advanced' | 'dev';
@@ -51,4 +54,16 @@ export async function selectViewMode(page: Page, mode: QaViewMode): Promise<void
     if ((await segment.getAttribute('aria-checked')) !== 'true') await segment.click();
   }
   await expect(page.locator('html')).toHaveAttribute('data-view', mode === 'dev' ? 'advanced' : mode);
+}
+
+/**
+ * Forget the Chat | Terminal pick new chats open in, once the spec's pages are closed: a spec that
+ * picks Chat would otherwise make the next spec's openers start a chat where it expects a terminal.
+ * The app has no "unpick", so the instance's own preferences file is edited.
+ */
+export function forgetNewChatMode(): void {
+  const file = join(homedir(), '.flow', 'instances', process.env.FLOW_INSTANCE || 'prod', 'preferences.json');
+  const saved = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+  delete saved['preferences.terminal.new_session_mode'];
+  writeFileSync(file, JSON.stringify(saved, null, 2));
 }

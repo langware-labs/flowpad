@@ -72,7 +72,7 @@ The current code routes on `pty_mode`:
   (`router.tsx`, beside the terminal pool). Which session it reports is the pure
   `onScreenSession` (`ui/src/navigation/on-screen-session.ts`): a workspace's
   host session, or the session tab whose terminal panel is the active one — held
-  while that panel is still starting it (`active-panels.ts`). Layouts report
+  while that panel is still starting it (`active-panels.ts`; a failed start is over, so Chat is the way out of it). Layouts report
   nothing, so two of them can never ask for the same session at once. The hook
   only REPORTS — the transport the screen states (`null` for a workspace) and the
   transport the session is on (`observeTransport`). Whether that means a switch, a wait or

@@ -6,6 +6,7 @@ The hub hop is the one seam replaced (``Conversation.deliver``); capture is the 
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -76,7 +77,7 @@ def test_the_last_line_of_a_request_says_whether_a_diagnosis_is_coming():
         ("This is a Flowpad bug.", False, False, False, ("ready", "This is a Flowpad bug.")),  # details not shared
         ("could not run. You can still report it.", False, False, False, ("failed", "")),
         ("on its way", False, False, False, ("on_its_way", "")),
-        ("on its way", False, False, True, ("failed", "")),  # its run died with the app
+        ("on its way", False, False, True, ("failed", "")),  # written by an earlier run of the app, which quit
     ],
 )
 def test_a_request_says_whether_its_diagnosis_is_here_coming_or_never(line, carries, landed, mine, expected):
@@ -86,6 +87,8 @@ def test_a_request_says_whether_its_diagnosis_is_here_coming_or_never(line, carr
         attachment=[SimpleNamespace(data=f"data/{afh.DIAGNOSIS_FILE}")] if carries else [],
         is_body_downloaded=lambda: landed,
         written_here=mine,
+        conversation_id="c1",
+        created_date=datetime.fromtimestamp(afh._STARTED - 60, UTC),
     )
     assert afh._availability([request], request, None, diagnosing=False) == expected
     assert afh._availability([request], request, None, diagnosing=True) == ("on_its_way", "")

@@ -27,6 +27,7 @@ import asyncio
 import json
 import logging
 import shutil
+import time
 import uuid
 from pathlib import Path
 from typing import Optional
@@ -79,12 +80,14 @@ def desk_conversation_id(conversation_id: str) -> str:
 
 #: Diagnoses running for a request: held here so a finished request is never garbage-collected mid-run.
 _DIAGNOSING: set[asyncio.Task] = set()
+#: When this run of the app began: a request written before it has no diagnosis running any more.
+_STARTED = time.time()
 
 
 def _diagnosis_running(conv_id: str) -> bool:
-    """Whether a request's background run is still going here: its diagnosis (the task is named for the
-    conversation) or its fix (``_fix_task``)."""
-    return any(t.get_name() == conv_id for t in _DIAGNOSING)
+    """Whether a request's background run is still going here: its diagnosis (the task is named for every
+    conversation it answers) or its fix (``_fix_task``)."""
+    return any(conv_id in t.get_name().split() for t in _DIAGNOSING)
 
 
 def _fix_task(conv_id: str) -> str:
@@ -177,7 +180,9 @@ async def ask_for_help() -> ApiResponse:
             wrote = True
             if context is None:
                 context = await capture_context(capture, recorded)
-            sent = await _write_request(conv, task, one, body.get("files"), context, someone, diagnosing=background)
+            sent = await _write_request(
+                conv, task, one, body.get("files"), context, someone, diagnosing=background, recorded=recorded
+            )
             if not isinstance(sent, ApiSuccessResponse):
                 if created:  # nothing of this request may stay behind half-written
                     await _discard(conv, task)
@@ -205,7 +210,8 @@ async def ask_for_help() -> ApiResponse:
         for conv, _task, _opening in answers:
             if conv.hub_bound and not _is_ticket(conv):  # a desk ticket opens WITH its opening message: it waits
                 await conv.open_on_hub_only()
-        _in_background(_diagnose_then_deliver([c.id for c, _t, _o in answers], ask, someone), answers[0][0].id)
+        conv_ids = [c.id for c, _t, _o in answers]
+        _in_background(_diagnose_then_deliver(conv_ids, ask, someone), " ".join(conv_ids))
     else:
         for conv, _task, _opening in answers:
             if conv.hub_bound:
@@ -387,7 +393,15 @@ def diagnosis_line(*, diagnosing: bool, attached: bool) -> str:
 
 
 async def _write_request(
-    conv, task, ask: AskForHelpRequest, files, context: dict[str, bytes], someone, *, diagnosing: bool = False
+    conv,
+    task,
+    ask: AskForHelpRequest,
+    files,
+    context: dict[str, bytes],
+    someone,
+    *,
+    diagnosing: bool = False,
+    recorded=None,
 ):
     """The request message, through the same send every message takes. Its context goes with it only when
     the person shares it; otherwise it waits here (``help-request-share``)."""
@@ -400,7 +414,12 @@ async def _write_request(
     if task and asked_title and task.title != asked_title and text.startswith(asked_title):
         # The task took the next free title ("… (2)"): the message names the task it carries.
         text = task.title + text[len(asked_title) :]
-    text = f"{text}\n\n{diagnosis_line(diagnosing=diagnosing, attached=bool(ask.diagnosis_id))}"
+    attached = shared and DIAGNOSIS_FILE in context
+    if recorded is not None and not attached:  # taken earlier and kept back: its one line is all that is said
+        line = DIAGNOSIS_LINE + bottom_line(recorded)
+    else:
+        line = diagnosis_line(diagnosing=diagnosing, attached=attached)
+    text = f"{text}\n\n{line}"
     user_files = files if isinstance(files, list) else ([files] if files else [])
     extra = {"files": user_files, **({"asset_references": chips, "shared_context_entities": chips} if chips else {})}
     return await _send_help_message(conv, text, context if shared else {}, someone, extra=extra, diagnosing=diagnosing)
@@ -610,6 +629,25 @@ async def _fold_diagnosis(conv, diagnosis, diagnosis_id, files, someone, *, shar
         await _attach_asset_references(fm, [f"flowpad_diagnosis-{diagnosis_id}"])
     await fm.save(someone)
     return True
+
+
+def _interrupted(conv_id: str, fm) -> bool:
+    """A request written here by an earlier run of the app whose diagnosis ended with it: none will come."""
+    return bool(
+        (fm.text or "").endswith(diagnosis_line(diagnosing=True, attached=False))
+        and fm.written_here
+        and not _diagnosis_running(conv_id)
+        and fm.created_date
+        and fm.created_date.timestamp() < _STARTED
+    )
+
+
+async def settle_interrupted_request(conv) -> None:
+    """Before the outbox sends a request whose diagnosis the last quit cut short: say it could not run, so
+    the receiver is not told to wait for it."""
+    fm = await _opening_message(conv)
+    if fm is not None and _interrupted(conv.id, fm):
+        await _fold_diagnosis(conv, None, None, {}, None, shared=False)
 
 
 async def _post_diagnosis(conv, diagnosis, diagnosis_id, files, someone, *, shared: bool) -> None:
@@ -833,8 +871,9 @@ def _availability(messages, request, diagnosis, *, diagnosing: bool) -> tuple[Op
         return DiagnosisAvailability.FAILED, ""
     if said == _NOT_REQUESTED:
         return DiagnosisAvailability.NOT_REQUESTED, ""
-    if said == _ON_ITS_WAY:  # written here and nothing runs: its run died with the app
-        return DiagnosisAvailability.FAILED if request.written_here else DiagnosisAvailability.ON_ITS_WAY, ""
+    if said == _ON_ITS_WAY:
+        gone = _interrupted(request.conversation_id, request)
+        return DiagnosisAvailability.FAILED if gone else DiagnosisAvailability.ON_ITS_WAY, ""
     return DiagnosisAvailability.READY, "" if said == _ATTACHED else said
 
 

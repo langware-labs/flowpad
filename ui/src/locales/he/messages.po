@@ -10574,8 +10574,8 @@ msgid "Could not read the snippet"
 msgstr "לא ניתן לקרוא את קטע הקוד"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
-#~ msgid "Could not read this agent's deployments."
-#~ msgstr "לא ניתן היה לקרוא את הפריסות של הסוכן הזה."
+msgid "Could not read this agent's deployments."
+msgstr "לא ניתן היה לקרוא את הפריסות של הסוכן הזה."
 
 #: src/components/organization/budgets/BudgetHistoryDialog.tsx
 msgid "Could not read this budget's history."

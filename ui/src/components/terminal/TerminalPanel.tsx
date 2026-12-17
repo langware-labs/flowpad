@@ -11,6 +11,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import InteractiveTerminal from './interactive-terminal';
 import { SessionPaneViewMode } from '@src/contexts/view-mode-context';
 import { showPanel } from './active-panels';
+import { SessionRunsAsSwitch } from './interactive-terminal/SessionRunsAsSwitch';
 import { retryFailedStart, TerminalRuntimeErrorBanner } from './interactive-terminal/TerminalRuntimeErrorBanner';
 import { estimateCols, estimateRows } from './interactive-terminal/terminalConfig';
 import { allowRename, cleanTitle, isProgramIdentityTitle } from './rename-rules';
@@ -92,17 +93,26 @@ export const TerminalPanelErrorState: React.FC<{
           </Button>
         </div>
       </div>
+      <PanelSwitchStrip process={liveProcess} />
     </div>
   );
 };
 
-const TerminalPanelStartingState: React.FC = () => (
-  <div
-    className="flex h-full w-full items-center justify-center gap-2 text-sm text-muted-foreground"
-    data-testid="terminal-panel-starting"
-  >
-    <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-    <Trans>Starting session…</Trans>
+/** Chat | Terminal where the ribbon has it, for the states that draw no ribbon: the way out of a terminal that will not start. */
+const PanelSwitchStrip: React.FC<{ process: AgenticProcess | null | undefined }> = ({ process }) =>
+  process ? (
+    <div className="flex items-center px-4 py-1.5">
+      <SessionRunsAsSwitch process={process} />
+    </div>
+  ) : null;
+
+const TerminalPanelStartingState: React.FC<{ process: AgenticProcess | null | undefined }> = ({ process }) => (
+  <div className="flex h-full w-full flex-col" data-testid="terminal-panel-starting">
+    <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
+      <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+      <Trans>Starting session…</Trans>
+    </div>
+    <PanelSwitchStrip process={process} />
   </div>
 );
 
@@ -215,11 +225,12 @@ const TerminalPanelBody: React.FC<{
   // The session's transport follows the view mode from ONE place above every
   // layout (`SessionTransportSync`). This panel only says that it is the one
   // showing the session, and whether its own `/open` is done: a mode change
-  // made meanwhile is kept and acted on once startup is ready.
-  const runtimeReady = runtimeStatus === 'ready';
+  // made meanwhile is kept and acted on once startup is over — failed included:
+  // Chat is the way out of a terminal that will not start.
+  const startupOver = runtimeStatus === 'ready' || runtimeStatus === 'failed';
   useEffect(() => {
-    if (isActive && isProcess && targetId) return showPanel(targetId, runtimeReady);
-  }, [isActive, isProcess, targetId, runtimeReady]);
+    if (isActive && isProcess && targetId) return showPanel(targetId, startupOver);
+  }, [isActive, isProcess, targetId, startupOver]);
   const transportShellId = isProcess ? (activeProcess?.shell_id ?? '') : targetId;
   const processRef = useRef(activeProcess);
   processRef.current = activeProcess;
@@ -390,7 +401,7 @@ const TerminalPanelBody: React.FC<{
           — InteractiveTerminal renders SimpleChatPane without an xterm. Mount it
           shell-less. */}
       {isStartingState ? (
-        <TerminalPanelStartingState />
+        <TerminalPanelStartingState process={activeProcess} />
       ) : !isProcess && shellStartError ? (
         <ShellStartFailedState message={shellStartError} onRetry={() => setShellStartAttempt((n) => n + 1)} />
       ) : transportShellId || (isProcess && activeProcess?.isHeadless) ? (

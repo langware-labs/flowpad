@@ -213,9 +213,9 @@ interface EntityExecutionPanelProps {
   defaultModel?: string | null;
   /** Default worker/vendor for newly-created processes. */
   defaultWorkerType?: WorkerType | null;
-  /** Optional model control for surfaces that expose model selection. */
   /** Rendered first among the composer's own controls, for the session on screen. */
   composerLeadingSlot?: (process: AgenticProcess) => React.ReactNode;
+  /** Optional model control for surfaces that expose model selection. */
   modelSelectSlot?: (args: {
     value: string | null;
     disabled: boolean;

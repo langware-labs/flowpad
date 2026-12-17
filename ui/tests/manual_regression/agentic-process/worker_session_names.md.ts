@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, test, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
 import { apiContext } from '../_shared/api';
-import { selectViewMode, withViewMode } from '../_shared/view-mode';
+import { forgetNewChatMode, selectViewMode, withViewMode } from '../_shared/view-mode';
 
 const workers = [
   { type: 'claude_code', model: 'sm', harness: 'harness.claude.cli', permissionMode: 'default' },
@@ -30,7 +30,8 @@ async function processData(api: APIRequestContext, id: string) {
 
 const panel = (page: Page) => page.locator('[data-testid="terminal-panel"][data-active="true"]');
 const chip = (page: Page, id: string) => page.locator(`[data-terminal-target="shell|agentic_process-${id}"]`);
-const historyRow = (page: Page, id: string) => page.locator(`[data-testid="chat-history-row"][data-process-id="${id}"]`);
+const historyRow = (page: Page, id: string) =>
+  page.locator(`[data-testid="chat-history-row"][data-process-id="${id}"]`);
 
 async function attachJson(testInfo: TestInfo, name: string, value: unknown) {
   const path = testInfo.outputPath(`${name}.json`);
@@ -98,8 +99,19 @@ for (const worker of workers.filter((candidate) => !selected || candidate.type =
           expect(resolve(nativeHome!)).not.toBe(resolve(homedir(), '.claude'));
           const path = join(nativeHome!, '.claude.json');
           const config = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
-          writeFileSync(path, JSON.stringify({ ...config, hasCompletedOnboarding: true, theme: 'dark',
-            projects: { ...config.projects, [workdir]: { hasTrustDialogAccepted: true } } }, null, 2));
+          writeFileSync(
+            path,
+            JSON.stringify(
+              {
+                ...config,
+                hasCompletedOnboarding: true,
+                theme: 'dark',
+                projects: { ...config.projects, [workdir]: { hasTrustDialogAccepted: true } },
+              },
+              null,
+              2,
+            ),
+          );
         }
         projectName = `${worker.type}-${mode}-names`;
         const projectResponse = await api.post('/api/v1/graph/project', {
@@ -121,10 +133,16 @@ for (const worker of workers.filter((candidate) => !selected || candidate.type =
         }
         const response = await api.post('/api/v1/graph/compute_node/@local/createProcess', {
           data: {
-            context: { workdir, worker_type: worker.type, model,
-              project_id: projectId, permission_mode: worker.permissionMode ?? 'bypassPermissions',
-              load_flowpad_assistant: false },
-            visible: pty, pty_mode: pty,
+            context: {
+              workdir,
+              worker_type: worker.type,
+              model,
+              project_id: projectId,
+              permission_mode: worker.permissionMode ?? 'bypassPermissions',
+              load_flowpad_assistant: false,
+            },
+            visible: pty,
+            pty_mode: pty,
           },
         });
         expect(response.ok(), await response.text()).toBe(true);
@@ -142,15 +160,18 @@ for (const worker of workers.filter((candidate) => !selected || candidate.type =
         await expect(panel(page)).toHaveAttribute('data-pty-mode', String(pty));
         // The project and native CLI cwd are the same disposable directory.
         // Prove the loader selected that project before submitting a model turn.
-        await expect(page.getByRole('button', { name: `Current project: ${projectName}`, exact: true }))
-          .toHaveAttribute('aria-pressed', 'true');
+        await expect(
+          page.getByRole('button', { name: `Current project: ${projectName}`, exact: true }),
+        ).toHaveAttribute('aria-pressed', 'true');
       });
 
       test.afterEach(async ({ page }, testInfo) => {
         if (!id || testInfo.status === testInfo.expectedStatus) return;
         const process = await processData(api, id);
         const tabsResponse = await api.get('/api/v1/graph/tab/list_all');
-        const tabs = (await tabsResponse.json()).data.tabs.filter((tab: { target_id?: string }) => tab.target_id === id);
+        const tabs = (await tabsResponse.json()).data.tabs.filter(
+          (tab: { target_id?: string }) => tab.target_id === id,
+        );
         await attachJson(testInfo, 'failed-runtime', { process, tabs, url: page.url() });
       });
 
@@ -158,57 +179,82 @@ for (const worker of workers.filter((candidate) => !selected || candidate.type =
         if (id) await api.delete(`${AP}/${id}`);
         if (projectId) await api.delete(`/api/v1/graph/project/${projectId}`);
         await api?.dispose();
+        forgetNewChatMode();
       });
 
       test('a real first turn names the tab, header and sidebar without refresh', async ({ page }, testInfo) => {
         const prompt = `Ref ${id.slice(0, 6)}. Why is the ocean blue? One sentence.`;
         await sendPrompt(page, prompt, pty);
         await expect.poll(async () => (await processData(api, id)).name).toBeTruthy();
-        await expect.poll(async () => {
-          const response = await api.post(`${AP}/${id}/transcript/full`, { data: {} });
-          const transcript = (await response.json()).data;
-          return transcript.entries.some((entry: { kind?: string }) => entry.kind === 'assistant_message');
-        }).toBe(true);
+        await expect
+          .poll(async () => {
+            const response = await api.post(`${AP}/${id}/transcript/full`, { data: {} });
+            const transcript = (await response.json()).data;
+            return transcript.entries.some((entry: { kind?: string }) => entry.kind === 'assistant_message');
+          })
+          .toBe(true);
         if (worker.type === 'claude_code') {
           // Both Claude transports emit native ai-title metadata. Equality on
           // the immediate fallback alone cannot prove that import is alive.
-          await expect.poll(async () => {
-            const process = await processData(api, id);
-            return { phase: process.naming_state.phase,
-              bound: !!process.session_id && process.naming_state.session_id === process.session_id };
-          }).toEqual({ phase: 'harness', bound: true });
+          await expect
+            .poll(async () => {
+              const process = await processData(api, id);
+              return {
+                phase: process.naming_state.phase,
+                bound: !!process.session_id && process.naming_state.session_id === process.session_id,
+              };
+            })
+            .toEqual({ phase: 'harness', bound: true });
         }
         const process = await processData(api, id);
         sessionId = process.session_id;
         await expectNames(page, id, process.name);
-        await attachJson(testInfo, 'resolved-name', { id, sessionId,
-          name: process.name, naming_state: process.naming_state, model, endpoint });
+        await attachJson(testInfo, 'resolved-name', {
+          id,
+          sessionId,
+          name: process.name,
+          naming_state: process.naming_state,
+          model,
+          endpoint,
+        });
         await captureScreenshot(page, testInfo, 'named-surfaces');
       });
 
       test('explicit rename pins every surface and survives a later real turn', async ({ page }, testInfo) => {
         chosenName = `123 ${worker.type} ${mode}`;
-        await chip(page, id).getByText((await processData(api, id)).name, { exact: true }).dblclick();
+        await chip(page, id)
+          .getByText((await processData(api, id)).name, { exact: true })
+          .dblclick();
         const editor = chip(page, id).locator('input');
         await editor.fill(chosenName);
         await editor.press('Enter');
         await expect.poll(async () => (await processData(api, id)).auto_rename).toBe(false);
         await expectNames(page, id, chosenName);
         await sendPrompt(page, 'Explain why leaves are green. Reply with one short sentence.', pty);
-        await expect.poll(async () => {
-          const response = await api.post(`${AP}/${id}/transcript/prompts`, { data: {} });
-          return JSON.stringify((await response.json()).data).includes('leaves are green');
-        }).toBe(true);
-        await expect.poll(async () => {
-          const response = await api.post(`${AP}/${id}/transcript/full`, { data: {} });
-          return (await response.json()).data.entries.filter((entry: { kind?: string }) =>
-            entry.kind === 'assistant_message').length;
-        }).toBeGreaterThanOrEqual(2);
+        await expect
+          .poll(async () => {
+            const response = await api.post(`${AP}/${id}/transcript/prompts`, { data: {} });
+            return JSON.stringify((await response.json()).data).includes('leaves are green');
+          })
+          .toBe(true);
+        await expect
+          .poll(async () => {
+            const response = await api.post(`${AP}/${id}/transcript/full`, { data: {} });
+            return (await response.json()).data.entries.filter(
+              (entry: { kind?: string }) => entry.kind === 'assistant_message',
+            ).length;
+          })
+          .toBeGreaterThanOrEqual(2);
         await expectNames(page, id, chosenName);
         const process = await processData(api, id);
         expect(process.session_id).toBe(sessionId);
-        await attachJson(testInfo, 'pinned-name', { id, sessionId,
-          name: process.name, naming_state: process.naming_state, auto_rename: process.auto_rename });
+        await attachJson(testInfo, 'pinned-name', {
+          id,
+          sessionId,
+          name: process.name,
+          naming_state: process.naming_state,
+          auto_rename: process.auto_rename,
+        });
         await captureScreenshot(page, testInfo, 'pinned-surfaces');
       });
 
@@ -238,9 +284,14 @@ for (const worker of workers.filter((candidate) => !selected || candidate.type =
         const process = await processData(api, id);
         expect(process.session_id).toBe(sessionId);
         expect(process.auto_rename).toBe(false);
-        await attachJson(testInfo, 'restored-name', { id, sessionId,
-          name: process.name, naming_state: process.naming_state, auto_rename: process.auto_rename,
-          pty_mode: process.pty_mode });
+        await attachJson(testInfo, 'restored-name', {
+          id,
+          sessionId,
+          name: process.name,
+          naming_state: process.naming_state,
+          auto_rename: process.auto_rename,
+          pty_mode: process.pty_mode,
+        });
         await captureScreenshot(page, testInfo, 'restored-surfaces');
       });
     });
