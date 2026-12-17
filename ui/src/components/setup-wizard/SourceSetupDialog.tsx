@@ -48,7 +48,7 @@ export function SourceSetupDialogRoot() {
 export function pendingConnection(
   tree: SetupTreeResult | null,
   needs: SetupNeed[] = [],
-): { provider: string; title: string; why: string } | null {
+): { provider: string; title: string; why: string; group: string } | null {
   const walk = (node: SetupNodeResult | null): SetupNodeResult | null => {
     if (!node) return null;
     for (const child of node.children) {
@@ -63,7 +63,7 @@ export function pendingConnection(
   // The source names the sign-in it waits on (`setup_needs`); the node's label is only the fallback.
   const need = needs.find((n) => n.name === provider);
   const title = need?.title || node.label.replace(/ sign-in$/, '') || provider;
-  return { provider, title, why: need?.why ?? '' };
+  return { provider, title, why: need?.why ?? '', group: need?.group ?? '' };
 }
 
 /**
@@ -132,7 +132,8 @@ export function SourceSetupPanel({
     onError: (e) => setRefused(errorMessage(e, t`Could not start the ${signIn?.title ?? ''} sign-in.`)),
     listen: !!signIn,
     source: source.id,
-    group: typeof group === 'string' ? group : '',
+    // A refused sign-in names its own group (`setup_needs`); else the one the driver reads through.
+    group: signIn?.group || (typeof group === 'string' ? group : ''),
   });
   const done = !running && tree?.state === 'done';
   useEffect(() => onListening?.(done), [done, onListening]);

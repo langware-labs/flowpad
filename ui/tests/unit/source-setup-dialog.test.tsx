@@ -174,9 +174,10 @@ describe('pendingConnection', () => {
   };
 
   it('carries what the driver says the sign-in is for', () => {
-    const needs = [{ kind: 'connection', name: 'google', title: 'Google', why: 'List and read the files of the configured folder.' }];
+    const needs = [{ kind: 'connection', name: 'google', title: 'Google', why: 'List and read the files of the configured folder.', group: 'gmail' }];
+    // A refused sign-in's need names its group: Reconnect asks for that one, not the driver's default.
     expect(pendingConnection(signInTree, needs)).toEqual({
-      provider: 'google', title: 'Google', why: 'List and read the files of the configured folder.',
+      provider: 'google', title: 'Google', why: 'List and read the files of the configured folder.', group: 'gmail',
     });
   });
 
