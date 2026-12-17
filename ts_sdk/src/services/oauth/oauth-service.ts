@@ -175,6 +175,14 @@ function toOAuthStatus(raw: string | undefined): OAuthStatus {
   return OAuthStatus.ERROR;
 }
 
+/** The query naming one token of a provider: its scope group and the account, when either is named. */
+function whichToken(group?: string, account?: string): Record<string, string> | undefined {
+  const named: Record<string, string> = {};
+  if (group) named.group = group;
+  if (account) named.account = account;
+  return Object.keys(named).length ? named : undefined;
+}
+
 export class OauthFlow extends EventEmitter {
   public readonly oAuthRequestInfo: OAuthClientRequestInfo;
   public readonly authWindow: OAuthWindow | null = null;
@@ -392,7 +400,7 @@ export class OAuthService {
     provider: string,
     targetEntity?: TypeId,
     sharedEntityVarName?: string,
-    options: OAuthFlowAsk & { reauthorize?: boolean; source?: string } = {},
+    options: OAuthFlowAsk & { reauthorize?: boolean; source?: string; account?: string; addAccount?: boolean } = {},
   ): Promise<OauthFlow | null> {
     try {
       // FlowpadCloud is owned by cloudManager — route there instead of going through
@@ -417,6 +425,9 @@ export class OAuthService {
       // The use point this connect is for: its scope group and the scopes it needs come from it.
       if (options.source) query.source = options.source;
       if (options.group) query.group = options.group;
+      // Which of the person's accounts to reconnect, or: sign in with another one beside them.
+      if (options.account) query.account = options.account;
+      if (options.addAccount) query.add_account = 'true';
       if (Object.keys(query).length) actionInfo.queryParameters = query;
       const raw = await dataManager.callAction<unknown, Record<string, unknown>>(actionInfo);
       if (!raw) {
@@ -702,11 +713,17 @@ export class OAuthService {
    *  `ok` is three-valued: true/false are answers, null means the question was
    *  never asked (no probe for this provider, or the provider was unreachable) —
    *  which must not be shown as a pass. */
-  public async test(provider: string, targetEntity?: TypeId, group?: string): Promise<OAuthTestResult> {
+  public async test(
+    provider: string,
+    targetEntity?: TypeId,
+    group?: string,
+    account?: string,
+  ): Promise<OAuthTestResult> {
     const actionInfo = new ActionInfo('oauth');
     if (targetEntity) actionInfo.targetEntity = targetEntity;
     actionInfo.subpath = [provider, 'test'];
-    if (group) actionInfo.queryParameters = { group };
+    const which = whichToken(group, account);
+    if (which) actionInfo.queryParameters = which;
     const raw = await dataManager.callAction<unknown, OAuthTestResult>(actionInfo);
     return raw ?? { ok: null, detail: 'No response from the connection test' };
   }
@@ -745,7 +762,7 @@ export class OAuthService {
     }
   }
 
-  public async disconnect(provider: string, group?: string): Promise<OAuthDetachResult> {
+  public async disconnect(provider: string, group?: string, account?: string): Promise<OAuthDetachResult> {
     try {
       // FlowpadCloud disconnect is owned by cloudManager.
       if (provider === OAUTH_PROVIDERS.FLOWPAD_CLOUD) {
@@ -758,7 +775,8 @@ export class OAuthService {
       const actionInfo = new ActionInfo('oauth');
       actionInfo.subpath = [provider, 'disconnect'];
       // No target entity needed for disconnect - it removes the user's token completely
-      if (group) actionInfo.queryParameters = { group };
+      const which = whichToken(group, account);
+      if (which) actionInfo.queryParameters = which;
 
       const response = await dataManager.callAction<unknown, OAuthDetachResult>(actionInfo);
 

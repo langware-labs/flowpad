@@ -205,27 +205,34 @@ async def revoke_var_from(
 
 
 @changes_status
-async def disconnect_oauth_provider(user: Entity, provider: str, group: str = "") -> OAuthAttachmentResult:
+async def disconnect_oauth_provider(
+    user: Entity, provider: str, group: str = "", account: str = ""
+) -> OAuthAttachmentResult:
     """Delete the user's credential outright, here and at the hub. Distinct from detach: detaching from your
-    last project keeps the token. ``group``: that scope group's token only — Google's others stay."""
+    last project keeps the token. ``group``: that scope group's token only — Google's others stay. ``account``:
+    that account's only, of several signed in."""
     from flow_sdk.core.oauth.hub_oauth import hub_disconnect, resolve_group  # noqa: PLC0415
+    from flow_sdk.core.oauth.hub_providers import invalidate_hub_providers  # noqa: PLC0415
 
-    scope = await resolve_group(provider, group) if group else None
+    scope = await resolve_group(provider, group, account) if group or account else None
     if scope is not None and scope.refusal:
         return OAuthAttachmentResult(success=False, message=scope.refusal, error=OAuthErrorCode.SOD_NOT_FOUND)
-    if scope is not None and scope.sent:
+    if scope is not None and scope.own_token:
         from flow_sdk.request_context.methods import delete_user_credentials  # noqa: PLC0415
 
         try:
             await delete_user_credentials(user, scope.local_name, user.id)
         except KeyError:
             pass
-        await hub_disconnect(provider, scope.sent)
-        logger.info("[oauth] disconnected %s's %s group from %s", provider, scope.sent, user.typeid)
+        await hub_disconnect(provider, scope.sent, scope.account)
+        invalidate_hub_providers()  # the hub's list of accounts just changed
+        which = " ".join(filter(None, (scope.sent, scope.identity)))
+        logger.info("[oauth] disconnected %s (%s) from %s", provider, which, user.typeid)
         return OAuthAttachmentResult(
-            success=True, message=f"Disconnected {provider} ({scope.sent})", remaining_attachment_count=0
+            success=True, message=f"Disconnected {provider} ({which})", remaining_attachment_count=0
         )
-    await hub_disconnect(provider)
+    await hub_disconnect(provider, "", scope.account if scope is not None else "")
+    invalidate_hub_providers()
     cred_name = await resolve_user_credentials_name(provider)
     if not cred_name:
         return _unknown_provider(provider)
@@ -283,7 +290,7 @@ async def detach_action(provider: str) -> OAuthAttachmentResult:
     return result
 
 
-async def disconnect_action(provider: str, group: str = "") -> OAuthAttachmentResult:
+async def disconnect_action(provider: str, group: str = "", account: str = "") -> OAuthAttachmentResult:
     validation = await validate_request_context()
     if not validation.is_valid:
         # Disconnect is user-scoped, so a missing target entity is fine.
@@ -296,4 +303,4 @@ async def disconnect_action(provider: str, group: str = "") -> OAuthAttachmentRe
         # credential the cached user may not know about.
         validation.user = await get_current_request_user_fresh()
 
-    return await disconnect_oauth_provider(validation.user, provider, group)
+    return await disconnect_oauth_provider(validation.user, provider, group, account)

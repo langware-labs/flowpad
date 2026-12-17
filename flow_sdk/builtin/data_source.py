@@ -366,6 +366,9 @@ class DataSource(SetupSkippable, Entity):
     secret_store: Optional[SecretStoreRef] = APIField(default=None, sharing=Sharing.PRIVATE)
     #: The provider of the account this source acts as; unbound is the manifest's ``auth.connector``.
     connection: str = APIField(default="", sharing=Sharing.PRIVATE)
+    #: Which of the person's accounts at that provider (its key or its address), when several are signed in;
+    #: unbound is the first.
+    connection_account: str = APIField(default="", sharing=Sharing.PRIVATE)
     #: Skipped in its project's setup on THIS machine (``SetupSkipSpec``, ``core/entity/setup_skip_mark``). PRIVATE.
     setup_skipped: Optional[SetupSkipSpec] = APIField(default=None, sharing=Sharing.PRIVATE, persist=Persist.FALSE)
 
@@ -585,6 +588,12 @@ class DataSource(SetupSkippable, Entity):
         """Bind the account this source acts as (a ``Connection`` or its provider), and save it;
         ``None`` unbinds. Refuses a provider the source does not declare."""
         self.connection = self.connections.bind(connection, who=self.name or self.provider)
+        await self.save()
+
+    async def set_connection_account(self, account: str) -> None:
+        """Bind which signed-in account this source reads with (its key or its address), and save it;
+        ``""`` unbinds — the first account."""
+        self.connection_account = str(account or "").strip()
         await self.save()
 
     async def open(self, *, persona: bool = False):

@@ -941,7 +941,14 @@ def _refresh_lock(provider: str, user_id: str) -> asyncio.Lock:
 
 
 async def credential_for(
-    provider: str, *, user: Any = None, hub: bool = True, name: str | None = None, group: str = "", fresh: bool = False
+    provider: str,
+    *,
+    user: Any = None,
+    hub: bool = True,
+    name: str | None = None,
+    group: str = "",
+    account: str = "",
+    fresh: bool = False,
 ) -> Any:
     """The stored credential for ``provider`` in whatever shape it was saved
     (GitHub: the token string; Anthropic: the normalized OAuth dict), or ``None``.
@@ -970,14 +977,15 @@ async def credential_for(
     "signed out", and a source polled during an outage must retry, not park.
     """
     # ``name`` reads a NON-default credential for the same provider (Slack's bot token beside the user's);
-    # ``group`` a scope group's own (Gmail's beside Drive's). A group the hub does not have holds nothing.
+    # ``group`` a scope group's own (Gmail's beside Drive's); ``account`` one account's, of several signed in.
+    # A group the hub does not have, or an account that is not signed in, holds nothing.
     from flow_sdk.core.oauth import resolve_user_credentials_name  # noqa: PLC0415
     from flow_sdk.core.oauth.hub_oauth import resolve_group  # noqa: PLC0415
 
-    scope = await resolve_group(provider, group) if group and not name else None
+    scope = await resolve_group(provider, group, account) if (group or account) and not name else None
     if scope is not None and scope.refusal:
         return None
-    if scope is not None and scope.sent:  # else the default group, whose token is the provider's own
+    if scope is not None and scope.own_token:  # else the default group's first account: the provider's own token
         entry = scope.local_name
     else:
         scope = None
@@ -1084,19 +1092,19 @@ async def granted_scopes(provider: str, user: Any, *, name: str | None = None) -
     return tuple(str(s) for s in scopes) if isinstance(scopes, list) else ()
 
 
-async def group_credentials(provider: str, group: str) -> str | None:
-    """The local token name of ``provider``'s scope group ``group`` (``gmail`` → ``google_gmail_credentials``);
-    ``None`` for no group or the default one, whose token is the provider's own."""
-    if not group:
+async def group_credentials(provider: str, group: str, account: str = "") -> str | None:
+    """The local token name of ``provider``'s scope group ``group`` (``gmail`` → ``google_gmail_credentials``),
+    for one ``account``; ``None`` for the default group's first account, whose token is the provider's own."""
+    if not group and not account:
         return None
     from flow_sdk.core.oauth.hub_oauth import resolve_group  # noqa: PLC0415
 
-    names = await resolve_group(provider, group)
-    return names.local_name if names.sent else None
+    names = await resolve_group(provider, group, account)
+    return names.local_name if names.own_token else None
 
 
 async def missing_granted(
-    provider: str, scopes: "list[str] | tuple[str, ...]", *, name: str | None = None, group: str = ""
+    provider: str, scopes: "list[str] | tuple[str, ...]", *, name: str | None = None, group: str = "", account: str = ""
 ) -> list[str]:
     """The scopes of ``scopes`` the provider did NOT grant this machine's token (``name``: a group's own).
     An unrecorded grant (one made before grants were kept) is taken as covering: ``[]``."""
@@ -1104,7 +1112,7 @@ async def missing_granted(
         return []
     from flow_sdk.core.connections.specs import _connection_user  # noqa: PLC0415
 
-    name = name or await group_credentials(provider, group)
+    name = name or await group_credentials(provider, group, account)
     granted = await granted_scopes(provider, await _connection_user(), name=name)
     return [s for s in dict.fromkeys(scopes) if granted and s not in granted]
 
@@ -1116,14 +1124,17 @@ def grant_gap(missing: "list[str] | tuple[str, ...]", title: str = "") -> str:
 
 
 async def token_for(
-    provider: str, *, user: Any = None, hub: bool = True, name: str | None = None, group: str = ""
+    provider: str, *, user: Any = None, hub: bool = True, name: str | None = None, group: str = "", account: str = ""
 ) -> Optional[str]:
     """The bearer token for ``provider`` — ``credential_for`` unwrapped by
     ``token_from_credential`` (a dict credential yields its ``access_token``).
 
     ``name`` selects a non-default credential for the same provider (Slack's bot
     token beside the user's) and is passed straight through, so a caller never
-    has to unwrap by hand. ``group`` selects a scope group's own token (Gmail beside Drive)."""
+    has to unwrap by hand. ``group`` selects a scope group's own token (Gmail beside Drive); ``account`` one
+    account's (its key or its address), of several signed in — none named is the first."""
     from flow_sdk.core.oauth.provider_probe import token_from_credential  # noqa: PLC0415
 
-    return token_from_credential(await credential_for(provider, user=user, hub=hub, name=name, group=group, fresh=True))
+    return token_from_credential(
+        await credential_for(provider, user=user, hub=hub, name=name, group=group, account=account, fresh=True)
+    )

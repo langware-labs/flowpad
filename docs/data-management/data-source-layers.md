@@ -212,6 +212,16 @@ Together, so people reconnect Google once. Desktop and hub release as a pair.
 `hub_name` alias is gone. At its first start the new hub removes the `googledrive` manifest row and every token stored
 under the old name (`google_connector_migration`), so each person signs in to Google once more. **Release order:** the
 owner adds the callback address in the Google console (7.5), then hub and desktop ship together.
+
+7.1 (hub) and 7.2 done, not released. The hub asks the provider whose account a sign-in was and keeps one token per
+account: the first under the group's token name, a further one as `<name>__ACCT_<hash>`; its catalogue row lists them
+in `oauth_accounts`, and `status` / `test` / `disconnect` take `?account=`, `auth` takes `?add_account=1`. On the
+desktop `resolve_group(provider, group, account)` names the account's token here and on the hub (an account is named
+by its key or its address; none named is the first), `token_for` / `credential_for` take `account=`, the Connections
+list has one row per provider, group and account (`ConnectionSpec.account_key`, `identity`), with "Add another
+account" in a row's menu, and `flow connections connect|test|disconnect` take `--account` (`connect` also
+`--add-account`). 7.3, first half: a source is tied to an account by `DataSource.connection_account` (private to
+this machine, never in git; `set_connection_account`), which its token read follows.
 **Cost:** a desktop that was not updated loses Google until it updates.
 
 #### Phase 8: load everywhere

@@ -379,7 +379,7 @@ async def test_the_source_is_handed_the_chosen_way(project, templates, monkeypat
     async def owner(_row):
         return project
 
-    async def identity(_provider, _token, _group):
+    async def identity(_provider, _token, _group, _account=""):
         return "me@gmail.com"
 
     monkeypatch.setattr(provider_registry, "token_for", token_for)
@@ -493,7 +493,7 @@ async def test_a_google_grant_without_the_ways_scope_does_not_take_the_way(proje
     async def owner(_row):
         return project
 
-    async def identity(_provider, _token, _group):
+    async def identity(_provider, _token, _group, _account=""):
         return "me@gmail.com"
 
     monkeypatch.setattr(provider_registry, "token_for", token_for)

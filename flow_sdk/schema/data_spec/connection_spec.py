@@ -100,6 +100,9 @@ class ConnectionSpec(DataSpec):
     #: caller, because the backend is the only side that knows why.
     detail: str = ""
     identity: str = ""
+    #: WHICH of the person's accounts at the provider this row is, when the provider names it: the key its
+    #: token is found by (``identity`` is the same account as a person reads it). Empty: the only account.
+    account_key: str = ""
     #: WHAT KIND of account this is, in the vendor's own words — "Max plan",
     #: "API key", "GitHub account". Empty when the provider does not say: a
     #: guess here would be a claim about someone's billing.

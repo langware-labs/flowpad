@@ -208,8 +208,8 @@ async def oauth_main() -> ApiResponse:
 
         # Test — prove the stored token still works, by calling the provider.
         if oauth_action_str == OAuthAction.Test:
-            group = str((request_info.request_parameters or {}).get("group") or "")
-            return await _handle_test(provider, group)
+            asked = request_info.request_parameters or {}
+            return await _handle_test(provider, str(asked.get("group") or ""), str(asked.get("account") or ""))
 
         # Cancel — explicit teardown for device-flow sessions (used by UI Cancel button).
         if oauth_action_str == OAuthAction.Cancel:
@@ -297,8 +297,10 @@ async def oauth_main() -> ApiResponse:
                 return await _handle_github_disconnect()
             if provider == "anthropic":
                 return await delete_anthropic_token_for_current_user()
-            group = str((request_info.request_parameters or {}).get("group") or "")
-            return _attachment_response(await disconnect_action(provider, group))
+            asked = request_info.request_parameters or {}
+            return _attachment_response(
+                await disconnect_action(provider, str(asked.get("group") or ""), str(asked.get("account") or ""))
+            )
 
         return ApiFailResponse(message=f"OAuth action not supported: {oauth_action_str}")
 
@@ -428,14 +430,22 @@ async def _handle_auth(provider: str, request_info) -> ApiResponse:
         from flow_sdk.core.oauth.hub_oauth import resolve_group  # noqa: PLC0415
 
         asked_group = str(params.get("group") or "") or source_group
-        scope_group = await resolve_group(provider, asked_group)
+        # ``account``: reconnect that one of the person's accounts. ``add_account``: sign in with another one,
+        # beside those connected — always the provider's consent, which asks which account.
+        add_account = str(params.get("add_account", "")).lower() in {"1", "true", "yes"}
+        scope_group = await resolve_group(provider, asked_group, str(params.get("account") or ""))
         if scope_group.refusal:
             return ApiFailResponse(message=scope_group.refusal, data={"error_code": "unknown_scope_group"})
         group = scope_group.sent
         # Wanting more than the group's own scopes always runs the consent that adds them.
-        verification = None if reauthorize or extra else await hub_test_provider(provider, group)
+        verification = (
+            None if reauthorize or extra or add_account
+            else await hub_test_provider(provider, group, scope_group.account)
+        )
         if verification and verification.get("ok") is True:
-            await _adopt_hub_credential(provider, scope_group.local_name, scope_group.hub_name, group)
+            await _adopt_hub_credential(
+                provider, scope_group.local_name, scope_group.hub_name, group, scope_group.account, scope_group.further
+            )
             # No broadcast: this response IS the delivery to the one caller that asked.
             request_id = mint_uuid()
             return ApiSuccessResponse(data={
@@ -448,7 +458,11 @@ async def _handle_auth(provider: str, request_info) -> ApiResponse:
 
         try:
             hub_payload = await hub_start_auth(
-                provider, return_to=desktop_oauth_complete_url(provider), scopes=extra, group=group
+                provider,
+                return_to=desktop_oauth_complete_url(provider),
+                scopes=extra,
+                group=group,
+                add_account=add_account,
             )
         except Exception as exc:  # noqa: BLE001
             from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
@@ -627,9 +641,19 @@ async def complete_hub_flow(provider: str, flow_id: str) -> tuple[Optional["Auth
         if status == "success":
             from flow_sdk.core.oauth.hub_oauth import resolve_group  # noqa: PLC0415
 
+            from flow_sdk.core.oauth.hub_providers import invalidate_hub_providers  # noqa: PLC0415
+
             known = flows.get_flow(flow_id)
-            names = await resolve_group(provider, known.group if known is not None else "")
-            await _adopt_hub_credential(provider, names.local_name, names.hub_name, names.sent)
+            # The hub says which account signed in; its token is that account's own. The catalogue read
+            # before the sign-in does not list it yet.
+            account = str(hub.get("account_key") or "")
+            invalidate_hub_providers()
+            names = await resolve_group(provider, known.group if known is not None else "", account)
+            if names.refusal:  # a hub that names the account but does not list it yet: the group's own token
+                names = await resolve_group(provider, known.group if known is not None else "")
+            await _adopt_hub_credential(
+                provider, names.local_name, names.hub_name, names.sent, names.account, names.further
+            )
         try:
             flow_status = flows.AuthFlowStatus(status)
         except ValueError:
@@ -637,6 +661,7 @@ async def complete_hub_flow(provider: str, flow_id: str) -> tuple[Optional["Auth
         return flows.AuthFlowResult(
             status=flow_status,
             provider=provider,
+            identity=str(hub.get("identity") or ""),
             code=str(hub.get("code") or ""),
             detail=str(hub.get("message") or ""),
         )
@@ -644,8 +669,11 @@ async def complete_hub_flow(provider: str, flow_id: str) -> tuple[Optional["Auth
     return await flows.complete_once(flow_id, produce)
 
 
-async def _adopt_hub_credential(provider: str, local_name: str, hub_name: str, group: str = "") -> None:
-    """Store a completed hub grant locally before reporting it connected.
+async def _adopt_hub_credential(
+    provider: str, local_name: str, hub_name: str, group: str = "", account: str = "", further: bool = False
+) -> None:
+    """Store a completed hub grant locally before reporting it connected. ``account`` / ``further``: the
+    account the token is for, and whether it is a further one, stored under a name of its own.
 
     The hub owns the OAuth exchange and refresh. Every desktop connection also
     holds the resulting access token in encrypted SOD, including dynamically
@@ -670,11 +698,11 @@ async def _adopt_hub_credential(provider: str, local_name: str, hub_name: str, g
     descriptor = get_local_provider(provider)
     # A non-default group's token is not the one its provider row points at, so the row cannot vouch for it:
     # the value route itself answers whether the hub holds it.
-    value = await hub_credential_value(hub_name, verify_held=not group)
+    value = await hub_credential_value(hub_name, verify_held=not group and not further)
     if not value:
         raise RuntimeError(f"OAuth token for {provider} could not be read from the hub")
     # What the provider GRANTED (a person may untick a box), as the hub recorded it — kept with the copy.
-    granted = await hub_granted_scopes(provider, group)
+    granted = await hub_granted_scopes(provider, group, account)
     if not await record_credential(user, provider, hub_mirror(value, hub_name, granted), name=local_name):
         raise RuntimeError(f"OAuth token for {provider} could not be stored locally")
     logger.info("OAuth: adopted the hub's %s token into local %s", provider, local_name)
@@ -694,7 +722,7 @@ async def _adopt_hub_credential(provider: str, local_name: str, hub_name: str, g
             logger.info("OAuth: no %s bot token on the hub (app tokens are optional)", provider)
 
 
-async def _handle_test(provider: str, group: str = "") -> ApiResponse:
+async def _handle_test(provider: str, group: str = "", account: str = "") -> ApiResponse:
     """Call the provider with the stored token and report what came back.
 
     Answers the question the Connected badge cannot: the row says a token exists
@@ -722,8 +750,8 @@ async def _handle_test(provider: str, group: str = "") -> ApiResponse:
         return ApiFailResponse(message=unresolved_provider_reason(provider))
     # A scope group's grant (a calendar beside Drive) is its own token, tested for what IT may do — the same
     # answer a source's setup gets.
-    if await group_credentials(provider, group):
-        return ApiSuccessResponse(data=await connection_answer(provider, group=group))
+    if await group_credentials(provider, group, account):
+        return ApiSuccessResponse(data=await connection_answer(provider, group=group, account=account))
 
     user = await get_current_request_user_fresh()
     if user is None:

@@ -50,7 +50,7 @@ interface UseOAuthConnectionReturn {
     connectionId: string,
     provider: string,
     sharedEntityVarName?: string,
-    options?: { reauthorize?: boolean; group?: string },
+    options?: { reauthorize?: boolean; group?: string; account?: string; addAccount?: boolean },
   ) => Promise<void>;
   /** `targetEntity` defaults to the hook's project. Pass it to attach a project
    *  that is NOT the selected one — the usage popover grants access without
@@ -64,8 +64,8 @@ interface UseOAuthConnectionReturn {
   detach: (connectionId: string, provider: string, targetEntity?: TypeId) => Promise<void>;
   /** Call the provider with the stored token — the only way to tell a live
    *  connection from one revoked at the provider. */
-  testConnection: (provider: string) => Promise<OAuthTestResult>;
-  disconnect: (connectionId: string, provider: string, group?: string) => Promise<void>;
+  testConnection: (provider: string, group?: string, account?: string) => Promise<OAuthTestResult>;
+  disconnect: (connectionId: string, provider: string, group?: string, account?: string) => Promise<void>;
   getConnectionStatus: (provider: string) => Promise<ConnectionStatus>;
   getProviderName: (provider: string) => string;
 }
@@ -283,7 +283,7 @@ export const useOAuthConnection = ({
       connectionId: string,
       provider: string,
       sharedEntityVarName?: string,
-      options: { reauthorize?: boolean; group?: string } = {},
+      options: { reauthorize?: boolean; group?: string; account?: string; addAccount?: boolean } = {},
     ) => {
       try {
         setConnectingConnectionId(connectionId);
@@ -310,7 +310,8 @@ export const useOAuthConnection = ({
   );
 
   const testConnection = useCallback(
-    async (provider: string) => oauthService.test(getProviderName(provider), projectTypeId),
+    async (provider: string, group?: string, account?: string) =>
+      oauthService.test(getProviderName(provider), projectTypeId, group, account),
     [projectTypeId, getProviderName],
   );
 
@@ -388,13 +389,13 @@ export const useOAuthConnection = ({
   );
 
   const disconnect = useCallback(
-    async (connectionId: string, provider: string, group?: string) => {
+    async (connectionId: string, provider: string, group?: string, account?: string) => {
       try {
         // Find the provider in available providers to get the correct name
         const providerName = getProviderName(provider);
 
         // Remove the OAuth token completely; with a group, only that group's (Gmail's, Drive's stays).
-        const disconnectResult = await oauthService.disconnect(providerName, group);
+        const disconnectResult = await oauthService.disconnect(providerName, group, account);
 
         // Every project that borrowed this credential now resolves differently,
         // and the caller does not know which those are — invalidate the whole

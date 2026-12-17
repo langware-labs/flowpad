@@ -57,8 +57,14 @@ def _test_result(data) -> ConnectionTestResult:
     )
 
 
-async def _test_with_client(provider: str, client, group: str = "") -> ConnectionTestResult:
-    query = f"?group={quote(group, safe='')}" if group else ""
+def _which(group: str = "", account: str = "") -> str:
+    """The query naming a scope group and an account, or ``""``."""
+    named = {k: v for k, v in (("group", group), ("account", account)) if v}
+    return f"?{urlencode(named, quote_via=quote, safe='')}" if named else ""
+
+
+async def _test_with_client(provider: str, client, group: str = "", account: str = "") -> ConnectionTestResult:
+    query = _which(group, account)
     response = await client.request("GET", f"/api/v1/graph/oauth/{quote(provider, safe='')}/test{query}")
     if not response.success:
         raise _error(
@@ -115,7 +121,7 @@ async def _connect_account(provider: str, client, presenter: AuthorizationPresen
     return ConnectionResult(spec=refreshed, test=_account_test(refreshed))
 
 
-async def test(provider: str, group: str = "") -> ConnectionTestResult:
+async def test(provider: str, group: str = "", account: str = "") -> ConnectionTestResult:
     from flow_sdk.core.connections.service import FlowServiceError, flow_service
     from flow_sdk.core.connections.specs import _list_connection_specs_with_client, match_provider
 
@@ -125,24 +131,25 @@ async def test(provider: str, group: str = "") -> ConnectionTestResult:
             if wanted == FLOWPAD_ACCOUNT_PROVIDER:
                 return _account_test(await _account_row(lease.client, provider))
             specs = await _list_connection_specs_with_client(lease.client)
-            spec = match_provider(specs, provider, group)
+            spec = match_provider(specs, provider, group, account)
             if spec is None:
-                raise _error(provider, ConnectionStage.CATALOG, "unknown_scope_group" if group else "unknown_provider")
-            return await _test_with_client(spec.provider, lease.client, group)
+                code = "unknown_account" if account else "unknown_scope_group" if group else "unknown_provider"
+                raise _error(provider, ConnectionStage.CATALOG, code)
+            return await _test_with_client(spec.provider, lease.client, group, spec.account_key if account else "")
     except FlowServiceError as exc:
         raise _error(provider, ConnectionStage.SERVICE, exc.code, exc.detail) from exc
 
 
-async def disconnect(provider: str, group: str = "") -> None:
-    """Remove ``provider``'s connection (its scope ``group``'s only), on this machine and at the hub."""
+async def disconnect(provider: str, group: str = "", account: str = "") -> None:
+    """Remove ``provider``'s connection (its scope ``group``'s only, and one ``account``'s only — by its key or
+    its address), on this machine and at the hub."""
     from flow_sdk.core.connections.service import FlowServiceError, flow_service
 
-    query = f"?group={quote(group, safe='')}" if group else ""
+    query = _which(group, account)
     try:
         async with flow_service() as lease:
-            response = await lease.client.request(
-                "POST", f"/api/v1/graph/oauth/{quote(_normalize_provider(provider), safe='')}/disconnect{query}", json={}
-            )
+            path = f"/api/v1/graph/oauth/{quote(_normalize_provider(provider), safe='')}/disconnect{query}"
+            response = await lease.client.request("POST", path, json={})
     except FlowServiceError as exc:
         raise _error(provider, ConnectionStage.SERVICE, exc.code, exc.detail) from exc
     if not response.success:
@@ -333,11 +340,14 @@ async def connect(
     reauthorize: bool = False,
     scopes: "tuple[str, ...] | list[str]" = (),
     group: str = "",
+    account: str = "",
+    add_account: bool = False,
 ) -> ConnectionResult:
-    """Connect ``provider`` (its scope ``group``: Google's ``gmail``; none — its default group). ``reauthorize`` runs the provider's consent even over a held grant
-    (the Connections row's Reconnect) — how a grant missing a scope is replaced. ``scopes`` are
-    asked for on top of the provider's own set (within what it may add); when the held grant
-    lacks one, the consent runs to add it."""
+    """Connect ``provider`` (its scope ``group``: Google's ``gmail``; none — its default group). ``reauthorize``
+    runs the provider's consent even over a held grant (the Connections row's Reconnect) — how a grant missing
+    a scope is replaced. ``scopes`` are asked for on top of the provider's own set (within what it may add);
+    when the held grant lacks one, the consent runs to add it. ``account`` names which signed-in account to
+    reconnect (its key or its address); ``add_account`` signs in with another one, beside those connected."""
     from flow_sdk.core.connections.service import FlowServiceError, flow_service
     from flow_sdk.core.connections.specs import _list_connection_specs_with_client, match_provider
 
@@ -350,14 +360,20 @@ async def connect(
                 if provider == FLOWPAD_ACCOUNT_PROVIDER:
                     return await _connect_account(provider, client, presenter, reauthorize=reauthorize)
                 specs = await _list_connection_specs_with_client(client)
-                spec = match_provider(specs, provider, group)
+                spec = match_provider(specs, provider, group, account)
+                if spec is None and account:
+                    detail = f"{provider} has no connected account {account!r}"
+                    raise _error(provider, ConnectionStage.CATALOG, "unknown_account", detail)
                 if spec is None and group:
-                    raise _error(provider, ConnectionStage.CATALOG, "unknown_scope_group", f"{provider} has no group {group!r}")
+                    detail = f"{provider} has no group {group!r}"
+                    raise _error(provider, ConnectionStage.CATALOG, "unknown_scope_group", detail)
                 if spec is None:
                     raise _error(provider, ConnectionStage.CATALOG, "unknown_provider")
+                account = spec.account_key if account else ""
+                known = {s.account_key for s in specs if (s.provider, s.group) == (spec.provider, spec.group)}
 
                 await _ensure_secrets(spec.provider, client)
-                initial = await _test_with_client(spec.provider, client, group)
+                initial = await _test_with_client(spec.provider, client, group, account)
                 # A passing probe is not a held connection: for a hub provider the
                 # test is delegated to the hub, so it passes on the owner's hub
                 # grant before this machine has adopted anything. Returning here
@@ -367,9 +383,9 @@ async def connect(
                 # is where a valid hub grant is adopted without a browser.
                 wanted_scopes = [s for s in dict.fromkeys(scopes) if s]
                 reauthorize = reauthorize or not set(spec.held_scopes).issuperset(wanted_scopes)
-                if initial.ok is True and spec.connected and not reauthorize:
+                if initial.ok is True and spec.connected and not reauthorize and not add_account:
                     return ConnectionResult(spec=spec, test=initial)
-                if initial.ok is None:
+                if initial.ok is None and not add_account:
                     raise _error(
                         spec.provider,
                         ConnectionStage.VERIFICATION,
@@ -381,6 +397,10 @@ async def connect(
                 params = {"reauthorize": "true"} if reauthorize else {}
                 if group:
                     params["group"] = group
+                if account:
+                    params["account"] = account
+                if add_account:
+                    params["add_account"] = "true"
                 if wanted_scopes:
                     params["scopes"] = " ".join(wanted_scopes)
                 query = urlencode(params, quote_via=quote, safe="")
@@ -421,10 +441,19 @@ async def connect(
                         raise
 
                 refreshed_specs = await _list_connection_specs_with_client(client)
-                refreshed = match_provider(refreshed_specs, provider, group)
+                # An added account is the row the list did not have before; else the one that was asked.
+                added = next(
+                    (
+                        s for s in refreshed_specs
+                        if (s.provider, s.group) == (spec.provider, spec.group) and s.account_key not in known
+                    ),
+                    None,
+                ) if add_account else None
+                refreshed = added or match_provider(refreshed_specs, provider, group, account)
                 if refreshed is None:
                     raise _error(spec.provider, ConnectionStage.CATALOG, "provider_disappeared")
-                final = await _test_with_client(refreshed.provider, client, group)
+                named = refreshed.account_key if (account or added) else ""
+                final = await _test_with_client(refreshed.provider, client, group, named)
                 if final.ok is not True:
                     raise _error(
                         refreshed.provider,

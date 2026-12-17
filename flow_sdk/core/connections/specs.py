@@ -59,11 +59,45 @@ async def _list_connection_specs_local() -> list[ConnectionSpec]:
 
     granted = dict(zip((r.name for r in rows), await asyncio.gather(*(_granted_scopes(r, user) for r in rows))))
     groups = await asyncio.gather(*(_group_rows(row, user) for row in rows))
-    return [
-        spec
+    # One row per provider, scope group and account: a group's row once for each account signed in to it.
+    per_group = [
+        (row, base)
         for row, extra in zip(rows, groups)
-        for spec in (_provider_row(row, granted[row.name]), *extra)
+        for base in (_provider_row(row, granted[row.name]), *extra)
     ]
+    expanded = await asyncio.gather(*(_account_rows(row, user, base) for row, base in per_group))
+    return [spec for specs in expanded for spec in specs]
+
+
+async def _account_rows(row, user, base: ConnectionSpec) -> list[ConnectionSpec]:
+    """``base`` (a scope group's row) once per account the hub lists for the group, each saying whose it is;
+    ``base`` itself when it lists none. A further account has a token of its own: held when this machine has
+    its copy, from its sign-in."""
+    listed = [a for a in (getattr(row, "oauth_accounts", None) or []) if str(a.get("group") or "") == base.group]
+    if not listed:
+        return [base]
+    from flow_sdk.core.oauth.hub_oauth import ACCOUNT_MARK  # noqa: PLC0415
+    from flow_sdk.core.oauth.provider_registry import granted_scopes, group_credentials  # noqa: PLC0415
+    from flow_sdk.request_context.methods import stored_user_credentials  # noqa: PLC0415
+
+    out = []
+    for account in listed:
+        key = str(account.get("account_key") or "")
+        update: dict = {"identity": str(account.get("identity") or ""), "account_key": key}
+        if ACCOUNT_MARK in str(account.get("credentials_name") or ""):
+            name = await group_credentials(row.name, base.group, key)
+            try:
+                held = bool(name) and user is not None and bool(await stored_user_credentials(user, name, user.id))
+            except Exception:  # noqa: BLE001 — not held here
+                held = False
+            update |= {
+                "state": ConnectionState.CONNECTED if held else ConnectionState.DISCONNECTED,
+                "connected": held,
+                "credential_ref": name or "",
+                "granted_scopes": await granted_scopes(row.name, user, name=name) if held else (),
+            }
+        out.append(base.model_copy(update=update))
+    return out
 
 
 def _default_group(row) -> str:
@@ -206,13 +240,19 @@ class _Named(Protocol):
 _Row = TypeVar("_Row", bound=_Named)
 
 
-def match_provider(rows: Iterable[_Row], provider: str, group: str = "") -> Optional[_Row]:
-    """The row naming ``provider`` (and its scope ``group``; none: the provider's default, its first row) — the
-    one normalised match every lookup uses."""
+def match_provider(rows: Iterable[_Row], provider: str, group: str = "", account: str = "") -> Optional[_Row]:
+    """The row naming ``provider`` (and its scope ``group``; none: the provider's default, its first row; and
+    ``account``, by its key or its address; none: the group's first) — the one normalised match every lookup uses."""
     wanted = (provider or "").strip().lower()
     mine = [row for row in rows if row.provider.strip().lower() == wanted]
     if group:
-        return next((row for row in mine if getattr(row, "group", "") == group), None)
+        mine = [row for row in mine if getattr(row, "group", "") == group]
+    elif mine:  # the default group's rows: every account of the first row's group
+        mine = [row for row in mine if getattr(row, "group", "") == getattr(mine[0], "group", "")]
+    if account:
+        who = account.strip().lower()
+        names = lambda row: (getattr(row, "account_key", "").lower(), getattr(row, "identity", "").lower())  # noqa: E731
+        mine = [row for row in mine if who in names(row)]
     return next(iter(mine), None)
 
 

@@ -95,6 +95,10 @@ def _row_from_hub(item: dict[str, Any]) -> EnvVar | None:
     # A hub that predates scope groups sends none: the provider is one group, as before.
     if isinstance(groups, list):
         row.oauth_groups = [g for g in groups if isinstance(g, dict) and g.get("name") and g.get("credentials_name")]
+    accounts = item.get("oauth_accounts")
+    # A hub that predates accounts sends none: each group has the one token, as before.
+    if isinstance(accounts, list):
+        row.oauth_accounts = [a for a in accounts if isinstance(a, dict) and a.get("credentials_name")]
     return row
 
 
@@ -238,11 +242,14 @@ def union_providers(local: EntityEnvVars, hub: EntityEnvVars) -> EntityEnvVars:
                     "oauth_verifiable": row.oauth_verifiable,
                     "oauth_protocol": row.oauth_protocol,
                     "oauth_groups": list(row.oauth_groups or []),
+                    "oauth_accounts": list(row.oauth_accounts or []),
                 }
             )
         else:
             logger.debug("[oauth] hub provider %r shadowed by the local one", row.name)
             # The scope groups are the hub's own: Gmail's and Calendar's sign-ins run there either way.
             if row.oauth_groups:
-                by_name[key] = existing.model_copy(update={"oauth_groups": list(row.oauth_groups)})
+                by_name[key] = existing.model_copy(
+                    update={"oauth_groups": list(row.oauth_groups), "oauth_accounts": list(row.oauth_accounts or [])}
+                )
     return EntityEnvVars(values=[by_name[k] for k in sorted(by_name)])

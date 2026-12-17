@@ -47,7 +47,9 @@ def test_connections_connect_writes_one_success_json(monkeypatch):
     result = CliRunner().invoke(app, ["connections", "connect", "slack", "--json"])
 
     assert result.exit_code == 0
-    assert json.loads(result.stdout) == {"ok": True, "provider": "slack", "group": "", "connected": True, "identity": "me"}
+    assert json.loads(result.stdout) == {
+        "ok": True, "provider": "slack", "group": "", "connected": True, "identity": "me", "account_key": "",
+    }
 
 
 def test_connections_list_renders_typed_service_failure(monkeypatch):
@@ -159,7 +161,7 @@ def test_connections_test_checks_scopes_against_what_the_provider_granted(monkey
     async def rows(project_id: str = "", **_kw):
         return [row]
 
-    async def passes(provider, group=""):
+    async def passes(provider, group="", account=""):
         return ConnectionTestResult(ok=True, identity="me@example.com")
 
     monkeypatch.setattr(connections_cmd, "list_connections", rows)

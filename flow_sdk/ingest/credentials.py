@@ -45,7 +45,7 @@ async def resolve_credentials(driver: Any, row: Any) -> ResolvedSecrets:
 
         provider = str(getattr(row, "connection", "") or "") or conn.provider
         # A connector source acts as the app when its provider issues one beside the person (Slack's bot).
-        return await _connector(provider, conn.group, first=app_credentials_name(provider))
+        return await _connector(provider, conn.group, _account(row), first=app_credentials_name(provider))
     if isinstance(dep.credential, str):
         return await _declared(dep.credential, dep.vars, row)
     variables = dep.credential.vars
@@ -88,7 +88,8 @@ async def _declared(credential: str, keys: dict[str, str], row: Any) -> Resolved
         if value := bound.get(var) or (loaded[var].get_secret_value().strip() if var in loaded else ""):
             values[key] = SecretStr(value)
     spec = next((spec for spec, scope in pairs if scope.project_id), pairs[0][0]) if pairs else None
-    choice, grant = await _way(spec, set(wanted) & (set(loaded) | set(bound))) if spec is not None else ("", None)
+    held = set(wanted) & (set(loaded) | set(bound))
+    choice, grant = await _way(spec, held, _account(row)) if spec is not None else ("", None)
     if not values and grant is None:
         return ResolvedSecrets()
     return ResolvedSecrets(
@@ -97,7 +98,12 @@ async def _declared(credential: str, keys: dict[str, str], row: Any) -> Resolved
     )
 
 
-async def _way(spec: Any, held: set[str]) -> tuple[str, Optional[ResolvedSecrets]]:
+def _account(row: Any) -> str:
+    """The account the source was bound to (``DataSource.set_connection_account``); "" — the first signed in."""
+    return str(getattr(row, "connection_account", "") or "")
+
+
+async def _way(spec: Any, held: set[str], account: str = "") -> tuple[str, Optional[ResolvedSecrets]]:
     """Which way of ``spec``'s ONE_OF group the source is handed (``way_order``: the chosen one, else the first
     whose every member is there), and the grant when that way is a sign-in — resolved through the connection
     exactly as a ``connector`` source's is (its token, and who signed in). ``""`` when none is there."""
@@ -111,8 +117,9 @@ async def _way(spec: Any, held: set[str]) -> tuple[str, Optional[ResolvedSecrets
         if oauth is not None:
             # A token held for the provider is not enough: it must carry this way's scopes (a Drive grant
             # cannot read mail). Unknown grants (never recorded) are taken as covering, as before.
-            if (grant := await _connector(oauth.provider, oauth.group)).token is not None and await _covers(oauth):
-                identity = await _identity(oauth.provider, grant.token.get_secret_value(), oauth.group)
+            grant = await _connector(oauth.provider, oauth.group, account)
+            if grant.token is not None and await _covers(oauth, account):
+                identity = await _identity(oauth.provider, grant.token.get_secret_value(), oauth.group, account)
                 return way, grant.model_copy(update={"identity": identity})
         elif way == chosen or all(m in held for m in grouped[way]):
             return way, None
@@ -149,57 +156,60 @@ async def _stored_values(row: Any, names: list[str]) -> dict[str, str]:
     return {name: text for name, value in loaded.items() if (text := value.get_secret_value().strip())}
 
 
-async def _covers(oauth: Any) -> bool:
+async def _covers(oauth: Any, account: str = "") -> bool:
     """Whether the provider's held grant carries every scope ``oauth`` (a credential's sign-in way) needs."""
     from flow_sdk.core.oauth.provider_registry import missing_granted  # noqa: PLC0415
 
-    return not await missing_granted(oauth.provider, list(getattr(oauth, "scopes", None) or []), group=oauth.group)
+    scopes = list(getattr(oauth, "scopes", None) or [])
+    return not await missing_granted(oauth.provider, scopes, group=oauth.group, account=account)
 
 
-async def _connector(provider: str, group: str = "", *, first: Optional[str] = None) -> ResolvedSecrets:
-    """The provider's grant: a scope group's token, else ``first`` when it is held (a named token the caller wants
+async def _connector(
+    provider: str, group: str = "", account: str = "", *, first: Optional[str] = None
+) -> ResolvedSecrets:
+    """The provider's grant: a scope group's token (of ``account``, when the source is bound to one), else ``first`` when it is held (a named token the caller wants
     before the person's — a connector source's app token), else the person's own."""
     from flow_sdk.core.oauth.provider_registry import token_for  # noqa: PLC0415
 
-    if group:
-        token = await token_for(provider, group=group)
+    if group or account:
+        token = await token_for(provider, group=group, account=account)
     else:
         token = (await token_for(provider, name=first) if first else None) or await token_for(provider)
     return ResolvedSecrets(shape=AuthShape.CONNECTOR, token=SecretStr(token)) if token else ResolvedSecrets()
 
 
-async def _identity(provider: str, token: str, group: str = "") -> str:
+async def _identity(provider: str, token: str, group: str = "", account: str = "") -> str:
     """Who ``provider``'s grant (``group``: that scope group's own) acts as: what the stored grant says, else
     what its test answers. ``""`` when neither can tell."""
     from flow_sdk.core.oauth.provider_probe import identity_from_credential  # noqa: PLC0415
     from flow_sdk.core.oauth.provider_registry import credential_for  # noqa: PLC0415
 
     try:
-        stored = identity_from_credential(await credential_for(provider, group=group))
+        stored = identity_from_credential(await credential_for(provider, group=group, account=account))
     except Exception:  # noqa: BLE001 — no identity is a missing nicety, never a failed resolve
         stored = None
-    return stored or await _probed_identity(provider, token, group)
+    return stored or await _probed_identity(provider, token, group, account)
 
 
-#: Who each grant acts as, by ``(provider, group)`` — ``(token digest, identity, until)``, the latest token only.
+#: Who each grant acts as, by ``(provider, group, account)`` — ``(token digest, identity, until)``, the latest token only.
 #: The test is a network call and a poll resolves credentials every round; a failed one is kept for
 #: ``_FAILED_PROBE_TTL_S`` too, so an unreachable provider costs one timeout per window, not one per round.
-_IDENTITIES: dict[tuple[str, str], tuple[str, str, float]] = {}
+_IDENTITIES: dict[tuple[str, str, str], tuple[str, str, float]] = {}
 _FAILED_PROBE_TTL_S = 300.0
 
 
-async def _probed_identity(provider: str, token: str, group: str = "") -> str:
+async def _probed_identity(provider: str, token: str, group: str = "", account: str = "") -> str:
     import time  # noqa: PLC0415
 
     from flow_sdk.core.oauth.provider_probe import connection_answer  # noqa: PLC0415
 
-    key = (provider, group)
+    key = (provider, group, account)
     digest = hashlib.sha256(token.encode()).hexdigest()
     cached = _IDENTITIES.get(key)
     if cached is not None and cached[0] == digest and time.monotonic() < cached[2]:
         return cached[1]
     try:
-        answer = await connection_answer(provider, group=group)
+        answer = await connection_answer(provider, group=group, account=account)
     except Exception:  # noqa: BLE001 — no identity is a missing nicety, never a failed resolve
         answer = {}
     if answer.get("ok") is True:

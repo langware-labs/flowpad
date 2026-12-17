@@ -104,25 +104,43 @@ export interface ConnectionsManagerProps {
  */
 export const CONNECTIONS_COLUMN_COUNT = 6;
 
-/** A provider's further scope groups, each its own row after the provider's (which is its default group): the
- *  backend list's rows past the provider's first. Project placement is the default group's; these rows have none. */
-function groupRows(rows: ConnectionSpec[] | null | undefined, base: ExtendedOAuthConnection): ExtendedOAuthConnection[] {
+/** A provider's rows, as the backend lists them: the provider's own (its default group, first account), then one
+ *  per further scope group and per further account, each its own sign-in. Project placement is the first row's;
+ *  the others have none. */
+function providerRows(
+  rows: ConnectionSpec[] | null | undefined,
+  base: ExtendedOAuthConnection,
+): ExtendedOAuthConnection[] {
   const mine = (rows ?? []).filter((r) => r.kind === ConnectionKind.OAuth && r.provider === base.providerName);
-  return mine.slice(1).map((r) => ({
-    ...base,
-    id: `${base.id}:${r.group}`,
-    provider: r.display_name,
-    status: ConnectionStatus.DISCONNECTED,
-    scopes: r.scopes,
-    credential: undefined,
-    group: r.group,
-    groupGrant:
-      r.state === ConnectionState.NeedsReauth
-        ? GrantStatus.NEEDS_REAUTH
-        : r.connected
-          ? GrantStatus.HELD
-          : GrantStatus.NONE,
-  }));
+  const first = mine[0];
+  const own = first ? { ...base, who: first.identity, canAddAccount: !!first.account_key } : base;
+  const seen = new Set<string>(first ? [first.group ?? ''] : []);
+  const further = mine.slice(1).map((r) => {
+    // A group's first row is named by the group; a further account of it by the account too.
+    const group = r.group ?? '';
+    const firstOfGroup = !seen.has(group);
+    seen.add(group);
+    return {
+      ...base,
+      id: firstOfGroup ? `${base.id}:${group}` : `${base.id}:${group}:${r.account_key}`,
+      provider: r.display_name,
+      status: ConnectionStatus.DISCONNECTED,
+      scopes: r.scopes,
+      credential: undefined,
+      group: r.group,
+      // The group's first account is the one read when none is named, so only a further one is named.
+      account: firstOfGroup ? undefined : r.account_key,
+      who: r.identity,
+      canAddAccount: !!r.account_key,
+      groupGrant:
+        r.state === ConnectionState.NeedsReauth
+          ? GrantStatus.NEEDS_REAUTH
+          : r.connected
+            ? GrantStatus.HELD
+            : GrantStatus.NONE,
+    };
+  });
+  return [own, ...further];
 }
 
 interface ExtendedOAuthConnection extends OAuthConnection {
@@ -135,6 +153,12 @@ interface ExtendedOAuthConnection extends OAuthConnection {
   /** A further scope group's row (Gmail beside Drive): its own sign-in, its grant from the backend list. */
   group?: string;
   groupGrant?: GrantStatus;
+  /** A further account's row (a second mailbox): the account its sign-in, test and delete are for. */
+  account?: string;
+  /** Whose account the row is, as the provider names it (an address). */
+  who?: string;
+  /** The provider says whose account a sign-in was, so another one can be added beside it. */
+  canAddAccount?: boolean;
 }
 
 /** The Status column answers ONE question: is my account connected to this
@@ -400,7 +424,7 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
         icon: provider.icon,
         credential: oauthCredentials.get(provider.name.toLowerCase()),
       }))
-      .flatMap((row) => [row, ...groupRows(consolidated, row)]);
+      .flatMap((row) => providerRows(consolidated, row));
   }, [availableProviders, providerStatuses, connectionTimestamps, grantStatuses, oauthCredentials, consolidated]);
 
   // URL-first selection: the row the dock names is scrolled into view once, when it is first on screen — not
@@ -470,7 +494,7 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
   const handleTest = async (connection: ExtendedOAuthConnection) => {
     setTesting((prev) => new Set(prev).add(connection.id));
     try {
-      const result = await testConnection(connection.providerName);
+      const result = await testConnection(connection.providerName, connection.group, connection.account);
       setTestResults((prev) => ({ ...prev, [connection.id]: result }));
       if (result.ok === true) {
         notify.success({
@@ -512,7 +536,7 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
    *  user-scoped on BOTH backends — neither `auth` handler reads a target
    *  entity — and only the attach that follows needs a project. On the hub,
    *  where a user can hold zero projects, that guard made every row a dead end. */
-  const handleConnect = async (connectionId: string, options: { reauthorize?: boolean } = {}) => {
+  const handleConnect = async (connectionId: string, options: { reauthorize?: boolean; addAccount?: boolean } = {}) => {
     // From the CATALOGUE, not the rendered rows: the table no longer holds
     // unconnected providers, so the everyday first-time connect is exactly the
     // case `allConnections` does not contain.
@@ -520,9 +544,11 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
     if (!provider) return;
     const displayName = provider.display_name || provider.name;
 
-    const group = allConnections.find((c) => c.id === connectionId)?.group;
+    const row = allConnections.find((c) => c.id === connectionId);
+    // Adding an account names none: the provider asks which.
+    const account = options.addAccount ? undefined : row?.account;
     try {
-      await connect(connectionId, provider.name, undefined, group ? { ...options, group } : options);
+      await connect(connectionId, provider.name, undefined, { ...options, group: row?.group, account });
     } catch (error) {
       // Surfaced, not just logged: every failure here (a provider this instance
       // cannot complete a flow for, a backend refusal) used to land in the
@@ -587,7 +613,7 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
   const handleDeleteCredential = async (connection: ExtendedOAuthConnection) => {
     const providerName = connection.providerName;
     try {
-      await disconnect(connection.id, providerName, connection.group);
+      await disconnect(connection.id, providerName, connection.group, connection.account);
       notify.success({
         title: t`${connection.provider} deleted`,
         message: t`The credential was removed from your account.`,
@@ -811,6 +837,14 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
                         providerName={connection.providerName}
                       />
                       <span className="truncate">{connection.provider}</span>
+                      {connection.who && (
+                        <span
+                          className="truncate text-xs font-normal text-muted-foreground"
+                          data-testid={`connection-account-${connection.id}`}
+                        >
+                          {connection.who}
+                        </span>
+                      )}
                       {credential && (
                         <RequirementChip required={credential.required} testId={`connection-required-${connection.id}`} />
                       )}
@@ -999,6 +1033,15 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
                               <RefreshCw className="me-2 h-3.5 w-3.5" />
                               <Trans>Reconnect</Trans>
                             </DropdownMenuItem>
+                            {connection.canAddAccount && (
+                              <DropdownMenuItem
+                                onSelect={() => void handleConnect(connection.id, { addAccount: true })}
+                                data-testid={`connection-add-account-${connection.id}`}
+                              >
+                                <Plus className="me-2 h-3.5 w-3.5" />
+                                <Trans>Add another account</Trans>
+                              </DropdownMenuItem>
+                            )}
                             <DropdownMenuItem
                               className="text-destructive focus:text-destructive"
                               onSelect={() => {
