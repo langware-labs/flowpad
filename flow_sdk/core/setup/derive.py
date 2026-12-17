@@ -239,9 +239,9 @@ class ProjectTree:
         return node_id
 
     def _connection_needs(self, req) -> tuple[str, ...]:
-        """What a connection itself needs, as nodes below it: the project's credential for the provider
-        (installed from the catalog when missing), which needs the provider's sign-in to exist here or on
-        the hub. Each is set up before the one above it — a sign-in never starts for a provider nobody has."""
+        """What a connection itself needs, as nodes below it: the provider's sign-in offers the scope group it is
+        asked for, which needs the provider's sign-in to exist here or on the hub. Each is checked before the one
+        above it — a sign-in never starts for a provider nobody has. No Credential is installed for it."""
         provider = req.provider or req.name
         title = req.title or provider
 
@@ -262,16 +262,12 @@ class ProjectTree:
         available = step(f"provider:{provider}", f"{title} sign-in service", f"provider:{provider}")
         return (
             step(
-                f"oauth-credential:{provider}",
-                f"{title} credential",
-                self._credential_step(req),
+                f"group:{provider}:{req.group}",
+                f"{title} {req.group} access" if req.group else f"{title} access",
+                f"group:{provider}:{req.group}",
                 (available,),
             ),
         )
-
-    def _credential_step(self, req) -> str:
-        """The check that the project holds a credential for the connection."""
-        return f"credential:{req.provider or req.name}:{self.pid}:{','.join(req.scopes)}"
 
     async def _source_node(self, source, needs: list[str]) -> str:
         node_id = str(source.typeid)
@@ -513,10 +509,6 @@ class SourceTree(ProjectTree):
             needs = [self._requirement_node(req)]
         await self._source_node(self.source, needs)
         return self
-
-    def _credential_step(self, req) -> str:
-        """No project to hold a credential: what has to exist is the provider's sign-in for this scope group."""
-        return f"group:{req.provider or req.name}:{req.group}"
 
 
 def skip_detail(mark) -> str:

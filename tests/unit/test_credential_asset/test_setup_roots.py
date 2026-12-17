@@ -189,26 +189,6 @@ async def test_collecting_writes_nothing(project, catalogue, monkeypatch):
     assert await _snapshot(project) == before
 
 
-async def test_a_held_connection_short_of_scopes_is_widened_by_the_setup_step_not_by_collect(project, catalogue,
-                                                                                            monkeypatch):
-    from flow_sdk.builtin.credential import Credential
-    from flow_sdk.builtin.data_source import DataSource
-
-    catalogue("google")
-    source = DataSource(name="drive", provider="gdrive", project_id=str(project.id), read_only=True, config={})
-    await declare_oauth(project, "google", [])  # declared before it needed Drive
-    _only(monkeypatch, source)
-
-    (google,) = [r for r in await project_setup.collect_requirements(project) if r.name == "google"]
-    assert google.declared and google.satisfied is False and "drive.readonly" in google.note
-    assert "drive.readonly" not in " ".join((await Credential.get("google", project)).scopes), "collect wrote nothing"
-
-    scopes = ",".join(google.scopes)
-    assert (await project_setup.requirement_step(str(project.id), f"credential:google:{project.id}:{scopes}", check=True))[0] is False
-    assert (await project_setup.requirement_step(str(project.id), f"credential:google:{project.id}:{scopes}", check=False))[0]
-    assert set(google.scopes) <= set((await Credential.get("google", project)).scopes)
-
-
 async def test_readiness_lists_what_is_set_up_and_each_step_names_its_node(project, templates, monkeypatch):
     """The setup page lists Ready steps (``set_up``) beside what is left, and runs one step by its ``node``."""
     from flow_sdk.schema.data_spec.project_setup_spec import REQUIREMENT_WEBAPP, SetupRequirementSpec

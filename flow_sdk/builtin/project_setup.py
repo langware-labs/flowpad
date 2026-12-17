@@ -1332,16 +1332,10 @@ async def start_setup(
 async def requirement_step(project_id: str, which: str, *, check: bool) -> tuple[bool, str]:
     """What a setup requirement itself needs, for ``project_id`` — the nodes below a connection in the tree.
 
-    * ``credential:<provider>:<project id>:<scope>,...``: the project holds an oauth credential for the provider. Run (not a
-      check), a missing one is installed from the catalog's template (``declare_oauth``) — the same declaration a
-      source makes when it is created.
     * ``connection:<provider>:<scope group>:<scope>,...``: that sign-in works, and covers the scopes.
     * ``provider:<provider>``: a sign-in for the provider exists — shipped with this build, or on the hub.
     * ``group:<provider>:<scope group>``: the provider's sign-in offers that scope group.
     """
-    from flow_sdk.builtin import credential_service  # noqa: PLC0415
-    from flow_sdk.builtin.credential_resolver import credentials_in_scope  # noqa: PLC0415
-
     # Scopes go last: one may hold a colon itself (GitHub's ``read:org``).
     kind, provider, named, scopes = (which.split(":", 3) + ["", "", ""])[:4]  # named: a project, or a scope group
     provider = provider.strip().lower()
@@ -1375,24 +1369,7 @@ async def requirement_step(project_id: str, which: str, *, check: bool) -> tuple
 
         refusal = (await resolve_group(provider, named)).refusal
         return not refusal, refusal or "Available"
-    if kind != "credential":
-        return False, f"unknown requirement step {which!r}"
-    project_id = named or project_id  # the step names its project: a run rooted at one source carries none
-    try:
-        project = await credential_service.get_project(project_id)
-    except ValueError:  # not an id at all — said as a verdict, like any other answer of a step
-        project = None
-    if project is None:
-        return False, f"no project {project_id}"
-    wanted = [s for s in scopes.split(",") if s]
-    pairs = await credentials_in_scope(project)
-    held = next((spec for spec, _ in pairs if spec.is_oauth and str(spec.provider or "").lower() == provider), None)
-    if held is not None and set(wanted) <= set(held.scopes or []):
-        return True, "In this project"
-    if check:
-        return False, "Not in this project yet" if held is None else "In this project, without every scope it needs"
-    await credential_service.declare_oauth(project, provider, wanted)
-    return True, "Added from the catalog" if held is None else "Widened to what the project needs"
+    return False, f"unknown requirement step {which!r}"
 
 
 def _own_check(command: str) -> Optional[tuple[str, str, str]]:

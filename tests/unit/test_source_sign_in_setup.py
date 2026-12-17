@@ -117,11 +117,6 @@ async def test_a_provider_shipped_here_is_available_one_nobody_has_is_not(monkey
     assert held is False and "no-such-provider" in detail
 
 
-async def test_a_credential_step_for_no_project_is_a_verdict_not_an_error():
-    held, detail = await project_setup.requirement_step("", "credential:github:not-an-id:repo,read:org", check=False)
-    assert held is False and "no project" in detail
-
-
 async def test_a_setup_that_fell_short_stays_the_record_after_the_load_pass(tmp_path, monkeypatch):
     """The load pass after a setup records under the same run key; a source has nothing to load, so it settled
     "done" over the failed setup — and the setup step closed itself, "completed", over a source in setup."""
