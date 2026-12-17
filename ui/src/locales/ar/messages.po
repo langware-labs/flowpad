@@ -509,6 +509,11 @@ msgstr "{0, plural, zero {لا أعضاء} one {عضو واحد} two {عضوان
 msgid "{0, plural, one {# message} other {# messages}}"
 msgstr "{0, plural, zero {لا رسائل} one {رسالة واحدة} two {رسالتان} few {# رسائل} many {# رسالة} other {# رسالة}}"
 
+#. placeholder {0}: reason.count
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "{0, plural, one {# new message since} other {# new messages since}}"
+msgstr ""
+
 #. placeholder {0}: rows.length
 #: src/components/project-setup/DependencyUpdatesStrip.tsx
 msgid "{0, plural, one {# package is behind} other {# packages are behind}}"
@@ -11239,6 +11244,10 @@ msgstr "تعذّر تحديث المشكلة."
 #: src/components/assets/editor/agent-profile/AgentEnvTab.tsx
 msgid "Could not update the machines"
 msgstr "تعذّر تحديث الأجهزة"
+
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "Could not update the recap: the agent did not finish."
+msgstr ""
 
 #: src/hooks/use-sandboxes.ts
 msgid "Could not upgrade the sandbox"
@@ -26965,6 +26974,10 @@ msgstr "المالك"
 msgid "Owner and project admins can set values. Nobody can read a value back."
 msgstr "يمكن للمالك ومسؤولي المشروع تعيين القيم. ولا يمكن لأحد قراءة قيمة بعد حفظها."
 
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "owner changed since"
+msgstr ""
+
 #: src/components/assets/editor/agent-profile/AgentPeopleList.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
@@ -29195,9 +29208,13 @@ msgstr "جاري إعادة البناء…"
 msgid "Recap"
 msgstr ""
 
-#. placeholder {0}: selected.size
+#. placeholder {0}: picked.length
 #: src/components/my-tasks/MyTasksView.tsx
 msgid "Recap selected ({0})"
+msgstr ""
+
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "Recapped {ago}"
 msgstr ""
 
 #: src/components/token-plan/TokenSourcesTree.tsx
@@ -35368,6 +35385,10 @@ msgstr "الحالة والتنظيف"
 msgid "Status changed"
 msgstr "تغيّرت الحالة"
 
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "status changed since"
+msgstr ""
+
 #: src/components/settings-view/settings-utils.ts
 msgid "Status Line"
 msgstr "شريط الحالة"
@@ -38708,6 +38729,10 @@ msgstr "عدد مرات وقوع هذا الحدث منذ بدء تشغيل Flow
 msgid "Title"
 msgstr "العنوان"
 
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "title changed since"
+msgstr ""
+
 #: src/components/llm-endpoints/AliasesEditor.tsx
 msgid "to"
 msgstr "إلى"
@@ -39617,6 +39642,7 @@ msgstr "محدث"
 #: src/components/data-sources/source-parts.tsx
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
+#: src/components/my-tasks/MyTasksView.tsx
 msgid "Up to date"
 msgstr "محدّث"
 
@@ -39710,6 +39736,11 @@ msgstr "التحديث جاهز"
 #~ msgid "Update Ready"
 #~ msgstr "التحديث جاهز"
 
+#. placeholder {0}: needed.length
+#: src/components/my-tasks/MyTasksView.tsx
+msgid "Update recaps ({0})"
+msgstr ""
+
 #: src/components/project-deployments/ProjectDeploymentCard.tsx
 msgid "Update to"
 msgstr "تحديث إلى"
@@ -39759,6 +39790,7 @@ msgid "Updating plan"
 msgstr "يحدّث الخطة"
 
 #: src/components/conversation/MembersAvatarStack.tsx
+#: src/components/my-tasks/MyTasksView.tsx
 msgid "Updating…"
 msgstr "جاري التحديث…"
 

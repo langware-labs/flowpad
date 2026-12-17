@@ -34,6 +34,8 @@ export interface VibeTaskRow {
   conversationId: string | null;
   /** Messages waiting in that conversation — the backend's `Conversation.unread_count`. */
   unread: number;
+  /** How many messages that conversation has; undefined while it is not loaded, null when there is none. */
+  messages?: number | null;
 }
 
 /**
@@ -95,12 +97,18 @@ export function staffTicketsOnMe(tickets: Conversation[], cloudUserId: string | 
 /** Each open task with its conversation's waiting messages, and the total — what the button shows. */
 export function vibeTaskRows(
   open: Task[],
-  conversations: Pick<Conversation, 'id' | 'unread_count'>[],
+  conversations: Pick<Conversation, 'id' | 'unread_count' | 'message_count'>[],
 ): { rows: VibeTaskRow[]; unread: number } {
   const unreadById = new Map(conversations.map((c) => [c.id, c.unread_count ?? 0]));
+  const countById = new Map(conversations.map((c) => [c.id, c.message_count]));
   const rows = open.map((task) => {
     const conversationId = task.conversationId;
-    return { task, conversationId, unread: conversationId ? (unreadById.get(conversationId) ?? 0) : 0 };
+    return {
+      task,
+      conversationId,
+      unread: conversationId ? (unreadById.get(conversationId) ?? 0) : 0,
+      messages: conversationId ? countById.get(conversationId) : null,
+    };
   });
   return { rows, unread: rows.reduce((sum, row) => sum + row.unread, 0) };
 }
