@@ -91,8 +91,9 @@ optional mark when it collects needs (6.3).
 | 2.5 | `Connection.group`, `Connection.disconnect()`, `get_connection(..., group=)`; `flow connections connect --group --scope --reauthorize`, `test --group`, `disconnect [--group]`. The list prints `google:gmail` |
 
 Not done here:
-- 2.6, the one `ConnectButton`: the Connections screen and the setup screens still draw their own. Moves to
-  phase 6, which rebuilds setup's rows.
+- 2.6: `ConnectButton` (`ui/src/components/oauth/`) is the one button; `ConnectGithubButton` wraps it. The ask
+  block and the source setup dialog share its hook (`useProviderSignIn`) and draw their own waiting text; the
+  Connections screen's rows still connect through `useOAuthConnection`.
 - 2.7: a group's scopes are listed by the hub, not in this repo, so the check belongs to the hub's tests.
 - Two older checks of a token's own grant (`provider_registry.missing_scopes`, the data source's) still count an
   unrecorded grant as covering. They go with phases 3 and 5.
