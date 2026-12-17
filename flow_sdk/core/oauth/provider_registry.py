@@ -157,9 +157,6 @@ class LocalOAuthProvider:
     #: Env var that overrides the client id, and the fallback baked in here.
     client_id_env: Optional[str] = None
     client_id_default: Optional[str] = None
-    #: Env var holding the client secret, for a provider whose token endpoint wants one even with PKCE
-    #: (Google's "Desktop app" clients). Unset or empty: the exchange sends no secret.
-    client_secret_env: Optional[str] = None
     #: Whether the authorize step sends a PKCE challenge.
     pkce: bool = False
     #: Optional first-party client supporting the registered sandbox callback.
@@ -262,9 +259,8 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
         display_name="Google",
         user_credentials_name="google_credentials",
         icon="Google",
-        # Google's "Desktop app" client type is exactly this grant: authorize in
-        # the browser, redirect to a loopback port, exchange with PKCE.
-        kind=OAuthFlowKind.LOOPBACK,
+        # Run by the hub: it holds the client, the registered callback, the scope groups and the accounts.
+        kind=OAuthFlowKind.CODE,
         # Read-only Drive and read-only Storage — what the `gdrive` and
         # `gcs` sources ask for. Listed here AND in each source manifest
         # because this is what the consent screen requests while the manifest is what
@@ -291,22 +287,10 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
             "https://www.googleapis.com/auth/devstorage.read_write",
             "https://www.googleapis.com/auth/calendar",
         ),
-        endpoints=OAuthEndpoints(
-            authorize_url="https://accounts.google.com/o/oauth2/v2/auth",
-            token_url="https://oauth2.googleapis.com/token",
-        ),
-        # No default: unlike GitHub and Anthropic, this repo has no registered
-        # Google client to fall back on. Set GOOGLE_CLIENT_ID from a Google Cloud
-        # OAuth client of type "Desktop app" to run the flow here. Without one,
-        # `prefers_hub_flow` routes the connection to the hub's plugin, which asks
-        # for the same scopes; the grant is adopted into `google_credentials` and
-        # refreshed through the hub mirror.
-        client_id_env="GOOGLE_CLIENT_ID",
-        client_id_default=None,
-        # Google's token endpoint wants a Desktop client's secret alongside PKCE.
-        client_secret_env="GOOGLE_CLIENT_SECRET",
+        # No endpoints and no client: Google signs in through the hub only (its scope groups and its accounts
+        # are the hub's). The grant is adopted into `google_credentials` and refreshed through the hub mirror.
         default_group="drive",
-        pkce=True,
+        hub_required=True,
         # Google returns access_token + refresh_token + expiry, and the refresh
         # token is the half that matters — an access token lasts an hour.
         token_shape=TokenShape.CREDENTIAL_DICT,
@@ -587,15 +571,6 @@ def _client_id(provider: LocalOAuthProvider) -> Optional[str]:
 
     override = os.getenv(provider.client_id_env) if provider.client_id_env else None
     return override or provider.client_id_default
-
-
-def client_secret_for(name: str) -> Optional[str]:
-    """A provider's OAuth client secret from its env var, or None when it declares none or it is unset."""
-    import os  # noqa: PLC0415
-
-    provider = get_local_provider(name)
-    env = provider.client_secret_env if provider is not None else None
-    return (os.getenv(env) or None) if env else None
 
 
 def client_id_for(name: str) -> Optional[str]:
@@ -889,7 +864,7 @@ def _is_local_grant(value: Any) -> bool:
 async def refresh_local_grant(provider: str, value: Any) -> Any:
     """``value`` with a fresh access token when it is a local grant (a dict holding a ``refresh_token``)
     that has expired or is about to; else ``value`` itself. Asks the provider's ``token_url`` with its client
-    id (and its client secret, only when one is set). A refresh the provider refuses leaves ``value`` as it was
+    id. A refresh the provider refuses leaves ``value`` as it was
     — the caller's own check then says the sign-in is stale. A hub-mirrored grant is the hub's to refresh."""
     import time  # noqa: PLC0415
 
@@ -905,11 +880,9 @@ async def refresh_local_grant(provider: str, value: Any) -> Any:
         return value
     spec = get_local_provider(provider)
     client_id = client_id_for(provider)
-    if spec is None or not spec.endpoints.token_url or not client_id:
+    if spec is None or spec.endpoints is None or not spec.endpoints.token_url or not client_id:
         return value
     form = {"grant_type": "refresh_token", "refresh_token": value["refresh_token"], "client_id": client_id}
-    if secret := client_secret_for(provider):
-        form["client_secret"] = secret
     try:
         import httpx  # noqa: PLC0415
 

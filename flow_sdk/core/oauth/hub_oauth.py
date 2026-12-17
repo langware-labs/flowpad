@@ -326,16 +326,15 @@ async def resolve_group(provider: str, group: str, account: str = "") -> ScopeGr
     The default group — and any group on a hub that predates
     groups — is the provider's own consent and token, exactly as before. A group the catalogue lists without
     it is a refusal, never a silent default. Where the catalogue cannot be read (a deployment's machine, an
-    unreachable hub) the token is named by the hub's own rule, so asking for Gmail never answers Drive's. A
-    provider this machine signs in to with its own client keeps the one token it has."""
+    unreachable hub) the token is named by the hub's own rule, so asking for Gmail never answers Drive's."""
     from flow_sdk.core.oauth import resolve_user_credentials_name  # noqa: PLC0415
-    from flow_sdk.core.oauth.provider_registry import client_id_for, get_local_provider, group_credentials_name  # noqa: PLC0415
+    from flow_sdk.core.oauth.provider_registry import get_local_provider, group_credentials_name  # noqa: PLC0415
 
     row = await hub_provider_row(provider)
     base_hub = (row.ref_name if row is not None and row.ref_name else "") or hub_credentials_name_for(provider)
     base_local = await resolve_user_credentials_name(provider) or base_hub
     entries = list(row.oauth_groups) if row is not None else []
-    if group and row is None and not client_id_for(provider):
+    if group and row is None:
         local = get_local_provider(provider)
         is_default = local is not None and group == local.default_group
         entries = [{"name": group, "credentials_name": hub_credentials_name_for(provider, "" if is_default else group)}]

@@ -53,9 +53,8 @@ async def test_a_machine_gets_a_scope_groups_own_token_and_never_the_default_one
     assert await token_for("google", group="gmail") is None, "not authorized is no token, never another group's"
 
 
-@pytest.mark.parametrize("own_client, name", [("", "google_gmail_credentials"), ("an-id", None)])
-async def test_a_group_is_named_by_the_hubs_rule_when_its_catalogue_cannot_be_read(monkeypatch, own_client, name):
-    """Offline, Gmail is never answered with Drive's token. A person's own Google client has one token for all."""
+async def test_a_group_is_named_by_the_hubs_rule_when_its_catalogue_cannot_be_read(monkeypatch):
+    """Offline, Gmail is never answered with Drive's token."""
     from flow_sdk.core.oauth import hub_oauth
     from flow_sdk.core.oauth.provider_registry import group_credentials
 
@@ -63,5 +62,4 @@ async def test_a_group_is_named_by_the_hubs_rule_when_its_catalogue_cannot_be_re
         return None
 
     monkeypatch.setattr(hub_oauth, "hub_provider_row", unreadable)
-    monkeypatch.setenv("GOOGLE_CLIENT_ID", own_client)
-    assert await group_credentials("google", "gmail") == name
+    assert await group_credentials("google", "gmail") == "google_gmail_credentials"

@@ -76,8 +76,6 @@ def test_the_hub_row_for_google_is_our_provider_under_the_one_name(monkeypatch):
     """
     from flow_sdk.core.oauth import hub_oauth
 
-    # With a desktop client id the loopback flow would win and shadow the hub row.
-    monkeypatch.delenv("GOOGLE_CLIENT_ID", raising=False)
     row = hp._row_from_hub(_hub_payload("google")["data"]["values"][0])
 
     merged = hp.union_providers(oauth_provider_rows(), EntityEnvVars(values=[row]))
