@@ -30,13 +30,13 @@ def _spec(provider: str, connected: bool = False) -> ConnectionSpec:
 
 def test_connections_list_json_preserves_core_order(monkeypatch):
     async def rows(project_id: str = ""):
-        return [_spec("slack"), _spec("googledrive", True)]
+        return [_spec("slack"), _spec("google", True)]
 
     monkeypatch.setattr(connections_cmd, "list_connections", rows)
     result = CliRunner().invoke(app, ["connections", "list", "--json"])
 
     assert result.exit_code == 0
-    assert [row["provider"] for row in json.loads(result.stdout)["connections"]] == ["slack", "googledrive"]
+    assert [row["provider"] for row in json.loads(result.stdout)["connections"]] == ["slack", "google"]
 
 
 def test_connections_connect_writes_one_success_json(monkeypatch):

@@ -193,11 +193,6 @@ class LocalOAuthProvider:
     #: `_ensure_identity` was written to stamp. None means the provider has no
     #: second identity, which is every other provider we ship.
     app_credentials_name: Optional[str] = None
-    #: OPTIONAL. The name the hub publishes this provider under when it is not
-    #: ours (Google: ``googledrive``). Out-bound hub calls go through
-    #: ``hub_provider_name``, in-bound rows through ``local_provider_name``.
-    #: None means both sides agree, which is every other provider we ship.
-    hub_name: Optional[str] = None
     #: OPTIONAL. The scope group whose token is the provider's own, for a machine that cannot read the hub's
     #: catalogue (``hub_oauth.resolve_group``). Empty: the provider is one group.
     default_group: str = ""
@@ -310,9 +305,6 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
         client_id_default=None,
         # Google's token endpoint wants a Desktop client's secret alongside PKCE.
         client_secret_env="GOOGLE_CLIENT_SECRET",
-        # The hub's plugin keeps this name: the Google web client registers its
-        # callback URL by it on every hub host.
-        hub_name="googledrive",
         default_group="drive",
         pkce=True,
         # Google returns access_token + refresh_token + expiry, and the refresh
@@ -587,10 +579,6 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
     ),
 }
 
-#: The hub-name aliases, both ways, read off the static table once. Test
-#: providers declare none, so neither map needs the dynamic set.
-_HUB_NAME_OF: dict[str, str] = {name: p.hub_name for name, p in _PROVIDERS.items() if p.hub_name}
-_LOCAL_NAME_OF: dict[str, str] = {hub.lower(): name for name, hub in _HUB_NAME_OF.items()}
 
 
 def _client_id(provider: LocalOAuthProvider) -> Optional[str]:
@@ -757,15 +745,14 @@ def local_providers() -> list[LocalOAuthProvider]:
 
 def publishable_local_providers() -> list[LocalOAuthProvider]:
     """Providers with a complete connection contract: a probe, a credential
-    name, and a flow that can run — here, or on the hub. An entry that declares
-    a ``hub_name`` is hub-run by construction: the hub's row merges onto it in
-    ``union_providers`` under OUR name and credential entry."""
+    name, and a flow that can run — here, or on the hub (``hub_required``: the hub's row merges onto
+    it in ``union_providers`` under the same name, which both sides use)."""
     return [
         provider
         for provider in local_providers()
         if provider.probe is not None
         and bool(provider.user_credentials_name)
-        and (provider.hub_required or bool(provider.hub_name) or local_flow_executable(provider))
+        and (provider.hub_required or local_flow_executable(provider))
     ]
 
 
@@ -796,20 +783,6 @@ def app_credentials_name(name: str) -> Optional[str]:
     """
     provider = get_local_provider(name)
     return provider.app_credentials_name if provider else None
-
-
-def hub_provider_name(name: str) -> str:
-    """The name the hub knows ``name`` by — ``name`` itself unless the registry
-    entry declares a ``hub_name``. Applied wherever a provider name is put into
-    a hub URL or a hub credential name."""
-    key = (name or "").strip()
-    return _HUB_NAME_OF.get(key.lower(), key)
-
-
-def local_provider_name(hub_name: str) -> str:
-    """The inverse: what a hub row is called here."""
-    key = (hub_name or "").strip()
-    return _LOCAL_NAME_OF.get(key.lower(), key)
 
 
 def prefers_hub_flow(name: str) -> bool:

@@ -206,6 +206,12 @@ Together, so people reconnect Google once. Desktop and hub release as a pair.
 | 7.6 | `googledrive` becomes `google` on hub and desktop, no alias; the old manifest row is deleted | M |
 
 **User gains:** two Gmail accounts side by side.
+
+7.6 done on both sides (approved 2026-12-17), not released: the hub plugin is `flowpad/plugins/google`, its callback
+`…/oauth/google/callback`, its tokens `GOOGLE_OAUTH_USER_TOKEN` / `GOOGLE_GMAIL_…` / `GOOGLE_CALENDAR_…`; the desktop's
+`hub_name` alias is gone. At its first start the new hub removes the `googledrive` manifest row and every token stored
+under the old name (`google_connector_migration`), so each person signs in to Google once more. **Release order:** the
+owner adds the callback address in the Google console (7.5), then hub and desktop ship together.
 **Cost:** a desktop that was not updated loses Google until it updates.
 
 #### Phase 8: load everywhere

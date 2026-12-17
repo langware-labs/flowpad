@@ -34,7 +34,6 @@ from typing import TYPE_CHECKING, Any, Optional
 if TYPE_CHECKING:  # pragma: no cover
     import httpx
 
-from flow_sdk.core.oauth.provider_registry import hub_provider_name
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 
 logger = logging.getLogger(__name__)
@@ -120,7 +119,7 @@ async def hub_start_auth(
         BuiltinEntityType.USER,
         user_id,
         "oauth",
-        f"{hub_provider_name(provider)}/auth",
+        f"{provider}/auth",
         params={k: v for k, v in (("return_to", return_to), ("scopes", " ".join(scopes)), ("group", group)) if v}
         or None,
     )
@@ -142,7 +141,7 @@ async def hub_test_provider(provider: str, group: str = "") -> Optional[dict[str
     return await _hub_data(
         user_id,
         action="oauth",
-        sub_path=f"{hub_provider_name(provider)}/test",
+        sub_path=f"{provider}/test",
         on_error=f"[oauth] hub verification failed for {provider!r}",
         params={"group": group} if group else None,
     )
@@ -157,7 +156,7 @@ async def hub_granted_scopes(provider: str, group: str = "") -> list[str]:
     data = await _hub_data(
         user_id,
         action="oauth",
-        sub_path=f"{hub_provider_name(provider)}/status",
+        sub_path=f"{provider}/status",
         on_error=f"[oauth] hub status failed for {provider!r}",
         level=logging.DEBUG,
         params={"group": group} if group else None,
@@ -181,7 +180,7 @@ async def hub_wait_auth(provider: str, oauth_request_id: str) -> dict[str, Any]:
         BuiltinEntityType.USER,
         user_id,
         "oauth",
-        f"{hub_provider_name(provider)}/wait-callback",
+        f"{provider}/wait-callback",
         params={"oauth_request_id": oauth_request_id},
     )
 
@@ -198,7 +197,7 @@ async def hub_disconnect(provider: str, group: str = "") -> bool:
         return False
     try:
         await HubProxy.call(
-            "POST", BuiltinEntityType.USER, user_id, "oauth", f"{hub_provider_name(provider)}/disconnect",
+            "POST", BuiltinEntityType.USER, user_id, "oauth", f"{provider}/disconnect",
             params={"group": group} if group else None, payload={},
         )
     except HubError as e:  # not held there (404), or no hub: nothing to remove
@@ -225,7 +224,7 @@ async def hub_cancel_auth(provider: str, oauth_request_id: str) -> dict[str, Any
             BuiltinEntityType.USER,
             user_id,
             "oauth",
-            f"{hub_provider_name(provider)}/cancel",
+            f"{provider}/cancel",
             params={"oauth_request_id": oauth_request_id},
             payload={},
         )
@@ -255,7 +254,7 @@ async def hub_provider_row(provider: str) -> Any:
     """The hub catalogue's row for ``provider`` (matched by its hub name), or None."""
     from flow_sdk.core.oauth.hub_providers import hub_provider_rows  # noqa: PLC0415
 
-    wanted = hub_provider_name(provider).lower()
+    wanted = provider.strip().lower()
     return next((r for r in (await hub_provider_rows()).values if r.name.strip().lower() == wanted), None)
 
 
@@ -292,7 +291,7 @@ async def hub_credentials_ref(provider: str) -> str:
     """The Hub catalogue's credential ref, including dynamic providers."""
     from flow_sdk.core.oauth.hub_providers import hub_provider_rows  # noqa: PLC0415
 
-    wanted = hub_provider_name(provider).lower()
+    wanted = provider.strip().lower()
     for row in (await hub_provider_rows()).values:
         if row.name.strip().lower() == wanted and row.ref_name:
             return row.ref_name
@@ -304,7 +303,7 @@ async def hub_holds_credential(credentials_name: str, *, unreachable_raises: boo
 
     Read against the hub's own table rather than a status endpoint, so there is
     no second source to disagree with — but read the RIGHT row. That table holds
-    PROVIDER rows (``googledrive``, ``github``), not the token rows credentials
+    PROVIDER rows (``google``, ``github``), not the token rows credentials
     are stored under, so the credentials name is never a row *name* in it. The
     provider row carries both facts instead: ``ref_name`` IS the credentials
     name, and ``var_status`` says whether the hub holds it.
@@ -395,7 +394,7 @@ def hub_credentials_name_for(provider: str, group: str = "") -> str:
     ``github_credentials`` locally and ``GITHUB_OAUTH_USER_TOKEN`` on the hub —
     and the poll has to watch the hub's name while the local row keeps ours.
     """
-    return f"{'_'.join(filter(None, (hub_provider_name(provider), group))).upper()}_OAUTH_USER_TOKEN"
+    return f"{'_'.join(filter(None, (provider.strip(), group))).upper()}_OAUTH_USER_TOKEN"
 
 
 def hub_app_credentials_name_for(provider: str) -> str:
@@ -409,7 +408,7 @@ def hub_app_credentials_name_for(provider: str) -> str:
     (one row per provider, pointing at the user token), so a caller must read it
     with ``hub_credential_value(..., verify_held=False)``.
     """
-    return f"{hub_provider_name(provider).upper()}_OAUTH_APP_TOKEN"
+    return f"{provider.strip().upper()}_OAUTH_APP_TOKEN"
 
 
 #: Ceiling on the redirect-reachability preflight. Not a retry or backoff budget:

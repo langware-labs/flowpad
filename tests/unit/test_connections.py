@@ -32,11 +32,11 @@ def _spec(provider: str, *, connected: bool = False, identity: str = "") -> Conn
 
 
 async def test_rows_preserve_canonical_order_and_metadata(monkeypatch):
-    fake_connections(monkeypatch, [_spec("slack"), _spec("googledrive", connected=True)])
+    fake_connections(monkeypatch, [_spec("slack"), _spec("google", connected=True)])
 
     rows = await get_connections()
 
-    assert [row.provider for row in rows] == ["slack", "googledrive"]
+    assert [row.provider for row in rows] == ["slack", "google"]
     assert rows[1].connected and rows[1].scopes == ("read",)
     # `kind` IS a field now, and deliberately: this list carries every kind of
     # connection — an API key, the FlowPad account, a harness CLI login — where

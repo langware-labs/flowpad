@@ -252,7 +252,7 @@ const ProviderGlyph: React.FC<{ icon?: string; name: string; providerName: strin
   );
 
   // The whole ladder, as nested fallbacks: the provider's own identity first
-  // (`anthropic`, `googledrive` — aliases the packs resolve), then whatever the
+  // (`anthropic`, `google` — names the packs resolve), then whatever the
   // backend published, then the monogram. The hub publishes paths relative to
   // ITS static root, so many of those 404 — and a broken image falls through to
   // the monogram rather than leaving the cell empty, which would read as "this

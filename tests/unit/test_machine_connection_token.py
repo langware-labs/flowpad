@@ -36,7 +36,7 @@ async def test_a_machine_gets_a_scope_groups_own_token_and_never_the_default_one
     """A machine may not read the hub's catalogue: Gmail's token is still asked for by its own name."""
     from flow_sdk.core.oauth.provider_registry import group_credentials, token_for
 
-    held = {"GOOGLEDRIVE_OAUTH_USER_TOKEN": "drive", "GOOGLEDRIVE_GMAIL_OAUTH_USER_TOKEN": "gmail"}
+    held = {"GOOGLE_OAUTH_USER_TOKEN": "drive", "GOOGLE_GMAIL_OAUTH_USER_TOKEN": "gmail"}
 
     async def fake_call(_method, _etype, _eid=None, _action=None, sub_path=None, **_):
         if sub_path in held:
@@ -49,7 +49,7 @@ async def test_a_machine_gets_a_scope_groups_own_token_and_never_the_default_one
     assert await token_for("google", group="gmail") == "gmail"
     assert await token_for("google", group="drive") == await token_for("google") == "drive"
     assert await group_credentials("google", "drive") is None, "the default group is the provider's own token"
-    del held["GOOGLEDRIVE_GMAIL_OAUTH_USER_TOKEN"]
+    del held["GOOGLE_GMAIL_OAUTH_USER_TOKEN"]
     assert await token_for("google", group="gmail") is None, "not authorized is no token, never another group's"
 
 

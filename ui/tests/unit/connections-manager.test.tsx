@@ -330,9 +330,9 @@ describe('ConnectionsManager — a credential that is held but dead', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
-    h.providers = [{ name: 'googledrive', display_name: 'Google Drive', icon: undefined }];
-    h.statuses = { googledrive: 'NEEDS_REAUTH' };
-    h.grants = { googledrive: 'needs_reauth' };
+    h.providers = [{ name: 'google', display_name: 'Google Drive', icon: undefined }];
+    h.statuses = { google: 'NEEDS_REAUTH' };
+    h.grants = { google: 'needs_reauth' };
     h.projects = [];
     h.usage = {};
     h.blocked = false;
@@ -349,7 +349,7 @@ describe('ConnectionsManager — a credential that is held but dead', () => {
   it('runs the full flow, not attach — attaching would re-share the refused token', async () => {
     render(<ConnectionsManager projectTypeId={PROJECT} />);
     await userEvent.click(screen.getByRole('button', { name: /reconnect/i }));
-    expect(h.connect).toHaveBeenCalledWith('googledrive', 'googledrive', undefined, {});
+    expect(h.connect).toHaveBeenCalledWith('google', 'google', undefined, {});
     expect(h.attach).not.toHaveBeenCalled();
   });
 });

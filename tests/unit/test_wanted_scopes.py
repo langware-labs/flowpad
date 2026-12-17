@@ -34,7 +34,6 @@ async def test_a_writer_asks_for_drive_and_another_source_never_changes_a_reader
     reader = await _saved("gdrive", read_only=True, config={"path": "GTM/Research"})
     writer = await _saved("gdrive", config={"path": "GTM/Research"})
     assert await scopes_for_source("google", str(writer.id)) == [DRIVE]
-    assert await scopes_for_source("googledrive", str(writer.id)) == [DRIVE], "the hub's name for the same connection"
     assert await scopes_for_source("google", str(reader.id)) == [], "a writer elsewhere does not widen the reader's consent"
 
 
