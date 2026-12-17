@@ -437,7 +437,15 @@ async def _handle_auth(provider: str, request_info) -> ApiResponse:
         if scope_group.refusal:
             return ApiFailResponse(message=scope_group.refusal, data={"error_code": "unknown_scope_group"})
         group = scope_group.sent
-        # Wanting more than the group's own scopes always runs the consent that adds them.
+        # Wanting more than the group's own scopes runs the consent that adds them — unless the held sign-in
+        # is recorded as already carrying every one of them.
+        if extra and not (reauthorize or add_account):
+            from flow_sdk.core.connections.specs import _connection_user  # noqa: PLC0415
+            from flow_sdk.core.oauth.provider_registry import granted_scopes  # noqa: PLC0415
+
+            held = await granted_scopes(provider, await _connection_user(), name=scope_group.local_name)
+            if held and set(extra) <= set(held):
+                extra = []
         verification = (
             None if reauthorize or extra or add_account
             else await hub_test_provider(provider, group, scope_group.account)
