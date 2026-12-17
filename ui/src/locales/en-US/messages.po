@@ -457,7 +457,9 @@ msgstr "{0, plural, one {# error} other {# errors}}"
 msgid "{0, plural, one {# Event captured} other {# Events captured}}"
 msgstr "{0, plural, one {# Event captured} other {# Events captured}}"
 
+#. placeholder {0}: todo.reduce((n, w) => n + w.files, 0)
 #. placeholder {0}: u.paths.length
+#: src/components/footer/MdSyncChip.tsx
 #: src/components/footer/MdSyncChip.tsx
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, one {# file} other {# files}}"
@@ -545,7 +547,9 @@ msgstr "{0, plural, one {# session used this skill} other {# sessions used this 
 msgid "{0, plural, one {# session} other {# sessions}}"
 msgstr "{0, plural, one {# session} other {# sessions}}"
 
+#. placeholder {0}: todo.reduce((n, w) => n + w.unsynced.length, 0)
 #. placeholder {0}: unsynced.length
+#: src/components/footer/MdSyncChip.tsx
 #: src/components/footer/MdSyncChip.tsx
 msgid "{0, plural, one {# source} other {# sources}}"
 msgstr "{0, plural, one {# source} other {# sources}}"
@@ -1448,8 +1452,8 @@ msgid "{asked} · ended"
 msgstr "{asked} · ended"
 
 #: src/components/help/help-request.tsx
-msgid "{asker} asked you for help"
-msgstr "{asker} asked you for help"
+#~ msgid "{asker} asked you for help"
+#~ msgstr "{asker} asked you for help"
 
 #: src/components/help/help-request.tsx
 msgid "{asker} says it works"
@@ -1656,8 +1660,12 @@ msgid "{failed} of {0} failed to delete."
 msgstr "{failed} of {0} failed to delete."
 
 #: src/components/footer/MdSyncChip.tsx
-msgid "{files, plural, one {# file} other {# files}}"
-msgstr "{files, plural, one {# file} other {# files}}"
+msgid "{fileCount, plural, one {# file} other {# files}}"
+msgstr "{fileCount, plural, one {# file} other {# files}}"
+
+#: src/components/footer/MdSyncChip.tsx
+#~ msgid "{files, plural, one {# file} other {# files}}"
+#~ msgstr "{files, plural, one {# file} other {# files}}"
 
 #: src/components/status-bar/GitResolveButton.tsx
 msgid "{files} files need merging — let the assistant merge them"
@@ -2534,7 +2542,7 @@ msgstr "↑ draws from"
 msgid "↻ re-run"
 msgstr "↻ re-run"
 
-#. placeholder {0}: unsynced.length - sources.length
+#. placeholder {0}: rows.length - shown.length
 #: src/components/footer/MdSyncChip.tsx
 msgid "+ {0} more"
 msgstr "+ {0} more"
@@ -6184,11 +6192,6 @@ msgstr "Automate messages"
 msgid "Automate messages like this"
 msgstr "Automate messages like this"
 
-#: src/components/conversation/MessageBubble.tsx
-#: src/components/conversation/MessageBubble.tsx
-#~ msgid "Automate messages like this"
-#~ msgstr "Automate messages like this"
-
 #: src/components/conversation/MessageActionsMenu.tsx
 msgid "Automate messages like this…"
 msgstr "Automate messages like this…"
@@ -6230,13 +6233,13 @@ msgstr "Automation failed"
 msgid "Automation needs you"
 msgstr "Automation needs you"
 
-#: src/components/conversation/AutomateMessage.tsx
-msgid "Automation ready"
-msgstr "Automation ready"
-
 #: src/components/tags/MessageTags.tsx
 #~ msgid "Automation queue"
 #~ msgstr "Automation queue"
+
+#: src/components/conversation/AutomateMessage.tsx
+msgid "Automation ready"
+msgstr "Automation ready"
 
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/BusView.tsx
@@ -7138,6 +7141,7 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/contact-picker/CreateContactsGroupDialog.tsx
 #: src/components/contact-picker/NewHelpDeskDialog.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
+#: src/components/conversation/AutomateMessage.tsx
 #: src/components/conversation/ConversationActions.tsx
 #: src/components/conversation/ConversationActions.tsx
 #: src/components/conversation/MessageFormCard.tsx
@@ -9163,6 +9167,7 @@ msgstr "Confirm: Delete"
 #: src/components/connections-manager/flowpad-connection-row.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 #: src/components/git/GitRemoteField.tsx
+#: src/components/oauth/ConnectButton.tsx
 #: src/components/oauth/OAuthCodeFlowModal.tsx
 #: src/components/quick-create/QuickCreatePanel.tsx
 #: src/components/setup-wizard/SetupWizardDialog.tsx
@@ -10067,6 +10072,19 @@ msgstr "Could not commit and push"
 msgid "Could not confirm task permissions."
 msgstr "Could not confirm task permissions."
 
+#. placeholder {0}: m.label
+#: src/components/credentials-view/CredentialView.tsx
+msgid "Could not connect {0}"
+msgstr "Could not connect {0}"
+
+#: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
+msgid "Could not connect {key}"
+msgstr "Could not connect {key}"
+
+#: src/components/project-setup/ProjectSetupDialog.tsx
+msgid "Could not connect {name}"
+msgstr "Could not connect {name}"
+
 #: src/components/connections-manager.tsx
 msgid "Could not connect to {displayName}."
 msgstr "Could not connect to {displayName}."
@@ -10477,6 +10495,10 @@ msgstr "Could not mark it done"
 #: src/components/project-home/ProjectHomeMenu.tsx
 msgid "Could not move the project"
 msgstr "Could not move the project"
+
+#: src/pages/flow-page/workspace-child-strip.tsx
+msgid "Could not move the tab"
+msgstr "Could not move the tab"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 msgid "Could not name the invite"
@@ -15907,6 +15929,10 @@ msgstr "Find machine"
 msgid "Find or type an organization…"
 msgstr "Find or type an organization…"
 
+#: src/components/conversation/trust-marks.tsx
+msgid "Finding who this is in your address book"
+msgstr "Finding who this is in your address book"
+
 #: src/pages/hub-home/TurnOnRemoteControlDialog.tsx
 msgid "Fingerprint confirmed. Go back to Flowpad to finish."
 msgstr "Fingerprint confirmed. Go back to Flowpad to finish."
@@ -17052,7 +17078,7 @@ msgstr "Go up"
 msgid "Goes to"
 msgstr "Goes to"
 
-#: src/components/conversation/CalendarInviteCard.tsx
+#: src/components/ics-viewer/AnswerRow.tsx
 msgid "Going?"
 msgstr "Going?"
 
@@ -17393,8 +17419,8 @@ msgstr "Help desks or skills repos to load alongside it."
 #~ msgstr "Help request"
 
 #: src/components/conversation/DiagnosisCard.tsx
-msgid "Help requested"
-msgstr "Help requested"
+#~ msgid "Help requested"
+#~ msgstr "Help requested"
 
 #: src/components/credentials/VariableDetails.tsx
 msgid "Help URL"
@@ -18931,6 +18957,8 @@ msgstr "It failed without saying why."
 #: src/components/assets/editor/agent-profile/AgentEnvTab.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
 #: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
+#: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
+#: src/components/credentials-view/CredentialView.tsx
 msgid "It failed."
 msgstr "It failed."
 
@@ -21039,6 +21067,7 @@ msgstr "Mask:"
 msgid "Masked"
 msgstr "Masked"
 
+#: src/components/conversation/trust-marks.tsx
 #: src/components/inbound/AddRuleDialog.tsx
 msgid "Match"
 msgstr "Match"
@@ -21126,7 +21155,7 @@ msgid "Maximum tokens per model response"
 msgstr "Maximum tokens per model response"
 
 #: src/components/calendar-view/CalendarEntryList.tsx
-#: src/components/conversation/CalendarInviteCard.tsx
+#: src/components/ics-viewer/AnswerRow.tsx
 #: src/components/ics-viewer/IcsViewer.tsx
 msgid "Maybe"
 msgstr "Maybe"
@@ -22148,6 +22177,7 @@ msgstr "new"
 
 #: src/components/assets/AssetListView.tsx
 #: src/components/chats-navigator/ChatsFilterBar.tsx
+#: src/components/conversation/ContactDialog.tsx
 #: src/components/data-sources/status-style.ts
 #: src/components/entity-execution-panel/NewSessionPill.tsx
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
@@ -22567,9 +22597,9 @@ msgstr "Next: check again"
 msgid "no"
 msgstr "no"
 
-#: src/components/conversation/CalendarInviteCard.tsx
 #: src/components/conversation/FormAnswersCard.tsx
 #: src/components/conversation/MessageFormCard.tsx
+#: src/components/ics-viewer/AnswerRow.tsx
 msgid "No"
 msgstr "No"
 
@@ -24668,6 +24698,10 @@ msgstr "Not synced · {sourcesWord}"
 #: src/components/automations/AutomationPage.tsx
 msgid "Not tested yet"
 msgstr "Not tested yet"
+
+#: src/components/conversation/trust-marks.tsx
+msgid "Not them"
+msgstr "Not them"
 
 #: src/components/lens-viewer/TriggerLogViewer.tsx
 msgid "not triggered"
@@ -27004,6 +27038,7 @@ msgstr "Owner: {owner}"
 #~ msgid "Pack keys into credentials"
 #~ msgstr "Pack keys into credentials"
 
+#: src/components/footer/MdSyncChip.tsx
 #: src/components/project-setup/setup-labels.ts
 msgid "package"
 msgstr "package"
@@ -29214,8 +29249,16 @@ msgid "Recap selected ({0})"
 msgstr "Recap selected ({0})"
 
 #: src/components/my-tasks/MyTasksView.tsx
+#~ msgid "Recapped {age} ago"
+#~ msgstr "Recapped {age} ago"
+
+#: src/components/my-tasks/MyTasksView.tsx
 msgid "Recapped {ago}"
 msgstr "Recapped {ago}"
+
+#: src/components/my-tasks/MyTasksView.tsx
+#~ msgid "Recapped just now"
+#~ msgstr "Recapped just now"
 
 #: src/components/token-plan/TokenSourcesTree.tsx
 msgid "Received"
@@ -29324,6 +29367,7 @@ msgstr "Recipients with access to the repo open it from Git; everyone else gets 
 msgid "recommended"
 msgstr "recommended"
 
+#: src/components/credentials-view/CredentialView.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 msgid "Recommended"
 msgstr "Recommended"
@@ -29339,6 +29383,7 @@ msgstr "Recommended automations"
 #: src/components/account/user-info.tsx
 #: src/components/connections-manager.tsx
 #: src/components/connections-manager.tsx
+#: src/components/data-sources/SourceSetupButton.tsx
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
 msgid "Reconnect"
 msgstr "Reconnect"
@@ -30176,6 +30221,7 @@ msgstr "Repair with an agent"
 msgid "Repeats"
 msgstr "Repeats"
 
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/image-editor/SmartImageEditor.tsx
 msgid "Rephrase"
 msgstr "Rephrase"
@@ -31674,6 +31720,14 @@ msgstr "Same asset id in all of them — FlowPad reads only the live copy, so ed
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "Same commits as {0}"
 msgstr "Same commits as {0}"
+
+#: src/components/conversation/trust-marks.tsx
+msgid "Same person as"
+msgstr "Same person as"
+
+#: src/components/conversation/trust-marks.tsx
+msgid "Same person as a contact? Click to choose"
+msgstr "Same person as a contact? Click to choose"
 
 #: src/components/assets/editor/usage-report/UsageReportAssetEditor.tsx
 msgid "Sample prompts"
@@ -36209,8 +36263,8 @@ msgid "Tasks · {0}"
 msgstr "Tasks · {0}"
 
 #: src/components/conversation/ConversationPanel.tsx
-msgid "Tasks {0}"
-msgstr "Tasks {0}"
+#~ msgid "Tasks {0}"
+#~ msgstr "Tasks {0}"
 
 #: src/components/conversation/ConversationPanel.tsx
 #~ msgid "Tasks {openTaskCount}"
@@ -37082,6 +37136,10 @@ msgstr "the message stops showing as new"
 msgid "The message you came from — or paste any message"
 msgstr "The message you came from — or paste any message"
 
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+msgid "The model declined this request: write it another way"
+msgstr "The model declined this request: write it another way"
+
 #: src/components/inbound/InboundView.tsx
 msgid "The most specific rule wins: in a group the group, else the sender, else everything else"
 msgstr "The most specific rule wins: in a group the group, else the sender, else everything else"
@@ -37513,6 +37571,10 @@ msgstr "They"
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
 msgid "They approve the steps and what you sent along, describe the issue, and decide whether the result is sent to you."
 msgstr "They approve the steps and what you sent along, describe the issue, and decide whether the result is sent to you."
+
+#: src/components/conversation/trust-marks.tsx
+msgid "They are not: never suggested again"
+msgstr "They are not: never suggested again"
 
 #: src/components/assets/editor/changes/useDocChangesWorker.ts
 #: src/components/assets/editor/changes/useDocChangesWorker.ts
@@ -39640,9 +39702,9 @@ msgid "up to date"
 msgstr "up to date"
 
 #: src/components/data-sources/source-parts.tsx
+#: src/components/my-tasks/MyTasksView.tsx
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
-#: src/components/my-tasks/MyTasksView.tsx
 msgid "Up to date"
 msgstr "Up to date"
 
@@ -40772,6 +40834,10 @@ msgstr "Watchers register patterns via <0>Shell.addTrigger</0>; matched lines ap
 msgid "Ways to answer"
 msgstr "Ways to answer"
 
+#: src/components/credentials-view/CredentialView.tsx
+msgid "Ways to sign in"
+msgstr "Ways to sign in"
+
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "We couldn't confirm this sign-in: {statusReason}"
 msgstr "We couldn't confirm this sign-in: {statusReason}"
@@ -41663,10 +41729,10 @@ msgstr "yanked"
 msgid "yes"
 msgstr "yes"
 
-#: src/components/conversation/CalendarInviteCard.tsx
 #: src/components/conversation/CredentialValueLock.tsx
 #: src/components/conversation/FormAnswersCard.tsx
 #: src/components/conversation/MessageFormCard.tsx
+#: src/components/ics-viewer/AnswerRow.tsx
 #: src/components/open-project-component/open-project-component.tsx
 msgid "Yes"
 msgstr "Yes"
@@ -41945,8 +42011,8 @@ msgstr "your account"
 msgid "Your agent is live"
 msgstr "Your agent is live"
 
-#: src/components/conversation/CalendarInviteCard.tsx
 #: src/components/conversation/SessionCard.tsx
+#: src/components/ics-viewer/AnswerRow.tsx
 msgid "Your answer"
 msgstr "Your answer"
 

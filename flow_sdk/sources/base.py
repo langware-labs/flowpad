@@ -56,7 +56,7 @@ class Family(StrEnum):
     RECORD = "record"
     #: Messages: records threaded into the stream inbox, answered through the source.
     MESSAGE = "message"
-    #: Calendar entries: records with a start and an end, shown on the Calendar page, never in the inbox.
+    #: Calendar entries: records with a start and an end, shown on the Calendar page, never in the Stream Inbox.
     CALENDAR = "calendar"
 
 

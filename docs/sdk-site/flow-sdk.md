@@ -240,8 +240,9 @@ from flow_sdk.builtin.data_driver import DataDriver
 drive = await DataDriver.get("gdrive")
 jira = await DataDriver.get("jira")
 slack = await DataDriver.get("slack")
+calendar = await DataDriver.get("google_calendar")
 
-families = (drive.family, jira.family, slack.family)   # ("object", "record", "message")
+families = (drive.family, jira.family, slack.family, calendar.family)   # ("object", "record", "message", "calendar")
 answers = (drive.sends, jira.sends, slack.sends)       # (False, False, True)
 ```
 

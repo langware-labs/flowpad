@@ -457,7 +457,9 @@ msgstr "{0, plural, zero {لا أخطاء} one {خطأ واحد} two {خطآن} 
 msgid "{0, plural, one {# Event captured} other {# Events captured}}"
 msgstr "{0, plural, zero {لم يُلتقط أي حدث} one {تم التقاط حدث واحد} two {تم التقاط حدثين} few {تم التقاط # أحداث} many {تم التقاط # حدثًا} other {تم التقاط # حدث}}"
 
+#. placeholder {0}: todo.reduce((n, w) => n + w.files, 0)
 #. placeholder {0}: u.paths.length
+#: src/components/footer/MdSyncChip.tsx
 #: src/components/footer/MdSyncChip.tsx
 msgid "{0, plural, one {# file} other {# files}}"
 msgstr "{0, plural, zero {لا ملفات} one {ملف واحد} two {ملفان} few {# ملفات} many {# ملفًا} other {# ملف}}"
@@ -545,7 +547,9 @@ msgstr "{0, plural, zero {لم تستخدم أي جلسة هذه المهارة}
 msgid "{0, plural, one {# session} other {# sessions}}"
 msgstr "{0, plural, zero {لا جلسات} one {جلسة واحدة} two {جلستان} few {# جلسات} many {# جلسة} other {# جلسة}}"
 
+#. placeholder {0}: todo.reduce((n, w) => n + w.unsynced.length, 0)
 #. placeholder {0}: unsynced.length
+#: src/components/footer/MdSyncChip.tsx
 #: src/components/footer/MdSyncChip.tsx
 msgid "{0, plural, one {# source} other {# sources}}"
 msgstr "{0, plural, zero {لا مصادر} one {مصدر واحد} two {مصدران} few {# مصادر} many {# مصدرًا} other {# مصدر}}"
@@ -1448,8 +1452,8 @@ msgid "{asked} · ended"
 msgstr ""
 
 #: src/components/help/help-request.tsx
-msgid "{asker} asked you for help"
-msgstr ""
+#~ msgid "{asker} asked you for help"
+#~ msgstr ""
 
 #: src/components/help/help-request.tsx
 msgid "{asker} says it works"
@@ -1656,8 +1660,12 @@ msgid "{failed} of {0} failed to delete."
 msgstr "تعذر حذف {failed} من أصل {0}."
 
 #: src/components/footer/MdSyncChip.tsx
-msgid "{files, plural, one {# file} other {# files}}"
-msgstr "{files, plural, zero {لا ملفات} one {ملف واحد} two {ملفان} few {# ملفات} many {# ملفًا} other {# ملف}}"
+msgid "{fileCount, plural, one {# file} other {# files}}"
+msgstr ""
+
+#: src/components/footer/MdSyncChip.tsx
+#~ msgid "{files, plural, one {# file} other {# files}}"
+#~ msgstr "{files, plural, zero {لا ملفات} one {ملف واحد} two {ملفان} few {# ملفات} many {# ملفًا} other {# ملف}}"
 
 #: src/components/status-bar/GitResolveButton.tsx
 msgid "{files} files need merging — let the assistant merge them"
@@ -2534,7 +2542,7 @@ msgstr "↑ يُسحب من"
 msgid "↻ re-run"
 msgstr "↻ إعادة التشغيل"
 
-#. placeholder {0}: unsynced.length - sources.length
+#. placeholder {0}: rows.length - shown.length
 #: src/components/footer/MdSyncChip.tsx
 msgid "+ {0} more"
 msgstr "+ {0} أخرى"
@@ -6184,11 +6192,6 @@ msgstr ""
 msgid "Automate messages like this"
 msgstr "أتمتة رسائل مثل هذه"
 
-#: src/components/conversation/MessageBubble.tsx
-#: src/components/conversation/MessageBubble.tsx
-#~ msgid "Automate messages like this"
-#~ msgstr "أتمتة رسائل مثل هذه"
-
 #: src/components/conversation/MessageActionsMenu.tsx
 msgid "Automate messages like this…"
 msgstr "أتمتة رسائل مثل هذه…"
@@ -6230,13 +6233,13 @@ msgstr ""
 msgid "Automation needs you"
 msgstr ""
 
-#: src/components/conversation/AutomateMessage.tsx
-msgid "Automation ready"
-msgstr ""
-
 #: src/components/tags/MessageTags.tsx
 #~ msgid "Automation queue"
 #~ msgstr "قائمة انتظار الأتمتة"
+
+#: src/components/conversation/AutomateMessage.tsx
+msgid "Automation ready"
+msgstr ""
 
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/BusView.tsx
@@ -7138,6 +7141,7 @@ msgstr "تعذّر التحديث الآن — يُعرض آخر قائمة تم
 #: src/components/contact-picker/CreateContactsGroupDialog.tsx
 #: src/components/contact-picker/NewHelpDeskDialog.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
+#: src/components/conversation/AutomateMessage.tsx
 #: src/components/conversation/ConversationActions.tsx
 #: src/components/conversation/ConversationActions.tsx
 #: src/components/conversation/MessageFormCard.tsx
@@ -9163,6 +9167,7 @@ msgstr "تأكيد: حذف"
 #: src/components/connections-manager/flowpad-connection-row.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
 #: src/components/git/GitRemoteField.tsx
+#: src/components/oauth/ConnectButton.tsx
 #: src/components/oauth/OAuthCodeFlowModal.tsx
 #: src/components/quick-create/QuickCreatePanel.tsx
 #: src/components/setup-wizard/SetupWizardDialog.tsx
@@ -10067,6 +10072,19 @@ msgstr "تعذّر تنفيذ commit و push"
 msgid "Could not confirm task permissions."
 msgstr ""
 
+#. placeholder {0}: m.label
+#: src/components/credentials-view/CredentialView.tsx
+msgid "Could not connect {0}"
+msgstr ""
+
+#: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
+msgid "Could not connect {key}"
+msgstr ""
+
+#: src/components/project-setup/ProjectSetupDialog.tsx
+msgid "Could not connect {name}"
+msgstr ""
+
 #: src/components/connections-manager.tsx
 msgid "Could not connect to {displayName}."
 msgstr "تعذّر الاتصال بـ {displayName}."
@@ -10477,6 +10495,10 @@ msgstr "تعذّر وضع علامة «تم»"
 #: src/components/project-home/ProjectHomeMenu.tsx
 msgid "Could not move the project"
 msgstr "تعذّر نقل المشروع"
+
+#: src/pages/flow-page/workspace-child-strip.tsx
+msgid "Could not move the tab"
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 msgid "Could not name the invite"
@@ -15907,6 +15929,10 @@ msgstr "البحث عن جهاز"
 msgid "Find or type an organization…"
 msgstr "ابحثوا عن منظمة أو اكتبوا اسمها…"
 
+#: src/components/conversation/trust-marks.tsx
+msgid "Finding who this is in your address book"
+msgstr ""
+
 #: src/pages/hub-home/TurnOnRemoteControlDialog.tsx
 msgid "Fingerprint confirmed. Go back to Flowpad to finish."
 msgstr "تم تأكيد بصمة الإصبع. يمكن العودة إلى Flowpad للإنهاء."
@@ -17052,7 +17078,7 @@ msgstr "للأعلى"
 msgid "Goes to"
 msgstr "تُوجَّه إلى"
 
-#: src/components/conversation/CalendarInviteCard.tsx
+#: src/components/ics-viewer/AnswerRow.tsx
 msgid "Going?"
 msgstr ""
 
@@ -17393,8 +17419,8 @@ msgstr "مستودعات المساعدة أو المهارات المراد ت�
 #~ msgstr "طلب مساعدة"
 
 #: src/components/conversation/DiagnosisCard.tsx
-msgid "Help requested"
-msgstr "تم طلب المساعدة"
+#~ msgid "Help requested"
+#~ msgstr "تم طلب المساعدة"
 
 #: src/components/credentials/VariableDetails.tsx
 msgid "Help URL"
@@ -18931,6 +18957,8 @@ msgstr "فشل التشغيل دون ذكر السبب."
 #: src/components/assets/editor/agent-profile/AgentEnvTab.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
 #: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
+#: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
+#: src/components/credentials-view/CredentialView.tsx
 msgid "It failed."
 msgstr "فشلت العملية."
 
@@ -21039,6 +21067,7 @@ msgstr "القناع:"
 msgid "Masked"
 msgstr "مُخفى"
 
+#: src/components/conversation/trust-marks.tsx
 #: src/components/inbound/AddRuleDialog.tsx
 msgid "Match"
 msgstr "المطابقة"
@@ -21126,7 +21155,7 @@ msgid "Maximum tokens per model response"
 msgstr "الحد الأقصى للرموز لكل رد من النموذج"
 
 #: src/components/calendar-view/CalendarEntryList.tsx
-#: src/components/conversation/CalendarInviteCard.tsx
+#: src/components/ics-viewer/AnswerRow.tsx
 #: src/components/ics-viewer/IcsViewer.tsx
 msgid "Maybe"
 msgstr "ربما"
@@ -22148,6 +22177,7 @@ msgstr "جديد"
 
 #: src/components/assets/AssetListView.tsx
 #: src/components/chats-navigator/ChatsFilterBar.tsx
+#: src/components/conversation/ContactDialog.tsx
 #: src/components/data-sources/status-style.ts
 #: src/components/entity-execution-panel/NewSessionPill.tsx
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
@@ -22567,9 +22597,9 @@ msgstr "التالي: التحقق مجددًا"
 msgid "no"
 msgstr "لا"
 
-#: src/components/conversation/CalendarInviteCard.tsx
 #: src/components/conversation/FormAnswersCard.tsx
 #: src/components/conversation/MessageFormCard.tsx
+#: src/components/ics-viewer/AnswerRow.tsx
 msgid "No"
 msgstr "لا"
 
@@ -24668,6 +24698,10 @@ msgstr "غير متزامن · {sourcesWord}"
 #: src/components/automations/AutomationPage.tsx
 msgid "Not tested yet"
 msgstr "لم تُختبَر بعد"
+
+#: src/components/conversation/trust-marks.tsx
+msgid "Not them"
+msgstr ""
 
 #: src/components/lens-viewer/TriggerLogViewer.tsx
 msgid "not triggered"
@@ -27004,6 +27038,7 @@ msgstr ""
 #~ msgid "Pack keys into credentials"
 #~ msgstr "تجميع المفاتيح في بيانات اعتماد"
 
+#: src/components/footer/MdSyncChip.tsx
 #: src/components/project-setup/setup-labels.ts
 msgid "package"
 msgstr "حزمة"
@@ -29214,8 +29249,16 @@ msgid "Recap selected ({0})"
 msgstr ""
 
 #: src/components/my-tasks/MyTasksView.tsx
+#~ msgid "Recapped {age} ago"
+#~ msgstr ""
+
+#: src/components/my-tasks/MyTasksView.tsx
 msgid "Recapped {ago}"
 msgstr ""
+
+#: src/components/my-tasks/MyTasksView.tsx
+#~ msgid "Recapped just now"
+#~ msgstr ""
 
 #: src/components/token-plan/TokenSourcesTree.tsx
 msgid "Received"
@@ -29324,6 +29367,7 @@ msgstr "من لديهم صلاحية الوصول إلى المستودع يفت
 msgid "recommended"
 msgstr "موصى به"
 
+#: src/components/credentials-view/CredentialView.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx
 msgid "Recommended"
 msgstr "موصى به"
@@ -29339,6 +29383,7 @@ msgstr "عمليات أتمتة موصى بها"
 #: src/components/account/user-info.tsx
 #: src/components/connections-manager.tsx
 #: src/components/connections-manager.tsx
+#: src/components/data-sources/SourceSetupButton.tsx
 #: src/components/terminal/interactive-terminal/TerminalRuntimeErrorBanner.tsx
 msgid "Reconnect"
 msgstr "إعادة الاتصال"
@@ -30176,6 +30221,7 @@ msgstr "الإصلاح بواسطة وكيل"
 msgid "Repeats"
 msgstr "متكرر"
 
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/image-editor/SmartImageEditor.tsx
 msgid "Rephrase"
 msgstr ""
@@ -31674,6 +31720,14 @@ msgstr "معرّف الأصل نفسه في جميعها — يقرأ FlowPad ا
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "Same commits as {0}"
 msgstr "الإيداعات نفسها كما في {0}"
+
+#: src/components/conversation/trust-marks.tsx
+msgid "Same person as"
+msgstr ""
+
+#: src/components/conversation/trust-marks.tsx
+msgid "Same person as a contact? Click to choose"
+msgstr ""
 
 #: src/components/assets/editor/usage-report/UsageReportAssetEditor.tsx
 msgid "Sample prompts"
@@ -36209,8 +36263,8 @@ msgid "Tasks · {0}"
 msgstr ""
 
 #: src/components/conversation/ConversationPanel.tsx
-msgid "Tasks {0}"
-msgstr ""
+#~ msgid "Tasks {0}"
+#~ msgstr ""
 
 #: src/components/conversation/ConversationPanel.tsx
 #~ msgid "Tasks {openTaskCount}"
@@ -37082,6 +37136,10 @@ msgstr "تتوقف الرسالة عن الظهور كجديدة"
 msgid "The message you came from — or paste any message"
 msgstr "الرسالة التي جئتم منها — أو الصقوا أي رسالة"
 
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+msgid "The model declined this request: write it another way"
+msgstr ""
+
 #: src/components/inbound/InboundView.tsx
 msgid "The most specific rule wins: in a group the group, else the sender, else everything else"
 msgstr "تفوز القاعدة الأكثر تحديدًا: في المجموعة المجموعة، وإلا المرسل، وإلا كل ما عدا ذلك"
@@ -37513,6 +37571,10 @@ msgstr "الطرف الآخر"
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
 msgid "They approve the steps and what you sent along, describe the issue, and decide whether the result is sent to you."
 msgstr "يوافقون على الخطوات وما أرسلتموه، ويصفون المشكلة، ويقررون ما إذا كانت النتيجة ستُرسل إليكم."
+
+#: src/components/conversation/trust-marks.tsx
+msgid "They are not: never suggested again"
+msgstr ""
 
 #: src/components/assets/editor/changes/useDocChangesWorker.ts
 #: src/components/assets/editor/changes/useDocChangesWorker.ts
@@ -39640,9 +39702,9 @@ msgid "up to date"
 msgstr "محدث"
 
 #: src/components/data-sources/source-parts.tsx
+#: src/components/my-tasks/MyTasksView.tsx
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
-#: src/components/my-tasks/MyTasksView.tsx
 msgid "Up to date"
 msgstr "محدّث"
 
@@ -40772,6 +40834,10 @@ msgstr "تسجل المراقبات الأنماط عبر <0>Shell.addTrigger</0
 msgid "Ways to answer"
 msgstr "طرق الإجابة"
 
+#: src/components/credentials-view/CredentialView.tsx
+msgid "Ways to sign in"
+msgstr ""
+
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "We couldn't confirm this sign-in: {statusReason}"
 msgstr "تعذّر تأكيد تسجيل الدخول: {statusReason}"
@@ -41663,10 +41729,10 @@ msgstr "مسحوب"
 msgid "yes"
 msgstr "نعم"
 
-#: src/components/conversation/CalendarInviteCard.tsx
 #: src/components/conversation/CredentialValueLock.tsx
 #: src/components/conversation/FormAnswersCard.tsx
 #: src/components/conversation/MessageFormCard.tsx
+#: src/components/ics-viewer/AnswerRow.tsx
 #: src/components/open-project-component/open-project-component.tsx
 msgid "Yes"
 msgstr "نعم"
@@ -41945,8 +42011,8 @@ msgstr "حسابكم"
 msgid "Your agent is live"
 msgstr "وكيلكم يعمل الآن"
 
-#: src/components/conversation/CalendarInviteCard.tsx
 #: src/components/conversation/SessionCard.tsx
+#: src/components/ics-viewer/AnswerRow.tsx
 msgid "Your answer"
 msgstr "إجابتك"
 
