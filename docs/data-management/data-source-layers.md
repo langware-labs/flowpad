@@ -40,7 +40,7 @@ Each phase needs the owner's go. Phase 0 cleared the ground, 1 to 6 build the la
 | 2 | connect, test, token refresh, Google scope groups on the hub | coverage ignores the group (2); disconnect never reaches the hub (2); one account per provider (7) |
 | 3 | declare in a project, stores, vaults, sealed sharing, values for agents and terminals | no list of what is missing (3); a running agent cannot load (8); web apps and compute ops get nothing (8) |
 | 4 | deploy check; an agent's and a source's `dependencies` are read by one function | a requirement loses its group (4); two readiness functions (4) |
-| 5 | driver loader, scope (Me or project), one source per account, sync and cursor, limits and Stop, reflection, write-back, inbox, webhooks, hub routes, send and reply, pause, deployed sources | Gmail for Me cannot reach Google sign-in (5); a refused poll shows text, not Connect (5); delete leaves files behind (5) |
+| 5 | driver loader, scope (Me or project), one source per account, sync and cursor, limits and Stop, reflection, write-back, StreamInbox, webhooks, hub routes, send and reply, pause, deployed sources | Gmail for Me cannot reach Google sign-in (5); a refused poll shows text, not Connect (5); delete leaves files behind (5) |
 | 6 | project setup run, skip, steps | Me sources (6); one step per provider (6); optional connections lost (6) |
 
 ### The phases
@@ -156,7 +156,7 @@ its setup is the person's alone both ask it. `_auth` stays for `credentials` (va
 (`ingest/credentials._declared`), so a source reads a value under its own name.
 
 Not started: 5.2, 5.3 (sources reading through `load`), the other drivers of 5.6, and
-Reconnect on the inbox and calendar rows.
+Reconnect on the StreamInbox and calendar rows.
 
 **User gains:** Gmail for Me works end to end, and a broken sign-in is one click to fix. The staging Gmail test
 can be completed here.
