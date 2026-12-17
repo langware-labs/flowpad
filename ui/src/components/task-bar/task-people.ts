@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { samePerson, type TaskPerson } from '@sdk';
 import { useAuth } from '@sdk/react/hooks';
+import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { participantFromContact, useContacts } from '@src/components/contact-picker/use-contacts';
 import { personName } from '@src/components/conversation/participant-display';
 import { useTaskViewer } from '@src/hooks/use-my-email';
@@ -24,7 +25,8 @@ export function useTaskPeople(): {
 } {
   const me = useTaskViewer();
   const { cloudUser } = useAuth();
-  const { contacts } = useContacts();
+  const started = useAfterPrimaryContent();
+  const { contacts } = useContacts(undefined, started);
   return useMemo(() => {
     const person = (who: TaskPerson | null | undefined): NamedTaskPerson | null => {
       if (!who || !(who.user_id || who.email)) return null;

@@ -842,10 +842,15 @@ function BrowseableRow({
       <ContextMenuContent
         className="min-w-[13rem]"
         data-testid={`browseable-context-menu-${node.id}`}
-        // A closing menu hands focus back to the row it opened on — but never
-        // out of a text field the user is typing in by then (a rename box).
+        // A closing menu hands focus back to the row it opened on — only if
+        // focus wasn't already moved somewhere else (a rename input, a dialog,
+        // or another row focused while the menu's close animation ran).
         onCloseAutoFocus={(e) => {
-          if (document.activeElement instanceof HTMLInputElement) e.preventDefault();
+          const active = document.activeElement;
+          const inMenu = e.currentTarget instanceof Node && active instanceof Node && e.currentTarget.contains(active);
+          if (active && active !== document.body && active !== document.documentElement && !inMenu) {
+            e.preventDefault();
+          }
         }}
       >
         {menuItems.map((a, i) => {

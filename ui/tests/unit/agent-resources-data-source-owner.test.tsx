@@ -93,33 +93,42 @@ afterEach(() => {
 });
 
 describe('AgentResourcesBody — data source owner wiring (FLOWPAD-2092)', () => {
-  it('stamps the open agent as owner when adding a data source from its editor', () => {
+  it('stamps the open agent as owner when adding a data source from its editor', async () => {
     h.activeEntityTypeId = new TypeId('agent', 'agent-123');
     render(<AgentResourcesBody />);
 
     fireEvent.click(screen.getByTestId('agent-resource-add-data-source'));
 
+    await vi.waitFor(() => {
+      expect(h.dataSourceDialogProps.length).toBeGreaterThan(0);
+    });
     const lastProps = h.dataSourceDialogProps.at(-1);
     expect(lastProps?.owner).toBeInstanceOf(TypeId);
     expect(lastProps?.owner?.toString()).toBe(new TypeId('agent', 'agent-123').toString());
   });
 
-  it('passes no owner when the open asset is not an agent', () => {
+  it('passes no owner when the open asset is not an agent', async () => {
     h.activeEntityTypeId = new TypeId('markdown', 'doc-1');
     render(<AgentResourcesBody />);
 
     fireEvent.click(screen.getByTestId('agent-resource-add-data-source'));
 
+    await vi.waitFor(() => {
+      expect(h.dataSourceDialogProps.length).toBeGreaterThan(0);
+    });
     const lastProps = h.dataSourceDialogProps.at(-1);
     expect(lastProps?.owner ?? null).toBeNull();
   });
 
-  it('passes no owner when nothing is open', () => {
+  it('passes no owner when nothing is open', async () => {
     h.activeEntityTypeId = null;
     render(<AgentResourcesBody />);
 
     fireEvent.click(screen.getByTestId('agent-resource-add-data-source'));
 
+    await vi.waitFor(() => {
+      expect(h.dataSourceDialogProps.length).toBeGreaterThan(0);
+    });
     const lastProps = h.dataSourceDialogProps.at(-1);
     expect(lastProps?.owner ?? null).toBeNull();
   });

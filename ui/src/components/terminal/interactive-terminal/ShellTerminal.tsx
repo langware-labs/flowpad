@@ -10,7 +10,8 @@ import { useTheme } from 'next-themes';
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { useXtermShellAttach } from '../useXtermShellAttach';
 import { retireXterm } from './retire-xterm';
-import { XTERM_BASE_OPTIONS, applyRtlGridContract, registerOsc52ClipboardWrite, terminalScrollback } from './terminalConfig';
+import { XTERM_BASE_OPTIONS, applyRtlGridContract, registerOsc52ClipboardWrite } from './terminalConfig';
+import { terminalScrollback } from './terminalScrollback';
 import { DARK_THEME, LIGHT_THEME } from './terminalThemes';
 
 interface ShellTerminalProps {

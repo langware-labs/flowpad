@@ -1,50 +1,14 @@
-import { OwnerLoadGate } from '@src/components/project-setup/OwnerLoadGate';
-import { AgentHomeAfterLoad } from '@src/project-home-page/AgentHomeAfterLoad';
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import {
   PROVIDER_PROJECT_PARAM,
   HOME_AGENT_PARAM,
   CONSUMER_PROJECT_PARAM,
 } from '@src/project-home-page/dependency-home';
-import { PrimaryContentRegion, PrimaryContentFallback } from '@sdk/react/primary-content';
-import { SpecEditor } from '@src/components/spec-editor/SpecEditor';
+import { PrimaryContentRegion } from '@sdk/react/primary-content';
 import { useAgentContext } from '@src/components/agent-layout/agent-layout';
-import { AIConfigView } from '@src/components/ai-config-view';
-import { ArtifactsView } from '@src/components/artifacts';
-import { AssistanceViewer } from '@src/components/assistance-viewer/AssistanceViewer';
-import CodeEditor from '@src/components/code-editor/CodeEditor';
-import { AssetCompareView } from '@src/components/code-editor/AssetCompareView';
-import DiffViewer from '@src/components/code-editor/DiffViewer';
-import { DocsViewer } from '@src/components/docs-viewer/DocsViewer';
-import { ExplorerView } from '@src/components/explorer-view';
-import { HooksManager } from '@src/components/hooks-manager';
-import { LensViewer } from '@src/components/lens-viewer';
-import { MachineOverview } from '@src/components/machine-overview/machine-overview';
-import { MarkdownViewer } from '@src/components/markdown-viewer';
-import { SettingsView } from '@src/components/settings-view/SettingsView';
-import { PreferencesView } from '@src/components/preferences-view/PreferencesView';
-import { DesktopPage } from '@src/pages/desktop/DesktopPage';
-import { TasksRedirect } from '@src/components/tasks-viewer/TasksRedirect';
-import { HomeLanding } from '@src/pages/home-landing';
-import { HubHome } from '@src/pages/hub-home/HubHome';
-import { HubRecordsView } from '@src/pages/hub-browse/HubRecordsView';
-import { HubEntityView } from '@src/pages/hub-browse/HubEntityView';
-import { HubProjectPage } from '@src/pages/hub-project/HubProjectPage';
-import { LiveStatus } from '@src/pages/live-status';
-import { SearchView } from '@src/pages/search-view/SearchView';
 
 import { PageId } from '@sdk';
 import { useAuth } from '@sdk/react/hooks';
-import { AssetsPage } from '@src/components/assets/AssetsPage';
-import { HubAssetsPage } from '@src/components/assets/HubAssetsPage';
-import { CollaborationPage, LiveSessionView } from '@src/components/collaboration';
-import { CredentialsView } from '@src/components/credentials-view/CredentialsView';
-import { CapabilitiesView } from '@src/components/capabilities-view';
-import { ConversationRoute } from '@src/components/conversation';
-import { StreamInboxView } from '@src/components/stream-inbox-view/StreamInboxView';
-import { AgentStreamInboxView } from '@src/components/stream-inbox-view/AgentStreamInboxView';
-import { TabbedTerminal } from '@src/components/terminal';
-import { HubTerminal } from '@src/components/terminal/HubTerminal';
-import { WebappViewer } from '@src/components/webapp-viewer';
 import { useActiveViewer } from '@src/hooks/flow-hooks';
 import { useViewerStore } from '@src/hooks/flow-hooks/useViewerStore';
 import { Tab, tabForDockKey } from '@sdk';
@@ -60,20 +24,134 @@ import {
   POPOUT_NAVIGATOR_POLICY,
 } from '@src/components/navigator-panel/NavigatorPanel';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { SpecRoute } from '@src/pages/spec/SpecRoute';
-import { GraphContextViewer } from '@src/components/graph-context/GraphContextViewer';
-import { DiagnosisViewer } from '@src/components/diagnosis-viewer/DiagnosisViewer';
 import { useSurveyStore } from '@src/store/use-survey-store';
 import { TabLifecycleState } from '@sdk';
 import { DockLoadErrorView } from '@src/components/agent-layout/DockLoadErrorView';
 import { useDockLoadError } from '@src/routes/loaders/dock-load-error-store';
 import { ViewType, VIEWER_REGISTRY } from '@src/types/ViewType';
 import { ContentEpochContext } from '@src/contexts/content-epoch-context';
-import { OrganizationPage } from '@src/components/organization/organization-page';
 import { useIsVibe } from '@src/components/view-mode';
 import { AlertTriangle } from 'lucide-react';
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo } from 'react';
 import { lazyWebglView } from '@src/components/graph-view/webglSupport';
+
+// Lazy-loaded dock views: only the active view is downloaded on cold route loads,
+// keeping non-shell trees (assets, conversation, milkdown, code-editor, hub views, …)
+// off the /dock/shell hydration critical path.
+const TabbedTerminal = lazy(() => import('@src/components/terminal/TabbedTerminal'));
+const OwnerLoadGate = lazy(() =>
+  import('@src/components/project-setup/OwnerLoadGate').then((m) => ({ default: m.OwnerLoadGate })),
+);
+const AgentHomeAfterLoad = lazy(() =>
+  import('@src/project-home-page/AgentHomeAfterLoad').then((m) => ({ default: m.AgentHomeAfterLoad })),
+);
+const SpecEditor = lazy(() =>
+  import('@src/components/spec-editor/SpecEditor').then((m) => ({ default: m.SpecEditor })),
+);
+const AIConfigView = lazy(() =>
+  import('@src/components/ai-config-view').then((m) => ({ default: m.AIConfigView })),
+);
+const ArtifactsView = lazy(() =>
+  import('@src/components/artifacts').then((m) => ({ default: m.ArtifactsView })),
+);
+const AssistanceViewer = lazy(() =>
+  import('@src/components/assistance-viewer/AssistanceViewer').then((m) => ({ default: m.AssistanceViewer })),
+);
+const CodeEditor = lazy(() => import('@src/components/code-editor/CodeEditor'));
+const AssetCompareView = lazy(() =>
+  import('@src/components/code-editor/AssetCompareView').then((m) => ({ default: m.AssetCompareView })),
+);
+const DiffViewer = lazy(() => import('@src/components/code-editor/DiffViewer'));
+const DocsViewer = lazy(() =>
+  import('@src/components/docs-viewer/DocsViewer').then((m) => ({ default: m.DocsViewer })),
+);
+const ExplorerView = lazy(() =>
+  import('@src/components/explorer-view').then((m) => ({ default: m.ExplorerView })),
+);
+const HooksManager = lazy(() =>
+  import('@src/components/hooks-manager').then((m) => ({ default: m.HooksManager })),
+);
+const LensViewer = lazy(() =>
+  import('@src/components/lens-viewer').then((m) => ({ default: m.LensViewer })),
+);
+const MachineOverview = lazy(() =>
+  import('@src/components/machine-overview/machine-overview').then((m) => ({ default: m.MachineOverview })),
+);
+const MarkdownViewer = lazy(() =>
+  import('@src/components/markdown-viewer').then((m) => ({ default: m.MarkdownViewer })),
+);
+const SettingsView = lazy(() =>
+  import('@src/components/settings-view/SettingsView').then((m) => ({ default: m.SettingsView })),
+);
+const PreferencesView = lazy(() =>
+  import('@src/components/preferences-view/PreferencesView').then((m) => ({ default: m.PreferencesView })),
+);
+const DesktopPage = lazy(() =>
+  import('@src/pages/desktop/DesktopPage').then((m) => ({ default: m.DesktopPage })),
+);
+const TasksRedirect = lazy(() =>
+  import('@src/components/tasks-viewer/TasksRedirect').then((m) => ({ default: m.TasksRedirect })),
+);
+const HomeLanding = lazy(() =>
+  import('@src/pages/home-landing').then((m) => ({ default: m.HomeLanding })),
+);
+const HubHome = lazy(() => import('@src/pages/hub-home/HubHome').then((m) => ({ default: m.HubHome })));
+const HubRecordsView = lazy(() =>
+  import('@src/pages/hub-browse/HubRecordsView').then((m) => ({ default: m.HubRecordsView })),
+);
+const HubEntityView = lazy(() =>
+  import('@src/pages/hub-browse/HubEntityView').then((m) => ({ default: m.HubEntityView })),
+);
+const HubProjectPage = lazy(() =>
+  import('@src/pages/hub-project/HubProjectPage').then((m) => ({ default: m.HubProjectPage })),
+);
+const LiveStatus = lazy(() => import('@src/pages/live-status').then((m) => ({ default: m.LiveStatus })));
+const SearchView = lazy(() =>
+  import('@src/pages/search-view/SearchView').then((m) => ({ default: m.SearchView })),
+);
+const AssetsPage = lazy(() =>
+  import('@src/components/assets/AssetsPage').then((m) => ({ default: m.AssetsPage })),
+);
+const HubAssetsPage = lazy(() =>
+  import('@src/components/assets/HubAssetsPage').then((m) => ({ default: m.HubAssetsPage })),
+);
+const CollaborationPage = lazy(() =>
+  import('@src/components/collaboration').then((m) => ({ default: m.CollaborationPage })),
+);
+const LiveSessionView = lazy(() =>
+  import('@src/components/collaboration').then((m) => ({ default: m.LiveSessionView })),
+);
+const CredentialsView = lazy(() =>
+  import('@src/components/credentials-view/CredentialsView').then((m) => ({ default: m.CredentialsView })),
+);
+const CapabilitiesView = lazy(() =>
+  import('@src/components/capabilities-view').then((m) => ({ default: m.CapabilitiesView })),
+);
+const ConversationRoute = lazy(() =>
+  import('@src/components/conversation').then((m) => ({ default: m.ConversationRoute })),
+);
+const StreamInboxView = lazy(() =>
+  import('@src/components/stream-inbox-view/StreamInboxView').then((m) => ({ default: m.StreamInboxView })),
+);
+const AgentStreamInboxView = lazy(() =>
+  import('@src/components/stream-inbox-view/AgentStreamInboxView').then((m) => ({ default: m.AgentStreamInboxView })),
+);
+const HubTerminal = lazy(() =>
+  import('@src/components/terminal/HubTerminal').then((m) => ({ default: m.HubTerminal })),
+);
+const WebappViewer = lazy(() =>
+  import('@src/components/webapp-viewer').then((m) => ({ default: m.WebappViewer })),
+);
+const SpecRoute = lazy(() => import('@src/pages/spec/SpecRoute').then((m) => ({ default: m.SpecRoute })));
+const GraphContextViewer = lazy(() =>
+  import('@src/components/graph-context/GraphContextViewer').then((m) => ({ default: m.GraphContextViewer })),
+);
+const DiagnosisViewer = lazy(() =>
+  import('@src/components/diagnosis-viewer/DiagnosisViewer').then((m) => ({ default: m.DiagnosisViewer })),
+);
+const OrganizationPage = lazy(() =>
+  import('@src/components/organization/organization-page').then((m) => ({ default: m.OrganizationPage })),
+);
 
 // Lazy-loaded: GraphView pulls in sigma.js + @sigma/node-image, which run
 // WebGL init (gl.getParameter) at module load. Importing it eagerly crashes
@@ -305,7 +383,7 @@ function ContentPanelBody({
     switch (vt) {
       case ViewType.WORLDVIEW:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <WorldView />
           </Suspense>
         );
@@ -319,7 +397,7 @@ function ContentPanelBody({
       case ViewType.ASSET_LIST:
         // The hub home's summary chips open their table here (hub-counters.tsx).
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <AssetListView />
           </Suspense>
         );
@@ -342,31 +420,31 @@ function ContentPanelBody({
         return <CredentialsView />;
       case ViewType.LLM_ENDPOINTS:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <LlmEndpointsView pointer={currentDock?.pointer} />
           </Suspense>
         );
       case ViewType.NOTIFICATIONS:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <NotificationsView pointer={currentDock?.pointer} />
           </Suspense>
         );
       case ViewType.TOKEN_PLAN:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <TokenPlanView pointer={currentDock?.pointer} />
           </Suspense>
         );
       case ViewType.INBOUND:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <InboundView pointer={currentDock?.pointer} />
           </Suspense>
         );
       case ViewType.MY_TASKS:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <MyTasksView pointer={currentDock?.pointer} />
           </Suspense>
         );
@@ -454,7 +532,7 @@ function ContentPanelBody({
         return <MarkdownViewer />;
       case ViewType.SURVEY:
         return activeSurveyData && onSurveyComplete ? (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <SurveyView surveyData={activeSurveyData} onComplete={onSurveyComplete} />
           </Suspense>
         ) : (
@@ -469,7 +547,7 @@ function ContentPanelBody({
       // DESK only: every fact it renders is a box fact, and its box action 404s on the hub.
       case ViewType.LLM_SOURCES:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <LlmSourcesView pointer={currentDock?.pointer} />
           </Suspense>
         );
@@ -477,7 +555,7 @@ function ContentPanelBody({
       // `llm-setup-pointer.ts`.
       case ViewType.LLM_SETUP:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <LlmSetupView />
           </Suspense>
         );
@@ -487,13 +565,13 @@ function ContentPanelBody({
       // The same screen as the hub page's: every claim is the hub's, "This computer" is one more place.
       case ViewType.INBOUND:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <InboundView pointer={currentDock?.pointer} />
           </Suspense>
         );
       case ViewType.MY_TASKS:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <MyTasksView pointer={currentDock?.pointer} />
           </Suspense>
         );
@@ -517,7 +595,7 @@ function ContentPanelBody({
       // before render (retired-views.ts).
       case ViewType.AUTOMATIONS:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <AutomationsView />
           </Suspense>
         );
@@ -525,91 +603,91 @@ function ContentPanelBody({
         return <CapabilitiesView />;
       case ViewType.SHOW:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <ShowView />
           </Suspense>
         );
       case ViewType.ASK:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <AskView />
           </Suspense>
         );
       case ViewType.ASSISTANT:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <AssistantPopoutView />
           </Suspense>
         );
       case ViewType.APPS:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <AppHost />
           </Suspense>
         );
       case ViewType.GRAPH:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <GraphView />
           </Suspense>
         );
       case ViewType.WORLDVIEW:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <WorldView />
           </Suspense>
         );
       case ViewType.TAG:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <TagGraphView />
           </Suspense>
         );
       case ViewType.SUBGRAPH:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <GenericSubgraphView />
           </Suspense>
         );
       case ViewType.GRAPH_WORKFLOWS:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <GraphWorkflowsView />
           </Suspense>
         );
       case ViewType.ASSET_LIST:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <AssetListView />
           </Suspense>
         );
       case ViewType.DATA_SOURCES:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <DataSourcesView />
           </Suspense>
         );
       case ViewType.SCHEMA_TREE:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <SchemaTreeView />
           </Suspense>
         );
       case ViewType.RAG:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <RagView />
           </Suspense>
         );
       case ViewType.PROCESS_RUNS:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <RunsView />
           </Suspense>
         );
       case ViewType.K_BROWSER:
         return (
-          <Suspense fallback={<PrimaryContentFallback />}>
+          <Suspense fallback={<ScreenLoading />}>
             <DocsGraphView />
           </Suspense>
         );
@@ -746,7 +824,9 @@ function ContentPanelBody({
               Undefined for every other host, which keeps the default a plain
               uncontrolled body. */}
           <div key={contentEpoch} className="absolute inset-0 mt-0 h-full flex-1 overflow-auto">
-            <ContentEpochContext.Provider value={contentEpoch}>{body}</ContentEpochContext.Provider>
+            <ContentEpochContext.Provider value={contentEpoch}>
+              <Suspense fallback={<ScreenLoading />}>{body}</Suspense>
+            </ContentEpochContext.Provider>
           </div>
         </div>
       </div>

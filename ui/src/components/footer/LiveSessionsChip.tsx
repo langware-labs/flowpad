@@ -2,6 +2,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { RemoteWorkerSession, RemoteWorkerSessionStatus } from '@sdk';
 import { sessionRole } from '@src/hooks/useConversationSessions';
 import { useAuth } from '@sdk/react/hooks';
+import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { byWorkerSessionActivityDesc, sessionsQuery } from '@src/hooks/useRemoteWorkerSessions';
 import { isLiveSessionOpen } from '@src/components/conversation/session-card-state';
@@ -51,7 +52,8 @@ export function LiveSessionsChip() {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
   const [open, setOpen] = useState(false);
-  const { data: sessions = [] } = useEntitiesQuery<RemoteWorkerSession>(sessionsQuery);
+  const started = useAfterPrimaryContent();
+  const { data: sessions = [] } = useEntitiesQuery<RemoteWorkerSession>(sessionsQuery, { enabled: started });
 
   // Not memoized: Date.now() must be read each render for the expiry check.
   const now = Date.now();

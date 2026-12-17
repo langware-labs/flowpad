@@ -1,6 +1,7 @@
 import { type Wizard } from '@sdk';
 import { isTerminal } from '@sdk/activity';
 import { useContext, useEntity } from '@sdk/react/hooks';
+import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { useEffect, useState } from 'react';
 
 import { pickLiveActivity, useActivitySpec } from '@src/store/activity-store';
@@ -14,11 +15,12 @@ import { findSetupWizard } from './open-setup-wizard';
  */
 export function useFirstRunWizard(): { wizard: Wizard | undefined; live: boolean } {
   const { isDesktop } = useContext();
+  const started = useAfterPrimaryContent();
   // Found once: the wizard ships with the app, so its address never changes. A plain effect, not a
   // query — this runs in the footer, and needs nothing from the query cache.
   const [setup, setSetup] = useState<Wizard | undefined>();
   useEffect(() => {
-    if (!isDesktop) return undefined;
+    if (!isDesktop || !started) return undefined;
     let cancelled = false;
     findSetupWizard()
       .then((found) => {
@@ -30,7 +32,7 @@ export function useFirstRunWizard(): { wizard: Wizard | undefined; live: boolean
     return () => {
       cancelled = true;
     };
-  }, [isDesktop]);
+  }, [isDesktop, started]);
   const { data: wizard } = useEntity<Wizard>(setup?.typeId ?? null, { watch: true, enabled: Boolean(setup) });
 
   // The same two nodes `useWizardRun` reads: an attended run scopes its activity to the wizard,

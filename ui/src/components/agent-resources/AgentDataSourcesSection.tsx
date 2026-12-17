@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Plus, Trash2, Unlink } from 'lucide-react';
 import { DataSource, Project, TypeId, type DependencyState } from '@sdk';
 import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator';
 import { useProjectDependencies } from '@src/hooks/use-project-dependencies';
 import { NavigatorSection } from '@src/components/navigator-panel/NavigatorSection';
-import { DataSourceDialog } from '@src/components/data-sources/DataSourceDialog';
 import { isKnowledgeSource, isMessageDriverSpec, useSourceSpecs } from '@src/components/data-sources/use-source-specs';
 import { sourceIcon } from '@src/components/data-sources/source-icon';
 import { statusStyle } from '@src/components/data-sources/status-style';
@@ -19,6 +18,10 @@ import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
 import { notify } from '@src/notifications';
 import { Empty, IconButton, ResourceRow } from './parts';
+
+const DataSourceDialog = lazy(() =>
+  import('@src/components/data-sources/DataSourceDialog').then((m) => ({ default: m.DataSourceDialog })),
+);
 
 /** Only parse identity here. Dependency membership and paths come from the server. */
 function sourceTypeId(state: DependencyState): TypeId | null {
@@ -206,6 +209,10 @@ export function AgentDataSourcesSection({ project, agent, ownedSources, sourcesL
     {deps.error && <p className="px-3 pb-2 text-xs text-destructive" role="alert">{deps.error}</p>}
     {changed && <p className="px-3 pb-2 text-xs text-muted-foreground" role="status"><Trans>Changes apply to new sessions.</Trans></p>}
     {adding && project && agent && <AddProjectSourceDialog key={`${project.id}:${agent.toString()}`} project={project} agent={agent} onClose={() => setAdding(false)} onConnect={() => { setAdding(false); setConnecting(true); }} onAdded={() => { setChanged(true); void deps.refetch(); }} />}
-    {connecting && <DataSourceDialog open onOpenChange={setConnecting} owner={agent} only={(spec) => !isMessageDriverSpec(spec)} />}
+    {connecting && (
+      <Suspense fallback={null}>
+        <DataSourceDialog open onOpenChange={setConnecting} owner={agent} only={(spec) => !isMessageDriverSpec(spec)} />
+      </Suspense>
+    )}
   </>;
 }

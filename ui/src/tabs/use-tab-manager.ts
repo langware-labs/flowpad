@@ -16,6 +16,7 @@ import {
   type TabScope,
 } from '@sdk';
 import { useContext } from '@sdk/react/hooks';
+import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { useEmbeddedTab } from '@src/tabs/embedded-tab';
 import { lastKnownTab } from '@src/tabs/project-entry';
 import { closeTabsWithLifecycle } from '@src/tabs/tab-content-lifecycle';
@@ -162,6 +163,7 @@ export interface UseTabProjectBucketsResult {
 
 export function useTabProjectBuckets(): UseTabProjectBucketsResult {
   const tabs = useAllTabs();
+  const started = useAfterPrimaryContent();
   const { grouped, globalTabCount } = useMemo(() => {
     const { counts, globalTabCount: globalCount } = projectTabCounts(tabs);
     return { grouped: Array.from(counts.entries()), globalTabCount: globalCount };
@@ -169,6 +171,7 @@ export function useTabProjectBuckets(): UseTabProjectBucketsResult {
   const [status, setStatus] = useState<ReadonlyMap<string, BucketState>>(() => new Map());
 
   useEffect(() => {
+    if (!started) return;
     const toCheck = grouped
       .map(([id]) => id)
       .filter((id) => {
@@ -202,7 +205,7 @@ export function useTabProjectBuckets(): UseTabProjectBucketsResult {
     return () => {
       cancelled = true;
     };
-  }, [grouped, status]);
+  }, [grouped, started, status]);
 
   // One close-all for every scope, project or Global. The set comes from the
   // SAME unfiltered snapshot the counts come from, keyed on the raw

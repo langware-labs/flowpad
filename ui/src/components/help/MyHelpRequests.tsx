@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { helpRequests, type HelpRequestRow } from '@sdk';
+import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { CircleCheck, CircleDot, Clock, LifeBuoy, User, X } from 'lucide-react';
 import { COMPACT } from '@src/components/conversation/CategoryChips';
 import { RowActions } from '@src/components/conversation/RowActions';
@@ -14,8 +15,10 @@ const SHOWN = 8;
 
 /** My help requests, newest first — read again whenever `refresh` changes. */
 export function useHelpRequests(refresh: unknown): HelpRequestRow[] {
+  const started = useAfterPrimaryContent();
   const [rows, setRows] = useState<HelpRequestRow[]>([]);
   useEffect(() => {
+    if (!started) return;
     let live = true;
     void helpRequests()
       .catch((): HelpRequestRow[] => [])
@@ -23,7 +26,7 @@ export function useHelpRequests(refresh: unknown): HelpRequestRow[] {
     return () => {
       live = false;
     };
-  }, [refresh]);
+  }, [refresh, started]);
   return rows;
 }
 

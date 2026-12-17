@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { adjusted } from '../../adjustableTimeout';
 import { selectViewMode } from '../_shared/view-mode';
-import { destroyVibeFixture, seedLastVibeChat, type VibeFixture } from '../vibe/_helpers';
+import { API, destroyVibeFixture, seedLastVibeChat, type VibeFixture } from '../vibe/_helpers';
 
 /**
  * Every scenario of the journey runtime, driven the way a person drives one.
@@ -87,6 +87,15 @@ async function buildOutsideVibe(): Promise<void> {
   await expect(page.locator('[data-tag="ViewModeChat"]:visible').first()).toBeVisible();
   await selectViewMode(page, 'standard');
   await expect(workspace()).toHaveCount(0);
+  // `viewModeMemory` persists `last_mode` asynchronously; wait for it to land before
+  // `launch()` reloads the page and aborts an in-flight save.
+  await expect
+    .poll(async () => {
+      const res = await page.request.get(`${API}/api/v1/graph/agentic_process/${fixture.processId}`);
+      const body = (await res.json()) as { data?: { last_mode?: string } };
+      return body.data?.last_mode;
+    })
+    .toBe('standard');
 }
 
 /** Start from the beginning, through the tray's own Start/Restart. */

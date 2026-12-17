@@ -60,13 +60,16 @@ describe('rail Chats keeps the session mode (no mocks)', () => {
     // 3. Stream Inbox, then Chats — through the real rail buttons.
     const rail = (id: string) => container.querySelector<HTMLButtonElement>(`[data-rail-item="${id}"]`)!;
     await waitFor(() => expect(rail('stream_inbox')).toBeTruthy());
+    // The app boots on the Stream Inbox, and a click on the screen already shown does nothing:
+    // wait until the chat is the one on screen.
+    await waitFor(() => expect(rail('stream_inbox').dataset.active).not.toBe('true'), { timeout: 10000 });
     act(() => {
       fireEvent.click(rail('stream_inbox'));
     });
     await waitFor(() => expect(router.state.location.pathname).toBe('/dock/stream_inbox'));
     // A click on Chats while it still shows active opens its "Needs you" menu, not the session:
     // wait until the rail has caught up with the URL, as a person's click would.
-    await waitFor(() => expect(rail('chats').dataset.active).not.toBe('true'));
+    await waitFor(() => expect(rail('chats').dataset.active).not.toBe('true'), { timeout: 10000 });
     act(() => {
       fireEvent.click(rail('chats'));
     });

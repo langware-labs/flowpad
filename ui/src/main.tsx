@@ -25,6 +25,7 @@ function defineGlobals() {
     (window as any).AgenticProcess = sdk.AgenticProcess;
     (window as any).Shell = sdk.Shell;
   });
+  (window as any).__flowpadRouter = router;
 }
 
 // NOTE: the renderer deliberately does NOT bind the X1/X2 mouse buttons.

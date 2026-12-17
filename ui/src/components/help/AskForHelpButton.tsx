@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ArrowDownLeft, ArrowUpRight, LifeBuoy, ListTodo, type LucideIcon, Maximize2, Plus } from 'lucide-react';
 import { Conversation, type HelpOrigin, PageId, settleTicket, taskAssignee, taskReporter, TypeId } from '@sdk';
@@ -20,12 +20,15 @@ import {
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { AskForHelpDialog } from './AskForHelpDialog';
 import { HelpAsk } from './help-request';
 import { HelpRequestList, useHelpRequests } from './MyHelpRequests';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { ViewType } from '@src/types/ViewType';
+
+const AskForHelpDialog = lazy(() =>
+  import('./AskForHelpDialog').then((m) => ({ default: m.AskForHelpDialog })),
+);
 
 /**
  * "Count me in" — the app's SINGLE get-help affordance, in the top bar, marked by
@@ -265,18 +268,20 @@ export function AskForHelpButton({
       )}
 
       {dialogOpen && (
-        <AskForHelpDialog
-          open={dialogOpen}
-          onOpenChange={setDialogOpen}
-          projectId={projectId}
-          sessionTypeId={sessionTypeId}
-          origin={origin}
-          openTasks={rows}
-          onOpenExisting={(row) => {
-            setDialogOpen(false);
-            openRow(row);
-          }}
-        />
+        <Suspense fallback={null}>
+          <AskForHelpDialog
+            open={dialogOpen}
+            onOpenChange={setDialogOpen}
+            projectId={projectId}
+            sessionTypeId={sessionTypeId}
+            origin={origin}
+            openTasks={rows}
+            onOpenExisting={(row) => {
+              setDialogOpen(false);
+              openRow(row);
+            }}
+          />
+        </Suspense>
       )}
     </>
   );
