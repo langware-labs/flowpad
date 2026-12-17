@@ -142,6 +142,8 @@ class LocalOAuthProvider:
     display_name: str
     user_credentials_name: str
     icon: Optional[str] = None
+    #: The provider's own page where a person sees and removes what they granted; setup links it beside Connect.
+    manage_url: str = ""
     kind: OAuthFlowKind = OAuthFlowKind.LOOPBACK
     scopes: tuple[str, ...] = ()
     #: Scopes a connect adds only when a data source on this machine needs them, to read or to write
@@ -199,6 +201,7 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
     GITHUB: LocalOAuthProvider(
         name=GITHUB,
         display_name="GitHub",
+        manage_url="https://github.com/settings/applications",
         user_credentials_name="github_credentials",
         icon="Github",
         # The DESKTOP-only grant. Preferred only when the hub cannot run the real
@@ -228,6 +231,7 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
         token_request_json=True,
         manual_redirect_uri="https://platform.claude.com/oauth/code/callback",
         display_name="Anthropic",
+        manage_url="https://console.anthropic.com/",
         user_credentials_name="anthropic_credentials",
         icon="ClaudeCode",
         kind=OAuthFlowKind.LOOPBACK,
@@ -257,6 +261,7 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
     GOOGLE: LocalOAuthProvider(
         name=GOOGLE,
         display_name="Google",
+        manage_url="https://myaccount.google.com/permissions",
         user_credentials_name="google_credentials",
         icon="Google",
         # Run by the hub: it holds the client, the registered callback, the scope groups and the accounts.
@@ -312,6 +317,7 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
     MICROSOFT: LocalOAuthProvider(
         name=MICROSOFT,
         display_name="Microsoft",
+        manage_url="https://myaccount.microsoft.com/",
         user_credentials_name="microsoft_credentials",
         icon="Microsoft",
         # GOOGLE's shape, NOT Slack's, and the difference is load-bearing. A
@@ -372,6 +378,7 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
     SLACK: LocalOAuthProvider(
         name=SLACK,
         display_name="Slack",
+        manage_url="https://slack.com/apps/manage",
         user_credentials_name="slack_credentials",
         icon="Slack",
         # The hub runs this one: it holds the client secret, and Slack matches
@@ -407,6 +414,7 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
     ATLASSIAN: LocalOAuthProvider(
         name=ATLASSIAN,
         display_name="Atlassian",
+        manage_url="https://id.atlassian.com/manage-profile/apps",
         user_credentials_name="atlassian_credentials",
         icon="Atlassian",
         # Same shape as Slack: the hub holds the client secret and the
@@ -430,6 +438,7 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
     LINEAR: LocalOAuthProvider(
         name=LINEAR,
         display_name="Linear",
+        manage_url="https://linear.app/settings/account/security",
         user_credentials_name="linear_credentials",
         icon="Linear",
         # Hub-run code flow, like Slack and Atlassian.
@@ -452,6 +461,7 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
     ZOOM: LocalOAuthProvider(
         name=ZOOM,
         display_name="Zoom",
+        manage_url="https://marketplace.zoom.us/user/installed",
         user_credentials_name="zoom_credentials",
         icon="Zoom",
         # Hub-run code flow, like Slack and Linear: the hub holds the client
@@ -546,6 +556,7 @@ _PROVIDERS: dict[str, LocalOAuthProvider] = {
     GITLAB: LocalOAuthProvider(
         name=GITLAB,
         display_name="GitLab",
+        manage_url="https://gitlab.com/-/user_settings/applications",
         user_credentials_name="gitlab_credentials",
         # lucide ships this one, so the name is all the frontend needs.
         icon="Gitlab",

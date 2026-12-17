@@ -278,7 +278,8 @@ list's rows for a sign-in a project declared but nobody holds (setup asks for th
 `kind: oauth` left from before is refused at load and listed with a Rewrite (`flow credentials rewrite <name>`):
 the project's own becomes an entry of its `flow.json` naming the connection; one a source installed (`derived`), or
 a person's own, is only removed. A row of that kind still in the index is never read (`credentials_in_scope`).
-**Cost:** a connection row in setup no longer has the provider's "manage access" link the template carried.
+The provider's "manage access" link the template carried is now the provider's own (`LocalOAuthProvider.manage_url`),
+and setup's connection row shows it.
 
 9.2 done (approved 2026-12-17): a `credential.json` that marks its either-or on the variables (`required: ONE_OF`, no
 `signin_methods`) is refused at load with the command that fixes it. `flow credentials rewrite <name>` (the Rewrite

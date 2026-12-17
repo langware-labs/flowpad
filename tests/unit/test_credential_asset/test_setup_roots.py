@@ -291,6 +291,7 @@ async def test_a_connection_the_projects_flow_json_names_is_its_need_and_always_
     (slack,) = [r for r in await project_setup.collect_requirements(project) if r.is_oauth]
     assert (slack.requirement.name, slack.requirement.scopes, slack.used_by) == ("slack", ["chat:write"], ["project"])
     assert slack.required and slack.can_skip_always, slack.why_not_always
+    assert slack.help_url == "https://slack.com/apps/manage", "the provider's own manage-access page"
 
     await project_setup._uninstall(project, slack.roots)
     assert not [r for r in await project_setup.collect_requirements(project) if r.is_oauth]

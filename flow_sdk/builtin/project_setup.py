@@ -474,6 +474,7 @@ async def _connections(
     for all of them — say it is held. Nothing is written: a connection is the person's, never a file."""
     from flow_sdk.builtin.credential_service import _provider_title  # noqa: PLC0415
     from flow_sdk.builtin.credential_status import _grant_key, grant_states  # noqa: PLC0415
+    from flow_sdk.core.oauth.provider_registry import get_local_provider  # noqa: PLC0415
 
     if not wanted:
         return []
@@ -497,6 +498,7 @@ async def _connections(
             # Optional for every root that needs it: a suggestion, listed after what is required, never counted.
             required=not conn.optional,
             title=title,
+            help_url=getattr(get_local_provider(provider), "manage_url", "") or "",
             typeid=str(project.typeid),
             satisfied=state == "connected",
             used_by=_names(conn.roots),
