@@ -115,9 +115,10 @@ async def test_the_runner_owns_the_slot_for_the_whole_turn():
 
 
 @pytest.mark.asyncio
-async def test_a_turn_nothing_can_fund_ends_the_process_failed():
+async def test_a_turn_nothing_can_fund_ends_the_process_failed(tmp_path):
     """A driver's funding refusal runs as the turn's failure: the chat hears it, the process
-    latches FAILED, the worker never starts, and the slot is released like any turn's."""
+    latches FAILED, the worker never starts, no empty tee is pre-touched, and the slot is
+    released like any turn's."""
     from flow_sdk.builtin.agentic_process import session_status as ss
     from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import WorkerSpawnError
 
@@ -126,6 +127,7 @@ async def test_a_turn_nothing_can_fund_ends_the_process_failed():
     process = _FakeProcess(calls)
     process.emit_flow_data = lambda payload: _record(emitted, payload)  # type: ignore[method-assign]
     started: list[bool] = []
+    tee_path = tmp_path / "refused_transcript.jsonl"
 
     class _NeverWorker(_FakeWorker):
         async def execute(self, *, prompt, context):  # noqa: ARG002
@@ -133,14 +135,18 @@ async def test_a_turn_nothing_can_fund_ends_the_process_failed():
             return
             yield  # pragma: no cover
 
+    worker = _NeverWorker()
+    worker.transcript_path = tee_path
+
     try:
-        await _run(process, _NeverWorker(), setup_error=WorkerSpawnError("fakevendor", "no usable LLM source"))
+        await _run(process, worker, setup_error=WorkerSpawnError("fakevendor", "no usable LLM source"))
         for _ in range(20):
             if "end_headless_turn" in calls:
                 break
             await asyncio.sleep(0)
 
         assert started == []
+        assert not tee_path.exists(), "a refused spawn must not pre-touch a 0-byte transcript tee"
         assert process.status == ss.ERROR_CRASHED
         assert "no usable LLM source" in (process.start_failure or "")
         assert any("no usable LLM source" in str(fd.get("flow_value", "")) for fd in emitted)

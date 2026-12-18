@@ -727,9 +727,13 @@ export class CredentialsService {
   }
 
   /** The conversation's secured transfers in ONE read: this device's cards and the sender's transfers. */
-  async sealedState(conversationId: string): Promise<{ incoming: SealedCard[]; sent: SealedSent[] }> {
+  async sealedState(
+    conversationId: string,
+    { signal }: { signal?: AbortSignal } = {},
+  ): Promise<{ incoming: SealedCard[]; sent: SealedSent[] }> {
     const action = this.action('sealed/state', 'GET');
     action.queryParameters = { conversation_id: conversationId };
+    if (signal) action.abortSignal = signal;
     const res = await dataManager.callAction<unknown, { incoming?: SealedCard[]; sent?: SealedSent[] }>(action);
     return { incoming: res?.incoming ?? [], sent: res?.sent ?? [] };
   }

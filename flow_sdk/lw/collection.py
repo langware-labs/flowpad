@@ -60,10 +60,15 @@ def short(path: Path) -> str:
         return str(path)
 
 
+def _docs_in(project: Path) -> Path:
+    """Where a known project's statement docs sit: its ``docs`` subfolder, else the folder itself."""
+    project = Path(project).resolve()
+    return project / "docs" if (project / "docs").is_dir() else project
+
+
 def docs_root(start: Path) -> Path:
     """Where a project's statement docs are looked for: its ``docs`` folder, else the project itself."""
-    project = project_root_of(start) or Path(start).resolve()
-    return project / "docs" if (project / "docs").is_dir() else project
+    return _docs_in(project_root_of(start) or start)
 
 
 def _tag_list(value: Any) -> list[str]:
@@ -117,7 +122,7 @@ class _Resolver:
             return None if bare in self.own else "no block or doc has this tag"
         if ns not in self.foreign:
             project = self.collection.packages.get(ns) or root_for(ns)
-            other = load(docs_root(project)) if project else None
+            other = load(_docs_in(project)) if project else None
             self.foreign[ns] = (set(other.doc_tags) | set(other.by_tag())) if other else None
         names = self.foreign[ns]
         if names is None:

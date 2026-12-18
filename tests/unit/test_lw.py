@@ -151,6 +151,22 @@ def test_another_projects_tag_is_looked_up_in_that_project(tmp_path):
     ]
 
 
+def test_supplied_package_does_not_climb_to_enclosing_project(tmp_path):
+    (tmp_path / ".git").mkdir()
+    (tmp_path / "agentic-assets").mkdir()
+    _docs(tmp_path, "```statements\ntag: workspace.only\nstatements:\n  - text: Parent.\n```\n", "parent.md")
+    other = "```statements\ntag: orders.created\nstatements:\n  - text: An order has one owner.\n```\n"
+    acme = _docs(tmp_path, other, "orders.md", folder="packages/acme/docs")
+    root = _docs(
+        tmp_path,
+        "```statements\ntag: billing\ndepends_on: [--acme--.orders.created]\nstatements:\n  - text: A bill.\n```\n",
+        "billing.md",
+        folder="packages/billing/docs",
+    )
+    assert _messages(root, packages={"acme": acme.parent}) == []
+    assert _messages(root, packages={"acme": acme}) == []
+
+
 def test_check_names_a_duplicate_tag_and_a_cycle(tmp_path):
     root = _docs(tmp_path)
     again = "```statements\ntag: machine_access.connected\nstatements:\n  - text: Said twice.\n```\n"
