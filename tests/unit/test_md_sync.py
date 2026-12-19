@@ -87,20 +87,11 @@ async def test_sync_writes_without_backups_and_reports_what_it_wrote(repo, monke
     assert ("sync", repo, "--backup=false", "--json") in calls
 
 
-async def test_add_source_saves_it_in_the_project(repo, monkeypatch):
+@pytest.mark.parametrize("verb", ["add", "delete"])
+async def test_a_source_is_added_or_deleted_in_the_project(repo, monkeypatch, verb):
     calls = fake_syncmd(monkeypatch)
-    assert (await md_sync.add_source(repo, "cursor")).state == MdSyncState.OK
-    assert ("source", "add", "cursor", "--path", repo) in calls
-
-
-async def test_delete_source_deletes_its_files_and_a_refusal_is_an_error_in_syncmd_words(repo, monkeypatch):
-    calls = fake_syncmd(monkeypatch)
-    assert (await md_sync.delete_source(repo, "aider")).state == MdSyncState.OK
-    assert ("source", "delete", "aider", "--path", repo) in calls
-
-    fake_syncmd(monkeypatch, fail="syncmd: 1 file(s) are untracked or have uncommitted changes")
-    refused = await md_sync.delete_source(repo, "aider")
-    assert (refused.state, refused.detail) == (MdSyncState.ERROR, "syncmd: 1 file(s) are untracked or have uncommitted changes")
+    assert (await md_sync.edit_source(repo, verb, "cursor")).state == MdSyncState.OK
+    assert ("source", verb, "cursor", "--path", repo) in calls
 
 
 async def test_a_failed_run_is_an_error_state(repo, monkeypatch):

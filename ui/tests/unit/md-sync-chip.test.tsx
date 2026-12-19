@@ -12,6 +12,7 @@ import {
   createSyncmdNotFoundWarning,
   mdSyncService,
   MdSyncState,
+  MdSyncUnsyncedKind,
   refreshMdSync,
   type MdSyncProject,
   type MdSyncStatus,
@@ -31,7 +32,7 @@ const status = (over: Partial<MdSyncStatus> = {}): MdSyncStatus => ({
 });
 const drifted = status({
   stale: [{ name: 'instructions', kind: 'claude_md', source: 'CLAUDE.md', targets: ['AGENTS.md'] }],
-  unsynced: [{ source: 'cursor', kind: 'unsynced_copy', paths: ['.cursorrules'] }],
+  unsynced: [{ source: 'cursor', kind: MdSyncUnsyncedKind.UNSYNCED_COPY, paths: ['.cursorrules'] }],
 });
 
 const own = (answer: MdSyncStatus): MdSyncProject => ({ name: 'app', root: '/app', package: false, status: answer });

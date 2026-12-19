@@ -1,6 +1,6 @@
 import { plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { addMdSyncSource, deleteMdSyncSource, type MdSyncProject, MdSyncState, type MdSyncStale, Project, syncMd } from '@sdk';
+import { addMdSyncSource, deleteMdSyncSource, type MdSyncProject, MdSyncState, type MdSyncStale, MdSyncUnsyncedKind, Project, syncMd } from '@sdk';
 import { useMdSync } from '@sdk/react/hooks';
 import { Row, smallBtn } from '@src/components/footer/BrowserChip';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
@@ -161,7 +161,7 @@ function ProjectGroup({ project }: { project: MdSyncProject }) {
               <Trans>Add</Trans>
             </button>
             {/* Only files syncmd knows are deleted: a tool's own folder with no sync target is not. */}
-            {u.kind === 'unsynced_copy' && (
+            {u.kind === MdSyncUnsyncedKind.UNSYNCED_COPY && (
               <button
                 type="button"
                 className={smallBtn}

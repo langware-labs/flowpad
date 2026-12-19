@@ -48,8 +48,7 @@ async def md_sync_action() -> ApiResponse:
         if sub_path == "sync":
             result = await md_sync.sync(root)
         else:
-            write = md_sync.add_source if sub_path == "source/add" else md_sync.delete_source
-            result = await write(root, str(payload.get("name") or ""))
+            result = await md_sync.edit_source(root, sub_path.removeprefix("source/"), str(payload.get("name") or ""))
     else:
         return ApiFailResponse(message=f"Unknown {method} md_sync/{sub_path}")
     return ApiSuccessResponse(data=result.model_dump(mode="json"))

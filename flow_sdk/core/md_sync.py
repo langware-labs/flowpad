@@ -215,20 +215,14 @@ async def sync(root: str | None) -> MdSyncStatusSpec:
     return after.model_copy(update={"written": int((report.get("summary") or {}).get("written") or 0)})
 
 
-async def add_source(root: str | None, name: str) -> MdSyncStatusSpec:
-    """Start syncing source ``name`` (saved in the project's ``syncmd.toml``), then the status."""
+async def edit_source(root: str | None, verb: str, name: str) -> MdSyncStatusSpec:
+    """Run ``syncmd source <verb> <name>`` on the repository, then answer with its status.
+
+    ``add`` starts syncing the source (saved in the project's ``syncmd.toml``). ``delete`` deletes its
+    files; syncmd refuses a file git cannot bring back (untracked or uncommitted). A refusal is the
+    ``error`` state, in syncmd's words."""
     exe, refused = await _tool(root)
     if refused:
         return refused
-    code, out, err = await _run(exe, "source", "add", name, "--path", str(root))
-    return await _plan(exe, str(root)) if code == 0 else _error(code, out, err)
-
-
-async def delete_source(root: str | None, name: str) -> MdSyncStatusSpec:
-    """Delete the files of source ``name`` from the repository, then the status. syncmd refuses a
-    file git cannot bring back (untracked or uncommitted): that is the ``error`` state, in its words."""
-    exe, refused = await _tool(root)
-    if refused:
-        return refused
-    code, out, err = await _run(exe, "source", "delete", name, "--path", str(root))
+    code, out, err = await _run(exe, "source", verb, name, "--path", str(root))
     return await _plan(exe, str(root)) if code == 0 else _error(code, out, err)

@@ -16,6 +16,14 @@ export enum MdSyncState {
   ERROR = 'error',
 }
 
+/** Why a source is listed as not synced: syncmd's `UnconfiguredKind`. */
+export enum MdSyncUnsyncedKind {
+  /** It has files syncmd can sync, or delete. */
+  UNSYNCED_COPY = 'unsynced_copy',
+  /** Only the tool's own folder, with nothing syncmd knows in it. */
+  NO_TARGET = 'no_target',
+}
+
 /** One group of equivalent files a sync would bring together. */
 export interface MdSyncStale {
   name: string;
@@ -29,8 +37,7 @@ export interface MdSyncStale {
 /** A source with files in the repo that is not synced. */
 export interface MdSyncUnsynced {
   source: string;
-  /** `unsynced_copy`: files syncmd can sync or delete. `no_target`: only the tool's own folder. */
-  kind?: string;
+  kind: MdSyncUnsyncedKind;
   paths: string[];
 }
 

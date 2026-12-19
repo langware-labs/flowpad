@@ -96,21 +96,20 @@ export async function syncMd(root: string): Promise<MdSyncStatus | null> {
   return status;
 }
 
-/** Start syncing one more source in one listed repository. Throws when the call fails. */
-export async function addMdSyncSource(root: string, name: string): Promise<void> {
-  const id = currentProjectId;
-  if (!id) return;
-  keepOne(id, root, await mdSyncService.addSource(id, root, name));
-}
-
 /**
- * Delete one source's files from one listed repository. Throws when the call fails, and when syncmd
- * refused (a file git cannot bring back): nothing was deleted, so the list stays as it is.
+ * One source's write to one listed repository. Throws when the call fails, and when syncmd refused
+ * (delete: a file git cannot bring back): nothing was written, so the list stays as it is.
  */
-export async function deleteMdSyncSource(root: string, name: string): Promise<void> {
+async function editSource(edit: 'addSource' | 'deleteSource', root: string, name: string): Promise<void> {
   const id = currentProjectId;
   if (!id) return;
-  const status = await mdSyncService.deleteSource(id, root, name);
+  const status = await mdSyncService[edit](id, root, name);
   if (status?.state === MdSyncState.ERROR) throw new Error(status.detail);
   keepOne(id, root, status);
 }
+
+/** Start syncing one more source in one listed repository. */
+export const addMdSyncSource = (root: string, name: string) => editSource('addSource', root, name);
+
+/** Delete one source's files from one listed repository. */
+export const deleteMdSyncSource = (root: string, name: string) => editSource('deleteSource', root, name);
