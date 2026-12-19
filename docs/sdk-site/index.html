@@ -1942,7 +1942,9 @@ async with workflow(&quot;triage&quot;):
 <span class="k">try</span><span class="p">:</span>
     <span class="n">token</span> <span class="o">=</span> <span class="k">await</span> <span class="n">slack</span><span class="o">.</span><span class="n">token</span><span class="p">()</span>
 <span class="k">except</span> <span class="n">TokenUnavailable</span><span class="p">:</span>
-    <span class="n">token</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># Use the SDK driver/block; this provider keeps its token on the Hub.</span></code></pre><figcaption><span class="proof">✓ runs in CI</span><button type="button" class="copy" data-copy-pre="c2-connections-1" aria-label="Copy code">Copy</button></figcaption></figure></div><div class="ps-row"><div class="ps-point"><b>A driver asks for an account</b><span>Scopes in the manifest; no token in config.</span></div><figure class="snip" id="c2-connections-2"><pre class="code lang-json" tabindex="0"><code><span class="p">{</span><span class="w"> </span><span class="nt">&quot;auth&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;connector&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;google&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;scopes&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;https://www.googleapis.com/auth/drive.readonly&quot;</span><span class="p">]</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span></code></pre><figcaption><span class="proof">✓ validated as AuthSpec at every build</span><button type="button" class="copy" data-copy-pre="c2-connections-2" aria-label="Copy code">Copy</button></figcaption></figure></div>
+    <span class="n">token</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># Use the SDK driver/block; this provider keeps its token on the Hub.</span></code></pre><figcaption><span class="proof">✓ runs in CI</span><button type="button" class="copy" data-copy-pre="c2-connections-1" aria-label="Copy code">Copy</button></figcaption></figure></div><div class="ps-row"><div class="ps-point"><b>A driver asks for an account</b><span>Scopes in the manifest; no token in config.</span></div><figure class="snip" id="c2-connections-2"><pre class="code lang-json" tabindex="0"><code><span class="p">{</span><span class="w"> </span><span class="nt">&quot;dependencies&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;connection.google.drive&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">&quot;connection&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">&quot;provider&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;google&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;group&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;drive&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;scopes&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;https://www.googleapis.com/auth/drive.readonly&quot;</span><span class="p">]</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span></code></pre><figcaption><span class="proof">✓ validated as DataDriverSpec at every build</span><button type="button" class="copy" data-copy-pre="c2-connections-2" aria-label="Copy code">Copy</button></figcaption></figure></div>
   <div class="c2-foot"><button type="button" class="btn-ghost" data-copy-md="md-connections">Copy chapter as Markdown</button></div>
   <script type="text/markdown" id="md-connections">## Chapter 7: Accounts, not tokens
 
@@ -1991,7 +1993,9 @@ except TokenUnavailable:
 Scopes in the manifest; no token in config.
 
 ```json
-{ &quot;auth&quot;: { &quot;connector&quot;: &quot;google&quot;, &quot;scopes&quot;: [&quot;https://www.googleapis.com/auth/drive.readonly&quot;] } }
+{ &quot;dependencies&quot;: { &quot;connection.google.drive&quot;: { &quot;connection&quot;: {
+    &quot;provider&quot;: &quot;google&quot;, &quot;group&quot;: &quot;drive&quot;,
+    &quot;scopes&quot;: [&quot;https://www.googleapis.com/auth/drive.readonly&quot;] } } } }
 ```</script>
 </section>
 <section class="chapter c2" id="credentials" data-num="8" aria-labelledby="credentials-h">
@@ -3170,7 +3174,9 @@ except TokenUnavailable:
 Scopes in the manifest; no token in config.
 
 ```json
-{ &quot;auth&quot;: { &quot;connector&quot;: &quot;google&quot;, &quot;scopes&quot;: [&quot;https://www.googleapis.com/auth/drive.readonly&quot;] } }
+{ &quot;dependencies&quot;: { &quot;connection.google.drive&quot;: { &quot;connection&quot;: {
+    &quot;provider&quot;: &quot;google&quot;, &quot;group&quot;: &quot;drive&quot;,
+    &quot;scopes&quot;: [&quot;https://www.googleapis.com/auth/drive.readonly&quot;] } } } }
 ```
 
 ## Chapter 8: Secrets, declared

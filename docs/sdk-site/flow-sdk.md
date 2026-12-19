@@ -883,7 +883,9 @@ except TokenUnavailable:
 Scopes in the manifest; no token in config.
 
 ```json
-{ "auth": { "connector": "google", "scopes": ["https://www.googleapis.com/auth/drive.readonly"] } }
+{ "dependencies": { "connection.google.drive": { "connection": {
+    "provider": "google", "group": "drive",
+    "scopes": ["https://www.googleapis.com/auth/drive.readonly"] } } } }
 ```
 
 ## Chapter 8: Secrets, declared
