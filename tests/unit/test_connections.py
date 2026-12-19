@@ -202,3 +202,34 @@ async def test_the_documented_use_runs_as_written_when_not_yet_connected(monkeyp
                         lambda _spec: _async_value(ConnectionTokenResult(status=ConnectionTokenStatus.UNAVAILABLE)))
     ns = await run_fence(fence_under(doc("connections.md"), "Require and use a held connection"), {}, filename="connections.md")
     assert ns["slack"].connected and ns["token"] is None
+
+
+async def test_the_documented_repl_session_prints_what_the_page_shows(monkeypatch):
+    """``docs/snippets/connections.md`` "Connect from a Python REPL": each ``>>>`` line run in order on a machine
+    holding what the session lists, and every value it prints is the line the page shows under it."""
+    import ast
+
+    from tests.utils.snippets import doc, fence_under, run_fence
+
+    lines = fence_under(doc("connections.md"), "Connect from a Python REPL", lang="console").split("\n")
+    steps = [(line[4:], lines[i + 1] if i + 1 < len(lines) and not lines[i + 1].startswith(">>> ") else None)
+             for i, line in enumerate(lines) if line.startswith(">>> ")]
+    listed = next(ast.literal_eval(shown) for _code, shown in steps if shown and shown.startswith("[("))
+    rows = {provider: _spec(provider, connected=connected) for provider, connected in listed}
+    fake_connections(monkeypatch, rows)
+    monkeypatch.setattr(connections, "open_authorization_in_system_browser", lambda _authorization: False)
+    monkeypatch.setattr(connections, "_test", lambda _provider, _group="": _async_value(ConnectionTestResult(ok=True)))
+
+    async def connect(provider, _presenter, **_kw):
+        rows[provider] = _spec(provider, connected=True)
+        return ConnectionResult(spec=rows[provider], test=ConnectionTestResult(ok=True, identity="me"))
+
+    monkeypatch.setattr(connections, "_connect", connect)
+    ns: dict = {}
+    for code, shown in steps:
+        if shown is None:
+            await run_fence(code, ns, filename="connections.md")
+        else:
+            await run_fence(f"_ = {code}", ns, filename="connections.md")
+            assert repr(ns["_"]) == shown, code
+    assert sum(shown is not None for _code, shown in steps) == 3

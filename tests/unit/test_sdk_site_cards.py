@@ -139,3 +139,10 @@ def test_each_flow_command_on_the_page_is_a_command_with_those_options():
         known = {opt for param in command.params for opt in param.opts}
         unknown = [word for word in words if word.startswith("--") and word not in known]
         assert not unknown, f"{line}: {unknown} is not an option of `{command.name}`"
+
+
+def test_the_console_card_is_the_docs_session_a_test_runs():
+    """``test_connections`` runs that session line by line; the page shows the same text."""
+    from tests.utils.snippets import doc, fence_under
+
+    assert _fences("console") == [fence_under(doc("connections.md"), "Connect from a Python REPL", lang="console")]
