@@ -5028,6 +5028,10 @@ msgstr "Analyzing"
 msgid "Analyzing asset"
 msgstr "Analyzing asset"
 
+#: src/components/conversation/trust-marks.tsx
+msgid "Analyzing contact"
+msgstr "Analyzing contact"
+
 #: src/components/lens-viewer/shared/transcript-features/AnalysisControls.tsx
 msgid "Analyzing…"
 msgstr "Analyzing…"
@@ -15969,8 +15973,8 @@ msgid "Find or type an organization…"
 msgstr "Find or type an organization…"
 
 #: src/components/conversation/trust-marks.tsx
-msgid "Finding who this is in your address book"
-msgstr "Finding who this is in your address book"
+#~ msgid "Finding who this is in your address book"
+#~ msgstr "Finding who this is in your address book"
 
 #: src/pages/hub-home/TurnOnRemoteControlDialog.tsx
 msgid "Fingerprint confirmed. Go back to Flowpad to finish."

@@ -114,12 +114,11 @@ export function AutomationBlockedLabel() {
 /** The matcher at work on a sender: a small spinner beside their name. */
 export function MatchingMark() {
   const { t } = useLingui();
+  const label = t`Analyzing contact`;
   return (
-    <Loader2
-      className="size-3.5 shrink-0 animate-spin text-muted-foreground"
-      aria-label={t`Finding who this is in your address book`}
-      data-testid="match-running"
-    />
+    <span className="inline-flex shrink-0" title={label} data-testid="match-running">
+      <Loader2 className="size-3.5 animate-spin text-muted-foreground" aria-label={label} />
+    </span>
   );
 }
 
