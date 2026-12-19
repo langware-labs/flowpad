@@ -45,6 +45,7 @@
     "loading.html",
     "loading-renderer.js",
     "loading-logo.png",
+    "eula-gate.js",
     "eula.html",
     "eula-renderer.js",
     "!**/*.map",

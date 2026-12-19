@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const UvManager = require('./uv-manager');
 const { createShutdown, relaunchAfterStop } = require('./shutdown');
 const { createQuitGate, quitDialogOptions, QUIT_RESPONSE } = require('./quit-gate');
-const { waitForBackend: runBackendGate, createLogActivityProbe, createChangeProbe } = require('./backend-wait');
+const { createEulaGate, fetchLegalIndex, showEulaWindow } = require('./eula-gate');const { waitForBackend: runBackendGate, createLogActivityProbe, createChangeProbe } = require('./backend-wait');
 const { createPolicyBlockProbe, detectPolicyBlockInLog, policyBlockFromInstallError, isInterpreterModule, describeRuntimeBlock, readRuntimeState, canAttemptRepair, priorAttempt } = require('./runtime-repair');
 // FLOWPAD-2231: the monitor's fatal-failure record, the desktop update as a recovery route, the startup journal.
 const fatalFailure = require('./fatal-failure');
@@ -1155,34 +1155,27 @@ async function updateDesktopBeforeEngineInstall(reason) {
 }
 
 // ----------------------------------------------------------------------------
-// EULA gate. Nothing starts until the user clicks "I Agree" in eula.html.
-// Acceptance is stored with the documents' version: when the EULA or Privacy
-// Policy changes, bump EULA_VERSION (and the date in eula.html) and every user
-// is asked again.
+// EULA gate. Nothing starts until the user clicks "I Agree" in eula.html. The
+// user is asked when there is no acceptance, or when the EULA or the Privacy
+// Policy is newer than the accepted one; the versions come from
+// langware.ai/legal/index.json, read once here (eula-gate.js has the rules).
 // ----------------------------------------------------------------------------
-const EULA_VERSION = '2026-10-05';
-const eulaStatePath = () => path.join(app.getPath('userData'), 'eula-accepted.json');
-
 async function ensureEulaAccepted() {
-  try {
-    if (JSON.parse(fs.readFileSync(eulaStatePath(), 'utf8')).version === EULA_VERSION) return true;
-  } catch { /* not accepted yet */ }
-
-  const agreed = await new Promise((resolve) => {
-    const onClosed = () => resolve(false);
-    ipcMain.once('eula-decision', (_event, decision) => {
-      mainWindow.removeListener('closed', onClosed);
-      resolve(decision === true);
-    });
-    mainWindow.once('closed', onClosed);
-    mainWindow.loadFile(path.join(__dirname, 'eula.html'));
-  });
-  if (!agreed) return false;
-
-  fs.writeFileSync(eulaStatePath(), JSON.stringify({ version: EULA_VERSION, acceptedAt: new Date().toISOString() }), 'utf8');
-  log.info(`[eula] accepted version ${EULA_VERSION}`);
-  await mainWindow.loadFile(path.join(__dirname, 'loading.html'));
-  return true;
+  const userData = app.getPath('userData');
+  return createEulaGate({
+    fetchIndex: () => fetchLegalIndex(fetch),
+    readFile: (p) => fs.readFileSync(p, 'utf8'),
+    writeFile: (p, t) => fs.writeFileSync(p, t, 'utf8'),
+    statePath: path.join(userData, 'eula-accepted.json'),
+    knownPath: path.join(userData, 'legal-versions.json'),
+    log,
+    showWindow: (current) => showEulaWindow({
+      ipcMain,
+      win: mainWindow,
+      loadEula: (query) => mainWindow.loadFile(path.join(__dirname, 'eula.html'), { query }),
+      loadSplash: () => mainWindow.loadFile(path.join(__dirname, 'loading.html')),
+    }, current),
+  })();
 }
 
 // ----------------------------------------------------------------------------

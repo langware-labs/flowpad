@@ -4,6 +4,11 @@ const accept = document.getElementById('accept');
 const agree = document.getElementById('agree');
 const note = document.getElementById('note');
 
+// The dates of the versions being accepted (passed by main.js in the query string).
+const dates = new URLSearchParams(location.search);
+document.getElementById('eula-date').textContent = dates.get('eula') || '';
+document.getElementById('privacy-date').textContent = dates.get('privacy') || '';
+
 accept.addEventListener('change', () => {
   agree.disabled = !accept.checked;
   note.style.visibility = accept.checked ? 'hidden' : 'visible';
