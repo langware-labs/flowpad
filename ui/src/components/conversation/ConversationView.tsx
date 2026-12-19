@@ -9,7 +9,7 @@ import { SteerLine } from './SteerLine';
 import { HelpRequestBar } from '@src/components/help/help-request';
 import { TicketClosedBar } from './TicketClosedBar';
 import { useLingui } from '@lingui/react/macro';
-import { CheckCircle2, LifeBuoy, RefreshCw, RotateCcw } from 'lucide-react';
+import { LifeBuoy, RefreshCw } from 'lucide-react';
 import {
   isHubHeld,
   ticketMessagesFromHub,
@@ -209,10 +209,12 @@ export interface ConversationEmbed {
   place: (key: string) => CSSProperties | undefined;
   /** This side's feed, reported whenever it changes. Must be stable. */
   onFeed: (feed: EmbeddedFeed) => void;
-  /** Where this side's controls row (ticket status, refresh) is drawn; null hides it. */
+  /** Where this side's controls (a live-session banner, the conversation's own actions) are drawn; null hides them. */
   controlsSlot: HTMLElement | null;
-  /** Where the ticket's status is drawn instead of in the controls row (the page header, before the title). */
-  statusSlot?: HTMLElement | null;
+  /** Where the ticket's toolbar (status, pick up, refresh) is drawn (the ticket page's Team header); null hides it. */
+  toolbarSlot?: HTMLElement | null;
+  /** The viewer owns the ticket's desk: they may close a ticket another staffer holds. */
+  deskOwner?: boolean;
   /** A ticket's reply box waits for its state: what it says while not picked up / closed (it is disabled then). */
   locked?: { unpicked: string; closed: string };
   /** Where this side's composer, and the lines that belong with it, are drawn. */
@@ -1434,17 +1436,18 @@ export function ConversationView({
   const [settling, setSettling] = useState(false);
   const isClosed = isClosedConversation(conversation?.status);
 
-  const handleSettle = useCallback(async () => {
+  /** The asker reopens their closed ticket from its bar; the desk's staff move a ticket from its status button. */
+  const handleReopen = useCallback(async () => {
     setSettling(true);
     try {
-      await settleTicket(conversationId, isClosed ? 'reopen' : 'close');
+      await settleTicket(conversationId, 'reopen');
       await handleRefresh();
     } catch (err) {
-      console.error('[conversation] settle failed', conversationId, err);
+      console.error('[conversation] reopen failed', conversationId, err);
     } finally {
       setSettling(false);
     }
-  }, [conversationId, isClosed, handleRefresh]);
+  }, [conversationId, handleRefresh]);
   // The asker of a closed ticket: who closed it (the desk by its name, else the asker) and when.
   const closedEvent = lastTicketEventId ? messagesById.get(lastTicketEventId) : undefined;
   const closedNotice =
@@ -1575,10 +1578,39 @@ export function ConversationView({
     <TicketStatusControl
       ticket={ticket}
       mine={isParticipant}
+      deskOwner={!!embed?.deskOwner}
       busy={settling}
       onChoose={(target) => void handleStatus(target)}
     />
   ) : null;
+  /** The one place a ticket is managed from: its status, a quick pick up, and refresh. */
+  const toolbar = (
+    <>
+      {statusControl}
+      {canPickup && !isClosed && (
+        <button
+          type="button"
+          onClick={() => void handlePickup()}
+          disabled={pickingUp}
+          title={t`Join this support ticket. Replying picks it up too.`}
+          data-testid="pickup-conversation-button"
+          className={`${ticketActionClassName} border-transparent bg-primary text-primary-foreground shadow-sm hover:bg-primary/90`}
+        >
+          <LifeBuoy className="h-4 w-4" />
+          {pickingUp ? <Trans>Picking up…</Trans> : <Trans>Pick up</Trans>}
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => void handleRefresh()}
+        title={channel ? t`Refresh (checks the channel for new messages)` : t`Refresh (pulls from hub)`}
+        data-testid="refresh-conversation-button"
+        className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      >
+        <RefreshCw className={`h-4 w-4 ${hubSyncing ? 'animate-spin' : ''}`} />
+      </button>
+    </>
+  );
   const controls = (
     <>
       {drivenNode && (
@@ -1597,48 +1629,12 @@ export function ConversationView({
           onDone={() => void handleRefresh()}
         />
       )}
-      <div className="flex items-center justify-end gap-2">
-        {embed ? statusControl && embed.statusSlot && createPortal(statusControl, embed.statusSlot) : statusControl}
-        {canPickup && !isClosed && (
-          <button
-            type="button"
-            onClick={() => void handlePickup()}
-            disabled={pickingUp}
-            title={t`Join this support ticket. Replying picks it up too.`}
-            data-testid="pickup-conversation-button"
-            className={`${ticketActionClassName} border-transparent bg-primary text-primary-foreground shadow-sm hover:bg-primary/90`}
-          >
-            <LifeBuoy className="h-4 w-4" />
-            {pickingUp ? <Trans>Picking up…</Trans> : <Trans>Pick up</Trans>}
-          </button>
-        )}
-        {canSettle && (isClosed || !canPickup) && (
-          <button
-            type="button"
-            onClick={() => void handleSettle()}
-            disabled={settling}
-            title={isClosed ? t`Reopen this ticket` : t`Mark this ticket answered and take it off the desk's queue`}
-            data-testid="settle-conversation-button"
-            className={`${ticketActionClassName} ${
-              isClosed
-                ? 'border-violet-500/40 bg-violet-500/15 text-violet-600 hover:bg-violet-500/25 dark:text-violet-400'
-                : 'border-transparent bg-emerald-600 text-white shadow-sm hover:bg-emerald-500'
-            }`}
-          >
-            {isClosed ? <RotateCcw className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
-            {settling ? <Trans>Saving…</Trans> : isClosed ? <Trans>Reopen</Trans> : <Trans>Close ticket</Trans>}
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => void handleRefresh()}
-          title={channel ? t`Refresh (checks the channel for new messages)` : t`Refresh (pulls from hub)`}
-          data-testid="refresh-conversation-button"
-          className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <RefreshCw className={`h-4 w-4 ${hubSyncing ? 'animate-spin' : ''}`} />
-        </button>
-      </div>
+      {/* A ticket page draws the toolbar in its Team header; anywhere else it is a row of its own. */}
+      {embed ? (
+        embed.toolbarSlot && createPortal(toolbar, embed.toolbarSlot)
+      ) : (
+        <div className="flex items-center justify-end gap-2">{toolbar}</div>
+      )}
     </>
   );
 
@@ -1822,7 +1818,7 @@ export function ConversationView({
       closedBy={closedNotice.closedBy}
       at={closedNotice.at}
       busy={settling}
-      onReopen={() => void handleSettle()}
+      onReopen={() => void handleReopen()}
       onAskNew={() => requestUiAction('ask-for-help-dialog')}
     />
   ) : (

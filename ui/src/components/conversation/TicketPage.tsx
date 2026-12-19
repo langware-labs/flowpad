@@ -11,22 +11,12 @@ import { conversationSenderId } from './conversation-category';
 import { useAuth, useCloudStatus } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { GripVertical, Lock } from 'lucide-react';
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ComponentProps,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ComponentProps } from 'react';
 import { useIsMobile } from '@src/hooks/use-mobile';
 import { ConversationView, type ConversationEmbed, type EmbeddedFeed } from './ConversationView';
 import { LatestScroll } from './LatestScroll';
 import { MembersAvatarStack } from './MembersAvatarStack';
 import { MessageComposer } from './MessageComposer';
-import { TicketHeaderSlot } from './ticket-header-slot';
 import { ticketTimeline, timelineKey, type TicketActivity, type TicketSide } from './ticket-timeline';
 
 const SPLIT_KEY = 'flowpad.ticket-page.split';
@@ -58,7 +48,15 @@ export function TicketPage(props: TicketPageProps) {
   const { conversationId } = props;
   const { t } = useLingui();
   const narrow = useIsMobile();
-  const statusSlot = useContext(TicketHeaderSlot);
+  // The ticket's toolbar (status, pick up, refresh): the Team header hosts it; a narrow screen, a row under its tabs.
+  const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null);
+  const toolbarHost = (className: string) => (
+    <div
+      ref={setToolbarSlot}
+      className={`flex shrink-0 items-center gap-1 ${className}`}
+      data-testid="ticket-toolbar"
+    />
+  );
 
   // The team conversation: undefined while asked, null when nobody has opened one.
   const [teamId, setTeamId] = useState<string | null | undefined>(undefined);
@@ -182,12 +180,13 @@ export function TicketPage(props: TicketPageProps) {
       onFeed: setCustomer,
       staff: candidates,
       controlsSlot,
-      statusSlot,
+      toolbarSlot,
+      deskOwner: candidates.some((p) => p.user_id === viewerId && p.roles?.includes('owner')),
       composerSlot: replySlot,
       placeholder: t`Reply to ${asker}`,
       locked: { unpicked: t`Pick up to reply to ${asker}`, closed: t`Closed — reopen to reply to ${asker}` },
     }),
-    [place, candidates, controlsSlot, statusSlot, replySlot, asker, t],
+    [place, candidates, viewerId, controlsSlot, toolbarSlot, replySlot, asker, t],
   );
   const teamEmbed = useMemo<ConversationEmbed>(
     () => ({
@@ -242,7 +241,8 @@ export function TicketPage(props: TicketPageProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="ticket-page" data-narrow={narrow ? 'true' : 'false'}>
       <style>{CONTROLS_RULE}</style>
-      <div ref={setControlsSlot} className="shrink-0 space-y-2 px-4 pt-2" />
+      {/* Takes no room while empty: whatever is drawn here must render nothing at all when it has nothing to show. */}
+      <div ref={setControlsSlot} className="shrink-0 space-y-2 px-4 pt-2 empty:hidden" />
       <div ref={frameRef} className="relative flex min-h-0 flex-1 flex-col">
         {/* The team side's ground, the whole height: internal, at a glance. */}
         {shown('team') && (
@@ -275,6 +275,8 @@ export function TicketPage(props: TicketPageProps) {
             ))}
           </div>
         )}
+        {/* No room beside the tabs: on a narrow screen the toolbar is a row of its own, under them, on both tabs. */}
+        {narrow && toolbarHost('relative justify-end border-b border-border px-4 py-1.5')}
         <div className="relative shrink-0 border-b border-border text-sm" style={columns}>
           {shown('customer') && (
             <div
@@ -304,6 +306,7 @@ export function TicketPage(props: TicketPageProps) {
               <span className="truncate text-xs text-amber-500">
                 <Trans>Internal · never shown to {asker}</Trans>
               </span>
+              {!narrow && toolbarHost('ps-2')}
             </div>
           )}
         </div>

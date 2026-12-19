@@ -21051,8 +21051,8 @@ msgid "Mark this task as Done?"
 msgstr "לסמן את המשימה הזו כהושלמה?"
 
 #: src/components/conversation/ConversationView.tsx
-msgid "Mark this ticket answered and take it off the desk's queue"
-msgstr "סימון הפנייה כנענתה והסרתה מתור הדסק"
+#~ msgid "Mark this ticket answered and take it off the desk's queue"
+#~ msgstr "סימון הפנייה כנענתה והסרתה מתור הדסק"
 
 #: src/components/quick-create/registry.ts
 #: src/types/ViewType.ts
@@ -30260,8 +30260,8 @@ msgid "Reopen for…"
 msgstr "פתיחה מחדש ל…"
 
 #: src/components/conversation/ConversationView.tsx
-msgid "Reopen this ticket"
-msgstr "פתיחה מחדש של הפנייה"
+#~ msgid "Reopen this ticket"
+#~ msgstr "פתיחה מחדש של הפנייה"
 
 #: src/components/conversation/TicketPage.tsx
 msgid "reopened the ticket"
@@ -36236,6 +36236,10 @@ msgstr "תגיות: {short}"
 #: src/components/conversation/TicketStatusControl.tsx
 msgid "Take it over — they leave the ticket"
 msgstr ""
+
+#: src/components/conversation/TicketStatusControl.tsx
+msgid "Take it over first"
+msgstr "יש לקחת אותה אליך קודם"
 
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Take the proposal back into Apply all"

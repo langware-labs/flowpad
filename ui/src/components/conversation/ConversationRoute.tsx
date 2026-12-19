@@ -33,7 +33,6 @@ import { HelpTurnChip } from '@src/components/help/help-request';
 import { ParticipantsLine } from './ParticipantsLine';
 import { ConversationAutomationChip } from './ConversationAutomationChip';
 import { ChannelParticipants } from './ChannelParticipants';
-import { TicketHeaderSlot } from './ticket-header-slot';
 import { ConversationMarkChips } from './ChannelMessageExtras';
 import { rememberProject } from './apply-project-choice';
 import { useConversation } from './useConversation';
@@ -154,8 +153,6 @@ export function ConversationRoute() {
 
   const scopeKey = agentId && conversationId ? `${agentId}:${conversationId}` : null;
   const [scopeDecision, setScopeDecision] = useState<{ key: string; allowed: boolean | null } | null>(null);
-  // Where a staff ticket's status is drawn in this header (before the title); the ticket page fills it.
-  const [ticketSlot, setTicketSlot] = useState<HTMLElement | null>(null);
   const scopeAllowed = !scopeKey ? true : scopeDecision?.key === scopeKey ? scopeDecision.allowed : null;
   useEffect(() => {
     let live = true;
@@ -279,13 +276,9 @@ export function ConversationRoute() {
         <Avatar className="h-8 w-8 md:hidden">
           <AvatarFallback className="text-xs">{initialsFromLabel(conversation?.title, 1)}</AvatarFallback>
         </Avatar>
-        {/* A ticket, for its desk's staff: its status and its desk come first, then what it is about. */}
-        {staffTicket && (
-          <span className="flex shrink-0 items-center gap-1.5" data-testid="ticket-header-chips">
-            <span ref={setTicketSlot} className="flex items-center" />
-            {conversation?.isChannel && <ChannelParticipants conversation={conversation} />}
-          </span>
-        )}
+        {/* A ticket, for its desk's staff: its desk comes first, then what it is about. Its status is managed
+            in the ticket page's Team header, not in this bar. */}
+        {staffTicket && conversation?.isChannel && <ChannelParticipants conversation={conversation} />}
         <EditableConversationTitle
           conv={conversation ?? null}
           fallback={t`Conversation`}
@@ -371,21 +364,19 @@ export function ConversationRoute() {
       {header}
       {!isMobile && <ParticipantsLine conversation={conversation} typeId={convTypeId} />}
       <div className="flex min-h-0 flex-1 flex-col">
-        <TicketHeaderSlot.Provider value={ticketSlot}>
-          <ConversationPanel
-            task={task}
-            conversationId={conversationId}
-            senderName={senderName}
-            // Title + members stack live in the route header above — suppress
-            // the panel's own header row so the subject isn't rendered twice.
-            headerLabel={null}
-            selectedMessageId={messageId}
-            onMessageNavigate={handleMessageNavigate}
-            threadId={threadId}
-            onThreadNavigate={handleThreadNavigate}
-            agentId={agentId}
-          />
-        </TicketHeaderSlot.Provider>
+        <ConversationPanel
+          task={task}
+          conversationId={conversationId}
+          senderName={senderName}
+          // Title + members stack live in the route header above — suppress
+          // the panel's own header row so the subject isn't rendered twice.
+          headerLabel={null}
+          selectedMessageId={messageId}
+          onMessageNavigate={handleMessageNavigate}
+          threadId={threadId}
+          onThreadNavigate={handleThreadNavigate}
+          agentId={agentId}
+        />
       </div>
     </div>
   );

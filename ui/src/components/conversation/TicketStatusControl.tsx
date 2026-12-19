@@ -11,7 +11,7 @@ import {
   DropdownMenuTrigger,
 } from '@src/components/ui/dropdown-menu';
 import { ticketChip, type TicketFacet, type TicketState } from './conversation-category';
-import { ticketActionClassName } from './ticket-affordances';
+import { canCloseTicket, ticketActionClassName } from './ticket-affordances';
 
 /**
  * A help desk ticket's status, as the button desk staff change it from: it wears the same label and
@@ -20,19 +20,23 @@ import { ticketActionClassName } from './ticket-affordances';
 export function TicketStatusControl({
   ticket,
   mine,
+  deskOwner,
   busy,
   onChoose,
 }: {
   ticket: TicketFacet;
   /** The viewer is one of the staff in the ticket. */
   mine: boolean;
+  /** The viewer owns the desk: they may close a ticket another staffer holds (`canCloseTicket`). */
+  deskOwner: boolean;
   busy?: boolean;
   onChoose: (target: TicketState) => void;
 }) {
   const chip = ticketChip(ticket);
   if (!chip) return null;
-  // Someone else's ticket is theirs to hand back: the viewer can take it over or close it, not release it.
+  // Someone else's ticket is theirs to hand back and to close: the viewer takes it over first.
   const othersTicket = ticket.state === 'picked' && !mine;
+  const canClose = canCloseTicket({ pickedByOther: othersTicket, deskOwner });
   const options: { value: TicketState; label: string; hint: string; disabled?: boolean }[] = [
     { value: 'waiting', label: t`Not picked up`, hint: t`Back to the desk queue`, disabled: othersTicket },
     {
@@ -40,7 +44,12 @@ export function TicketStatusControl({
       label: t`Picked up by you`,
       hint: othersTicket ? t`Take it over — they leave the ticket` : t`You are answering it`,
     },
-    { value: 'closed', label: t`Closed`, hint: t`Answered, off the queue` },
+    {
+      value: 'closed',
+      label: t`Closed`,
+      hint: canClose ? t`Answered, off the queue` : t`Take it over first`,
+      disabled: !canClose,
+    },
   ];
   return (
     <DropdownMenu>

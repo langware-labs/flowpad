@@ -21051,8 +21051,8 @@ msgid "Mark this task as Done?"
 msgstr "Mark this task as Done?"
 
 #: src/components/conversation/ConversationView.tsx
-msgid "Mark this ticket answered and take it off the desk's queue"
-msgstr "Mark this ticket answered and take it off the desk's queue"
+#~ msgid "Mark this ticket answered and take it off the desk's queue"
+#~ msgstr "Mark this ticket answered and take it off the desk's queue"
 
 #: src/components/quick-create/registry.ts
 #: src/types/ViewType.ts
@@ -30260,8 +30260,8 @@ msgid "Reopen for…"
 msgstr "Reopen for…"
 
 #: src/components/conversation/ConversationView.tsx
-msgid "Reopen this ticket"
-msgstr "Reopen this ticket"
+#~ msgid "Reopen this ticket"
+#~ msgstr "Reopen this ticket"
 
 #: src/components/conversation/TicketPage.tsx
 msgid "reopened the ticket"
@@ -36236,6 +36236,10 @@ msgstr "Tags: {short}"
 #: src/components/conversation/TicketStatusControl.tsx
 msgid "Take it over — they leave the ticket"
 msgstr "Take it over — they leave the ticket"
+
+#: src/components/conversation/TicketStatusControl.tsx
+msgid "Take it over first"
+msgstr "Take it over first"
 
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Take the proposal back into Apply all"
