@@ -1215,7 +1215,7 @@ class FlowMessage(Entity):
     #: The body held across a reference row's write — see ``save``.
     _hydrated_text: Optional[str] = None
     _api_visible: ClassVar[bool] = True
-    #: A message is a chat bubble; ``.sent`` / ``.received`` badge the direction (icon_pack.json).
+    #: A message is an envelope; ``.sent`` / ``.received`` badge the direction (icon_pack.json).
     _icon: ClassVar[str | None] = "flowpad.message"
 
     @classmethod

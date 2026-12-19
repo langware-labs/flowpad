@@ -52,7 +52,7 @@ export type {
 export type { AgentHookData, ProcessHookCallback } from './process-hooks';
 export { ProcessCounters, parseStatusReport } from './process-status-report';
 export type { ProcessStatusReport, ProcessCountersData, FocusedAsset } from './process-status-report';
-export { ProcessKind, ProcessType } from './process-types';
+export { ProcessKind, ProcessType, SessionRelation } from './process-types';
 export type { AssetScanIssue, AssetScanResult, AssetDescriptor, AssetSource, AssetUsage, AssetUsageKind, ProcessAssetUsage, ProcessAssetInventory } from './asset-descriptor';
 export {
   ASSET_SOURCE_LABEL,

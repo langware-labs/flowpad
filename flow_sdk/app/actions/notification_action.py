@@ -23,6 +23,7 @@ import json as _json
 import logging
 import time
 import weakref
+from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
@@ -614,6 +615,7 @@ async def link_origin_session(
     flow_message_id: Optional[str],
     process_id: str,
     someone_typeid: Optional[str],
+    tasks: Sequence[TypeId] = (),
 ) -> None:
     """A session wrote into this conversation (``flow conversation send/new/attach/reply``): link it the
     way a launch from the conversation does — the conversation learns its session, the session learns the
@@ -626,9 +628,12 @@ async def link_origin_session(
         proc = await AgenticProcess.get_one({"id": process_id})
         if proc is None:
             return
-        if flow_message_id and proc.add_shared_context_entities(
+        changed = bool(flow_message_id) and proc.add_shared_context_entities(
             TypeId(f"{BuiltinEntityType.FLOW_MESSAGE.value}-{flow_message_id}"), data=SENT_ROLE
-        ):
+        )
+        # A task the message carries (``--task``) is the session's task too.
+        changed = proc.add_shared_context_entities(*tasks) or changed
+        if changed:
             await proc.save(someone_typeid)
         conv = await Conversation.get_one({"id": conversation_id})
         if conv is not None and conv.add_shared_context_entities(
@@ -1320,7 +1325,8 @@ async def handle_add_message(
     if origin_process:
         # Link the writing session BEFORE the message is announced: a session's `--on-reply` wait
         # tells its own sends from replies by this link, and the check runs on the save's event.
-        await link_origin_session(conv.id, reply_fm.id, origin_process, someone_typeid)
+        carried_tasks = [t for t in context_typeids if t.type == BuiltinEntityType.TASK.value]
+        await link_origin_session(conv.id, reply_fm.id, origin_process, someone_typeid, carried_tasks)
 
     if start_settings is not None:
         # Guest-side row for the session this prompt opens. The host adopts the

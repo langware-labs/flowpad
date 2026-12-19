@@ -27,3 +27,20 @@ export type ProcessKind = (typeof ProcessKind)[keyof typeof ProcessKind];
 export const ProcessType = ProcessKind;
 /** @deprecated Renamed to ProcessKind (2026-06-12). */
 export type ProcessType = ProcessKind;
+
+/**
+ * What a session held in another session's context is to it (the entry's sidecar `relation`).
+ * Mirrors the backend `SessionRelation`; each link is held by both sides, under the two halves of a pair.
+ */
+export const SessionRelation = {
+  /** A fork made from the holder. */
+  Fork: 'fork',
+  /** The session the holder was forked from. */
+  ForkedFrom: 'forked_from',
+  /** A session the holder was forwarded to. */
+  Forwarded: 'forwarded',
+  /** The session the holder reviews. */
+  ForwardedFrom: 'forwarded_from',
+} as const;
+
+export type SessionRelation = (typeof SessionRelation)[keyof typeof SessionRelation];

@@ -1,4 +1,4 @@
-import { AgenticProcess, ProcessKind } from '@sdk';
+import { AgenticProcess, ProcessKind, SessionRelation } from '@sdk';
 import { useLingui } from '@lingui/react/macro';
 import { useMemo, useState, type ReactNode } from 'react';
 import { ProjectSelector } from '@src/components/project-selector';
@@ -44,6 +44,8 @@ export function useChainSession(process: AgenticProcess): { start: () => void; p
         enableAssistant: true,
         processType: ProcessKind.Analysis,
         sharedContextEntities: [process.typeId.toString()],
+        // The backend answers with the other half: this session lists the new one as forwarded.
+        sharedContextEntityData: { [process.typeId.toString()]: { relation: SessionRelation.ForwardedFrom } },
       });
       setOpen(false);
       void navigation.openShellProcess(chained.id);

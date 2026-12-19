@@ -89,6 +89,7 @@ from flow_sdk.builtin.agentic_process.turn_error import turn_error_reason
 from flow_sdk.builtin.agentic_process.worker_turns import WorkerTurns, worker_turns_for
 from flow_sdk.builtin.process_lifecycle import backend_restart_requested, is_recoverable_worker_interruption
 from flow_sdk.core import Entity, action
+from flow_sdk.core.entity.context_data_schemas import SessionLinkContextData, SessionRelation
 from flow_sdk.core.flow.models.webhook_flow_data import AgentHookData
 from flow_sdk.core.flow.streaming.response_handler import StreamingResponseHandler
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
@@ -2897,11 +2898,20 @@ class AgenticProcess(Entity):
             # A chat (headless) fork stays headless: its first prompt boots the
             # forked worker through ``headless_prompt`` instead of a PTY.
             pty_mode=self.pty_mode,
-            shared_context_entities=list(self.shared_context_entities or []),
+            # Its parent's own forks and forwards are the parent's, not the fork's.
+            shared_context_entities=[t for t in self.shared_context_entities or [] if t.type != self.type],
             name=None,
         )
-        await new_proc.save(owner)
+        await self.link_session(new_proc, SessionRelation.FORK, owner)
         return new_proc
+
+    async def link_session(self, other: "AgenticProcess", relation: SessionRelation, owner: Any = None) -> None:
+        """Hold ``other`` as ``relation`` and have it hold this session as the reverse, both saved: the two
+        sides of one link in shared context (what the session header's sessions list reads)."""
+        for holder, held, what in ((other, self, relation.reverse), (self, other, relation)):
+            link = SessionLinkContextData(relation=what).model_dump(mode="json")
+            if holder.add_shared_context_entities(held.typeid, data=link):
+                await holder.save(owner)
 
     async def wait(
         self,

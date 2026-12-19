@@ -681,6 +681,11 @@ msgstr "{0} automations failed last time they ran."
 msgid "{0} available"
 msgstr "{0} available"
 
+#. placeholder {0}: triggers.length
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
+msgid "{0} callbacks"
+msgstr "{0} callbacks"
+
 #. placeholder {0}: deployment.name
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 msgid "{0} cannot pay for its next turn"
@@ -1007,7 +1012,9 @@ msgid "{0} marked as read"
 msgstr "{0} marked as read"
 
 #. placeholder {0}: entry.message_count
+#. placeholder {0}: messages.length
 #: src/components/chats-navigator/ChatHistoryRow.tsx
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 msgid "{0} messages"
 msgstr "{0} messages"
 
@@ -1193,6 +1200,11 @@ msgstr "{0} refs"
 msgid "{0} refs · click to open"
 msgstr "{0} refs · click to open"
 
+#. placeholder {0}: sessions.length
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
+msgid "{0} related sessions"
+msgstr "{0} related sessions"
+
 #. placeholder {0}: report.removed
 #: src/components/data-sources/source-parts.tsx
 msgid "{0} removed"
@@ -1274,6 +1286,11 @@ msgstr "{0} shared {name} with you"
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "{0} stopped"
 msgstr "{0} stopped"
+
+#. placeholder {0}: tasks.length
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
+msgid "{0} tasks"
+msgstr "{0} tasks"
 
 #. placeholder {0}: connection.provider
 #: src/components/connections-manager.tsx
@@ -2933,6 +2950,7 @@ msgid "1 Machine · {0} · {price}"
 msgstr "1 Machine · {0} · {price}"
 
 #: src/components/chats-navigator/ChatHistoryRow.tsx
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 msgid "1 message"
 msgstr "1 message"
 
@@ -2956,6 +2974,10 @@ msgstr "1 option"
 #: src/components/code-editor/SnippetView.tsx
 msgid "1 problem"
 msgstr "1 problem"
+
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
+msgid "1 related session"
+msgstr "1 related session"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "1 required value missing — it can be set later on the Env tab."
@@ -8626,7 +8648,6 @@ msgstr "Close terminal"
 msgid "Close the ticket when the customer confirms."
 msgstr "Close the ticket when the customer confirms."
 
-#: src/components/conversation/ConversationView.tsx
 #: src/components/help/MyHelpRequests.tsx
 msgid "Close ticket"
 msgstr "Close ticket"
@@ -16522,6 +16543,7 @@ msgstr "Force Login Org UUID"
 msgid "Force login to a specific organization"
 msgstr "Force login to a specific organization"
 
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 #: src/navigation/record-type-nav.ts
 msgid "Fork"
 msgstr "Fork"
@@ -16533,6 +16555,10 @@ msgstr "Fork Session"
 #: src/components/terminal/interactive-terminal/SessionAnchor.tsx
 msgid "Fork session — new tab, same conversation history"
 msgstr "Fork session — new tab, same conversation history"
+
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
+msgid "Forked from"
+msgstr "Forked from"
 
 #: src/components/terminal/interactive-terminal/SessionAnchor.tsx
 msgid "Forking…"
@@ -16568,6 +16594,14 @@ msgstr "Forward this session to a new session on another project"
 #: src/components/workers/ContextWorkerToolbar.tsx
 msgid "Forward to worker"
 msgstr "Forward to worker"
+
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
+msgid "Forwarded"
+msgstr "Forwarded"
+
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
+msgid "Forwarded from"
+msgstr "Forwarded from"
 
 #: src/components/conversation/MessageActionsMenu.tsx
 msgid "Forwarded from another conversation"
@@ -25851,6 +25885,7 @@ msgid "Open Context"
 msgstr "Open Context"
 
 #: src/components/assets/editor/task/HelpTaskContext.tsx
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 #: src/components/warnings-popover/warnings-popover.tsx
 msgid "Open conversation"
 msgstr "Open conversation"
@@ -26298,6 +26333,10 @@ msgstr "Open tabs"
 #: src/components/conversation/task-it.tsx
 msgid "Open task"
 msgstr "Open task"
+
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
+msgid "Open task: {name}"
+msgstr "Open task: {name}"
 
 #: src/components/help/AskForHelpButton.tsx
 #: src/components/my-tasks/MyTasksView.tsx
@@ -29319,6 +29358,7 @@ msgstr "Recapped {ago}"
 #~ msgid "Recapped just now"
 #~ msgstr "Recapped just now"
 
+#: src/components/conversation/DirectionMarker.tsx
 #: src/components/token-plan/TokenSourcesTree.tsx
 msgid "Received"
 msgstr "Received"
@@ -30248,7 +30288,6 @@ msgstr "Rename worker"
 msgid "Renew key"
 msgstr "Renew key"
 
-#: src/components/conversation/ConversationView.tsx
 #: src/components/conversation/IssueReplyLine.tsx
 #: src/components/conversation/TicketClosedBar.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
@@ -32048,7 +32087,6 @@ msgstr "Saving the recording"
 #: src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
-#: src/components/conversation/ConversationView.tsx
 #: src/components/conversation/TicketStatusControl.tsx
 #: src/components/credentials/CredentialDialog.tsx
 #: src/components/credentials/DetectedKeys.tsx
@@ -33073,6 +33111,7 @@ msgstr "Sends your answers to {otherName} as a reply."
 
 #: src/components/assets/editor/changes/useDocChanges.tsx
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
+#: src/components/conversation/DirectionMarker.tsx
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/conversation/SealedValuesPanel.tsx
 msgid "Sent"
@@ -41884,6 +41923,7 @@ msgstr "you"
 #: src/components/conversation/TicketClosedBar.tsx
 #: src/components/entity-execution-panel/execution-message/execution-message.tsx
 #: src/components/lens-viewer/shared/transcript-features/ChatEntryItem.tsx
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 #: src/components/token-plan/FundingChain.tsx
 msgid "You"
 msgstr "You"

@@ -1,6 +1,6 @@
 /**
- * A session's toolbar: one chip per source, but several messages fold into ONE chip with a count
- * that opens their list (newest first). And a message's icon says which way it went.
+ * A session's toolbar: one chip per KIND of link (messages, tasks, sessions, callbacks), each opening
+ * its list. And a message's icon says which way it went.
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,11 +15,16 @@ const nav = vi.hoisted(() => ({ openDock: vi.fn() }));
 vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: nav }) }));
 const state = vi.hoisted(() => ({
   entity: {} as { data?: object; notFound?: boolean },
+  /** Rows by TypeId string; one not listed reads `entity`. */
+  rows: {} as Record<string, object>,
   automation: {} as Record<string, unknown>,
   setEnabled: vi.fn(),
   runOnce: vi.fn(),
 }));
-vi.mock('@src/hooks/entity-hooks', () => ({ useEntity: () => state.entity }));
+vi.mock('@src/hooks/entity-hooks', () => ({
+  useEntity: (tid: unknown) => (state.rows[String(tid)] ? { data: state.rows[String(tid)] } : state.entity),
+}));
+vi.mock('@src/components/conversation/useLocalUser', () => ({ useLocalUser: () => ({ localUser: { id: 'me' } }) }));
 vi.mock('@src/hooks/automations/useAutomations', () => ({
   useAutomation: () => ({ automation: state.automation, isLoading: false, error: null }),
   useSetAutomationEnabled: () => ({ mutate: state.setEnabled, isPending: false }),
@@ -30,16 +35,28 @@ import { ProcessSourceChips } from '@src/components/terminal/interactive-termina
 import { messageDirection, messageIconTag } from '@src/components/conversation/message-direction';
 
 const conv = new TypeId('conversation', '11111111-1111-4111-8111-111111111111');
+const conv2 = new TypeId('conversation', '11111112-1111-4111-8111-111111111111');
+const task = (n: number) => new TypeId('task', `5555555${n}-5555-4555-8555-555555555555`);
+const session = (n: number) => new TypeId('agentic_process', `6666666${n}-6666-4666-8666-666666666666`);
 const msg = (n: number) => new TypeId('flow_message', `2222222${n}-2222-4222-8222-222222222222`);
 
 const trig = (n: number) => new TypeId('trigger', `4444444${n}-4444-4444-8444-444444444444`);
 
-function proc(context: TypeId[]): AgenticProcess {
+function proc(context: TypeId[], relations: Record<string, string> = {}): AgenticProcess {
   vi.spyOn(dataManager, 'subscribe').mockReturnValue(() => {});
   return {
+    id: '33333333-3333-4333-8333-333333333333',
     typeId: new TypeId('agentic_process', '33333333-3333-4333-8333-333333333333'),
     sharedContextEntities: context,
+    contextOfType: (type: string) => context.filter((tid) => tid.type === type),
+    getContextEntryData: (tid: TypeId) => (relations[String(tid)] ? { relation: relations[String(tid)] } : undefined),
   } as unknown as AgenticProcess;
+}
+
+/** Opens a chip's list and answers its rows' test ids, in order. */
+function listed(slug: string, rows: RegExp): string[] {
+  fireEvent.keyDown(screen.getByTestId(`process-source-${slug}`), { key: 'Enter' });
+  return screen.getAllByTestId(rows).map((el) => el.dataset.testid ?? '');
 }
 
 afterEach(() => {
@@ -48,23 +65,90 @@ afterEach(() => {
 });
 
 describe('ProcessSourceChips', () => {
-  it('shows one message as its own chip', () => {
-    render(<ProcessSourceChips process={proc([conv, msg(1)])} />);
-    expect(screen.getByTestId(`chip-${String(conv)}`)).toBeTruthy();
-    expect(screen.getByTestId(`chip-${String(msg(1))}`)).toBeTruthy();
-    expect(screen.queryByTestId('process-source-messages')).toBeNull();
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.entity = {};
+    state.rows = {
+      [String(conv)]: { displayName: 'Blank second tab' },
+      [String(conv2)]: { displayName: 'Release plan' },
+      [String(msg(1))]: { conversation_id: conv.id, sender_id: 'ami', sender_name: 'Ami', text: 'It opens twice' },
+      [String(msg(2))]: { conversation_id: conv.id, sender_id: 'me', text: 'Fixed' },
+      [String(msg(3))]: { conversation_id: conv2.id, sender_id: 'me', text: 'Ships Monday' },
+    };
   });
 
-  it('folds several messages into one chip with a count that lists them newest first', () => {
-    render(<ProcessSourceChips process={proc([conv, msg(1), msg(2), msg(3)])} />);
-    expect(screen.getByTestId(`chip-${String(conv)}`)).toBeTruthy();
-    expect(screen.queryByTestId(`chip-${String(msg(1))}`)).toBeNull();
-    expect(screen.getByTestId('process-source-messages-count').textContent).toBe('3');
+  it('shows nothing for a session with no links', () => {
+    const { container } = render(<ProcessSourceChips process={proc([])} />);
+    expect(container.textContent).toBe('');
+  });
 
-    const trigger = screen.getByTestId('process-source-messages');
-    fireEvent.keyDown(trigger, { key: 'Enter' });
-    const listed = screen.getAllByTestId(/^chip-flow_message-/).map((el) => el.dataset.testid);
-    expect(listed).toEqual([3, 2, 1].map((n) => `chip-${String(msg(n))}`));
+  it('folds a conversation and its messages into one chip: the conversation, then each message with its way', () => {
+    render(<ProcessSourceChips process={proc([conv, msg(1), msg(2)])} />);
+    expect(screen.getByTestId('process-source-messages-count').textContent).toBe('2');
+    expect(screen.queryByTestId(`chip-${String(conv)}`)).toBeNull();
+
+    const rows = listed('messages', /^process-source-(conversation|message)-/);
+    expect(rows).toEqual([
+      `process-source-conversation-${conv.id}`,
+      ...[2, 1].map((n) => `process-source-message-${msg(n).id}`),
+    ]);
+    const way = (n: number) => screen.getByTestId(`process-source-message-${msg(n).id}`).querySelector('[data-marker]');
+    expect(way(2)?.getAttribute('title')).toBe('Sent');
+    expect(way(1)?.getAttribute('title')).toBe('Received');
+    expect(screen.getByTestId(`process-source-message-${msg(2).id}`).textContent).toContain('You');
+    expect(screen.getByTestId(`process-source-message-${msg(1).id}`).textContent).toContain('Ami');
+
+    fireEvent.click(screen.getByTestId(`process-source-message-${msg(1).id}`));
+    expect(nav.openDock.mock.calls[0][0].pointer).toBe(`${conv.id}/message/${msg(1).id}`);
+  });
+
+  it('groups the messages of a second conversation under its own title, in the same list', () => {
+    render(<ProcessSourceChips process={proc([conv, conv2, msg(1), msg(2), msg(3)])} />);
+    expect(screen.getByTestId('process-source-messages-count').textContent).toBe('3');
+    expect(listed('messages', /^process-source-(conversation|message)-/)).toEqual([
+      `process-source-conversation-${conv.id}`,
+      `process-source-message-${msg(2).id}`,
+      `process-source-message-${msg(1).id}`,
+      `process-source-conversation-${conv2.id}`,
+      `process-source-message-${msg(3).id}`,
+    ]);
+  });
+
+  it('shows a conversation with no message as the chip with no count', () => {
+    render(<ProcessSourceChips process={proc([conv])} />);
+    expect(screen.getByTestId('process-source-messages')).toBeTruthy();
+    expect(screen.queryByTestId('process-source-messages-count')).toBeNull();
+  });
+
+  it('opens the one task on a click, and lists several behind a count', () => {
+    state.rows[String(task(1))] = { displayName: 'Fix the tab', status: 'in_progress' };
+    state.rows[String(task(2))] = { displayName: 'Release it', status: 'to_do' };
+    const view = render(<ProcessSourceChips process={proc([task(1)])} />);
+    fireEvent.click(screen.getByTestId('process-source-task'));
+    expect(nav.openDock).toHaveBeenCalledTimes(1);
+
+    view.rerender(<ProcessSourceChips process={proc([task(1), task(2)])} />);
+    expect(screen.queryByTestId('process-source-task')).toBeNull();
+    expect(screen.getByTestId('process-source-tasks-count').textContent).toBe('2');
+    expect(listed('tasks', /^process-source-task-/)).toHaveLength(2);
+    expect(screen.getByTestId(`process-source-task-${task(1).id}`).textContent).toContain('Fix the tab');
+  });
+
+  it('lists related sessions flat, each marked with what it is to this one', () => {
+    for (const n of [1, 2, 3]) state.rows[String(session(n))] = { name: `Session ${n}`, status: 'closed' };
+    const self = new TypeId('agentic_process', '33333333-3333-4333-8333-333333333333');
+    const relations = { [String(session(1))]: 'forked_from', [String(session(2))]: 'fork' };
+    render(<ProcessSourceChips process={proc([session(1), session(2), session(3), self], relations)} />);
+    expect(screen.getByTestId('process-source-sessions-count').textContent).toBe('3');
+    const rows = listed('sessions', /^process-source-session-/);
+    // An entry saved before relations existed is a session this one reviews.
+    expect(rows.map((id) => screen.getByTestId(id).querySelector('[data-marker]')?.getAttribute('title'))).toEqual([
+      'Forked from',
+      'Fork',
+      'Forwarded from',
+    ]);
+    fireEvent.click(screen.getByTestId(rows[1]));
+    expect(nav.openDock).toHaveBeenCalledTimes(1);
   });
 
   it('folds several callbacks into one counted chip', () => {

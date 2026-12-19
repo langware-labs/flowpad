@@ -681,6 +681,11 @@ msgstr "{0} אוטומציות נכשלו בהרצה האחרונה."
 msgid "{0} available"
 msgstr "זמינים: {0}"
 
+#. placeholder {0}: triggers.length
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
+msgid "{0} callbacks"
+msgstr ""
+
 #. placeholder {0}: deployment.name
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 msgid "{0} cannot pay for its next turn"
@@ -1007,7 +1012,9 @@ msgid "{0} marked as read"
 msgstr ""
 
 #. placeholder {0}: entry.message_count
+#. placeholder {0}: messages.length
 #: src/components/chats-navigator/ChatHistoryRow.tsx
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 msgid "{0} messages"
 msgstr "{0} הודעות"
 
@@ -1193,6 +1200,11 @@ msgstr ""
 msgid "{0} refs · click to open"
 msgstr ""
 
+#. placeholder {0}: sessions.length
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
+msgid "{0} related sessions"
+msgstr ""
+
 #. placeholder {0}: report.removed
 #: src/components/data-sources/source-parts.tsx
 msgid "{0} removed"
@@ -1273,6 +1285,11 @@ msgstr "{name} שותף איתך על ידי {0}"
 #. placeholder {0}: name(trouble.source)
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "{0} stopped"
+msgstr ""
+
+#. placeholder {0}: tasks.length
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
+msgid "{0} tasks"
 msgstr ""
 
 #. placeholder {0}: connection.provider
@@ -2933,6 +2950,7 @@ msgid "1 Machine · {0} · {price}"
 msgstr "מכונה אחת · {0} · {price}"
 
 #: src/components/chats-navigator/ChatHistoryRow.tsx
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 msgid "1 message"
 msgstr "הודעה אחת"
 
@@ -2956,6 +2974,10 @@ msgstr ""
 #: src/components/code-editor/SnippetView.tsx
 msgid "1 problem"
 msgstr "בעיה אחת"
+
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
+msgid "1 related session"
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "1 required value missing — it can be set later on the Env tab."
@@ -8626,7 +8648,6 @@ msgstr "סגרו טרמינל"
 msgid "Close the ticket when the customer confirms."
 msgstr "לסגור את הפנייה כשהלקוח מאשר."
 
-#: src/components/conversation/ConversationView.tsx
 #: src/components/help/MyHelpRequests.tsx
 msgid "Close ticket"
 msgstr "סגירת הפנייה"
@@ -16522,6 +16543,7 @@ msgstr "UUID ארגון לכניסה מאולצת"
 msgid "Force login to a specific organization"
 msgstr "אילוץ כניסה לארגון ספציפי"
 
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 #: src/navigation/record-type-nav.ts
 msgid "Fork"
 msgstr "Fork"
@@ -16533,6 +16555,10 @@ msgstr "צרו fork"
 #: src/components/terminal/interactive-terminal/SessionAnchor.tsx
 msgid "Fork session — new tab, same conversation history"
 msgstr "פיצול סשן — כרטיסייה חדשה, אותה היסטוריית שיחה"
+
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
+msgid "Forked from"
+msgstr ""
 
 #: src/components/terminal/interactive-terminal/SessionAnchor.tsx
 msgid "Forking…"
@@ -16568,6 +16594,14 @@ msgstr "העברת הסשן הזה לסשן חדש בפרויקט אחר"
 #: src/components/workers/ContextWorkerToolbar.tsx
 msgid "Forward to worker"
 msgstr "העברה לעובד"
+
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
+msgid "Forwarded"
+msgstr ""
+
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
+msgid "Forwarded from"
+msgstr ""
 
 #: src/components/conversation/MessageActionsMenu.tsx
 msgid "Forwarded from another conversation"
@@ -25851,6 +25885,7 @@ msgid "Open Context"
 msgstr "פתחו הקשר"
 
 #: src/components/assets/editor/task/HelpTaskContext.tsx
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 #: src/components/warnings-popover/warnings-popover.tsx
 msgid "Open conversation"
 msgstr "פתיחת השיחה"
@@ -26298,6 +26333,10 @@ msgstr "כרטיסיות פתוחות"
 #: src/components/conversation/task-it.tsx
 msgid "Open task"
 msgstr "פתיחת משימה"
+
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
+msgid "Open task: {name}"
+msgstr ""
 
 #: src/components/help/AskForHelpButton.tsx
 #: src/components/my-tasks/MyTasksView.tsx
@@ -29319,6 +29358,7 @@ msgstr ""
 #~ msgid "Recapped just now"
 #~ msgstr ""
 
+#: src/components/conversation/DirectionMarker.tsx
 #: src/components/token-plan/TokenSourcesTree.tsx
 msgid "Received"
 msgstr "התקבל"
@@ -30248,7 +30288,6 @@ msgstr "שינוי שם העובד"
 msgid "Renew key"
 msgstr "חידוש מפתח"
 
-#: src/components/conversation/ConversationView.tsx
 #: src/components/conversation/IssueReplyLine.tsx
 #: src/components/conversation/TicketClosedBar.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
@@ -32048,7 +32087,6 @@ msgstr "שומר את ההקלטה"
 #: src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
-#: src/components/conversation/ConversationView.tsx
 #: src/components/conversation/TicketStatusControl.tsx
 #: src/components/credentials/CredentialDialog.tsx
 #: src/components/credentials/DetectedKeys.tsx
@@ -33073,6 +33111,7 @@ msgstr "התשובות שלכם יישלחו אל {otherName} כתגובה."
 
 #: src/components/assets/editor/changes/useDocChanges.tsx
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
+#: src/components/conversation/DirectionMarker.tsx
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/conversation/SealedValuesPanel.tsx
 msgid "Sent"
@@ -41884,6 +41923,7 @@ msgstr "שלך"
 #: src/components/conversation/TicketClosedBar.tsx
 #: src/components/entity-execution-panel/execution-message/execution-message.tsx
 #: src/components/lens-viewer/shared/transcript-features/ChatEntryItem.tsx
+#: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 #: src/components/token-plan/FundingChain.tsx
 msgid "You"
 msgstr "אתם"

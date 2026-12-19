@@ -435,7 +435,8 @@ class Conversation(ProjectedFields, Entity):
     # NOTE: task_id moved into ``shared_context_entities``. Use
     # ``conv.first_context_of_type('task', bucket='shared')`` to read it back.
     _api_visible: ClassVar[bool] = True
-    _icon: ClassVar[str | None] = "MessageSquare"
+    #: The same envelope as its messages (``FlowMessage._icon``): a session is the round bubble.
+    _icon: ClassVar[str | None] = "flowpad.message"
 
     @model_validator(mode="before")
     @classmethod
