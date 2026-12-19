@@ -71,13 +71,15 @@ export async function adoptScopeProject(
 }
 
 /**
- * Enter the project an app's tab is filed under (`Tab.resolveDockTarget`, the app's own
- * unless the URL presents it elsewhere), so the strip on screen holds the tab being shown.
+ * Enter the project an app's tab is filed under, so the strip on screen holds the tab being
+ * shown: the open tab's own project (a `flow show` files it in the showing session's, which the
+ * URL cannot say), else where a new one would go (`Tab.resolveDockTarget`, the app's own).
  * A project the URL's scope names is final, and an app with no project keeps the unscoped restore.
  */
 async function adoptAppProject(dock: DockPointer): Promise<void> {
   if (dock.scopeProjectId) return adoptScopeProject(dock);
-  return adoptScopeProject(dock, (await tabManager.resolveDockTarget(dock)).projectId);
+  const open = tabManager.findByDockKey(dock.tabHash);
+  return adoptScopeProject(dock, open ? open.project_id : (await tabManager.resolveDockTarget(dock)).projectId);
 }
 
 async function loadPlanRoute(pointer: string | undefined): Promise<void> {
