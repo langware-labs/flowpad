@@ -35,6 +35,7 @@ import {
 } from '@sdk';
 import { VIEW_SLOTS, ViewSlot, ViewType, VIEWER_REGISTRY } from '../types/ViewType';
 import { stateKey } from '@sdk/page-state';
+import { APP_ROUTE_PARAM, appDockAddress } from './app-dock';
 import { NavigationError, NavigationErrorType } from './NavigationError';
 import { buildDockUrl, isRootAddress, parseDockUrl, parseQueryParams, rootDockAddress } from './url-builder';
 import { isValidView } from './validators';
@@ -2610,6 +2611,7 @@ export class DockPointer implements IDockPointer {
     if (VIEWER_REGISTRY[this.viewType]?.scopeKeyed) {
       return `${pagePrefix}${this.viewType}|${scopeFilterKey(this.scopeFilter ?? ALL_SCOPE_FILTER)}`;
     }
+    if (this.proxyRoute !== null) return `${this.plainKey}/${this.proxyRoute}`;
     // The two pointer-REDUCING folds (Preferences drops the pointer entirely,
     // Conversation/Apps keep the host segment). Both emit `plainKey`'s own shape
     // over a reduced pointer, so they share one arm — see `foldedPointer`.
@@ -2639,6 +2641,13 @@ export class DockPointer implements IDockPointer {
     // First segment only: `<conversationId>/message/<id>` → `<conversationId>`.
     if (meta?.foldsSubPointer) return (this.pointer ?? '').split('/')[0];
     return null;
+  }
+
+  /** The mount an app dock names on the proxy serving it (`app/service_endpoint-<id>?route=<mount>`),
+   *  else null. Part of the ADDRESS, though it rides in the options: every app of a placement shares
+   *  the proxy's id, so the mount says which tab it is and a tab saved without it names no app. */
+  private get proxyRoute(): string | null {
+    return appDockAddress(this)?.route ?? null;
   }
 
   /** Identity for a dock that none of `tabHash`'s special arms claim: the page
@@ -2736,6 +2745,14 @@ export class DockPointer implements IDockPointer {
         viewType: this.viewType,
         pointer: this.pointer ?? '',
         options: this.options,
+        tabHash: this.tabHash,
+      });
+    }
+    if (this.proxyRoute !== null) {
+      return JSON.stringify({
+        viewType: this.viewType,
+        pointer: this.pointer,
+        options: { [APP_ROUTE_PARAM]: this.proxyRoute },
         tabHash: this.tabHash,
       });
     }

@@ -186,6 +186,27 @@ def endpoint_target(endpoint, *, name: str | None = None) -> dict:
     return payload
 
 
+async def placed_target(placed) -> dict:
+    """The display target for a route shown by its port.
+
+    A route an app owns is shown as that APP (its artifact, else its webapp asset), so the show
+    lands on the tab the app already has; a bare server is shown as the route itself.
+    """
+    from flow_sdk.builtin.faas.micro_app import WebApp  # noqa: PLC0415
+
+    if placed.artifact_id:
+        try:
+            return await _app_payload(placed.artifact_id)
+        except DisplayTargetNotFound:
+            pass  # the route outlived its artifact: the server is still what is on the port
+    micro_app = await WebApp.get_by_id(placed.webapp_id) if placed.webapp_id else None
+    if micro_app is not None:
+        # The server already answers on this port: named as the asset, with nothing brought up.
+        named = endpoint_target(placed, name=micro_app.title or micro_app.name)
+        return {**named, "typeid": str(micro_app.typeid), "micro_app_id": micro_app.id}
+    return endpoint_target(placed)
+
+
 async def _app_payload(artifact_id: str) -> dict:
     """Resolve an app by its Artifact — the source plane — plus what serves it.
 

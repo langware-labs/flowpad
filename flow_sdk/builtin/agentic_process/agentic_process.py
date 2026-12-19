@@ -3408,10 +3408,11 @@ class AgenticProcess(Entity):
         A port is how a server is reached, not what it is: showing one gives it a
         ``proxy`` route on the ``app`` (or ``admin``) proxy of this run's project's local
         placement (or of the machine's, with no project), and the display holds that.
+        A port an app already serves on shows that app, at the address it has.
         Raises ``InvalidDisplayTarget`` for a bad port or audience.
         """
         from flow_sdk.builtin import webapp_placement  # noqa: PLC0415
-        from flow_sdk.core.display_target import InvalidDisplayTarget, endpoint_target  # noqa: PLC0415
+        from flow_sdk.core.display_target import InvalidDisplayTarget, placed_target  # noqa: PLC0415
 
         try:
             wanted = int(str(port))
@@ -3428,7 +3429,7 @@ class AgenticProcess(Entity):
             )
         except ValueError as e:
             raise InvalidDisplayTarget(str(e)) from e
-        return endpoint_target(placed)
+        return await placed_target(placed)
 
     async def _artifact_reference(self, payload: dict) -> tuple[str, str]:
         """What a resolved display target points at: ``(asset_ref, entity_kind)``.
