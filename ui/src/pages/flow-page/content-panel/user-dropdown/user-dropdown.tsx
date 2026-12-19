@@ -24,7 +24,6 @@ import {
 } from 'lucide-react';
 import { notify } from '@src/notifications';
 
-import { AccountInfo } from '@src/components/account/account-info';
 import { UserMenuHeader } from './user-menu-header';
 import { WorkspaceSubmenu } from '@src/components/workspace/workspace-switcher';
 import { isHubOnly } from '@src/navigation/hub-runtime';
@@ -67,7 +66,11 @@ import { useMembershipAvailability } from '@src/hooks/use-membership-availabilit
 import { guardCloudAction } from '@src/services/privacy-guard';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { SerializedElementNode, SerializedLexicalNode, SerializedTextNode } from 'lexical';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+
+const AccountInfo = lazy(() =>
+  import('@src/components/account/account-info').then((m) => ({ default: m.AccountInfo })),
+);
 import { useParams } from 'react-router';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
@@ -439,8 +442,10 @@ export function UserDropdown() {
               <Trans>Configure your account, app preferences, and notifications</Trans>
             </DialogDescription>
           </DialogHeader>
-          {currentUser && (
-            <AccountInfo user={currentUser} tab={accountTab} onNavigate={() => setIsAccountDialogOpen(false)} />
+          {isAccountDialogOpen && currentUser && (
+            <Suspense fallback={null}>
+              <AccountInfo user={currentUser} tab={accountTab} onNavigate={() => setIsAccountDialogOpen(false)} />
+            </Suspense>
           )}
         </DialogContent>
       </Dialog>
@@ -467,7 +472,10 @@ export function UserDropdown() {
                         data-dev-mode={devMode ? 'true' : undefined}
                       >
                         <Avatar
-                          className={`h-8 w-8 transition-opacity hover:opacity-80${!isConnected ? 'animate-pulse shadow-[0_0_8px_2px_rgba(249,115,22,0.6)] ring-2 ring-orange-500' : ''}`}
+                          className={cn(
+                            'h-8 w-8 transition-opacity hover:opacity-80',
+                            !isConnected && 'animate-pulse shadow-[0_0_8px_2px_rgba(249,115,22,0.6)] ring-2 ring-orange-500',
+                          )}
                           title={!isConnected ? t`Service unavailable` : undefined}
                           data-testid="agent-page-user-avatar"
                         >

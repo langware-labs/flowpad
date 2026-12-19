@@ -835,7 +835,9 @@ async def run_session_turn(
 ) -> ApiResponse:
     """Run ONE prompt as a turn of ``session`` and post the reply.
 
-    Consent is the caller's business (the gate); this only runs. Never raises
+    Consent is the caller's business (the gate), except the last check: a session
+    not approved on this machine is refused silently, its prompt left as it was —
+    the turn is another machine's to run and to answer. Never raises
     — every failure goes through :func:`_fail_turn` (session ERROR + a system
     line to the guest) and returns ``ApiFailResponse`` so it can't crash the
     receive pipeline. ``_locked`` is for the queue drain, which already holds
@@ -845,6 +847,10 @@ async def run_session_turn(
 
     from flow_sdk.builtin.flow_message import turn_kind_of  # noqa: PLC0415
     from flow_sdk.builtin.remote_worker_session import RemoteWorkerSessionStatus, TurnKind
+
+    if not (session.approved_here and await session.hosted_by_me()):
+        logger.warning("[session] fm=%s not run: session %s was not approved on this machine", fm.id, session.id)
+        return ApiFailResponse(message="this live session was not approved on this machine", status_code=403)
 
     guard = contextlib.nullcontext() if _locked else _session_lock(session)
     async with guard:
@@ -1333,7 +1339,13 @@ async def recover_interrupted_sessions() -> None:
         return
 
     sessions = await _sessions_in(ACTIVE_STATUSES)
-    mine = [s for s in sessions if getattr(s, "conversation_id", None) and getattr(s, "host_user_id", None) == me]
+    hosted = [s for s in sessions if s.conversation_id and s.host_user_id == me]
+    for session in hosted:
+        # It ran here (the process is never shipped) and was approved before approvals were recorded per machine: its
+        # turns are refused now, so the guest is told instead of left waiting.
+        if session.host_process_id and not session.approved_here:
+            await session.end("ended", announce=True, someone_typeid=someone_typeid)
+    mine = [s for s in hosted if s.approved_here]
     if not mine:
         return
 
@@ -1562,6 +1574,8 @@ async def process_inbound_prompt(fm_id: str, conversation_id: str) -> None:
             return  # the host typed into a session we are the guest of — it runs on the host
 
         session = await _host_session_for(fm, conv, local_id)
+        if not await session.hosted_by_me():
+            return  # another participant hosts it: theirs to run, to expire and to answer
         someone_typeid = str(TypeId(type="user", id=local_id)) if local_id else ""
 
         decision = decide_inbound_prompt(status=session.status, expired=session.is_expired())
@@ -1608,9 +1622,17 @@ async def _host_session_for(fm: "FlowMessage", conv: "Conversation", local_id: O
     The host's identity on the session is the CLOUD user id — the id the guest's
     roster carries and the UI compares against (``isHost``); the local user is
     the fallback. One resolver for that chain, shared by prompts and requests.
+
+    On a ticket the desk's staff receive these messages too: a session the desk sent is the
+    requester's, never a teammate's, even when this machine has no row of it yet.
     """
+    from flow_sdk.builtin.conversation import ConversationKind  # noqa: PLC0415
     from flow_sdk.builtin.user import User  # noqa: PLC0415
 
+    requester = conv.initiated_by if conv.kind == ConversationKind.HELPDESK else None
+    if requester and requester != fm.sender_id and requester not in await User.self_ids():
+        host_id, host_name, _ = _peer_of(conv, fm.sender_id)
+        return await resolve_or_mint_session(fm, conv, host_user_id=host_id, host_name=host_name)
     who = await User.current_sender_participant()
     host_id = who.get("user_id") or local_id
     return await resolve_or_mint_session(fm, conv, host_user_id=host_id, host_name=who.get("name") or None)

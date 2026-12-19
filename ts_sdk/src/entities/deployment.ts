@@ -96,6 +96,13 @@ export interface PlacementOrigin {
   url?: string;
 }
 
+/** `status.provider_state` while missing tools are installed on a person's own machine (`installOnMachine`). */
+export enum MachineInstallState {
+  Installing = 'installing',
+  Installed = 'installed',
+  Failed = 'install_failed',
+}
+
 export interface DeploymentStatus {
   sync_state: DeploymentSyncState;
   provider_state?: string | null;
@@ -110,6 +117,31 @@ export interface EndpointDeclaration {
   protocol: ServiceProtocol;
   backend?: ServiceBackend | null;
   check?: HealthCheck | null;
+}
+
+/** An update asked for and not finished. Twin of `PendingUpgradeSpec`. */
+export interface PendingUpgrade {
+  /** Names this one upgrade, for `update({ now: true, sendId })`. */
+  send_id: string;
+  commit: string;
+  /** Null while the machine's Flowpad is too old to keep versions: it is updated first. */
+  version: { number: number; commit: string } | null;
+  /** Waits only for the answer being given, not for ten quiet minutes. */
+  now: boolean;
+  asked_at: string;
+  /** Set once the version is being changed. */
+  started_at: string | null;
+}
+
+/** What this computer's copy of the project has that the machine does not run. Twin of `LocalVersionSpec`. */
+export interface LocalVersion {
+  /** This computer's commit; empty when the project is not a git checkout. */
+  commit: string;
+  /** Commits the machine lacks; null when this computer cannot tell. */
+  newer: number | null;
+  /** Changed files no commit holds, and commits the project's own remote lacks: a publish refuses either. */
+  uncommitted: number;
+  unpushed: number;
 }
 
 export interface IDeployment extends Omit<IEntity, 'status'> {
@@ -132,6 +164,9 @@ export interface IDeployment extends Omit<IEntity, 'status'> {
   provider_labels: Record<string, string>;
   observations: Partial<Record<DeploymentObservationKind, DeploymentObservation>>;
   source_revision?: string | null;
+  /** The number its machine gave the version it runs, counted per machine; null until its first upgrade. */
+  source_version?: number | null;
+  pending_upgrade?: PendingUpgrade | null;
   project_id?: string | null;
   /** Credential environment: `development` (this computer) or a named one (`production`, `staging`, …). */
   environment?: string;
@@ -299,6 +334,8 @@ export class Deployment extends APIEntity<Deployment> implements IDeployment {
   provider_labels: Record<string, string>;
   observations: Partial<Record<DeploymentObservationKind, DeploymentObservation>>;
   source_revision: string | null;
+  source_version: number | null;
+  pending_upgrade: PendingUpgrade | null;
   project_id: string | null;
   environment: string;
   /** Its own token allocation on the hub (an `llm_endpoint` typeid); '' = its agent spends its owner's default. */
@@ -344,6 +381,8 @@ export class Deployment extends APIEntity<Deployment> implements IDeployment {
     this.provider_labels = normalizeProviderLabels(deployment.provider_labels);
     this.observations = normalizeObservations(deployment.observations);
     this.source_revision = deployment.source_revision ?? null;
+    this.source_version = deployment.source_version ?? null;
+    this.pending_upgrade = deployment.pending_upgrade ?? null;
     this.project_id = deployment.project_id ?? null;
     this.environment = deployment.environment || DEFAULT_CREDENTIAL_ENVIRONMENT;
     this.llm_endpoint_typeid = deployment.llm_endpoint_typeid ?? '';
@@ -459,13 +498,28 @@ export class Deployment extends APIEntity<Deployment> implements IDeployment {
     return new Deployment((await this.post('resume')) as IDeployment);
   }
 
-  /** Bring the machine to a source — the same one again when omitted (the hub re-clones and re-indexes it). */
-  async update(source: { kind?: DeploymentSourceKind; ref?: string | null } = {}): Promise<Record<string, unknown>> {
+  /**
+   * Bring the machine to a source — the same one again when omitted. It runs once the agent has been quiet for ten
+   * minutes or its machine sleeps (`pending_upgrade` until then); `now` waits only for the answer being given, and with
+   * `sendId` it runs that waiting upgrade, whatever was published since. `publish` first publishes this computer's copy.
+   * The answered row has no `pending_upgrade` when the machine already runs that version.
+   */
+  async update(
+    source: { kind?: DeploymentSourceKind; ref?: string | null; publish?: boolean; now?: boolean; sendId?: string } = {},
+  ): Promise<Partial<IDeployment>> {
     const body = {
+      ...(source.publish ? { publish: true } : {}),
       ...(source.kind ? { source_kind: source.kind } : {}),
       ...(source.ref ? { source_ref: source.ref } : {}),
+      ...(source.now ? { now: true } : {}),
+      ...(source.sendId ? { send_id: source.sendId } : {}),
     };
-    return ((await this.post('update', Object.keys(body).length ? body : undefined)) ?? {}) as Record<string, unknown>;
+    return ((await this.post('update', Object.keys(body).length ? body : undefined)) ?? {}) as Partial<IDeployment>;
+  }
+
+  /** How this computer's copy of the project stands against what the machine runs. */
+  async localVersion(): Promise<LocalVersion | null> {
+    return this.get<LocalVersion | null>('local_version');
   }
 
   /** Change (or clear, with null) the agent that answers on this box. */
@@ -506,6 +560,34 @@ export class Deployment extends APIEntity<Deployment> implements IDeployment {
    *  when it needs one; your refresh token never leaves the hub. */
   async authorize(provider: string, permissions: string[] = []): Promise<void> {
     await this.post('authorize', { provider, permissions });
+  }
+
+  /** What your own machine `nodeId` lacks for this deployment that Flowpad can install there; with `install`,
+   *  start installing it. Its end arrives as this row's `status.provider_state` (`installed` / `install_failed`). */
+  async installOnMachine(nodeId: string, install: boolean): Promise<{ missing: string[]; installing: boolean }> {
+    const data = (await this.post('install_on_machine', { node_id: nodeId, install })) as {
+      missing?: string[];
+      installing?: boolean;
+    } | null;
+    return { missing: data?.missing ?? [], installing: !!data?.installing };
+  }
+
+  /** Whether the hub makes the caller's read-only Google Cloud key: only for its own team (verified Langware
+   * users). Anyone else sets a key of their own cloud. False when the hub cannot say. */
+  static async hubMakesCloudKey(): Promise<boolean> {
+    const info = new ActionInfo('current-user-cloud-key', null, null, 'GET');
+    info.hubReflect = true;
+    try {
+      const data = await dataManager.callAction<void, { hub_makes?: boolean }>(info);
+      return !!data?.hub_makes;
+    } catch {
+      return false;
+    }
+  }
+
+  /** A fresh 30-day read-only Google Cloud key; the older one ends. */
+  async renewMonitorKey(): Promise<void> {
+    await this.post('renew_monitor_key', {});
   }
 
   /** Take `provider` back: the machine's next token ask is refused. */

@@ -1,8 +1,10 @@
 """Shared fixtures-as-functions for the session api tests (real DB, no worker)."""
+
 from __future__ import annotations
 
 import json
 
+from flow_sdk.app.actions.execute_prompt import _local_me
 from flow_sdk.builtin.flow_message import (
     LIVE_SESSION_EVENT_MARKER_KEY,
     Attachment,
@@ -10,7 +12,7 @@ from flow_sdk.builtin.flow_message import (
     FlowMessage,
     _carrier_marker,
 )
-from flow_sdk.builtin.remote_worker_session import RemoteWorkerSession
+from flow_sdk.builtin.remote_worker_session import RUNNABLE_STATUSES, RemoteWorkerSession
 
 
 async def local_project_id(client) -> str:
@@ -41,9 +43,13 @@ def event_marker(fm: FlowMessage) -> str | None:
 
 
 async def make_session(conv_id: str, status: str, session_id: str | None = None, **extra) -> RemoteWorkerSession:
+    """A session this machine hosts; one past Approve was approved here."""
+    if "host_user_id" not in extra:
+        extra["host_user_id"], _ = await _local_me()
+    extra.setdefault("approved_here", status in RUNNABLE_STATUSES)
     rws = RemoteWorkerSession(
         conversation_id=conv_id,
-        host_user_id=extra.pop("host_user_id", "host-local"),
+        host_user_id=extra.pop("host_user_id"),
         guest_user_id=extra.pop("guest_user_id", "guest-remote"),
         host_name="Alice",
         guest_name="Bob",
@@ -56,15 +62,23 @@ async def make_session(conv_id: str, status: str, session_id: str | None = None,
     return rws
 
 
-def inbound_prompt_fm(conv_id: str, session_id: str | None, *, fm_id: str,
-                      sender_id: str = "guest-remote", start_marker: dict | None = None) -> FlowMessage:
+def inbound_prompt_fm(
+    conv_id: str,
+    session_id: str | None,
+    *,
+    fm_id: str,
+    sender_id: str = "guest-remote",
+    start_marker: dict | None = None,
+) -> FlowMessage:
     atts = [Attachment(attachment_type=AttachmentType.PROMPT, data="run the tests")]
     if session_id:
-        atts.append(Attachment(
-            attachment_type=AttachmentType.TYPE_ID,
-            data=f"remote_worker_session-{session_id}",
-            prompt_preview=json.dumps({"session_start": start_marker}) if start_marker is not None else None,
-        ))
+        atts.append(
+            Attachment(
+                attachment_type=AttachmentType.TYPE_ID,
+                data=f"remote_worker_session-{session_id}",
+                prompt_preview=json.dumps({"session_start": start_marker}) if start_marker is not None else None,
+            )
+        )
     fm = FlowMessage(
         text="please run this",
         sender_id=sender_id,

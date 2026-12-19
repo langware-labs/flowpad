@@ -201,7 +201,8 @@ export function CollapsedSidebar() {
    *  on the tab strip's line, so it carries the strip's own height — rail and
    *  tabs start AND end together under the nav bar. */
   const renderItem = (item: RailEntry, index: number) => {
-    if (item.id === 'chats' && item.needsYou) return <ChatsRailItem key={item.key} item={item} needsYou={item.needsYou} index={index} />;
+    if (item.id === 'chats' && item.needsYou)
+      return <ChatsRailItem key={item.key} item={item} needsYou={item.needsYou} index={index} />;
     const Icon = item.icon;
     return (
       <SidebarMenuItem key={item.key}>
@@ -262,7 +263,15 @@ export function CollapsedSidebar() {
  * The Chats slot: its badge counts the sessions that need you, and hovering it — or clicking it while
  * Chats is already open — shows the "Needs you" menu beside the rail.
  */
-function ChatsRailItem({ item, needsYou: sessions, index }: { item: RailEntry; needsYou: AgenticProcess[]; index: number }) {
+function ChatsRailItem({
+  item,
+  needsYou: sessions,
+  index,
+}: {
+  item: RailEntry;
+  needsYou: AgenticProcess[];
+  index: number;
+}) {
   // "Already in Chats" is the Chats list on screen; from Vibe a click still goes there.
   const isVibe = useIsVibe();
   const inChats = item.active && !isVibe;

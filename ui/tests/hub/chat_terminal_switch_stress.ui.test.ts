@@ -46,19 +46,8 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Browser } from 'playwright';
-import {
-  launchBrowser,
-  openInstancePage,
-  realConsoleErrors,
-  resetConsoleErrors,
-  type InstancePage,
-} from './_browser';
-import {
-  HUB_INST_1 as INSTANCE,
-  getInstance,
-  instanceAvailable,
-  type ResolvedInstance,
-} from './_instances';
+import { launchBrowser, openInstancePage, realConsoleErrors, resetConsoleErrors, type InstancePage } from './_browser';
+import { HUB_INST_1 as INSTANCE, getInstance, instanceAvailable, type ResolvedInstance } from './_instances';
 import { hubAvailable } from './_hub';
 import { trackTypeId } from '../_cleanup';
 
@@ -142,7 +131,7 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
     const processPointer = `agentic_process-${proc.id as string}`;
     try {
       // `openShellProcess` starts React Router navigation but does not await its
-      // loader. The footer toggle is global (it is already present on Home), so
+      // loader. The rail switch is not tied to this process's panel, so
       // destination readiness must be certified by the URL-owned active panel
       // for this exact process. Reuse the existing setup cap unchanged.
       await page.page
@@ -200,20 +189,23 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
     }
   }
 
-  /** Read the footer selector's presence and rendered chat surface in one
+  /** Read the switch's presence and rendered chat surface in one
    *  round-trip. Transport readiness/completion come from the watched process,
-   *  because the URL-first footer intentionally owns no worker lifecycle state. */
+   *  because the URL-first switch intentionally owns no worker lifecycle state. */
   async function readToggle(): Promise<{ present: boolean; ptyMode: boolean | null }> {
-    return page!.page.evaluate((processPointer) => {
-      const el = Array.from(
-        document.querySelectorAll<HTMLElement>('[data-testid="terminal-panel"][data-active="true"]'),
-      ).find((candidate) => candidate.dataset.sessionId === processPointer);
-      const rawPtyMode = el?.getAttribute('data-pty-mode');
-      return {
-        present: !!el && document.querySelector('[data-testid="session-surface-switch"]') !== null,
-        ptyMode: rawPtyMode === 'true' ? true : rawPtyMode === 'false' ? false : null,
-      };
-    }, `agentic_process-${proc.id as string}`);
+    return page!.page.evaluate(
+      (processPointer) => {
+        const el = Array.from(
+          document.querySelectorAll<HTMLElement>('[data-testid="terminal-panel"][data-active="true"]'),
+        ).find((candidate) => candidate.dataset.sessionId === processPointer);
+        const rawPtyMode = el?.getAttribute('data-pty-mode');
+        return {
+          present: !!el && el.querySelector('[data-testid="session-runs-as-switch"]') !== null,
+          ptyMode: rawPtyMode === 'true' ? true : rawPtyMode === 'false' ? false : null,
+        };
+      },
+      `agentic_process-${proc.id as string}`,
+    );
   }
 
   /** Wait inside the existing switch budget until the selector is mounted and
@@ -256,9 +248,10 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
    *  enqueue duplicate navigations before the first commit. */
   async function switchTransportTo(targetPty: boolean): Promise<void> {
     await waitToggleEnabled();
-    // Fire onClick directly: a Playwright pointer-click can miss on a small
-    // segment; el.click() always invokes the production URL-first handler.
+    // Clicking the segment already lit is a no-op.
+    // Fire onClick directly: el.click() always invokes the production URL-first handler.
     await page!.page
+      .locator('[data-testid="terminal-panel"][data-active="true"]')
       .getByTestId(targetPty ? 'session-surface-terminal' : 'session-surface-chat')
       .evaluate((el) => (el as HTMLButtonElement).click());
     const end = Date.now() + SWITCH_BUDGET_MS;
@@ -281,8 +274,10 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
     const uiState = await page!.page.evaluate(() => ({
       url: `${window.location.pathname}${window.location.search}`,
       view: document.documentElement.getAttribute('data-view'),
-      selected: document.querySelector('[data-testid^="session-surface-"][aria-checked="true"]')
-        ?.getAttribute('data-testid') ?? null,
+      lit:
+        document
+          .querySelector('[data-testid="terminal-panel"][data-active="true"] [role="radio"][aria-checked="true"]')
+          ?.getAttribute('data-testid') ?? null,
     }));
     throw new Error(
       `transport never reached pty=${targetPty} — pty=${await currentPty()} ` +
@@ -292,9 +287,7 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
 
   /** Console errors attributable to the switch, excluding generic transport noise. */
   function switchErrors(): string[] {
-    return realConsoleErrors(page!.consoleErrors).filter(
-      (e) => !e.includes('Failed to fetch'),
-    );
+    return realConsoleErrors(page!.consoleErrors).filter((e) => !e.includes('Failed to fetch'));
   }
 
   /** Has `token` landed as REAL AGENT output? The SDK realm proc is WATCHED, so
@@ -313,8 +306,7 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
    *  per count, so a stale item can't false-positive. */
   function tokenInStream(token: string): boolean {
     return proc.flowDataStream.items.some(
-      (entry: any) =>
-        (entry.attributes?.role ?? '') !== 'user' && (entry.content ?? '').includes(token),
+      (entry: any) => (entry.attributes?.role ?? '') !== 'user' && (entry.content ?? '').includes(token),
     );
   }
   /** One authoritative on-disk re-read — the WS-miss fallback, used at most once
@@ -324,151 +316,147 @@ describe('chat⇄terminal switch stress in the browser — one session, 10 itera
     return tokenInStream(token);
   }
 
-  it(
-    'toggles transport 10× via the real button — one session, status idle, every turn lands',
-    async () => {
-      expect(available, `instance '${INSTANCE}' + hub must be up`).toBe(true);
-      const p = page!.page;
-      const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`.toUpperCase();
-      const tokenFor = (n: number) => `MARK${run}C${n}END`;
+  it('toggles transport 10× via the real button — one session, status idle, every turn lands', async () => {
+    expect(available, `instance '${INSTANCE}' + hub must be up`).toBe(true);
+    const p = page!.page;
+    const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`.toUpperCase();
+    const tokenFor = (n: number) => `MARK${run}C${n}END`;
 
-      const sessionId: string = proc.session_id;
-      expect(sessionId, 'session_id assigned on first boot').toBeTruthy();
+    const sessionId: string = proc.session_id;
+    expect(sessionId, 'session_id assigned on first boot').toBeTruthy();
 
-      const chatPane = p.getByTestId('simple-chat-pane');
-      const activePanel = p.locator('[data-testid="terminal-panel"][data-active="true"]');
-      const xterm = activePanel.locator('.xterm');
+    const chatPane = p.getByTestId('simple-chat-pane');
+    const activePanel = p.locator('[data-testid="terminal-panel"][data-active="true"]');
+    const xterm = activePanel.locator('.xterm');
 
-      const perCount: Array<{
-        count: number;
-        transport: 'pty' | 'headless';
-        skinMatched: boolean; // did the skin follow transport? asserted in the aggregate below
-        tokenSeen: boolean;
-        sessionStable: boolean;
-        statusIdle: boolean;
-      }> = [];
+    const perCount: Array<{
+      count: number;
+      transport: 'pty' | 'headless';
+      skinMatched: boolean; // did the skin follow transport? asserted in the aggregate below
+      tokenSeen: boolean;
+      sessionStable: boolean;
+      statusIdle: boolean;
+    }> = [];
 
-      // Alternate the TRANSPORT each iteration, starting from the opposite of where
-      // we boot. `pty_mode` is the authoritative switch axis (held by the latch);
-      // the chat SKIN is a separate rendering with a known reactivity race, so we
-      // key control flow on the transport, not the skin.
-      const bootPty = await currentPty();
-      if (bootPty === null) throw new Error('active process panel lost before the measured loop');
-      expect(bootPty, 'process boots in PTY transport').toBe(true);
-      let targetPty = !bootPty;
+    // Alternate the TRANSPORT each iteration, starting from the opposite of where
+    // we boot. `pty_mode` is the authoritative switch axis (held by the latch);
+    // the chat SKIN is a separate rendering with a known reactivity race, so we
+    // key control flow on the transport, not the skin.
+    const bootPty = await currentPty();
+    if (bootPty === null) throw new Error('active process panel lost before the measured loop');
+    expect(bootPty, 'process boots in PTY transport').toBe(true);
+    let targetPty = !bootPty;
 
-      for (let count = 1; count <= COUNT_TARGET; count++, targetPty = !targetPty) {
-        // 1) TOGGLE the transport via the real UI button.
-        await switchTransportTo(targetPty);
-        const onPty = targetPty; // true = interactive PTY, false = headless chat
+    for (let count = 1; count <= COUNT_TARGET; count++, targetPty = !targetPty) {
+      // 1) TOGGLE the transport via the real UI button.
+      await switchTransportTo(targetPty);
+      const onPty = targetPty; // true = interactive PTY, false = headless chat
 
-        // 2) ONE logical session across every toggle + PTY restart. Live SDK state
-        //    is authoritative; the in-DOM worker-session attr must agree (the latch
-        //    keeps it from being clobbered by a stale broadcast).
-        expect(proc.session_id, `session stable after toggle ${count}`).toBe(sessionId);
-        const domSession = await activePanel.getAttribute('data-worker-session-id').catch(() => null);
-        if (domSession) expect(domSession, 'DOM worker-session matches backend').toBe(sessionId);
+      // 2) ONE logical session across every toggle + PTY restart. Live SDK state
+      //    is authoritative; the in-DOM worker-session attr must agree (the latch
+      //    keeps it from being clobbered by a stale broadcast).
+      expect(proc.session_id, `session stable after toggle ${count}`).toBe(sessionId);
+      const domSession = await activePanel.getAttribute('data-worker-session-id').catch(() => null);
+      if (domSession) expect(domSession, 'DOM worker-session matches backend').toBe(sessionId);
 
-        // 3) STATUS is idle on the authoritative watched process.
-        const statusIdle = inst!.sdk.acceptsPrompt(proc);
+      // 3) STATUS is idle on the authoritative watched process.
+      const statusIdle = inst!.sdk.acceptsPrompt(proc);
 
-        // 4) SKIN follows transport: headless ⇒ chat pane; PTY ⇒ a mounted xterm.
-        //    Checking only that chat is hidden is insufficient: a mode round trip
-        //    can otherwise leave the whole content area blank while pty_mode=true.
-        const expectedSurface = onPty ? xterm : chatPane;
-        const skinMatched = await expectedSurface
-          .waitFor({ state: 'visible', timeout: 4_000 })
-          .then(() => true)
-          .catch(() => false);
-        // The status element belongs to the chat skin, not to the transport
-        // attribute. Only inspect it after the existing skin gate proves the
-        // composer is mounted; absence must never be laundered into an empty
-        // status label.
-        if (!onPty && skinMatched) {
-          const statusText = await p.getByTestId('simple-chat-status').textContent();
-          expect(
-            IDLE_STATUS.has((statusText ?? '').trim()),
-            `chat status idle at count ${count} (was "${statusText ?? ''}")`,
-          ).toBe(true);
-        }
-
-        // 5) LIVENESS — the one session is usable after the switch. Drive a token
-        //    turn on the CURRENT transport and see it land as REAL agent output in
-        //    the shared transcript. The transport dictates the driver:
-        //      • PTY  → the `prompt` action (`proc.prompt` → `_run_pty_prompt`): it
-        //        INJECTS the turn into the (re)started TUI with a submission-confirm
-        //        nudge AND streams the transcript back as flow_data. `proc.submit()`
-        //        here would type raw keystrokes into the freshly cold-restarted PTY
-        //        (they drop before it accepts input) and its PTY path emits no
-        //        flow_data at all — so no turn, nothing to observe (RCA #20).
-        //      • headless → `proc.submit()` (enqueue+drain streams the print-mode
-        //        agent output) — already the right channel there.
-        //    Not awaited before the poll: the streaming turn ingests concurrently,
-        //    so the tight TURN_BUDGET still governs "the token must land fast" — a
-        //    slow turn is a regression, never waited out.
-        const token = tokenFor(count);
-        const promptText =
-          `This is an end-to-end software transport diagnostic. ` +
-          `Briefly confirm receipt of correlation ID ${token}.`;
-        const turnPromise = (onPty ? proc.prompt(promptText) : proc.submit(promptText)).catch(
-          () => undefined,
-        );
-        let tokenSeen = false;
-        const turnEnd = Date.now() + TURN_BUDGET_MS;
-        while (Date.now() < turnEnd) {
-          if (tokenInStream(token)) {
-            tokenSeen = true;
-            break;
-          }
-          await p.waitForTimeout(400);
-        }
-        if (!tokenSeen) tokenSeen = await tokenLandedForce(token); // one WS-miss fallback
-        await turnPromise; // let the streaming turn settle before the next toggle
-        await waitToggleEnabled(); // turn complete (worker back to idle) before next toggle
-
-        // 6) Console must stay clean across the switch + turn.
-        expect(switchErrors(), `switch-relevant console errors at count ${count}`).toEqual([]);
-        resetConsoleErrors(page!);
-
-        perCount.push({
-          count,
-          transport: onPty ? 'pty' : 'headless',
-          skinMatched,
-          tokenSeen,
-          sessionStable: proc.session_id === sessionId,
-          statusIdle,
-        });
-
-        console.log(
-          `• count ${String(count).padStart(2)}  transport=${(onPty ? 'pty' : 'headless').padEnd(8)}` +
-            `  skin=${skinMatched ? 'ok ' : 'LAG'}  token=${tokenSeen ? 'OK ' : 'MISS'}` +
-            `  session=${proc.session_id === sessionId ? 'same' : 'CHANGED'}  status=${proc.workerStatus}`,
-        );
+      // 4) SKIN follows transport: headless ⇒ chat pane; PTY ⇒ a mounted xterm.
+      //    Checking only that chat is hidden is insufficient: a mode round trip
+      //    can otherwise leave the whole content area blank while pty_mode=true.
+      const expectedSurface = onPty ? xterm : chatPane;
+      const skinMatched = await expectedSurface
+        .waitFor({ state: 'visible', timeout: 4_000 })
+        .then(() => true)
+        .catch(() => false);
+      // The status element belongs to the chat skin, not to the transport
+      // attribute. Only inspect it after the existing skin gate proves the
+      // composer is mounted; absence must never be laundered into an empty
+      // status label.
+      if (!onPty && skinMatched) {
+        const statusText = await p.getByTestId('simple-chat-status').textContent();
+        expect(
+          IDLE_STATUS.has((statusText ?? '').trim()),
+          `chat status idle at count ${count} (was "${statusText ?? ''}")`,
+        ).toBe(true);
       }
 
-      // ── Assert. ───────────────────────────────────────────────────────────
-      const drift = perCount.filter((r) => !r.sessionStable);
-      // Both transports genuinely exercised across the 10 toggles.
-      expect(perCount.filter((r) => r.transport === 'pty').length).toBeGreaterThan(0);
-      expect(perCount.filter((r) => r.transport === 'headless').length).toBeGreaterThan(0);
-      // The whole point: one logical session survived every toggle + PTY restart.
-      expect(drift, 'session_id changed on some iteration').toEqual([]);
-      // The status indicator agreed the agent was idle before each toggle.
-      expect(perCount.every((r) => r.statusIdle), 'worker not idle before some toggle').toBe(true);
-      // Every settled transport must expose its usable surface; pty=true with no
-      // xterm is a blank-terminal regression, not an acceptable skin lag.
-      expect(
-        perCount.every((r) => r.skinMatched),
-        'surface did not follow some transport switch',
-      ).toBe(true);
-      // Every turn produced real agent output — the one session stayed live through
-      // every switch, via the transport-appropriate driver (PTY: prompt action,
-      // headless: submit) and asserted as non-user (agent) output.
-      expect(
-        perCount.every((r) => r.tokenSeen === true),
-        'some turn produced no agent output across the switches',
-      ).toBe(true);
-    },
-    300_000,
-  );
+      // 5) LIVENESS — the one session is usable after the switch. Drive a token
+      //    turn on the CURRENT transport and see it land as REAL agent output in
+      //    the shared transcript. The transport dictates the driver:
+      //      • PTY  → the `prompt` action (`proc.prompt` → `_run_pty_prompt`): it
+      //        INJECTS the turn into the (re)started TUI with a submission-confirm
+      //        nudge AND streams the transcript back as flow_data. `proc.submit()`
+      //        here would type raw keystrokes into the freshly cold-restarted PTY
+      //        (they drop before it accepts input) and its PTY path emits no
+      //        flow_data at all — so no turn, nothing to observe (RCA #20).
+      //      • headless → `proc.submit()` (enqueue+drain streams the print-mode
+      //        agent output) — already the right channel there.
+      //    Not awaited before the poll: the streaming turn ingests concurrently,
+      //    so the tight TURN_BUDGET still governs "the token must land fast" — a
+      //    slow turn is a regression, never waited out.
+      const token = tokenFor(count);
+      const promptText =
+        `This is an end-to-end software transport diagnostic. ` + `Briefly confirm receipt of correlation ID ${token}.`;
+      const turnPromise = (onPty ? proc.prompt(promptText) : proc.submit(promptText)).catch(() => undefined);
+      let tokenSeen = false;
+      const turnEnd = Date.now() + TURN_BUDGET_MS;
+      while (Date.now() < turnEnd) {
+        if (tokenInStream(token)) {
+          tokenSeen = true;
+          break;
+        }
+        await p.waitForTimeout(400);
+      }
+      if (!tokenSeen) tokenSeen = await tokenLandedForce(token); // one WS-miss fallback
+      await turnPromise; // let the streaming turn settle before the next toggle
+      await waitToggleEnabled(); // turn complete (worker back to idle) before next toggle
+
+      // 6) Console must stay clean across the switch + turn.
+      expect(switchErrors(), `switch-relevant console errors at count ${count}`).toEqual([]);
+      resetConsoleErrors(page!);
+
+      perCount.push({
+        count,
+        transport: onPty ? 'pty' : 'headless',
+        skinMatched,
+        tokenSeen,
+        sessionStable: proc.session_id === sessionId,
+        statusIdle,
+      });
+
+      console.log(
+        `• count ${String(count).padStart(2)}  transport=${(onPty ? 'pty' : 'headless').padEnd(8)}` +
+          `  skin=${skinMatched ? 'ok ' : 'LAG'}  token=${tokenSeen ? 'OK ' : 'MISS'}` +
+          `  session=${proc.session_id === sessionId ? 'same' : 'CHANGED'}  status=${proc.workerStatus}`,
+      );
+    }
+
+    // ── Assert. ───────────────────────────────────────────────────────────
+    const drift = perCount.filter((r) => !r.sessionStable);
+    // Both transports genuinely exercised across the 10 toggles.
+    expect(perCount.filter((r) => r.transport === 'pty').length).toBeGreaterThan(0);
+    expect(perCount.filter((r) => r.transport === 'headless').length).toBeGreaterThan(0);
+    // The whole point: one logical session survived every toggle + PTY restart.
+    expect(drift, 'session_id changed on some iteration').toEqual([]);
+    // The status indicator agreed the agent was idle before each toggle.
+    expect(
+      perCount.every((r) => r.statusIdle),
+      'worker not idle before some toggle',
+    ).toBe(true);
+    // Every settled transport must expose its usable surface; pty=true with no
+    // xterm is a blank-terminal regression, not an acceptable skin lag.
+    expect(
+      perCount.every((r) => r.skinMatched),
+      'surface did not follow some transport switch',
+    ).toBe(true);
+    // Every turn produced real agent output — the one session stayed live through
+    // every switch, via the transport-appropriate driver (PTY: prompt action,
+    // headless: submit) and asserted as non-user (agent) output.
+    expect(
+      perCount.every((r) => r.tokenSeen === true),
+      'some turn produced no agent output across the switches',
+    ).toBe(true);
+  }, 300_000);
 });

@@ -62,8 +62,11 @@ async def schedule_block(agent: "Agent") -> str:
             "When someone asks you to do something later or repeatedly, add a schedule. Do not use cron, sleep or "
             "your own timers: this machine pauses when idle, and only a Flowpad schedule wakes it.",
             f'  flow agent schedule {agent.id} "<what to do on one run>" --name "<short name>" '
-            '--cron "<min hour day month weekday>" --timezone "<their IANA zone>" --deliver-to "<their email or id>"',
-            "--deliver-to is the person asking. Ask for their timezone when you do not know it.",
+            '--cron "<min hour day month weekday>" --timezone "<their IANA zone>"',
+            "Asked in a Flowpad conversation (source `conversations`), each result goes to that conversation, for "
+            'everyone in it. Add --deliver-to "<their email or id>" only when they want the results in a separate '
+            "conversation of their own, or when they asked anywhere else. Ask for their timezone when you do not "
+            "know it.",
             "It answers with a `link`. Confirm in one line and add, exactly: [View schedule](<link>)",
             "You may have at most 10, none more often than every 15 minutes. A refusal says why: tell them.",
             "When someone asks you to stop or change one, list yours, then cancel the one they mean (ask when more "
@@ -91,8 +94,27 @@ async def add_cloud_schedule(agent: "Agent", body: dict[str, Any]) -> Optional[d
         "timezone": spec.schedule.timezone,
         "prompt": run.prompt,
         "deliver_to": deliver_to,
+        "asked_in": await _asked_in(str(body.get("process_id") or "")),
     }
     return await _ask_cloud(agent, "self_schedule", row)
+
+
+async def _asked_in(process_id: str) -> str:
+    """The hub message the agent's session *process_id* is answering, or ``""`` when it answers none (another
+    channel, a scheduled run). The hub reads who asked, and where, from it: nothing here is the agent's own word."""
+    from flow_sdk.builtin.agent_serve import current_turn, driver_class  # noqa: PLC0415
+    from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
+    from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
+    from flow_sdk.sources.hub_conversations import HubConversationSource  # noqa: PLC0415
+
+    process = await AgenticProcess.get_by_id(process_id) if process_id else None
+    source_id, _, origin = (current_turn(process) if process is not None else "").partition(":")
+    source = await DataSource.get_by_id(source_id) if origin else None
+    driver = driver_class(source) if source is not None else None
+    # The agent's own conversations: not a help-desk ticket, where a customer asks.
+    if driver is None or not (issubclass(driver, HubConversationSource) and driver.principal_channel):
+        return ""
+    return origin.rpartition(":")[2]
 
 
 async def _ask_cloud(agent: "Agent", action: str, payload: dict[str, Any], method: str = "POST") -> dict[str, Any]:

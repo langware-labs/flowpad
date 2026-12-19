@@ -23,8 +23,9 @@ title: View Modes
 > so another window's change is read as usual.
 
 > **2026-12-05 — Vibe is a layout; it states no transport.** A session's switch has
-> two parts: **Terminal | Chat** is what the session RUNS AS, **Vibe** turns the
-> workspace layout on and off. A workspace shows its session on whichever transport
+> two parts: **Terminal | Chat** is what the session RUNS AS (the pair
+> `SessionRunsAsSwitch`, shown Vibe open or closed), **Vibe** turns the
+> workspace layout on and off (in the session bar). A workspace shows its session on whichever transport
 > it is on — the terminal is its left pane while the session runs on a PTY — and
 > entering, leaving, reloading or moving between its tabs never starts or ends a
 > worker. See "The ONE sanctioned exception" below.
@@ -103,15 +104,17 @@ flight the pane is the one being left (`transportSwitching`) — a terminal moun
 on a PTY the server then refuses would start one beside the chat worker.
 
 Inside a workspace **Terminal | Chat is a request to the session**, not a
-navigation (`askTransport`, from `SessionSurfaceSwitch`): the address does not
-change, the left pane does. It is answered by the same machine as a tab's request
+navigation (`askSessionTransport`, from `SessionRunsAsSwitch`):
+the address does not change, the left pane does. It is answered by the same machine as a tab's request
 — once, one switch at a time, waiting out a turn or background work — and it is
 dropped when its switch fails, when a screen states a transport, or when the
 session leaves the screen. The Vibe part of the switch never changes what the
 session runs as: on opens the workspace around it, off goes to the tab of
-whichever of Terminal | Chat is lit. The one exception is a vibe-only agent's
+whatever the session runs as. The one exception is a vibe-only agent's
 session (`Agent.vibe_only`): it has no switch to come back with, so its workspace
 still states the chat.
+It draws no tab strip either, but it is a tab like any other: its Close closes it and
+lands where the strip's X would (`landAfterClose`) — the next open tab, else home.
 Both directions reach the backend through the **same** action, `switch-mode`:
 `→Interactive` spawns the PTY and returns the same open payload the `open`
 action does, so the client still does its live attach off the response, while
@@ -296,14 +299,22 @@ the slot pattern without the swap: it no longer differs by tier, so there is no
 
 | Slot | Content | When |
 | --- | --- | --- |
-| `debug` | `DebugMenu` — CLI options, gutters, raw-stream viewers | terminal **surface** only (`useSessionSurface() === 'terminal'`), and embedded terminals |
-| `title` | entity title, centered | not embedded |
-| `modes` | `SessionSurfaceSwitch` — Terminal / Chat / Vibe | not embedded |
-| `right` | Fork, then `SessionActionsMenu` (session info, transcript, assets, restart, open terminal, worktree, commit & merge, export), then Close | Fork and the nav-out menu items: not embedded; Close: embedded only |
+| `leading` | + New (`NewSessionPill`): a new chat, or in a Vibe workspace a new build | always (an embedded terminal puts its Restart here instead) |
+| `title` | entity title, centered, with `RestartButton` beside it on the terminal **surface** | not embedded |
+| `right` | source chips, then Close, then `SessionAnchor`: Fork \| Vibe switch (`SessionSurfaceSwitch`), then `SessionActionsMenu` (session info, transcript, assets, restart, Debug, open terminal, worktree, commit & merge, export) | Fork, Vibe and the nav-out menu items: not embedded; Close: embedded only |
 
 Notes:
-- The debug menu follows the **surface**, not the developer-mode switch: it is
-  about the xterm, so it shows on every terminal and on no chat or Vibe tab.
+- The bar is the same in every mode, Vibe open or closed: a Vibe workspace draws
+  this same `ProcessToolbar` over its session pane (the `workspace` prop), and
+  its New starts a new build.
+- Restart beside the title and the menu's Debug row follow the **surface**, not
+  the developer-mode switch: they are about the xterm, so they show on every
+  terminal (a tab on the terminal surface, a workspace's terminal pane, an
+  embedded terminal) and on no chat.
+- Terminal | Chat is not in the bar: it is `SessionRunsAsSwitch`, two joined
+  segments in the bottom ribbon beside the quick prompts note (in Vibe's chat, which
+  has no ribbon, in the composer). A pick is also what the next new chat opens in
+  (`newSessionViewMode`); Vibe's own New stays a Vibe chat.
 - Share + Bookmark are deliberately absent — the top navigation bar already
   carries them.
 - The restart-required signal is on the session actions **button**, so it is
@@ -360,6 +371,7 @@ Assertions:
 - **No-arg `setDev()` toggles Dev ↔ Advanced.** Developers use `window.setDev()` to toggle dev mode without reaching the console to type true/false. Non-developers never see Dev mode in the UI (normal users don't have access to the 3-state footer pill cycle).
 - **Reserve-by-default (visibility:hidden) over unmount.** A View toggle should feel like flipping a skin, not reflowing the page. Reserving space keeps it shift-free; `reserve={false}` is the opt-out for flow layouts. (The footer trace-heartbeat and UsageBar shipped this way.)
 - **Vibe is a layout, not a transport (2026-12-05).** A workspace shows its session on whichever transport it is on; Terminal | Chat is picked inside it as a request to the session. Considered and rejected: a `pane=` option in the address. A workspace spans its host address and every child address, about ten navigation builders write those addresses from scratch and a tab row stores no options — one builder dropping the option makes the screen ask for the chat, which ends the PTY (the `chatMode` failure, reverted 2026-07-28). The session already stores the one fact needed (`pty_mode`). This is not the one-way latch of FLOWPAD-2105: that drew a chat over a PTY nobody could see; here the pane IS the terminal, and Chat is one click away in every layout. Known and left: a Chat or Terminal TAB address still states a transport, so Back to a Chat-tab address returns the session to chat.
+- **Entering and leaving Vibe cross-fades; every other switch glows (2026-12-15).** The user's own switch across the Vibe boundary (`animatesModeSwitch`) navigates with React Router's `viewTransition`, and `index.css` times the browser's cross-fade. The router replays it on Back/Forward. Chat ⇄ Terminal stays instant and keeps the window-edge glow. The fade moves nothing: scaling the page made the unchanged top bar and rail double up.
 - **One global flag, not per-surface toggles.** View mode is a single mental model for the user and a single read path (`useIsAdvanced`, `useIsDev`) for devs. A per-tab/per-surface toggle was rejected as a second concept to manage.
 - **Slots + two layout components over boolean props into one layout.** A single component with `isAdvanced &&` sprinkled through its JSX drifts toward forked logic and accidental conditional hooks. Splitting "build the controls" (stateful container) from "arrange the controls" (presentational layouts) keeps the skin rule enforceable by construction.
 ```

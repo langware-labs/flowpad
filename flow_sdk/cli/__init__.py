@@ -52,10 +52,18 @@ def cli_main() -> None:
     a weak machine, so the reporter starts before that import, not inside it.
     Off unless the launcher asked (FLOWPAD_BOOT_PROGRESS=1): a terminal user
     sees no extra lines.
+
+    A process hook report never reaches that import (``process_hook_report``).
     """
     import sys
 
     utf8_stdio()
+
+    from .process_hook_report import run_from_argv
+
+    exit_code = run_from_argv(sys.argv[1:])
+    if exit_code is not None:
+        sys.exit(exit_code)
 
     from flow_sdk.boot_progress import start_if_requested
 

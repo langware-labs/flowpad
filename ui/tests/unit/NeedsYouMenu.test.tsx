@@ -7,7 +7,8 @@ import '@testing-library/jest-dom/vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-vi.mock('@sdk/react/hooks', () => ({ useEntity: () => ({ data: null }) }));
+const recentRows = vi.hoisted(() => ({ value: [] as unknown[] }));
+vi.mock('@sdk/react/hooks', () => ({ useEntity: () => ({ data: null }), useEntitiesQuery: () => ({ data: recentRows.value }) }));
 vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: {} }) }));
 
 import { AgenticProcess, SessionStatus } from '@sdk';
@@ -64,5 +65,59 @@ describe('NeedsYouMenu — recap', () => {
     expect(within(second).queryByRole('button', { name: 'Restart session' })).toBeNull();
     await userEvent.click(within(first).getByRole('button', { name: 'Restart session' }));
     expect(restart).toHaveBeenCalled();
+  });
+});
+
+describe('NeedsYouMenu — Recent', () => {
+  it('toggles the recent sessions on top of the list, in the order the query returns them', async () => {
+    recentRows.value = [session({ name: 'newest' }), session({ name: 'older' })];
+    render(<NeedsYouMenu sessions={[session({ name: 'waiting' })]} onDone={() => {}} />);
+    const toggle = screen.getByTestId('needs-you-recent-toggle');
+    expect(screen.queryByTestId('needs-you-recent')).toBeNull();
+
+    await userEvent.click(toggle);
+    expect(screen.getAllByTestId('needs-you-recent-item').map((el) => el.textContent)).toEqual([
+      expect.stringContaining('newest'),
+      expect.stringContaining('older'),
+    ]);
+    expect(screen.getByTestId('needs-you-item')).toHaveTextContent('waiting');
+
+    await userEvent.click(toggle);
+    expect(screen.queryByTestId('needs-you-recent')).toBeNull();
+  });
+});
+
+describe('NeedsYouMenu — inline reply', () => {
+  it('the pencil swaps the actions line for a reply box that sends the text and dismisses the item', async () => {
+    const interrupted = session({ status: SessionStatus.READY_INTERRUPTED, recap: RECAP });
+    const calls: string[] = [];
+    interrupted.dismiss = vi.fn(() => Promise.resolve(void calls.push('dismiss')));
+    interrupted.promptOrEnqueue = vi.fn((text: string) => Promise.resolve(void calls.push(text))) as never;
+
+    render(<NeedsYouMenu sessions={[interrupted]} onDone={() => {}} />);
+    const item = screen.getByTestId('needs-you-item');
+    expect(within(item).queryByPlaceholderText('Reply…')).toBeNull();
+
+    await userEvent.click(within(item).getByRole('button', { name: 'Write a reply' }));
+    const input = within(item).getByPlaceholderText('Reply…');
+    expect(input).toHaveFocus();
+    expect(within(item).queryByRole('button', { name: 'Continue' })).toBeNull();
+    expect(within(item).queryByRole('button', { name: 'Commit the fix' })).toBeNull();
+    expect(within(item).queryByRole('button', { name: 'Write a reply' })).toBeNull();
+    expect(within(item).getByRole('button', { name: 'Send' })).toBeDisabled();
+
+    await userEvent.type(input, 'Use the staging hub');
+    await userEvent.click(within(item).getByRole('button', { name: 'Send' }));
+    expect(calls).toEqual(['dismiss', 'Use the staging hub']);
+  });
+
+  it('Back returns to the actions line', async () => {
+    render(<NeedsYouMenu sessions={[session({ status: SessionStatus.READY_INTERRUPTED })]} onDone={() => {}} />);
+    const item = screen.getByTestId('needs-you-item');
+
+    await userEvent.click(within(item).getByRole('button', { name: 'Write a reply' }));
+    await userEvent.click(within(item).getByRole('button', { name: 'Back' }));
+    expect(within(item).queryByPlaceholderText('Reply…')).toBeNull();
+    expect(within(item).getByRole('button', { name: 'Continue' })).toBeInTheDocument();
   });
 });

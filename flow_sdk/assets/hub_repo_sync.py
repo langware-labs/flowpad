@@ -136,6 +136,13 @@ def local_tree(mirror: Path, worktree: Path, rel_path: str) -> str | None:
         added = subprocess.run([*base, "add", "-A", "--", rel_path], env=env, capture_output=True, text=True)
         if added.returncode != 0:
             return None
+        # A publish drops build cruft (``__pycache__``, …), so it is not a local change either.
+        from flow_sdk.assets.transfer import is_pack_cruft  # noqa: PLC0415
+
+        listed = subprocess.run([*base, "ls-files", "-z"], env=env, capture_output=True, text=True).stdout
+        cruft = [path for path in listed.split("\0") if path and is_pack_cruft(path)]
+        if cruft:
+            subprocess.run([*base, "update-index", "--force-remove", "--", *cruft], env=env, capture_output=True)
         tree = subprocess.run([*base, "write-tree"], env=env, capture_output=True, text=True).stdout.strip()
         found = subprocess.run(
             [*base, "rev-parse", "--verify", "--quiet", f"{tree}:{rel_path}"], env=env, capture_output=True, text=True
@@ -274,11 +281,14 @@ def _replace(source: Path, target: Path, *, is_file: bool, ignored: set[Path] | 
         return
     if target.exists():
         shutil.rmtree(target)
+    from flow_sdk.assets.transfer import ASSET_PACK_PATTERNS  # noqa: PLC0415
     from flow_sdk.utils.git_ignore import ignored_under, is_under  # noqa: PLC0415
 
     if ignored is None:
         ignored = ignored_under(source) - {Path(source).resolve()}
-    base = shutil.ignore_patterns(".git", KEEP_FILE)
+    # The cruft the project publish already drops (``__pycache__``, ``*.pyc``, …): a run on this
+    # desk leaves it in the folder, and it must not make the folder differ from the hub's copy.
+    base = shutil.ignore_patterns(".git", KEEP_FILE, *ASSET_PACK_PATTERNS)
 
     def _ignore(directory: str, names: list[str]) -> set[str]:
         skipped = set(base(directory, names))
@@ -524,6 +534,14 @@ def git_source_state(checkout: Path, *, remote: str | None = None) -> GitSourceS
         held = f"--remotes={remote}" if remote else "--remotes"
         unpushed = int(_sync(root, "rev-list", "--count", "HEAD", "--not", held) or 0)
     return GitSourceState(head=head, uncommitted=uncommitted, unpushed=unpushed)
+
+
+def commits_since(checkout: Path, revision: str | None) -> int | None:
+    """Commits on ``checkout``'s HEAD that ``revision`` lacks (blocking git); ``None`` when it does not know ``revision``."""
+    from flow_sdk.utils.git import _sync  # noqa: PLC0415
+
+    count = _sync(str(checkout), "rev-list", "--count", f"{revision}..HEAD") if revision else ""
+    return int(count) if count.isdigit() else None
 
 
 def github_deploy_source(checkout: Path) -> dict | None:

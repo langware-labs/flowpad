@@ -53,7 +53,7 @@ test 5: Git tab closes via the × button in the tab strip
 test 6: Opening multiple tabs: Git and Prompts coexist in the same side window
 - navigate to an agentic process terminal
 - click the git branch ribbon button → Git tab opens in side window
-- click the MessageSquare (Prompts) ribbon button → Prompts tab added to the same side window
+- click the TextQuote (Prompts) ribbon button → Prompts tab added to the same side window
 - validate both "Git" and "Prompts" tabs are visible in the tab strip simultaneously
 - validate the Prompts panel is shown (it was the last one opened — it is active)
 - click the "Git" tab label in the strip → Git panel becomes active; Prompts tab still present

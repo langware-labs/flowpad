@@ -1,17 +1,16 @@
-"""A help task moves only when a person acts on it — never because a message was said.
+"""A person's task follows whose turn it is in its conversation (its context edge to it).
 
-A person's help task (``kind=vibe``) lives in its conversation (its context edge to it). Whose turn it is
-moves on a message that carries an action, and only on the machine that SENDS it (``handle_add_message``),
-so a catch-up pull, a live arrival or a copy of the data never moves it again:
+Every person task (a help request or a plain one; never a delegated ledger task) moves on the LATEST message
+of its conversation:
 
-* the helper's check form (field ``help_result``: "✓ Fixed — check it", Works / Still happening) or question
-  form (field ``help_answer``) → ``waiting_reply``, the asker's turn;
-* the asker's answer: ``help_result`` Works → ``done``, Still happening → ``to_do`` (the helper's turn);
-  ``help_answer`` → ``to_do``.
+* a form says it outright — the helper's check form (field ``help_result``) or question form
+  (``help_answer``) → ``waiting_reply``; the answer: Works → ``done``, Still happening or an answer → ``to_do``;
+* else whose message it is: the assignee's → ``waiting_reply`` (the other side's turn); anyone else's clears
+  ``waiting_reply`` back to ``to_do`` (the assignee's turn) and leaves ``in_progress`` as it is.
 
-A form id is a UUID like any other (it rides a ``message_form-<id>`` type-id); the field says it is a help action.
-
-Plain chat moves nothing. Close is ``set_status(done)``. Finished tasks are never moved by a form.
+The sender's machine moves it and pushes a hub task (``act_on(sent_here=True)``); the receiving machine moves its own
+copy (``act_on(sent_here=False)``), which is what moves a task that lives on this machine only. An older message (a
+catch-up, a copy of the data) never moves it. Close is ``set_status(done)``. Finished tasks never move.
 """
 
 from __future__ import annotations
@@ -43,9 +42,13 @@ async def _my_identities() -> set[str]:
     return ids
 
 
-async def _help_tasks(conversation_id: str) -> list:
-    """The conversation's help tasks: the vibe tasks with an edge to it."""
-    return await Task.of_conversation(conversation_id, kind=TaskKind.VIBE.value)
+async def _person_tasks(conversation_id: str) -> list:
+    """The conversation's open person tasks: a delegated task (``owner``) has the ledger's lifecycle."""
+    return [
+        t
+        for t in await Task.of_conversation(conversation_id)
+        if not t.owner and TaskStatus(t.status or TaskStatus.TO_DO.value) not in TERMINAL_STATUSES
+    ]
 
 
 async def _adopt_hub_row(task):
@@ -104,29 +107,70 @@ def status_for(*, form: Optional[dict] = None, answers: Optional[dict] = None) -
     return None
 
 
-async def act_on_sent(fm) -> None:
-    """Move the help task of ``fm``'s conversation by the action ``fm`` carries. Sender's machine only.
-    Never raises: a message is sent whatever happens to its task."""
+def turn_for(task, *, by_assignee: bool, form_status: Optional[str]) -> Optional[str]:
+    """The status a message moves ``task`` to, or None when it stays."""
+    if form_status:
+        return form_status
+    if by_assignee and task.status in (TaskStatus.TO_DO.value, TaskStatus.IN_PROGRESS.value, None, ""):
+        return TaskStatus.WAITING_REPLY.value
+    if not by_assignee and task.status == TaskStatus.WAITING_REPLY.value:
+        return TaskStatus.TO_DO.value
+    return None
+
+
+def _form_status(fm) -> Optional[str]:
     from flow_sdk.builtin.flow_message import carried_value  # noqa: PLC0415
     from flow_sdk.schema.data_spec.message_form_spec import FORM_ANSWERS_TYPE, MESSAGE_FORM_TYPE  # noqa: PLC0415
 
+    form = carried_value(fm.attachment, MESSAGE_FORM_TYPE)
+    answers = carried_value(fm.attachment, FORM_ANSWERS_TYPE)
+    return status_for(form=form[1] if form else None, answers=answers[1] if answers else None)
+
+
+async def _is_latest(fm, conversation_id: str) -> bool:
+    """No message of the conversation is newer than ``fm``: a catch-up of an older one moves nothing."""
+    from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
+
+    mine = fm.occurred_at
+    return mine is None or not any(
+        (w := m.occurred_at) is not None and w > mine for m in await FlowMessage.sent_in(conversation_id)
+    )
+
+
+def _by_assignee(task, fm, mine: set[str], *, sent_here: bool) -> bool:
+    """Is ``fm`` the assignee's message? Mine when I sent it or it carries one of my ids."""
+    sender = (fm.sender_id or "").lower()
+    if sent_here or sender in mine:
+        return any(task.is_assignee(i, i) for i in mine)
+    return task.is_assignee(fm.sender_id, None)
+
+
+async def act_on(fm, *, sent_here: bool) -> None:
+    """Move the person tasks of ``fm``'s conversation by whose turn it now is. ``sent_here``: this machine
+    sent it, so a hub task is pushed; an arrival only moves this machine's copy (the sender pushed the
+    hub's). Never raises: a message stands whatever happens to its task."""
     try:
-        form = carried_value(fm.attachment, MESSAGE_FORM_TYPE)
-        answers = carried_value(fm.attachment, FORM_ANSWERS_TYPE)
-        status = status_for(form=form[1] if form else None, answers=answers[1] if answers else None)
-        conv_id = (getattr(fm, "conversation_id", None) or "").strip()
-        if status is None or not conv_id:
+        conv_id = (fm.conversation_id or "").strip()
+        tasks = await _person_tasks(conv_id) if conv_id else []
+        if not tasks or not await _is_latest(fm, conv_id):
             return
+        form_status = _form_status(fm)
         mine = await _my_identities()
-        for task in await _help_tasks(conv_id):
-            if TaskStatus(task.status or TaskStatus.TO_DO.value) in TERMINAL_STATUSES or task.status == status:
+        for task in tasks:
+            status = turn_for(
+                task, by_assignee=_by_assignee(task, fm, mine, sent_here=sent_here), form_status=form_status
+            )
+            if status is None or task.status == status:
                 continue
             task.status = status
             task.completed_at = datetime.now(timezone.utc) if status == TaskStatus.DONE.value else None
-            await _save_and_push(task, ["status", "completed_at"], mine)
-            logger.info("[help-task] %s → %s (action in message %s)", task.id, status, getattr(fm, "id", "?"))
+            if sent_here:
+                await _save_and_push(task, ["status", "completed_at"], mine)
+            else:
+                await task.save()
+            logger.info("[task-turn] %s → %s (message %s)", task.id, status, fm.id)
     except Exception as e:  # noqa: BLE001
-        logger.warning("[help-task] action of message %s not applied: %s", getattr(fm, "id", "?"), e)
+        logger.warning("[task-turn] message %s: its task not moved: %s", getattr(fm, "id", "?"), e)
 
 
 #: What a person (or their agent) may set by hand with ``flow task status`` → the stored status.
@@ -156,7 +200,13 @@ async def set_status(*, status: str, task_id: str = "", conversation_id: str = "
         task = await Task.get_by_id(task_id)
     elif conversation_id:
         # Its help task first; else any task of it (`flow conversation send --task` opens a standard one).
-        task = next(iter(await _help_tasks(conversation_id) or await Task.of_conversation(conversation_id)), None)
+        task = next(
+            iter(
+                await Task.of_conversation(conversation_id, kind=TaskKind.VIBE.value)
+                or await Task.of_conversation(conversation_id)
+            ),
+            None,
+        )
     else:
         raise HelpTaskStatusError("name the task (task id) or its conversation (--conversation)")
     if task is None:

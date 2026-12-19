@@ -1,8 +1,9 @@
 /**
- * SessionAnchor — the session's fixed top-right group: [Fork] | [Terminal | Chat] [Vibe] [session actions].
+ * SessionAnchor — the session's fixed top-right group: [Fork] | [Vibe] [session actions].
  *
  * Every surface (Terminal, Chat, Vibe) renders this same group as the LAST thing
- * in its top row, so switching surfaces leaves the switch and the menu in place.
+ * in its top bar (ProcessToolbar), so switching surfaces leaves the switch and the menu in place.
+ * What the session runs as (Terminal | Chat) is the bottom ribbon's SessionRunsAsSwitch.
  * Anything optional (source chips, Close) goes left of it, never between.
  */
 
@@ -17,14 +18,15 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useVibeOnlyAgent } from '@src/hooks/use-launching-agent';
 import { SessionActionsMenu } from './SessionActionsMenu';
 import { SessionSurfaceSwitch } from './SessionSurfaceSwitch';
-import { DockPointer } from '@src/navigation/DockPointer';
-import { closeTabsWithLifecycle } from '@src/tabs/tab-content-lifecycle';
+import type { DebugControls } from './DebugMenu';
+import { landAfterClose } from '@src/tabs/project-entry';
+import { closeTabWithLifecycle } from '@src/tabs/tab-content-lifecycle';
 
 interface SessionAnchorProps {
   process: AgenticProcess;
-  /** Embedded mode: no Fork, no surface switch, menu without nav-out actions. */
+  /** Embedded mode: no Fork, no Vibe switch, menu without nav-out actions. */
   embedded?: boolean;
-  /** Drawn by a workspace (its strip): Terminal | Chat there asks the session, it does not navigate. */
+  /** Drawn in a workspace (the bar over its session pane): Vibe there leaves the workspace. */
   workspace?: boolean;
   sessionStartTime?: string | null;
   lastMessageTime?: string | null;
@@ -32,6 +34,8 @@ interface SessionAnchorProps {
   onInjectPrompt?: (text: string) => void;
   /** Glow the menu on restart_required (off when a Restart button carries it). */
   glowOnRestart?: boolean;
+  /** The menu's Debug row — terminal surface only. */
+  debug?: DebugControls | null;
 }
 
 export const SessionAnchor = memo(function SessionAnchor({
@@ -42,6 +46,7 @@ export const SessionAnchor = memo(function SessionAnchor({
   lastMessageTime,
   onInjectPrompt,
   glowOnRestart = true,
+  debug,
 }: SessionAnchorProps) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
@@ -80,17 +85,12 @@ export const SessionAnchor = memo(function SessionAnchor({
     }
   };
 
-  // A vibe-only session has no tab strip, so no tab X: Close closes its own tab
-  // and the tabs it hosts, then lands where the top bar's Home button lands.
+  // A vibe-only session draws no tab strip, so no tab X — but it is a tab like any
+  // other: Close does what the X would (the backend closes the tabs it hosts with it).
   const closeVibeOnly = () => {
-    const sessionPointer = DockPointer.forSession(process.id).pointer;
-    const tabs = tabManager.getSnapshot().filter((tab) => {
-      if (!tab.dockPointer) return false;
-      const dock = new DockPointer(tab.dockPointer);
-      return dock.hostProcessId === process.id || dock.pointer === sessionPointer;
-    });
-    navigation.goHome();
-    void closeTabsWithLifecycle(tabs).finally(() => void tabManager.refresh());
+    const tab = tabManager.sessionTab(process.id);
+    landAfterClose(navigation, tab ? [tab] : [], (tab ?? process).project_id ?? null);
+    if (tab) void closeTabWithLifecycle(tab).finally(() => void tabManager.refresh());
   };
 
   if (vibeOnlyAgent) {
@@ -131,7 +131,7 @@ export const SessionAnchor = memo(function SessionAnchor({
               disabled={!hasTranscript || isForking}
               onClick={() => void handleFork()}
             />
-            {/* The surface selector, divided from Fork on its left; the menu sits right after it. */}
+            {/* The Vibe switch, divided from Fork on its left; the menu sits right after it. */}
             <div className="ms-1.5 flex items-center border-s border-border ps-1.5">
               <SessionSurfaceSwitch process={process} workspace={workspace} />
             </div>
@@ -145,6 +145,7 @@ export const SessionAnchor = memo(function SessionAnchor({
           embedded={embedded}
           onInjectPrompt={injectPrompt}
           glowOnRestart={glowOnRestart}
+          debug={debug}
         />
       </div>
     </TooltipProvider>

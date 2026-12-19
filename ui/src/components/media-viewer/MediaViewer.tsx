@@ -1,10 +1,15 @@
+import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { Trans } from '@lingui/react/macro';
 import { AssetEditor } from '@sdk';
+import { usePrimaryContentPending } from '@sdk/react/primary-content';
 import { AlertCircle, Pencil } from 'lucide-react';
-import { useState } from 'react';
-import { SmartImageEditor } from '@src/components/image-editor/SmartImageEditor';
+import { lazy, Suspense, useState } from 'react';
 import { useDownloadUrl } from '@src/hooks/use-download-url';
 import { MediaPager } from './MediaPager';
+
+const SmartImageEditor = lazy(() =>
+  import('@src/components/image-editor/SmartImageEditor').then((m) => ({ default: m.SmartImageEditor })),
+);
 
 /**
  * Render an image/video/audio file inline via the backend fs `download`
@@ -22,6 +27,12 @@ export function MediaViewer({
 }) {
   const { url, subPath, revision, typeId } = useDownloadUrl(path);
   const [editing, setEditing] = useState(false);
+  // Which source settled, not a flag reset by an effect: a cached image can fire
+  // onLoad before any reset effect would run.
+  const sourceKey = `${url}|${revision}`;
+  const [settledKey, setSettledKey] = useState<string | null>(null);
+  const imageSettled = settledKey === sourceKey;
+  usePrimaryContentPending(kind === AssetEditor.IMAGE && !!url && !editing && !imageSettled);
 
   if (!url) {
     return (
@@ -32,7 +43,11 @@ export function MediaViewer({
     );
   }
   if (editing && kind === AssetEditor.IMAGE) {
-    return <SmartImageEditor path={path} onExit={() => setEditing(false)} />;
+    return (
+      <Suspense fallback={<ScreenLoading />}>
+        <SmartImageEditor path={path} onExit={() => setEditing(false)} />
+      </Suspense>
+    );
   }
   const name = (subPath || path).split('/').pop();
   return (
@@ -59,6 +74,8 @@ export function MediaViewer({
             key={revision}
             src={url}
             alt={subPath}
+            onLoad={() => setSettledKey(sourceKey)}
+            onError={() => setSettledKey(sourceKey)}
             className="max-h-full max-w-full object-contain"
             data-testid="media-viewer-image"
           />

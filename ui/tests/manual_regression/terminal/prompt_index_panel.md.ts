@@ -1,7 +1,7 @@
 /**
  * Regression tests: Prompt Index Panel (Unified Side Window)
  *
- * Feature: A MessageSquare icon in the TerminalBottomRibbon (agentic process terminals only)
+ * Feature: A TextQuote icon in the TerminalBottomRibbon (agentic process terminals only)
  * opens a Prompts tab in the unified side window listing merged prompts from annotation elements
  * (kind==='prompt') and UserMessage trace events, deduped and sorted by timestamp.
  *
@@ -25,7 +25,8 @@
  * Tests 5–9, 11–12 require live Claude data or visual inspection.
  */
 import { test, expect } from '@playwright/test';
-import { RIBBON_TABS,
+import {
+  RIBBON_TABS,
   activePanel,
   dismissSetupModal,
   ensureAdvancedView,
@@ -64,7 +65,7 @@ async function gotoAgenticProcess(page: import('@playwright/test').Page) {
     const visible = await ribbon.isVisible({ timeout: adjusted(10_000) }).catch(() => false);
     if (visible) return;
     // Cached process is gone — fall through to full navigation.
-}
+  }
 
   await page.goto(withViewMode('/dock/shell/new_terminal', 'advanced'));
 
@@ -78,7 +79,7 @@ async function gotoAgenticProcess(page: import('@playwright/test').Page) {
       await page.locator('[data-testid="terminal-panels"]').waitFor({ state: 'visible', timeout: adjusted(30_000) });
       await startClaudeSession(page);
       await page.waitForURL(/\/dock\/shell\/agentic_process-(?!new)/, { timeout: adjusted(60_000) });
-  }
+    }
 
     // The ribbon + side-window panels only exist in Advanced view; the backend
     // pref now wins over the localStorage seed, so flip to Advanced at runtime.
@@ -86,11 +87,11 @@ async function gotoAgenticProcess(page: import('@playwright/test').Page) {
 
     // Wait for the ribbon to be visible (can take >8s on a fresh process).
     await expect(ribbon).toBeVisible({ timeout: adjusted(60_000) });
-} catch (e) {
+  } catch (e) {
     // Host out of PTY devices → no live process/ribbon. Sanctioned live-env skip.
     await skipIfPtyExhausted(page);
     throw e;
-}
+  }
 
   // The ribbon/toolbar re-renders continuously while the worker initializes
   // (status updates via useSyncExternalStore) — a click issued mid-churn keeps
@@ -109,7 +110,7 @@ const FILES = 1;
 test.describe('Prompt Index Panel', () => {
   test.beforeEach(async ({ page }) => {
     await dismissSetupModal(page);
-});
+  });
 
   // ---------------------------------------------------------------------------
   // test 1: Prompt icon appears in agentic process terminal ribbon
@@ -133,7 +134,7 @@ test.describe('Prompt Index Panel', () => {
 
     // Files button should also be visible
     await expect(ribbonLoc.locator('button').nth(FILES)).toBeVisible({ timeout: adjusted(5_000) });
-});
+  });
 
   // ---------------------------------------------------------------------------
   // test 2: Prompt panel opens as a tab in the side window
@@ -153,7 +154,9 @@ test.describe('Prompt Index Panel', () => {
     // Tab strip shows "Prompts" tab with × close button
     const tabStrip = sideWindow.locator('.border-b').first();
     await expect(tabStrip.getByText('Prompts')).toBeVisible({ timeout: adjusted(5_000) });
-    await expect(activePanel(page).locator('button[aria-label="Close Prompts"]')).toBeVisible({ timeout: adjusted(5_000) });
+    await expect(activePanel(page).locator('button[aria-label="Close Prompts"]')).toBeVisible({
+      timeout: adjusted(5_000),
+    });
 
     // Inner panel header shows "Prompts (" with NO close button
     const panelHeader = sideWindow.locator('.flex-1').getByText(/Prompts \(/);
@@ -166,8 +169,8 @@ test.describe('Prompt Index Panel', () => {
       // Panel has prompts — verify at least one item is rendered
       const promptItem = sideWindow.locator('.cursor-pointer').first();
       await expect(promptItem).toBeVisible({ timeout: adjusted(5_000) });
-  }
-});
+    }
+  });
 
   // ---------------------------------------------------------------------------
   // test 3: Prompt tab closes via × in the tab strip
@@ -189,7 +192,7 @@ test.describe('Prompt Index Panel', () => {
 
     // Side window should disappear (no tabs remain)
     await expect(sideWindow).not.toBeVisible({ timeout: adjusted(5_000) });
-});
+  });
 
   // ---------------------------------------------------------------------------
   // test 4: Clicking ribbon button when Prompts is already active does NOT close the panel
@@ -219,7 +222,7 @@ test.describe('Prompt Index Panel', () => {
     // Close via tab strip × to clean up
     await activePanel(page).locator('button[aria-label="Close Prompts"]').click();
     await expect(sideWindow).not.toBeVisible({ timeout: adjusted(5_000) });
-});
+  });
 
   // ---------------------------------------------------------------------------
   // test 10: Prompt icon is absent for plain shell terminals (no process)
@@ -234,7 +237,7 @@ test.describe('Prompt Index Panel', () => {
 
     const created = await page.request.post(`${API_URL}/api/v1/graph/shell`, {
       data: { project_id: projectId },
-  });
+    });
     expect(created.status()).toBe(200);
     const shellId = (await created.json())?.data?.id as string | undefined;
     expect(shellId, 'plain-shell fixture creation failed').toBeTruthy();
@@ -249,11 +252,11 @@ test.describe('Prompt Index Panel', () => {
       const ribbonLoc = panel.locator(RIBBON_TABS);
       await expect(ribbonLoc).not.toBeVisible({ timeout: adjusted(3_000) });
       await expect(page).toHaveURL(new RegExp(`/dock/shell/shell-${shellId}`));
-  } finally {
+    } finally {
       await page.goto('/');
       await page.request.post(`${API_URL}/api/v1/graph/shell/${shellId}/close`);
-  }
-});
+    }
+  });
 
   // ---------------------------------------------------------------------------
   // test 12: Multiple panels are tabs in the same side window (not side-by-side)
@@ -296,5 +299,5 @@ test.describe('Prompt Index Panel', () => {
     await expect(tabStrip.getByText('Files', { exact: true })).not.toBeVisible({ timeout: adjusted(3_000) });
     await activePanel(page).locator('button[aria-label="Close Prompts"]').click();
     await expect(sideWindow).not.toBeVisible({ timeout: adjusted(5_000) });
-});
+  });
 });

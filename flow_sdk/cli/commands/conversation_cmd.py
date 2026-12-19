@@ -474,7 +474,9 @@ _TASK_HELP = (
     "Open a task with this title for the person the message goes to. The message carries it, so they get it "
     "in their tasks, and this conversation becomes the task's conversation. The message text is its description."
 )
-_TASK_OWNER_HELP = "Who gets the --task when several people are in the conversation: the name, email or user id of one of them."
+_TASK_OWNER_HELP = (
+    "Who gets the --task when several people are in the conversation: the name, email or user id of one of them."
+)
 _TASK_TITLE_TRIES = 20  # the app's own limit ("Create task" in the New conversation dialog)
 
 
@@ -547,6 +549,28 @@ def _link_task(port: int, task_id: Optional[str], conversation_id: str, sent: di
         return
     _post_json(_graph_url(port, f"task/{task_id}/link-conversation"), {"conversation_id": conversation_id})
     sent["task_id"] = task_id
+
+
+@conversation_app.command("ask-for-help")
+def ask_for_help(
+    message: Annotated[str, typer.Argument(help="What the machine needs help with.")],
+    on_reply: Annotated[Optional[str], typer.Option("--on-reply", help=_ON_REPLY_HELP)] = None,
+) -> None:
+    """Open a ticket at this machine's configured help desk."""
+    from flow_sdk.cli.app_config import graph_principal  # noqa: PLC0415
+
+    graph = graph_principal()
+    desk = ((graph or {}).get("support") or {}).get("desk_id")
+    if not desk:
+        _fail(EXIT_ACTION_FAILED, "NOT_CONFIGURED", "This machine has no configured help desk.")
+    body = {
+        "text": message,
+        "recipients": [{"kind": "desk", "desk_project_id": desk}],
+        "diagnose": False,
+        **_origin_session(),
+        **_on_reply_fields(on_reply, None),
+    }
+    _ok(_post_json(_graph_url(_discover_port(), "ask-for-help"), body))
 
 
 @conversation_app.command(
@@ -632,6 +656,7 @@ def send_message(
     ] = False,
     task: Annotated[Optional[str], typer.Option("--task", help=_TASK_HELP)] = None,
     task_owner: Annotated[Optional[str], typer.Option("--task-owner", help=_TASK_OWNER_HELP)] = None,
+    force: Annotated[bool, typer.Option("--force", help=_OUTSIDE_TICKET_HELP)] = False,
 ) -> None:
     cid = _conversation_id(conversation_id)
     if not (message or "").strip():
@@ -643,6 +668,7 @@ def send_message(
         _fail(EXIT_ACTION_FAILED, "AUTH_REQUIRED", _SIGN_IN_FIRST)
     port = _discover_port()
     if not private:
+        _refuse_outside_ticket(port, cid, force)
         _refuse_local_only(port, cid)
     body: dict = {"text": message, **_origin_session()}
     if private:
@@ -714,15 +740,21 @@ def _me(port: int) -> Optional[str]:
     return ((data.get("user") or {}).get("id")) or None
 
 
-def _conversation_row(port: int, conversation_id: str) -> dict:
+def _conversation_row(port: int, conversation_id: str, *, refusal_is_none: bool = False) -> dict:
+    """The conversation, or the command ends. With ``refusal_is_none`` a refused read is an empty row."""
     from flow_sdk.cli.commands._common import get_graph_json  # noqa: PLC0415
 
     def refuse(status: int, body: dict) -> None:
+        if refusal_is_none:
+            raise LookupError(conversation_id)
         if status == 404:
             _fail(EXIT_NOT_FOUND, "NOT_FOUND", f"Conversation not found: {conversation_id}")
         _fail(EXIT_ACTION_FAILED, "ACTION_FAILED", str(body.get("message") or f"HTTP {status}"))
 
-    return get_graph_json(_graph_url(port, f"conversation/{conversation_id}"), on_error=refuse) or {}
+    try:
+        return get_graph_json(_graph_url(port, f"conversation/{conversation_id}"), on_error=refuse) or {}
+    except LookupError:
+        return {}
 
 
 def _refuse_local_only(port: int, conversation_id: str) -> None:
@@ -736,6 +768,43 @@ def _refuse_local_only(port: int, conversation_id: str) -> None:
         "LOCAL_ONLY",
         f"conversation {conversation_id} is only on this computer, so nothing was sent: nobody else would get it. "
         "Start one with the people it is for: `flow conversation new <who> <message>`.",
+    )
+
+
+_OUTSIDE_TICKET_HELP = (
+    "Write outside the ticket this session was started from -- only when the user asked for that conversation."
+)
+
+
+def _refuse_outside_ticket(port: int, conversation_id: str, force: bool) -> None:
+    """A session started from a help-desk ticket acts in that ticket: its customer side, or its team side. Anywhere
+    else the customer gets a second conversation about the same problem."""
+    ticket = "" if force else _attached_conversation(port)
+    if not ticket or ticket == conversation_id:
+        return
+    from flow_sdk.builtin.conversation import ConversationKind  # noqa: PLC0415
+
+    if _conversation_row(port, ticket).get("kind") != ConversationKind.HELPDESK:
+        return
+    # Its team side only words the refusal: not being able to read it must not replace why nothing was sent.
+    team = _conversation_row(port, f"{ticket}/team_conversation", refusal_is_none=True).get("id")
+    if team == conversation_id:
+        return
+    # `team` says its text only when it opens the team side; an open one is written to like any conversation.
+    to_team = f"send {team}" if team else f"team {ticket}"
+    _fail(
+        EXIT_ACTION_FAILED,
+        "ATTACHED",
+        f"not sent: this session works in ticket {ticket}, so everything goes through it",
+        {
+            "conversation_id": ticket,
+            "remediation": [
+                f'to the customer: flow conversation send {ticket} "<text>"',
+                f"a live session with the customer: flow conversation live-session {ticket}",
+                f'to the team only: flow conversation {to_team} "<text>"',
+                "only when the user asked for that other conversation: add --force",
+            ],
+        },
     )
 
 
@@ -794,6 +863,7 @@ def start_live_session(
     end: Annotated[
         bool, typer.Option("--end", help="End your open session here: their machine closes to you.")
     ] = False,
+    force: Annotated[bool, typer.Option("--force", help=_OUTSIDE_TICKET_HELP)] = False,
 ) -> None:
     cid = _conversation_id(conversation_id)
     if status or end:
@@ -807,8 +877,10 @@ def start_live_session(
     # action still answers success -- refuse up front, as the UI's login gate does.
     if not _signed_in():
         _fail(EXIT_ACTION_FAILED, "AUTH_REQUIRED", _SIGN_IN_FIRST)
+    port = _discover_port()
+    _refuse_outside_ticket(port, cid, force)
     data = _post_json(
-        _graph_url(_discover_port(), f"conversation/{cid}/live-session"),
+        _graph_url(port, f"conversation/{cid}/live-session"),
         {
             **({"reply_policy": reply_policy.value} if reply_policy else {}),
             **({"turn_kinds": [k.strip() for k in kinds.split(",") if k.strip()]} if kinds else {}),
@@ -891,7 +963,9 @@ def new_conversation(
     who: Annotated[str, typer.Argument(help="Email, hub user id, or contact name; separate several with , or ;.")],
     message: Annotated[str, typer.Argument(help="First message text.")],
     title: Annotated[Optional[str], typer.Option("--title", help="Conversation title.")] = None,
-    parent: Annotated[Optional[str], typer.Option("--parent", help="Group under this conversation in your Stream Inbox.")] = None,
+    parent: Annotated[
+        Optional[str], typer.Option("--parent", help="Group under this conversation in your Stream Inbox.")
+    ] = None,
     form: Annotated[Optional[str], typer.Option("--form", help=_FORM_HELP)] = None,
     on_reply: Annotated[Optional[str], typer.Option("--on-reply", help=_ON_REPLY_HELP)] = None,
     wait: Annotated[
@@ -1149,6 +1223,7 @@ def attach_message(
             ),
         ),
     ] = None,
+    force: Annotated[bool, typer.Option("--force", help=_OUTSIDE_TICKET_HELP)] = False,
 ) -> None:
     cid = _conversation_id(conversation_id)
     tgt = (target or "").strip()
@@ -1158,6 +1233,7 @@ def attach_message(
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", "message is required")
 
     port = _discover_port()
+    _refuse_outside_ticket(port, cid, force)
     _refuse_local_only(port, cid)
     url = _add_message_url(port, cid)
 

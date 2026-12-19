@@ -10,8 +10,10 @@ import { resolve } from 'node:path';
  * This file pins the two things the user actually touches, driven with the
  * SAME server-shaped busy state the backend would be carrying:
  *
- *   • the session's `SessionSurfaceSwitch` — which segment greys, and whether a
- *     click on it switches (through the REAL `surfaceTransportGate`);
+ *   • the session's switch — `SessionRunsAsSwitch` (Chat | Terminal, on the tab
+ *     and in Vibe) beside the `SessionSurfaceSwitch` (Vibe) —
+ *     which control greys, and whether a click on it switches (through the REAL
+ *     `surfaceTransportGate`);
  *   • `useProcessSurface` — which lifecycle call, if any, actually goes out.
  *
  * and asserts both behave the way the ROUTE behaves. There is one route now —
@@ -74,6 +76,7 @@ const dock = vi.hoisted(() => ({
   get viewType() {
     return live.mode === 'vibe' ? 'vibe' : 'shell';
   },
+  pointer: 'agentic_process-p-1',
   withViewMode(next: string) {
     return { pointer: 'agentic_process-x', viewMode: next };
   },
@@ -85,10 +88,26 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
   useCurrentDock: () => dock,
   useDockNavigation: () => ({ currentDock: dock, navigation: nav }),
 }));
+// In Vibe the workspace is built around this session.
+vi.mock('@src/pages/flow-page/use-vibe-workspace-session', () => ({
+  useVibeWorkspaceSession: () =>
+    live.mode === 'vibe' ? { processId: 'p-1', processTab: null, processDock: null, onProcessUrl: true } : null,
+}));
 
-import { surfaceForViewMode, ViewMode } from '@src/contexts/view-mode-context';
+import { newSessionViewMode, surfaceForViewMode, ViewMode } from '@src/contexts/view-mode-context';
 import { SessionSurfaceSwitch } from '@src/components/terminal/interactive-terminal/SessionSurfaceSwitch';
-import { AgenticProcess } from '@sdk';
+import { SessionRunsAsSwitch } from '@src/components/terminal/interactive-terminal/SessionRunsAsSwitch';
+import { TooltipProvider } from '@src/components/ui/tooltip';
+
+/** A session's own tab: Chat | Terminal in the ribbon, Vibe in the header (the app supplies the tooltip provider). */
+const renderOnTab = () =>
+  render(
+    <TooltipProvider>
+      <SessionRunsAsSwitch process={live.proc as never} />
+      <SessionSurfaceSwitch process={live.proc as never} />
+    </TooltipProvider>,
+  );
+import { AgenticProcess, instancePreferences, PrefKey } from '@sdk';
 import { NavigationActions } from '@src/navigation/NavigationActions';
 
 vi.spyOn(AgenticProcess, 'getByIdFromCache').mockImplementation(() => live.proc as never);
@@ -147,6 +166,7 @@ async function driveSurfaceTo(c: TransportSwitchCase) {
 
 beforeEach(() => {
   localStorage.clear();
+  instancePreferences.set(PrefKey.NEW_SESSION_MODE, ViewMode.Advanced);
   switchMode.mockClear();
   openDock.mockClear();
   resetSurfaceReconcileState();
@@ -175,7 +195,10 @@ describe('the reconcile effect issues exactly the call the route accepts', () =>
   // which is a layout: over a PTY it shows the terminal, mid-turn or crashed.
   const still = CASES.filter((c) => !c.needs_switch);
   it.each(still.map((c) => [c.label, c] as const))('no call: %s', async (_label, c) => {
-    expect(still.some((r) => r.view_mode === 'vibe' && r.pty_mode), 'fixture must cover Vibe over a PTY').toBe(true);
+    expect(
+      still.some((r) => r.view_mode === 'vibe' && r.pty_mode),
+      'fixture must cover Vibe over a PTY',
+    ).toBe(true);
     await driveSurfaceTo(c);
     expect(switchMode).not.toHaveBeenCalled();
   });
@@ -202,9 +225,11 @@ describe('the reconcile effect issues exactly the call the route accepts', () =>
 });
 
 describe('the session switch greys exactly what the effect would refuse', () => {
-  const seg = (m: ViewMode) =>
-    screen.getByTestId(m === ViewMode.Vibe ? 'vibe-switch' : `session-surface-${surfaceForViewMode(m)}`);
-  const renderSwitch = () => render(<SessionSurfaceSwitch process={live.proc as never} />);
+  const seg = (m: ViewMode) => {
+    if (m === ViewMode.Vibe) return screen.getByTestId('vibe-switch');
+    return screen.getByTestId(`session-surface-${surfaceForViewMode(m)}`);
+  };
+  const renderSwitch = renderOnTab;
 
   // The switch has no Dev segment: Dev is a switch now (the avatar double-click),
   // not a surface. A Dev row's transport is still pinned by the effect suite above.
@@ -216,7 +241,6 @@ describe('the session switch greys exactly what the effect would refuse', () => 
     // Every row starts on the transport it is currently running.
     live.mode = c.pty_mode ? ViewMode.Advanced : ViewMode.Standard;
     renderSwitch();
-
     const target = seg(VIEW_MODES[c.view_mode]);
     expect(target.getAttribute('aria-disabled')).toBe(c.blocked ? 'true' : null);
 
@@ -256,7 +280,12 @@ describe('the session switch has two parts', () => {
   const idle = (ptyMode: boolean) => {
     live.ptyMode = ptyMode;
     live.mode = ptyMode ? ViewMode.Advanced : ViewMode.Standard;
-    live.proc = processFor({ status: 'ready', busy: false, pty_mode: ptyMode, session_id: 's1' } as TransportSwitchCase);
+    live.proc = processFor({
+      status: 'ready',
+      busy: false,
+      pty_mode: ptyMode,
+      session_id: 's1',
+    } as TransportSwitchCase);
   };
   /** Click, and let the request it makes (and a refusal of it) play out. */
   const clickAndSettle = async (el: HTMLElement) => {
@@ -265,26 +294,33 @@ describe('the session switch has two parts', () => {
       await Promise.resolve();
     });
   };
-  /** The workspace as mounted: the screen reports no transport, the strip draws the switch. */
+  /** The workspace as mounted: the screen reports no transport, the pair switches it, the bar draws Vibe. */
   const renderWorkspace = async () => {
+    live.mode = ViewMode.Vibe;
     const view = render(
-      <>
+      <TooltipProvider>
         <Surface workspace />
+        <SessionRunsAsSwitch process={live.proc as never} />
         <SessionSurfaceSwitch process={live.proc as never} workspace />
-      </>,
+      </TooltipProvider>,
     );
     await act(async () => {});
     return view;
   };
+  /** Exactly one of the pair is pressed: what the session runs as. */
+  const expectLit = (lit: 'terminal' | 'chat') =>
+    expect((['chat', 'terminal'] as const).filter((n) => part(n).getAttribute('aria-checked') === 'true')).toEqual([
+      lit,
+    ]);
 
-  it('on a tab: Terminal | Chat is the tab’s mode and re-points it; Vibe opens the workspace', () => {
+  it('on a tab: the other segment re-points the tab, the lit one does nothing; Vibe opens the workspace', () => {
     idle(true);
-    render(<SessionSurfaceSwitch process={live.proc as never} />);
+    renderOnTab();
 
-    expect(part('terminal').getAttribute('aria-checked')).toBe('true');
-    expect(part('chat').getAttribute('aria-checked')).toBe('false');
+    expectLit('terminal');
     expect(part('vibe').getAttribute('aria-pressed')).toBe('false');
 
+    fireEvent.click(part('terminal'));
     fireEvent.click(part('chat'));
     fireEvent.click(part('vibe'));
     expect(openDock.mock.calls).toEqual([
@@ -293,15 +329,29 @@ describe('the session switch has two parts', () => {
     ]);
   });
 
-  it('in a workspace: Terminal | Chat is what the session runs as, and a pick asks the session', async () => {
+  it('in a workspace: the pair follows what the session runs as, and a pick asks the session', async () => {
     idle(true);
     await renderWorkspace();
-    expect(part('terminal').getAttribute('aria-checked')).toBe('true');
+    expectLit('terminal');
     expect(part('vibe').getAttribute('aria-pressed')).toBe('true');
 
     await clickAndSettle(part('chat'));
     expect(switchMode.mock.calls).toEqual([['cli']]);
     expect(openDock, 'a pick in a workspace is not a navigation').not.toHaveBeenCalled();
+  });
+
+  it('a pick is what the next new chat opens in; entering Vibe is not a pick', () => {
+    idle(true);
+    renderOnTab();
+    fireEvent.click(part('chat'));
+    fireEvent.click(part('vibe'));
+    expect(newSessionViewMode()).toBe(ViewMode.Standard);
+
+    cleanup();
+    idle(false);
+    renderOnTab();
+    fireEvent.click(part('terminal'));
+    expect(newSessionViewMode()).toBe(ViewMode.Advanced);
   });
 
   it('in a workspace: Vibe off goes to the tab of whichever is lit', async () => {
@@ -324,19 +374,18 @@ describe('the session switch has two parts', () => {
     await renderWorkspace();
 
     await clickAndSettle(part('chat'));
-    expect(part('chat').getAttribute('aria-checked')).toBe('true');
+    expectLit('chat');
     fireEvent.click(part('vibe'));
     expect(openDock.mock.calls.at(-1), 'Vibe off follows the pick').toEqual(['p-1', ViewMode.Standard]);
 
     await clickAndSettle(part('terminal'));
-    expect(part('terminal').getAttribute('aria-checked')).toBe('true');
+    expectLit('terminal');
     expect(switchMode).toHaveBeenCalledTimes(1);
   });
 
   it('greys a pick mid-turn in a workspace too, and the click asks nothing', async () => {
     const busyPty = CASES.find((r) => r.needs_switch && r.busy && r.pty_mode)!;
     live.ptyMode = true;
-    live.mode = ViewMode.Advanced;
     live.proc = processFor(busyPty);
     await renderWorkspace();
 

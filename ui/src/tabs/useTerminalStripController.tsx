@@ -44,10 +44,13 @@ import { Cloud, History, Sparkles, SquareTerminal } from 'lucide-react';
 import { FlowIcon } from '@sdk/react/FlowIcon';
 import { useContext } from '@sdk/react/hooks';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { HistoryModal } from '@src/components/terminal/HistoryModal';
 import { useHarnessInstallPrompt } from '@src/components/terminal/openers/use-harness-install-prompt';
+
+const HistoryModal = lazy(() =>
+  import('@src/components/terminal/HistoryModal').then((m) => ({ default: m.HistoryModal })),
+);
 import { TerminalOpenerToolbar } from '@src/components/terminal/openers/TerminalOpenerToolbar';
 import type { OpenerDescriptor } from '@src/components/terminal/openers/tab_opener_types';
 import { HARNESS_CAPABILITY_BY_WORKER, type WorkerType } from '@src/components/workers/worker-types';
@@ -151,14 +154,13 @@ export function useTerminalStripController({
         // openNewChat creates AND navigates — it owns the chat-mode propagation,
         // so a second openShellProcess here would re-navigate the same dock
         // without `?viewMode` and strip the mode back off the URL.
-        // The strip's openers start a terminal (PTY) session, whatever mode is
-        // on screen — a tab beside the current one, never another Vibe ("New
-        // Vibe" is its own opener). Only `launchIn` (the quick-launch slot)
-        // names another shape.
+        // The strip's openers start the Chat or Terminal the user last picked,
+        // whatever is on screen — never another Vibe ("New Vibe" is its own
+        // opener). Only `launchIn` (the quick-launch slot) names another shape.
         await openNewChat(navigation, {
           ...(spawnProjectId ? { projectId: spawnProjectId } : {}),
           ...(workerType ? { workerType } : {}),
-          mode: mode ?? ViewMode.Advanced,
+          ...(mode ? { mode } : {}),
         });
       } catch (error: unknown) {
         // Launch failure → its card (Try again re-runs this opener); a missing
@@ -412,34 +414,38 @@ export function useTerminalStripController({
   const modals = (
     <>
       {installDialog}
-      <HistoryModal
-        open={historyModalOpen}
-        onOpenChange={setHistoryModalOpen}
-        onSelect={(entry) => {
-          void (async () => {
-            setHistoryModalOpen(false);
-            try {
-              let processId: string | null = entry.agentic_process_id;
-              if (!processId) {
-                const process = await AgenticProcess.getByWorkerId(entry.worker_id);
-                processId = process?.id ?? null;
-              }
-              if (!processId) {
-                notify.error({
-                  title: t`Session not found`,
-                  message: t`Session ${entry.worker_id} is not in Claude, Codex, or Copilot history.`,
-                  id: `session-not-found:${entry.worker_id}`,
-                });
-                return;
-              }
-              // No mode: the session reopens in the one it was last shown in (`last_mode`).
-              await navigation.openShellProcess(processId);
-            } catch (err) {
-              console.error('[TabbedTerminal] Failed to open session from history:', err);
-            }
-          })();
-        }}
-      />
+      {historyModalOpen && (
+        <Suspense fallback={null}>
+          <HistoryModal
+            open={historyModalOpen}
+            onOpenChange={setHistoryModalOpen}
+            onSelect={(entry) => {
+              void (async () => {
+                setHistoryModalOpen(false);
+                try {
+                  let processId: string | null = entry.agentic_process_id;
+                  if (!processId) {
+                    const process = await AgenticProcess.getByWorkerId(entry.worker_id);
+                    processId = process?.id ?? null;
+                  }
+                  if (!processId) {
+                    notify.error({
+                      title: t`Session not found`,
+                      message: t`Session ${entry.worker_id} is not in Claude, Codex, or Copilot history.`,
+                      id: `session-not-found:${entry.worker_id}`,
+                    });
+                    return;
+                  }
+                  // No mode: the session reopens in the one it was last shown in (`last_mode`).
+                  await navigation.openShellProcess(processId);
+                } catch (err) {
+                  console.error('[TabbedTerminal] Failed to open session from history:', err);
+                }
+              })();
+            }}
+          />
+        </Suspense>
+      )}
       <InputDialog
         open={resumeByIdOpen}
         onOpenChange={setResumeByIdOpen}

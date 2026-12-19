@@ -12,6 +12,31 @@ Built from 13 per-issue analyses (desk + hub), reconciled into one contract.
 
 **Rule.** Sign-in, network and hub health gate **delivery**, never **capture**. Only Local privacy mode refuses to capture.
 
+## Ask from an invited machine
+
+A machine signed in as its ContextGraph uses the deployment's configured desk.
+Open **Ask for help**, enter the question and choose **Send**. The message goes
+through the same outbox and shared conversation as a person's request. There is
+no personal sign-in step. With no configured desk, the dialog can save locally.
+
+An agent can ask from its session and use the existing reply callback.
+
+```sh
+flow conversation ask-for-help "Which lesson should I open?" --on-reply "Read the lesson number and open the lesson."
+```
+
+The result includes the conversation ID, message ID and delivery state. A local
+save may still be waiting for the hub. Continue in the same conversation with
+`flow conversation send`. A human or support agent can answer. Only an incoming
+answer marked by the hub as coming from the desk wakes the waiting process.
+A missed reply is recovered when the instance reconnects.
+
+The hub identifies the machine on the ticket. Optional context contains the
+node ID, provider and size. The machine does not collect a screenshot, session
+history, logs or diagnosis for the ticket. Files explicitly attached by the
+sender go with the message. A pending request keeps its original graph and
+desk. Changing the login or desk cannot redirect it.
+
 ## Why it fails today (one paragraph)
 
 Two channels — Vibe "Ask someone for help" and the help desk ticket — each make the hub the first durable write. The
@@ -213,12 +238,15 @@ message itself is not drawn beside a request (it still arrives, so its notificat
 ```
 Status       [Open]            Diagnosing · Open · Fixing · Fixed · Help requested · No problem found · Done
 Issue        the request, one line (the conversation's title)
-Root cause   the diagnosis, one line (`DiagnosisSpec.title`)
+Diagnosis    [Ready]           Not requested · On its way · Ready · Could not run
+Root cause   the diagnosis, one line (`DiagnosisSpec.title`); absent while there is none
 › Details    [▷ Open <the diagnosis worker's session>]
 [Fix] [Ask for help] [Done]
 ```
 
 - **The chip has one author:** `state` in `help-request-diagnosis` (`_state`).
+- **The Diagnosis line** is `availability` there (`_availability`): not requested and could not run mean none will
+  come; on its way means it still runs, or its file has not landed here yet. The help task's page shows it too.
 - **Fix** is offered only when the diagnosis says it can apply its own fix here (`DiagnosisSpec.local_fix`,
   `report.py --local-fix yes`). `help-request-fix` sends the turn into the SAME worker session
   (`_run_diagnose(fix_of=…)`); what that session records lands as the request's diagnosis.
@@ -240,6 +268,8 @@ Root cause   the diagnosis, one line (`DiagnosisSpec.title`)
   the context is shared). One message, never a second `diagnosis` message. Only then is the request delivered.
   The one exception: a request that already left before its diagnosis finished (a repeat Send, an edited or already
   delivered message — `_fold_diagnosis` answers False) gets the diagnosis as a `diagnosis` message of its own.
+  A quit ends the run: the next outbox flush says it could not run before it sends the request
+  (`settle_interrupted_request`).
 - **Diagnose & fix** (warnings popover, error toasts, the error screen, Error details — `diagnoseAndFix`) is one click,
   no window: `recipients: []`, `purpose: repair` (the repairing agent, told it was asked to fix and which folders are
   the project's dependencies). Private by design: nothing reaches the hub until **Report it**.
@@ -249,9 +279,8 @@ Root cause   the diagnosis, one line (`DiagnosisSpec.title`)
   dependency's desk>** (an adopted desk whose root is that dependency), or **Report it for me** (no desk: Flowpad
   support with `pass_on`). `help-request-report` turns the private conversation into that desk's ticket and sends
   what was held, in the same conversation; `help-request-diagnosis` says what the message offers.
-- **Ask for help** opens the conversation at once. When sending to a person or desk, the diagnosis agent
-  reviews the reported symptom and the completed checks, then records its assessment in the same message.
-  If the evidence is inconclusive it suggests what the helper can check next. It does not attempt a repair.
+- **Ask for help** opens the conversation at once. When sending to a person or desk, the diagnosis agent looks for the
+  root cause (below, "The diagnosis looks for the root cause") and records it in the same message. It repairs nothing.
 - Removed with this: the Diagnose window and its people picker, "Send report once done", `diagnose-send`, the
   `/graph/diagnose` stream and `flow_sdk/diagnose/share.py`.
 
@@ -284,6 +313,20 @@ Root cause   the diagnosis, one line (`DiagnosisSpec.title`)
 - Steps: `helpdesk-ensure`, then index only if `never_indexed`, then open.
 - Any failure calls `onNoPortal` with the reason, and the ask dialog shows "Guides couldn't load — Retry guides".
 - On `not_configured`, the ask dialog opens on the person picker.
+
+### The diagnosis looks for the root cause (2026-12-16)
+
+A request sent to someone with a diagnosis is investigated first, by the same agent and skill as `flow diagnose`
+(`flow-diagnose`, `references/problem-types.md`): which kind of problem it is, when it happened, what proves the cause.
+The kinds live in the skill, not in code: a crash, a button that never works and a wording complaint need different proof.
+
+- It reads whatever it needs on this computer and changes nothing (`_run_diagnose(triage=True)`). The files the person
+  attached are handed to it by path.
+- The excerpts that prove the cause go into a temporary folder; the runner puts them first in the request's
+  `logs.value.json`. Every log line that travels loses secrets, emails, the name in a home folder, and addresses beyond
+  the kind of screen (`hide_personal`). Logs the person left out stay out, the excerpts too.
+- A cause it cannot prove is said to be unknown, with the exact question to ask or file to get.
+- The request leaves when the diagnosis ends, so it arrives later than one with only the fixed checks.
 
 ### What the top bar button counts (2026-12-13)
 

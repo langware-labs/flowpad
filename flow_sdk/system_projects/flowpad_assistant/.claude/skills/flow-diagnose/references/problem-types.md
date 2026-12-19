@@ -1,0 +1,136 @@
+# From what the person wrote to the root cause
+
+People report very different things. Decide which kind this one is **before** opening a log: the kind says where the
+proof is, and whether time matters at all. One report can hold two kinds; treat each.
+
+## 1. Say the problem back
+
+In one line: what they did, what they expected, what happened instead. Use their words, the files they attached
+(open every screenshot: it shows the screen, the exact error text and often a clock) and the context (the screen
+they were on, their session, the version). Then pick the kind.
+
+| What they describe | Kind |
+|---|---|
+| "stopped responding", "couldn't start", "closed by itself", white window | [A. It crashed or froze](#a-it-crashed-or-froze) |
+| a button, drag, menu or shortcut that does nothing, every time | [B. Something never works](#b-something-never-works) |
+| an error naming a service, a code (401, 409, 422, 5xx), "request failed", messages that do not arrive | [C. A connection or service fails](#c-a-connection-or-service-fails) |
+| an agent, session or run that stops, errors or does not answer | [D. An agent run failed](#d-an-agent-run-failed) |
+| something twice, missing, or that comes back | [E. The data is wrong](#e-the-data-is-wrong) |
+| slow, typing lags, the fan runs | [F. It is slow](#f-it-is-slow) |
+| looks wrong, unclear wording, "I'd like it to" | [G. Design, wording or a request](#g-design-wording-or-a-request) |
+| none of these | Work it out the same way: what would have to be true for this to happen, and where would that show? |
+
+## 2. When did it happen
+
+Only for kinds where time matters (A, C, D, F, and E for when the rows were made). **The time the request was opened
+is not the time of the problem**: people restart, go home, and write the next day. In this order:
+
+1. What they wrote: "yesterday afternoon", "since the update". Their clock is this computer's local time; some files
+   are in UTC (names ending in `Z`, `created_at` with `+00:00`). Convert before comparing.
+2. What the screenshot shows: a clock, a message's time, a version.
+3. What was recorded here: search every rotated log for **the error text they quoted**, or for the event itself.
+   Several matches: take the one that fits their words, and say how often it happened and since when. That is a
+   pattern, and often the real finding.
+
+People's dates are loose: "last Tuesday" can be two different days, "noon" an hour off. Nothing on the day you
+understood → look at the other reading, then at the nearest recorded event of the same kind, and investigate that one,
+saying its date and that it is the closest match. "Nothing was recorded then" while such an event sits a few days
+away is an unfinished search.
+
+Still unclear → say so, and make "when did it happen?" the question you record. Do not take the newest error as theirs.
+
+## 3. The kinds
+
+### A. It crashed or froze
+
+They usually restarted before writing, so the newest log describes a healthy run. Look at the run that was up **then**.
+
+* `~/.flow/logs/main_desktop/renderer-failures/*.json`: one report per freeze (`_hang`) or crash (`_crash`), the time
+  in the name in UTC. Read `systemMemory` (KB; on macOS low free memory is normal, on Windows it is not),
+  `jsCallStack`, `visibility`, `heartbeatGaps`, `machineProcesses`. Read all of them, not one: when do they come?
+* `~/.flow/logs/main_desktop/*.log` around that minute: `[hang]`, `process gone`, `Flowpad starting`.
+* `$LOGS/server/` and `$LOGS/monitor/`: the file whose run **covers that minute**, some ten minutes back.
+  `loop resumed after Ns stall` is the computer waking up or a blocked backend; `total_sessions=N` is how many
+  terminals were open.
+* `startup-journal.json` in the desktop's data folder (`~/Library/Application Support/flowpad`, `%APPDATA%\flowpad`,
+  `~/.config/flowpad`): the last starts, and `abnormalRuns`. "Couldn't start" right after several openings within
+  a minute or two is often the app being reopened while it was still closing or updating.
+* **What is measured now proves nothing about then.** Free memory after a restart never rules memory out.
+
+Proven when one chain of times explains it: what came first, what it caused, what the person saw.
+
+### B. Something never works
+
+It does not depend on the day, and a click that does nothing usually leaves **no log line**: errors inside the screen
+are not written to disk. Do not search the logs for hours, and never blame an unrelated error found there.
+
+* Which screen (the context's address), which control, which version (`flow --version`). Does it fail always, or only in
+  some state (nothing selected, signed out, a narrow window, a project without a folder)?
+* Find what the control does. In an installed app the screens are in `flow_sdk/server/static/assets/*.js`: search the
+  control's label, then read what its click calls. The server side is readable Python in the installed `flow_sdk/`.
+* Check the state that control needs: the row it acts on, a setting, a sign-in, a permission. Ask the running backend
+  with GET requests only; never press the button or call its action.
+* Was it broken by an update? Compare the version with when they say it began, and `releases/<v>/BUG_FIXES.md`.
+
+Proven when you can name the code or the state that makes this control do nothing. Otherwise record what you ruled out
+and ask for the missing piece: "does anything appear when you click?", "does it work in another project?".
+
+### C. A connection or service fails
+
+* The exact reply: code, message, and which service said it. Search all logs for the code and the service's name;
+  `"HTTP/1.1 4` and `"HTTP/1.1 5` find the failed calls.
+* Whose refusal is it: the service's (Gmail, Slack, an AI provider), Flowpad cloud's, or this network's?
+* The connection's state: its row (`data_source`, `connection` types in the database), its last success, its last
+  error, when the sign-in expires. Never read or print a token's value.
+* When did it last work, and what changed then: an update, a sign-out, a new permission?
+* Read the code by its meaning: 401 the sign-in is no longer valid, 403 not allowed, 409 it clashes with something that
+  exists, 422 we sent something the service does not accept (usually our bug), 429 too many requests, 5xx their side.
+
+Proven when you have the service's own reply and what in our request or our connection caused it.
+
+### D. An agent run failed
+
+* Find the run: the session in the context, or `agentic_process` rows by name and time.
+* Its transcript's last entries and its exit reason, then the server log with that process id.
+* Tell apart: the agent program is missing or too old, its sign-in or budget is out, the model refused, our launch failed,
+  or the run was stopped (a restart, the computer sleeping).
+
+### E. The data is wrong
+
+Follow **Step 3b** of SKILL.md. The proof is the rows and which version made them, not a log of today.
+
+### F. It is slow
+
+* Slow where: everywhere, one screen, one terminal, one project? Since when?
+* What grows with use: open terminals and sessions, the size of `flowpad.db` and the logs, projects with huge folders,
+  runs in the background.
+* The server log at that time: `loop_stall`, requests that took seconds, work that repeats every few seconds.
+* CPU and memory now count only if it is slow **now**. Name the program that uses them.
+
+### G. Design, wording or a request
+
+No log will explain it: **do not search the logs**, and do not report old errors. Open the screenshot, name the screen and
+the element, say what is unclear or wrong and what they would expect. The cause is the design itself: `--status
+needs_action --cause flowpad`, and `--fix` says the change. If what they ask for already exists, say where.
+
+## 4. Do not stop at the first thing you find
+
+* **Why did that happen?** Keep asking until the answer is something a person can fix. "The window froze" is the symptom;
+  "memory ran out" is a step; "each closed tab leaves its terminal running, 22 were open" is a cause.
+* **Try to break your own answer.** Does it explain everything they described, and the time? Was the same thing there on
+  days when nothing went wrong? If yes, it is not the cause.
+* **Two things at the same time are not yet cause and effect.** Memory is low and typing is slow: measure the slow thing
+  itself, or find it slow when memory was low and quick when it was not.
+* **Say what is proven and what is likely**, in those words, and in the title too: a cause you did not prove starts
+  "Likely:" there, with `--cause unknown`.
+
+## 5. What the helper gets
+
+In the report: the cause and what proves it, when it happened and how often, what you ruled out, and the fix or the next
+step. If something is missing, the one exact question to ask or file to get.
+
+When you were given a folder for evidence, write into it the few excerpts that prove the cause, with the shell: one
+file per point, named for what it shows (`1-window-froze-18-41.log`), at most 300 lines each, the time left on every
+line, and a first line saying where it came from. They are sent to the helper. Excerpts, never whole logs; nothing
+about other people, other projects or the content of the person's work. Things you ruled out go in one line of the
+report, not into a file. Kind G needs none.

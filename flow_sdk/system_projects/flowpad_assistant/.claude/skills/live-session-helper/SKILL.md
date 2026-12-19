@@ -7,9 +7,10 @@ description: >-
   fail on their side", or a launch prompt that says "a live session with X is active". Covers
   reading the session's state and what its host approved (prompts, commands, Flowpad control),
   picking the cheapest kind of turn, sending each kind, waiting for the answer, and reading a
-  failure line, and ending the session when the task is done. Use it before the first turn you send into a session. NOT for wording a message
-  to a person (message-formatter), or for showing something in this user's own app
-  (flowpad-navigation).
+  failure line, and when to end the session (on a ticket a support person picked up, only when
+  they say so). Use it before the first turn you send into a session, and before you end one. NOT
+  for wording a message to a person (message-formatter), or for showing something in this user's
+  own app (flowpad-navigation).
 ---
 
 # live-session-helper — working on someone else's machine
@@ -38,7 +39,8 @@ this machine. Empty or missing means prompts only (an older Flowpad on their sid
 
 To ask for one, run it without `--status`, in the conversation you work in:
 `flow conversation live-session <conversation id> --on-reply "<what to do once they answer>"`.
-Waiting, and turning triggers off, follow the standing "Waiting" rules.
+A session started from a help-desk ticket asks in that ticket, never in a private conversation with the
+customer: they and the team then follow it in one place. Waiting, and turning triggers off, follow the standing "Waiting" rules.
 `--kinds prompt,command` asks for less than all three; the host sees a tick per kind.
 A refused request is reported to the user as it is (the common rule for a failed command) —
 e.g. `a live session runs on the other participant's machine — this conversation has none`.
@@ -113,10 +115,14 @@ Failure reasons you will meet:
 - **One session, one approval.** A later session needs their approval again. Do not ask for
   more kinds than the task needs.
 
-## 6. End it when the task is done
+## 6. Ending it
 
-The session leaves their machine open to you. As soon as the task is done (or given up), end it and
-say so in your last message — never leave one open "in case":
+- **A support person picked up the ticket** (your user pressed Pick up, or works it as support): only they
+  end the session. Keep it open until they tell you to end it, also when your checks are done, you reported,
+  or you wait for an approval. It covers every conversation the ticket is worked in, a private one with the
+  host too. Say in your last message that it is still open.
+- **Any other session**: end it as soon as the task is done (or given up) and say so in your last message;
+  never leave one open "in case".
 
 ```bash
 flow conversation live-session <conversation id> --end

@@ -1,7 +1,7 @@
 import { Trans, useLingui } from '@lingui/react/macro';
 import type Graph from 'graphology';
 import { useTheme } from 'next-themes';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { GraphEngine, type NodeData } from './graph/graphEngine';
 import { AtlasGraphRenderer } from './graph/AtlasGraphRenderer';
 import { nodeDataForGraph } from './graph/graphModel';
@@ -17,10 +17,15 @@ import { useGraphUrlState, type SubgraphCodec } from './url-state';
 import { SURFACE, type GraphSurface } from './surfaces';
 import type { WorldViewColorMode } from '@src/types/WorldViewColorMode';
 import { WorldViewProjection } from '@sdk';
-import { OrgNodeManagement } from '@src/components/organization/org-node-management';
 import type { GraphPresentation } from '@src/types/GraphPresentation';
 import { Network, Orbit, RotateCcw, ZoomIn, ZoomOut, X } from 'lucide-react';
 import './graph-view.css';
+
+const OrgNodeManagement = lazy(() =>
+  import('@src/components/organization/org-node-management').then((m) => ({
+    default: m.OrgNodeManagement,
+  })),
+);
 
 export type GraphViewProps = {
   surface?: GraphSurface;
@@ -518,12 +523,14 @@ function AtlasDrawer({
               first. Every other projection (and a user node) keeps the drawer purely
               informational. */}
           {projection === WorldViewProjection.ORGANIZATION && MANAGEABLE_ORG_TYPES.has(node.type) && (
-            <OrgNodeManagement
-              nodeType={node.type}
-              nodeId={node.id}
-              nodeLabel={node.label}
-              onStructureChanged={onStructureChanged}
-            />
+            <Suspense fallback={null}>
+              <OrgNodeManagement
+                nodeType={node.type}
+                nodeId={node.id}
+                nodeLabel={node.label}
+                onStructureChanged={onStructureChanged}
+              />
+            </Suspense>
           )}
           <div className="atlas-drawer-section">
             <h3>

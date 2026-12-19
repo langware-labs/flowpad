@@ -127,8 +127,10 @@ def conversation_unread_count(conv, fm_by_id: dict, *, pending_conv_ids: set, se
     either brings it to 0. "Received" is the typed sender: not ours by ``MessageSender.authored_by``
     — one of our user ids, or an Agent we host (an agent's reply is OURS, whether or not its mail is
     still switched on). A message naming nobody is not unread. A pending invitation is at least 1:
-    it carries an action.
+    it carries an action. A note that a staffer looked at a ticket is stepped over: nobody wrote anything.
     """
+    from flow_sdk.schema.data_spec.guest_message_spec import is_view_note  # noqa: PLC0415
+
     count = 0
     for ref in conv.message_refs_newest_first():
         message = fm_by_id.get(ref.id)
@@ -136,6 +138,8 @@ def conversation_unread_count(conv, fm_by_id: dict, *, pending_conv_ids: set, se
             break
         if not message.sender or message.sender.authored_by(self_ids):
             break
+        if is_view_note(message):
+            continue
         count += 1
     return max(count, 1) if conv.id in pending_conv_ids else count
 
@@ -218,8 +222,8 @@ def project_unread(
         unread = count > 0
         flags[conv.id] = unread
         counts[conv.id] = count
-        if not unread or conv.id in pending_ids or conv.is_archived():
-            continue  # a pending invite is already counted; an archived row counts nothing
+        if not unread or conv.id in pending_ids or not conv.is_listed():
+            continue  # a pending invite is already counted; an archived or blocked row counts nothing
         if not in_stream_inbox_of(conv, stream_inbox_owner):
             continue
         total += 1
@@ -237,7 +241,7 @@ def unclassified_ids(
 
     waiting = []
     for conv in conversations:
-        if conv.channel == AUTOMATIONS.name or conv.id in pending_conv_ids or conv.is_archived():
+        if conv.channel == AUTOMATIONS.name or conv.id in pending_conv_ids or not conv.is_listed():
             continue
         if not in_stream_inbox_of(conv, stream_inbox_owner):
             continue

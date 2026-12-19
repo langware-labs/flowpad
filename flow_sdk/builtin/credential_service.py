@@ -10,12 +10,14 @@ written BEFORE the credential folder is created, so a refused value (a
 committable ``.env.local``, a disabled vault) never leaves an empty declaration
 behind. No function here returns a value.
 """
+
 from __future__ import annotations
 
 import logging
 import re
 from contextlib import contextmanager
 from dataclasses import replace
+from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterable, Mapping, Optional
 
@@ -54,8 +56,23 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _MANIFEST_FIELDS = (
-    "title", "description", "needed_for", "justification", "icon_name", "help_url", "setup_wiki", "setup", "setup_timeout_seconds", "lm_provider",
-    "kind", "provider", "scopes", "optional_scopes", "vars", "ways", "derived",
+    "title",
+    "description",
+    "needed_for",
+    "justification",
+    "icon_name",
+    "help_url",
+    "setup_wiki",
+    "setup",
+    "setup_timeout_seconds",
+    "lm_provider",
+    "kind",
+    "provider",
+    "scopes",
+    "optional_scopes",
+    "vars",
+    "ways",
+    "derived",
 )
 
 
@@ -120,7 +137,12 @@ async def _deployment(deployment_id: Optional[str]) -> "Deployment":
 
 
 async def _write_values(
-    spec: "Credential", scope: CredentialScope, values: dict[str, Any], placement: Placement, *, read_files: bool = False
+    spec: "Credential",
+    scope: CredentialScope,
+    values: dict[str, Any],
+    placement: Placement,
+    *,
+    read_files: bool = False,
 ) -> None:
     """Values are written as given. ``read_files``: the CLI's ``VAR=@path`` shortcut for a file variable (read a key
     file on THIS machine) — only the CLI's own input asks for it; no other caller (HTTP, a secured transfer) can make
@@ -137,7 +159,9 @@ async def _write_values(
         raise CredentialError("an LLM provider key has no per-environment value; deployments are hub-funded")
     # A file var's content, read now: the pattern is checked against it, not against an ``@path``.
     values = {
-        name: _file_content(str(v)) if spec.vars[name].kind is CredentialVarKind.FILE and v not in (None, "") and read_files else v
+        name: _file_content(str(v))
+        if spec.vars[name].kind is CredentialVarKind.FILE and v not in (None, "") and read_files
+        else v
         for name, v in values.items()
     }
     for env_var, value in values.items():
@@ -251,7 +275,9 @@ async def save_credential(
     if parsed.lm_provider and target_scope.scope != SCOPE_USER:
         raise CredentialError("an LLM provider key funds every project, so it can only be added for the user")
 
-    clash = await _clash_in_scope(target_scope, project, list(parsed.vars), ignore_id=str(existing.id) if existing else None)
+    clash = await _clash_in_scope(
+        target_scope, project, list(parsed.vars), ignore_id=str(existing.id) if existing else None
+    )
     if clash:
         raise CredentialError(clash)
 
@@ -310,9 +336,11 @@ async def _auto_declaration(manifest: dict, scope: CredentialScope, project: Opt
     template = None
     if existing is None:
         templates = await shipped_templates()
-        matches = [spec for spec in templates if spec.name == name] if name else [
-            spec for spec in templates if key in spec.vars
-        ]
+        matches = (
+            [spec for spec in templates if spec.name == name]
+            if name
+            else [spec for spec in templates if key in spec.vars]
+        )
         if len(matches) > 1:
             raise CredentialError(f"More than one credential matches {key}; enter a credential name")
         template = matches[0] if matches else None
@@ -322,9 +350,14 @@ async def _auto_declaration(manifest: dict, scope: CredentialScope, project: Opt
     source = existing or template
     if source is not None and source.kind != CredentialKind.ENV:
         raise CredentialError("Choose a credential that stores environment variables")
-    resolved = _manifest_of(source) if source is not None else {
-        "name": target_name, "vars": {},
-    }
+    resolved = (
+        _manifest_of(source)
+        if source is not None
+        else {
+            "name": target_name,
+            "vars": {},
+        }
+    )
     current = resolved["vars"].get(key)
     base = current.model_dump(mode="json") if current is not None else {}
     resolved["vars"] = {**resolved["vars"], key: {**base, **variables[key]}}
@@ -352,8 +385,13 @@ async def shipped_templates() -> list["Credential"]:
     return sorted(await Credential.get_all(QueryFilter(match=match)), key=lambda spec: str(spec.name))
 
 
-async def credential_for_need(names: Iterable[str], project: Optional["Project"], *, pairs: Optional[list] = None,
-                              templates: Optional[list["Credential"]] = None) -> dict[str, "Credential"]:
+async def credential_for_need(
+    names: Iterable[str],
+    project: Optional["Project"],
+    *,
+    pairs: Optional[list] = None,
+    templates: Optional[list["Credential"]] = None,
+) -> dict[str, "Credential"]:
     """``{VAR: credential}`` — who answers each needed variable in ``project``: the credential a process there
     reads it from (``credential_resolver.declare``), else the shipped template that says how to ask for it. The
     one "who needs this" lookup: a template is how to ask, never a reason the need exists. ``pairs`` /
@@ -402,8 +440,13 @@ async def credential_named(name: str, project: Optional["Project"], *, declare: 
 
 
 async def set_credential_by_name(
-    name: str, values: dict[str, Any], *, project_id: Optional[str] = None, deployment_id: Optional[str] = None,
-    choice: str = "", read_files: bool = False,
+    name: str,
+    values: dict[str, Any],
+    *,
+    project_id: Optional[str] = None,
+    deployment_id: Optional[str] = None,
+    choice: str = "",
+    read_files: bool = False,
 ) -> "Credential":
     """``flow credentials set``: fill ``name``'s values, declaring it from its template if needed. ``read_files``: the
     CLI's ``VAR=@path`` shortcut (:func:`_write_values`). ``choice`` names
@@ -416,7 +459,11 @@ async def set_credential_by_name(
     if not has_values and not choice:
         raise CredentialError("no value given")
     spec = await credential_named(name, project, declare=True)
-    stored = await set_credential_values(str(spec.typeid), values, deployment_id, read_files=read_files) if has_values else spec
+    stored = (
+        await set_credential_values(str(spec.typeid), values, deployment_id, read_files=read_files)
+        if has_values
+        else spec
+    )
     # The way the values were given for: every ONE_OF value given names its way — one way, and it is the choice.
     ways = sorted({way for var, value in (values or {}).items() if str(value or "") and (way := spec.way_of(var))})
     if way := choice or (ways[0] if len(ways) == 1 else ""):
@@ -435,7 +482,9 @@ async def _reverify_waiting_sources(name: str, project: Any) -> None:
 
     for source in await DataSource.get_all({"status": SourceStatus.SETUP.value}):
         auth = source._auth()
-        if getattr(auth, "credential", "") != name or (project is not None and str(source.project_id) != str(project.id)):
+        if getattr(auth, "credential", "") != name or (
+            project is not None and str(source.project_id) != str(project.id)
+        ):
             continue
         try:
             await source.verify()
@@ -483,24 +532,39 @@ async def declare_oauth(project: "Project", provider: str, scopes: list[str]) ->
     wanted = [str(scope) for scope in scopes or []]
     # Found by what it IS — the project's oauth credential for this provider — whatever it is named.
     pairs = await credentials_in_scope(project)
-    own = next((spec for spec, _ in pairs
-                if spec.is_oauth and spec.scope == SCOPE_PROJECT and str(spec.provider or "").lower() == provider), None)
+    own = next(
+        (
+            spec
+            for spec, _ in pairs
+            if spec.is_oauth and spec.scope == SCOPE_PROJECT and str(spec.provider or "").lower() == provider
+        ),
+        None,
+    )
     if own is not None:
         merged = list(dict.fromkeys([*(own.scopes or []), *wanted]))
         if merged == list(own.scopes or []):
             return own, False
-        return await declare_credential({**_manifest_of(own), "scopes": merged}, project_id=str(project.id),
-                                        require_setup=False), True
+        return await declare_credential(
+            {**_manifest_of(own), "scopes": merged}, project_id=str(project.id), require_setup=False
+        ), True
     # A new one is named for its provider — unless an env credential (an API key named "google") has that name.
     taken = {str(spec.name) for spec, _ in pairs}
     name = provider if provider not in taken else f"{provider}-oauth"
     template = await template_named(provider)
     if template is not None and template.is_oauth:
-        manifest = {**_manifest_of(template), "name": name,
-                    "scopes": list(dict.fromkeys([*(template.scopes or []), *wanted]))}
+        manifest = {
+            **_manifest_of(template),
+            "name": name,
+            "scopes": list(dict.fromkeys([*(template.scopes or []), *wanted])),
+        }
     else:
-        manifest = {"name": name, "title": await _provider_title(provider), "kind": CredentialKind.OAUTH.value,
-                    "provider": provider, "scopes": wanted}
+        manifest = {
+            "name": name,
+            "title": await _provider_title(provider),
+            "kind": CredentialKind.OAUTH.value,
+            "provider": provider,
+            "scopes": wanted,
+        }
     manifest["derived"] = True  # a root's connection: needed while one acts through it
     return await declare_credential(manifest, project_id=str(project.id), require_setup=False), True
 
@@ -515,7 +579,9 @@ async def declare_credential(manifest: dict[str, Any], *, project_id: str, requi
     own = await credential_named(str(manifest.get("name") or ""), project)
     if own is not None and own.scope == SCOPE_PROJECT:
         return await save_credential(manifest=manifest, typeid=str(own.typeid), require_setup=require_setup)
-    return await save_credential(manifest=manifest, scope=SCOPE_PROJECT, project_id=project_id, require_setup=require_setup)
+    return await save_credential(
+        manifest=manifest, scope=SCOPE_PROJECT, project_id=project_id, require_setup=require_setup
+    )
 
 
 async def _release_orphaned_bindings(env_vars: list[str]) -> None:
@@ -534,10 +600,13 @@ async def _release_orphaned_bindings(env_vars: list[str]) -> None:
         return
     # Only AUTHORED credentials count: a shipped template (system scope) holds no values and is
     # read through no binding.
-    authored = ExpressionNode(op=QueryOp.OR, operands=[
-        ExpressionNode(op=QueryOp.EQ, operands=["scope", SCOPE_USER]),
-        ExpressionNode(op=QueryOp.EQ, operands=["scope", SCOPE_PROJECT]),
-    ])
+    authored = ExpressionNode(
+        op=QueryOp.OR,
+        operands=[
+            ExpressionNode(op=QueryOp.EQ, operands=["scope", SCOPE_USER]),
+            ExpressionNode(op=QueryOp.EQ, operands=["scope", SCOPE_PROJECT]),
+        ],
+    )
     declared = {name for other in await Credential.get_all(QueryFilter(match=authored)) for name in other.var_names()}
     orphaned = [name for name in env_vars if name not in declared]
     if orphaned:
@@ -735,7 +804,12 @@ async def place_values(deployment_id: str, project_id: str, file: str, environme
     values = _take_dropped(file)
     deployment, placement = await _on_this_machine(deployment_id, environment)
     project = await _placed_project(project_id, deployment, values)
-    declared = await _declaring(list(values), project, deployment)
+    # A variable the deploy points at a vault comes with no value, only its name in the vault choices: it is declared
+    # here too, or nothing on this machine would read it from its vault.
+    from flow_sdk.secrets.active import VAULT_REFS_VAR, parse_vault_refs  # noqa: PLC0415
+
+    from_vaults = [n for n in parse_vault_refs(values.get(VAULT_REFS_VAR) or "") if n not in values]
+    declared = await _declaring([*values, *from_vaults], project, deployment)
     failed: dict[str, str] = {name: "not declared here" for name in values if name not in declared}
     # One write per store: an env file is rewritten, a vault re-encrypted, once — not once per value.
     stores: dict = {}
@@ -794,7 +868,9 @@ async def teardown_sources() -> dict[str, str]:
     return {str(s.name or s.id): r for s, r in zip(sources, reports)}
 
 
-async def unplace_values(deployment_id: str, project_id: str, names: list[str], environment: str = "") -> dict[str, Any]:
+async def unplace_values(
+    deployment_id: str, project_id: str, names: list[str], environment: str = ""
+) -> dict[str, Any]:
     """Remove ``names`` from wherever this machine reads them for ``deployment_id``: ``{removed}``."""
     from flow_sdk.builtin.credential_resolver import declared_vars  # noqa: PLC0415
     from flow_sdk.builtin.credential_store import forget_in, secret_store_ref  # noqa: PLC0415
@@ -859,7 +935,6 @@ def _store_refusal(e: Exception) -> Optional[CredentialError]:
     """A store's own refusal as a fixable CredentialError, or None for anything else."""
     from flow_sdk.builtin.credential_store import UnknownVault  # noqa: PLC0415
     from flow_sdk.secrets import StoreAccessDenied, StoreNeedsConnection  # noqa: PLC0415
-
     from flow_sdk.secrets.managers import UnknownSecretManager  # noqa: PLC0415
 
     if isinstance(e, UnknownVault):
@@ -940,7 +1015,10 @@ async def _write_refs(spec: "Credential", refs: dict[str, Any]) -> None:
     """Record ``{ENV_VAR: SecretRefSpec}`` in credential.json through the one save path."""
     manifest = _manifest_of(spec)
     manifest["vars"] = {
-        var: {**v.model_dump(mode="json", exclude_defaults=True), **({"secret_ref": refs[var].model_dump(mode="json")} if var in refs else {})}
+        var: {
+            **v.model_dump(mode="json", exclude_defaults=True),
+            **({"secret_ref": refs[var].model_dump(mode="json")} if var in refs else {}),
+        }
         for var, v in spec.vars.items()
     }
     await save_credential(manifest=manifest, typeid=str(spec.typeid), require_setup=False)
@@ -965,7 +1043,9 @@ async def publish(name: str, project_id: str, vault: str) -> dict[str, Any]:
         by_vault.setdefault(refs[var].vault, {})[refs[var].key] = value
     with store_errors():
         for vault_name, values in by_vault.items():
-            await _vault_store(vaults, vault_name).save(values, description=f"{spec.name} · {', '.join(sorted(values))}")
+            await _vault_store(vaults, vault_name).save(
+                values, description=f"{spec.name} · {', '.join(sorted(values))}"
+            )
     if new_refs:
         await _write_refs(spec, new_refs)
     return {"published": sorted(mine), "not_here": sorted(set(stored) - set(mine)), "vault": vault}
@@ -1002,7 +1082,12 @@ async def fetch(name: str, project_id: str) -> dict[str, Any]:
     if values:
         await set_credential_values(str(spec.typeid), values, None)
         await _reverify_waiting_sources(spec.name, project)
-    return {"fetched": sorted(values), "missing": sorted(set(stored) - set(values)), "denied": sorted(denied), "vaults": sorted(groups)}
+    return {
+        "fetched": sorted(values),
+        "missing": sorted(set(stored) - set(values)),
+        "denied": sorted(denied),
+        "vaults": sorted(groups),
+    }
 
 
 async def vault_check(project_id: str, vault: str) -> dict[str, Any]:
@@ -1016,6 +1101,50 @@ async def vault_check(project_id: str, vault: str) -> dict[str, Any]:
     except Exception as e:
         ready, reason = False, str(_store_refusal(e) or e)
     return {"vault": vault, "ready": ready, "reason": reason}
+
+
+class VaultKeyAnswer(StrEnum):
+    """Why :func:`vault_has` answers no (``""``: it holds the key)."""
+
+    HELD = ""
+    #: The vault is reachable and has no such key.
+    NOT_FOUND = "not_found"
+    #: The manager cannot be read from here: signed out, or the vault is sealed on this machine (opening it is the fix).
+    NOT_SIGNED_IN = "not_signed_in"
+    #: The project declares no vault by that name.
+    UNKNOWN_VAULT = "unknown_vault"
+    #: No key was named.
+    NO_KEY = "no_key"
+
+
+async def vault_has(project_id: str, vault: str, key: str) -> dict[str, Any]:
+    """Does ``vault`` hold ``key``? ``{vault, key, found, reason}`` — ``reason`` (:class:`VaultKeyAnswer`) says why
+    the answer is no. A sealed vault is refused before its manager is asked, which would prompt. Never a value."""
+    from flow_sdk.secrets.active import refuse_sealed  # noqa: PLC0415
+
+    def no(reason: VaultKeyAnswer, detail: str = "") -> dict[str, Any]:
+        return {"vault": vault, "key": key, "found": False, "reason": reason.value, "detail": detail}
+
+    if not key.strip():
+        return no(VaultKeyAnswer.NO_KEY, "name the key to look for")
+    vaults = _vault_specs(await _project_of(project_id))
+    if vault not in vaults:
+        return no(VaultKeyAnswer.UNKNOWN_VAULT, f"this project has no vault named {vault!r}")
+    try:
+        await refuse_sealed(vaults[vault], vault)
+        held = await _vault_store(vaults, vault).load([key])
+    except Exception as e:
+        refusal = e if isinstance(e, CredentialError) else _store_refusal(e)
+        if refusal is None:
+            raise
+        return no(VaultKeyAnswer.NOT_SIGNED_IN, str(refusal))
+    found = key in held
+    return {
+        "vault": vault,
+        "key": key,
+        "found": found,
+        "reason": (VaultKeyAnswer.HELD if found else VaultKeyAnswer.NOT_FOUND).value,
+    }
 
 
 async def vault_setup(project_id: str, vault: str) -> dict[str, Any]:
@@ -1129,8 +1258,9 @@ async def active_vault(project_id: str = "", target: str = "") -> dict[str, Any]
 
 
 async def vault_read(project_id: str, names: list[str]) -> dict[str, Any]:
-    """``names`` from the project's active vault: ``{values: {NAME: value}}``. THE ONE verb that answers
-    values — for `flow secrets run` alone, which hands them to one command's environment and saves nothing.
+    """``names``, each from the vault it is read from — the deployment's vault choice, else the person's pick
+    here, else its credential's ``secret_ref``, else the project's active vault (``secrets.active``):
+    ``{values: {NAME: value}}``. THE ONE verb that answers values — for `flow secrets run` alone, which hands them to one command's environment and saves nothing.
     It is asked of the backend so that every read uses the backend's own access to the manager: 1Password
     grants its command line a sign-in per process session, and each agent command is a session of its own."""
     from flow_sdk.secrets.active import read_from_vault  # noqa: PLC0415
@@ -1154,7 +1284,11 @@ async def _scoped_vault(project_id: str, vault: str, scope: str) -> tuple[str, A
     except ValueError:
         raise CredentialError(f"unknown scope {scope!r}; one of {', '.join(active.SecretScope)}") from None
     if where == active.SecretScope.GLOBAL or not vault:
-        used = active.global_vault() if where == active.SecretScope.GLOBAL else await active.active_vault_of(await get_project(project_id))
+        used = (
+            active.global_vault()
+            if where == active.SecretScope.GLOBAL
+            else await active.active_vault_of(await get_project(project_id))
+        )
         if used is None:
             raise CredentialError("no secret vault is set here or on this instance", code="no_vault")
         return used.name, used.vault
@@ -1224,7 +1358,10 @@ async def cloud_link(project_id: str) -> dict[str, Any]:
     link = read_cloud_link(Path((await _project_of(project_id)).fs_storage_mount_path)) if project_id else None
     default = _cloud_default()
     used = link or default
-    return {key: v.model_dump(mode="json") if v is not None else None for key, v in (("link", link), ("default", default), ("effective", used))}
+    return {
+        key: v.model_dump(mode="json") if v is not None else None
+        for key, v in (("link", link), ("default", default), ("effective", used))
+    }
 
 
 def _cloud_default() -> Optional["CloudLinkSpec"]:
@@ -1238,7 +1375,9 @@ def _cloud_default() -> Optional["CloudLinkSpec"]:
         return None
 
 
-async def set_cloud_link(project_id: str, link: Optional[Mapping[str, Any]], *, as_default: bool = False) -> dict[str, Any]:
+async def set_cloud_link(
+    project_id: str, link: Optional[Mapping[str, Any]], *, as_default: bool = False
+) -> dict[str, Any]:
     """Link the project to a cloud project (None unlinks); ``as_default`` also makes it this machine's default."""
     from flow_sdk.assets.project_manifest import ManifestError  # noqa: PLC0415
     from flow_sdk.assets.project_manifest import set_cloud_link as write_link  # noqa: PLC0415
@@ -1330,7 +1469,9 @@ def _vault_why(spec: "Credential", project: Optional["Project"]) -> str:
     from flow_sdk.secrets.setup_wizard import manager_missing_why  # noqa: PLC0415
 
     vaults = vaults_of(project)
-    return next((why for name in spec.vault_names() if name in vaults and (why := manager_missing_why(name, vaults[name]))), "")
+    return next(
+        (why for name in spec.vault_names() if name in vaults and (why := manager_missing_why(name, vaults[name]))), ""
+    )
 
 
 async def test_credential_spec(spec: "Credential", project: Optional["Project"]) -> dict[str, Any]:
@@ -1365,6 +1506,8 @@ async def test_credential_spec(spec: "Credential", project: Optional["Project"])
             "timeout": ("error", "the provider did not answer in time"),
             "not_installed": ("error", reason),
         }.get(outcome) or ("invalid", _scrubbed(reason, list(plain.values()))[:200] or "rejected")
-    result = CredentialTestResultSpec(state=state, detail=detail, at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    result = CredentialTestResultSpec(
+        state=state, detail=detail, at=datetime.now(timezone.utc).isoformat(timespec="seconds")
+    )
     await spec.record_test(result)
     return {"name": spec.name, "has_test": True, **result.model_dump(mode="json")}

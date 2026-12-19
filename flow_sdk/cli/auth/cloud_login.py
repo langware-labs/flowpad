@@ -24,7 +24,7 @@ from flow_sdk.api.messages import OAuthMessage, OAuthMessageStatus
 from flow_sdk.api.oauth_api import OAuthProvider
 from flow_sdk.cli.app_config import set_user
 from flow_sdk.cli.auth.cloud_urls import desktop_login_callback_url, get_login_url
-from flow_sdk.cli.auth.credentials import UserHubCredentials, load_credentials, save_credentials
+from flow_sdk.cli.auth.credentials import UserHubCredentials, credential_id, load_credentials, save_credentials
 from flow_sdk.cloud_client import ApiConfig, FlowpadClient
 from flow_sdk.cloud_client.api.auth import LoginData
 from flow_sdk.instance_settings import get_instance_settings
@@ -269,10 +269,9 @@ async def _finalize_login(login_data: LoginData) -> None:
     # just-logged-in user id explicitly — the config.json active-user pointer
     # (set_user below) isn't committed yet, so a zero-arg load here would
     # resolve the PREVIOUS active user's scoped entries, not this login's.
-    login_user_id = str(user_info["id"]) if isinstance(user_info, dict) and user_info.get("id") else None
-    stored = load_credentials(login_user_id)
+    stored = load_credentials(credential_id(user_info))
     stored_ok = stored is not None and stored.api_key == login_data.token
-    if stored_ok:
+    if stored_ok and user_info.get("type") != "context_graph":
         from flow_sdk.utils.flowpad_git import ensure_flowpad_git  # noqa: PLC0415
 
         await asyncio.to_thread(ensure_flowpad_git)  # plain git to the hub signs in with this login

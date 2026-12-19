@@ -2070,6 +2070,13 @@ async def _process_single_hub_message(raw: dict) -> str | None:
     fm_id = (raw.get("id") or "").strip()
     if not fm_id:
         return None
+    if FlowMessageKind.hub_only(str(raw.get("kind") or "")):
+        # Hub-only kinds (sealed_value, sealed_ack, sealed_pending, sealed_request) are read
+        # directly from the hub and must never be materialized as local FlowMessage rows.
+        stray = await FlowMessage.get_one({"id": fm_id})
+        if stray is not None:
+            await stray.erase_local((raw.get("conversation_id") or "").strip() or None)
+        return None
     existing = await FlowMessage.get_one({"id": fm_id})
     # Body first, metadata second — and the two are INDEPENDENT. The body
     # check must not be keyed on row existence: a row materialized while the
@@ -3498,7 +3505,13 @@ async def _fetch_conversation_messages(conv_id: str, someone_typeid: str) -> boo
                 return False
             # An EMPTY LIST is a real answer ("this conversation has zero messages
             # you may see") and still goes through the authoritative reconcile below.
-            child_list = [m for m in rows_of(children) if m.get("id")]
+            # Exclude hub-only kinds (e.g. sealed_* envelopes/acks) so catch-up sync
+            # never materializes them locally or records them in conversation.jsonl.
+            child_list = [
+                m
+                for m in rows_of(children)
+                if m.get("id") and not FlowMessageKind.hub_only(str(m.get("kind") or ""))
+            ]
             child_list = fetch_order(child_list)
             synced = 0
             for raw_fm in child_list:
@@ -3648,19 +3661,24 @@ async def _ensure_local_conversation_synced(conv_id: str, someone_typeid: str) -
     placeholder or an empty conv.
     """
     from flow_sdk.builtin.conversation import Conversation as LocalConversation  # noqa: PLC0415
+    from flow_sdk.builtin.conversation import ConversationKind  # noqa: PLC0415
+
+    hub_conv = await HubProxy.try_call("GET", BuiltinEntityType.CONVERSATION, conv_id)
 
     # Join the hub-side conv so we enter ``members`` and start
     # receiving WS fanout. Idempotent — already-a-member is a no-op.
-    try:
-        await HubProxy.call("POST", BuiltinEntityType.CONVERSATION, conv_id, "join", payload={})
-    except Exception as e:
-        logger.debug("[conv-sync] join %s: %s", conv_id[:8], e)
+    # Never a ticket: joining one IS picking it up, and opening a link to it is only looking. Nor one the hub did not
+    # answer for: it may be a ticket.
+    if isinstance(hub_conv, dict) and hub_conv.get("kind") != ConversationKind.HELPDESK:
+        try:
+            await HubProxy.call("POST", BuiltinEntityType.CONVERSATION, conv_id, "join", payload={})
+        except Exception as e:
+            logger.debug("[conv-sync] join %s: %s", conv_id[:8], e)
 
     # Materialize the local row from the hub if it's missing.
     existing = await LocalConversation.get_one({"id": conv_id})
     if existing is None:
         try:
-            hub_conv = await HubProxy.try_call("GET", BuiltinEntityType.CONVERSATION, conv_id)
             if isinstance(hub_conv, dict) and hub_conv.get("id"):
                 await LocalConversation.model_validate(
                     {
@@ -4169,7 +4187,8 @@ async def handle_conversation_list(someone_typeid, *, announce_invitations: bool
 
             # The driver's row read builds no entity; only the missing ids are loaded as entities.
             missing_ids = [
-                str(row["id"]) for row in await Conversation.get_all_rows()
+                str(row["id"])
+                for row in await Conversation.get_all_rows()
                 if row.get("id") and str(row["id"]) not in seen_ids
             ]
             candidates = []
@@ -5134,10 +5153,21 @@ async def message_run_always(self: FlowMessage) -> ApiResponse:
 async def conversation_trust_senders(self: Conversation) -> ApiResponse:
     """The user trusts every sender this conversation holds a message from."""
     from flow_sdk.builtin.user import User
-    from flow_sdk.stream_inbox.trust import held_senders, recount_untrusted
+    from flow_sdk.stream_inbox.trust import held_senders, restamp
 
     if not await User.trust_senders(await held_senders(str(self.id))):
-        await recount_untrusted(str(self.id))   # nobody to trust, nothing released: the count may still be stale
+        await restamp([self.id])  # nobody to trust, nothing released: the count may still be stale
+    return ApiSuccessResponse(data=None)
+
+
+@action.post(action_name="block-senders", types=["conversation"])
+async def conversation_block_senders(self: Conversation) -> ApiResponse:
+    """The user blocks every sender this conversation holds a message from."""
+    from flow_sdk.builtin.user import User
+    from flow_sdk.stream_inbox.trust import held_senders, restamp
+
+    if not await User.block_senders(await held_senders(str(self.id))):
+        await restamp([self.id])  # nobody to block: the count may still be stale
     return ApiSuccessResponse(data=None)
 
 
@@ -5152,7 +5182,9 @@ async def message_apply_classification(self: FlowMessage) -> ApiResponse:
     if not isinstance(body, dict) or not isinstance(body.get("tag"), str):
         return ApiFailResponse(message="Expected the tag to apply", status_code=400)
     try:
-        message = await apply_classification(str(self.id), body["tag"], run_automations=body.get("run_automations") is True)
+        message = await apply_classification(
+            str(self.id), body["tag"], run_automations=body.get("run_automations") is True
+        )
     except ValueError as exc:
         return ApiFailResponse(message=str(exc), status_code=400)
     return ApiSuccessResponse(data=_tag_state(message))

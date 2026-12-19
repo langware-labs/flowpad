@@ -26,10 +26,13 @@ import { ThreadPane, type ThreadView } from '@src/components/assets/editor/agent
 import { useDeploymentThreads } from '@src/components/assets/editor/agent-profile/deployment/use-deployment-threads';
 import { ProjectDeploymentCard } from './ProjectDeploymentCard';
 import { DeploymentResources, DeploymentSource } from './DeploymentContext';
+import { DeploymentUpgrade } from './DeploymentUpgrade';
+import { hubDeploymentKey } from './use-deployment-update';
 
 /** Which thread is open, and how (`agent` = its process's chat, opened at `t`), are the URL's. */
 const THREAD_OPTION = 'conversation';
 const VIEW_OPTION = 'pane';
+const UPGRADE_POLL_MS = 5000;
 
 /**
  * A deployment's own page, in its project's Deployments page
@@ -45,9 +48,11 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
   const { data: held, notFound } = useEntity<Deployment>(deploymentTypeId);
   // A person's placement of a private deployment lives on the hub, not here: read it there (its actions follow).
   const { data: onHub = null } = useQuery({
-    queryKey: ['hub-deployment', deploymentId],
+    queryKey: hubDeploymentKey(deploymentId),
     queryFn: () => Deployment.fromHub(deploymentId),
     enabled: !!notFound,
+    // No change of it is pushed here, and the upgrade it waits for ends by itself.
+    refetchInterval: ({ state }) => (state.data?.pending_upgrade ? UPGRADE_POLL_MS : false),
   });
   const deployment = held ?? onHub;
   const { data: agent = null } = useEntity<Agent>(deployment?.mainAgentTypeId ?? null);
@@ -170,6 +175,7 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
           ))}
         </ul>
       )}
+      {deployment?.pending_upgrade && <DeploymentUpgrade upgrade={deployment.pending_upgrade} />}
       {deployment?.agent_mode === AgentMode.Private && (
         <p className="border-b px-6 py-2 text-sm text-muted-foreground" data-testid="deployment-private-note">
           <Trans>
@@ -179,7 +185,7 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
       )}
       {deployment && (
         <div className="px-4">
-          <DeploymentSource deployment={deployment} />
+          <DeploymentSource deployment={deployment} agent={agent} />
           <DeploymentResources deployment={deployment} />
           <DeploymentHealth deployment={deployment} />
           <DeploymentFundingCard project={project} agent={agent} deployment={deployment} />

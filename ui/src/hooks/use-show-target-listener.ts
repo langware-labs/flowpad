@@ -6,7 +6,7 @@ import { sessionIdForDock } from '@src/contexts/view-mode-context';
 import { useDockNavigation } from '@src/navigation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { dockForDisplayTarget } from '@src/navigation/display-target-pointer';
-import { activeDisplayDock, openActiveDisplay } from '@src/navigation/open-active-display';
+import { activeDisplayDock, openActiveDisplay, opensOutsideWorkspace } from '@src/navigation/open-active-display';
 import { presentDockTab } from '@src/navigation/present-dock-tab';
 import { ViewType } from '@src/types/ViewType';
 import { makeVibeTab } from '@src/tabs/tab-content-lifecycle';
@@ -69,15 +69,23 @@ const NO_PLACEMENT: ShowPlacement = { tab_id: null, host: false, project_id: nul
 /**
  * Where this listener puts a show, from the backend's placement — or null when
  * it is not this listener's to place (a host tab's own Display pane pins it).
+ * Another session or a project is a tab beside, whatever the placement.
  * Pure and exported for the test.
  */
 export function showTabSlot(
   target: ShowTarget,
   placement: ShowPlacement,
 ): { afterTabId: string | null; parentTabId: string | null } | null {
+  if (showsWorkspace(target)) return { afterTabId: placement.tab_id, parentTabId: null };
   const screen = target.kind === 'dock';
   if (placement.host && !screen) return null;
   return { afterTabId: placement.tab_id, parentTabId: placement.host && screen ? placement.tab_id : null };
+}
+
+/** The target is another session or a project: it has a workspace of its own. */
+function showsWorkspace(target: ShowTarget): boolean {
+  const dock = dockForDisplayTarget(target);
+  return !!dock && opensOutsideWorkspace(dock);
 }
 
 /**
@@ -125,28 +133,31 @@ export function useShowTargetListener(): void {
   // Persisted shows older than this are history, not commands (see below).
   const mountedAtRef = useRef(Date.now());
 
-  const showTarget = useCallback(async (
-    processId: string,
-    target: ShowTarget,
-    placement: ShowPlacement,
-    slot: { afterTabId: string | null; parentTabId: string | null },
-  ): Promise<void> => {
-    const found = dockForDisplayTarget(target);
-    // A screen nested in a workspace is a tab OF that workspace (keyed `|@<host>`), never the
-    // same screen's top-level tab pulled in.
-    const dock = found && slot.parentTabId ? found.withHost(`${AgenticProcess.type}-${processId}`) : found;
-    if (!dock) {
-      // A real answer, not a failure: an entity type with no editor and no
-      // path, or an `app` with no dev server, addresses nothing openable. The
-      // target still lives in the process's display history.
-      console.debug('[flow show] target has no dock in this mode', target);
-      return;
-    }
+  const showTarget = useCallback(
+    async (
+      processId: string,
+      target: ShowTarget,
+      placement: ShowPlacement,
+      slot: { afterTabId: string | null; parentTabId: string | null },
+    ): Promise<void> => {
+      const found = dockForDisplayTarget(target);
+      // A screen nested in a workspace is a tab OF that workspace (keyed `|@<host>`), never the
+      // same screen's top-level tab pulled in.
+      const dock = found && slot.parentTabId ? found.withHost(`${AgenticProcess.type}-${processId}`) : found;
+      if (!dock) {
+        // A real answer, not a failure: an entity type with no editor and no
+        // path, or an `app` with no dev server, addresses nothing openable. The
+        // target still lives in the process's display history.
+        console.debug('[flow show] target has no dock in this mode', target);
+        return;
+      }
 
-    // The project is the showing process's, decided by the backend with the rest
-    // of the placement — never read off this client's tab snapshot.
-    await presentDockTab(dock, { projectId: placement.project_id, ...slot });
-  }, []);
+      // The project is the showing process's, decided by the backend with the rest
+      // of the placement — never read off this client's tab snapshot.
+      await presentDockTab(dock, { projectId: placement.project_id, ...slot });
+    },
+    [],
+  );
 
   const handle = useCallback(
     (processId: string, target: ShowTarget | null | undefined, placement: ShowPlacement, live = false): void => {
@@ -160,9 +171,10 @@ export function useShowTargetListener(): void {
       // takes them over only once it is mounted and listening, and a show in between has nobody.
       // Placing one twice is the same row.
       const entering =
-        !!placement.enter ||
-        (placement.host &&
-          (enteredRef.current.has(processId) || plainSessionOnScreen(navRef.current.currentDock, processId)));
+        !showsWorkspace(target) &&
+        (!!placement.enter ||
+          (placement.host &&
+            (enteredRef.current.has(processId) || plainSessionOnScreen(navRef.current.currentDock, processId))));
       // Entering Vibe is for the show as it happens: the stored placement is a fact about THEN,
       // and replayed after the user left Vibe it would take the tab back in.
       if (entering && !live) return;
@@ -170,7 +182,8 @@ export function useShowTargetListener(): void {
       if (!slot && !entering) return;
       // A live show means "ready", and a rewrite on disk fires no FS event: bump the file's
       // revision so an open viewer (the HTML preview keys its frame on it) reloads.
-      if (live && target.path && !target.is_dir) fsStore.getState().invalidate(LOCAL_COMPUTE_NODE, target.path, 'content');
+      if (live && target.path && !target.is_dir)
+        fsStore.getState().invalidate(LOCAL_COMPUTE_NODE, target.path, 'content');
       const key = JSON.stringify(target);
       const previous = handledRef.current.get(processId);
       if (previous?.key === key) {

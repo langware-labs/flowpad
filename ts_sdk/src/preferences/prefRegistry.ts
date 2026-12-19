@@ -9,6 +9,7 @@
  * ({@link InstancePreferences}) persists these as a flat JSON object keyed by PrefKey.
  */
 
+import { NATIVE_MODEL } from '../process/agentic-types';
 import { TerminalType } from '../services/shell/builtInShells';
 
 /** The four value shapes a preference can hold. Drives control rendering + (de)serialization. */
@@ -89,6 +90,8 @@ export enum PrefKey {
   LAST_OPENER_MODE = 'preferences.terminal.last_opener_mode',
   /** Pages the user chose to always allow to run in Flowpad (`PageAllowGate`): one `<view>|<pointer>` each. */
   PAGE_TRUST = 'preferences.pages.trusted',
+  /** Chat (`standard`) or Terminal (`advanced`), as last picked on a session: what a new chat opens in. */
+  NEW_SESSION_MODE = 'preferences.terminal.new_session_mode',
   PINNED_OPENERS = 'preferences.terminal.pinned_openers',
   COMMAND_LINK_MODE = 'preferences.terminal.command_link_mode',
   COMMAND_LINK_BROWSER = 'preferences.terminal.command_link_browser',
@@ -488,10 +491,11 @@ export const PREF_REGISTRY: Record<PrefKey, PrefInfo> = {
     surfaced: true,
     category: 'llm',
     label: 'Default model size',
-    description: 'The size a worker runs when none is named. Each token source decides which model that size is.',
+    description: 'Let each worker choose its own model, or use a saved size mapping for device logins.',
     dataType: PrefDataType.STRING,
-    defaultValue: 'md',
+    defaultValue: NATIVE_MODEL,
     options: [
+      { value: NATIVE_MODEL, label: 'Default' },
       { value: 'sm', label: 'Small (sm)' },
       { value: 'md', label: 'Medium (md)' },
       { value: 'lg', label: 'Large (lg)' },
@@ -686,6 +690,13 @@ export const PREF_REGISTRY: Record<PrefKey, PrefInfo> = {
     label: 'View mode of the last launched session',
     dataType: PrefDataType.JSON,
     defaultValue: null,
+  },
+  [PrefKey.NEW_SESSION_MODE]: {
+    key: PrefKey.NEW_SESSION_MODE,
+    category: 'terminal',
+    label: 'Mode a new chat opens in',
+    dataType: PrefDataType.STRING,
+    defaultValue: 'advanced',
   },
   [PrefKey.COMMAND_LINK_MODE]: {
     key: PrefKey.COMMAND_LINK_MODE,

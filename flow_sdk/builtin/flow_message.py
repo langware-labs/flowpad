@@ -21,6 +21,7 @@ from pydantic import (
 )
 
 from flow_sdk.api.api_types.api_field import APIField, EntityField, Persist, Sharing
+from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.core import Entity
 from flow_sdk.fs_store.origin.cloud_origin import CloudOrigin, CloudOriginLocal
 from flow_sdk.fs_store.type_id import TypeId
@@ -431,7 +432,8 @@ def has_session_carrier(attachments: Any) -> bool:
     pull a guest whose replies render inline never applies it — the session
     row stays PENDING ("waiting for approve") while replies stream."""
     return any(
-        _get(att, "attachment_type") == AttachmentType.TYPE_ID and str(_get(att, "data") or "").startswith("remote_worker_session-")
+        _get(att, "attachment_type") == AttachmentType.TYPE_ID
+        and str(_get(att, "data") or "").startswith("remote_worker_session-")
         for att in attachments or ()
     )
 
@@ -553,11 +555,18 @@ def derive_help_request_kind(fm: "FlowMessage") -> None:
         fm.kind = FlowMessageKind.HELP_REQUEST
 
 
+def is_upgrade_reply(it: Optional[dict]) -> bool:
+    """Whether a machine's IT reply says how a deployment's upgrade ended. Its operation is ``upgrade-<deployment
+    id>`` (hub ``upgrade_messages``): one machine answers, once, and the person who asked waits for it."""
+    prefix, _, deployment_id = str((it or {}).get("op_id") or "").partition("-")
+    return prefix == "upgrade" and is_valid_entity_id(deployment_id)
+
+
 def derive_it_reply(fm: "FlowMessage", payload: dict) -> None:
     """Carry an IT message's ``metadata.it`` (hub-written) onto the message. Idempotent; absent leaves it as is.
 
     A MACHINE's reply names its node and lands on ``it_reply``; it arrives READ -- one send answers once per
-    machine, in a table, so it holds nothing unread. The owner's request carries ``metadata.it`` too;
+    machine, in a table, so it holds nothing unread; an upgrade's outcome stays unread, as any message. The owner's request carries ``metadata.it`` too;
     when it names its send (``send_id``) its ids land on ``it_request`` -- never the request body, which only the
     hub keeps for a rerun."""
     metadata = payload.get("metadata")
@@ -566,7 +575,8 @@ def derive_it_reply(fm: "FlowMessage", payload: dict) -> None:
         return
     if it.get("node_typeid"):
         fm.it_reply = dict(it)
-        fm.is_read = True
+        if not is_upgrade_reply(it):
+            fm.is_read = True
     elif it.get("send_id"):
         fm.it_request = {k: it.get(k) for k in ("agent_id", "op_id", "send_id")}
 
@@ -615,6 +625,9 @@ def derive_steer(fm: "FlowMessage", payload: dict) -> None:
 
 def derive_ticket_event(fm: "FlowMessage", payload: dict) -> None:
     """Carry a ticket event's ``metadata.ticket_event`` (hub-written) onto ``ticket_event``. Idempotent."""
+    metadata = payload.get("metadata")
+    if isinstance(metadata, dict) and metadata.get("desk_reply") is True:
+        fm.desk_reply = True
     ref = hub_refs(payload).get(FlowMessageKind.TICKET_EVENT)
     if ref is not None:
         fm.ticket_event = ref
@@ -1024,6 +1037,7 @@ class FlowMessage(Entity):
     steer: Optional[SteerRef] = APIField(None, sharing=Sharing.PRIVATE)
     # An act on a help-desk ticket: the hub's ``metadata.ticket_event``. PRIVATE, re-derived like ``steer``.
     ticket_event: Optional[TicketEventRef] = APIField(None, sharing=Sharing.PRIVATE)
+    desk_reply: bool = APIField(False, sharing=Sharing.PRIVATE)
     # An app message (it carries ``APP_FILE``): its status and its app's header slot as text, written when it
     # is posted (``post_app_message``). PRIVATE: a message posted on this machine, never the hub's to reset.
     app: Optional[MessageAppSpec] = APIField(None, sharing=Sharing.PRIVATE)

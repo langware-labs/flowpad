@@ -81,6 +81,12 @@ def turns_of(ap) -> dict:
     return turns if isinstance(turns, dict) else {}
 
 
+def current_turn(ap) -> str:
+    """The key (:func:`turn_key`) of the message this session is answering now, or ``""``."""
+    started = [key for key, record in turns_of(ap).items() if record.get("status") == STARTED]
+    return started[-1] if started else ""
+
+
 async def stamp_turn(ap, key: str, entry: dict) -> None:
     """Write one turn's record, bounded so a long-lived session cannot grow it forever."""
     turns = dict(turns_of(ap))
@@ -265,12 +271,18 @@ def read_rules(paths) -> list[str]:
     return rules
 
 
+#: On a process's ``context_data``: the read rules its messages' files were granted, kept when its definition changes.
+GRANTED = "granted_reads"
+
+
 async def _grant_reads(ap, turn: "Turn") -> None:
     config = getattr(ap, "cli_config", None) or {}
     allowed = list(config.get("allowed_tools") or [])
     fresh = [rule for rule in read_rules(turn.reads) if rule not in allowed]
     if allowed and fresh:
         ap.cli_config = {**config, "allowed_tools": allowed + fresh}
+        context = dict(getattr(ap, "context_data", None) or {})
+        ap.context_data = {**context, GRANTED: [*(context.get(GRANTED) or []), *fresh]}
         await ap.save()
 
 
@@ -324,11 +336,50 @@ class TurnEngine:
         existing = await self.processes_of(session)
         return next((p for p in existing if not is_session_error(str(getattr(p, "status", "")))), None)
 
-    async def _current_model(self) -> Optional[str]:
-        """The model this placement runs the agent on now: its deployment's override, else the definition's."""
+    async def _follow_definition(self, process, context: Optional[dict]) -> bool:
+        """Bring a session made with an earlier definition of the agent to the one it has NOW -- its prompt, model,
+        tools, skills and servers -- keeping what was said in it. Whether anything changed.
+
+        An update that moved the agent to another prompt or model must not leave every ongoing conversation on the old
+        one. Its worker stays: a session lives in the vendor's own transcript. So when the definition moved to another
+        worker, its model and options are that worker's, and this session keeps the model it has."""
+        from flow_sdk.builtin.agent import worker_type_value  # noqa: PLC0415
+        from flow_sdk.builtin.agent_run import (  # noqa: PLC0415
+            DEFINITION,
+            create_agentic_process_from_agent,
+            definition_stamp,
+        )
+
         current = await type(self.agent).get_by_id(str(self.agent.id)) or self.agent
-        overridden = self.deployment.overrides_for(current).get("model") if self.deployment is not None else None
-        return overridden or getattr(current, "model", None) or None
+        overrides = self.deployment.overrides_for(current)
+        held = dict(process.context_data or {})
+        pinned, requested = held.get("agent_model"), (process.cli_config or {}).get("model")
+        if held.get(DEFINITION) == definition_stamp(current, overrides):
+            if not pinned or requested == pinned:
+                return False
+            process.cli_config = {**(process.cli_config or {}), "model": pinned}
+            return True
+        stamp = definition_stamp(current, overrides)
+        moved = worker_type_value(overrides.get("worker_type") or current.worker_type) != process.worker_type
+        if moved:
+            current = current.model_copy(update={"model": None, "cli_options": {}})
+            overrides = {k: v for k, v in overrides.items() if k not in ("worker_type", "model", "cli_options")}
+        fresh = await create_agentic_process_from_agent(
+            current, overrides=overrides, context_data=dict(context or {}), worker_type=process.worker_type
+        )
+        fresh.context_data[DEFINITION] = stamp
+        held.pop("instructions", None)
+        held.pop("agent_model", None)
+        process.context_data = {**held, **fresh.context_data}
+        config = dict(fresh.cli_config or {})
+        if requested and (moved or requested != pinned) and not fresh.context_data.get("agent_model"):
+            config["model"] = requested  # the person's own choice, or the one this session's worker knows
+        if config.get("allowed_tools"):
+            config["allowed_tools"] = [*config["allowed_tools"], *(held.get(GRANTED) or [])]
+        process.cli_config = config
+        for name in ("additional_dirs", "mcp_servers", "load_flowpad_assistant", "assistant_skills"):
+            setattr(process, name, getattr(fresh, name))
+        return True
 
     async def process_for(self, session: str, *, name: Optional[str] = None, context: Optional[dict] = None):
         """The session's process on this placement — :meth:`find_process`, else a new one."""
@@ -346,14 +397,7 @@ class TurnEngine:
             changed = any(getattr(process, k) != v for k, v in wanted.items())
             for k, v in wanted.items():
                 setattr(process, k, v)
-            # The session was made with the definition of its day; the model is the definition's NOW
-            # (an update that moved the agent to another model must not leave every ongoing
-            # conversation on the old one -- on a hub endpoint, one it may no longer price).
-            model = await self._current_model()
-            if model and (process.cli_config or {}).get("model") != model:
-                process.cli_config = {**(process.cli_config or {}), "model": model}
-                changed = True
-            if changed:
+            if await self._follow_definition(process, context) or changed:
                 await process.save()
             return process
         options: dict[str, Any] = {"visible": False, "pty_mode": False}
@@ -1918,6 +1962,8 @@ class AgentServer:
         return wanted, strays
 
     async def _keep_running(self, agent, deployment) -> None:
+        if deployment_process.in_standby(str(deployment.id)):
+            return  # its loop ends by itself, after the answer it is giving, and starts again when that is over
         if str(deployment.id) in self._running and deployment_process.alive(deployment):
             return
         await ensure_chat_channel(agent, deployment)

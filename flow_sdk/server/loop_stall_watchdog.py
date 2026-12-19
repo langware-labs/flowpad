@@ -38,7 +38,7 @@ _SLEEP_CLOCK = getattr(time, "CLOCK_BOOTTIME", None) or (time.CLOCK_MONOTONIC if
 
 
 def _slept_total() -> float:
-    """Seconds the system has slept since boot; 0 where the platform cannot tell."""
+    """Seconds the system has slept since boot; 0 where the platform cannot tell (Windows: see ``_watch``)."""
     return time.clock_gettime(_SLEEP_CLOCK) - time.monotonic() if _SLEEP_CLOCK is not None else 0.0
 
 
@@ -72,7 +72,16 @@ def _watch(loop: asyncio.AbstractEventLoop, thread_id: int) -> None:
     stalled_since: float | None = None
     last_dump = 0.0
     while not loop.is_closed():
+        before = time.monotonic()
         time.sleep(POLL_S)
+        # Windows has no slept-time clock here and its monotonic clock runs through sleep, but a sleep stops this
+        # thread too. A call that holds the GIL does the same, so the line names both.
+        paused = time.monotonic() - before - POLL_S
+        if sys.platform == "win32" and paused > STALL_S:
+            _say("wake: the system slept, or the whole process was held, for %.0fs", paused, level=logging.INFO)
+            _stamp()
+            stalled_since = None
+            continue
         try:
             loop.call_soon_threadsafe(_stamp)
         except RuntimeError:  # the loop closed between the check and the call

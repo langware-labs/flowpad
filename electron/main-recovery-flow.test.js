@@ -34,6 +34,7 @@ module.exports.__t = {
   setLaunchDesktopCheck: (p) => { launchDesktopCheckRan = true; launchDesktopCheck = p; },
   setMainWindow: (w) => { mainWindow = w; },
   setQuitting: (v) => { isQuitting = v; },
+  relaunchApp, onRendererHung,
   setUvManager: (u) => { uvManager = u; },
   instanceDir: INSTANCE_DIR,
 };`;
@@ -78,7 +79,7 @@ function load(opts = {}) {
   const saveDialogs = [];
   const electron = {
     app: {
-      requestSingleInstanceLock: () => true, setAsDefaultProtocolClient() {}, getPath: (k) => (k === 'desktop' ? HOME : userData), whenReady: () => new Promise(() => {}),
+      requestSingleInstanceLock: () => !opts.lockLost, setAsDefaultProtocolClient() {}, getPath: (k) => (k === 'desktop' ? HOME : userData), whenReady: () => (opts.lockLost ? Promise.resolve() : new Promise(() => {})),
       on() {}, isPackaged: true, getVersion: () => opts.appVersion || '0.2.47', quit() { electron.quits = (electron.quits || 0) + 1; }, exit() {}, commandLine: { appendSwitch() {} }, setName() {}, setAppUserModelId() {},
     },
     BrowserWindow: BW,
@@ -166,6 +167,63 @@ function load(opts = {}) {
 }
 
 (async () => {
+  // ── a second launch that lost the single-instance lock leaves no trace: its start in the journal read as a crash ──
+  {
+    const env = load({ lockLost: true });
+    await settle(10);
+    eq(env.electron.quits, 1, 'it quits');
+    ok(!fs.existsSync(path.join(env.userData, 'startup-journal.json')), 'and writes no startup journal');
+  }
+
+  // ── reopened while quitting: with an update downloaded, Windows reopens through the installer, never beside it ──
+  {
+    const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
+    const reopen = (platform, downloaded) => {
+      const env = load();
+      env.t.setupElectronAutoUpdater();
+      let relaunches = 0;
+      env.electron.app.relaunch = () => { relaunches++; };
+      if (downloaded) env.autoUpdater.emit('update-downloaded', { version: '0.2.48' });
+      Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+      try { env.t.relaunchApp(); } finally { Object.defineProperty(process, 'platform', realPlatform); }
+      return [relaunches, env.autoUpdater.quits];
+    };
+    eq(reopen('win32', true), [0, [[true, true]]], 'Windows, update downloaded: install, then the installer reopens the app');
+    eq(reopen('win32', false), [1, []], 'Windows, nothing downloaded: a plain relaunch');
+    eq(reopen('darwin', true), [1, []], 'macOS: unchanged');
+  }
+
+  // ── a page slow to come back after sleep is asked about, not closed; any other hang restarts by itself ──
+  {
+    const hang = async ({ beats, answer, asleepMs = 0, beatWhileAsking = false }) => {
+      const env = load();
+      const killed = [];
+      Object.assign(env.win, { isVisible: () => true, isFocused: () => true });
+      Object.assign(env.win.webContents, { getURL: () => 'http://localhost:9007/dock/x', forcefullyCrashRenderer: () => killed.push(1) });
+      const asked = [];
+      env.electron.dialog.showMessageBox = (_w, o) => {
+        asked.push(o.message);
+        if (!beatWhileAsking) return Promise.resolve({ response: answer });
+        return new Promise((r) => { o.signal.addEventListener('abort', () => r({ response: o.cancelId })); env.ipcMain.emit('renderer-heartbeat'); });
+      };
+      const realNow = Date.now;
+      let clock = realNow();
+      Date.now = () => clock;
+      try {
+        for (const gap of beats) { clock += gap; env.ipcMain.emit('renderer-heartbeat'); }
+        clock += asleepMs;
+        await env.t.onRendererHung({ silentMs: 18000, source: 'heartbeat', probes: [] });
+      } finally { Date.now = realNow; }
+      return [asked, killed.length];
+    };
+    const QUESTION = ['Flowpad is not responding yet.'];
+    eq(await hang({ beats: [0, 1000, 470000], answer: 0 }), [QUESTION, 0], 'after sleep, Wait keeps the window');
+    eq(await hang({ beats: [0, 1000, 470000], answer: 1 }), [QUESTION, 1], 'after sleep, Restart window restarts it');
+    eq(await hang({ beats: [0, 1000], asleepMs: 470000, answer: 0 }), [QUESTION, 0], 'no beat at all since the sleep: asked too');
+    eq(await hang({ beats: [0, 470000], beatWhileAsking: true }), [QUESTION, 0], 'the page answers: the question closes by itself');
+    eq(await hang({ beats: [0, 470000, 1000], answer: 0 }), [[], 1], 'it ran normally since: a real hang, restarted without asking');
+  }
+
   // ── 1: a fatal record for the unchanged runtime → no start at all ────────
   {
     const env = load({ binReady: false });

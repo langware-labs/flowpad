@@ -10,8 +10,8 @@ implementing the ``WorkerDriver`` Protocol and registering with ``get_driver``.
 from __future__ import annotations
 
 import asyncio
-import functools
 import contextvars
+import functools
 import json
 import logging
 import os
@@ -39,8 +39,7 @@ from flow_sdk.assets.folder import AssetFolder
 from flow_sdk.assets.usage import AssetUsage
 from flow_sdk.builtin.agent_hook import HookEventType
 from flow_sdk.builtin.agentic_process import session_status as ss
-from flow_sdk.builtin.agentic_process import transcript_cache
-from flow_sdk.builtin.agentic_process import worker_identity
+from flow_sdk.builtin.agentic_process import transcript_cache, worker_identity
 from flow_sdk.builtin.agentic_process.activity_bridge import (
     end_process_activity,
     sync_process_activity,
@@ -80,6 +79,7 @@ from flow_sdk.builtin.agentic_process.process_assets import (
 from flow_sdk.builtin.agentic_process.process_hooks import clear_process_hook_callbacks
 from flow_sdk.builtin.agentic_process.session_status import StatusEvent
 from flow_sdk.builtin.agentic_process.status_predicates import is_ready_for_input, is_turn_busy
+from flow_sdk.builtin.agentic_process.subagent_substreams import forget_subagents, listed_subagents
 from flow_sdk.builtin.agentic_process.switch_mode_spec import (
     SwitchModeBodyError,
     SwitchToCliBody,
@@ -601,6 +601,7 @@ def _release_process_transcript_state(process: "AgenticProcess") -> None:
     _TAIL_RAN_SHELL.pop(key, None)
     _TRANSCRIPT_SIZE_AT_PROMPT.pop(key, None)
     forget_recovered(key)
+    forget_subagents(key)
     task = _DEBOUNCE_TASKS.pop(key, None)
     # A flush that releases its own process must not cancel itself.
     if task is not None and not task.done() and task is not asyncio.current_task():
@@ -886,10 +887,11 @@ def _change_summary(loaded: Any, current: Any) -> str:
     return f"{_short_item(loaded)} → {_short_item(current)}"
 
 
-#: A shell command typed again within this many seconds is the same click (a double click on a run link).
-_SHELL_COMMAND_REPEAT_S = 5.0
+#: A shell command clicked again within this many seconds — or while the first is still being typed —
+#: is the same click (a double click on a run link).
+_SHELL_COMMAND_REPEAT_S = 1.0
 _SHELL_COMMAND_LOCKS = new_registry()
-#: Each session's last typed command and when; entries older than the window are dropped on write.
+#: Each session's last typed command and its dedup deadline (monotonic); expired entries are dropped on write.
 _last_shell_command: dict[str, tuple[str, float]] = {}
 
 
@@ -1073,11 +1075,19 @@ class AgenticProcess(Entity):
             toplog.log(
                 "needs_you",
                 "status process=%s %s->%s needs_you %s->%s dismissed=%s visible=%s type=%s",
-                self.id, before, status, needed_you, self.needs_you, dismissed, bool(self.visible), self.process_type,
+                self.id,
+                before,
+                status,
+                needed_you,
+                self.needs_you,
+                dismissed,
+                bool(self.visible),
+                self.process_type,
             )
 
-            recap_trigger.note(str(self.id), status, self.needs_you, needed_you=needed_you,
-                               launch_failure=self.launch_failure)
+            recap_trigger.note(
+                str(self.id), status, self.needs_you, needed_you=needed_you, launch_failure=self.launch_failure
+            )
 
     def apply_status(self, event: StatusEvent, **facts) -> bool:
         """Move ``status`` by *event* on this instance; True when it changed. The caller saves.
@@ -1163,8 +1173,11 @@ class AgenticProcess(Entity):
         the live worker wrote a finished turn. A tail older than this worker is a previous worker's."""
         from flow_sdk.builtin.agentic_process.status_predicates import _tail_predates_worker  # noqa: PLC0415
 
-        return bool(self.pty_mode) and self.status == ss.READY and not _tail_predates_worker(self) and bool(
-            (self.context_data or {}).get(AgenticProcessContextKey.WORKER_STARTED_AT.value)
+        return (
+            bool(self.pty_mode)
+            and self.status == ss.READY
+            and not _tail_predates_worker(self)
+            and bool((self.context_data or {}).get(AgenticProcessContextKey.WORKER_STARTED_AT.value))
         )
 
     def _asked_event(self) -> StatusEvent:
@@ -1185,8 +1198,14 @@ class AgenticProcess(Entity):
 
     async def set_dismissed(self, dismissed: bool = True) -> bool:
         """The person reviewed this status (or took that back). True when the flag changed."""
-        toplog.log("needs_you", "dismiss process=%s dismissed=%s changed=%s status=%s",
-                   self.id, dismissed, self.dismissed != dismissed, self.status)
+        toplog.log(
+            "needs_you",
+            "dismiss process=%s dismissed=%s changed=%s status=%s",
+            self.id,
+            dismissed,
+            self.dismissed != dismissed,
+            self.status,
+        )
         if self.dismissed == dismissed:
             return False
         self._project_status(self.status, dismissed)
@@ -2093,7 +2112,6 @@ class AgenticProcess(Entity):
             process_assets = await self.prepare_process_assets()
             cmd = self._finalized_restart_cli_options()
             self._apply_process_assets(cmd, process_assets, str(self.id))
-            cmd.prepare_launch(cmd.workdir or self.workdir, self.__dict__.get("_project_context_dirs") or [])
 
             # Fork & CLAUDE_PROJECT_DIR resume-cwd pinning are Claude-only —
             # Codex/Copilot mint their own session and use ``-C <cwd>``, not
@@ -2122,6 +2140,10 @@ class AgenticProcess(Entity):
                     if session_rec and session_rec.cwd:
                         cmd.env_vars["CLAUDE_PROJECT_DIR"] = session_rec.cwd
                         cmd.workdir = session_rec.cwd
+
+            # Prepare launch after resume/fork cwd resolution, so its --worktree trust
+            # check reads the resolved resume/fork workdir.
+            cmd.prepare_launch(cmd.workdir or self.workdir, self.__dict__.get("_project_context_dirs") or [])
 
             # Runtime env injection: process identity + backend-pinned `flow`
             # CLI — the shared chokepoint all spawn paths use.
@@ -2647,9 +2669,11 @@ class AgenticProcess(Entity):
         if blocked:
             await self.exit()
         result = await self.start_pty(retry=True)
-        return (
-            result if isinstance(result, ApiFailResponse) else ApiSuccessResponse(data={"fix": fix, "relaunched": True})
-        )
+        if not isinstance(result, ApiFailResponse):
+            # A server-side relaunch: tell the open terminal to re-attach to the new PTY, as self-restart does.
+            await self.emit_entity_event("worker.restarted", result.data or {})
+            result = ApiSuccessResponse(data={"fix": fix, "relaunched": True})
+        return result
 
     @action.post(action_name="self-restart")
     async def http_self_restart(self) -> ApiSuccessResponse:
@@ -3001,9 +3025,16 @@ class AgenticProcess(Entity):
         """
         if ss.family(self.status) == "waiting":
             return False  # the agent asked: a queued prompt is held, never sent as the answer
+        if self._deployment_in_standby():
+            return False  # its code is being changed: ``Deployment.stand_by`` drains the queue when that is over
         if is_ready_for_input(self, worker_status=worker_status):
             return True
         return not self.pty_mode and not getattr(self, "_turn_in_flight", False) and ss.is_startable(self.status)
+
+    def _deployment_in_standby(self) -> bool:
+        from flow_sdk.builtin.deployment_process import in_standby  # noqa: PLC0415
+
+        return bool(self.deployment_id) and in_standby(str(self.deployment_id))
 
     def _schedule_queue_drain(self, source: str) -> None:
         """Fire-and-forget a drain attempt; never block the caller."""
@@ -4325,24 +4356,32 @@ class AgenticProcess(Entity):
             return ApiFailResponse(message=f"{self.driver.name} has no shell mode", status_code=409)
         if not await self._is_live_pty():
             return ApiFailResponse(message="the session has no live terminal to type into", status_code=409)
-        # One command at a time per session, and the same one again moments later is the same click:
-        # typing takes seconds (each step waits for the terminal to go quiet), and two runs typed at
-        # once interleave into one broken line -- ``!`` ``!`` paste paste Enter.
+        # One command at a time per session, and the same one clicked again moments later (or while
+        # still being typed) is a double click: typing takes seconds (each step waits for the
+        # terminal to go quiet), and two runs typed at once interleave into one broken line --
+        # ``!`` ``!`` paste paste Enter. Capture arrival time *before* waiting on the lock so slow
+        # typing still deduplicates an overlapping double click without blocking a real re-run
+        # seconds after the first command has already finished.
+        received_at = time.monotonic()
         async with keyed_loop_lock(_SHELL_COMMAND_LOCKS, self.id):
-            now = time.monotonic()
             last = _last_shell_command.get(self.id)
-            if last is not None and last[0] == command and now - last[1] < _SHELL_COMMAND_REPEAT_S:
+            if last is not None and last[0] == command and received_at < last[1]:
                 return ApiSuccessResponse(data={"status": "duplicate"})
-            for stale in [k for k, (_, at) in _last_shell_command.items() if now - at >= _SHELL_COMMAND_REPEAT_S]:
+            for stale in [k for k, (_, until) in _last_shell_command.items() if received_at >= until]:
                 del _last_shell_command[stale]
-            _last_shell_command[self.id] = (command, now)
-            return await self._type_shell_command(escape, command)
+            result = await self._type_shell_command(escape, command)
+            if not isinstance(result, ApiFailResponse):
+                _last_shell_command[self.id] = (command, max(received_at + _SHELL_COMMAND_REPEAT_S, time.monotonic()))
+            return result
 
     async def _type_shell_command(self, escape: str, command: str) -> ApiSuccessResponse | ApiFailResponse:
         """The three typed steps of ``run_shell_command``, under its lock."""
         if is_turn_busy(self):
             # Keys typed while the agent answers are lost; the queue delivers it once the turn ends.
-            entry = await self._enqueue(f"{escape} {command}", source="shell-command")
+            prompt = f"{escape} {command}"
+            if prompt in self.queue.prompts:  # the first click still waits: a second entry would run it twice
+                return ApiSuccessResponse(data={"status": "duplicate"})
+            entry = await self._enqueue(prompt, source="shell-command")
             return ApiSuccessResponse(data={"status": "queued", "entry_id": entry.get("id")})
         shell = await self.shell()
         typed = await self.input(escape)
@@ -4779,6 +4818,16 @@ class AgenticProcess(Entity):
                 message=f"process not sendable (status={self.status})",
                 status_code=409,
             )
+
+        if self._deployment_in_standby():
+            if _turn_permission_mode is not None:  # the queue carries text only: the turn would run in another mode
+                return ApiFailResponse(
+                    message="the agent is being updated: send this again when that is done", status_code=409
+                )
+            await self._enqueue(message, source="ui")
+            held = StreamingResponseHandler()
+            await held.on_end()
+            return _sse_response(held)  # no turn to follow yet: it runs, like any queued one, after the standby
 
         lock = keyed_loop_lock(_PROMPT_LOCKS, str(self.id))
         if lock.locked():
@@ -6735,10 +6784,12 @@ class AgenticProcess(Entity):
             "custom_instruction_dirs": [str(assets.assets_dir)],
         }
 
-    @classmethod
-    def _process_asset_context_kwargs(cls, prepared: PreparedProcessAssets) -> dict[str, Any]:
+    def _process_asset_context_kwargs(self, prepared: PreparedProcessAssets) -> dict[str, Any]:
+        from flow_sdk.builtin.agent_run import DEFINITION  # noqa: PLC0415
+
         return {
-            **cls._instruction_context_kwargs(prepared.instruction_assets),
+            **self._instruction_context_kwargs(prepared.instruction_assets),
+            "follows_definition": DEFINITION in (self.context_data or {}),
             "plugin_dirs": list(prepared.hook_runtime.plugin_dirs),
             "extra_config_overrides": [
                 *prepared.hook_runtime.config_overrides,
@@ -7475,6 +7526,20 @@ class AgenticProcess(Entity):
             }
         )
 
+    async def get_current_model(self) -> str | None:
+        """Best available observation for this process. Never feed it into a launch."""
+        if self.hub_route:
+            return self.resolved_model_slug
+        try:
+            return await self.driver.get_current_model(self)
+        except Exception:
+            logger.debug("AgenticProcess %s: model unavailable", self.id, exc_info=True)
+            return None
+
+    @action.get(action_name="current-model")
+    async def current_model_action(self) -> ApiSuccessResponse:
+        return ApiSuccessResponse(data={"model": await self.get_current_model()})
+
     @action.get(action_name="cmd-line")
     async def cmd_line_action(self) -> "ApiSuccessResponse":
         """Live launch command for this process, computed on demand.
@@ -7694,7 +7759,9 @@ class AgenticProcess(Entity):
         land on the row, the derived axes in ``context_data["remote_projection"]``."""
         changed = False
         if "status" in descriptor and ss.from_remote(descriptor["status"]) != self.status:
-            self._project_status(ss.from_remote(descriptor["status"]), self.dismissed)  # the worker's machine decided it
+            self._project_status(
+                ss.from_remote(descriptor["status"]), self.dismissed
+            )  # the worker's machine decided it
             changed = True
         for name in ("session_id", "last_active_at"):
             if name in descriptor and getattr(self, name, None) != descriptor[name]:
@@ -7827,6 +7894,7 @@ class AgenticProcess(Entity):
         # A worker parked on background work: not a turn (``busy`` is false) but the agent's process
         # is alive and holds the work. The UI offers to end it; see ``stop-background``.
         data["background_work"] = prompt_worker_parked(self.id)
+        data["subagents"] = [agent.model_dump(mode="json") for agent in listed_subagents(str(self.id))]
         data["ready_for_input"] = (
             ss.accepts_prompt(self.status, pty_mode=bool(self.pty_mode), has_session=bool(self.session_id))
             and not self.launch_blocked()
@@ -8026,7 +8094,9 @@ class AgenticProcess(Entity):
     @property
     def is_idle(self) -> bool:
         """True when the session has no worker and none is coming up or going down."""
-        return not (bool(self.shell_id) or not self.pty_mode) or not ss.has_worker(self.status, pty_mode=bool(self.pty_mode))
+        return not (bool(self.shell_id) or not self.pty_mode) or not ss.has_worker(
+            self.status, pty_mode=bool(self.pty_mode)
+        )
 
     async def is_detached(self) -> bool:
         """Whether this session's worker runs with no terminal attached; keeps ``detached`` current."""
@@ -8710,7 +8780,7 @@ class AgenticProcess(Entity):
         # and recover_project_action, so a worker binds the real project that
         # owns its directory instead of falling through to @local.
         if not self.project_id and self.workdir:
-            project = await Project.recover_by_path(self.workdir)
+            project = await Project.recover_by_path(self.workdir, mint_in_temp=False)
             if project:
                 self._bind_project_id(project.id)
 

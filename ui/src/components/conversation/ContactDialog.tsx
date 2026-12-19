@@ -59,6 +59,15 @@ function ContactDetails({ user }: { user: User }) {
               data-testid="contact-trusted"
             />
           </label>
+          <label className="flex items-center gap-2 text-xs font-medium">
+            <Trans>Blocked</Trans>
+            <Switch
+              checked={user.blocked}
+              onCheckedChange={(v) => void act(user.setBlocked(v))}
+              aria-label={t`Blocked`}
+              data-testid="contact-blocked-switch"
+            />
+          </label>
           {!user.trusted && (
             <span className="text-[10px] font-semibold text-yellow-400" data-testid="contact-blocked">
               <Trans>automations are blocked</Trans>

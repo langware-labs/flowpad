@@ -254,6 +254,14 @@ export function sessionOpenViewMode(session: { last_mode?: string | null } | nul
   return rememberedViewMode(session) ?? lastSelectedViewMode();
 }
 
+/** The mode a NEW chat opens in: Chat or Terminal, whichever the user last picked
+ *  on a session's switch (`SessionRunsAsSwitch`); Terminal until they pick one. */
+export function newSessionViewMode(): ViewMode {
+  return instancePreferences.get(PrefKey.NEW_SESSION_MODE) === ViewMode.Standard
+    ? ViewMode.Standard
+    : ViewMode.Advanced;
+}
+
 // A launch that names no transport starts on the one its new session opens in.
 AgenticProcess.defaultPtyMode = () => viewModePtyMode(sessionOpenViewMode(null));
 
@@ -442,6 +450,18 @@ export function isViewModeSwitchState(state: unknown): boolean {
 }
 
 /**
+ * Whether a mode switch `from` → `to` is ANIMATED: it enters or leaves Vibe (the
+ * whole screen is rearranged), and the browser can cross-fade the two screens.
+ * The switch navigates with `viewTransition` (`NavigationActions`), and its
+ * animation stands in for the glow. A switch that stays on one side of Vibe
+ * (Chat ⇄ Terminal) is instant and keeps the glow. An unstated mode is the app's one.
+ */
+export function animatesModeSwitch(from: ViewMode | null | undefined, to: ViewMode | null | undefined): boolean {
+  const vibe = (mode: ViewMode | null | undefined) => (mode ?? UNSTATED_VIEW_MODE) === ViewMode.Vibe;
+  return vibe(from) !== vibe(to) && typeof document.startViewTransition === 'function';
+}
+
+/**
  * Sync the current DockPointer's viewMode override into useViewMode(), and turn
  * a mode SWITCH into `setViewMode`.
  *
@@ -471,7 +491,10 @@ export function useDockViewModeOverrideSync(): void {
       !!currentDock &&
       (prev.withViewMode(null).equals(currentDock.withViewMode(null)) ||
         (!!prev.hostProcessId && prev.hostProcessId === currentDock.pointer));
-    setDockViewModeOverride(override, samePlace);
+    // The user's own switch into or out of Vibe is animated; that is its mark. The
+    // router replays the same animation on Back/Forward across it.
+    const animated = (marked || replayed) && animatesModeSwitch(prev?.viewMode, override);
+    setDockViewModeOverride(override, samePlace && !animated);
     if (!currentDock || !override) return;
     // The mode a session is SHOWN in is the mode its tab remembers — however it
     // got on screen (a switch, an address, Back/Forward) — so leaving and coming

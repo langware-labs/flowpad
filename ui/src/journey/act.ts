@@ -11,6 +11,7 @@ import {
 
 import { getGitStatus } from '@src/lib/git-status-cache';
 import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
+import { tagSelector } from '@src/tags/use-tagged-dom-changes';
 import { runInTerminal } from '@src/terminal/run-in-terminal';
 
 /** A step's act landed / could not land. The step's `await` listens for these
@@ -54,7 +55,7 @@ function editableWithin(host: HTMLElement): HTMLElement | null {
  * `app.journey.act.failed` and the step falls back to asking the user.
  */
 export function performClick(target: string): boolean {
-  const host = document.querySelector<HTMLElement>(`[data-tag="${CSS.escape(target)}"]`);
+  const host = document.querySelector<HTMLElement>(tagSelector(target));
   if (!host) return false;
   const el = host.matches(CLICKABLE) ? host : host.querySelector<HTMLElement>(CLICKABLE);
   if (!el) return false;
@@ -81,7 +82,7 @@ const CLICKABLE = 'button, a[href], [role="button"], input[type="button"], input
  * user to type it themselves.
  */
 export function performFill(target: string, text: string): boolean {
-  const host = document.querySelector<HTMLElement>(`[data-tag="${CSS.escape(target)}"]`);
+  const host = document.querySelector<HTMLElement>(tagSelector(target));
   const el = host ? editableWithin(host) : null;
   if (!el) return false;
 

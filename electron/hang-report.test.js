@@ -54,7 +54,13 @@ const app = { getAppMetrics: () => [], getVersion: () => '0.0.0' };
     kind: 'hang', detail: {}, webContents: wc, app, redactUrl: (u) => u,
     topProcesses: async () => { throw new Error('tasklist missing'); },
   });
-  eq(broken.machineProcesses, { error: 'tasklist missing' }, 'a failing source becomes its error');
+  eq(broken.machineProcesses, { error: 'tasklist missing', lastSample: null }, 'a failing source becomes its error');
+  const lastProcesses = { at: 't0', top: [], families: {}, total: 7 };
+  const sampled = await collectFailureReport({
+    kind: 'hang', detail: {}, webContents: wc, app, redactUrl: (u) => u, lastProcesses,
+    topProcesses: async () => { throw new Error('too slow'); },
+  });
+  eq(sampled.machineProcesses, { error: 'too slow', lastSample: lastProcesses }, 'the last sample stands in, beside the reason');
   eq([broken.visibility, broken.heartbeatGaps], [null, null], 'no watch data → null, not a throw');
 
   console.log(`hang-report: ${passed} passed`);

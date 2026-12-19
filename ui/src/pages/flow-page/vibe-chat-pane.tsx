@@ -1,7 +1,5 @@
 import { EntityExecutionPanel } from '@src/components/entity-execution-panel';
-import { rememberLaunch } from '@src/components/terminal/openers/last-launch';
-import { ViewMode } from '@src/contexts/view-mode-context';
-import { NewSessionPill } from '@src/components/entity-execution-panel/NewSessionPill';
+import { SessionRunsAsSwitch } from '@src/components/terminal/interactive-terminal/SessionRunsAsSwitch';
 import { useVibeOnlyAgent } from '@src/hooks/use-launching-agent';
 import {
   continueVibeSessionForProject,
@@ -12,16 +10,14 @@ import { chatTargetForProject } from '@src/lib/chat-target';
 import { useAgentContext } from '@src/contexts/agent-context';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications/notify';
-import { type VibeModelChoice } from './vibe-model-select';
 import { SessionModelSelect } from './session-model-select';
 import { VibeWorkerSelect } from './vibe-worker-select';
 import { VibeDocChip } from './vibe-doc-chip';
 import { normalizeWorkerType, type WorkerType } from '@src/components/workers/worker-types';
 import { useDefaultWorkerType } from '@src/contexts/HarnessCapabilitiesContext';
-import { Agent, AgenticProcess, ProcessKind, toplog, TypeId } from '@sdk';
-import { startAgentSession } from '@src/components/agents/use-agent-launcher';
+import { AgenticProcess, ProcessKind, toplog } from '@sdk';
 import { claimTabSwitchReady, sinceTabSwitch } from '@src/navigation/tab-switch-state';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import type { AssetWorkContext } from './asset-work-context';
 import { useKeyedAssetPromptContext } from './asset-work-context';
@@ -31,26 +27,15 @@ interface VibeChatPaneProps {
   process: AgenticProcess | null;
   workContext?: AssetWorkContext | null;
   /**
-   * Host-owned "New is creating a session right now" flag (FLOWPAD-2045).
-   *
-   * The pane can UNMOUNT mid-creation: `New` rebinds the URL the moment the new
-   * process lands, and the host stops rendering the pane for the render or two
-   * it takes the entity to resolve. Local state dies with it and the gate would
-   * never lift — so a host that gates surfaces of its OWN on this flag (the vibe
-   * workspace greys its starter chips) owns the state and passes it back down.
-   * Hosts that don't care omit both and the pane keeps its local copy.
+   * The session bar's New is creating a build right now (`useNewBuild`): the
+   * composer is held shut until the new process lands, so nothing typed goes
+   * into the previous chat (FLOWPAD-2045).
    */
   newSessionPending?: boolean;
-  onNewSessionPendingChange?: (pending: boolean) => void;
 }
 
 /** Process-bound chat shared by the process Display and asset-child shells. */
-export function VibeChatPane({
-  process,
-  workContext = null,
-  newSessionPending,
-  onNewSessionPendingChange,
-}: VibeChatPaneProps) {
+export function VibeChatPane({ process, workContext = null, newSessionPending = false }: VibeChatPaneProps) {
   const { t } = useLingui();
   const { project } = useAgentContext();
   const { navigation } = useDockNavigation();
@@ -61,7 +46,6 @@ export function VibeChatPane({
   const vibeOnlyAgent = useVibeOnlyAgent(process?.id);
   const [pendingWorkerSwitch, setPendingWorkerSwitch] = useState<{
     workerType: WorkerType;
-    model: VibeModelChoice;
     sourceProcess: AgenticProcess;
     projectId: string | null;
     workdir: string | null | undefined;
@@ -69,6 +53,19 @@ export function VibeChatPane({
     empty: boolean;
   } | null>(null);
   const [workerSwitchIntent, setWorkerSwitchIntent] = useState<VibeWorkerSwitchIntent | null>(null);
+
+  // The bar's New blanks this chat at once, for instant feedback while the real
+  // process spins up; the effective reset once it lands is `initialProcessId`
+  // changing underneath, same as picking a session from history.
+  // Only when New turns on under this chat: a pane that first mounts while New is
+  // still pending (New pressed on the terminal pane) is already the NEW session,
+  // and blanking it would make the first send create yet another one.
+  const blankChat = useRef<(() => void) | null>(null);
+  const wasPending = useRef(newSessionPending);
+  useEffect(() => {
+    if (newSessionPending && !wasPending.current) blankChat.current?.();
+    wasPending.current = newSessionPending;
+  }, [newSessionPending]);
 
   // `tab_switch` ready point for the vibe workspace chat: the process history is
   // in the stream (EntityExecutionPanel hydrates the same idempotent load) and
@@ -90,79 +87,6 @@ export function VibeChatPane({
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per bound process, not per entity instance
   }, [process?.id]);
-
-  const [localNewSessionPending, setLocalNewSessionPending] = useState(false);
-  const startingNewSession = newSessionPending ?? localNewSessionPending;
-  const markNewSessionPending = useCallback(
-    (pending: boolean) => {
-      setLocalNewSessionPending(pending);
-      onNewSessionPendingChange?.(pending);
-    },
-    [onNewSessionPendingChange],
-  );
-
-  // "New" must EAGERLY create the fresh AgenticProcess and rebind the
-  // workspace URL — not just clear the panel's local composer state. Vibe is
-  // bound to its process by the dock URL (useVibeWorkspaceSession), and a
-  // sibling surface (Terminal view mode) reads that SAME URL without going
-  // through this panel at all. If "New" only cleared local state and left the
-  // real process/navigation for the lazy first-send, a user who clicks New
-  // and switches to Terminal before typing anything would still land in the
-  // old, already-used session — the URL never moved (FLOWPAD-2027).
-  // `startNewSession` still runs first for instant visual feedback (blank
-  // composer while the real process spins up); the effective reset once the
-  // new process lands is driven by `initialProcessId` changing underneath,
-  // same as picking a session from history.
-  const handleNewSession = useCallback(
-    async (startNewSession: () => void) => {
-      if (startingNewSession) return;
-      const projectId = project?.id ?? process?.project_id ?? null;
-      if (!projectId) {
-        startNewSession();
-        return;
-      }
-      startNewSession();
-      // Held until createVibeProcessForProject has BOTH created the process and
-      // rebound the URL to it, so nothing the user can click in between (the
-      // composer, the display's starter chips) is still aimed at the old
-      // session. FLOWPAD-2045: a starter chip clicked in that window sent its
-      // prompt into the previous chat, and the new one stayed empty forever.
-      markNewSessionPending(true);
-      try {
-        // An agent's workspace: New is a new chat WITH that agent (its auto prompt, its auto_open).
-        const agentTypeId = process?.target_typeid_str?.startsWith(`${Agent.type}-`) ? process.target_typeid_str : null;
-        const agent = agentTypeId ? await Agent.getById<Agent>(new TypeId(agentTypeId).id) : null;
-        if (agent) {
-          const processId = await startAgentSession(agent, projectId);
-          await navigation.enterVibe({ processId });
-          return;
-        }
-        rememberLaunch('vibe', ViewMode.Vibe);
-        await createVibeProcessForProject({
-          projectId,
-          workdir: project?.fs_storage_mount_path ?? undefined,
-          navigation,
-          workerType: defaultWorkerType,
-        });
-      } catch (error) {
-        console.error('[Vibe] Failed to start a new session:', error);
-        notify.error({ title: t`Could not start`, message: t`Failed to start the build session.` });
-      } finally {
-        markNewSessionPending(false);
-      }
-    },
-    [
-      startingNewSession,
-      process,
-      project?.id,
-      project?.fs_storage_mount_path,
-      process?.project_id,
-      navigation,
-      defaultWorkerType,
-      markNewSessionPending,
-      t,
-    ],
-  );
 
   // The vibe composer is the PROJECT's build surface, so its target is the
   // project's chat target — the one key `openNewChat` and
@@ -189,19 +113,16 @@ export function VibeChatPane({
     ({
       workerType,
       activeProcess,
-      model,
       projectId,
       workdir,
     }: {
       workerType: WorkerType;
       activeProcess: AgenticProcess;
-      model: string | null;
       projectId: string | null;
       workdir: string | null | undefined;
     }) => {
       setPendingWorkerSwitch({
         workerType,
-        model,
         sourceProcess: activeProcess,
         projectId,
         workdir,
@@ -220,7 +141,6 @@ export function VibeChatPane({
         projectId: pending.projectId,
         workdir: pending.workdir ?? undefined,
         navigation,
-        ...(pending.model ? { model: pending.model } : {}),
         workerType: pending.workerType,
         targetVfsPath: pending.sourceProcess.target_typeid_str ?? undefined,
       };
@@ -260,14 +180,14 @@ export function VibeChatPane({
         className="h-full border-e border-border"
         dense
         allowAttachments
-        composerDisabled={startingNewSession}
-        leadingSlot={({ startNewSession }) => (
-          <NewSessionPill
-            onClick={() => void handleNewSession(startNewSession)}
-            disabled={startingNewSession}
-            title={t`New build`}
-          />
-        )}
+        composerDisabled={newSessionPending}
+        // New is the session bar's, over this pane (one affordance, not two): the function
+        // form hides the panel's own new-session button, renders nothing, and hands over
+        // the panel's reset for that New to blank the chat with.
+        leadingSlot={({ startNewSession }) => {
+          blankChat.current = startNewSession;
+          return null;
+        }}
         emptyStateText={t`What do you want to work on`}
         historyLabel={t`Build history`}
         historyTriggerLabel={t`Recent`}
@@ -276,13 +196,13 @@ export function VibeChatPane({
         // sharing this panel's target — so a session opened from a diagnosis or
         // a transcript is reachable from the build composer it belongs to.
         historyProjectId={chatProjectId}
-        showProcessNameBar
         afterHistorySlot={<VibeDocChip process={process} />}
         pastSessionsLabel={t`Past builds`}
         noPastSessionsLabel={t`No past builds`}
         defaultProjectId={project?.id ?? null}
         defaultWorkdir={project?.fs_storage_mount_path ?? null}
         defaultWorkerType={defaultWorkerType}
+        composerLeadingSlot={(active) => <SessionRunsAsSwitch process={active} />}
         modelSelectSlot={({ value, disabled, onChange, activeProcess }) => (
           <SessionModelSelect
             value={value}

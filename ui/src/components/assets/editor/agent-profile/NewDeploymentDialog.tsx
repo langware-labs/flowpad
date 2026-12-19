@@ -3,22 +3,18 @@ import {
   ComputeNodeSize,
   QueryRequest,
   ComputeProviderType,
-  TypeId,
   type AgentRequirement,
   type AgentTokenAllocation,
   type CloudDeployProvider,
   type DeploymentSourceKind,
   type Project,
-  AgentMode,
 } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { useEffect, useMemo, useState } from 'react';
-import { useAttachedChannels } from '@src/components/stream-inbox-view/AttachedChannelsBar';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Loader2, Rocket } from 'lucide-react';
 
 import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
-import { notify } from '@src/notifications';
 import { Button } from '@src/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { Input } from '@src/components/ui/input';
@@ -28,9 +24,21 @@ import { useDeployProviders } from '@src/hooks/use-deploy-providers';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 
 import { AgentModeFields, DEFAULT_AGENT_MODE, type AgentModeValue } from './AgentModeFields';
+import type { ActivityProgressSpec } from '@sdk/activity';
+import { useWatch } from '@sdk/react/hooks';
+
 import { AgentDeployChecklist } from './AgentDeployChecklist';
+import { DeployProgress } from './DeployProgress';
 import { DeploymentSecretsGate, DeploySecretsLine } from './DeploymentSecretsGate';
-import { DeploymentValueFields, notReadyOf, typedValues, type NotReadyRefusal } from './DeploymentValueFields';
+import {
+  DeploymentEnvironmentTable,
+  envRows,
+  referencedValues,
+  type EnvRef,
+  type EnvRow,
+  useHubMakesCloudKey,
+} from './DeploymentEnvironmentTable';
+import { notReadyOf, typedValues, type NotReadyRefusal } from './DeploymentValueFields';
 import { findDeploymentMove, MoveDeploymentDialog, type DeploymentMove } from './MoveDeployment';
 import { TokenAllocationField, tokenAllocationComplete, useTokenAllocationProblem } from './TokenAllocationField';
 import { AGENT_MACHINE_SIZES, MACHINE_SIZE_PRICE, MACHINE_SIZE_SPECS, type MachineBilling } from './agent-vocabularies';
@@ -49,6 +57,26 @@ const BILLING_PROVIDER: Record<MachineBilling, CloudDeployProvider> = {
   monthly: ComputeProviderType.GCP_VM,
 };
 const BILLINGS: MachineBilling[] = ['hourly', 'monthly'];
+
+/** The dialog's steps: the machine, who uses it, then the Settings it opens. */
+enum DeployStep {
+  Machine = 'machine',
+  Audience = 'audience',
+  Setup = 'setup',
+}
+
+/** The Settings step by topic. */
+enum SetupTab {
+  Agent = 'agent',
+  Code = 'code',
+  Values = 'values',
+}
+
+/** Who uses it: one machine for its owner alone (no outside channels), or one machine everyone reaches. */
+enum Audience {
+  Me = 'me',
+  Team = 'team',
+}
 
 /** The pick-list row for "no main agent" — a web-only deployment. */
 const NO_AGENT = '__none__';
@@ -95,11 +123,19 @@ export function NewDeploymentDialog({
   const [sourceKind, setSourceKind] = useState<DeploymentSourceKind>('commit');
   const [sourceRef, setSourceRef] = useState('');
   const [headCommit, setHeadCommit] = useState('');
-  const [step, setStep] = useState<'machine' | 'setup'>('machine');
+  const [step, setStep] = useState<DeployStep>(DeployStep.Machine);
+  const [audience, setAudience] = useState<Audience>(Audience.Team);
   const [billing, setBilling] = useState<MachineBilling>('hourly');
   const [size, setSize] = useState<ComputeNodeSize | null>(null);
   const [launching, setLaunching] = useState(false);
-  // Tri-state from the checklist: `null` (still checking) never disables Launch.
+  // Why the last Launch failed, shown beside Launch (a failure is not a notification).
+  const [launchError, setLaunchError] = useState<string | null>(null);
+  // A taken-on deploy keeps the dialog open: its steps (screen 15) until the machine is placed, or Hide.
+  const [ended, setEnded] = useState(false);
+  // Taken on: what the dialog shows from then on — the deploy's steps when it reports them, else that it started.
+  const [progress, setProgress] = useState<{ activity?: DeployActivity; deploymentId?: string } | null>(null);
+  // Tri-state from the checklist, mounted on both "Who uses it" and Settings: `null` (still checking) never
+  // disables Launch.
   const [ready, setReady] = useState<boolean | null>(null);
   // Required credentials with no value in the project yet: Launch still goes ahead.
   const [secretsMissing, setSecretsMissing] = useState(0);
@@ -111,20 +147,36 @@ export function NewDeploymentDialog({
   const [needs, setNeeds] = useState<AgentRequirement[]>([]);
   // Typed here, sent with Launch: nothing is stored, and no row exists, until then. Blank keeps what is there.
   const [typed, setTyped] = useState<Record<string, string>>({});
+  // Named in the Environment table by where they live (a vault key): read at Launch, never typed here.
+  const [refs, setRefs] = useState<Record<string, EnvRef>>({});
+  const [ownKeys, setOwnKeys] = useState<string[]>([]);
+  // Required credentials the project holds no value for, by name (the Secrets line reads them).
+  const [missingNames, setMissingNames] = useState<string[]>([]);
   // `null`: unchecked — the deployed agent spends its owner's capped default.
   const [tokenAllocation, setTokenAllocation] = useState<AgentTokenAllocation | null>(null);
   const [agentMode, setAgentMode] = useState<AgentModeValue>(DEFAULT_AGENT_MODE);
   // The Setup step by topic. Every section stays mounted — the checklist reports readiness for Launch
   // from whichever tab is showing — only the one in view is drawn.
-  const [setupTab, setSetupTab] = useState<SetupTab>('agent');
-  // The agent's built-in email: Private would refuse a scheduled send to anyone but the machine's own person.
-  const mainAgentTypeId = useMemo(() => (mainAgent ? new TypeId(Agent.type, mainAgent.id) : null), [mainAgent]);
-  const { rows: mainAgentChannels, specFor: channelSpecFor } = useAttachedChannels(mainAgentTypeId);
-  // A provisioned channel is the agent's own address (its built-in email) — asked of the driver, never by name.
-  const sendsEmail = mainAgentChannels.some((s) => channelSpecFor(s.provider)?.provisioned);
-  // Private launches no machine: each person's starts on their first message.
-  const privately = !!mainAgentId && agentMode.mode === AgentMode.Private;
+  const [setupTab, setSetupTab] = useState<SetupTab>(SetupTab.Agent);
+  // The deploy reports on its project, and its first steps run inside the request: watch from Launch, not from the answer.
+  useWatch(project.typeId, launching || !!progress);
   const allocationProblem = useTokenAllocationProblem(tokenAllocation);
+  // The Environment link's counter: red while a required value is missing (and then it hides blue), else blue for
+  // optional values nobody has set yet. A value typed or named in the table counts as set.
+  const rows = useMemo(() => envRows(needs), [needs]);
+  const hubMakesKey = useHubMakesCloudKey();
+  const madeAtLaunch = (row: EnvRow) =>
+    row.hubMade && hubMakesKey && !ownKeys.includes(row.variable) && !typed[row.variable] && !refs[row.variable];
+  const isSet = (variable: string) =>
+    !!typed[variable] || !!refs[variable] || rows.some((r) => r.variable === variable && madeAtLaunch(r));
+  // A credential whose every variable is set here (typed, named, or made at launch) is no longer "missing".
+  const covered = [...new Set(rows.map((r) => r.credential))].filter((name) =>
+    rows.filter((r) => r.credential === name).every((r) => isSet(r.variable)),
+  );
+  const requiredLeft = rows.filter(
+    (r) => !r.optional && !isSet(r.variable) && (r.kind === 'variable' || missingNames.includes(r.credential)),
+  ).length;
+  const optionalLeft = rows.filter((r) => r.optional && !isSet(r.variable)).length;
   const environmentValid = ENVIRONMENT_RE.test(environment) && !RESERVED_ENVIRONMENTS.has(environment);
   // The deploy's own refusal (409 `not_ready`): what that placement's machine still lacks. Never
   // asked ahead of a Launch — planning mints the hub's row for an environment, so it waits for one.
@@ -133,16 +185,18 @@ export function NewDeploymentDialog({
   // retry of a refused launch moves it too.
   const [asking, setAsking] = useState<DeploymentMove | null>(null);
   const [movingId, setMovingId] = useState<string | null>(null);
-  // A refusal is about values: show the tab that can fix it.
+  // A refusal is about values: show the tab that can fix it, wherever Launch was pressed.
   useEffect(() => {
-    if (refused) setSetupTab('values');
+    if (!refused) return;
+    setSetupTab(SetupTab.Values);
+    setStep(DeployStep.Setup);
   }, [refused]);
   // The hub publishes which providers a deployment may use; only their billings are offered.
   const { providers, isLoading: providersLoading } = useDeployProviders();
   const billings = BILLINGS.filter((b) => providers.includes(BILLING_PROVIDER[b]));
   const shownBilling = billings.includes(billing) ? billing : (billings[0] ?? billing);
   const machine = size ? { provider: BILLING_PROVIDER[shownBilling], size } : null;
-  const cloud = step === 'setup' && machine !== null;
+  const cloud = step !== DeployStep.Machine && machine !== null;
   const price = size ? MACHINE_SIZE_PRICE[shownBilling][size] : null;
 
   useEffect(() => {
@@ -153,9 +207,10 @@ export function NewDeploymentDialog({
       .deployDefaults()
       .then((defaults) => {
         if (!alive) return;
-        setEnvironments(defaults.environments);
-        setEnvironment((current) => (environmentChosen ? current : defaults.environment));
-        setRecommended(defaults.main_agent_id ?? null);
+        // The hub answers with just these two; a reply missing either leaves the dialog's own defaults.
+        if (Array.isArray(defaults?.environments)) setEnvironments(defaults.environments);
+        if (defaults?.environment) setEnvironment((current) => (environmentChosen ? current : defaults.environment));
+        setRecommended(defaults?.main_agent_id ?? null);
         setHeadCommit(defaults.source_ref ?? '');
       })
       .catch(() => {});
@@ -186,10 +241,11 @@ export function NewDeploymentDialog({
 
   const launch = async (confirmed?: DeploymentMove) => {
     setLaunching(true);
+    setLaunchError(null);
     try {
       if (!machine) return;
       const moving = confirmed?.deploymentId ?? (movingId === refused?.deployment.id ? movingId : null);
-      if (!moving && mainAgent && !privately) {
+      if (!moving && mainAgent) {
         const move = await findDeploymentMove(project, mainAgent.id, { provider: machine.provider });
         if (move) return setAsking(move);
       }
@@ -206,23 +262,20 @@ export function NewDeploymentDialog({
         deploymentId: moving ?? refused?.deployment.id,
         confirmMove: moving ? true : undefined,
         values: typedValues(needs, typed),
+        references: referencedValues(rows, refs),
+        monitorKey: rows.some(madeAtLaunch) || undefined,
         ...(mainAgentId
           ? {
               identity: 'deployment' as const,
               agentMode: agentMode.mode,
-              channels: agentMode.channels,
+              channels: audience === Audience.Me ? [] : agentMode.channels,
               idlePauseSeconds: agentMode.idleSeconds,
             }
           : {}),
       });
-      // Taken on: the machine is placed in the background, after this answer.
-      notify.info({
-        title: privately
-          ? t`Private deployment: no machine starts now. Each person's starts on their first message.`
-          : t`Deployment running in the background`,
-      });
-      onOpenChange(false);
-      await onLaunched(data.deployment?.id ?? data.deployment_id);
+      // Taken on: the machine is placed in the background, after this answer — the dialog says so (status is not
+      // a notification), with its steps when the deploy reports them.
+      setProgress({ activity: data.activity ?? undefined, deploymentId: data.deployment?.id ?? data.deployment_id });
     } catch (e) {
       // The refusal names the planned placement and what it lacks; its fixes go there.
       const notReady = notReadyOf(e);
@@ -230,12 +283,7 @@ export function NewDeploymentDialog({
         setRefused(notReady);
         return;
       }
-      notify.error({
-        title: t`Could not launch the deployment`,
-        message: errorMessage(e, t`Launch failed.`),
-        error: e,
-        forceToast: true,
-      });
+      setLaunchError(errorMessage(e, t`Launch failed.`));
     } finally {
       setLaunching(false);
     }
@@ -258,6 +306,125 @@ export function NewDeploymentDialog({
       on ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
     );
 
+  const openSetup = (tab: SetupTab) => {
+    setSetupTab(tab);
+    setStep(DeployStep.Setup);
+  };
+
+  // One Launch on both steps: a missing required value never stops it — it says "Launch anyway" (whenever the
+  // Environment counter is red) and is set later.
+  const launchButton = (
+    <Button disabled={blocked} onClick={() => void launch()} data-testid="new-deployment-launch">
+      {launching ? <Loader2 className="me-1.5 h-4 w-4 animate-spin" /> : <Rocket className="me-1.5 h-4 w-4" />}
+      {requiredLeft > 0 || (mainAgent && secretsMissing > 0) ? <Trans>Launch anyway</Trans> : <Trans>Launch</Trans>}
+    </Button>
+  );
+
+  // Beside Launch on both steps: why it is blocked, or what it goes without. On "Who uses it" a fix that lives in
+  // Settings is a link to its tab.
+  const onAudience = step === DeployStep.Audience;
+  const fixLink = (tab: SetupTab, testId: string, text: ReactNode, tone: string) =>
+    onAudience ? (
+      <button
+        type="button"
+        className={cn('me-auto text-start text-xs underline-offset-2 hover:underline', tone)}
+        onClick={() => openSetup(tab)}
+        data-testid={testId}
+      >
+        {text}
+      </button>
+    ) : (
+      <span className={cn('me-auto text-xs', tone)} data-testid={testId}>
+        {text}
+      </span>
+    );
+  const launchNote = launching ? (
+    <span className="me-auto text-xs text-muted-foreground" data-testid="new-deployment-starting">
+      {/* A monthly machine is a full VM: creating and enrolling it takes longer than a sandbox. */}
+      {shownBilling === 'monthly' ? (
+        <Trans>Starting a machine — this takes a couple of minutes.</Trans>
+      ) : (
+        <Trans>Starting a machine — this takes a minute.</Trans>
+      )}
+    </span>
+  ) : launchError ? (
+    <span className="me-auto text-xs text-destructive" data-testid="new-deployment-launch-error">
+      <Trans>Could not launch: {launchError}</Trans>
+    </span>
+  ) : ready === false ? (
+    fixLink(
+      SetupTab.Code,
+      'new-deployment-blocked',
+      onAudience ? (
+        <Trans>Finish the setup in Settings › Code first.</Trans>
+      ) : (
+        <Trans>Finish the setup above first.</Trans>
+      ),
+      'text-muted-foreground',
+    )
+  ) : allocationProblem ? (
+    fixLink(
+      SetupTab.Agent,
+      'new-deployment-allocation-blocked',
+      <Trans>The token allocation cannot work — see Agent.</Trans>,
+      'text-destructive',
+    )
+  ) : mainAgent && secretsMissing > 0 ? (
+    fixLink(
+      SetupTab.Values,
+      'new-deployment-secrets-missing',
+      secretsMissing === 1
+        ? t`1 credential missing — it can be set later on the Env tab.`
+        : t`${secretsMissing} credentials missing — they can be set later on the Env tab.`,
+      'text-muted-foreground',
+    )
+  ) : requiredLeft > 0 ? (
+    fixLink(
+      SetupTab.Values,
+      'new-deployment-values-missing',
+      requiredLeft === 1
+        ? t`1 required value missing — it can be set later on the Env tab.`
+        : t`${requiredLeft} required values missing — they can be set later on the Env tab.`,
+      'text-muted-foreground',
+    )
+  ) : null;
+
+  const finish = () => {
+    const id = progress?.deploymentId;
+    setProgress(null);
+    setEnded(false);
+    onOpenChange(false);
+    void onLaunched(id);
+  };
+
+  if (progress)
+    return (
+      <Dialog open={open} onOpenChange={(next) => !next && finish()}>
+        <DialogContent className="max-w-lg" data-testid="new-deployment-progress">
+          <DialogHeader>
+            <DialogTitle>
+              <Trans>New deployment</Trans>
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-sm font-medium" data-testid="new-deployment-launched">
+            <Trans>Launching {mainAgent?.displayName ?? project.name}…</Trans>
+          </p>
+          {progress.activity ? (
+            <DeployProgress activity={progress.activity} onEnded={() => setEnded(true)} />
+          ) : (
+            <p className="text-xs text-muted-foreground" data-testid="new-deployment-background">
+              <Trans>The deployment started and keeps running in the background.</Trans>
+            </p>
+          )}
+          <DialogFooter className="border-t pt-3">
+            <Button variant="outline" onClick={finish} data-testid="new-deployment-hide">
+              {ended || !progress.activity ? <Trans>Done</Trans> : <Trans>Hide</Trans>}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+
   return (
     <Dialog open={open} onOpenChange={(next) => !launching && onOpenChange(next)}>
       <DialogContent className="max-w-lg" data-testid="new-deployment-dialog">
@@ -268,8 +435,8 @@ export function NewDeploymentDialog({
         </DialogHeader>
 
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="new-deployment-steps">
-          <span className={cn(step === 'machine' && 'font-medium text-foreground')}>
-            {step === 'setup' && size ? (
+          <span className={cn(step === DeployStep.Machine && 'font-medium text-foreground')}>
+            {step === DeployStep.Setup && size ? (
               <Trans>
                 1 Machine · {t(machineSizeName[size])} · {price}
               </Trans>
@@ -278,12 +445,20 @@ export function NewDeploymentDialog({
             )}
           </span>
           <ChevronRight className="h-3 w-3" />
-          <span className={cn(step === 'setup' && 'font-medium text-foreground')}>
-            <Trans>2 Setup</Trans>
+          <span className={cn(step === DeployStep.Audience && 'font-medium text-foreground')}>
+            <Trans>2 Who uses it</Trans>
           </span>
+          {step === DeployStep.Setup && (
+            <>
+              <ChevronRight className="h-3 w-3" />
+              <span className="font-medium text-foreground">
+                <Trans>Settings</Trans>
+              </span>
+            </>
+          )}
         </div>
 
-        {step === 'machine' ? (
+        {step === DeployStep.Machine ? (
           <div className="flex flex-col gap-4" data-testid="new-deployment-machine">
             {providersLoading ? (
               <p className="text-xs text-muted-foreground" data-testid="new-deployment-providers-loading">
@@ -330,7 +505,6 @@ export function NewDeploymentDialog({
                         type="button"
                         role="radio"
                         aria-checked={size === s}
-                        title={MACHINE_SIZE_SPECS[shownBilling][s]}
                         className={cn(
                           'flex-1 rounded-md border py-2.5 text-sm transition-colors',
                           size === s ? 'border-primary bg-primary/5' : 'hover:bg-muted/60',
@@ -342,6 +516,9 @@ export function NewDeploymentDialog({
                         data-testid={`new-deployment-size-${s}`}
                       >
                         {t(machineSizeName[s])}
+                        <span className="block text-[11px] text-muted-foreground">
+                          {MACHINE_SIZE_SPECS[shownBilling][s]}
+                        </span>
                       </button>
                     ))}
                   </div>
@@ -365,234 +542,300 @@ export function NewDeploymentDialog({
               </>
             )}
           </div>
-        ) : (
-          machine && (
-            <div className="flex flex-col gap-3" data-testid="new-deployment-details">
-              <SetupTabs value={setupTab} onChange={setSetupTab} ready={ready} />
-              <div
-                className={cn('flex flex-col gap-3', setupTab !== 'agent' && 'hidden')}
-                data-testid="new-deployment-tab-agent"
+        ) : step === DeployStep.Audience ? (
+          <div className="flex flex-col gap-4" data-testid="new-deployment-audience">
+            <div className="flex gap-2" role="radiogroup" aria-label={t`Who uses it`}>
+              {(
+                [
+                  [Audience.Me, t`Only me`, t`An agent for my personal use, like a daily-brief agent.`],
+                  [Audience.Team, t`My team`, t`An agent for me and other team members, like a QA agent.`],
+                ] as const
+              ).map(([value, label, help]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={audience === value}
+                  disabled={launching}
+                  className={cn(
+                    'flex flex-1 flex-col items-start gap-1 rounded-md border p-3 text-left transition-colors',
+                    audience === value ? 'border-primary bg-primary/5' : 'hover:bg-muted/60',
+                  )}
+                  onClick={() => setAudience(value)}
+                  data-testid={`new-deployment-audience-${value}`}
+                >
+                  <span className="text-sm font-medium">{label}</span>
+                  <span className="text-xs text-muted-foreground">{help}</span>
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-4 text-xs">
+              <button
+                type="button"
+                className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                onClick={() => setStep(DeployStep.Setup)}
+                data-testid="new-deployment-open-settings"
               >
-                <div className="flex flex-wrap items-center gap-2">
-                  <Label htmlFor="new-deployment-main-agent" className="text-xs">
-                    <Trans>Main agent</Trans>
-                  </Label>
-                  <Select
-                    value={mainAgentId ?? NO_AGENT}
+                <Trans>Settings</Trans>
+              </button>
+              <button
+                type="button"
+                className="flex items-center gap-1.5 text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                onClick={() => openSetup(SetupTab.Values)}
+                data-testid="new-deployment-open-environment"
+              >
+                <Trans>Environment</Trans>
+                {requiredLeft > 0 ? (
+                  <span
+                    className="rounded-full bg-red-500 px-1.5 text-[11px] font-semibold leading-[18px] text-white"
+                    data-testid="new-deployment-environment-required"
+                  >
+                    {requiredLeft}
+                  </span>
+                ) : optionalLeft > 0 ? (
+                  <span
+                    className="rounded-full bg-blue-500 px-1.5 text-[11px] font-semibold leading-[18px] text-white"
+                    data-testid="new-deployment-environment-optional"
+                  >
+                    {optionalLeft}
+                  </span>
+                ) : null}
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {/* Settings stay mounted from "Who uses it" on (hidden there): the checklist and the Secrets line report
+            what Launch needs on whichever step the person is. */}
+        {step !== DeployStep.Machine && machine && (
+          <div className={cn('flex flex-col gap-3', onAudience && 'hidden')} data-testid="new-deployment-details">
+            <SetupTabs value={setupTab} onChange={setSetupTab} ready={ready} />
+            <div
+              className={cn('flex flex-col gap-3', setupTab !== SetupTab.Agent && 'hidden')}
+              data-testid="new-deployment-tab-agent"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <Label htmlFor="new-deployment-main-agent" className="text-xs">
+                  <Trans>Main agent</Trans>
+                </Label>
+                <Select
+                  value={mainAgentId ?? NO_AGENT}
+                  disabled={launching}
+                  onValueChange={(next) => {
+                    setMainChoice(next);
+                    setRefused(null);
+                  }}
+                >
+                  <SelectTrigger
+                    id="new-deployment-main-agent"
+                    className="h-8 w-56 text-xs"
+                    data-testid="new-deployment-main-agent"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_AGENT} className="text-xs">
+                      <Trans>No agent</Trans>
+                    </SelectItem>
+                    {agents.map((a) => (
+                      <SelectItem key={a.id} value={`${Agent.type}-${a.id}`} className="text-xs">
+                        {a.name}
+                        {`${Agent.type}-${a.id}` === recommended ? ` · ${t`recommended`}` : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <span className="basis-full text-xs text-muted-foreground">
+                  <Trans>The agent that answers every call on this machine.</Trans>
+                </span>
+              </div>
+              {mainAgentId && (
+                <AgentModeFields
+                  value={agentMode}
+                  onChange={setAgentMode}
+                  disabled={launching}
+                  channelsOff={audience === Audience.Me}
+                />
+              )}
+              <TokenAllocationField
+                project={project}
+                mainAgent={mainAgent}
+                environment={environment}
+                provider={machine.provider}
+                deploymentId={null}
+                identity={mainAgentId ? 'deployment' : undefined}
+                value={tokenAllocation}
+                onChange={setTokenAllocation}
+                disabled={launching}
+              />
+            </div>
+            <div
+              className={cn('flex flex-col gap-3', setupTab !== SetupTab.Code && 'hidden')}
+              data-testid="new-deployment-tab-code"
+            >
+              <div className="flex flex-wrap items-center gap-2" data-testid="new-deployment-source">
+                <Label htmlFor="new-deployment-source-kind" className="text-xs">
+                  <Trans>Source</Trans>
+                </Label>
+                <Select
+                  value={sourceKind}
+                  disabled={launching}
+                  onValueChange={(next) => setSourceKind(next as DeploymentSourceKind)}
+                >
+                  <SelectTrigger
+                    id="new-deployment-source-kind"
+                    className="h-8 w-28 text-xs"
+                    data-testid="new-deployment-source-kind"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SOURCE_KINDS.map((kind) => (
+                      <SelectItem key={kind} value={kind} className="text-xs">
+                        {kind === 'commit' ? t`Commit` : kind === 'tag' ? t`Tag` : t`Release`}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Input
+                  className="h-8 w-44 font-mono text-xs"
+                  value={sourceRef}
+                  placeholder={sourceKind === 'commit' ? headCommit.slice(0, 12) || 'HEAD' : ''}
+                  aria-label={t`Source`}
+                  disabled={launching}
+                  onChange={(e) => setSourceRef(e.target.value)}
+                  data-testid="new-deployment-source-ref"
+                />
+              </div>
+              <AgentDeployChecklist project={project} agent={mainAgent} onReadinessChange={setReady} />
+            </div>
+            <div
+              className={cn('flex flex-col gap-3', setupTab !== SetupTab.Values && 'hidden')}
+              data-testid="new-deployment-tab-values"
+            >
+              {mainAgent && (
+                <DeploySecretsLine
+                  key={mainAgent.id}
+                  agent={mainAgent}
+                  onMissing={setSecretsMissing}
+                  onMissingNames={setMissingNames}
+                  covered={covered}
+                />
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <Label htmlFor="new-deployment-environment" className="text-xs">
+                  <Trans>Environment</Trans>
+                </Label>
+                <Select
+                  value={namingEnvironment ? OTHER_ENVIRONMENT : environment}
+                  disabled={launching}
+                  onValueChange={chooseEnvironment}
+                >
+                  <SelectTrigger
+                    id="new-deployment-environment"
+                    className="h-8 w-40 font-mono text-xs"
+                    data-testid="new-deployment-environment"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {[...new Set([...environments, environment])].map((name) => (
+                      <SelectItem key={name} value={name} className="font-mono text-xs">
+                        {name}
+                      </SelectItem>
+                    ))}
+                    <SelectItem value={OTHER_ENVIRONMENT} className="text-xs">
+                      <Trans>Another name…</Trans>
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+                {namingEnvironment && (
+                  <Input
+                    className="h-8 w-32 font-mono text-xs"
+                    value={environment}
                     disabled={launching}
-                    onValueChange={(next) => {
-                      setMainChoice(next);
+                    onChange={(e) => {
+                      setEnvironment(e.target.value.trim().toLowerCase());
                       setRefused(null);
                     }}
-                  >
-                    <SelectTrigger
-                      id="new-deployment-main-agent"
-                      className="h-8 w-56 text-xs"
-                      data-testid="new-deployment-main-agent"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={NO_AGENT} className="text-xs">
-                        <Trans>No agent</Trans>
-                      </SelectItem>
-                      {agents.map((a) => (
-                        <SelectItem key={a.id} value={`${Agent.type}-${a.id}`} className="text-xs">
-                          {a.name}
-                          {`${Agent.type}-${a.id}` === recommended ? ` · ${t`recommended`}` : ''}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <span className="basis-full text-xs text-muted-foreground">
-                    <Trans>The agent that answers every call on this machine.</Trans>
-                  </span>
-                </div>
-                {mainAgentId && (
-                  <AgentModeFields
-                    value={agentMode}
-                    onChange={setAgentMode}
-                    disabled={launching}
-                    sendsEmail={sendsEmail}
+                    aria-invalid={!environmentValid}
+                    data-testid="new-deployment-environment-name"
                   />
                 )}
-              </div>
-              <div
-                className={cn('flex flex-col gap-3', setupTab !== 'code' && 'hidden')}
-                data-testid="new-deployment-tab-code"
-              >
-                <div className="flex flex-wrap items-center gap-2" data-testid="new-deployment-source">
-                  <Label htmlFor="new-deployment-source-kind" className="text-xs">
-                    <Trans>Source</Trans>
-                  </Label>
-                  <Select
-                    value={sourceKind}
-                    disabled={launching}
-                    onValueChange={(next) => setSourceKind(next as DeploymentSourceKind)}
-                  >
-                    <SelectTrigger
-                      id="new-deployment-source-kind"
-                      className="h-8 w-28 text-xs"
-                      data-testid="new-deployment-source-kind"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {SOURCE_KINDS.map((kind) => (
-                        <SelectItem key={kind} value={kind} className="text-xs">
-                          {kind === 'commit' ? t`Commit` : kind === 'tag' ? t`Tag` : t`Release`}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Input
-                    className="h-8 w-44 font-mono text-xs"
-                    value={sourceRef}
-                    placeholder={sourceKind === 'commit' ? headCommit.slice(0, 12) || 'HEAD' : ''}
-                    aria-label={t`Source`}
-                    disabled={launching}
-                    onChange={(e) => setSourceRef(e.target.value)}
-                    data-testid="new-deployment-source-ref"
-                  />
-                </div>
-              </div>
-              <div
-                className={cn('flex flex-col gap-3', setupTab !== 'values' && 'hidden')}
-                data-testid="new-deployment-tab-values"
-              >
-                {mainAgent && <DeploySecretsLine key={mainAgent.id} agent={mainAgent} onMissing={setSecretsMissing} />}
-                <AgentDeployChecklist project={project} agent={mainAgent} onReadinessChange={setReady} />
-                <div className="flex flex-wrap items-center gap-2">
-                  <Label htmlFor="new-deployment-environment" className="text-xs">
-                    <Trans>Environment</Trans>
-                  </Label>
-                  <Select
-                    value={namingEnvironment ? OTHER_ENVIRONMENT : environment}
-                    disabled={launching}
-                    onValueChange={chooseEnvironment}
-                  >
-                    <SelectTrigger
-                      id="new-deployment-environment"
-                      className="h-8 w-40 font-mono text-xs"
-                      data-testid="new-deployment-environment"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {[...new Set([...environments, environment])].map((name) => (
-                        <SelectItem key={name} value={name} className="font-mono text-xs">
-                          {name}
-                        </SelectItem>
-                      ))}
-                      <SelectItem value={OTHER_ENVIRONMENT} className="text-xs">
-                        <Trans>Another name…</Trans>
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                  {namingEnvironment && (
-                    <Input
-                      className="h-8 w-32 font-mono text-xs"
-                      value={environment}
-                      disabled={launching}
-                      onChange={(e) => {
-                        setEnvironment(e.target.value.trim().toLowerCase());
-                        setRefused(null);
-                      }}
-                      aria-invalid={!environmentValid}
-                      data-testid="new-deployment-environment-name"
-                    />
+                <span className="basis-full text-xs text-muted-foreground">
+                  {environmentValid ? (
+                    <Trans>
+                      Which set of values the machine reads. It joins the hub you are signed in to either way.
+                    </Trans>
+                  ) : (
+                    <Trans>Lowercase letters, digits, - and _ (not development).</Trans>
                   )}
-                  <span className="basis-full text-xs text-muted-foreground">
-                    {environmentValid ? (
-                      <Trans>
-                        Which set of values the machine reads. It joins the hub you are signed in to either way.
-                      </Trans>
-                    ) : (
-                      <Trans>Lowercase letters, digits, - and _ (not development).</Trans>
-                    )}
-                  </span>
-                </div>
-                {!refused && (
-                  <DeploymentValueFields
-                    needs={needs}
-                    typed={typed}
-                    onType={(name, value) => setTyped((prev) => ({ ...prev, [name]: value }))}
-                    disabled={launching}
-                  />
-                )}
-                <TokenAllocationField
-                  project={project}
-                  mainAgent={mainAgent}
-                  environment={environment}
-                  provider={machine.provider}
-                  deploymentId={null}
-                  identity={mainAgentId ? 'deployment' : undefined}
-                  value={tokenAllocation}
-                  onChange={setTokenAllocation}
-                  disabled={launching}
-                />
-                {refused && (
-                  <DeploymentSecretsGate
-                    project={project}
-                    deployment={refused.deployment}
-                    readiness={refused.readiness}
-                    onChange={(readiness) => setRefused({ ...refused, readiness })}
-                  />
-                )}
+                </span>
               </div>
+              {!refused && (
+                <DeploymentEnvironmentTable
+                  rows={rows}
+                  typed={typed}
+                  refs={refs}
+                  madeAtLaunch={madeAtLaunch}
+                  canMakeKey={hubMakesKey}
+                  onOwnKey={(variable) => setOwnKeys((prev) => [...prev, variable])}
+                  onHubKey={(variable) => setOwnKeys((prev) => prev.filter((v) => v !== variable))}
+                  projectId={project.id}
+                  disabled={launching}
+                  onTyped={(name, value) => setTyped((prev) => ({ ...prev, [name]: value }))}
+                  onRef={(name, ref) =>
+                    setRefs((prev) => {
+                      const rest = Object.fromEntries(Object.entries(prev).filter(([k]) => k !== name));
+                      return ref ? { ...rest, [name]: ref } : rest;
+                    })
+                  }
+                />
+              )}
+              {refused && (
+                <DeploymentSecretsGate
+                  project={project}
+                  deployment={refused.deployment}
+                  readiness={refused.readiness}
+                  onChange={(readiness) => setRefused({ ...refused, readiness })}
+                />
+              )}
             </div>
-          )
+          </div>
         )}
 
         <DialogFooter className="items-center gap-2 border-t pt-3">
-          {step === 'machine' ? (
-            <Button disabled={!size} onClick={() => setStep('setup')} data-testid="new-deployment-next">
-              <Trans>Next</Trans>
-              <ChevronRight className="ms-1.5 h-4 w-4" />
-            </Button>
-          ) : (
+          {step === DeployStep.Audience ? (
             <>
-              {launching && !privately ? (
-                <span className="me-auto text-xs text-muted-foreground" data-testid="new-deployment-starting">
-                  {/* A monthly machine is a full VM: creating and enrolling it takes longer than a sandbox. */}
-                  {shownBilling === 'monthly' ? (
-                    <Trans>Starting a machine — this takes a couple of minutes.</Trans>
-                  ) : (
-                    <Trans>Starting a machine — this takes a minute.</Trans>
-                  )}
-                </span>
-              ) : ready === false ? (
-                <span className="me-auto text-xs text-muted-foreground" data-testid="new-deployment-blocked">
-                  <Trans>Finish the setup above first.</Trans>
-                </span>
-              ) : allocationProblem ? (
-                <span className="me-auto text-xs text-destructive" data-testid="new-deployment-allocation-blocked">
-                  <Trans>The token allocation cannot work — see Values.</Trans>
-                </span>
-              ) : mainAgent && secretsMissing > 0 ? (
-                <span className="me-auto text-xs text-muted-foreground" data-testid="new-deployment-secrets-missing">
-                  {secretsMissing === 1
-                    ? t`1 credential missing — it can be set later on the Env tab.`
-                    : t`${secretsMissing} credentials missing — they can be set later on the Env tab.`}
-                </span>
-              ) : null}
+              {launchNote}
               <Button
                 variant="ghost"
                 disabled={launching}
-                onClick={() => setStep('machine')}
+                onClick={() => setStep(DeployStep.Machine)}
                 data-testid="new-deployment-back"
               >
                 <ChevronLeft className="me-1.5 h-4 w-4" />
                 <Trans>Back</Trans>
               </Button>
-              <Button disabled={blocked} onClick={() => void launch()} data-testid="new-deployment-launch">
-                {launching ? (
-                  <Loader2 className="me-1.5 h-4 w-4 animate-spin" />
-                ) : (
-                  <Rocket className="me-1.5 h-4 w-4" />
-                )}
-                {mainAgent && secretsMissing > 0 ? <Trans>Launch anyway</Trans> : <Trans>Launch</Trans>}
+              {launchButton}
+            </>
+          ) : step === DeployStep.Machine ? (
+            <Button disabled={!size} onClick={() => setStep(DeployStep.Audience)} data-testid="new-deployment-next">
+              <Trans>Next</Trans>
+              <ChevronRight className="ms-1.5 h-4 w-4" />
+            </Button>
+          ) : (
+            <>
+              {launchNote}
+              <Button
+                variant="ghost"
+                disabled={launching}
+                onClick={() => setStep(DeployStep.Audience)}
+                data-testid="new-deployment-back"
+              >
+                <ChevronLeft className="me-1.5 h-4 w-4" />
+                <Trans>Back</Trans>
               </Button>
+              {launchButton}
             </>
           )}
         </DialogFooter>
@@ -607,10 +850,10 @@ export function NewDeploymentDialog({
   );
 }
 
-type SetupTab = 'agent' | 'code' | 'values';
+type DeployActivity = Pick<ActivityProgressSpec, 'path' | 'subject_entity'>;
 
-/** The Setup step's topics: who answers (Agent), what runs (Code), what it needs (Values) — the last one
- *  wears a ✓ once the checklist is ready. */
+/** The Setup step's topics: who answers (Agent), what runs (Code, with the checklist before a deploy), what it needs
+ *  (Values — environment variables only). Code wears a ✓ once the checklist is ready. */
 function SetupTabs({
   value,
   onChange,
@@ -622,9 +865,9 @@ function SetupTabs({
 }) {
   const { t } = useLingui();
   const tabs: [SetupTab, string][] = [
-    ['agent', t`Agent`],
-    ['code', t`Code`],
-    ['values', t`Values`],
+    [SetupTab.Agent, t`Agent`],
+    [SetupTab.Code, t`Code`],
+    [SetupTab.Values, t`Values`],
   ];
   return (
     <div className="inline-flex gap-0.5 self-start rounded-md border border-border bg-muted/40 p-0.5" role="tablist">
@@ -644,7 +887,7 @@ function SetupTabs({
           data-testid={`new-deployment-tab-${tab}-button`}
         >
           {label}
-          {tab === 'values' && ready === true && <span className="text-green-500">✓</span>}
+          {tab === SetupTab.Code && ready === true && <span className="text-green-500">✓</span>}
         </button>
       ))}
     </div>

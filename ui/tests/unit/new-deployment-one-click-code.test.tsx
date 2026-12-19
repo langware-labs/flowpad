@@ -121,12 +121,22 @@ describe('NewDeploymentWizard — one-click invite code', () => {
     expect(calls.find((c) => c.url.endsWith('/add_public_codes'))?.body).toEqual({ count: 1, machine_size: 'sm' });
   });
 
-  it('a refused read shows the refusal, never the first-time setup', async () => {
+  it('a refused read leaves the invite tiles out, never the first-time setup', async () => {
     vi.spyOn(dataManager, 'callAction').mockRejectedValue(
-      new Error('only the owner or an admin can manage deployments'),
+      Object.assign(new Error('only the owner or an admin can manage deployments'), { response: { status: 403 } }),
     );
     render(wizard());
-    expect(await screen.findByTestId('new-deployment-read-error')).toHaveTextContent('only the owner or an admin');
+    expect(await screen.findByTestId('new-deployment-kind-machine')).toBeInTheDocument();
     expect(screen.queryByTestId('new-deployment-kind-code')).toBeNull();
+    expect(screen.queryByTestId('new-deployment-kind-link')).toBeNull();
+  });
+
+  it('a read that never reached the hub keeps the invite tiles, disabled with the reason', async () => {
+    vi.spyOn(dataManager, 'callAction').mockRejectedValue(new Error('Network Error'));
+    render(wizard());
+    const tile = await screen.findByTestId('new-deployment-kind-code');
+    expect(tile).toBeDisabled();
+    expect(tile).toHaveTextContent('Network Error');
+    expect(screen.getByTestId('new-deployment-kind-link')).toBeDisabled();
   });
 });

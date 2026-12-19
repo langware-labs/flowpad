@@ -4,8 +4,6 @@ ran). Verifies CALLBACK + RUN_SCRIPT dispatch + per-action failure isolation.
 """
 from __future__ import annotations
 
-import asyncio
-
 import pytest
 
 from flow_sdk.builtin import trigger_callbacks
@@ -13,6 +11,7 @@ from flow_sdk.builtin.trigger import Trigger, _fire_schedule_job
 from flow_sdk.schema.data_spec.returned_value_spec import PromptResult
 from flow_sdk.schema.data_spec.trigger_action import ActionType, TriggerAction
 from flow_sdk.schema.data_spec.trigger_types import TriggerType
+from tests.unit._detached_tasks import drain_detached
 
 pytestmark = pytest.mark.timeout(30)
 
@@ -160,12 +159,6 @@ class _Calls(list):
     """A list that can also carry the fixture's worker-status knob."""
 
 
-async def _settle_detached() -> None:
-    from flow_sdk.request_context import detached
-
-    await asyncio.gather(*list(detached._DETACHED))
-
-
 async def _agent(tmp_path, name: str, **fields):
     from tests.unit.agent._seed import seed_agent
 
@@ -289,7 +282,7 @@ async def test_a_scheduled_run_is_supervised_to_its_end(initialize_test_db, tmp_
     ).save()
 
     await _fire_schedule_job(trigger.id)
-    await _settle_detached()
+    await drain_detached()
 
     # The turn's own end already wrote how it went; the supervisor waits, then ends the session.
     assert calls[0]["lifecycle"] == ["wait", "exit"]

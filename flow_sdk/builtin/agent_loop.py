@@ -12,7 +12,8 @@ running:
   channel added, removed, re-pointed or re-gated restarts the loop over the new set, between turns.
 * **A loop that fails is started again**, after ``RESTART_SECONDS`` — a crash is logged, never the
   end of the deployment.
-* **It ends when the deployment does**: deleted, no longer ``serving``, or its agent disabled there.
+* **It ends when the deployment does**: deleted, no longer ``serving``, its agent disabled there, or in
+  standby (``deployment_process.enter_standby``: an upgrade is changing its code).
   SIGTERM ends it between turns.
 * **It polls what it answers.** The app polls none of these channels while this process runs
   (``agent_serve.polled_by_a_deployment``), so the heartbeat for them beats here, every
@@ -30,7 +31,7 @@ import signal
 import sys
 from typing import Any, NamedTuple, Optional
 
-from flow_sdk.builtin.deployment_process import DEPLOYMENT_ENV
+from flow_sdk.builtin.deployment_process import DEPLOYMENT_ENV, in_standby
 from flow_sdk.schema.data_spec.requirement_spec import REQUIREMENT_TOOL
 
 logger = logging.getLogger("agent_loop")
@@ -58,6 +59,8 @@ async def _state(deployment_id: str) -> Optional[_State]:
     from flow_sdk.builtin.agent_serve import answered_sources, serving_key  # noqa: PLC0415
     from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
 
+    if in_standby(deployment_id):
+        return None
     deployment = await Deployment.get_by_id(deployment_id)
     if deployment is None or not deployment.serving:
         return None
@@ -87,7 +90,7 @@ async def run(deployment_id: str, *, stop: Optional[asyncio.Event] = None, loop=
                 logger.info("deployment %s: no longer runs here — the loop ends", deployment_id)
                 return
             if state.tools != prepared:  # before it answers: a turn must find what the agent declares
-                await prepare_tools(state.agent, state.deployment)
+                await prepare_tools(state.agent, str(state.deployment.id))
                 prepared = state.tools
                 continue  # an install takes minutes: serve what holds now
             await _serve_until_changed(deployment_id, state, stop, loop)

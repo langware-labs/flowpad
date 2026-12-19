@@ -26,6 +26,8 @@ LOW_MEMORY_SHARE = 0.10
 HIGH_SWAP_PERCENT = 90
 #: Renderer hangs within one hour that make a restart loop, not a one-off.
 HANG_LOOP_PER_HOUR = 3
+#: The different errors one finding quotes, newest last.
+MAX_ERRORS = 5
 _ERROR_LINE = re.compile(r"\b(ERROR|CRITICAL)\b|Traceback \(most recent call last\)")
 
 
@@ -132,7 +134,9 @@ def check_resources(_settings) -> list[DiagnosisFinding]:
         f"machine up {uptime_h:.0f} h. Biggest processes: {top}."
     )
     if severity is None:
-        return [DiagnosisFinding(id="A5.memory", severity="info", title="Memory is sufficient", detail=detail)]
+        return [
+            DiagnosisFinding(id="A5.memory", severity="info", title="Memory is sufficient right now", detail=detail)
+        ]
     return [
         DiagnosisFinding(
             id="A5.memory_low",
@@ -255,20 +259,36 @@ async def check_hub() -> list[DiagnosisFinding]:
     return out
 
 
+def errors_in(lines: list[str]) -> list[str]:
+    """The different errors in ``lines``, oldest first; a traceback is said by the exception that ends it."""
+    out: list[str] = []
+    in_traceback = False
+    for line in lines:
+        if "Traceback (most recent call last)" in line:
+            in_traceback = True
+        elif in_traceback:
+            if line.strip() and not line[0].isspace():
+                in_traceback = False
+                out.append(line)
+        elif _ERROR_LINE.search(line):
+            out.append(line)
+    return list(dict.fromkeys(out))
+
+
 def check_logs(settings) -> list[DiagnosisFinding]:
     progress("reading recent errors")
     newest = newest_boot_log(settings.logs_dir / "server")
     if newest is None:
         return []
-    errors = [line for line in tail(newest, 400) if _ERROR_LINE.search(line)]  # tail() redacts
+    errors = errors_in(tail(newest, 400))  # tail() redacts
     if not errors:
         return []
     return [
         DiagnosisFinding(
             id="log.errors",
             severity="warning",
-            title=f"{len(errors)} error line(s) in the recent server log",
-            detail=errors[-1][:500],
+            title=f"{len(errors)} different error(s) in the recent server log",
+            detail="\n".join(e[:500] for e in errors[-MAX_ERRORS:]),
             evidence=str(newest),
         )
     ]

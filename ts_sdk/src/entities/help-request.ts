@@ -130,10 +130,25 @@ export async function helpRequestReport(
   return res!;
 }
 
+/** Whether a request has a diagnosis, and whether one is still to come. */
+export enum DiagnosisAvailability {
+  /** The person chose not to run one: none will come. */
+  NOT_REQUESTED = 'not_requested',
+  /** Still running, or the file that holds it has not landed here yet. */
+  ON_ITS_WAY = 'on_its_way',
+  READY = 'ready',
+  /** It ran and gave nothing: none will come. */
+  FAILED = 'failed',
+}
+
 /** What a request's diagnosis message offers: its verdict, and whether (and to whom) a report is offered. */
 export interface HelpRequestDiagnosis {
   /** Where the request stands — what its status chip says. */
   state: 'diagnosing' | 'open' | 'fixing' | 'fixed' | 'help_requested' | 'ok' | 'done';
+  /** null: the request's message is not here yet, so nothing says. */
+  availability: DiagnosisAvailability | null;
+  /** The finding in one line, when the diagnosis itself was not shared. */
+  finding: string;
   /** The request in one line, and in full. */
   issue: string;
   request: string;
@@ -166,6 +181,8 @@ export async function helpRequestDiagnosis(conversationId: string): Promise<Help
   return (
     res ?? {
       state: 'open',
+      availability: null,
+      finding: '',
       issue: '',
       request: '',
       diagnosing: false,
@@ -199,6 +216,7 @@ export async function askForHelp(request: AskForHelpRequest, files: File[] = [])
 }
 
 export interface HelpRecipients {
+  desk_only?: boolean;
   desks: HelpRecipient[];
   /** ``unknown``: offline, no desk remembered yet — asking still works, it is resolved on delivery. */
   default_state: 'known' | 'unknown' | 'not_configured';

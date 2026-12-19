@@ -28,6 +28,7 @@ import re
 import select
 import sys
 import time
+from collections.abc import Iterator
 
 import pytest
 
@@ -45,11 +46,20 @@ from flow_sdk.config import FLOWPAD_TEMP_DIR
 from tests.long_tests._llm_default import process_kwargs
 from tests.long_tests._pty_helpers import read_pty_stream
 from tests.test_settings import test_service_config
+from tests.utils.claude_launch_seed import seeded_claude_launch_answers
 
 pytestmark = pytest.mark.skipif(
     not test_service_config.deep_testing,
     reason="Skipping long tests when DEEP_TESTING is disabled",
 )
+
+
+@pytest.fixture(autouse=True)
+def _trust_reference_workdir() -> Iterator[None]:
+    """The raw reference spawn starts ``claude`` in FLOWPAD_TEMP_DIR without Flowpad's launch prep, so answer its
+    trust prompt as the person would; the long-test conftest seeds first-run setup and bypass. Restored after."""
+    with seeded_claude_launch_answers(trust_folders=[FLOWPAD_TEMP_DIR]):
+        yield
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -206,7 +216,18 @@ def _capture_reference_screen_sync() -> dict:
     """Blocking reference capture — runs in a thread executor."""
     import signal
 
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("FLOWPAD", "CLAUDE_PROJECT_DIR", "CLAUDECODE"))}
+    from flow_sdk.instance_settings import get_instance_settings
+    from flow_sdk.instance_settings.base_settings import pinned_claude_config_dir
+
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(("FLOWPAD", "CLAUDE_PROJECT_DIR", "CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_CONFIG_DIR"))
+    }
+    # The Claude config dir a Flowpad worker gets (apply_worker_env's rule).
+    pinned = pinned_claude_config_dir(get_instance_settings().claude_home)
+    if pinned is not None:
+        env["CLAUDE_CONFIG_DIR"] = str(pinned)
     proc = ptyprocess.PtyProcess.spawn(
         ["claude", "--dangerously-skip-permissions"],
         cwd=FLOWPAD_TEMP_DIR,

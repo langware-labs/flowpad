@@ -38,17 +38,53 @@ async def _automation_note(rule) -> FlowMessage:
     return said
 
 
-@pytest.mark.parametrize("fields, channel, notify", [
-    ({"sender_id": "u-dana"}, None, True),                                   # a person's message
-    ({"sender_id": "u-dana", "kind": FlowMessageKind.SESSION_EVENT}, None, False),  # "Dana approved the live session"
-    ({"sender_id": "u-dana", "remote_worker_session_id": "s-1"}, None, False),     # a turn's answer ("exit 0 …")
-    ({"sender_id": "u-dana", "it_reply": {"node": "m-1"}}, None, False),     # a machine's IT reply
-    ({"sender_id": "u-dana"}, "remote_control", False),                     # the assistant answering a remote prompt
-    ({"sender_id": "u-dana", "kind": FlowMessageKind.SESSION_EVENT,         # a request for a live session: the
-      "attachment": [_carrier({"session_start": {}, "live_session_event": "requested"})]}, None, True),  # host approves it
-    ({"sender_id": "u-dana", "kind": FlowMessageKind.SESSION_EVENT,         # "Dana approved the live session"
-      "attachment": [_carrier({"live_session_event": "approved"})]}, None, False),
-])
+@pytest.mark.parametrize(
+    "fields, channel, notify",
+    [
+        ({"sender_id": "u-dana"}, None, True),  # a person's message
+        (
+            {"sender_id": "u-dana", "kind": FlowMessageKind.SESSION_EVENT},
+            None,
+            False,
+        ),  # "Dana approved the live session"
+        ({"sender_id": "u-dana", "remote_worker_session_id": "s-1"}, None, False),  # a turn's answer ("exit 0 …")
+        ({"sender_id": "u-dana", "it_reply": {"node": "m-1"}}, None, False),  # a machine's IT reply
+        (
+            {"sender_id": "a-1", "it_reply": {"op_id": "upgrade-6f37c40b-483f-485f-ba76-220f117a40d0"}},
+            None,
+            True,
+        ),  # how an upgrade ended
+        ({"sender_id": "a-1", "it_reply": {"op_id": "upgrade-all-tools"}}, None, False),  # an owner's own operation
+        (
+            {
+                "sender_id": "u-dana",
+                "kind": FlowMessageKind.TICKET_EVENT,  # "Dana viewed this ticket."
+                "ticket_event": {"event": "viewed"},
+            },
+            None,
+            False,
+        ),
+        ({"sender_id": "u-dana"}, "remote_control", False),  # the assistant answering a remote prompt
+        (
+            {
+                "sender_id": "u-dana",
+                "kind": FlowMessageKind.SESSION_EVENT,  # a request for a live session: the
+                "attachment": [_carrier({"session_start": {}, "live_session_event": "requested"})],
+            },
+            None,
+            True,
+        ),  # host approves it
+        (
+            {
+                "sender_id": "u-dana",
+                "kind": FlowMessageKind.SESSION_EVENT,  # "Dana approved the live session"
+                "attachment": [_carrier({"live_session_event": "approved"})],
+            },
+            None,
+            False,
+        ),
+    ],
+)
 @async_context
 async def test_only_a_persons_message_notifies(fields, channel, notify):
     assert await should_notify(await _in(channel, **fields)) is notify

@@ -56,6 +56,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_serialization import (
     quote_powershell_literal,
     quote_shell_arg,
 )
+from flow_sdk.builtin.agentic_process.cli_drivers.subagent_envelope import AGENT_OWNER_ATTRIBUTE
 from flow_sdk.builtin.agentic_process.model_tiers import VENDOR_DEFAULT_TIERS
 from flow_sdk.builtin.compute_node import ComputeNode
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import FlowData
@@ -538,8 +539,8 @@ def apply_worker_env(env: dict[str, str], process: "AgenticProcess") -> dict[str
         from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
         from flow_sdk.instance_settings.base_settings import (  # noqa: PLC0415
             ENV_CLAUDE_CONFIG_DIR,
-            ENV_FLOWPAD_CLAUDE_HOME,
             _canonical_lexical_path,
+            pinned_claude_config_dir,
         )
 
         claude_home = get_instance_settings().claude_home
@@ -551,22 +552,9 @@ def apply_worker_env(env: dict[str, str], process: "AgenticProcess") -> dict[str
                     f"Claude worker {ENV_CLAUDE_CONFIG_DIR} must match Flowpad's configured Claude home "
                     f"(got {worker_home} and {claude_home})"
                 )
-        # Only pin CLAUDE_CONFIG_DIR for a genuinely NON-default Claude root. When
-        # the root resolves to the native ~/.claude — even via an explicit
-        # FLOWPAD_CLAUDE_HOME/CLAUDE_CONFIG_DIR that points there — it must stay
-        # UNSET. Claude keeps its account/config in ``~/.claude.json`` *beside*
-        # the default ``~/.claude/`` dir; setting CLAUDE_CONFIG_DIR=~/.claude makes
-        # Claude read ``~/.claude/.claude.json`` (a different, usually stale file),
-        # lose the OAuth account, and fall back to the "Select login method"
-        # picker — which silently breaks every real-Claude worker turn.
-        native_home = _canonical_lexical_path(Path.home() / ".claude")
-        root_is_explicit = bool(
-            os.environ.get(ENV_FLOWPAD_CLAUDE_HOME)
-            or os.environ.get(ENV_CLAUDE_CONFIG_DIR)
-            or worker_override is not None
-        )
-        if root_is_explicit and claude_home != native_home:
-            env[ENV_CLAUDE_CONFIG_DIR] = str(claude_home)
+        pinned = pinned_claude_config_dir(claude_home, worker_override)
+        if pinned is not None:
+            env[ENV_CLAUDE_CONFIG_DIR] = str(pinned)
         else:
             env.pop(ENV_CLAUDE_CONFIG_DIR, None)
     for key, configured_root in getattr(process.driver, "session_store_env", {}).items():
@@ -880,6 +868,8 @@ class AgenticContext(BaseModel):
     # Prepared process-local plugins. Runtime-only: never persisted or hashed.
     plugin_dirs: list[str] = Field(default_factory=list)
     system_prompt_file: str | None = None
+    #: An agent's conversation: its instructions are the agent's definition NOW, which an upgrade changes midway.
+    follows_definition: bool = False
     developer_instructions: str | None = None
     custom_instruction_dirs: list[str] = Field(default_factory=list)
     # Tool patterns the worker may never run — its agent's ``disallowed_tools``, from ``cli_config``.
@@ -1644,8 +1634,8 @@ async def latch_turn_failure(process: "AgenticProcess", worker, fd) -> None:
             await note_budget_used(process)
         except Exception:  # reporting a refusal must not become one
             logger.warning("AgenticProcess %s: could not note the spent budget", process.id, exc_info=True)
-    if fd.attributes.get("element-type") != "end":
-        return
+    if fd.attributes.get("element-type") != "end" or AGENT_OWNER_ATTRIBUTE in fd.attributes:
+        return  # a subagent's end is not the turn's
     if failure := worker.turn_failure():
         await latch_credential_failure(process, *failure)
     elif worker.turn_succeeded() and (process.launch_failure or {}).get("code") in CREDENTIAL_CODES:
@@ -1872,6 +1862,10 @@ class WorkerDriver(Protocol):
     pins_resume_cwd: bool
 
     # ── CLI shape ────────────────────────────────────────────────────────────
+
+    async def get_current_model(self, process: "AgenticProcess") -> str | None:
+        """Observe this session's model without sending input or preparing a launch."""
+        ...
 
     def cli_options(self, process: "AgenticProcess") -> AgentOptions:
         """Return a fully-configured options object (model, session_id,

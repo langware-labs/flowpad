@@ -83,6 +83,16 @@ async function postEntity(
   return body;
 }
 
+/** Client-side navigation within the already-booted SPA (avoids re-downloading
+ *  the entire unbundled Vite dev module graph on every URL step inside one test). */
+async function spaGoto(page: Page, url: string): Promise<void> {
+  await page.evaluate((nextUrl) => {
+    const target = new URL(nextUrl, window.location.origin);
+    window.history.pushState(null, '', `${target.pathname}${target.search}${target.hash}`);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, url);
+}
+
 /** Dismiss the setup modal and return the query that pins a project to a dock URL: the footer's `ProjectPage`
  *  control (the tagged surface the journey clicks) renders only once a project is current, and a dock opened
  *  by URL adopts the project its scope names (a fresh browser has none). */
@@ -150,10 +160,46 @@ test('hard-cut tag vocabulary works across API, graph, taxonomy UI, and identity
   expect(observed.status()).toBe(200);
   expect(((await observed.json()) as EntityResponse).status).toBe('SUCCESS');
 
+  const assetTypesResponsePromise = page.waitForResponse(
+    (response) => response.request().method() === 'GET' && response.url().includes('/api/v1/assets/types'),
+  );
+  await page.goto('/dock/assets/list/tag');
+  expect((await assetTypesResponsePromise).status()).toBe(200);
+  // Tag is a dev-only browseable asset type; developer mode is a switch
+  // (`window.setDev`), not a URL `?viewMode=dev` parameter on non-session docks.
+  await page.evaluate(() => window.setDev(true));
+  const tagRootChevron = page.getByTestId('browseable-chevron-asset-type:tag');
+  await expect(tagRootChevron).toBeVisible();
+  if ((await tagRootChevron.getAttribute('title')) === 'Expand') {
+    await tagRootChevron.click();
+  }
+  await expect(page.getByRole('treeitem', { name: /Tag graph/i })).toBeVisible();
+  const qaFamily = page.locator('[data-browseable-id="tag-family:qa"]').getByRole('treeitem');
+  await expect(qaFamily).toBeVisible();
+  const qaChevron = qaFamily.locator('[data-testid^="browseable-chevron-tag-family:"]');
+  if ((await qaChevron.getAttribute('title')) === 'Expand') {
+    await qaChevron.click();
+  }
+  const boundRow = page.locator(`[data-browseable-id="tag:${boundTag}"]`).getByRole('treeitem');
+  await expect(boundRow).toBeVisible();
+  const observedRow = page.locator(`[data-browseable-id="tag:${observedTag}"]`).getByRole('treeitem');
+  await expect(observedRow).toBeVisible();
+  await observedRow.hover();
+  await observedRow.getByRole('button', { name: `Bless "${observedTag}" — create its Tag entity` }).click();
+  await expect(observedRow.getByRole('button', { name: `Delete tag ${observedTag}` })).toBeVisible();
+  const tagList = (await (await request.get(`${API}/api/v1/graph/tag`)).json()) as {
+    data: Array<{ id: string; name: string; uname?: string | null }>;
+  };
+  const observedEntity = tagList.data.find((tag) => tag.name === observedTag);
+  expect(observedEntity?.id).toBe(uuidv5(`tag:${observedTag}`, uuidv5.DNS));
+  expect(observedEntity?.uname ?? null).toBeNull();
+  if (observedEntity) suiteCreated.push({ type: 'tag', id: observedEntity.id });
+
   const graphResponsePromise = page.waitForResponse(
     (response) => response.request().method() === 'GET' && response.url().includes('/api/v1/subgraph/tag'),
   );
-  await page.goto(`/dock/tag/graph/${encodeURIComponent(boundTag)}?${scope}`);
+  await boundRow.click();
+  await expect(page).toHaveURL(new RegExp(`/dock/tag/graph/${boundTag.replaceAll('.', '\\.')}`));
   const graphResponse = await graphResponsePromise;
   expect(graphResponse.status()).toBe(200);
   const graphEnvelope = (await graphResponse.json()) as GraphResponse;
@@ -188,50 +234,14 @@ test('hard-cut tag vocabulary works across API, graph, taxonomy UI, and identity
   await expect(graphView.getByText('Tag Tree', { exact: true }).first()).toBeVisible();
   await expect(graphView.getByRole('button', { name: 'Tree', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
-  const assetTypesResponsePromise = page.waitForResponse(
-    (response) => response.request().method() === 'GET' && response.url().includes('/api/v1/assets/types'),
-  );
-  await page.goto('/dock/assets/list/tag?viewMode=dev');
-  expect((await assetTypesResponsePromise).status()).toBe(200);
-  const tagRootChevron = page.getByTestId('browseable-chevron-asset-type:tag');
-  await expect(tagRootChevron).toBeVisible();
-  if ((await tagRootChevron.getAttribute('title')) === 'Expand') {
-    await tagRootChevron.click();
-  }
-  await expect(page.getByRole('treeitem', { name: /Tag graph/i })).toBeVisible();
-  const qaFamily = page.locator('[data-browseable-id="tag-family:qa"]').getByRole('treeitem');
-  await expect(qaFamily).toBeVisible();
-  const qaChevron = qaFamily.locator('[data-testid^="browseable-chevron-tag-family:"]');
-  if ((await qaChevron.getAttribute('title')) === 'Expand') {
-    await qaChevron.click();
-  }
-  const boundRow = page.locator(`[data-browseable-id="tag:${boundTag}"]`).getByRole('treeitem');
-  await expect(boundRow).toBeVisible();
-  const observedRow = page.locator(`[data-browseable-id="tag:${observedTag}"]`).getByRole('treeitem');
-  await expect(observedRow).toBeVisible();
-  await observedRow.hover();
-  await observedRow.getByRole('button', { name: `Bless "${observedTag}" — create its Tag entity` }).click();
-  await expect(observedRow.getByRole('button', { name: `Delete tag ${observedTag}` })).toBeVisible();
-  const tagList = (await (await request.get(`${API}/api/v1/graph/tag`)).json()) as {
-    data: Array<{ id: string; name: string; uname?: string | null }>;
-  };
-  const observedEntity = tagList.data.find((tag) => tag.name === observedTag);
-  expect(observedEntity?.id).toBe(uuidv5(`tag:${observedTag}`, uuidv5.DNS));
-  expect(observedEntity?.uname ?? null).toBeNull();
-  if (observedEntity) suiteCreated.push({ type: 'tag', id: observedEntity.id });
-
-  await boundRow.click();
-  await expect(page).toHaveURL(new RegExp(`/dock/tag/graph/${boundTag.replaceAll('.', '\\.')}`));
-
-  await page.goto(`${page.url()}${page.url().includes('?') ? '&' : '?'}${scope}`);
+  await spaGoto(page, `${page.url()}${page.url().includes('?') ? '&' : '?'}${scope}`);
   const taggedControl = page.locator(`[data-tag="${clickTarget}"]`).first();
   await expect(taggedControl).toBeVisible();
   expect(await page.locator(`[${['data-to', 'pic'].join('')}]`).count()).toBe(0);
-  await page.waitForLoadState('networkidle');
-  await page.goto(`${page.url()}${page.url().includes('?') ? '&' : '?'}highlight=${encodeURIComponent(clickTarget)}`);
+  await spaGoto(page, `${page.url()}${page.url().includes('?') ? '&' : '?'}highlight=${encodeURIComponent(clickTarget)}`);
   await expect(page.locator(`[data-tag="${clickTarget}"]`).first()).toHaveAttribute('data-highlighted', 'true');
 
-  await page.goto('/dock/tag/graph/not%20a%20valid%20tag');
+  await spaGoto(page, '/dock/tag/graph/not%20a%20valid%20tag');
   await expect(page.locator('body')).toContainText(/tag/i);
   expect(tagRequests.some((url) => url.includes('/api/v1/subgraph/tag'))).toBe(true);
   expect(tagRequests.every((url) => !url.includes(`/${['to', 'pic'].join('')}`))).toBe(true);

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Cast, Menu } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { GraphContext, type TypeId } from '@sdk';
+import { usePrimaryContentReady } from '@sdk/react/primary-content';
 import { chromeEntityActionClassName, wideClusterButtonAttrs } from '@src/components/entity-actions/action-button-styles';
 import { ContextMenuButton, contextMenuAvailable } from '@src/components/entity-actions/ContextMenuButton';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
@@ -59,13 +60,18 @@ export function TopBarMoreMenu({
   const label = t`More`;
 
   const showRemoteControl = !isHubOnly();
+  const primaryReady = usePrimaryContentReady();
   const remoteControl = useRemoteControl();
   const { status, reload } = remoteControl;
   // The menu row and the bar's icon say "on" / "off" from the machine's own state (a local call, never the hub):
-  // read here when the bar mounts, and again by the menu's `onOpenChange` each time it opens.
+  // read here once primary content has painted, and again by the menu's `onOpenChange` each time it opens.
+  const loadedRemoteControlRef = useRef(false);
   useEffect(() => {
-    if (showRemoteControl) void reload();
-  }, [showRemoteControl, reload]);
+    if (showRemoteControl && primaryReady && !loadedRemoteControlRef.current) {
+      loadedRemoteControlRef.current = true;
+      void reload();
+    }
+  }, [showRemoteControl, primaryReady, reload]);
 
   // A link that asks for the panel (`remote-control=open`), with or without the fingerprint answer that turns
   // remote control on (`remote-control-assertion`): act once, and take both options off the address with ONE

@@ -1,5 +1,5 @@
 import '@src/i18n-init';
-import { setLaunchSurface, toplog } from '@sdk';
+import { connectionManager, offlineTagFollows, setLaunchSurface, toplog } from '@sdk';
 import { sdkConfig } from '@sdk/config/index';
 import { initDesktopBackend } from '@sdk/config/desktop';
 import '@src/styles/index.css';
@@ -25,6 +25,7 @@ function defineGlobals() {
     (window as any).AgenticProcess = sdk.AgenticProcess;
     (window as any).Shell = sdk.Shell;
   });
+  (window as any).__flowpadRouter = router;
 }
 
 // NOTE: the renderer deliberately does NOT bind the X1/X2 mouse buttons.
@@ -82,6 +83,7 @@ async function init() {
   defineGlobals();
   bindNavigationTrace();
   bindUncaughtErrorTrace();
+  offlineTagFollows(connectionManager);
   // Follows the bootstrap `initSdk` stores (and every later write) — it never fetches anything.
   startSentryReaction();
   await initDesktopBackend(sdkConfig);

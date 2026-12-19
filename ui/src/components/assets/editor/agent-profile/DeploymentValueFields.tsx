@@ -1,11 +1,9 @@
 /**
- * What a deploy asks for before it starts, and what its refusal carries — shared by the cloud machine dialog and
- * "Your own machine".
+ * What a deploy sends of the values typed before it starts, and what its refusal carries — shared by the cloud
+ * machine dialog and "Your own machine".
  */
 import { Deployment, type AgentReadiness, type AgentRequirement, type IDeployment } from '@sdk';
-import { Trans } from '@lingui/react/macro';
 
-import { Input } from '@src/components/ui/input';
 import { describeApiError } from '@src/lib/error-message';
 
 /** What was typed, by credential; a blank field is left out, so it keeps the value already stored. */
@@ -31,49 +29,4 @@ export function notReadyOf(error: unknown): NotReadyRefusal | null {
   return data?.readiness && data.deployment
     ? { readiness: data.readiness, deployment: new Deployment(data.deployment) }
     : null;
-}
-
-/** A field per value the machine needs; a need no field fills is named. Nothing when it needs nothing. */
-export function DeploymentValueFields({
-  needs,
-  typed,
-  onType,
-  disabled,
-}: {
-  needs: AgentRequirement[];
-  typed: Record<string, string>;
-  onType: (name: string, value: string) => void;
-  disabled: boolean;
-}) {
-  if (needs.length === 0) return null;
-  return (
-    <div className="flex flex-col gap-1" data-testid="new-deployment-needs">
-      <p className="text-xs text-muted-foreground">
-        <Trans>What the machine needs. Leave a field empty to keep the value it already has.</Trans>
-      </p>
-      {needs.flatMap((need) => {
-        const names = need.kind === 'variable' ? [need.name] : need.kind === 'credential' ? need.vars : [];
-        return names.length > 0
-          ? names.map((name) => (
-              <Input
-                key={name}
-                type="password"
-                autoComplete="off"
-                className="h-7 font-mono text-xs"
-                placeholder={name}
-                aria-label={name}
-                value={typed[name] ?? ''}
-                disabled={disabled}
-                onChange={(e) => onType(name, e.target.value)}
-                data-testid={`new-deployment-value-${name}`}
-              />
-            ))
-          : [
-              <p key={need.name} className="font-mono text-xs text-muted-foreground">
-                {need.kind === 'tool' ? `${need.name} — ${need.why}` : need.name}
-              </p>,
-            ];
-      })}
-    </div>
-  );
 }

@@ -209,6 +209,33 @@ async def test_review_first_sends_nothing_until_share(hub):
     hub.assert_awaited()
 
 
+@pytest.mark.parametrize("left_out", [[], [afh.LOGS_FILE]], ids=["logs-shared", "logs-left-out"])
+async def test_the_agents_proof_joins_the_logs_of_the_request_unless_they_were_left_out(hub, monkeypatch, left_out):
+    proof = DiagnosisSpec(
+        status="needs_action", title="Froze on wake", logs=[{"file": "1-froze.log", "lines": ["18:41 hung"]}]
+    )
+    monkeypatch.setattr(afh, "_diagnose", AsyncMock(return_value=(proof, None)))
+    ask = _ask(purpose="repair", left_out=left_out)
+
+    await _call(afh.ask_for_help, ask)
+    await _settle()
+
+    (request,) = await _messages(ask["conversation_id"])
+    names = [a.data.rsplit("/", 1)[-1] for a in request.attachment]
+    assert names.count(afh.LOGS_FILE) == (0 if left_out else 1), "replaced, never attached twice"
+    assert ("18:41 hung" in "".join(_files(request).values())) is not bool(left_out)
+
+
+async def test_the_agent_is_handed_the_files_the_person_attached(hub):
+    ask = _ask()
+    await _call(afh.ask_for_help, {**ask, "files": [afh.Upload("screen shot.png", b"png")]})
+    await _settle()
+
+    said = await afh._files_said(ask["conversation_id"])
+
+    assert said.count("\n- ") == 1 and said.endswith(".png"), "the person's file, not the context beside it"
+
+
 def _verdict(cause: str, asset: str = "") -> DiagnosisSpec:
     return DiagnosisSpec(status="needs_action", title="Plan route rejects plans", cause=cause, cause_asset=asset)
 
@@ -339,6 +366,43 @@ async def test_a_diagnosis_already_taken_is_attached_as_it_stands(diagnose_with)
     assert sent["title"] == "Hub unreachable" and sent["environment"]["os"] == "macOS-15"
 
 
+async def test_a_diagnosis_taken_earlier_and_kept_back_is_not_called_attached():
+    from flow_sdk.builtin.flowpad_diagnosis import FlowpadDiagnosis
+
+    value = DiagnosisSpec(status=DiagnosisStatus.NEEDS_ACTION, title="Hub unreachable", cause="flowpad")
+    record = await FlowpadDiagnosis(
+        name="Hub unreachable", title="Hub unreachable", reported_by="me", diagnosis=value.model_dump(mode="json")
+    ).save()
+    ask = _ask(diagnosis_id=record.id, left_out=[afh.DIAGNOSIS_FILE])
+
+    await _call(afh.ask_for_help, ask)
+
+    (only,) = await _messages(ask["conversation_id"])
+    assert afh.DIAGNOSIS_FILE not in _files(only)
+    assert afh._availability([only], only, None, diagnosing=False) == ("ready", afh.bottom_line(value))
+
+
+async def test_a_request_whose_diagnosis_a_quit_cut_short_leaves_saying_so(hub, monkeypatch):
+    never = asyncio.Event()
+    monkeypatch.setattr(afh, "_diagnose", lambda _ask: never.wait())
+    body = _ask()
+    await _call(afh.ask_for_help, body)
+    conv = await Conversation.get_one({"id": body["conversation_id"]})
+
+    await afh.settle_interrupted_request(conv)
+    assert "on its way" in (await _messages(conv.id))[0].text, "a diagnosis still running is left alone"
+
+    for task in list(afh._DIAGNOSING):
+        task.cancel()
+    await asyncio.gather(*list(afh._DIAGNOSING), return_exceptions=True)
+    monkeypatch.setattr(afh, "_STARTED", afh.time.time() + 60)  # the app started again
+    await afh.settle_interrupted_request(conv)
+
+    (request,) = await _messages(conv.id)
+    assert afh._availability([request], request, None, diagnosing=False) == ("failed", "")
+    assert json.loads(_files(request)[HELP_REQUEST_FILE])["diagnosing"] is False
+
+
 async def test_an_unknown_diagnosis_writes_no_request():
     ask = _ask(diagnosis_id=str(uuid.uuid4()))
 
@@ -374,6 +438,7 @@ async def test_a_desk_and_a_person_each_get_the_request_diagnosed_once(monkeypat
     response = await _call(afh.ask_for_help, ask)
 
     (ticket_id,) = response.data["also"]
+    assert afh._diagnosis_running(ask["conversation_id"]) and afh._diagnosis_running(ticket_id)
     people = await Conversation.get_one({"id": ask["conversation_id"]})
     ticket = await Conversation.get_one({"id": ticket_id})
     assert people.members and str(getattr(ticket.kind, "value", ticket.kind)) == "helpdesk"

@@ -81,10 +81,13 @@ runs:
     # The API-tier PTY regression exercises AgenticProcess save -> open ->
     # attach, not provider authentication. The scratch Claude config above is
     # deliberately signed out, so give the resolver an explicit, inert source.
-    # The test opens an idle composer (no prompt), therefore this key is never
-    # sent to OpenRouter.
+    # Other tests do run a turn on it and close it about a second later: a 401 that
+    # arrived before the close marked the key refused, and every later launch failed.
+    # So OpenRouter is unreachable from this runner and cannot refuse it.
     - name: Seed LLM source for PTY contract test
-      run: .venv/bin/python -c 'from flow_sdk.cli.auth.lm_api_keys import set_lm_api; set_lm_api("ci-e2e-inert-key", "openrouter")'
+      run: |
+        echo "127.0.0.1 openrouter.ai" | sudo tee -a /etc/hosts
+        .venv/bin/python -c 'from flow_sdk.cli.auth.lm_api_keys import set_lm_api; set_lm_api("ci-e2e-inert-key", "openrouter")'
       shell: bash
 
     - name: Write .env.ci-e2e.local (headless tier reads it via loadEnv)

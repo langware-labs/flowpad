@@ -369,6 +369,11 @@ async def materialize_flow_message(
         # carries the read shape — no re-hydration here.
         await handle_entity_op(DataOpMessage(data=fm, op=OperationType.CREATE, to_entity=fm.typeid))
 
+    if is_new and not fm.is_draft:
+        from flow_sdk.app.actions.help_task_status import act_on  # noqa: PLC0415
+
+        await act_on(fm, sent_here=False)  # whose turn it is: the conversation's tasks follow its latest message
+
     if is_new:
         # A native thread travels as ``thread_root_id``: place this message (and the root it
         # names) in THIS machine's thread row, or — when this is a root that arrived after its
@@ -463,11 +468,11 @@ async def materialize_flow_message(
             logger.warning("[materialize_flow_message] notify failed: %s", e)
 
     if classify_message and fm.message_processing is not None:
-        from flow_sdk.stream_inbox.trust import held, recount_untrusted
+        from flow_sdk.stream_inbox.trust import held, restamp
 
-        if held(fm):   # waits for the user: nothing to wake, only the conversation's count to move
-            await recount_untrusted(str(conversation_id or ""))
-        else:
+        if held(fm) or conv.blocked:   # the conversation's count moves, or somebody not blocked wrote in it
+            await restamp([conversation_id])
+        if not held(fm):   # a held message waits for the user: nothing to wake
             from flow_sdk.db import get_db_driver
             from flow_sdk.stream_inbox.message_tags import wake
 

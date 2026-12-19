@@ -7,22 +7,41 @@ import { Agent, FSRef, TypeId, type AssetDocument } from '@sdk';
 import { AgentProfileEditor } from '@src/components/assets/editor/agent-profile/AgentProfileEditor';
 import { TooltipProvider } from '@src/components/ui/tooltip';
 
-vi.mock('@src/components/assets/editor/agent-profile/AgentScheduleSection', () => ({ AgentScheduleSection: () => null }));
+vi.mock('@src/components/assets/editor/agent-profile/AgentScheduleSection', () => ({
+  AgentScheduleSection: () => null,
+}));
 vi.mock('@src/components/stream-inbox-view/AttachedChannelsBar', () => ({
   AttachedChannelsBar: () => <div data-testid="attached-channels" />,
   useAttachedChannels: () => ({ rows: [], specFor: () => undefined, offers: [], loading: false }),
 }));
-vi.mock('@src/components/assets/editor/agent-profile/AgentPlacesColumn', () => ({ AgentPlacesColumn: () => <div data-testid="agent-places" /> }));
+vi.mock('@src/components/assets/editor/agent-profile/AgentPlacesColumn', () => ({
+  AgentPlacesColumn: () => <div data-testid="agent-places" />,
+}));
 vi.mock('@src/components/assets/editor/agent-profile/use-agent-places', () => ({
-  useAgentPlaces: () => ({ places: [], reload: async () => undefined }),
+  useAgentPlaces: () => ({ places: [], settled: true, reload: () => Promise.resolve() }),
 }));
 vi.mock('@src/components/assets/editor/agent-profile/use-agent-mcp-sync', () => ({ useAgentMcpSync: () => undefined }));
 // Milkdown needs a real browser; a textarea stands in for the markdown editor.
 vi.mock('@src/components/milkdown-editor/MilkdownEditor', () => ({
-  MilkdownEditor: ({ content, onChange, editorMode, toolbarRight }: { content: string; onChange: (v: string) => void; editorMode: string; toolbarRight?: React.ReactNode }) => (
+  MilkdownEditor: ({
+    content,
+    onChange,
+    editorMode,
+    toolbarRight,
+  }: {
+    content: string;
+    onChange: (v: string) => void;
+    editorMode: string;
+    toolbarRight?: React.ReactNode;
+  }) => (
     <>
       {toolbarRight}
-      <textarea aria-label="System prompt" value={content} disabled={editorMode === 'view'} onChange={(e) => onChange(e.target.value)} />
+      <textarea
+        aria-label="System prompt"
+        value={content}
+        disabled={editorMode === 'view'}
+        onChange={(e) => onChange(e.target.value)}
+      />
     </>
   ),
 }));
@@ -38,37 +57,79 @@ vi.mock('@src/navigation/useDockNavigation', async () => {
     },
   };
 });
-vi.mock('@sdk/react/hooks', async (original) => ({ ...(await original<object>()), useProject: () => ({ project: null }) }));
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+vi.mock('@sdk/react/hooks', async (original) => ({
+  ...(await original<object>()),
+  useProject: () => ({ project: null }),
+}));
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 function fixture(extraFields: Record<string, unknown> = {}, agentFields: Record<string, unknown> = {}) {
-  const agent = new Agent({ id: '11111111-1111-4111-8111-111111111111', name: 'profile', title: 'Original', enabled: true, ...agentFields });
+  const agent = new Agent({
+    id: '11111111-1111-4111-8111-111111111111',
+    name: 'profile',
+    title: 'Original',
+    enabled: true,
+    ...agentFields,
+  });
   const mainRef = new FSRef('/selected-copy/agent.md', new TypeId('compute_node', '@local'));
-  let stored: AssetDocument = { body_ref: mainRef.toJSON(), raw_text: '', body: 'Original prompt', fields: {name: 'profile', title: 'Original', metadata: {owner: 'team'}, ...extraFields}, body_start_line: 7, revision: 'first' };
+  let stored: AssetDocument = {
+    body_ref: mainRef.toJSON(),
+    raw_text: '',
+    body: 'Original prompt',
+    fields: { name: 'profile', title: 'Original', metadata: { owner: 'team' }, ...extraFields },
+    body_start_line: 7,
+    revision: 'first',
+  };
   vi.spyOn(mainRef, 'readDocument').mockImplementation(() => Promise.resolve(stored));
   const update = vi.spyOn(mainRef, 'updateDocument').mockImplementation((patch) => {
-    if (patch.expected_revision !== stored.revision) return Promise.reject(Object.assign(new Error('stale_document'), {status: 409}));
-    stored = { ...stored, body: patch.body ?? stored.body, fields: {...stored.fields, ...patch.set_fields}, revision: 'saved' };
+    if (patch.expected_revision !== stored.revision)
+      return Promise.reject(Object.assign(new Error('stale_document'), { status: 409 }));
+    stored = {
+      ...stored,
+      body: patch.body ?? stored.body,
+      fields: { ...stored.fields, ...patch.set_fields },
+      revision: 'saved',
+    };
     return Promise.resolve(stored);
   });
   const rawWrite = vi.spyOn(mainRef, 'write');
   const entitySave = vi.spyOn(agent, 'save');
   const markEdit = vi.spyOn(agent, 'markEdit').mockImplementation(() => undefined);
-  render(<MemoryRouter><TooltipProvider><AgentProfileEditor agent={agent} mainRef={mainRef} /></TooltipProvider></MemoryRouter>);
-  return { update, rawWrite, entitySave, markEdit, externalEdit: () => { stored = {...stored, revision: 'external', body: 'External'}; } };
+  render(
+    <MemoryRouter>
+      <TooltipProvider>
+        <AgentProfileEditor agent={agent} mainRef={mainRef} />
+      </TooltipProvider>
+    </MemoryRouter>,
+  );
+  return {
+    update,
+    rawWrite,
+    entitySave,
+    markEdit,
+    externalEdit: () => {
+      stored = { ...stored, revision: 'external', body: 'External' };
+    },
+  };
 }
 
-const openInstructions = async () => fireEvent.mouseDown(await screen.findByTestId('agent-tab-instructions'), { button: 0 });
+const openInstructions = async () =>
+  fireEvent.mouseDown(await screen.findByTestId('agent-tab-instructions'), { button: 0 });
 
 describe('Agent profile document adapter', () => {
   it('sends one typed occurrence patch and no raw or entity write', async () => {
     const f = fixture();
     await openInstructions();
-    const prompt = await screen.findByRole('textbox', {name: 'System prompt'});
-    fireEvent.change(prompt, {target: {value: 'My prompt'}}); fireEvent.blur(prompt);
+    const prompt = await screen.findByRole('textbox', { name: 'System prompt' });
+    fireEvent.change(prompt, { target: { value: 'My prompt' } });
+    fireEvent.blur(prompt);
     await waitFor(() => expect(f.update).toHaveBeenCalledTimes(1));
-    expect(f.update).toHaveBeenCalledWith({expected_revision: 'first', body: 'My prompt'});
-    expect(f.rawWrite).not.toHaveBeenCalled(); expect(f.entitySave).not.toHaveBeenCalled();
+    expect(f.update).toHaveBeenCalledWith({ expected_revision: 'first', body: 'My prompt' });
+    expect(f.rawWrite).not.toHaveBeenCalled();
+    expect(f.entitySave).not.toHaveBeenCalled();
   });
   it('a blur with nothing changed writes nothing and is not an edit', async () => {
     const f = fixture();
@@ -96,13 +157,16 @@ describe('Agent profile document adapter', () => {
     expect(screen.getByRole('textbox', { name: 'System prompt' })).toHaveValue('Full prompt');
   });
   it('keeps a conflicting field draft and does not retry on another blur', async () => {
-    const f = fixture(); const title = await screen.findByRole('textbox', {name: 'Agent title'});
-    fireEvent.change(title, {target: {value: 'My title'}}); f.externalEdit(); fireEvent.blur(title);
+    const f = fixture();
+    const title = await screen.findByRole('textbox', { name: 'Agent title' });
+    fireEvent.change(title, { target: { value: 'My title' } });
+    f.externalEdit();
+    fireEvent.blur(title);
     await screen.findByText('File changed outside this editor. Your edits are preserved.');
     expect(title).toHaveValue('My title');
     fireEvent.blur(title);
     await waitFor(() => expect(f.update).toHaveBeenCalledTimes(1));
-    expect(f.update).toHaveBeenCalledWith({expected_revision: 'first', set_fields: {title: 'My title'}});
+    expect(f.update).toHaveBeenCalledWith({ expected_revision: 'first', set_fields: { title: 'My title' } });
   });
 });
 
@@ -112,7 +176,9 @@ describe('Chief of Staff checkbox', () => {
     const toggle = await screen.findByRole('switch', { name: 'Chief of Staff' });
     expect(screen.queryByText(/Staff \(sub-agents/)).toBeNull();
     fireEvent.click(toggle);
-    await waitFor(() => expect(f.update).toHaveBeenCalledWith({ expected_revision: 'first', set_fields: { chief_of_staff: true } }));
+    await waitFor(() =>
+      expect(f.update).toHaveBeenCalledWith({ expected_revision: 'first', set_fields: { chief_of_staff: true } }),
+    );
     await screen.findByText(/Staff \(sub-agents/);
   });
 });
@@ -125,7 +191,10 @@ describe('Auto prompt', () => {
     fireEvent.change(field, { target: { value: '  Summarize the notes  ' } });
     fireEvent.blur(field);
     await waitFor(() =>
-      expect(f.update).toHaveBeenCalledWith({ expected_revision: 'first', set_fields: { auto_launch_prompt: 'Summarize the notes' } }),
+      expect(f.update).toHaveBeenCalledWith({
+        expected_revision: 'first',
+        set_fields: { auto_launch_prompt: 'Summarize the notes' },
+      }),
     );
   });
 
@@ -136,7 +205,9 @@ describe('Auto prompt', () => {
     // The once-per-project rule is always explained under the switch.
     expect(screen.getByText(/Once per project, the first time it is opened/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('switch', { name: 'Auto-launch on project open' }));
-    await waitFor(() => expect(f.update).toHaveBeenCalledWith({ expected_revision: 'first', set_fields: { auto_launch: false } }));
+    await waitFor(() =>
+      expect(f.update).toHaveBeenCalledWith({ expected_revision: 'first', set_fields: { auto_launch: false } }),
+    );
     expect(screen.getAllByRole('textbox', { name: 'Auto prompt' })).toHaveLength(1);
     expect(screen.getByRole('textbox', { name: 'Auto prompt' })).toHaveValue('Say hello');
   });
@@ -144,11 +215,22 @@ describe('Auto prompt', () => {
 
 describe('Unreadable definition', () => {
   it('shows the error in the definition column and still renders the deployments and More', async () => {
-    const agent = new Agent({ id: '11111111-1111-4111-8111-111111111111', name: 'profile', title: 'Original', enabled: true });
+    const agent = new Agent({
+      id: '11111111-1111-4111-8111-111111111111',
+      name: 'profile',
+      title: 'Original',
+      enabled: true,
+    });
     const mainRef = new FSRef('/selected-copy/agent.json', new TypeId('compute_node', '@local'));
     vi.spyOn(mainRef, 'readDocument').mockRejectedValue(new Error('document is not implemented on the hub'));
     vi.spyOn(mainRef, 'exists').mockResolvedValue(true);
-    render(<MemoryRouter><TooltipProvider><AgentProfileEditor agent={agent} mainRef={mainRef} /></TooltipProvider></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <TooltipProvider>
+          <AgentProfileEditor agent={agent} mainRef={mainRef} />
+        </TooltipProvider>
+      </MemoryRouter>,
+    );
     const alert = await screen.findByTestId('agent-definition-error');
     expect(alert).toHaveTextContent('document is not implemented on the hub');
     // The header carries the agent's channels line (the stream inbox header's bar), definition or not.
@@ -180,14 +262,26 @@ describe('Who sees deployments', () => {
 describe('A reader on the hub', () => {
   it('has a Run action that goes to the agent launch page', async () => {
     vi.spyOn(hubRuntime, 'isHubOnly').mockReturnValue(true);
-    const agent = new Agent({ id: '11111111-1111-4111-8111-111111111111', name: 'profile', title: 'Original', enabled: true, expand: { roles: ['reader'], allowed_actions: ['agent.read'] } });
+    const agent = new Agent({
+      id: '11111111-1111-4111-8111-111111111111',
+      name: 'profile',
+      title: 'Original',
+      enabled: true,
+      expand: { roles: ['reader'], allowed_actions: ['agent.read'] },
+    });
     const mainRef = new FSRef('/selected-copy/agent.json', new TypeId('compute_node', '@local'));
     vi.spyOn(mainRef, 'readDocument').mockRejectedValue(new Error('document is not implemented on the hub'));
     const Where = () => <div data-testid="where">{useLocation().pathname + useLocation().search}</div>;
-    render(<MemoryRouter initialEntries={['/dock/hub']}><TooltipProvider><Routes>
-      <Route path="/dock/hub" element={<AgentProfileEditor agent={agent} mainRef={mainRef} />} />
-      <Route path="/launch" element={<Where />} />
-    </Routes></TooltipProvider></MemoryRouter>);
+    render(
+      <MemoryRouter initialEntries={['/dock/hub']}>
+        <TooltipProvider>
+          <Routes>
+            <Route path="/dock/hub" element={<AgentProfileEditor agent={agent} mainRef={mainRef} />} />
+            <Route path="/launch" element={<Where />} />
+          </Routes>
+        </TooltipProvider>
+      </MemoryRouter>,
+    );
     fireEvent.click(await screen.findByTestId('agent-run'));
     expect(await screen.findByTestId('where')).toHaveTextContent(`/launch?agent=${agent.id}`);
   });

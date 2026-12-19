@@ -160,6 +160,51 @@ async def test_device_mode_returns_none(env) -> None:
     assert await resolve_worker_api_auth(_fake_process("claude")) is None
 
 
+@pytest.mark.parametrize(("model", "pinned", "expected"), [
+    (None, False, None),
+    ("previous", False, None),
+    ("previous", True, "previous"),
+    ("edited", False, "edited"),
+])
+async def test_device_resume_preserves_native_selection(env, model, pinned, expected):
+    from flow_sdk.api.api_types.identifier import mint_uuid
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import apply_api_model_to_options, stamp_api_model
+    from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (
+        AgenticContext,
+        apply_worker_secret_env,
+    )
+    from flow_sdk.builtin.agentic_process.cli_drivers.codex.cli import CodexAgentOptions
+    from flow_sdk.builtin.agentic_process.cli_drivers.device_endpoints import configure_device
+    from flow_sdk.builtin.llm_endpoint import LLMEndpoint
+    from flow_sdk.preferences import PREF_LLM_DEFAULT_SIZE, write_instance_pref
+
+    await _signed_in("codex")
+    row = await LLMEndpoint.ensure_device("codex")
+    original = dict(row.tiers)
+    assert write_instance_pref(PREF_LLM_DEFAULT_SIZE, "md")
+    process = AgenticProcess(
+        worker_type="codex", cli_config={"model": model}, session_id=mint_uuid(), shell_id=mint_uuid(),
+        context_data={"agent_model": model} if pinned else {},
+    )
+    process.last_started_snapshot = {"worker": {"model": "previous"}}
+    try:
+        await configure_device("codex", {"md": "forced"})
+        cmd = CodexAgentOptions(model=model, resume=True)
+        await apply_api_model_to_options(cmd, process, prepare_launch=True)
+        assert cmd.model == expected
+        assert process.cli_config["model"] == model
+        # Finish the PTY launch, then resolve a new headless turn on the same session.
+        await apply_worker_secret_env({}, process)
+        process.pty_mode = False
+        await apply_worker_secret_env({}, process)
+        context = AgenticContext(model=model, resume_session_id=process.session_id)
+        await stamp_api_model(context, process)
+        assert context.model == expected
+    finally:
+        await configure_device("codex", original)
+
+
 async def test_claude_api_binding(env) -> None:
     from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import resolve_worker_api_auth
     from flow_sdk.lm_api import LMApiProvider, set_lm_api
@@ -782,3 +827,20 @@ async def test_claude_on_an_endpoint_reads_its_own_size_names_as_sizes(env, name
     by_name = await binding_for_candidate("claude", candidate, tier=name)
     by_size = await binding_for_candidate("claude", candidate, tier=size)
     assert by_name.model_slug == by_size.model_slug and by_name.model_slug.startswith("anthropic/")
+
+
+async def test_hub_endpoint_without_default_model_raises_model_unavailable(env, monkeypatch) -> None:
+    """When a hub endpoint declares no effective default model, ``binding_for_candidate`` must
+    classify the refusal as ``LaunchErrorCode.MODEL_UNAVAILABLE`` — never ``NOT_INSTALLED``."""
+    from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import binding_for_candidate
+    from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import WorkerSpawnError
+    from flow_sdk.builtin.agentic_process.launch_health import LaunchErrorCode
+    from tests.utils.hub_proxy_fake import model_config_transport
+
+    model_config_transport(monkeypatch, {}, effective_default_model=None)
+    candidate = _hub_candidate("no-default-ep", "Empty hub endpoint", [])
+
+    with pytest.raises(WorkerSpawnError) as exc_info:
+        await binding_for_candidate("codex", candidate, tier=None)
+    assert exc_info.value.code == LaunchErrorCode.MODEL_UNAVAILABLE
+

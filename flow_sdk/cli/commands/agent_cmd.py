@@ -22,6 +22,7 @@ exits; so does ``--provider local``, which has no machine to wait for. Names onl
 from __future__ import annotations
 
 import json
+import os
 import sys
 from typing import NoReturn, Optional
 
@@ -30,6 +31,7 @@ from typing_extensions import Annotated
 
 from flow_sdk.cli.commands._common import (
     backend_frames,
+    current_process_id,
     discover_port,
     fail,
     get_graph_json,
@@ -38,6 +40,7 @@ from flow_sdk.cli.commands._common import (
     post_graph_json,
     run_async,
 )
+from flow_sdk.flowpad_types.runtime_environment import DeployMachineSize
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode
 
 agent_app = typer.Typer(
@@ -79,11 +82,27 @@ def _agent_row(port: int, agent: str) -> dict:
     return matches[0]
 
 
+def _values_from_env(specs: list[str]) -> dict[str, dict[str, str]]:
+    values: dict[str, dict[str, str]] = {}
+    for spec in specs:
+        credential, _, variable = spec.partition(".")
+        if not credential or not variable:
+            fail(int(ExitCode.REFUSED), "BAD_VALUE", f"--value {spec!r} is not CREDENTIAL.VARIABLE")
+        if variable not in os.environ:
+            fail(int(ExitCode.REFUSED), "VALUE_NOT_IN_ENV", f"environment variable {variable} is not set")
+        values.setdefault(credential, {})[variable] = os.environ[variable]
+    return values
+
+
 @agent_app.command("deploy")
 def deploy(
     agent: Annotated[str, typer.Argument(help="The agent's name or id.")],
     environment: Annotated[
-        Optional[str], typer.Option("--environment", help="The placement's environment (default: production).")
+        Optional[str],
+        typer.Option(
+            "--environment",
+            help="The placement's environment (default: the deploy dialog's — staging on a staging hub, else production).",
+        ),
     ] = None,
     provider: Annotated[
         str, typer.Option("--provider", help="The compute provider to deploy on; `flow agent providers` lists them.")
@@ -99,6 +118,21 @@ def deploy(
         bool,
         typer.Option("--move", help="The agent runs on another machine: move that deployment, cleaning the old one."),
     ] = False,
+    deployment: Annotated[
+        Optional[str],
+        typer.Option("--deployment", help="The deployment to update, by id, when the agent has several there."),
+    ] = None,
+    machine_size: Annotated[
+        Optional[DeployMachineSize], typer.Option("--machine-size", help="The cloud machine's size for this deploy.")
+    ] = None,
+    value: Annotated[
+        Optional[list[str]],
+        typer.Option(
+            "--value",
+            help="CREDENTIAL.VARIABLE: store the value of the environment variable VARIABLE on the deployment "
+            "(repeatable). The value is never typed on the command line; use `flow secrets run`.",
+        ),
+    ] = None,
 ) -> None:
     """Deploy AGENT's project with AGENT as its main agent; refused (exit 1) until the placement has what it needs.
     Blocks until it ends unless --no-blocking."""
@@ -111,6 +145,12 @@ def deploy(
         body["identity"] = identity
     if move:
         body["confirm_move"] = True
+    if deployment:
+        body["deployment_id"] = deployment
+    if machine_size:
+        body["machine_size"] = machine_size.value
+    if value:
+        body["values"] = _values_from_env(value)
 
     def send() -> None:
         if blocking and provider != "local":
@@ -210,7 +250,9 @@ def schedule(
     deliver_to: Annotated[
         str,
         typer.Option(
-            "--deliver-to", help="Who each run's result goes to: their email. Each run opens a new conversation."
+            "--deliver-to",
+            help="Who each run's result goes to, in a conversation of their own: their email. Left out by a deployed "
+            "agent asked in a Flowpad conversation, the results go to that conversation.",
         ),
     ] = "",
     timezone: Annotated[str, typer.Option("--timezone", help="IANA timezone of the cron expression.")] = "",
@@ -224,6 +266,8 @@ def schedule(
         body["deliver_to"] = deliver_to
     if timezone:
         body["timezone"] = timezone
+    if process_id := current_process_id():
+        body["process_id"] = process_id
     data = post_graph_json(graph_url(port, f"agent/{row['id']}/add_schedule"), body, on_error=_refused)
     ok({"agent_id": str(row["id"]), "schedule": data, "link": f"/dock/automations?trigger={data['id']}"})
 
@@ -249,6 +293,31 @@ def unschedule(
     url = graph_url(port, f"agent/{row['id']}/remove_schedule")
     post_graph_json(url, {"trigger_id": schedule_id}, on_error=_refused)
     ok({"agent_id": str(row["id"]), "removed": schedule_id})
+
+
+@agent_app.command("deployments")
+def deployments(agent: Annotated[str, typer.Argument(help="The agent's name or id.")]) -> None:
+    """List the deployments of AGENT's project and where each stands. Reads only; deploys nothing."""
+    port = discover_port(required=True)
+    project_id = str(_agent_row(port, agent)["project_id"])
+    # By parent: a hub placement's ``project_id`` can name the project's clone on its machine.
+    match = {"parent_type_id": f"project-{project_id}"}
+    rows = get_graph_json(graph_url(port, "deployment"), params={"filter": json.dumps(match)}, on_error=_refused)
+    ok(
+        {
+            "deployments": [
+                {
+                    "id": r.get("id"),
+                    "name": r.get("name"),
+                    "environment": r.get("environment"),
+                    "status": r.get("status"),
+                    "main_agent_id": r.get("main_agent_id"),
+                }
+                for r in (rows if isinstance(rows, list) else [])
+                if isinstance(r, dict)
+            ]
+        }
+    )
 
 
 @agent_app.command("providers")

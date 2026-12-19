@@ -45,14 +45,19 @@ test('the model is picked from a searchable list of the models the source offers
   const offered = [...new Set(((await relayed.json()).data as { id: string }[]).map((m) => m.id))].sort();
 
   await page.goto(AGENT_PATH);
-  // "Deploy" opens the wizard; its Cloud machine tile opens New deployment over the agent page, with this agent preset.
-  await page.getByTestId('agent-summary-new-deployment').click();
+  // An agent with no cloud deployment opens on its IDE ("Deploy…"); a deployed one on its Summary ("Deploy"). Either
+  // opens the wizard; its Cloud machine tile opens New deployment over the agent page, with this agent preset.
+  const ideDeploy = page.getByTestId('agent-ide-deploy');
+  const summaryDeploy = page.getByTestId('agent-summary-new-deployment');
+  await expect(ideDeploy.or(summaryDeploy)).toBeVisible();
+  await ((await ideDeploy.isVisible()) ? ideDeploy : summaryDeploy).click();
   await page.getByTestId('new-deployment-kind-machine').click();
   const dialog = page.getByTestId('new-deployment-dialog');
   await dialog.getByTestId('new-deployment-size-sm').click();
   await dialog.getByTestId('new-deployment-next').click();
-  // Setup is three tabs (aeb735d41): the token allocation lives with the machine's values.
-  await dialog.getByTestId('new-deployment-tab-values-button').click();
+  // "Who uses it" first; its Settings link opens Setup, whose Agent tab holds the token allocation.
+  await dialog.getByTestId('new-deployment-open-settings').click();
+  await dialog.getByTestId('new-deployment-tab-agent-button').click();
   await dialog.getByTestId('token-allocation-toggle').click();
   await dialog.getByTestId('token-allocation-source').selectOption(`llm_endpoint-${SOURCE_ID}`);
 

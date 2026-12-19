@@ -1,0 +1,14 @@
+{
+  "type": "compute_op",
+  "id": "8295ebbe-6e59-47d5-bcc3-4a63c4d226c4",
+  "name": "deployment-check",
+  "label": "Check a deployment",
+  "description": "Whether a deployment works on this machine: its agent answers a trial question, its channels, keys and tools are fine. Given what was found before an upgrade, it also says whether the new version works.",
+  "subkind": "python",
+  "exe_data": {},
+  "input": {
+    "deployment": "string",
+    "before": "?deployment.facts"
+  },
+  "output": "deployment.check"
+}

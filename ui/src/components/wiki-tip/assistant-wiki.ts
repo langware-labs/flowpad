@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { dataManager, FLOWPAD_ASSISTANT_PROJECT_UNAME, Project, TypeId } from '@sdk';
+import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 
 let pending: Promise<string | null> | undefined;
@@ -47,11 +48,12 @@ export function assistantWikiRef(): Promise<string | null> {
  * disappearing while the lookup is in flight.
  */
 export function useAssistantWikiSpace(): string | undefined {
+  const started = useAfterPrimaryContent();
   const [space, setSpace] = useState<string | undefined>(undefined);
   useEffect(() => {
     // The hub backend has no assistant project, so the lookup can only 404
     // there — and every hub wiki surface opens in the modal anyway.
-    if (isHubOnly()) return;
+    if (isHubOnly() || !started) return;
     let cancelled = false;
     void assistantWikiRef().then((ref) => {
       if (!cancelled && ref) setSpace(ref);
@@ -59,6 +61,6 @@ export function useAssistantWikiSpace(): string | undefined {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [started]);
   return space;
 }

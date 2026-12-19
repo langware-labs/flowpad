@@ -18,7 +18,9 @@ vi.mock('@sdk/react/hooks', async (orig) => ({
   ...(await orig<typeof import('@sdk/react/hooks')>()),
   useEntitiesQuery: () => ({ data: sdk.landed }),
 }));
-vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: { openShellProcess: vi.fn() }, currentDock: null }) }));
+vi.mock('@src/navigation/useDockNavigation', () => ({
+  useDockNavigation: () => ({ navigation: { openShellProcess: vi.fn() }, currentDock: null }),
+}));
 vi.mock('@sdk', async (orig) => ({
   ...(await orig<typeof import('@sdk')>()),
   helpRequestDiagnosis: sdk.diagnosis,
@@ -38,10 +40,24 @@ afterEach(() => {
 
 const answer = (over: Record<string, unknown> = {}, diagnosis: Record<string, unknown> = {}) => ({
   state: 'open',
+  availability: 'ready',
+  finding: '',
   issue: '1 project without a folder',
   request: '1 project without a folder\nTheir folders were deleted or moved.',
   diagnosing: false,
-  diagnosis: { status: 'needs_action', cause: 'project', cause_asset: '', title: 'The folder of demo was deleted', summary: 's', rca: 'Its path is gone.', fix: 'Remove the entry.', local_fix: false, bug: null, findings: [], ...diagnosis },
+  diagnosis: {
+    status: 'needs_action',
+    cause: 'project',
+    cause_asset: '',
+    title: 'The folder of demo was deleted',
+    summary: 's',
+    rca: 'Its path is gone.',
+    fix: 'Remove the entry.',
+    local_fix: false,
+    bug: null,
+    findings: [],
+    ...diagnosis,
+  },
   reportable: false,
   reported: false,
   desk: 'Flowpad support',
@@ -108,13 +124,33 @@ describe('DiagnosisCard', () => {
   });
 
   it("a received request reads its diagnosis again when the message's body lands", async () => {
-    sdk.diagnosis.mockResolvedValueOnce({ ...answer({ state: 'help_requested' }), diagnosis: null });
+    sdk.diagnosis.mockResolvedValueOnce({
+      ...answer({ state: 'help_requested', availability: 'on_its_way' }),
+      diagnosis: null,
+    });
     const { rerender } = render(<DiagnosisCard conversationId="c1" isMine={false} />);
-    expect(await screen.findByText('The diagnosis could not run.')).toBeInTheDocument();
+    expect(await screen.findByTestId('diagnosis-availability')).toHaveTextContent('On its way');
 
     sdk.diagnosis.mockResolvedValueOnce(answer({ state: 'help_requested' }));
     sdk.landed = [{ id: 'm1', body_downloaded: true }];
     rerender(<DiagnosisCard conversationId="c1" isMine={false} />);
     expect(await screen.findByText('The folder of demo was deleted')).toBeInTheDocument();
+    expect(screen.getByTestId('diagnosis-availability')).toHaveTextContent('Ready');
+  });
+
+  it.each([
+    ['not_requested', 'Not requested'],
+    ['failed', 'Could not run'],
+  ])('%s: says none will come, with no root cause', async (availability, label) => {
+    sdk.diagnosis.mockResolvedValue({ ...answer({ state: 'help_requested', availability }), diagnosis: null });
+    render(<DiagnosisCard conversationId="c1" isMine={false} />);
+    expect(await screen.findByTestId('diagnosis-availability')).toHaveTextContent(label);
+    expect(screen.queryByText('Root cause')).toBeNull();
+  });
+
+  it('a diagnosis whose details were not shared still says its finding', async () => {
+    sdk.diagnosis.mockResolvedValue({ ...answer({ finding: 'This is a Flowpad bug' }), diagnosis: null });
+    render(<DiagnosisCard conversationId="c1" isMine={false} />);
+    expect(await screen.findByText('This is a Flowpad bug')).toBeInTheDocument();
   });
 });

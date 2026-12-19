@@ -11,6 +11,7 @@
 import { type PropsWithChildren } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgenticProcess, connectionManager, dataManager, Shell, Tab, tabManager } from '@sdk';
 import { DockPointer } from '@src/navigation/DockPointer';
@@ -31,15 +32,20 @@ vi.mock('@src/components/agent-layout/agent-layout', () => ({
 }));
 
 import TabbedTerminal from '@src/components/terminal/TabbedTerminal';
+import { activePanels } from '@src/components/terminal/active-panels';
 import { TerminalPool } from '@src/components/terminal/TerminalPool';
 import { terminalPool } from '@src/components/terminal/terminal-pool';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+// The pool loads `TerminalPanel` lazily, and the panel's `SessionPaneViewMode`
+// reached the real `useCurrentDock` (useLocation) — a router keeps it renderable.
 const Wrap = ({ children }: PropsWithChildren) => (
-  <QueryClientProvider client={queryClient}>
-    {children}
-    <TerminalPool />
-  </QueryClientProvider>
+  <MemoryRouter>
+    <QueryClientProvider client={queryClient}>
+      {children}
+      <TerminalPool />
+    </QueryClientProvider>
+  </MemoryRouter>
 );
 
 let proc: AgenticProcess;
@@ -115,5 +121,21 @@ describe('TerminalPanel chat → terminal switch', () => {
     // A shell-less PTY after one was seen is a real failure.
     await update({ shell_id: '' });
     expect(q('terminal-panel-error')).not.toBeNull();
+  });
+
+  it('a terminal that failed to start offers Chat, and is free to switch to it', async () => {
+    Object.assign(proc, { pty_mode: true });
+    vi.spyOn(AgenticProcess.prototype, 'start').mockRejectedValue(new Error('claude is not installed'));
+    const view = render(
+      <Wrap>
+        <TabbedTerminal spawnProjectId={PROJECT_ID} />
+      </Wrap>,
+    );
+    await settle();
+    await settle();
+
+    const error = view.container.querySelector('[data-testid="terminal-panel-error"]');
+    expect(error?.querySelector('[data-testid="session-surface-chat"]')).not.toBeNull();
+    expect(activePanels().get(PROC), 'a failed start no longer holds the switch').toBe(true);
   });
 });

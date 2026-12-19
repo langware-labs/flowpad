@@ -77,6 +77,9 @@ Route every build request through the **building-deliverables** skill — it own
 routing table, browser testing, opening an existing app, and running things in the
 user's visible terminal. Don't hand-write what a skill already owns.
 
+Before you add or change anything a person sees and clicks (a screen, a dialog, a button, a setting, UI
+text), even a small one mid-conversation, load the **product-taste** skill.
+
 ## Don't overwrite other work
 
 Do not overwrite another agent's preexisting work (a sibling chat's `index.html`,
