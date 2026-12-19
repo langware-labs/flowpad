@@ -6,7 +6,7 @@
  * Read when the project changes and again whenever git status is checked; the last answer is kept
  * per project, so switching back shows it at once while the fresh read runs.
  */
-import { mdSyncService, type MdSyncProject, type MdSyncStatus } from '../services/md-sync-service';
+import { mdSyncService, MdSyncState, type MdSyncProject, type MdSyncStatus } from '../services/md-sync-service';
 
 let currentProjectId: string | null = null;
 const byProject = new Map<string, MdSyncProject[]>();
@@ -101,4 +101,16 @@ export async function addMdSyncSource(root: string, name: string): Promise<void>
   const id = currentProjectId;
   if (!id) return;
   keepOne(id, root, await mdSyncService.addSource(id, root, name));
+}
+
+/**
+ * Delete one source's files from one listed repository. Throws when the call fails, and when syncmd
+ * refused (a file git cannot bring back): nothing was deleted, so the list stays as it is.
+ */
+export async function deleteMdSyncSource(root: string, name: string): Promise<void> {
+  const id = currentProjectId;
+  if (!id) return;
+  const status = await mdSyncService.deleteSource(id, root, name);
+  if (status?.state === MdSyncState.ERROR) throw new Error(status.detail);
+  keepOne(id, root, status);
 }

@@ -12374,6 +12374,7 @@ msgstr "حذف"
 #: src/components/credentials-view/CredentialView.tsx
 #: src/components/data-sources/SourceMenu.tsx
 #: src/components/data-sources/use-source-delete.ts
+#: src/components/footer/MdSyncChip.tsx
 #: src/components/graph-context/GraphContextViewer.tsx
 #: src/components/graph-context/GraphContextViewer.tsx
 #: src/components/helpdesk/HelpdeskResetButton.tsx
@@ -12723,6 +12724,10 @@ msgstr "حذف هذا الملف الجديد — لم يُحفظ في Git بع�
 #: src/components/automations/MessageRulePage.tsx
 msgid "Delete this rule?"
 msgstr "حذف هذه القاعدة؟"
+
+#: src/components/footer/MdSyncChip.tsx
+msgid "Delete this source's files from the project"
+msgstr "حذف ملفات هذا المصدر من المشروع"
 
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 msgid "Delete this statement"

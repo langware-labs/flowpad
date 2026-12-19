@@ -44,6 +44,8 @@ class MdSyncUnsyncedSpec(DataSpec):
     """A source with files in the repo that is not synced."""
 
     source: str
+    #: ``unsynced_copy`` (files syncmd can sync, or delete) or ``no_target`` (only the tool's own folder).
+    kind: str = ""
     paths: list[str] = Field(default_factory=list)
 
 

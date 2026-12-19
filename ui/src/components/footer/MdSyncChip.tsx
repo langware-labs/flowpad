@@ -1,6 +1,6 @@
 import { plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { addMdSyncSource, type MdSyncProject, MdSyncState, type MdSyncStale, Project, syncMd } from '@sdk';
+import { addMdSyncSource, deleteMdSyncSource, type MdSyncProject, MdSyncState, type MdSyncStale, Project, syncMd } from '@sdk';
 import { useMdSync } from '@sdk/react/hooks';
 import { Row, smallBtn } from '@src/components/footer/BrowserChip';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
@@ -144,21 +144,36 @@ function ProjectGroup({ project }: { project: MdSyncProject }) {
         busy === u.source ? (
           spinner
         ) : (
-          <button
-            type="button"
-            className={smallBtn}
-            disabled={!!busy}
-            onClick={() =>
-              void act(u.source, async () => {
-                await addMdSyncSource(root, u.source);
-                // The new source may have files to sync: the Sync button comes back.
-                setWritten(null);
-              })
-            }
-            data-testid={`md-sync-add-${u.source}`}
-          >
-            <Trans>Add</Trans>
-          </button>
+          <span className="flex shrink-0 gap-1">
+            <button
+              type="button"
+              className={smallBtn}
+              disabled={!!busy}
+              onClick={() =>
+                void act(u.source, async () => {
+                  await addMdSyncSource(root, u.source);
+                  // The new source may have files to sync: the Sync button comes back.
+                  setWritten(null);
+                })
+              }
+              data-testid={`md-sync-add-${u.source}`}
+            >
+              <Trans>Add</Trans>
+            </button>
+            {/* Only files syncmd knows are deleted: a tool's own folder with no sync target is not. */}
+            {u.kind === 'unsynced_copy' && (
+              <button
+                type="button"
+                className={smallBtn}
+                disabled={!!busy}
+                title={t`Delete this source's files from the project`}
+                onClick={() => void act(u.source, () => deleteMdSyncSource(root, u.source))}
+                data-testid={`md-sync-delete-${u.source}`}
+              >
+                <Trans>Delete</Trans>
+              </button>
+            )}
+          </span>
         )
       }
     />

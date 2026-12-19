@@ -32,8 +32,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 EXECUTABLE = "syncmd"
-#: The first version with sources and the ``unconfigured`` report.
-MIN_VERSION = Semver(0, 2, 0, "")
+#: The first version with ``source delete``.
+MIN_VERSION = Semver(0, 3, 0, "")
 #: Scoped: npm refuses the bare name "syncmd" as too close to "syncso".
 INSTALL_HINT = "npm install -g @langware/syncmd"
 
@@ -118,7 +118,9 @@ def _status(report: dict) -> MdSyncStatusSpec:
             )
         )
     unsynced = [
-        MdSyncUnsyncedSpec(source=str(u.get("source") or ""), paths=list(u.get("paths") or []))
+        MdSyncUnsyncedSpec(
+            source=str(u.get("source") or ""), kind=str(u.get("kind") or ""), paths=list(u.get("paths") or [])
+        )
         for u in report.get("unconfigured") or []
     ]
     return MdSyncStatusSpec(state=MdSyncState.OK, stale=stale, unsynced=unsynced)
@@ -219,4 +221,14 @@ async def add_source(root: str | None, name: str) -> MdSyncStatusSpec:
     if refused:
         return refused
     code, out, err = await _run(exe, "source", "add", name, "--path", str(root))
+    return await _plan(exe, str(root)) if code == 0 else _error(code, out, err)
+
+
+async def delete_source(root: str | None, name: str) -> MdSyncStatusSpec:
+    """Delete the files of source ``name`` from the repository, then the status. syncmd refuses a
+    file git cannot bring back (untracked or uncommitted): that is the ``error`` state, in its words."""
+    exe, refused = await _tool(root)
+    if refused:
+        return refused
+    code, out, err = await _run(exe, "source", "delete", name, "--path", str(root))
     return await _plan(exe, str(root)) if code == 0 else _error(code, out, err)

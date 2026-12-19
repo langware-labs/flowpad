@@ -29,6 +29,8 @@ export interface MdSyncStale {
 /** A source with files in the repo that is not synced. */
 export interface MdSyncUnsynced {
   source: string;
+  /** `unsynced_copy`: files syncmd can sync or delete. `no_target`: only the tool's own folder. */
+  kind?: string;
   paths: string[];
 }
 
@@ -80,6 +82,11 @@ export class MdSyncService {
   /** Start syncing source `name` in the repository at `root` (saved in its syncmd.toml). */
   addSource(projectId: string, root: string, name: string): Promise<MdSyncStatus | null> {
     return this.call('source/add', projectId, { root, name });
+  }
+
+  /** Delete the files of source `name` from the repository at `root`. */
+  deleteSource(projectId: string, root: string, name: string): Promise<MdSyncStatus | null> {
+    return this.call('source/delete', projectId, { root, name });
   }
 }
 

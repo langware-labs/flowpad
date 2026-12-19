@@ -31,7 +31,7 @@ const status = (over: Partial<MdSyncStatus> = {}): MdSyncStatus => ({
 });
 const drifted = status({
   stale: [{ name: 'instructions', kind: 'claude_md', source: 'CLAUDE.md', targets: ['AGENTS.md'] }],
-  unsynced: [{ source: 'cursor', paths: ['.cursorrules'] }],
+  unsynced: [{ source: 'cursor', kind: 'unsynced_copy', paths: ['.cursorrules'] }],
 });
 
 const own = (answer: MdSyncStatus): MdSyncProject => ({ name: 'app', root: '/app', package: false, status: answer });
@@ -89,6 +89,25 @@ it('lists what is out of sync, and Sync and Add act on it', async () => {
   fireEvent.click(screen.getByTestId('md-sync-add-cursor'));
   await vi.waitFor(() => expect(screen.queryByTestId('md-sync-source-cursor')).toBeNull());
   expect(add).toHaveBeenCalledWith('drifted', '/app', 'cursor');
+});
+
+it('Delete deletes a source\'s files, and a refusal leaves the list with what syncmd said', async () => {
+  await show(drifted, 'deleting');
+  const refusal = 'syncmd: 1 file(s) are untracked or have uncommitted changes';
+  const del = vi
+    .spyOn(mdSyncService, 'deleteSource')
+    .mockResolvedValueOnce(status({ state: MdSyncState.ERROR, detail: refusal }))
+    .mockResolvedValue(status({ stale: drifted.stale }));
+
+  fireEvent.click(screen.getByTestId('footer-md-sync-chip'));
+  fireEvent.click(screen.getByTestId('md-sync-delete-cursor'));
+  expect(await screen.findByText(refusal)).toBeInTheDocument();
+  expect(screen.getByTestId('md-sync-source-cursor')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByTestId('md-sync-delete-cursor'));
+  await vi.waitFor(() => expect(screen.queryByTestId('md-sync-source-cursor')).toBeNull());
+  expect(del).toHaveBeenLastCalledWith('deleting', '/app', 'cursor');
+  expect(screen.getByTestId('md-sync-stale-instructions')).toBeInTheDocument();
 });
 
 it('lists the project first, then each package that has something to do, and syncs one at a time', async () => {

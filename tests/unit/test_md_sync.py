@@ -31,7 +31,7 @@ def repo(tmp_path):
     return str(tmp_path)
 
 
-def fake_syncmd(monkeypatch, *, version="syncmd 0.2.0", written=1, fail=""):
+def fake_syncmd(monkeypatch, *, version="syncmd 0.3.0", written=1, fail=""):
     """Stand in for the executable; returns the argument lists it was run with."""
     calls = []
 
@@ -91,6 +91,16 @@ async def test_add_source_saves_it_in_the_project(repo, monkeypatch):
     calls = fake_syncmd(monkeypatch)
     assert (await md_sync.add_source(repo, "cursor")).state == MdSyncState.OK
     assert ("source", "add", "cursor", "--path", repo) in calls
+
+
+async def test_delete_source_deletes_its_files_and_a_refusal_is_an_error_in_syncmd_words(repo, monkeypatch):
+    calls = fake_syncmd(monkeypatch)
+    assert (await md_sync.delete_source(repo, "aider")).state == MdSyncState.OK
+    assert ("source", "delete", "aider", "--path", repo) in calls
+
+    fake_syncmd(monkeypatch, fail="syncmd: 1 file(s) are untracked or have uncommitted changes")
+    refused = await md_sync.delete_source(repo, "aider")
+    assert (refused.state, refused.detail) == (MdSyncState.ERROR, "syncmd: 1 file(s) are untracked or have uncommitted changes")
 
 
 async def test_a_failed_run_is_an_error_state(repo, monkeypatch):
