@@ -285,6 +285,42 @@ async def test_concurrent_scans_of_one_folder_set_share_a_single_walk(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_scans_of_different_types_run_one_at_a_time(tmp_path, monkeypatch):
+    # Different type sets are different scans (no sharing), started together the way the
+    # asset navigator starts them. They must queue: several at once starve the event loop.
+    import asyncio
+    import threading
+    import time
+
+    from flow_sdk.assets import catalog
+    skill(tmp_path / 'project')
+    sources = [(str(tmp_path / 'project'), AssetSource.PROJECT_DIR)]
+    folders = catalog.folders_for_sources(sources, 'project-id')
+    real_scan = catalog.catalog_from_folders
+    guard = threading.Lock()
+    running: list[int] = []
+    peaks: list[int] = []
+
+    def watched_scan(*args):
+        # The real scan, with a count of how many are inside it at once.
+        with guard:
+            running.append(1)
+            peaks.append(len(running))
+        try:
+            time.sleep(0.05)  # long enough for a scan started beside this one to overlap it
+            return real_scan(*args)
+        finally:
+            with guard:
+                running.pop()
+
+    monkeypatch.setattr(catalog, 'catalog_from_folders', watched_scan)
+    wanted = [['skill'], ['skill', 'subagent'], ['skill', 'markdown'], ['skill', 'spec']]
+    results = await asyncio.gather(*(catalog.scan_catalog(folders, sources, types) for types in wanted))
+    assert [len(result.assets) for result in results] == [1, 1, 1, 1]
+    assert peaks == [1, 1, 1, 1]
+
+
+@pytest.mark.asyncio
 async def test_live_worker_snapshot_scan_of_a_checkout_prunes_ignored_trees(home, tmp_path):
     # The live-worker branch: inventory_process_view freezes the launched
     # workdir as a RECURSIVE project source. On a checkout-shaped tree that is

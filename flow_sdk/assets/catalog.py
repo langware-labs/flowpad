@@ -2,6 +2,10 @@
 from __future__ import annotations
 
 import asyncio
+import collections
+import contextvars
+import functools
+from concurrent.futures import ThreadPoolExecutor
 from enum import Enum
 from pathlib import Path
 
@@ -133,7 +137,17 @@ def catalog_from_folders(folders, sources, types):
     return AssetCatalog(assets=assets, issues=issues)
 
 
-_inflight_scans: dict[tuple, asyncio.Future] = {}
+# What makes two scans the same scan: the folders walked, the sources they are attributed to, the types kept.
+ScanKey = collections.namedtuple("ScanKey", "folders sources types")
+
+_inflight_scans: dict[ScanKey, asyncio.Future] = {}
+
+# One scan at a time, on a worker of its own. Scans are per-entry Python work, so
+# several at once only take turns on the interpreter lock: three ~7s scans of one
+# project took ~200s each together and starved the event loop for all of it (a
+# chat start went from under 1s to 40s). Queued one after another they cost their
+# sum, and the default pool keeps its workers for everything else.
+_scan_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="asset-scan")
 
 
 async def scan_catalog(folders, sources, types) -> AssetCatalog:
@@ -143,13 +157,16 @@ async def scan_catalog(folders, sources, types) -> AssetCatalog:
     consumer that opens at once (asset manager, picker, project menu) asks for
     the same folders. Callers that arrive while a scan is running await that
     scan instead of starting another; nothing is cached past its completion,
-    so a later call still sees the disk as it is.
+    so a later call still sees the disk as it is. Scans of different folder
+    sets or types queue behind each other (``_scan_worker``).
     """
-    key = (tuple((str(f.path), f.project_id, f.recursive) for f in folders),
-           tuple((str(p), s) for p, s in sources), tuple(sorted(map(str, types))))
+    key = ScanKey(folders=tuple((str(f.path), f.project_id, f.recursive) for f in folders),
+                  sources=tuple((str(p), s) for p, s in sources), types=tuple(sorted(map(str, types))))
     future = _inflight_scans.get(key)
     if future is None or future.get_loop() is not asyncio.get_running_loop():
-        future = asyncio.ensure_future(asyncio.to_thread(catalog_from_folders, folders, sources, types))
+        # ``copy_context().run`` keeps what ``asyncio.to_thread`` gave the scan: the caller's context.
+        scan = functools.partial(contextvars.copy_context().run, catalog_from_folders, folders, sources, types)
+        future = asyncio.get_running_loop().run_in_executor(_scan_worker, scan)
         _inflight_scans[key] = future
         future.add_done_callback(lambda done: _inflight_scans.pop(key, None) if _inflight_scans.get(key) is done else None)
     return await asyncio.shield(future)
