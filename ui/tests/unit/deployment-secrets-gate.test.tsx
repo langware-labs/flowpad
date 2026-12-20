@@ -8,7 +8,8 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Deployment, Project, credentialsService, type AgentReadiness, type AgentReadinessItem } from '@sdk';
+import { Agent, Deployment, Project, credentialsService, type AgentReadiness, type AgentReadinessItem } from '@sdk';
+import * as hubRuntime from '@sdk/utils/hub-runtime';
 
 vi.mock('@src/notifications', () => ({
   notify: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() },
@@ -188,13 +189,36 @@ describe('the Secrets tab', () => {
     });
     const revoke = vi.spyOn(deployment, 'revoke').mockResolvedValue();
 
-    render(<AgentPlaceSecrets project={a} deployment={deployment} />);
+    render(<AgentPlaceSecrets project={a} deployment={deployment} mainAgent={null} />);
 
     expect(await screen.findByTestId('agent-place-secret-STRIPE_KEY')).toHaveTextContent('placed');
     expect(screen.queryByTestId('deployment-secrets-gate')).toBeNull();
     fireEvent.click(screen.getByTestId('agent-place-revoke-google'));
     await waitFor(() => expect(revoke).toHaveBeenCalledWith('google'));
     expect(inventory).toHaveBeenCalledTimes(2);
+  });
+
+  // The hub has no project readiness: it answers that path with the project itself, which crashed the page.
+  it('on the hub page reads the required credentials from the agent and never asks readiness', async () => {
+    vi.spyOn(hubRuntime, 'isHubOnly').mockReturnValue(true);
+    const deployment = new Deployment(DEPLOYMENT as never);
+    const a = agent();
+    const asked = vi.spyOn(a, 'readiness').mockResolvedValue({ name: 'proj' } as never);
+    vi.spyOn(deployment, 'secretsInventory').mockResolvedValue({ secrets: [], authorizations: [] });
+    const stripe = { ...item('stripe').requirement, vars: ['STRIPE_KEY'] };
+
+    render(
+      <AgentPlaceSecrets
+        project={a}
+        deployment={deployment}
+        mainAgent={new Agent({ requirements: [stripe] } as never)}
+      />,
+    );
+
+    fireEvent.click(await screen.findByTestId('agent-place-override-open-stripe'));
+    expect(screen.getByTestId('agent-place-override-value-STRIPE_KEY')).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-place-secret-rotate-stripe')).toBeNull();
+    expect(asked).not.toHaveBeenCalled();
   });
 });
 

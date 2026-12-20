@@ -103,7 +103,7 @@ export function DeploymentSettings({ project, deployment, mainAgent }: Deploymen
         </SettingsGroup>
       )}
       <DeploymentFundingCard project={project} agent={mainAgent} deployment={deployment} />
-      {!local && <AgentPlaceSecrets project={project} deployment={deployment} />}
+      {!local && <AgentPlaceSecrets project={project} deployment={deployment} mainAgent={mainAgent} />}
       <AdvancedSettings hint={t`overrides, environment, services`}>
         {mainAgent && <AgentPlaceConfig agent={mainAgent} deployment={deployment} onChanged={() => undefined} />}
         <SettingsGroup title={<Trans>Machine</Trans>}>

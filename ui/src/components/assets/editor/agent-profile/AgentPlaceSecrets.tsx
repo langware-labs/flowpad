@@ -3,11 +3,13 @@ import { Loader2 } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
   credentialsService,
+  type Agent,
   type AgentReadiness,
   type Deployment,
   type DeploymentSecretsInventory,
   type Project,
 } from '@sdk';
+import { isHubOnly } from '@sdk/utils/hub-runtime';
 
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
@@ -19,11 +21,13 @@ import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
 
 import { DeploymentSecretsGate } from './DeploymentSecretsGate';
-import { overrideRows, type DeclaredCredential, type OverrideRow } from './project-secrets';
+import { overrideRows, requiredCredentials, type DeclaredCredential, type OverrideRow } from './project-secrets';
 
 interface AgentPlaceSecretsProps {
   project: Project;
   deployment: Deployment;
+  /** Its main agent: on the hub page, which has no readiness, the required credentials are read from it. */
+  mainAgent: Agent | null;
 }
 
 /** An audit timestamp (epoch seconds) the way the agent profile shows times. */
@@ -33,10 +37,12 @@ const when = (ts?: number) => formatTimeAgoShort(ts ? ts * 1000 : null);
  * A cloud placement's secrets as the hub holds them: each value's name, when it was last written
  * and last placed on the machine, and the connections the machine may use. Names only — a value
  * never reaches this page. "Use mine" re-copies this computer's value (a rotation; the hub
- * re-places it on a running machine); Revoke takes a connection back.
+ * re-places it on a running machine); Revoke takes a connection back. The hub page has no computer behind it:
+ * no readiness, no "Use mine" and no "Renew key" there.
  */
-export function AgentPlaceSecrets({ project, deployment }: AgentPlaceSecretsProps) {
+export function AgentPlaceSecrets({ project, deployment, mainAgent }: AgentPlaceSecretsProps) {
   const { t } = useLingui();
+  const hub = isHubOnly();
   const [inventory, setInventory] = useState<DeploymentSecretsInventory | null>(null);
   const [readiness, setReadiness] = useState<AgentReadiness | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -47,11 +53,11 @@ export function AgentPlaceSecrets({ project, deployment }: AgentPlaceSecretsProp
   const load = useCallback(async () => {
     const [held, ready] = await Promise.all([
       deployment.secretsInventory(),
-      project.readiness(deployment.id, deployment.main_agent_id),
+      hub ? null : project.readiness(deployment.id, deployment.main_agent_id),
     ]);
     setInventory(held);
     setReadiness(ready);
-  }, [project, deployment]);
+  }, [project, deployment, hub]);
 
   useEffect(() => {
     load().catch((e) =>
@@ -74,15 +80,19 @@ export function AgentPlaceSecrets({ project, deployment }: AgentPlaceSecretsProp
   if (!inventory) return <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />;
 
   // The credentials this deployment's agent requires, each on the project's value or overridden here.
-  const required: DeclaredCredential[] = (readiness?.items ?? [])
-    .filter((i) => i.requirement.kind === 'credential')
-    .map((i) => ({ name: i.requirement.name, vars: i.vars.length > 0 ? i.vars : i.requirement.vars }));
+  const required: DeclaredCredential[] = hub
+    ? requiredCredentials(mainAgent?.requirements)
+    : (readiness?.items ?? [])
+        .filter((i) => i.requirement.kind === 'credential')
+        .map((i) => ({ name: i.requirement.name, vars: i.vars.length > 0 ? i.vars : i.requirement.vars }));
   const overrides = overrideRows(required, inventory);
   // Values the hub makes (a read-only cloud key that expires): they get a "Renew key" instead of "Use mine".
   const hubMade = new Set(
-    (readiness?.items ?? [])
-      .filter((i) => i.requirement.kind === 'credential' && i.requirement.hub_made)
-      .flatMap((i) => (i.vars.length > 0 ? i.vars : i.requirement.vars)),
+    hub
+      ? requiredCredentials(mainAgent?.requirements?.filter((r) => r.hub_made)).flatMap((c) => c.vars)
+      : (readiness?.items ?? [])
+          .filter((i) => i.requirement.kind === 'credential' && i.requirement.hub_made)
+          .flatMap((i) => (i.vars.length > 0 ? i.vars : i.requirement.vars)),
   );
 
   // A required credential's own row tells its value; the rest of what the hub holds gets rows of its own.
@@ -127,15 +137,16 @@ export function AgentPlaceSecrets({ project, deployment }: AgentPlaceSecretsProp
         },
         `agent-place-override-save-${row.name}`,
       )}
-      {small(
-        t`Use mine`,
-        row.name,
-        async () => {
-          await credentialsService.useMine(deployment.id, row.vars);
-          setOverriding(null);
-        },
-        `agent-place-secret-rotate-${row.name}`,
-      )}
+      {!hub &&
+        small(
+          t`Use mine`,
+          row.name,
+          async () => {
+            await credentialsService.useMine(deployment.id, row.vars);
+            setOverriding(null);
+          },
+          `agent-place-secret-rotate-${row.name}`,
+        )}
       {row.overridden &&
         small(
           t`Reset to project`,
@@ -153,7 +164,7 @@ export function AgentPlaceSecrets({ project, deployment }: AgentPlaceSecretsProp
   );
 
   const renew = (name: string) =>
-    small(t`Renew key`, name, () => deployment.renewMonitorKey(), `agent-place-secret-renew-${name}`);
+    !hub && small(t`Renew key`, name, () => deployment.renewMonitorKey(), `agent-place-secret-renew-${name}`);
 
   return (
     <SettingsGroup title={<Trans>Credentials</Trans>} testId="agent-place-secrets">
@@ -215,7 +226,8 @@ export function AgentPlaceSecrets({ project, deployment }: AgentPlaceSecretsProp
         >
           {hubMade.has(row.name)
             ? renew(row.name)
-            : small(
+            : !hub &&
+              small(
                 t`Use mine`,
                 row.name,
                 () => credentialsService.useMine(deployment.id, [row.name]),

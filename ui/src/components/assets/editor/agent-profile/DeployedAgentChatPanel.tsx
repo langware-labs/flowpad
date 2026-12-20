@@ -1,6 +1,6 @@
 import { Agent, AgentChat, type AgentChatMessage, Deployment, AgentMode } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Maximize2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -63,6 +63,8 @@ function chatOf(agent: Agent, deployment: Deployment): Promise<AgentChat | null>
     : AgentChat.forDeployment(deployment);
 }
 
+const chatKey = (deploymentId: string | undefined) => ['agent-chat', deploymentId];
+
 /** How long an answer may take to start before the panel says the agent is waking up. */
 const WAKING_AFTER_MS = 1500;
 
@@ -92,8 +94,9 @@ export function DeployedAgentChatPanel({ agent, deployment, trying }: DeployedAg
   const [waking, setWaking] = useState(false);
   const abort = useRef<AbortController | null>(null);
 
+  const queryClient = useQueryClient();
   const { data: chat, isLoading } = useQuery({
-    queryKey: ['agent-chat', deployment?.id],
+    queryKey: chatKey(deployment?.id),
     queryFn: () => chatOf(agent, deployment!),
     enabled: !!deployment,
   });
@@ -137,6 +140,11 @@ export function DeployedAgentChatPanel({ agent, deployment, trying }: DeployedAg
         const target = deployment ?? (await trying!.start());
         const live = chat ?? (await chatOf(agent, target));
         if (!live) throw new Error(t`It has no chat yet. Try again in a moment.`);
+        if (!chat) {
+          // A deployment is on screen before its chat exists: the panel may have read "none" while this one started.
+          await queryClient.cancelQueries({ queryKey: chatKey(target.id) });
+          queryClient.setQueryData(chatKey(target.id), live);
+        }
         for await (const event of live.send(text, { conversationId, signal: controller.signal })) {
           if (event.type !== 'conversation') started();
           if (event.type === 'conversation') {
@@ -154,7 +162,7 @@ export function DeployedAgentChatPanel({ agent, deployment, trying }: DeployedAg
         setSending(false);
       }
     },
-    [agent, chat, conversationId, deployment, sending, t, trying],
+    [agent, chat, conversationId, deployment, queryClient, sending, t, trying],
   );
 
   const newChat = () => {
@@ -244,7 +252,7 @@ export function DeployedAgentChatPanel({ agent, deployment, trying }: DeployedAg
             <MarkdownView value={intro} compact />
           </div>
         )}
-        {deployment && !isLoading && !chat ? (
+        {deployment && !isLoading && !chat && !sending ? (
           <p className="text-muted-foreground" data-testid="deployed-agent-chat-unavailable">
             <Trans>This placement has no chat endpoint yet.</Trans>
           </p>
