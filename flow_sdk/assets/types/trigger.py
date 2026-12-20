@@ -207,9 +207,9 @@ def extract_trigger(ref: FSRef, resolved_id: str) -> list[FSRecord]:
         # the hard way: the trigger indexed, and came back `trigger_type=hook`.
         rec_kwargs.update(row_fields(spec))
         if spec.script is not None:
-            from flow_sdk.tags.envelope import target_of  # noqa: PLC0415
+            from flow_sdk.schema.data_spec.trigger_types import script_fire_target  # noqa: PLC0415
 
-            rec_kwargs["tag_target"] = target_of(RecordType.TRIGGER.value, resolved_id)
+            rec_kwargs["tag_target"] = script_fire_target(resolved_id)
     rec = FSRecord(**rec_kwargs)
     object.__setattr__(rec, "_asset_ref", FSRef(path.resolve()))
     return [rec]

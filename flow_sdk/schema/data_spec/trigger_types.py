@@ -11,6 +11,17 @@ MESSAGE_CLASSIFIER = "builtin_message_classifier"
 #: process outside Flowpad's code (``tags/relay.py``).
 SCRIPT_FIRE_TAG = "user_app.trigger.fire"
 
+#: What a script trigger does when its process ends, when the rule does not say.
+DEFAULT_SCRIPT_RESTART = "on_exit"
+
+
+def script_fire_target(trigger_id: str) -> str:
+    """The target a script trigger's fire carries: the trigger itself. The row's ``tag_target`` and
+    the envelope ``flow trigger fire`` posts are both built here, so they cannot drift apart."""
+    from flow_sdk.tags.envelope import target_of  # noqa: PLC0415
+
+    return target_of("trigger", trigger_id)
+
 
 class TriggerType(StrEnum):
     """Discriminator for Trigger entities. New values: extend here + handle in lifecycle hooks."""

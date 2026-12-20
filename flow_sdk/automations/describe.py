@@ -24,7 +24,7 @@ from flow_sdk.schema.data_spec.automation_spec import (
     WhenPart,
 )
 from flow_sdk.schema.data_spec.trigger_action import ActionType
-from flow_sdk.schema.data_spec.trigger_types import TriggerType
+from flow_sdk.schema.data_spec.trigger_types import DEFAULT_SCRIPT_RESTART, TriggerType
 
 logger = logging.getLogger(__name__)
 
@@ -100,7 +100,7 @@ def describe_when(trigger: Any, catalog: Optional[dict[str, tuple[str, str]]] = 
         schedule = read_schedule(trigger.expr or "", trigger.sched_trigger_type, trigger.timezone)
         return WhenPart(kind=kind, text=schedule_text(schedule) + life_words(trigger), schedule=schedule)
     if kind == "script":
-        script = ScriptWhen(commands=dict(trigger.script_commands), restart=trigger.script_restart or "on_exit")
+        script = ScriptWhen(commands=dict(trigger.script_commands), restart=trigger.script_restart or DEFAULT_SCRIPT_RESTART)
         return WhenPart(kind=kind, text="When its background script fires it", script=script)
     if kind == "event" and getattr(trigger, "awaits_reply", None):
         event = describe_event(str(trigger.tag_pattern or ""), trigger.tag_target, catalog)

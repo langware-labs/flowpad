@@ -18,14 +18,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
-from flow_sdk.utils.process_tree import CAN_KILLPG
+from flow_sdk.schema.data_spec.trigger_types import DEFAULT_SCRIPT_RESTART
 
 if TYPE_CHECKING:  # pragma: no cover
     from flow_sdk.builtin.trigger import Trigger
@@ -34,6 +33,9 @@ logger = logging.getLogger(__name__)
 
 #: A process that ends sooner than this after starting is not started again.
 MIN_UPTIME_SECONDS = 5.0
+
+#: How much of a process's output is read at a time, and the most of an unfinished line that is kept.
+DRAIN_CHUNK_BYTES = 65536
 
 
 @dataclass
@@ -54,12 +56,15 @@ def bind_script_tag(trigger: "Trigger") -> None:
     """A row made or edited on the screen (no file) that has a script: make it the tag row a script
     trigger is — the fire tag, aimed at the row itself. A row with no script is left as it is."""
     if trigger.script_commands:
-        from flow_sdk.schema.data_spec.trigger_types import SCRIPT_FIRE_TAG, TriggerType  # noqa: PLC0415
-        from flow_sdk.tags.envelope import target_of  # noqa: PLC0415
+        from flow_sdk.schema.data_spec.trigger_types import (  # noqa: PLC0415
+            SCRIPT_FIRE_TAG,
+            TriggerType,
+            script_fire_target,
+        )
 
         trigger.trigger_type = TriggerType.TAG
         trigger.tag_pattern = SCRIPT_FIRE_TAG
-        trigger.tag_target = target_of("trigger", str(trigger.id))
+        trigger.tag_target = script_fire_target(str(trigger.id))
 
 
 def script_command(trigger: "Trigger") -> Optional[str]:
@@ -73,13 +78,13 @@ def script_workdir(trigger: "Trigger") -> Path:
     return Path(trigger.asset_ref) if trigger.asset_ref else trigger.data_dir
 
 
-async def sync_trigger_script(trigger: "Trigger", *, replace: bool = False) -> None:
+async def sync_trigger_script(trigger: "Trigger", *, replace: bool) -> None:
     """Make the rule's process match the rule: running while it is on and has a command for this
     machine, stopped otherwise. Idempotent — a re-index leaves a running process alone.
     ``replace=True`` (a create, an edit, a switch) starts it afresh."""
     trigger_id = str(trigger.id)
     command = script_command(trigger) if trigger.enabled else None
-    restart = trigger.script_restart or "on_exit"
+    restart = trigger.script_restart or DEFAULT_SCRIPT_RESTART
     run = _runs.get(trigger_id)
     stale = run is not None and (
         replace or command is None or run.command != command or run.restart != restart or run.supervisor.done()
@@ -98,23 +103,21 @@ async def sync_trigger_script(trigger: "Trigger", *, replace: bool = False) -> N
 async def stop_trigger_script(trigger_id: str) -> None:
     """End the rule's process and everything it started. A rule with none is not an error."""
     run = _runs.pop(trigger_id, None)
-    if run is None:
-        return
-    run.supervisor.cancel()
-    await asyncio.gather(run.supervisor, return_exceptions=True)
-    process = run.process
-    if process is not None and process.returncode is None:
-        from flow_sdk.core.app_ports import kill_trees  # noqa: PLC0415
+    if run is not None:
+        run.supervisor.cancel()
+        await asyncio.gather(run.supervisor, return_exceptions=True)
+        process = run.process
+        if process is not None and process.returncode is None:
+            from flow_sdk.core.app_ports import kill_trees  # noqa: PLC0415
 
-        # By pid, through psutil: Windows has no process group, and the command runs under a shell.
-        await asyncio.to_thread(kill_trees, [process.pid])
-        logger.info("Script trigger %s: process %s stopped", trigger_id, process.pid)
+            # By pid, through psutil: Windows has no process group, and the command runs under a shell.
+            await asyncio.to_thread(kill_trees, [process.pid])
+            logger.info("Script trigger %s: process %s stopped", trigger_id, process.pid)
 
 
 async def stop_trigger_scripts() -> None:
     """Backend shutdown: no rule's process outlives the backend that started it."""
-    for trigger_id in list(_runs):
-        await stop_trigger_script(trigger_id)
+    await asyncio.gather(*(stop_trigger_script(trigger_id) for trigger_id in list(_runs)))
 
 
 async def _supervise(run: ScriptRun, trigger_id: str, name: str, workdir: Path) -> None:
@@ -126,20 +129,21 @@ async def _supervise(run: ScriptRun, trigger_id: str, name: str, workdir: Path) 
             run.process = await _spawn(run.command, trigger_id, name, workdir)
         except (OSError, ValueError) as exc:
             logger.warning("Script trigger %s: could not start %r: %s", name, run.command, exc)
-            break
-        logger.info("Script trigger %s: started pid=%s: %s", name, run.process.pid, run.command)
-        last_line = await _drain(run.process, name)
-        returncode = await run.process.wait()
-        uptime = time.monotonic() - started
-        keep_running = run.restart == "on_exit" and uptime >= MIN_UPTIME_SECONDS
-        logger.warning(
-            "Script trigger %s: process ended with code %s after %.1fs (%s)%s",
-            name,
-            returncode,
-            uptime,
-            "starting it again" if keep_running else "not started again",
-            f": {last_line}" if last_line else "",
-        )
+            keep_running = False
+        else:
+            logger.info("Script trigger %s: started pid=%s: %s", name, run.process.pid, run.command)
+            last_line = await _drain(run.process, name)
+            returncode = await run.process.wait()
+            uptime = time.monotonic() - started
+            keep_running = run.restart == "on_exit" and uptime >= MIN_UPTIME_SECONDS
+            logger.warning(
+                "Script trigger %s: process ended with code %s after %.1fs (%s)%s",
+                name,
+                returncode,
+                uptime,
+                "starting it again" if keep_running else "not started again",
+                f": {last_line}" if last_line else "",
+            )
 
 
 async def _spawn(command: str, trigger_id: str, name: str, workdir: Path) -> asyncio.subprocess.Process:
@@ -147,12 +151,11 @@ async def _spawn(command: str, trigger_id: str, name: str, workdir: Path) -> asy
 
     ``TRIGGER_ID`` is how ``flow trigger fire`` knows which rule to fire; ``flow_env`` is how the
     process reaches THIS Flowpad — the same variables a trigger's ``run_script`` gets."""
-    from flow_sdk.core.compute.exec import flow_env  # noqa: PLC0415
+    from flow_sdk.core.compute.exec import OWN_GROUP, command_env  # noqa: PLC0415
 
-    env = {**os.environ, "TRIGGER_ID": trigger_id, "TRIGGER_NAME": name, **flow_env()}
     pipes = {
         "cwd": str(workdir),
-        "env": env,
+        "env": command_env({"TRIGGER_ID": trigger_id, "TRIGGER_NAME": name}),
         "stdin": asyncio.subprocess.DEVNULL,
         "stdout": asyncio.subprocess.PIPE,
         "stderr": asyncio.subprocess.STDOUT,
@@ -162,20 +165,23 @@ async def _spawn(command: str, trigger_id: str, name: str, workdir: Path) -> asy
             "powershell", "-NoProfile", "-NonInteractive", "-Command", command, **pipes
         )
     else:
-        process = await asyncio.create_subprocess_shell(command, start_new_session=CAN_KILLPG, **pipes)
+        process = await asyncio.create_subprocess_shell(command, **OWN_GROUP, **pipes)
     return process
 
 
 async def _drain(process: asyncio.subprocess.Process, name: str) -> str:
     """Read the process's output to its end, so a full pipe never blocks it. Returns the last line —
     what a script that could not run said."""
-    last_line = ""
-    while True:
-        raw = await process.stdout.readline()
-        if not raw:
-            break
-        line = raw.decode(errors="replace").rstrip()
-        if line:
-            last_line = line
-            logger.debug("Script trigger %s: %s", name, line)
-    return last_line
+    debug = logger.isEnabledFor(logging.DEBUG)
+    last_line = b""
+    pending = b""
+    # By chunk, not by line: a line longer than the stream's limit must not end the read.
+    while chunk := await process.stdout.read(DRAIN_CHUNK_BYTES):
+        *lines, pending = (pending[-DRAIN_CHUNK_BYTES:] + chunk).split(b"\n")
+        for raw in lines:
+            if raw.strip():
+                last_line = raw
+                if debug:
+                    logger.debug("Script trigger %s: %s", name, raw.decode(errors="replace").rstrip())
+    tail = pending if pending.strip() else last_line
+    return tail.decode(errors="replace").rstrip()

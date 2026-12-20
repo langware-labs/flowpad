@@ -67,7 +67,9 @@ def _when_findings(trigger: Any) -> tuple[list[CheckFinding], list[str]]:
     elif kind == "script":
         import sys  # noqa: PLC0415
 
-        here = bool((trigger.script_commands or {}).get(sys.platform, "").strip())
+        from flow_sdk.builtin.trigger_script import script_command  # noqa: PLC0415
+
+        here = script_command(trigger) is not None
         findings.append(CheckFinding(
             area="when", ok=here,
             message="Its script has a command for this computer." if here

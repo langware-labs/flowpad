@@ -167,7 +167,7 @@ function shownCommand(commands: Record<string, string>): string {
 
 /** A script draft as the row's per-platform map. A command the person did not touch keeps the map it was
  *  read from (a file may say a different command per platform); a typed one is saved for every platform. */
-export function scriptCommands(s: AutomationDraft['script']): Record<string, string> {
+function scriptCommands(s: AutomationDraft['script']): Record<string, string> {
   const command = s.command.trim();
   if (command === shownCommand(s.commands)) return s.commands;
   return Object.fromEntries(SCRIPT_PLATFORMS.map((platform) => [platform, command]));
@@ -236,13 +236,12 @@ export function draftFromTrigger(t: ITrigger, schedule?: ScheduleWhen | null, on
   d.name = t.name ?? '';
   d.enabled = t.enabled ?? true;
   if (kind === 'schedule' && schedule) d.schedule = scheduleFromWhen(schedule);
-  d.event = { pattern: t.tag_pattern ?? '', target: t.tag_target ?? '' };
+  // A script trigger's tag is its own, set by the backend: never offered as an event to edit.
+  if (kind !== 'script') d.event = { pattern: t.tag_pattern ?? '', target: t.tag_target ?? '' };
   d.file = { path: t.watch_path ?? '', glob: t.watch_glob ?? '', recursive: !!t.recursive };
   d.hook = { events: [...(t.hook_events ?? [])] };
   const commands = { ...(t.script_commands ?? {}) };
   d.script = { command: shownCommand(commands), restart: t.script_restart ?? 'on_exit', commands };
-  // A script trigger's tag is its own, set by the backend: never offered as an event to edit.
-  if (kind === 'script') d.event = { pattern: '', target: '' };
   d.advanced = { fireOnce: !!t.fire_once, maxFiresPerMinute: t.max_fires_per_minute ?? null };
   d.runsOn = onHub ? { kind: 'hub' } : { kind: 'local', deploymentId: t.runs_on ?? null };
   if (t.deliver_to) d.deliverTo = t.deliver_to;

@@ -18,19 +18,17 @@ import typer
 from typing_extensions import Annotated
 
 from flow_sdk.cli.commands._common import (
-    EXIT_CONNECTION_ERROR,
     EXIT_INVALID_ARG,
-    bad_response_message,
     discover_port,
     fail,
-    local_post,
     ok,
+    post_graph_json,
+    server_error,
 )
-from flow_sdk.schema.data_spec.trigger_types import SCRIPT_FIRE_TAG
+from flow_sdk.schema.data_spec.trigger_types import SCRIPT_FIRE_TAG, script_fire_target
+from flow_sdk.tags.relay import RELAY_PATH
 
 trigger_app = typer.Typer(help="A script trigger's own process: fire its rule.", no_args_is_help=True)
-
-RELAY_PATH = "/api/v1/tags/relay"
 
 
 @trigger_app.command("fire")
@@ -43,8 +41,6 @@ def fire(
     ] = "",
 ) -> None:
     """Fire the script trigger this process belongs to."""
-    import requests  # noqa: PLC0415
-
     trigger_id = trigger.strip() or os.environ.get("TRIGGER_ID", "").strip()
     if not trigger_id:
         fail(EXIT_INVALID_ARG, "NO_TRIGGER", "no rule to fire: pass --trigger or run inside a script trigger's process")
@@ -55,11 +51,6 @@ def fire(
     if not isinstance(payload, dict):
         fail(EXIT_INVALID_ARG, "BAD_DATA", "--data must be a JSON object")
     port = discover_port()
-    envelope = {"tag": SCRIPT_FIRE_TAG, "target": f"trigger:{trigger_id}", "data": payload}
-    try:
-        response = local_post(f"http://127.0.0.1:{port}{RELAY_PATH}", json=envelope, timeout=15)
-    except requests.RequestException as exc:
-        fail(EXIT_CONNECTION_ERROR, "SERVER_UNREACHABLE", str(exc))
-    if response.status_code != 200:
-        fail(EXIT_CONNECTION_ERROR, "NOT_RELAYED", bad_response_message(response))
+    envelope = {"tag": SCRIPT_FIRE_TAG, "target": script_fire_target(trigger_id), "data": payload}
+    post_graph_json(f"http://127.0.0.1:{port}{RELAY_PATH}", envelope, on_error=server_error)
     ok({"fired": trigger_id})

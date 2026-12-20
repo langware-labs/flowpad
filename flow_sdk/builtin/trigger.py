@@ -1052,7 +1052,7 @@ class Trigger(ProjectedFields, Entity):
         )
 
         if kwargs.get("script_commands"):
-            # A script trigger is a tag row on its own fire tag; its target is set once it has an id.
+            # A script trigger is a tag row on its own fire tag; `bind_script_tag` aims it at itself below.
             from flow_sdk.schema.data_spec.trigger_types import SCRIPT_FIRE_TAG  # noqa: PLC0415
 
             trigger_type = "tag"
@@ -1084,15 +1084,13 @@ class Trigger(ProjectedFields, Entity):
             entity = cls(**kwargs)
         except ValueError as exc:  # pydantic ValidationError is a ValueError
             return ApiFailResponse(message=f"That automation can't be saved: {exc}", status_code=422)
+        from flow_sdk.builtin.trigger_script import bind_script_tag  # noqa: PLC0415
+
+        bind_script_tag(entity)
         problem = await entity.bind_callback()
         if problem:
             return ApiFailResponse(message=problem, status_code=422)
         await entity.save()
-        if entity.script_commands:
-            from flow_sdk.builtin.trigger_script import bind_script_tag  # noqa: PLC0415
-
-            bind_script_tag(entity)
-            await entity.update()
         await entity.link_process()
         # The one arming seam: it also applies the "runs here" gates (another
         # install's copy, a schedule placed on another machine) the indexer path
