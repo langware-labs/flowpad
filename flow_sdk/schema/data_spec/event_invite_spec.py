@@ -55,26 +55,10 @@ class EventAnswer(DataSpec):
     answer: Literal["accepted", "maybe", "declined"]
 
 
-def _attachment(kind: str, event_id: str, payload: dict) -> dict:
-    from flow_sdk.builtin.flow_message import value_attachment  # noqa: PLC0415 — builtin imports data_spec
-
-    return value_attachment(kind, event_id, payload)
-
-
-def invite_attachment(invite: EventInvite) -> dict:
-    return _attachment(EVENT_INVITE_TYPE, invite.event_id, invite.model_dump(mode="json", exclude_defaults=True))
-
-
-def answer_attachment(answer: EventAnswer) -> dict:
-    return _attachment(EVENT_ANSWER_TYPE, answer.event_id, answer.model_dump(mode="json"))
-
-
 __all__ = [
     "EVENT_ANSWER_TYPE",
     "EVENT_INVITE_TYPE",
     "EventAnswer",
     "EventInvite",
     "InvitedPerson",
-    "answer_attachment",
-    "invite_attachment",
 ]

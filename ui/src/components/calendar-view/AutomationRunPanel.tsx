@@ -10,7 +10,7 @@ import { useProjectName } from '@src/hooks/use-project-name';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { dayAndTime, formatter, type AutomationRun } from './calendar-entries';
-import { useHowOften } from './CalendarEntryList';
+import { useHowOften } from './run-words';
 
 function Row({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
   return (

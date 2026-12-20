@@ -2,8 +2,9 @@
 (``event_invite_spec``), and each person's own calendar holds the event.
 
 A message from the hub that carries an invitation naming this machine's person becomes an entry on their
-own calendar; one that carries an answer sets that person's answer on the organizer's entry. The calendar
-is whichever driver holds Flowpad's own events (``own_events``) — found by what it declares, never by name.
+own calendar (``take``). What the invited people answered is read by the organizer's calendar when it is
+pulled (``answers_in``). The calendar is whichever driver holds Flowpad's own events (``own_events``) —
+found by what it declares, never by name.
 What this machine's person sends is written by the surface that sends it (it already has the entry).
 """
 
@@ -54,11 +55,10 @@ def _is_me(address: str) -> bool:
     return bool(address) and address in {local_email(), local_user_id().lower()}
 
 
-async def _entry_id(source: Any, event_id: str) -> Optional[str]:
+async def _on_calendar(source: Any, event_id: str) -> bool:
     from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
 
-    kept = await SourceItem.get_one({"data_source_id": str(source.id), "item_key": event_id})
-    return str(kept.id) if kept is not None else None
+    return await SourceItem.get_one({"data_source_id": str(source.id), "item_key": event_id}) is not None
 
 
 async def answers_in(conversation_id: str, event_id: str) -> dict[str, str]:
@@ -80,26 +80,26 @@ async def answers_in(conversation_id: str, event_id: str) -> dict[str, str]:
     return answers
 
 
-async def take(message_id: str) -> Optional[str]:
-    """Put the invitation one arrived message carries on the person's own calendar. Returns ``invited``, or None
-    for a message that invites nobody here. (An ANSWER is not taken here: the calendar reads the answers of its
+async def take(message_id: str) -> bool:
+    """Put the invitation one arrived message carries on the person's own calendar. Returns whether it
+    did: False for a message that invites nobody here. (An ANSWER is not taken here: the calendar reads the answers of its
     own events when it is pulled — ``answers_in``.)"""
     from flow_sdk.builtin.flow_message import FlowMessage, carried_value  # noqa: PLC0415
     from flow_sdk.schema.data_spec.event_invite_spec import EVENT_INVITE_TYPE, EventInvite  # noqa: PLC0415
 
     message = await FlowMessage.get_one({"id": message_id}) if message_id else None
     if message is None:
-        return None
+        return False
     invited = carried_value(message.attachment, EVENT_INVITE_TYPE)
     if invited is None:
-        return None
+        return False
     source = await ensure_user_calendar()
     if source is None:
-        return None
+        return False
     invite = EventInvite.model_validate(invited[1])
     # Only someone it names is invited; an invitation already on the calendar keeps the answer given.
-    if not any(_is_me(p.address) for p in invite.attendees) or await _entry_id(source, invite.event_id):
-        return None
+    if not any(_is_me(p.address) for p in invite.attendees) or await _on_calendar(source, invite.event_id):
+        return False
     await source.create_item({
         "uid": invite.event_id, "title": invite.title, "text": invite.text or None,
         "start": invite.start.isoformat(), "end": invite.end.isoformat(), "all_day": invite.all_day,
@@ -108,13 +108,13 @@ async def take(message_id: str) -> Optional[str]:
         "attendees": [{"name": p.name, "address": p.address, "me": _is_me(p.address)} for p in invite.attendees],
         "conversation_id": str(message.conversation_id or ""), "message_id": str(message.id),
     })
-    return "invited"
+    return True
 
 
 async def _safely(message_id: str) -> None:
     try:
-        if did := await take(message_id):
-            logger.info("[event-invites] message %s: %s", message_id, did)
+        if await take(message_id):
+            logger.info("[event-invites] message %s: its invitation is on the calendar", message_id)
     except Exception:  # noqa: BLE001 — one message's invitation must not take the bus down
         logger.exception("[event-invites] message %s was not put on the calendar", message_id)
 
@@ -135,8 +135,3 @@ def start() -> None:
         add_detached_done_callback(task, _INFLIGHT.discard)
 
     _UNSUBSCRIBE.append(on_tag(CONVERSATION_MESSAGE_TAG, _on))
-
-
-def stop() -> None:
-    while _UNSUBSCRIBE:
-        _UNSUBSCRIBE.pop()()

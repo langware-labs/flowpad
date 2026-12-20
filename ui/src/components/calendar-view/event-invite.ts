@@ -11,7 +11,7 @@ import type {
   FlowMessage,
 } from '@sdk';
 import { createConversationForShare } from '@sdk/entities/conversation-send';
-import { carriedValue } from '@sdk/entities/flow-message';
+import { carriedValue, valueAttachment } from '@sdk/entities/flow-message';
 import { sendReply } from '@sdk/entities/notifications';
 
 export const EVENT_INVITE_TYPE = 'event_invite';
@@ -49,12 +49,6 @@ export function invitedPerson(p: ConversationParticipant): InvitedPerson | null 
   return address ? { name: p.name || '', address } : null;
 }
 
-const carried = (kind: string, id: string, value: object) => ({
-  attachment_type: 'type_id' as const,
-  data: `${kind}-${id}`,
-  prompt_preview: JSON.stringify(value),
-});
-
 /** Start a conversation with the invited people and send the invitation into it. */
 export async function sendInvite(
   invite: EventInvite,
@@ -63,7 +57,7 @@ export async function sendInvite(
 ): Promise<{ conversationId: string; messageId: string }> {
   const { conversation_id: conversationId } = await createConversationForShare({ members, title: invite.title });
   const sent = await sendReply({ conversationId }, text, [], {
-    attachment: [carried(EVENT_INVITE_TYPE, invite.event_id, invite)],
+    attachment: [valueAttachment(EVENT_INVITE_TYPE, invite.event_id, invite)],
   });
   return { conversationId, messageId: sent.id ?? '' };
 }
@@ -81,6 +75,6 @@ export async function answerEvent(
   if (!conversationId || !uid || !mine?.address) return;
   await sendReply({ conversationId }, text, [], {
     ...(messageId ? { replyToId: messageId } : {}),
-    attachment: [carried(EVENT_ANSWER_TYPE, uid, { event_id: uid, attendee: mine.address, answer })],
+    attachment: [valueAttachment(EVENT_ANSWER_TYPE, uid, { event_id: uid, attendee: mine.address, answer })],
   });
 }

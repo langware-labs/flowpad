@@ -15,7 +15,8 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { ViewType } from '@src/types/ViewType';
 import { isInvitation, type CalendarEntry } from './calendar-entries';
 import { ANSWER, eventOf, PARTSTAT } from './entry-event';
-import { answerEvent, type FlowEventData } from './event-invite';
+import type { FlowEventData } from './event-invite';
+import { useAnswerEvent } from './use-calendar';
 
 interface Props {
   /** Null: the address names an entry that is not stored (it was deleted, or left the window). */
@@ -27,6 +28,7 @@ interface Props {
 
 export function CalendarEntryPanel({ entry, source, spec, onClose }: Props) {
   const { t } = useLingui();
+  const answerOwn = useAnswerEvent();
   const { navigation } = useDockNavigation();
   const { dir } = useLocaleInfo();
   const close = (
@@ -114,10 +116,8 @@ export function CalendarEntryPanel({ entry, source, spec, onClose }: Props) {
           key={entry.id}
           answer={PARTSTAT[data.my_answer ?? 'none']}
           onAnswer={async (value) => {
-            const said = { accepted: t`Yes`, tentative: t`Maybe`, declined: t`No` }[value];
-            const title = data.title || t`Untitled event`;
             // An answer to another Flowpad person's invitation also tells the conversation it came in.
-            if (own) await answerEvent(source, entry, ANSWER[value], `${said}: ${title}`);
+            if (own) await answerOwn(source, entry, value);
             else await source.answerItem(entry.id, ANSWER[value]);
           }}
         />

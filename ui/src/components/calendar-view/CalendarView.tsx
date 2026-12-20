@@ -58,7 +58,12 @@ export function CalendarView() {
   const now = useToday();
   const { specs, specFor, sources, loading: sourcesLoading } = useCalendarSources();
   const { entries, loading: entriesLoading, reading } = useCalendarEntries(sources);
-  const { runs, refetch: refetchRuns } = useAutomationRuns(now);
+  // The picked marks ride the address. The runs are not asked for while the marks leave the automations out —
+  // unless the address names a row, which may be a run.
+  const marks = currentDock?.options?.show;
+  const { runs, refetch: refetchRuns } = useAutomationRuns(now, {
+    enabled: !marks || !!openId || marks.split(',').includes(AUTOMATIONS_CHANNEL),
+  });
   const sourceOf = (entry: CalendarEntry) => sources.find((s) => s.id === entry.sourceId);
   // The add dialog, and the calendar it opens on when one was pressed.
   const [adding, setAdding] = useState<{ initial?: SourceChoice } | null>(null);
@@ -80,8 +85,7 @@ export function CalendarView() {
 
   // The picked marks ride the address. Every mark is lit by default; a click shows only that one, or all again when
   // it is already the only one; ⌘/Ctrl-click adds or removes it.
-  const shown = currentDock?.options?.show;
-  const selected = useMemo(() => (shown ? new Set(shown.split(',').filter(Boolean)) : NO_MARKS), [shown]);
+  const selected = useMemo(() => (marks ? new Set(marks.split(',').filter(Boolean)) : NO_MARKS), [marks]);
   const filtering = selected.size > 0;
   const lit = (key: string) => !filtering || selected.has(key);
 

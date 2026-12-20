@@ -61,6 +61,9 @@ class CalendarSource(RecordSource):
     future_days: ClassVar[int] = 90
     #: A calendar is one person's, unless a driver says otherwise.
     supports_projects: ClassVar[bool] = False
+    #: The calendar Flowpad's own events live on, one per person and made by itself: how machinery finds "the
+    #: person's own calendar" without a driver name.
+    own_events: ClassVar[bool] = False
     lists_everything: ClassVar[bool] = True
     #: The window is the family's own, never the row's "since last pull" floor.
     windowed: ClassVar[bool] = False

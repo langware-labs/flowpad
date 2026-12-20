@@ -9,6 +9,7 @@ import {
   taskReporter,
   type TaskViewer,
 } from '@sdk';
+import { valueAttachment } from '@sdk/entities/flow-message';
 import { sendReply } from '@sdk/entities/notifications';
 import { Button, buttonVariants } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
@@ -159,13 +160,7 @@ export function HelpRequestBar({
         [],
         form
           ? {
-              attachment: [
-                {
-                  attachment_type: 'type_id',
-                  data: `${MESSAGE_FORM_TYPE}-${form.form_id}`,
-                  prompt_preview: JSON.stringify(form),
-                },
-              ],
+              attachment: [valueAttachment(MESSAGE_FORM_TYPE, form.form_id, form)],
             }
           : undefined,
       );

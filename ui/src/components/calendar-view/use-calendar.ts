@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
 import {
   ExpressionNode,
@@ -25,6 +26,8 @@ import {
   type AutomationRun,
   type CalendarEntry,
 } from './calendar-entries';
+import { ANSWER } from './entry-event';
+import { answerEvent } from './event-invite';
 
 /** The days of automation runs the calendar shows, around today: what a calendar source keeps (`CalendarSource`). */
 const RUNS_PAST_DAYS = 30;
@@ -118,6 +121,20 @@ export function useOwnEvent(eventId: string): { entry: CalendarEntry | null; sou
   const { entries } = useCalendarEntries(own, requestOf);
   const entry = entries[0] ?? null;
   return { entry, source: (entry && own.find((s) => s.id === entry.sourceId)) || null };
+}
+
+/** Answering an invitation to a Flowpad event: on the person's own calendar, and as a reply in the conversation
+ *  the invitation came in. */
+export function useAnswerEvent() {
+  const { t } = useLingui();
+  return useCallback(
+    (source: DataSource, entry: CalendarEntry, value: keyof typeof ANSWER) => {
+      const said = { accepted: t`Yes`, tentative: t`Maybe`, declined: t`No` }[value];
+      const title = entry.data.title || t`Untitled event`;
+      return answerEvent(source, entry, ANSWER[value], `${said}: ${title}`);
+    },
+    [t],
+  );
 }
 
 /** How many of today's meetings the person has not answered, over all their calendars, live. */

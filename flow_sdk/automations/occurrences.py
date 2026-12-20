@@ -45,28 +45,27 @@ def _session_of(trigger: Any) -> Optional[str]:
     return None
 
 
-def _fires(trigger: Any, start: datetime, end: datetime) -> list[datetime]:
-    """The times the rule's schedule fires in ``[start, end)``; none for a schedule that cannot be read."""
+def _next(trigger: Any, count: int, after: datetime) -> list[datetime]:
+    """The rule's next ``count`` fires after ``after``, within its own end; none for a schedule that cannot be read."""
     from flow_sdk.automations.schedule import next_fire_times  # noqa: PLC0415
 
-    limit = lifecycle.runs_left(trigger)
     try:
-        times = next_fire_times(trigger.expr or "", trigger.sched_trigger_type, trigger.timezone,
-                                MAX_FIRES if limit is None else min(limit, MAX_FIRES), start)
+        times = next_fire_times(trigger.expr or "", trigger.sched_trigger_type, trigger.timezone, count, after)
     except (ValueError, KeyError, TypeError):
         return []
     until = getattr(trigger, "expires_at", None)
-    return [t for t in times if t < end and (until is None or t <= until)]
+    return [t for t in times if until is None or t <= until]
+
+
+def _fires(trigger: Any, start: datetime, end: datetime) -> list[datetime]:
+    """The times the rule's schedule fires in ``[start, end)``."""
+    limit = lifecycle.runs_left(trigger)
+    return [t for t in _next(trigger, MAX_FIRES if limit is None else min(limit, MAX_FIRES), start) if t < end]
 
 
 def many_a_day(trigger: Any, now: datetime) -> bool:
     """Whether the schedule fires more than once on some day: its first fires come under a day apart."""
-    from flow_sdk.automations.schedule import next_fire_times  # noqa: PLC0415
-
-    try:
-        first = next_fire_times(trigger.expr or "", trigger.sched_trigger_type, trigger.timezone, 2, now)
-    except (ValueError, KeyError, TypeError):
-        return False
+    first = _next(trigger, 2, now)
     return len(first) == 2 and first[1].astimezone().date() == first[0].astimezone().date()
 
 
@@ -84,14 +83,13 @@ def upcoming(trigger: Any, start: datetime, end: datetime, *, dense: bool) -> di
 
 
 def _fires_between(trigger: Any, opens: datetime, closes: datetime) -> bool:
-    from flow_sdk.automations.schedule import next_fire_times  # noqa: PLC0415
+    nxt = _next(trigger, 1, opens)
+    return bool(nxt) and nxt[0] < closes
 
-    try:
-        nxt = next_fire_times(trigger.expr or "", trigger.sched_trigger_type, trigger.timezone, 1, opens)
-    except (ValueError, KeyError, TypeError):
-        return False
-    until = getattr(trigger, "expires_at", None)
-    return bool(nxt) and nxt[0] < closes and (until is None or nxt[0] <= until)
+
+def _day_status(held: Optional[AutomationOccurrence], otherwise: str) -> str:
+    """A day's row: failed once any of its runs failed, else as its latest run (or what is to come) says."""
+    return "failed" if held is not None and held.status == "failed" else otherwise
 
 
 def _ran(run: AutomationRun) -> str:
@@ -106,6 +104,7 @@ async def occurrences(start: datetime, end: datetime, *, now: Optional[datetime]
     from flow_sdk.builtin.trigger import Trigger  # noqa: PLC0415
     from flow_sdk.builtin.trigger_arming import is_foreign_copy  # noqa: PLC0415
     from flow_sdk.fs_store.operations.trigger_log import discover  # noqa: PLC0415
+    from flow_sdk.utils.serialization import iso_to_utc  # noqa: PLC0415
 
     now = now or datetime.now(timezone.utc)
     rules = [t for t in await Trigger.every()
@@ -125,16 +124,15 @@ async def occurrences(start: datetime, end: datetime, *, now: Optional[datetime]
         # What happened: the log, a run a row — or, for a rule that runs all day long, a day a row.
         runs = [r for r in fold(rows.rows_for(str(rule.id), rule.name)) if not r.is_test and r.status != "skipped"]
         for run in reversed(runs):  # oldest first, so a day's row ends as its latest run left it
-            at = datetime.fromisoformat(run.ts)
-            at = at if at.tzinfo else at.replace(tzinfo=timezone.utc)
-            if not start <= at < min(end, now):
+            at = iso_to_utc(run.ts)
+            if at is None or not start <= at < min(end, now):
                 continue
             if dense:
                 day = at.astimezone().date()
                 held = found.get(day.isoformat())
                 found[day.isoformat()] = AutomationOccurrence(
                     id=f"{rule.id}_{day.isoformat()}", start=_all_day(day), run_id=run.id,
-                    status="failed" if held is not None and held.status == "failed" else _ran(run),
+                    status=_day_status(held, _ran(run)),
                     runs=(held.runs if held else 0) + 1, agentic_process_id=run.agentic_process_id, **common,
                 )
             else:
@@ -152,7 +150,7 @@ async def occurrences(start: datetime, end: datetime, *, now: Optional[datetime]
                     held = found.get(key)
                     found[key] = AutomationOccurrence(
                         id=f"{rule.id}_{key}", start=_all_day(at), runs=held.runs if held else 0,
-                        status="failed" if held is not None and held.status == "failed" else "upcoming",
+                        status=_day_status(held, "upcoming"),
                         run_id=held.run_id if held else None,
                         agentic_process_id=held.agentic_process_id if held else None, **common)
         out.extend(found.values())

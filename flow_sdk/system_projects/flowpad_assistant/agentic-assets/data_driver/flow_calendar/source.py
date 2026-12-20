@@ -17,6 +17,7 @@ invited person's.
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any, ClassVar, Optional
 
 from flow_sdk.api.api_types.identifier import mint_uuid
@@ -55,8 +56,6 @@ class FlowCalendarSource(CalendarSource, CollectionSource, EntryAnswering):
     Config = FlowCalendarConfig
     provider = "flow_calendar"
     identity_config_key = "principal"
-    #: The calendar Flowpad's own events live on, one per principal: machinery that needs "the person's own
-    #: calendar" finds this driver by that, not by name.
     own_events: ClassVar[bool] = True
     #: An answer to an invitation arrives as a conversation message: pull when one lands.
     bus_topics: ClassVar[tuple[str, ...]] = (ARRIVED_TAG,)
@@ -81,7 +80,8 @@ class FlowCalendarSource(CalendarSource, CollectionSource, EntryAnswering):
     async def _answered(self, key: str, kept: FlowEventData) -> FlowEventData:
         """The entry with what its invited people answered so far. The person's own answer is theirs to give
         (``answer_entry``), never read from a message."""
-        if not kept.conversation_id or not any(not p.me for p in kept.attendees):
+        # An event that is over is not asked about again: a pass reads only the conversations of what is ahead.
+        if not kept.conversation_id or kept.end < datetime.now(timezone.utc) or all(p.me for p in kept.attendees):
             return kept
         from flow_sdk.stream_inbox.event_invites import answers_in  # noqa: PLC0415
 
@@ -94,7 +94,10 @@ class FlowCalendarSource(CalendarSource, CollectionSource, EntryAnswering):
         return kept if people == tuple(kept.attendees) else kept.model_copy(update={"attendees": people})
 
     async def _lookup(self, key: str) -> Optional[FlowEventData]:
-        return (await self._kept()).get(key)
+        from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
+
+        row = await SourceItem.find_existing(self.binding.source_id, self.origin(key))
+        return row.data if row is not None and isinstance(row.data, FlowEventData) else None
 
     def _item(self, key: str, raw: FlowEventData) -> SourceItemSpec:
         return SourceItemSpec(origin=self.origin(key), data=raw)

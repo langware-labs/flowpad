@@ -1,8 +1,8 @@
 import { useLingui } from '@lingui/react/macro';
 import { isInvitation } from '@src/components/calendar-view/calendar-entries';
-import { ANSWER, eventOf, PARTSTAT } from '@src/components/calendar-view/entry-event';
-import { answerEvent, type EventInvite } from '@src/components/calendar-view/event-invite';
-import { useOwnEvent } from '@src/components/calendar-view/use-calendar';
+import { eventOf, PARTSTAT } from '@src/components/calendar-view/entry-event';
+import type { EventInvite } from '@src/components/calendar-view/event-invite';
+import { useAnswerEvent, useOwnEvent } from '@src/components/calendar-view/use-calendar';
 import { AnswerRow } from '@src/components/ics-viewer/AnswerRow';
 import { EventCard } from '@src/components/ics-viewer/IcsViewer';
 import type { IcsEvent } from '@src/components/ics-viewer/parse-ics';
@@ -15,6 +15,7 @@ import type { IcsEvent } from '@src/components/ics-viewer/parse-ics';
 export function EventInviteCard({ invite }: { invite: EventInvite }) {
   const { t } = useLingui();
   const { entry, source } = useOwnEvent(invite.event_id);
+  const answerEvent = useAnswerEvent();
   const start = new Date(invite.start);
   const end = new Date(invite.end);
   if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return null;
@@ -41,10 +42,7 @@ export function EventInviteCard({ invite }: { invite: EventInvite }) {
       {entry && source && isInvitation(entry) && (
         <AnswerRow
           answer={PARTSTAT[entry.data.my_answer ?? 'none']}
-          onAnswer={async (value) => {
-            const said = { accepted: t`Yes`, tentative: t`Maybe`, declined: t`No` }[value];
-            await answerEvent(source, entry, ANSWER[value], `${said}: ${invite.title}`);
-          }}
+          onAnswer={(value) => answerEvent(source, entry, value)}
         />
       )}
     </div>

@@ -10,27 +10,29 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from flow_sdk.builtin.flow_message import FlowMessage
+from flow_sdk.builtin.flow_message import FlowMessage, value_attachment
 from flow_sdk.builtin.source_item import SourceItem
 from flow_sdk.schema.data_spec.event_invite_spec import (
+    EVENT_ANSWER_TYPE,
+    EVENT_INVITE_TYPE,
     EventAnswer,
     EventInvite,
     InvitedPerson,
-    answer_attachment,
-    invite_attachment,
 )
 from flow_sdk.stream_inbox import event_invites
 from tests.pytest_plugin import async_context
 
 pytestmark = pytest.mark.timeout(30)  # do not increase timeout without approval
 
-START = datetime(2026, 12, 20, 10, 0, tzinfo=timezone.utc)
+START = datetime.now(timezone.utc).replace(microsecond=0) + timedelta(days=1)  # ahead: a pass asks about what is to come
 NOA = InvitedPerson(name="Noa Bar", address="noa@acme.test")
 MAYA = InvitedPerson(name="Maya Cohen", address="maya@acme.test")
 
 
-async def _arrives(attachment: dict) -> str:
-    message = await FlowMessage(conversation_id="c1", text="Pricing review", attachment=[attachment]).save()
+async def _arrives(value: EventInvite | EventAnswer) -> str:
+    kind = EVENT_INVITE_TYPE if isinstance(value, EventInvite) else EVENT_ANSWER_TYPE
+    carried = value_attachment(kind, value.event_id, value.model_dump(mode="json"))
+    message = await FlowMessage(conversation_id="c1", text="Pricing review", attachment=[carried]).save()
     return str(message.id)
 
 
@@ -57,8 +59,8 @@ async def test_an_event_made_here_is_kept_and_takes_an_answer_that_arrives():
 
     # A pull lists what is kept, so the event stays as it is — until an invited person answers.
     assert await pulled() == [("Pricing review", "none")]
-    await _arrives(answer_attachment(EventAnswer(event_id="another@flowpad", attendee=MAYA.address, answer="declined")))
-    await _arrives(answer_attachment(EventAnswer(event_id=kept.data.uid, attendee=MAYA.address, answer="accepted")))
+    await _arrives(EventAnswer(event_id="another@flowpad", attendee=MAYA.address, answer="declined"))
+    await _arrives(EventAnswer(event_id=kept.data.uid, attendee=MAYA.address, answer="accepted"))
     assert await pulled() == [("Pricing review", "accepted")]
 
 
@@ -68,9 +70,9 @@ async def test_an_invitation_that_arrives_is_an_entry_to_answer(monkeypatch):
     calendar = await event_invites.ensure_user_calendar()
     invite = EventInvite(event_id="e1@flowpad", title="Roadmap sync", start=START, end=START + timedelta(hours=1),
                          organizer=MAYA, attendees=[NOA])
-    message_id = await _arrives(invite_attachment(invite))
-    assert await event_invites.take(message_id) == "invited"
-    assert await event_invites.take(message_id) is None  # already on the calendar
+    message_id = await _arrives(invite)
+    assert await event_invites.take(message_id) is True
+    assert await event_invites.take(message_id) is False  # already on the calendar
 
     kept = await SourceItem.get_one({"data_source_id": str(calendar.id), "item_key": invite.event_id})
     assert (kept.data.my_answer, kept.data.conversation_id, kept.data.message_id) == ("none", "c1", message_id)
@@ -80,4 +82,4 @@ async def test_an_invitation_that_arrives_is_an_entry_to_answer(monkeypatch):
 
     # An invitation that does not name this person is not theirs.
     other = invite.model_copy(update={"event_id": "e2@flowpad", "attendees": [MAYA]})
-    assert await event_invites.take(await _arrives(invite_attachment(other))) is None
+    assert await event_invites.take(await _arrives(other)) is False

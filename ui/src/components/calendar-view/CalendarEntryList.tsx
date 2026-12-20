@@ -2,7 +2,8 @@
 import { memo, useMemo } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { Repeat, Zap } from 'lucide-react';
-import type { AutomationOccurrence, DataDriver } from '@sdk';
+import type { DataDriver } from '@sdk';
+import { useHowOften } from './run-words';
 import { cn } from '@src/lib/utils';
 import { sourceGlyphs } from '@src/components/data-sources/source-icon';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
@@ -93,39 +94,6 @@ const ROW =
   'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring';
 const ROW_TIME = 'w-44 shrink-0 truncate tabular-nums text-muted-foreground max-md:w-32 max-md:text-xs';
 const ROW_CHIP = 'inline-flex shrink-0 items-center rounded border px-1 text-[10px] font-semibold';
-
-/** How often an automation runs, in the few words a row has room for ("Every day", "Every 10 min"). */
-export function useHowOften(): (run: AutomationOccurrence) => string {
-  const { t, i18n } = useLingui();
-  const locale = i18n.locale || undefined;
-  return (run) => {
-    const when = run.when;
-    switch (when?.preset) {
-      case 'daily':
-        return t`Every day`;
-      case 'weekdays':
-        return t`Weekdays`;
-      case 'weekly': {
-        // 4 Oct 2026 is a Sunday.
-        const day = formatter(locale, { weekday: 'long' }).format(new Date(2026, 9, 4 + (when.weekday ?? 0)));
-        return t`Every ${day}`;
-      }
-      case 'monthly':
-        return t`Every month`;
-      case 'every': {
-        const seconds = when.interval_seconds ?? 0;
-        const hours = seconds / 3600;
-        const minutes = Math.round(seconds / 60);
-        if (seconds % 3600 === 0) return hours === 1 ? t`Every hour` : t`Every ${hours} hours`;
-        return t`Every ${minutes} min`;
-      }
-      case 'once':
-        return t`Once`;
-      default:
-        return run.all_day ? t`Several times a day` : '';
-    }
-  };
-}
 
 /** One run of an automation: when, its name, how often it runs — and how it ended, once it ran. */
 const RunRow = memo(function RunRow({
