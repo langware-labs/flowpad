@@ -51,6 +51,8 @@ _SERVES_RETRY_SECONDS = 60.0
 _list_cache: dict[str, tuple[float, list[APIEndpointOffer]]] = {}
 #: "<instance>:<endpoint id>" -> (good until, {kind: vendor host})
 _serves_cache: dict[str, tuple[float, dict[str, str]]] = {}
+#: (instance, kind, model) -> the endpoint id that last served it: where the next call's walk starts.
+last_good_endpoint: dict[tuple[str, str, str], str] = {}
 #: The chain read in flight, per "<instance>:<endpoint id>" and event loop: callers that miss at the
 #: same moment join it instead of each sending the same read.
 _serves_inflight: dict[tuple[str, int], asyncio.Future] = {}
@@ -117,6 +119,7 @@ def invalidate_api_endpoint_listing() -> None:
     _list_cache.pop(get_instance_settings().instance_name, None)
     _serves_cache.clear()
     _serves_inflight.clear()
+    last_good_endpoint.clear()
     _sealed_cache = None
 
 
@@ -260,5 +263,6 @@ __all__ = [
     "endpoints_serving",
     "fetch_hub_api_endpoints",
     "invalidate_api_endpoint_listing",
+    "last_good_endpoint",
     "sealed_endpoint",
 ]
