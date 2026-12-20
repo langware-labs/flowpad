@@ -40,6 +40,7 @@ async def test_a_daily_schedule_is_a_row_per_fire_and_a_past_one_says_how_it_end
     ran = NOW.replace(hour=8)
     rows = await _rows(monkeypatch, [daily], [_ran(daily, ran), _ran(daily, ran - timedelta(days=1), error="boom")])
     assert [(r.status, r.all_day) for r in rows] == [("failed", False), ("done", False)] + [("upcoming", False)] * 3
+    assert [r.error for r in rows[:2]] == ["boom", None]  # a failed row says why
     assert datetime.fromisoformat(rows[1].start) == ran and rows[1].when.preset == "daily"
     assert len({r.id for r in rows}) == len(rows)
 

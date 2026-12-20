@@ -351,6 +351,8 @@ class AutomationOccurrence(DataSpec):
     #: The latest run this row stands for, and the session it started.
     run_id: Optional[str] = None
     agentic_process_id: Optional[str] = None
+    #: What went wrong, for a row that failed: the failed run's own words (the day's latest, on an all-day row).
+    error: Optional[str] = None
     #: A one-time callback a session set for itself: that session, and its name.
     session_type_id: Optional[str] = None
     session_name: Optional[str] = None

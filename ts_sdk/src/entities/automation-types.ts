@@ -334,6 +334,8 @@ export interface AutomationOccurrence {
   runs: number;
   run_id?: string | null;
   agentic_process_id?: string | null;
+  /** What went wrong, for a row that failed. */
+  error?: string | null;
   /** A one-time callback a session set for itself: that session, and its name. */
   session_type_id?: string | null;
   session_name?: string | null;

@@ -96,6 +96,11 @@ def _ran(run: AutomationRun) -> str:
     return "failed" if run.status == "failed" else "running" if run.status == "running" else "done"
 
 
+def _why_failed(run: AutomationRun) -> Optional[str]:
+    """A failed run's reason: its error, else the sentence the log gave it. None for a run that did not fail."""
+    return (run.error or run.why or None) if run.status == "failed" else None
+
+
 async def occurrences(start: datetime, end: datetime, *, now: Optional[datetime] = None) -> list[AutomationOccurrence]:
     """Every run of the person's own schedules in ``[start, end)``, in time order."""
     from flow_sdk.automations.describe import _Names, kind_of  # noqa: PLC0415
@@ -133,12 +138,13 @@ async def occurrences(start: datetime, end: datetime, *, now: Optional[datetime]
                 found[day.isoformat()] = AutomationOccurrence(
                     id=f"{rule.id}_{day.isoformat()}", start=_all_day(day), run_id=run.id,
                     status=_day_status(held, _ran(run)),
-                    runs=(held.runs if held else 0) + 1, agentic_process_id=run.agentic_process_id, **common,
+                    runs=(held.runs if held else 0) + 1, agentic_process_id=run.agentic_process_id,
+                    error=_why_failed(run) or (held.error if held else None), **common,
                 )
             else:
                 found[run.ts] = AutomationOccurrence(
                     id=f"{rule.id}_{int(at.timestamp())}", start=at.isoformat(), status=_ran(run), run_id=run.id,
-                    runs=1, agentic_process_id=run.agentic_process_id, **common,
+                    runs=1, agentic_process_id=run.agentic_process_id, error=_why_failed(run), **common,
                 )
         # What is still to come, while the rule is on. A day that already has runs stays one row, still open.
         if rule.enabled and lifecycle.status(rule) == "active" and now < end:
@@ -151,7 +157,7 @@ async def occurrences(start: datetime, end: datetime, *, now: Optional[datetime]
                     found[key] = AutomationOccurrence(
                         id=f"{rule.id}_{key}", start=_all_day(at), runs=held.runs if held else 0,
                         status=_day_status(held, "upcoming"),
-                        run_id=held.run_id if held else None,
+                        run_id=held.run_id if held else None, error=held.error if held else None,
                         agentic_process_id=held.agentic_process_id if held else None, **common)
         out.extend(found.values())
     out.sort(key=lambda o: (o.start, o.name.casefold(), o.id))

@@ -7,6 +7,7 @@ import { Card } from '@src/components/ui/card';
 import { nextRunOf, useAutomationWords } from '@src/components/automations/automation-words';
 import { useAutomation } from '@src/hooks/automations/useAutomations';
 import { useProjectName } from '@src/hooks/use-project-name';
+import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { dayAndTime, formatter, type AutomationRun } from './calendar-entries';
@@ -68,6 +69,12 @@ export function AutomationRunPanel({ row, onClose }: Props) {
   // A run that went well reads as it does on its row.
   const lastStatus = !last ? '' : last.status === 'succeeded' ? t`Done` : words.status(last.status);
   const session = run.session_name || '';
+  // A row that already ran says how THAT run went — and, when it failed, why.
+  const ran = run.status !== 'upcoming';
+  const ended = { done: t`Done`, failed: t`Failed`, running: t`Running`, upcoming: '' }[run.status];
+  const ranAt = dayAndTime(row.start, now, locale);
+  const times = run.runs;
+  const ranLine = run.all_day ? t`Ran ${times} times` : t`Ran · ${ranAt}`;
   const trigger = run.trigger_id;
   return (
     <Card className="p-5 text-sm" data-testid="calendar-run" data-entry={row.id}>
@@ -77,6 +84,26 @@ export function AutomationRunPanel({ row, onClose }: Props) {
         </h2>
         {close}
       </div>
+      {ran && (
+        <div
+          className={cn(
+            'mt-4 rounded-md border p-3',
+            run.status === 'failed' ? 'border-destructive bg-destructive/10' : 'border-border bg-muted/30',
+          )}
+          data-testid="calendar-run-outcome"
+          data-status={run.status}
+        >
+          <div className="font-medium">
+            {ranLine}
+            <span className="text-muted-foreground"> · {ended}</span>
+          </div>
+          {run.error && (
+            <p dir="auto" className="mt-1 whitespace-pre-wrap break-words text-xs" data-testid="calendar-run-error">
+              {run.error}
+            </p>
+          )}
+        </div>
+      )}
       <dl className="mt-4 space-y-3">
         {run.when && (
           <Row icon={CalendarDays}>
@@ -113,11 +140,11 @@ export function AutomationRunPanel({ row, onClose }: Props) {
         </Button>
         <Button
           variant="outline"
-          onClick={() => navigation.openDock(DockPointer.forAutomations({ trigger, tab: 'runs' }))}
+          onClick={() => navigation.openDock(DockPointer.forAutomations({ trigger, tab: 'runs', run: run.run_id }))}
           data-testid="calendar-run-runs"
         >
           <History />
-          <Trans>Runs</Trans>
+          {run.run_id ? <Trans>View run</Trans> : <Trans>Runs</Trans>}
         </Button>
       </div>
     </Card>
