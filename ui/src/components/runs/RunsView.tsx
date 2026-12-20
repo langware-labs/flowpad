@@ -17,6 +17,7 @@
  */
 import { Trans } from '@lingui/react/macro';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Deployment } from '@sdk';
 import apiClient from '@sdk/client';
 import { useOnTag } from '@sdk/react/hooks';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -44,6 +45,13 @@ export function scopeQuery(scope: ProcessRunScope): string {
   }
   const query = params.toString();
   return query ? `&${query}` : '';
+}
+
+/** The cloud deployment a scope names, or null: its runs are on its own machine, not in this computer's list. */
+async function cloudDeployment(scope: ProcessRunScope): Promise<Deployment | null> {
+  if (!scope.deployment_id) return null;
+  const deployment = await Deployment.getById<Deployment>(scope.deployment_id).catch(() => null);
+  return deployment && !deployment.isLocal ? deployment : null;
 }
 
 /**
@@ -79,14 +87,24 @@ export function RunsView({
 
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  /** The machine these runs are on; a cloud one is read through the hub. */
+  const [cloud, setCloud] = useState(false);
+  const [unreachable, setUnreachable] = useState(false);
   const [filters, setFilters] = useState<RunFilterState>(NO_RUN_FILTERS);
 
   const load = useCallback(async () => {
+    const remote = await cloudDeployment(scope);
+    setCloud(!!remote);
     try {
-      const data = await apiClient.get<RunsResponse | null>(`/runs?limit=${PAGE}${scopeQuery(scope)}`);
-      setRuns(data?.runs ?? []);
+      setRuns(
+        remote
+          ? await remote.runs<RunSummary>(PAGE)
+          : ((await apiClient.get<RunsResponse | null>(`/runs?limit=${PAGE}${scopeQuery(scope)}`))?.runs ?? []),
+      );
+      setUnreachable(false);
     } catch {
       // An empty list is the honest fallback; the detail pane explains itself.
+      setUnreachable(!!remote);
     } finally {
       setLoading(false);
     }
@@ -97,9 +115,9 @@ export function RunsView({
   }, [load]);
 
   // A run that starts or finishes should appear without a refresh. Both
-  // families are already on the bus, so this needs no new plumbing.
-  useOnTag('agent.status', () => void load());
-  useOnTag('graph_workflow.done', () => void load());
+  // families are already on the bus, so this needs no new plumbing. A cloud machine's are not on this bus.
+  useOnTag('agent.status', () => void (cloud || load()));
+  useOnTag('graph_workflow.done', () => void (cloud || load()));
 
   const select = useCallback(
     (runId: string | null) => {
@@ -133,7 +151,9 @@ export function RunsView({
           </p>
         ) : shown.length === 0 ? (
           <p className="runs-empty">
-            {runs.length === 0 ? (
+            {unreachable ? (
+              <Trans>Could not reach this cloud machine. It may be paused.</Trans>
+            ) : runs.length === 0 ? (
               <Trans>
                 No runs yet. Anything that spawns a worker — a flow, an agent, a data source — shows up here.
               </Trans>

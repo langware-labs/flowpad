@@ -28,7 +28,7 @@ import {
   turnOnPublicDeployments,
 } from './AgentAutoLaunchTab';
 import { NewDeploymentDialog } from './NewDeploymentDialog';
-import { useVisitorRole } from './AgentVisibilitySection';
+import { useVisitorRole } from './agent-public-access';
 import { defaultInviteSize, MachineSizeChips, useMachineSizeLine } from './MachineSizeChips';
 import { OwnMachineDeploy } from './OwnMachineDeploy';
 
@@ -80,10 +80,7 @@ export function NewDeploymentWizard({
   // The hub's own answer: a visitor budget may be carved from any endpoint the caller may ALLOCATE from
   // (`agent._source_refusal`), which an editor can and an admin of nothing else cannot.
   const { endpoints } = useLlmEndpoints();
-  const sources = useMemo(
-    () => fundingSources(endpoints),
-    [endpoints],
-  );
+  const sources = useMemo(() => fundingSources(endpoints), [endpoints]);
   const chosenSource = source || (sources[0] ? endpointTypeId(sources[0].id) : '');
 
   useEffect(() => {

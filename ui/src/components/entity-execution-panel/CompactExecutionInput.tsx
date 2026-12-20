@@ -23,6 +23,8 @@ export interface CompactExecutionInputHandle {
 interface CompactExecutionInputProps {
   onSend: (text: string, files?: File[]) => void | Promise<void>;
   disabled?: boolean;
+  /** Hold sending and keep the typed text, e.g. while an answer arrives in a chat that does not queue messages. */
+  holdSend?: boolean;
   placeholder?: string;
   className?: string;
   /** Optional node rendered between the textarea and the Send button (e.g. a status indicator). */
@@ -33,6 +35,8 @@ interface CompactExecutionInputProps {
   onStop?: () => void | Promise<void>;
   /** Drop the container's top border + background so it nests inside another ribbon. */
   bare?: boolean;
+  /** One rounded row — attach, text, Send — for a composer at the foot of a card. */
+  inline?: boolean;
   /** Optional node rendered at the start of the row (e.g. a mode pill). */
   leadingSlot?: ReactNode;
   /** Shift+Tab handler (e.g. toggle plan mode). Intercepted before the textarea. */
@@ -98,12 +102,14 @@ interface CompactExecutionInputProps {
 export function CompactExecutionInput({
   onSend,
   disabled = false,
+  holdSend = false,
   placeholder,
   className,
   statusSlot,
   running = false,
   onStop,
   bare = false,
+  inline = false,
   onPasteImages,
   allowAttachments = false,
   leadingSlot,
@@ -234,7 +240,7 @@ export function CompactExecutionInput({
 
   // A files-only send is valid — the ref lines ARE the prompt (files can only
   // be non-empty when allowAttachments is on; every add path is gated).
-  const canSend = !!value.trim() || picker.files.length > 0;
+  const canSend = !holdSend && (!!value.trim() || picker.files.length > 0);
 
   const send = useCallback(async () => {
     if (!canSend || disabled) return;
@@ -338,6 +344,75 @@ export function CompactExecutionInput({
   // PromptHistoryList itself owns the "only with more than one prompt" rule.
   const showHistoryList = !!history && history.browsing;
 
+  const attachButton = allowAttachments && (
+    <AttachFilesButton
+      inputId={picker.inputId}
+      onFiles={picker.addFiles}
+      disabled={disabled}
+      title={t`Attach files`}
+      testId="entity-execution-attach"
+    />
+  );
+  const textarea = (
+    <textarea
+      ref={taRef}
+      dir={textDir}
+      value={value}
+      onChange={(e) => setValue(e.target.value)}
+      onPaste={handlePaste}
+      onKeyDown={handleKeyDown}
+      disabled={disabled}
+      placeholder={placeholder ?? t`Message the agent…`}
+      rows={1}
+      aria-label={t`Message the agent`}
+      className={cn(
+        'resize-none overflow-y-hidden bg-background outline-none disabled:opacity-50',
+        inline
+          ? 'min-h-8 min-w-0 flex-1 py-1.5 text-sm'
+          : 'min-h-[48px] w-full rounded-xl border px-4 py-3 text-[15px] transition-colors focus:border-primary',
+      )}
+      data-testid="entity-execution-input"
+    />
+  );
+  const sendControls = (
+    <>
+      {statusSlot}
+      {/* While running, Send stays available for non-empty drafts (it
+          enqueues); Stop sits beside it. */}
+      {(!showStop || canSend) && (
+        <button
+          type="button"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            void send();
+          }}
+          disabled={disabled || !canSend}
+          title={showStop ? t`Queue message` : t`Send`}
+          aria-label={showStop ? t`Queue message` : t`Send message`}
+          className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-primary"
+          data-testid="entity-execution-send"
+        >
+          <Send className="h-3.5 w-3.5 rtl:-scale-x-100" />
+        </button>
+      )}
+      {showStop && (
+        <button
+          type="button"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            void onStop?.();
+          }}
+          title={t`Stop generating`}
+          aria-label={t`Stop generating`}
+          className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-muted text-foreground transition-colors hover:bg-destructive hover:text-destructive-foreground"
+          data-testid="entity-execution-stop"
+        >
+          <Square className="h-3.5 w-3.5 fill-current" />
+        </button>
+      )}
+    </>
+  );
+
   return (
     <div
       ref={rootRef}
@@ -355,20 +430,15 @@ export function CompactExecutionInput({
         disabled={disabled}
         onRemoveAt={picker.removeAt}
       />
-      <textarea
-        ref={taRef}
-        dir={textDir}
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onPaste={handlePaste}
-        onKeyDown={handleKeyDown}
-        disabled={disabled}
-        placeholder={placeholder ?? t`Message the agent…`}
-        rows={1}
-        aria-label={t`Message the agent`}
-        className="min-h-[48px] w-full resize-none overflow-y-hidden rounded-xl border bg-background px-4 py-3 text-[15px] outline-none transition-colors focus:border-primary disabled:opacity-50"
-        data-testid="entity-execution-input"
-      />
+      {inline ? (
+        <div className="flex items-end gap-2 rounded-xl border bg-background px-3 py-1.5 transition-colors focus-within:border-primary">
+          {attachButton}
+          {textarea}
+          {sendControls}
+        </div>
+      ) : (
+        textarea
+      )}
       {showHistoryList && (
         <PromptHistoryList
           entries={history.entries}
@@ -376,56 +446,15 @@ export function CompactExecutionInput({
           onPick={(i) => setValue(history.select(i))}
         />
       )}
-      <div className="flex min-h-8 items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5" data-queue-chip-anchor>
-          {allowAttachments && (
-            <AttachFilesButton
-              inputId={picker.inputId}
-              onFiles={picker.addFiles}
-              disabled={disabled}
-              title={t`Attach files`}
-              testId="entity-execution-attach"
-            />
-          )}
-          {leadingSlot}
+      {!inline && (
+        <div className="flex min-h-8 items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5" data-queue-chip-anchor>
+            {attachButton}
+            {leadingSlot}
+          </div>
+          <div className="ms-auto flex shrink-0 items-center gap-2">{sendControls}</div>
         </div>
-        <div className="ms-auto flex shrink-0 items-center gap-2">
-          {statusSlot}
-          {/* While running, Send stays available for non-empty drafts (it
-              enqueues); Stop sits beside it. */}
-          {(!showStop || canSend) && (
-            <button
-              type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                void send();
-              }}
-              disabled={disabled || !canSend}
-              title={showStop ? t`Queue message` : t`Send`}
-              aria-label={showStop ? t`Queue message` : t`Send message`}
-              className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-primary"
-              data-testid="entity-execution-send"
-            >
-              <Send className="h-3.5 w-3.5 rtl:-scale-x-100" />
-            </button>
-          )}
-          {showStop && (
-            <button
-              type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                void onStop?.();
-              }}
-              title={t`Stop generating`}
-              aria-label={t`Stop generating`}
-              className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-muted text-foreground transition-colors hover:bg-destructive hover:text-destructive-foreground"
-              data-testid="entity-execution-stop"
-            >
-              <Square className="h-3.5 w-3.5 fill-current" />
-            </button>
-          )}
-        </div>
-      </div>
+      )}
     </div>
   );
 }

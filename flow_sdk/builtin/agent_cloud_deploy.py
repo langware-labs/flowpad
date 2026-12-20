@@ -407,13 +407,13 @@ class MonitorKeyRefusal(StrEnum):
 _MONITOR_KEY_FIXES = {
     MonitorKeyRefusal.DEPLOYMENT_DELETING: "this deployment is being deleted. Deploy again once it is gone.",
     MonitorKeyRefusal.VARIABLE_IS_PLAIN: (
-        "{variable} is set on this deployment as a plain value. Delete it on the Env tab, then deploy again."
+        "{variable} is set on this deployment as a plain value. Delete it in the deployment's Settings, then deploy again."
     ),
     MonitorKeyRefusal.VARIABLE_TAKEN: (
-        "{variable} already holds another secret on this deployment. Delete it on the Env tab, then deploy again."
+        "{variable} already holds another secret on this deployment. Delete it in the deployment's Settings, then deploy again."
     ),
     MonitorKeyRefusal.NOT_SET_UP: (
-        "this hub cannot make Google Cloud keys. Set your own read-only key on the Env tab instead."
+        "this hub cannot make Google Cloud keys. Set your own read-only key in the agent's Settings instead."
     ),
     MonitorKeyRefusal.OWN_KEY_ONLY: (
         "keys from this hub's cloud are for its own team. Set {variable} to a read-only key of your own cloud."
@@ -462,7 +462,7 @@ def funding_warnings(agent: "Agent", ready: "ReadinessSpec") -> list[str]:
 def credential_warnings(ready: "ReadinessSpec") -> list[str]:
     """The credentials a deploy proceeds without: one sentence per missing item, names only."""
     return [
-        f"Secret {item.requirement.name} missing: set it on the agent's Env tab; machines get it then"
+        f"Secret {item.requirement.name} missing: set it in the agent's Settings, under Environment; machines get it then"
         for item in ready.advisories()
         if item.requirement.kind in (REQUIREMENT_CREDENTIAL, REQUIREMENT_VARIABLE)
     ]

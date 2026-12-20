@@ -19,7 +19,7 @@ vi.mock('@src/components/agent-resources/AgentWebhooksSection', () => ({
   useAgentChannels: () => null,
 }));
 
-import { AgentPlacesColumn, AgentSummaryPlaces } from '@src/components/assets/editor/agent-profile/AgentPlacesColumn';
+import { AgentPlacesColumn } from '@src/components/assets/editor/agent-profile/AgentPlacesColumn';
 
 const AGENT_ID = '33333333-3333-4333-8333-333333333333';
 const PROJECT_ID = '44444444-4444-4444-8444-444444444444';
@@ -46,24 +46,27 @@ afterEach(() => {
   nav.openDock.mockReset();
 });
 
+const rowOf = (id: string) => screen.getByTestId(`project-deployment-row-${id}`);
+
 describe('Deployments of an agent', () => {
   it('lists where it is main, this computer first, with each state', () => {
     renderColumn([deployment(CLOUD_ID, false, 'paused'), deployment(LOCAL_ID, true)]);
-    const rows = screen.getAllByTestId(/^agent-place-row-/);
-    expect(rows[0]).toHaveTextContent('This computer · not in the cloud');
-    expect(rows[1]).toHaveTextContent('Cloud · brief-1');
-    expect(screen.getByTestId(`agent-place-state-${LOCAL_ID}`)).toHaveTextContent('On');
-    expect(screen.getByTestId(`agent-place-state-${CLOUD_ID}`)).toHaveTextContent('Paused');
+    const rows = screen.getAllByTestId(/^project-deployment-row-/);
+    expect(rows).toEqual([rowOf(LOCAL_ID), rowOf(CLOUD_ID)]);
+    expect(rows[0]).toHaveTextContent('This computer●Running');
+    expect(rows[1]).toHaveTextContent('brief-1●Paused');
+    expect(screen.getByTestId('project-local-toggle-switch')).toHaveAttribute('data-state', 'checked');
+    expect(screen.getByTestId(`project-deployment-resume-${CLOUD_ID}`)).toBeInTheDocument();
   });
 
-  it('a planned cloud deployment (refused, no machine) is "Not started", never "Running"', () => {
+  it('a planned cloud deployment (refused, no machine) never reads "Running"', () => {
     renderColumn([deployment(CLOUD_ID, false, 'planned')]);
-    expect(screen.getByTestId(`agent-place-state-${CLOUD_ID}`)).toHaveTextContent('Not started');
+    expect(rowOf(CLOUD_ID)).not.toHaveTextContent('Running');
   });
 
   it('a row opens the deployment on its project — and only navigates', () => {
     renderColumn([deployment(CLOUD_ID, false)]);
-    fireEvent.click(screen.getByTestId(`agent-place-row-${CLOUD_ID}`));
+    fireEvent.click(rowOf(CLOUD_ID));
     expect(nav.openDock).toHaveBeenCalledTimes(1);
     expect(nav.openDock.mock.calls[0][0]).toMatchObject({
       viewType: 'project',
@@ -72,17 +75,15 @@ describe('Deployments of an agent', () => {
     });
   });
 
-  it('with no deployment says it runs nowhere yet (Deploy lives on the editor header)', () => {
+  it('with no deployment still offers this computer, switched off and with no page to open', () => {
     renderColumn([]);
-    expect(screen.getByTestId('agent-places-empty')).toBeInTheDocument();
-    expect(screen.queryByTestId('agent-new-deployment')).toBeNull();
+    expect(screen.getByTestId('project-local-toggle-switch')).toHaveAttribute('data-state', 'unchecked');
+    expect(screen.getByTestId('project-deployment-row-local')).toBeDisabled();
   });
 
-  it('the Summary names each cloud machine with its state and a way to talk to it', () => {
-    const agent = new Agent({ id: AGENT_ID, name: 'brief', project_id: PROJECT_ID } as never);
-    const place = { is_local: false, deployment: deployment(CLOUD_ID, false) };
-    render(<AgentSummaryPlaces agent={agent} places={[place as never]} />);
-    expect(screen.getByTestId(`agent-summary-place-${CLOUD_ID}`)).toHaveTextContent('Cloud · brief-1· Running');
-    expect(screen.getByTestId(`agent-summary-new-conversation-${CLOUD_ID}`)).toHaveTextContent('New conversation');
+  it('an agent in no project says it runs nowhere yet', () => {
+    nav.rows = [];
+    render(<AgentPlacesColumn agent={new Agent({ id: AGENT_ID, name: 'brief' })} />);
+    expect(screen.getByTestId('agent-places-empty')).toBeInTheDocument();
   });
 });

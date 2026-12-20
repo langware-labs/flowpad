@@ -95,8 +95,6 @@ test('a scheduled agent run: create, fire, open trigger, edit, disable, delete',
   // (ProjectDeploymentsPage closeDialog → openDock), so one step back is still Deployments.
   await page.goto(agentEditorPath);
   await expect(page).toHaveURL(agentEditorUrl);
-  // Running only on this computer, the agent opens on its IDE, which hides the tabs: Details opens its Summary.
-  await page.getByTestId('agent-ide-details').click();
   await page.getByTestId('agent-tab-deployments').click();
   await expect(page.getByTestId('agent-places-list')).toBeVisible();
 

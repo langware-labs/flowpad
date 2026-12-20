@@ -3,12 +3,12 @@ import type { AgentRequirement, CredentialsStatus, DeploymentSecretsInventory } 
 
 import {
   deploySecretMarks,
+  needsAttention,
   overrideRows,
   placedOn,
   projectCredentials,
   requiredCredentials,
   secretRows,
-  undeclaredCount,
 } from '@src/components/assets/editor/agent-profile/project-secrets';
 
 const req = (name: string, vars: string[], kind: AgentRequirement['kind'] = 'credential'): AgentRequirement => ({
@@ -29,7 +29,7 @@ const inventory = (placed: string[], held: string[] = placed): DeploymentSecrets
   authorizations: [],
 });
 
-describe('the Env tab rows', () => {
+describe('the Environment rows', () => {
   it('takes only credential requirements, one per name', () => {
     const reqs = [req('xhostd', ['XHOSTD_TOKEN']), req('permission.mail', [], 'permission'), req('xhostd', ['EXTRA'])];
     expect(requiredCredentials(reqs)).toEqual([{ name: 'xhostd', vars: ['XHOSTD_TOKEN', 'EXTRA'] }]);
@@ -49,11 +49,13 @@ describe('the Env tab rows', () => {
   it('is Not declared when the project does not declare it, and the badge counts it', () => {
     const rows = secretRows([XHOSTD], [], []);
     expect(rows).toEqual([{ name: 'xhostd', vars: ['XHOSTD_TOKEN'], status: 'undeclared' }]);
-    expect(undeclaredCount(rows)).toBe(1);
+    expect(needsAttention(rows)).toBe(1);
   });
 
   it('is Missing once declared without a value, Set once the project store holds every variable', () => {
-    expect(secretRows([XHOSTD], [XHOSTD], [])[0].status).toBe('missing');
+    const missing = secretRows([XHOSTD], [XHOSTD], []);
+    expect(missing[0].status).toBe('missing');
+    expect(needsAttention(missing)).toBe(1);
     expect(secretRows([XHOSTD], [XHOSTD], ['XHOSTD_TOKEN'])[0].status).toBe('set');
     const two = { name: 'aws', vars: ['AWS_KEY', 'AWS_SECRET'] };
     expect(secretRows([two], [two], ['AWS_KEY'])[0].status).toBe('missing');
@@ -62,7 +64,7 @@ describe('the Env tab rows', () => {
   it('never reads as Not declared where the declarations cannot be read (the hub page)', () => {
     const rows = secretRows([XHOSTD], null, ['XHOSTD_TOKEN']);
     expect(rows[0].status).toBe('set');
-    expect(undeclaredCount(rows)).toBe(0);
+    expect(needsAttention(rows)).toBe(0);
   });
 
   it("uses the declared Credential's variables over the requirement's", () => {

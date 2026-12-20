@@ -17,13 +17,13 @@ export function DeploymentVersionNote({ local, newer, nothingNew }: DeploymentVe
   if (!newer && !nothingNew && !held) return null;
 
   return (
-    <div className="px-3.5 pb-2.5 text-xs text-muted-foreground" role="status" data-testid="deployment-version-note">
+    <div role="status" data-testid="deployment-version-note">
       {nothingNew && !newer && (
         <Trans>Nothing to update: the machine already runs the latest published version. </Trans>
       )}
       {newer &&
         (commit ? (
-          <Trans>This computer has a newer version ({commit}) that the machine does not run. </Trans>
+          <Trans>This computer has a newer version ({commit}). </Trans>
         ) : (
           <Trans>This computer has changes that the machine does not run. </Trans>
         ))}

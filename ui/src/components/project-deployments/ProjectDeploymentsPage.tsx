@@ -1,25 +1,18 @@
 import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ChevronLeft, Laptop, Plus } from 'lucide-react';
+import { ChevronLeft, Rocket } from 'lucide-react';
 import { Agent, Deployment, QueryRequest, type Project } from '@sdk';
 import { usePrimaryContentPending } from '@sdk/react/primary-content';
 import { isHubOnly } from '@sdk/utils/hub-runtime';
 
 import { Button } from '@src/components/ui/button';
-import { Switch } from '@src/components/ui/switch';
-import { StatePill } from '@src/components/items/ItemCard';
-import { deploymentRowState } from '@src/components/items/item-state';
-import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
-import { BusyButton } from '@src/components/assets/editor/agent-profile/DeploymentSecretsGate';
 import { NewDeploymentDialog } from '@src/components/assets/editor/agent-profile/NewDeploymentDialog';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
-import { errorMessage } from '@src/lib/error-message';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { notify } from '@src/notifications';
 
-import { useSourceLabel } from './DeploymentContext';
+import { CloudDeploymentRow, LocalDeploymentRow } from './DeploymentRow';
 import { useDeskSources } from '@src/components/helpdesk/desk-sources';
 import { PROJECT_DEPLOY_MAIN_AGENT_OPTION, PROJECT_DEPLOYMENT_OPTION } from './project-deployments-url';
 import { useDeployProgress } from './use-deploy-progress';
@@ -32,7 +25,7 @@ const ProjectDeploymentPage = lazy(() =>
 
 /**
  * The project's deployments (`/dock/project/<id>/project-deployments`): every placement of the project — this
- * computer's one switch, then each cloud machine with its main agent, source and apps — and New deployment.
+ * computer with its switch, then each cloud machine with its main agent and channels — and Deploy.
  * `?deployment=<id>` opens one deployment's page; `?deploy_main_agent=<agentId>` opens New deployment with that
  * agent preset as main (an agent page's "Deploy"). Both are the URL's: a click only navigates.
  */
@@ -73,10 +66,15 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
     [project.typeId],
   );
   const { data: agents = [] } = useEntitiesQuery<Agent>(agentsRequest);
-  const agentName = (d: Deployment) => agents.find((a) => a.id === d.mainAgentId)?.name ?? null;
-  const sourceLabel = useSourceLabel();
+  const agentName = (d: Deployment) => agents.find((a) => a.id === d.mainAgentId)?.displayName ?? null;
   // A deployment whose agent owns a help-desk channel names that desk.
   const deskSources = useDeskSources(!hub);
+
+  /** Which agent answers there, and the desk it keeps. */
+  const contextOf = (d: Deployment) => [
+    agentName(d) ?? t`No agent`,
+    ...deskSources.filter((s) => d.main_agent_id && s.owner === d.main_agent_id).map((s) => `🛟 ${s.name}`),
+  ];
 
   useDeployProgress(project, refetch);
 
@@ -110,64 +108,42 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
     );
   }
 
-  const Icon = iconForType(Deployment.type);
   return (
     <section className="flex flex-col gap-4" data-testid="project-deployments">
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-lg font-semibold">
           <Trans>Deployments</Trans>
         </h1>
-        <Button size="sm" variant="outline" onClick={() => setNewOpen(true)} data-testid="project-new-deployment">
-          <Plus className="me-1.5 h-3.5 w-3.5" />
-          <Trans>New deployment</Trans>
+        <Button size="sm" onClick={() => setNewOpen(true)} data-testid="project-new-deployment">
+          <Rocket className="h-3.5 w-3.5" />
+          <Trans>Deploy</Trans>
         </Button>
       </div>
 
-      {!hub && <LocalSwitch project={project} local={local} presetMainAgent={localMainAgent} />}
-
-      {isLoading ? null : deployments.length === 0 ? (
+      {isLoading ? null : hub && deployments.length === 0 ? (
         <p className="text-xs text-muted-foreground" data-testid="project-deployments-empty">
-          <Trans>Not deployed yet — launch one to give this project a machine of its own.</Trans>
+          <Trans>Not deployed yet. Deploy it to give this project a machine of its own.</Trans>
         </p>
       ) : (
         <ul className="flex flex-col divide-y rounded-md border" data-testid="project-deployments-list">
-          {[...(local ? [local] : []), ...cloud].map((d) => (
-            <li key={d.id} className="flex items-center">
-              <button
-                type="button"
-                className="flex w-full min-w-0 items-center gap-3 px-3 py-2 text-start hover:bg-muted/60"
-                onClick={() => go({ deploymentId: d.id })}
-                data-testid={`project-deployment-row-${d.id}`}
-              >
-                {d.isLocal ? (
-                  <Laptop className="h-4 w-4 shrink-0 text-muted-foreground" />
-                ) : (
-                  <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
-                )}
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm">{d.isLocal ? t`This computer` : d.name}</span>
-                  <span
-                    className="block truncate text-xs text-muted-foreground"
-                    data-testid={`project-deployment-context-${d.id}`}
-                  >
-                    {[
-                      agentName(d) ?? t`No agent`,
-                      deskSources
-                        .filter((s) => d.main_agent_id && s.owner === d.main_agent_id)
-                        .map((s) => `🛟 ${s.name}`)
-                        .join(', ') || null,
-                      sourceLabel(d),
-                      d.isLocal ? null : `${d.target.provider} · ${d.environment}`,
-                      d.exposes.length ? d.exposes.map((e) => e.name).join(', ') : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </span>
-                </span>
-                <StatePill state={deploymentRowState(d)} />
-              </button>
-              {deploymentRowState(d) === 'paused' && <ResumeButton deployment={d} onResumed={refetch} />}
-            </li>
+          {!hub && (
+            <LocalDeploymentRow
+              deploy={(opts) => project.deploy(opts)}
+              local={local}
+              mainAgentId={localMainAgent}
+              context={local ? contextOf(local) : undefined}
+              onOpen={() => local && go({ deploymentId: local.id })}
+              onChanged={refetch}
+            />
+          )}
+          {cloud.map((d) => (
+            <CloudDeploymentRow
+              key={d.id}
+              deployment={d}
+              context={contextOf(d)}
+              onOpen={() => go({ deploymentId: d.id })}
+              onChanged={refetch}
+            />
           ))}
         </ul>
       )}
@@ -182,89 +158,5 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
         />
       )}
     </section>
-  );
-}
-
-/** Wake a sleeping machine from the list, without opening it. */
-function ResumeButton({ deployment, onResumed }: { deployment: Deployment; onResumed: () => Promise<void> }) {
-  const { t } = useLingui();
-  const [busy, setBusy] = useState(false);
-  const resume = async () => {
-    setBusy(true);
-    try {
-      await deployment.resume();
-      await onResumed();
-    } catch (e) {
-      const failure = t`Could not resume the deployment`;
-      notify.error({ title: failure, message: errorMessage(e, failure), forceToast: true });
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="shrink-0 pe-3">
-      <BusyButton
-        label={t`Resume`}
-        testId={`project-deployment-resume-${deployment.id}`}
-        variant="outline"
-        busy={busy}
-        disabled={busy}
-        onClick={() => void resume()}
-      />
-    </div>
-  );
-}
-
-/** "Run on this computer": the project's one local deployment as a switch. On deploys it here; off deletes it. */
-function LocalSwitch({
-  project,
-  local,
-  presetMainAgent,
-}: {
-  project: Project;
-  local: Deployment | null;
-  presetMainAgent: string | null;
-}) {
-  const { t } = useLingui();
-  const [busy, setBusy] = useState(false);
-  const toggle = async (next: boolean) => {
-    setBusy(true);
-    try {
-      if (next)
-        await project.deploy({
-          provider: 'local',
-          ...(presetMainAgent ? { mainAgentId: `${Agent.type}-${presetMainAgent}` } : {}),
-        });
-      else await local?.delete();
-    } catch (e) {
-      const failure = t`Could not change where the project runs`;
-      notify.error({ title: failure, message: errorMessage(e, failure), forceToast: true });
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="flex items-center gap-3 rounded-md border px-3 py-2.5" data-testid="project-local-toggle">
-      <Laptop className="h-4 w-4 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1">
-        <div className="text-sm">
-          <Trans>Run on this computer</Trans>
-        </div>
-        <div className="text-xs text-muted-foreground">
-          {local ? (
-            <Trans>Running here · free while this computer is awake</Trans>
-          ) : (
-            <Trans>Off · turn on to run it here, free, while this computer is awake</Trans>
-          )}
-        </div>
-      </div>
-      <Switch
-        checked={!!local}
-        disabled={busy}
-        onCheckedChange={(next) => void toggle(next)}
-        aria-label={t`Run on this computer`}
-        data-testid="project-local-toggle-switch"
-      />
-    </div>
   );
 }

@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Agent, AgentChat, type AgentChatEvent, Deployment } from '@sdk';
 import { DeployedAgentChatPanel } from '@src/components/assets/editor/agent-profile/DeployedAgentChatPanel';
+import { TooltipProvider } from '@src/components/ui/tooltip';
 
 const mocks = vi.hoisted(() => ({
   openDock: vi.fn(),
@@ -40,18 +41,20 @@ const deployment = new Deployment({
   status: { sync_state: 'current', provider_state: 'running' },
 });
 
-function renderPanel(): void {
+function renderPanel(props: Partial<Parameters<typeof DeployedAgentChatPanel>[0]> = {}): void {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    <QueryClientProvider client={client}>
+      <TooltipProvider>{children}</TooltipProvider>
+    </QueryClientProvider>
   );
-  render(<DeployedAgentChatPanel agent={agent} deployment={deployment} />, { wrapper });
+  render(<DeployedAgentChatPanel agent={agent} deployment={deployment} {...props} />, { wrapper });
 }
 
 /** A chat whose one turn streams *events*; `send` records what it was asked with. */
 function fakeChat(events: AgentChatEvent[]) {
   const send = vi.fn(async function* () {
-    for (const event of events) yield event;
+    for (const event of events) yield await Promise.resolve(event);
   });
   const history = vi.fn().mockResolvedValue([]);
   return { chat: { send, history } as unknown as AgentChat, send, history };
@@ -77,11 +80,11 @@ describe('DeployedAgentChatPanel', () => {
     renderPanel();
 
     expect(screen.getByTestId('deployed-agent-chat-title')).toHaveTextContent('Production helper');
-    await waitFor(() => expect(screen.getByTestId('deployed-agent-chat-input')).toBeEnabled());
+    await waitFor(() => expect(screen.getByTestId('entity-execution-input')).toBeEnabled());
     expect(forDeployment).toHaveBeenCalledWith(deployment);
 
-    await userEvent.type(screen.getByTestId('deployed-agent-chat-input'), 'hi');
-    await userEvent.click(screen.getByTestId('deployed-agent-chat-send'));
+    await userEvent.type(screen.getByTestId('entity-execution-input'), 'hi');
+    await userEvent.click(screen.getByTestId('entity-execution-send'));
 
     await waitFor(() => expect(screen.getByTestId('deployed-agent-chat-assistant')).toHaveTextContent('hello there'));
     expect(screen.getByTestId('deployed-agent-chat-assistant')).toHaveTextContent('Read');
@@ -96,7 +99,40 @@ describe('DeployedAgentChatPanel', () => {
     renderPanel();
 
     expect(await screen.findByTestId('deployed-agent-chat-unavailable')).toBeInTheDocument();
-    expect(screen.getByTestId('deployed-agent-chat-input')).toBeDisabled();
+    expect(screen.getByTestId('entity-execution-input')).toBeDisabled();
+  });
+
+  it('trying an agent that does not run here: the first message starts it, and then is sent', async () => {
+    const { chat, send } = fakeChat([{ type: 'text', text: 'hello' }, { type: 'done' }]);
+    const forDeployment = vi.spyOn(AgentChat, 'forDeployment').mockResolvedValue(chat);
+    const start = vi.fn().mockResolvedValue(deployment);
+
+    renderPanel({ deployment: null, trying: { start, openFull: vi.fn(), openingFull: false, notYet: null } });
+    expect(start).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByTestId('entity-execution-input'), 'hi{Enter}');
+
+    await waitFor(() => expect(screen.getByTestId('deployed-agent-chat-assistant')).toHaveTextContent('hello'));
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(forDeployment).toHaveBeenCalledWith(deployment);
+    expect(send).toHaveBeenCalledWith('hi', expect.anything());
+  });
+
+  it('keeps what is typed while the agent is answering', async () => {
+    const send = vi.fn(async function* (): AsyncGenerator<AgentChatEvent> {
+      yield { type: 'text', text: 'one moment' };
+      await new Promise(() => {});
+    });
+    vi.spyOn(AgentChat, 'forDeployment').mockResolvedValue({ send, history: vi.fn() } as unknown as AgentChat);
+    renderPanel();
+    const input = screen.getByTestId('entity-execution-input');
+    await waitFor(() => expect(input).toBeEnabled());
+
+    await userEvent.type(input, 'first{Enter}');
+    await screen.findByText('one moment');
+    await userEvent.type(input, 'second{Enter}');
+
+    expect(input).toHaveValue('second');
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it('opens the agent, and a session on its placement, through navigation', async () => {

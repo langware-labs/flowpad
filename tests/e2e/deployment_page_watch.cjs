@@ -24,6 +24,7 @@ const context = await browser.newContext({ viewport: { width: 1440, height: 900 
 await context.addInitScript(() => {
   try {
     localStorage.setItem('llm-setup-modal-seen', 'true');
+    localStorage.setItem('deployment-process-panel-minimized', 'false'); // folded by default: its console is read
   } catch {
     /* sandboxed */
   }

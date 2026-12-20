@@ -20,6 +20,10 @@ vi.mock('@src/components/assets/editor/agent-profile/AgentPlacesColumn', () => (
 vi.mock('@src/components/assets/editor/agent-profile/use-agent-places', () => ({
   useAgentPlaces: () => ({ places: [], settled: true, reload: () => Promise.resolve() }),
 }));
+// The chat that tries the agent has its own tests.
+vi.mock('@src/components/assets/editor/agent-profile/DeployedAgentChatPanel', () => ({
+  DeployedAgentChatPanel: () => <div data-testid="try-chat" />,
+}));
 vi.mock('@src/components/assets/editor/agent-profile/use-agent-mcp-sync', () => ({ useAgentMcpSync: () => undefined }));
 // Milkdown needs a real browser; a textarea stands in for the markdown editor.
 vi.mock('@src/components/milkdown-editor/MilkdownEditor', () => ({
@@ -116,13 +120,14 @@ function fixture(extraFields: Record<string, unknown> = {}, agentFields: Record<
   };
 }
 
-const openInstructions = async () =>
-  fireEvent.mouseDown(await screen.findByTestId('agent-tab-instructions'), { button: 0 });
+const openAdvanced = async () => {
+  fireEvent.mouseDown(await screen.findByTestId('agent-tab-settings'), { button: 0 });
+  fireEvent.click(await screen.findByTestId('advanced-settings'));
+};
 
 describe('Agent profile document adapter', () => {
   it('sends one typed occurrence patch and no raw or entity write', async () => {
     const f = fixture();
-    await openInstructions();
     const prompt = await screen.findByRole('textbox', { name: 'System prompt' });
     fireEvent.change(prompt, { target: { value: 'My prompt' } });
     fireEvent.blur(prompt);
@@ -133,7 +138,6 @@ describe('Agent profile document adapter', () => {
   });
   it('a blur with nothing changed writes nothing and is not an edit', async () => {
     const f = fixture();
-    await openInstructions();
     fireEvent.blur(await screen.findByRole('textbox', { name: 'System prompt' }));
     fireEvent.blur(screen.getByRole('textbox', { name: 'Agent title' }));
     await new Promise((r) => setTimeout(r, 50));
@@ -145,7 +149,6 @@ describe('Agent profile document adapter', () => {
   });
   it('edits the prompt full screen and saves it once on exit', async () => {
     const f = fixture();
-    await openInstructions();
     fireEvent.click(await screen.findByTestId('full-screen-open'));
     // One editor at a time: the inline one gives way to the full-screen one.
     expect(screen.getAllByRole('textbox', { name: 'System prompt' })).toHaveLength(1);
@@ -170,23 +173,25 @@ describe('Agent profile document adapter', () => {
   });
 });
 
-describe('Chief of Staff checkbox', () => {
+describe('Chief of Staff', () => {
   it('writes chief_of_staff to the card and only then offers the staff roster', async () => {
     const f = fixture();
+    await openAdvanced();
     const toggle = await screen.findByRole('switch', { name: 'Chief of Staff' });
-    expect(screen.queryByText(/Staff \(sub-agents/)).toBeNull();
+    expect(screen.queryByText('Staff')).toBeNull();
     fireEvent.click(toggle);
     await waitFor(() =>
       expect(f.update).toHaveBeenCalledWith({ expected_revision: 'first', set_fields: { chief_of_staff: true } }),
     );
-    await screen.findByText(/Staff \(sub-agents/);
+    await screen.findByText('Staff');
   });
 });
 
-describe('Auto prompt', () => {
+describe('Say this first', () => {
   it('is its own field, shown and saved with auto-launch off', async () => {
     const f = fixture({ auto_launch: false, auto_launch_prompt: 'Say hello' });
-    const field = await screen.findByRole('textbox', { name: 'Auto prompt' });
+    await openAdvanced();
+    const field = await screen.findByRole('textbox', { name: 'Say this first' });
     expect(field).toHaveValue('Say hello');
     fireEvent.change(field, { target: { value: '  Summarize the notes  ' } });
     fireEvent.blur(field);
@@ -200,21 +205,17 @@ describe('Auto prompt', () => {
 
   it('stays put when auto-launch is switched, which still writes auto_launch', async () => {
     const f = fixture({ auto_launch: true, auto_launch_prompt: 'Say hello' });
-    await screen.findByRole('textbox', { name: 'Auto prompt' });
-    expect(screen.getAllByRole('textbox', { name: 'Auto prompt' })).toHaveLength(1);
-    // The once-per-project rule is always explained under the switch.
-    expect(screen.getByText(/Once per project, the first time it is opened/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('switch', { name: 'Auto-launch on project open' }));
+    await openAdvanced();
+    fireEvent.click(await screen.findByRole('switch', { name: 'Open when the project opens' }));
     await waitFor(() =>
       expect(f.update).toHaveBeenCalledWith({ expected_revision: 'first', set_fields: { auto_launch: false } }),
     );
-    expect(screen.getAllByRole('textbox', { name: 'Auto prompt' })).toHaveLength(1);
-    expect(screen.getByRole('textbox', { name: 'Auto prompt' })).toHaveValue('Say hello');
+    expect(screen.getByRole('textbox', { name: 'Say this first' })).toHaveValue('Say hello');
   });
 });
 
 describe('Unreadable definition', () => {
-  it('shows the error in the definition column and still renders the deployments and More', async () => {
+  it('shows the error, keeps its fields read-only and still renders the deployments', async () => {
     const agent = new Agent({
       id: '11111111-1111-4111-8111-111111111111',
       name: 'profile',
@@ -235,26 +236,23 @@ describe('Unreadable definition', () => {
     expect(alert).toHaveTextContent('document is not implemented on the hub');
     // The header carries the agent's channels line (the stream inbox header's bar), definition or not.
     expect(screen.getByTestId('agent-header-channels')).toContainElement(screen.getByTestId('attached-channels'));
-    expect(screen.getByTestId('agent-more')).toBeInTheDocument();
-    await openInstructions();
     expect(screen.getByRole('textbox', { name: 'System prompt' })).toBeDisabled();
     // Deployments sit on their own tab and stay reachable with no definition.
-    fireEvent.mouseDown(screen.getByTestId('agent-tab-deployments'));
+    fireEvent.mouseDown(screen.getByTestId('agent-tab-deployments'), { button: 0 });
     expect(await screen.findByTestId('agent-places')).toBeInTheDocument();
   });
 });
 
 describe('Who sees deployments', () => {
-  it('a reader sees no New deployment, no Deployments tab and no Deploy', async () => {
+  it('a reader sees no Deployments tab and no Deploy', async () => {
     fixture({}, { expand: { roles: ['reader'], allowed_actions: ['agent.read'] } });
-    await screen.findByTestId('agent-tab-summary');
-    expect(screen.queryByTestId('agent-new-deployment')).toBeNull();
+    await screen.findByTestId('agent-tab-build');
+    expect(screen.queryByTestId('agent-deploy')).toBeNull();
     expect(screen.queryByTestId('agent-tab-deployments')).toBeNull();
-    expect(screen.queryByTestId('agent-summary-deployments')).toBeNull();
   });
   it('an admin deploys like the owner', async () => {
     fixture({}, { expand: { roles: ['admin'], allowed_actions: ['agent.read', 'agent.public_deployments'] } });
-    expect(await screen.findByTestId('agent-new-deployment')).toBeInTheDocument();
+    expect(await screen.findByTestId('agent-deploy')).toBeInTheDocument();
     expect(screen.getByTestId('agent-tab-deployments')).toBeInTheDocument();
   });
 });

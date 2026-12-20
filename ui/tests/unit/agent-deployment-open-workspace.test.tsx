@@ -1,11 +1,11 @@
 /**
- * The deployment page's "open workspace" arrow: beside the title, a link that opens the machine's
+ * The deployment page's "Open workspace": in its ⋯ menu, a link that opens the machine's
  * workspace in a new tab through the hub's `/compute_node/<id>` page — offered only when the
  * deployment sits on a machine and the hub's address is known.
  */
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const NODE_ID = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
@@ -13,7 +13,7 @@ const AGENT_ID = '11111111-2222-4333-8444-555555555555';
 const DEPLOYMENT_ID = '99999999-8888-4777-8666-555555555555';
 const HUB = 'https://staging.flowpad.ai';
 
-// The page's data comes from hooks that need a store and a router; the arrow reads only the deployment.
+// The page's data comes from hooks that need a store and a router; the menu reads only the deployment.
 const state = vi.hoisted(() => ({ deployment: null as unknown }));
 vi.mock('@sdk/react/hooks', async (original) => ({
   ...(await original<object>()),
@@ -26,8 +26,7 @@ vi.mock('@src/components/assets/editor/agent-profile/deployment/use-deployment-t
   useDeploymentThreads: () => ({ threads: [], error: null }),
 }));
 vi.mock('@src/components/assets/editor/agent-profile/deployment/DeploymentFunding', () => ({
-  DeploymentFundingCard: () => null,
-  useDeploymentFunding: () => ({ data: undefined }),
+  useFundingProblem: () => null,
 }));
 vi.mock('@src/components/assets/editor/agent-profile/deployment/DeploymentHealth', () => ({
   DeploymentHealth: () => null,
@@ -38,7 +37,7 @@ vi.mock('@src/components/assets/editor/agent-profile/deployment/DeploymentProces
 vi.mock('@src/components/assets/editor/agent-profile/deployment/DeploymentThreads', () => ({
   DeploymentThreads: () => null,
 }));
-vi.mock('@src/components/project-deployments/ProjectDeploymentCard', () => ({ ProjectDeploymentCard: () => null }));
+vi.mock('@src/components/project-deployments/DeploymentSettings', () => ({ DeploymentSettings: () => null }));
 
 const { cloudManager, Deployment, Project } = await import('@sdk');
 const { ProjectDeploymentPage } = await import('@src/components/project-deployments/ProjectDeploymentPage');
@@ -59,6 +58,9 @@ const show = (row: unknown, hubUrl = HUB) => {
       <ProjectDeploymentPage project={new Project({ id: AGENT_ID, name: 'q' } as never)} deploymentId={DEPLOYMENT_ID} />
     </QueryClientProvider>,
   );
+  // The menu comes with the deployment: none while it has not loaded.
+  const menu = screen.queryByTestId('project-deployment-menu');
+  if (menu) fireEvent.keyDown(menu, { key: 'Enter' });
 };
 
 afterEach(() => {
@@ -73,14 +75,7 @@ describe('ProjectDeploymentPage — open workspace', () => {
     const link = screen.getByTestId('deployment-open-workspace');
     expect(link).toHaveAttribute('href', `${HUB}/compute_node/${NODE_ID}`);
     expect(link).toHaveAttribute('target', '_blank');
-    expect(link).toHaveAccessibleName("Open this deployment's workspace in a new tab");
-  });
-
-  it('sits in the header beside the deployment title', () => {
-    show(deployment('e2b', `compute_node-${NODE_ID}`));
-
-    const header = screen.getByRole('heading', { level: 1 }).parentElement;
-    expect(header).toContainElement(screen.getByTestId('deployment-open-workspace'));
+    expect(link).toHaveAccessibleName('Open workspace');
   });
 
   it('does not double the slash when the hub url ends with one', () => {
@@ -104,6 +99,7 @@ describe('ProjectDeploymentPage — open workspace', () => {
   ])('is absent %s', (_label, arrange) => {
     arrange();
 
+    expect(screen.queryByRole('menu') !== null).toBe(state.deployment !== null);
     expect(screen.queryByTestId('deployment-open-workspace')).not.toBeInTheDocument();
   });
 

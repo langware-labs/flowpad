@@ -409,8 +409,8 @@ nothing.
 deployment's values).
 
 Credentials and variables are advisory too (`ADVISORY_KINDS`): a missing secret never refuses a deploy — the
-readiness step ends with `Secret <name> missing` and the machine gets the value once it is set (Env tab, "Update all
-machines"). The deploy dialog shows one **Secrets** line (✓ / ⚠ missing) with Launch anyway. Readiness still
+readiness step ends with `Secret <name> missing` and the machine gets the value once it is set (the agent's
+Settings > Environment, "Update all machines"). The deploy dialog shows one **Secrets** line (✓ / ⚠ missing) with Launch anyway. Readiness still
 **gates a cloud deploy** on the remaining blocking items: `agent_cloud_deploy.run_deployment_steps` publishes, plans the
 placement, and raises `NotReady` (HTTP 409, `code: not_ready`, with the readiness and the
 planned deployment) before any machine is paid for; the hub checks the same names again

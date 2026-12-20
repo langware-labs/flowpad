@@ -1,18 +1,18 @@
 /**
- * The agent visibility panel's Share button grants a HUB role on the agent —
+ * The agent page's Share dialog grants a HUB role on the agent —
  * real browser for the share, everything else via API.
  *
  * alice (INST_1) owns an agent that is on the hub; bob (INST_2) has no
  * relationship to it. The before/after:
  *   1. deny  — bob cannot read the agent on the hub
- *   2. share — alice clicks Share in AgentVisibilitySection, invites bob's email
+ *   2. share — alice opens Share from the agent page's ⋯ menu, adds bob's email
  *              in ShareAgentDialog (Playwright) → `POST agent/<id>/members`
  *   3. allow — bob reads the same agent on the hub, holding `reader`
  *
  * Setup stands in for a real publish: `publish_git_asset` needs a connected
  * GitHub account and a github.com origin, which a local-hub run can't have.
  * Instead alice registers the agent on the hub under the same id and her local
- * row is marked published (`remote` + a git origin) — the two facts the panel
+ * row is marked published (`remote` + a git origin) — the two facts the dialog
  * gates Share on and the invite's hub reflection needs.
  *
  *   scripts/instance_ctl.sh launch hub-2 --hub http://localhost:8094
@@ -114,7 +114,7 @@ describe('agent visibility panel Share button grants a hub role', () => {
     });
     expect(marked?.status, JSON.stringify(marked)).toBe('SUCCESS');
 
-    // The panel gates Share on this exact read.
+    // The dialog gates Share on this exact read.
     await pollUntil(
       async () => (await jsonApi(alice.apiUrl, `/graph/agent/${agentId}/version`))?.data?.published === true,
       10_000,
@@ -127,23 +127,19 @@ describe('agent visibility panel Share button grants a hub role', () => {
     expect([403, 404]).toContain(status);
   });
 
-  it("2 share — alice invites bob from the agent panel's Share button", async () => {
+  it("2 share — alice invites bob from the agent page's Share dialog", async () => {
     const { page, feUrl } = alicePage;
     await page.goto(`${feUrl}/dock/assets/editor/agent/typeid/agent-${agentId}?viewMode=advanced`, {
       waitUntil: 'domcontentloaded',
     });
-    // Not deployed yet, the agent opens on its IDE, which hides the tabs: Details opens its Summary. Sharing lives on
-    // the Settings tab and mounts on its first open.
-    await page.getByTestId('agent-ide-details').click();
-    await page.getByTestId('agent-tab-settings').click();
-    const share = page.getByTestId('agent-share-with-people');
-    await share.waitFor({ state: 'visible', timeout: adjusted(20_000) });
-    await expect.poll(() => share.isEnabled(), { timeout: adjusted(15_000) }).toBe(true);
-    await share.click();
+    const menu = page.getByTestId('agent-more-menu');
+    await menu.waitFor({ state: 'visible', timeout: adjusted(20_000) });
+    await menu.click();
+    await page.getByTestId('agent-share').click();
 
     const dialog = page.getByTestId('share-agent-dialog');
     await dialog.waitFor({ state: 'visible', timeout: adjusted(10_000) });
-    // The testid is on the picker's <input>. The dialog's open animation and focus
+    // Not published would offer Publish in the input's place. The testid is on the picker's <input>. The dialog's open animation and focus
     // trap swallow early keystrokes — click, settle, type, verify the value landed.
     const contact = dialog.getByTestId('share-agent-input');
     await contact.click();
@@ -153,13 +149,14 @@ describe('agent visibility panel Share button grants a hub role', () => {
     await contact.press('Enter');
 
     await dialog.getByTestId('share-agent-submit').click();
-    // The dialog closes only when every address was granted; a failure stays open and names it.
-    await dialog.waitFor({ state: 'detached', timeout: adjusted(25_000) }).catch(async () => {
+    // Granted, bob is listed in the dialog; a failure names the address instead.
+    const listed = dialog.getByTestId('share-agent-members').getByTitle(bob.email);
+    await listed.waitFor({ state: 'visible', timeout: adjusted(25_000) }).catch(async () => {
       const alert = await dialog
         .getByRole('alert')
         .textContent()
         .catch(() => '');
-      throw new Error(`share dialog did not close: ${alert || '(no error shown)'}`);
+      throw new Error(`bob was not added: ${alert || '(no error shown)'}`);
     });
   });
 

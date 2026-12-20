@@ -13,10 +13,13 @@ import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 import { formatTimeAgoShort } from '@src/utils/format-time-ago';
 
+import { channelLabel } from '@src/components/conversation/channel-attribution';
+import { SettingsGroup, SettingsLine } from '@src/components/settings/settings-card';
+import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
 
-import { BusyButton, DeploymentSecretsGate } from './DeploymentSecretsGate';
-import { overrideRows, type DeclaredCredential } from './project-secrets';
+import { DeploymentSecretsGate } from './DeploymentSecretsGate';
+import { overrideRows, type DeclaredCredential, type OverrideRow } from './project-secrets';
 
 interface AgentPlaceSecretsProps {
   project: Project;
@@ -82,154 +85,159 @@ export function AgentPlaceSecrets({ project, deployment }: AgentPlaceSecretsProp
       .flatMap((i) => (i.vars.length > 0 ? i.vars : i.requirement.vars)),
   );
 
+  // A required credential's own row tells its value; the rest of what the hub holds gets rows of its own.
+  const covered = new Set(overrides.flatMap((row) => row.vars));
+  const loose = inventory.secrets.filter((row) => !covered.has(row.name));
+  const writtenOf = (vars: string[]) => inventory.secrets.find((row) => vars.includes(row.name));
+  const story = (row?: DeploymentSecretsInventory['secrets'][number]) =>
+    row && [t`written ${when(row.written)}`, row.placed && `${row.placed.event} ${when(row.placed.ts)}`];
+
   const small = (label: string, key: string, run: () => Promise<unknown>, testId: string) => (
-    <BusyButton
-      label={label}
-      testId={testId}
-      variant="outline"
-      busy={busy === key}
-      disabled={busy !== null}
-      onClick={() => void act(key, run)}
-    />
+    <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void act(key, run)} data-testid={testId}>
+      {busy === key && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+      {label}
+    </Button>
   );
 
-  return (
-    <div className="flex flex-col gap-3 text-xs" data-testid="agent-place-secrets">
-      {readiness && !readiness.ready && (
-        <DeploymentSecretsGate
-          project={project}
-          deployment={deployment}
-          readiness={readiness}
-          onChange={(next) => {
-            // The gate already re-asked readiness; only what the hub holds is re-read.
-            setReadiness(next);
-            void deployment.secretsInventory().then(setInventory);
-          }}
+  const editor = (row: OverrideRow) => (
+    <div className="flex flex-wrap items-center gap-2">
+      {row.vars.map((v) => (
+        <Input
+          key={v}
+          type="password"
+          autoComplete="off"
+          className="h-8 w-64 font-mono text-xs"
+          placeholder={v}
+          aria-label={v}
+          title={t`Write-only: it cannot be shown again.`}
+          value={typed[v] ?? ''}
+          onChange={(e) => setTyped((prev) => ({ ...prev, [v]: e.target.value }))}
+          data-testid={`agent-place-override-value-${v}`}
         />
+      ))}
+      {small(
+        t`Save`,
+        row.name,
+        async () => {
+          const held = new Set(inventory.secrets.map((x) => x.name));
+          const values = row.vars.filter((v) => (typed[v] ?? '').length > 0);
+          await Promise.all(values.map((v) => deployment.setOverride(v, typed[v], held.has(v))));
+          setTyped({});
+          setOverriding(null);
+        },
+        `agent-place-override-save-${row.name}`,
       )}
-      {overrides.length > 0 && (
-        <section className="flex flex-col gap-1" data-testid="agent-place-overrides">
-          <p className="font-medium text-muted-foreground">
-            <Trans>Credentials</Trans>
-          </p>
-          {overrides.map((row) => (
-            <div key={row.name} className="flex flex-col gap-1" data-testid={`agent-place-override-${row.name}`}>
-              <div className="flex items-center gap-2">
-                <span className="font-mono">{row.name}</span>
-                <span className="min-w-0 flex-1 truncate text-muted-foreground">
-                  {row.overridden ? t`Overridden here` : t`Project value`} ·{' '}
-                  <span className="font-mono">{row.vars.join(', ')}</span>
-                </span>
-                {row.overridden
-                  ? small(
-                      t`Reset to project`,
-                      row.name,
-                      () => Promise.all(row.vars.map((v) => deployment.resetToProject(v))),
-                      `agent-place-reset-${row.name}`,
-                    )
-                  : overriding !== row.name && (
-                      <BusyButton
-                        label={t`Override here`}
-                        testId={`agent-place-override-open-${row.name}`}
-                        variant="outline"
-                        busy={false}
-                        disabled={busy !== null}
-                        onClick={() => setOverriding(row.name)}
-                      />
-                    )}
-              </div>
-              {overriding === row.name && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {row.vars.map((v) => (
-                    <Input
-                      key={v}
-                      type="password"
-                      autoComplete="off"
-                      className="h-7 w-64 font-mono text-xs"
-                      placeholder={v}
-                      aria-label={v}
-                      title={t`Write-only: it cannot be shown again.`}
-                      value={typed[v] ?? ''}
-                      onChange={(e) => setTyped((prev) => ({ ...prev, [v]: e.target.value }))}
-                      data-testid={`agent-place-override-value-${v}`}
-                    />
-                  ))}
-                  {small(
-                    t`Save`,
-                    row.name,
-                    async () => {
-                      const held = new Set(inventory.secrets.map((x) => x.name));
-                      const values = row.vars.filter((v) => (typed[v] ?? '').length > 0);
-                      await Promise.all(values.map((v) => deployment.setOverride(v, typed[v], held.has(v))));
-                      setTyped({});
-                      setOverriding(null);
-                    },
-                    `agent-place-override-save-${row.name}`,
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
-        </section>
+      {small(
+        t`Use mine`,
+        row.name,
+        async () => {
+          await credentialsService.useMine(deployment.id, row.vars);
+          setOverriding(null);
+        },
+        `agent-place-secret-rotate-${row.name}`,
       )}
-      <section className="flex flex-col gap-1">
-        <p className="font-medium text-muted-foreground">
-          <Trans>Values the hub holds</Trans>
-        </p>
-        {inventory.secrets.length === 0 && (
-          <p className="text-muted-foreground">
-            <Trans>None yet.</Trans>
-          </p>
+      {row.overridden &&
+        small(
+          t`Reset to project`,
+          row.name,
+          async () => {
+            await Promise.all(row.vars.map((v) => deployment.resetToProject(v)));
+            setOverriding(null);
+          },
+          `agent-place-reset-${row.name}`,
         )}
-        {inventory.secrets.map((row) => (
-          <div key={row.name} className="flex items-center gap-2" data-testid={`agent-place-secret-${row.name}`}>
-            <span className="font-mono">{row.name}</span>
-            <span className="min-w-0 flex-1 truncate text-muted-foreground">
-              {t`written ${when(row.written)}`}
-              {row.placed && ` · ${row.placed.event} ${when(row.placed.ts)}`}
-            </span>
-            {hubMade.has(row.name)
-              ? small(
-                  t`Renew key`,
-                  row.name,
-                  () => deployment.renewMonitorKey(),
-                  `agent-place-secret-renew-${row.name}`,
-                )
-              : small(
-                  t`Use mine`,
-                  row.name,
-                  () => credentialsService.useMine(deployment.id, [row.name]),
-                  `agent-place-secret-rotate-${row.name}`,
-                )}
-          </div>
-        ))}
-      </section>
-      <section className="flex flex-col gap-1">
-        <p className="font-medium text-muted-foreground">
-          <Trans>Connections this machine may use</Trans>
-        </p>
-        {inventory.authorizations.length === 0 && (
-          <p className="text-muted-foreground">
-            <Trans>None.</Trans>
-          </p>
-        )}
-        {inventory.authorizations.map((row) => (
-          <div
-            key={row.provider}
-            className="flex items-center gap-2"
-            data-testid={`agent-place-authorization-${row.provider}`}
-          >
-            <span className="font-mono">{row.provider}</span>
-            <span className="min-w-0 flex-1 truncate text-muted-foreground">{row.permissions.join(', ')}</span>
-            {small(
-              t`Revoke`,
-              row.provider,
-              () => deployment.revoke(row.provider),
-              `agent-place-revoke-${row.provider}`,
-            )}
-          </div>
-        ))}
-      </section>
+      <Button size="sm" variant="ghost" onClick={() => setOverriding(null)}>
+        <Trans>Cancel</Trans>
+      </Button>
     </div>
+  );
+
+  const renew = (name: string) =>
+    small(t`Renew key`, name, () => deployment.renewMonitorKey(), `agent-place-secret-renew-${name}`);
+
+  return (
+    <SettingsGroup title={<Trans>Credentials</Trans>} testId="agent-place-secrets">
+      {readiness && !readiness.ready && (
+        <div className="p-3">
+          <DeploymentSecretsGate
+            project={project}
+            deployment={deployment}
+            readiness={readiness}
+            onChange={(next) => {
+              // The gate already re-asked readiness; only what the hub holds is re-read.
+              setReadiness(next);
+              void deployment.secretsInventory().then(setInventory);
+            }}
+          />
+        </div>
+      )}
+      {overrides.map((row) => {
+        const made = row.vars.some((v) => hubMade.has(v));
+        return (
+          <SettingsLine
+            key={row.name}
+            label={
+              <span className="font-mono text-xs" title={row.vars.join(', ')}>
+                {row.name}
+              </span>
+            }
+            sub={[
+              made ? t`Made by Flowpad` : row.overridden ? t`Set for this deployment` : t`Project value`,
+              ...(story(writtenOf(row.vars)) ?? []),
+            ]
+              .filter(Boolean)
+              .join(', ')}
+            below={overriding === row.name && editor(row)}
+            testId={`agent-place-credential-${row.name}`}
+          >
+            {made
+              ? renew(row.name)
+              : overriding !== row.name && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy !== null}
+                    onClick={() => setOverriding(row.name)}
+                    data-testid={`agent-place-override-open-${row.name}`}
+                  >
+                    <Trans>Change</Trans>
+                  </Button>
+                )}
+          </SettingsLine>
+        );
+      })}
+      {loose.map((row) => (
+        <SettingsLine
+          key={row.name}
+          label={<span className="font-mono text-xs">{row.name}</span>}
+          sub={[hubMade.has(row.name) && t`Made by Flowpad`, ...(story(row) ?? [])].filter(Boolean).join(', ')}
+          testId={`agent-place-secret-${row.name}`}
+        >
+          {hubMade.has(row.name)
+            ? renew(row.name)
+            : small(
+                t`Use mine`,
+                row.name,
+                () => credentialsService.useMine(deployment.id, [row.name]),
+                `agent-place-secret-rotate-${row.name}`,
+              )}
+        </SettingsLine>
+      ))}
+      {inventory.authorizations.map((row) => (
+        <SettingsLine
+          key={row.provider}
+          label={channelLabel(row.provider)}
+          sub={row.permissions.join(', ') || t`This machine may use your connection`}
+          testId={`agent-place-authorization-${row.provider}`}
+        >
+          {small(t`Revoke`, row.provider, () => deployment.revoke(row.provider), `agent-place-revoke-${row.provider}`)}
+        </SettingsLine>
+      ))}
+      {overrides.length + loose.length + inventory.authorizations.length === 0 && readiness?.ready !== false && (
+        <p className="px-3 py-2.5 text-sm text-muted-foreground">
+          <Trans>It needs no credentials.</Trans>
+        </p>
+      )}
+    </SettingsGroup>
   );
 }

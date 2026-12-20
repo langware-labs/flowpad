@@ -273,7 +273,7 @@ async def test_a_refused_monitor_key_says_what_to_do_about_it(monkeypatch):
 
     monkeypatch.setattr(HubProxy, "call", refuse)
     row = Deployment(name="d", target={"provider": "e2b", "scope": "s"})
-    with pytest.raises(RuntimeError, match="MY_SA is set on this deployment as a plain value. Delete it on the Env"):
+    with pytest.raises(RuntimeError, match="MY_SA is set on this deployment as a plain value. Delete it in"):
         await acd._make_monitor_key(
             SimpleNamespace(monitor_key=True, deployment=row, agent=SimpleNamespace(requirements=[]))
         )

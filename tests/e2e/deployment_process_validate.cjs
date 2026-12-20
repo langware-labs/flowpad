@@ -45,7 +45,7 @@ async function api(method, path, body) {
   await context.addInitScript(() => {
     try {
       localStorage.setItem('llm-setup-modal-seen', 'true');
-      localStorage.removeItem('deployment-process-panel-minimized');
+      localStorage.setItem('deployment-process-panel-minimized', 'false'); // folded by default
     } catch { /* sandboxed */ }
   });
   const page = await context.newPage();

@@ -374,8 +374,8 @@ export function NewDeploymentDialog({
       SetupTab.Values,
       'new-deployment-secrets-missing',
       secretsMissing === 1
-        ? t`1 credential missing — it can be set later on the Env tab.`
-        : t`${secretsMissing} credentials missing — they can be set later on the Env tab.`,
+        ? t`1 credential missing — it can be set later in the agent's Settings.`
+        : t`${secretsMissing} credentials missing — they can be set later in the agent's Settings.`,
       'text-muted-foreground',
     )
   ) : requiredLeft > 0 ? (
@@ -383,8 +383,8 @@ export function NewDeploymentDialog({
       SetupTab.Values,
       'new-deployment-values-missing',
       requiredLeft === 1
-        ? t`1 required value missing — it can be set later on the Env tab.`
-        : t`${requiredLeft} required values missing — they can be set later on the Env tab.`,
+        ? t`1 required value missing — it can be set later in the agent's Settings.`
+        : t`${requiredLeft} required values missing — they can be set later in the agent's Settings.`,
       'text-muted-foreground',
     )
   ) : null;

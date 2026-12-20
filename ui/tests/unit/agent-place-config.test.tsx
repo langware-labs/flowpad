@@ -38,11 +38,10 @@ afterEach(() => {
 });
 
 describe('place config', () => {
-  it('shows every setting with the agent\'s value when nothing is overridden', () => {
+  it("shows every setting with the agent's value when nothing is overridden", () => {
     render(<AgentPlaceConfig agent={agent()} deployment={deployment()} onChanged={vi.fn()} />);
     const model = screen.getByTestId('agent-place-inherited-model');
-    expect(model).toHaveTextContent('Model: haiku');
-    expect(model).toHaveTextContent('From the agent');
+    expect(model).toHaveTextContent("The agent's: haiku");
     for (const field of ['worker_type', 'permission_mode', 'effort', 'mcp_servers']) {
       expect(screen.getByTestId(`agent-place-inherited-${field}`)).toBeInTheDocument();
     }
@@ -67,8 +66,7 @@ describe('place config', () => {
     render(<AgentPlaceConfig agent={a} deployment={d} onChanged={changed} />);
 
     const row = screen.getByTestId('agent-place-override-model');
-    expect(row).toHaveTextContent('Model: sonnet');
-    expect(row).toHaveTextContent("The agent's: haiku");
+    expect(row).toHaveTextContent("sonnet. The agent's: haiku");
     fireEvent.click(screen.getByTestId('agent-place-reset-model'));
     await waitFor(() => expect(set).toHaveBeenCalledWith('model', null));
     await waitFor(() => expect(changed).toHaveBeenCalled());

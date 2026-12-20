@@ -1,9 +1,9 @@
 /**
  * The agent's Auto-launch tab: it reads `public_deployments` from the hub and shows the saved settings,
- * the open link and each visitor's box; an unpublished agent is told to publish first.
+ * the open link and each visitor's machine; an unpublished agent is told to publish first.
  */
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The endpoints this account sees; a test sets them. The tab offers only those it may ALLOCATE from.
@@ -99,6 +99,12 @@ const tab = (version: AgentVersionState) => (
   <AgentAutoLaunchTab agent={new Agent({ id: AGENT_ID, name: 'q' })} version={version} />
 );
 
+/** Opens a line's ⋯ menu. */
+const rowMenu = (row: HTMLElement) => {
+  fireEvent.keyDown(within(row).getByTestId('agent-invite-row-more'), { key: 'Enter' });
+  return screen.findByRole('menu');
+};
+
 describe('AgentAutoLaunchTab', () => {
   afterEach(() => {
     llmEndpoints.current = [];
@@ -134,34 +140,38 @@ describe('AgentAutoLaunchTab', () => {
 
     expect(await screen.findByTestId('agent-autolaunch-allow')).toHaveAttribute('data-state', 'checked');
     expect(screen.getByTestId('agent-autolaunch-consent')).toHaveTextContent(/Git history.*email addresses/);
-    expect(screen.getByTestId('agent-autolaunch-link')).toHaveTextContent(`${HUB}/open-pc/${AGENT_ID}`);
-    // Settings read as one line, the mock's summary; the form opens on Edit settings.
-    expect(screen.getByTestId('agent-invite-summary')).toHaveTextContent('Invite code only');
-    expect(screen.getByTestId('agent-invite-summary')).toHaveTextContent('At most 3 at once');
+    expect(screen.getByTestId('agent-autolaunch-link-copy')).toHaveAttribute('title', `${HUB}/open-pc/${AGENT_ID}`);
+    // Settings read as one line; the form opens on Edit.
+    expect(screen.getByTestId('agent-invite-summary')).toHaveTextContent('Only with a code · up to 3 machines');
     fireEvent.click(screen.getByTestId('agent-invite-edit-settings'));
     expect(screen.getByTestId('agent-autolaunch-mode-code')).toHaveAttribute('data-state', 'checked');
-    expect(screen.getByTestId('agent-autolaunch-codes')).toHaveTextContent('Add codes');
-    // Revoked codes are gone; a used code and an unused one each get a line.
-    expect(screen.getByTestId('agent-invite-count')).toHaveTextContent('Invites · 2 codes · 2 machines');
     expect(screen.getByTestId('agent-autolaunch-max')).toHaveValue(3);
-    // Saved and shown agree: nothing to update.
-    expect(screen.queryByTestId('agent-autolaunch-update')).toBeNull();
+    // Saved and shown agree: nothing to save.
+    expect(screen.getByTestId('agent-autolaunch-update')).toBeDisabled();
+    expect(screen.getByTestId('agent-autolaunch-codes')).toHaveTextContent('New code');
+    // Revoked codes are gone; a used code and an unused one each get a line.
+    expect(screen.getByTestId('agent-invite-count')).toHaveTextContent('2 codes · 2 machines');
+    expect(screen.queryByText('••••QQQQ')).toBeNull();
 
     const rows = screen.getAllByTestId('agent-autolaunch-deployment');
     expect(rows).toHaveLength(2);
+    // Each machine says its code, its size and its state; a row with no size from the hub shows none.
     expect(rows[0]).toHaveTextContent('••••MJHT');
-    expect(rows[0]).toHaveTextContent('Resume');
-    // Each machine says its size; a row with no size from the hub shows none.
     expect(rows[0]).toHaveTextContent('Medium');
-    expect(rows[1].querySelector('[data-testid=invite-machine-size]')).toBeNull();
-    expect(rows[1]).toHaveTextContent('link visitor');
-    expect(rows[1]).toHaveTextContent('Pause');
-    // One line per invite: the used code carries its machine and its name; the unused one only Revoke.
+    expect(rows[0]).toHaveTextContent('Paused');
+    expect(within(rows[1]).getByTestId('invite-machine-size')).toBeEmptyDOMElement();
+    expect(rows[1]).toHaveTextContent('Link visitor');
+    expect(rows[1]).toHaveTextContent('Running');
     expect(screen.getAllByTestId('agent-invite-name')[0]).toHaveValue('Noa');
-    const unused = screen.getByTestId('agent-invite-unused');
+    expect(await rowMenu(rows[0])).toHaveTextContent('Resume');
+  });
+
+  it('an unused code has only Revoke to offer', async () => {
+    render(tab(PUBLISHED));
+    const unused = await screen.findByTestId('agent-invite-unused');
     expect(unused).toHaveTextContent('••••ZZZZ');
-    expect(unused).toHaveTextContent('Revoke');
-    expect(screen.queryByText('••••QQQQ')).toBeNull();
+    expect(unused).toHaveTextContent('Not used yet');
+    expect((await rowMenu(unused)).textContent).toBe('Revoke');
   });
 
   it('renames an invite on blur through rename_public_code', async () => {
@@ -173,27 +183,24 @@ describe('AgentAutoLaunchTab', () => {
     expect(bodies[urls.findIndex((u) => u.endsWith('/rename_public_code'))]).toEqual({ code_id: 'c1', name: 'Amit' });
   });
 
-  it('shows each machine IT Enabled / IT Disabled as the hub reports it, and one click flips it', async () => {
+  it("a machine's menu says whether it takes IT messages, and one click flips it", async () => {
     render(tab(PUBLISHED));
-
     const rows = await screen.findAllByTestId('agent-autolaunch-deployment');
-    expect(screen.getByTestId('it-message-send-open')).toHaveTextContent('Send IT message');
-    const enabled = rows[0].querySelector('[data-testid="it-sessions-state"]') as HTMLElement;
-    const unknown = rows[1].querySelector('[data-testid="it-sessions-state"]') as HTMLElement;
-    expect(enabled).toHaveTextContent('IT Enabled'); // reported by the hub on first load
-    expect(unknown).toHaveTextContent('IT —'); // the hub never saw it
-    expect(enabled).toHaveAttribute('aria-label', expect.stringContaining('Click to disable'));
-    expect(enabled).toHaveAttribute('data-it-enabled', 'true');
-    expect(unknown).toHaveAttribute('data-it-enabled', 'unknown');
+    const itItem = async (row: HTMLElement) => within(await rowMenu(row)).getByTestId('it-sessions-state');
 
-    fireEvent.click(enabled); // ONE click disables a machine that is enabled
-    await waitFor(() => expect(enabled).toHaveTextContent('IT Disabled'));
-    expect(enabled).toHaveAttribute('data-it-enabled', 'false');
-    const at = urls.findIndex((u) => u.endsWith(`/agent/${AGENT_ID}/it_sessions`));
-    expect(bodies[at]).toEqual({ targets: ['compute_node-1'], on: false });
+    const enabled = await itItem(rows[0]);
+    expect(enabled).toHaveTextContent('IT messages: on'); // reported by the hub on first load
+    fireEvent.click(enabled);
+    await waitFor(() => expect(bodies.at(-1)).toEqual({ targets: ['compute_node-1'], on: false }));
+    expect(urls.at(-1)).toMatch(new RegExp(`/agent/${AGENT_ID}/it_sessions$`));
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(await itItem(rows[0])).toHaveAttribute('data-it-enabled', 'false');
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
 
-    fireEvent.click(unknown); // unknown: a click enables it
-    await waitFor(() => expect(unknown).toHaveTextContent('IT Enabled'));
-    expect(bodies[urls.lastIndexOf(urls[at])]).toEqual({ targets: ['compute_node-2'], on: true });
+    const unknown = await itItem(rows[1]);
+    expect(unknown).toHaveAttribute('data-it-enabled', 'unknown'); // the hub never saw it: a click enables it
+    fireEvent.click(unknown);
+    await waitFor(() => expect(bodies.at(-1)).toEqual({ targets: ['compute_node-2'], on: true }));
   });
 });

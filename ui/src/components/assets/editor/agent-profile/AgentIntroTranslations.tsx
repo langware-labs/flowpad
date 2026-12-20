@@ -11,7 +11,7 @@ import {
 import { Textarea } from '@src/components/ui/textarea';
 import { useSupportedLocales } from '@src/contexts/locale-context';
 
-/** The "+" beside the Intro label: adds an empty translation for a language not yet added. */
+/** Beside the First message label: adds an empty translation for a language not yet added. */
 export function AddIntroTranslationButton({
   translations,
   onAdd,
@@ -25,16 +25,9 @@ export function AddIntroTranslationButton({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="h-5 w-5"
-          aria-label={t`Add intro in another language`}
-          title={t`Add intro in another language`}
-          data-testid="agent-intro-add-language"
-        >
+        <Button type="button" variant="ghost" size="sm" className="ms-auto h-6" data-testid="agent-intro-add-language">
           <Plus className="h-3.5 w-3.5" />
+          {t`Add a language`}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
@@ -87,7 +80,7 @@ export function IntroTranslationFields({
             dir={dirOf(code)}
             onChange={(e) => onChange({ ...translations, [code]: e.target.value })}
             onBlur={() => onCommit({ ...translations, [code]: translations[code].trim() })}
-            aria-label={t`Intro in ${nameOf(code)}`}
+            aria-label={t`First message in ${nameOf(code)}`}
             className="min-h-16 resize-none text-sm"
             rows={2}
           />
