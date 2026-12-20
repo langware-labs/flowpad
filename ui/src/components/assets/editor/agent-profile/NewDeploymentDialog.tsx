@@ -8,6 +8,7 @@ import {
   type CloudDeployProvider,
   type DeploymentSourceKind,
   type Project,
+  dataContext,
 } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -15,7 +16,6 @@ import { ChevronLeft, ChevronRight, Loader2, Rocket } from 'lucide-react';
 
 import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
-import { isHubOnly } from '@src/navigation/hub-runtime';
 import { Button } from '@src/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { Input } from '@src/components/ui/input';
@@ -409,7 +409,7 @@ export function NewDeploymentDialog({
   ) : null;
   const launchNote = (
     <div className="me-auto flex flex-col items-start gap-1">
-      {project.remote !== true && !isHubOnly() && ready !== false && !launching && (
+      {project.remote !== true && dataContext.caps.localFiles && ready !== false && !launching && (
         <span className="text-xs text-muted-foreground" data-testid="new-deployment-links">
           <Trans>Launch also links this project to Flowpad cloud.</Trans>
         </span>

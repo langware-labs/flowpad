@@ -2,8 +2,7 @@
  * The agent's settings: what people set (who it is, its model size, its environment), and under Advanced what is
  * rarely changed (how it starts, how it replies, what it can do).
  */
-import { Agent, AgentReplyMode, QueryRequest, SubAgent, TypeId, Project } from '@sdk';
-import { isHubOnly } from '@sdk/utils/hub-runtime';
+import { Agent, AgentReplyMode, dataContext, QueryRequest, SubAgent, TypeId, Project } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -128,7 +127,7 @@ type GroupProps = Pick<AgentSettingsTabProps, 'agent' | 'content' | 'save'> & { 
 /** When it opens, what it is told first, and where its sessions stay. */
 function StartSettings({ agent, save, profile }: GroupProps) {
   const { t } = useLingui();
-  const hub = isHubOnly();
+  const hub = !dataContext.caps.localFiles;
   // Has this agent already used its once-per-project opening? Local only: the mark lives on this computer,
   // beside the project.
   const [launched, setLaunched] = useState<boolean | null>(null);

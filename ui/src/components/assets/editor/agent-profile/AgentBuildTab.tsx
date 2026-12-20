@@ -3,8 +3,7 @@
  * the agent on this computer under it. Written instructions are folded to their title: trying the agent is what a
  * person comes here for. The hub page shows the published instructions only: there is nothing to run there.
  */
-import type { Agent, Deployment } from '@sdk';
-import { isHubOnly } from '@sdk/utils/hub-runtime';
+import { dataContext, type Agent, type Deployment } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ChevronRight } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
@@ -46,7 +45,7 @@ export function AgentBuildTab({
   onAnswered: () => void;
 }) {
   const { t } = useLingui();
-  const hub = isHubOnly();
+  const hub = !dataContext.caps.localFiles;
   const { currentDock } = useDockNavigation();
   const { launch, busyId } = useAgentLauncher();
   // Nothing written yet: writing is the first thing to do.

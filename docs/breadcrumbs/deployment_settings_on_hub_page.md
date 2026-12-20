@@ -34,4 +34,4 @@ Settings open on the hub and the desktop from the same view. The hub page shows 
 
 ## Failure modes
 
-- Settings crash only on the hub page: a local-only call was added to the shared view without an `isHubOnly()` check.
+- Settings crash only on the hub page: a local-only call was added to the shared view without a `dataContext.caps` check.

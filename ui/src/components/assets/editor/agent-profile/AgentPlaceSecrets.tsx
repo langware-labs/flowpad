@@ -8,8 +8,8 @@ import {
   type Deployment,
   type DeploymentSecretsInventory,
   type Project,
+  dataContext,
 } from '@sdk';
-import { isHubOnly } from '@sdk/utils/hub-runtime';
 
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
@@ -42,7 +42,7 @@ const when = (ts?: number) => formatTimeAgoShort(ts ? ts * 1000 : null);
  */
 export function AgentPlaceSecrets({ project, deployment, mainAgent }: AgentPlaceSecretsProps) {
   const { t } = useLingui();
-  const hub = isHubOnly();
+  const hub = !dataContext.caps.localFiles;
   const [inventory, setInventory] = useState<DeploymentSecretsInventory | null>(null);
   const [readiness, setReadiness] = useState<AgentReadiness | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
