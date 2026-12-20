@@ -237,7 +237,11 @@ export function SourceSetupPanel({
         </div>
       )}
       {(running || setup.starting) && (
-        <div className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="source-setup-running">
+        // Clipped: the turning icon's corners reach past the row, which made the dialog body scrollable on and off.
+        <div
+          className="flex items-center gap-2 overflow-hidden text-sm text-muted-foreground"
+          data-testid="source-setup-running"
+        >
           <Loader2 className="size-4 animate-spin" />
           {checking ? <Trans>Checking the sign-in…</Trans> : <Trans>Setting things up</Trans>}
         </div>
