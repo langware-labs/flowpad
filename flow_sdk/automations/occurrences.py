@@ -68,7 +68,8 @@ def _fires(trigger: Any, start: datetime, end: datetime) -> list[datetime]:
 def many_a_day(trigger: Any, now: datetime) -> bool:
     """Whether the schedule fires more than once on some day: its first fires come under a day apart."""
     first = _next(trigger, 2, now)
-    return len(first) == 2 and first[1].astimezone().date() == first[0].astimezone().date()
+    # By the gap, not the dates: two fires either side of midnight are still a rule that runs all day long.
+    return len(first) == 2 and first[1] - first[0] < timedelta(days=1)
 
 
 def upcoming(trigger: Any, start: datetime, end: datetime, *, dense: bool) -> dict[str, datetime | date]:

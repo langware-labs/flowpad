@@ -51,6 +51,8 @@ async def test_a_schedule_that_fires_all_day_is_one_all_day_row_a_day(monkeypatc
     log = [_ran(often, NOW - timedelta(minutes=10 * n)) for n in range(1, 4)]
     rows = await _rows(monkeypatch, [often], log)
     assert all(r.all_day for r in rows)
+    late = NOW.astimezone().replace(hour=23, minute=55)  # its next two fires fall either side of midnight
+    assert module.many_a_day(often, late)
     assert [r.start[:10] for r in rows] == [(NOW + timedelta(days=n)).date().isoformat() for n in range(4)]
     assert (rows[0].runs, rows[0].status) == (3, "upcoming")  # today: ran three times, and still runs
     # A day that failed stays failed, and stands for the run that failed: its reason and the run it opens.

@@ -32,6 +32,7 @@ import { cn } from '@src/lib/utils';
 import { formatMoment } from '@src/utils/format-time-ago';
 import { buildDockPointer } from '@src/navigation/entity-pointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { MENU_LIST, MENU_ROW as ROW, MENU_ROW_END as ROW_END, MENU_ROW_NAME as ROW_NAME } from '@src/components/ui/menu-list';
 
 /** What a session's header shows of its shared context, one chip per kind. */
 const SHOWN = new Set(['conversation', 'flow_message', 'task', 'agentic_process', 'trigger']);
@@ -126,10 +127,6 @@ function useOpenLink() {
   };
 }
 
-/** A row of a chip's list — shared with every list that reads the same (the Calendar's automations of a day). */
-export const ROW = 'flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs focus:bg-muted';
-export const ROW_NAME = 'min-w-0 flex-1 truncate text-start font-medium text-foreground';
-export const ROW_END = 'shrink-0 text-[10px] tabular-nums text-muted-foreground';
 
 /** The conversations a session answers, each followed by the session's messages in it. A message whose
  *  conversation the session does not hold comes first, under no title. */
@@ -419,7 +416,7 @@ function ListChip({
           countTestId={`process-source-${slug}-count`}
         />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className={cn('flex flex-col items-stretch gap-0.5 p-1.5', className)}>
+      <DropdownMenuContent align="end" className={cn(MENU_LIST, className)}>
         {children}
       </DropdownMenuContent>
     </DropdownMenu>

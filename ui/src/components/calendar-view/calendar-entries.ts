@@ -41,6 +41,8 @@ export interface CalendarDay {
   /** Local midnight. */
   day: Date;
   entries: CalendarRow[];
+  /** The automation runs among them, in the same order: several are listed as one row. */
+  runs: AutomationRun[];
 }
 
 /** The stored entries of these calendars that also match `narrowed`, in time order. */
@@ -144,15 +146,17 @@ export function byDay(entries: CalendarRow[], now: Date, past: boolean): Calenda
     const day = !past && began < today ? today : began;
     const held = days.get(day.getTime());
     if (held) held.entries.push(entry);
-    else days.set(day.getTime(), { day, entries: [entry] });
+    else days.set(day.getTime(), { day, entries: [entry], runs: [] });
   }
-  for (const { entries: listed } of days.values()) {
+  for (const held of days.values()) {
+    const listed = held.entries;
     listed.sort(
       (a, b) =>
         Number(allDay(b)) - Number(allDay(a)) ||
         a.start.getTime() - b.start.getTime() ||
         titleOf(a).localeCompare(titleOf(b)),
     );
+    held.runs = listed.filter(isRun);
   }
   return [...days.values()].sort((a, b) => (past ? -1 : 1) * (a.day.getTime() - b.day.getTime()));
 }

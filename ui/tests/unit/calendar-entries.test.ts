@@ -137,6 +137,8 @@ describe('automation runs', () => {
       'standup',
       'deploy check',
     ]);
+    // The day also holds its runs on their own, in the same order: several are listed as one row.
+    expect(today.runs.map((row) => row.run.name)).toEqual(['watch', 'summary', 'deploy check']);
     expect(unansweredToday(rows, NOW)).toBe(0);
   });
 

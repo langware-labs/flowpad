@@ -3,15 +3,11 @@ import { memo, useMemo } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { ChevronDown, Repeat, Zap } from 'lucide-react';
 import type { DataDriver } from '@sdk';
-import { useEnded, useHowOften } from './run-words';
+import { useEnded, useRunSource } from './run-words';
 import { cn } from '@src/lib/utils';
 import { sourceGlyphs } from '@src/components/data-sources/source-icon';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
-import {
-  ROW as LIST_ROW,
-  ROW_END as LIST_ROW_END,
-  ROW_NAME as LIST_ROW_NAME,
-} from '@src/components/terminal/interactive-terminal/ProcessSourceChips';
+import { MENU_LIST, MENU_ROW, MENU_ROW_END, MENU_ROW_NAME } from '@src/components/ui/menu-list';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -64,21 +60,28 @@ export function CalendarEntryList({ entries, now, past, specOf, selectedId, onOp
 
   return (
     <>
-      {days.map(({ day, entries: listed }) => {
+      {days.map(({ day, entries: listed, runs }) => {
         const label = dayLabel(day);
-        const runs = listed.filter(isRun);
+        // A day's automations are ONE row that lists them; a single one is its own row, at its time.
+        const fold = runs.length > 1;
         return (
           <section key={day.getTime()} aria-label={label} data-testid="calendar-day">
             <h3 className="sticky top-0 z-10 flex h-8 items-center border-b border-border/40 bg-background px-3 text-xs font-medium text-muted-foreground">
               {label}
             </h3>
-            {/* A day's automations are ONE row that lists them; a single one is its own row. */}
-            {runs.length > 1 && (
-              <RunsRow runs={runs} locale={locale} selectedId={selectedId} narrow={!!selectedId} onOpen={onOpen} />
+            {fold && (
+              <RunsRow
+                runs={runs}
+                locale={locale}
+                // Only the day that holds the open run hears which one it is: the others do not draw again.
+                selectedId={runs.some((r) => r.id === selectedId) ? selectedId : null}
+                narrow={!!selectedId}
+                onOpen={onOpen}
+              />
             )}
             {listed.map((entry) =>
               isRun(entry) ? (
-                runs.length === 1 && (
+                fold ? null : (
                   <RunRow
                     key={entry.id}
                     row={entry}
@@ -112,6 +115,24 @@ const ROW =
   'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring';
 const ROW_TIME = 'w-44 shrink-0 truncate tabular-nums text-muted-foreground max-md:w-32 max-md:text-xs';
 const ROW_CHIP = 'inline-flex shrink-0 items-center rounded border px-1 text-[10px] font-semibold';
+const CHIP_FAILED = 'border-destructive bg-destructive/10 text-foreground';
+/** The quiet words at the end of a row; an entry open beside the list leaves them less room. */
+const rowEnd = (narrow: boolean) =>
+  cn('shrink-0 truncate text-muted-foreground max-md:hidden', narrow ? 'w-[130px]' : 'w-[220px]');
+
+/** How a run ended, as its chip; nothing for one still to come. */
+function RunChip({ run }: { run: AutomationRun['run'] }) {
+  const ended = useEnded()(run);
+  if (!ended) return null;
+  return (
+    <span
+      className={cn(ROW_CHIP, run.status === 'failed' ? CHIP_FAILED : 'border-border text-muted-foreground')}
+      data-testid="calendar-run-chip"
+    >
+      {ended}
+    </span>
+  );
+}
 
 /** A day's automations as one row: how many, and how many failed. A click lists them — the list a session's
  *  toolbar shows its callbacks in — and a row of that list opens its run. */
@@ -124,27 +145,26 @@ const RunsRow = memo(function RunsRow({
 }: {
   runs: AutomationRun[];
   locale: string | undefined;
+  /** The open run, when it is one of these. */
   selectedId?: string | null;
   narrow: boolean;
   onOpen: (row: CalendarRow) => void;
 }) {
   const { t } = useLingui();
-  const howOften = useHowOften();
-  const ended = useEnded();
   const count = runs.length;
   const failed = runs.filter((r) => r.run.status === 'failed').length;
-  const selected = runs.some((r) => r.id === selectedId);
   const names = [...new Set(runs.map((r) => r.run.name).filter(Boolean))].join(', ');
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-current={selected || undefined}
-          className={cn(ROW, 'data-[state=open]:bg-accent/40', selected ? 'bg-primary/10' : 'bg-muted/20')}
+          aria-current={!!selectedId || undefined}
+          className={cn(ROW, 'data-[state=open]:bg-accent/40', selectedId ? 'bg-primary/10' : 'bg-muted/20')}
           data-testid="calendar-runs-row"
         >
           <Zap className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          {/* No time of its own: the column stays, so the words line up with the titles under them. */}
           <span className={ROW_TIME} />
           <span className="flex min-w-0 flex-1 items-center gap-2">
             <span
@@ -153,69 +173,65 @@ const RunsRow = memo(function RunsRow({
             >{t`${count} automations`}</span>
             <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
             {failed > 0 && (
-              <span
-                className={cn(ROW_CHIP, 'border-destructive bg-destructive/10 text-foreground')}
-                data-testid="calendar-runs-failed"
-              >
+              <span className={cn(ROW_CHIP, CHIP_FAILED)} data-testid="calendar-runs-failed">
                 {t`${failed} failed`}
               </span>
             )}
           </span>
-          <span
-            dir="auto"
-            className={cn('shrink-0 truncate text-muted-foreground max-md:hidden', narrow ? 'w-[130px]' : 'w-[220px]')}
-          >
+          <span dir="auto" className={rowEnd(narrow)}>
             {names}
           </span>
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
-        className="flex max-h-[60vh] w-[32rem] max-w-[90vw] flex-col items-stretch gap-0.5 overflow-y-auto p-1.5"
+        className={cn(MENU_LIST, 'max-h-[60vh] w-[32rem] max-w-[90vw] overflow-y-auto')}
         data-testid="calendar-runs-list"
       >
-        {runs.map((row) => {
-          const { run } = row;
-          const how = ended(run);
-          return (
-            <DropdownMenuItem
-              key={row.id}
-              onSelect={() => onOpen(row)}
-              className={cn(LIST_ROW, row.id === selectedId && 'bg-primary/10')}
-              data-testid="calendar-run-row"
-              data-entry={row.id}
-              data-status={run.status}
-            >
-              <span className="w-16 shrink-0 tabular-nums text-muted-foreground">
-                {run.all_day ? t`All day` : timeRange(row, locale)}
-              </span>
-              <span dir="auto" className={LIST_ROW_NAME}>
-                {run.name || t`Untitled automation`}
-              </span>
-              {how ? (
-                <span
-                  className={cn(
-                    ROW_CHIP,
-                    run.status === 'failed'
-                      ? 'border-destructive bg-destructive/10 text-foreground'
-                      : 'border-border text-muted-foreground',
-                  )}
-                  data-testid="calendar-run-chip"
-                >
-                  {how}
-                </span>
-              ) : (
-                <span className={LIST_ROW_END}>
-                  {run.session_type_id ? run.session_name || t`Session` : howOften(run)}
-                </span>
-              )}
-            </DropdownMenuItem>
-          );
-        })}
+        <RunsList runs={runs} locale={locale} selectedId={selectedId} onOpen={onOpen} />
       </DropdownMenuContent>
     </DropdownMenu>
   );
 });
+
+/** The runs of a day, one a line: when, its name, and how it ended — or, still to come, what it comes from.
+ *  Its own component, so nothing of it is worked out while the list is closed. */
+function RunsList({
+  runs,
+  locale,
+  selectedId,
+  onOpen,
+}: {
+  runs: AutomationRun[];
+  locale: string | undefined;
+  selectedId?: string | null;
+  onOpen: (row: CalendarRow) => void;
+}) {
+  const { t } = useLingui();
+  const source = useRunSource();
+  return runs.map((row) => (
+    <DropdownMenuItem
+      key={row.id}
+      onSelect={() => onOpen(row)}
+      className={cn(MENU_ROW, row.id === selectedId && 'bg-primary/10')}
+      data-testid="calendar-run-row"
+      data-entry={row.id}
+      data-status={row.run.status}
+    >
+      <span className="w-16 shrink-0 tabular-nums text-muted-foreground">
+        {row.run.all_day ? t`All day` : timeRange(row, locale)}
+      </span>
+      <span dir="auto" className={MENU_ROW_NAME}>
+        {row.run.name || t`Untitled automation`}
+      </span>
+      {row.run.status === 'upcoming' ? (
+        <span className={MENU_ROW_END}>{source(row.run)}</span>
+      ) : (
+        <RunChip run={row.run} />
+      )}
+    </DropdownMenuItem>
+  ));
+}
 
 /** One run of an automation: when, its name, how often it runs — and how it ended, once it ran. */
 const RunRow = memo(function RunRow({
@@ -232,12 +248,8 @@ const RunRow = memo(function RunRow({
   onOpen: (row: CalendarRow) => void;
 }) {
   const { t } = useLingui();
-  const howOften = useHowOften();
+  const last = useRunSource()(row.run);
   const { run } = row;
-  // A callback a session set for itself says which session; anything else, how often it runs.
-  const session = run.session_name ?? '';
-  const last = !run.session_type_id ? howOften(run) : session ? t`Session · ${session}` : t`Session`;
-  const ended = useEnded()(run);
   return (
     <button
       type="button"
@@ -257,24 +269,9 @@ const RunRow = memo(function RunRow({
         {run.when && run.when.preset !== 'once' && (
           <Repeat className="size-3.5 shrink-0 text-muted-foreground" aria-label={t`Repeats`} />
         )}
-        {ended && (
-          <span
-            className={cn(
-              ROW_CHIP,
-              run.status === 'failed'
-                ? 'border-destructive bg-destructive/10 text-foreground'
-                : 'border-border text-muted-foreground',
-            )}
-            data-testid="calendar-run-chip"
-          >
-            {ended}
-          </span>
-        )}
+        <RunChip run={run} />
       </span>
-      <span
-        dir="auto"
-        className={cn('shrink-0 truncate text-muted-foreground max-md:hidden', narrow ? 'w-[130px]' : 'w-[220px]')}
-      >
+      <span dir="auto" className={rowEnd(narrow)}>
         {last}
       </span>
     </button>
@@ -335,10 +332,7 @@ const EntryRow = memo(function EntryRow({
           </span>
         )}
       </span>
-      <span
-        dir="auto"
-        className={cn('shrink-0 truncate text-muted-foreground max-md:hidden', narrow ? 'w-[130px]' : 'w-[220px]')}
-      >
+      <span dir="auto" className={rowEnd(narrow)}>
         {othersOn(data)}
       </span>
     </button>

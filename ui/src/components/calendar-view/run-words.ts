@@ -42,3 +42,14 @@ export function useEnded(): (run: AutomationOccurrence) => string {
   const { t } = useLingui();
   return (run) => ({ done: t`Done`, failed: t`Failed`, running: t`Running`, upcoming: '' })[run.status];
 }
+
+/** What a run comes from, for the end of its row: the session that set it, else how often it runs. */
+export function useRunSource(): (run: AutomationOccurrence) => string {
+  const { t } = useLingui();
+  const howOften = useHowOften();
+  return (run) => {
+    if (!run.session_type_id) return howOften(run);
+    const session = run.session_name ?? '';
+    return session ? t`Session · ${session}` : t`Session`;
+  };
+}
