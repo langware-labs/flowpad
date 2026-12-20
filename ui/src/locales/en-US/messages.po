@@ -8807,6 +8807,10 @@ msgstr "Command line options"
 msgid "Command Status"
 msgstr "Command Status"
 
+#: src/components/automations/blocks/WhenBlock.tsx
+msgid "Command that starts your script"
+msgstr "Command that starts your script"
+
 #: src/components/hooks-manager/HookForm.tsx
 msgid "Command to execute (optional for trace-only hooks)"
 msgstr "Command to execute (optional for trace-only hooks)"
@@ -16178,9 +16182,17 @@ msgstr "FlowPad isn't connected — Open starts it if it's installed"
 msgid "FlowPad isn't installed on this computer"
 msgstr "FlowPad isn't installed on this computer"
 
+#: src/components/automations/blocks/WhenBlock.tsx
+msgid "Flowpad keeps it running while this automation is on. The script fires the automation by running <0>{SCRIPT_FIRE_COMMAND}</0>."
+msgstr "Flowpad keeps it running while this automation is on. The script fires the automation by running <0>{SCRIPT_FIRE_COMMAND}</0>."
+
 #: src/components/git/GitRepoPicker.tsx
 msgid "Flowpad keeps the repository for you. No GitHub account needed."
 msgstr "Flowpad keeps the repository for you. No GitHub account needed."
+
+#: src/components/automations/KindGallery.tsx
+msgid "Flowpad keeps your script running in the background; it fires the automation whenever it decides to."
+msgstr "Flowpad keeps your script running in the background; it fires the automation whenever it decides to."
 
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/inbound/InboundView.tsx
@@ -32025,6 +32037,7 @@ msgstr "Screened · passed"
 msgid "Screened · passed · a draft for the customer, not sent because a person handles this ticket"
 msgstr "Screened · passed · a draft for the customer, not sent because a person handles this ticket"
 
+#: src/components/automations/automation-words.ts
 #: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/conversation/MessageComposer.tsx
 msgid "Script"
@@ -34992,6 +35005,10 @@ msgstr "Start command"
 #: src/tabs/useTerminalStripController.tsx
 msgid "Start Copilot"
 msgstr "Start Copilot"
+
+#: src/components/automations/blocks/WhenBlock.tsx
+msgid "Start it again when it stops"
+msgstr "Start it again when it stops"
 
 #: src/pages/hub-home/ShareSandboxDialog.tsx
 msgid "Start it first"
@@ -40942,6 +40959,10 @@ msgstr "When a message arrives"
 msgid "When a message is tagged {tags}"
 msgstr "When a message is tagged {tags}"
 
+#: src/components/automations/automation-words.ts
+msgid "When a script says so"
+msgstr "When a script says so"
+
 #: src/components/automations/KindGallery.tsx
 msgid "When a task changes"
 msgstr "When a task changes"
@@ -40964,6 +40985,10 @@ msgstr "When an agent reports {events}"
 #: src/components/tags/StreamInboxTags.tsx
 msgid "When does a message belong here?"
 msgstr "When does a message belong here?"
+
+#: src/components/automations/automation-words.ts
+msgid "When its script says so"
+msgstr "When its script says so"
 
 #: src/i18n/pref-labels.ts
 msgid "When on, the server re-creates the Welcome bookmark + feed entry on the next start, then turns this off."
@@ -40993,6 +41018,11 @@ msgstr "When this happens"
 #: src/i18n/pref-labels.ts
 msgid "When you are signed out, ask whether to sign in so the search line can open screens directly."
 msgstr "When you are signed out, ask whether to sign in so the search line can open screens directly."
+
+#: src/components/automations/automation-words.ts
+#: src/components/automations/KindGallery.tsx
+msgid "When your script says so"
+msgstr "When your script says so"
 
 #: src/components/assets/editor/chart/ArchitectureChartView.tsx
 #: src/components/automations/AutomationPage.tsx
@@ -41442,6 +41472,10 @@ msgstr "Write a reply"
 #: src/components/quick-create/McpCreateDialog.tsx
 msgid "Write it here"
 msgstr "Write it here"
+
+#: src/components/automations/AutomationPage.tsx
+msgid "Write the command that starts your script."
+msgstr "Write the command that starts your script."
 
 #: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
 msgid "Write what the agent should do when it runs."

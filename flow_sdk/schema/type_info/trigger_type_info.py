@@ -25,6 +25,14 @@ from flow_sdk.fs_store.schema_registry import TypeInfo
 from flow_sdk.schema.types import EntityType
 from flow_sdk.schema.view_mode import ViewMode
 
+async def _cascade_trigger(entity_id: str) -> None:
+    """A trigger whose folder is gone stops firing: its subscription, its schedule job, its watch
+    and its script's process go with the row."""
+    from flow_sdk.builtin.trigger_arming import disarm_trigger  # noqa: PLC0415 — the type info loads before the class
+
+    await disarm_trigger(entity_id)
+
+
 TRIGGER = TypeInfo(
     type_name=EntityType.TRIGGER,
     icon="Zap",
@@ -44,6 +52,7 @@ TRIGGER = TypeInfo(
     # in the wheel or cloned from a repo must not hand every install one id.
     identity_carrier=folder_json_identity(),
     asset_hash_fn=trigger_asset_hash,
+    orphan_cascade_fn=_cascade_trigger,
     # A trigger arms the moment it is INDEXED, not at the next restart. This is
     # what makes "trigger changes take effect after a restart" stop being true.
 )

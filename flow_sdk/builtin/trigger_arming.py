@@ -79,13 +79,15 @@ async def arm_trigger(entity: Any, *, replace: bool = False) -> None:
             from flow_sdk.builtin.tag_triggers import register_tag_trigger  # noqa: PLC0415
 
             register_tag_trigger(entity)
-            from flow_sdk.builtin.trigger_script import sync_trigger_script  # noqa: PLC0415
-
-            await sync_trigger_script(entity, replace=replace)
             if getattr(entity, "awaits_reply", None):
                 from flow_sdk.builtin.reply_callbacks import reconcile  # noqa: PLC0415
 
                 await reconcile(entity)
+        # Every kind, after the subscription: a file edited from `script` to another kind
+        # arms through another branch, and its process must stop.
+        from flow_sdk.builtin.trigger_script import sync_trigger_script  # noqa: PLC0415
+
+        await sync_trigger_script(entity, replace=replace)
     except Exception:
         # Never fail the save (or the index) over a subscription. The row is
         # committed either way, and the next re-index re-arms.

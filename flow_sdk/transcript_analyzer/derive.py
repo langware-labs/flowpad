@@ -89,6 +89,7 @@ _FLOW_VERBS = frozenset(
         "terminal",
         "test",
         "trace",
+        "trigger",
         "upgrade",
         "uninstall",
         "wizard",

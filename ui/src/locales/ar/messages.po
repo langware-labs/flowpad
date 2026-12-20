@@ -8807,6 +8807,10 @@ msgstr "خيارات سطر الأوامر"
 msgid "Command Status"
 msgstr "حالة الأمر"
 
+#: src/components/automations/blocks/WhenBlock.tsx
+msgid "Command that starts your script"
+msgstr ""
+
 #: src/components/hooks-manager/HookForm.tsx
 msgid "Command to execute (optional for trace-only hooks)"
 msgstr "الأمر المراد تنفيذه (اختياري للخطافات التتبعية فقط)"
@@ -16178,9 +16182,17 @@ msgstr "FlowPad غير متصل - يؤدي الزر \"فتح\" إلى تشغيل
 msgid "FlowPad isn't installed on this computer"
 msgstr "FlowPad غير مثبت على هذا الكمبيوتر"
 
+#: src/components/automations/blocks/WhenBlock.tsx
+msgid "Flowpad keeps it running while this automation is on. The script fires the automation by running <0>{SCRIPT_FIRE_COMMAND}</0>."
+msgstr ""
+
 #: src/components/git/GitRepoPicker.tsx
 msgid "Flowpad keeps the repository for you. No GitHub account needed."
 msgstr "يحتفظ Flowpad بالمستودع نيابةً عنك. لا حاجة إلى حساب GitHub."
+
+#: src/components/automations/KindGallery.tsx
+msgid "Flowpad keeps your script running in the background; it fires the automation whenever it decides to."
+msgstr ""
 
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/inbound/InboundView.tsx
@@ -32025,6 +32037,7 @@ msgstr ""
 msgid "Screened · passed · a draft for the customer, not sent because a person handles this ticket"
 msgstr "تم الفحص · ناجح · مسودة للعميل، لم تُرسل لأن شخصًا يتولى هذه التذكرة"
 
+#: src/components/automations/automation-words.ts
 #: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/conversation/MessageComposer.tsx
 msgid "Script"
@@ -34992,6 +35005,10 @@ msgstr "أمر التشغيل"
 #: src/tabs/useTerminalStripController.tsx
 msgid "Start Copilot"
 msgstr "بدء Copilot"
+
+#: src/components/automations/blocks/WhenBlock.tsx
+msgid "Start it again when it stops"
+msgstr ""
 
 #: src/pages/hub-home/ShareSandboxDialog.tsx
 msgid "Start it first"
@@ -40942,6 +40959,10 @@ msgstr "عند وصول رسالة"
 msgid "When a message is tagged {tags}"
 msgstr "عند وسم رسالة بـ {tags}"
 
+#: src/components/automations/automation-words.ts
+msgid "When a script says so"
+msgstr ""
+
 #: src/components/automations/KindGallery.tsx
 msgid "When a task changes"
 msgstr "عند تغيّر مهمة"
@@ -40964,6 +40985,10 @@ msgstr "عندما يُبلغ وكيل عن {events}"
 #: src/components/tags/StreamInboxTags.tsx
 msgid "When does a message belong here?"
 msgstr "متى تنتمي الرسالة إلى هنا؟"
+
+#: src/components/automations/automation-words.ts
+msgid "When its script says so"
+msgstr ""
 
 #: src/i18n/pref-labels.ts
 msgid "When on, the server re-creates the Welcome bookmark + feed entry on the next start, then turns this off."
@@ -40993,6 +41018,11 @@ msgstr "عند حدوث هذا"
 #: src/i18n/pref-labels.ts
 msgid "When you are signed out, ask whether to sign in so the search line can open screens directly."
 msgstr "عند تسجيل الخروج، يُسأل المستخدم إن كان يريد تسجيل الدخول حتى يتمكن شريط البحث من فتح الشاشات مباشرة."
+
+#: src/components/automations/automation-words.ts
+#: src/components/automations/KindGallery.tsx
+msgid "When your script says so"
+msgstr ""
 
 #: src/components/assets/editor/chart/ArchitectureChartView.tsx
 #: src/components/automations/AutomationPage.tsx
@@ -41442,6 +41472,10 @@ msgstr ""
 #: src/components/quick-create/McpCreateDialog.tsx
 msgid "Write it here"
 msgstr "كتابته هنا"
+
+#: src/components/automations/AutomationPage.tsx
+msgid "Write the command that starts your script."
+msgstr ""
 
 #: src/components/assets/editor/agent-profile/AgentScheduleSection.tsx
 msgid "Write what the agent should do when it runs."
