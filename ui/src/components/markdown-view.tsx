@@ -190,9 +190,12 @@ export function markdownComponents({
         {children}
       </blockquote>
     ),
-    table: ({ children }) => (
+    // The table's own dir sets its COLUMN order; without one an English table runs right to left in a Hebrew app.
+    table: ({ node, children }) => (
       <div className="my-6 w-full overflow-auto">
-        <table className="w-full">{children}</table>
+        <table dir={dirOf(node)} className="w-full">
+          {children}
+        </table>
       </div>
     ),
     thead: ({ children }) => <thead className="bg-muted">{children}</thead>,

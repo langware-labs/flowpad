@@ -84,6 +84,17 @@ describe('markdown block direction', () => {
     expect(container.querySelector('ol')?.getAttribute('dir')).toBe('rtl');
   });
 
+  it('orders the columns of an English table left to right in a Hebrew app, and of a Hebrew one right to left', async () => {
+    await useLocale('he');
+    const table = (value: string) =>
+      render(<MarkdownView value={value} />)
+        .container.querySelector('table')
+        ?.getAttribute('dir');
+
+    expect(table('| Problem | Next step |\n| --- | --- |\n| Staging VM lost its key | Delete the VM |')).toBe('ltr');
+    expect(table('| שגיאה | הסבר |\n| --- | --- |\n| מכונה בלי מפתח | נמחק בטעות |')).toBe('rtl');
+  });
+
   it('does not stamp dir on <li>, so every marker stays on the same side', async () => {
     await useLocale('he');
     // Predominantly Hebrew, with one item that is entirely English.
