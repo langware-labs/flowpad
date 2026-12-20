@@ -50,8 +50,8 @@ with yourself. A group row usually shows a member's name before its last
 message. If a chat you opened turns out to be a group (its header lists
 members, or opens "Group info"), record nothing from it and go on.
 
-A row whose last activity is a call, a photo or a sticker still holds the text
-messages before it: it counts by its time like any other row.
+A row whose last activity is a call, a photo or a sticker counts by its time
+like any other row.
 
 Opening a chat marks it as read on WhatsApp. So open only the chats you are
 going to record, one at a time, and never open one twice.
@@ -66,8 +66,9 @@ For each chat:
    is shown, skip this chat: never use the name as the id, never guess one.
 2. Read the messages the page already shows, oldest to newest; do not scroll
    up to load older ones unless the floor is older than the first message
-   shown. Every message has a text and a clock time (`14:32` or `2:32 PM`),
-   under a day heading (`TODAY`, `YESTERDAY`, a weekday, or a date).
+   shown. Every message sits under a day heading (`TODAY`, `YESTERDAY`, a
+   weekday, or a date) and has a clock time (`14:32` or `2:32 PM`); it may
+   have no text.
 3. Turn the day heading into a calendar date (`YYYY-MM-DD`) using "now, on the
    page's clock" from your run details — the page prints local time, so use
    that local date, never a UTC one. `TODAY` is that date; `YESTERDAY` the day
@@ -83,11 +84,39 @@ messages too — they are part of the conversation — and mark each
 `"mine": true`: yours are the ones on the outgoing side, with delivery ticks.
 For those, `sender` is `Me`.
 
-Text only. A message that is a photo, video, voice note, sticker, document,
-location, contact card or call: record its caption when it has one; when it
-has none, leave the message out. Do not download anything. A deleted message
-("This message was deleted") and system lines (encryption notice, "missed
-voice call") are left out.
+### Media
+
+Save each photo, captioned or not, and list it in the message's `files`:
+
+1. Pick a name no other file has: `wa-` + 12 random hex characters + `.jpg`.
+2. Save it from inside the page. Run this in the page, with the `src` of the
+   picture inside the message and that name:
+
+   ```js
+   const r = await fetch(ADDRESS);
+   const b = await r.blob();
+   const a = document.createElement('a');
+   a.href = URL.createObjectURL(b); a.download = NAME;
+   document.body.appendChild(a); a.click(); a.remove();
+   ({status: r.status, bytes: b.size})
+   ```
+
+   Never open the address as a page, and never fetch one that does not start
+   with `blob:https://web.whatsapp.com/`. A photo the page has not loaded (a
+   blurred preview with a download arrow) has no such address: record its
+   message without a file, and do not click the arrow.
+3. The browser saves it to the Downloads folder: put `~/Downloads/<name>` in
+   `files`. The script keeps the file with the message, and drops a file that
+   never arrived — the message is recorded either way. Do not check or retry
+   a download: list the path and move on.
+
+A caption is the message's `text`. A message with no text of its own (an
+uncaptioned photo, a video, a voice note, a sticker, a document, a location, a
+contact card) gets `"text": ""`, never the page's description of it, which is
+worded differently from one read to the next.
+
+A deleted message ("This message was deleted"), a call and system lines
+(encryption notice, "missed voice call") are left out.
 
 ## 3. Write the batch
 
@@ -101,6 +130,8 @@ observed = [
      "date": "2026-11-20", "time": "23:55", "text": "the message text, copied exactly"},
     {"conversation": "972541234567", "title": "Dana Levi", "sender": "Me", "mine": True,
      "date": "2026-11-20", "time": "23:58", "text": "a message the signed-in account wrote"},
+    {"conversation": "972541234567", "title": "Dana Levi", "sender": "Dana Levi", "sender_id": "972541234567",
+     "date": "2026-11-20", "time": "23:59", "text": "", "files": ["~/Downloads/wa-3f9a1c0b77de.jpg"]},
 ]
 json.dump(observed, open("/tmp/wa_observed.json", "w"), ensure_ascii=False)
 ```
