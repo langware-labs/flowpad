@@ -674,15 +674,15 @@ class SlackSource(MessageSource):
             return Verdict(ready=False, detail="No Slack credential is available on this machine yet. Add a bot token or sign in with Slack.")
         if not key:
             return await self._verify_everything()
-        error = str((await self._api("conversations.history", {"channel": key, "limit": 1})).get("error") or "")
+        history = await self._api("conversations.history", {"channel": key, "limit": 1})
+        error = str(history.get("error") or "")
         if error in NOT_A_MEMBER | NO_SUCH_CHANNEL:
             return Verdict(ready=False, detail=f"Invite the bot to #{label} (`/invite @<bot>`), then press Verify again.", pending=(key,))
         if error == "missing_scope":
-            return Verdict(
-                ready=False,
-                detail="The Slack app is missing the history permission. It needs `channels:history` (and "
+            return self._missing_scope(
+                history,
+                "The Slack app is missing the history permission. It needs `channels:history` (and "
                 "`groups:history` for private channels); an admin has to add it and everyone reconnects.",
-                refused=True,
             )
         if error:
             return Verdict(ready=False, detail=f"Slack refused the request: {error}")
@@ -700,12 +700,26 @@ class SlackSource(MessageSource):
         listed = await self._api("users.conversations", {"types": CONVERSATION_TYPES, "exclude_archived": "true", "limit": "1"})
         error = str(listed.get("error") or "")
         if error == "missing_scope":
-            return Verdict(ready=False, detail=f"Your Slack app is missing permissions. Its user scopes must include {', '.join(USER_SCOPES)}; add them and reinstall the app.", refused=True)
+            return self._missing_scope(listed, f"Your Slack app is missing permissions. Its user scopes must include {', '.join(USER_SCOPES)}; add them and reinstall the app.")
         if error:
             return Verdict(ready=False, detail=f"Slack refused the request: {error}")
         who = f"@{me.get('user')}" if me.get("user") else "you"
         live = " Live: your app sends new messages here." if self._secret("webhook_url") else ""
         return Verdict(ready=True, detail=f"Reading everything {who} is in — DMs, group DMs and channels.{live}")
+
+    def _missing_scope(self, answer: dict, own_app: str) -> Verdict:
+        """Slack refused for a permission the token lacks. A person's own app is fixed in that app
+        (``own_app`` says how); a Flowpad sign-in only by signing in again, so it is told that instead."""
+        if not self._through_sign_in():
+            return Verdict(ready=False, detail=own_app, refused=True)
+        needed = f" ({answer['needed']})" if answer.get("needed") else ""
+        return Verdict(
+            ready=False,
+            detail=f"Your Slack sign-in does not give Flowpad a permission this source needs{needed}. Sign in to "
+            "Slack again to grant it. If this message returns, Flowpad's Slack sign-in does not ask for it yet: "
+            "use your own Slack app's token instead.",
+            refused=True,
+        )
 
     async def whoami(self) -> tuple[UserProfile, ...]:
         me = await self._call("auth.test")
