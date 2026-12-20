@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ChevronDown, ChevronUp, Pencil, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronUp, Pencil } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { AgenticProcess, toplog, isSessionError, WORKER_STATUS_LABEL, WorkerStatus, isTurnError, SessionStatus, statusFamily } from '@sdk';
 import { sessionStatusConfig } from '@src/components/agentic-progress/shared/status-indicator';
@@ -148,15 +148,15 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
   return (
     <div className="border-b px-3 py-2 text-xs last:border-b-0" data-testid="needs-you-item" data-status={status}>
       <SessionLine process={process} onOpen={open}>
-        <button
-          type="button"
-          className="shrink-0 rounded-md p-0.5 text-muted-foreground hover:text-foreground"
-          title={t`Dismiss`}
+        <Button
+          size="sm"
+          className={`${COMPACT} shrink-0 bg-green-600 text-white hover:bg-green-500 active:bg-green-700`}
+          title={t`Done: take this off the list`}
           onClick={dismiss}
           data-testid="needs-you-dismiss"
         >
-          <X className="h-3.5 w-3.5" />
-        </button>
+          {t`Done`}
+        </Button>
       </SessionLine>
       {recap ? (
         <RecapSummary summary={recap.summary} className="mt-1.5" />
