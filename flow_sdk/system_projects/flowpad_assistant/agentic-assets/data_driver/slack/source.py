@@ -59,6 +59,7 @@ import json
 import time
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Annotated, Any, AsyncGenerator, AsyncIterator, ClassVar, Mapping, Optional, Union
 from urllib.parse import quote
 
@@ -123,12 +124,13 @@ CURSOR_BUDGET = 3072
 #: Senders named per pass (``users.info``): the rest are named on a later pass.
 NAMES_PER_PASS = 20
 
-#: What the person's own app asks for, as them (``oauth_config.scopes.user`` of its manifest): read every
-#: conversation kind, name people, write, files and reactions both ways.
-USER_SCOPES = (
-    "channels:history", "groups:history", "im:history", "mpim:history",
-    "channels:read", "groups:read", "im:read", "mpim:read", "users:read",
-    "chat:write", "files:read", "files:write", "reactions:read", "reactions:write",
+#: The Credential whose Slack sign-in declares the scopes a source needs as the person.
+CREDENTIAL_FILE = "agentic-assets/credential/slack_channel/credential.json"
+#: What a source needs as the person: read every conversation kind, name people, write, files and reactions
+#: both ways. Declared ONCE, by the Slack sign-in; the person's own app is created with the same list
+#: (``oauth_config.scopes.user`` of its manifest).
+USER_SCOPES: tuple[str, ...] = tuple(
+    json.loads((Path(__file__).parent / CREDENTIAL_FILE).read_text())["signin_methods"]["signin"]["connection"]["scopes"]
 )
 #: The events it subscribes to, as them (``settings.event_subscriptions.user_events``).
 USER_EVENTS = ("message.channels", "message.groups", "message.im", "message.mpim", "reaction_added", "reaction_removed")

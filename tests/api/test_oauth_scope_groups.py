@@ -85,6 +85,11 @@ class GroupHub:
             name = sub_path.removesuffix("/value")
             return {"name": name, "value": self.held[name]} if name in self.held else None
         if action == "oauth" and sub_path == f"{PROVIDER}/auth":
+            if unknown := [s for s in str(params.get("scopes") or "").split() if s not in ("files.read", "files.write")]:
+                raise HubError(
+                    400, f"{PROVIDER} does not offer {', '.join(unknown)}", code="scopes_not_offered",
+                    data={"error_code": "scopes_not_offered", "scopes": unknown},
+                )
             request_id = f"req-{len(self.sessions) + 1}"
             self.sessions[request_id] = {"group": group, "done": False}
             self.auth_calls.append(params)
@@ -197,6 +202,17 @@ async def test_the_connection_row_checks_scopes_against_what_was_granted(hub, us
 async def test_a_use_points_extra_scopes_go_to_its_own_consent(hub, user):
     asked = await _connect(hub, token="files-token-1", granted=["files.read", "files.write"], scopes="files.write")
     assert asked.get("scopes") == "files.write"
+
+
+async def test_a_scope_the_hubs_sign_in_does_not_offer_is_said_as_that_and_no_consent_opens(hub, user):
+    """Signing in again would ask for the same thing: the answer names the scope and points to another way."""
+    refused = await _handle_auth(
+        PROVIDER, SimpleNamespace(request_parameters={"scopes": "files.write files.admin"}, initiator_connection_id="")
+    )
+    assert not isinstance(refused, ApiSuccessResponse) and refused.data["error_code"] == "scopes_not_offered"
+    assert refused.data["scopes"] == ["files.admin"]
+    assert "cannot give files.admin" in refused.message and "another way" in refused.message
+    assert hub.sessions == {}
 
 
 @pytest.mark.parametrize("asked, named", [({}, "files"), ({"group": "files"}, "files"), ({"group": "mail"}, "mail")])

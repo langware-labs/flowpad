@@ -15,6 +15,7 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlencode
 
@@ -844,6 +845,14 @@ async def test_verify_of_everything_names_the_missing_scopes_and_the_person_it_r
     assert "reinstall" not in refused.detail, "a Flowpad sign-in has no app of the person's to reinstall"
     assert ready.ready is True and "@eran" in ready.detail and "DMs" in ready.detail
     assert [r.split("?")[0] for r in slack.requests] == ["/auth.test", "/users.conversations"] * 2
+
+
+def test_the_sign_in_and_the_persons_own_app_ask_for_the_same_scopes():
+    """One list: what the Slack sign-in asks the hub for is what the person's own app is created with."""
+    credential = json.loads((Path(slack_source.__file__).parent / slack_source.CREDENTIAL_FILE).read_text())
+    declared = credential["signin_methods"]["signin"]["connection"]["scopes"]
+    assert declared and tuple(declared) == slack_source.USER_SCOPES
+    assert slack_source.manifest("https://x.test/hook")["oauth_config"]["scopes"]["user"] == declared
 
 
 # ── send ─────────────────────────────────────────────────────────────────────

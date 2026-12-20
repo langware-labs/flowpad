@@ -74,7 +74,14 @@ async def _scopes_of(provider: str, source) -> list[str]:
         wanted |= {s for c in conns for s in c.write_scopes}
         if await _holds_rows(source):
             wanted |= {s for c in conns for s in c.row_scopes}
-    if local is not None:
+    # A driver signing in through its Credential (Gmail, Slack): that sign-in's scopes are the source's.
+    from flow_sdk.builtin.source_requirements import credential_sign_in  # noqa: PLC0415
+
+    way = await credential_sign_in(source)
+    if way is not None and way[0] == asked:
+        wanted |= set(way[2])
+    # A provider that publishes no list here (Slack) is bounded by the hub's manifest alone.
+    if local is not None and (local.scopes or local.optional_scopes):
         wanted &= set(local.optional_scopes)
         wanted -= set(local.scopes)
     return sorted(wanted)

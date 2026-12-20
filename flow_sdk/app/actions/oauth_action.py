@@ -40,6 +40,9 @@ if TYPE_CHECKING:  # pragma: no cover
 
 logger = logging.getLogger(__name__)
 
+#: The hub's marker for a sign-in asked for scopes its provider does not offer (``data.scopes`` names them).
+SCOPES_NOT_OFFERED = "scopes_not_offered"
+
 
 def _response_data(response: ApiResponse) -> dict:
     data = response.data
@@ -478,6 +481,14 @@ async def _handle_auth(provider: str, request_info) -> ApiResponse:
             if not isinstance(exc, HubError):
                 raise
             code = "cloud_login_required" if exc.status_code == 401 else (exc.code or "hub_unavailable")
+            refused = list(exc.data.get("scopes") or []) if isinstance(exc.data, dict) else []
+            if code == SCOPES_NOT_OFFERED and refused:
+                # The hub's sign-in cannot serve this use point: signing in again would ask for the same thing.
+                return ApiFailResponse(
+                    message=f"The {provider} sign-in cannot give {', '.join(refused)}. Use another way to connect.",
+                    data={"error_code": code, "scopes": refused, "hub_status": exc.status_code},
+                    status_code=exc.status_code,
+                )
             return ApiFailResponse(
                 message=exc.reason,
                 data={"error_code": code, "hub_status": exc.status_code},

@@ -136,3 +136,26 @@ async def test_a_me_source_whose_driver_names_a_credential_sets_up_through_its_s
     assert await source._signs_in()
     tree = await SourceTree(source).load()
     assert any(node.id.startswith("connection:google") for node in tree.nodes.values())
+
+
+async def test_a_connect_from_the_source_asks_for_its_credentials_sign_in_scopes(home, catalogue):
+    """Slack's driver names a Credential and the Credential's sign-in names the scopes: a connect started from
+    the source asks for them, so the consent covers what the source reads."""
+    from flow_sdk.core.setup.wanted_scopes import scopes_for_source
+
+    catalogue("slack_channel")
+    source = DataSource(name="my slack", provider="slack", config={})
+    await source.save()
+
+    asked = await scopes_for_source("slack", str(source.id))
+
+    assert {"im:read", "mpim:read", "channels:history", "chat:write"} <= set(asked)
+    assert await scopes_for_source("google", str(source.id)) == [], "only of the provider it signs in to"
+
+    # ... and setup's sign-in step is checked against the same scopes, so a grant without one is "connect again".
+    from flow_sdk.core.setup.derive import SourceTree
+
+    step = SourceTree(source)
+    await step.load()
+    check = step.ops["connect-slack"].model_dump_json()
+    assert "connection:slack::" in check and "im:read" in check
