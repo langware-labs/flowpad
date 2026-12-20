@@ -1288,12 +1288,24 @@ def reply_on_channel(
         typer.Option("--file", help="A file to send; repeat for several. The channel refuses what it cannot take."),
     ] = None,
 ) -> None:
+    cid = _conversation_id(conversation_id)
+    if not ((text or "").strip() or (file or [])):
+        _fail(EXIT_INVALID_ARG, "INVALID_ARG", "text (or --file) is required")
+    data = post_channel_reply(cid, text, file or [], reply_to=reply_to)
+    _ok({"conversation_id": cid, **data})
+
+
+def post_channel_reply(
+    conversation_id: str, text: str, file_paths: list[str], *, reply_to: Optional[str] = None
+) -> dict:
+    """Send TEXT (and any FILE_PATHS) out on a conversation's OWN channel, through the file-capable
+    reply route (``outbound.send_to`` → ``outgoing_files``, quoting, the channel's capability check).
+    Returns the reply's data envelope; exits via ``_fail`` on a missing file or a channel refusal.
+    Shared by ``conversation reply`` and ``channels send`` so both reflect onto the one send path."""
     from flow_sdk.cli.commands._common import local_request  # noqa: PLC0415
 
     cid = _conversation_id(conversation_id)
-    paths = [os.path.abspath(os.path.expanduser(p)) for p in (file or [])]
-    if not ((text or "").strip() or paths):
-        _fail(EXIT_INVALID_ARG, "INVALID_ARG", "text (or --file) is required")
+    paths = [os.path.abspath(os.path.expanduser(p)) for p in file_paths]
     missing = [p for p in paths if not os.path.isfile(p)]
     if missing:
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", f"no such file: {missing[0]}")
@@ -1307,7 +1319,7 @@ def reply_on_channel(
     body = local_request("POST", url, json=payload, timeout=30).json()
     if body.get("status") != "SUCCESS":
         _fail(7, "REFUSED", str(body.get("message") or body))
-    _ok({"conversation_id": cid, **(body.get("data") or {})})
+    return body.get("data") or {}
 
 
 @conversation_app.command(

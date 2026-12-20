@@ -84,9 +84,14 @@ offer a wider `--since`; don't guess.
 4. **Send once:**
 
    ```bash
-   flow channels send <channel> --thread <thread_key> --text "<text>" [--source <id>]
+   flow channels send <channel> --thread <thread_key> --text "<text>" [--file <path>] [--source <id>]
    flow channels send <channel> --to <who> --text "<text>" [--subject "<subject>"] [--source <id>]
    ```
+
+   A `--thread` send goes out through the same conversation path as `flow conversation reply`, so it
+   can carry files (`--file`, repeat for several) on channels that take them. A `--to` send to a
+   recipient with no conversation here yet is text only; attach a file by replying to a thread you
+   already have.
 
 Report what came back: sent, drafted (the channel could only draft), or the error. Never send a
 second time to make up for an unclear result.
@@ -98,7 +103,7 @@ second time to make up for an unclear result.
 | `AMBIGUOUS_SOURCE` | The channel has several accounts (LinkedIn personal / company). Ask which, then pass `--source`. A send asks even when one of them is broken. |
 | `NO_CHANNEL` | Not set up here. Say so; setting it up is connect-data-source. |
 | `CHANNEL_BROKEN` | Every source on it needs fixing. Give its `error_detail`. |
-| "read only" | The channel can only be read here — WhatsApp from a personal number is read only on purpose. Say so. Don't send it another way. |
+| "read only" | The channel can only be read here (its connector profile names no sender). Say so. Don't send it another way. |
 | `signed_out` | Hand over the sign-in page: `! open "<the channel's site>"`, and stop. |
 | `no_browser` | The browser is not connected. Say so; the user reconnects it from the footer's browser menu. |
 | `unconfirmed` | It may or may not have gone out. Say exactly that, and **don't resend**. |

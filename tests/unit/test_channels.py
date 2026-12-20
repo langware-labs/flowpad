@@ -66,6 +66,68 @@ def test_send_refusal_sends_nothing(monkeypatch):
     assert result.exit_code == channels_cmd.EXIT_REFUSED and "AMBIGUOUS_SOURCE" in result.output and calls == []
 
 
+def _pick_and_thread(monkeypatch, *, conversation):
+    """Stub `channels_cmd` so `pick` resolves to `src1` and `conversation-for-thread` returns
+    `conversation` (a cid, or None for a thread with no conversation here)."""
+    from typer.testing import CliRunner  # noqa: PLC0415
+
+    monkeypatch.setattr(channels_cmd, "_url", lambda path: path)
+
+    def graph(url, body, on_error):
+        if url == "data_source/pick":
+            return {"source": {"source_id": "src1"}}
+        if url == "conversation-for-thread":
+            assert body == {"data_source_id": "src1", "thread_key": "T", "channel": "whatsapp"}
+            return {"conversation_id": conversation} if conversation else None
+        raise AssertionError(f"unexpected graph call {url}")
+
+    monkeypatch.setattr(channels_cmd, "post_graph_json", graph)
+    return CliRunner()
+
+
+def test_send_to_cold_recipient_uses_source_send(monkeypatch):
+    """A `--to` with no prior conversation stays on the source `send` — the one path that addresses
+    a recipient never heard from."""
+    monkeypatch.setattr(channels_cmd, "_url", lambda path: path)
+    monkeypatch.setattr(channels_cmd, "post_graph_json", lambda url, body, on_error: {"source": {"source_id": "src1"}})
+    sent = []
+    monkeypatch.setattr(channels_cmd, "_source_action", lambda sid, action, payload=None, **k: sent.append((sid, action, payload)) or {"sent": True})
+    from typer.testing import CliRunner  # noqa: PLC0415
+
+    result = CliRunner().invoke(channels_cmd.channels_app, ["send", "linkedin", "--to", "x", "--text", "hi"])
+    assert result.exit_code == 0, result.output
+    assert sent and sent[0][1] == "send" and sent[0][2]["to"] == "x"
+
+
+def test_send_thread_with_conversation_reflects_onto_reply(monkeypatch):
+    """A `--thread` whose conversation exists here goes out through the conversation reply path
+    (files, quoting, capability check), never the poorer source `send`."""
+    from flow_sdk.cli.commands import conversation_cmd  # noqa: PLC0415
+
+    runner = _pick_and_thread(monkeypatch, conversation="C")
+    sent, replied = [], []
+    monkeypatch.setattr(channels_cmd, "_source_action", lambda *a, **k: sent.append(a) or {})
+    monkeypatch.setattr(conversation_cmd, "post_channel_reply", lambda cid, text, files, **k: replied.append((cid, text, files)) or {"sent": True})
+    result = runner.invoke(channels_cmd.channels_app, ["send", "whatsapp", "--thread", "T", "--text", "hi"])
+    assert result.exit_code == 0, result.output
+    assert replied == [("C", "hi", [])] and sent == []
+
+
+def test_send_file_without_conversation_is_refused(monkeypatch, tmp_path):
+    """A file needs a conversation to ride; a thread with none here is refused before anything is sent."""
+    from flow_sdk.cli.commands import conversation_cmd  # noqa: PLC0415
+
+    f = tmp_path / "a.txt"
+    f.write_text("x")
+    runner = _pick_and_thread(monkeypatch, conversation=None)
+    sent, replied = [], []
+    monkeypatch.setattr(channels_cmd, "_source_action", lambda *a, **k: sent.append(a) or {})
+    monkeypatch.setattr(conversation_cmd, "post_channel_reply", lambda *a, **k: replied.append(a) or {})
+    result = runner.invoke(channels_cmd.channels_app, ["send", "whatsapp", "--thread", "T", "--file", str(f)])
+    assert result.exit_code == channels_cmd.EXIT_REFUSED, result.output
+    assert sent == [] and replied == []
+
+
 def test_skill_names_only_commands_that_exist():
     from flow_sdk.cli.commands.contacts_cmd import contacts_app
 

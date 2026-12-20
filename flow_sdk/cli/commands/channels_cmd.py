@@ -15,7 +15,7 @@ Same envelope as every ``flow`` command: ``{"ok": true, ...}`` on stdout, or
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from typing import NoReturn
+from typing import NoReturn, Optional
 
 import typer
 from typing_extensions import Annotated
@@ -78,12 +78,29 @@ def send(
     text: Annotated[str, typer.Option("--text", help="The message, exactly as it goes out.")] = "",
     thread: Annotated[str, typer.Option("--thread", help="The thread to post into (a found item's thread_key).")] = "",
     subject: Annotated[str, typer.Option("--subject")] = "",
+    file: Annotated[Optional[list[str]], typer.Option("--file", help="A file to attach; repeat for several. Needs --thread (a thread you already have a conversation on); the channel refuses what it cannot take.")] = None,
     source: SourceOpt = "",
 ) -> None:
-    if not text.strip():
-        fail(2, "INVALID_ARG", "give --text")
+    files = file or []
+    if not (text.strip() or files):
+        fail(2, "INVALID_ARG", "give --text (or --file)")
     if not (to.strip() or thread.strip()):
         fail(2, "INVALID_ARG", "give --to or --thread")
     source_id = pick(channel, source, sending=True)
+    # Reflect onto the conversation reply path when the thread already has a conversation here: it
+    # handles files, quoting and the channel's capability check — the send path `conversation reply`
+    # uses. A cold `--to` (no conversation yet) stays on the source `send`, the one path that can
+    # address a recipient never heard from.
+    cid = ""
+    if thread.strip():
+        answer = post_graph_json(_url("conversation-for-thread"), {"data_source_id": source_id, "thread_key": thread, "channel": channel}, on_error=lambda *_: None)
+        cid = str((answer or {}).get("conversation_id") or "")
+    if files and not cid:
+        fail(EXIT_REFUSED, "NO_CONVERSATION", "a file sends through an existing conversation: reply with --thread to a message you already have (flow channels find), or send without --file")
+    if cid:
+        from flow_sdk.cli.commands.conversation_cmd import post_channel_reply  # noqa: PLC0415
+        sent = post_channel_reply(cid, text, files)
+        ok({"source_id": source_id, "conversation_id": cid, "sent": sent})
+        return
     sent = _source_action(source_id, "send", {"to": to, "text": text, "thread_key": thread, "subject": subject}, timeout=300)
     ok({"source_id": source_id, "sent": sent})

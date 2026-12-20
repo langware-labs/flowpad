@@ -82,10 +82,13 @@ CONNECTOR_PROFILES: dict[str, ConnectorProfile] = {
         agent="linkedin-reader", subagent="linkedin_analyzer", send_agent="linkedin-poster", send_subagent="linkedin_sender",
         browser=True,
     ),
-    # Read only: sending from a person's own number is a decision of its own.
+    # Sends one-to-one text through the signed-in browser, as Telegram does. Files and groups are
+    # not addressable on this browser channel (text only, a person is their phone number) — they
+    # belong to the Meta Cloud-API WhatsApp source.
     "whatsapp": ConnectorProfile(
         kind="content.message.chat", mailbox_noun="chat list", default_mailbox="chats",
-        agent="whatsapp-reader", subagent="whatsapp_analyzer", browser=True, account_form="phone",
+        agent="whatsapp-reader", subagent="whatsapp_analyzer", send_agent="whatsapp-poster", send_subagent="whatsapp_sender",
+        browser=True, account_form="phone",
     ),
     "telegram": ConnectorProfile(
         kind="content.message.chat", mailbox_noun="chat list", default_mailbox="chats",

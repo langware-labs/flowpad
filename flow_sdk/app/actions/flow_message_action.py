@@ -4404,6 +4404,40 @@ async def conversation_message_read() -> ApiResponse:
         return ApiFailResponse(message=f"Failed: {e}")
 
 
+@action.post(action_name="conversation-for-thread", types=None)
+async def conversation_for_thread() -> ApiResponse:
+    """POST /api/v1/graph/conversation-for-thread ``{data_source_id, thread_key}`` -> ``{conversation_id}``.
+
+    The EXISTING conversation a channel thread was ingested into, so ``flow channels send`` can
+    reflect onto the conversation reply path (files, quoting, capability checks) rather than its own
+    poorer send. ``{data_source_id, thread_key, channel}`` is the thread's natural key, resolved
+    through ``MessageThread.find_existing`` (the one identity lookup, on its declared index). 404
+    when the thread has no conversation on this machine yet (a recipient never heard from): the
+    caller falls back to the source ``send``, the one path that addresses a cold recipient. Local
+    read only."""
+    from flow_sdk.builtin.message_thread import MessageThread  # noqa: PLC0415
+
+    request_info = get_current_request_info()
+    if not request_info or not request_info.someone_typeid:
+        return ApiFailResponse(message="Authentication required")
+    body = await request_info.get_post_data() or {}
+    source_id = str(body.get("data_source_id") or "").strip()
+    thread_key = str(body.get("thread_key") or "").strip()
+    channel = str(body.get("channel") or "").strip()
+    if not (source_id and thread_key and channel):
+        return ApiFailResponse(message="data_source_id, thread_key and channel are required")
+    # The source pins one account and owner, so the key resolves without an owner; a pathological
+    # two-owner match (find_existing raises) is treated as "no conversation" — the caller falls back.
+    try:
+        thread = await MessageThread.find_existing(channel, thread_key, None, source_id)
+    except ValueError:
+        thread = None
+    cid = str(thread.conversation_id or "") if thread is not None else ""
+    if not cid:
+        return ApiFailResponse(message="no conversation for this thread on this machine", status_code=404)
+    return ApiSuccessResponse(data={"conversation_id": cid})
+
+
 async def handle_conversation_sync(someone_typeid: str) -> ApiResponse:
     """**Deprecated** — delegates to ``handle_conversation_list``.
 

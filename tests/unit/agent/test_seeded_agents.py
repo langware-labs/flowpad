@@ -41,6 +41,7 @@ EXPECTED = {
     "telegram-poster",
     "telegram-reader",
     "vibe",
+    "whatsapp-poster",
     "whatsapp-reader",
 }
 
@@ -66,8 +67,10 @@ COSTLIER_BY_DESIGN = {
     # as irreversible as the slack-poster's. Browser driving is the tool-calling load haiku drops.
     "linkedin-poster": "sonnet",
     "linkedin-reader": "sonnet",
-    # WhatsApp Web is read the same way: a signed-in page driven chat by chat.
+    # WhatsApp Web is read the same way: a signed-in page driven chat by chat,
+    # and its poster's send is as irreversible as the linkedin-poster's.
     "whatsapp-reader": "sonnet",
+    "whatsapp-poster": "sonnet",
     # Telegram Web too, and its poster's send is as irreversible as the linkedin-poster's.
     "telegram-poster": "sonnet",
     "telegram-reader": "sonnet",

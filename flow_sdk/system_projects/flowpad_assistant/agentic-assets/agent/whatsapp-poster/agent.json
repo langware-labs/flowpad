@@ -1,0 +1,20 @@
+{
+  "type": "agent",
+  "id": "9564d29d-792b-4f5f-90f9-3a1c9907fb94",
+  "name": "whatsapp-poster",
+  "description": "Sends a WhatsApp message on the user's behalf through the signed-in browser, and records what it sent. Delivery only — never composes, never edits.",
+  "avatar": "📮",
+  "worker_type": "claude",
+  "model": "sonnet",
+  "permission_mode": "bypassPermissions",
+  "disallowed_tools": [
+    "WebFetch",
+    "WebSearch",
+    "Agent",
+    "Task"
+  ],
+  "subagents": [
+    "whatsapp_sender"
+  ],
+  "enabled": true
+}
