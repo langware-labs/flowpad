@@ -69,7 +69,8 @@ async function removeCalendars() {
   for (const s of listed.filter((r) => r.provider === 'google_calendar')) await api.delete(`/api/v1/graph/data_source/${s.id}`);
 }
 
-async function open(page: Page, route = '/dock/calendar') {
+/** The list of what is coming up: the scenario's own view (the bare address opens the week). */
+async function open(page: Page, route = '/dock/calendar?view=upcoming') {
   await page.goto(route);
   await expect(page.getByTestId('calendar-view')).toBeVisible();
 }
@@ -144,6 +145,7 @@ test('1. nothing connected', async ({ page }) => {
   expect(order.indexOf('calendar')).toBe(order.indexOf('stream_inbox') + 1);
   await page.locator('[data-rail-item=calendar]').click();
   await expect(page).toHaveURL(/\/dock\/calendar$/);
+  await page.getByTestId('calendar-upcoming').click();
   await expect(page.getByText('Nothing coming up')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Flowpad — your own events/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Automations — when your automations run/ })).toBeVisible();

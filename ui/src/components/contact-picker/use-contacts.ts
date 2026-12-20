@@ -58,7 +58,8 @@ export function useContacts(
   const usersRequest = useMemo(() => new QueryRequest({ type: User.type }), []);
   const { data: allUsers = [], refetch } = useEntitiesQuery<User>(usersRequest, { enabled });
   const contacts = useMemo(
-    () => allUsers.filter((u) => !excludeUserId || u.id !== excludeUserId),
+    // The excluded user is named by their hub id or by their row's own id: callers hold either.
+    () => allUsers.filter((u) => !excludeUserId || (u.id !== excludeUserId && u.user_id !== excludeUserId)),
     [allUsers, excludeUserId],
   );
   return { contacts, refetch };

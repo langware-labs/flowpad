@@ -14,7 +14,7 @@ export function SourceCalendar({ source, spec }: { source: DataSource; spec: Dat
   const sources = useMemo(() => [source], [source]);
   const { entries, loading } = useCalendarEntries(sources);
   const onOpen = useCallback(
-    (entry: CalendarRow) => navigation.openDock(DockPointer.forCalendar(entry.id)),
+    (entry: CalendarRow) => navigation.openDock(DockPointer.forCalendar(entry.id, { view: 'upcoming' })),
     [navigation],
   );
   if (loading) return null;

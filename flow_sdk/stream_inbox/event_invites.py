@@ -55,10 +55,11 @@ def _is_me(address: str) -> bool:
     return bool(address) and address in {local_email(), local_user_id().lower()}
 
 
-async def _on_calendar(source: Any, event_id: str) -> bool:
+async def _on_calendar(source: Any, event_id: str) -> Any:
+    """The entry ``event_id`` already has on this calendar, or None."""
     from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
 
-    return await SourceItem.get_one({"data_source_id": str(source.id), "item_key": event_id}) is not None
+    return await SourceItem.get_one({"data_source_id": str(source.id), "item_key": event_id})
 
 
 async def answers_in(conversation_id: str, event_id: str) -> dict[str, str]:
@@ -97,13 +98,24 @@ async def take(message_id: str) -> bool:
     if source is None:
         return False
     invite = EventInvite.model_validate(invited[1])
-    # Only someone it names is invited; an invitation already on the calendar keeps the answer given.
-    if not any(_is_me(p.address) for p in invite.attendees) or await _on_calendar(source, invite.event_id):
+    # Only someone it names is invited.
+    if not any(_is_me(p.address) for p in invite.attendees):
         return False
-    await source.create_item({
-        "uid": invite.event_id, "title": invite.title, "text": invite.text or None,
+    said = {
+        "title": invite.title, "text": invite.text or None,
         "start": invite.start.isoformat(), "end": invite.end.isoformat(), "all_day": invite.all_day,
-        "location": invite.location, "my_answer": "none",
+        "location": invite.location,
+    }
+    held = await _on_calendar(source, invite.event_id)
+    if held is not None:
+        # The same message again changes nothing. A later one is the invitation again -- its organizer moved the
+        # event: the entry follows, and keeps the answer given.
+        if held.data.message_id == str(message.id):
+            return False
+        await source.update_item(str(held.id), {**said, "message_id": str(message.id)})
+        return True
+    await source.create_item({
+        "uid": invite.event_id, **said, "my_answer": "none",
         "organizer": {"name": invite.organizer.name, "address": invite.organizer.address},
         "attendees": [{"name": p.name, "address": p.address, "me": _is_me(p.address)} for p in invite.attendees],
         "conversation_id": str(message.conversation_id or ""), "message_id": str(message.id),

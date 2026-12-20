@@ -1,6 +1,7 @@
 /**
- * Calendar — one list by day of the person's own Flowpad events, the entries of the calendars they connected, and
- * the runs of their automations: `/dock/calendar[/<row id>][?view=past][&show=<mark>,<mark>]`.
+ * Calendar — the person's own Flowpad events, the entries of the calendars they connected, and the runs of their
+ * automations: by the hour (a week, or a day) or as a list by day (upcoming, or past):
+ * `/dock/calendar[/<row id>][?view=day|upcoming|past][&date=YYYY-MM-DD][&show=<mark>,<mark>]`. No `view` is the week.
  *
  * It follows the Stream Inbox: Flowpad's own is always there, other calendars overlay it, and the marks in the bar
  * narrow the list to what they stand for. A calendar that needs the person is counted in the warnings chip; it never
@@ -10,9 +11,10 @@
  */
 import { useCallback, useMemo, useState, type MouseEvent } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { CalendarDays, History, Plus, RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { Calendar, CalendarDays, CalendarRange, History, Plus, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import flowpadIcon from '@src/assets/flowpad-icon.png';
 import type { DataDriver, DataSource } from '@sdk';
+import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
 import { lucideByName } from '@src/lib/lucide-by-name';
 import { Button } from '@src/components/ui/button';
@@ -44,20 +46,35 @@ import { ViewType } from '@src/types/ViewType';
 import { AutomationRunPanel } from './AutomationRunPanel';
 import { isPast, isRun, type CalendarEntry, type CalendarRow } from './calendar-entries';
 import { CalendarEntryList } from './CalendarEntryList';
+import { CalendarGrid } from './CalendarGrid';
 import { CalendarEntryPanel } from './CalendarEntryPanel';
+import { sendNewTime } from './event-invite';
 import { NewEventDialog } from './NewEventDialog';
 import { useAutomationRuns, useCalendarEntries, useCalendarSources, useToday } from './use-calendar';
+import { addDays, dayKey, firstWeekday, parseDay, type GridView } from './week-grid';
 
 const NO_MARKS: ReadonlySet<string> = new Set();
+type View = GridView | 'upcoming' | 'past';
+const VIEWS: readonly View[] = ['day', 'week', 'upcoming', 'past'];
+/** The days a calendar keeps around today (`CalendarSource`): the Day and Week views stop at them. */
+const PAST_DAYS = 30;
+const FUTURE_DAYS = 90;
 
 export function CalendarView() {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const { navigation, currentDock } = useDockNavigation();
-  const past = currentDock?.options?.view === 'past';
+  const locale = i18n.locale || undefined;
+  const weekStart = useMemo(() => firstWeekday(locale), [locale]);
+  // The view and its day ride the address; an address that names no view is the week, no day is today.
+  const asked = currentDock?.options?.view as View | undefined;
+  const view: View = asked && VIEWS.includes(asked) ? asked : 'week';
+  const past = view === 'past';
   const openId = currentDock?.pointer || null;
   const now = useToday();
+  const dateKey = currentDock?.options?.date;
+  const day = useMemo(() => parseDay(dateKey, now), [dateKey, now]);
   const { specs, specFor, sources, loading: sourcesLoading } = useCalendarSources();
-  const { entries, loading: entriesLoading, reading } = useCalendarEntries(sources);
+  const { entries, loading: entriesLoading, reading, refetch: refetchEntries } = useCalendarEntries(sources);
   // The picked marks ride the address. The runs are not asked for while the marks leave the automations out —
   // unless the address names a row, which may be a run.
   const marks = currentDock?.options?.show;
@@ -67,7 +84,8 @@ export function CalendarView() {
   const sourceOf = (entry: CalendarEntry) => sources.find((s) => s.id === entry.sourceId);
   // The add dialog, and the calendar it opens on when one was pressed.
   const [adding, setAdding] = useState<{ initial?: SourceChoice } | null>(null);
-  const [creating, setCreating] = useState(false);
+  // The New event dialog, and the time it opens on when a slot of the grid was pressed.
+  const [creating, setCreating] = useState<{ start?: Date; end?: Date } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const { deleting, setDeleting, remove, confirm } = useSourceDelete();
 
@@ -91,9 +109,20 @@ export function CalendarView() {
 
   const loading = sourcesLoading || entriesLoading;
   const go = useCallback(
-    (entryId: string | null, showPast = past, marks: ReadonlySet<string> = selected) =>
-      navigation.openDock(DockPointer.forCalendar(entryId, { past: showPast, show: [...marks] })),
-    [navigation, past, selected],
+    (
+      entryId: string | null,
+      to: View = view,
+      marks: ReadonlySet<string> = selected,
+      date: string | null | undefined = dateKey,
+    ) =>
+      navigation.openDock(
+        DockPointer.forCalendar(entryId, {
+          view: to,
+          date: to === 'day' || to === 'week' ? date : null,
+          show: [...marks],
+        }),
+      ),
+    [navigation, view, selected, dateKey],
   );
   const allKeys = [FLOWPAD_CHANNEL, ...marked.map((s) => s.id), AUTOMATIONS_CHANNEL];
   const pick = (key: string, e: MouseEvent) => {
@@ -105,7 +134,7 @@ export function CalendarView() {
     } else {
       next = selected.size === 1 && selected.has(key) ? new Set() : new Set([key]);
     }
-    go(null, past, allKeys.every((k) => next.has(k)) ? NO_MARKS : next);
+    go(null, view, allKeys.every((k) => next.has(k)) ? NO_MARKS : next);
   };
   const markHint = t`Click: show only this · ⌘/Ctrl-click: add or remove`;
 
@@ -139,25 +168,65 @@ export function CalendarView() {
     }
   };
 
-  const pill = (showPast: boolean, label: string, Icon: typeof History) => (
+  const pill = (to: View, label: string, Icon: typeof History) => (
     <button
       type="button"
       role="tab"
-      aria-selected={past === showPast}
-      onClick={() => past !== showPast && go(null, showPast)}
+      aria-selected={view === to}
+      // What is open beside the view stays open: only the view changes.
+      onClick={() => view !== to && go(openId, to)}
       className={cn(
         'flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors',
-        past === showPast ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+        view === to ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
       )}
-      data-testid={showPast ? 'calendar-past' : 'calendar-upcoming'}
+      data-testid={to === 'day' || to === 'week' ? `calendar-tab-${to}` : `calendar-${to}`}
     >
       <Icon className="size-3.5" />
       {label}
     </button>
   );
 
+  // Dropped on another time: the calendar is told, and the block follows what it then holds. Its guests are told
+  // after — the block does not wait for them.
+  const move = async (entry: CalendarEntry, start: Date, end: Date) => {
+    const source = sourceOf(entry);
+    if (!source) return;
+    try {
+      await source.updateItem(entry.id, { start: start.toISOString(), end: end.toISOString() });
+      await refetchEntries();
+    } catch (err) {
+      notify.error({ title: t`The event was not moved`, message: errorMessage(err, '') });
+      return;
+    }
+    sendNewTime(entry, start, end, t`New time: ${entry.data.title ?? ''}`).catch((err) =>
+      notify.error({ title: t`The guests were not told of the new time`, message: errorMessage(err, '') }),
+    );
+  };
+
   const listed = rows.some((e) => isPast(e, now) === past);
-  const body = loading ? null : listed ? (
+  const grid = view === 'day' || view === 'week';
+  const body = loading ? null : grid ? (
+    <CalendarGrid
+      view={view}
+      day={day}
+      today={now}
+      rows={rows}
+      selectedId={openId}
+      locale={locale}
+      weekStart={weekStart}
+      min={addDays(now, -PAST_DAYS)}
+      max={addDays(now, FUTURE_DAYS)}
+      isOwn={(entry) => own.some((s) => s.id === entry.sourceId)}
+      canMove={(entry) =>
+        own.some((s) => s.id === entry.sourceId) && !!entry.data.organizer?.me && entry.data.status !== 'cancelled'
+      }
+      draft={creating?.start && creating.end ? { start: creating.start, end: creating.end } : null}
+      onOpen={openEntry}
+      onShow={(to, date) => go(null, to, selected, dayKey(date))}
+      onNew={(start, end) => own[0] && setCreating({ start, end })}
+      onMove={move}
+    />
+  ) : listed ? (
     <CalendarEntryList
       entries={rows}
       now={now}
@@ -211,7 +280,7 @@ export function CalendarView() {
       <div className="flex shrink-0 items-center gap-2 border-b px-3 py-1.5 max-md:flex-wrap">
         <Button
           className="h-8 px-3 text-xs"
-          onClick={() => setCreating(true)}
+          onClick={() => setCreating({})}
           disabled={own.length === 0}
           title={t`New event`}
           data-testid="calendar-new-event"
@@ -224,8 +293,10 @@ export function CalendarView() {
           role="tablist"
           aria-label={t`Calendar view`}
         >
-          {pill(false, t`Upcoming`, CalendarDays)}
-          {pill(true, t`Past`, History)}
+          {pill('day', t`Day`, Calendar)}
+          {pill('week', t`Week`, CalendarRange)}
+          {pill('upcoming', t`Upcoming`, CalendarDays)}
+          {pill('past', t`Past`, History)}
         </div>
         <div
           className="ms-auto flex min-w-0 items-center gap-2"
@@ -324,7 +395,10 @@ export function CalendarView() {
         </div>
       </div>
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <div className={cn('min-w-0 flex-1 overflow-y-auto', openId && 'max-md:hidden')} data-testid="calendar-list">
+        <div
+          className={cn('min-w-0 flex-1', !grid && 'overflow-y-auto', openId && 'max-md:hidden')}
+          data-testid="calendar-list"
+        >
           {body}
         </div>
         {openId && !loading && (
@@ -346,10 +420,13 @@ export function CalendarView() {
       {creating && own[0] && (
         <NewEventDialog
           calendar={own[0]}
-          onClose={() => setCreating(false)}
+          start={creating.start}
+          end={creating.end}
+          onClose={() => setCreating(null)}
           onCreated={(entryId) => {
-            setCreating(false);
-            go(entryId, false, NO_MARKS);
+            setCreating(null);
+            // The new event is open beside the view it was made in; made from the list, it is on Upcoming.
+            go(entryId, grid ? view : 'upcoming', NO_MARKS);
           }}
         />
       )}

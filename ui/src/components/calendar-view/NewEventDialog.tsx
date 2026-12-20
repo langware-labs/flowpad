@@ -31,20 +31,23 @@ function nextHour(): Date {
 interface Props {
   /** The person's own Flowpad calendar: where the event is made. */
   calendar: DataSource;
+  /** The time it opens on — the slot pressed on the grid; none = the next full hour, for half an hour. */
+  start?: Date;
+  end?: Date;
   onClose: () => void;
   /** The new entry's id, once it is on the calendar. */
   onCreated: (entryId: string) => void;
 }
 
-export function NewEventDialog({ calendar, onClose, onCreated }: Props) {
+export function NewEventDialog({ calendar, start: opensAt, end: closesAt, onClose, onCreated }: Props) {
   const { t } = useLingui();
   const { cloudUser } = useAuth();
   const { localUser } = useLocalUser();
   const [title, setTitle] = useState('');
-  const [opens] = useState(nextHour);
+  const [opens] = useState(() => opensAt ?? nextHour());
   const [day, setDay] = useState(() => dateOf(opens));
   const [from, setFrom] = useState(() => timeOf(opens));
-  const [to, setTo] = useState(() => timeOf(new Date(opens.getTime() + 30 * 60_000)));
+  const [to, setTo] = useState(() => timeOf(closesAt ?? new Date(opens.getTime() + 30 * 60_000)));
   const [people, setPeople] = useState<ConversationParticipant[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);

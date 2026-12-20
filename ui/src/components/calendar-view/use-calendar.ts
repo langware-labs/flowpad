@@ -90,6 +90,7 @@ export function useCalendarEntries(
     // Asking again keeps the list on screen.
     loading: !!key && isLoading && !data,
     reading: Object.values(reads).some((r) => !isFinished(r)),
+    refetch,
   };
 }
 

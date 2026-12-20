@@ -3,17 +3,11 @@ import { memo, useMemo } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { ChevronDown, Repeat, Zap } from 'lucide-react';
 import type { DataDriver } from '@sdk';
-import { useEnded, useRunSource } from './run-words';
+import { CHIP_FAILED, ROW_CHIP, RunChip, RunsMenu } from './run-rows';
+import { useRunSource } from './run-words';
 import { cn } from '@src/lib/utils';
 import { sourceGlyphs } from '@src/components/data-sources/source-icon';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
-import { MENU_LIST, MENU_ROW, MENU_ROW_END, MENU_ROW_NAME } from '@src/components/ui/menu-list';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@src/components/ui/dropdown-menu';
 import {
   byDay,
   dayOf,
@@ -114,25 +108,9 @@ const ROW =
   'flex h-9 w-full items-center gap-3 border-b border-border/40 px-3 text-start text-sm transition-colors hover:bg-accent/40 ' +
   'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring';
 const ROW_TIME = 'w-44 shrink-0 truncate tabular-nums text-muted-foreground max-md:w-32 max-md:text-xs';
-const ROW_CHIP = 'inline-flex shrink-0 items-center rounded border px-1 text-[10px] font-semibold';
-const CHIP_FAILED = 'border-destructive bg-destructive/10 text-foreground';
 /** The quiet words at the end of a row; an entry open beside the list leaves them less room. */
 const rowEnd = (narrow: boolean) =>
   cn('shrink-0 truncate text-muted-foreground max-md:hidden', narrow ? 'w-[130px]' : 'w-[220px]');
-
-/** How a run ended, as its chip; nothing for one still to come. */
-function RunChip({ run }: { run: AutomationRun['run'] }) {
-  const ended = useEnded()(run);
-  if (!ended) return null;
-  return (
-    <span
-      className={cn(ROW_CHIP, run.status === 'failed' ? CHIP_FAILED : 'border-border text-muted-foreground')}
-      data-testid="calendar-run-chip"
-    >
-      {ended}
-    </span>
-  );
-}
 
 /** A day's automations as one row: how many, and how many failed. A click lists them — the list a session's
  *  toolbar shows its callbacks in — and a row of that list opens its run. */
@@ -155,83 +133,32 @@ const RunsRow = memo(function RunsRow({
   const failed = runs.filter((r) => r.run.status === 'failed').length;
   const names = [...new Set(runs.map((r) => r.run.name).filter(Boolean))].join(', ');
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-current={!!selectedId || undefined}
-          className={cn(ROW, 'data-[state=open]:bg-accent/40', selectedId ? 'bg-primary/10' : 'bg-muted/20')}
-          data-testid="calendar-runs-row"
-        >
-          <Zap className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          {/* No time of its own: the column stays, so the words line up with the titles under them. */}
-          <span className={ROW_TIME} />
-          <span className="flex min-w-0 flex-1 items-center gap-2">
-            <span
-              className="truncate text-foreground"
-              data-testid="calendar-runs-count"
-            >{t`${count} automations`}</span>
-            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-            {failed > 0 && (
-              <span className={cn(ROW_CHIP, CHIP_FAILED)} data-testid="calendar-runs-failed">
-                {t`${failed} failed`}
-              </span>
-            )}
-          </span>
-          <span dir="auto" className={rowEnd(narrow)}>
-            {names}
-          </span>
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        className={cn(MENU_LIST, 'max-h-[60vh] w-[32rem] max-w-[90vw] overflow-y-auto')}
-        data-testid="calendar-runs-list"
+    <RunsMenu runs={runs} locale={locale} selectedId={selectedId} onOpen={onOpen}>
+      <button
+        type="button"
+        aria-current={!!selectedId || undefined}
+        className={cn(ROW, 'data-[state=open]:bg-accent/40', selectedId ? 'bg-primary/10' : 'bg-muted/20')}
+        data-testid="calendar-runs-row"
       >
-        <RunsList runs={runs} locale={locale} selectedId={selectedId} onOpen={onOpen} />
-      </DropdownMenuContent>
-    </DropdownMenu>
+        <Zap className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        {/* No time of its own: the column stays, so the words line up with the titles under them. */}
+        <span className={ROW_TIME} />
+        <span className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="truncate text-foreground" data-testid="calendar-runs-count">{t`${count} automations`}</span>
+          <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          {failed > 0 && (
+            <span className={cn(ROW_CHIP, CHIP_FAILED)} data-testid="calendar-runs-failed">
+              {t`${failed} failed`}
+            </span>
+          )}
+        </span>
+        <span dir="auto" className={rowEnd(narrow)}>
+          {names}
+        </span>
+      </button>
+    </RunsMenu>
   );
 });
-
-/** The runs of a day, one a line: when, its name, and how it ended — or, still to come, what it comes from.
- *  Its own component, so nothing of it is worked out while the list is closed. */
-function RunsList({
-  runs,
-  locale,
-  selectedId,
-  onOpen,
-}: {
-  runs: AutomationRun[];
-  locale: string | undefined;
-  selectedId?: string | null;
-  onOpen: (row: CalendarRow) => void;
-}) {
-  const { t } = useLingui();
-  const source = useRunSource();
-  return runs.map((row) => (
-    <DropdownMenuItem
-      key={row.id}
-      onSelect={() => onOpen(row)}
-      className={cn(MENU_ROW, row.id === selectedId && 'bg-primary/10')}
-      data-testid="calendar-run-row"
-      data-entry={row.id}
-      data-status={row.run.status}
-    >
-      <span className="w-16 shrink-0 tabular-nums text-muted-foreground">
-        {row.run.all_day ? t`All day` : timeRange(row, locale)}
-      </span>
-      <span dir="auto" className={MENU_ROW_NAME}>
-        {row.run.name || t`Untitled automation`}
-      </span>
-      {row.run.status === 'upcoming' ? (
-        <span className={MENU_ROW_END}>{source(row.run)}</span>
-      ) : (
-        <RunChip run={row.run} />
-      )}
-    </DropdownMenuItem>
-  ));
-}
 
 /** One run of an automation: when, its name, how often it runs — and how it ended, once it ran. */
 const RunRow = memo(function RunRow({

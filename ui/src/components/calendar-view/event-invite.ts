@@ -38,6 +38,10 @@ export interface EventInvite {
 /** A Flowpad event's entry: a calendar entry, plus the conversation its invitation was sent in. */
 export type FlowEventData = CalendarEntryData & { conversation_id?: string; message_id?: string };
 
+/** The attachment a message carries an invitation, or its answer, in. An event is `<id>@<where it was made>`; the
+ *  attachment is named by the id alone — a message's attachments are named by plain ids. */
+const carried = (kind: string, eventId: string, value: object) => valueAttachment(kind, eventId.split('@')[0], value);
+
 export const inviteOf = (fm: FlowMessage | null | undefined): EventInvite | null => {
   const value = carriedValue<EventInvite>(fm?.attachment, EVENT_INVITE_TYPE)?.value;
   return value?.event_id && value.start && value.end ? value : null;
@@ -57,9 +61,28 @@ export async function sendInvite(
 ): Promise<{ conversationId: string; messageId: string }> {
   const { conversation_id: conversationId } = await createConversationForShare({ members, title: invite.title });
   const sent = await sendReply({ conversationId }, text, [], {
-    attachment: [valueAttachment(EVENT_INVITE_TYPE, invite.event_id, invite)],
+    attachment: [carried(EVENT_INVITE_TYPE, invite.event_id, invite)],
   });
   return { conversationId, messageId: sent.id ?? '' };
+}
+
+/** Tell an event's guests it is at another time, the way they were invited: the invitation again, with the new
+ *  time, in the conversation the first one was sent in — their calendars follow it. Nothing to do for an event
+ *  with no guests. */
+export async function sendNewTime(entry: { data: FlowEventData }, start: Date, end: Date, text: string): Promise<void> {
+  const { conversation_id: conversationId, uid, organizer, attendees = [] } = entry.data;
+  if (!conversationId || !uid || !organizer?.address || !attendees.length) return;
+  const person = (p: CalendarAttendee): InvitedPerson => ({ name: p.name ?? '', address: p.address ?? '' });
+  const invite: EventInvite = {
+    event_id: uid,
+    title: entry.data.title ?? '',
+    start: start.toISOString(),
+    end: end.toISOString(),
+    ...(entry.data.location ? { location: entry.data.location } : {}),
+    organizer: person(organizer),
+    attendees: attendees.map(person),
+  };
+  await sendReply({ conversationId }, text, [], { attachment: [carried(EVENT_INVITE_TYPE, uid, invite)] });
 }
 
 /** Answer an invitation on the person's own calendar, and tell the conversation it came in. */
@@ -75,6 +98,6 @@ export async function answerEvent(
   if (!conversationId || !uid || !mine?.address) return;
   await sendReply({ conversationId }, text, [], {
     ...(messageId ? { replyToId: messageId } : {}),
-    attachment: [valueAttachment(EVENT_ANSWER_TYPE, uid, { event_id: uid, attendee: mine.address, answer })],
+    attachment: [carried(EVENT_ANSWER_TYPE, uid, { event_id: uid, attendee: mine.address, answer })],
   });
 }

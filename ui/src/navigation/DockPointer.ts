@@ -1796,15 +1796,17 @@ export class DockPointer implements IDockPointer {
     );
   }
 
-  /** The Calendar page: /dock/calendar[/<row id>][?view=past][&show=<mark>,<mark>]. The row (an entry, or a run of
-   *  an automation) is open beside the list; `show` narrows the list to the picked marks. */
+  /** The Calendar page: /dock/calendar[/<row id>][?view=day|upcoming|past][&date=YYYY-MM-DD][&show=<mark>,<mark>].
+   *  No `view` is the week. `date` names the day, or the week, the Day and Week views show (none = today). The row
+   *  (an entry, or a run of an automation) is open beside the view; `show` narrows it to the picked marks. */
   static forCalendar(
     entryId?: string | null,
-    opts?: { past?: boolean; show?: readonly string[] },
+    opts?: { view?: 'week' | 'day' | 'upcoming' | 'past'; date?: string | null; show?: readonly string[] },
     layout: Layout = Layout.DOCK,
   ): DockPointer {
     const options: Record<string, string> = {};
-    if (opts?.past) options.view = 'past';
+    if (opts?.view && opts.view !== 'week') options.view = opts.view;
+    if (opts?.date) options.date = opts.date;
     if (opts?.show?.length) options.show = [...opts.show].sort().join(',');
     return new DockPointer(ViewType.CALENDAR, entryId || undefined, options, layout);
   }

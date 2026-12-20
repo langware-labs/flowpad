@@ -12,7 +12,7 @@ Automated (`calendar_sources.md.ts`). Every test also fails on a console error o
 
 test 1: nothing connected
 - [browser] the rail shows Calendar right under Stream Inbox; press it
-- [browser] "Nothing coming up" with "Connect Google Calendar"; the bar has the Flowpad and Automations marks
+- [browser] Upcoming: "Nothing coming up" with "Connect Google Calendar"; the bar has the Flowpad and Automations marks
 - [browser] + offers calendar sources only: Google Calendar, no Slack or Gmail
 
 test 2: add it, finish the sign-in later
