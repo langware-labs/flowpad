@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { DataDriver, DataSource, QueryRequest, ReadProgress, SourceItem } from '@sdk';
+import { useQuery } from '@tanstack/react-query';
+import {
+  ExpressionNode,
+  Trigger,
+  type AutomationOccurrence,
+  type DataDriver,
+  type DataSource,
+  type QueryRequest,
+  type ReadProgress,
+  type SourceItem,
+} from '@sdk';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useOwnedSources } from '@src/components/data-sources/use-owned-sources';
 import { isCalendarDriverSpec } from '@src/components/data-sources/use-source-specs';
@@ -7,11 +17,20 @@ import { isFinished, useChannelReads } from '@src/components/stream-inbox-view/u
 import {
   calendarEntriesRequest,
   dayOf,
+  entriesRequest,
   toEntry,
+  toRun,
   unansweredToday,
   unansweredTodayRequest,
+  type AutomationRun,
   type CalendarEntry,
 } from './calendar-entries';
+
+/** The days of automation runs the calendar shows, around today: what a calendar source keeps (`CalendarSource`). */
+const RUNS_PAST_DAYS = 30;
+const RUNS_FUTURE_DAYS = 90;
+/** How often the runs are asked for again while the page is open: a run that just happened turns "Done". */
+const RUNS_POLL_MS = 60_000;
 
 const isCalendar = (_source: DataSource, spec: DataDriver | undefined) => isCalendarDriverSpec(spec);
 
@@ -69,6 +88,36 @@ export function useCalendarEntries(
     loading: !!key && isLoading && !data,
     reading: Object.values(reads).some((r) => !isFinished(r)),
   };
+}
+
+/** The person's automation runs around `today` (local midnight), as rows: what ran, and what will. */
+export function useAutomationRuns(today: Date, options?: { enabled?: boolean }) {
+  const from = today.getTime() - RUNS_PAST_DAYS * 86_400_000;
+  const query = useQuery<AutomationOccurrence[], Error>({
+    queryKey: ['calendar', 'automation-runs', from],
+    queryFn: () => Trigger.occurrences(new Date(from), new Date(today.getTime() + RUNS_FUTURE_DAYS * 86_400_000)),
+    refetchInterval: RUNS_POLL_MS,
+    enabled: options?.enabled ?? true,
+  });
+  const runs = useMemo(() => (query.data ?? []).map(toRun).filter((r): r is AutomationRun => r !== null), [query.data]);
+  return { runs, refetch: query.refetch };
+}
+
+/** The entry of the event `eventId` (its iCalendar UID) on the person's own Flowpad calendar, live, with that
+ *  calendar; null until it is there. */
+export function useOwnEvent(eventId: string): { entry: CalendarEntry | null; source: DataSource | null } {
+  const { sources, specFor } = useCalendarSources();
+  const own = useMemo(() => sources.filter((s) => specFor(s.provider)?.own_events), [sources, specFor]);
+  const requestOf = useCallback(
+    (ids: string[]) =>
+      entriesRequest(`calendar:event:${eventId}`, ids, [
+        new ExpressionNode({ op: '$EQ', operands: ['data.uid', eventId] }),
+      ]),
+    [eventId],
+  );
+  const { entries } = useCalendarEntries(own, requestOf);
+  const entry = entries[0] ?? null;
+  return { entry, source: (entry && own.find((s) => s.id === entry.sourceId)) || null };
 }
 
 /** How many of today's meetings the person has not answered, over all their calendars, live. */

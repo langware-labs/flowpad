@@ -1,25 +1,21 @@
 /** One calendar entry beside the list: the event card an invite mail shows, with its source and its links. */
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ExternalLink, X } from 'lucide-react';
+import { ExternalLink, MessageSquare, X } from 'lucide-react';
 import type { DataDriver, DataSource } from '@sdk';
 import { Button } from '@src/components/ui/button';
 import { Card } from '@src/components/ui/card';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
-import { localZone } from '@src/components/automations/time-zone';
 import { sourceGlyphs } from '@src/components/data-sources/source-icon';
 import { AnswerRow } from '@src/components/ics-viewer/AnswerRow';
 import { EventCard } from '@src/components/ics-viewer/IcsViewer';
-import type { IcsEvent } from '@src/components/ics-viewer/parse-ics';
 import { useLocaleInfo } from '@src/contexts/locale-context';
 import { openExternal } from '@src/lib/open-external';
+import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { ViewType } from '@src/types/ViewType';
-import { attendeeName, isInvitation, type CalendarEntry } from './calendar-entries';
-
-/** A calendar answer in the event card's words (RFC 5545 PARTSTAT). */
-const PARTSTAT = { none: 'needs-action', accepted: 'accepted', maybe: 'tentative', declined: 'declined' } as const;
-/** The answer row's words, as a calendar entry keeps them. */
-const ANSWER = { accepted: 'accepted', tentative: 'maybe', declined: 'declined' } as const;
+import { isInvitation, type CalendarEntry } from './calendar-entries';
+import { ANSWER, eventOf, PARTSTAT } from './entry-event';
+import { answerEvent, type FlowEventData } from './event-invite';
 
 interface Props {
   /** Null: the address names an entry that is not stored (it was deleted, or left the window). */
@@ -55,25 +51,12 @@ export function CalendarEntryPanel({ entry, source, spec, onClose }: Props) {
 
   const { data } = entry;
   const { Base, Badge } = sourceGlyphs(spec, '');
-  const event: IcsEvent = {
-    title: data.title ?? '',
-    start: entry.start,
-    end: entry.end,
-    allDay: !!data.all_day,
-    // Said only when it was written in another zone than the reader's.
-    zone: data.timezone && data.timezone !== localZone() ? data.timezone : null,
-    location: data.location ?? '',
-    description: data.text ?? '',
-    link: data.join_url || null,
-    organizer: data.organizer ? attendeeName(data.organizer) : '',
-    attendees: (data.attendees ?? []).map((p) => {
-      const name = attendeeName(p);
-      return { name: p.me ? t`${name} (you)` : name, status: PARTSTAT[p.answer ?? 'none'] };
-    }),
-    recurring: !!data.series,
-    method: '',
-  };
-  const calendar = data.calendar || t`Main calendar`;
+  const event = eventOf(entry, (name) => t`${name} (you)`);
+  // One of Flowpad's own events: made here or invited to here, with the conversation its invitation is in.
+  const own = !!spec?.own_events;
+  const conversationId = (data as FlowEventData).conversation_id || '';
+  const calendar =
+    data.calendar || (own ? (data.my_answer ? t`you are invited` : t`your own event`) : t`Main calendar`);
   // An invitation of the person's own, still on, on a calendar that takes answers.
   const canAnswer = isInvitation(entry) && !!spec?.answers_entries && !!source && !source.read_only;
   const provider = spec?.sign_in_title || spec?.title;
@@ -100,8 +83,17 @@ export function CalendarEntryPanel({ entry, source, spec, onClose }: Props) {
           </div>
         }
         actions={
-          (data.join_url || data.url) && (
+          (data.join_url || data.url || conversationId) && (
             <div className="mt-4 flex flex-wrap items-center gap-2">
+              {conversationId && (
+                <Button
+                  onClick={() => navigation.openDock(DockPointer.forConversation(conversationId))}
+                  data-testid="calendar-entry-conversation"
+                >
+                  <MessageSquare />
+                  <Trans>Open conversation</Trans>
+                </Button>
+              )}
               {data.join_url && (
                 <Button onClick={() => openExternal(data.join_url!)} data-testid="calendar-entry-join">
                   <Trans>Join meeting</Trans>
@@ -122,7 +114,11 @@ export function CalendarEntryPanel({ entry, source, spec, onClose }: Props) {
           key={entry.id}
           answer={PARTSTAT[data.my_answer ?? 'none']}
           onAnswer={async (value) => {
-            await source.answerItem(entry.id, ANSWER[value]);
+            const said = { accepted: t`Yes`, tentative: t`Maybe`, declined: t`No` }[value];
+            const title = data.title || t`Untitled event`;
+            // An answer to another Flowpad person's invitation also tells the conversation it came in.
+            if (own) await answerEvent(source, entry, ANSWER[value], `${said}: ${title}`);
+            else await source.answerItem(entry.id, ANSWER[value]);
           }}
         />
       )}

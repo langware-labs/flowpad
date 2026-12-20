@@ -325,6 +325,37 @@ class AutomationSummary(DataSpec):
     ended_reason: Optional[str] = None
 
 
+# ── A run on the calendar ─────────────────────────────────────────────────────
+
+OccurrenceStatus = Literal["upcoming", "running", "done", "failed"]
+
+
+class AutomationOccurrence(DataSpec):
+    """One run of a schedule as a calendar row: a fire at its time, or — for a schedule that fires several
+    times a day — the whole day as one row (``all_day``, ``runs`` of them so far)."""
+
+    model_config = ConfigDict(frozen=True)
+    spec_kind: ClassVar[str] = "automation.occurrence"
+
+    #: ``<trigger id>_<epoch seconds>``, or ``<trigger id>_<YYYY-MM-DD>`` for a day's row: the row's address.
+    id: str
+    trigger_id: str
+    name: str = ""
+    #: ISO-8601. An all-day row: that date at UTC midnight, read in UTC (as a calendar entry's is).
+    start: str
+    all_day: bool = False
+    when: Optional[ScheduleWhen] = None
+    status: OccurrenceStatus = "upcoming"
+    #: How many times it ran: 1 for a past fire, the day's count for an all-day row.
+    runs: int = 0
+    #: The latest run this row stands for, and the session it started.
+    run_id: Optional[str] = None
+    agentic_process_id: Optional[str] = None
+    #: A one-time callback a session set for itself: that session, and its name.
+    session_type_id: Optional[str] = None
+    session_name: Optional[str] = None
+
+
 # ── Check (a dry run) ─────────────────────────────────────────────────────────
 
 

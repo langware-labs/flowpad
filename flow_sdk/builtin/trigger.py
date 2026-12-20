@@ -1552,6 +1552,23 @@ class Trigger(ProjectedFields, Entity):
             }
         )
 
+    @core_action.get(action_name="occurrences")
+    async def occurrences_action(cls, request: Request) -> ApiResponse:
+        """GET /api/v1/graph/trigger/occurrences?from=&to= — the person's schedules as calendar rows in
+        that window (ISO times): what ran, and what will. One that fires several times a day is one
+        all-day row per day."""
+        from flow_sdk.automations.occurrences import occurrences  # noqa: PLC0415
+
+        params = get_current_request_info().request_parameters or {}
+        try:
+            start = datetime.fromisoformat(str(params.get("from") or ""))
+            end = datetime.fromisoformat(str(params.get("to") or ""))
+        except ValueError:
+            return ApiFailResponse(message="from and to are ISO times", status_code=422)
+        if start.tzinfo is None or end.tzinfo is None or end <= start or end - start > timedelta(days=400):
+            return ApiFailResponse(message="from and to are ISO times with a zone, at most 400 days apart", status_code=422)
+        return ApiSuccessResponse(data=[o.model_dump(mode="json") for o in await occurrences(start, end)])
+
     @core_action.post(action_name="check")
     async def check_action(self, request: Request) -> ApiResponse:
         """POST /api/v1/graph/trigger/{id}/check — *Check*: would it run, and what would it do.

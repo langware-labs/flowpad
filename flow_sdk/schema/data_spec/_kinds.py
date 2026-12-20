@@ -91,6 +91,7 @@ def register_builtin_kinds() -> None:
     import flow_sdk.schema.data_spec.doc_comment_spec  # noqa: F401  — registers ``doc.comment`` / ``doc.anchor`` / ``doc.change_request``
     import flow_sdk.schema.data_spec.dock_pointer_spec  # noqa: F401  — registers ``dock.pointer``
     import flow_sdk.schema.data_spec.eval_spec  # noqa: F401  — registers ``eval.spec`` / ``eval.row`` / ``eval.run``
+    import flow_sdk.schema.data_spec.event_invite_spec  # noqa: F401  — registers ``message.event_invite`` / ``message.event_answer``
     import flow_sdk.schema.data_spec.flow_json_spec  # noqa: F401  — registers ``flow.json`` / ``flow.dependency*``
     import flow_sdk.schema.data_spec.folder_change_spec  # noqa: F401  — registers ``ingest.folder_change``
     import flow_sdk.schema.data_spec.git_share_spec  # noqa: F401  — registers ``project.git_share``

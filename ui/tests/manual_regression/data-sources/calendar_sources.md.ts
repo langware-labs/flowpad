@@ -144,7 +144,9 @@ test('1. nothing connected', async ({ page }) => {
   expect(order.indexOf('calendar')).toBe(order.indexOf('stream_inbox') + 1);
   await page.locator('[data-rail-item=calendar]').click();
   await expect(page).toHaveURL(/\/dock\/calendar$/);
-  await expect(page.getByText('No calendar yet')).toBeVisible();
+  await expect(page.getByText('Nothing coming up')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Flowpad — your own events/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Automations — when your automations run/ })).toBeVisible();
   await expect(page.getByTestId('connect-calendar')).toHaveText('Connect Google Calendar');
 
   await page.getByTestId('calendar-add').click();
@@ -161,14 +163,15 @@ test('2. add it, finish the sign-in later', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Add source' }).click();
   await expect(dialog.getByRole('button', { name: 'Connect Google' })).toBeVisible();
   await dialog.getByTestId('ds-setup-later').click();
-  await expect(page.getByTestId('calendar-waiting')).toContainText('Google Calendar needs a Google sign-in');
-  await expect(mark(page)).toHaveAttribute('data-state', 'parked');
+  await expect(page.getByTestId('channel-warnings-chip')).toHaveAttribute('title', '1 calendar needs attention');
+  await expect(mark(page)).toHaveCount(0);
 });
 
 test('3. signed in, the entries arrive by day', async ({ page }) => {
   await open(page);
   await tell('/connect');
-  await page.getByTestId('calendar-set-up').click();
+  await page.getByTestId('channel-warnings-chip').click();
+  await page.getByTestId('attached-channel-verify').click();
   await expect(page.getByRole('dialog')).toContainText('4 of 4 set up');
   await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
   await page.getByTestId('calendar-refresh').click();
@@ -254,7 +257,7 @@ test('7. failures keep the entries', async ({ page }) => {
   await expect(rows(page)).toHaveCount(3);
   await tell('/fail', { status: 401, message: 'Invalid Credentials' });
   await page.getByTestId('calendar-refresh').click();
-  await expect(mark(page)).toHaveAttribute('data-state', 'parked');
+  await expect(page.getByTestId('channel-warnings-chip')).toBeVisible();
   await expect(rows(page)).toHaveCount(3);
   await tell('/fail');
 });

@@ -1,5 +1,7 @@
 import { InviteCard, inviteFromMessage } from '@src/components/conversation/InviteCard';
+import { inviteOf } from '@src/components/calendar-view/event-invite';
 import { CalendarInviteCard } from '@src/components/conversation/CalendarInviteCard';
+import { EventInviteCard } from '@src/components/conversation/EventInviteCard';
 import { resolveProcessDisplayName } from '@src/components/terminal/process-display-name';
 import { automationLineage, automationState } from '@src/hooks/conversation/useMessageAutomationSessions';
 import { openableValue } from './ConversationAutomationChip';
@@ -1011,6 +1013,8 @@ export function FlowMessageBubble({
       ]
     : undefined;
 
+  // An invitation to a Flowpad event the message carries: shown as the event, answerable by who it invites.
+  const eventInvite = inviteOf(fm);
   // A calendar file (an invite) the message carries: shown as its event, answerable where the channel allows.
   const calendarFile = (fm.attachment ?? [])
     .map((a) => (a.attachment_type === AttachmentType.FILE ? String(a.data ?? '') : ''))
@@ -1135,6 +1139,7 @@ export function FlowMessageBubble({
       {calendarFile && (
         <CalendarInviteCard fm={fm} file={calendarFile} canAnswer={!!channelTraits?.answersInvites && !!fm.origin} />
       )}
+      {eventInvite && <EventInviteCard invite={eventInvite} />}
       <ShareReplyCard fm={fm} isMine={isCurrentUser} onForward={canForward ? () => setForwardOpen(true) : undefined} />
       {lifecycle && <MessageLifecycle lifecycle={lifecycle} />}
       {reactError && (

@@ -1796,9 +1796,17 @@ export class DockPointer implements IDockPointer {
     );
   }
 
-  /** The Calendar page: /dock/calendar[/<entry id>][?view=past]. The entry is open beside the list. */
-  static forCalendar(entryId?: string | null, opts?: { past?: boolean }, layout: Layout = Layout.DOCK): DockPointer {
-    return new DockPointer(ViewType.CALENDAR, entryId || undefined, opts?.past ? { view: 'past' } : {}, layout);
+  /** The Calendar page: /dock/calendar[/<row id>][?view=past][&show=<mark>,<mark>]. The row (an entry, or a run of
+   *  an automation) is open beside the list; `show` narrows the list to the picked marks. */
+  static forCalendar(
+    entryId?: string | null,
+    opts?: { past?: boolean; show?: readonly string[] },
+    layout: Layout = Layout.DOCK,
+  ): DockPointer {
+    const options: Record<string, string> = {};
+    if (opts?.past) options.view = 'past';
+    if (opts?.show?.length) options.show = [...opts.show].sort().join(',');
+    return new DockPointer(ViewType.CALENDAR, entryId || undefined, options, layout);
   }
 
   /** The one address for an Agent's stream inbox surface. `channel` (a `channelKeyOf` key) opens it

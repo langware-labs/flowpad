@@ -625,6 +625,14 @@ async def _start_agent_server() -> None:
         await ensure_user_tasks_channel()
     except Exception:
         logging.getLogger(__name__).exception("Tasks channel: ensure failed")
+    try:
+        # The local person's own calendar, and the invitations that reach it as conversation messages.
+        from flow_sdk.stream_inbox import event_invites
+
+        event_invites.start()
+        await event_invites.ensure_user_calendar()
+    except Exception:
+        logging.getLogger(__name__).exception("Own calendar: ensure failed")
 
 
 async def _prune_web_delivery_rows() -> None:

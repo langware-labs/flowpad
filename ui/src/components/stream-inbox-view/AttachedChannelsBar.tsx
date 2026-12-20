@@ -373,19 +373,23 @@ const MARK_HOVER = { openDelay: 150, closeDelay: 120 };
 
 /** Every source a person must act on, as ONE chip with their count; opening it lists them with the
  *  same rows the details popover shows (the reason is the control that recovers it). */
-function ChannelWarningsChip({
+export function ChannelWarningsChip({
   sources,
   specFor,
   onDelete,
   footer,
+  label,
 }: {
   sources: DataSource[];
   specFor: SpecFor;
   onDelete: (source: DataSource) => void;
   footer: ReactNode;
+  /** What the chip says of them, when they are not channels (calendars). */
+  label?: string;
 }) {
   const { t } = useLingui();
   const count = sources.length;
+  const said = label ?? t`${count} channels need attention`;
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -396,8 +400,8 @@ function ChannelWarningsChip({
             MARK_TOOL,
             'border-yellow-500/60 bg-background text-yellow-600 hover:border-yellow-500 dark:text-yellow-400',
           )}
-          aria-label={t`${count} channels need attention`}
-          title={t`${count} channels need attention`}
+          aria-label={said}
+          title={said}
           data-testid="channel-warnings-chip"
         >
           <TriangleAlert className="size-3.5" />
@@ -471,14 +475,14 @@ function DiagnosisGlyph() {
   return <Base className="size-[17px]" />;
 }
 
-function AutomationsGlyph() {
+export function AutomationsGlyph() {
   const { Base } = sourceGlyphs({ icon_name: 'Zap' }, AUTOMATIONS_CHANNEL);
   return <Base className="size-[17px]" />;
 }
 
 /** A mark for a channel no data source delivers (Flowpad, Diagnosis): no listening state — it only
  *  narrows the list to the conversations that carry that channel. */
-function BuiltInMark({
+export function BuiltInMark({
   channel,
   label,
   glyph,

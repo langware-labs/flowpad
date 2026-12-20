@@ -161,6 +161,8 @@ export interface IDataDriver extends IEntity {
   family?: DataSourceFamily;
   /** False for a driver whose sources are always the person's own (a calendar): "Saved for" is not asked. */
   supports_projects?: boolean;
+  /** The calendar Flowpad's own events live on: made here, one per person, created by itself. */
+  own_events?: boolean;
   /** A calendar whose invitations can be answered Yes / No / Maybe from here. */
   answers_entries?: boolean;
   /** A message source that answers on its channel: it sends and replies. */

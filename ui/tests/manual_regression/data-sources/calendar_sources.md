@@ -12,16 +12,16 @@ Automated (`calendar_sources.md.ts`). Every test also fails on a console error o
 
 test 1: nothing connected
 - [browser] the rail shows Calendar right under Stream Inbox; press it
-- [browser] "No calendar yet" with "Connect Google Calendar"
+- [browser] "Nothing coming up" with "Connect Google Calendar"; the bar has the Flowpad and Automations marks
 - [browser] + offers calendar sources only: Google Calendar, no Slack or Gmail
 
 test 2: add it, finish the sign-in later
 - [browser] Connect Google Calendar: name and calendar, no "Saved for"; add
 - [browser] the setup asks to sign in to Google; Finish later
-- [browser] the page says the calendar needs a Google sign-in, with "Set up Google Calendar"
+- [browser] the bar counts it in the yellow chip ("1 calendar needs attention"); the list is not replaced
 
 test 3: signed in, the entries arrive by day
-- [browser] with the sign-in there, open the setup again: 4 of 4 set up; Done
+- [browser] with the sign-in there, open the setup from the chip: 4 of 4 set up; Done
 - [browser] the entries are listed under their days; an unanswered one says so; the past is under Past
 
 test 4: one entry
@@ -37,7 +37,7 @@ test 6: what changes in Google changes here
 - [browser] one event renamed, one moved, one deleted, one added; Refresh shows exactly that, no duplicates
 
 test 7: failures keep the entries
-- [browser] Google down, then the sign-in refused: the entries stay and the calendar's mark says why
+- [browser] Google down: the entries stay and the calendar's mark says why; the sign-in refused: it is in the chip
 
 test 8: a second calendar
 - [browser] pick "Team" in the form; its entry joins the list; removing it removes only its entry

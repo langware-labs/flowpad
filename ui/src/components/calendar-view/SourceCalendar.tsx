@@ -4,7 +4,7 @@ import { Trans } from '@lingui/react/macro';
 import type { DataDriver, DataSource } from '@sdk';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { isPast, type CalendarEntry } from './calendar-entries';
+import { isPast, type CalendarRow } from './calendar-entries';
 import { CalendarEntryList } from './CalendarEntryList';
 import { useCalendarEntries, useToday } from './use-calendar';
 
@@ -14,7 +14,7 @@ export function SourceCalendar({ source, spec }: { source: DataSource; spec: Dat
   const sources = useMemo(() => [source], [source]);
   const { entries, loading } = useCalendarEntries(sources);
   const onOpen = useCallback(
-    (entry: CalendarEntry) => navigation.openDock(DockPointer.forCalendar(entry.id)),
+    (entry: CalendarRow) => navigation.openDock(DockPointer.forCalendar(entry.id)),
     [navigation],
   );
   if (loading) return null;

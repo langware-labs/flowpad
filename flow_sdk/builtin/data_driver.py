@@ -252,6 +252,14 @@ class DataDriver(DriverRuntime, Entity):
 
     @computed_field
     @property
+    def own_events(self) -> bool:
+        """Whether this calendar is the one Flowpad's own events live on: made here, and made by itself
+        for each person (the driver's ``own_events``)."""
+        driver = self._loaded()
+        return driver is not None and bool(getattr(driver.cls, "own_events", False))
+
+    @computed_field
+    @property
     def answers_entries(self) -> bool:
         """Whether an invitation on this calendar can be answered Yes / No / Maybe from here (``EntryAnswering``)."""
         from flow_sdk.sources.protocols import EntryAnswering  # noqa: PLC0415

@@ -8,6 +8,7 @@ import {
   QueryFilter,
   QueryRequest,
   SourceItem,
+  type AutomationOccurrence,
   type CalendarAttendee,
   type CalendarEntryData,
 } from '@sdk';
@@ -22,13 +23,28 @@ export interface CalendarEntry {
   data: CalendarEntryData;
 }
 
+/** One run of an automation, as a row of the calendar: at its time, or the whole day for one that runs all day long. */
+export interface AutomationRun {
+  id: string;
+  start: Date;
+  /** Exclusive for an all-day row; the start itself for a run at a time. */
+  end: Date;
+  run: AutomationOccurrence;
+}
+
+/** What the calendar lists: an entry of a calendar, or a run of an automation. */
+export type CalendarRow = CalendarEntry | AutomationRun;
+
+export const isRun = (row: CalendarRow): row is AutomationRun => 'run' in row;
+
 export interface CalendarDay {
   /** Local midnight. */
   day: Date;
-  entries: CalendarEntry[];
+  entries: CalendarRow[];
 }
 
-const entriesRequest = (name: string, sourceIds: readonly string[], narrowed: ExpressionNode[]): QueryRequest =>
+/** The stored entries of these calendars that also match `narrowed`, in time order. */
+export const entriesRequest = (name: string, sourceIds: readonly string[], narrowed: ExpressionNode[]): QueryRequest =>
   new QueryRequest({
     type: SourceItem.type,
     scope: [],
@@ -79,10 +95,31 @@ export function toEntry(item: SourceItem): CalendarEntry | null {
   return { id: item.id, sourceId: item.data_source_id, start, end, data };
 }
 
+/** "Today, 8:00 AM" / "Tomorrow, 8:00 AM" / "Mon, Dec 21, 8:00 AM": a moment near now, in the reader's zone and words. */
+export function dayAndTime(at: Date, now: Date, locale?: string): string {
+  const days = Math.round((dayOf(at).getTime() - dayOf(now).getTime()) / 86_400_000);
+  const time = formatter(locale, { timeStyle: 'short' }).format(at);
+  if (Math.abs(days) > 1)
+    return `${formatter(locale, { weekday: 'short', month: 'short', day: 'numeric' }).format(at)}, ${time}`;
+  const near = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(days, 'day');
+  return `${near.charAt(0).toLocaleUpperCase(locale)}${near.slice(1)}, ${time}`;
+}
+
+/** A run as a row of the calendar; null for one whose time does not read. */
+export function toRun(run: AutomationOccurrence): AutomationRun | null {
+  const start = run.all_day ? localDay(run.start) : new Date(run.start);
+  if (Number.isNaN(start.getTime())) return null;
+  const end = run.all_day ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1) : start;
+  return { id: run.id, start, end, run };
+}
+
+const allDay = (row: CalendarRow): boolean => (isRun(row) ? row.run.all_day : !!row.data.all_day);
+const titleOf = (row: CalendarRow): string => (isRun(row) ? row.run.name : (row.data.title ?? ''));
+
 export const dayOf = (at: Date): Date => new Date(at.getFullYear(), at.getMonth(), at.getDate());
 
 /** Over before today began. Everything of today, and what started earlier and still runs, is upcoming. */
-export const isPast = (entry: CalendarEntry, now: Date): boolean => {
+export const isPast = (entry: Pick<CalendarRow, 'start' | 'end'>, now: Date): boolean => {
   const today = dayOf(now);
   // An entry with no length belongs to the day it starts on.
   return entry.end <= today && entry.start < today;
@@ -98,7 +135,7 @@ export const waitsForAnswer = (entry: CalendarEntry): boolean => isInvitation(en
  * Entries under the day they are on: upcoming from today on, past from the latest day back. An entry that began
  * before today and still runs is listed today. All-day ones lead their day.
  */
-export function byDay(entries: CalendarEntry[], now: Date, past: boolean): CalendarDay[] {
+export function byDay(entries: CalendarRow[], now: Date, past: boolean): CalendarDay[] {
   const today = dayOf(now);
   const days = new Map<number, CalendarDay>();
   for (const entry of entries) {
@@ -112,9 +149,9 @@ export function byDay(entries: CalendarEntry[], now: Date, past: boolean): Calen
   for (const { entries: listed } of days.values()) {
     listed.sort(
       (a, b) =>
-        Number(!!b.data.all_day) - Number(!!a.data.all_day) ||
+        Number(allDay(b)) - Number(allDay(a)) ||
         a.start.getTime() - b.start.getTime() ||
-        (a.data.title ?? '').localeCompare(b.data.title ?? ''),
+        titleOf(a).localeCompare(titleOf(b)),
     );
   }
   return [...days.values()].sort((a, b) => (past ? -1 : 1) * (a.day.getTime() - b.day.getTime()));
@@ -124,7 +161,7 @@ export function byDay(entries: CalendarEntry[], now: Date, past: boolean): Calen
 export const unansweredToday = (entries: CalendarEntry[], now: Date): number =>
   byDay(entries, now, false)
     .find(({ day }) => day.getTime() === dayOf(now).getTime())
-    ?.entries.filter(waitsForAnswer).length ?? 0;
+    ?.entries.filter((row) => !isRun(row) && waitsForAnswer(row)).length ?? 0;
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 /** A date formatter, built once per locale and shape: one costs more than the hundreds of rows it formats. */
@@ -135,9 +172,11 @@ export function formatter(locale: string | undefined, options: Intl.DateTimeForm
   return held;
 }
 
-/** "10:00 – 10:15 AM", in the reader's zone; one that ends on another day names that day. Not for all-day entries. */
-export function timeRange({ start, end }: CalendarEntry, locale?: string): string {
+/** "10:00 – 10:15 AM", in the reader's zone; one that ends on another day names that day; a moment is its time alone.
+ *  Not for all-day entries. */
+export function timeRange({ start, end }: Pick<CalendarRow, 'start' | 'end'>, locale?: string): string {
   const time = formatter(locale, { timeStyle: 'short' });
+  if (start.getTime() === end.getTime()) return time.format(start);
   if (dayOf(start).getTime() === dayOf(end).getTime()) return time.formatRange(start, end);
   const ends = formatter(locale, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
   return `${time.format(start)} – ${ends.format(end)}`;

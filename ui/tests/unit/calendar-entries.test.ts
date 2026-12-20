@@ -10,6 +10,7 @@ import {
   othersOn,
   timeRange,
   toEntry,
+  toRun,
   unansweredToday,
   type CalendarEntry,
 } from '@src/components/calendar-view/calendar-entries';
@@ -115,5 +116,34 @@ describe('the counter', () => {
       entry('tomorrow', at(17, 9), at(17, 10), waits),
     ];
     expect(unansweredToday(entries, NOW)).toBe(3);
+  });
+});
+
+describe('automation runs', () => {
+  const run = (name: string, start: string, all_day = false) =>
+    toRun({ id: `t_${name}`, trigger_id: 't', name, start, all_day, status: 'upcoming', runs: 0 })!;
+
+  it('lists a run among the entries of its day by its time, and a whole-day one first', () => {
+    const rows = [
+      entry('standup', at(16, 10), at(16, 10, 15)),
+      run('summary', at(16, 8).toISOString()),
+      run('watch', '2026-12-16T00:00:00Z', true),
+      run('deploy check', at(16, 18).toISOString()),
+    ];
+    const [today] = byDay(rows, NOW, false);
+    expect(today.entries.map((row) => ('run' in row ? row.run.name : row.data.title))).toEqual([
+      'watch',
+      'summary',
+      'standup',
+      'deploy check',
+    ]);
+    expect(unansweredToday(rows, NOW)).toBe(0);
+  });
+
+  it("keeps today's runs upcoming and yesterday's past; a run at a time reads as that time alone", () => {
+    expect(isPast(run('today', at(16, 8).toISOString()), NOW)).toBe(false);
+    expect(isPast(run('yesterday', at(15, 8).toISOString()), NOW)).toBe(true);
+    expect(isPast(run('all yesterday', '2026-12-15T00:00:00Z', true), NOW)).toBe(true);
+    expect(timeRange(run('summary', at(16, 8).toISOString()), 'en-US')).toBe('8:00 AM');
   });
 });
