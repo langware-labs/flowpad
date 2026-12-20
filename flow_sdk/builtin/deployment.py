@@ -1220,7 +1220,8 @@ class Deployment(Entity):
 
     @action.post(action_name="set_main_agent_override")
     async def set_main_agent_override_action(self):
-        """`POST /deployment/<id>/set_main_agent_override {field, value}` — `value: null` resets."""
+        """`POST /deployment/<id>/set_main_agent_override {field, value}` — `value: null` resets. A placement the hub
+        keeps is changed there, which hands it to the machine; this computer's copy follows."""
         from flow_sdk.builtin import agent_places  # noqa: PLC0415
         from flow_sdk.builtin.agent_schedule import ScheduleError  # noqa: PLC0415
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
@@ -1228,6 +1229,17 @@ class Deployment(Entity):
 
         request_info = get_current_request_info()
         body = (await request_info.get_post_data() if request_info else None) or {}
+        if self.remote:
+
+            async def on_the_hub():
+                changed = {"field": str(body.get("field") or ""), "value": body.get("value")}
+                answered = await self._hub_action("set_main_agent_override", changed)
+                # On the machine itself the hub has already handed the change to this row.
+                if not self.is_local and await type(self).adopt_from_hub(answered) is None:
+                    raise DeploymentActionError("the hub returned no deployment", status_code=502)
+                return (await type(self).get_by_id(str(self.id))).model_dump(mode="json")
+
+            return await self._answer("save this setting", on_the_hub)
         agent = await self.main_agent()
         if agent is None:
             return ApiFailResponse(message="this deployment has no main agent", status_code=409)
