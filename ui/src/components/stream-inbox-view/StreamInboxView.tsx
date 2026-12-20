@@ -133,8 +133,8 @@ import { authoredBy, senderOf, SenderKind } from '@sdk/models/MessageSender';
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { CategoryChips, COMPACT } from '@src/components/conversation/CategoryChips';
 import { MatchQuestion, MatchingMark, TrustChip } from '@src/components/conversation/trust-marks';
-import { ContactDialog } from '@src/components/conversation/ContactDialog';
-import { useContacts } from '@src/components/contact-picker/use-contacts';
+import { PeopleMenu } from '@src/components/contacts/PeopleMenu';
+import { PersonName } from '@src/components/contacts/PersonName';
 import { ConversationMarkChips } from '@src/components/conversation/ChannelMessageExtras';
 import { InvitesChannelChip, MembershipInvitations } from './MembershipInvitations';
 import { InviteStateChip } from '@src/components/conversation/InviteCard';
@@ -577,7 +577,7 @@ export const ConversationListRow = memo(function ConversationListRow({
   const senderLabel = participantNames.join(', ');
   // One sender from another channel: the row names their contact, where trust and the matcher live.
   const sender = participantNames.length === 1 && conv.sender_contact?.display_name ? conv.sender_contact : null;
-  const [contactOpen, setContactOpen] = useState(false);
+  const convTypeId = useMemo(() => (conv.id ? new TypeId(Conversation.type, conv.id) : null), [conv.id]);
   // The last word came from an agent (a scheduled brief, an answer): its icon marks the row.
   const agentSpoke = !!latestMessage && senderOf(latestMessage)?.kind === SenderKind.Agent;
   const AgentIcon = iconForType('agent');
@@ -721,17 +721,15 @@ export const ConversationListRow = memo(function ConversationListRow({
         )}
         {sender ? (
           // The sender's name opens their contact card; it is not opening the row.
-          <button
-            type="button"
-            className="min-w-0 truncate text-start hover:underline"
-            data-testid="stream-inbox-row-sender-name"
-            onClick={(e) => {
-              e.stopPropagation();
-              setContactOpen(true);
-            }}
-          >
-            {sender.display_name}
-          </button>
+          <PersonName
+            person={{ name: sender.display_name, user_id: sender.id }}
+            testId="stream-inbox-row-sender-name"
+          />
+        ) : convId && !isInvitationRow ? (
+          // The people of the thread: the names open the list of them, an entry opens that person's card.
+          <PeopleMenu conversation={conv} typeId={convTypeId} className="flex-1">
+            {senderLabel}
+          </PeopleMenu>
         ) : (
           <span className="min-w-0 flex-1 truncate">{senderLabel}</span>
         )}
@@ -752,7 +750,6 @@ export const ConversationListRow = memo(function ConversationListRow({
             <MatchQuestion candidate={sender.candidates[0]} onAnswer={(accept) => User.answerMatch(sender.id, accept)} />
           </span>
         )}
-        {sender && contactOpen && <SenderContactDialog id={sender.id} onClose={() => setContactOpen(false)} />}
         {sender && <span className="flex-1" />}
         {!isInvitationRow && count > 1 && (
           <span className="ms-1 shrink-0 font-normal text-muted-foreground">({count})</span>
@@ -2480,11 +2477,4 @@ export function StreamInboxView({
       )}
     </div>
   );
-}
-
-/** The contact card of the row's sender, read from the address book when it opens. */
-function SenderContactDialog({ id, onClose }: { id: string; onClose: () => void }) {
-  const { contacts } = useContacts();
-  const contact = contacts.find((u) => u.id === id);
-  return contact ? <ContactDialog open onClose={onClose} user={contact} /> : null;
 }

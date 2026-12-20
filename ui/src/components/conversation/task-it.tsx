@@ -1,4 +1,5 @@
 import { t } from '@lingui/core/macro';
+import { OpenContactButton } from '@src/components/contacts/PersonName';
 import { type ReactNode, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Cloud, HardDrive, UserPlus } from 'lucide-react';
@@ -414,6 +415,7 @@ export function TaskOwnerMenu({
       </PopoverTrigger>
       <PopoverContent className="w-80 p-3" align="start" data-testid="task-owner-menu">
         <div className="flex flex-col gap-2">
+          <OpenContactButton person={taskPeople.person(taskAssignee(task))} />
           <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{t`Assign to`}</div>
           {error && (
             <span role="alert" className="text-xs text-destructive">

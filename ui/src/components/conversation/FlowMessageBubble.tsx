@@ -34,6 +34,9 @@ import {
   isRemoteControlAssistant,
   FlowpadDiagnosis,
 } from '@sdk';
+import { canOpenContact, type PersonRef } from '@src/components/contacts/person';
+import { PersonCard } from '@src/components/contacts/PersonName';
+import { useTaskViewer } from '@src/hooks/use-my-email';
 import { isValidIdentifier } from '@sdk/models/TypeId';
 import { profileLabel } from '@sdk/models/MessageEnvelope';
 import { SenderKind, senderOf, ticketSenderId } from '@sdk/models/MessageSender';
@@ -327,6 +330,15 @@ interface FlowMessageBubbleProps {
   remoteControlQuestion?: { options: string[]; picked: string | null; onPick?: (option: string) => void } | null;
 }
 
+/** Who wrote a message, as a person a contact can be found by: on an outside channel their address
+ *  there, on Flowpad their hub id (with the roster's email for them, when it has one). */
+function senderRef(fm: FlowMessage, name: string, participants?: ConversationParticipant[]): PersonRef | null {
+  const onChannel = fm.envelope?.sender;
+  if (onChannel?.address) return { name, channel: onChannel.origin?.kind, address: onChannel.address };
+  if (!fm.sender_id) return null;
+  return { name, user_id: fm.sender_id, email: participants?.find((p) => p.user_id === fm.sender_id)?.email };
+}
+
 export function FlowMessageBubble({
   messageId,
   fm: fmProp,
@@ -475,6 +487,8 @@ export function FlowMessageBubble({
   // attachment bytes) — instead of the default add_message send.
   const ensureCloudLogin = useCloudLoginGate();
   const [forwardOpen, setForwardOpen] = useState(false);
+  const [senderCardOpen, setSenderCardOpen] = useState(false);
+  const viewer = useTaskViewer();
   const forwardSource = useMemo(() => {
     if (!forwardOpen || !fm) return null;
     const firstLine = (fm.text ?? '').trim().split('\n')[0]?.slice(0, 60);
@@ -1020,6 +1034,12 @@ export function FlowMessageBubble({
     .map((a) => (a.attachment_type === AttachmentType.FILE ? String(a.data ?? '') : ''))
     .find((rel) => rel && editorForPath(rel) === AssetEditor.ICS);
 
+  // A person's name opens their contact card (an agent's opens the agent). Not the assistant's, and
+  // not a help desk's brand, which stands for nobody in particular.
+  const namedSender =
+    agentSender || fromAssistant || sentByMe || deskBrand ? null : senderRef(fm, displayName, participants);
+  const personSender = canOpenContact(namedSender, viewer) ? namedSender : null;
+
   return (
     <>
       {showEmailHeaders && fm.envelope && (
@@ -1054,7 +1074,13 @@ export function FlowMessageBubble({
         run={run}
         task={task ?? undefined}
         senderName={displayName}
-        onSenderClick={agentSender ? () => navigation.openDock(agentSender.dockPointer) : undefined}
+        onSenderClick={
+          agentSender
+            ? () => navigation.openDock(agentSender.dockPointer)
+            : personSender
+              ? () => setSenderCardOpen(true)
+              : undefined
+        }
         onEditName={
           // A channel's sender is who they are on the channel — not a Flowpad name to edit.
           isCurrentUser && channelTraits?.native !== false
@@ -1155,6 +1181,7 @@ export function FlowMessageBubble({
           commit={commitForward}
         />
       )}
+      {senderCardOpen && personSender && <PersonCard person={personSender} onClose={() => setSenderCardOpen(false)} />}
     </>
   );
 }

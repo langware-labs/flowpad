@@ -98,6 +98,27 @@ describe('ParticipantsLine', () => {
     await waitFor(() => expect(setTrusted).toHaveBeenCalledWith(true));
   });
 
+  it("a Flowpad member's name opens their contact card; our own name is plain text", () => {
+    state.contacts = [
+      new User({ id: '22222222-2222-4222-8222-222222222222', user_id: 'hub-noa', name: 'Noa Levi', trusted: true }),
+    ];
+    state.members = [
+      { user_id: 'me', name: 'Me', email: 'me@local.test' },
+      { user_id: 'hub-noa', name: 'Noa Levi', email: 'noa@local.test' },
+    ];
+    render(
+      <ParticipantsLine
+        conversation={new Conversation({ id: '44444444-4444-4444-8444-444444444444', channel: 'flowpad' })}
+        typeId={null}
+      />,
+    );
+
+    const [me, other] = people();
+    expect(within(me).queryByTestId('participant-name')).toBeNull();
+    fireEvent.click(within(other).getByTestId('participant-name'));
+    expect(within(screen.getByTestId('contact-dialog')).getByTestId('contact-details-tab')).toBeTruthy();
+  });
+
   it('the hub runtime draws the people without trust: it is a fact of the desktop', () => {
     vi.spyOn(dataContext, 'caps', 'get').mockReturnValue({ ...dataContext.caps, localFiles: false });
     render(<ParticipantsLine conversation={channelConversation()} typeId={null} />);

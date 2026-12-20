@@ -1,4 +1,6 @@
 import { Fragment, useMemo, useState } from 'react';
+import { PersonName } from '@src/components/contacts/PersonName';
+import type { PersonRef } from '@src/components/contacts/person';
 import { RolesPicker } from './RolesPicker';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Check, Link as LinkIcon, Loader2, Plus, UserPlus, UsersRound, X } from 'lucide-react';
@@ -97,10 +99,21 @@ interface MembersAvatarStackProps {
 }
 
 /** A person's name with their email (when known) on a smaller line beneath. */
-function NameWithSubtitle({ name, subtitle }: { name: string; subtitle: string | null }) {
+function NameWithSubtitle({
+  name,
+  subtitle,
+  person,
+}: {
+  name: string;
+  subtitle: string | null;
+  /** Given: the name opens this person's contact card. */
+  person?: PersonRef;
+}) {
   return (
     <span className="flex min-w-0 flex-1 flex-col leading-tight">
-      <span className="truncate">{name}</span>
+      <PersonName person={person} className="truncate" testId="member-name">
+        {name}
+      </PersonName>
       {subtitle && (
         <span className="truncate text-[10px] text-muted-foreground" data-testid="member-subtitle">
           {subtitle}
@@ -507,7 +520,7 @@ export function MembersAvatarStack({
             </AvatarFallback>
           )}
         </Avatar>
-        <NameWithSubtitle name={participantLabel(p)} subtitle={participantSubtitle(p)} />
+        <NameWithSubtitle name={participantLabel(p)} subtitle={participantSubtitle(p)} person={group ? undefined : p} />
       </>
     );
     return (

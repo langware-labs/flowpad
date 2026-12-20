@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { PersonCard, PersonName } from '@src/components/contacts/PersonName';
+import { canOpenContact, type PersonRef } from '@src/components/contacts/person';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { ChevronDown, Sparkles } from 'lucide-react';
 import { dataContext, PageId, type Task, taskAssignee, taskReporter, type TaskSavedRecap } from '@sdk';
@@ -56,6 +58,7 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
   const shown = tab === 'open' ? tracked : needs;
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [contactCard, setContactCard] = useState<PersonRef | null>(null);
   const [failed, setFailed] = useState<Record<string, string>>({});
   /** Asked for here, until the task names the run. */
   const [starting, setStarting] = useState<Set<string>>(new Set());
@@ -187,7 +190,11 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
                         {task.title || t`Untitled request`}
                       </button>
                     </td>
-                    <td className="py-2">{people.name(taskReporter(task)) || task.sender_name || '—'}</td>
+                    <td className="py-2">
+                      <PersonName person={people.person(taskReporter(task))}>
+                        {people.name(taskReporter(task)) || task.sender_name || '—'}
+                      </PersonName>
+                    </td>
                     <td className="py-2">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -197,6 +204,11 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
                           </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="start" className="max-h-80 overflow-auto">
+                          {canOpenContact(people.person(taskAssignee(task)), people.me) && (
+                            <DropdownMenuItem onSelect={() => setContactCard(people.person(taskAssignee(task)))} data-testid="open-contact">
+                              <Trans>Open contact</Trans>
+                            </DropdownMenuItem>
+                          )}
                           <DropdownMenuLabel className="text-xs text-muted-foreground"><Trans>On this task</Trans></DropdownMenuLabel>
                           {owner.onTask.map((p) => (
                             <DropdownMenuItem key={p.email || p.user_id} onSelect={() => void change(row, { assignee: p.email || p.user_id })}>
@@ -257,6 +269,7 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
           </table>
         )}
       </div>
+      {contactCard && <PersonCard person={contactCard} onClose={() => setContactCard(null)} />}
     </div>
   );
 }

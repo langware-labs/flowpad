@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
-import { dataContext, sameProfile, type Conversation, type TypeId, type User } from '@sdk';
+import { dataContext, sameProfile, type Conversation, type TypeId } from '@sdk';
+import { PersonName } from '@src/components/contacts/PersonName';
 import { StakeholderChip, StakeholderMenu } from '@src/components/stakeholders/StakeholderMenu';
 import { useStakeholderProjects } from '@src/components/stakeholders/use-stakeholders';
-import { useParticipants, useTrust } from '@src/hooks/use-participants';
+import type { PersonRef } from '@src/components/contacts/person';
+import { participantRef, useParticipants, useTrust } from '@src/hooks/use-participants';
 import { ContactDialog } from './ContactDialog';
 import { SourceChip, useChannelAttribution } from './channel-attribution';
 import { TrustChip, TrustedCheck } from './trust-marks';
@@ -34,7 +36,7 @@ function PeopleLine({ conversation, typeId }: ParticipantsProps) {
   const { trust } = useTrust();
   const { attributionForConversation } = useChannelAttribution();
   const { projects } = useStakeholderProjects(showTrust && conversation.isChannel);
-  const [contact, setContact] = useState<User | null>(null);
+  const [contact, setContact] = useState<PersonRef | null>(null);
   if (!participants.length && !room) return null;
   const attribution = conversation.isChannel ? attributionForConversation(conversation) : null;
   const projectId = conversation.project_id ?? null;
@@ -87,7 +89,7 @@ function PeopleLine({ conversation, typeId }: ParticipantsProps) {
                 projectId={projectId}
                 trusted={p.trusted}
                 onTrust={() => trust(p)}
-                onOpenContact={p.contact ? () => setContact(p.contact!) : undefined}
+                onOpenContact={() => setContact(participantRef(p))}
                 testId="participant"
                 heading={
                   <>
@@ -102,7 +104,14 @@ function PeopleLine({ conversation, typeId }: ParticipantsProps) {
                 </button>
               </StakeholderMenu>
             ) : (
-              name
+              // A Flowpad member: the name opens their contact card.
+              <PersonName
+                person={p.isSelf || p.system ? null : participantRef(p)}
+                className="truncate font-medium text-foreground"
+                testId="participant-name"
+              >
+                {p.name}
+              </PersonName>
             )}
             {p.address && p.address !== p.name && (
               <span className="truncate text-muted-foreground">&lt;{p.address}&gt;</span>
@@ -122,7 +131,7 @@ function PeopleLine({ conversation, typeId }: ParticipantsProps) {
           </span>
         );
       })}
-      {contact && <ContactDialog open onClose={() => setContact(null)} user={contact} />}
+      {contact && <ContactDialog open onClose={() => setContact(null)} person={contact} />}
     </div>
   );
 }

@@ -1,4 +1,6 @@
 import { Trans } from '@lingui/react/macro';
+import { findContact } from '@src/components/contacts/person';
+import { PersonName } from '@src/components/contacts/PersonName';
 import { ActionInfo, dataManager, QueryRequest, Task, TaskKind } from '@sdk';
 import { useContacts } from '@src/components/contact-picker/use-contacts';
 import { statusLabel } from '@src/components/task-bar/constants';
@@ -36,8 +38,7 @@ export function MemberTasksSection({ task }: MemberTasksSectionProps) {
   const displayName = useCallback(
     (assignee?: string | null) => {
       if (!assignee) return 'Unassigned';
-      const contact = contacts.find((c) => (c.email || '').toLowerCase() === assignee.toLowerCase());
-      return contact?.name || assignee;
+      return findContact(contacts, { email: assignee })?.name || assignee;
     },
     [contacts],
   );
@@ -102,7 +103,9 @@ export function MemberTasksSection({ task }: MemberTasksSectionProps) {
                 ) : (
                   <UserIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                 )}
-                <span className="min-w-0 flex-1 truncate">{displayName(m.assignee)}</span>
+                <PersonName person={{ email: m.assignee, user_id: m.assignee_id }} className="min-w-0 flex-1 truncate">
+                  {displayName(m.assignee)}
+                </PersonName>
                 <span
                   className={cn(
                     'shrink-0 rounded-full px-2 py-0.5 text-[10px]',

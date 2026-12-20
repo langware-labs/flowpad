@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { PersonName } from '@src/components/contacts/PersonName';
 import { Trans } from '@lingui/react/macro';
 import { Project, TypeId, type IChatRoom, type StakeholderKind } from '@sdk';
 import { ContactsDialog } from '@src/components/contact-picker/ContactsDialog';
@@ -49,7 +50,7 @@ export function PeoplePanel({ project }: { project: Project }) {
               <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-semibold">
                 {personName(m).slice(0, 1).toUpperCase()}
               </span>
-              <span className="truncate font-medium">{personName(m)}</span>
+              <PersonName person={m} className="truncate font-medium" />
               <span className="truncate text-xs capitalize text-muted-foreground">{m.roles?.[0] ?? ''}</span>
             </div>
           ))}

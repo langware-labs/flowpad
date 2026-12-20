@@ -1,4 +1,5 @@
 import { plural } from '@lingui/core/macro';
+import { PersonName } from '@src/components/contacts/PersonName';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Users } from 'lucide-react';
 import { ConversationKind, isHelpdeskKind, type ConversationParticipant } from '@sdk';
@@ -102,7 +103,7 @@ export function ConversationParticipants({ participants, kind }: ConversationPar
                       {participantInitials(p)}
                     </AvatarFallback>
                   </Avatar>
-                  <span className="flex-1 truncate">{participantName(p)}</span>
+                  <PersonName person={p} className="flex-1 truncate" />
                   {role && <span className="text-[10px] uppercase tracking-wide text-muted-foreground">{role}</span>}
                 </>
               );

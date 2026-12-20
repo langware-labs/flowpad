@@ -10,9 +10,10 @@ import {
 } from '@sdk';
 import { useAuth } from '@sdk/react/hooks';
 import { useContacts } from '@src/components/contact-picker/use-contacts';
+import { addPersonContact, findContact, type PersonRef } from '@src/components/contacts/person';
 import { isListedChannel, sourcesQuery, useSourceSpecs } from '@src/components/data-sources/use-source-specs';
 import { useLocalUser } from '@src/components/conversation/useLocalUser';
-import { participantIsUser, personName } from '@src/components/conversation/participant-display';
+import { personName } from '@src/components/conversation/participant-display';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useMembers } from '@src/hooks/use-members';
 
@@ -32,6 +33,13 @@ export interface Participant {
   isSelf: boolean;
   /** Not a person: the assistant of a Remote control conversation. Nothing to trust, nothing to attach. */
   system?: boolean;
+}
+
+/** A participant as a {@link PersonRef}: a Flowpad member by id and email, an outside person by address. */
+export function participantRef(p: Participant): PersonRef {
+  return p.userId || !p.channel
+    ? { name: p.name, user_id: p.userId, email: p.address || undefined }
+    : { name: p.name, channel: p.channel, address: p.address };
 }
 
 /**
@@ -65,7 +73,7 @@ export function useParticipants(
         ? profiles
         : (addresses ?? []).map((address) => ({ channel, address, name: null }));
       return people.map((p) => {
-        const contact = contacts.find((u) => u.holds(p.channel, p.address));
+        const contact = findContact(contacts, { channel: p.channel, address: p.address });
         return {
           key: `${p.channel}:${p.address}`,
           name: (p.name ?? contact?.name ?? '').trim() || p.address,
@@ -87,10 +95,7 @@ export function useParticipants(
       ];
     }
     return members.map((m, i) => {
-      const contact = contacts.find(
-        (u) =>
-          (!!m.user_id && (u.user_id === m.user_id || u.id === m.user_id)) || participantIsUser(m, { email: u.email }),
-      );
+      const contact = findContact(contacts, { user_id: m.user_id, email: m.email });
       return {
         key: m.user_id || m.email || String(i),
         name: personName(m),
@@ -109,11 +114,7 @@ export function useParticipants(
 export function useTrust() {
   const trust = useCallback(async (p: Participant): Promise<void> => {
     if (p.contact) return p.contact.setTrusted(true);
-    await User.addContact(
-      p.userId || !p.channel
-        ? { name: p.name, user_id: p.userId, email: p.address || undefined, trusted: true }
-        : { name: p.name, channel: p.channel, address: p.address, trusted: true },
-    );
+    await addPersonContact(participantRef(p), true);
   }, []);
   return { trust };
 }

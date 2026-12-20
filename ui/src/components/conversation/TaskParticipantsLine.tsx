@@ -21,7 +21,8 @@ import { Button } from '@src/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { useMembers } from '@src/hooks/use-members';
 import { useMyEmail } from '@src/hooks/use-my-email';
-import { participantIsUser, personName } from './participant-display';
+import { PersonName } from '@src/components/contacts/PersonName';
+import { participantIsUser } from './participant-display';
 import { TaskOwnerMenu, TaskStatusMenu, useTaskAccess } from './task-it';
 
 /** A task chip on a message alone does not make a conversation that task's thread. */
@@ -112,9 +113,9 @@ function TaskLine({ task }: { task: Task }) {
     >
       <span className="inline-flex items-center gap-1">
         <span className="text-muted-foreground">{t`Opened by`}</span>
-        <span title={opener?.email || undefined} className="font-medium">
+        <PersonName person={opener} title={opener?.email || undefined} className="font-medium">
           {opener?.name || t`Unknown`}
-        </span>
+        </PersonName>
       </span>
       <span className="inline-flex items-center gap-1">
         <span className="text-muted-foreground">{t`Assigned to`}</span>
@@ -129,9 +130,7 @@ function TaskLine({ task }: { task: Task }) {
       <span className="inline-flex items-center gap-1">
         <span className="text-muted-foreground">{t`Participants`}</span>
         {others.map((p) => (
-          <span key={p.user_id || p.email} title={p.email || undefined}>
-            {personName(p)}
-          </span>
+          <PersonName key={p.user_id || p.email} person={p} title={p.email || undefined} />
         ))}
         <Popover
           open={open && access.canAdd}

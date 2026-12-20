@@ -6,6 +6,7 @@
  */
 
 import { useState } from 'react';
+import { PersonName } from '@src/components/contacts/PersonName';
 import { ArrowLeft, Activity } from 'lucide-react';
 import { Conversation, Task, TypeId } from '@sdk';
 import { sendReply } from '@sdk/entities/notifications';
@@ -94,7 +95,9 @@ export function SharedTaskView({ task, conversationId, onClose }: SharedTaskView
           <h2 className="truncate text-base font-semibold">{task.displayName}</h2>
           {senderName && (
             <p className="text-xs text-muted-foreground">
-              <Trans>From {senderName}</Trans>
+              <Trans>
+                From <PersonName person={{ name: task.sender_name, user_id: task.shared_by_id }}>{senderName}</PersonName>
+              </Trans>
             </p>
           )}
         </div>
