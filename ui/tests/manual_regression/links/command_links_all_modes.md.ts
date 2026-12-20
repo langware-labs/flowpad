@@ -17,6 +17,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { apiBase, apiContext } from '../_shared/api';
 import { navigateInApp } from '../_shared/navigation';
+import { forgetNewChatMode } from '../_shared/view-mode';
 import { printedLinkPoint, sdkModule } from '../_shared/xterm';
 import { openVibe } from '../vibe/_helpers';
 
@@ -57,7 +58,12 @@ const turn = () =>
 /** What `mark.sh <tag>` wrote: one entry per run, its BROWSER as content. */
 async function runs(tag: string): Promise<string[]> {
   const files = await readdir(join(root, 'out')).catch(() => [] as string[]);
-  return Promise.all(files.filter((f) => f.startsWith(`${tag}-`)).sort().map((f) => readFile(join(root, 'out', f), 'utf8')));
+  return Promise.all(
+    files
+      .filter((f) => f.startsWith(`${tag}-`))
+      .sort()
+      .map((f) => readFile(join(root, 'out', f), 'utf8')),
+  );
 }
 
 async function expectRan(tag: string, before: number, browser: RegExp | '' = ''): Promise<void> {
@@ -99,7 +105,14 @@ async function seedSession(): Promise<string> {
   const dir = join(claudeHomeDir(), 'projects', root.replace(/[^A-Za-z0-9]/g, '-'));
   await mkdir(dir, { recursive: true });
   seededDirs.add(dir);
-  const base = { isSidechain: false, userType: 'external', entrypoint: 'cli', cwd: root, sessionId, version: '2.1.119' };
+  const base = {
+    isSidechain: false,
+    userType: 'external',
+    entrypoint: 'cli',
+    cwd: root,
+    sessionId,
+    version: '2.1.119',
+  };
   const user = {
     ...base,
     parentUuid: null,
@@ -161,7 +174,8 @@ const transcriptRows = async (processId: string) =>
  */
 async function shellInputs(processId: string, since: string): Promise<number> {
   return (await transcriptRows(processId)).filter(
-    (row) => row.type === 'user' && String(row.message?.content).startsWith('<bash-input>') && (row.timestamp ?? '') >= since,
+    (row) =>
+      row.type === 'user' && String(row.message?.content).startsWith('<bash-input>') && (row.timestamp ?? '') >= since,
   ).length;
 }
 
@@ -182,8 +196,12 @@ interface Surface {
   rightClick: (page: Page, form: Form) => Promise<void>;
 }
 
-const assistantTurn = (page: Page) => page.locator('[data-testid="execution-message"][data-role="assistant"]:visible').last();
-const domLink = (page: Page, form: Form): Locator => assistantTurn(page).locator(`[data-link="${cmd(form)}"]`).first();
+const assistantTurn = (page: Page) =>
+  page.locator('[data-testid="execution-message"][data-role="assistant"]:visible').last();
+const domLink = (page: Page, form: Form): Locator =>
+  assistantTurn(page)
+    .locator(`[data-link="${cmd(form)}"]`)
+    .first();
 
 function domSurface(name: string, open: Surface['open']): Surface {
   return {
@@ -207,12 +225,15 @@ const atXtermPoint = async (page: Page, form: Form, act: (point: Point) => Promi
   const still = async () => {
     let last = '';
     await expect
-      .poll(async () => {
-        const now = await screen.innerText();
-        const same = now === last;
-        last = now;
-        return same;
-      }, { intervals: [1_000] })
+      .poll(
+        async () => {
+          const now = await screen.innerText();
+          const same = now === last;
+          last = now;
+          return same;
+        },
+        { intervals: [1_000] },
+      )
       .toBe(true);
   };
   // Not on Claude Code's prompt line: after a `!` command it suggests the next one there (`❯ ! sh …`).
@@ -250,7 +271,9 @@ const SURFACES: Surface[] = [
       // The session is on screen: its first command on the first visit, a later one once the reply
       // has scrolled it up (the commands themselves are found through scrollback).
       // Or only Claude Code's latest reply (⏺ / ●), once the replies have scrolled every command up.
-      await expect(page.locator('.xterm-rows:visible').first()).toContainText(/! +sh mark\.sh (line|quoted|inline)|[⏺●]/);
+      await expect(page.locator('.xterm-rows:visible').first()).toContainText(
+        /! +sh mark\.sh (line|quoted|inline)|[⏺●]/,
+      );
     },
     click: (page, form) =>
       atXtermPoint(page, form, async (point) => {
@@ -271,9 +294,9 @@ const SURFACES: Surface[] = [
     } else {
       await openVibe(page, processId);
     }
-    // Vibe is a layout: a session run as a terminal shows its terminal. This surface is the chat.
-    const chat = page.getByRole('radio', { name: 'Chat' });
-    if ((await chat.getAttribute('aria-checked')) !== 'true') await chat.click();
+    // Vibe is a layout: a session run as a terminal shows its terminal. This surface is the chat,
+    // so pick Chat (a no-op when it is lit already).
+    await page.locator('[data-testid="session-surface-chat"]:visible').first().click();
     await expect(assistantTurn(page)).toContainText('mark.sh line');
   }),
 ];
@@ -298,7 +321,9 @@ test.beforeAll(async () => {
   await setWorkdirTrust(root, true);
   const rq = await apiContext();
   const project = await (
-    await rq.post(`${API}/api/v1/graph/project`, { data: { name: `cmdlinks-${Date.now()}`, fs_storage_mount_path: root } })
+    await rq.post(`${API}/api/v1/graph/project`, {
+      data: { name: `cmdlinks-${Date.now()}`, fs_storage_mount_path: root },
+    })
   ).json();
   projectId = project.data.id;
   await rq.dispose();
@@ -315,9 +340,13 @@ test.afterAll(async () => {
   await setWorkdirTrust(root, false).catch(() => undefined);
   await rm(root, { recursive: true, force: true });
   for (const dir of seededDirs) await rm(dir, { recursive: true, force: true });
+  forgetNewChatMode();
 });
 
-async function newPage(browser: Browser, baseURL: string | undefined): Promise<{ context: BrowserContext; page: Page }> {
+async function newPage(
+  browser: Browser,
+  baseURL: string | undefined,
+): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext({ baseURL, permissions: ['clipboard-read', 'clipboard-write'] });
   await context.addInitScript(() => {
     try {
@@ -332,7 +361,11 @@ async function newPage(browser: Browser, baseURL: string | undefined): Promise<{
     route.fulfill({
       json: {
         status: 'SUCCESS',
-        data: { browsers: [{ id: 'chrome', name: 'Google Chrome', profiles: [{ id: PROFILE.profile, name: 'Work', email: 'w@test' }] }] },
+        data: {
+          browsers: [
+            { id: 'chrome', name: 'Google Chrome', profiles: [{ id: PROFILE.profile, name: 'Work', email: 'w@test' }] },
+          ],
+        },
       },
     }),
   );
@@ -401,7 +434,8 @@ for (const surface of SURFACES) {
         await expect(page.getByTestId('link-menu')).toContainText(cmd(form).slice(2));
         await page.keyboard.press('Escape');
       }
-      if (surface.name !== 'xterm') await expect(assistantTurn(page).locator('[data-link^="! Important"]')).toHaveCount(0);
+      if (surface.name !== 'xterm')
+        await expect(assistantTurn(page).locator('[data-link^="! Important"]')).toHaveCount(0);
     });
 
     test('menu: the command, every mode with the click marked, Browser ▸, Copy command', async () => {
@@ -418,7 +452,7 @@ for (const surface of SURFACES) {
       await page.keyboard.press('Escape');
     });
 
-    test('nothing runs before approval: Cancel runs nothing; Run + Don\'t ask again is saved', async () => {
+    test("nothing runs before approval: Cancel runs nothing; Run + Don't ask again is saved", async () => {
       const before = (await runs('line')).length;
       await surface.click(page, 'line');
       const dialog = page.getByTestId('command-confirm');

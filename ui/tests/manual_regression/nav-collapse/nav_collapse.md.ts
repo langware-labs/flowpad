@@ -1,5 +1,5 @@
 import { expect, test, type ConsoleMessage, type Page } from '@playwright/test';
-import { selectViewMode, toPathname } from '../_shared/view-mode';
+import { forgetNewChatMode, selectViewMode, toPathname } from '../_shared/view-mode';
 import { API, destroyVibeFixture, openVibe, seedLastVibeChat, type VibeFixture } from '../vibe/_helpers';
 
 /**
@@ -54,6 +54,7 @@ test.beforeEach(() => {
 test.afterAll(async ({ request }) => {
   await page.close();
   await destroyVibeFixture(request, fixture);
+  forgetNewChatMode();
 });
 
 const here = () => page.evaluate(() => window.location.pathname + window.location.search);
@@ -73,7 +74,6 @@ const herePath = async () => toPathname(await here());
 
 test.describe('navigation collapse — root is a location', () => {
   test('`/dock/home` canonicalizes to `/`, and both render the same home', async () => {
-
     // A bare `/` is a launch, which opens the last place or the Stream Inbox (last-tab-restore.ts);
     // Home is `/` with its mode stated.
     await page.goto('/?viewMode=standard');
@@ -192,7 +192,7 @@ test.describe('the root has one look', () => {
    * and the home is always the tabless Vibe hero. A mode stated on the root
    * address, or one a session was last switched to, does not change the home.
    */
-  test('the root ignores `?viewMode` and a session\'s mode, and stays Vibe across a reload', async () => {
+  test("the root ignores `?viewMode` and a session's mode, and stays Vibe across a reload", async () => {
     await openVibe(page, fixture.processId);
     await selectViewMode(page, 'standard');
 
@@ -245,7 +245,9 @@ test.describe('the root adopts scope', () => {
         await expect(page.getByTestId('top-nav-project')).toContainText(project.name);
       }
     } finally {
-      await Promise.all(seeded.map((p) => request.delete(`${API}/api/v1/graph/project/${p.id}`).catch(() => undefined)));
+      await Promise.all(
+        seeded.map((p) => request.delete(`${API}/api/v1/graph/project/${p.id}`).catch(() => undefined)),
+      );
     }
   });
 });

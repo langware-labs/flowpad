@@ -93,9 +93,10 @@ and, on a child's URL, lights the host's chip.
   `tabManager.moveOut` → the `move_out` action). It is a separate row from the nested
   one, which hides without a teardown, so re-entering Vibe does not take it back;
   content that already had a top-level tab moves that tab.
-- **Surface switch:** every session shows Terminal | Chat (`SessionSurfaceSwitch`)
-  and, beside it, the one Vibe switch (`VibeSwitch`: enter / exit). The strip's
-  agent openers and history always open a terminal (PTY) session; "New Vibe"
+- **Surface switch:** every session has one Terminal | Chat switch,
+  `SessionRunsAsSwitch` (in the bottom ribbon; in the composer of Vibe's chat), and the one Vibe switch
+  (`VibeSwitch`: enter / exit) in its session bar. The strip's
+  agent openers open the one last picked on it (`newSessionViewMode`); "New Vibe"
   opens the Vibe home.
 - **Closing a project's last tab** lands where Home does (`goHome({ homePage:
   true })`): the project's home agent, else the tabless home. A session launched

@@ -295,6 +295,22 @@ def test_codex_failed_turn_is_an_error_with_its_sentence(tmp_path: Path):
     assert found.error.text == "unexpected status 401 Unauthorized"
 
 
+@pytest.mark.parametrize(
+    ("tail_entry", "expected"),
+    [
+        ({"type": "turn.failed", "error": {"message": "400 model not allowed"}}, "400 model not allowed"),
+        ({"type": "error", "message": "unexpected status 401 Unauthorized"}, "unexpected status 401 Unauthorized"),
+    ],
+)
+def test_codex_stream_error_extracts_detail(tmp_path: Path, tail_entry: dict, expected: str):
+    transcript = tmp_path / "codex_stream.jsonl"
+    _write_jsonl(transcript, [{"type": "thread.started", "thread_id": "sid"}, {"type": "turn.started"}, tail_entry])
+
+    found = codex_tail(transcript)
+    assert found.status == WorkerStatus.ERROR
+    assert found.error is not None and found.error.text == expected
+
+
 def test_codex_oversized_last_line_does_not_hide_the_status(tmp_path: Path):
     transcript = tmp_path / "rollout.jsonl"
     huge = _event("item_completed", item={"type": "CommandExecution", "output": "x" * 200_000})

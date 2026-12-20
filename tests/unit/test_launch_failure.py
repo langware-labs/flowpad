@@ -108,6 +108,22 @@ def test_a_budget_without_the_model_size_is_not_an_install():
     assert LaunchError.classify(base.WorkerSpawnError("claude", "not installed")).code == "not_installed"
 
 
+@pytest.mark.asyncio
+async def test_missing_endpoint_credential_classifies_as_signed_out():
+    """A funded endpoint with no stored credential is signed_out, never not_installed."""
+    from flow_sdk.builtin.llm_endpoint import LLMEndpointKind
+
+    endpoint = NS(
+        kind=LLMEndpointKind.API_KEY,
+        provider=LMApiProvider.OPENROUTER.value,
+        resolve_api_key=lambda allow_environment=False: None,
+    )
+    source = NS(endpoint_typeid="llm_endpoint-x", name="OpenRouter")
+    with pytest.raises(base.WorkerSpawnError) as refused:
+        await api_auth.binding_for_candidate("codex", (endpoint, source))
+    assert LaunchError.classify(refused.value).code == LaunchErrorCode.SIGNED_OUT
+
+
 AUTO_MODE_SUGGESTIONS = (
     " Make auto mode your default permission mode?\n"
     " ❯ Yes, set auto mode as my default permission mode\n"

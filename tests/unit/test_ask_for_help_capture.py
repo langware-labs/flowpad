@@ -6,6 +6,7 @@ The hub hop is the one seam replaced (``Conversation.deliver``); capture is the 
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -65,6 +66,32 @@ def test_the_last_line_of_a_request_says_whether_a_diagnosis_is_coming():
     assert afh.diagnosis_line(diagnosing=True, attached=False) == "Diagnosis: on its way"
     assert afh.diagnosis_line(diagnosing=False, attached=True) == "Diagnosis: attached"
     assert afh.diagnosis_line(diagnosing=False, attached=False) == "Diagnosis: not requested"
+
+
+@pytest.mark.parametrize(
+    "line, carries, landed, mine, expected",
+    [
+        ("not requested", False, False, False, ("not_requested", "")),
+        ("This is a Flowpad bug.", True, False, False, ("on_its_way", "")),
+        ("This is a Flowpad bug.", True, True, False, ("failed", "")),  # the file landed and cannot be read
+        ("This is a Flowpad bug.", False, False, False, ("ready", "This is a Flowpad bug.")),  # details not shared
+        ("could not run. You can still report it.", False, False, False, ("failed", "")),
+        ("on its way", False, False, False, ("on_its_way", "")),
+        ("on its way", False, False, True, ("failed", "")),  # written by an earlier run of the app, which quit
+    ],
+)
+def test_a_request_says_whether_its_diagnosis_is_here_coming_or_never(line, carries, landed, mine, expected):
+    request = SimpleNamespace(
+        kind="help_request",
+        text=f"it broke\n\nDiagnosis: {line}",
+        attachment=[SimpleNamespace(data=f"data/{afh.DIAGNOSIS_FILE}")] if carries else [],
+        is_body_downloaded=lambda: landed,
+        written_here=mine,
+        conversation_id="c1",
+        created_date=datetime.fromtimestamp(afh._STARTED - 60, UTC),
+    )
+    assert afh._availability([request], request, None, diagnosing=False) == expected
+    assert afh._availability([request], request, None, diagnosing=True) == ("on_its_way", "")
 
 
 async def test_the_same_request_sent_again_writes_nothing_new():

@@ -117,14 +117,16 @@ async def run_headless_turn(
     try:
         # Create the tee up front so `tail_status` reports INITIALIZING rather
         # than nothing before the first event lands. Workers without a tee
-        # (claude) answer None and fall through.
-        try:
-            transcript_path = worker.transcript_path
-            if transcript_path is not None and not transcript_path.exists():
-                transcript_path.parent.mkdir(parents=True, exist_ok=True)
-                transcript_path.touch()
-        except OSError:
-            logger.debug("%s: transcript pre-touch failed", log_prefix, exc_info=True)
+        # (claude) answer None and fall through. Skip when setup already failed:
+        # no worker will spawn, so an empty tee would look like a fresh transcript.
+        if setup_error is None:
+            try:
+                transcript_path = worker.transcript_path
+                if transcript_path is not None and not transcript_path.exists():
+                    transcript_path.parent.mkdir(parents=True, exist_ok=True)
+                    transcript_path.touch()
+            except OSError:
+                logger.debug("%s: transcript pre-touch failed", log_prefix, exc_info=True)
 
         if save_running_status:
             from flow_sdk.builtin.agentic_process.session_status import StatusEvent  # noqa: PLC0415

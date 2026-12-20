@@ -62,6 +62,8 @@ describe("a help task's conversation", () => {
 describe("a help task's context", () => {
   const state = {
     state: 'help_requested',
+    availability: 'ready',
+    finding: '',
     issue: 'Gmail keeps failing',
     request: 'Gmail keeps failing',
     diagnosing: false,
@@ -94,9 +96,14 @@ describe("a help task's context", () => {
     expect(screen.getByTestId('diagnosis-details')).toHaveTextContent('Google refuses it.');
   });
 
-  it('keeps the plain description while the diagnosis is not on this machine', async () => {
-    h.diagnosis.mockResolvedValue({ ...state, diagnosis: null });
+  it.each([
+    ['on_its_way', 'On its way'],
+    ['not_requested', 'Not requested'],
+  ])('keeps the plain description while there is no diagnosis here, and says so: %s', async (availability, label) => {
+    h.diagnosis.mockResolvedValue({ ...state, diagnosis: null, availability });
     renderSection();
+
+    expect(await screen.findByTestId('diagnosis-availability')).toHaveTextContent(label);
 
     expect(await screen.findByText('plain description')).toBeInTheDocument();
     expect(screen.queryByTestId('task-context')).toBeNull();

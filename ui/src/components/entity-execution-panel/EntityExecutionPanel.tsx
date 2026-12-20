@@ -29,7 +29,6 @@ import { History, MessageSquarePlus, Settings, Trash2, X } from 'lucide-react';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ExecutionSettingsPopover } from './ExecutionSettingsPopover';
-import { ProcessNameBar } from './ProcessNameBar';
 import { notify } from '@src/notifications/notify';
 import { CompactExecutionInput } from './CompactExecutionInput';
 import { BackgroundWorkChip } from './BackgroundWorkChip';
@@ -156,9 +155,6 @@ interface EntityExecutionPanelProps {
    * there, "the chats of this entity" is precisely the right list.
    */
   historyProjectId?: string | null;
-  /** Show an editable one-liner with the active process's name directly below
-   *  the header (Vibe). Off by default so other consumers are unchanged. */
-  showProcessNameBar?: boolean;
   /** Header label inside the history dropdown. Defaults to "Past executions". */
   pastSessionsLabel?: string;
   /** Empty-state text shown inside the history dropdown. Defaults to "No past executions". */
@@ -217,6 +213,8 @@ interface EntityExecutionPanelProps {
   defaultModel?: string | null;
   /** Default worker/vendor for newly-created processes. */
   defaultWorkerType?: WorkerType | null;
+  /** Rendered first among the composer's own controls, for the session on screen. */
+  composerLeadingSlot?: (process: AgenticProcess) => React.ReactNode;
   /** Optional model control for surfaces that expose model selection. */
   modelSelectSlot?: (args: {
     value: string | null;
@@ -328,7 +326,6 @@ export function EntityExecutionPanel({
   historyOnLeft = false,
   afterHistorySlot,
   historyProjectId = null,
-  showProcessNameBar = false,
   pastSessionsLabel = 'Past executions',
   noPastSessionsLabel = 'No past executions',
   emptyStateText = 'Ask about this document. The conversation will persist.',
@@ -346,6 +343,7 @@ export function EntityExecutionPanel({
   defaultWorkdir,
   defaultModel,
   defaultWorkerType,
+  composerLeadingSlot,
   modelSelectSlot,
   workerSelectSlot,
   onActiveWorkerChange,
@@ -1003,7 +1001,6 @@ export function EntityExecutionPanel({
           </>
         }
       />
-      {showProcessNameBar && activeProcess && <ProcessNameBar process={activeProcess} />}
       <LinkScope process={activeProcess} surface={linkSurface}>
         <AutoScrollContainer ref={scrollRef} className="flex-1 overflow-y-auto">
           {showEmptyState && <div className="p-3 text-sm text-muted-foreground">{emptyStateText}</div>}
@@ -1095,6 +1092,7 @@ export function EntityExecutionPanel({
         allowAttachments={allowAttachments}
         leadingSlot={
           <div className="flex items-center gap-2">
+            {activeProcess && composerLeadingSlot?.(activeProcess)}
             <QueueChip process={activeProcess} />
             <BackgroundWorkChip process={activeProcess} />
           </div>

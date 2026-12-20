@@ -1,5 +1,4 @@
 import { useLingui } from '@lingui/react';
-import { SessionAnchor } from '@src/components/terminal/interactive-terminal/SessionAnchor';
 import type { ShowTarget } from '@sdk';
 import { dataContext, fsStore, TypeId, VFSPath } from '@sdk';
 import { useAgentContext } from '@src/contexts/agent-context';
@@ -14,6 +13,7 @@ import { DisplayChrome } from './display-chrome';
 import { WorkspaceChildStrip } from './workspace-child-strip';
 import { VibeChatPane } from './vibe-chat-pane';
 import { WorkspaceSessionPane } from './workspace-session-pane';
+import { useNewBuild } from './use-new-build';
 import { VibeNoProcessPane } from './vibe-no-process-pane';
 import { type VibeWorkspaceSession, useSessionShowState, useVibeWorkspaceSessionHost } from './use-vibe-workspace-session';
 import { assetWorkContextForDock } from './asset-work-context';
@@ -48,6 +48,9 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
   // The session resolves synchronously from the URL plus the tab store, so there
   // is no unknown-host window to paper over and one process identity throughout.
   const process = useVibeWorkspaceSessionHost(session, chatBeside);
+  // The session bar's New: held while it creates the build (see `useNewBuild`).
+  const [newSessionPending, setNewSessionPending] = useState(false);
+  const startNewBuild = useNewBuild(process, newSessionPending, setNewSessionPending);
   // Kept in a ref because `openShownTarget` is deliberately stable (see below):
   // re-creating it would open a cleanup/re-subscribe gap against the process
   // save that lands immediately before `on_show`.
@@ -224,7 +227,11 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
               <WorkspaceSessionPane
                 process={process}
                 tabKey={session.processDock.tabHash}
-                chat={<VibeChatPane process={process} workContext={workContext} />}
+                chat={
+                  <VibeChatPane process={process} workContext={workContext} newSessionPending={newSessionPending} />
+                }
+                onNewBuild={startNewBuild}
+                newBuildPending={newSessionPending}
               />
             ) : (
               <VibeNoProcessPane />
@@ -246,11 +253,7 @@ export function AssetVibeWorkspace({ chatBeside, session }: AssetVibeWorkspacePr
         <div className="flex h-full flex-col">
           <div className={chatBeside ? 'block' : 'hidden'}>
             {session && (
-              <WorkspaceChildStrip
-                processTab={session.processTab}
-                processDock={session.processDock}
-                trailing={process && <SessionAnchor process={process} workspace />}
-              />
+              <WorkspaceChildStrip processTab={session.processTab} processDock={session.processDock} />
             )}
           </div>
           <div className="min-h-0 flex-1">

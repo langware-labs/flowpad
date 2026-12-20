@@ -109,6 +109,14 @@ class _Walk:
                 return None, False
             text = _as_str(error.get("message")) if isinstance(error, dict) else None
             self.error = StatusDetail(text, _as_str(payload.get("turn_id")), _error_code(error)) if text else None
+        elif raw.get("type") == "turn.failed":
+            error = raw.get("error")
+            text = _as_str(error.get("message")) if isinstance(error, dict) else _as_str(error)
+            code = _error_code(error) if isinstance(error, dict) else None
+            self.error = StatusDetail(text, None, code) if text else None
+        elif raw.get("type") == "error":
+            text = _as_str(raw.get("message"))
+            self.error = StatusDetail(text=text, entry_id=None) if text else None
         status, terminal = _classify_codex_entry(raw)
         if status is WorkerStatus.PENDING_USER:
             self.asked = "question"

@@ -23,8 +23,9 @@ title: View Modes
 > so another window's change is read as usual.
 
 > **2026-12-05 — Vibe is a layout; it states no transport.** A session's switch has
-> two parts: **Terminal | Chat** is what the session RUNS AS, **Vibe** turns the
-> workspace layout on and off. A workspace shows its session on whichever transport
+> two parts: **Terminal | Chat** is what the session RUNS AS (the pair
+> `SessionRunsAsSwitch`, shown Vibe open or closed), **Vibe** turns the
+> workspace layout on and off (in the session bar). A workspace shows its session on whichever transport
 > it is on — the terminal is its left pane while the session runs on a PTY — and
 > entering, leaving, reloading or moving between its tabs never starts or ends a
 > worker. See "The ONE sanctioned exception" below.
@@ -103,13 +104,13 @@ flight the pane is the one being left (`transportSwitching`) — a terminal moun
 on a PTY the server then refuses would start one beside the chat worker.
 
 Inside a workspace **Terminal | Chat is a request to the session**, not a
-navigation (`askTransport`, from `SessionSurfaceSwitch`): the address does not
-change, the left pane does. It is answered by the same machine as a tab's request
+navigation (`askSessionTransport`, from `SessionRunsAsSwitch`):
+the address does not change, the left pane does. It is answered by the same machine as a tab's request
 — once, one switch at a time, waiting out a turn or background work — and it is
 dropped when its switch fails, when a screen states a transport, or when the
 session leaves the screen. The Vibe part of the switch never changes what the
 session runs as: on opens the workspace around it, off goes to the tab of
-whichever of Terminal | Chat is lit. The one exception is a vibe-only agent's
+whatever the session runs as. The one exception is a vibe-only agent's
 session (`Agent.vibe_only`): it has no switch to come back with, so its workspace
 still states the chat.
 It draws no tab strip either, but it is a tab like any other: its Close closes it and
@@ -298,14 +299,22 @@ the slot pattern without the swap: it no longer differs by tier, so there is no
 
 | Slot | Content | When |
 | --- | --- | --- |
-| `debug` | `DebugMenu` — CLI options, gutters, raw-stream viewers | terminal **surface** only (`useSessionSurface() === 'terminal'`), and embedded terminals |
-| `title` | entity title, centered | not embedded |
-| `modes` | `SessionSurfaceSwitch` — Terminal / Chat / Vibe | not embedded |
-| `right` | Fork, then `SessionActionsMenu` (session info, transcript, assets, restart, open terminal, worktree, commit & merge, export), then Close | Fork and the nav-out menu items: not embedded; Close: embedded only |
+| `leading` | + New (`NewSessionPill`): a new chat, or in a Vibe workspace a new build | always (an embedded terminal puts its Restart here instead) |
+| `title` | entity title, centered, with `RestartButton` beside it on the terminal **surface** | not embedded |
+| `right` | source chips, then Close, then `SessionAnchor`: Fork \| Vibe switch (`SessionSurfaceSwitch`), then `SessionActionsMenu` (session info, transcript, assets, restart, Debug, open terminal, worktree, commit & merge, export) | Fork, Vibe and the nav-out menu items: not embedded; Close: embedded only |
 
 Notes:
-- The debug menu follows the **surface**, not the developer-mode switch: it is
-  about the xterm, so it shows on every terminal and on no chat or Vibe tab.
+- The bar is the same in every mode, Vibe open or closed: a Vibe workspace draws
+  this same `ProcessToolbar` over its session pane (the `workspace` prop), and
+  its New starts a new build.
+- Restart beside the title and the menu's Debug row follow the **surface**, not
+  the developer-mode switch: they are about the xterm, so they show on every
+  terminal (a tab on the terminal surface, a workspace's terminal pane, an
+  embedded terminal) and on no chat.
+- Terminal | Chat is not in the bar: it is `SessionRunsAsSwitch`, two joined
+  segments in the bottom ribbon beside the quick prompts note (in Vibe's chat, which
+  has no ribbon, in the composer). A pick is also what the next new chat opens in
+  (`newSessionViewMode`); Vibe's own New stays a Vibe chat.
 - Share + Bookmark are deliberately absent — the top navigation bar already
   carries them.
 - The restart-required signal is on the session actions **button**, so it is

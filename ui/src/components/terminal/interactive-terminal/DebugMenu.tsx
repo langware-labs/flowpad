@@ -1,25 +1,26 @@
 /**
- * DebugMenu — the one debug control of the session top bar, shown on the
- * terminal surface only. Sections: the vendor's CLI launch flags (written
- * straight to the entity), the terminal gutters, and the raw-stream viewers.
+ * Debug — a row of the session actions menu (☰), on the terminal surface only.
+ * Its submenu: the vendor's CLI launch flags (written straight to the entity),
+ * the terminal gutters, and the raw-stream viewers.
+ *
+ * The viewers are dialogs, so they live beside the menu (`DebugViewers`), not in
+ * it: the menu's content unmounts as soon as it closes.
  */
 
 import { AgenticProcess, Shell } from '@sdk';
 import { hasWorker } from '@sdk';
 import {
-  DropdownMenu,
   DropdownMenuCheckboxItem,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuPortal,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
 } from '@src/components/ui/dropdown-menu';
 import { Bug, ExternalLink } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { PTYViewer } from './pty-viewer';
 import { PTYEventsViewer } from './pty-events-viewer';
@@ -27,8 +28,8 @@ import { CommandStatusViewer } from './command-status-viewer';
 import type { ColVisibility, TraceFilters } from './InteractiveTerminal';
 import { getWorkerCliCapabilities } from './process-cli-presentation';
 
-interface DebugMenuProps {
-  process: AgenticProcess;
+/** The terminal's gutter preferences and its shell — what the Debug row reads and writes. */
+export interface DebugControls {
   traceFilters: TraceFilters;
   onTraceFiltersChange: (f: TraceFilters) => void;
   colVis: ColVisibility;
@@ -37,20 +38,21 @@ interface DebugMenuProps {
   shell?: Shell | null;
 }
 
+export type DebugViewer = 'pty' | 'ptyEvents' | 'commandStatus';
+
 type TimeField = 'time' | 'index' | 'line' | 'absLine' | 'debugTime' | 'refTime';
 
-export function DebugMenu({
+export function DebugSubmenu({
   process,
-  traceFilters,
-  onTraceFiltersChange,
-  colVis,
-  onColVisChange,
-  shell,
-}: DebugMenuProps) {
+  controls,
+  onOpenViewer,
+}: {
+  process: AgenticProcess;
+  controls: DebugControls;
+  onOpenViewer: (viewer: DebugViewer) => void;
+}) {
   const { t, i18n } = useLingui();
-  const [showPtyViewer, setShowPtyViewer] = useState(false);
-  const [showPtyEventsViewer, setShowPtyEventsViewer] = useState(false);
-  const [showCommandStatus, setShowCommandStatus] = useState(false);
+  const { traceFilters, onTraceFiltersChange, colVis, onColVisChange } = controls;
 
   // CLI flags can only be changed while the process is live.
   const canToggle = hasWorker(process);
@@ -86,29 +88,26 @@ export function DebugMenu({
   const anyColActive = !colVis.trace || !colVis.time || !colVis.annotations || anyTimeFieldActive;
 
   return (
-    <>
-      {/* Non-modal: the viewers are dialogs. A modal menu locks `body`
-          (pointer-events: none) while it is still closing, the dialog opening on
-          top records that lock as the page's own, and restores it on close —
-          leaving the whole app unclickable until a reload. */}
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <button
-            className={`inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded transition-colors hover:bg-accent ${
-              anyCliActive
-                ? 'text-amber-500 dark:text-amber-400'
-                : anyColActive
-                  ? 'text-primary'
-                  : 'text-muted-foreground'
-            }`}
-            aria-label={t`Debug`}
-            title={t`Debug — CLI options, gutters, viewers`}
-            data-testid="process-toolbar-debug"
-          >
-            <Bug className="h-3.5 w-3.5" />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-72">
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger data-testid="session-action-debug" className="items-start gap-2 text-xs">
+        {/* The bug keeps the old toolbar button's signal: amber while a CLI flag is on,
+            primary while a gutter is changed. */}
+        <Bug
+          className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+            anyCliActive ? 'text-amber-500 dark:text-amber-400' : anyColActive ? 'text-primary' : ''
+          }`}
+        />
+        <span className="flex min-w-0 flex-col">
+          <span className="font-medium">
+            <Trans>Debug</Trans>
+          </span>
+          <span className="truncate text-[11px] text-muted-foreground">
+            <Trans>CLI options, gutters, viewers</Trans>
+          </span>
+        </span>
+      </DropdownMenuSubTrigger>
+      <DropdownMenuPortal>
+        <DropdownMenuSubContent className="w-72">
           {hasCliOptions && (
             <>
               <DropdownMenuLabel className="text-xs text-muted-foreground">
@@ -186,40 +185,59 @@ export function DebugMenu({
             <DropdownMenuSubTrigger className={`text-xs ${anyTimeFieldActive ? 'text-primary' : ''}`}>
               <Trans>Time Gutter Fields</Trans>
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="w-48">
-              {timeFields.map(([key, label]) => (
-                <DropdownMenuCheckboxItem
-                  key={key}
-                  className="text-xs"
-                  checked={traceFilters[key]}
-                  onSelect={(e) => e.preventDefault()}
-                  onCheckedChange={(v) => onTraceFiltersChange({ ...traceFilters, [key]: v })}
-                >
-                  {label}
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuSubContent>
+            <DropdownMenuPortal>
+              <DropdownMenuSubContent className="w-48">
+                {timeFields.map(([key, label]) => (
+                  <DropdownMenuCheckboxItem
+                    key={key}
+                    className="text-xs"
+                    checked={traceFilters[key]}
+                    onSelect={(e) => e.preventDefault()}
+                    onCheckedChange={(v) => onTraceFiltersChange({ ...traceFilters, [key]: v })}
+                  >
+                    {label}
+                  </DropdownMenuCheckboxItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuPortal>
           </DropdownMenuSub>
 
           <DropdownMenuSeparator />
           <DropdownMenuLabel className="text-xs text-muted-foreground">
             <Trans>Viewers</Trans>
           </DropdownMenuLabel>
-          <DropdownMenuItem className="text-xs" onSelect={() => setShowPtyViewer(true)}>
+          <DropdownMenuItem className="text-xs" onSelect={() => onOpenViewer('pty')}>
             <Trans>PTY Viewer</Trans>
           </DropdownMenuItem>
-          <DropdownMenuItem className="text-xs" onSelect={() => setShowPtyEventsViewer(true)}>
+          <DropdownMenuItem className="text-xs" onSelect={() => onOpenViewer('ptyEvents')}>
             <Trans>PTY Events Viewer</Trans>
           </DropdownMenuItem>
-          <DropdownMenuItem className="text-xs" onSelect={() => setShowCommandStatus(true)}>
+          <DropdownMenuItem className="text-xs" onSelect={() => onOpenViewer('commandStatus')}>
             <Trans>Command Status</Trans>
           </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+        </DropdownMenuSubContent>
+      </DropdownMenuPortal>
+    </DropdownMenuSub>
+  );
+}
 
-      <PTYViewer open={showPtyViewer} onClose={() => setShowPtyViewer(false)} shell={shell ?? null} />
-      <PTYEventsViewer open={showPtyEventsViewer} onClose={() => setShowPtyEventsViewer(false)} shell={shell ?? null} />
-      <CommandStatusViewer open={showCommandStatus} onClose={() => setShowCommandStatus(false)} process={process} />
+/** The Debug row's viewer dialogs, kept by whoever keeps the menu. */
+export function DebugViewers({
+  viewer,
+  onClose,
+  process,
+  shell,
+}: {
+  viewer: DebugViewer | null;
+  onClose: () => void;
+  process: AgenticProcess;
+  shell: Shell | null;
+}) {
+  return (
+    <>
+      <PTYViewer open={viewer === 'pty'} onClose={onClose} shell={shell} />
+      <PTYEventsViewer open={viewer === 'ptyEvents'} onClose={onClose} shell={shell} />
+      <CommandStatusViewer open={viewer === 'commandStatus'} onClose={onClose} process={process} />
     </>
   );
 }

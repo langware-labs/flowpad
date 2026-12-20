@@ -142,6 +142,9 @@ does not produce, a `jump` that lands in another state. `build_mock.py` and `val
 with problems. A mock row that still has a flat `journey` is read through `tree.py from-journey` — convert it and
 write `tree` when you touch it.
 
+- **Load the `product-taste` skill before writing the tree**, and plan each `new` or changed screen by it: why
+  the person came, the one main action, what to leave out, which states exist. It judges only what the mock
+  proposes: everything not under discussion stays as the product has it, and a gap elsewhere goes in the reply.
 - **Start where the user really starts — and find it in the code first.** Before writing a step, trace how the
   product does this action TODAY: the control that starts it, the dialog or page it opens, the components on
   the way (grep the UI for the action and the entity type). Plan the change as deltas ON that path, reusing its
@@ -300,6 +303,7 @@ outlines, labels and tags; the builder never draws its own banners, boxes or arr
    each against its `scenario`: what it names (the selected record, the open dialog, the filled state) is ON the
    screen. An empty pane, "not found" or an error captured where the scenario expects content is a blocker — reach
    the real state, or build that pane from its component and mark the step `built` — never ship it as the screen.
+   Then judge each proposed change by `product-taste`, and fix what fails before presenting.
 3. **Serve it through Flowpad** so feedback saves:
    Put the mock row FIRST and check the put printed `"ok": true` (a refused put writes nothing) — then serve and show it.
    ```bash

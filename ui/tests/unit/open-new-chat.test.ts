@@ -1,4 +1,4 @@
-import { ContextEntitiesEnum, dataContext, DockPointerData, Shell, ViewType } from '@sdk';
+import { ContextEntitiesEnum, dataContext, DockPointerData, instancePreferences, PrefKey, Shell, ViewType } from '@sdk';
 import { NavigationActions } from '@src/navigation/NavigationActions';
 import { openNewChat } from '@src/navigation/open-new-chat';
 import * as viewMode from '@src/contexts/view-mode-context';
@@ -65,10 +65,10 @@ describe('openNewChat + NavigationActions', () => {
     expect(embedMock).not.toHaveBeenCalled();
   });
 
-  it('an opener that names no surface opens a TERMINAL, whatever is on screen', async () => {
+  it('an opener that names no surface opens a TERMINAL until one is picked, whatever is on screen', async () => {
     // The top-bar quick launch, Quick create, Chats → New chat and Fork name no
-    // surface; they open a terminal like the strip's openers do. Neither the mode
-    // on screen (here Vibe) nor the saved preference decides it any more.
+    // surface; they open the last picked one like the strip's openers do. Neither the mode
+    // on screen (here Vibe) nor the saved view mode decides it.
     const { createProcessSpy } = stubComputeNode();
     vi.spyOn(viewMode, 'getViewMode').mockReturnValue(viewMode.ViewMode.Standard);
     vi.spyOn(viewMode, 'getEffectiveViewMode').mockReturnValue(viewMode.ViewMode.Vibe);
@@ -82,6 +82,22 @@ describe('openNewChat + NavigationActions', () => {
       { watchProcess: false, visible: true, pty_mode: true },
     );
     expect(openShell).toHaveBeenCalledWith('process-123', { viewMode: 'advanced' });
+  });
+
+  it('an opener that names no surface opens a CHAT once Chat was the last pick', async () => {
+    instancePreferences.set(PrefKey.NEW_SESSION_MODE, viewMode.ViewMode.Standard);
+    try {
+      const { createProcessSpy } = stubComputeNode();
+      const navigation = new NavigationActions(vi.fn(), null);
+      const openShell = vi.spyOn(navigation, 'openShellProcess').mockResolvedValue(null);
+
+      await openNewChat(navigation);
+
+      expect(createProcessSpy.mock.calls[0][1]).toMatchObject({ pty_mode: false });
+      expect(openShell).toHaveBeenCalledWith('process-123', { viewMode: 'standard' });
+    } finally {
+      instancePreferences.set(PrefKey.NEW_SESSION_MODE, viewMode.ViewMode.Advanced);
+    }
   });
 
   it('launches a Chat-mode chat headless', async () => {

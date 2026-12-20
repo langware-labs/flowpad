@@ -330,8 +330,18 @@ async def receivers(conversation_id: str) -> dict[str, str]:
 
 
 async def _hub_messages(conversation_id: str) -> list[dict]:
+    from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
+
     HubProxy, Types = _hub()
-    rows = await HubProxy.call("GET", Types.FLOW_MESSAGE, scope=[("conversation", conversation_id)])
+    # ``messages`` reads this conversation's own children directly (matching flow_message_action's
+    # sync path), avoiding the unscoped role-graph scan on ``GET conversation/<id>/flow_message``.
+    # Fall back only when a hub refuses the route (403/404); never double-call an unreachable hub.
+    try:
+        rows = await HubProxy.call("GET", Types.CONVERSATION, conversation_id, "messages")
+    except HubError as e:
+        if e.status_code not in (403, 404):
+            raise
+        rows = await HubProxy.call("GET", Types.FLOW_MESSAGE, scope=[("conversation", conversation_id)])
     return [m for m in rows or [] if isinstance(m, dict)]
 
 

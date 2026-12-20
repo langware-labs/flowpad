@@ -56,6 +56,10 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
 vi.mock('@src/components/agent-layout/agent-layout', () => ({
   useAgentContext: () => ({ flow: null, project: { id: PROJECT_ID } }),
 }));
+// The session's bar over a workspace pane is not what moves terminals; it has its own suite.
+vi.mock('@src/components/terminal/interactive-terminal/ProcessToolbar', () => ({
+  ProcessToolbar: () => null,
+}));
 
 import TabbedTerminal from '@src/components/terminal/TabbedTerminal';
 import { terminalPool } from '@src/components/terminal/terminal-pool';
@@ -74,7 +78,13 @@ const SessionPane = ({ session }: { session: Session }) => {
   const { data: process } = useEntity<AgenticProcess>(typeId);
   return (
     <div data-pane-of={session.key} style={{ position: 'relative', height: 300 }}>
-      <WorkspaceSessionPane process={process} tabKey={session.key} chat={<p data-testid="chat">chat</p>} />
+      <WorkspaceSessionPane
+        process={process}
+        tabKey={session.key}
+        chat={<p data-testid="chat">chat</p>}
+        onNewBuild={() => {}}
+        newBuildPending={false}
+      />
     </div>
   );
 };

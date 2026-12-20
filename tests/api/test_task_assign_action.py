@@ -13,6 +13,7 @@ fixtures are in ``conftest.py``.
 from __future__ import annotations
 
 import uuid
+from collections import namedtuple
 
 import pytest
 
@@ -272,3 +273,62 @@ async def test_a_vibe_help_task_stays_one_and_keeps_its_conversation(bootstrappe
     row = await Task.get_one({"id": task["id"]})
     assert (row.kind, row.conversation_id, row.assignee) == (TaskKind.VIBE.value, conv, "bob@x.com")
     assert await Task.get_all({"kind": TaskKind.VIBE.value, "id": task["id"]}), "the button's query finds it by kind"
+
+
+async def test_first_share_assign_never_notifies_cloud_with_old_assignee(bootstrapped_client, hub_faked, monkeypatch):
+    """First-share assign persists remote=True before the invite, but must not broadcast it over WS
+    until the handover save lands — otherwise the UI shows a cloud chip still attributed to the old owner."""
+    task = await _create(
+        bootstrapped_client,
+        "task",
+        {"type": "task", "title": "Atomic handoff", "assignee": "owner@x.com"},
+    )
+    notified: list[tuple[bool | None, str | None]] = []
+    orig_save = Task.save
+
+    async def spy_save(self, owner=None, notify: bool = True):
+        if notify and self.id == task["id"]:
+            notified.append((self.remote, self.assignee))
+        return await orig_save(self, owner, notify=notify)
+
+    monkeypatch.setattr(Task, "save", spy_save)
+    await _assign(bootstrapped_client, task["id"], email="bob@x.com")
+    assert notified == [(True, "bob@x.com")]
+
+
+Announced = namedtuple("Announced", "op remote assignee")
+
+
+async def test_refused_invite_after_first_share_announces_the_shared_task(bootstrapped_client, hub_faked, monkeypatch):
+    """The first share stores remote=True silently. When the hub then refuses the invite no handover save
+    follows, so the failure itself must announce the shared row — otherwise the UI keeps showing a local task."""
+    from flow_sdk.api.api_types.messages import DataOpMessage, OperationType
+    from flow_sdk.cloud_client.hub_proxy import HubProxy
+    from flow_sdk.cloud_client.shared.errors import HubError
+
+    task = await _create(
+        bootstrapped_client, "task", {"type": "task", "title": "Shared, then refused", "assignee": "owner@x.com"}
+    )
+    recorded = HubProxy.call
+    announced: list[Announced] = []
+
+    async def refuse_invite(method, entity_type, entity_id=None, action=None, *args, **kwargs):
+        if method == "POST" and action == "members":
+            raise HubError(403, "No invite access")
+        return await recorded(method, entity_type, entity_id, action, *args, **kwargs)
+
+    async def capture(message: DataOpMessage) -> None:
+        # Read now: ``data`` is the live entity, which the action may still change.
+        if str(message.to_entity) == f"task-{task['id']}":
+            announced.append(Announced(message.op, message.data.remote, message.data.assignee))
+
+    monkeypatch.setattr(HubProxy, "call", staticmethod(refuse_invite))
+    # The last hop before the socket, so every announcement counts, whichever code path sent it.
+    monkeypatch.setattr("flow_sdk.core.network.resource_tracker.handle_entity_op", capture)
+    resp = await bootstrapped_client.post(f"{GRAPH}/task/{task['id']}/assign-task", json={"email": "bob@x.com"})
+
+    assert resp.status_code == 403, resp.text
+    assert "No invite access" in resp.text
+    row = await Task.get_one({"id": task["id"]})
+    assert (row.remote, row.assignee) == (True, "owner@x.com"), "shared, but never handed over"
+    assert announced == [Announced(OperationType.UPDATE.value, True, "owner@x.com")]

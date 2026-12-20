@@ -16,7 +16,7 @@
  * (test 2/3) — that flag only resets on a real respawn.
  */
 import { test, expect, type Page } from '@playwright/test';
-import { dismissSetupModal, gotoNewShell, startClaude, processIdFromUrl, waitForRunningSession, apiBase, activePanel, fetchProcess, sessionAction, debugMenuButton, AP_HAS_CLAUDE_ONLY_CLI_FLAGS, AP_OPENER } from './_ap_helpers';
+import { dismissSetupModal, gotoNewShell, startClaude, processIdFromUrl, waitForRunningSession, apiBase, activePanel, fetchProcess, sessionAction, openDebugMenu, AP_HAS_CLAUDE_ONLY_CLI_FLAGS, AP_OPENER } from './_ap_helpers';
 import { adjusted } from '../../adjustableTimeout';
 
 // Restart is an item of the session actions menu, and on the terminal surface
@@ -34,7 +34,6 @@ async function clickRestartInMenu(page: Page) {
 async function expectRestartEnabled(page: Page, options?: { timeout?: number }) {
   await expect(restartSignal(page)).toBeEnabled(options);
 }
-const cliOptions = debugMenuButton;
 
 test.describe('process restart and CLI flags', () => {
   test('test 1: Restart button respawns the PTY (clean, no console errors)', async ({ page }) => {
@@ -76,7 +75,7 @@ test.describe('process restart and CLI flags', () => {
     await expect(restartSignal(page)).toHaveAttribute('data-attention', 'false');
 
     // Toggle Chrome ON.
-    await cliOptions(page).click();
+    await openDebugMenu(page);
     await page.getByRole('menuitemcheckbox', { name: /Chrome browser/ }).click();
     await page.keyboard.press('Escape');
 
@@ -131,7 +130,7 @@ test.describe('process restart and CLI flags', () => {
     // is SYMMETRIC — a change-then-undo leaves no phantom "restart needed" glow
     // (see AgenticProcess.save() docstring: "clears again when the config is
     // reverted back to the running worker's hash").
-    await cliOptions(page).click();
+    await openDebugMenu(page);
     await page.getByRole('menuitemcheckbox', { name: /Chrome browser/ }).click();
     await page.keyboard.press('Escape');
     await expect(restartSignal(page)).toHaveAttribute('data-attention', 'false', { timeout: adjusted(10_000) });
@@ -184,7 +183,7 @@ test.describe('process restart and CLI flags', () => {
     await page.keyboard.press('Escape');
 
     // CLI Options checkboxes ENABLED (started unlocks toggles).
-    await cliOptions(page).click();
+    await openDebugMenu(page);
     // Full Trust is the one toggle every vendor advertises (each with its own
     // flag: --dangerously-skip-permissions / --allow-all / --auto). Chrome and
     // Debug are claude-only, so assert them only on that arm.

@@ -24,7 +24,7 @@ def _classify(raw: dict[str, Any]) -> tuple[WorkerStatus | None, bool]:
     event_type = str(raw.get("type") or "")
     if event_type == "flowpad.interrupted":
         return WorkerStatus.INTERRUPTED, True
-    if event_type == "flowpad.error":
+    if event_type in {"flowpad.error", "session.error"}:
         return WorkerStatus.ERROR, True
     if event_type == "result":
         exit_code = raw.get("exitCode")

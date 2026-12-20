@@ -75,7 +75,10 @@ function matrixTranscript() {
     {
       ...base('file_edit', 'edit-1', '2026-07-25T10:00:07.000Z'),
       path: 'src/a.ts',
-      hunks: [{ old: 'a', new: 'b' }, { old: 'c', new: 'd' }],
+      hunks: [
+        { old: 'a', new: 'b' },
+        { old: 'c', new: 'd' },
+      ],
       change_summary: 'two-file matrix edit',
       tool_name: 'apply_patch',
       tool_use_id: 'call-edit',
@@ -119,9 +122,7 @@ function matrixTranscript() {
 
 function semanticTraceRowCount(): number {
   return matrixTranscript().entries.filter(
-    (entry) =>
-      entry.kind !== 'token_usage' &&
-      !(entry.kind === 'meta' && entry.meta_kind === 'session_meta'),
+    (entry) => entry.kind !== 'token_usage' && !(entry.kind === 'meta' && entry.meta_kind === 'session_meta'),
   ).length;
 }
 
@@ -140,9 +141,7 @@ async function openMatrix(page: Page) {
       body: JSON.stringify({ status: 'SUCCESS', message: 'success', data: matrixTranscript() }),
     });
   });
-  await page.goto(
-    withViewMode(`/dock/lens/codex/transcript/${SESSION}?transcriptMode=chat`, 'advanced'),
-  );
+  await page.goto(withViewMode(`/dock/lens/codex/transcript/${SESSION}?transcriptMode=chat`, 'advanced'));
   // The chat/trace mode chips are an Advanced surface, and Advanced follows the
   // developer switch (`useIsAdvanced() === useIsDev()`), not `?viewMode=`. Flip
   // it through the app's own `window.setDev`; the preference is backend-owned,
@@ -180,23 +179,24 @@ test.describe('Codex durable transcript projection', () => {
   test('D02-D09/R01-R09/A01-A08: the production seams required by the live matrix remain wired', () => {
     const repo = join(process.cwd(), '..');
     const sdk = readFileSync(join(repo, 'ts_sdk/src/process/agentic-process.ts'), 'utf8');
-    const backend = readFileSync(
-      join(repo, 'flow_sdk/builtin/agentic_process/agentic_process.py'),
-      'utf8',
-    );
-    const terminalPanel = readFileSync(
-      join(repo, 'ui/src/components/terminal/TerminalPanel.tsx'),
-      'utf8',
-    );
+    const backend = readFileSync(join(repo, 'flow_sdk/builtin/agentic_process/agentic_process.py'), 'utf8');
+    const terminalPanel = readFileSync(join(repo, 'ui/src/components/terminal/TerminalPanel.tsx'), 'utf8');
     // One mode selector (the footer ViewToggle); the transport reconcile that
     // follows a mode change lives in the useProcessSurface effect.
     const modeSwitchHook = readFileSync(
       join(repo, 'ui/src/components/terminal/interactive-terminal/use-process-surface.ts'),
       'utf8',
     );
-    const modeSwitch = readFileSync(join(repo, 'ui/src/components/terminal/interactive-terminal/SessionSurfaceSwitch.tsx'), 'utf8');
+    const modeSwitch = readFileSync(
+      join(repo, 'ui/src/components/terminal/interactive-terminal/SessionSurfaceSwitch.tsx'),
+      'utf8',
+    );
+    const runsAsSwitch = readFileSync(
+      join(repo, 'ui/src/components/terminal/interactive-terminal/SessionRunsAsSwitch.tsx'),
+      'utf8',
+    );
     // R09: the Codex-specific controls and command rendering. CLI options live
-    // in the debug menu, Session Info in the session actions menu, and both ask
+    // in the session actions menu's Debug row, Session Info in the session actions menu, and both ask
     // the per-vendor presentation module what a Codex session offers and runs.
     const interactive = join(repo, 'ui/src/components/terminal/interactive-terminal');
     const debugMenu = readFileSync(join(interactive, 'DebugMenu.tsx'), 'utf8');
@@ -212,11 +212,16 @@ test.describe('Codex durable transcript projection', () => {
     expect(terminalPanel).toContain('useProcessSurface');
     expect(modeSwitchHook).toContain('.switchMode(');
     // The switch decision is the SDK's transport machine; its controller forces the history reload.
-    const transportController = readFileSync(join(repo, 'ts_sdk/src/process/transport/transport-controller.ts'), 'utf8');
+    const transportController = readFileSync(
+      join(repo, 'ts_sdk/src/process/transport/transport-controller.ts'),
+      'utf8',
+    );
     expect(transportController).toContain('loadHistory({ force: true })');
     expect(terminalPanel).toContain('data-pty-mode');
-    expect(modeSwitch).toContain('session-surface-${segment}');
-    // Vibe in and out is the one shared switch, drawn beside the Terminal | Chat segments.
+    // Chat | Terminal is the session's one switch; in Vibe it asks the session to switch.
+    expect(runsAsSwitch).toContain('data-testid="session-runs-as-switch"');
+    expect(runsAsSwitch).toContain('askSessionTransport(');
+    // Vibe in and out is the one shared switch, in the session bar.
     expect(modeSwitch).toContain('<VibeSwitch');
     expect(cliPresentation).toContain("if (normalized === 'codex') return 'codex'");
     expect(cliPresentation).toContain("const parts = ['codex']");

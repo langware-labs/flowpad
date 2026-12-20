@@ -38,13 +38,16 @@ instead.
 ```text
 InteractiveTerminal.tsx
   |-- ProcessToolbar.tsx                 (Claude pane top bar)
-  |     |-- InteractiveTabHeader.tsx     (the one layout: debug | title | modes | right)
-  |     |-- DebugMenu.tsx                (left, terminal surface only: CLI options, gutters, viewers)
-  |     |     `-- PTYViewer / PTYEventsViewer / CommandStatusViewer
-  |     |-- SessionSurfaceSwitch.tsx     (Terminal / Chat / Vibe)
-  |     `-- SessionActionsMenu.tsx       (the hamburger right of Fork: every other session action)
-  |           |-- SessionInfoPopover.tsx
-  |           `-- use-worktree-actions.ts (worktree-specific actions)
+  |     |-- InteractiveTabHeader.tsx     (the one layout: + New | title, Restart | right)
+  |     |-- NewSessionPill.tsx           (left: + New)
+  |     |-- RestartButton.tsx            (beside the title, terminal surface only)
+  |     `-- SessionAnchor.tsx            (right: [Fork] | [Vibe] [☰])
+  |           |-- SessionSurfaceSwitch.tsx   (Vibe in / out)
+  |           `-- SessionActionsMenu.tsx     (the hamburger: every other session action)
+  |                 |-- DebugMenu.tsx        (its Debug row, terminal surface only: CLI options, gutters, viewers)
+  |                 |     `-- PTYViewer / PTYEventsViewer / CommandStatusViewer
+  |                 |-- SessionInfoPopover.tsx
+  |                 `-- use-worktree-actions.ts (worktree-specific actions)
   |-- PaneBar.tsx                        (sidecar shell pane top bar)
   |-- ColumnHeaderBar.tsx                (trace/time/annotation column headers)
   |-- TraceGutter.tsx
@@ -53,7 +56,7 @@ InteractiveTerminal.tsx
   |-- side-windows/*                     (GitPanel, PromptIndexPanel, QueuePanel, AnalysisPanel,
   |                                       SkillsAgentsPanel, InputFilesPanel, SimpleDirTree)
   |-- ShellTerminal.tsx                 (a plain shell: sidecar, deployment console, snippet run)
-  `-- TerminalBottomRibbon.tsx           (status, queue, side-tab toggles)
+  `-- TerminalBottomRibbon.tsx           (quick prompts, Chat | Terminal, side-tab toggles)
 ```
 
 The current render guard is:
@@ -87,10 +90,13 @@ older `worker_session_id` name.
 **File**: `ui/src/components/terminal/interactive-terminal/ProcessToolbar.tsx`
 
 `ProcessToolbar` is the top strip of an `AgenticProcess` session, the same on
-every surface. It carries three things: a debug menu on the left (terminal
-surface only), Fork, and one session actions menu holding every other action —
-session info, transcript, assets, restart, plain-terminal launch, worktree and
-export.
+every surface, Vibe open or closed: Vibe draws this same bar over its session
+pane (the `workspace` prop). It carries + New on the left, the title with
+Restart beside it (terminal surface only), Fork, the Vibe switch, and one
+session actions menu holding every other action — session info, transcript,
+assets, restart, Debug (terminal surface only), plain-terminal launch, worktree
+and export. What the session runs as (Terminal | Chat) is not in this bar: it is
+the pair in the bottom ribbon, `SessionRunsAsSwitch`.
 
 ### Props
 
@@ -106,6 +112,7 @@ export.
 | `embedded` | `boolean \| undefined` | Hides nav-out actions and shows a close button when true. |
 | `onClose` | `(() => void) \| undefined` | Close handler used only in embedded mode. |
 | `shell` | `Shell \| null \| undefined` | Linked shell entity used for prompt injection and PTY viewer. |
+| `workspace` | `WorkspaceBar \| null \| undefined` | Set by a Vibe workspace drawing the bar over its session pane: which pane is on screen (`terminal`), and New as a new build (`onNew`, `newPending`). |
 
 ### Core Derived State
 
@@ -142,13 +149,21 @@ model from `context_data` is no longer accurate for the toolbar.
 Controls are laid out left to right:
 
 ```text
-[Debug?] <centered title> <spacer> [Terminal|Chat|Vibe?] | [Fork?] [Session actions ☰] [Close?]
+[+ New] <centered title [Restart?]> <spacer> [chips?] [Close?] [Fork?] | [Vibe?] [Session actions ☰]
 ```
 
-- **Debug** (`DebugMenu`) renders only on the terminal surface —
-  `useSessionSurface() === 'terminal'` — and in embedded
-  terminals, which are always an xterm. It never shows in Chat or Vibe.
-- The **surface switch**, the title and **Fork** are hidden when `embedded` is
+- **+ New** (`NewSessionPill`, `data-testid="entity-execution-new"`) is always
+  first: a new chat with the same harness, in the Chat | Terminal last picked; in Vibe
+  (`workspace` set) a new build.
+- **Restart** (`RestartButton`, `data-testid="process-toolbar-restart-button"`)
+  sits beside the title on the terminal surface only —
+  `useSessionSurface() === 'terminal'`, a workspace's terminal pane
+  (`workspace.terminal`), or an embedded terminal, which is always an xterm.
+  An embedded terminal has no title, so its Restart takes New's corner.
+- **Debug** is a row of the session actions menu (`DebugMenu`,
+  `data-testid="session-action-debug"`), on the same terminal surfaces only. It
+  never shows on a chat.
+- The title, **Fork** and the **Vibe** switch are hidden when `embedded` is
   true. The `Close` button is shown only when `embedded` is true and `onClose`
   is provided.
 - **Session actions** (`SessionActionsMenu`) is always present. Its items, in
@@ -160,6 +175,7 @@ Controls are laid out left to right:
 | Session | Open transcript | `session-action-transcript` | `process.session_id` is set |
 | Session | Manage assets | `session-action-assets` | always |
 | Session | Restart session | `process-toolbar-restart` | always |
+| Session context | Debug | `session-action-debug` | terminal surface (the `debug` prop) |
 | Workspace | Open terminal | `session-action-terminal` | not embedded |
 | Workspace | Open in Worktree | `session-action-worktree` | not embedded |
 | Workspace | Commit & Merge | `session-action-commit-merge` | not embedded, `process.cliOptions.worktree` |
@@ -192,8 +208,9 @@ What an item opens:
 
 **File**: `ui/src/components/terminal/interactive-terminal/DebugMenu.tsx`
 
-The first section of the debug menu (trigger: `Bug` icon, `aria-label="Debug"`,
-`data-testid="process-toolbar-debug"`).
+The first section of the Debug row of the session actions menu (a submenu;
+trigger: `Bug` icon and "Debug", `data-testid="session-action-debug"`). The bug
+keeps the old toolbar button's colours.
 
 | Property | Value |
 |----------|-------|
@@ -230,8 +247,8 @@ const persistCliFlags = useCallback(
 );
 ```
 
-The backend then flips `process.restart_required`, and the session actions
-button glows until the user restarts (see [Restart Required Signal](#4-restart-required-signal)).
+The backend then flips `process.restart_required`, and the Restart button beside
+the title glows until the user restarts (see [Restart Required Signal](#4-restart-required-signal)).
 
 `AgenticProcess.cliOptions` is a getter/setter around `cli_config`. The getter
 also injects `session_id`, `workdir`, `CLAUDE_PROJECT_DIR`, and
@@ -243,7 +260,7 @@ items are enabled only while the process lifecycle status is `RUNNING`. Changing
 these flags requires restarting the PTY so Claude Code is relaunched with the new
 CLI args.
 
-**CLI/headless mode**: the debug menu is not rendered. Headless callers set these
+**CLI/headless mode**: the Debug row is not rendered. Headless callers set these
 options when creating the process (`AgenticProcess.spawn` / `AgenticContext`) or
 by updating `cliOptions` programmatically before a future run. There is no
 Restart button because there is no live xterm/Shell PTY to restart from the UI.
@@ -397,7 +414,7 @@ This is a PTY flow: `AgenticProcess.spawn` without `headless: true` calls
 |----------|------------------|
 | Icon | `RotateCcw` |
 | Disabled when | `!isProcessRunning(process.status)` or `isRestarting` |
-| Highlighted when | `process.restart_required && started` (the menu button glows too) |
+| Highlighted when | `process.restart_required && started` (with the Restart button beside the title on the terminal surface, else the menu button) |
 | Handler | `process.restart()` |
 
 The Restart item is immediate and has no confirmation dialog.
@@ -419,7 +436,7 @@ shell?.attachPty({ cols: term?.cols ?? 80, rows: term?.rows ?? 24, force: true }
 ```
 
 The session history is preserved through `process.session_id`. CLI option
-changes are already saved by the debug menu; Restart only relaunches
+changes are already saved by the Debug row; Restart only relaunches
 the PTY so they take effect.
 
 #### Session Info
@@ -495,9 +512,11 @@ automatically.
 
 There is no restart overlay and no staged (pending) CLI state. Restart awareness
 is backend-driven: any worker-relevant change (including a CLI flag saved from
-the debug menu) flips `process.restart_required`. Restart is an item of the
-session actions menu, so the signal is carried by the menu **button** in
-`SessionActionsMenu.tsx`, where it is visible with the menu closed:
+the Debug row) flips `process.restart_required`. The signal is carried where it
+is visible with the menu closed: on the terminal surface by the Restart button
+beside the title (`RestartButton`, `attention`); elsewhere Restart is only an
+item of the session actions menu, so the menu **button** in
+`SessionActionsMenu.tsx` carries it (`glowOnRestart`):
 
 ```tsx
 <button
@@ -663,10 +682,10 @@ execution.
 
 | File | Role |
 |------|------|
-| `ui/src/components/terminal/interactive-terminal/ProcessToolbar.tsx` | Top toolbar container: builds the debug, title, surface-switch and right slots; Fork and Close are the shared `CompactIconAction` |
+| `ui/src/components/terminal/interactive-terminal/ProcessToolbar.tsx` | Top toolbar container: builds the New, title (with Restart) and right slots, the same bar in every mode and over a Vibe workspace's session pane (`workspace`); Fork and Close are the shared `CompactIconAction` |
 | `ui/src/components/terminal/interactive-terminal/InteractiveTabHeader.tsx` | The toolbar's one layout |
-| `ui/src/components/terminal/interactive-terminal/DebugMenu.tsx` | Debug menu: CLI options, gutters, time-gutter fields, raw-stream viewers (terminal surface only) |
-| `ui/src/components/terminal/interactive-terminal/SessionActionsMenu.tsx` | Session actions menu and the `restart_required` signal on its button |
+| `ui/src/components/terminal/interactive-terminal/DebugMenu.tsx` | The session actions menu's Debug row: CLI options, gutters, time-gutter fields, raw-stream viewers (terminal surface only) |
+| `ui/src/components/terminal/interactive-terminal/SessionActionsMenu.tsx` | Session actions menu (with the Debug row) and the `restart_required` signal on its button off the terminal surface |
 | `ui/src/components/terminal/interactive-terminal/SessionInfoPopover.tsx` | Session details card opened from the menu |
 | `ui/src/components/terminal/interactive-terminal/process-cli-presentation.ts` | `getWorkerCliCapabilities`: which CLI flags a worker vendor supports |
 | `ui/src/components/terminal/interactive-terminal/use-worktree-actions.ts` | Commit-and-merge and open-in-worktree actions |

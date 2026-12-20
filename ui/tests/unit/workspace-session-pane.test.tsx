@@ -19,11 +19,17 @@ vi.mock('@src/components/terminal/TerminalSlot', () => ({
     <div data-testid="terminal-slot" data-key={tabKey} data-adopt={String(!!adopt)} />
   ),
 }));
+// The session's bar over the pane has its own suite (process-toolbar-cli-options); the session here is a stand-in.
+vi.mock('@src/components/terminal/interactive-terminal/ProcessToolbar', () => ({
+  ProcessToolbar: () => <div data-testid="process-toolbar" />,
+}));
 
 import { WorkspaceSessionPane } from '@src/pages/flow-page/workspace-session-pane';
 
 const PTY = WorkerMode.Interactive;
 const CHAT = WorkerMode.CLI;
+/** The bar's New — not under test here. */
+const NEW_BUILD = { onNewBuild: () => {}, newBuildPending: false };
 
 afterEach(() => {
   cleanup();
@@ -52,7 +58,9 @@ function switching(from: WorkerMode) {
     onFailure: () => {},
   };
   const to = from === PTY ? CHAT : PTY;
-  const view = render(<WorkspaceSessionPane process={process as never} tabKey="session" chat={<p>chat</p>} />);
+  const view = render(
+    <WorkspaceSessionPane process={process as never} tabKey="session" chat={<p>chat</p>} {...NEW_BUILD} />,
+  );
   const see = (mode: WorkerMode, key: string) =>
     act(() => observeTransport(process.id, { mode, key, actual: from, working: false, held: false }, host));
   const answer = (outcome: 'lands' | 'refused') =>
@@ -99,7 +107,9 @@ describe('WorkspaceSessionPane', () => {
   });
 
   it('shows its terminal through an adopt slot, on the session’s own key', () => {
-    render(<WorkspaceSessionPane process={{ id: 'p-2', pty_mode: true } as never} tabKey="session" chat={null} />);
+    render(
+      <WorkspaceSessionPane process={{ id: 'p-2', pty_mode: true } as never} tabKey="session" chat={null} {...NEW_BUILD} />,
+    );
     expect(screen.getByTestId('terminal-slot').dataset).toMatchObject({ key: 'session', adopt: 'true' });
   });
 
@@ -107,7 +117,9 @@ describe('WorkspaceSessionPane', () => {
     expect(workspacePane({ onPty: false, switchingTo: null })).toBe('chat');
     expect(workspacePane({ onPty: true, switchingTo: null })).toBe('terminal');
     for (const process of [null, { id: 'p-3', pty_mode: false }]) {
-      const view = render(<WorkspaceSessionPane process={process as never} tabKey="session" chat={<p>chat</p>} />);
+      const view = render(
+    <WorkspaceSessionPane process={process as never} tabKey="session" chat={<p>chat</p>} {...NEW_BUILD} />,
+  );
       expect(screen.queryByTestId('terminal-slot')).toBeNull();
       view.unmount();
     }

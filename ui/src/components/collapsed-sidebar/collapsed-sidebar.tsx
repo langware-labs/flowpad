@@ -4,7 +4,6 @@ import { FlowpadAssistantButton } from '@src/components/floating-chat';
 import { useIsDev, useIsVibe } from '@src/components/view-mode';
 import { buildHubRailItems, type HubItem, type RailIcon } from './hub-rail';
 import { OrgTeamsButton } from './OrgTeamsButton';
-import { SessionSurfaceRailButton } from './SessionSurfaceRailButton';
 import { RAIL_ITEMS, type RailItemId } from './rail-visibility';
 import { Button } from '@src/components/ui/button';
 import { UserDropdown } from '@src/pages/flow-page/content-panel/user-dropdown/user-dropdown';
@@ -211,7 +210,8 @@ export function CollapsedSidebar() {
    *  on the tab strip's line, so it carries the strip's own height — rail and
    *  tabs start AND end together under the nav bar. */
   const renderItem = (item: RailEntry, index: number) => {
-    if (item.id === 'chats' && item.needsYou) return <ChatsRailItem key={item.key} item={item} needsYou={item.needsYou} index={index} />;
+    if (item.id === 'chats' && item.needsYou)
+      return <ChatsRailItem key={item.key} item={item} needsYou={item.needsYou} index={index} />;
     const Icon = item.icon;
     return (
       <SidebarMenuItem key={item.key}>
@@ -256,7 +256,6 @@ export function CollapsedSidebar() {
             </Button>
           )}
           {AMBIENT_JOURNEYS_ENABLED && <JourneyBadge />}
-          <SessionSurfaceRailButton />
           {/* Desk only: the hub rail already carries an `organization` entry to the
               same ViewType, and two buttons for one destination lights both. */}
           {!hubMode && <OrgTeamsButton />}
@@ -273,7 +272,15 @@ export function CollapsedSidebar() {
  * The Chats slot: its badge counts the sessions that need you, and hovering it — or clicking it while
  * Chats is already open — shows the "Needs you" menu beside the rail.
  */
-function ChatsRailItem({ item, needsYou: sessions, index }: { item: RailEntry; needsYou: AgenticProcess[]; index: number }) {
+function ChatsRailItem({
+  item,
+  needsYou: sessions,
+  index,
+}: {
+  item: RailEntry;
+  needsYou: AgenticProcess[];
+  index: number;
+}) {
   // "Already in Chats" is the Chats list on screen; from Vibe a click still goes there.
   const isVibe = useIsVibe();
   const inChats = item.active && !isVibe;

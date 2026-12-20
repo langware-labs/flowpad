@@ -106,7 +106,7 @@ export function sessionActionsButton(page: Page) {
 export async function sessionAction(page: Page, testId: string) {
   const button = sessionActionsButton(page);
   // Open is read off the trigger, not off "a menu is in the DOM": a menu that
-  // was just dismissed (this one, or the debug menu) stays mounted until its
+  // was just dismissed stays mounted until its
   // exit ends, and a row handed back from it unmounts before it can be clicked.
   if ((await button.getAttribute('data-state')) !== 'open') {
     await expect(page.getByRole('menu')).toHaveCount(0);
@@ -115,9 +115,14 @@ export async function sessionAction(page: Page, testId: string) {
   return page.getByTestId(testId);
 }
 
-/** The debug menu button (left of the top bar, terminal surface only). */
-export function debugMenuButton(page: Page) {
-  return activePanel(page).locator('button[aria-label="Debug"]');
+/**
+ * Open the Debug row of the session actions menu (terminal surface only): CLI
+ * options, gutters and viewers. Its items are portaled, so they are page-scoped.
+ */
+export async function openDebugMenu(page: Page) {
+  const debug = await sessionAction(page, 'session-action-debug');
+  await debug.click();
+  await expect(debug).toHaveAttribute('data-state', 'open');
 }
 
 /** Return the agentic_process id parsed from the current URL. */
