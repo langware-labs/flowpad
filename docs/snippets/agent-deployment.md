@@ -198,6 +198,13 @@ they are re-placed. Live only.
 request is answered then, not once the new version runs. When this computer has commits the machine does not run, the
 button is **Publish and update** and publishes them first; when there is nothing new it says so.
 
+**Update** on the agent's own page does the same in one press when the agent runs on one cloud machine; with several it
+opens the Deployments list, where each has its own Update.
+
+**Changes not committed.** In a git project, a deploy or an update asked with `commit_changes` (the app always asks)
+commits everything git lists as changed, never a `.env`, and pushes it first. When the push fails nothing is deployed,
+and the reason git gave is the answer.
+
 1. The machine keeps it under `versions/<project id>/v<N>/` (the newest five stay; `core/compute/project_versions.py`).
 2. It waits until the agent was quiet for 10 minutes; a cloud machine that went to sleep (after a few idle minutes)
    counts as quiet. With **Update now** checked under the button, Update waits only for the answer being given; when

@@ -3,7 +3,9 @@
  * page in the PROJECT's Deployments. "Deploy" opens that page with the agent preset; clicks only navigate.
  */
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Agent, Deployment } from '@sdk';
 
@@ -36,9 +38,14 @@ const deployment = (id: string, local: boolean, state = 'running') =>
     status: { sync_state: 'current', provider_state: state },
   } as never);
 
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+);
+
 function renderColumn(rows: Deployment[]) {
   nav.rows = rows;
-  render(<AgentPlacesColumn agent={new Agent({ id: AGENT_ID, name: 'brief', project_id: PROJECT_ID } as never)} />);
+  const agent = new Agent({ id: AGENT_ID, name: 'brief', project_id: PROJECT_ID } as never);
+  render(<AgentPlacesColumn agent={agent} />, { wrapper });
 }
 
 afterEach(() => {
@@ -73,6 +80,21 @@ describe('Deployments of an agent', () => {
       pointer: `${PROJECT_ID}/project-deployments`,
       options: { deployment: CLOUD_ID },
     });
+  });
+
+  it('a machine that runs an older version has its own Update', async () => {
+    const behind = deployment(CLOUD_ID, false);
+    behind.source_revision = 'a'.repeat(40);
+    vi.spyOn(behind, 'localVersion').mockResolvedValue({ commit: 'b', newer: 1, uncommitted: 0, unpushed: 0 });
+    const update = vi.spyOn(behind, 'update').mockResolvedValue({ pending_upgrade: { send_id: 's' } } as never);
+    renderColumn([behind]);
+    const button = await screen.findByTestId(`project-deployment-update-${CLOUD_ID}`);
+    fireEvent.click(button);
+    expect(update).toHaveBeenCalledWith({ publish: true, commitChanges: false, now: true });
+    // Taken on: it stays "Updating…" until the row says so itself.
+    await waitFor(() => expect(button).toHaveTextContent('Updating…'));
+    expect(button).toBeDisabled();
+    expect(nav.openDock).not.toHaveBeenCalled();
   });
 
   it('with no deployment still offers this computer, switched off and with no page to open', () => {

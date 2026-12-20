@@ -1042,11 +1042,14 @@ class Deployment(Entity):
         state = await asyncio.to_thread(version_state, agent) if agent is not None else {}
         return LocalVersionSpec(newer=state.get("pending_changes"))
 
-    async def publish_local(self, actor: "TypeId") -> None:
-        """Publish this computer's copy of the project, so an update brings it: what a deploy publishes first."""
+    async def publish_local(self, actor: "TypeId", *, commit_changes: bool = False) -> None:
+        """Publish this computer's copy of the project, so an update brings it: what a deploy publishes first.
+        ``commit_changes`` commits and pushes its checkout's changes before; without it they are refused."""
         project = await self._placed_project()
         if project is None:
             raise DeploymentActionError("this project has no folder on this computer to publish", status_code=409)
+        if commit_changes and await project.has_work_to_push():
+            await project.commit_and_push()
         await project.ensure_on_hub()
         agent = await self.main_agent()
         if agent is not None:
@@ -1157,8 +1160,9 @@ class Deployment(Entity):
 
     @action.post(action_name="update")
     async def update_action(self):
-        """`POST /deployment/<id>/update {source_kind?, source_ref?, publish?, now?, send_id?}` — move a cloud machine to
-        that source (none: the published definition), ``publish`` after publishing this computer's copy of the project,
+        """`POST /deployment/<id>/update {source_kind?, source_ref?, publish?, commit_changes?, now?, send_id?}` — move a cloud
+        machine to that source (none: the published definition), ``publish`` after publishing this computer's copy of the
+        project (``commit_changes``: its uncommitted work too),
         ``now`` without waiting for it to be quiet; ``send_id`` names the waiting upgrade ``now`` is about."""
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
 
@@ -1180,7 +1184,9 @@ class Deployment(Entity):
                 if request_info is None or not request_info.someone_typeid:
                     raise DeploymentActionError("publish requires an authenticated user", status_code=401)
                 try:
-                    await self.publish_local(request_info.someone_typeid)
+                    await self.publish_local(
+                        request_info.someone_typeid, commit_changes=body.get("commit_changes") is True
+                    )
                 except AssetPublishError as exc:
                     raise DeploymentActionError(exc.actionable, status_code=exc.status_code) from exc
             return await self.update(now=body.get("now") is True, send_id=str(body.get("send_id") or ""))

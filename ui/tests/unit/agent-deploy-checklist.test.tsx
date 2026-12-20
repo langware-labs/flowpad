@@ -6,15 +6,15 @@
  * button reaches the right seam, and the tri-state readiness handed to the host.
  *
  * A deploy publishes the agent into its project's hub-hosted repository, so the
- * list is: signed in to Flowpad cloud → project linked to cloud, plus
- * committed-and-pushed for a git checkout.
+ * list is: signed in to Flowpad cloud → project linked to cloud. Under it, what
+ * the deploy commits and pushes from a git checkout.
  *
  * The state MAPPING is pinned separately in `agent-deploy-readiness.test.ts`.
  * Every probe is mocked at its hook boundary.
  */
 import '@testing-library/jest-dom/vitest';
 
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -173,10 +173,7 @@ describe('AgentDeployChecklist', () => {
     expect(screen.queryByTestId('agent-deploy-checklist')).not.toBeInTheDocument();
   });
 
-  it('a git checkout with uncommitted work commits and pushes from the row, and blocks Launch until then', async () => {
-    const push = vi.fn(() => Promise.resolve({ ok: true }));
-    const getStatus = () => Promise.resolve({ files: [{ path: 'agents/a.json' }, { path: 'notes.md' }] });
-    mocks.project = { ...mocks.project, getGitWorkdir: () => Promise.resolve({ push, getStatus }) };
+  it('a git checkout with uncommitted work lists what Launch commits, holds nothing back and has no button', async () => {
     mocks.versionState.mockResolvedValue({
       published: true,
       published_commit: 'abc1234',
@@ -185,15 +182,23 @@ describe('AgentDeployChecklist', () => {
       git_native: true,
       has_remote: true,
       uncommitted: 2,
+      uncommitted_paths: ['agents/a.json', 'notes.md'],
       unpushed: 0,
     } as never);
-    const { onReadiness } = await renderChecklist();
-    await vi.waitFor(() => expect(onReadiness).toHaveBeenLastCalledWith(false));
-    await userEvent.click(screen.getByTestId('agent-deploy-action-commit'));
+    const onPending = vi.fn();
+    const onReadiness = vi.fn();
+    render(
+      <AgentDeployChecklist
+        project={mocks.project as never}
+        agent={agent}
+        onReadinessChange={onReadiness}
+        onPendingChange={onPending}
+      />,
+    );
     expect(await screen.findByTestId('agent-deploy-commit-review')).toHaveTextContent('notes.md');
-    expect(push).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByTestId('agent-deploy-commit-confirm'));
-    await vi.waitFor(() => expect(push).toHaveBeenCalledOnce());
-    expect(mocks.versionState.mock.calls.length).toBeGreaterThan(1);
+    expect(screen.getByTestId('agent-deploy-commits')).toHaveTextContent('Launch commits and pushes these 2 changes');
+    expect(within(screen.getByTestId('agent-deploy-commits')).queryByRole('button')).toBeNull();
+    expect(onReadiness).toHaveBeenLastCalledWith(true);
+    expect(onPending).toHaveBeenLastCalledWith({ uncommitted: 2, unpushed: 0, hasRemote: true });
   });
 });

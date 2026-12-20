@@ -73,6 +73,8 @@ question the first batch did not cover.
    and `_`; it becomes the agent's address.
 2. `agent.json` from `references/agent-json.md` — only the fields this agent needs;
    never `id`, `type` or `name` (indexing mints the id, the folder is the name).
+   For an agent people chat with, write two or three `starter_prompts`: real first messages
+   its users would send, in the agent's language. Its page offers them as ready messages to try.
 3. `system_prompt.md` from `references/prompt-skeleton.md`, in the agent's language.
 4. Show the user the prompt's core rule and style section before going on; those two
    are where their intent most often differs from your draft.
@@ -134,5 +136,6 @@ with them until a full round comes back clean. Only then report what the agent d
 where its files are, and which clicks the user still owns (credentials, channels).
 
 **Name the next step both times** — under the test script, and in that final report:
-deploying, with **New deployment** at the top of the agent's page (*Deploy it* in
-`references/screens.md`). An agent only the user chats with here can skip it.
+trying it, then deploying. In the user's language: "Try it first, in the chat on its page. It
+runs on this computer. Happy with it? Press Deploy, or ask me to deploy it." When they ask,
+follow *Deploy* in `topics/deployed.md`. An agent only the user chats with here can skip it.

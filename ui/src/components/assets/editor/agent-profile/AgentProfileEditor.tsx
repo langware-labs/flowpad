@@ -6,6 +6,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Mail, MoreHorizontal, Play, Rocket, Trash2, UserPlus } from 'lucide-react';
 import { useNavigate } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 
 import { notify } from '@src/notifications';
 import { cn } from '@src/lib/utils';
@@ -33,6 +34,7 @@ import { AttachedChannelsBar, useAttachedChannels } from '@src/components/stream
 import { AgentDeployWatch } from './AgentDeployWatch';
 import { AgentBuildTab } from './AgentBuildTab';
 import { AgentPlacesColumn } from './AgentPlacesColumn';
+import { AgentUpdateButton, AgentUpdatePicker } from './AgentUpdateButton';
 import { NewDeploymentWizard } from './NewDeploymentWizard';
 import { agentLaunchPath } from './agent-public-access';
 import { AgentSettingsTab } from './AgentSettingsTab';
@@ -50,6 +52,11 @@ import { entityReloadKey } from '@src/utils/entity-reload-key';
 import { showDeleteAssetModal } from '@src/components/assets/delete-asset-modal';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
+import {
+  LOCAL_VERSION_KEY,
+  UpdateState,
+  useUpdateStates,
+} from '@src/components/project-deployments/use-deployment-update';
 import { useNestedHost } from '../nested-host';
 
 interface AgentProfileEditorProps {
@@ -60,9 +67,11 @@ interface AgentProfileEditorProps {
   mainRef: FSRef;
 }
 
-/** Dock options: the editor's open tab, and the invite codes opened in its Deployments tab. */
+/** Dock options: the editor's open tab, the invite codes opened in its Deployments tab, and the deploy card
+ *  (`?deploy=1`, which the assistant shows when asked to deploy). */
 const EDITOR_TAB_OPTION = 'tab';
 const INVITES_OPTION = 'invites';
+const DEPLOY_OPTION = 'deploy';
 
 enum EditorTab {
   /** Its instructions and a chat that tries it. The tab a link with no `tab` opens. */
@@ -151,15 +160,22 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
     navigation.openDock(
       currentDock
         .withOption(EDITOR_TAB_OPTION, (next as EditorTab) === EditorTab.BUILD ? null : next)
-        .withOption(INVITES_OPTION, invites ? '1' : null),
+        .withOption(INVITES_OPTION, invites ? '1' : null)
+        .withOption(DEPLOY_OPTION, null),
     );
+  const deployOpen = canDeploy && !!currentDock?.options?.[DEPLOY_OPTION];
+  const openDeploy = (open: boolean) =>
+    currentDock && navigation.openDock(currentDock.withOption(DEPLOY_OPTION, open ? '1' : null));
   const [promptFull, setPromptFull] = useState(false);
-  const [wizardOpen, setWizardOpen] = useState(false);
+  // The agent answered in "Try it" while this page is open: Deploy is the next thing to do then.
+  const [tried, setTried] = useState(false);
+  const onAnswered = useCallback(() => setTried(true), []);
   // Milkdown rebuilds on a new onChange, so keep the callback stable and read the latest body from a ref.
   const setBodyRef = useRef(content.setBody);
   setBodyRef.current = content.setBody;
   const onPromptChange = useCallback((md: string) => setBodyRef.current(md), []);
 
+  const queryClient = useQueryClient();
   const loadVersion = useCallback(async () => {
     if (hub) return;
     try {
@@ -174,6 +190,13 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
   // Invite templates and visitors' boxes are the invite deployment's, never places of their own.
   const plainPlaces = (places ?? []).filter((p) => !isPublicPlace(p.deployment));
   const shownPlaces = plainPlaces.length;
+  const cloud = plainPlaces.filter((p) => !p.is_local).map((p) => p.deployment);
+  const updates = useUpdateStates(cloud);
+  // One machine is updated from the header; several are picked in their list, where each row has its own Update.
+  const offersUpdate =
+    updates.some((state) => state !== UpdateState.Current) && (cloud.length === 1 || tab !== EditorTab.DEPLOYMENTS);
+  const upgrade = cloud.length === 1 ? cloud[0].pending_upgrade : null;
+  const upgrading = !!upgrade && (upgrade.now || !!upgrade.started_at);
   const localPlace = places?.find((p) => p.is_local) ?? null;
   const placesKey = places
     ? places
@@ -185,7 +208,8 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
     : '';
   useEffect(() => {
     void loadVersion();
-  }, [loadVersion, agent.updated_date, placesKey]);
+    void queryClient.invalidateQueries({ queryKey: LOCAL_VERSION_KEY });
+  }, [loadVersion, queryClient, agent.updated_date, placesKey]);
 
   const save = useCallback((patch: AgentDocumentPatch): Promise<boolean> => {
     const current = contentRef.current;
@@ -324,7 +348,18 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
                 className="col-start-1 row-start-1 h-auto w-full min-w-0 border-0 bg-transparent p-0 text-2xl font-semibold shadow-none focus-visible:ring-0 md:text-2xl"
               />
             </span>
-            {!hub && pending > 0 && (
+            {upgrading && (
+              <span className="text-xs text-muted-foreground" role="status" data-testid="agent-updating">
+                {upgrade.version ? (
+                  <Trans>
+                    Version {upgrade.version.number} is going to {cloud[0].name}. New messages wait until it ends.
+                  </Trans>
+                ) : (
+                  <Trans>The new version is going to {cloud[0].name}. New messages wait until it ends.</Trans>
+                )}
+              </span>
+            )}
+            {!hub && pending > 0 && !upgrading && (
               <span
                 className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400"
                 data-testid="agent-pending"
@@ -371,8 +406,21 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
               <Trans>Run</Trans>
             </Button>
           )}
+          {canDeploy && offersUpdate && cloud.length === 1 && (
+            <AgentUpdateButton key={cloud[0].id} deployment={cloud[0]} />
+          )}
+          {canDeploy && offersUpdate && cloud.length > 1 && (
+            <AgentUpdatePicker onOpen={() => openTab(EditorTab.DEPLOYMENTS)} />
+          )}
           {canDeploy && (
-            <Button size="sm" onClick={() => setWizardOpen(true)} disabled={wizardOpen} data-testid="agent-deploy">
+            <Button
+              size="sm"
+              // Quiet until the agent was tried, and beside Update.
+              variant={hub || ((tried || cloud.length > 0) && !offersUpdate) ? 'default' : 'outline'}
+              onClick={() => openDeploy(true)}
+              disabled={deployOpen || upgrading}
+              data-testid="agent-deploy"
+            >
               <Rocket className="h-3.5 w-3.5" />
               <Trans>Deploy</Trans>
             </Button>
@@ -425,21 +473,18 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
           </div>
         )}
         {canDeploy && <AgentDeployWatch agent={agent} reload={reloadPlaces} />}
-        {wizardOpen && (
+        {deployOpen && (
           <div className="min-h-0 flex-1 overflow-y-auto pb-5">
             <NewDeploymentWizard
               agent={agent}
-              onClose={() => setWizardOpen(false)}
-              onOpenInvite={() => {
-                setWizardOpen(false);
-                openTab(EditorTab.DEPLOYMENTS, true);
-              }}
+              onClose={() => openDeploy(false)}
+              onOpenInvite={() => openTab(EditorTab.DEPLOYMENTS, true)}
             />
           </div>
         )}
         <Tabs
           value={tab}
-          className={cn('flex min-h-0 flex-1 flex-col gap-4', wizardOpen && 'hidden')}
+          className={cn('flex min-h-0 flex-1 flex-col gap-4', deployOpen && 'hidden')}
           onValueChange={(next) => openTab(next)}
         >
           <TabsList className="shrink-0 self-start">
@@ -482,6 +527,8 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
               local={localPlace?.deployment ?? null}
               settled={placesSettled}
               onStarted={reloadPlaces}
+              next={!tried && placesSettled && cloud.length === 0}
+              onAnswered={onAnswered}
               instructions={
                 <div
                   className="min-h-0 flex-1 overflow-y-auto text-sm"

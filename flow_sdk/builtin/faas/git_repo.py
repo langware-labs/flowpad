@@ -872,8 +872,15 @@ class GitRepo:
         if not resolved.ok:
             raise ValueError(resolved.stderr.strip() or "Could not read commit")
         return (
-            "show", "--format=", "--root", "--diff-merges=first-parent",
-            "--no-ext-diff", "--no-textconv", "--relative", "-M", resolved.stdout.strip(),
+            "show",
+            "--format=",
+            "--root",
+            "--diff-merges=first-parent",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--relative",
+            "-M",
+            resolved.stdout.strip(),
         )
 
     async def _get_commit_status(self, revision: str, *, line_counts: bool) -> GitStatus:
@@ -913,9 +920,14 @@ class GitRepo:
                 display_path = f"{path} → {new_path}"
                 path = new_path
             added, removed = counts.get(path, (None, None))
-            files.append(GitStatusFile(
-                status=status[0], path=display_path, insertions=added, deletions=removed,
-            ))
+            files.append(
+                GitStatusFile(
+                    status=status[0],
+                    path=display_path,
+                    insertions=added,
+                    deletions=removed,
+                )
+            )
         return GitStatus(files=files)
 
     async def get_file_diff(self, file_path: str, status: str, *, revision: str | None = None) -> GitFileDiff:
@@ -1296,8 +1308,12 @@ class GitRepo:
         the git dir first), never ``REBASE_HEAD``: that ref outlives a finished
         rebase, and would read a clean tree as stuck forever.
         """
-        probes = (("rebase-merge/onto", "rebase"), ("rebase-apply/onto", "rebase"), ("MERGE_HEAD", "merge"),
-                  ("CHERRY_PICK_HEAD", "cherry-pick"))
+        probes = (
+            ("rebase-merge/onto", "rebase"),
+            ("rebase-apply/onto", "rebase"),
+            ("MERGE_HEAD", "merge"),
+            ("CHERRY_PICK_HEAD", "cherry-pick"),
+        )
         found = await asyncio.gather(*(self._git("rev-parse", "-q", "--verify", ref) for ref, _ in probes))
         return next((op for (_, op), hit in zip(probes, found) if hit.ok), None)
 
@@ -1388,8 +1404,9 @@ class GitRepo:
         untracked — a tracked file deleted from disk still is, so its deletion
         can be committed.
         """
-        listed = await self._git("ls-files", "--cached", "--others", "--exclude-standard", "--", *paths)
-        known = [ln for ln in listed.stdout.splitlines() if ln.strip()] if listed.ok else []
+        # ``-z``: names verbatim; git quotes a non-ASCII one otherwise, and it would read as missing.
+        listed = await self._git("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *paths)
+        known = [name for name in listed.stdout.split("\0") if name] if listed.ok else []
         present, missing = [], []
         for path in paths:
             prefix = path.rstrip("/") + "/"
@@ -1490,13 +1507,15 @@ class GitRepo:
         branch = await self.get_branch() or "HEAD"
         stuck = await self._conflict_state()
         if stuck.open:
-            return GitPushResult(ok=False, kind="conflict", branch=branch, message=self._still_open(stuck),
-                                 conflicted=stuck.paths)
+            return GitPushResult(
+                ok=False, kind="conflict", branch=branch, message=self._still_open(stuck), conflicted=stuck.paths
+            )
         has_upstream = (await self._git("rev-parse", "--abbrev-ref", "@{u}")).ok
         kind, msg, conflicted = await self._sync_and_push(branch, has_upstream, scoped=True)
         sha = (await self._git("rev-parse", "HEAD")).stdout.strip() or None
-        return GitPushResult(ok=kind in ("pushed", "nothing"), kind=kind, branch=branch, message=msg,
-                             conflicted=conflicted, sha=sha)
+        return GitPushResult(
+            ok=kind in ("pushed", "nothing"), kind=kind, branch=branch, message=msg, conflicted=conflicted, sha=sha
+        )
 
     async def _bring_in(self, upstream: str) -> CliResult | None:
         """Bring ``upstream`` into HEAD; ``None`` when HEAD already holds it.
@@ -1634,7 +1653,12 @@ class GitRepo:
         if (await self._git("config", "user.email")).stdout.strip():
             return None
         name, email = dict(GIT_INIT_CONFIG)["user.name"], dict(GIT_INIT_CONFIG)["user.email"]
-        return {"GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": email, "GIT_COMMITTER_NAME": name, "GIT_COMMITTER_EMAIL": email}
+        return {
+            "GIT_AUTHOR_NAME": name,
+            "GIT_AUTHOR_EMAIL": email,
+            "GIT_COMMITTER_NAME": name,
+            "GIT_COMMITTER_EMAIL": email,
+        }
 
     async def cherry_pick(self, commits: list[str]) -> GitPullResult:
         """Apply ``commits`` (oldest first) onto the checked-out branch with
@@ -1708,7 +1732,9 @@ class GitRepo:
         if sub == "set-upstream":
             if method.upper() != "POST":
                 return ApiFailResponse(message="git-ops/set-upstream requires POST", status_code=405)
-            return ApiSuccessResponse(data=(await self.set_upstream(params.get("branch", ""))).model_dump(by_alias=True))
+            return ApiSuccessResponse(
+                data=(await self.set_upstream(params.get("branch", ""))).model_dump(by_alias=True)
+            )
         if sub == "push":
             if method.upper() != "POST":
                 return ApiFailResponse(message="git-ops/push requires POST", status_code=405)
@@ -1851,4 +1877,4 @@ def _listed(paths: list[str]) -> str:
 def _said(result: CliResult) -> str:
     """What a failed git call said: stderr, else stdout (``commit`` reports
     "nothing to commit" there), stripped."""
-    return (result.stderr.strip() or result.stdout.strip())
+    return result.stderr.strip() or result.stdout.strip()

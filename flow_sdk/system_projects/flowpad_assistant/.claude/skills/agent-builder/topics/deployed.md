@@ -70,10 +70,23 @@ setup, credentials and verification are the `connect-data-source` skill's job.
 
 ## Deploy — on the agent's page
 
-**"Deploy the agent" in the chat opens the agent's page; it does not deploy.** Open it with
-`flow show file <agent>/agent.json`, give the *Deploy it* clicks from `references/screens.md`,
-and end your turn: the user picks the machine, who uses it and the values there, and
-launches. Ask nothing in the chat first, and do not run `flow agent deploy`.
+**"Deploy the agent" in the chat opens the deploy card; it does not deploy.** Open it
+yourself, beside the chat:
+
+```bash
+flow show view "assets/editor/agent/typeid/agent-<id>?deploy=1"
+```
+
+`agent-<id>` is the TypeId `flow record index` printed (run it again if you do not have it).
+Then say two short lines and end your turn: you opened the deploy, they pick where it runs;
+nothing starts until they press **Launch**. Launching costs money, so it is always their
+press: ask nothing in the chat first, and do not run `flow agent deploy`.
+
+- **It already runs on a cloud machine and they changed it**: no deploy card. Open its page
+  (`flow show file <agent>/agent.json`) and tell them to press **Update** at the top: the same
+  machine and settings. With several machines, Update opens their list, each with its own.
+- In a git project the launch (and Update) commits and pushes the project's changes itself;
+  the dialog says so beside **Launch**. Do not commit for them.
 
 - The chat is not told when the user clicks Launch. Run `flow agent deployments <name>`
   (reads only; never `flow agent deploy` to find out) when the user says they finished

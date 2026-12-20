@@ -2390,8 +2390,24 @@ msgid "{uncommitted, plural, one {# changed file is not committed. Commit it to 
 msgstr "{uncommitted, plural, one {# changed file is not committed. Commit it to publish it from here.} other {# changed files are not committed. Commit them to publish them from here.}}"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "{uncommitted} changes not committed — {then}"
-msgstr "{uncommitted} changes not committed — {then}"
+msgid "{uncommitted, plural, one {Launch also commits and pushes your 1 change.} other {Launch also commits and pushes your # changes.}}"
+msgstr "{uncommitted, plural, one {Launch also commits and pushes your 1 change.} other {Launch also commits and pushes your # changes.}}"
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+msgid "{uncommitted, plural, one {Launch also commits your 1 change.} other {Launch also commits your # changes.}}"
+msgstr "{uncommitted, plural, one {Launch also commits your 1 change.} other {Launch also commits your # changes.}}"
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+msgid "{uncommitted, plural, one {Launch commits and pushes this 1 change} other {Launch commits and pushes these # changes}}"
+msgstr "{uncommitted, plural, one {Launch commits and pushes this 1 change} other {Launch commits and pushes these # changes}}"
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+msgid "{uncommitted, plural, one {Launch commits this 1 change} other {Launch commits these # changes}}"
+msgstr "{uncommitted, plural, one {Launch commits this 1 change} other {Launch commits these # changes}}"
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+#~ msgid "{uncommitted} changes not committed — {then}"
+#~ msgstr "{uncommitted} changes not committed — {then}"
 
 #: src/components/project-setup/ProjectSetupDialog.tsx
 msgid "{unfinished} did not finish"
@@ -2406,8 +2422,16 @@ msgid "{unpushed, plural, one {# commit is not pushed. Push it to publish it fro
 msgstr "{unpushed, plural, one {# commit is not pushed. Push it to publish it from here.} other {# commits are not pushed. Push them to publish them from here.}}"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "{unpushed} commits not pushed — push, then deploy"
-msgstr "{unpushed} commits not pushed — push, then deploy"
+msgid "{unpushed, plural, one {Launch also pushes your 1 commit.} other {Launch also pushes your # commits.}}"
+msgstr "{unpushed, plural, one {Launch also pushes your 1 commit.} other {Launch also pushes your # commits.}}"
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+msgid "{unpushed, plural, one {Launch pushes this 1 commit} other {Launch pushes these # commits}}"
+msgstr "{unpushed, plural, one {Launch pushes this 1 commit} other {Launch pushes these # commits}}"
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+#~ msgid "{unpushed} commits not pushed — push, then deploy"
+#~ msgstr "{unpushed} commits not pushed — push, then deploy"
 
 #: src/components/assets/editor/skill/UsagePanel.tsx
 msgid "{unpushedCount} unpushed — Improve runs only on a clean-git asset."
@@ -2881,8 +2905,8 @@ msgid "1 change not applied"
 msgstr "1 change not applied"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "1 change not committed — {then}"
-msgstr "1 change not committed — {then}"
+#~ msgid "1 change not committed — {then}"
+#~ msgstr "1 change not committed — {then}"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "1 change not published"
@@ -2893,8 +2917,8 @@ msgstr "1 change not published"
 #~ msgstr "1 cloud deployment"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "1 commit not pushed — push, then deploy"
-msgstr "1 commit not pushed — push, then deploy"
+#~ msgid "1 commit not pushed — push, then deploy"
+#~ msgstr "1 commit not pushed — push, then deploy"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "1 credential missing — it can be set later in the agent's Settings."
@@ -4873,6 +4897,10 @@ msgstr "Also"
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "also {0}"
 #~ msgstr "also {0}"
+
+#: src/components/assets/editor/agent-profile/AgentUpdateButton.tsx
+msgid "Also commits and pushes your changes"
+msgstr "Also commits and pushes your changes"
 
 #: src/components/assets/confirm-project-delete.ts
 msgid "Also delete the project folder from my computer"
@@ -7157,7 +7185,6 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
@@ -9005,8 +9032,6 @@ msgstr "Comments on this doc"
 msgid "commit"
 msgstr "commit"
 
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/skill/UsagePanel.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
@@ -9044,12 +9069,12 @@ msgstr "Commit all pending changes and push"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "Commit and push"
-msgstr "Commit and push"
+#~ msgid "Commit and push"
+#~ msgstr "Commit and push"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "commit and push, then deploy"
-msgstr "commit and push, then deploy"
+#~ msgid "commit and push, then deploy"
+#~ msgstr "commit and push, then deploy"
 
 #: src/components/settings-view/settings-utils.ts
 msgid "Commit Attribution"
@@ -9073,8 +9098,8 @@ msgid "Commit your changes to share them"
 msgstr "Commit your changes to share them"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "commit, then deploy"
-msgstr "commit, then deploy"
+#~ msgid "commit, then deploy"
+#~ msgstr "commit, then deploy"
 
 #: src/components/assets/editor/skill/UsagePanel.tsx
 msgid "Commit/clean this asset first — Improve runs only on a clean-git asset."
@@ -10137,8 +10162,6 @@ msgstr "Could not classify"
 msgid "Could not collect the context"
 msgstr "Could not collect the context"
 
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/hooks/use-git-share-gate.ts
 #: src/hooks/use-git-share-gate.ts
 msgid "Could not commit and push"
@@ -10442,8 +10465,8 @@ msgid "Could not list budgets: {loadError}"
 msgstr "Could not list budgets: {loadError}"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "Could not list the changes"
-msgstr "Could not list the changes"
+#~ msgid "Could not list the changes"
+#~ msgstr "Could not list the changes"
 
 #: src/components/project-home/ProjectCloudProjectCard.tsx
 msgid "Could not list the projects."
@@ -18682,6 +18705,7 @@ msgstr "instruction ref"
 
 #: src/components/assets/editor/agent-profile/AgentBuildTab.tsx
 #: src/components/assets/editor/agent-profile/AgentBuildTab.tsx
+#: src/components/assets/editor/agent-profile/AgentBuildTab.tsx
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
@@ -19056,8 +19080,6 @@ msgstr "It doesn't appear to be installed on your computer. Would you like to in
 msgid "It failed without saying why."
 msgstr "It failed without saying why."
 
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
@@ -27742,8 +27764,8 @@ msgid "Pick a run to see why it ran, what it did, and what went wrong."
 msgstr "Pick a run to see why it ran, what it did, and what went wrong."
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "Pick a size to see the price"
-msgstr "Pick a size to see the price"
+#~ msgid "Pick a size to see the price"
+#~ msgstr "Pick a size to see the price"
 
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Pick a tag to say when a message belongs there."
@@ -28460,8 +28482,8 @@ msgid "Project Commands (.claude/commands/)"
 msgstr "Project Commands (.claude/commands/)"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "Project committed and pushed"
-msgstr "Project committed and pushed"
+#~ msgid "Project committed and pushed"
+#~ msgstr "Project committed and pushed"
 
 #: src/i18n/pref-labels.ts
 msgid "Project create"
@@ -29041,7 +29063,6 @@ msgid "Pulling…"
 msgstr "Pulling…"
 
 #: src/components/assets/ContextFolderGitBadge.tsx
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/assets/PushContextFolderDialog.tsx
 msgid "Push"
 msgstr "Push"
@@ -37379,6 +37400,11 @@ msgstr "The new provider does not offer the models these budgets are set to. Ope
 msgid "The new version"
 msgstr "The new version"
 
+#. placeholder {0}: cloud[0].name
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+msgid "The new version is going to {0}. New messages wait until it ends."
+msgstr "The new version is going to {0}. New messages wait until it ends."
+
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "The number before the colon in the bot token."
 msgstr "The number before the colon in the bot token."
@@ -38554,8 +38580,8 @@ msgid "This project has no folder on disk and can't be opened."
 msgstr "This project has no folder on disk and can't be opened."
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "This project has no folder on this computer."
-msgstr "This project has no folder on this computer."
+#~ msgid "This project has no folder on this computer."
+#~ msgstr "This project has no folder on this computer."
 
 #: src/pages/hub-project/HubProjectGitView.tsx
 msgid "This project has no hosted repository yet."
@@ -39464,6 +39490,7 @@ msgstr "Trusted"
 msgid "Try"
 msgstr "Try"
 
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 #: src/components/cost-dashboard/CostDashboard.tsx
@@ -39504,6 +39531,10 @@ msgstr "Try it"
 #: src/components/automations/MessageRulePage.tsx
 msgid "Try it on recent messages"
 msgstr "Try it on recent messages"
+
+#: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
+msgid "Try your agent before you deploy"
+msgstr "Try your agent before you deploy"
 
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
@@ -39944,8 +39975,10 @@ msgstr "Up to date"
 #~ msgid "Up, with problems: {0}"
 #~ msgstr "Up, with problems: {0}"
 
+#: src/components/assets/editor/agent-profile/AgentUpdateButton.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/components/hooks-view/HookEditor.tsx
+#: src/components/project-deployments/DeploymentRow.tsx
 #: src/components/project-deployments/DeploymentSettings.tsx
 #: src/components/project-deployments/DeploymentSettings.tsx
 msgid "Update"
@@ -40077,7 +40110,9 @@ msgstr "Updates & Maintenance"
 msgid "Updating plan"
 msgstr "Updating plan"
 
+#: src/components/assets/editor/agent-profile/AgentUpdateButton.tsx
 #: src/components/conversation/MembersAvatarStack.tsx
+#: src/components/project-deployments/DeploymentRow.tsx
 msgid "Updating…"
 msgstr "Updating…"
 
@@ -40657,6 +40692,12 @@ msgstr "Version"
 #: src/components/project-deployments/DeploymentSettings.tsx
 msgid "Version {0}"
 msgstr "Version {0}"
+
+#. placeholder {0}: upgrade.version.number
+#. placeholder {1}: cloud[0].name
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+msgid "Version {0} is going to {1}. New messages wait until it ends."
+msgstr "Version {0} is going to {1}. New messages wait until it ends."
 
 #: src/components/project-deployments/DeploymentContext.tsx
 msgid "version {number}"

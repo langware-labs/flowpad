@@ -1,20 +1,25 @@
 /**
  * Where an agent is made: its instructions, with the assistant that changes them on request, and a chat that tries
- * the agent on this computer. The hub page shows the published instructions only: there is nothing to run there.
+ * the agent on this computer under it. Written instructions are folded to their title: trying the agent is what a
+ * person comes here for. The hub page shows the published instructions only: there is nothing to run there.
  */
 import type { Agent, Deployment } from '@sdk';
 import { isHubOnly } from '@sdk/utils/hub-runtime';
 import { Trans, useLingui } from '@lingui/react/macro';
+import { ChevronRight } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 
 import { useAgentLauncher } from '@src/components/agents/use-agent-launcher';
+import { cn } from '@src/lib/utils';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 
 import { AgentRequestLine } from './AgentRequestLine';
 import { DeployedAgentChatPanel } from './DeployedAgentChatPanel';
 import { runAgentHere } from './run-here';
 
-const CARD = 'flex min-h-72 flex-col overflow-hidden rounded-md border border-input lg:min-h-0';
+const CARD = 'flex min-h-72 flex-1 flex-col overflow-hidden rounded-md border border-input';
+
+const TITLE = 'flex h-10 shrink-0 items-center gap-2 border-b border-input px-4 text-sm font-medium';
 
 export function AgentBuildTab({
   agent,
@@ -23,6 +28,8 @@ export function AgentBuildTab({
   local,
   settled,
   onStarted,
+  next,
+  onAnswered,
 }: {
   agent: Agent;
   /** The instructions editor. */
@@ -34,11 +41,16 @@ export function AgentBuildTab({
   /** `local` is known: until then the chat would open without the conversation it remembers. */
   settled: boolean;
   onStarted: () => void | Promise<void>;
+  /** Trying the agent is the next thing to do (`TryingAgent.next`). */
+  next: boolean;
+  onAnswered: () => void;
 }) {
   const { t } = useLingui();
   const hub = isHubOnly();
   const { currentDock } = useDockNavigation();
   const { launch, busyId } = useAgentLauncher();
+  // Nothing written yet: writing is the first thing to do.
+  const [instructionsOpen, setInstructionsOpen] = useState(hub || !built);
 
   /** The project's one local deployment, with this agent as its main one. */
   const start = async () => {
@@ -49,22 +61,45 @@ export function AgentBuildTab({
   };
 
   return (
-    <div
-      className={
-        hub ? 'flex min-h-0 flex-1 flex-col' : 'grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]'
-      }
-      data-testid="agent-build"
-    >
-      <section className={hub ? `${CARD} flex-1` : CARD} aria-label={t`Instructions`}>
-        <div className="flex h-10 shrink-0 items-center border-b border-input px-4 text-sm font-medium">
-          <Trans>Instructions</Trans>
-        </div>
-        {instructions}
-        {!hub && <AgentChannelsBlock agent={agent} />}
-        {!hub && <AgentRequestLine agent={agent} />}
+    <div className="flex min-h-0 flex-1 flex-col gap-4" data-testid="agent-build">
+      <section
+        className={instructionsOpen ? CARD : 'shrink-0 overflow-hidden rounded-md border border-input'}
+        aria-label={t`Instructions`}
+      >
+        {hub ? (
+          <div className={TITLE}>
+            <Trans>Instructions</Trans>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className={cn(TITLE, 'w-full hover:bg-muted/60', !instructionsOpen && 'border-b-0')}
+            aria-expanded={instructionsOpen}
+            onClick={() => setInstructionsOpen((open) => !open)}
+            data-testid="agent-instructions-toggle"
+          >
+            <ChevronRight
+              className={cn(
+                'h-4 w-4 text-muted-foreground transition-transform',
+                instructionsOpen ? 'rotate-90' : 'rtl:-scale-x-100',
+              )}
+            />
+            <Trans>Instructions</Trans>
+          </button>
+        )}
+        {instructionsOpen && instructions}
+        {instructionsOpen && !hub && <AgentChannelsBlock agent={agent} />}
+        {instructionsOpen && !hub && <AgentRequestLine agent={agent} />}
       </section>
       {!hub && (
-        <section className={CARD} aria-label={t`Try it`} data-testid="agent-try">
+        <section
+          className={cn(
+            CARD,
+            'has-[[data-next]]:border-primary motion-safe:has-[[data-next]]:animate-pending-glow-once',
+          )}
+          aria-label={t`Try it`}
+          data-testid="agent-try"
+        >
           {settled && (
             <DeployedAgentChatPanel
               agent={agent}
@@ -78,6 +113,8 @@ export function AgentBuildTab({
                   : !agent.project_id
                     ? t`Move the agent into a project to try it here.`
                     : null,
+                next,
+                onAnswered,
               }}
             />
           )}

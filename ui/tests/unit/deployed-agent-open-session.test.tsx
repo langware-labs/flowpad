@@ -6,9 +6,14 @@ import { DeployedAgentChatPanel } from '@src/components/assets/editor/agent-prof
 const enterVibe = vi.fn();
 const prepareAgentSession = vi.fn().mockResolvedValue(undefined);
 vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: { enterVibe } }) }));
-vi.mock('@src/components/agents/use-agent-launcher', () => ({ prepareAgentSession: (id: string) => prepareAgentSession(id) }));
+vi.mock('@src/components/agents/use-agent-launcher', () => ({
+  prepareAgentSession: (id: string) => prepareAgentSession(id),
+}));
 vi.mock('@src/components/agents/AgentAvatar', () => ({ AgentAvatar: () => null }));
-vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: null, isLoading: false }) }));
+vi.mock('@tanstack/react-query', () => ({
+  useQueryClient: () => ({}),
+  useQuery: () => ({ data: null, isLoading: false }),
+}));
 
 afterEach(cleanup);
 

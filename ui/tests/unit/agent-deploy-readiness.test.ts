@@ -4,8 +4,8 @@
  * What is pinned here is the MAPPING, not the rendering: which answer makes
  * which row done, which row is the one actionable blocker, and when the host
  * may disable Deploy. A deploy publishes the agent into its project's
- * hub-hosted repository, so the only gates are a cloud login and a linked
- * project; the published-version row is advice and never disables Deploy.
+ * hub-hosted repository, and commits and pushes a git checkout itself, so the
+ * only gates are a cloud login and a linked project.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -21,12 +21,11 @@ import {
 const ALL_GOOD: DeployReadinessInput = {
   cloudAuthed: true,
   projectPublished: true,
-  version: { published: true, pending_changes: 0 },
 };
 
 describe('deployReadiness', () => {
-  it('has exactly the cloud-login, project and version rows — no git or GitHub gates', () => {
-    expect([...DEPLOY_STEP_IDS]).toEqual(['cloud-login', 'project', 'version']);
+  it('has exactly the cloud-login and project rows — no git or GitHub gates', () => {
+    expect([...DEPLOY_STEP_IDS]).toEqual(['cloud-login', 'project']);
   });
 
   it('marks every step done when all gates are satisfied', () => {
@@ -55,53 +54,9 @@ describe('deployReadiness', () => {
   });
 
   it('offers only the first unmet gate, in gate order', () => {
-    const states = deployReadiness({ cloudAuthed: false, projectPublished: false, version: null });
+    const states = deployReadiness({ cloudAuthed: false, projectPublished: false });
 
     expect(deployBlocker(states)).toBe('cloud-login');
     expect(deployBlocker(deployReadiness({ ...ALL_GOOD, projectPublished: false }))).toBe('project');
-  });
-});
-
-describe('a git checkout', () => {
-  it('holds Deploy on its version row: the deploy refuses uncommitted work', () => {
-    const states = deployReadiness({
-      cloudAuthed: true,
-      projectPublished: true,
-      version: { published: true, pending_changes: 1, git_native: true },
-    });
-    expect(deployReadyState(states)).toBe(true);
-    expect(deployReadyState(states, true)).toBe(false);
-  });
-});
-
-describe('the published-version row', () => {
-  it('is todo when the published version lacks this computer’s edits — but Deploy stays enabled', () => {
-    const states = deployReadiness({ ...ALL_GOOD, version: { published: true, pending_changes: 2 } });
-
-    expect(states.version).toBe('todo');
-    expect(deployBlocker(states)).toBe('version');
-    // Advice, not a gate: a stale published version still deploys.
-    expect(deployReadyState(states)).toBe(true);
-  });
-
-  it('is done for an agent that was never published — the deploy publishes this version', () => {
-    const states = deployReadiness({ ...ALL_GOOD, version: { published: false, pending_changes: 3 } });
-
-    expect(states.version).toBe('done');
-  });
-
-  it('is todo for a git checkout with uncommitted or unpushed work, even before a first publish', () => {
-    const dirty = deployReadiness({ ...ALL_GOOD, version: { published: false, pending_changes: 1, git_native: true } });
-    const clean = deployReadiness({ ...ALL_GOOD, version: { published: false, pending_changes: 0, git_native: true } });
-
-    expect(dirty.version).toBe('todo');
-    expect(clean.version).toBe('done');
-  });
-
-  it('is checking while the version is unknown, without holding Deploy back', () => {
-    const states = deployReadiness({ ...ALL_GOOD, version: null });
-
-    expect(states.version).toBe('checking');
-    expect(deployReadyState(states)).toBe(true);
   });
 });

@@ -16,6 +16,8 @@ import { Switch } from '@src/components/ui/switch';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 
+import { UpdateState, useUpdateInOnePress } from './use-deployment-update';
+
 /** "Email, Slack": the channels people reach it on, or an empty string. */
 export function channelsLine(deployment: Pick<Deployment, 'channels'>): string {
   return deployment.channels.map(channelLabel).join(', ');
@@ -80,6 +82,7 @@ export function CloudDeploymentRow({
   const { t } = useLingui();
   const [busy, setBusy] = useState(false);
   const state = deploymentRowState(deployment);
+  const version = useUpdateInOnePress(deployment);
   const resume = async () => {
     setBusy(true);
     try {
@@ -99,7 +102,7 @@ export function CloudDeploymentRow({
       state={<StatePill state={state} />}
       sub={[...(context ?? []), channelsLine(deployment)].filter(Boolean).join(' · ')}
       control={
-        state === 'paused' && (
+        state === 'paused' ? (
           <Button
             size="sm"
             variant="outline"
@@ -109,6 +112,18 @@ export function CloudDeploymentRow({
           >
             <Trans>Resume</Trans>
           </Button>
+        ) : (
+          version.state !== UpdateState.Current && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={version.state === UpdateState.Running}
+              onClick={() => void version.press()}
+              data-testid={`project-deployment-update-${deployment.id}`}
+            >
+              {version.state === UpdateState.Running ? <Trans>Updating…</Trans> : <Trans>Update</Trans>}
+            </Button>
+          )
         )
       }
       onOpen={onOpen}

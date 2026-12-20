@@ -32,6 +32,10 @@ export interface TryingAgent {
   openingFull: boolean;
   /** Why it cannot be tried yet (nothing written in it), instead of a composer. */
   notYet: string | null;
+  /** It has not answered here yet and runs nowhere else: trying it is the next thing to do, and the panel says so. */
+  next: boolean;
+  /** The agent answered a message. */
+  onAnswered: () => void;
 }
 
 /** Where this viewer's conversation with one placement's chat is remembered (a per-viewer convenience). */
@@ -120,6 +124,12 @@ export function DeployedAgentChatPanel({ agent, deployment, trying }: DeployedAg
 
   useEffect(() => () => abort.current?.abort(), []);
 
+  const answered = messages.some((message) => message.role === 'assistant' && !!message.content);
+  const onAnswered = trying?.onAnswered;
+  useEffect(() => {
+    if (answered) onAnswered?.();
+  }, [answered, onAnswered]);
+
   const send = useCallback(
     async (text: string) => {
       if (sending) return;
@@ -181,9 +191,15 @@ export function DeployedAgentChatPanel({ agent, deployment, trying }: DeployedAg
   };
 
   const intro = agentIntroText(agent, locale);
+  // A conversation remembered from before was already tried: nothing to point at while it loads.
+  const next = !!trying?.next && !trying.notYet && !resumed.current;
   const canSend = trying ? !trying.notYet && (!deployment || !!chat) : !!chat;
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-background" data-testid="deployed-agent-chat">
+    <div
+      className="flex min-h-0 flex-1 flex-col bg-background"
+      data-next={next || undefined}
+      data-testid="deployed-agent-chat"
+    >
       <div
         className={cn(
           'flex h-10 shrink-0 items-center gap-1 border-b pe-1',
@@ -192,7 +208,7 @@ export function DeployedAgentChatPanel({ agent, deployment, trying }: DeployedAg
       >
         {trying ? (
           <span className="flex-1">
-            <Trans>Try it</Trans>
+            {next ? <Trans>Try your agent before you deploy</Trans> : <Trans>Try it</Trans>}
           </span>
         ) : (
           <>
@@ -256,6 +272,19 @@ export function DeployedAgentChatPanel({ agent, deployment, trying }: DeployedAg
           <p className="text-muted-foreground" data-testid="deployed-agent-chat-unavailable">
             <Trans>This placement has no chat endpoint yet.</Trans>
           </p>
+        ) : messages.length === 0 && next && agent.starter_prompts.length > 0 ? (
+          <div className="flex flex-wrap gap-2" data-testid="agent-try-prompts">
+            {agent.starter_prompts.map((prompt) => (
+              <button
+                key={prompt}
+                type="button"
+                className="rounded-full border border-primary/40 px-3 py-1.5 text-start text-sm text-primary transition-colors hover:bg-primary/10"
+                onClick={() => void send(prompt)}
+              >
+                {prompt}
+              </button>
+            ))}
+          </div>
         ) : messages.length === 0 ? (
           <p className="text-muted-foreground">
             {trying
@@ -306,6 +335,7 @@ export function DeployedAgentChatPanel({ agent, deployment, trying }: DeployedAg
         onSend={send}
         holdSend={sending}
         disabled={!canSend}
+        focusOnOpen={next}
         placeholder={trying ? t`Message the agent…` : t`Message this deployed agent…`}
         draftScope={`agent-chat:${agent.id}`}
       />

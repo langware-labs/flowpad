@@ -2676,6 +2676,33 @@ class Project(SetupSkippable, Entity):
 
         return GitRepo(self.fs_storage_mount_path, compute_node)
 
+    async def has_work_to_push(self) -> bool:
+        """This project is a git checkout with changes not committed, or commits its remote lacks: a deploy
+        refuses them."""
+        from flow_sdk.assets.hub_repo_sync import git_source_state  # noqa: PLC0415
+
+        root = self.fs_storage_mount_path
+        state = await asyncio.to_thread(git_source_state, Path(root)) if root else None
+        return state is not None and state.refusal() is not None
+
+    async def commit_and_push(self) -> None:
+        """Commit this checkout's changes and push them, so a deploy can run them. With no remote of its own the
+        commit is the whole job: the hub repo is its remote. Raises with git's reason when it cannot."""
+        from flow_sdk.assets.git_publish import AssetPublishCode, AssetPublishError  # noqa: PLC0415
+        from flow_sdk.assets.hub_repo_sync import git_source_state, paths_to_commit  # noqa: PLC0415
+
+        checkout = Path(self.fs_storage_mount_path)
+        repo = await self.git_workdir()
+        paths = await asyncio.to_thread(paths_to_commit, checkout)
+        pushed = await (repo.push(paths=paths) if paths else repo.push_commits())
+        if pushed.ok:
+            return
+        state = await asyncio.to_thread(git_source_state, checkout)
+        if pushed.committed and state is not None and not state.remote:
+            return
+        code = AssetPublishCode.NOT_PUSHED if pushed.committed or not paths else AssetPublishCode.NOT_COMMITTED
+        raise AssetPublishError(code, f"Could not commit and push your changes: {pushed.message}")
+
     async def get_compute_node(self):
         from flow_sdk.config import default_service_config
 
@@ -3389,6 +3416,7 @@ class Project(SetupSkippable, Entity):
         monitor_key: bool = False,
         deployment_id: Optional[str] = None,
         mode_fields: Optional[dict] = None,
+        commit_changes: bool = False,
     ) -> dict:
         """Place this project on a machine with ``main_agent`` answering there. ``provider="local"`` is this
         computer's one local deployment (serving the main agent); any other runs ``DEPLOYMENT_STEPS``."""
@@ -3418,6 +3446,7 @@ class Project(SetupSkippable, Entity):
             source_kind=source_kind,
             source_ref=source_ref,
             mode_fields=mode_fields,
+            commit_changes=commit_changes,
         )
 
     @action.post(action_name="secrets_use_mine")
@@ -3435,7 +3464,7 @@ class Project(SetupSkippable, Entity):
     @action.post(action_name="deploy")
     async def deploy_action(self, body: DeployRequest) -> "ApiResponse":
         """`POST /project/<id>/deploy {provider, environment, machine_size, source_kind, source_ref,
-        main_agent_id, token_allocation, deployment_id, values}` — place this project on a machine.
+        main_agent_id, token_allocation, deployment_id, values, commit_changes}` — place this project on a machine.
 
         ``main_agent_id`` absent: the project's ``mainAgent`` recommendation; ``""``: no agent. A cloud
         deploy publishes, plans and checks readiness (project credentials + the main agent's needs) before
@@ -3476,6 +3505,7 @@ class Project(SetupSkippable, Entity):
                 monitor_key=body.monitor_key,
                 deployment_id=body.deployment_id,
                 mode_fields=body.mode_fields,
+                commit_changes=body.commit_changes,
             )
         except DeployRunning as exc:
             return ApiFailResponse(status_code=409, message=str(exc), data={"code": "deploy_running"})

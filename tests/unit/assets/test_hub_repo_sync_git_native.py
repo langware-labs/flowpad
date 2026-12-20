@@ -191,3 +191,73 @@ async def test_a_hub_repo_wiped_under_a_used_mirror_takes_the_history_again(worl
     _git(project, "commit", "-qam", "second")
 
     assert await _publish(mirror, project) == _git(hub, "rev-parse", "main") == _git(project, "rev-parse", "HEAD")
+
+
+@pytest.fixture
+async def checkout(world, tmp_path: Path):
+    """The world's project as a ``Project``, with a remote of its own."""
+    from flow_sdk.builtin.project import Project
+
+    _, folder, mirror = world
+    remote = _bare(tmp_path / "remote.git")
+    _git(folder, "config", "user.name", "a")
+    _git(folder, "config", "user.email", "a@x")
+    _git(folder, "remote", "add", "origin", str(remote))
+    _git(folder, "push", "-qu", "origin", "main")
+    project = Project(name=tmp_path.name, fs_storage_mount_path=str(folder))
+    await project.save()
+    return project, folder, remote, mirror
+
+
+async def test_a_deploy_that_commits_takes_every_change_but_the_secrets(checkout):
+    project, folder, remote, mirror = checkout
+    assert await project.has_work_to_push() is False
+    (folder / "README.md").rename(folder / "INTRO.md")
+    (folder / "תשובות").mkdir()
+    (folder / "תשובות" / "שלום.md").write_text("hi\n")
+    (folder / "תשובות" / ".env").write_text("KEY=1\n")
+    assert await project.has_work_to_push() is True
+
+    await project.commit_and_push()
+
+    assert _git(remote, "rev-parse", "main") == _git(folder, "rev-parse", "HEAD")
+    listed = _git(folder, "-c", "core.quotepath=off", "ls-files").splitlines()
+    assert sorted(listed) == [".gitignore", "INTRO.md", "תשובות/שלום.md"], "an .env never travels"
+    assert await project.has_work_to_push() is False
+    await _publish(mirror, folder)
+
+
+async def test_a_push_that_fails_stops_with_gits_reason(checkout):
+    project, folder, remote, _ = checkout
+    (folder / "README.md").write_text("edited\n")
+    shutil.rmtree(remote)
+    with pytest.raises(AssetPublishError, match="Could not commit and push your changes") as refused:
+        await project.commit_and_push()
+    assert refused.value.code is AssetPublishCode.NOT_PUSHED
+
+
+async def test_the_commit_step_leads_the_deploy_only_when_asked_and_stops_it(checkout, monkeypatch):
+    from flow_sdk.activity import monitor
+    from flow_sdk.builtin import agent_cloud_deploy
+
+    project, folder, remote, _ = checkout
+    (folder / "README.md").write_text("edited\n")
+    ran, ended = [], []
+    publish = agent_cloud_deploy.DeployStep("publish", "Publish", lambda _: _ran(ran), inline=True)
+    monkeypatch.setattr(agent_cloud_deploy, "DEPLOYMENT_STEPS", [publish])
+    shutil.rmtree(remote)
+    stop = monitor.subscribe(lambda root, _: ended.append(root.spec()) if root.is_terminal else None)
+    try:
+        with pytest.raises(AssetPublishError, match="Could not commit and push"):
+            await agent_cloud_deploy.run_deployment_steps(project, project.typeid, commit_changes=True)
+    finally:
+        stop()
+    assert [(step.name, step.state) for step in ended[-1].children] == [
+        ("commit", "failed"),
+        ("publish", "interrupted"),
+    ]
+    assert ran == []
+
+
+async def _ran(log: list[str]) -> None:
+    log.append("publish")

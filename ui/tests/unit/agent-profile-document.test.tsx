@@ -1,9 +1,10 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import * as hubRuntime from '@sdk/utils/hub-runtime';
-import { Agent, FSRef, TypeId, type AssetDocument } from '@sdk';
+import { Agent, Deployment, FSRef, TypeId, type AssetDocument } from '@sdk';
 import { AgentProfileEditor } from '@src/components/assets/editor/agent-profile/AgentProfileEditor';
 import { TooltipProvider } from '@src/components/ui/tooltip';
 
@@ -18,11 +19,15 @@ vi.mock('@src/components/assets/editor/agent-profile/AgentPlacesColumn', () => (
   AgentPlacesColumn: () => <div data-testid="agent-places" />,
 }));
 vi.mock('@src/components/assets/editor/agent-profile/use-agent-places', () => ({
-  useAgentPlaces: () => ({ places: [], settled: true, reload: () => Promise.resolve() }),
+  useAgentPlaces: () => ({ places: placed.rows, settled: true, reload: () => Promise.resolve() }),
+  isPublicPlace: () => false,
 }));
+const placed = vi.hoisted(() => ({ rows: [] as { deployment: unknown; is_local: boolean }[] }));
 // The chat that tries the agent has its own tests.
 vi.mock('@src/components/assets/editor/agent-profile/DeployedAgentChatPanel', () => ({
-  DeployedAgentChatPanel: () => <div data-testid="try-chat" />,
+  DeployedAgentChatPanel: ({ trying }: { trying: { next: boolean; onAnswered: () => void } }) => (
+    <button data-testid="try-chat" data-next={trying.next} onClick={trying.onAnswered} />
+  ),
 }));
 vi.mock('@src/components/assets/editor/agent-profile/use-agent-mcp-sync', () => ({ useAgentMcpSync: () => undefined }));
 // Milkdown needs a real browser; a textarea stands in for the markdown editor.
@@ -67,6 +72,7 @@ vi.mock('@sdk/react/hooks', async (original) => ({
 }));
 afterEach(() => {
   cleanup();
+  placed.rows = [];
   vi.restoreAllMocks();
 });
 
@@ -103,11 +109,13 @@ function fixture(extraFields: Record<string, unknown> = {}, agentFields: Record<
   const entitySave = vi.spyOn(agent, 'save');
   const markEdit = vi.spyOn(agent, 'markEdit').mockImplementation(() => undefined);
   render(
-    <MemoryRouter>
-      <TooltipProvider>
-        <AgentProfileEditor agent={agent} mainRef={mainRef} />
-      </TooltipProvider>
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <TooltipProvider>
+          <AgentProfileEditor agent={agent} mainRef={mainRef} />
+        </TooltipProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
   return {
     update,
@@ -120,6 +128,12 @@ function fixture(extraFields: Record<string, unknown> = {}, agentFields: Record<
   };
 }
 
+/** Written instructions are folded to their title. */
+const openInstructions = async () => {
+  fireEvent.click(await screen.findByTestId('agent-instructions-toggle'));
+  return screen.findByRole('textbox', { name: 'System prompt' });
+};
+
 const openAdvanced = async () => {
   fireEvent.mouseDown(await screen.findByTestId('agent-tab-settings'), { button: 0 });
   fireEvent.click(await screen.findByTestId('advanced-settings'));
@@ -128,7 +142,7 @@ const openAdvanced = async () => {
 describe('Agent profile document adapter', () => {
   it('sends one typed occurrence patch and no raw or entity write', async () => {
     const f = fixture();
-    const prompt = await screen.findByRole('textbox', { name: 'System prompt' });
+    const prompt = await openInstructions();
     fireEvent.change(prompt, { target: { value: 'My prompt' } });
     fireEvent.blur(prompt);
     await waitFor(() => expect(f.update).toHaveBeenCalledTimes(1));
@@ -138,7 +152,7 @@ describe('Agent profile document adapter', () => {
   });
   it('a blur with nothing changed writes nothing and is not an edit', async () => {
     const f = fixture();
-    fireEvent.blur(await screen.findByRole('textbox', { name: 'System prompt' }));
+    fireEvent.blur(await openInstructions());
     fireEvent.blur(screen.getByRole('textbox', { name: 'Agent title' }));
     await new Promise((r) => setTimeout(r, 50));
     expect(f.update).not.toHaveBeenCalled();
@@ -149,6 +163,7 @@ describe('Agent profile document adapter', () => {
   });
   it('edits the prompt full screen and saves it once on exit', async () => {
     const f = fixture();
+    await openInstructions();
     fireEvent.click(await screen.findByTestId('full-screen-open'));
     // One editor at a time: the inline one gives way to the full-screen one.
     expect(screen.getAllByRole('textbox', { name: 'System prompt' })).toHaveLength(1);
@@ -226,11 +241,13 @@ describe('Unreadable definition', () => {
     vi.spyOn(mainRef, 'readDocument').mockRejectedValue(new Error('document is not implemented on the hub'));
     vi.spyOn(mainRef, 'exists').mockResolvedValue(true);
     render(
-      <MemoryRouter>
-        <TooltipProvider>
-          <AgentProfileEditor agent={agent} mainRef={mainRef} />
-        </TooltipProvider>
-      </MemoryRouter>,
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <TooltipProvider>
+            <AgentProfileEditor agent={agent} mainRef={mainRef} />
+          </TooltipProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
     const alert = await screen.findByTestId('agent-definition-error');
     expect(alert).toHaveTextContent('document is not implemented on the hub');
@@ -271,16 +288,68 @@ describe('A reader on the hub', () => {
     vi.spyOn(mainRef, 'readDocument').mockRejectedValue(new Error('document is not implemented on the hub'));
     const Where = () => <div data-testid="where">{useLocation().pathname + useLocation().search}</div>;
     render(
-      <MemoryRouter initialEntries={['/dock/hub']}>
-        <TooltipProvider>
-          <Routes>
-            <Route path="/dock/hub" element={<AgentProfileEditor agent={agent} mainRef={mainRef} />} />
-            <Route path="/launch" element={<Where />} />
-          </Routes>
-        </TooltipProvider>
-      </MemoryRouter>,
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/dock/hub']}>
+          <TooltipProvider>
+            <Routes>
+              <Route path="/dock/hub" element={<AgentProfileEditor agent={agent} mainRef={mainRef} />} />
+              <Route path="/launch" element={<Where />} />
+            </Routes>
+          </TooltipProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
     fireEvent.click(await screen.findByTestId('agent-run'));
     expect(await screen.findByTestId('where')).toHaveTextContent(`/launch?agent=${agent.id}`);
+  });
+});
+
+describe('Try, deploy, update', () => {
+  const cloud = (id: string, name: string) => {
+    const deployment = new Deployment({
+      id,
+      name,
+      target: { provider: 'e2b', scope: 'machine' },
+      source_revision: 'a'.repeat(40),
+    } as never);
+    vi.spyOn(deployment, 'localVersion').mockResolvedValue({
+      commit: 'b'.repeat(40),
+      newer: 0,
+      uncommitted: 1,
+      unpushed: 0,
+    });
+    const update = vi.spyOn(deployment, 'update').mockResolvedValue({ pending_upgrade: null });
+    placed.rows.push({ deployment, is_local: false });
+    return update;
+  };
+  const HAIFA = '22222222-2222-4222-8222-222222222222';
+  const CENTER = '33333333-3333-4333-8333-333333333333';
+
+  it('the instructions are folded; Deploy is quiet until the agent answered, and then stands out', async () => {
+    fixture();
+    expect(await screen.findByTestId('try-chat')).toHaveAttribute('data-next', 'true');
+    expect(screen.queryByRole('textbox', { name: 'System prompt' })).toBeNull();
+    expect(screen.getByTestId('agent-deploy')).not.toHaveClass('bg-primary');
+    fireEvent.click(screen.getByTestId('try-chat'));
+    expect(screen.getByTestId('agent-deploy')).toHaveClass('bg-primary');
+    expect(screen.getByTestId('try-chat')).toHaveAttribute('data-next', 'false');
+  });
+
+  it('a change on one cloud machine is updated in one press, uncommitted work included', async () => {
+    const update = cloud(CENTER, 'Center');
+    fixture();
+    fireEvent.click(await screen.findByTestId('agent-update'));
+    expect(update).toHaveBeenCalledWith({ publish: true, commitChanges: true, now: true });
+    expect(screen.getByTestId('agent-deploy')).not.toHaveClass('bg-primary');
+    await waitFor(() => expect(screen.getByTestId('agent-update')).toBeEnabled());
+  });
+
+  it('on several machines Update opens their list, and updates none', async () => {
+    const updates = [cloud(CENTER, 'Center'), cloud(HAIFA, 'Haifa')];
+    fixture();
+    fireEvent.click(await screen.findByTestId('agent-update'));
+    expect(await screen.findByTestId('agent-places')).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-update')).toBeNull();
+    for (const update of updates) expect(update).not.toHaveBeenCalled();
   });
 });

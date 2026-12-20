@@ -2390,8 +2390,24 @@ msgid "{uncommitted, plural, one {# changed file is not committed. Commit it to 
 msgstr "{uncommitted, plural, one {ملف معدّل واحد لم يُحفظ في commit. نفّذ commit لنشره من هنا.} other {# ملفات معدّلة لم تُحفظ في commit. نفّذ commit لنشرها من هنا.}}"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "{uncommitted} changes not committed — {then}"
-msgstr "{uncommitted} تغييرات غير محفوظة في commit — {then}"
+msgid "{uncommitted, plural, one {Launch also commits and pushes your 1 change.} other {Launch also commits and pushes your # changes.}}"
+msgstr ""
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+msgid "{uncommitted, plural, one {Launch also commits your 1 change.} other {Launch also commits your # changes.}}"
+msgstr ""
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+msgid "{uncommitted, plural, one {Launch commits and pushes this 1 change} other {Launch commits and pushes these # changes}}"
+msgstr ""
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+msgid "{uncommitted, plural, one {Launch commits this 1 change} other {Launch commits these # changes}}"
+msgstr ""
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+#~ msgid "{uncommitted} changes not committed — {then}"
+#~ msgstr "{uncommitted} تغييرات غير محفوظة في commit — {then}"
 
 #: src/components/project-setup/ProjectSetupDialog.tsx
 msgid "{unfinished} did not finish"
@@ -2406,8 +2422,16 @@ msgid "{unpushed, plural, one {# commit is not pushed. Push it to publish it fro
 msgstr "{unpushed, plural, one {commit واحد لم يُدفع. نفّذ push لنشره من هنا.} other {# commits لم تُدفع. نفّذ push لنشرها من هنا.}}"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "{unpushed} commits not pushed — push, then deploy"
-msgstr "{unpushed} commits لم تُدفع — نفّذ push ثم انشر"
+msgid "{unpushed, plural, one {Launch also pushes your 1 commit.} other {Launch also pushes your # commits.}}"
+msgstr ""
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+msgid "{unpushed, plural, one {Launch pushes this 1 commit} other {Launch pushes these # commits}}"
+msgstr ""
+
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+#~ msgid "{unpushed} commits not pushed — push, then deploy"
+#~ msgstr "{unpushed} commits لم تُدفع — نفّذ push ثم انشر"
 
 #: src/components/assets/editor/skill/UsagePanel.tsx
 msgid "{unpushedCount} unpushed — Improve runs only on a clean-git asset."
@@ -2881,8 +2905,8 @@ msgid "1 change not applied"
 msgstr "لم يُطبَّق تغيير واحد"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "1 change not committed — {then}"
-msgstr "تغيير واحد غير محفوظ في commit — {then}"
+#~ msgid "1 change not committed — {then}"
+#~ msgstr "تغيير واحد غير محفوظ في commit — {then}"
 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "1 change not published"
@@ -2893,8 +2917,8 @@ msgstr "تغيير واحد غير منشور"
 #~ msgstr "عملية نشر سحابية واحدة"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "1 commit not pushed — push, then deploy"
-msgstr "commit واحد لم يُدفع — نفّذ push ثم انشر"
+#~ msgid "1 commit not pushed — push, then deploy"
+#~ msgstr "commit واحد لم يُدفع — نفّذ push ثم انشر"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "1 credential missing — it can be set later in the agent's Settings."
@@ -4873,6 +4897,10 @@ msgstr "أيضًا"
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "also {0}"
 #~ msgstr ""
+
+#: src/components/assets/editor/agent-profile/AgentUpdateButton.tsx
+msgid "Also commits and pushes your changes"
+msgstr ""
 
 #: src/components/assets/confirm-project-delete.ts
 msgid "Also delete the project folder from my computer"
@@ -7157,7 +7185,6 @@ msgstr "تعذّر التحديث الآن — يُعرض آخر قائمة تم
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
@@ -9005,8 +9032,6 @@ msgstr "تعليقات على هذا المستند"
 msgid "commit"
 msgstr "commit"
 
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/skill/UsagePanel.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
@@ -9044,12 +9069,12 @@ msgstr "إيداع كل التغييرات المعلّقة ثم دفعها"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "Commit and push"
-msgstr "Commit و push"
+#~ msgid "Commit and push"
+#~ msgstr "Commit و push"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "commit and push, then deploy"
-msgstr "نفّذ commit و push ثم انشر"
+#~ msgid "commit and push, then deploy"
+#~ msgstr "نفّذ commit و push ثم انشر"
 
 #: src/components/settings-view/settings-utils.ts
 msgid "Commit Attribution"
@@ -9073,8 +9098,8 @@ msgid "Commit your changes to share them"
 msgstr "يجب تثبيت التغييرات لمشاركتها"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "commit, then deploy"
-msgstr "نفّذ commit ثم انشر"
+#~ msgid "commit, then deploy"
+#~ msgstr "نفّذ commit ثم انشر"
 
 #: src/components/assets/editor/skill/UsagePanel.tsx
 msgid "Commit/clean this asset first — Improve runs only on a clean-git asset."
@@ -10137,8 +10162,6 @@ msgstr "تعذّر التصنيف"
 msgid "Could not collect the context"
 msgstr "تعذّر جمع السياق"
 
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/hooks/use-git-share-gate.ts
 #: src/hooks/use-git-share-gate.ts
 msgid "Could not commit and push"
@@ -10442,8 +10465,8 @@ msgid "Could not list budgets: {loadError}"
 msgstr "تعذّر عرض الميزانيات: {loadError}"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "Could not list the changes"
-msgstr "تعذر عرض قائمة التغييرات"
+#~ msgid "Could not list the changes"
+#~ msgstr "تعذر عرض قائمة التغييرات"
 
 #: src/components/project-home/ProjectCloudProjectCard.tsx
 msgid "Could not list the projects."
@@ -18682,6 +18705,7 @@ msgstr "مرجع التعليمات"
 
 #: src/components/assets/editor/agent-profile/AgentBuildTab.tsx
 #: src/components/assets/editor/agent-profile/AgentBuildTab.tsx
+#: src/components/assets/editor/agent-profile/AgentBuildTab.tsx
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/pages/flow-page/content-panel/user-dropdown/user-dropdown.tsx
@@ -19056,8 +19080,6 @@ msgstr "يبدو أنه غير مثبّت على جهازكم. هل تريدون
 msgid "It failed without saying why."
 msgstr "فشل التشغيل دون ذكر السبب."
 
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
@@ -27742,8 +27764,8 @@ msgid "Pick a run to see why it ran, what it did, and what went wrong."
 msgstr "يمكن اختيار تشغيل لمعرفة سبب تشغيله وما نفّذه وما الذي حدث من خطأ."
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
-msgid "Pick a size to see the price"
-msgstr "اختر حجماً لعرض السعر"
+#~ msgid "Pick a size to see the price"
+#~ msgstr "اختر حجماً لعرض السعر"
 
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Pick a tag to say when a message belongs there."
@@ -28460,8 +28482,8 @@ msgid "Project Commands (.claude/commands/)"
 msgstr "أوامر المشروع (.claude/commands/)"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "Project committed and pushed"
-msgstr "المشروع محفوظ في commit ومدفوع"
+#~ msgid "Project committed and pushed"
+#~ msgstr "المشروع محفوظ في commit ومدفوع"
 
 #: src/i18n/pref-labels.ts
 msgid "Project create"
@@ -29041,7 +29063,6 @@ msgid "Pulling…"
 msgstr "جاري السحب…"
 
 #: src/components/assets/ContextFolderGitBadge.tsx
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/assets/PushContextFolderDialog.tsx
 msgid "Push"
 msgstr "دفع"
@@ -37379,6 +37400,11 @@ msgstr "لا يوفّر المزوّد الجديد النماذج المضبو�
 msgid "The new version"
 msgstr "الإصدار الجديد"
 
+#. placeholder {0}: cloud[0].name
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+msgid "The new version is going to {0}. New messages wait until it ends."
+msgstr ""
+
 #: src/components/inbound/ConnectNumberDialog.tsx
 msgid "The number before the colon in the bot token."
 msgstr "الرقم قبل النقطتين في رمز البوت."
@@ -38554,8 +38580,8 @@ msgid "This project has no folder on disk and can't be opened."
 msgstr "لا يوجد لهذا المشروع مجلد على القرص، لذلك يتعذّر فتحه."
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
-msgid "This project has no folder on this computer."
-msgstr "لا يوجد لهذا المشروع مجلد على هذا الكمبيوتر."
+#~ msgid "This project has no folder on this computer."
+#~ msgstr "لا يوجد لهذا المشروع مجلد على هذا الكمبيوتر."
 
 #: src/pages/hub-project/HubProjectGitView.tsx
 msgid "This project has no hosted repository yet."
@@ -39464,6 +39490,7 @@ msgstr ""
 msgid "Try"
 msgstr "تجربة"
 
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 #: src/components/cost-dashboard/CostDashboard.tsx
@@ -39504,6 +39531,10 @@ msgstr "جرّبوه"
 #: src/components/automations/MessageRulePage.tsx
 msgid "Try it on recent messages"
 msgstr "جرِّبوها على الرسائل الأخيرة"
+
+#: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
+msgid "Try your agent before you deploy"
+msgstr ""
 
 #: src/pages/hub-home/first-agent/DeskAgentSteps.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
@@ -39944,8 +39975,10 @@ msgstr "محدّث"
 #~ msgid "Up, with problems: {0}"
 #~ msgstr ""
 
+#: src/components/assets/editor/agent-profile/AgentUpdateButton.tsx
 #: src/components/credentials/CredentialEditDialog.tsx
 #: src/components/hooks-view/HookEditor.tsx
+#: src/components/project-deployments/DeploymentRow.tsx
 #: src/components/project-deployments/DeploymentSettings.tsx
 #: src/components/project-deployments/DeploymentSettings.tsx
 msgid "Update"
@@ -40077,7 +40110,9 @@ msgstr "التحديثات والصيانة"
 msgid "Updating plan"
 msgstr "يحدّث الخطة"
 
+#: src/components/assets/editor/agent-profile/AgentUpdateButton.tsx
 #: src/components/conversation/MembersAvatarStack.tsx
+#: src/components/project-deployments/DeploymentRow.tsx
 msgid "Updating…"
 msgstr "جاري التحديث…"
 
@@ -40657,6 +40692,12 @@ msgstr "الإصدار"
 #: src/components/project-deployments/DeploymentSettings.tsx
 msgid "Version {0}"
 msgstr "الإصدار {0}"
+
+#. placeholder {0}: upgrade.version.number
+#. placeholder {1}: cloud[0].name
+#: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
+msgid "Version {0} is going to {1}. New messages wait until it ends."
+msgstr ""
 
 #: src/components/project-deployments/DeploymentContext.tsx
 msgid "version {number}"

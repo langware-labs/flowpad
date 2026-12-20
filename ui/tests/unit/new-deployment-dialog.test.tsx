@@ -1,25 +1,40 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 /**
- * New deployment — a cloud machine in two steps: billing + size (price shown once picked), Next,
+ * New deployment — a cloud machine in two steps: billing + size (hourly and Small already picked), Next,
  * then the setup (checklist, environment, values, tokens) and Launch. This computer is not offered.
  */
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Agent, credentialsService, Deployment, Project } from '@sdk';
 import { notify } from '@src/notifications';
 
 // What the checklist reports for Launch; each test may set it.
-const checklist = vi.hoisted(() => ({ ready: null as boolean | null }));
-vi.mock('@src/components/assets/editor/agent-profile/AgentDeployChecklist', async () => {
+const checklist = vi.hoisted(() => ({ ready: null as boolean | null, pending: null as object | null }));
+vi.mock('@src/components/assets/editor/agent-profile/AgentDeployChecklist', async (original) => {
   const { useEffect } = await import('react');
   return {
-    AgentDeployChecklist: ({ onReadinessChange }: { onReadinessChange?: (ready: boolean | null) => void }) => {
+    ...(await original<object>()),
+    AgentDeployChecklist: (props: {
+      onReadinessChange?: (ready: boolean | null) => void;
+      onPendingChange?: (pending: object | null) => void;
+    }) => {
+      const { onReadinessChange, onPendingChange } = props;
       useEffect(() => onReadinessChange?.(checklist.ready), [onReadinessChange]);
+      useEffect(() => onPendingChange?.(checklist.pending), [onPendingChange]);
       return <div data-testid="mock-checklist" />;
     },
   };
 });
+// The deploy's own report; `endDeploy` ends it.
+const reports = vi.hoisted(() => ({ onEnded: null as ((completed: boolean) => void) | null }));
+vi.mock('@src/components/assets/editor/agent-profile/DeployProgress', () => ({
+  DeployProgress: ({ onEnded }: { onEnded: (completed: boolean) => void }) => {
+    reports.onEnded = onEnded;
+    return <div data-testid="mock-progress" />;
+  },
+}));
+const endDeploy = (completed: boolean) => act(() => reports.onEnded?.(completed));
 vi.mock('@src/notifications', () => ({
   notify: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() },
 }));
@@ -43,6 +58,7 @@ afterEach(() => {
   published.providers = ['e2b', 'gcp_vm'];
   published.isLoading = false;
   checklist.ready = null;
+  checklist.pending = null;
 });
 
 /** Step 1: billing and size, then Next into step 2. */
@@ -93,19 +109,22 @@ function renderDialog(presetMainAgentId: string | null = null, recommended: stri
 }
 
 describe('New deployment', () => {
-  it('step 1 offers hourly and monthly, three plain sizes, and the price only once a size is picked', () => {
+  it('step 1 offers hourly and monthly, three plain sizes, with hourly and Small already picked', () => {
     renderDialog();
     expect(screen.queryByTestId('new-deployment-type-local')).toBeNull();
     expect(screen.getByTestId('new-deployment-billing-hourly')).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByTestId('new-deployment-size-md')).toHaveTextContent('Medium');
     // What a size means is written under it (with RAM named), not hidden in a tooltip.
     expect(screen.getByTestId('new-deployment-size-md')).toHaveTextContent('2 CPU · 4 GB RAM');
-    expect(screen.getByTestId('new-deployment-next')).toBeDisabled();
+    expect(screen.getByTestId('new-deployment-size-sm')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('new-deployment-price')).toHaveTextContent('/ hour');
+    expect(screen.getByTestId('new-deployment-next')).toBeEnabled();
     fireEvent.click(screen.getByTestId('new-deployment-size-md'));
     expect(screen.getByTestId('new-deployment-price')).toHaveTextContent('$0.28 / hour');
     fireEvent.click(screen.getByTestId('new-deployment-billing-monthly'));
-    // Switching billing clears the size: its price would be another machine's.
-    expect(screen.getByTestId('new-deployment-next')).toBeDisabled();
+    // Switching billing keeps the size, at its price there.
+    expect(screen.getByTestId('new-deployment-size-md')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('new-deployment-price')).toHaveTextContent('/ month');
     fireEvent.click(screen.getByTestId('new-deployment-size-lg'));
     expect(screen.getByTestId('new-deployment-price')).toHaveTextContent('$336 / month');
     expect(screen.getByTestId('new-deployment-size-lg')).toHaveTextContent('8 CPU · 32 GB RAM');
@@ -187,6 +206,46 @@ describe('New deployment', () => {
     await waitFor(() => expect(screen.getByTestId('new-deployment-launch')).toBeDisabled());
     fireEvent.click(screen.getByTestId('new-deployment-blocked'));
     expect(screen.getByTestId('new-deployment-tab-code-button')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('changes not committed do not stop Launch: it says it commits and pushes them, and asks the deploy to', async () => {
+    checklist.ready = true;
+    checklist.pending = { uncommitted: 2, unpushed: 0, hasRemote: true };
+    const { deploy } = renderDialog(AGENT_ID);
+    pick('hourly', 'sm');
+    expect(await screen.findByTestId('new-deployment-commits')).toHaveTextContent(
+      'Launch also commits and pushes your 2 changes.',
+    );
+    fireEvent.click(screen.getByTestId('new-deployment-commits'));
+    expect(screen.getByTestId('new-deployment-tab-code-button')).toHaveAttribute('aria-selected', 'true');
+    // The tab lists the files under its own heading: not said twice.
+    expect(screen.queryByTestId('new-deployment-commits')).toBeNull();
+    fireEvent.click(screen.getByTestId('new-deployment-launch'));
+    // The HEAD read before the commit is not the one that deploys.
+    await waitFor(() =>
+      expect(deploy).toHaveBeenCalledWith(expect.objectContaining({ commitChanges: true, sourceRef: null })),
+    );
+  });
+
+  it('a deploy that failed is tried again on the same placement, with the same choices', async () => {
+    const { deploy } = renderDialog(AGENT_ID);
+    const activity = { path: 'deploy', subject_entity: 'project-66666666-6666-4666-8666-666666666666' };
+    deploy.mockResolvedValue({ activity, deployment_id: 'dep-9' } as never);
+    pick('monthly', 'md');
+    await waitFor(() =>
+      expect(screen.getByTestId('new-deployment-source-ref')).toHaveAttribute('placeholder', 'abc123'),
+    );
+    fireEvent.click(screen.getByTestId('new-deployment-launch'));
+    await screen.findByTestId('new-deployment-progress');
+    expect(screen.queryByTestId('new-deployment-retry')).toBeNull();
+    endDeploy(false);
+    fireEvent.click(await screen.findByTestId('new-deployment-retry'));
+    await waitFor(() => expect(deploy).toHaveBeenCalledTimes(2));
+    expect(deploy.mock.calls[1][0]).toEqual({ ...deploy.mock.calls[0][0], deploymentId: 'dep-9' });
+    await waitFor(() => expect(screen.queryByTestId('new-deployment-retry')).toBeNull());
+    endDeploy(true);
+    expect(await screen.findByText('Done')).toBeInTheDocument();
+    expect(screen.queryByTestId('new-deployment-retry')).toBeNull();
   });
 
   it('Back returns to step 1 with the pick kept', () => {
