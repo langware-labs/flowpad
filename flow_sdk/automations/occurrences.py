@@ -17,6 +17,8 @@ from flow_sdk.schema.data_spec.automation_spec import AutomationOccurrence, Auto
 
 #: Rows read from each rule's log: the past window of a rule that runs all day long.
 ROWS_PER_RULE = 500
+#: A failed run's reason on a calendar row — the list is polled, and the run itself keeps the whole text.
+ERROR_MAX_CHARS = 300
 #: The most single fires one rule gives a window (a daily rule over the whole window fits well inside).
 MAX_FIRES = 200
 
@@ -97,8 +99,10 @@ def _ran(run: AutomationRun) -> str:
 
 
 def _why_failed(run: AutomationRun) -> Optional[str]:
-    """A failed run's reason: its error, else the sentence the log gave it. None for a run that did not fail."""
-    return (run.error or run.why or None) if run.status == "failed" else None
+    """A failed run's own reason, cut to what a calendar row carries (the run itself keeps all of it)."""
+    if run.status != "failed" or not run.error:
+        return None
+    return run.error if len(run.error) <= ERROR_MAX_CHARS else run.error[:ERROR_MAX_CHARS] + "…"
 
 
 async def occurrences(start: datetime, end: datetime, *, now: Optional[datetime] = None) -> list[AutomationOccurrence]:
@@ -135,11 +139,14 @@ async def occurrences(start: datetime, end: datetime, *, now: Optional[datetime]
             if dense:
                 day = at.astimezone().date()
                 held = found.get(day.isoformat())
+                # A day that failed stands for its latest FAILED run: the reason and the run it opens are one.
+                shown = held if held is not None and held.status == "failed" and run.status != "failed" else None
                 found[day.isoformat()] = AutomationOccurrence(
-                    id=f"{rule.id}_{day.isoformat()}", start=_all_day(day), run_id=run.id,
-                    status=_day_status(held, _ran(run)),
-                    runs=(held.runs if held else 0) + 1, agentic_process_id=run.agentic_process_id,
-                    error=_why_failed(run) or (held.error if held else None), **common,
+                    id=f"{rule.id}_{day.isoformat()}", start=_all_day(day),
+                    status=_day_status(held, _ran(run)), runs=(held.runs if held else 0) + 1,
+                    run_id=shown.run_id if shown else run.id,
+                    agentic_process_id=shown.agentic_process_id if shown else run.agentic_process_id,
+                    error=shown.error if shown else _why_failed(run), **common,
                 )
             else:
                 found[run.ts] = AutomationOccurrence(
@@ -154,11 +161,10 @@ async def occurrences(start: datetime, end: datetime, *, now: Optional[datetime]
                         id=f"{rule.id}_{int(at.timestamp())}", start=at.isoformat(), status="upcoming", **common)
                 else:
                     held = found.get(key)
-                    found[key] = AutomationOccurrence(
-                        id=f"{rule.id}_{key}", start=_all_day(at), runs=held.runs if held else 0,
-                        status=_day_status(held, "upcoming"),
-                        run_id=held.run_id if held else None, error=held.error if held else None,
-                        agentic_process_id=held.agentic_process_id if held else None, **common)
+                    found[key] = (
+                        held.model_copy(update={"status": _day_status(held, "upcoming")}) if held is not None
+                        else AutomationOccurrence(id=f"{rule.id}_{key}", start=_all_day(at), status="upcoming", **common)
+                    )
         out.extend(found.values())
     out.sort(key=lambda o: (o.start, o.name.casefold(), o.id))
     return out

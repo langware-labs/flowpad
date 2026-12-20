@@ -348,10 +348,10 @@ class AutomationOccurrence(DataSpec):
     status: OccurrenceStatus = "upcoming"
     #: How many times it ran: 1 for a past fire, the day's count for an all-day row.
     runs: int = 0
-    #: The latest run this row stands for, and the session it started.
+    #: The run this row stands for (an all-day row: the day's latest, or its latest failed one), and its session.
     run_id: Optional[str] = None
     agentic_process_id: Optional[str] = None
-    #: What went wrong, for a row that failed: the failed run's own words (the day's latest, on an all-day row).
+    #: What went wrong, for a row that failed: that run's own words, cut short.
     error: Optional[str] = None
     #: A one-time callback a session set for itself: that session, and its name.
     session_type_id: Optional[str] = None

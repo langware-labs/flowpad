@@ -36,3 +36,9 @@ export function useHowOften(): (run: AutomationOccurrence) => string {
     }
   };
 }
+
+/** How a run ended, in a word; nothing for one still to come. */
+export function useEnded(): (run: AutomationOccurrence) => string {
+  const { t } = useLingui();
+  return (run) => ({ done: t`Done`, failed: t`Failed`, running: t`Running`, upcoming: '' })[run.status];
+}

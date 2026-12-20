@@ -11,7 +11,7 @@ import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { dayAndTime, formatter, type AutomationRun } from './calendar-entries';
-import { useHowOften } from './run-words';
+import { useEnded, useHowOften } from './run-words';
 
 function Row({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
   return (
@@ -33,6 +33,7 @@ export function AutomationRunPanel({ row, onClose }: Props) {
   const locale = i18n.locale || undefined;
   const words = useAutomationWords();
   const howOften = useHowOften();
+  const ended = useEnded();
   const { navigation } = useDockNavigation();
   const { automation } = useAutomation(row?.run.trigger_id);
   const project = useProjectName(automation?.group === 'project' ? automation.project_id : null);
@@ -65,16 +66,15 @@ export function AutomationRunPanel({ row, onClose }: Props) {
   // "Every day at 8:00 AM"; one that runs all day long says only how often.
   const often = howOften(run);
   const time = formatter(locale, { timeStyle: 'short' }).format(row.start);
-  const rhythm = run.all_day ? often : often ? t`${often} at ${time}` : dayAndTime(row.start, now, locale);
+  const at = dayAndTime(row.start, now, locale);
+  const rhythm = run.all_day ? often : often ? t`${often} at ${time}` : at;
   // A run that went well reads as it does on its row.
   const lastStatus = !last ? '' : last.status === 'succeeded' ? t`Done` : words.status(last.status);
   const session = run.session_name || '';
   // A row that already ran says how THAT run went — and, when it failed, why.
   const ran = run.status !== 'upcoming';
-  const ended = { done: t`Done`, failed: t`Failed`, running: t`Running`, upcoming: '' }[run.status];
-  const ranAt = dayAndTime(row.start, now, locale);
   const times = run.runs;
-  const ranLine = run.all_day ? t`Ran ${times} times` : t`Ran · ${ranAt}`;
+  const ranLine = run.all_day ? t`Ran ${times} times` : t`Ran · ${at}`;
   const trigger = run.trigger_id;
   return (
     <Card className="p-5 text-sm" data-testid="calendar-run" data-entry={row.id}>
@@ -95,7 +95,7 @@ export function AutomationRunPanel({ row, onClose }: Props) {
         >
           <div className="font-medium">
             {ranLine}
-            <span className="text-muted-foreground"> · {ended}</span>
+            <span className="text-muted-foreground"> · {ended(run)}</span>
           </div>
           {run.error && (
             <p dir="auto" className="mt-1 whitespace-pre-wrap break-words text-xs" data-testid="calendar-run-error">
@@ -111,7 +111,7 @@ export function AutomationRunPanel({ row, onClose }: Props) {
           </Row>
         )}
         {next && <Row icon={Clock}>{t`Next run · ${next}`}</Row>}
-        {last && (
+        {last && last.id !== run.run_id && (
           <Row icon={History}>
             {t`Last run · ${lastAt}`}
             <span className="text-muted-foreground"> · {lastStatus}</span>

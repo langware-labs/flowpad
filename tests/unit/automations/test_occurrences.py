@@ -53,6 +53,10 @@ async def test_a_schedule_that_fires_all_day_is_one_all_day_row_a_day(monkeypatc
     assert all(r.all_day for r in rows)
     assert [r.start[:10] for r in rows] == [(NOW + timedelta(days=n)).date().isoformat() for n in range(4)]
     assert (rows[0].runs, rows[0].status) == (3, "upcoming")  # today: ran three times, and still runs
+    # A day that failed stays failed, and stands for the run that failed: its reason and the run it opens.
+    log[1]["error"] = "boom"
+    today = (await _rows(monkeypatch, [often], log))[0]
+    assert (today.runs, today.status, today.error, today.run_id) == (3, "failed", "boom", log[1]["id"])
 
 
 @async_context

@@ -3,7 +3,7 @@ import { memo, useMemo } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { Repeat, Zap } from 'lucide-react';
 import type { DataDriver } from '@sdk';
-import { useHowOften } from './run-words';
+import { useEnded, useHowOften } from './run-words';
 import { cn } from '@src/lib/utils';
 import { sourceGlyphs } from '@src/components/data-sources/source-icon';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
@@ -115,7 +115,7 @@ const RunRow = memo(function RunRow({
   // A callback a session set for itself says which session; anything else, how often it runs.
   const session = run.session_name ?? '';
   const last = !run.session_type_id ? howOften(run) : session ? t`Session · ${session}` : t`Session`;
-  const ended = { done: t`Done`, failed: t`Failed`, running: t`Running`, upcoming: '' }[run.status];
+  const ended = useEnded()(run);
   return (
     <button
       type="button"
