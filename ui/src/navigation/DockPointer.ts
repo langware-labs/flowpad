@@ -35,7 +35,7 @@ import {
 } from '@sdk';
 import { VIEW_SLOTS, ViewSlot, ViewType, VIEWER_REGISTRY } from '../types/ViewType';
 import { stateKey } from '@sdk/page-state';
-import { APP_ROUTE_PARAM, appDockAddress } from './app-dock';
+import { appDockAddress } from './app-dock';
 import { NavigationError, NavigationErrorType } from './NavigationError';
 import { buildDockUrl, isRootAddress, parseDockUrl, parseQueryParams, rootDockAddress } from './url-builder';
 import { isValidView } from './validators';
@@ -2619,7 +2619,12 @@ export class DockPointer implements IDockPointer {
     if (VIEWER_REGISTRY[this.viewType]?.scopeKeyed) {
       return `${pagePrefix}${this.viewType}|${scopeFilterKey(this.scopeFilter ?? ALL_SCOPE_FILTER)}`;
     }
-    if (this.proxyRoute !== null) return `${this.plainKey}/${this.proxyRoute}`;
+    const app = this.appIdentity;
+    if (app) {
+      const route = app.route === undefined ? '' : `/${app.route}`;
+      const subject = app.subject ? `?subject=${encodeURIComponent(app.subject)}` : '';
+      return this.plainKey + route + subject;
+    }
     // The two pointer-REDUCING folds (Preferences drops the pointer entirely,
     // Conversation/Apps keep the host segment). Both emit `plainKey`'s own shape
     // over a reduced pointer, so they share one arm — see `foldedPointer`.
@@ -2651,11 +2656,14 @@ export class DockPointer implements IDockPointer {
     return null;
   }
 
-  /** The mount an app dock names on the proxy serving it (`app/service_endpoint-<id>?route=<mount>`),
-   *  else null. Part of the ADDRESS, though it rides in the options: every app of a placement shares
-   *  the proxy's id, so the mount says which tab it is and a tab saved without it names no app. */
-  private get proxyRoute(): string | null {
-    return appDockAddress(this)?.route ?? null;
+  /** The app's mount and the record it edits are addresses. Runtime and other options are transient. */
+  private get appIdentity(): { route?: string; subject?: string } | null {
+    const app = appDockAddress(this);
+    if (!app) return null;
+    const { route, options } = app;
+    const { subject } = options;
+    if (route === null && !subject) return null;
+    return { route: route ?? undefined, subject: subject || undefined };
   }
 
   /** Identity for a dock that none of `tabHash`'s special arms claim: the page
@@ -2756,11 +2764,12 @@ export class DockPointer implements IDockPointer {
         tabHash: this.tabHash,
       });
     }
-    if (this.proxyRoute !== null) {
+    const app = this.appIdentity;
+    if (app) {
       return JSON.stringify({
         viewType: this.viewType,
         pointer: this.pointer,
-        options: { [APP_ROUTE_PARAM]: this.proxyRoute },
+        options: app,
         tabHash: this.tabHash,
       });
     }

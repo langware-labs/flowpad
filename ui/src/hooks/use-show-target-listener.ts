@@ -1,5 +1,5 @@
 import type { ShowPlacement, ShowTarget } from '@sdk';
-import { AgenticProcess, dataManager, fsStore, tabManager, TypeId, type IEntity } from '@sdk';
+import { AgenticProcess, ConnectionManager, dataManager, fsStore, tabManager, TypeId, type IEntity } from '@sdk';
 import { useEntityOps } from '@sdk/react/hooks';
 import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
 import { sessionIdForDock } from '@src/contexts/view-mode-context';
@@ -14,19 +14,10 @@ import { makeVibeTab } from '@src/tabs/tab-content-lifecycle';
 import { useCallback, useEffect, useRef } from 'react';
 
 /**
- * `flow show` from a process NOT open as a host tab — mint the target as a tab
- * beside the calling process.
- *
- * The verb is one address; the PRESENTATION adapts, and the backend decides it
- * (`placement`, from `tab.show_placement`): a process open as a HOST (Vibe) tab
- * pins the target in its own Display pane (`vibe-workspace` /
- * `asset-vibe-workspace`), so this listener leaves it alone — except a SCREEN,
- * which nests as that tab's child. Any other process has no display pane, so the
- * target becomes what it would have been if the user had opened it: a top-level
- * tab, placed immediately after the process's own tab. A tab still on Vibe `auto`
- * (`placement.enter`) becomes a Vibe tab instead, with the target inside it
- * (`enterVibeForShow`) — the one show that changes how its session is presented. Two sessions shown two
- * ways each get their own answer — it is no longer one app-wide mode.
+ * Place a show beside its session or inside the Vibe workspace selected by the backend.
+ * The workspace handles navigation. For confirmed shows this listener also ensures the
+ * tab exists, even if the workspace is in the background. A session on Vibe auto
+ * enters the workspace on its first live show.
  *
  * **It never navigates.** A show is the agent saying "this is ready", not "drop
  * what you are doing" — and unlike vibe's pane repaint, navigating here would
@@ -77,7 +68,8 @@ export function showTabSlot(
   placement: ShowPlacement,
 ): { afterTabId: string | null; parentTabId: string | null } | null {
   if (showsWorkspace(target)) return { afterTabId: placement.tab_id, parentTabId: null };
-  const screen = target.kind === 'dock';
+  // A confirmed show must mint the child even when the host workspace is in the background.
+  const screen = target.kind === 'dock' || !!placement.request_id;
   if (placement.host && !screen) return null;
   return { afterTabId: placement.tab_id, parentTabId: placement.host && screen ? placement.tab_id : null };
 }
@@ -100,7 +92,7 @@ async function enterVibeForShow(
   target: ShowTarget,
   placement: ShowPlacement,
   nav: { navigation: ReturnType<typeof useDockNavigation>['navigation']; currentDock: DockPointer | null },
-): Promise<void> {
+): Promise<DockPointer> {
   const host = new TypeId(AgenticProcess.type, processId).toString();
   if (plainSessionOnScreen(nav.currentDock, processId)) {
     const shown = openActiveDisplay({ target, ...nav, host, projectId: placement.project_id, push: true });
@@ -111,12 +103,35 @@ async function enterVibeForShow(
   const sessionTab = tabManager.sessionTab(processId);
   if (sessionTab) makeVibeTab(sessionTab);
   const child = activeDisplayDock(target, { host, projectId: placement.project_id });
-  if (child) await presentDockTab(child, { projectId: placement.project_id, parentTabId: placement.tab_id });
+  // Terminal targets are child tabs, outside the active display route.
+  const dock = child ?? dockForDisplayTarget(target)?.withHost(host);
+  if (!dock) throw new Error(`No viewer for ${target.typeid ?? target.kind}.`);
+  return presentDockTab(dock, { projectId: placement.project_id, parentTabId: placement.tab_id });
 }
 
 /** This client still shows `processId` as a plain session tab — no Vibe workspace is mounted for it. */
 function plainSessionOnScreen(dock: DockPointer | null, processId: string): boolean {
   return !!dock && dock.viewType !== ViewType.VIBE && sessionIdForDock(dock) === processId;
+}
+
+type ShowAnswer = { ok: true } | { ok: false; error: string };
+
+async function confirmPlacement(work: Promise<DockPointer>): Promise<ShowAnswer> {
+  try {
+    const dock = await work;
+    if (!tabManager.findByDockKey(dock.tabHash)) throw new Error('The requested tab was missing after placement.');
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, error: String(error) };
+  }
+}
+
+function answerShow(requestId: string | undefined, result: Promise<ShowAnswer>): void {
+  if (!requestId) return;
+  void result.then((answer) => {
+    const cm = ConnectionManager.getInstance();
+    cm.send(JSON.stringify({ message_type: 'ui_command_result', request_id: requestId, ...answer }));
+  });
 }
 
 export function useShowTargetListener(): void {
@@ -127,9 +142,9 @@ export function useShowTargetListener(): void {
   /** Sessions this client took into Vibe on a show (see `handle`). */
   const enteredRef = useRef(new Set<string>());
 
-  // The first live event confirms the durable update. Later live events are
-  // new shows, even when their target is identical, and must replay the cue.
-  const handledRef = useRef(new Map<string, { key: string; sawLive: boolean }>());
+  // A durable update may start placement first. Its live event answers with the same
+  // result. Subsequent live shows of the same target each need their own result.
+  const handledRef = useRef(new Map<string, { key: string; sawLive: boolean; result: Promise<ShowAnswer> }>());
   // Persisted shows older than this are history, not commands (see below).
   const mountedAtRef = useRef(Date.now());
 
@@ -139,22 +154,16 @@ export function useShowTargetListener(): void {
       target: ShowTarget,
       placement: ShowPlacement,
       slot: { afterTabId: string | null; parentTabId: string | null },
-    ): Promise<void> => {
+    ): Promise<DockPointer> => {
       const found = dockForDisplayTarget(target);
       // A screen nested in a workspace is a tab OF that workspace (keyed `|@<host>`), never the
       // same screen's top-level tab pulled in.
       const dock = found && slot.parentTabId ? found.withHost(`${AgenticProcess.type}-${processId}`) : found;
-      if (!dock) {
-        // A real answer, not a failure: an entity type with no editor and no
-        // path, or an `app` with no dev server, addresses nothing openable. The
-        // target still lives in the process's display history.
-        console.debug('[flow show] target has no dock in this mode', target);
-        return;
-      }
+      if (!dock) throw new Error(`No viewer for ${target.typeid ?? target.kind}.`);
 
       // The project is the showing process's, decided by the backend with the rest
       // of the placement — never read off this client's tab snapshot.
-      await presentDockTab(dock, { projectId: placement.project_id, ...slot });
+      return presentDockTab(dock, { projectId: placement.project_id, ...slot });
     },
     [],
   );
@@ -162,14 +171,7 @@ export function useShowTargetListener(): void {
   const handle = useCallback(
     (processId: string, target: ShowTarget | null | undefined, placement: ShowPlacement, live = false): void => {
       if (!target || !processId) return;
-      // The host gate lives HERE, not on the subscriptions, because it depends
-      // on the target's KIND. A host tab pins a deliverable (file / entity /
-      // webapp) in its Display pane, so this listener leaves those alone — but a
-      // SCREEN has no place in that pane, so it is minted as the host's child.
-      // A process not open as a host has no pane at all and mints every kind.
-      // A session this client took into Vibe keeps getting its shows placed here: its workspace
-      // takes them over only once it is mounted and listening, and a show in between has nobody.
-      // Placing one twice is the same row.
+      // Keep placing shows while the workspace is mounting. Repeating a placement is idempotent.
       const entering =
         !showsWorkspace(target) &&
         (!!placement.enter ||
@@ -190,14 +192,18 @@ export function useShowTargetListener(): void {
         if (!live) return;
         if (!previous.sawLive) {
           previous.sawLive = true;
+          answerShow(placement.request_id, previous.result);
           return;
         }
       }
-      handledRef.current.set(processId, { key, sawLive: live });
-      if (entering) {
-        enteredRef.current.add(processId);
-        void enterVibeForShow(processId, target, placement, navRef.current);
-      } else if (slot) void showTarget(processId, target, placement, slot);
+      if (entering) enteredRef.current.add(processId);
+      const result = confirmPlacement(
+        entering
+          ? enterVibeForShow(processId, target, placement, navRef.current)
+          : showTarget(processId, target, placement, slot!),
+      );
+      handledRef.current.set(processId, { key, sawLive: live, result });
+      answerShow(placement.request_id, result);
     },
     [showTarget],
   );

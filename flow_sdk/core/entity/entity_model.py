@@ -3462,7 +3462,7 @@ class Entity(DBEntity):
         # Call parent update
         return await super().update()
 
-    async def emit_flow_data(self, flow_data: dict) -> None:
+    async def emit_flow_data(self, flow_data: dict, *, also: tuple[str, ...] = ()) -> None:
         """Send FlowData to all frontend watchers of this entity.
 
         Transforms backend FlowData format to frontend-expected format:
@@ -3508,9 +3508,11 @@ class Entity(DBEntity):
             if value is not None:
                 frontend_flow_data[key] = value
 
-        await send_flow_data_to_entity(self.typeid, frontend_flow_data)
+        await send_flow_data_to_entity(self.typeid, frontend_flow_data, also=also)
 
-    async def emit_entity_event(self, event: str, payload: dict | None = None) -> None:
+    async def emit_entity_event(
+        self, event: str, payload: dict | None = None, *, also: tuple[str, ...] = ()
+    ) -> None:
         """Outbound entity event — push a typed event to all WS watchers of this entity.
 
         Counterpart to :meth:`entity_event` (which dispatches inbound events from
@@ -3534,7 +3536,8 @@ class Entity(DBEntity):
                     "event": event,
                     "payload": payload or {},
                 },
-            }
+            },
+            also=also,
         )
 
     async def save_relationship(self, to_e, relationship_or_str, direction=RelationshipDirection.Outgoing, create=True):

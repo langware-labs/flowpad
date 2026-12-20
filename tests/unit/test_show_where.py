@@ -21,12 +21,13 @@ async def _app_and_process(tmp_path, same_project: bool):
     return app, process
 
 
-async def test_an_app_from_another_project_opens_beside_the_session(tmp_path):
-    """The tab is presented in the session's project (``presentedIn``), so no other project is named."""
+async def test_an_app_from_another_project_is_retained_offline(tmp_path):
     app, process = await _app_and_process(tmp_path, same_project=False)
     answer = await show_target(await resolve_display_target(typeid=str(app.typeid)), process=process)
-    assert answer.delivered
-    assert str(app.project_id) not in answer.detail and "not switched" in answer.detail
+    # Offline history survives, but the absence of a browser cannot be reported as delivery.
+    assert not answer.delivered and answer.verdict == "no_browser"
+    assert str(app.project_id) not in answer.detail
+    assert (await AgenticProcess.get_by_id(process.id)).context_data["last_shown"]["typeid"] == str(app.typeid)
 
 
 async def test_a_folder_shown_by_path_says_it_is_a_folder(tmp_path):

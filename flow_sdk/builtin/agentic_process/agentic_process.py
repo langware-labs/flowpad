@@ -3832,13 +3832,13 @@ class AgenticProcess(Entity):
             }
         )
 
-    async def on_show(self, payload: dict) -> dict:
+    async def on_show(self, payload: dict, *, request_id: str = "", receiver: str = "") -> dict:
         """Present *payload* to this process's watchers — the ``flow show`` verb.
 
         Unlike ``flow navigate`` (which steers the browser tab's URL via a
         ``ui_command``), show is declarative display focus: an ``on_show``
-        entity event to whoever watches this process. Nothing watching → a
-        silent context change; that is the intended semantics, not a failure.
+        entity event to watchers and, for a confirmed show, the receiving tab.
+        Saving history alone never confirms presentation.
 
         The payload says WHAT to present; HOW is stamped here as ``placement``
         (``tab.show_placement``): this process's own tab, and whether that tab is
@@ -3885,7 +3885,9 @@ class AgenticProcess(Entity):
             await self._save_display_authoritative()
         except Exception:
             logger.warning("on_show: display persist failed", exc_info=True)
-        await self.emit_entity_event("on_show", {**payload, "placement": placement})
+        # The receipt belongs only to the live event. History must never replay a request.
+        live = {**placement, "request_id": request_id} if request_id else placement
+        await self.emit_entity_event("on_show", {**payload, "placement": live}, also=(receiver,) if receiver else ())
         return placement
 
     @action.post(action_name="show")

@@ -176,3 +176,60 @@ async def test_show_placement_uses_the_open_tab_project(tmp_path) -> None:
     tab = await ensure_tab(_pointer("shell", process.id), target_type="agentic_process",
                            target_id=process.id, project_id=project.id)
     assert (await show_placement(process.id))["project_id"] == tab.project_id
+
+
+@pytest.mark.asyncio
+async def test_dataset_show_reports_failure_without_a_receiver(tmp_path) -> None:
+    """flow show entity → /show. A saved session tab cannot receive a show by itself."""
+    from flow_sdk.builtin.dataset import Dataset
+    from flow_sdk.builtin.faas.micro_app import WebApp
+    from flow_sdk.builtin.faas.webapp_spec import EDITOR_KIND
+    from flow_sdk.server.routes.websocket import get_connection_infos
+    from tests.unit.agent._seed import seed_project
+
+    project = await seed_project(tmp_path)
+    folder = tmp_path / "agentic-assets/dataset/companies"
+    dataset = Dataset(name="companies", project_id=project.id, asset_ref=str(folder))
+    await dataset.save()
+    editor = WebApp(
+        name="companies-editor", project_id=project.id, kind=EDITOR_KIND, edits=["dataset"],
+        asset_ref=str(tmp_path / "agentic-assets/webapp/companies-editor"),
+    )
+    await editor.save()
+    process = AgenticProcess(workdir=str(tmp_path), project_id=project.id, pty_mode=False)
+    await process.save()
+    await _open("vibe", process.id)
+    assert (await _open("shell", process.id)).vibe_mode == "off"
+    assert not get_connection_infos()
+
+    response = await call_local("POST", f"agentic_process/{process.id}/show", json={"typeid": str(dataset.typeid)})
+    assert response.status_code == 200, response.text
+    answer = response.json()["data"]
+    assert answer["value"]["editor_typeid"] == str(editor.typeid)
+    assert answer["value"]["typeid"] == str(dataset.typeid)
+    assert (answer["exit_code"], answer["verdict"], answer["delivered"]) == (1, "no_browser", False)
+    assert "No Flowpad tab" in answer["detail"]
+
+
+@pytest.mark.asyncio
+async def test_show_rejects_an_entity_without_a_viewer_or_file() -> None:
+    process = AgenticProcess(pty_mode=False)
+    await process.save()
+    tab = await _open("shell", process.id)
+    response = await call_local("POST", f"agentic_process/{process.id}/show", json={"typeid": str(tab.typeid)})
+    answer = response.json()["data"]
+    assert (answer["exit_code"], answer["verdict"], answer["delivered"]) == (4, "no_editor", False)
+    assert str(tab.typeid) in answer["detail"]
+
+
+@pytest.mark.asyncio
+async def test_only_the_selected_window_can_confirm_a_show() -> None:
+    from flow_sdk.notifications.tab_script import tab_request
+    from flow_sdk.server.routes.websocket import handle_json_message
+
+    with tab_request("active") as (request_id, result):
+        reply = {"message_type": "ui_command_result", "request_id": request_id, "ok": True}
+        await handle_json_message("other", None, reply)
+        assert not result.done()
+        await handle_json_message("active", None, {**reply, "ok": False, "error": "No viewer"})
+        assert result.result() == {"ok": False, "error": "No viewer"}

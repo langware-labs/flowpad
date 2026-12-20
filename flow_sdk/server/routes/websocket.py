@@ -435,10 +435,9 @@ async def handle_json_message(connection_id: str, websocket: WebSocket, message_
                     browser_context_watch.submit(connection_id, ctx)
 
         elif message_type == "ui_command_result":
-            # A tab's answer to a ``run_script`` ui_command — the one request/response on that channel.
             from flow_sdk.notifications.tab_script import script_answered  # noqa: PLC0415
 
-            script_answered(message_data)
+            script_answered(message_data, connection_id)
 
         elif message_type == "presence":
             # Per-tab visibility/focus update from the UI. Fire-and-forget:
