@@ -218,6 +218,21 @@ describe('Say this first', () => {
     );
   });
 
+  it('keeps the lines of a text of several lines', async () => {
+    const f = fixture({ auto_launch_prompt: 'First\nSecond' });
+    await openAdvanced();
+    const field = await screen.findByRole('textbox', { name: 'Say this first' });
+    expect(field).toHaveValue('First\nSecond');
+    fireEvent.change(field, { target: { value: 'First\nSecond\nThird' } });
+    fireEvent.blur(field);
+    await waitFor(() =>
+      expect(f.update).toHaveBeenCalledWith({
+        expected_revision: 'first',
+        set_fields: { auto_launch_prompt: 'First\nSecond\nThird' },
+      }),
+    );
+  });
+
   it('stays put when auto-launch is switched, which still writes auto_launch', async () => {
     const f = fixture({ auto_launch: true, auto_launch_prompt: 'Say hello' });
     await openAdvanced();

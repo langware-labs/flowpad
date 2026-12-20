@@ -296,6 +296,8 @@ export interface DeploymentFunding {
   model?: string | null;
   /** Why the next turn would be refused; empty = it can be paid for. */
   exhausted: string;
+  /** It would be refused because a budget it was given is used up (not for a missing budget or model). */
+  budget_used_up?: boolean;
 }
 
 @registerEntity

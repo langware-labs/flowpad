@@ -74,25 +74,43 @@ export function useUpdateStates(deployments: Deployment[]): UpdateState[] {
   return deployments.map((deployment, i) => updateState(deployment, reads[i].data ?? null));
 }
 
+/** Where this computer stands against a deployment's machine, and the one way an update takes what it has. */
+export function useUpdateSource(deployment: Deployment) {
+  const local = useLocalVersion(deployment);
+  const waiting = deployment.pending_upgrade;
+  /** Files and commits an update commits and pushes first. */
+  const changes = (local?.uncommitted ?? 0) + (local?.unpushed ?? 0);
+  const newer = changes > 0 || (!!local?.newer && (!local.commit || local.commit !== waiting?.commit));
+  /** What to ask for: this computer's version, else (`now`) the upgrade that already waits. */
+  const source = (now: boolean) => ({
+    ...(newer ? { publish: true, ...(changes > 0 ? { commitChanges: true } : {}) } : {}),
+    ...(now ? { now, ...(newer || !waiting ? {} : { sendId: waiting.send_id }) } : {}),
+  });
+  return { local, changes, newer, source };
+}
+
+/** What an update does beyond updating, said on its button. */
+export function useCommitsNotice(deployment: Deployment): string | undefined {
+  const { t } = useLingui();
+  const { local, changes } = useUpdateSource(deployment);
+  return local?.commit && changes > 0 ? t`Also commits and pushes your changes` : undefined;
+}
+
 /**
  * Update in one press, with nothing to choose: this computer's version, its uncommitted work too, on the same machine
  * with the same settings, as soon as the agent finishes the answer it is giving.
  */
 export function useUpdateInOnePress(deployment: Deployment) {
   const { update, updating } = useDeploymentUpdate(deployment);
-  const local = useLocalVersion(deployment);
+  const { newer, source } = useUpdateSource(deployment);
   const [state] = useUpdateStates([deployment]);
   // Taken on, and the row that says so has not come back yet.
   const [asked, setAsked] = useState(false);
   useEffect(() => setAsked(false), [deployment.pending_upgrade, deployment.source_revision]);
 
   const press = async () => {
-    const waiting = deployment.pending_upgrade;
-    const commitChanges = !!local && local.uncommitted + local.unpushed > 0;
-    const newer = commitChanges || (!!local?.newer && (!local.commit || local.commit !== waiting?.commit));
-    const answer = await update(
-      newer || !waiting ? { publish: true, commitChanges, now: true } : { now: true, sendId: waiting.send_id },
-    );
+    // Behind with nothing known to be newer here and nothing waiting: publish what this computer has.
+    const answer = await update({ ...(newer || deployment.pending_upgrade ? {} : { publish: true }), ...source(true) });
     setAsked(!!answer?.pending_upgrade);
   };
   return { state: updating || asked ? UpdateState.Running : state, press };

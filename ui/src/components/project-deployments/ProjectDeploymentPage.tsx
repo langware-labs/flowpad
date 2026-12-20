@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
@@ -82,6 +82,7 @@ const UPGRADE_POLL_MS = 5000;
 export function ProjectDeploymentPage({ project, deploymentId }: { project: Project; deploymentId: string }) {
   const { t } = useLingui();
   const { navigation, currentDock } = useDockNavigation();
+  const queryClient = useQueryClient();
   const deploymentTypeId = useMemo(() => new TypeId(Deployment.type, deploymentId), [deploymentId]);
   const { data: held, notFound } = useEntity<Deployment>(deploymentTypeId);
   // A person's placement of a private deployment lives on the hub, not here: read it there (its actions follow).
@@ -108,10 +109,11 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
   // "On" is a wish; a local deployment's process is the fact.
   const [notRunning, setNotRunning] = useState(false);
   const local = deployment?.target.provider === 'local';
-  // Asked again when it is another deployment -- not on every update of the same row.
+  // Asked again when it is another deployment, or this one was paused or resumed -- not on every update of the row.
   const deploymentKey = deployment?.id;
   useEffect(() => {
-    if (!deployment || !local) return;
+    setNotRunning(false);
+    if (!deployment || !local || paused) return;
     let alive = true;
     void deployment
       .process()
@@ -121,7 +123,7 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the row's identity, see above
-  }, [deploymentKey, local]);
+  }, [deploymentKey, local, paused]);
 
   const options = currentDock?.options ?? {};
   const selectedId = options[THREAD_OPTION] ?? threads?.[0]?.conversation_id ?? null;
@@ -167,6 +169,8 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
     setBusy(true);
     try {
       await run();
+      // A row held on the hub only is not pushed here.
+      if (onHub) void queryClient.invalidateQueries({ queryKey: hubDeploymentKey(deploymentId) });
     } catch (e) {
       notify.error({ title: failure, message: errorMessage(e, failure), forceToast: true });
     } finally {

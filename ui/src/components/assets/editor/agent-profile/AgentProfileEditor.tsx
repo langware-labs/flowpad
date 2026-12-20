@@ -478,6 +478,7 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
             <NewDeploymentWizard
               agent={agent}
               onClose={() => openDeploy(false)}
+              onDeployed={() => openTab(EditorTab.DEPLOYMENTS)}
               onOpenInvite={() => openTab(EditorTab.DEPLOYMENTS, true)}
             />
           </div>

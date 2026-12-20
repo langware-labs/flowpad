@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { credentialsService, dataContext, type Agent, type Project } from '@sdk';
@@ -48,18 +48,29 @@ export function AgentEnvironment({ agent, secrets, phone, onPhone }: AgentEnviro
   // After a value changed: which machines get it.
   const [changed, setChanged] = useState<{ name: string; vars: string[] } | null>(null);
 
+  const readPlaced = useCallback(async () => {
+    const cloud = (await agent.deployments()).filter((d) => !d.isLocal);
+    return placedOn(rows ?? [], await Promise.all(cloud.map((d) => d.secretsInventory())));
+  }, [agent, rows]);
+
   useEffect(() => {
     if (!rows || rows.length === 0) return;
     let alive = true;
-    void agent
-      .deployments()
-      .then((all) => Promise.all(all.filter((d) => !d.isLocal).map((d) => d.secretsInventory())))
-      .then((inventories) => alive && setPlaced(placedOn(rows, inventories)))
+    void readPlaced()
+      .then((now) => alive && setPlaced(now))
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [agent, rows]);
+  }, [readPlaced, rows]);
+
+  /** Ask which machines get a new value. They are read again: the agent may have been deployed since this opened. */
+  const askWhichMachines = async (row: SecretRow, vars: string[]) => {
+    // Unread is not "none": asking once too often is better than a machine left on the old value.
+    const now = await readPlaced().catch(() => null);
+    if (now) setPlaced(now);
+    if (!now || (now[row.name]?.of ?? 0) > 0) setChanged({ name: row.name, vars });
+  };
 
   const act = async (key: string, run: () => Promise<unknown>) => {
     setBusy(key);
@@ -94,7 +105,7 @@ export function AgentEnvironment({ agent, secrets, phone, onPhone }: AgentEnviro
       await Promise.all(values.map((v) => project.setSecret(v, typed[v], setNames.has(v))));
       setTyped({});
       setEditing(null);
-      if (values.length > 0 && (placed[row.name]?.of ?? 0) > 0) setChanged({ name: row.name, vars: values });
+      if (values.length > 0) await askWhichMachines(row, values);
     });
 
   const copyMine = (row: SecretRow) =>
@@ -104,7 +115,7 @@ export function AgentEnvironment({ agent, secrets, phone, onPhone }: AgentEnviro
       if (res.not_here.length > 0) {
         notify.warning({ title: t`Not on this computer`, message: res.not_here.join(', '), forceToast: true });
       }
-      if (res.copied.length > 0 && (placed[row.name]?.of ?? 0) > 0) setChanged({ name: row.name, vars: res.copied });
+      if (res.copied.length > 0) await askWhichMachines(row, res.copied);
     });
 
   const button = (label: string, row: SecretRow, run: () => void, testId: string, variant: 'ghost' | 'outline') => (
@@ -251,6 +262,7 @@ interface MachinesDialogProps {
   project: Project;
   name: string;
   vars: string[];
+  /** How many the agent has; 0 when that could not be read. */
   machines: number;
   onClose: () => void;
 }
@@ -280,9 +292,11 @@ export function MachinesDialog({ project, name, vars, machines, onClose }: Machi
         <DialogHeader>
           <DialogTitle>{t`New value for ${name}. Which machines get it?`}</DialogTitle>
           <DialogDescription>
-            {machines === 1
-              ? t`1 machine has the old value. A paused one gets it when it next starts.`
-              : t`${machines} machines have the old value. Paused ones get it when they next start.`}
+            {machines === 0
+              ? t`Its machines may have the old value. Paused ones get it when they next start.`
+              : machines === 1
+                ? t`1 machine has the old value. A paused one gets it when it next starts.`
+                : t`${machines} machines have the old value. Paused ones get it when they next start.`}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="gap-2">
@@ -296,7 +310,7 @@ export function MachinesDialog({ project, name, vars, machines, onClose }: Machi
             <Trans>Only new machines</Trans>
           </Button>
           <Button size="sm" disabled={busy} onClick={() => void pick('all')} data-testid="agent-env-update-all">
-            {t`Update all machines (${machines})`}
+            {machines === 0 ? t`Update all machines` : t`Update all machines (${machines})`}
           </Button>
         </DialogFooter>
       </DialogContent>

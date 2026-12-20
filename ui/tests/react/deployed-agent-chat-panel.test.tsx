@@ -121,6 +121,13 @@ describe('DeployedAgentChatPanel', () => {
     expect(send).toHaveBeenCalledWith('hi', expect.anything());
   });
 
+  // flowpad:capsule tag
+  // version: 1
+  // data:
+  //   tags:
+  //     breadcrumb.test.first_try_it_message.rules: FAILING? read this tag's rules before
+  //       removing the cancelQueries call
+  // flowpad:endcapsule tag
   it('trying an agent whose deployment is on screen before its chat exists: the answer shows, and the chat goes on', async () => {
     const { chat } = fakeChat([{ type: 'text', text: 'hello' }, { type: 'done' }]);
     const forDeployment = vi.spyOn(AgentChat, 'forDeployment').mockResolvedValue(null);

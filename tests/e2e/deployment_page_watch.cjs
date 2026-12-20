@@ -14,11 +14,11 @@ const { chromium } = require('../../ui/node_modules/playwright');
 
 (async () => {
 
-const [frontend, agentId, deploymentId, out, stopFile] = process.argv.slice(2);
-if (!stopFile) throw new Error('usage: deployment_page_watch.cjs <frontend> <agent id> <deployment id> <out dir> <stop file>');
+const [frontend, projectId, deploymentId, out, stopFile] = process.argv.slice(2);
+if (!stopFile) throw new Error('usage: deployment_page_watch.cjs <frontend> <project id> <deployment id> <out dir> <stop file>');
 for (const dir of ['shots', 'threads', 'video']) mkdirSync(join(out, dir), { recursive: true });
 
-const url = `${frontend}/dock/assets/editor/agent/typeid/agent-${agentId}/child/deployment/deployment-${deploymentId}`;
+const url = `${frontend}/dock/project/${projectId}/project-deployments?deployment=${deploymentId}`;
 const browser = await chromium.launch();
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, recordVideo: { dir: join(out, 'video'), size: { width: 1440, height: 900 } } });
 await context.addInitScript(() => {
@@ -31,7 +31,7 @@ await context.addInitScript(() => {
 });
 const page = await context.newPage();
 await page.goto(url);
-await page.waitForSelector('[data-testid=agent-deployment-page]', { timeout: 60000 });
+await page.waitForSelector('[data-testid=project-deployment-page]', { timeout: 60000 });
 
 const rows = () =>
   page.$$eval('[data-testid^=deployment-thread-][data-status]', (els) =>

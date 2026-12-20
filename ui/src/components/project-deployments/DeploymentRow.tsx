@@ -16,7 +16,7 @@ import { Switch } from '@src/components/ui/switch';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 
-import { UpdateState, useUpdateInOnePress } from './use-deployment-update';
+import { UpdateState, useCommitsNotice, useUpdateInOnePress } from './use-deployment-update';
 
 /** "Email, Slack": the channels people reach it on, or an empty string. */
 export function channelsLine(deployment: Pick<Deployment, 'channels'>): string {
@@ -83,6 +83,7 @@ export function CloudDeploymentRow({
   const [busy, setBusy] = useState(false);
   const state = deploymentRowState(deployment);
   const version = useUpdateInOnePress(deployment);
+  const commits = useCommitsNotice(deployment);
   const resume = async () => {
     setBusy(true);
     try {
@@ -100,7 +101,16 @@ export function CloudDeploymentRow({
       Icon={iconForType(Deployment.type)}
       name={deployment.name}
       state={<StatePill state={state} />}
-      sub={[...(context ?? []), channelsLine(deployment)].filter(Boolean).join(' · ')}
+      sub={[
+        ...(context ?? []),
+        channelsLine(deployment),
+        state !== 'paused' &&
+          version.state === UpdateState.Behind &&
+          commits &&
+          t`Update also commits and pushes your changes`,
+      ]
+        .filter(Boolean)
+        .join(' · ')}
       control={
         state === 'paused' ? (
           <Button
@@ -118,6 +128,7 @@ export function CloudDeploymentRow({
               size="sm"
               variant="outline"
               disabled={version.state === UpdateState.Running}
+              title={commits}
               onClick={() => void version.press()}
               data-testid={`project-deployment-update-${deployment.id}`}
             >

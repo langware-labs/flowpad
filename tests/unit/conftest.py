@@ -1,4 +1,5 @@
 """Shared fixtures for unit tests that resolve Claude session transcripts."""
+
 from __future__ import annotations
 
 import asyncio
@@ -7,12 +8,11 @@ import os
 import shlex
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
-
-import tempfile
 
 import pytest
 
@@ -51,9 +51,21 @@ class LocalNode:
 
     async def run_command(self, command: str, background: bool = False, env=None):
         from flow_sdk.compute.providers.env_prefix import command_environment
-        p = subprocess.run(["/bin/sh", "-c", command], capture_output=True, text=True,
-                           env={**os.environ, **command_environment(env)})
+
+        p = subprocess.run(
+            ["/bin/sh", "-c", command], capture_output=True, text=True, env={**os.environ, **command_environment(env)}
+        )
         return SimpleNamespace(all_stdout=p.stdout, all_stderr=p.stderr, exit_code=p.returncode)
+
+    async def exists(self, path: str) -> bool:
+        return Path(path).exists()
+
+    async def write_files(self, path: str, data: bytes) -> list[str]:
+        Path(path).write_bytes(data)
+        return [path]
+
+    async def delete_files(self, path: str) -> None:
+        Path(path).unlink(missing_ok=True)
 
 
 def git_cmd(path: Path, *args: str) -> str:
@@ -315,8 +327,11 @@ def tmp_records_root(tmp_path, monkeypatch):
     set_default_records_root(tmp_path)
     set_default_records_data_root(tmp_path)
     import flow_sdk.builtin.shell as _shell_mod
+
     monkeypatch.setattr(
-        _shell_mod, "get_default_records_data_root", lambda: tmp_path,
+        _shell_mod,
+        "get_default_records_data_root",
+        lambda: tmp_path,
         raising=False,
     )
     yield tmp_path
@@ -331,13 +346,20 @@ def write_claude_transcript(proj: Path, sid: str = CLAUDE_SID, *, n_lines: int =
     realistically-heavy transcript for parse-cost tests.
     """
     lines = [
-        json.dumps({
-            "parentUuid": None, "isSidechain": False, "type": "user",
-            "message": {"role": "user", "content": "hello world " * 40 + f" line {i}"},
-            "uuid": f"00000000-0000-4000-8000-{i:012d}",
-            "timestamp": "2026-04-26T13:12:32.389Z", "cwd": "/repo",
-            "sessionId": sid, "version": "2.1.119", "gitBranch": "main",
-        })
+        json.dumps(
+            {
+                "parentUuid": None,
+                "isSidechain": False,
+                "type": "user",
+                "message": {"role": "user", "content": "hello world " * 40 + f" line {i}"},
+                "uuid": f"00000000-0000-4000-8000-{i:012d}",
+                "timestamp": "2026-04-26T13:12:32.389Z",
+                "cwd": "/repo",
+                "sessionId": sid,
+                "version": "2.1.119",
+                "gitBranch": "main",
+            }
+        )
         for i in range(n_lines)
     ]
     p = proj / f"{sid}.jsonl"
@@ -366,7 +388,8 @@ def claude_projects(tmp_path, monkeypatch) -> Path:
     proj = tmp_path / "-repo"
     proj.mkdir()
     monkeypatch.setattr(
-        _claude_sessions, "get_instance_settings",
+        _claude_sessions,
+        "get_instance_settings",
         lambda: SimpleNamespace(claude_projects_dir=tmp_path),
     )
     return proj
@@ -422,7 +445,6 @@ def isolated_kinds(monkeypatch):
     """The kinds a test's shapes register live for that test only. A docs page run in order declares
     the same kind more than once, as a reader re-running a cell would, and a kind names exactly one shape."""
     from flow_sdk.fs_store.schema_registry import SchemaRegistry
-
     from flow_sdk.schema.data_spec import declared
 
     for attr in ("_kinds", "_kind_of_shape"):
@@ -433,6 +455,7 @@ def isolated_kinds(monkeypatch):
     for attr in ("_READ", "_PENDING", "_OWNER", "_BUILT", "_ERRORS"):
         monkeypatch.setattr(declared, attr, getattr(declared, attr).copy())
     monkeypatch.setattr(declared, "_shipped_loaded", declared._shipped_loaded)
+
 
 from tests.utils.decision_double import decision_double  # noqa: E402, F401 — the doubled Decision API, a fixture
 

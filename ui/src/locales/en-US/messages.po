@@ -556,6 +556,11 @@ msgstr "{0, plural, one {# team} other {# teams}}"
 msgid "{0, plural, one {# trigger} other {# triggers}}"
 msgstr "{0, plural, one {# trigger} other {# triggers}}"
 
+#. placeholder {0}: pending.uncommitted - (version?.uncommitted_paths?.length ?? 0)
+#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
+msgid "{0, plural, one {and # more} other {and # more}}"
+msgstr "{0, plural, one {and # more} other {and # more}}"
+
 #. placeholder {0}: asked.length
 #: src/components/tags/ClassifyTable.tsx
 msgid "{0, plural, one {Classify # conversation} other {Classify # conversations}}"
@@ -2386,8 +2391,8 @@ msgid "{typeLabel} · shared by {sender}"
 msgstr "{typeLabel} · shared by {sender}"
 
 #: src/components/project-deployments/DeploymentVersionNote.tsx
-msgid "{uncommitted, plural, one {# changed file is not committed. Commit it to publish it from here.} other {# changed files are not committed. Commit them to publish them from here.}}"
-msgstr "{uncommitted, plural, one {# changed file is not committed. Commit it to publish it from here.} other {# changed files are not committed. Commit them to publish them from here.}}"
+#~ msgid "{uncommitted, plural, one {# changed file is not committed. Commit it to publish it from here.} other {# changed files are not committed. Commit them to publish them from here.}}"
+#~ msgstr "{uncommitted, plural, one {# changed file is not committed. Commit it to publish it from here.} other {# changed files are not committed. Commit them to publish them from here.}}"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 msgid "{uncommitted, plural, one {Launch also commits and pushes your 1 change.} other {Launch also commits and pushes your # changes.}}"
@@ -2405,6 +2410,10 @@ msgstr "{uncommitted, plural, one {Launch commits and pushes this 1 change} othe
 msgid "{uncommitted, plural, one {Launch commits this 1 change} other {Launch commits these # changes}}"
 msgstr "{uncommitted, plural, one {Launch commits this 1 change} other {Launch commits these # changes}}"
 
+#: src/components/project-deployments/DeploymentVersionNote.tsx
+msgid "{uncommitted, plural, one {Update commits and pushes # changed file.} other {Update commits and pushes # changed files.}}"
+msgstr "{uncommitted, plural, one {Update commits and pushes # changed file.} other {Update commits and pushes # changed files.}}"
+
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #~ msgid "{uncommitted} changes not committed — {then}"
 #~ msgstr "{uncommitted} changes not committed — {then}"
@@ -2418,8 +2427,8 @@ msgid "{unopened} new"
 msgstr "{unopened} new"
 
 #: src/components/project-deployments/DeploymentVersionNote.tsx
-msgid "{unpushed, plural, one {# commit is not pushed. Push it to publish it from here.} other {# commits are not pushed. Push them to publish them from here.}}"
-msgstr "{unpushed, plural, one {# commit is not pushed. Push it to publish it from here.} other {# commits are not pushed. Push them to publish them from here.}}"
+#~ msgid "{unpushed, plural, one {# commit is not pushed. Push it to publish it from here.} other {# commits are not pushed. Push them to publish them from here.}}"
+#~ msgstr "{unpushed, plural, one {# commit is not pushed. Push it to publish it from here.} other {# commits are not pushed. Push them to publish them from here.}}"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 msgid "{unpushed, plural, one {Launch also pushes your 1 commit.} other {Launch also pushes your # commits.}}"
@@ -2428,6 +2437,10 @@ msgstr "{unpushed, plural, one {Launch also pushes your 1 commit.} other {Launch
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 msgid "{unpushed, plural, one {Launch pushes this 1 commit} other {Launch pushes these # commits}}"
 msgstr "{unpushed, plural, one {Launch pushes this 1 commit} other {Launch pushes these # commits}}"
+
+#: src/components/project-deployments/DeploymentVersionNote.tsx
+msgid "{unpushed, plural, one {Update pushes # commit.} other {Update pushes # commits.}}"
+msgstr "{unpushed, plural, one {Update pushes # commit.} other {Update pushes # commits.}}"
 
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #~ msgid "{unpushed} commits not pushed — push, then deploy"
@@ -4098,6 +4111,10 @@ msgstr "Add step"
 msgid "Add tag…"
 msgstr "Add tag…"
 
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+msgid "Add the people you picked, or remove them"
+msgstr "Add the people you picked, or remove them"
+
 #: src/components/llm-sources/LlmSourcesView.tsx
 msgid "Add this key under Connections"
 msgstr "Add this key under Connections"
@@ -4898,7 +4915,7 @@ msgstr "Also"
 #~ msgid "also {0}"
 #~ msgstr "also {0}"
 
-#: src/components/assets/editor/agent-profile/AgentUpdateButton.tsx
+#: src/components/project-deployments/use-deployment-update.ts
 msgid "Also commits and pushes your changes"
 msgstr "Also commits and pushes your changes"
 
@@ -10771,6 +10788,14 @@ msgstr "Could not read this machine's secrets"
 msgid "Could not read this project's vaults."
 msgstr "Could not read this project's vaults."
 
+#: src/components/runs/RunDetail.tsx
+msgid "Could not read this run."
+msgstr "Could not read this run."
+
+#: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+msgid "Could not read who can use the link. Open Share again to retry."
+msgstr "Could not read who can use the link. Open Share again to retry."
+
 #: src/routes/loaders/process-load-error-resolution.ts
 msgid "Could not recover this session's project."
 msgstr "Could not recover this session's project."
@@ -12395,6 +12420,7 @@ msgstr "delete"
 #: src/components/anchored-markdown/CommentPin.tsx
 #: src/components/artifacts/artifact-card.tsx
 #: src/components/assets/delete-asset-modal.tsx
+#: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
 #: src/components/assets/editor/AssetEditorHeader.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/AutomationPage.tsx
@@ -19246,6 +19272,10 @@ msgstr "its launch names it"
 msgid "Its machine may use it"
 msgstr "Its machine may use it"
 
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "Its machines may have the old value. Paused ones get it when they next start."
+msgstr "Its machines may have the old value. Paused ones get it when they next start."
+
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
 msgid "its manager"
 msgstr "its manager"
@@ -20630,6 +20660,7 @@ msgstr "Loading WorldView…"
 msgid "Loading your repos…"
 msgstr "Loading your repos…"
 
+#: src/components/runs/RunDetail.tsx
 #: src/components/runs/RunDetail.tsx
 #: src/components/runs/RunsView.tsx
 msgid "loading…"
@@ -38669,6 +38700,14 @@ msgid "This root is priced by the tokens each answer reports. That is set throug
 msgstr "This root is priced by the tokens each answer reports. That is set through the API, not here."
 
 #: src/components/runs/RunDetail.tsx
+msgid "This run is not in the machine's latest runs."
+msgstr "This run is not in the machine's latest runs."
+
+#: src/components/runs/RunDetail.tsx
+msgid "This run is on its cloud machine. Open the deployment's workspace to see its files and transcript."
+msgstr "This run is on its cloud machine. Open the deployment's workspace to see its files and transcript."
+
+#: src/components/runs/RunDetail.tsx
 msgid "This run wrote no files. Runs launched outside a flow only produce artifacts when the agent is told where to write them."
 msgstr "This run wrote no files. Runs launched outside a flow only produce artifacts when the agent is told where to write them."
 
@@ -39997,8 +40036,16 @@ msgid "Update & Restart"
 msgstr "Update & Restart"
 
 #: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "Update all machines"
+msgstr "Update all machines"
+
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
 msgid "Update all machines ({machines})"
 msgstr "Update all machines ({machines})"
+
+#: src/components/project-deployments/DeploymentRow.tsx
+msgid "Update also commits and pushes your changes"
+msgstr "Update also commits and pushes your changes"
 
 #: src/components/version-popover/version-chip.tsx
 #: src/components/version-popover/version-popover.tsx

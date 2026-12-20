@@ -521,6 +521,13 @@ async def test_unadopt_removes_the_sources_this_machine_made_and_no_others(tmp_p
     assert await DataSource.get_by_id(mine.id) is not None
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.cloud_override_on_hub.rules: FAILING? read this tag's rules before
+#       writing an override to the local row
+# flowpad:endcapsule tag
 @pytest.mark.asyncio
 async def test_a_cloud_placements_override_is_the_hubs_and_this_copy_follows(tmp_path, monkeypatch):
     from flow_sdk.request_context import methods

@@ -54,6 +54,9 @@ export function ShareAgentDialog({ open, onOpenChange, agent, version, onPublish
   const agentName = agent.getDisplayName() || agent.name || 'agent';
   const published = version?.published === true;
   const link = published ? agentLaunchLink(agent) : null;
+  /** Someone is picked and not added yet: Done would drop them without a word. */
+  const [picking, setPicking] = useState(false);
+  const { t } = useLingui();
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -69,7 +72,7 @@ export function ShareAgentDialog({ open, onOpenChange, agent, version, onPublish
           </DialogDescription>
         </DialogHeader>
         {published ? (
-          <ShareControls agent={agent} />
+          <ShareControls agent={agent} onPicking={setPicking} />
         ) : (
           // Unknown (`version` unread) is not "unpublished": nothing is offered until it is known.
           version && (
@@ -94,7 +97,13 @@ export function ShareAgentDialog({ open, onOpenChange, agent, version, onPublish
               <Trans>Copy link</Trans>
             </Button>
           )}
-          <Button size="sm" onClick={() => onOpenChange(false)} data-testid="share-agent-done">
+          <Button
+            size="sm"
+            disabled={published && picking}
+            title={published && picking ? t`Add the people you picked, or remove them` : undefined}
+            onClick={() => onOpenChange(false)}
+            data-testid="share-agent-done"
+          >
             <Trans>Done</Trans>
           </Button>
         </DialogFooter>
@@ -104,12 +113,16 @@ export function ShareAgentDialog({ open, onOpenChange, agent, version, onPublish
 }
 
 /** Who can reach the published agent: the people added, and the two things its link may let anyone do. */
-function ShareControls({ agent }: { agent: Agent }) {
+function ShareControls({ agent, onPicking }: { agent: Agent; onPicking: (picking: boolean) => void }) {
   const { t } = useLingui();
   const { currentUser } = useAuth();
   const [selected, setSelected] = useState<ConversationParticipant[]>([]);
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
+  useEffect(() => {
+    onPicking(selected.length > 0);
+    return () => onPicking(false);
+  }, [selected.length, onPicking]);
 
   // Who it is shared with: the agent's hub roster (owner only — the hub refuses it to anyone else).
   const { members, removeMember, refresh } = useMembers(useMemo(() => new TypeId('agent', agent.id), [agent.id]));
@@ -136,7 +149,7 @@ function ShareControls({ agent }: { agent: Agent }) {
         // Always resolves — failures are reported per address, and stay picked to be corrected or tried again.
         const { granted, failed } = await shareAgentByEmail(agent, emails);
         setProblems(failed.map((f) => `${f.email} — ${f.reason}`));
-        setSelected(selected.filter((p) => !granted.includes(p.email ?? '')));
+        setSelected(selected.filter((p) => !granted.includes((p.email ?? '').toLowerCase())));
         if (granted.length > 0) await refresh();
       },
       t`Could not share`,
@@ -215,13 +228,17 @@ function LinkSwitches({
   act: (run: () => Promise<void>, failure: string) => Promise<void>;
 }) {
   const { t } = useLingui();
-  const [role, setRole] = useVisitorRole(agent, true);
+  const [role, setRole, roleKnown] = useVisitorRole(agent, true);
   const [invites, setInvites] = useState<PublicDeploymentsState | null>(null);
+  const [unread, setUnread] = useState(false);
+  // Both switches write the one visitor stamp, so neither moves before what it holds now is known.
+  const known = roleKnown && !!invites;
   const { endpoints } = useLlmEndpoints();
 
   const load = useCallback(async () => setInvites(await agent.publicDeployments()), [agent]);
   useEffect(() => {
-    load().catch(() => setInvites({ settings: null, codes: [], deployments: [] }));
+    setUnread(false);
+    load().catch(() => setUnread(true));
   }, [load]);
 
   const settings = invites?.settings ?? null;
@@ -280,7 +297,7 @@ function LinkSwitches({
         icon={<Globe className="h-4 w-4 shrink-0 text-muted-foreground" />}
         label={t`Anyone with the link can view`}
         checked={canView}
-        disabled={busy}
+        disabled={busy || !known}
         onChange={(on) => void setView(on)}
         testId="agent-public-access"
       />
@@ -293,11 +310,16 @@ function LinkSwitches({
             : t`Needs an LLM endpoint you administer: each person's machine is paid from it.`
         }
         checked={canRun}
-        busy={!invites}
-        disabled={busy || !invites || (!canRun && !source)}
+        busy={!invites && !unread}
+        disabled={busy || !known || (!canRun && !source)}
         onChange={(on) => void setRun(on)}
         testId="agent-public-run"
       />
+      {unread && (
+        <p className="text-xs text-destructive" role="alert" data-testid="agent-public-unread">
+          <Trans>Could not read who can use the link. Open Share again to retry.</Trans>
+        </p>
+      )}
     </>
   );
 }

@@ -69,6 +69,7 @@ describe('Deployments of an agent', () => {
   it('a planned cloud deployment (refused, no machine) never reads "Running"', () => {
     renderColumn([deployment(CLOUD_ID, false, 'planned')]);
     expect(rowOf(CLOUD_ID)).not.toHaveTextContent('Running');
+    expect(rowOf(CLOUD_ID)).toHaveTextContent('Starting');
   });
 
   it('a row opens the deployment on its project — and only navigates', () => {
@@ -90,11 +91,24 @@ describe('Deployments of an agent', () => {
     renderColumn([behind]);
     const button = await screen.findByTestId(`project-deployment-update-${CLOUD_ID}`);
     fireEvent.click(button);
-    expect(update).toHaveBeenCalledWith({ publish: true, commitChanges: false, now: true });
+    expect(update).toHaveBeenCalledWith({ publish: true, now: true });
     // Taken on: it stays "Updating…" until the row says so itself.
     await waitFor(() => expect(button).toHaveTextContent('Updating…'));
     expect(button).toBeDisabled();
     expect(nav.openDock).not.toHaveBeenCalled();
+    expect(rowOf(CLOUD_ID)).not.toHaveTextContent('commits and pushes');
+  });
+
+  it('says before the press that Update commits and pushes', async () => {
+    const behind = deployment(CLOUD_ID, false);
+    behind.source_revision = 'a'.repeat(40);
+    vi.spyOn(behind, 'localVersion').mockResolvedValue({ commit: 'b', newer: 0, uncommitted: 2, unpushed: 0 });
+    const update = vi.spyOn(behind, 'update').mockResolvedValue({ pending_upgrade: { send_id: 's' } } as never);
+    renderColumn([behind]);
+    const button = await screen.findByTestId(`project-deployment-update-${CLOUD_ID}`);
+    expect(rowOf(CLOUD_ID)).toHaveTextContent('Update also commits and pushes your changes');
+    fireEvent.click(button);
+    expect(update).toHaveBeenCalledWith({ publish: true, commitChanges: true, now: true });
   });
 
   it('with no deployment still offers this computer, switched off and with no page to open', () => {

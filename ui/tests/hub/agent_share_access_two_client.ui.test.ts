@@ -100,7 +100,7 @@ beforeEach((ctx: any) => {
   }
 });
 
-describe('agent visibility panel Share button grants a hub role', () => {
+describe('the Share dialog grants a hub role', () => {
   it('0 setup — alice has a published agent bob has no relationship to', async () => {
     const created = await jsonApi(alice.apiUrl, '/graph/agent', 'POST', { name: agentName });
     agentId = created?.data?.id;

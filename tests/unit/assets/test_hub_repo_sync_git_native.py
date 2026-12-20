@@ -209,6 +209,13 @@ async def checkout(world, tmp_path: Path):
     return project, folder, remote, mirror
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.deploy_commits_no_secrets.rules: FAILING? read this tag's rules before
+#       changing what a deploy commits or how git status is read
+# flowpad:endcapsule tag
 async def test_a_deploy_that_commits_takes_every_change_but_the_secrets(checkout):
     project, folder, remote, mirror = checkout
     assert await project.has_work_to_push() is False
@@ -225,6 +232,43 @@ async def test_a_deploy_that_commits_takes_every_change_but_the_secrets(checkout
     assert sorted(listed) == [".gitignore", "INTRO.md", "תשובות/שלום.md"], "an .env never travels"
     assert await project.has_work_to_push() is False
     await _publish(mirror, folder)
+
+
+async def test_staged_renames_and_removals_are_committed_and_a_removed_secret_stays_out(checkout):
+    project, folder, remote, _ = checkout
+    (folder / "secret.json").write_text("{}\n")
+    (folder / "old.md").write_text("old\n")
+    _git(folder, "add", "-A")
+    _git(folder, "commit", "-qm", "more")
+    _git(folder, "mv", "README.md", "INTRO.md")
+    _git(folder, "rm", "-q", "old.md")
+    _git(folder, "rm", "-q", "--cached", "secret.json")
+    (folder / ".gitignore").write_text("node_modules/\nsecret.json\n")
+
+    await project.commit_and_push()
+
+    assert _git(remote, "ls-tree", "--name-only", "main").splitlines() == [".gitignore", "INTRO.md"]
+    assert (folder / "secret.json").exists()
+    assert await project.has_work_to_push() is False
+
+
+async def test_a_new_folder_holding_only_an_env_file_holds_nothing_back(checkout):
+    project, folder, _, mirror = checkout
+    (folder / "conf").mkdir()
+    (folder / "conf" / ".env").write_text("KEY=1\n")
+    assert await project.has_work_to_push() is False
+    await _publish(mirror, folder)
+
+
+async def test_a_repository_inside_the_project_is_named_not_committed_as_an_empty_link(checkout):
+    project, folder, remote, _ = checkout
+    before = _git(remote, "rev-parse", "main")
+    (folder / "vendor").mkdir()
+    _git(folder / "vendor", "init", "-q")
+    (folder / "vendor" / "a.md").write_text("a\n")
+    with pytest.raises(AssetPublishError, match="vendor/ has a git repository of its own"):
+        await project.commit_and_push()
+    assert _git(remote, "rev-parse", "main") == before
 
 
 async def test_a_push_that_fails_stops_with_gits_reason(checkout):

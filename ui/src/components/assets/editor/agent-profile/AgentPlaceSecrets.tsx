@@ -149,7 +149,8 @@ export function AgentPlaceSecrets({ project, deployment, mainAgent }: AgentPlace
         )}
       {row.overridden &&
         small(
-          t`Reset to project`,
+          // One the hub makes has no project value under it: without it here, the next deploy makes a new key.
+          row.vars.some((v) => hubMade.has(v)) ? t`Delete` : t`Reset to project`,
           row.name,
           async () => {
             await Promise.all(row.vars.map((v) => deployment.resetToProject(v)));
@@ -201,19 +202,18 @@ export function AgentPlaceSecrets({ project, deployment, mainAgent }: AgentPlace
             below={overriding === row.name && editor(row)}
             testId={`agent-place-credential-${row.name}`}
           >
-            {made
-              ? renew(row.name)
-              : overriding !== row.name && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy !== null}
-                    onClick={() => setOverriding(row.name)}
-                    data-testid={`agent-place-override-open-${row.name}`}
-                  >
-                    <Trans>Change</Trans>
-                  </Button>
-                )}
+            {made && renew(row.name)}
+            {overriding !== row.name && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy !== null}
+                onClick={() => setOverriding(row.name)}
+                data-testid={`agent-place-override-open-${row.name}`}
+              >
+                <Trans>Change</Trans>
+              </Button>
+            )}
           </SettingsLine>
         );
       })}

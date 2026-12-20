@@ -199,6 +199,13 @@ describe('the Secrets tab', () => {
   });
 
   // The hub has no project readiness: it answers that path with the project itself, which crashed the page.
+  // flowpad:capsule tag
+  // version: 1
+  // data:
+  //   tags:
+  //     breadcrumb.test.deployment_settings_on_hub_page.rules: FAILING? read this tag's rules before
+  //       calling project.readiness from a shared view
+  // flowpad:endcapsule tag
   it('on the hub page reads the required credentials from the agent and never asks readiness', async () => {
     vi.spyOn(hubRuntime, 'isHubOnly').mockReturnValue(true);
     const deployment = new Deployment(DEPLOYMENT as never);
@@ -219,6 +226,28 @@ describe('the Secrets tab', () => {
     expect(screen.getByTestId('agent-place-override-value-STRIPE_KEY')).toBeInTheDocument();
     expect(screen.queryByTestId('agent-place-secret-rotate-stripe')).toBeNull();
     expect(asked).not.toHaveBeenCalled();
+  });
+
+  it('a key Flowpad makes can be renewed, and one set by hand in its place changed or deleted', async () => {
+    const deployment = new Deployment(DEPLOYMENT as never);
+    const a = agent();
+    const made = item('gcp', { vars: ['GCP_KEY'] });
+    made.requirement.hub_made = true;
+    vi.spyOn(a, 'readiness').mockResolvedValue({ ...readiness([made]), ready: true });
+    vi.spyOn(deployment, 'secretsInventory').mockResolvedValue({
+      secrets: [{ name: 'GCP_KEY', written: 1, placed: null }],
+      authorizations: [],
+    } as never);
+    const reset = vi.spyOn(deployment, 'resetToProject').mockResolvedValue();
+
+    render(<AgentPlaceSecrets project={a} deployment={deployment} mainAgent={null} />);
+
+    expect(await screen.findByTestId('agent-place-secret-renew-gcp')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('agent-place-override-open-gcp'));
+    expect(screen.getByTestId('agent-place-override-value-GCP_KEY')).toBeInTheDocument();
+    expect(screen.getByTestId('agent-place-reset-gcp')).toHaveTextContent('Delete');
+    fireEvent.click(screen.getByTestId('agent-place-reset-gcp'));
+    await waitFor(() => expect(reset).toHaveBeenCalledWith('GCP_KEY'));
   });
 });
 

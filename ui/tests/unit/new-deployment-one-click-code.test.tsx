@@ -25,6 +25,17 @@ vi.mock('@src/components/assets/editor/agent-profile/agent-public-access', async
   ...(await original<object>()),
   useVisitorRole: () => ['runner', () => undefined],
 }));
+// The agent's project, and a cloud deploy that is taken on at once.
+vi.mock('@sdk/react/hooks', async (original) => ({
+  ...(await original<object>()),
+  useEntity: (typeId: unknown) => ({ data: typeId ? { id: 'project' } : null }),
+}));
+vi.mock('@src/components/assets/editor/agent-profile/OwnMachineDeploy', () => ({ OwnMachineDeploy: () => null }));
+vi.mock('@src/components/assets/editor/agent-profile/NewDeploymentDialog', () => ({
+  NewDeploymentDialog: ({ onLaunched }: { onLaunched: (id?: string) => void }) => (
+    <button type="button" data-testid="mock-launched" onClick={() => onLaunched('dep-1')} />
+  ),
+}));
 
 const { Agent, cloudManager, dataManager } = await import('@sdk');
 const { NewDeploymentWizard } = await import('@src/components/assets/editor/agent-profile/NewDeploymentWizard');
@@ -61,6 +72,7 @@ const wizard = (onOpenInvite = () => undefined) => (
   <NewDeploymentWizard
     agent={new Agent({ id: AGENT_ID, name: 'game-builder' })}
     onClose={() => undefined}
+    onDeployed={() => undefined}
     onOpenInvite={onOpenInvite}
   />
 );
@@ -139,5 +151,24 @@ describe('NewDeploymentWizard — one-click invite code', () => {
     expect(tile).toBeDisabled();
     expect(tile).toHaveTextContent('Network Error');
     expect(screen.getByTestId('new-deployment-kind-link')).toBeDisabled();
+  });
+});
+
+describe('NewDeploymentWizard — a cloud machine', () => {
+  it('ends on the agent deployments once launched, not back on the tab it was opened from', async () => {
+    const onClose = vi.fn();
+    const onDeployed = vi.fn();
+    render(
+      <NewDeploymentWizard
+        agent={new Agent({ id: AGENT_ID, name: 'counter', project_id: '66666666-6666-4666-8666-666666666666' })}
+        onClose={onClose}
+        onDeployed={onDeployed}
+        onOpenInvite={() => undefined}
+      />,
+    );
+    fireEvent.click(await screen.findByTestId('new-deployment-kind-machine'));
+    fireEvent.click(await screen.findByTestId('mock-launched'));
+    expect(onDeployed).toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

@@ -6,6 +6,7 @@ import { DEFAULT_CREDENTIAL_ENVIRONMENT, type Agent, type Deployment, type Proje
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Loader2 } from 'lucide-react';
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 
 import { AgentPlaceConfig } from '@src/components/assets/editor/agent-profile/AgentPlaceConfig';
 import { AgentPlaceSecrets } from '@src/components/assets/editor/agent-profile/AgentPlaceSecrets';
@@ -18,7 +19,7 @@ import { Input } from '@src/components/ui/input';
 
 import { useSourceLabel } from './DeploymentContext';
 import { DeploymentVersionNote } from './DeploymentVersionNote';
-import { useDeploymentUpdate, useLocalVersion } from './use-deployment-update';
+import { hubDeploymentKey, useDeploymentUpdate, useUpdateSource } from './use-deployment-update';
 
 interface DeploymentSettingsProps {
   project: Project;
@@ -32,24 +33,22 @@ export function DeploymentSettings({ project, deployment, mainAgent }: Deploymen
   const sourceLabel = useSourceLabel()(deployment);
   const { update: requestUpdate, updating } = useDeploymentUpdate(deployment);
   const [ref, setRef] = useState('');
-  const localVersion = useLocalVersion(deployment);
+  const { local: localVersion, newer: publish, source: newest } = useUpdateSource(deployment);
   /** Run it without waiting for the agent to be quiet. */
   const [now, setNow] = useState(false);
   const [nothingNew, setNothingNew] = useState(false);
-  const blocked = !!localVersion && (localVersion.uncommitted > 0 || localVersion.unpushed > 0);
-  const waiting = !!localVersion?.commit && deployment.pending_upgrade?.commit === localVersion.commit;
-  const newer = !!localVersion?.newer && !waiting;
-  const publish = newer && !blocked;
   const local = deployment.isLocal;
+  const queryClient = useQueryClient();
+  /** A row held on the hub only is not pushed here. */
+  const refresh = () => queryClient.invalidateQueries({ queryKey: hubDeploymentKey(deployment.id) });
   const locked = updating || !!deployment.pending_upgrade?.started_at;
   const services = deployment.exposes ?? [];
 
   /** Bring the machine to *commit*, or to the newest version when none is named. */
   const update = async (commit?: string) => {
-    const source = commit ? { kind: deployment.source_kind, ref: commit } : publish ? { publish } : null;
-    // Nothing else asked for: "now" is about the upgrade that waits, whatever was published since.
-    const sendId = source ? undefined : deployment.pending_upgrade?.send_id;
-    const answer = await requestUpdate({ ...source, ...(now ? { now, sendId } : {}) });
+    const answer = await requestUpdate(
+      commit ? { kind: deployment.source_kind, ref: commit, ...(now ? { now } : {}) } : newest(now),
+    );
     setNothingNew(!!answer && !answer.pending_upgrade);
     if (!answer) return;
     setRef('');
@@ -69,7 +68,7 @@ export function DeploymentSettings({ project, deployment, mainAgent }: Deploymen
             sub={
               <DeploymentVersionNote
                 local={localVersion}
-                newer={newer}
+                newer={publish}
                 nothingNew={nothingNew && !deployment.pending_upgrade}
               />
             }
@@ -105,7 +104,7 @@ export function DeploymentSettings({ project, deployment, mainAgent }: Deploymen
       <DeploymentFundingCard project={project} agent={mainAgent} deployment={deployment} />
       {!local && <AgentPlaceSecrets project={project} deployment={deployment} mainAgent={mainAgent} />}
       <AdvancedSettings hint={t`overrides, environment, services`}>
-        {mainAgent && <AgentPlaceConfig agent={mainAgent} deployment={deployment} onChanged={() => undefined} />}
+        {mainAgent && <AgentPlaceConfig agent={mainAgent} deployment={deployment} onChanged={refresh} />}
         <SettingsGroup title={<Trans>Machine</Trans>}>
           <SettingsLine label={<Trans>Environment</Trans>}>
             <span

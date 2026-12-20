@@ -506,28 +506,17 @@ class GitSourceState:
         return None
 
 
-def _changed_paths(root: str, *flags: str) -> list[str]:
-    """The changed and new paths of a checkout that may travel (``_project_file_is_publishable``). Blocking git."""
+def paths_to_commit(checkout: Path) -> list[str]:
+    """Every changed and new path of ``checkout`` that may travel (``_project_file_is_publishable``), one by one
+    (blocking git): a new folder's files are named, so an ``.env`` inside it stays out, and a rename is its two
+    paths. A folder is named (``x/``) only when it is a git repository of its own."""
     from flow_sdk.utils.git import _run_git  # noqa: PLC0415
 
     # ``-z``: paths verbatim.
-    listed = _run_git(["git", "status", "--porcelain=v1", "-z", *flags], root)
-    entries, changed, skip = (listed.stdout if listed.returncode == 0 else "").split("\0"), [], False
-    for entry in entries:
-        if skip or not entry:
-            skip = False
-            continue
-        code, path = entry[:2], entry[3:]
-        skip = code[0] in "RC"  # a rename/copy is followed by its source path
-        if _project_file_is_publishable(path.rstrip("/")):
-            changed.append(path)
-    return changed
-
-
-def paths_to_commit(checkout: Path) -> list[str]:
-    """Every file a commit of ``checkout`` takes before a deploy, one by one (blocking git): a new folder's files
-    are named, so an ``.env`` inside it stays out, and a rename is its two paths."""
-    return _changed_paths(str(checkout), "--untracked-files=all", "--no-renames")
+    flags = ("--porcelain=v1", "-z", "--untracked-files=all", "--no-renames")
+    listed = _run_git(["git", "status", *flags], str(checkout))
+    entries = (listed.stdout if listed.returncode == 0 else "").split("\0")
+    return [entry[3:] for entry in entries if entry and _project_file_is_publishable(entry[3:].rstrip("/"))]
 
 
 def git_source_state(checkout: Path, *, remote: str | None = None) -> GitSourceState | None:
@@ -542,8 +531,8 @@ def git_source_state(checkout: Path, *, remote: str | None = None) -> GitSourceS
     head = _sync(root, "rev-parse", "--verify", "--quiet", "HEAD")
     if not head:
         return None
-    # ``--untracked-files=normal``: a new folder is one entry, never walked file by file.
-    uncommitted = _changed_paths(root, "--untracked-files=normal")
+    # The very list a commit takes: counted any other way, a folder holding only an ``.env`` blocks for good.
+    uncommitted = paths_to_commit(checkout)
     unpushed = None
     if _sync(root, "remote"):
         held = f"--remotes={remote}" if remote else "--remotes"

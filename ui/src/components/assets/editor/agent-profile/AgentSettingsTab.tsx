@@ -203,6 +203,7 @@ function StartSettings({ agent, save, profile }: GroupProps) {
           value={profile.auto_launch_prompt}
           placeholder={t`First message to send…`}
           className="w-72"
+          multiline
           onCommit={(v) => void save({ auto_launch_prompt: v ?? '' })}
           testId="agent-auto-prompt"
         />

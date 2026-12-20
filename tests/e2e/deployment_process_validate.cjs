@@ -23,7 +23,6 @@ const [frontend, backend, agentId, deploymentId, out, ...wanted] = process.argv.
 if (!out) throw new Error('usage: deployment_process_validate.cjs <frontend> <backend> <agent id> <deployment id> <out dir> [phase…]');
 const phases = wanted.length ? wanted : ['console', 'live', 'edit', 'ctrl-c', 'pause'];
 mkdirSync(join(out, 'shots'), { recursive: true });
-const pageUrl = `${frontend}/dock/assets/editor/agent/typeid/agent-${agentId}/child/deployment/deployment-${deploymentId}`;
 const EDIT_LINE = 'print("hello from the edited loop", flush=True)';
 
 const report = { deploymentId, started: new Date().toISOString(), checks: [] };
@@ -40,6 +39,8 @@ async function api(method, path, body) {
 }
 
 (async () => {
+  const projectId = (await api('GET', `/graph/deployment/${deploymentId}`)).parent_type_id.replace(/^project-/, '');
+  const pageUrl = `${frontend}/dock/project/${projectId}/project-deployments?deployment=${deploymentId}`;
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, recordVideo: { dir: join(out, 'video'), size: { width: 1440, height: 900 } } });
   await context.addInitScript(() => {

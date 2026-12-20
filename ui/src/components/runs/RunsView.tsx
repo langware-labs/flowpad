@@ -16,7 +16,7 @@
  * see PROCESS_RUN_SCOPE_KEYS.
  */
 import { Trans } from '@lingui/react/macro';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Deployment } from '@sdk';
 import apiClient from '@sdk/client';
 import { useOnTag } from '@sdk/react/hooks';
@@ -50,7 +50,9 @@ export function scopeQuery(scope: ProcessRunScope): string {
 /** The cloud deployment a scope names, or null: its runs are on its own machine, not in this computer's list. */
 async function cloudDeployment(scope: ProcessRunScope): Promise<Deployment | null> {
   if (!scope.deployment_id) return null;
-  const deployment = await Deployment.getById<Deployment>(scope.deployment_id).catch(() => null);
+  const held = await Deployment.getById<Deployment>(scope.deployment_id).catch(() => null);
+  // A person's placement of a private deployment is held on the hub only.
+  const deployment = held ?? (await Deployment.fromHub(scope.deployment_id).catch(() => null));
   return deployment && !deployment.isLocal ? deployment : null;
 }
 
@@ -92,26 +94,34 @@ export function RunsView({
   const [unreachable, setUnreachable] = useState(false);
   const [filters, setFilters] = useState<RunFilterState>(NO_RUN_FILTERS);
 
+  // Only the newest read answers: a cloud machine takes seconds, and the scope may have changed meanwhile.
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++latest.current;
     const remote = await cloudDeployment(scope);
-    setCloud(!!remote);
+    let listed: RunSummary[] | null = null;
     try {
-      setRuns(
-        remote
-          ? await remote.runs<RunSummary>(PAGE)
-          : ((await apiClient.get<RunsResponse | null>(`/runs?limit=${PAGE}${scopeQuery(scope)}`))?.runs ?? []),
-      );
-      setUnreachable(false);
+      listed = remote
+        ? await remote.runs<RunSummary>(PAGE)
+        : ((await apiClient.get<RunsResponse | null>(`/runs?limit=${PAGE}${scopeQuery(scope)}`))?.runs ?? []);
     } catch {
       // An empty list is the honest fallback; the detail pane explains itself.
-      setUnreachable(!!remote);
-    } finally {
-      setLoading(false);
     }
+    if (mine !== latest.current) return;
+    setCloud(!!remote);
+    setRuns(listed ?? []);
+    setUnreachable(!!remote && !listed);
+    setLoading(false);
   }, [scope]);
 
   useEffect(() => {
+    // Another scope's rows are never shown under this one.
+    setRuns([]);
+    setLoading(true);
     void load();
+    return () => {
+      latest.current += 1;
+    };
   }, [load]);
 
   // A run that starts or finishes should appear without a refresh. Both
@@ -176,7 +186,10 @@ export function RunsView({
       </aside>
       <section className="runs-detail">
         {selected ? (
-          <RunDetail runId={selected} />
+          <RunDetail
+            runId={selected}
+            onMachine={cloud || loading ? { run: runs.find((r) => r.id === selected) ?? null, loading } : undefined}
+          />
         ) : (
           <p className="runs-empty pad">
             <Trans>Select a run to see what it produced.</Trans>

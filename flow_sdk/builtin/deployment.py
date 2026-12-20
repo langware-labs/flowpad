@@ -988,6 +988,13 @@ class Deployment(Entity):
         if deployment_process.alive(self):
             await asyncio.to_thread(deployment_process.stop, self)
 
+    async def _override_on_the_hub(self, field: str, value: Any) -> None:
+        """Set one main-agent override where the hub keeps it; this computer's copy follows."""
+        answered = await self._hub_action("set_main_agent_override", {"field": field, "value": value})
+        # On the machine itself the hub has already handed the change to this row.
+        if not self.is_local and await type(self).adopt_from_hub(answered) is None:
+            raise DeploymentActionError("the hub returned no deployment", status_code=502)
+
     async def _set_node_state(self, verb: str, provider_state: str) -> bool:
         """Pause or resume the machine: through the hub for a remote placement, else on the node here."""
         from flow_sdk.builtin.faas.compute_node import ComputeNode  # noqa: PLC0415
@@ -1238,11 +1245,7 @@ class Deployment(Entity):
         if self.remote:
 
             async def on_the_hub():
-                changed = {"field": str(body.get("field") or ""), "value": body.get("value")}
-                answered = await self._hub_action("set_main_agent_override", changed)
-                # On the machine itself the hub has already handed the change to this row.
-                if not self.is_local and await type(self).adopt_from_hub(answered) is None:
-                    raise DeploymentActionError("the hub returned no deployment", status_code=502)
+                await self._override_on_the_hub(str(body.get("field") or ""), body.get("value"))
                 return (await type(self).get_by_id(str(self.id))).model_dump(mode="json")
 
             return await self._answer("save this setting", on_the_hub)

@@ -42,10 +42,13 @@ const STEPS: Step[] = ['kind', 'settings', 'launch'];
 export function NewDeploymentWizard({
   agent,
   onClose,
+  onDeployed,
   onOpenInvite,
 }: {
   agent: Agent;
   onClose: () => void;
+  /** It was deployed to a machine: show the agent's deployments. */
+  onDeployed: () => void;
   /** Open the agent's invite deployment (it exists already, or was just launched). */
   onOpenInvite: () => void;
 }) {
@@ -484,7 +487,7 @@ export function NewDeploymentWizard({
           project={project}
           open={ownMachineOpen}
           onClose={() => setOwnMachineOpen(false)}
-          onDeployed={() => onClose()}
+          onDeployed={onDeployed}
         />
       )}
       {cloudOpen && project && (
@@ -493,7 +496,7 @@ export function NewDeploymentWizard({
           presetMainAgentId={agent.id}
           open
           onOpenChange={setCloudOpen}
-          onLaunched={() => onClose()}
+          onLaunched={onDeployed}
         />
       )}
     </section>

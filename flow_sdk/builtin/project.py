@@ -2694,6 +2694,13 @@ class Project(SetupSkippable, Entity):
         checkout = Path(self.fs_storage_mount_path)
         repo = await self.git_workdir()
         paths = await asyncio.to_thread(paths_to_commit, checkout)
+        # Committed, it would be a link to a repository nobody else has: an empty folder on the machine.
+        if nested := [path for path in paths if path.endswith("/")]:
+            raise AssetPublishError(
+                AssetPublishCode.NOT_COMMITTED,
+                f"{', '.join(nested)} has a git repository of its own, so its files cannot be committed here — "
+                "add it to .gitignore or remove its .git folder, then deploy",
+            )
         pushed = await (repo.push(paths=paths) if paths else repo.push_commits())
         if pushed.ok:
             return

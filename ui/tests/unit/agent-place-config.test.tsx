@@ -58,6 +58,16 @@ describe('place config', () => {
     await waitFor(() => expect(set).toHaveBeenCalledWith('model', 'sonnet'));
   });
 
+  it('a value typed in the words the page shows is saved as the value they stand for', async () => {
+    const d = deployment();
+    const set = vi.spyOn(d, 'setMainAgentOverride').mockResolvedValue();
+    render(<AgentPlaceConfig agent={agent()} deployment={d} onChanged={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('agent-place-add-override-permission_mode'));
+    fireEvent.change(screen.getByTestId('agent-place-override-input'), { target: { value: 'runs without asking' } });
+    fireEvent.click(screen.getByTestId('agent-place-override-save'));
+    await waitFor(() => expect(set).toHaveBeenCalledWith('permission_mode', 'bypassPermissions'));
+  });
+
   it('shows an override beside the default it replaces, and Reset clears it', async () => {
     const a = agent();
     const d = deployment({ model: 'sonnet' });

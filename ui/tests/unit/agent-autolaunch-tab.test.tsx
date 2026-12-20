@@ -186,6 +186,11 @@ describe('AgentAutoLaunchTab', () => {
   it("a machine's menu says whether it takes IT messages, and one click flips it", async () => {
     render(tab(PUBLISHED));
     const rows = await screen.findAllByTestId('agent-autolaunch-deployment');
+    fireEvent.keyDown(screen.getByTestId('agent-invite-more'), { key: 'Enter' });
+    expect(await screen.findByTestId('it-message-send-open')).toHaveTextContent('Send IT message');
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+
     const itItem = async (row: HTMLElement) => within(await rowMenu(row)).getByTestId('it-sessions-state');
 
     const enabled = await itItem(rows[0]);

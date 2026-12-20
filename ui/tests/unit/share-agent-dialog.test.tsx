@@ -98,6 +98,21 @@ describe('ShareAgentDialog', () => {
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
+  it('Done waits while someone is picked and not added', async () => {
+    shareAgentByEmail.mockResolvedValue({ granted: ['bob@example.com'], failed: [] });
+    renderDialog();
+    fireEvent.click(screen.getByTestId('share-agent-input'));
+    expect(screen.getByTestId('share-agent-done')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('share-agent-submit'));
+    await waitFor(() => expect(screen.getByTestId('share-agent-done')).toBeEnabled());
+  });
+
+  it('offers no link to copy while the hub address is unknown', () => {
+    vi.spyOn(cloudManager, 'cloudAppUrl', 'get').mockReturnValue('');
+    renderDialog();
+    expect(screen.queryByTestId('agent-launch-link-copy')).toBeNull();
+  });
+
   it('names the address when one fails', async () => {
     shareAgentByEmail.mockResolvedValue({
       granted: [],
@@ -169,6 +184,32 @@ describe('Anyone with the link', () => {
     fireEvent.click(view());
     await isOff(view());
     expect(writes).toEqual([{ method: 'PUT', roles: ['reader'] }, { method: 'DELETE' }]);
+  });
+
+  it('each switch keeps the role the other one needs', async () => {
+    visitorRoles = ['reader'];
+    vi.spyOn(agent, 'enablePublicDeployments').mockResolvedValue({} as never);
+    renderDialog();
+    await ready();
+    inviteState({ settings: { allow_visitor_deployment: true, mode: 'link' } as never, codes: [], deployments: [] });
+    fireEvent.click(run());
+    await isOn(run());
+    fireEvent.click(view());
+    await isOff(view());
+    expect(writes).toEqual([
+      { method: 'PUT', roles: ['reader', 'runner'] },
+      { method: 'PUT', roles: ['runner'] },
+    ]);
+  });
+
+  it('neither switch moves until what the link allows now is read', async () => {
+    visitorRoles = ['reader', 'runner'];
+    vi.spyOn(agent, 'publicDeployments').mockRejectedValue(new Error('offline'));
+    renderDialog();
+    expect(await screen.findByTestId('agent-public-unread')).toBeInTheDocument();
+    await isOn(view());
+    expect(view()).toBeDisabled();
+    expect(run()).toBeDisabled();
   });
 
   it('can view stays as it was when the hub refuses, and says so', async () => {

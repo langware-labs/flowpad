@@ -79,9 +79,11 @@ describe('updating a deployment from this computer', () => {
     expect(waiting).toHaveBeenCalledWith({ now: true, sendId: 'u1' });
   });
 
-  it('does not offer to publish what a publish would refuse', async () => {
-    renderSettings({ newer: 1, uncommitted: 2 });
-    expect(await note()).toHaveTextContent('2 changed files are not committed');
-    expect(button()).toHaveTextContent(/^Update$/);
+  it('commits and pushes what is not published yet, as Update everywhere else does, and says so', async () => {
+    const update = renderSettings({ uncommitted: 2 });
+    expect(await note()).toHaveTextContent('Update commits and pushes 2 changed files');
+    expect(button()).toHaveTextContent('Publish and update');
+    fireEvent.click(button());
+    expect(update).toHaveBeenCalledWith({ publish: true, commitChanges: true });
   });
 });

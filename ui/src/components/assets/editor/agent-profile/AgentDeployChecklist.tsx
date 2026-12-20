@@ -148,6 +148,15 @@ export function AgentDeployChecklist({ agent, onReadinessChange, onPendingChange
                     {path}
                   </li>
                 ))}
+                {pending.uncommitted > (version?.uncommitted_paths?.length ?? 0) && (
+                  <li className="text-muted-foreground" data-testid="agent-deploy-commit-more">
+                    <Plural
+                      value={pending.uncommitted - (version?.uncommitted_paths?.length ?? 0)}
+                      one="and # more"
+                      other="and # more"
+                    />
+                  </li>
+                )}
               </ul>
             </div>
           )}

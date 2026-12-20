@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { ChevronDown } from 'lucide-react';
 
@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from '@src/components/ui/dropdown-menu';
 import { Input } from '@src/components/ui/input';
+import { Textarea } from '@src/components/ui/textarea';
 import { cn } from '@src/lib/utils';
 
 /** A row's text field: saved on blur, and only when it changed; emptied, the field is dropped. */
@@ -19,11 +20,14 @@ export function AgentTextInput({
   value,
   placeholder,
   className,
+  multiline = false,
   onCommit,
   testId,
 }: {
   label: string;
   value?: string | null;
+  /** A text of several lines, kept as typed. */
+  multiline?: boolean;
   placeholder?: string;
   className?: string;
   onCommit: (value: string | undefined) => void;
@@ -32,19 +36,21 @@ export function AgentTextInput({
   const current = value ?? '';
   const [draft, setDraft] = useState(current);
   useEffect(() => setDraft(current), [current]);
-  return (
-    <Input
-      value={draft}
-      placeholder={placeholder}
-      aria-label={label}
-      className={cn('h-8 text-xs', className)}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => {
-        const next = draft.trim();
-        if (next !== current) onCommit(next === '' ? undefined : next);
-      }}
-      data-testid={testId}
-    />
+  const props = {
+    value: draft,
+    placeholder,
+    'aria-label': label,
+    onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft(e.target.value),
+    onBlur: () => {
+      const next = draft.trim();
+      if (next !== current) onCommit(next === '' ? undefined : next);
+    },
+    'data-testid': testId,
+  };
+  return multiline ? (
+    <Textarea {...props} rows={2} className={cn('min-h-8 text-xs', className)} />
+  ) : (
+    <Input {...props} className={cn('h-8 text-xs', className)} />
   );
 }
 

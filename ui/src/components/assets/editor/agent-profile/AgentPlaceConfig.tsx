@@ -70,6 +70,10 @@ export function AgentPlaceConfig({ agent, deployment, onChanged }: AgentPlaceCon
     return value;
   };
 
+  /** What is typed, or the value it is the wording of: the hint and the options show the words. */
+  const valueOf = (field: Exclude<AgentPlaceField, 'mcp_servers'>, typed: string): string =>
+    SUGGESTIONS[field].find((option) => show(field, option).toLowerCase() === typed.toLowerCase()) ?? typed;
+
   const isOwn = (field: AgentPlaceField) => overrides[field] !== undefined && overrides[field] !== null;
   // What the agent itself (the definition) says for a field.
   const agentValue = (field: AgentPlaceField) => show(field, definition[field]) || t`Default`;
@@ -101,7 +105,7 @@ export function AgentPlaceConfig({ agent, deployment, onChanged }: AgentPlaceCon
             .split(',')
             .map((name) => name.trim())
             .filter(Boolean)
-        : draft;
+        : valueOf(editing.field, draft);
     void write(editing.field, value);
   };
 

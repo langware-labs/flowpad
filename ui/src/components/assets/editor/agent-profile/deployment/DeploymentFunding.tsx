@@ -65,8 +65,7 @@ export function useFundingProblem(deployment: Deployment | null | undefined): { 
   const { data, error } = useDeploymentFunding(deployment);
   const reason = error ? errorMessage(error, String(error)) : (data?.exhausted ?? '');
   if (!reason) return null;
-  // The hub's reason names the limit ("limit 'cost_usd_total' exceeded on …"): a used-up budget, in words.
-  return /\bexceeded\b/.test(reason)
+  return data?.budget_used_up
     ? { text: t`The budget is used up. It cannot answer new messages.`, reason }
     : { text: t`It cannot answer new messages: ${reason}`, reason };
 }

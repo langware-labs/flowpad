@@ -86,14 +86,14 @@ describe('deployment funding', () => {
   });
 
   it('the page says a used-up budget in words, and any other refusal as the hub gave it', async () => {
-    const Banner = ({ exhausted }: { exhausted: string }) => {
-      const [row] = useState(() => deployment({ ...ALLOCATION, exhausted }));
+    const Banner = (refused: { exhausted: string; budget_used_up: boolean }) => {
+      const [row] = useState(() => deployment({ ...ALLOCATION, ...refused }));
       return <p data-testid="banner">{useFundingProblem(row)?.text}</p>;
     };
-    wrap(<Banner exhausted="limit 'cost_usd_total' exceeded on endpoint Procurement tokens" />);
+    wrap(<Banner exhausted="limit 'cost_usd_total' on Procurement tokens" budget_used_up />);
     await waitFor(() => expect(screen.getByTestId('banner')).toHaveTextContent(/^The budget is used up\./));
     cleanup();
-    wrap(<Banner exhausted="no 'lg' model" />);
+    wrap(<Banner exhausted="no 'lg' model" budget_used_up={false} />);
     await waitFor(() =>
       expect(screen.getByTestId('banner')).toHaveTextContent("It cannot answer new messages: no 'lg' model"),
     );
