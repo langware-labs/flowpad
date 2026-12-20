@@ -284,13 +284,19 @@ async def test_concurrent_scans_of_one_folder_set_share_a_single_walk(tmp_path):
     assert later is not first and later.assets == first.assets
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.asset_scan_one_at_a_time.rules: FAILING? two catalog scans ran at
+#       once - read this tag's rules before touching scan_catalog or _scan_worker
+# flowpad:endcapsule tag
 @pytest.mark.asyncio
 async def test_scans_of_different_types_run_one_at_a_time(tmp_path, monkeypatch):
     # Different type sets are different scans (no sharing), started together the way the
     # asset navigator starts them. They must queue: several at once starve the event loop.
     import asyncio
     import threading
-    import time
 
     from flow_sdk.assets import catalog
     skill(tmp_path / 'project')
@@ -298,16 +304,18 @@ async def test_scans_of_different_types_run_one_at_a_time(tmp_path, monkeypatch)
     folders = catalog.folders_for_sources(sources, 'project-id')
     real_scan = catalog.catalog_from_folders
     guard = threading.Lock()
+    all_started = threading.Event()
     running: list[int] = []
     peaks: list[int] = []
 
     def watched_scan(*args):
-        # The real scan, with a count of how many are inside it at once.
+        # The real scan, with a count of how many are inside it at once. It holds its place
+        # until every scan has been asked for, so scans allowed to overlap do overlap here.
         with guard:
             running.append(1)
             peaks.append(len(running))
         try:
-            time.sleep(0.05)  # long enough for a scan started beside this one to overlap it
+            all_started.wait()
             return real_scan(*args)
         finally:
             with guard:
@@ -315,7 +323,12 @@ async def test_scans_of_different_types_run_one_at_a_time(tmp_path, monkeypatch)
 
     monkeypatch.setattr(catalog, 'catalog_from_folders', watched_scan)
     wanted = [['skill'], ['skill', 'subagent'], ['skill', 'markdown'], ['skill', 'spec']]
-    results = await asyncio.gather(*(catalog.scan_catalog(folders, sources, types) for types in wanted))
+    scans = [asyncio.ensure_future(catalog.scan_catalog(folders, sources, types)) for types in wanted]
+    # The loop runs callbacks in order: this one comes after the four scans were handed to their
+    # worker, and (were they on the loop's default pool) queues behind them there.
+    loop = asyncio.get_running_loop()
+    loop.call_soon(loop.run_in_executor, None, all_started.set)
+    results = await asyncio.gather(*scans)
     assert [len(result.assets) for result in results] == [1, 1, 1, 1]
     assert peaks == [1, 1, 1, 1]
 

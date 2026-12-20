@@ -4,7 +4,6 @@ from __future__ import annotations
 import asyncio
 import collections
 import contextvars
-import functools
 from concurrent.futures import ThreadPoolExecutor
 from enum import Enum
 from pathlib import Path
@@ -165,8 +164,8 @@ async def scan_catalog(folders, sources, types) -> AssetCatalog:
     future = _inflight_scans.get(key)
     if future is None or future.get_loop() is not asyncio.get_running_loop():
         # ``copy_context().run`` keeps what ``asyncio.to_thread`` gave the scan: the caller's context.
-        scan = functools.partial(contextvars.copy_context().run, catalog_from_folders, folders, sources, types)
-        future = asyncio.get_running_loop().run_in_executor(_scan_worker, scan)
+        future = asyncio.get_running_loop().run_in_executor(
+            _scan_worker, contextvars.copy_context().run, catalog_from_folders, folders, sources, types)
         _inflight_scans[key] = future
         future.add_done_callback(lambda done: _inflight_scans.pop(key, None) if _inflight_scans.get(key) is done else None)
     return await asyncio.shield(future)
