@@ -19764,6 +19764,10 @@ msgid "Launch agent"
 msgstr "تشغيل الوكيل"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "Launch also links this project to Flowpad cloud."
+msgstr ""
+
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Launch anyway"
 msgstr "التشغيل على أي حال"
 
@@ -28534,7 +28538,6 @@ msgstr "معرّف المشروع"
 msgid "Project is fixed after the first message — start a new session to change it."
 msgstr "المشروع ثابت بعد الرسالة الأولى — يمكن بدء جلسة جديدة لتغييره."
 
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/project-home/ProjectCloudLinkButton.tsx
 msgid "Project linked to cloud"
 msgstr "تم ربط المشروع بالسحابة"

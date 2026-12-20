@@ -1,15 +1,9 @@
 /**
  * `AgentDeployChecklist` — the pre-deploy setup list above the Deploy button.
  *
- * Covers what the component itself owns: that only unmet rows are rendered,
- * that exactly ONE row (the first unmet gate) carries a button, that each
- * button reaches the right seam, and the tri-state readiness handed to the host.
+ * Only a missing cloud sign-in holds a deploy back: the deploy links the project to the cloud and commits and pushes
+ * a git checkout itself. Under it, what the deploy commits and pushes.
  *
- * A deploy publishes the agent into its project's hub-hosted repository, so the
- * list is: signed in to Flowpad cloud → project linked to cloud. Under it, what
- * the deploy commits and pushes from a git checkout.
- *
- * The state MAPPING is pinned separately in `agent-deploy-readiness.test.ts`.
  * Every probe is mocked at its hook boundary.
  */
 import '@testing-library/jest-dom/vitest';
@@ -21,20 +15,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   hubOnly: false,
   cloudAuthed: true,
-  project: {
-    id: 'p1',
-    name: 'Acme',
-    remote: true,
-    fs_storage_mount_path: '/w/acme',
-    typeId: { toString: () => 'project-p1' },
-  } as Record<string, unknown> | null,
   requireCloudLogin: vi.fn(() => Promise.resolve({ ok: true } as { ok: boolean; error?: string })),
   versionState: vi.fn(() =>
     Promise.resolve({ published: true, published_commit: 'abc1234', has_repo: true, pending_changes: 0 }),
   ),
   notifyError: vi.fn(),
   notifySuccess: vi.fn(),
-  publishButton: vi.fn(),
 }));
 
 vi.mock('@src/hooks/use-cloud-authed', () => ({ useCloudAuthed: () => mocks.cloudAuthed }));
@@ -42,12 +28,6 @@ vi.mock('@src/hooks/use-cloud-login-gate', () => ({ useCloudLoginGate: () => moc
 vi.mock('@src/navigation/hub-runtime', () => ({ isHubOnly: () => mocks.hubOnly }));
 vi.mock('@src/notifications', () => ({
   notify: { error: mocks.notifyError, success: mocks.notifySuccess, info: vi.fn(), warning: vi.fn() },
-}));
-vi.mock('@src/components/project-home/ProjectCloudLinkButton', () => ({
-  ProjectCloudLinkButton: (props: { project: unknown }) => {
-    mocks.publishButton(props);
-    return <button data-testid="project-publish">Link to cloud</button>;
-  },
 }));
 
 import { AgentDeployChecklist } from '@src/components/assets/editor/agent-profile/AgentDeployChecklist';
@@ -66,9 +46,7 @@ const row = (id: string) => screen.queryByTestId(`agent-deploy-step-${id}`);
 const actionIds = () => screen.queryAllByTestId(/^agent-deploy-action-/).map((el) => el.getAttribute('data-testid'));
 
 async function renderChecklist(onReadiness = vi.fn(), subject: never = agent) {
-  const result = render(
-    <AgentDeployChecklist project={mocks.project as never} agent={subject} onReadinessChange={onReadiness} />,
-  );
+  const result = render(<AgentDeployChecklist agent={subject} onReadinessChange={onReadiness} />);
   // The version read is async; its upload note says it has landed.
   await screen.findByTestId('agent-deploy-uploads');
   return { ...result, onReadiness };
@@ -78,13 +56,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.hubOnly = false;
   mocks.cloudAuthed = true;
-  mocks.project = {
-    id: 'p1',
-    name: 'Acme',
-    remote: true,
-    fs_storage_mount_path: '/w/acme',
-    typeId: { toString: () => 'project-p1' },
-  };
   mocks.requireCloudLogin.mockResolvedValue({ ok: true });
   mocks.versionState.mockResolvedValue({
     published: true,
@@ -105,13 +76,11 @@ describe('AgentDeployChecklist', () => {
     await vi.waitFor(() => expect(onReadiness).toHaveBeenLastCalledWith(true));
   });
 
-  it('offers only the first unmet gate, and signs in through the cloud-login gate', async () => {
+  it('asks for a missing cloud sign-in, and signs in through the cloud-login gate', async () => {
     mocks.cloudAuthed = false;
-    mocks.project = { ...(mocks.project as Record<string, unknown>), remote: false };
     const { onReadiness } = await renderChecklist();
 
     expect(actionIds()).toEqual(['agent-deploy-action-cloud-login']);
-    expect(screen.queryByTestId('project-publish')).not.toBeInTheDocument();
     expect(status('cloud-login')).toBe('idle');
     expect(screen.getByTestId('agent-deploy-step-cloud-login')).toContainElement(
       screen.getByTestId('agent-deploy-action-cloud-login'),
@@ -134,16 +103,6 @@ describe('AgentDeployChecklist', () => {
     expect(mocks.notifyError.mock.calls[0][0]).toMatchObject({ forceToast: true });
   });
 
-  it('hands the project row to the existing ProjectCloudLinkButton', async () => {
-    mocks.project = { ...(mocks.project as Record<string, unknown>), remote: false };
-    const { onReadiness } = await renderChecklist();
-
-    expect(status('project')).toBe('idle');
-    expect(screen.getByTestId('project-publish')).toBeInTheDocument();
-    expect(mocks.publishButton).toHaveBeenCalledWith({ project: mocks.project });
-    await vi.waitFor(() => expect(onReadiness).toHaveBeenLastCalledWith(false));
-  });
-
   it('never asks to publish: the deploy uploads local edits itself', async () => {
     mocks.versionState.mockResolvedValue({
       published: true,
@@ -160,7 +119,7 @@ describe('AgentDeployChecklist', () => {
 
   it('a deployment with no main agent has no version to read: it never blocks the host', async () => {
     const onReadiness = vi.fn();
-    render(<AgentDeployChecklist project={mocks.project as never} agent={null} onReadinessChange={onReadiness} />);
+    render(<AgentDeployChecklist agent={null} onReadinessChange={onReadiness} />);
     await vi.waitFor(() => expect(onReadiness).toHaveBeenCalled());
     expect(onReadiness.mock.calls.every(([ready]) => ready !== false)).toBe(true);
     expect(mocks.versionState).not.toHaveBeenCalled();
@@ -168,7 +127,7 @@ describe('AgentDeployChecklist', () => {
 
   it('renders nothing on the hub, which has no local project to check', () => {
     mocks.hubOnly = true;
-    render(<AgentDeployChecklist project={mocks.project as never} agent={agent} />);
+    render(<AgentDeployChecklist agent={agent} />);
 
     expect(screen.queryByTestId('agent-deploy-checklist')).not.toBeInTheDocument();
   });
@@ -187,14 +146,7 @@ describe('AgentDeployChecklist', () => {
     } as never);
     const onPending = vi.fn();
     const onReadiness = vi.fn();
-    render(
-      <AgentDeployChecklist
-        project={mocks.project as never}
-        agent={agent}
-        onReadinessChange={onReadiness}
-        onPendingChange={onPending}
-      />,
-    );
+    render(<AgentDeployChecklist agent={agent} onReadinessChange={onReadiness} onPendingChange={onPending} />);
     expect(await screen.findByTestId('agent-deploy-commit-review')).toHaveTextContent('notes.md');
     expect(screen.getByTestId('agent-deploy-commits')).toHaveTextContent('Launch commits and pushes these 2 changes');
     expect(within(screen.getByTestId('agent-deploy-commits')).queryByRole('button')).toBeNull();

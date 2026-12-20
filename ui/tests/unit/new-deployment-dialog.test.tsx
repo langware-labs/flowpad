@@ -227,6 +227,18 @@ describe('New deployment', () => {
     );
   });
 
+  it('a project not linked to the cloud does not stop Launch: it says the deploy links it', async () => {
+    checklist.ready = true;
+    const { project, deploy } = renderDialog(AGENT_ID);
+    project.remote = false;
+    pick('hourly', 'sm');
+    expect(await screen.findByTestId('new-deployment-links')).toHaveTextContent(
+      'Launch also links this project to Flowpad cloud.',
+    );
+    fireEvent.click(screen.getByTestId('new-deployment-launch'));
+    await waitFor(() => expect(deploy).toHaveBeenCalled());
+  });
+
   it('a deploy that failed is tried again on the same placement, with the same choices', async () => {
     const { deploy } = renderDialog(AGENT_ID);
     const activity = { path: 'deploy', subject_entity: 'project-66666666-6666-4666-8666-666666666666' };

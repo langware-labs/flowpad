@@ -15,6 +15,7 @@ import { ChevronLeft, ChevronRight, Loader2, Rocket } from 'lucide-react';
 
 import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
+import { isHubOnly } from '@src/navigation/hub-runtime';
 import { Button } from '@src/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { Input } from '@src/components/ui/input';
@@ -406,6 +407,11 @@ export function NewDeploymentDialog({
   ) : null;
   const launchNote = (
     <div className="me-auto flex flex-col items-start gap-1">
+      {project.remote !== true && !isHubOnly() && ready !== false && !launching && (
+        <span className="text-xs text-muted-foreground" data-testid="new-deployment-links">
+          <Trans>Launch also links this project to Flowpad cloud.</Trans>
+        </span>
+      )}
       {/* The Code tab says it itself, above the files. */}
       {pending &&
         !launching &&
@@ -736,12 +742,7 @@ export function NewDeploymentDialog({
                   data-testid="new-deployment-source-ref"
                 />
               </div>
-              <AgentDeployChecklist
-                project={project}
-                agent={mainAgent}
-                onReadinessChange={setReady}
-                onPendingChange={setPending}
-              />
+              <AgentDeployChecklist agent={mainAgent} onReadinessChange={setReady} onPendingChange={setPending} />
             </div>
             <div
               className={cn('flex flex-col gap-3', setupTab !== SetupTab.Values && 'hidden')}

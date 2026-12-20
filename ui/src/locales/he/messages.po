@@ -19764,6 +19764,10 @@ msgid "Launch agent"
 msgstr "הפעלת הסוכן"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+msgid "Launch also links this project to Flowpad cloud."
+msgstr ""
+
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "Launch anyway"
 msgstr "הפעלה בכל זאת"
 
@@ -28534,7 +28538,6 @@ msgstr "מזהה פרויקט"
 msgid "Project is fixed after the first message — start a new session to change it."
 msgstr "הפרויקט קבוע לאחר ההודעה הראשונה — התחילו סשן חדש כדי לשנות אותו."
 
-#: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/project-home/ProjectCloudLinkButton.tsx
 msgid "Project linked to cloud"
 msgstr "הפרויקט מקושר לענן"

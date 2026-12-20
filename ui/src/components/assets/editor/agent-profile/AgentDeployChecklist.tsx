@@ -1,37 +1,20 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
-import { type Agent, type AgentVersionState, type Project } from '@sdk';
+import { type Agent, type AgentVersionState } from '@sdk';
 
 import { Button } from '@src/components/ui/button';
 import { StepList } from '@src/components/ui/step-list';
-import { ProjectCloudLinkButton } from '@src/components/project-home/ProjectCloudLinkButton';
-import { GitRequiredStrip } from '@src/components/git/GitRequiredStrip';
 import { useCloudAuthed } from '@src/hooks/use-cloud-authed';
 import { useCloudLoginGate } from '@src/hooks/use-cloud-login-gate';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { notify } from '@src/notifications';
-import type { Step, StepStatus } from '@src/hooks/use-step-flow';
-
-import {
-  DEPLOY_STEP_IDS,
-  deployBlocker,
-  deployReadiness,
-  deployReadyState,
-  type DeployStepId,
-  type DeployStepState,
-} from './deploy-readiness';
 
 interface AgentDeployChecklistProps {
-  /** The project being deployed — the whole repository goes. */
-  project: Project;
   /** Its main agent, when it has one: its published version is the last row. */
   agent?: Agent | null;
-  /**
-   * Tri-state readiness for the host's Deploy button. `null` means "still
-   * checking" and must NOT disable it — see `deployReadyState`.
-   */
-  onReadinessChange?: (ready: boolean | null) => void;
+  /** Whether Launch may go: only a missing cloud sign-in holds it back. */
+  onReadinessChange?: (ready: boolean) => void;
   /** What the deploy has to commit and push first, as it is read. */
   onPendingChange?: (pending: PendingWork | null) => void;
 }
@@ -51,20 +34,12 @@ export function pendingWork(version: AgentVersionState | null): PendingWork | nu
   return { uncommitted, unpushed, hasRemote: version.has_remote === true };
 }
 
-const STEP_STATUS: Record<DeployStepState, StepStatus> = {
-  done: 'success',
-  checking: 'loading',
-  todo: 'idle',
-};
-
 /**
  * What still has to happen before this agent can be deployed to the cloud.
  *
- * Asks the backend's deploy gates BEFORE the click and lists only the unmet ones,
- * the first with the button that fixes it: sign in to Flowpad cloud, then link the
- * project to the cloud. A deploy publishes the agent into its project's
- * hub-hosted repository, so there is nothing to publish by hand and no git
- * repository, remote, push or GitHub connection is needed on this computer.
+ * Only a cloud sign-in does, with the button that fixes it. The deploy links the project to the cloud and publishes
+ * the agent into its hub-hosted repository itself, so there is nothing to publish by hand and no git repository,
+ * remote, push or GitHub connection is needed on this computer.
  *
  * A project that is a git checkout deploys its commits, so the deploy commits and
  * pushes first; what it will commit is listed here, with nothing to press.
@@ -72,12 +47,7 @@ const STEP_STATUS: Record<DeployStepState, StepStatus> = {
  * Re-checks are EVENT-driven: the version is re-read when the agent changes.
  * No interval, no polling.
  */
-export function AgentDeployChecklist({
-  project,
-  agent,
-  onReadinessChange,
-  onPendingChange,
-}: AgentDeployChecklistProps) {
+export function AgentDeployChecklist({ agent, onReadinessChange, onPendingChange }: AgentDeployChecklistProps) {
   const { t } = useLingui();
   const hubMode = isHubOnly();
 
@@ -86,9 +56,6 @@ export function AgentDeployChecklist({
 
   const [loginBusy, setLoginBusy] = useState(false);
   const [version, setVersion] = useState<AgentVersionState | null>(null);
-
-  // No project, or one that no longer loads, is an answer: only a load under way is "still checking".
-  const projectPublished = project.remote === true;
 
   const loadVersion = useCallback(async () => {
     if (hubMode || !agent) return;
@@ -104,12 +71,9 @@ export function AgentDeployChecklist({
     void loadVersion();
   }, [loadVersion, agent?.updated_date]);
 
-  const states = useMemo(() => deployReadiness({ cloudAuthed, projectPublished }), [cloudAuthed, projectPublished]);
-
-  const ready = deployReadyState(states);
   useEffect(() => {
-    onReadinessChange?.(ready);
-  }, [ready, onReadinessChange]);
+    onReadinessChange?.(cloudAuthed);
+  }, [cloudAuthed, onReadinessChange]);
 
   const pending = useMemo(() => pendingWork(version), [version]);
   useEffect(() => {
@@ -129,60 +93,40 @@ export function AgentDeployChecklist({
     }
   }, [loginBusy, requireCloudLogin, t]);
 
-  const labels: Record<DeployStepId, string> = {
-    'cloud-login': t`Signed in to Flowpad cloud`,
-    project: t`Project linked to cloud`,
-  };
-
-  const blocker = deployBlocker(states);
-
-  const actionButton = (label: string, testId: string, busy: boolean, run: () => void): ReactNode => (
-    <Button size="sm" className="h-6 px-2 text-xs" disabled={busy} onClick={run} data-testid={testId}>
-      {busy && <Loader2 className="me-1 h-3 w-3 animate-spin" />}
-      {label}
-    </Button>
-  );
-
-  const actionFor = (id: DeployStepId): ReactNode | undefined => {
-    switch (id) {
-      case 'cloud-login':
-        return actionButton(t`Sign in`, 'agent-deploy-action-cloud-login', loginBusy, () => void runLogin());
-      case 'project':
-        // The whole Project remediation, reused rather than re-implemented. It
-        // renders its own green "Linked to cloud" chip once the project is
-        // linked — which is why it is mounted only while this row is the
-        // blocker, so that chip never doubles up with the row's Done marker.
-        return <ProjectCloudLinkButton project={project} />;
-      default:
-        return undefined;
-    }
-  };
-
-  const unmet = DEPLOY_STEP_IDS.filter((id) => states[id] !== 'done');
-  const steps: Step<DeployStepId>[] = unmet.map((id) => {
-    const state = states[id];
-    return {
-      id,
-      label: labels[id],
-      status: STEP_STATUS[state],
-      // Only the blocker is actionable: linking a project before signing in to
-      // the cloud is a button that cannot work.
-      action: id === blocker && state === 'todo' ? actionFor(id) : undefined,
-    };
-  });
-
   // The hub has no local project and no local credentials, so every row here
   // would be unanswerable there.
   if (hubMode) return null;
 
   return (
     <div className="mb-3">
-      {steps.length > 0 && (
+      {!cloudAuthed && (
         <>
           <p className="mb-1.5 text-xs font-medium text-muted-foreground">
             <Trans>Before you can deploy</Trans>
           </p>
-          <StepList steps={steps} testId="agent-deploy-checklist" testIdPrefix="agent-deploy" />
+          <StepList
+            steps={[
+              {
+                id: 'cloud-login',
+                label: t`Signed in to Flowpad cloud`,
+                status: 'idle',
+                action: (
+                  <Button
+                    size="sm"
+                    className="h-6 px-2 text-xs"
+                    disabled={loginBusy}
+                    onClick={() => void runLogin()}
+                    data-testid="agent-deploy-action-cloud-login"
+                  >
+                    {loginBusy && <Loader2 className="me-1 h-3 w-3 animate-spin" />}
+                    <Trans>Sign in</Trans>
+                  </Button>
+                ),
+              },
+            ]}
+            testId="agent-deploy-checklist"
+            testIdPrefix="agent-deploy"
+          />
         </>
       )}
       {pending && (
@@ -220,8 +164,6 @@ export function AgentDeployChecklist({
           )}
         </p>
       )}
-      {/* No git yet: neither its own checkout nor Flowpad git (the hub repo a linked project gets). */}
-      {version?.git_native === false && !projectPublished && <GitRequiredStrip project={project} className="mt-2" />}
     </div>
   );
 }
