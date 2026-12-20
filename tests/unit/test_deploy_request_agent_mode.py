@@ -86,8 +86,10 @@ async def test_a_private_plan_names_no_help_desks_and_a_shared_one_still_does(mo
     project = project_module.Project(name="p")
     await project.plan_deployment("production", provider="e2b", main_agent=agent, mode_fields={"agent_mode": "private"})
     await project.plan_deployment("production", provider="e2b", main_agent=agent)
+    await project.plan_deployment("production", provider="e2b")
     assert "help_desks" not in sent[0] and sent[0]["agent_mode"] == "private"
     assert sent[1]["help_desks"] == []
+    assert "help_desks" not in sent[2], "no agent answers, so none staffs a desk: the hub has nobody to give a role"
 
 
 async def test_planning_a_private_row_again_names_no_desks_and_says_only_what_was_asked(monkeypatch):

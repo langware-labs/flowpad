@@ -81,6 +81,7 @@ async function setDirect(variable: string, value: string) {
 }
 
 const AGENT_ID = '33333333-3333-4333-8333-333333333333';
+const OTHER_AGENT_ID = '44444444-4444-4444-8444-444444444444';
 
 function renderDialog(presetMainAgentId: string | null = null, recommended: string | null = null) {
   const project = new Project({ id: '66666666-6666-4666-8666-666666666666', name: 'proj' } as never);
@@ -170,7 +171,7 @@ describe('New deployment', () => {
           machineSize: 'md',
           sourceKind: 'commit',
           sourceRef: 'abc123', // the project's HEAD, when no source is typed
-          mainAgentId: null,
+          mainAgentId: `agent-${AGENT_ID}`, // the project's only agent
         }),
       ),
     );
@@ -292,7 +293,7 @@ describe('New deployment', () => {
     );
   });
 
-  it('the main agent is the preset, else the project recommendation, and can be none', async () => {
+  it('the main agent is the preset, else the project recommendation, else its only agent; with several, none', async () => {
     const { deploy } = renderDialog(AGENT_ID);
     pick('hourly', 'sm');
     openSettings();
@@ -307,12 +308,19 @@ describe('New deployment', () => {
     openSettings();
     await waitFor(() => expect(screen.getByTestId('new-deployment-main-agent')).toHaveTextContent('brief'));
     cleanup();
-    const none = renderDialog();
+    const only = renderDialog();
+    pick('hourly', 'sm');
+    openSettings();
+    expect(screen.getByTestId('new-deployment-main-agent')).toHaveTextContent('brief');
+    cleanup();
+    const several = renderDialog();
+    projectAgents.rows = [...projectAgents.rows, new Agent({ id: OTHER_AGENT_ID, name: 'other', enabled: true })];
     pick('hourly', 'sm');
     openSettings();
     expect(screen.getByTestId('new-deployment-main-agent')).toHaveTextContent('No agent');
     void second;
-    void none;
+    void only;
+    void several;
   });
 
   it('a tag source names its ref; Launch waits for one', async () => {

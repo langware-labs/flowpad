@@ -3390,8 +3390,8 @@ class Project(SetupSkippable, Entity):
         if mode is None and deployment_id:
             row = await Deployment.get_by_id(deployment_id)
             mode = row.agent_mode if row is not None else None
-        if mode != AgentMode.PRIVATE:
-            body["help_desks"] = await main_agent.hub_desks() if main_agent else []
+        if main_agent is not None and mode != AgentMode.PRIVATE:
+            body["help_desks"] = await main_agent.hub_desks()
         if token_allocation is not _UNSET:
             body["token_allocation"] = token_allocation.model_dump(mode="json") if token_allocation else None
         data = await HubProxy.call("POST", self.get_type(), self.id, "plan_deployment", payload=body)

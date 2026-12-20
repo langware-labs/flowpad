@@ -114,12 +114,14 @@ export function NewDeploymentDialog({
     [project.typeId],
   );
   const { data: agents = [] } = useEntitiesQuery<Agent>(agentsRequest, { enabled: open });
-  // `undefined`: not chosen yet — the preset, else the project's recommendation, once read.
+  // `undefined`: not chosen yet — the preset, else the project's recommendation, once read, else its only agent.
   const [mainChoice, setMainChoice] = useState<string | undefined>(
     presetMainAgentId ? `${Agent.type}-${presetMainAgentId}` : undefined,
   );
   const [recommended, setRecommended] = useState<string | null>(null);
-  const mainAgentId = mainChoice === undefined ? recommended : mainChoice === NO_AGENT ? null : mainChoice;
+  const onlyAgent = agents.length === 1 ? `${Agent.type}-${agents[0].id}` : null;
+  const mainAgentId =
+    mainChoice === undefined ? (recommended ?? onlyAgent) : mainChoice === NO_AGENT ? null : mainChoice;
   const mainAgent = agents.find((a) => `${Agent.type}-${a.id}` === mainAgentId) ?? null;
   const [sourceKind, setSourceKind] = useState<DeploymentSourceKind>('commit');
   const [sourceRef, setSourceRef] = useState('');
