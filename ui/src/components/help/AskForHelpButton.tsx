@@ -187,7 +187,7 @@ export function AskForHelpButton({
                   setListOpen(false);
                   navigation.openPage(isHubOnly() ? PageId.HUB : PageId.DESK, ViewType.MY_TASKS, tab === 'open' ? 'open' : undefined);
                 }}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-primary/40 bg-primary/15 text-primary hover:bg-primary/20"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground"
                 data-testid="vibe-help-expand"
               >
                 <Maximize2 className="h-3.5 w-3.5" />
