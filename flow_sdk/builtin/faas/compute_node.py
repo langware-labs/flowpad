@@ -42,7 +42,12 @@ from flow_sdk.flowpad_types.machine_status import (
     ProcessInfo,
     python_command,
 )
-from flow_sdk.flowpad_types.runtime_environment import ComputeNodeSize, ExecutionEnvironmentStatus, RuntimeEnvironment
+from flow_sdk.flowpad_types.runtime_environment import (
+    ComputeNodeSize,
+    ExecutionEnvironmentStatus,
+    RuntimeEnvironment,
+    current_os_type,
+)
 from flow_sdk.fs_store.operations.claude_debug_log import clear_debug_errors
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.request_context.methods import get_current_request_info
@@ -295,6 +300,9 @@ class ComputeNode(
         if node is None and create:
             node = await cls.create_local()
         if node is not None:
+            # @local IS this machine, so it reports this machine's OS — the UI may be
+            # watching from another one (a cloud box opened from a Windows desktop).
+            node.runtime.os_type = current_os_type()
             await node._adopt_assigned_size()
         return node
 
@@ -336,7 +344,7 @@ class ComputeNode(
             type="compute_node",
             uname=_LOCAL_UNAME,
             name="@local",
-            runtime=RuntimeEnvironment(name="local_desktop_runtime"),
+            runtime=RuntimeEnvironment(name="local_desktop_runtime", os_type=current_os_type()),
             node_provider_type=ComputeProviderType.LOCAL_MACHINE,
             fs_storage_provider=StorageProvider.SANDBOX,
             fs_storage_mount_path=os_root,

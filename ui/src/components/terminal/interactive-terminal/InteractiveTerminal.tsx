@@ -134,6 +134,16 @@ import { retireXterm } from './retire-xterm';
 import { workerCliVendor } from './process-cli-presentation';
 import { isTextInputTarget } from '@src/utils/isTextInputTarget';
 
+/**
+ * Stamp the RTL/bidi contract for the CLI in this session and the machine its PTY runs on — the
+ * OS its compute node reports (see applyRtlGridContract).
+ */
+function applySessionRtlContract(container: HTMLElement, process: AgenticProcess | null | undefined): void {
+  const nodeId = process?.compute_node_id;
+  const node = [dataContext.sandboxComputeNode, dataContext.computeNode].find((n) => nodeId && n?.id === nodeId);
+  applyRtlGridContract(container, workerCliVendor(process?.worker_type), node?.runtime?.os_type);
+}
+
 // Focus the terminal WITHOUT yanking focus from a text field the user is editing
 // OUTSIDE it (e.g. the tab-strip rename input — an automatic blur auto-commits
 // and cancels the rename). Only the AUTOMATIC focus paths (init, activate) use
@@ -960,7 +970,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
         // (`!isHeadless`), so a chat⇄terminal round trip mounts a fresh div
         // while worker_type never changes — leaving it bare, and every
         // pre-reversed Hebrew row reordered a second time by the browser.
-        applyRtlGridContract(container, workerCliVendor(process?.worker_type));
+        applySessionRtlContract(container, process);
         terminalRef.current = term;
         fitAddonRef.current = fit;
         container.addEventListener('paste', onDomPaste, true);
@@ -1078,14 +1088,14 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   }, [sessionId, isHeadless]);
 
   // Which RTL/bidi contract a terminal follows depends on the CLI running in
-  // it, and worker_type arrives with the subscribed process — i.e. after
+  // it and on the machine it runs on; both arrive with the subscribed process — i.e. after
   // term.open() has already run. Deciding in its own layout effect re-applies
   // the contract the moment the vendor resolves, so a codex session never
   // paints a frame under Claude Code's contract (and back, if it ever swaps).
   useLayoutEffect(() => {
     const container = xtermContainerRef.current;
-    if (container) applyRtlGridContract(container, workerCliVendor(process?.worker_type));
-  }, [process?.worker_type]);
+    if (container) applySessionRtlContract(container, process);
+  }, [process?.worker_type, process?.compute_node_id]);
 
   // Intercept Cmd+F / Ctrl+F at the native DOM level so we can call preventDefault()
   // before the browser opens its own find bar. xterm's attachCustomKeyEventHandler

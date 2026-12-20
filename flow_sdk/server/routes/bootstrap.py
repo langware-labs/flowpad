@@ -60,7 +60,7 @@ from flow_sdk.core.entity.entity_model import Entity
 from flow_sdk.core.schema import build_all_type_payloads
 from flow_sdk.db.database import init_db
 from flow_sdk.external_apis.llm.llm_drivers.definitions import LLMProvider
-from flow_sdk.flowpad_types.runtime_environment import OSType, RuntimeEnvironment
+from flow_sdk.flowpad_types.runtime_environment import OSType, RuntimeEnvironment, current_os_type
 from flow_sdk.fs_store.indexer.auto_index import (
     DEFAULT_AUTO_INDEX_ENABLED,
     DEFAULT_AUTO_INDEX_FUNCTION,
@@ -218,23 +218,6 @@ def get_email() -> Optional[str]:
 # ---------------------------------------------------------------------------
 
 
-def _get_current_os_type() -> OSType:
-    """Get current operating system type as OSType enum.
-
-    Migrated from FlowPad: flowpad/hub/core/desktop_loader.py
-    """
-    system = platform.system()
-    if system == "Windows":
-        return OSType.WINDOWS
-    elif system == "Darwin":
-        return OSType.MACOS
-    elif system == "Linux":
-        return OSType.LINUX
-    else:
-        # Default to Linux for unknown systems
-        return OSType.LINUX
-
-
 def _check_claude_code_installed(os_type: OSType) -> bool:
     """Check if Claude Code is installed on the system.
 
@@ -361,7 +344,7 @@ def get_installed_agents() -> List[str]:
     Migrated from FlowPad: flowpad/hub/core/desktop_loader.py
     """
     installed_agents = []
-    os_type = _get_current_os_type()
+    os_type = current_os_type()
 
     # Iterate over agents and check if they're installed
     for agent_name in AGENTS_TO_CHECK:
@@ -2237,6 +2220,12 @@ def entity_to_dict(entity) -> dict:
     }
 
 
+def compute_node_to_dict(node) -> dict:
+    """``entity_to_dict`` plus the node's runtime: the client reads the OS of the machine a
+    session runs on from it (the terminal's right-to-left contract depends on that OS)."""
+    return {**entity_to_dict(node), "runtime": node.runtime.model_dump(mode="json")}
+
+
 def workspace_to_dict(workspace) -> dict:
     """``entity_to_dict`` plus the fields the client places and filters projects by:
     the folder (``root_path``, and ``root`` in the VFS-relative form of
@@ -2511,7 +2500,7 @@ async def initialize_bootstrap() -> BootstrapInfo:
             default_project=project_to_dict(project),
             default_workspace=workspace_to_dict(workspace),
             workspaces=[workspace_to_dict(w) for w in await Workspace.all_workspaces(default=workspace)],
-            default_compute_node=entity_to_dict(compute_node),
+            default_compute_node=compute_node_to_dict(compute_node),
             env=EnvInfo(
                 env_name="desktop",
                 cloud_api_url=settings.cloud_api_url,
@@ -2638,7 +2627,7 @@ async def _build_info() -> DeferredInfo:
     )
     if sandbox is not None:
         available, node = sandbox
-        fields.update(sandbox_available=available, sandbox_compute_node=entity_to_dict(node) if node else None)
+        fields.update(sandbox_available=available, sandbox_compute_node=compute_node_to_dict(node) if node else None)
     if sniffer is not None:
         hook, installed = sniffer
         fields.update(sniffer_hook=entity_to_dict(hook) if hook else None, sniffer_installed=installed)
