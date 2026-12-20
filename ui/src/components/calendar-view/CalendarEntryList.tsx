@@ -1,12 +1,23 @@
 /** Calendar entries listed by day — the Calendar page's list, and a calendar source's own page. */
 import { memo, useMemo } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { Repeat, Zap } from 'lucide-react';
+import { ChevronDown, Repeat, Zap } from 'lucide-react';
 import type { DataDriver } from '@sdk';
 import { useEnded, useHowOften } from './run-words';
 import { cn } from '@src/lib/utils';
 import { sourceGlyphs } from '@src/components/data-sources/source-icon';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
+import {
+  ROW as LIST_ROW,
+  ROW_END as LIST_ROW_END,
+  ROW_NAME as LIST_ROW_NAME,
+} from '@src/components/terminal/interactive-terminal/ProcessSourceChips';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@src/components/ui/dropdown-menu';
 import {
   byDay,
   dayOf,
@@ -55,21 +66,28 @@ export function CalendarEntryList({ entries, now, past, specOf, selectedId, onOp
     <>
       {days.map(({ day, entries: listed }) => {
         const label = dayLabel(day);
+        const runs = listed.filter(isRun);
         return (
           <section key={day.getTime()} aria-label={label} data-testid="calendar-day">
             <h3 className="sticky top-0 z-10 flex h-8 items-center border-b border-border/40 bg-background px-3 text-xs font-medium text-muted-foreground">
               {label}
             </h3>
+            {/* A day's automations are ONE row that lists them; a single one is its own row. */}
+            {runs.length > 1 && (
+              <RunsRow runs={runs} locale={locale} selectedId={selectedId} narrow={!!selectedId} onOpen={onOpen} />
+            )}
             {listed.map((entry) =>
               isRun(entry) ? (
-                <RunRow
-                  key={entry.id}
-                  row={entry}
-                  locale={locale}
-                  selected={entry.id === selectedId}
-                  narrow={!!selectedId}
-                  onOpen={onOpen}
-                />
+                runs.length === 1 && (
+                  <RunRow
+                    key={entry.id}
+                    row={entry}
+                    locale={locale}
+                    selected={entry.id === selectedId}
+                    narrow={!!selectedId}
+                    onOpen={onOpen}
+                  />
+                )
               ) : (
                 <EntryRow
                   key={entry.id}
@@ -94,6 +112,110 @@ const ROW =
   'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring';
 const ROW_TIME = 'w-44 shrink-0 truncate tabular-nums text-muted-foreground max-md:w-32 max-md:text-xs';
 const ROW_CHIP = 'inline-flex shrink-0 items-center rounded border px-1 text-[10px] font-semibold';
+
+/** A day's automations as one row: how many, and how many failed. A click lists them — the list a session's
+ *  toolbar shows its callbacks in — and a row of that list opens its run. */
+const RunsRow = memo(function RunsRow({
+  runs,
+  locale,
+  selectedId,
+  narrow,
+  onOpen,
+}: {
+  runs: AutomationRun[];
+  locale: string | undefined;
+  selectedId?: string | null;
+  narrow: boolean;
+  onOpen: (row: CalendarRow) => void;
+}) {
+  const { t } = useLingui();
+  const howOften = useHowOften();
+  const ended = useEnded();
+  const count = runs.length;
+  const failed = runs.filter((r) => r.run.status === 'failed').length;
+  const selected = runs.some((r) => r.id === selectedId);
+  const names = [...new Set(runs.map((r) => r.run.name).filter(Boolean))].join(', ');
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-current={selected || undefined}
+          className={cn(ROW, 'data-[state=open]:bg-accent/40', selected ? 'bg-primary/10' : 'bg-muted/20')}
+          data-testid="calendar-runs-row"
+        >
+          <Zap className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <span className={ROW_TIME} />
+          <span className="flex min-w-0 flex-1 items-center gap-2">
+            <span
+              className="truncate text-foreground"
+              data-testid="calendar-runs-count"
+            >{t`${count} automations`}</span>
+            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+            {failed > 0 && (
+              <span
+                className={cn(ROW_CHIP, 'border-destructive bg-destructive/10 text-foreground')}
+                data-testid="calendar-runs-failed"
+              >
+                {t`${failed} failed`}
+              </span>
+            )}
+          </span>
+          <span
+            dir="auto"
+            className={cn('shrink-0 truncate text-muted-foreground max-md:hidden', narrow ? 'w-[130px]' : 'w-[220px]')}
+          >
+            {names}
+          </span>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="flex max-h-[60vh] w-[32rem] max-w-[90vw] flex-col items-stretch gap-0.5 overflow-y-auto p-1.5"
+        data-testid="calendar-runs-list"
+      >
+        {runs.map((row) => {
+          const { run } = row;
+          const how = ended(run);
+          return (
+            <DropdownMenuItem
+              key={row.id}
+              onSelect={() => onOpen(row)}
+              className={cn(LIST_ROW, row.id === selectedId && 'bg-primary/10')}
+              data-testid="calendar-run-row"
+              data-entry={row.id}
+              data-status={run.status}
+            >
+              <span className="w-16 shrink-0 tabular-nums text-muted-foreground">
+                {run.all_day ? t`All day` : timeRange(row, locale)}
+              </span>
+              <span dir="auto" className={LIST_ROW_NAME}>
+                {run.name || t`Untitled automation`}
+              </span>
+              {how ? (
+                <span
+                  className={cn(
+                    ROW_CHIP,
+                    run.status === 'failed'
+                      ? 'border-destructive bg-destructive/10 text-foreground'
+                      : 'border-border text-muted-foreground',
+                  )}
+                  data-testid="calendar-run-chip"
+                >
+                  {how}
+                </span>
+              ) : (
+                <span className={LIST_ROW_END}>
+                  {run.session_type_id ? run.session_name || t`Session` : howOften(run)}
+                </span>
+              )}
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+});
 
 /** One run of an automation: when, its name, how often it runs — and how it ended, once it ran. */
 const RunRow = memo(function RunRow({

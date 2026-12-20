@@ -126,9 +126,10 @@ function useOpenLink() {
   };
 }
 
-const ROW = 'flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs focus:bg-muted';
-const ROW_NAME = 'min-w-0 flex-1 truncate text-start font-medium text-foreground';
-const ROW_END = 'shrink-0 text-[10px] tabular-nums text-muted-foreground';
+/** A row of a chip's list — shared with every list that reads the same (the Calendar's automations of a day). */
+export const ROW = 'flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs focus:bg-muted';
+export const ROW_NAME = 'min-w-0 flex-1 truncate text-start font-medium text-foreground';
+export const ROW_END = 'shrink-0 text-[10px] tabular-nums text-muted-foreground';
 
 /** The conversations a session answers, each followed by the session's messages in it. A message whose
  *  conversation the session does not hold comes first, under no title. */
