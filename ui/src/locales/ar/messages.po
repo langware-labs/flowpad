@@ -1552,10 +1552,9 @@ msgstr "{count} تغيير معلّق — لعرض الفرق"
 msgid "{count} rows"
 msgstr "{count} صفوف"
 
-#. placeholder {0}: count === 1 ? 'note' : 'notes'
 #: src/components/conversation/TicketPage.tsx
-msgid "{count} team {0} · not shown to {asker}"
-msgstr "{count} {0} للفريق · لا يظهر لـ {asker}"
+#~ msgid "{count} team {0} · not shown to {asker}"
+#~ msgstr "{count} {0} للفريق · لا يظهر لـ {asker}"
 
 #: src/components/conversation/trust-marks.tsx
 msgid "{count} untrusted"

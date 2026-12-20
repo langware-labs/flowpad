@@ -1552,10 +1552,9 @@ msgstr "{count} pending change(s) — click to view diff"
 msgid "{count} rows"
 msgstr "{count} rows"
 
-#. placeholder {0}: count === 1 ? 'note' : 'notes'
 #: src/components/conversation/TicketPage.tsx
-msgid "{count} team {0} · not shown to {asker}"
-msgstr "{count} team {0} · not shown to {asker}"
+#~ msgid "{count} team {0} · not shown to {asker}"
+#~ msgstr "{count} team {0} · not shown to {asker}"
 
 #: src/components/conversation/trust-marks.tsx
 msgid "{count} untrusted"

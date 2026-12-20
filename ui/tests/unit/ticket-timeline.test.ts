@@ -17,17 +17,6 @@ describe('ticketTimeline — a ticket and its team conversation on one timeline'
     ]);
   });
 
-  it('marks each run of team notes once, on the row it starts', () => {
-    const t = ticketTimeline(
-      { items: [at('ask', 10), at('answer', 40)], hasOlder: false },
-      { items: [at('n1', 20), at('n2', 30), at('n3', 50)], hasOlder: false },
-    );
-    expect(t.teamRuns).toEqual([
-      { row: 2, count: 2 },
-      { row: 5, count: 1 },
-    ]);
-  });
-
   it('holds back what is older than a side that still has messages to load', () => {
     // The customer side has loaded back to 30 only: a note from 20 would sit above messages that came first.
     const t = ticketTimeline(
@@ -42,7 +31,6 @@ describe('ticketTimeline — a ticket and its team conversation on one timeline'
   it('an empty team side leaves the ticket as it is', () => {
     const t = ticketTimeline({ items: [at('ask', 1)], hasOlder: false }, { items: [], hasOlder: false });
     expect(t.rowOf.size).toBe(1);
-    expect(t.teamRuns).toEqual([]);
   });
 
   it('places the ticket messages before the team side answers, and the notes when it does', () => {

@@ -1552,10 +1552,9 @@ msgstr "{count} שינויים ממתינים — לחצו להצגת ההבדל
 msgid "{count} rows"
 msgstr "{count} שורות"
 
-#. placeholder {0}: count === 1 ? 'note' : 'notes'
 #: src/components/conversation/TicketPage.tsx
-msgid "{count} team {0} · not shown to {asker}"
-msgstr "{count} {0} של הצוות · לא מוצג ל-{asker}"
+#~ msgid "{count} team {0} · not shown to {asker}"
+#~ msgstr "{count} {0} של הצוות · לא מוצג ל-{asker}"
 
 #: src/components/conversation/trust-marks.tsx
 msgid "{count} untrusted"
