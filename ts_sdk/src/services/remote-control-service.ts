@@ -9,8 +9,10 @@ export type RemoteControlUnavailableReason = 'signed_out' | 'private' | 'identit
 /** One device on this machine's list: a browser that may unlock it, or one waiting for Approve. */
 export interface MachineDevice {
   device_id: string;
-  /** What the device called itself: "iPhone · Safari". */
+  /** The name the person gave it: "Dana's phone". An older device has what its browser said: "iPhone · Safari". */
   label: string;
+  /** What the browser says the device is: "iPhone · Safari". */
+  kind?: string | null;
   /** 4 hex, upper case: the same code the device shows. */
   code: string;
   state: 'approved' | 'pending';

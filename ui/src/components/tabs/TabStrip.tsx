@@ -911,7 +911,8 @@ export const TabStrip: React.FC<TabStripProps> = ({
         />
       )}
       <div
-        className={`flex min-w-0 max-w-full items-end bg-muted ${TAB_LINE_HEIGHT_CLASS}`}
+        // On a phone there is no rail to line up with: a strip with nothing in it takes no room.
+        className={`flex min-w-0 max-w-full items-end bg-muted ${TAB_LINE_HEIGHT_CLASS} ${items.length === 0 && !trailing ? 'max-md:hidden' : ''}`}
         ref={stripRef}
         data-testid={testId}
         {...(acceptsDraggedOutTabs ? { [TAB_DROP_TARGET]: '' } : {})}

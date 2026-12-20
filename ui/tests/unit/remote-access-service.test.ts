@@ -81,6 +81,11 @@ describe('remote access service', () => {
     expect(body.device_id).toBe(key.deviceId);
     expect(body.public_key).toEqual(key.publicKey);
     expect(typeof body.label).toBe('string');
+    expect(body.kind).toBe(body.label);
+
+    await remoteAccess.offerThisDevice('compute_node-11111111-2222-4333-8444-555555555555', 'r1', key, " Dana's phone ");
+    expect(sent().body.label).toBe("Dana's phone");
+    expect(sent().body.kind).toBe(body.kind);
   });
 
   it('reads a refusal wherever the envelope carries it, and only from a 409', () => {
