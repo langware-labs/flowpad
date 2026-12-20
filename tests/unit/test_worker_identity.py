@@ -27,12 +27,18 @@ _WORKER_WITH_TOOL = (
 )
 
 
-def _spawn_worker(of: str = "p1") -> tuple[subprocess.Popen, int]:
-    env = {**os.environ, worker_identity.MARKER_ENV: of}
+def _spawn_worker(of: str = "p1", **extra_env: str) -> tuple[subprocess.Popen, int]:
+    env = {**os.environ, worker_identity.MARKER_ENV: of, **extra_env}
     worker = subprocess.Popen(
         [sys.executable, "-c", _WORKER_WITH_TOOL], stdout=subprocess.PIPE, text=True, start_new_session=True, env=env
     )
     return worker, int(worker.stdout.readline())
+
+
+def _kill_leftovers(*pids: int) -> None:
+    for pid in pids:
+        if not _gone(pid):
+            psutil.Process(pid).kill()
 
 
 def _gone(pid: int) -> bool:
@@ -81,9 +87,7 @@ async def test_another_process_scan_at_the_same_time_hides_no_tool(monkeypatch) 
         assert worker.wait(timeout=5) is not None and _gone(tool)
     finally:
         worker_identity._SEEN.pop("p1", None)
-        for pid in (worker.pid, tool):
-            if not _gone(pid):
-                psutil.Process(pid).kill()
+        _kill_leftovers(worker.pid, tool)
 
 
 @pytest.mark.asyncio
@@ -225,3 +229,30 @@ def _spy(real, seen):
         await real(process, pid)
 
     return record
+
+
+@pytest.mark.parametrize(
+    "saved_instance", [{"instance": "the-other-instance"}, {}], ids=["row names the instance", "row from before it did"]
+)
+@pytest.mark.asyncio
+async def test_boot_on_a_copy_of_another_instances_data_leaves_its_live_worker_alone(
+    initialize_test_db, saved_instance
+) -> None:
+    """A copy of prod's data has prod's rows, and those name prod's live workers (2026-12-20: each boot
+    of such a copy ended prod's working sessions)."""
+    proc = AgenticProcess(id=str(uuid.uuid4()), pty_mode=False, visible=True)
+    worker, tool = _spawn_worker(proc.id, FLOW_INSTANCE="the-other-instance")
+    try:
+        set_status(proc, ss.WORKING)
+        await proc.save(notify=False)
+        await worker_identity.record(proc, worker.pid)
+        theirs = {k: v for k, v in proc.worker_proc.items() if k != "instance"} | saved_instance
+        await proc._db.update_existing_data_field(proc.id, proc.type, worker_identity.FIELD, theirs)
+
+        worker_identity._SEEN.clear()  # the copy's backend noted nothing
+        await reconcile_orphaned_workers()
+
+        assert worker.poll() is None and not _gone(tool)
+    finally:
+        _kill_leftovers(worker.pid, tool)
+        worker.wait()
