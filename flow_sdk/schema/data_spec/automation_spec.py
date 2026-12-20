@@ -14,7 +14,7 @@ from pydantic import ConfigDict, Field
 from flow_sdk.schema.data_spec.spec import DataSpec
 
 #: Plain-word kinds — what the screen says instead of hook / fsop / tag.
-AutomationKind = Literal["schedule", "event", "file", "agent_hook"]
+AutomationKind = Literal["schedule", "event", "file", "agent_hook", "script"]
 #: Where a rule sits in the list: this project, mine (everywhere), or Flowpad's own.
 AutomationGroup = Literal["project", "mine", "builtin"]
 #: Where a rule runs: this computer, a cloud machine (its own clock), or the Flowpad cloud (the hub's clock).
@@ -157,6 +157,18 @@ class HookWhen(DataSpec):
     events: list[str] = Field(default_factory=list)
 
 
+class ScriptWhen(DataSpec):
+    """A background process that fires the rule itself (``builtin/trigger_script.py``)."""
+
+    model_config = ConfigDict(frozen=True)
+    spec_kind: ClassVar[str] = "automation.when.script"
+
+    #: ``sys.platform`` -> shell one-liner.
+    commands: dict[str, str] = Field(default_factory=dict)
+    #: never | on_exit
+    restart: str = "on_exit"
+
+
 class WhenPart(DataSpec):
     model_config = ConfigDict(frozen=True)
     spec_kind: ClassVar[str] = "automation.when"
@@ -167,6 +179,7 @@ class WhenPart(DataSpec):
     event: Optional[EventWhen] = None
     file: Optional[FileWhen] = None
     hook: Optional[HookWhen] = None
+    script: Optional[ScriptWhen] = None
 
 
 #: What a step does, in plain words.

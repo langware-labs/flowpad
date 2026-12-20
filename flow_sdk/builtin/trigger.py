@@ -533,6 +533,16 @@ class Trigger(ProjectedFields, Entity):
         description="Extra gitignore-style ignore patterns (FSOp only). Applied in addition to .gitignore.",
     )
 
+    # Script trigger fields — a TAG row whose events come from a background process Flowpad runs
+    # while the rule is on (builtin/trigger_script.py).
+    script_commands: dict[str, str] = APIField(
+        default_factory=dict,
+        description="sys.platform -> shell one-liner of the background process that fires this rule. Empty: none.",
+    )
+    script_restart: Optional[str] = APIField(
+        None, description="never | on_exit: whether the background process is started again when it ends."
+    )
+
     # TAG trigger fields — a unified-bus subscription (tag_ prefix avoids
     # colliding with the entity's own scope field).
     tag_pattern: Optional[str] = APIField(
@@ -1041,10 +1051,16 @@ class Trigger(ProjectedFields, Entity):
             name=name, trigger_type=trigger_type, enabled=body.get("enabled", True), scope=body.get("scope", "user")
         )
 
+        if kwargs.get("script_commands"):
+            # A script trigger is a tag row on its own fire tag; its target is set once it has an id.
+            from flow_sdk.schema.data_spec.trigger_types import SCRIPT_FIRE_TAG  # noqa: PLC0415
+
+            trigger_type = "tag"
+            kwargs.update(trigger_type=trigger_type, tag_pattern=SCRIPT_FIRE_TAG)
         if trigger_type == "tag":
             from flow_sdk.builtin.tag_triggers import validate_tag_trigger
 
-            problem = validate_tag_trigger(body.get("tag_pattern"))
+            problem = validate_tag_trigger(kwargs.get("tag_pattern"))
             if problem:
                 return ApiFailResponse(message=problem, status_code=422)
         if trigger_type == "schedule":
@@ -1072,6 +1088,11 @@ class Trigger(ProjectedFields, Entity):
         if problem:
             return ApiFailResponse(message=problem, status_code=422)
         await entity.save()
+        if entity.script_commands:
+            from flow_sdk.builtin.trigger_script import bind_script_tag  # noqa: PLC0415
+
+            bind_script_tag(entity)
+            await entity.update()
         await entity.link_process()
         # The one arming seam: it also applies the "runs here" gates (another
         # install's copy, a schedule placed on another machine) the indexer path
@@ -1156,6 +1177,9 @@ class Trigger(ProjectedFields, Entity):
             except ValueError as exc:
                 return ApiFailResponse(message=str(exc), status_code=422)
 
+        from flow_sdk.builtin.trigger_script import bind_script_tag  # noqa: PLC0415
+
+        bind_script_tag(self)
         if self.trigger_type == "tag":
             # Mirror create: a bad pattern must FAIL the update, not silently
             # decline to arm on re-register.

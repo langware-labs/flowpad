@@ -19,6 +19,7 @@ import type {
   NextRuns,
   RunOnceStarted,
   RunsQuery,
+  ScriptRestart,
   TryRow,
 } from './automation-types';
 import type { DecisionVerdict } from '../models/ReturnedValue';
@@ -248,6 +249,10 @@ export interface ITrigger extends IEntity {
   watch_glob?: string;
   last_seen_mtime?: number;
   last_seen_size?: number;
+  // Script trigger fields: a tag row whose events come from a background process Flowpad runs.
+  /** `sys.platform` (darwin / linux / win32) → shell one-liner. Empty: not a script trigger. */
+  script_commands?: Record<string, string>;
+  script_restart?: ScriptRestart | null;
 }
 
 /** The row's `gate` — `DecisionOp` in `compute_op_spec.py`, as a plain object. */
@@ -335,6 +340,10 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
   watch_glob?: string;
   last_seen_mtime?: number;
   last_seen_size?: number;
+  // Script trigger fields: a tag row whose events come from a background process Flowpad runs.
+  /** `sys.platform` (darwin / linux / win32) → shell one-liner. Empty: not a script trigger. */
+  script_commands?: Record<string, string>;
+  script_restart?: ScriptRestart | null;
 
   constructor(entity: Partial<ITrigger> = {}) {
     super(entity);
@@ -379,6 +388,8 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
     this.watch_glob = entity.watch_glob;
     this.last_seen_mtime = entity.last_seen_mtime;
     this.last_seen_size = entity.last_seen_size;
+    this.script_commands = entity.script_commands;
+    this.script_restart = entity.script_restart;
   }
 
   /** The `run_agent` action, when this trigger runs an agent. */

@@ -918,6 +918,14 @@ async def _shutdown_extras():
     except Exception:
         pass
 
+    # Stop the background processes of script triggers
+    try:
+        from flow_sdk.builtin.trigger_script import stop_trigger_scripts
+
+        await stop_trigger_scripts()
+    except Exception:
+        pass
+
     # Stop the PtyRegistry parked-id reaper loop
     try:
         from flow_sdk.compute.providers.desktop.pty_session_manager import pty_registry

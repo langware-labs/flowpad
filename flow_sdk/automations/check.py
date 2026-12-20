@@ -24,6 +24,7 @@ SPEC_FIELDS: frozenset[str] = frozenset({
     "tag_pattern", "tag_target", "tag_scope", "message_tags", "max_fires_per_minute", "fire_once", "confirm",
     "watch_path", "recursive", "watch_glob", "ignore_patterns", "respect_gitignore",
     "hook_events", "mask", "actions", "instruction", "workdir",
+    "script_commands", "script_restart",
     "gate", "then", "report_to", "max_runs", "expires_at",
 })
 
@@ -63,6 +64,15 @@ def _when_findings(trigger: Any) -> tuple[list[CheckFinding], list[str]]:
         problem = tag_pattern_problem(trigger.tag_pattern)
         findings.append(CheckFinding(area="when", ok=problem is None,
                                      message=problem or "The event to listen for is valid."))
+    elif kind == "script":
+        import sys  # noqa: PLC0415
+
+        here = bool((trigger.script_commands or {}).get(sys.platform, "").strip())
+        findings.append(CheckFinding(
+            area="when", ok=here,
+            message="Its script has a command for this computer." if here
+            else f"Its script has no command for this computer ({sys.platform}).",
+        ))
     elif kind == "file":
         path = str(trigger.watch_path or "")
         if not path:

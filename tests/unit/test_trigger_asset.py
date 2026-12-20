@@ -141,6 +141,26 @@ def test_a_broken_document_still_emits_a_row_and_says_why(tmp_path):
     assert records[0].name == "broken"
 
 
+def test_a_script_trigger_is_a_tag_row_that_only_its_own_process_fires(tmp_path):
+    """The file says `script`; the row is a tag subscription whose target is the row itself, so
+    the process can fire its own rule and no other."""
+    from flow_sdk.fs_store.fs_ref import FSRef
+    from flow_sdk.schema.data_spec.trigger_types import SCRIPT_FIRE_TAG
+
+    doc = {"name": "disk", "script": {"commands": {"linux": "python3 watch.py"}}}
+    trigger_id = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+    flat = extract_trigger(FSRef(_write(tmp_path, doc)), trigger_id)[0].meta_dict()
+    assert flat["trigger_type"] == TriggerType.TAG
+    assert flat["tag_pattern"] == SCRIPT_FIRE_TAG
+    assert flat["tag_target"] == f"trigger:{trigger_id}"
+    assert flat["script_commands"] == {"linux": "python3 watch.py"}
+    assert flat["script_restart"] == "on_exit"
+    # Another kind says "no process", so a file edited away from `script` stops the one it had.
+    assert row_fields(TriggerSpec.model_validate(TAG_DOC))["script_commands"] == {}
+    with pytest.raises(ValueError, match="needs a command"):
+        TriggerSpec.model_validate({"name": "disk", "script": {"commands": {}}})
+
+
 def test_the_row_fields_ride_the_record_FLAT(tmp_path):
     """`Entity.from_record` lifts a NESTED `metadata` onto entity fields only
     for names the type's `meta_model` declares — TRIGGER declares none. So a

@@ -61,7 +61,7 @@ def row_fields(spec: TriggerSpec, *, parent_type_id: str = "") -> dict:
     Pure and separately testable, because this is the whole translation and the
     place a new variant is most likely to be forgotten.
     """
-    from flow_sdk.schema.data_spec.trigger_types import TriggerType
+    from flow_sdk.schema.data_spec.trigger_types import SCRIPT_FIRE_TAG, TriggerType
 
     fields: dict = {
         "name": spec.name,
@@ -80,6 +80,9 @@ def row_fields(spec: TriggerSpec, *, parent_type_id: str = "") -> dict:
         "report_to": spec.report_to,
         "confirm": spec.confirm or None,
         "runs_on": spec.place or None,
+        # Said for every kind: a file edited from `script` to another kind must stop its process.
+        "script_commands": dict(spec.script.commands) if spec.script is not None else {},
+        "script_restart": spec.script.restart if spec.script is not None else None,
     }
 
     if spec.tag is not None:
@@ -109,6 +112,10 @@ def row_fields(spec: TriggerSpec, *, parent_type_id: str = "") -> dict:
             step_ms=spec.watch.step_ms,
             debounce_ms=spec.watch.debounce_ms,
         )
+    elif spec.script is not None:
+        # A tag row: the process fires it through the bus. Its target is the row's own id, which
+        # only the caller knows (``extract_trigger``).
+        fields.update(trigger_type=TriggerType.TAG, tag_pattern=SCRIPT_FIRE_TAG)
     else:
         fields.update(
             trigger_type=TriggerType.HOOK,
@@ -199,6 +206,10 @@ def extract_trigger(ref: FSRef, resolved_id: str) -> list[FSRecord]:
         # nested fields stayed nested and the row kept its defaults. Verified
         # the hard way: the trigger indexed, and came back `trigger_type=hook`.
         rec_kwargs.update(row_fields(spec))
+        if spec.script is not None:
+            from flow_sdk.tags.envelope import target_of  # noqa: PLC0415
+
+            rec_kwargs["tag_target"] = target_of(RecordType.TRIGGER.value, resolved_id)
     rec = FSRecord(**rec_kwargs)
     object.__setattr__(rec, "_asset_ref", FSRef(path.resolve()))
     return [rec]
@@ -214,6 +225,8 @@ def _content_hint(spec: Optional[TriggerSpec]) -> str:
         return f"{spec.schedule.every} {spec.schedule.expr}"
     if spec.watch is not None:
         return spec.watch.path
+    if spec.script is not None:
+        return " ".join(spec.script.commands.values())
     return " ".join(spec.hook.events) if spec.hook else ""
 
 

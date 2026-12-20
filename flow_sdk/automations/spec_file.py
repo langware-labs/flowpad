@@ -67,7 +67,8 @@ def apply_patch(doc: dict[str, Any], patch: dict[str, Any], *, parent_type_id: s
         out.pop("report_to", None)
         if patch["report_to"]:
             out["report_to"] = patch["report_to"]
-    if any(k in patch for k in ("tag_pattern", "tag_target", "tag_scope")):
+    # A script trigger's tag is derived from the rule itself (its row is a tag row); the file says `script`.
+    if "script" not in out and any(k in patch for k in ("tag_pattern", "tag_target", "tag_scope")):
         tag = dict(out.get("tag") or {})
         if "tag_pattern" in patch:
             tag["on"] = patch["tag_pattern"] or ""
@@ -76,6 +77,12 @@ def apply_patch(doc: dict[str, Any], patch: dict[str, Any], *, parent_type_id: s
         if "tag_scope" in patch:
             tag["scope"] = list(patch["tag_scope"] or [])
         out["tag"] = tag
+    if patch.get("script_commands"):
+        script = dict(out.get("script") or {})
+        script["commands"] = dict(patch["script_commands"])
+        if patch.get("script_restart"):
+            script["restart"] = patch["script_restart"]
+        out["script"] = script
     if any(k in patch for k in ("expr", "sched_trigger_type", "timezone")):
         schedule = dict(out.get("schedule") or {})
         if "expr" in patch:

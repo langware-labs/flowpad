@@ -6,7 +6,15 @@
  * a schedule chosen as "Every weekday at 09:00" saves as `0 9 * * 1-5` and
  * reads back as the same preset (the backend's `read_schedule` is the inverse).
  */
-import type { AutomationKind, CloudSchedule, ITrigger, ScheduleWhen, SchedulePreset, TriggerActionRow } from '@sdk';
+import type {
+  AutomationKind,
+  CloudSchedule,
+  ITrigger,
+  ScheduleWhen,
+  SchedulePreset,
+  ScriptRestart,
+  TriggerActionRow,
+} from '@sdk';
 import type { RunsOn } from '@src/components/assets/editor/agent-profile/runs-on';
 import { toLocalInputValue } from '@src/components/cron-view/CronForm';
 
@@ -37,6 +45,8 @@ export interface AutomationDraft {
   event: { pattern: string; target: string };
   file: { path: string; glob: string; recursive: boolean };
   hook: { events: string[] };
+  /** A script trigger's background process: one command, and the per-platform map it was read from. */
+  script: { command: string; restart: ScriptRestart; commands: Record<string, string> };
   then: {
     choice: ThenChoice;
     /** `agent-<uuid>`, for run_agent. */
@@ -83,6 +93,7 @@ export function defaultDraft(kind: AutomationKind): AutomationDraft {
     event: { pattern: '', target: '' },
     file: { path: '', glob: '', recursive: false },
     hook: { events: [] },
+    script: { command: '', restart: 'on_exit', commands: {} },
     then: { choice: 'run_agent', agentTypeId: '', prompt: '', scriptPath: '' },
     keptActions: [],
     advanced: { fireOnce: false, maxFiresPerMinute: null },
@@ -135,10 +146,31 @@ const TRIGGER_TYPE: Record<AutomationKind, ITrigger['trigger_type']> = {
   event: 'tag',
   file: 'fsop',
   agent_hook: 'hook',
+  // A script trigger is a tag row; the backend aims it at itself.
+  script: 'tag',
 };
 
-function kindOfTriggerType(type: ITrigger['trigger_type'] | undefined): AutomationKind {
+/** A script trigger is a tag row that has a command; every other row's kind is its type. */
+function kindOfTrigger(t: Pick<ITrigger, 'trigger_type' | 'script_commands'>): AutomationKind {
+  if (Object.keys(t.script_commands ?? {}).length) return 'script';
+  const type = t.trigger_type;
   return type === 'schedule' ? 'schedule' : type === 'tag' ? 'event' : type === 'fsop' ? 'file' : 'agent_hook';
+}
+
+/** The platforms a command typed on the screen is saved for. */
+const SCRIPT_PLATFORMS = ['darwin', 'linux', 'win32'] as const;
+
+/** The one command the screen shows for a per-platform map: the first it holds. */
+function shownCommand(commands: Record<string, string>): string {
+  return Object.values(commands).find((c) => c.trim()) ?? '';
+}
+
+/** A script draft as the row's per-platform map. A command the person did not touch keeps the map it was
+ *  read from (a file may say a different command per platform); a typed one is saved for every platform. */
+export function scriptCommands(s: AutomationDraft['script']): Record<string, string> {
+  const command = s.command.trim();
+  if (command === shownCommand(s.commands)) return s.commands;
+  return Object.fromEntries(SCRIPT_PLATFORMS.map((platform) => [platform, command]));
 }
 
 /** The step the builder edits, as a row action — or none for "keep what is there". */
@@ -179,6 +211,8 @@ export function draftToFields(d: AutomationDraft): Partial<ITrigger> & { name: s
       watch_glob: d.file.glob.trim() || undefined,
       recursive: d.file.recursive,
     });
+  } else if (d.kind === 'script') {
+    Object.assign(fields, { script_commands: scriptCommands(d.script), script_restart: d.script.restart });
   } else {
     fields.hook_events = d.hook.events;
   }
@@ -190,13 +224,14 @@ function autoName(d: AutomationDraft): string {
   if (d.kind === 'schedule') return `Scheduled ${d.then.choice === 'run_script' ? 'script' : 'run'}`;
   if (d.kind === 'event') return `On ${d.event.pattern || 'an event'}`;
   if (d.kind === 'file') return `On change in ${d.file.path.split('/').pop() || 'a folder'}`;
+  if (d.kind === 'script') return 'On a script signal';
   return 'On agent activity';
 }
 
 /** An existing automation (its Trigger row + the backend's schedule reading) as a draft. `onHub`: the row is
  *  Flowpad cloud's, so its `runs_on` is a cloud machine. */
 export function draftFromTrigger(t: ITrigger, schedule?: ScheduleWhen | null, onHub = false): AutomationDraft {
-  const kind = kindOfTriggerType(t.trigger_type);
+  const kind = kindOfTrigger(t);
   const d = defaultDraft(kind);
   d.name = t.name ?? '';
   d.enabled = t.enabled ?? true;
@@ -204,6 +239,10 @@ export function draftFromTrigger(t: ITrigger, schedule?: ScheduleWhen | null, on
   d.event = { pattern: t.tag_pattern ?? '', target: t.tag_target ?? '' };
   d.file = { path: t.watch_path ?? '', glob: t.watch_glob ?? '', recursive: !!t.recursive };
   d.hook = { events: [...(t.hook_events ?? [])] };
+  const commands = { ...(t.script_commands ?? {}) };
+  d.script = { command: shownCommand(commands), restart: t.script_restart ?? 'on_exit', commands };
+  // A script trigger's tag is its own, set by the backend: never offered as an event to edit.
+  if (kind === 'script') d.event = { pattern: '', target: '' };
   d.advanced = { fireOnce: !!t.fire_once, maxFiresPerMinute: t.max_fires_per_minute ?? null };
   d.runsOn = onHub ? { kind: 'hub' } : { kind: 'local', deploymentId: t.runs_on ?? null };
   if (t.deliver_to) d.deliverTo = t.deliver_to;
@@ -240,7 +279,7 @@ export function draftFromJson(parsed: ITrigger, current: AutomationDraft): Autom
 }
 
 /** Something missing before a draft can be saved; the UI words each. */
-export type DraftProblem = 'pattern' | 'path' | 'agent' | 'prompt' | 'script' | 'cron' | 'events';
+export type DraftProblem = 'pattern' | 'path' | 'agent' | 'prompt' | 'script' | 'cron' | 'events' | 'command';
 
 /** What is missing before the draft can be saved. */
 export function draftProblems(d: AutomationDraft): DraftProblem[] {
@@ -250,6 +289,7 @@ export function draftProblems(d: AutomationDraft): DraftProblem[] {
   if (d.kind === 'schedule' && d.schedule.preset === 'cron' && d.schedule.cron.trim().split(/\s+/).length !== 5)
     out.push('cron');
   if (d.kind === 'agent_hook' && d.hook.events.length === 0) out.push('events');
+  if (d.kind === 'script' && !d.script.command.trim()) out.push('command');
   if (d.then.choice === 'run_agent') {
     if (!d.then.agentTypeId) out.push('agent');
     if (!d.then.prompt.trim()) out.push('prompt');

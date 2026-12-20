@@ -116,6 +116,7 @@ export function useAutomationWords(): AutomationWords {
         const what = w.file.glob ? t`${w.file.glob} in ${folder}` : folder;
         return t`When ${what} changes`;
       }
+      if (w.kind === 'script') return t`When its script says so`;
       if (w.kind === 'agent_hook') {
         const events = w.hook?.events?.join(', ') || t`anything`;
         return t`When an agent reports ${events}`;
@@ -218,6 +219,7 @@ export function useAutomationWords(): AutomationWords {
         event: t`When something happens in Flowpad`,
         file: t`When a file changes`,
         agent_hook: t`When an agent does something`,
+        script: t`When your script says so`,
       })[k];
 
     const kindPlural = (k: AutomationKind): string =>
@@ -226,6 +228,7 @@ export function useAutomationWords(): AutomationWords {
         event: t`When something happens`,
         file: t`When a file changes`,
         agent_hook: t`When an agent does something`,
+        script: t`When a script says so`,
       })[k];
 
     const kindShort = (k: AutomationKind): string =>
@@ -234,6 +237,7 @@ export function useAutomationWords(): AutomationWords {
         event: t`Event`,
         file: t`File`,
         agent_hook: t`Agent`,
+        script: t`Script`,
       })[k];
 
     const classifier = {

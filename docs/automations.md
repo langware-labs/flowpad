@@ -270,6 +270,40 @@ The fork is deleted (`AgenticProcess.delete`: row and transcript) as soon as it 
 adds nothing to the session list. Each nudge's result is appended to `nudge_log` in `monitor.json` (the newest 100:
 a verdict, `skipped_busy`, `self_check`, or the failure's error code); it goes with the monitor when that is removed.
 
+## A script that fires its own rule
+
+A fifth kind of `trigger.json`: a `script` block. Flowpad runs its command as ONE background
+process while the rule is on, and the process fires the rule whenever it decides to.
+
+```json
+{
+  "name": "disk-almost-full",
+  "script": {
+    "commands": { "win32": "python watch_disk.py", "linux": "python3 watch_disk.py" },
+    "restart": "on_exit"
+  },
+  "then": { "run_agent": { "prompt": "The disk is filling up." } }
+}
+```
+
+- **The process fires the rule** with `flow trigger fire --data '{"free_gb": 3.2}'`. The data is the
+  fire's event data. Its rule is the one in `TRIGGER_ID`, which Flowpad sets; it cannot fire another.
+- **The row is a tag row** (`assets/types/trigger.row_fields`): `tag_pattern` is `SCRIPT_FIRE_TAG`
+  (`user_app.trigger.fire`), `tag_target` the row itself, and `script_commands` holds the command. The
+  fire travels the relay route (`tags/relay.py`) and is then an ordinary tag fire — gate, storm cap,
+  `then`.
+- **The process lives with the rule** (`builtin/trigger_script.py`): started when the rule is armed on,
+  in the trigger's own folder; stopped with everything it started when the rule is turned off, edited,
+  deleted, or the backend stops. A re-index leaves a running process alone.
+- **`restart: on_exit`** starts it again when it ends, unless it ended within 5 seconds of starting —
+  a script that cannot run is left stopped, and the log says what it printed last.
+- **A fire while the app is down is lost**, like any tag: the bus keeps nothing.
+- **On the screen it is its own kind** (`describe.kind_of`: a row with `script_commands` is `script`, not
+  `event`): the gallery's "When your script says so" card, and a When block with the command and the
+  restart switch. One made there has no file; `bind_script_tag` gives its row the fire tag and its own
+  target, and its process runs in the row's data folder. The screen edits ONE command and saves it for
+  every platform; a file's per-platform commands are kept until the command is retyped.
+
 ## Rules that are easy to break
 
 - **A one-shot whose time passed still runs, once.** The scheduler drops a run more than 60s late and a

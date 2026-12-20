@@ -42,6 +42,12 @@ export function KindGallery({ onPick, compact }: KindGalleryProps) {
       body: t`A document is saved, a folder gets a new file.`,
     },
     {
+      kind: 'script',
+      title: t`When your script says so`,
+      body: t`Flowpad keeps your script running in the background; it fires the automation whenever it decides to.`,
+      advanced: true,
+    },
+    {
       kind: 'agent_hook',
       title: t`When an agent does something`,
       body: t`Before a tool runs, when a turn ends. Written as code.`,

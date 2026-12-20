@@ -8,7 +8,7 @@
 
 import type { DecisionVerdict } from '../models/ReturnedValue';
 
-export type AutomationKind = 'schedule' | 'event' | 'file' | 'agent_hook';
+export type AutomationKind = 'schedule' | 'event' | 'file' | 'agent_hook' | 'script';
 export type AutomationGroup = 'project' | 'mine' | 'builtin';
 export type RunStatus = 'running' | 'launched' | 'succeeded' | 'failed' | 'skipped';
 /** Why a fire did not happen. The two `decision_*` codes are the gate's (docs/snippets/stream-inbox-automations.md). */
@@ -56,6 +56,16 @@ export interface HookWhen {
   events: string[];
 }
 
+/** A background process that fires the rule itself. */
+export interface ScriptWhen {
+  /** `sys.platform` (darwin / linux / win32) → shell one-liner. */
+  commands: Record<string, string>;
+  restart: ScriptRestart;
+}
+
+/** Whether a script trigger's process is started again when it ends. */
+export type ScriptRestart = 'never' | 'on_exit';
+
 export interface WhenPart {
   kind: AutomationKind;
   text: string;
@@ -63,6 +73,7 @@ export interface WhenPart {
   event?: EventWhen | null;
   file?: FileWhen | null;
   hook?: HookWhen | null;
+  script?: ScriptWhen | null;
 }
 
 export interface ThenPart {

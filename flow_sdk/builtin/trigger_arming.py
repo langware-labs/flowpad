@@ -79,6 +79,9 @@ async def arm_trigger(entity: Any, *, replace: bool = False) -> None:
             from flow_sdk.builtin.tag_triggers import register_tag_trigger  # noqa: PLC0415
 
             register_tag_trigger(entity)
+            from flow_sdk.builtin.trigger_script import sync_trigger_script  # noqa: PLC0415
+
+            await sync_trigger_script(entity, replace=replace)
             if getattr(entity, "awaits_reply", None):
                 from flow_sdk.builtin.reply_callbacks import reconcile  # noqa: PLC0415
 
@@ -179,6 +182,12 @@ async def disarm_trigger(trigger_id: str) -> None:
         unregister_tag_trigger(trigger_id)
     except Exception:
         _log.exception("Disarming (tag) failed for trigger %s", trigger_id)
+    try:
+        from flow_sdk.builtin.trigger_script import stop_trigger_script  # noqa: PLC0415
+
+        await stop_trigger_script(trigger_id)
+    except Exception:
+        _log.exception("Disarming (script) failed for trigger %s", trigger_id)
     try:
         from flow_sdk.server.scheduler import get_scheduler  # noqa: PLC0415
 

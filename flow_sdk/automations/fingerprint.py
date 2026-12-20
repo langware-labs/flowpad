@@ -22,6 +22,7 @@ BEHAVIOUR_FIELDS: tuple[str, ...] = (
     "watch_path", "recursive", "watch_glob", "ignore_patterns", "respect_gitignore",
     "tag_pattern", "tag_target", "tag_scope", "message_tags", "confirm", "fire_once",
     "mask", "hook_events",
+    "script_commands", "script_restart",
     "instruction", "workdir",
     "gate", "then",
 )

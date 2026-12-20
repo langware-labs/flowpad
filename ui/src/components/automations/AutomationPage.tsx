@@ -163,6 +163,7 @@ function GeneralAutomationPage({ route }: { route: AutomationsRoute }) {
     script: t`Pick the script to run.`,
     cron: t`A cron expression has five parts.`,
     events: t`Pick at least one agent activity.`,
+    command: t`Write the command that starts your script.`,
   };
 
   const doSave = async (): Promise<string | null> => {

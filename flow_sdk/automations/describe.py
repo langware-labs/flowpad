@@ -19,6 +19,7 @@ from flow_sdk.schema.data_spec.automation_spec import (
     EventWhen,
     FileWhen,
     HookWhen,
+    ScriptWhen,
     ThenPart,
     WhenPart,
 )
@@ -40,6 +41,9 @@ WIZARD_CALLBACKS = frozenset({"builtin_run_wizard", "builtin_run_llm_setup"})
 
 
 def kind_of(trigger: Any) -> AutomationKind:
+    # A script trigger is a tag row with a process beside it; to a person it is its own kind.
+    if getattr(trigger, "script_commands", None):
+        return "script"
     return KIND_OF.get(str(trigger.trigger_type), "agent_hook")
 
 
@@ -95,6 +99,9 @@ def describe_when(trigger: Any, catalog: Optional[dict[str, tuple[str, str]]] = 
     if kind == "schedule":
         schedule = read_schedule(trigger.expr or "", trigger.sched_trigger_type, trigger.timezone)
         return WhenPart(kind=kind, text=schedule_text(schedule) + life_words(trigger), schedule=schedule)
+    if kind == "script":
+        script = ScriptWhen(commands=dict(trigger.script_commands), restart=trigger.script_restart or "on_exit")
+        return WhenPart(kind=kind, text="When its background script fires it", script=script)
     if kind == "event" and getattr(trigger, "awaits_reply", None):
         event = describe_event(str(trigger.tag_pattern or ""), trigger.tag_target, catalog)
         until = getattr(trigger, "expires_at", None)

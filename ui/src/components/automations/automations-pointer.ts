@@ -48,7 +48,7 @@ export interface AutomationsRoute {
 }
 
 const PLACES: readonly AutomationsPlace[] = ['list', 'runs', 'bus'];
-const KINDS: readonly CreatingKind[] = ['schedule', 'event', 'file', 'agent_hook', 'message'];
+const KINDS: readonly CreatingKind[] = ['schedule', 'event', 'file', 'agent_hook', 'script', 'message'];
 const STATUSES: readonly RunStatus[] = ['running', 'launched', 'succeeded', 'failed', 'skipped'];
 
 export function automationsPointer(place: AutomationsPlace = 'list'): string | undefined {

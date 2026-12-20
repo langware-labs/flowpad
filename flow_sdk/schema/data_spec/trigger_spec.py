@@ -226,6 +226,29 @@ class HookTriggerSpec(DataSpec):
     log_mode: str = "activations"
 
 
+class ScriptTriggerSpec(DataSpec):
+    """A background process that fires the rule itself. (A ``tag`` row with a process beside it.)
+
+    Flowpad starts the command while the rule is on and stops it when the rule goes off. The
+    process fires the rule with ``flow trigger fire --data '<json>'``: the data is the fire's event
+    data. It can fire only its own rule.
+    """
+
+    spec_kind: ClassVar[str] = "trigger.script"
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    #: ``sys.platform`` -> shell one-liner, as a cli op's. Run in the trigger's own folder.
+    commands: dict[str, str]
+    #: ``on_exit``: started again when it ends, unless it ended within seconds of starting.
+    restart: Literal["never", "on_exit"] = "on_exit"
+
+    @model_validator(mode="after")
+    def _has_a_command(self) -> "ScriptTriggerSpec":
+        if not any(command.strip() for command in self.commands.values()):
+            raise ValueError("a script trigger needs a command for at least one platform")
+        return self
+
+
 class TriggerSpec(DataSpec):
     """What makes something run — the whole declaration, and nothing else."""
 
@@ -266,11 +289,12 @@ class TriggerSpec(DataSpec):
     #: indexes it. Any kind but ``hook`` (nothing arms a hook rule).
     runs_on: str = ""
 
-    #: EXACTLY ONE of these four. Which one is present IS the kind.
+    #: EXACTLY ONE of these five. Which one is present IS the kind.
     tag: Optional[TagTriggerSpec] = None
     schedule: Optional[ScheduleTriggerSpec] = None
     watch: Optional[WatchTriggerSpec] = None
     hook: Optional[HookTriggerSpec] = None
+    script: Optional[ScriptTriggerSpec] = None
 
     #: The GATE, asked before the counter moves: a sentence (``"asks for a refund"`` — one
     #: yes/no question worded by the event's subject, 85% sure) or a decision op's own
@@ -290,7 +314,7 @@ class TriggerSpec(DataSpec):
     #: A rule with a ``then`` runs that instead; ``actions`` stay for files written before it.
     actions: list[TriggerActionSpec] = []
 
-    KINDS: ClassVar[tuple[str, ...]] = ("tag", "schedule", "watch", "hook")
+    KINDS: ClassVar[tuple[str, ...]] = ("tag", "schedule", "watch", "hook", "script")
 
     @model_validator(mode="after")
     def _exactly_one_kind(self) -> "TriggerSpec":

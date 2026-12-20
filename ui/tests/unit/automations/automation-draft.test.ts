@@ -79,6 +79,30 @@ describe('draft → fields', () => {
     });
   });
 
+  it('saves a script trigger as a tag row with its command, and reads it back as a script', () => {
+    const typed = { ...defaultDraft('script'), script: { command: ' python watch.py ', restart: 'never' as const, commands: {} } };
+    expect(draftProblems({ ...defaultDraft('script'), then: typed.then })).toContain('command');
+    const fields = draftToFields(typed);
+    expect(fields).toMatchObject({
+      trigger_type: 'tag',
+      script_commands: { darwin: 'python watch.py', linux: 'python watch.py', win32: 'python watch.py' },
+      script_restart: 'never',
+    });
+    expect(fields.tag_pattern).toBeUndefined();
+
+    // A file may say a different command per platform: an untouched command keeps that map.
+    const perPlatform = { linux: 'python3 watch.py', win32: 'python watch.py' };
+    const read = draftFromTrigger({
+      name: 'disk',
+      trigger_type: 'tag',
+      tag_pattern: 'user_app.trigger.fire',
+      script_commands: perPlatform,
+    } as ITrigger);
+    expect(read.kind).toBe('script');
+    expect(read.event.pattern).toBe('');
+    expect(draftToFields(read).script_commands).toEqual(perPlatform);
+  });
+
   it('makes up a name when none is given', () => {
     const d = { ...defaultDraft('event'), event: { pattern: 'app.ready', target: '' } };
     expect(draftToFields(d).name).toBe('On app.ready');

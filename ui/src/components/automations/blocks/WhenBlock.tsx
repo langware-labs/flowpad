@@ -30,6 +30,9 @@ const AGENT_HOOK_EVENTS = [
   'SessionStart',
 ];
 
+/** What a script trigger's process runs to fire its automation (`flow_sdk/cli/commands/trigger_cmd.py`). */
+const SCRIPT_FIRE_COMMAND = `flow trigger fire --data '{"key": "value"}'`;
+
 interface BlockProps {
   draft: AutomationDraft;
   onChange: (next: AutomationDraft) => void;
@@ -413,6 +416,43 @@ function FileWhenBlock({ draft, onChange, readOnly }: BlockProps) {
   );
 }
 
+function ScriptWhenBlock({ draft, onChange, readOnly }: BlockProps) {
+  const set = (patch: Partial<AutomationDraft['script']>) =>
+    onChange({ ...draft, script: { ...draft.script, ...patch } });
+  return (
+    <>
+      <Field
+        label={<Trans>Command that starts your script</Trans>}
+        hint={
+          <Trans>
+            Flowpad keeps it running while this automation is on. The script fires the automation by running{' '}
+            <code className="font-mono">{SCRIPT_FIRE_COMMAND}</code>.
+          </Trans>
+        }
+      >
+        <Input
+          value={draft.script.command}
+          disabled={readOnly}
+          onChange={(e) => set({ command: e.target.value })}
+          className="font-mono"
+          placeholder="python watch.py"
+          data-testid="when-script-command"
+        />
+      </Field>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={draft.script.restart === 'on_exit'}
+          disabled={readOnly}
+          onChange={(e) => set({ restart: e.target.checked ? 'on_exit' : 'never' })}
+          data-testid="when-script-restart"
+        />
+        <Trans>Start it again when it stops</Trans>
+      </label>
+    </>
+  );
+}
+
 function HookWhenBlock({ draft, onChange, readOnly }: BlockProps) {
   const toggle = (name: string) => {
     const events = draft.hook.events.includes(name)
@@ -446,6 +486,8 @@ export function WhenBlock(props: BlockProps) {
       <EventWhenBlock {...props} />
     ) : props.draft.kind === 'file' ? (
       <FileWhenBlock {...props} />
+    ) : props.draft.kind === 'script' ? (
+      <ScriptWhenBlock {...props} />
     ) : (
       <HookWhenBlock {...props} />
     );
