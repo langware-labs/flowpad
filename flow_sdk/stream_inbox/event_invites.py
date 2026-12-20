@@ -108,9 +108,13 @@ async def take(message_id: str) -> bool:
     }
     held = await _on_calendar(source, invite.event_id)
     if held is not None:
-        # The same message again changes nothing. A later one is the invitation again -- its organizer moved the
+        # The same message again changes nothing. Another one is the invitation again -- its organizer moved the
         # event: the entry follows, and keeps the answer given.
         if held.data.message_id == str(message.id):
+            return False
+        # Several can arrive at once (a sender just trusted): an older invitation never undoes a later one.
+        last = await FlowMessage.get_one({"id": held.data.message_id}) if held.data.message_id else None
+        if last is not None and last.created_date and message.created_date and message.created_date < last.created_date:
             return False
         await source.update_item(str(held.id), {**said, "message_id": str(message.id)})
         return True

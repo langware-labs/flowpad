@@ -85,6 +85,7 @@ async def test_an_invitation_that_arrives_is_an_entry_to_answer(monkeypatch):
     assert await event_invites.take(await _arrives(later)) is True
     entry = await _entry(str(kept.id))
     assert (entry.start, entry.my_answer) == (later.start, "accepted")
+    assert await event_invites.take(message_id) is False  # the first invitation, late: the later time stays
 
     # An invitation that does not name this person is not theirs.
     other = invite.model_copy(update={"event_id": "e2@flowpad", "attendees": [MAYA]})
