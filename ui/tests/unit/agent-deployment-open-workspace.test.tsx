@@ -1,11 +1,12 @@
 /**
- * The deployment page's "Open workspace": in its ⋯ menu, a link that opens the machine's
- * workspace in a new tab through the hub's `/compute_node/<id>` page — offered only when the
- * deployment sits on a machine and the hub's address is known.
+ * The deployment page's ways onto its machine, in its ⋯ menu. "Open a session on this machine": a session of the
+ * agent there, for a shared cloud deployment (the others have it in their chat). "Open workspace": a link that opens
+ * the machine's workspace in a new tab through the hub's `/compute_node/<id>` page — offered only when the deployment
+ * sits on a machine and the hub's address is known.
  */
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const NODE_ID = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
@@ -14,13 +15,21 @@ const DEPLOYMENT_ID = '99999999-8888-4777-8666-555555555555';
 const HUB = 'https://staging.flowpad.ai';
 
 // The page's data comes from hooks that need a store and a router; the menu reads only the deployment.
-const state = vi.hoisted(() => ({ deployment: null as unknown }));
+const state = vi.hoisted(() => ({ deployment: null as unknown, agent: null as unknown }));
+const enterVibe = vi.hoisted(() => vi.fn());
+const startDeploymentSession = vi.hoisted(() => vi.fn());
 vi.mock('@sdk/react/hooks', async (original) => ({
   ...(await original<object>()),
-  useEntity: (typeId: { type?: string } | null) => ({ data: typeId?.type === 'agent' ? null : state.deployment }),
+  useEntity: (typeId: { type?: string } | null) => ({
+    data: typeId?.type === 'agent' ? state.agent : state.deployment,
+  }),
+}));
+vi.mock('@src/components/agents/use-agent-launcher', async (original) => ({
+  ...(await original<object>()),
+  startDeploymentSession,
 }));
 vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openDock: vi.fn() }, currentDock: null }),
+  useDockNavigation: () => ({ navigation: { openDock: vi.fn(), enterVibe }, currentDock: null }),
 }));
 vi.mock('@src/components/assets/editor/agent-profile/deployment/use-deployment-threads', () => ({
   useDeploymentThreads: () => ({ threads: [], error: null }),
@@ -39,15 +48,16 @@ vi.mock('@src/components/assets/editor/agent-profile/deployment/DeploymentThread
 }));
 vi.mock('@src/components/project-deployments/DeploymentSettings', () => ({ DeploymentSettings: () => null }));
 
-const { cloudManager, Deployment, Project } = await import('@sdk');
+const { Agent, AgentMode, cloudManager, Deployment, Project } = await import('@sdk');
 const { ProjectDeploymentPage } = await import('@src/components/project-deployments/ProjectDeploymentPage');
 
-const deployment = (provider: string, externalId: string) =>
+const deployment = (provider: string, externalId: string, fields: object = {}) =>
   new Deployment({
     id: DEPLOYMENT_ID,
     name: 'Hello World Agent (e2b)',
     target: { provider, scope: 'sandbox' },
     origin: { kind: 'compute.node', provider, external_id: externalId },
+    ...fields,
   } as never);
 
 const show = (row: unknown, hubUrl = HUB) => {
@@ -65,6 +75,7 @@ const show = (row: unknown, hubUrl = HUB) => {
 
 afterEach(() => {
   cleanup();
+  state.agent = null;
   vi.restoreAllMocks();
 });
 
@@ -108,5 +119,33 @@ describe('ProjectDeploymentPage — open workspace', () => {
 
     expect(screen.getByTestId('project-deployment-page')).toBeInTheDocument();
     expect(screen.queryByTestId('deployment-open-workspace')).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectDeploymentPage — open a session on the machine', () => {
+  const row = (provider: string, fields: object = {}) =>
+    deployment(provider, `compute_node-${NODE_ID}`, { main_agent_id: `agent-${AGENT_ID}`, ...fields });
+
+  it('starts a session of the agent there and opens it', async () => {
+    startDeploymentSession.mockResolvedValue('process-1');
+    state.agent = new Agent({ id: AGENT_ID, name: 'tutor' } as never);
+    show(row('e2b'));
+
+    fireEvent.click(screen.getByTestId('deployment-open-session'));
+
+    await waitFor(() => expect(enterVibe).toHaveBeenCalledWith({ processId: 'process-1' }));
+    expect(startDeploymentSession).toHaveBeenCalledWith(state.agent, DEPLOYMENT_ID);
+  });
+
+  it.each([
+    ['private', () => row('e2b', { agent_mode: AgentMode.Private })],
+    ['on this computer', () => row('local')],
+    ['paused', () => row('e2b', { status: { provider_state: 'paused' } })],
+  ])('is absent for a deployment that is %s', (_label, placed) => {
+    state.agent = new Agent({ id: AGENT_ID, name: 'tutor' } as never);
+    show(placed());
+
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(screen.queryByTestId('deployment-open-session')).not.toBeInTheDocument();
   });
 });

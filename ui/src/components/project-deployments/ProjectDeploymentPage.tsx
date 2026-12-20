@@ -10,6 +10,7 @@ import {
   MoreHorizontal,
   Pause,
   Play,
+  SquareTerminal,
   Trash2,
   TriangleAlert,
 } from 'lucide-react';
@@ -24,6 +25,7 @@ import {
   type Project,
 } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
+import { startDeploymentSession } from '@src/components/agents/use-agent-launcher';
 import { showDeleteAssetModal } from '@src/components/assets/delete-asset-modal';
 import { DeployedAgentChatPanel } from '@src/components/assets/editor/agent-profile/DeployedAgentChatPanel';
 import { useFundingProblem } from '@src/components/assets/editor/agent-profile/deployment/DeploymentFunding';
@@ -196,11 +198,12 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
         ),
     });
   /** A conversation reaches a shared cloud machine through the hub; this computer and a private one are talked to here. */
+  const shared = !local && deployment?.agent_mode !== AgentMode.Private;
   const newConversation = () =>
-    local || deployment?.agent_mode === AgentMode.Private
-      ? currentDock &&
-        navigation.openDock(currentDock.withOption(TAB_OPTION, null).withOption(CHAT_OPTION, deploymentId))
-      : setTalking(true);
+    shared
+      ? setTalking(true)
+      : currentDock &&
+        navigation.openDock(currentDock.withOption(TAB_OPTION, null).withOption(CHAT_OPTION, deploymentId));
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="project-deployment-page">
@@ -273,6 +276,22 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
                       <ExternalLink />
                       <Trans>Open workspace</Trans>
                     </a>
+                  </DropdownMenuItem>
+                )}
+                {/* The others have it in the chat that opens here. */}
+                {shared && agent && !paused && (
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      void act(
+                        async () =>
+                          navigation.enterVibe({ processId: await startDeploymentSession(agent, deployment.id) }),
+                        t`Could not open the session`,
+                      )
+                    }
+                    data-testid="deployment-open-session"
+                  >
+                    <SquareTerminal />
+                    <Trans>Open a session on this machine</Trans>
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuItem

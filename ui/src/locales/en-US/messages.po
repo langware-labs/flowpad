@@ -10656,6 +10656,7 @@ msgid "Could not open the machine"
 msgstr "Could not open the machine"
 
 #: src/components/conversation/AutomationMessageActions.tsx
+#: src/components/project-deployments/ProjectDeploymentPage.tsx
 msgid "Could not open the session"
 msgstr "Could not open the session"
 
@@ -25939,6 +25940,7 @@ msgid "Open a project to work on this note."
 msgstr "Open a project to work on this note."
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
+#: src/components/project-deployments/ProjectDeploymentPage.tsx
 msgid "Open a session on this machine"
 msgstr "Open a session on this machine"
 

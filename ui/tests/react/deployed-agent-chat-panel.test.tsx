@@ -13,10 +13,10 @@ import { TooltipProvider } from '@src/components/ui/tooltip';
 const mocks = vi.hoisted(() => ({
   openDock: vi.fn(),
   enterVibe: vi.fn(),
-  prepareAgentSession: vi.fn(),
+  startDeploymentSession: vi.fn(),
 }));
 
-vi.mock('@src/components/agents/use-agent-launcher', () => ({ prepareAgentSession: mocks.prepareAgentSession }));
+vi.mock('@src/components/agents/use-agent-launcher', () => ({ startDeploymentSession: mocks.startDeploymentSession }));
 
 vi.mock('@src/components/agents/AgentAvatar', () => ({
   AgentAvatar: () => <div data-testid="deployed-agent-chat-avatar" />,
@@ -170,11 +170,7 @@ describe('DeployedAgentChatPanel', () => {
   it('opens the agent, and a session on its placement, through navigation', async () => {
     const { chat } = fakeChat([]);
     vi.spyOn(AgentChat, 'forDeployment').mockResolvedValue(chat);
-    const useDeployment = vi.spyOn(agent, 'useDeployment').mockResolvedValue({
-      process_id: '00000000-0000-4000-8000-000000000003',
-      process_typeid: 'agentic_process-00000000-0000-4000-8000-000000000003',
-      deployment_id: deployment.id,
-    });
+    mocks.startDeploymentSession.mockResolvedValue('00000000-0000-4000-8000-000000000003');
 
     renderPanel();
 
@@ -182,34 +178,9 @@ describe('DeployedAgentChatPanel', () => {
     expect(mocks.openDock).toHaveBeenCalledWith(agent.dockPointer);
 
     await userEvent.click(screen.getByTestId('deployed-agent-open-session'));
-    expect(useDeployment).toHaveBeenCalledWith(deployment.id, true);
+    expect(mocks.startDeploymentSession).toHaveBeenCalledWith(agent, deployment.id);
     await waitFor(() =>
       expect(mocks.enterVibe).toHaveBeenCalledWith({ processId: '00000000-0000-4000-8000-000000000003' }),
-    );
-  });
-
-  // FLOWPAD-2180: "Open a session" starts with the agent's auto prompt, the same
-  // stack the Use button opens with.
-  it('opens a placement session with the auto prompt, prepared, in Vibe', async () => {
-    const { chat } = fakeChat([]);
-    vi.spyOn(AgentChat, 'forDeployment').mockResolvedValue(chat);
-    const useDeployment = vi.spyOn(agent, 'useDeployment').mockResolvedValue({
-      process_id: '00000000-0000-4000-8000-000000000003',
-      process_typeid: 'agentic_process-00000000-0000-4000-8000-000000000003',
-      deployment_id: deployment.id,
-    });
-    mocks.prepareAgentSession.mockResolvedValue(null);
-
-    renderPanel();
-    await userEvent.click(screen.getByTestId('deployed-agent-open-session'));
-
-    expect(useDeployment).toHaveBeenCalledWith(deployment.id, true);
-    await waitFor(() =>
-      expect(mocks.enterVibe).toHaveBeenCalledWith({ processId: '00000000-0000-4000-8000-000000000003' }),
-    );
-    expect(mocks.prepareAgentSession).toHaveBeenCalledWith('00000000-0000-4000-8000-000000000003');
-    expect(mocks.prepareAgentSession.mock.invocationCallOrder[0]).toBeLessThan(
-      mocks.enterVibe.mock.invocationCallOrder[0],
     );
   });
 });

@@ -10656,6 +10656,7 @@ msgid "Could not open the machine"
 msgstr "לא ניתן לפתוח את המכונה"
 
 #: src/components/conversation/AutomationMessageActions.tsx
+#: src/components/project-deployments/ProjectDeploymentPage.tsx
 msgid "Could not open the session"
 msgstr "פתיחת הסשן נכשלה"
 
@@ -25939,8 +25940,9 @@ msgid "Open a project to work on this note."
 msgstr "יש לפתוח פרויקט כדי לעבוד על ההערה הזו."
 
 #: src/components/assets/editor/agent-profile/DeployedAgentChatPanel.tsx
+#: src/components/project-deployments/ProjectDeploymentPage.tsx
 msgid "Open a session on this machine"
-msgstr "פתיחת סשן במחשב הזה"
+msgstr "פתיחת סשן במכונה הזו"
 
 #: src/components/automations/automation-words.ts
 msgid "open a setup wizard"

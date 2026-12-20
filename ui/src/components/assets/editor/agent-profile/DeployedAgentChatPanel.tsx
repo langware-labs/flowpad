@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { AgentAvatar } from '@src/components/agents/AgentAvatar';
 import { agentIntroText } from '@src/components/agents/AgentIntroMessage';
-import { prepareAgentSession } from '@src/components/agents/use-agent-launcher';
+import { startDeploymentSession } from '@src/components/agents/use-agent-launcher';
 import { CompactExecutionInput } from '@src/components/entity-execution-panel/CompactExecutionInput';
 import { MarkdownView } from '@src/components/markdown-view';
 import { badgeVariants } from '@src/components/ui/badge';
@@ -185,9 +185,7 @@ export function DeployedAgentChatPanel({ agent, deployment, trying }: DeployedAg
 
   const openSession = async () => {
     if (!deployment) return;
-    const receipt = await agent.useDeployment(deployment.id, true);
-    await prepareAgentSession(receipt.process_id);
-    void navigation.enterVibe({ processId: receipt.process_id });
+    void navigation.enterVibe({ processId: await startDeploymentSession(agent, deployment.id) });
   };
 
   const intro = agentIntroText(agent, locale);
