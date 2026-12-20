@@ -9,7 +9,7 @@ import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { cn } from '@src/lib/utils';
 import { lucideByName } from '@src/lib/lucide-by-name';
-import { formatDay } from '@src/utils/format-time-ago';
+import { formatDay, formatTimeAgo } from '@src/utils/format-time-ago';
 import { InlineRenameInput } from '@src/components/browseable-tree/InlineRenameInput';
 import { useInlineRename } from '@src/components/browseable-tree/use-inline-rename';
 import { Check, Circle, CircleAlert, CircleCheck, CircleDashed, EyeOff, Globe, MoreHorizontal, Pencil } from 'lucide-react';
@@ -245,7 +245,8 @@ export function BrowserRow({
   const rename = useInlineRename(browser.name, onRename);
   const Glyph = lucideByName(browser.icon);
   const testId = `browser-row-${browser.id}`;
-  const used = formatDay(browser.last_used);
+  const used = formatTimeAgo(browser.last_used);
+  const usedDay = formatDay(browser.last_used);
   const checks = browser.checks ?? [];
   const action = browser.action;
   return (
@@ -303,7 +304,11 @@ export function BrowserRow({
                 <Trans>this session</Trans>
               </span>
             )}
-            {used && <Trans>used {used}</Trans>}
+            {used && (
+              <span title={usedDay ?? undefined}>
+                <Trans>used {used}</Trans>
+              </span>
+            )}
           </span>
         )
       }
