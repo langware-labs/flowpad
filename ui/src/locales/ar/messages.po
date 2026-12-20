@@ -30587,7 +30587,6 @@ msgstr "عنوان المستودع"
 
 #: src/components/account/network-errors.tsx
 #: src/components/conversation/AttachmentDownloadWarning.tsx
-#: src/components/conversation/DiagnosisSummary.tsx
 #: src/notifications/error-detail.ts
 msgid "Request"
 msgstr "الطلب"
