@@ -33,19 +33,32 @@ a different type list. Each is a different scan. They run one after another on
 
 ## What was proven
 
-Measured on a Windows desktop backend (0.2.300), project `development` with two context folders:
+The problem, in a live Windows desktop backend (0.2.300), project `development` with two context folders:
 
 * Chat start (the launcher's five requests) took 0.3-1.1s with no scan running and 5-79s
   while the page's scans overlapped; it went back under 1.1s when they ended.
 * The same three `get-assets` requests took 22s one after another and 201s together.
 
-## What was not proven
+The fix, on an isolated instance (0.2.301, a copy of that project and its context folders),
+loading the agent page and starting a chat while its scans ran. One round before, two after:
 
-That queueing the scans removes the whole delay in the real app. In a standalone run the
-slowdown did not reproduce, and a CPU-busy event loop slows even a single scan thread many
-times over (each file-status call waits for the interpreter lock). If a chat start is still
-slow during a scan, look at the per-entry cost of `AssetFolder.scan` (about ten `stat`
-calls and a `resolve` per file) before touching the queue.
+| | Before | After |
+|---|---|---|
+| Chat start, backend idle | 1.75s | 0.6-0.8s |
+| Chat start 10s after page load | 34.5s | 8.9s, 9.7s |
+| Chat start 25s / 45s / 70s after page load | 31.0s / 19.5s / 10.4s | 0.8-1.2s |
+| Agent page rendered | 17.1s | 3.9s, 3.6s |
+| The page's scans finished | 239s | 71s, 77s |
+
+## What is still slow
+
+* A chat start in the first ~10s after the page opens still takes about 9s.
+* The scans themselves still take over a minute for this project.
+
+Queueing does not address either. Look at the per-entry cost of `AssetFolder.scan` (about ten
+`stat` calls and a `resolve` per file) and at the navigator asking for three scans where one
+would do, before touching the queue. A standalone harness without a server did not reproduce
+the slowdown, so measure in a running backend.
 
 ## Internals
 
