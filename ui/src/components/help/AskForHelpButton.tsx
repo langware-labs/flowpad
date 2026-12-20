@@ -152,6 +152,23 @@ export function AskForHelpButton({
         <Popover open={listOpen} onOpenChange={setListOpen}>
           <PopoverTrigger asChild>{button}</PopoverTrigger>
           <PopoverContent align="end" className="max-h-[70vh] w-80 overflow-y-auto p-1" data-testid="vibe-help-tasks">
+            {/* First and pinned: a long list never hides it. */}
+            <div className="sticky -top-1 z-10 -mx-1 -mt-1 mb-1">
+              <div className="border-b bg-popover p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setListOpen(false);
+                    setDialogOpen(true);
+                  }}
+                  className="flex h-8 w-full items-center justify-center gap-2 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                  data-testid="vibe-help-new"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <Trans>New request</Trans>
+                </button>
+              </div>
+            </div>
             <div className="mb-1 flex gap-1 border-b pb-1">
               <SegmentedControl
                 options={[
@@ -170,7 +187,7 @@ export function AskForHelpButton({
                   setListOpen(false);
                   navigation.openPage(isHubOnly() ? PageId.HUB : PageId.DESK, ViewType.MY_TASKS, tab === 'open' ? 'open' : undefined);
                 }}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-primary/40 bg-primary/15 text-primary hover:bg-primary/20"
                 data-testid="vibe-help-expand"
               >
                 <Maximize2 className="h-3.5 w-3.5" />
@@ -248,19 +265,6 @@ export function AskForHelpButton({
                 ))}
               </>
             )}
-            <div className="my-1 border-t" />
-            <button
-              type="button"
-              onClick={() => {
-                setListOpen(false);
-                setDialogOpen(true);
-              }}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-accent"
-              data-testid="vibe-help-new"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <Trans>New request</Trans>
-            </button>
           </PopoverContent>
         </Popover>
       ) : (

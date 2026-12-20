@@ -255,7 +255,10 @@ describe('AskForHelpButton — the current task button', () => {
     act(() => {
       fireEvent.click(screen.getByTestId('vibe-assign-task'));
     });
-    fireEvent.click(await screen.findByTestId('vibe-help-new'));
+    const newRequest = await screen.findByTestId('vibe-help-new');
+    // On top of the list, so a long list never hides it.
+    expect(screen.getByTestId('vibe-help-tasks').querySelector('button')).toBe(newRequest);
+    fireEvent.click(newRequest);
 
     expect(await screen.findByTestId('ask-for-help-form')).toBeInTheDocument();
   });
