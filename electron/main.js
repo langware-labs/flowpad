@@ -23,7 +23,8 @@ const crypto = require('crypto');
 const UvManager = require('./uv-manager');
 const { createShutdown, relaunchAfterStop } = require('./shutdown');
 const { createQuitGate, quitDialogOptions, QUIT_RESPONSE } = require('./quit-gate');
-const { createEulaGate, fetchLegalIndex, showEulaWindow } = require('./eula-gate');const { waitForBackend: runBackendGate, createLogActivityProbe, createChangeProbe } = require('./backend-wait');
+const { createEulaGate, fetchLegalIndex, showEulaWindow } = require('./eula-gate');
+const { waitForBackend: runBackendGate, createLogActivityProbe, createChangeProbe } = require('./backend-wait');
 const { createPolicyBlockProbe, detectPolicyBlockInLog, policyBlockFromInstallError, isInterpreterModule, describeRuntimeBlock, readRuntimeState, canAttemptRepair, priorAttempt } = require('./runtime-repair');
 // FLOWPAD-2231: the monitor's fatal-failure record, the desktop update as a recovery route, the startup journal.
 const fatalFailure = require('./fatal-failure');
@@ -1155,27 +1156,44 @@ async function updateDesktopBeforeEngineInstall(reason) {
 }
 
 // ----------------------------------------------------------------------------
-// EULA gate. Nothing starts until the user clicks "I Agree" in eula.html. The
-// user is asked when there is no acceptance, or when the EULA or the Privacy
-// Policy is newer than the accepted one; the versions come from
-// langware.ai/legal/index.json, read once here (eula-gate.js has the rules).
+// EULA gate. The backend and the app UI do not start until the user clicks "I Agree" in
+// eula.html (the desktop update check in startApp() runs before it). The user is asked
+// when there is no acceptance, or when the EULA or the Privacy Policy is newer than the
+// accepted one; the versions come from langware.ai/legal/index.json, read once here
+// (eula-gate.js has the rules).
 // ----------------------------------------------------------------------------
+// The index read starts in startApp() next to the desktop update check, so it overlaps the splash load.
+let legalIndexRead = null;
+const dropHistory = () => {
+  try { mainWindow.webContents.navigationHistory.clear(); } catch (err) { log.info(`[eula] could not clear history: ${err.message}`); }
+};
 async function ensureEulaAccepted() {
   const userData = app.getPath('userData');
-  return createEulaGate({
-    fetchIndex: () => fetchLegalIndex(fetch),
-    readFile: (p) => fs.readFileSync(p, 'utf8'),
-    writeFile: (p, t) => fs.writeFileSync(p, t, 'utf8'),
-    statePath: path.join(userData, 'eula-accepted.json'),
-    knownPath: path.join(userData, 'legal-versions.json'),
-    log,
-    showWindow: (current) => showEulaWindow({
-      ipcMain,
-      win: mainWindow,
-      loadEula: (query) => mainWindow.loadFile(path.join(__dirname, 'eula.html'), { query }),
-      loadSplash: () => mainWindow.loadFile(path.join(__dirname, 'loading.html')),
-    }, current),
-  })();
+  eulaGateOpen = true;
+  try {
+    return await createEulaGate({
+      fetchIndex: () => legalIndexRead || fetchLegalIndex(fetch),
+      readFile: (p) => fs.readFileSync(p, 'utf8'),
+      writeFile: (p, t) => fs.writeFileSync(p, t, 'utf8'),
+      statePath: path.join(userData, 'eula-accepted.json'),
+      knownPath: path.join(userData, 'legal-versions.json'),
+      log,
+      showWindow: async (current) => {
+        // The update-cycle harness scripts the answer (eula=accept); unscripted in test mode answers "decline".
+        const scripted = updateTest.answerFor('eula', { eula: current.eula.version, privacy: current.privacy.version });
+        if (scripted !== null) return scripted === 0;
+        // Back must not reach the splash under the EULA page: drop the history after each of the two loads.
+        return showEulaWindow({
+          ipcMain,
+          win: mainWindow,
+          loadEula: (query) => mainWindow.loadFile(path.join(__dirname, 'eula.html'), { query }).then(dropHistory).catch((err) => log.warn(`[eula] load failed: ${err.message}`)),
+          loadSplash: () => mainWindow.loadFile(path.join(__dirname, 'loading.html')).then(dropHistory),
+        }, current);
+      },
+    })();
+  } finally {
+    eulaGateOpen = false;
+  }
 }
 
 // ----------------------------------------------------------------------------
@@ -1464,6 +1482,8 @@ if (process.env.FLOWPAD_SKIP_QUIT_CONFIRM === '1') quitGate.allow('FLOWPAD_SKIP_
 
 // Deep link that arrived before the window was ready to navigate.
 let pendingDeepLink = null;
+// True while the EULA gate is open: a deep link must not replace the EULA screen, it waits for startApp.
+let eulaGateOpen = false;
 
 function isStartupOnlyDeepLink(url) {
   try {
@@ -1500,12 +1520,12 @@ function handleDeepLink(url) {
     const tail = `${parsed.search}${parsed.hash}`;
     const localUrl = typePart ? `${BACKEND_URL}/${typePart}${idPart}${tail}` : `${BACKEND_URL}${tail}`;
 
-    if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow && !mainWindow.isDestroyed() && !eulaGateOpen) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.focus();
       mainWindow.loadURL(localUrl);
     } else {
-      // Window not ready yet — apply after startup completes.
+      // Window not ready yet, or the EULA gate is open — apply after startup completes.
       pendingDeepLink = localUrl;
     }
   } catch (err) {
@@ -2895,6 +2915,9 @@ async function startApp() {
   // must not hide the way out, and the failure panel must not wait on a slow or absent network for it
   // (the recovery paths force the real check if the schedule skipped it here).
   launchDesktopCheck = startLaunchDesktopCheck();
+  // The legal index read (EULA gate), started now so it overlaps the window load; a failure is handled at the gate.
+  legalIndexRead = fetchLegalIndex(fetch);
+  legalIndexRead.catch(() => {});
 
   createWindow();
 

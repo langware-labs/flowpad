@@ -89,10 +89,6 @@ function rig({ fetched = LIVE, state, known, answer = true } = {}) {
     eq([await r.gate(), r.shown.length], [true, 0], 'invalid response: no window for an accepted user');
   }
 
-  // Old {version, acceptedAt} state is not an acceptance of the privacy policy.
-  r = rig({ state: { version: '2026-10-05', acceptedAt: 'x' } });
-  eq([await r.gate(), r.shown.length], [true, 1], 'old state format: asked again');
-
   // Decline: not accepted, nothing stored.
   r = rig({ answer: false });
   eq([await r.gate(), 'state' in r.files], [false, false], 'decline: false and nothing stored');

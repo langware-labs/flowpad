@@ -15,7 +15,7 @@
 const LEGAL_INDEX_URL = 'https://langware.ai/legal/index.json';
 const DOCS = ['eula', 'privacy'];
 
-/** The versions this build shipped with: used only when nothing has ever been read. */
+/** The versions this build shipped with: used only when nothing has ever been read. Refresh them from langware.ai/legal/index.json on every release. */
 const BUNDLED = {
   eula: { version: '2026-10-05.1', sha256: '610e06e035fe55960916bf7616172a5d46ed0022d5372775ba90b542fcdb529c', last_updated: 'October 5, 2026' },
   privacy: { version: '2026-11-24.1', sha256: '5a42d63f8af3a2ee098d25df3a669f8fa689073aaeff7a92c3425d35c6d69369', last_updated: 'November 24, 2026' },
@@ -56,7 +56,7 @@ function pickDocuments(index) {
   return out;
 }
 
-/** Is `state` an acceptance of the (new-format) eula and privacy versions? Old {version, acceptedAt} is not. */
+/** Is `state` an acceptance of the eula and privacy versions? */
 function acceptedVersions(state) {
   if (!state || !DOCS.every((n) => state[n] && parseVersion(state[n].version))) return null;
   return state;
