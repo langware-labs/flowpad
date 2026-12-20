@@ -1,6 +1,6 @@
 /**
- * A deployment's header names the model its funding runs (not the agent's own size), and "Change allocation"
- * opens on the allocation the deployment HAS — read back from its endpoint chain — so saving it untouched
+ * A deployment's header names who answers there and on which channels, and changing its allocation
+ * opens on the one the deployment HAS — read back from its endpoint chain — so saving it untouched
  * keeps that allocation instead of sending `null` (which drops it).
  */
 import '@testing-library/jest-dom/vitest';
@@ -46,7 +46,7 @@ vi.mock('@src/components/assets/editor/agent-profile/deployment/DeploymentProces
 vi.mock('@src/components/assets/editor/agent-profile/deployment/DeploymentThreads', () => ({
   DeploymentThreads: () => null,
 }));
-vi.mock('@src/components/project-deployments/ProjectDeploymentCard', () => ({ ProjectDeploymentCard: () => null }));
+vi.mock('@src/components/project-deployments/DeploymentSettings', () => ({ DeploymentSettings: () => null }));
 
 const { Agent, Deployment, Project } = await import('@sdk');
 type DeploymentFunding = import('@sdk').DeploymentFunding;
@@ -146,15 +146,12 @@ describe('allocationFromChain', () => {
 });
 
 describe('deployment header', () => {
-  it('names the harness and the model its funding runs, not the agent size', async () => {
+  it('names its agent and the channels it is reached on', () => {
     h.chain.mockReturnValue({ data: undefined });
-    h.deployment = deployment(FUNDING);
+    h.deployment = Object.assign(deployment(FUNDING), { channels: ['email', 'slack'] });
     h.agent = agent;
     wrap(<ProjectDeploymentPage project={project} deploymentId={DEPLOYMENT_ID} />);
-    const header = screen.getByRole('heading', { level: 1 }).parentElement as HTMLElement;
-    await waitFor(() =>
-      expect(header).toHaveTextContent('Procurement agent · Claude · sm → google/gemini-3.1-pro-preview'),
-    );
+    expect(screen.getByTestId('deployment-subtitle')).toHaveTextContent('Procurement agent · Email, Slack');
   });
 
   it('says which declared tools the machine lacks', () => {
@@ -183,9 +180,8 @@ describe('an update in progress', () => {
     wrap(<ProjectDeploymentPage project={project} deploymentId={DEPLOYMENT_ID} />);
   };
 
-  it('names the version that runs and the one that waits', () => {
+  it('names the version that waits', () => {
     show(upgrade);
-    expect(screen.getByTestId('deployment-source')).toHaveTextContent('version 3');
     expect(screen.getByTestId('deployment-upgrade')).toHaveTextContent('Version 4 (bbbbbbbb) runs once the agent');
   });
 
@@ -201,6 +197,7 @@ describe('an update in progress', () => {
       },
     ]);
     show(upgrade);
+    fireEvent.keyDown(screen.getByTestId('project-deployment-menu'), { key: 'Enter' });
     fireEvent.click(await screen.findByTestId('deployment-upgrades-link'));
     expect(h.openDock.mock.calls[0][0].toUrl()).toContain('/conversation/c1');
   });

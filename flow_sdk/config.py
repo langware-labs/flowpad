@@ -844,7 +844,7 @@ class ServiceConfig(BaseSettings):
     google_search_url: str | None = None
     google_search_key: str | None = None
     google_search_context: str | None = None
-    search_model: str = "openai/gpt-4o-mini"
+    search_model: str = "openai/gpt-6-luna"
     search_compression_model: str = "google/gemini-2.5-flash-lite"
     redact_tool_results_after_tokens: int = 200_000
     redact_tool_results_after_result_length: int = 1_000

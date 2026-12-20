@@ -8,22 +8,25 @@ import type { Deployment, LocalVersion, Project } from '@sdk';
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: { openDock: vi.fn() }, currentDock: null }),
 }));
-vi.mock('@src/components/assets/editor/agent-profile/AgentPlaceActivity', () => ({ AgentPlaceActivity: () => null }));
 vi.mock('@src/components/assets/editor/agent-profile/AgentPlaceConfig', () => ({ AgentPlaceConfig: () => null }));
 vi.mock('@src/components/assets/editor/agent-profile/AgentPlaceSecrets', () => ({ AgentPlaceSecrets: () => null }));
-vi.mock('@src/components/assets/editor/agent-profile/DeployedAgentChatPanel', () => ({
-  DeployedAgentChatPanel: () => null,
+vi.mock('@src/components/assets/editor/agent-profile/deployment/DeploymentFunding', () => ({
+  DeploymentFundingCard: () => null,
+}));
+vi.mock('@src/components/assets/editor/agent-profile/deployment/DeploymentHealth', () => ({
+  DeploymentHealth: () => null,
 }));
 
-import { ProjectDeploymentCard } from '@src/components/project-deployments/ProjectDeploymentCard';
+import { DeploymentSettings } from '@src/components/project-deployments/DeploymentSettings';
 
-function renderCard(local: Partial<LocalVersion>, pending: object | null = null) {
+function renderSettings(local: Partial<LocalVersion>, pending: object | null = null) {
   const update = vi.fn().mockResolvedValue({ pending_upgrade: null });
   const deployment = {
     id: 'd1',
     name: 'Cloud',
     isLocal: false,
     source_kind: 'commit',
+    source_version: 3,
     source_revision: 'a'.repeat(40),
     pending_upgrade: pending,
     localVersion: vi
@@ -33,7 +36,7 @@ function renderCard(local: Partial<LocalVersion>, pending: object | null = null)
   } as unknown as Deployment;
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ProjectDeploymentCard project={{ id: 'p1' } as Project} deployment={deployment} mainAgent={null} />
+      <DeploymentSettings project={{ id: 'p1' } as Project} deployment={deployment} mainAgent={null} />
     </QueryClientProvider>,
   );
   return update;
@@ -46,15 +49,16 @@ afterEach(cleanup);
 
 describe('updating a deployment from this computer', () => {
   it('publishes the newer version here and updates, in one click', async () => {
-    const update = renderCard({ newer: 1 });
+    const update = renderSettings({ newer: 1 });
     expect(await note()).toHaveTextContent('newer version (bbbbbbbb)');
+    expect(screen.getByTestId('deployment-source')).toHaveTextContent('Version 3');
     expect(button()).toHaveTextContent('Publish and update');
     fireEvent.click(button());
     expect(update).toHaveBeenCalledWith({ publish: true });
   });
 
   it('says there is nothing to update', async () => {
-    const update = renderCard({});
+    const update = renderSettings({});
     expect(screen.queryByTestId('deployment-version-note')).toBeNull();
     fireEvent.click(button());
     expect(update).toHaveBeenCalledWith({});
@@ -62,22 +66,24 @@ describe('updating a deployment from this computer', () => {
   });
 
   it('runs it now when Update now is checked: the version it publishes, or the upgrade that waits', async () => {
-    const update = renderCard({ newer: 1 });
+    const update = renderSettings({ newer: 1 });
     await note();
     fireEvent.click(screen.getByTestId('project-deployment-update-now'));
     fireEvent.click(button());
     expect(update).toHaveBeenCalledWith({ publish: true, now: true, sendId: undefined });
 
     cleanup();
-    const waiting = renderCard({ newer: 1 }, { commit: 'b'.repeat(40), send_id: 'u1' });
+    const waiting = renderSettings({ newer: 1 }, { commit: 'b'.repeat(40), send_id: 'u1' });
     fireEvent.click(screen.getByTestId('project-deployment-update-now'));
     fireEvent.click(button());
     expect(waiting).toHaveBeenCalledWith({ now: true, sendId: 'u1' });
   });
 
-  it('does not offer to publish what a publish would refuse', async () => {
-    renderCard({ newer: 1, uncommitted: 2 });
-    expect(await note()).toHaveTextContent('2 changed files are not committed');
-    expect(button()).toHaveTextContent(/^Update$/);
+  it('commits and pushes what is not published yet, as Update everywhere else does, and says so', async () => {
+    const update = renderSettings({ uncommitted: 2 });
+    expect(await note()).toHaveTextContent('Update commits and pushes 2 changed files');
+    expect(button()).toHaveTextContent('Publish and update');
+    fireEvent.click(button());
+    expect(update).toHaveBeenCalledWith({ publish: true, commitChanges: true });
   });
 });

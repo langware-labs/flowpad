@@ -160,3 +160,36 @@ async def test_a_scoped_push_that_conflicts_is_left_for_the_resolver(repo, git_r
 
     assert result.kind == "conflict" and result.conflicted == ["docs/a.md"]
     assert result.committed
+
+
+async def test_a_removal_staged_beside_someone_elses_work_is_committed_alone(repo):
+    _write(repo, "a.md")
+    _write(repo, "kept.json")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "base")
+    _git(repo, "rm", "-q", "a.md")
+    _git(repo, "rm", "-q", "--cached", "kept.json")
+    _write(repo, ".gitignore", "kept.json\n")
+    _write(repo, "theirs.txt", "their own work\n")
+    _git(repo, "add", "theirs.txt")
+
+    result = await git_add_commit_push(str(repo), ["a.md", "kept.json"], "remove")
+
+    assert result.ok and _committed_files(repo) == ["a.md"]
+    assert "kept.json" in result.warning, "named to the commit, git would read it back from disk"
+    assert "A  theirs.txt" in _git(repo, "status", "--porcelain").stdout
+
+
+async def test_paths_are_names_not_patterns_and_do_not_ride_the_command_line(repo, monkeypatch):
+    paths = ["*", *(f"new/{i}.md" for i in range(300))]
+    for path in paths:
+        _write(repo, path)
+    _write(repo, "bystander.txt")
+    ran, git = [], GitRepo._git
+    monkeypatch.setattr(GitRepo, "_git", lambda self, *a, **k: ran.append(a) or git(self, *a, **k))
+
+    result = await git_add_commit_push(str(repo), paths, "many")
+
+    assert result.ok and len(_committed_files(repo)) == 301
+    assert "bystander.txt" in _git(repo, "status", "--porcelain").stdout
+    assert max(len(args) for args in ran) < 12

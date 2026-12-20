@@ -1,9 +1,10 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import * as hubRuntime from '@sdk/utils/hub-runtime';
-import { Agent, FSRef, TypeId, type AssetDocument } from '@sdk';
+import { Agent, Deployment, FSRef, TypeId, type AssetDocument } from '@sdk';
 import { AgentProfileEditor } from '@src/components/assets/editor/agent-profile/AgentProfileEditor';
 import { TooltipProvider } from '@src/components/ui/tooltip';
 
@@ -18,7 +19,15 @@ vi.mock('@src/components/assets/editor/agent-profile/AgentPlacesColumn', () => (
   AgentPlacesColumn: () => <div data-testid="agent-places" />,
 }));
 vi.mock('@src/components/assets/editor/agent-profile/use-agent-places', () => ({
-  useAgentPlaces: () => ({ places: [], settled: true, reload: () => Promise.resolve() }),
+  useAgentPlaces: () => ({ places: placed.rows, settled: true, reload: () => Promise.resolve() }),
+  isPublicPlace: () => false,
+}));
+const placed = vi.hoisted(() => ({ rows: [] as { deployment: unknown; is_local: boolean }[] }));
+// The chat that tries the agent has its own tests.
+vi.mock('@src/components/assets/editor/agent-profile/DeployedAgentChatPanel', () => ({
+  DeployedAgentChatPanel: ({ trying }: { trying: { next: boolean; onAnswered: () => void } }) => (
+    <button data-testid="try-chat" data-next={trying.next} onClick={trying.onAnswered} />
+  ),
 }));
 vi.mock('@src/components/assets/editor/agent-profile/use-agent-mcp-sync', () => ({ useAgentMcpSync: () => undefined }));
 // Milkdown needs a real browser; a textarea stands in for the markdown editor.
@@ -63,6 +72,7 @@ vi.mock('@sdk/react/hooks', async (original) => ({
 }));
 afterEach(() => {
   cleanup();
+  placed.rows = [];
   vi.restoreAllMocks();
 });
 
@@ -99,11 +109,13 @@ function fixture(extraFields: Record<string, unknown> = {}, agentFields: Record<
   const entitySave = vi.spyOn(agent, 'save');
   const markEdit = vi.spyOn(agent, 'markEdit').mockImplementation(() => undefined);
   render(
-    <MemoryRouter>
-      <TooltipProvider>
-        <AgentProfileEditor agent={agent} mainRef={mainRef} />
-      </TooltipProvider>
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <TooltipProvider>
+          <AgentProfileEditor agent={agent} mainRef={mainRef} />
+        </TooltipProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
   return {
     update,
@@ -116,14 +128,21 @@ function fixture(extraFields: Record<string, unknown> = {}, agentFields: Record<
   };
 }
 
-const openInstructions = async () =>
-  fireEvent.mouseDown(await screen.findByTestId('agent-tab-instructions'), { button: 0 });
+/** Written instructions are folded to their title. */
+const openInstructions = async () => {
+  fireEvent.click(await screen.findByTestId('agent-instructions-toggle'));
+  return screen.findByRole('textbox', { name: 'System prompt' });
+};
+
+const openAdvanced = async () => {
+  fireEvent.mouseDown(await screen.findByTestId('agent-tab-settings'), { button: 0 });
+  fireEvent.click(await screen.findByTestId('advanced-settings'));
+};
 
 describe('Agent profile document adapter', () => {
   it('sends one typed occurrence patch and no raw or entity write', async () => {
     const f = fixture();
-    await openInstructions();
-    const prompt = await screen.findByRole('textbox', { name: 'System prompt' });
+    const prompt = await openInstructions();
     fireEvent.change(prompt, { target: { value: 'My prompt' } });
     fireEvent.blur(prompt);
     await waitFor(() => expect(f.update).toHaveBeenCalledTimes(1));
@@ -133,8 +152,7 @@ describe('Agent profile document adapter', () => {
   });
   it('a blur with nothing changed writes nothing and is not an edit', async () => {
     const f = fixture();
-    await openInstructions();
-    fireEvent.blur(await screen.findByRole('textbox', { name: 'System prompt' }));
+    fireEvent.blur(await openInstructions());
     fireEvent.blur(screen.getByRole('textbox', { name: 'Agent title' }));
     await new Promise((r) => setTimeout(r, 50));
     expect(f.update).not.toHaveBeenCalled();
@@ -170,23 +188,25 @@ describe('Agent profile document adapter', () => {
   });
 });
 
-describe('Chief of Staff checkbox', () => {
+describe('Chief of Staff', () => {
   it('writes chief_of_staff to the card and only then offers the staff roster', async () => {
     const f = fixture();
+    await openAdvanced();
     const toggle = await screen.findByRole('switch', { name: 'Chief of Staff' });
-    expect(screen.queryByText(/Staff \(sub-agents/)).toBeNull();
+    expect(screen.queryByText('Staff')).toBeNull();
     fireEvent.click(toggle);
     await waitFor(() =>
       expect(f.update).toHaveBeenCalledWith({ expected_revision: 'first', set_fields: { chief_of_staff: true } }),
     );
-    await screen.findByText(/Staff \(sub-agents/);
+    await screen.findByText('Staff');
   });
 });
 
-describe('Auto prompt', () => {
+describe('Say this first', () => {
   it('is its own field, shown and saved with auto-launch off', async () => {
     const f = fixture({ auto_launch: false, auto_launch_prompt: 'Say hello' });
-    const field = await screen.findByRole('textbox', { name: 'Auto prompt' });
+    await openAdvanced();
+    const field = await screen.findByRole('textbox', { name: 'Say this first' });
     expect(field).toHaveValue('Say hello');
     fireEvent.change(field, { target: { value: '  Summarize the notes  ' } });
     fireEvent.blur(field);
@@ -198,23 +218,34 @@ describe('Auto prompt', () => {
     );
   });
 
+  it('keeps the lines of a text of several lines', async () => {
+    const f = fixture({ auto_launch_prompt: 'First\nSecond' });
+    await openAdvanced();
+    const field = await screen.findByRole('textbox', { name: 'Say this first' });
+    expect(field).toHaveValue('First\nSecond');
+    fireEvent.change(field, { target: { value: 'First\nSecond\nThird' } });
+    fireEvent.blur(field);
+    await waitFor(() =>
+      expect(f.update).toHaveBeenCalledWith({
+        expected_revision: 'first',
+        set_fields: { auto_launch_prompt: 'First\nSecond\nThird' },
+      }),
+    );
+  });
+
   it('stays put when auto-launch is switched, which still writes auto_launch', async () => {
     const f = fixture({ auto_launch: true, auto_launch_prompt: 'Say hello' });
-    await screen.findByRole('textbox', { name: 'Auto prompt' });
-    expect(screen.getAllByRole('textbox', { name: 'Auto prompt' })).toHaveLength(1);
-    // The once-per-project rule is always explained under the switch.
-    expect(screen.getByText(/Once per project, the first time it is opened/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('switch', { name: 'Auto-launch on project open' }));
+    await openAdvanced();
+    fireEvent.click(await screen.findByRole('switch', { name: 'Open when the project opens' }));
     await waitFor(() =>
       expect(f.update).toHaveBeenCalledWith({ expected_revision: 'first', set_fields: { auto_launch: false } }),
     );
-    expect(screen.getAllByRole('textbox', { name: 'Auto prompt' })).toHaveLength(1);
-    expect(screen.getByRole('textbox', { name: 'Auto prompt' })).toHaveValue('Say hello');
+    expect(screen.getByRole('textbox', { name: 'Say this first' })).toHaveValue('Say hello');
   });
 });
 
 describe('Unreadable definition', () => {
-  it('shows the error in the definition column and still renders the deployments and More', async () => {
+  it('shows the error, keeps its fields read-only and still renders the deployments', async () => {
     const agent = new Agent({
       id: '11111111-1111-4111-8111-111111111111',
       name: 'profile',
@@ -225,36 +256,35 @@ describe('Unreadable definition', () => {
     vi.spyOn(mainRef, 'readDocument').mockRejectedValue(new Error('document is not implemented on the hub'));
     vi.spyOn(mainRef, 'exists').mockResolvedValue(true);
     render(
-      <MemoryRouter>
-        <TooltipProvider>
-          <AgentProfileEditor agent={agent} mainRef={mainRef} />
-        </TooltipProvider>
-      </MemoryRouter>,
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <TooltipProvider>
+            <AgentProfileEditor agent={agent} mainRef={mainRef} />
+          </TooltipProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
     const alert = await screen.findByTestId('agent-definition-error');
     expect(alert).toHaveTextContent('document is not implemented on the hub');
     // The header carries the agent's channels line (the stream inbox header's bar), definition or not.
     expect(screen.getByTestId('agent-header-channels')).toContainElement(screen.getByTestId('attached-channels'));
-    expect(screen.getByTestId('agent-more')).toBeInTheDocument();
-    await openInstructions();
     expect(screen.getByRole('textbox', { name: 'System prompt' })).toBeDisabled();
     // Deployments sit on their own tab and stay reachable with no definition.
-    fireEvent.mouseDown(screen.getByTestId('agent-tab-deployments'));
+    fireEvent.mouseDown(screen.getByTestId('agent-tab-deployments'), { button: 0 });
     expect(await screen.findByTestId('agent-places')).toBeInTheDocument();
   });
 });
 
 describe('Who sees deployments', () => {
-  it('a reader sees no New deployment, no Deployments tab and no Deploy', async () => {
+  it('a reader sees no Deployments tab and no Deploy', async () => {
     fixture({}, { expand: { roles: ['reader'], allowed_actions: ['agent.read'] } });
-    await screen.findByTestId('agent-tab-summary');
-    expect(screen.queryByTestId('agent-new-deployment')).toBeNull();
+    await screen.findByTestId('agent-tab-build');
+    expect(screen.queryByTestId('agent-deploy')).toBeNull();
     expect(screen.queryByTestId('agent-tab-deployments')).toBeNull();
-    expect(screen.queryByTestId('agent-summary-deployments')).toBeNull();
   });
   it('an admin deploys like the owner', async () => {
     fixture({}, { expand: { roles: ['admin'], allowed_actions: ['agent.read', 'agent.public_deployments'] } });
-    expect(await screen.findByTestId('agent-new-deployment')).toBeInTheDocument();
+    expect(await screen.findByTestId('agent-deploy')).toBeInTheDocument();
     expect(screen.getByTestId('agent-tab-deployments')).toBeInTheDocument();
   });
 });
@@ -273,16 +303,68 @@ describe('A reader on the hub', () => {
     vi.spyOn(mainRef, 'readDocument').mockRejectedValue(new Error('document is not implemented on the hub'));
     const Where = () => <div data-testid="where">{useLocation().pathname + useLocation().search}</div>;
     render(
-      <MemoryRouter initialEntries={['/dock/hub']}>
-        <TooltipProvider>
-          <Routes>
-            <Route path="/dock/hub" element={<AgentProfileEditor agent={agent} mainRef={mainRef} />} />
-            <Route path="/launch" element={<Where />} />
-          </Routes>
-        </TooltipProvider>
-      </MemoryRouter>,
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/dock/hub']}>
+          <TooltipProvider>
+            <Routes>
+              <Route path="/dock/hub" element={<AgentProfileEditor agent={agent} mainRef={mainRef} />} />
+              <Route path="/launch" element={<Where />} />
+            </Routes>
+          </TooltipProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
     fireEvent.click(await screen.findByTestId('agent-run'));
     expect(await screen.findByTestId('where')).toHaveTextContent(`/launch?agent=${agent.id}`);
+  });
+});
+
+describe('Try, deploy, update', () => {
+  const cloud = (id: string, name: string) => {
+    const deployment = new Deployment({
+      id,
+      name,
+      target: { provider: 'e2b', scope: 'machine' },
+      source_revision: 'a'.repeat(40),
+    } as never);
+    vi.spyOn(deployment, 'localVersion').mockResolvedValue({
+      commit: 'b'.repeat(40),
+      newer: 0,
+      uncommitted: 1,
+      unpushed: 0,
+    });
+    const update = vi.spyOn(deployment, 'update').mockResolvedValue({ pending_upgrade: null });
+    placed.rows.push({ deployment, is_local: false });
+    return update;
+  };
+  const HAIFA = '22222222-2222-4222-8222-222222222222';
+  const CENTER = '33333333-3333-4333-8333-333333333333';
+
+  it('the instructions are folded; Deploy is quiet until the agent answered, and then stands out', async () => {
+    fixture();
+    expect(await screen.findByTestId('try-chat')).toHaveAttribute('data-next', 'true');
+    expect(screen.queryByRole('textbox', { name: 'System prompt' })).toBeNull();
+    expect(screen.getByTestId('agent-deploy')).not.toHaveClass('bg-primary');
+    fireEvent.click(screen.getByTestId('try-chat'));
+    expect(screen.getByTestId('agent-deploy')).toHaveClass('bg-primary');
+    expect(screen.getByTestId('try-chat')).toHaveAttribute('data-next', 'false');
+  });
+
+  it('a change on one cloud machine is updated in one press, uncommitted work included', async () => {
+    const update = cloud(CENTER, 'Center');
+    fixture();
+    fireEvent.click(await screen.findByTestId('agent-update'));
+    expect(update).toHaveBeenCalledWith({ publish: true, commitChanges: true, now: true });
+    expect(screen.getByTestId('agent-deploy')).not.toHaveClass('bg-primary');
+    await waitFor(() => expect(screen.getByTestId('agent-update')).toBeEnabled());
+  });
+
+  it('on several machines Update opens their list, and updates none', async () => {
+    const updates = [cloud(CENTER, 'Center'), cloud(HAIFA, 'Haifa')];
+    fixture();
+    fireEvent.click(await screen.findByTestId('agent-update'));
+    expect(await screen.findByTestId('agent-places')).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-update')).toBeNull();
+    for (const update of updates) expect(update).not.toHaveBeenCalled();
   });
 });

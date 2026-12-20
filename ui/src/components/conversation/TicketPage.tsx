@@ -354,20 +354,6 @@ export function TicketPage(props: TicketPageProps) {
           <div style={{ ...columns, rowGap: 12 }} data-testid="ticket-timeline" data-merged={timeline.ready}>
             <ConversationView {...props} embed={customerEmbed} />
             {teamId && <ConversationView key={teamId} conversationId={teamId} embed={teamEmbed} />}
-            {!narrow &&
-              timeline.teamRuns.map(({ row, count }) => (
-                <div
-                  key={`notes-${row}`}
-                  style={{ gridColumn: 1, gridRow: row }}
-                  className="flex items-center gap-2 self-start px-4 pt-3 text-[11px] text-muted-foreground"
-                  data-testid="ticket-notes-marker"
-                >
-                  <span className="flex-1 border-t border-dashed border-border" />
-                  <Trans>
-                    {count} team {count === 1 ? 'note' : 'notes'} · not shown to {asker}
-                  </Trans>
-                </div>
-              ))}
             {acts.map((item) => {
               const row = timeline.rowOf.get(timelineKey('customer', item.key));
               return row && item.activity ? (

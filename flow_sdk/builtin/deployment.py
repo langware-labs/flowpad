@@ -988,6 +988,13 @@ class Deployment(Entity):
         if deployment_process.alive(self):
             await asyncio.to_thread(deployment_process.stop, self)
 
+    async def _override_on_the_hub(self, field: str, value: Any) -> None:
+        """Set one main-agent override where the hub keeps it; this computer's copy follows."""
+        answered = await self._hub_action("set_main_agent_override", {"field": field, "value": value})
+        # On the machine itself the hub has already handed the change to this row.
+        if not self.is_local and await type(self).adopt_from_hub(answered) is None:
+            raise DeploymentActionError("the hub returned no deployment", status_code=502)
+
     async def _set_node_state(self, verb: str, provider_state: str) -> bool:
         """Pause or resume the machine: through the hub for a remote placement, else on the node here."""
         from flow_sdk.builtin.faas.compute_node import ComputeNode  # noqa: PLC0415
@@ -1042,11 +1049,14 @@ class Deployment(Entity):
         state = await asyncio.to_thread(version_state, agent) if agent is not None else {}
         return LocalVersionSpec(newer=state.get("pending_changes"))
 
-    async def publish_local(self, actor: "TypeId") -> None:
-        """Publish this computer's copy of the project, so an update brings it: what a deploy publishes first."""
+    async def publish_local(self, actor: "TypeId", *, commit_changes: bool = False) -> None:
+        """Publish this computer's copy of the project, so an update brings it: what a deploy publishes first.
+        ``commit_changes`` commits and pushes its checkout's changes before; without it they are refused."""
         project = await self._placed_project()
         if project is None:
             raise DeploymentActionError("this project has no folder on this computer to publish", status_code=409)
+        if commit_changes and await project.has_work_to_push():
+            await project.commit_and_push()
         await project.ensure_on_hub()
         agent = await self.main_agent()
         if agent is not None:
@@ -1157,8 +1167,9 @@ class Deployment(Entity):
 
     @action.post(action_name="update")
     async def update_action(self):
-        """`POST /deployment/<id>/update {source_kind?, source_ref?, publish?, now?, send_id?}` — move a cloud machine to
-        that source (none: the published definition), ``publish`` after publishing this computer's copy of the project,
+        """`POST /deployment/<id>/update {source_kind?, source_ref?, publish?, commit_changes?, now?, send_id?}` — move a cloud
+        machine to that source (none: the published definition), ``publish`` after publishing this computer's copy of the
+        project (``commit_changes``: its uncommitted work too),
         ``now`` without waiting for it to be quiet; ``send_id`` names the waiting upgrade ``now`` is about."""
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
 
@@ -1180,7 +1191,9 @@ class Deployment(Entity):
                 if request_info is None or not request_info.someone_typeid:
                     raise DeploymentActionError("publish requires an authenticated user", status_code=401)
                 try:
-                    await self.publish_local(request_info.someone_typeid)
+                    await self.publish_local(
+                        request_info.someone_typeid, commit_changes=body.get("commit_changes") is True
+                    )
                 except AssetPublishError as exc:
                     raise DeploymentActionError(exc.actionable, status_code=exc.status_code) from exc
             return await self.update(now=body.get("now") is True, send_id=str(body.get("send_id") or ""))
@@ -1220,7 +1233,8 @@ class Deployment(Entity):
 
     @action.post(action_name="set_main_agent_override")
     async def set_main_agent_override_action(self):
-        """`POST /deployment/<id>/set_main_agent_override {field, value}` — `value: null` resets."""
+        """`POST /deployment/<id>/set_main_agent_override {field, value}` — `value: null` resets. A placement the hub
+        keeps is changed there, which hands it to the machine; this computer's copy follows."""
         from flow_sdk.builtin import agent_places  # noqa: PLC0415
         from flow_sdk.builtin.agent_schedule import ScheduleError  # noqa: PLC0415
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
@@ -1228,6 +1242,13 @@ class Deployment(Entity):
 
         request_info = get_current_request_info()
         body = (await request_info.get_post_data() if request_info else None) or {}
+        if self.remote:
+
+            async def on_the_hub():
+                await self._override_on_the_hub(str(body.get("field") or ""), body.get("value"))
+                return (await type(self).get_by_id(str(self.id))).model_dump(mode="json")
+
+            return await self._answer("save this setting", on_the_hub)
         agent = await self.main_agent()
         if agent is None:
             return ApiFailResponse(message="this deployment has no main agent", status_code=409)

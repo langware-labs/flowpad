@@ -45,12 +45,8 @@ test('the model is picked from a searchable list of the models the source offers
   const offered = [...new Set(((await relayed.json()).data as { id: string }[]).map((m) => m.id))].sort();
 
   await page.goto(AGENT_PATH);
-  // An agent with no cloud deployment opens on its IDE ("Deploy…"); a deployed one on its Summary ("Deploy"). Either
-  // opens the wizard; its Cloud machine tile opens New deployment over the agent page, with this agent preset.
-  const ideDeploy = page.getByTestId('agent-ide-deploy');
-  const summaryDeploy = page.getByTestId('agent-summary-new-deployment');
-  await expect(ideDeploy.or(summaryDeploy)).toBeVisible();
-  await ((await ideDeploy.isVisible()) ? ideDeploy : summaryDeploy).click();
+  // Deploy opens the wizard; its Cloud machine tile opens New deployment over the agent page, with this agent preset.
+  await page.getByTestId('agent-deploy').click();
   await page.getByTestId('new-deployment-kind-machine').click();
   const dialog = page.getByTestId('new-deployment-dialog');
   await dialog.getByTestId('new-deployment-size-sm').click();

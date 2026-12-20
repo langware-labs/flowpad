@@ -40,7 +40,7 @@ async function chatOnce(page: Page): Promise<string> {
   const panel = page.getByTestId('deployed-agent-chat');
   await expect(panel).toBeVisible();
   const token = `PONG${Date.now().toString(36).toUpperCase()}`;
-  const composer = panel.getByTestId('deployed-agent-chat-input');
+  const composer = panel.getByTestId('entity-execution-input');
   await expect(composer).toBeEnabled();
   await composer.fill(`Reply with exactly the word ${token} and nothing else.`);
   await composer.press('Enter');
@@ -96,7 +96,9 @@ test.describe('hub UI', () => {
     });
     expect(login.ok(), 'the seeded owner signs in').toBe(true);
     // The deployment's page in its project's Deployments, the main agent's chat open by URL.
-    await page.goto(`${HUB_FE}/dock/hub/project/${PROJECT_ID}/project-deployments?deployment=${DEPLOYMENT_ID}&chat=${DEPLOYMENT_ID}`);
+    await page.goto(
+      `${HUB_FE}/dock/hub/project/${PROJECT_ID}/project-deployments?deployment=${DEPLOYMENT_ID}&chat=${DEPLOYMENT_ID}`,
+    );
     await expect(page, 'the hub UI, not its login page').not.toHaveURL(/login\.html/);
     await chatOnce(page);
   });

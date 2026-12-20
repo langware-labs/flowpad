@@ -68,7 +68,10 @@ def _run_git(args: list[str], cwd: str, timeout: int = 10) -> subprocess.Complet
     if args and args[0] == "git" and not git_usable():
         # Same shape as a missing binary, without waking macOS's "install the developer tools" dialog.
         return subprocess.CompletedProcess(args, EXIT_NOT_FOUND, "", NOT_USABLE_MESSAGE)
-    return subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    # git speaks UTF-8; Windows would read it in the system code page and garble every non-English name.
+    return subprocess.run(
+        args, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout
+    )
 
 
 def _sync(repo_path: str, *args: str, timeout: int = 10) -> str:

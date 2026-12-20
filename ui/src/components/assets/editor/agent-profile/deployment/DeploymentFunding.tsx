@@ -2,13 +2,14 @@
  * What pays for a deployment's turns — the hub's own answer (`deployment/<id>/funding`): its allocation
  * (a sub-endpoint of a budget), a shared budget or its owner's default, the size it runs and the model
  * that size is, and why the next turn would be refused. A refusal is never a silent empty state: the
- * card turns red and the user is notified once.
+ * deployment's page says it above its tabs (`useFundingProblem`).
  */
 import type { Agent, AgentTokenAllocation, Deployment, DeploymentFunding, Project } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
+import { SettingsGroup, SettingsLine } from '@src/components/settings/settings-card';
 import { Button } from '@src/components/ui/button';
 import { errorMessage } from '@src/lib/error-message';
 
@@ -20,6 +21,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useLlmEndpointChain } from '@src/components/llm-endpoints/use-llm-endpoints';
 import { endpointIdFromTypeId } from '@src/components/llm-endpoints/llm-endpoints-pointer';
 
+import { useModelSizes } from '../AgentModelSizeField';
 import {
   allocationFromChain,
   TokenAllocationField,
@@ -57,6 +59,18 @@ export function FundedBy({ deployment }: { deployment: Deployment }) {
   );
 }
 
+/** Why its next turn would be refused, in one sentence; null while it can pay. */
+export function useFundingProblem(deployment: Deployment | null | undefined): { text: string; reason: string } | null {
+  const { t } = useLingui();
+  const { data, error } = useDeploymentFunding(deployment);
+  const reason = error ? errorMessage(error, String(error)) : (data?.exhausted ?? '');
+  if (!reason) return null;
+  return data?.budget_used_up
+    ? { text: t`The budget is used up. It cannot answer new messages.`, reason }
+    : { text: t`It cannot answer new messages: ${reason}`, reason };
+}
+
+/** The Model and budget group of a deployment's Settings: the size it runs, the model that is, and who pays. */
 export function DeploymentFundingCard({
   project,
   agent,
@@ -69,69 +83,88 @@ export function DeploymentFundingCard({
 }) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
+  const { labelOf } = useModelSizes();
   const { data, error } = useDeploymentFunding(deployment);
-  const told = useRef('');
-  const problem = error ? errorMessage(error, String(error)) : (data?.exhausted ?? '');
-
-  useEffect(() => {
-    if (problem && told.current !== problem) {
-      told.current = problem;
-      notify.error({ title: t`${deployment.name} cannot pay for its next turn`, message: problem });
-    }
-  }, [problem, deployment.name, t]);
+  const problem = useFundingProblem(deployment);
+  const [editing, setEditing] = useState(false);
 
   if (!data && !error) return null;
+  const size = data?.size ?? agent?.model;
   return (
-    <div
-      className={cn(
-        'my-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border px-4 py-2 text-sm',
-        problem ? 'border-destructive/40 bg-destructive/10' : 'border-border',
-      )}
-      data-testid="deployment-funding"
-    >
-      <span className="font-medium">
-        <Trans>Funding</Trans>
-      </span>
-      {data && data.kind !== 'none' && (
-        <button
-          type="button"
-          className="underline-offset-2 hover:underline"
-          onClick={() => data.endpoint_typeid && openLlmEndpoint(navigation, data.endpoint_typeid)}
-          data-testid="deployment-funding-source"
-        >
-          {sourceLabel(data, t`owner default`)}
-        </button>
-      )}
-      {data?.model && (
-        <span className="font-mono text-xs text-muted-foreground" data-testid="deployment-funding-model">
-          {data.size ? `${data.size} → ${data.model}` : data.model}
-        </span>
-      )}
-      <ChangeAllocation project={project} agent={agent} deployment={deployment} funding={data ?? null} />
-      {problem && (
-        <span className="w-full text-destructive" data-testid="deployment-funding-problem">
-          {problem}
-        </span>
-      )}
-    </div>
+    <SettingsGroup title={<Trans>Model and budget</Trans>} testId="deployment-funding">
+      <SettingsLine
+        label={size ? labelOf(size) : t`Whatever the budget gives`}
+        sub={
+          <>
+            {data?.model && (
+              <span data-testid="deployment-funding-model">
+                {data.model}
+                {data.kind !== 'none' && ', '}
+              </span>
+            )}
+            {data && data.kind !== 'none' && (
+              <Trans>
+                paid from{' '}
+                <button
+                  type="button"
+                  className="underline-offset-2 hover:underline"
+                  onClick={() => data.endpoint_typeid && openLlmEndpoint(navigation, data.endpoint_typeid)}
+                  data-testid="deployment-funding-source"
+                >
+                  {sourceLabel(data, t`owner default`)}
+                </button>
+              </Trans>
+            )}
+            {problem && (
+              <span className="block text-destructive" data-testid="deployment-funding-problem">
+                {problem.reason}
+              </span>
+            )}
+          </>
+        }
+        below={
+          editing && (
+            <AllocationEditor
+              project={project}
+              agent={agent}
+              deployment={deployment}
+              funding={data ?? null}
+              onClose={() => setEditing(false)}
+            />
+          )
+        }
+      >
+        {!editing && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setEditing(true)}
+            data-testid="deployment-change-allocation"
+          >
+            <Trans>Change</Trans>
+          </Button>
+        )}
+      </SettingsLine>
+    </SettingsGroup>
   );
 }
 
 /** Give the deployment its own sub-budget (or a new one): a source, a daily cap and a size or model. */
-function ChangeAllocation({
+function AllocationEditor({
   project,
   agent,
   deployment,
   funding,
+  onClose,
 }: {
   project: Project;
   agent: Agent | null;
   deployment: Deployment;
   funding: DeploymentFunding | null;
+  onClose: () => void;
 }) {
   const { t } = useLingui();
   const queryClient = useQueryClient();
-  const [editing, setEditing] = useState(false);
   const [value, setValue] = useState<AgentTokenAllocation | null>(null);
   // The editor opens on the allocation the deployment HAS: until it is read, nothing is shown or saved —
   // an unseeded `null` would read as "unchecked" and saving it would drop the allocation.
@@ -140,20 +173,15 @@ function ChangeAllocation({
   const problem = useTokenAllocationProblem(value);
   const own = funding?.kind === 'allocation';
   const chain = useLlmEndpointChain(
-    editing && own && funding.endpoint_typeid ? endpointIdFromTypeId(funding.endpoint_typeid) : undefined,
+    own && funding.endpoint_typeid ? endpointIdFromTypeId(funding.endpoint_typeid) : undefined,
   );
 
   useEffect(() => {
-    if (!editing || seeded || !funding) return;
+    if (seeded || !funding) return;
     if (own && !chain.data && !chain.error) return;
     setValue(allocationFromChain(chain.data, funding));
     setSeeded(true);
-  }, [editing, seeded, funding, own, chain.data, chain.error]);
-
-  const close = () => {
-    setEditing(false);
-    setSeeded(false);
-  };
+  }, [seeded, funding, own, chain.data, chain.error]);
 
   const save = async () => {
     setBusy(true);
@@ -167,7 +195,7 @@ function ChangeAllocation({
         mainAgentId: deployment.main_agent_id,
       });
       notify.success({ title: value ? t`Allocation saved` : t`Back on the owner's default` });
-      close();
+      onClose();
       await queryClient.invalidateQueries({ queryKey: ['deployment', deployment.id, 'funding'] });
     } catch (e) {
       notify.error({ title: t`Could not change the allocation`, message: errorMessage(e, '') });
@@ -176,19 +204,6 @@ function ChangeAllocation({
     }
   };
 
-  if (!editing) {
-    return (
-      <Button
-        variant="outline"
-        size="sm"
-        className="ms-auto h-7"
-        onClick={() => setEditing(true)}
-        data-testid="deployment-change-allocation"
-      >
-        <Trans>Change allocation</Trans>
-      </Button>
-    );
-  }
   return (
     <div className="w-full space-y-2 pt-2" data-testid="deployment-allocation-editor">
       {!seeded ? (
@@ -208,7 +223,7 @@ function ChangeAllocation({
         />
       )}
       <div className="flex justify-end gap-2">
-        <Button variant="ghost" size="sm" onClick={close} disabled={busy}>
+        <Button variant="ghost" size="sm" onClick={onClose} disabled={busy}>
           <Trans>Cancel</Trans>
         </Button>
         <Button

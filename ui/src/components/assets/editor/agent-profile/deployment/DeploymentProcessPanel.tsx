@@ -14,7 +14,7 @@ import { cn } from '@src/lib/utils';
 
 type Tab = 'console' | 'code';
 
-/** Whether the panel is folded away — a viewer's layout, not what is shown, so not in the URL. */
+/** Whether the panel is folded away (it is, until a viewer opens it) — a viewer's layout, not what is shown, so not in the URL. */
 const MINIMIZED_KEY = 'deployment-process-panel-minimized';
 const SAVE_DEBOUNCE_MS = 500;
 /** How often the header re-reads the process when nothing announced a change (a Ctrl-C in the terminal). */
@@ -22,9 +22,9 @@ const PROCESS_REREAD_MS = 5000;
 
 function readMinimized(): boolean {
   try {
-    return localStorage.getItem(MINIMIZED_KEY) === 'true';
+    return localStorage.getItem(MINIMIZED_KEY) !== 'false';
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -111,7 +111,7 @@ export function DeploymentProcessPanel({ deployment }: { deployment: Deployment 
   const serving = !!process?.serving;
   return (
     <section
-      className={cn('flex min-h-0 flex-col border-t', minimized ? 'shrink-0' : 'h-[45%]')}
+      className={cn('flex min-h-0 flex-col border-t', minimized ? 'shrink-0' : 'h-[40%]')}
       aria-label={t`Process`}
       data-testid="deployment-process-panel"
       data-minimized={minimized || undefined}
@@ -139,7 +139,10 @@ export function DeploymentProcessPanel({ deployment }: { deployment: Deployment 
                 role="tab"
                 aria-selected={tab === v}
                 onClick={() => setTab(v)}
-                className={cn('rounded px-2.5 py-0.5', tab === v ? 'bg-muted font-medium' : 'text-muted-foreground hover:text-foreground')}
+                className={cn(
+                  'rounded px-2.5 py-0.5',
+                  tab === v ? 'bg-muted font-medium' : 'text-muted-foreground hover:text-foreground',
+                )}
                 data-testid={`deployment-process-tab-${v}`}
               >
                 {v === 'console' ? <Trans>Console</Trans> : <Trans>Code</Trans>}
@@ -265,9 +268,12 @@ function DeploymentCodeEditor({ deployment }: { deployment: Deployment }) {
     };
   }, [deployment]);
 
-  useEffect(() => () => {
-    if (pending.current) clearTimeout(pending.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (pending.current) clearTimeout(pending.current);
+    },
+    [],
+  );
 
   const onChange = (value: string | undefined) => {
     if (pending.current) clearTimeout(pending.current);

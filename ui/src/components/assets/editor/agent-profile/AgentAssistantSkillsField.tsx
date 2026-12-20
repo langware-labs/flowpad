@@ -1,7 +1,8 @@
 import type { Agent, AssistantSkillChoice } from '@sdk';
-import { Trans, useLingui } from '@lingui/react/macro';
+import { useLingui } from '@lingui/react/macro';
 import { useEffect, useState } from 'react';
-import { Checkbox } from '@src/components/ui/checkbox';
+
+import { AgentPickList } from './AgentProfileFields';
 
 /**
  * Which of the Flowpad Assistant's skills the agent loads. "All skills" leaves `assistant_skills`
@@ -18,60 +19,35 @@ export function AgentAssistantSkillsField({
   onCommit: (value: string[] | undefined) => void;
 }) {
   const { t } = useLingui();
-  const [catalog, setCatalog] = useState<AssistantSkillChoice[] | null>(null);
+  const [catalog, setCatalog] = useState<AssistantSkillChoice[]>([]);
 
   useEffect(() => {
     let live = true;
     agent
       .assistantSkillCatalog()
       .then((skills) => live && setCatalog(skills))
-      .catch(() => live && setCatalog([]));
+      .catch(() => undefined);
     return () => {
       live = false;
     };
   }, [agent]);
 
   const all = value == null;
-  const picked = new Set(value ?? []);
-  const toggle = (name: string, on: boolean) => {
-    const next = new Set(picked);
-    if (on) next.add(name);
-    else next.delete(name);
-    onCommit([...next].sort());
-  };
-
+  const count = value?.length ?? 0;
   return (
-    <div className="mt-2 space-y-2 border-t border-border pt-2" data-testid="agent-assistant-skills">
-      <label className="flex items-center gap-2 text-sm">
-        <Checkbox
-          checked={all}
-          onCheckedChange={(on) => onCommit(on === true ? undefined : (catalog ?? []).map((s) => s.name))}
-          aria-label={t`All skills`}
-        />
-        <Trans>All skills</Trans>
-      </label>
-      {catalog === null ? (
-        <p className="text-xs text-muted-foreground">
-          <Trans>Loading skills…</Trans>
-        </p>
-      ) : (
-        <ul className="max-h-64 space-y-1 overflow-y-auto pl-1">
-          {catalog.map((skill) => (
-            <li key={skill.name}>
-              <label className="flex items-start gap-2 text-sm" title={skill.description}>
-                <Checkbox
-                  className="mt-0.5"
-                  checked={all || picked.has(skill.name)}
-                  disabled={all}
-                  onCheckedChange={(on) => toggle(skill.name, on === true)}
-                  aria-label={skill.name}
-                />
-                <span className="font-mono text-xs">{skill.name}</span>
-              </label>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <AgentPickList
+      label={t`The assistant's skills`}
+      shown={all ? t`All skills` : count === 1 ? t`1 skill` : t`${count} skills`}
+      options={catalog}
+      picked={value ?? []}
+      all={{
+        label: t`All skills`,
+        on: all,
+        onChange: (on) => onCommit(on ? undefined : catalog.map((s) => s.name)),
+      }}
+      onPick={(names) => onCommit([...names].sort())}
+      className="w-36"
+      testId="agent-assistant-skills"
+    />
   );
 }
