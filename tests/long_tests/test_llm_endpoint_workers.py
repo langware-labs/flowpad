@@ -66,9 +66,9 @@ HUB_URL = (os.environ.get("FLOWPAD_HUB_URL") or "").rstrip("/")
 #: model it cannot price where a cost limit could not meter it.
 WORKERS = [
     (WorkerType.CLAUDE_CODE, "claude", "anthropic/claude-haiku-4.5", "anthropic/claude-haiku-4.5"),
-    (WorkerType.CODEX, "codex", "openai/gpt-4o-mini", "openai/gpt-4o-mini"),
-    (WorkerType.COPILOT, "copilot", "openai/gpt-4o-mini", "openai/gpt-4o-mini"),
-    (WorkerType.OPENCODE, "opencode", "openrouter/openai/gpt-4o-mini", "openai/gpt-4o-mini"),
+    (WorkerType.CODEX, "codex", "openai/gpt-6-luna", "openai/gpt-6-luna"),
+    (WorkerType.COPILOT, "copilot", "openai/gpt-6-luna", "openai/gpt-6-luna"),
+    (WorkerType.OPENCODE, "opencode", "openrouter/openai/gpt-6-luna", "openai/gpt-6-luna"),
 ]
 
 #: Run the same matrix on another provider: ``LLM_WORKERS_ROOT`` is the root's JSON (provider, base_url,
@@ -218,12 +218,16 @@ async def _answer(process: AgenticProcess, deadline_s: float = 240.0) -> str:
         fresh = await AgenticProcess.get_by_id(process.id) or process
         status = fresh.fetch_worker_status()
         if not is_turn_busy(fresh, status):
-            assert status not in (WorkerStatus.ERROR, WorkerStatus.INTERRUPTED, WorkerStatus.INACTIVE, WorkerStatus.API_TIMEOUT), (
-                f"worker ended unsuccessfully: {status}"
-            )
+            assert status not in (
+                WorkerStatus.ERROR,
+                WorkerStatus.INTERRUPTED,
+                WorkerStatus.INACTIVE,
+                WorkerStatus.API_TIMEOUT,
+            ), f"worker ended unsuccessfully: {status}"
             history = fresh.driver.load_history(fresh)
             answer = " ".join(
-                str(item.flow_value) for item in history or []
+                str(item.flow_value)
+                for item in history or []
                 if (item.attributes or {}).get("role") == "assistant"
                 and (item.attributes or {}).get("element-type") == "chat"
             )
@@ -248,7 +252,15 @@ def _assert_model_accounting(delta: dict, before: dict, after: dict, expected: s
     cannot verify the invoice. Instead reconcile the complete ledger against the exact model and
     this fixture's $1 allocation. Provider-price conversion belongs to the hub's pricing tests.
     """
-    fields = (*_METERED_FIELDS, "requests", "errors", "fallbacks", "refusals", "estimated_requests", "unpriced_requests")
+    fields = (
+        *_METERED_FIELDS,
+        "requests",
+        "errors",
+        "fallbacks",
+        "refusals",
+        "estimated_requests",
+        "unpriced_requests",
+    )
     changes = {
         slug: {field: totals.get(field, 0) - before.get(slug, {}).get(field, 0) for field in fields}
         for slug, totals in after.items()
