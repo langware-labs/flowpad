@@ -259,11 +259,11 @@ to the session when it is clicked. In the menu a click dismisses the item and se
 
 Both rules are the backend's, and the same for every worker.
 
-**Looking clears a result.** Opening a session, or having it on screen when its status changes, is one
-call: `activate`. `session_status.seen_by_looking` decides what that takes off "Needs you": a finished
-result or a failed turn. A question, a plan and a session that is down (a crash, a launch failure) wait for
-an act, so they stay. `error.turn.timeout` stays too: its recap is still judging whether the turn works,
-and a dismiss would cancel that.
+**Looking clears a completed goal, and nothing else.** Opening a session, or having it on screen when its
+status changes, is one call: `activate`. `session_status.seen_by_looking` decides what that takes off
+"Needs you": only `ready.goal`, where nothing is left to do. A finished result, an interrupted or failed
+turn, a question, a plan and a session that is down all wait for an act: a prompt, a dismiss or a menu
+action. A session that works again leaves the list by its new status, looked at or not.
 
 **Why a turn failed** is the last part of `error.turn.<reason>`. A driver only hands over what its CLI wrote
 (`status_detail`: the sentence, its entry id and, when there is one, the CLI's code);

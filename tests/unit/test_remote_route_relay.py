@@ -339,7 +339,7 @@ async def test_delete_removes_the_remote_process_first_and_keeps_the_row_on_fail
 async def test_looking_at_a_deployed_session_clears_it_here_and_there_until_its_next_status(hub):
     route = await _route(hub)
     route.visible = True
-    route.apply_remote_projection({"status": "error.turn"})
+    route.apply_remote_projection({"status": ss.READY_GOAL})
     await route.save()
     assert (await AgenticProcess.get_by_id(route.id)).needs_you is True
 

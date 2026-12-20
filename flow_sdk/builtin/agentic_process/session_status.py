@@ -105,10 +105,9 @@ def needs_you(status: str | None) -> bool:
 
 
 def seen_by_looking(status: str | None) -> bool:
-    """Looking at the session is enough to take it off the list: a finished result, or a failed turn.
-    A question, a plan and a session that is down wait for an act. So does a timed-out turn: its recap
-    is still judging whether it works (``recap_trigger``), and a dismiss would cancel that."""
-    return status in _UNREVIEWED or (is_turn_error(status) and status != error_turn("timeout"))
+    """Looking at the session is enough to take it off the list only when its goal is met: nothing
+    is left to do. Every other status waits for an act (a prompt, a dismiss, a menu action)."""
+    return status == READY_GOAL
 
 
 def worker_up(status: str | None) -> bool:

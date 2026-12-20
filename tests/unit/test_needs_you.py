@@ -106,17 +106,17 @@ async def test_a_finished_turn_marked_working_again_while_its_task_closed_is_set
 @pytest.mark.parametrize(
     ("event", "facts", "stays"),
     [
-        (StatusEvent.TURN_ENDED, {}, False),
-        (StatusEvent.TURN_FAILED, {}, False),
-        (StatusEvent.TURN_FAILED, {"reason": "limit"}, False),
-        (StatusEvent.TURN_FAILED, {"reason": "timeout"}, True),
+        (StatusEvent.TURN_ENDED, {"goal_met": True}, False),
+        (StatusEvent.TURN_ENDED, {}, True),
+        (StatusEvent.TURN_INTERRUPTED, {}, True),
+        (StatusEvent.TURN_FAILED, {}, True),
         (StatusEvent.QUESTION_ASKED, {}, True),
         (StatusEvent.PLAN_PRESENTED, {}, True),
         (StatusEvent.CRASHED, {}, True),
     ],
-    ids=["done", "failed", "limit", "timeout", "question", "plan", "crashed"],
+    ids=["goal", "done", "interrupted", "failed", "question", "plan", "crashed"],
 )
-async def test_looking_at_a_session_clears_a_result_or_a_failed_turn_only(initialize_test_db, event, facts, stays):
+async def test_looking_at_a_session_clears_a_completed_goal_only(initialize_test_db, event, facts, stays):
     proc = await _session()
     await proc.transition(StatusEvent.TURN_STARTED)
     await proc.transition(event, **facts)
