@@ -38,7 +38,7 @@ export function VibeSwitch({
               onClick={toggle}
               className={`${SEGMENTED_BUTTON} ${count > 0 ? 'w-auto gap-1 px-1.5' : ''} ${SEGMENTED_IDLE}`}
             >
-              <Icon className="h-3 w-3" />
+              <Icon className={`h-3 w-3 ${inVibe ? 'rtl:-scale-x-100' : ''}`} />
               {count > 0 && (
                 <span className="text-[10px] tabular-nums" data-testid="viewer-chat-count">
                   {count}

@@ -827,3 +827,20 @@ async def test_claude_on_an_endpoint_reads_its_own_size_names_as_sizes(env, name
     by_name = await binding_for_candidate("claude", candidate, tier=name)
     by_size = await binding_for_candidate("claude", candidate, tier=size)
     assert by_name.model_slug == by_size.model_slug and by_name.model_slug.startswith("anthropic/")
+
+
+async def test_hub_endpoint_without_default_model_raises_model_unavailable(env, monkeypatch) -> None:
+    """When a hub endpoint declares no effective default model, ``binding_for_candidate`` must
+    classify the refusal as ``LaunchErrorCode.MODEL_UNAVAILABLE`` — never ``NOT_INSTALLED``."""
+    from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import binding_for_candidate
+    from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import WorkerSpawnError
+    from flow_sdk.builtin.agentic_process.launch_health import LaunchErrorCode
+    from tests.utils.hub_proxy_fake import model_config_transport
+
+    model_config_transport(monkeypatch, {}, effective_default_model=None)
+    candidate = _hub_candidate("no-default-ep", "Empty hub endpoint", [])
+
+    with pytest.raises(WorkerSpawnError) as exc_info:
+        await binding_for_candidate("codex", candidate, tier=None)
+    assert exc_info.value.code == LaunchErrorCode.MODEL_UNAVAILABLE
+

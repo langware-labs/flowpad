@@ -61,7 +61,7 @@ def assignee_invite_body(email: str | None, task: Task, message: str | None = No
     }
 
 
-async def ensure_task_on_hub(task: Task, someone_typeid) -> bool:
+async def ensure_task_on_hub(task: Task, someone_typeid, *, notify: bool = True) -> bool:
     """Blob-expand + first-share the task so hub writes can follow.
 
     Returns True when it shared the task on THIS call. That matters to callers:
@@ -87,7 +87,7 @@ async def ensure_task_on_hub(task: Task, someone_typeid) -> bool:
     await task.share()
     task.remote = True
     with task_changes.measured_from(prior):
-        await task.save(someone_typeid)
+        await task.save(someone_typeid, notify=notify)
     return True
 
 
@@ -173,10 +173,16 @@ async def _invite_assignee(task: Task, email: str | None, message: str | None, *
 
 
 async def _grant_assignee(
-    task: Task, email: str | None, message: str | None, someone_typeid, *, user_id: str | None = None
+    task: Task,
+    email: str | None,
+    message: str | None,
+    someone_typeid,
+    *,
+    user_id: str | None = None,
+    notify: bool = True,
 ) -> None:
     """An existing participant changes role through membership, never a second invitation."""
-    first_share = await ensure_task_on_hub(task, someone_typeid)
+    first_share = await ensure_task_on_hub(task, someone_typeid, notify=notify)
     members = [] if first_share else await HubProxy.call("GET", BuiltinEntityType.TASK, task.id, "members", strict=True)
     for member in members:
         if member.get("type", "user") != "user" or member.get("status") != "approved":
@@ -236,14 +242,23 @@ async def assign_task() -> ApiResponse:
     mine = Task.same_person(user_id, email, my_id, owner_email)
     hand_back = task.remote and task.is_reporter(user_id, email)
     stamps = {"assignee_id": user_id, "assignee": email, "reporter_id": reporter_id, "reporter": reporter}
+    was_remote = bool(task.remote)
     try:
         # Share the unchanged task first. Saving a speculative handover would also
         # publish a history comment, which a failed invitation cannot take back.
+        # Persist the latched ``remote=True`` silently until the handover itself lands
+        # so the UI never sees a cloud chip still attributed to the old assignee.
         if not mine and not hand_back:
-            await _grant_assignee(task, email, message, request_info.someone_typeid, user_id=user_id)
+            await _grant_assignee(
+                task, email, message, request_info.someone_typeid, user_id=user_id, notify=False
+            )
         if task.remote:
             await HubProxy.call("PUT", BuiltinEntityType.TASK, task.id, payload=stamps, strict=True)
     except HubError as e:
+        if not was_remote and task.remote:
+            # The share above saved the row silently and left it clean, so a save here
+            # would announce nothing: announce it, or the UI keeps showing a local task.
+            await task.notify_updated()
         return e.fail_response("Could not assign the task")
 
     for field, value in stamps.items():

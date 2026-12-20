@@ -12,6 +12,7 @@ import { latestPerTarget } from '@src/pages/flow-page/display-stack';
 import { useIsAdvanced } from '@src/components/view-mode';
 import { compareArtifactsNewest } from '@src/hooks/use-process-artifacts';
 import { QuickPromptsMenu } from '@src/components/notes/QuickPromptsMenu';
+import { SessionRunsAsSwitch } from './SessionRunsAsSwitch';
 import { SideTabTooltipContent } from './LastPromptTooltip';
 import { SIDE_TABS, SideTabId, sideTabsAt, type SideTabId as SideTabIdType } from './side-windows/SideWindowTypes';
 
@@ -70,8 +71,7 @@ export const TerminalBottomRibbon: React.FC<TerminalBottomRibbonProps> = ({
       {composer && <div className="px-4 pb-1 pt-2">{composer}</div>}
       {/* Controls strip: status LED + plan/doc chips + side-tab launchers. */}
       <div className="flex items-center px-4 py-1.5">
-        {/* Left: worker status LED. The chat⇄terminal toggle that used to live
-          here is now the session's own switch (SessionSurfaceSwitch). */}
+        {/* Start: quick prompts (or the worker status LED), then Chat | Terminal. */}
         <div className="flex items-center gap-2">
           {onSendPrompt ? (
             <QuickPromptsMenu
@@ -83,6 +83,7 @@ export const TerminalBottomRibbon: React.FC<TerminalBottomRibbonProps> = ({
           ) : (
             <span className={`inline-flex h-2 w-2 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-red-500'}`} />
           )}
+          {process && <SessionRunsAsSwitch process={process} />}
           {hasLastPlan && onOpenLastPlan && (
             <TooltipProvider delayDuration={400}>
               <Tooltip>

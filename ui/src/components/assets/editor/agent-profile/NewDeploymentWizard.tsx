@@ -17,7 +17,7 @@ import { useLlmEndpoints } from '@src/components/llm-endpoints/use-llm-endpoints
 import { Button } from '@src/components/ui/button';
 import { CopyButton } from '@src/components/ui/copy-button';
 import { Input } from '@src/components/ui/input';
-import { errorMessage } from '@src/lib/error-message';
+import { errorMessage, errorStatus } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 
 import {
@@ -59,6 +59,8 @@ export function NewDeploymentWizard({
   const [invites, setInvites] = useState<PublicDeploymentsState | null>(null);
   const [invitesRead, setInvitesRead] = useState(false);
   // A refused read is an answer, never "invites are off": that took an admin into a first-time setup.
+  const [readRefused, setReadRefused] = useState(false);
+  // Unreachable is not refused: the two tiles stay, disabled with the reason.
   const [readError, setReadError] = useState<string | null>(null);
   const invitesOn = invitesRead ? invites?.settings?.allow_visitor_deployment === true : null;
   // The one-click code: minted the moment the tile is clicked, named on the same card.
@@ -88,7 +90,12 @@ export function NewDeploymentWizard({
     agent
       .publicDeployments()
       .then((s) => live && setInvites(s))
-      .catch((e) => live && setReadError(errorMessage(e, t`Could not read this agent's deployments.`)))
+      .catch((e) => {
+        if (!live) return;
+        const status = errorStatus(e);
+        if (status >= 400 && status < 500) setReadRefused(true);
+        else setReadError(errorMessage(e, t`Could not read this agent's deployments.`));
+      })
       .finally(() => live && setInvitesRead(true));
     return () => {
       live = false;
@@ -264,30 +271,36 @@ export function NewDeploymentWizard({
       </div>
 
       {step === 'kind' &&
-        (invitesOn === null && !readError ? (
+        (invitesOn === null && !readRefused && !readError ? (
           <Loader2 className="h-4 w-4 animate-spin" />
         ) : (
           <div className="flex flex-col gap-3 sm:flex-row">
             {/* Invites and the public link need the hub's answer; your own machine and the cloud machine do not.
-                A refused read disables those two tiles with its reason, like any other tile that cannot be picked. */}
-            {tile(
-              Ticket,
-              invitesOn ? t`Get an invite code` : t`Invite codes`,
-              invitesOn ? t`One click — a new code for one user.` : t`One machine per user. You hand out the codes.`,
-              readError ? null : () => pick('code'),
-              'new-deployment-kind-code',
-              readError ?? undefined,
-              readError ? undefined : <MachineSizeChips value={size} onChange={setSize} disabled={busy} />,
-            )}
-            {tile(
-              Link2,
-              t`Public link`,
-              invitesOn
-                ? t`Already on — open it to change who can open it.`
-                : t`Anyone with the link gets their own machine.`,
-              readError ? null : () => pick('link'),
-              'new-deployment-kind-link',
-              readError ?? undefined,
+                A refused read leaves those two out: neither could be picked. */}
+            {!readRefused && (
+              <>
+                {tile(
+                  Ticket,
+                  invitesOn ? t`Get an invite code` : t`Invite codes`,
+                  invitesOn
+                    ? t`One click — a new code for one user.`
+                    : t`One machine per user. You hand out the codes.`,
+                  readError ? null : () => pick('code'),
+                  'new-deployment-kind-code',
+                  readError ?? undefined,
+                  readError ? undefined : <MachineSizeChips value={size} onChange={setSize} disabled={busy} />,
+                )}
+                {tile(
+                  Link2,
+                  t`Public link`,
+                  invitesOn
+                    ? t`Already on — open it to change who can open it.`
+                    : t`Anyone with the link gets their own machine.`,
+                  readError ? null : () => pick('link'),
+                  'new-deployment-kind-link',
+                  readError ?? undefined,
+                )}
+              </>
             )}
             {tile(
               Laptop,

@@ -12,7 +12,9 @@ import { expect, test } from '@playwright/test';
 import { apiBase, apiContext } from '../_shared/api';
 import { withViewMode } from '../_shared/view-mode';
 
-test('C01/C03/C09/C10: a new headless Codex opens as chat and reload preserves transport identity', async ({ page }) => {
+test('C01/C03/C09/C10: a new headless Codex opens as chat and reload preserves transport identity', async ({
+  page,
+}) => {
   const api = await apiContext();
   const create = await api.post(`${apiBase()}/api/v1/graph/compute_node/@local/createProcess`, {
     data: {
@@ -41,8 +43,8 @@ test('C01/C03/C09/C10: a new headless Codex opens as chat and reload preserves t
     await expect(active).toHaveAttribute('data-pty-mode', 'false');
     await expect(active.getByTestId('simple-chat-pane')).toBeVisible();
     await expect(active.locator('.xterm')).toHaveCount(0);
-    // Headless ⇒ the Chat surface, so the rail's one switch offers Terminal.
-    await expect(page.getByTestId('session-surface-rail-button')).toHaveAttribute('data-tag', 'ViewModeTerminal');
+    // Headless ⇒ the Chat surface, so Chat is the lit segment.
+    await expect(active.getByTestId('session-surface-chat')).toHaveAttribute('aria-checked', 'true');
 
     await page.reload();
     await expect(page).toHaveURL(new RegExp(`/dock/shell/agentic_process-${processId}`));
@@ -62,30 +64,27 @@ test('C01/C03/C09/C10: a new headless Codex opens as chat and reload preserves t
 
 test('C02-C16: transport switching stays one URL-first process with busy and accessibility guards', () => {
   const repo = join(process.cwd(), '..');
-  // The chat⇄terminal switch is the rail's one button (Vibe open or closed); the
+  // The chat⇄terminal switch is `SessionRunsAsSwitch` (Vibe open or closed); the
   // always-mounted TerminalPanel owns the transport hook so its startup child
   // cannot swallow a mode change.
-  const modeSwitch = readFileSync(join(repo, 'ui/src/components/collapsed-sidebar/SessionSurfaceRailButton.tsx'), 'utf8');
+  const modeSwitch = readFileSync(
+    join(repo, 'ui/src/components/terminal/interactive-terminal/SessionRunsAsSwitch.tsx'),
+    'utf8',
+  );
   const modeSwitchHook = readFileSync(
     join(repo, 'ui/src/components/terminal/interactive-terminal/use-process-surface.ts'),
     'utf8',
   );
-  const terminalPanel = readFileSync(
-    join(repo, 'ui/src/components/terminal/TerminalPanel.tsx'),
-    'utf8',
-  );
+  const terminalPanel = readFileSync(join(repo, 'ui/src/components/terminal/TerminalPanel.tsx'), 'utf8');
   const sdk = readFileSync(join(repo, 'ts_sdk/src/process/agentic-process.ts'), 'utf8');
-  const backend = readFileSync(
-    join(repo, 'flow_sdk/builtin/agentic_process/agentic_process.py'),
-    'utf8',
-  );
+  const backend = readFileSync(join(repo, 'flow_sdk/builtin/agentic_process/agentic_process.py'), 'utf8');
 
   expect(terminalPanel).toContain('useProcessSurface');
   expect(modeSwitchHook).toContain('.switchMode(');
   expect(terminalPanel).toContain('data-worker-session-id');
   expect(terminalPanel).toContain('data-pty-mode');
-  expect(modeSwitch).toContain('data-testid="session-surface-rail-button"');
-  expect(modeSwitch).toContain('aria-label={t`Switch to ${label}`}');
+  expect(modeSwitch).toContain('data-testid="session-runs-as-switch"');
+  expect(modeSwitch).toContain('aria-checked={active}');
   expect(modeSwitch).toContain('aria-disabled={gated || undefined}');
   expect(sdk).toContain('_pendingTransport');
   expect(sdk).toMatch(/switchMode\(\s*mode: WorkerMode\b/);

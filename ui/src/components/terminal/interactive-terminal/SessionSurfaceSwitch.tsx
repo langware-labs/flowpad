@@ -7,8 +7,8 @@ import { VibeSwitch } from '@src/components/view-mode/VibeSwitch';
  * session runs as: in opens the workspace around it, out goes to the session's
  * tab in the mode it runs as.
  *
- * What the session RUNS AS (Terminal | Chat) is not here: it is the rail's
- * SessionSurfaceRailButton, the one switch for it, Vibe open or closed.
+ * What the session RUNS AS (Terminal | Chat) is not here: it is
+ * SessionRunsAsSwitch, the one switch for it, Vibe open or closed.
  *
  * `workspace`: drawn inside a workspace, as opposed to the session's own tab.
  */

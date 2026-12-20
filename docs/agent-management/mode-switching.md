@@ -60,8 +60,8 @@ The current code routes on `pty_mode`:
 - **UI caller:** `useProcessSurface`
   (`interactive-terminal/use-process-surface.ts`), driven by what the screen
   STATES: a session tab's view mode (Terminal → a PTY, Chat → headless), selected
-  with the session's one Terminal | Chat switch, the rail's
-  `SessionSurfaceRailButton`. A workspace — Vibe, and a document tab of one —
+  with the session's one Chat | Terminal switch,
+  `SessionRunsAsSwitch`. A workspace — Vibe, and a document tab of one —
   states none: it shows the session on whichever transport it is on, and a
   Terminal | Chat pick made there is a request to the session
   (`askSessionTransport`), answered by the same machine.
@@ -72,7 +72,7 @@ The current code routes on `pty_mode`:
   (`router.tsx`, beside the terminal pool). Which session it reports is the pure
   `onScreenSession` (`ui/src/navigation/on-screen-session.ts`): a workspace's
   host session, or the session tab whose terminal panel is the active one — held
-  while that panel is still starting it (`active-panels.ts`). Layouts report
+  while that panel is still starting it (`active-panels.ts`; a failed start is over, so Chat is the way out of it). Layouts report
   nothing, so two of them can never ask for the same session at once. The hook
   only REPORTS — the transport the screen states (`null` for a workspace) and the
   transport the session is on (`observeTransport`). Whether that means a switch, a wait or
@@ -237,7 +237,7 @@ for good, and the switch back to chat was greyed ("not while the agent is workin
    itself is still unguarded on purpose (loaders, watchdog, auto-recovery);
    tightening it is FLOWPAD-2117.
 
-The session's Terminal | Chat switch (the rail's `SessionSurfaceRailButton`) greys
+The session's Terminal | Chat switch (`SessionRunsAsSwitch`) greys
 a pick the server would refuse right now — mid-turn — with the reason in its
 tooltip, on a tab and inside a workspace alike (`surfaceTransportGate`, the same
 predicate as the machine's guard). The Vibe switch in the session bar

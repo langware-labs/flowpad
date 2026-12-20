@@ -1,17 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Lock, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { credentialsService, dataContext, type EntityMember, type SealedCard, type SealedSent } from '@sdk';
+import { Conversation, credentialsService, dataContext, type EntityMember, type SealedCard, type SealedSent, type TypeId } from '@sdk';
+import { useEntityOps } from '@sdk/react/hooks';
 import { Button } from '@src/components/ui/button';
 import { useTestVerdict } from '@src/components/credentials/credential-test-verdict';
 import { errorMessage } from '@src/lib/error-message';
 import { SealedTypedCard } from './SealedTypedCard';
 
+const CONV_UPDATE_OPS = { ops: ['update'] as const };
+
 /**
  * Secured transfer in a conversation (flow_sdk/secrets/sealed_transfer.py): the receiver's card — "Eran sent you
  * values for Acme Gmail" with Fill in / Decline — and the sender's — waiting / filled in / declined. The sealed
- * messages live on the hub only; this re-reads them whenever the conversation changes (`version`). Names only:
- * a value is never fetched to the page.
+ * messages live on the hub only; this re-reads them whenever the conversation changes (`version` or a live
+ * conversation UPDATE emitted by `on_sealed_arrival`). Names only: a value is never fetched to the page.
  */
 export function SealedValuesPanel({
   conversationId,
@@ -32,6 +35,8 @@ export function SealedValuesPanel({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const verdict = useTestVerdict();
+  const abortRef = useRef<AbortController | null>(null);
+  const reqSeqRef = useRef(0);
   const names = useMemo(
     () => Object.fromEntries(members.filter((m) => m.user_id).map((m) => [String(m.user_id), m.name || m.email || ''])),
     [members],
@@ -39,16 +44,45 @@ export function SealedValuesPanel({
 
   const load = useCallback(async () => {
     if (!conversationId || !dataContext.caps.localFiles) return; // sealed values live in this machine's store
-    const { incoming, sent: mine } = await credentialsService
-      .sealedState(conversationId)
-      .catch(() => ({ incoming: [] as SealedCard[], sent: [] as SealedSent[] }));
-    setCards(incoming);
-    setSent(mine);
+    // Cancel any superseded read and pass an AbortSignal so `dataManager._inFlightGets` cannot
+    // dedupe a post-mutation / post-arrival reload onto an older in-flight GET.
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const seq = ++reqSeqRef.current;
+    try {
+      const { incoming, sent: mine } = await credentialsService.sealedState(conversationId, {
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted || seq !== reqSeqRef.current) return;
+      setCards(incoming);
+      setSent(mine);
+    } catch {
+      if (controller.signal.aborted || seq !== reqSeqRef.current) return;
+    }
+  }, [conversationId]);
+
+  useEffect(() => {
+    setCards([]);
+    setSent([]);
   }, [conversationId]);
 
   useEffect(() => {
     void load();
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [load, version]);
+
+  // `on_sealed_arrival` calls `conv.notify_updated()` without changing `updated_date`, so `version`
+  // alone stays unchanged when hub-only sealed_* messages arrive live. Subscribe to the entity op.
+  const onConversationOp = useCallback(
+    (typeId: TypeId) => {
+      if (typeId.id === conversationId) void load();
+    },
+    [conversationId, load],
+  );
+  useEntityOps(Conversation.type, onConversationOp, CONV_UPDATE_OPS);
 
   const act = async (card: SealedCard, what: 'fill' | 'decline' | 'get') => {
     setBusy(card.message_id);

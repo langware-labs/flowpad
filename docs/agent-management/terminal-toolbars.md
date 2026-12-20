@@ -56,7 +56,7 @@ InteractiveTerminal.tsx
   |-- side-windows/*                     (GitPanel, PromptIndexPanel, QueuePanel, AnalysisPanel,
   |                                       SkillsAgentsPanel, InputFilesPanel, SimpleDirTree)
   |-- ShellTerminal.tsx                 (a plain shell: sidecar, deployment console, snippet run)
-  `-- TerminalBottomRibbon.tsx           (status, queue, side-tab toggles)
+  `-- TerminalBottomRibbon.tsx           (quick prompts, Chat | Terminal, side-tab toggles)
 ```
 
 The current render guard is:
@@ -96,7 +96,7 @@ Restart beside it (terminal surface only), Fork, the Vibe switch, and one
 session actions menu holding every other action — session info, transcript,
 assets, restart, Debug (terminal surface only), plain-terminal launch, worktree
 and export. What the session runs as (Terminal | Chat) is not in this bar: it is
-the rail's one button, `SessionSurfaceRailButton`.
+the pair in the bottom ribbon, `SessionRunsAsSwitch`.
 
 ### Props
 
@@ -153,7 +153,7 @@ Controls are laid out left to right:
 ```
 
 - **+ New** (`NewSessionPill`, `data-testid="entity-execution-new"`) is always
-  first: a new chat with the same harness, in the mode on screen; in Vibe
+  first: a new chat with the same harness, in the Chat | Terminal last picked; in Vibe
   (`workspace` set) a new build.
 - **Restart** (`RestartButton`, `data-testid="process-toolbar-restart-button"`)
   sits beside the title on the terminal surface only —

@@ -1330,8 +1330,34 @@ test.describe('Interactive tabs / project filtering matrix', () => {
     await page.locator('button[aria-label="Open new tab menu"]').click();
     const codexRow = page.locator('[data-testid="opener-menu-row-codex"]');
     if (await codexRow.isVisible({ timeout: 2_000 }).catch(() => false)) {
+      const codexRespPromise = page.waitForResponse(
+        (res) => res.request().method() === 'POST' && res.url().includes('/createProcess'),
+        { timeout: 15_000 },
+      );
       await codexRow.click();
-      await expect.poll(async () => (await tabIds(page)).length, { timeout: 15_000 }).toBe(start + 3);
+      const codexResp = await codexRespPromise;
+      if (codexResp.status() === 200) {
+        await expect.poll(async () => (await tabIds(page)).length, { timeout: 15_000 }).toBe(start + 3);
+      } else {
+        // Codex CLI is installed on PATH, so a refused spawn must report a typed
+        // funding/model refusal (never `not_installed` or `unknown`) and surface
+        // the launch-failure card without leaving a dead tab behind.
+        const body = (await codexResp.json().catch(() => ({}))) as {
+          data?: { launch_failure?: { code?: string } };
+        };
+        const code = body.data?.launch_failure?.code;
+        expect([
+          'model_unavailable',
+          'signed_out',
+          'not_authenticated',
+          'budget_used',
+          'pinned_source_unavailable',
+        ]).toContain(code);
+        const card = page.locator('[data-testid="launch-failure-floating"] [data-testid="launch-failure-card"]');
+        await expect(card).toBeVisible({ timeout: 10_000 });
+        await expect(card).not.toHaveAttribute('data-code', 'not_installed');
+        expect((await tabIds(page)).length).toBe(start + 2);
+      }
     } else {
       await page.keyboard.press('Escape');
     }

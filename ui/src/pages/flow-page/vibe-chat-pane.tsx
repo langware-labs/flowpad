@@ -1,6 +1,11 @@
 import { EntityExecutionPanel } from '@src/components/entity-execution-panel';
+import { SessionRunsAsSwitch } from '@src/components/terminal/interactive-terminal/SessionRunsAsSwitch';
 import { useVibeOnlyAgent } from '@src/hooks/use-launching-agent';
-import { continueVibeSessionForProject, createVibeProcessForProject, embedVibeSubagent } from './use-start-vibe-session';
+import {
+  continueVibeSessionForProject,
+  createVibeProcessForProject,
+  embedVibeSubagent,
+} from './use-start-vibe-session';
 import { chatTargetForProject } from '@src/lib/chat-target';
 import { useAgentContext } from '@src/contexts/agent-context';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -30,11 +35,7 @@ interface VibeChatPaneProps {
 }
 
 /** Process-bound chat shared by the process Display and asset-child shells. */
-export function VibeChatPane({
-  process,
-  workContext = null,
-  newSessionPending = false,
-}: VibeChatPaneProps) {
+export function VibeChatPane({ process, workContext = null, newSessionPending = false }: VibeChatPaneProps) {
   const { t } = useLingui();
   const { project } = useAgentContext();
   const { navigation } = useDockNavigation();
@@ -201,6 +202,7 @@ export function VibeChatPane({
         defaultProjectId={project?.id ?? null}
         defaultWorkdir={project?.fs_storage_mount_path ?? null}
         defaultWorkerType={defaultWorkerType}
+        composerLeadingSlot={(active) => <SessionRunsAsSwitch process={active} />}
         modelSelectSlot={({ value, disabled, onChange, activeProcess }) => (
           <SessionModelSelect
             value={value}

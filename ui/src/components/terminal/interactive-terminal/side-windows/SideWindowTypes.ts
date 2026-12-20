@@ -6,10 +6,10 @@ import {
   FolderTree,
   GitBranch,
   ListOrdered,
-  MessageSquare,
   Paperclip,
   Sparkles,
   SquareTerminal,
+  TextQuote,
 } from 'lucide-react';
 import { lucideByName } from '@src/lib/lucide-by-name';
 
@@ -55,7 +55,7 @@ export const SIDE_TABS: Record<SideTabId, SideTabDescriptor> = {
   prompts: {
     id: 'prompts',
     label: msg`Prompts`,
-    icon: MessageSquare,
+    icon: TextQuote,
     description: msg`Index of prompts sent in this session`,
     placement: 'ribbon',
   },

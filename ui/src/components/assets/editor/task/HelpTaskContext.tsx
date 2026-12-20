@@ -4,7 +4,7 @@ import { File, MessageSquare, UserRoundCheck } from 'lucide-react';
 import { attachmentDataString, type FlowMessage, HELP_REQUEST_FILE, type Task, taskReporter } from '@sdk';
 import { isImagePromptFileAttachment } from '@src/components/conversation/attachment-actions/prompt-attachment';
 import { isDownloadableFileAttachment } from '@src/components/conversation/attachment-url';
-import { DiagnosisSummary } from '@src/components/conversation/DiagnosisSummary';
+import { DiagnosisAvailabilityLine, DiagnosisSummary } from '@src/components/conversation/DiagnosisSummary';
 import { EntityChip } from '@src/components/conversation/EntityChip';
 import { useTaskPeople } from '@src/components/task-bar/task-people';
 import { useFlowMessageAttachments } from '@src/components/conversation/useMessageAttachments';
@@ -86,11 +86,21 @@ export function DiscussInConversation({ conversationId }: { conversationId: stri
 
 /**
  * The request's diagnosis as the task's context; `fallback` (the plain description) shows while there is
- * none. A received request's diagnosis is a file of its message: the hook reads again once that lands.
+ * none, with a line saying whether one is coming. A received request's diagnosis is a file of its message: the hook reads again once that lands.
  */
 export function HelpTaskContextSection({ conversationId, fallback }: { conversationId: string; fallback: ReactNode }) {
   const [state] = useHelpRequestDiagnosis(conversationId);
-  if (!state || (!state.diagnosis && !state.diagnosing)) return <>{fallback}</>;
+  if (!state?.availability) return <>{fallback}</>;
+  if (!state.diagnosis && !state.finding) {
+    return (
+      <>
+        {fallback}
+        <div className="px-6 py-2 text-sm">
+          <DiagnosisAvailabilityLine availability={state.availability} />
+        </div>
+      </>
+    );
+  }
   return (
     <div className="flex flex-col" data-testid="task-context">
       <div className="flex items-center gap-1.5 border-b px-6 py-1.5">

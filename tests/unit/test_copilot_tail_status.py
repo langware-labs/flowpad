@@ -30,6 +30,17 @@ def test_turn_end_is_idle(tmp_path):
     assert copilot_tail_status(path) == WorkerStatus.IDLE
 
 
+def test_session_error_is_error(tmp_path):
+    path = tmp_path / "events.jsonl"
+    events = [
+        {"type": "session.start", "data": {"sessionId": "s1"}},
+        {"type": "user.message", "data": {"content": "hi"}},
+        {"type": "session.error", "data": {"message": "CAPIError: 400 model auto not allowed"}},
+    ]
+    path.write_text("\n".join(json.dumps(e) for e in events) + "\n")
+    assert copilot_tail_status(path) == WorkerStatus.ERROR
+
+
 @pytest.mark.parametrize("prefix,status,busy", [
     (3, WorkerStatus.INITIALIZING, True),
     (20, WorkerStatus.WORKING, True),
