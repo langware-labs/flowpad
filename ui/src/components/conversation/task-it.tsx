@@ -1,6 +1,6 @@
 import { t } from '@lingui/core/macro';
 import { OpenContactButton } from '@src/components/contacts/PersonName';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Cloud, HardDrive, UserPlus } from 'lucide-react';
 import {
@@ -21,6 +21,7 @@ import {
   type TaskableMessage,
   type TaskViewer,
 } from '@sdk';
+import { sendReply } from '@sdk/entities/notifications';
 import { grantableRoleSet, Role, roleCapabilities } from '@sdk/models/roles';
 import { isValidEntityId } from '@sdk/models/TypeId';
 import { useMembershipAvailability } from '@src/hooks/use-membership-availability';
@@ -42,8 +43,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@src/components/ui/dropdown-menu';
-import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
+import { Input } from '@src/components/ui/input';
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { useCloudLoginGate } from '@src/hooks/use-cloud-login-gate';
+import { useTaskViewer } from '@src/hooks/use-my-email';
+import { errorMessage } from '@src/lib/error-message';
 import { guardCloudAction } from '@src/services/privacy-guard';
 import { CHIP_LAYOUT, chipStyleFor } from './EntityChip';
 import { useEntitiesQuery } from '@sdk/react/hooks';
@@ -242,28 +246,157 @@ export async function setTaskStatus(task: Task, status: string): Promise<void> {
   }
 }
 
+/** Closing a task someone else asked for, in its conversation, takes a line they will read there. */
+function needsDoneMessage(task: Task, me: TaskViewer): boolean {
+  return !!task.conversationId && !!taskReporter(task) && !isTaskReporter(task, me);
+}
+
+/** Say how it ended in the task's conversation, then close it. A line that could not be sent closes nothing. */
+async function closeTaskWithMessage(task: Task, text: string): Promise<boolean> {
+  const conversationId = task.conversationId;
+  if (!conversationId) return false;
+  try {
+    await sendReply({ conversationId }, text);
+  } catch (e) {
+    notify.error({ title: t`Could not send`, message: errorMessage(e, t`Failed to send reply.`) });
+    return false;
+  }
+  await setTaskStatus(task, TaskStatus.DONE);
+  return true;
+}
+
+/** What closing a task usually says. */
+const doneLines = () => [
+  t`Fixed — please check that it works now.`,
+  t`Done as asked.`,
+  t`Answered in this conversation.`,
+  t`Works as designed — nothing to fix.`,
+  t`Could not reproduce it.`,
+];
+
+/** The prompt's lines: a usual one in one click, or one's own. Mounted only while the prompt is open. */
+function TaskDoneLines({ task, onClosed }: { task: Task; onClosed: () => void }) {
+  const { name } = useTaskPeople();
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const asker = name(taskReporter(task));
+  const close = async (line: string) => {
+    if (busy || !line) return;
+    setBusy(true);
+    try {
+      if (await closeTaskWithMessage(task, line)) onClosed();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <div className="px-2 pb-1 text-xs text-muted-foreground">{t`Done — tell ${asker} how it ended`}</div>
+      {doneLines().map((line) => (
+        <button
+          key={line}
+          type="button"
+          disabled={busy}
+          onClick={() => void close(line)}
+          className="block w-full rounded px-2 py-1.5 text-start text-sm hover:bg-accent disabled:opacity-50"
+          data-testid="task-done-line"
+        >
+          {line}
+        </button>
+      ))}
+      <form
+        className="mt-1 flex items-center gap-1.5 border-t pt-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void close(text.trim());
+        }}
+      >
+        <Input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={t`Or write your own`}
+          className="h-8 min-w-0 flex-1"
+          data-testid="task-done-text"
+        />
+        <Button type="submit" size="sm" disabled={busy || !text.trim()} data-testid="task-done-send">
+          {t`Send`}
+        </Button>
+      </form>
+    </>
+  );
+}
+
+/** A status pick, for both status controls: Done on a task someone else asked for opens the closing prompt
+ *  ({@link TaskDonePrompt}) instead of closing it; any other pick is set at once. */
+function useStatusPick(task: Task) {
+  const me = useTaskViewer();
+  const [closing, setClosing] = useState(false);
+  const asksLine = (status: TaskStatusFamily) => status === TaskStatus.DONE && needsDoneMessage(task, me);
+  return { closing, setClosing, asksLine };
+}
+
+/** The closing line of a task, asked for under the status control (`children`) it was picked on. */
+function TaskDonePrompt({
+  task,
+  open,
+  onOpenChange,
+  children,
+}: {
+  task: Task;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverAnchor asChild>{children}</PopoverAnchor>
+      <PopoverContent className="w-80 p-2" align="start" data-testid="task-done-prompt">
+        <TaskDoneLines task={task} onClosed={() => onOpenChange(false)} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 /** A task's status as a menu: New / In progress / Done. Read-only for a delegated task (its ledger moves it). */
 export function TaskStatusMenu({ task, readOnly }: { task: Task; readOnly?: boolean }) {
+  const { closing, setClosing, asksLine } = useStatusPick(task);
+  // The prompt opens only after the menu has closed (`onCloseAutoFocus`), as in `TopBarMoreMenu`: opened
+  // while the menu is still closing, the menu's own dismissal would close it at once.
+  const prompting = useRef(false);
   if (readOnly || isDelegatedTask(task)) return <TaskStatusChip status={task.status} />;
   const current = statusFamily(task.status);
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className={`${CHIP_LAYOUT} ${STATUS_FAMILY_CHIP[current]}`}
-          title={t`Change status`}
-          data-testid="task-status-chip"
-        >
-          {statusLabel(task.status)}
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" data-testid="task-status-menu">
+      <TaskDonePrompt task={task} open={closing} onOpenChange={setClosing}>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            className={`${CHIP_LAYOUT} ${STATUS_FAMILY_CHIP[current]}`}
+            title={t`Change status`}
+            data-testid="task-status-chip"
+          >
+            {statusLabel(task.status)}
+          </button>
+        </DropdownMenuTrigger>
+      </TaskDonePrompt>
+      <DropdownMenuContent
+        align="start"
+        data-testid="task-status-menu"
+        onCloseAutoFocus={(e) => {
+          if (!prompting.current) return;
+          prompting.current = false;
+          e.preventDefault();
+          requestAnimationFrame(() => setClosing(true));
+        }}
+      >
         {STATUS_FAMILIES.map((status) => (
           <DropdownMenuItem
             key={status}
             disabled={status === current}
-            onSelect={() => void setTaskStatus(task, status)}
+            onSelect={() => {
+              if (asksLine(status)) prompting.current = true;
+              else void setTaskStatus(task, status);
+            }}
             data-testid={`task-status-${status}`}
           >
             {statusLabel(status)}
@@ -276,44 +409,41 @@ export function TaskStatusMenu({ task, readOnly }: { task: Task; readOnly?: bool
 
 /** A task's status in the open — New | In progress | Done, the current one lit — set in one click.
  *  Read-only (the chip) for a delegated task and for someone who cannot edit it. */
-export function TaskStatusSwitch({
-  task,
-  readOnly,
-  disabled,
-  onPick,
-}: {
-  task: Task;
-  readOnly?: boolean;
-  disabled?: boolean;
-  onPick: (status: TaskStatusFamily) => void;
-}) {
+export function TaskStatusSwitch({ task, readOnly }: { task: Task; readOnly?: boolean }) {
+  const { closing, setClosing, asksLine } = useStatusPick(task);
   if (readOnly || isDelegatedTask(task)) return <TaskStatusChip status={task.status} />;
   const current = statusFamily(task.status);
   const lit =
     current === TaskStatus.TO_DO
       ? 'border border-border bg-background text-foreground shadow-sm'
       : STATUS_FAMILY_CHIP[current];
+  const pick = (status: TaskStatusFamily) => {
+    if (status === current) return;
+    if (asksLine(status)) setClosing(true);
+    else void setTaskStatus(task, status);
+  };
   return (
-    <div
-      className="inline-flex items-center gap-0.5 rounded-full border bg-muted/30 p-0.5"
-      role="group"
-      aria-label={t`Task status`}
-      data-testid="task-status-switch"
-    >
-      {STATUS_FAMILIES.map((status) => (
-        <button
-          key={status}
-          type="button"
-          disabled={disabled}
-          aria-pressed={status === current}
-          onClick={() => status !== current && onPick(status)}
-          className={`${CHIP_LAYOUT} whitespace-nowrap ${status === current ? lit : 'text-muted-foreground hover:text-foreground'}`}
-          data-testid={`task-status-${status}`}
-        >
-          {statusLabel(status)}
-        </button>
-      ))}
-    </div>
+    <TaskDonePrompt task={task} open={closing} onOpenChange={setClosing}>
+      <div
+        className="inline-flex items-center gap-0.5 rounded-full border bg-muted/30 p-0.5"
+        role="group"
+        aria-label={t`Task status`}
+        data-testid="task-status-switch"
+      >
+        {STATUS_FAMILIES.map((status) => (
+          <button
+            key={status}
+            type="button"
+            aria-pressed={status === current}
+            onClick={() => pick(status)}
+            className={`${CHIP_LAYOUT} whitespace-nowrap ${status === current ? lit : 'text-muted-foreground hover:text-foreground'}`}
+            data-testid={`task-status-${status}`}
+          >
+            {statusLabel(status)}
+          </button>
+        ))}
+      </div>
+    </TaskDonePrompt>
   );
 }
 

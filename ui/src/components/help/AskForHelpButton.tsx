@@ -12,7 +12,6 @@ import { useTaskPeople } from '@src/components/task-bar/task-people';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import {
   type HelpDirection,
-  isWaitingForReply,
   splitHelpRows,
   useMyVibeTasks,
   type VibeTaskRow,
@@ -20,7 +19,6 @@ import {
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { HelpAsk } from './help-request';
 import { HelpRequestList, useHelpRequests } from './MyHelpRequests';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
 import { isHubOnly } from '@src/navigation/hub-runtime';
@@ -135,9 +133,6 @@ export function AskForHelpButton({
       <span className="min-w-0 flex-1">
         <span className="block truncate">{row.task.title || t`Untitled request`}</span>
         <span className="block truncate text-xs text-foreground/75">{subtitle(row, direction)}</span>
-        {direction === 'outgoing' && row.conversationId && isWaitingForReply(row.task) && (
-          <HelpAsk conversationId={row.conversationId} task={row.task} />
-        )}
       </span>
       {row.conversationId && <TaskContextWorker conversationId={row.conversationId} task={row.task} />}
       <NavBadge count={row.unread} className="static shrink-0" testId={`vibe-help-task-unread-${row.task.id}`} />

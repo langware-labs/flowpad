@@ -265,20 +265,26 @@ Attached       Diagnosis · Session: <title> · Screen · Logs, then the person'
 - **Details** holds the rest: the request in full, what happened, the root cause, whose it is, the
   suspected bug, what else was noticed, the environment, and the context kept here (Share | Open).
 
-### The task bar: one line above the reply box (2026-12-16)
+### The task bar: one line above the reply box (2026-12-21)
 
-`HelpRequestBar` (`ui/src/components/help/help-request.tsx`) stays as long as the conversation has a help task:
+`HelpRequestBar` (`ui/src/components/help/help-request.tsx`) stays as long as the conversation has a help task.
+A help request is a plain task there — no help-only buttons or forms:
 
 ```
-Task · [New | In progress | Done] · owner · note                 Claude · Need info · Fixed — ask <asker> to check
+Task · [New | In progress | Done] · owner · note                                              Claude
 ```
 
-- **The status is one click** and sends nothing, except the helper's **Done**: it sends "Closed this request."
-  first, then closes the task. A send that fails leaves the task as it was.
-- **The right side is the helper's, on their turn.** Need info turns the line into the question field; Claude opens
-  a session on the request's message. The asker sees the status and the owner only.
-- **The note** says who it waits for, or that the asker says it works.
+- **The status is one click** and sends nothing, except **Done** on a task someone else asked for: the status
+  control asks for the closing line first — a usual one in one click, or one's own — sends it into the
+  conversation, then closes the task (`TaskDonePrompt`, `ui/src/components/conversation/task-it.tsx`). A send
+  that fails leaves the task as it was. The same holds for every shared task in a conversation, not help only;
+  the asker closing their own request is asked nothing.
+- **Whose turn it is follows the last message** (`waiting_reply`, the backend's `help_task_status`): asking for
+  something or saying it is fixed is a plain message.
+- **Claude** opens a session on the request's message, for the helper on their turn.
+- **The note** says who it waits for.
 - **The conversation's Tasks list** opens from the top bar only (`ConversationTasksButton`).
+- The backend still reads the check / question forms an older app sends (`help_result`, `help_answer`).
 
 ### One backbone: minimal input → background → the conversation (2026-11-07)
 

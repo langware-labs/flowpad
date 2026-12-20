@@ -1,16 +1,16 @@
-/** The help request's task bar: its status in one click, and the helper's next step on their turn. */
+/** The help request's task bar: a plain task's status and owner; closing it for someone else asks for a line. */
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ tasks: [] as unknown[], messages: [] as unknown[], send: vi.fn(), setStatus: vi.fn() }));
+const h = vi.hoisted(() => ({ tasks: [] as unknown[], send: vi.fn() }));
 vi.mock('@sdk/entities/notifications', async (orig) => ({ ...(await orig<object>()), sendReply: h.send }));
-vi.mock('@sdk/react/hooks', async (orig) => ({
-  ...(await orig<object>()),
-  useEntitiesQuery: () => ({ data: h.messages }),
-}));
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: { openDock: vi.fn() }, currentDock: null }),
+}));
+vi.mock('@src/hooks/use-my-email', async (orig) => ({
+  ...(await orig<object>()),
+  useTaskViewer: () => ({ user_id: 'bob' }),
 }));
 vi.mock('@src/components/task-bar/task-people', () => ({
   useTaskPeople: () => ({ me: { user_id: 'bob' }, name: () => 'Dana', label: () => 'Dana', person: () => null }),
@@ -18,7 +18,6 @@ vi.mock('@src/components/task-bar/task-people', () => ({
 vi.mock('@src/components/conversation/task-it', async (orig) => ({
   ...(await orig<object>()),
   useConversationTasks: () => h.tasks,
-  setTaskStatus: h.setStatus,
   TaskMenus: ({ status }: { status: (readOnly: boolean) => React.ReactNode }) => status(false),
 }));
 
@@ -26,8 +25,19 @@ import { Task, TaskKind } from '@sdk';
 import { HelpRequestBar } from '@src/components/help/help-request';
 
 const CONV = crypto.randomUUID();
+/** Bob's view of a request Dana asked of him, in their conversation. */
 const show = (over: Record<string, unknown> = {}) => {
-  const task = new Task({ id: crypto.randomUUID(), kind: TaskKind.VIBE, status: 'to_do', assignee_id: 'bob', ...over });
+  const task = new Task({
+    id: crypto.randomUUID(),
+    kind: TaskKind.VIBE,
+    status: 'to_do',
+    assignee_id: 'bob',
+    reporter_id: 'dana',
+    ...over,
+  });
+  vi.spyOn(task, 'conversationId', 'get').mockReturnValue(CONV);
+  task.save = vi.fn().mockResolvedValue(undefined);
+  task.markEdit = vi.fn();
   h.tasks = [task];
   render(<HelpRequestBar conversationId={CONV} onLaunchWorker={vi.fn()} />);
   return task;
@@ -43,42 +53,58 @@ describe('HelpRequestBar', () => {
     const task = show();
     expect(screen.getByTestId('task-status-to_do')).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByTestId('task-status-in_progress'));
-    await waitFor(() => expect(h.setStatus).toHaveBeenCalledWith(task, 'in_progress'));
+    await waitFor(() => expect(task.status).toBe('in_progress'));
     expect(h.send).not.toHaveBeenCalled();
   });
 
-  it("the helper's Done tells the asker once, then closes the task", async () => {
+  it("the helper's Done asks for a line; a usual one is sent once, then the task closes", async () => {
     h.send.mockResolvedValue({});
     const task = show();
     fireEvent.click(screen.getByTestId('task-status-done'));
-    fireEvent.click(screen.getByTestId('task-status-done'));
-    await waitFor(() => expect(h.setStatus).toHaveBeenCalledWith(task, 'done'));
+    expect(task.status).toBe('to_do');
+    const line = screen.getAllByTestId('task-done-line')[1];
+    fireEvent.click(line);
+    fireEvent.click(line);
+    await waitFor(() => expect(task.status).toBe('done'));
     expect(h.send).toHaveBeenCalledTimes(1);
+    expect(h.send).toHaveBeenCalledWith({ conversationId: CONV }, 'Done as asked.');
   });
 
-  it('a Done that could not be sent leaves the task as it was', async () => {
-    h.send.mockRejectedValue(new Error('offline'));
-    show();
+  it('a line of my own closes it the same way', async () => {
+    h.send.mockResolvedValue({});
+    const task = show();
     fireEvent.click(screen.getByTestId('task-status-done'));
-    await waitFor(() => expect(screen.getByTestId('task-status-done')).toBeEnabled());
-    expect(h.setStatus).not.toHaveBeenCalled();
+    expect(screen.getByTestId('task-done-send')).toBeDisabled();
+    fireEvent.change(screen.getByTestId('task-done-text'), { target: { value: ' moved to the new server ' } });
+    fireEvent.click(screen.getByTestId('task-done-send'));
+    await waitFor(() => expect(task.status).toBe('done'));
+    expect(h.send).toHaveBeenCalledWith({ conversationId: CONV }, 'moved to the new server');
   });
 
-  it('offers the next step on my turn only, and stays while the other side has it', () => {
+  it('a line that could not be sent leaves the task as it was', async () => {
+    h.send.mockRejectedValue(new Error('offline'));
+    const task = show();
+    fireEvent.click(screen.getByTestId('task-status-done'));
+    fireEvent.click(screen.getAllByTestId('task-done-line')[0]);
+    await waitFor(() => expect(screen.getAllByTestId('task-done-line')[0]).toBeEnabled());
+    expect(task.status).toBe('to_do');
+  });
+
+  it('the helper gets the worker on their turn only; the help-only buttons are gone', () => {
     show();
-    for (const id of ['help-launch-worker', 'help-need-info', 'help-fixed'])
-      expect(screen.getByTestId(id)).toBeVisible();
+    expect(screen.getByTestId('help-launch-worker')).toBeVisible();
+    for (const id of ['help-need-info', 'help-fixed']) expect(screen.queryByTestId(id)).toBeNull();
     cleanup();
     show({ status: 'waiting_reply' });
     expect(screen.getByTestId('help-request-note')).toHaveTextContent('Waiting for Dana');
-    expect(screen.queryByTestId('help-fixed')).toBeNull();
+    expect(screen.queryByTestId('help-launch-worker')).toBeNull();
   });
 
-  it('the asker sees and sets the task, with no helper buttons; their Done sends nothing', async () => {
-    const task = show({ assignee_id: 'someone-else', status: 'waiting_reply' });
-    expect(screen.queryByTestId('help-fixed')).toBeNull();
+  it("the asker's Done closes their own request with no prompt and no message", async () => {
+    const task = show({ assignee_id: 'someone-else', reporter_id: 'bob', status: 'waiting_reply' });
     fireEvent.click(screen.getByTestId('task-status-done'));
-    await waitFor(() => expect(h.setStatus).toHaveBeenCalledWith(task, 'done'));
+    await waitFor(() => expect(task.status).toBe('done'));
+    expect(screen.queryByTestId('task-done-prompt')).toBeNull();
     expect(h.send).not.toHaveBeenCalled();
   });
 });
