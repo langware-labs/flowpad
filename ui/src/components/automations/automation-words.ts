@@ -20,6 +20,8 @@ export interface AutomationWords {
   schedule: (schedule: ScheduleWhen) => string;
   then: (part: ThenPart) => string;
   status: (status: RunStatus) => string;
+  /** How a rule ended — "Done", "Ended", "Cancelled" — and nothing while it still runs. */
+  ended: (reason: AutomationSummary['ended_reason']) => string;
   why: (run: AutomationRun) => string;
   /** "today 09:00", "yesterday 18:12", "Mon 12 Oct 09:00". */
   at: (iso: string | null | undefined) => string;
@@ -246,7 +248,9 @@ export function useAutomationWords(): AutomationWords {
       under: (root: string) => t`classify it under ${root}`,
     };
 
-    return { kind, kindPlural, kindShort, when, schedule, then, status, why, at, duration, classifier };
+    const ended = (reason: AutomationSummary['ended_reason']): string =>
+      reason === 'max_runs' ? t`Done` : reason === 'expired' ? t`Ended` : reason === 'cancelled' ? t`Cancelled` : '';
+    return { kind, kindPlural, kindShort, when, schedule, then, status, ended, why, at, duration, classifier };
   }, [t, i18n.locale]);
 }
 

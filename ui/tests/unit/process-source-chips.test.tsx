@@ -156,11 +156,24 @@ describe('ProcessSourceChips', () => {
     expect(screen.getByTestId('process-source-triggers-count').textContent).toBe('2');
     expect(screen.queryByTestId('process-source-trigger')).toBeNull();
   });
+
+  it('keeps an ended callback in the list, marked with how it ended', () => {
+    state.rows[String(trig(1))] = { name: 'Check the build', counter: 3, max_runs: 48 };
+    state.rows[String(trig(2))] = { name: 'Check the commits', counter: 2, max_runs: 4, ended_reason: 'cancelled' };
+    render(<ProcessSourceChips process={proc([trig(1), trig(2)])} />);
+    listed('triggers', /^process-source-trigger-/);
+    const row = (n: number) => screen.getByTestId(`process-source-trigger-${trig(n).id}`);
+    expect(row(1).textContent).toBe('Check the build3/48');
+    expect(row(1).dataset.ended).toBeUndefined();
+    expect(row(2).textContent).toBe('Check the commitsCancelled · 2/4');
+    expect(row(2).dataset.ended).toBe('true');
+  });
 });
 
 describe('the quick card of a session with one automation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    state.rows = {};
     state.entity = { data: { name: 'Check the build', counter: 15, max_runs: 48 } };
     state.automation = {
       id: trig(1).id,
@@ -201,6 +214,17 @@ describe('the quick card of a session with one automation', () => {
     state.automation = { ...state.automation, enabled: false };
     view.rerender(<ProcessSourceChips process={proc([trig(1)])} />);
     expect(screen.getByTestId('automation-card-when').textContent).toBe('Every 10 minutes · Off');
+    expect(screen.getByTestId('automation-card').textContent).not.toContain('Next run');
+  });
+
+  it('says an ended one ended: on the chip, and in the card in place of its switch and next run', () => {
+    state.entity = { data: { name: 'Check the build', counter: 2, max_runs: 4, ended_reason: 'cancelled' } };
+    state.automation = { ...state.automation, ended_reason: 'cancelled', ended_at: new Date().toISOString() };
+    open();
+    expect(screen.getByTestId('process-source-trigger').dataset.ended).toBe('true');
+    expect(screen.getByTestId('process-source-trigger-runs').textContent).toBe('Cancelled · 2/4');
+    expect(screen.getByTestId('automation-card-ended').textContent).toBe('Cancelled');
+    expect(screen.queryByTestId('automation-card-toggle')).toBeNull();
     expect(screen.getByTestId('automation-card').textContent).not.toContain('Next run');
   });
 

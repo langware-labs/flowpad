@@ -34,11 +34,12 @@ export function AutomationQuickCard({ triggerId, onClose }: { triggerId: string;
   const when = words.when(a.when);
   const prompt = a.then.find((part) => part.prompt)?.prompt;
   const last = a.last_run;
+  const ended = words.ended(a.ended_reason);
   const rows = [
     { label: t`Runs`, value: a.max_runs ? t`${a.fires} of ${a.max_runs}` : `${a.fires}` },
     { label: t`Last run`, value: last ? `${words.at(last.ts)} · ${words.status(last.status)}` : '' },
-    { label: t`Next run`, value: words.at(nextRunOf(a)) },
-    { label: t`Ends`, value: words.at(a.until) },
+    { label: t`Next run`, value: ended ? '' : words.at(nextRunOf(a)) },
+    ended ? { label: ended, value: words.at(a.ended_at) } : { label: t`Ends`, value: words.at(a.until) },
   ].filter((row) => row.value);
   const failed = (title: string) => (e: Error) =>
     notify.error({ title, message: errorMessage(e, title), forceToast: true });
@@ -50,18 +51,27 @@ export function AutomationQuickCard({ triggerId, onClose }: { triggerId: string;
           <p className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground" title={a.name}>
             {a.name}
           </p>
-          <Switch
-            checked={a.enabled}
-            disabled={setEnabled.isPending || !canSwitch(a)}
-            onCheckedChange={(enabled) =>
-              setEnabled.mutate({ triggerId, enabled }, { onError: failed(t`Could not change it`) })
-            }
-            aria-label={a.enabled ? t`Turn off` : t`Turn on`}
-            data-testid="automation-card-toggle"
-          />
+          {ended ? (
+            <span
+              className="shrink-0 rounded-full border border-border px-1.5 text-[11px] text-muted-foreground"
+              data-testid="automation-card-ended"
+            >
+              {ended}
+            </span>
+          ) : (
+            <Switch
+              checked={a.enabled}
+              disabled={setEnabled.isPending || !canSwitch(a)}
+              onCheckedChange={(enabled) =>
+                setEnabled.mutate({ triggerId, enabled }, { onError: failed(t`Could not change it`) })
+              }
+              aria-label={a.enabled ? t`Turn off` : t`Turn on`}
+              data-testid="automation-card-toggle"
+            />
+          )}
         </div>
         <p className="text-[11px] text-muted-foreground" data-testid="automation-card-when">
-          {a.enabled ? when : `${when} · ${t`Off`}`}
+          {ended || a.enabled ? when : `${when} · ${t`Off`}`}
         </p>
         {prompt && prompt !== a.name && (
           <p className="line-clamp-2 text-xs text-foreground/90" title={prompt}>

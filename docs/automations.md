@@ -212,7 +212,7 @@ session id is one machine's, so no `trigger.json` can say it.
   10m — it repeats by itself; do not schedule it again". A repeat without an end is refused.
 - **Runs, end and status — every kind** (`automations/lifecycle.py`). `max_runs` (`fire_once` = 1, a `date`
   one-shot = 1) and `expires_at` bound a rule's life; `lifecycle.end(rule, reason)` is the one way it ends
-  (`ended_at`, `ended_reason` max\_runs | expired | cancelled): disarmed, taken off the session's chip (the rule keeps its session — `Trigger.leave_process`),
+  (`ended_at`, `ended_reason` max\_runs | expired | cancelled): disarmed, kept on the session's chip and shown there as ended (only a deleted rule leaves it — `Trigger.leave_process`),
   `trigger.ended` emitted, a reply wait's end message posted. `enabled` stays the person's switch.
   `status` (active · off · done · expired · cancelled), `max_runs`, `runs_left`, `until` ride on every
   `AutomationSummary`; `POST trigger/<id>/cancel` (`flow process unschedule`) ends one now.

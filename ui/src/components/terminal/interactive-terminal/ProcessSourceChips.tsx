@@ -10,10 +10,11 @@ import { ArrowRight, Forward, GitFork, Reply, type LucideIcon } from 'lucide-rea
 import { msg } from '@lingui/core/macro';
 import type { MessageDescriptor } from '@lingui/core';
 import { useLingui } from '@lingui/react/macro';
-import { dataManager, SessionRelation, type AgenticProcess, type TypeId } from '@sdk';
+import { dataManager, SessionRelation, type AgenticProcess, type AutomationSummary, type TypeId } from '@sdk';
 import { sessionStatusLabel } from '@sdk/process/status-labels';
 import { useEntity } from '@src/hooks/entity-hooks';
 import { AutomationQuickCard } from '@src/components/automations/AutomationQuickCard';
+import { useAutomationWords } from '@src/components/automations/automation-words';
 import { ContextEntityChip, chipStyleFor, iconForEntity } from '@src/components/conversation/EntityChip';
 import { DirectionMarker, MessageDirectionMarker, type MarkerTone } from '@src/components/conversation/DirectionMarker';
 import { messageDirection } from '@src/components/conversation/message-direction';
@@ -105,10 +106,10 @@ export function ProcessSourceChips({ process }: { process: AgenticProcess }) {
           slug="triggers"
           label={t`${triggers.length} callbacks`}
           count={triggers.length}
-          className="max-w-[24rem] gap-1"
+          className="w-80"
         >
           {triggers.map((tid) => (
-            <ContextEntityChip key={String(tid)} typeId={tid} />
+            <CallbackRow key={String(tid)} tid={tid} />
           ))}
         </ListChip>
       )}
@@ -319,25 +320,65 @@ const CountPill = forwardRef<HTMLButtonElement, CountPillProps>(function CountPi
   );
 });
 
+interface CallbackRule {
+  name?: string;
+  counter?: number;
+  max_runs?: number | null;
+  ended_reason?: AutomationSummary['ended_reason'];
+}
+
+/** A callback's standing in a few characters: how it ended ("Cancelled · 2/4"), else its runs ("3/48"), else nothing. */
+function useCallbackStanding(rule: CallbackRule | undefined): { ended: string; text: string } {
+  const ended = useAutomationWords().ended(rule?.ended_reason);
+  const ran = rule?.counter ?? 0;
+  const runs = ran > 0 ? (rule?.max_runs ? `${ran}/${rule.max_runs}` : `${ran}`) : '';
+  return { ended, text: [ended, runs].filter(Boolean).join(' · ') };
+}
+
+/** One of a session's several callbacks: its name, and how it stands — an ended one dimmed. */
+function CallbackRow({ tid }: { tid: TypeId }) {
+  const open = useOpenLink();
+  const { data, notFound } = useEntity(tid, { watch: true });
+  const rule = data as CallbackRule | undefined;
+  const { ended, text } = useCallbackStanding(rule);
+  if (notFound) return <ContextEntityChip typeId={tid} />;
+  const Icon = iconForEntity(tid.type);
+  return (
+    <DropdownMenuItem
+      onSelect={() => open(tid, data)}
+      data-testid={`process-source-trigger-${tid.id}`}
+      data-ended={ended ? 'true' : undefined}
+      className={ROW}
+    >
+      <Icon className="h-3 w-3 shrink-0 text-muted-foreground" />
+      <span className={cn(ROW_NAME, ended && 'font-normal text-muted-foreground line-through')}>
+        {rule?.name ?? ''}
+      </span>
+      <span className={ROW_END}>{text}</span>
+    </DropdownMenuItem>
+  );
+}
+
 /** The one callback this session set: its icon and how many times it ran, out of its limit ("3/48", once it
- *  ran) — one button that opens its quick card. */
+ *  ran), or how it ended ("Cancelled · 2/4", dimmed) — one button that opens its quick card. */
 function AutomationChip({ tid }: { tid: TypeId }) {
   const [open, setOpen] = useState(false);
   const { data, notFound } = useEntity(tid, { watch: true });
+  const rule = data as CallbackRule | undefined;
+  const { ended, text } = useCallbackStanding(rule);
   // No row on this machine: the greyed "unavailable" chip, nothing to open.
   if (notFound) return <SourceChip tid={tid} />;
-  const rule = data as { name?: string; counter?: number; max_runs?: number | null } | undefined;
-  const runs = rule?.counter ?? 0;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <CountPill
           entityType={tid.type}
           label={rule?.name}
-          count={runs > 0 && (rule?.max_runs ? `${runs}/${rule.max_runs}` : runs)}
+          count={text || false}
           data-testid="process-source-trigger"
+          data-ended={ended ? 'true' : undefined}
           countTestId="process-source-trigger-runs"
-          className="data-[state=open]:bg-muted data-[state=open]:text-foreground"
+          className={cn('data-[state=open]:bg-muted data-[state=open]:text-foreground', ended && 'opacity-60')}
         />
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 p-0">

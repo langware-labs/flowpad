@@ -320,7 +320,7 @@ async def _fire_schedule_job(trigger_id: str) -> None:
 
 
 def callback_ids(process: Any) -> list[str]:
-    """Ids of the rules linked to ``process`` — the callbacks it set that still run."""
+    """Ids of the rules linked to ``process`` — every callback it set, the ended ones too."""
     return [
         tid.id
         for tid in getattr(process, "shared_context_entities", None) or []
@@ -938,8 +938,8 @@ class Trigger(ProjectedFields, Entity):
             await process.notify_updated()
 
     async def leave_process(self) -> None:
-        """An ended rule leaves its session's context — the session's chip shows only rules that still
-        run — and keeps the session in its own: where it came from stays true."""
+        """A deleted rule leaves its session's context. An ended one stays there: the session's chip
+        shows it as ended."""
         process = await self.target_process()
         if process is not None and process.remove_shared_context_entities(self.typeid):
             await process.save()
