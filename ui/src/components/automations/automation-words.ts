@@ -18,13 +18,15 @@ export interface AutomationWords {
   kindShort: (kind: AutomationKind) => string;
   when: (when: WhenPart) => string;
   schedule: (schedule: ScheduleWhen) => string;
+  /** A schedule in the few words a row has room for ("Every day", "Every 10 min", "Once"); nothing for one with no short form. */
+  howOften: (schedule: ScheduleWhen | null | undefined) => string;
   then: (part: ThenPart) => string;
   status: (status: RunStatus) => string;
   /** How a rule ended — "Done", "Ended", "Cancelled" — and nothing while it still runs. */
   ended: (reason: AutomationSummary['ended_reason']) => string;
   why: (run: AutomationRun) => string;
-  /** "today 09:00", "yesterday 18:12", "Mon 12 Oct 09:00". */
-  at: (iso: string | null | undefined) => string;
+  /** "today 09:00", "yesterday 18:12", "tomorrow 09:00", "Mon 12 Oct 09:00". `bareToday`: today is the time alone. */
+  at: (iso: string | null | undefined, options?: { bareToday?: boolean }) => string;
   duration: (ms: number | null | undefined) => string;
   /** The message classifier's sentence: IF a message arrives THEN classify it. */
   classifier: { when: string; then: string; under: (root: string) => string };
@@ -104,6 +106,33 @@ export function useAutomationWords(): AutomationWords {
       }
       // The zone is said only when it is not this computer's — the same rule as the chip by the time.
       return s.timezone && s.timezone !== localZone() ? `${text} · ${zoneLabel(s.timezone)}` : text;
+    };
+
+    const howOften = (s: ScheduleWhen | null | undefined): string => {
+      switch (s?.preset) {
+        case 'daily':
+          return t`Every day`;
+        case 'weekdays':
+          return t`Weekdays`;
+        case 'weekly': {
+          const day = dayName(s.weekday ?? 0);
+          return t`Every ${day}`;
+        }
+        case 'monthly':
+          return t`Every month`;
+        case 'every': {
+          const seconds = s.interval_seconds ?? 0;
+          if (seconds === 86_400) return t`Every day`;
+          const hours = seconds / 3600;
+          const minutes = Math.round(seconds / 60);
+          if (seconds % 3600 === 0) return hours === 1 ? t`Every hour` : t`Every ${hours} hours`;
+          return t`Every ${minutes} min`;
+        }
+        case 'once':
+          return t`Once`;
+        default:
+          return '';
+      }
     };
 
     const when = (w: WhenPart): string => {
@@ -194,16 +223,19 @@ export function useAutomationWords(): AutomationWords {
       return run.is_test ? t`Test run: ${base}` : base;
     };
 
-    const at = (iso: string | null | undefined): string => {
+    const at = (iso: string | null | undefined, options?: { bareToday?: boolean }): string => {
       if (!iso) return '';
       const d = new Date(iso);
       if (Number.isNaN(d.getTime())) return iso;
       const now = new Date();
       const hhmm = clock.format(d);
-      if (sameDay(d, now)) return t`today ${hhmm}`;
+      if (sameDay(d, now)) return options?.bareToday ? hhmm : t`today ${hhmm}`;
       const yesterday = new Date(now);
       yesterday.setDate(now.getDate() - 1);
       if (sameDay(d, yesterday)) return t`yesterday ${hhmm}`;
+      const tomorrow = new Date(now);
+      tomorrow.setDate(now.getDate() + 1);
+      if (sameDay(d, tomorrow)) return t`tomorrow ${hhmm}`;
       const day = longDay.format(d);
       return `${day} ${hhmm}`;
     };
@@ -250,7 +282,7 @@ export function useAutomationWords(): AutomationWords {
 
     const ended = (reason: AutomationSummary['ended_reason']): string =>
       reason === 'max_runs' ? t`Done` : reason === 'expired' ? t`Ended` : reason === 'cancelled' ? t`Cancelled` : '';
-    return { kind, kindPlural, kindShort, when, schedule, then, status, ended, why, at, duration, classifier };
+    return { kind, kindPlural, kindShort, when, schedule, howOften, then, status, ended, why, at, duration, classifier };
   }, [t, i18n.locale]);
 }
 

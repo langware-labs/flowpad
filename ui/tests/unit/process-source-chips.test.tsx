@@ -17,7 +17,9 @@ const state = vi.hoisted(() => ({
   entity: {} as { data?: object; notFound?: boolean },
   /** Rows by TypeId string; one not listed reads `entity`. */
   rows: {} as Record<string, object>,
-  automation: {} as Record<string, unknown>,
+  automation: null as Record<string, unknown> | null,
+  /** Automations by trigger id; one not listed reads `automation`. */
+  automations: {} as Record<string, unknown>,
   setEnabled: vi.fn(),
   runOnce: vi.fn(),
 }));
@@ -26,7 +28,7 @@ vi.mock('@src/hooks/entity-hooks', () => ({
 }));
 vi.mock('@src/components/conversation/useLocalUser', () => ({ useLocalUser: () => ({ localUser: { id: 'me' } }) }));
 vi.mock('@src/hooks/automations/useAutomations', () => ({
-  useAutomation: () => ({ automation: state.automation, isLoading: false, error: null }),
+  useAutomation: (id: string) => ({ automation: state.automations[id] ?? state.automation, isLoading: false, error: null }),
   useSetAutomationEnabled: () => ({ mutate: state.setEnabled, isPending: false }),
   useRunOnce: () => ({ mutate: state.runOnce, isPending: false }),
 }));
@@ -62,6 +64,8 @@ function listed(slug: string, rows: RegExp): string[] {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.useRealTimers();
+  state.automations = {};
 });
 
 describe('ProcessSourceChips', () => {
@@ -167,6 +171,40 @@ describe('ProcessSourceChips', () => {
     expect(row(1).dataset.ended).toBeUndefined();
     expect(row(2).textContent).toBe('Check the commitsCancelled · 2/4');
     expect(row(2).dataset.ended).toBe('true');
+  });
+
+  it('says what each callback is and when it runs next: once, repeating, on reply', () => {
+    const at = (hour: number, days = 0) => {
+      const d = new Date();
+      d.setDate(d.getDate() + days);
+      d.setHours(hour, 30, 0, 0);
+      return d.toISOString();
+    };
+    const automation = (schedule: object | null, next?: string) => ({
+      enabled: true,
+      next_run: next,
+      when: schedule ? { kind: 'schedule', text: '', schedule } : { kind: 'event', text: '' },
+    });
+    vi.useFakeTimers({ now: new Date(new Date().setHours(9, 0, 0, 0)), toFake: ['Date'] });
+    state.rows[String(trig(1))] = { name: 'Remind Itay' };
+    state.rows[String(trig(2))] = { name: 'Check the page', counter: 2, max_runs: 6 };
+    state.rows[String(trig(3))] = { name: 'Reply to "Can you send it?"', awaits_reply: 'flow_message-1' };
+    state.rows[String(trig(4))] = { name: 'Reply to "Sorry"', awaits_reply: 'flow_message-2', counter: 1, max_runs: 1, ended_reason: 'max_runs' };
+    state.automations = {
+      [trig(1).id]: automation({ preset: 'once', expr: at(11, 1) }, at(11, 1)),
+      [trig(2).id]: automation({ preset: 'every', expr: '10m', interval_seconds: 600 }, at(11)),
+      [trig(3).id]: automation(null),
+      [trig(4).id]: automation(null),
+    };
+    render(<ProcessSourceChips process={proc([trig(1), trig(2), trig(3), trig(4)])} />);
+    listed('triggers', /^process-source-trigger-/);
+    const row = (n: number) => screen.getByTestId(`process-source-trigger-${trig(n).id}`);
+    const kind = (n: number) => row(n).querySelector('[data-kind]')?.getAttribute('title');
+    expect([kind(1), kind(2), kind(3), kind(4)]).toEqual(['Once', 'Repeats', 'On reply', 'On reply']);
+    expect(row(1).textContent).toBe('Remind ItayOnce · tomorrow 11:30 AM');
+    expect(row(2).textContent).toBe('Check the pageEvery 10 min · 2/6 · next 11:30 AM');
+    expect(row(3).textContent).toBe('Reply to "Can you send it?"On reply · waiting');
+    expect(row(4).textContent).toBe('Reply to "Sorry"On reply · Done · 1/1');
   });
 });
 

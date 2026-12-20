@@ -6,15 +6,23 @@ import {
   type ComponentPropsWithoutRef,
   type ReactNode,
 } from 'react';
-import { ArrowRight, Forward, GitFork, Reply, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Clock, Forward, GitFork, Repeat, Reply, type LucideIcon } from 'lucide-react';
 import { msg } from '@lingui/core/macro';
 import type { MessageDescriptor } from '@lingui/core';
 import { useLingui } from '@lingui/react/macro';
-import { dataManager, SessionRelation, type AgenticProcess, type AutomationSummary, type TypeId } from '@sdk';
+import {
+  dataManager,
+  SessionRelation,
+  type AgenticProcess,
+  type AutomationSummary,
+  type ScheduleWhen,
+  type TypeId,
+} from '@sdk';
 import { sessionStatusLabel } from '@sdk/process/status-labels';
 import { useEntity } from '@src/hooks/entity-hooks';
 import { AutomationQuickCard } from '@src/components/automations/AutomationQuickCard';
-import { useAutomationWords } from '@src/components/automations/automation-words';
+import { nextRunOf, useAutomationWords } from '@src/components/automations/automation-words';
+import { useAutomation } from '@src/hooks/automations/useAutomations';
 import { ContextEntityChip, chipStyleFor, iconForEntity } from '@src/components/conversation/EntityChip';
 import { DirectionMarker, MessageDirectionMarker, type MarkerTone } from '@src/components/conversation/DirectionMarker';
 import { messageDirection } from '@src/components/conversation/message-direction';
@@ -107,7 +115,7 @@ export function ProcessSourceChips({ process }: { process: AgenticProcess }) {
           slug="triggers"
           label={t`${triggers.length} callbacks`}
           count={triggers.length}
-          className="w-80"
+          className="w-[26rem]"
         >
           {triggers.map((tid) => (
             <CallbackRow key={String(tid)} tid={tid} />
@@ -323,6 +331,25 @@ interface CallbackRule {
   counter?: number;
   max_runs?: number | null;
   ended_reason?: AutomationSummary['ended_reason'];
+  /** The message whose answer it waits for (`--on-reply`). */
+  awaits_reply?: string | null;
+}
+
+/** What a callback is, as its row's icon; the word shows on hover. */
+const CALLBACK_KIND = {
+  once: { icon: Clock, label: msg`Once` },
+  repeat: { icon: Repeat, label: msg`Repeats` },
+  reply: { icon: Reply, label: msg`On reply` },
+} satisfies Record<string, { icon: LucideIcon; label: MessageDescriptor }>;
+
+/** Which of them a callback is: on reply by its own row, else by its schedule; nothing for any other rule. */
+function callbackKind(
+  rule: CallbackRule | undefined,
+  schedule: ScheduleWhen | null | undefined,
+): keyof typeof CALLBACK_KIND | undefined {
+  if (rule?.awaits_reply) return 'reply';
+  if (schedule) return schedule.preset === 'once' ? 'once' : 'repeat';
+  return undefined;
 }
 
 /** A callback's standing in a few characters: how it ended ("Cancelled · 2/4"), else its runs ("3/48"), else nothing. */
@@ -333,13 +360,30 @@ function useCallbackStanding(rule: CallbackRule | undefined): { ended: string; t
   return { ended, text: [ended, runs].filter(Boolean).join(' · ') };
 }
 
-/** One of a session's several callbacks: its name, and how it stands — an ended one dimmed. */
+/** One of a session's several callbacks: its kind's icon, its name, then how often it runs, how it stands and
+ *  when it runs next ("Every 10 min · 2/6 · next 23:58") — an ended one dimmed. */
 function CallbackRow({ tid }: { tid: TypeId }) {
+  const { t } = useLingui();
   const open = useOpenLink();
+  const words = useAutomationWords();
   const { data, notFound } = useEntity(tid, { watch: true });
   const rule = data as CallbackRule | undefined;
   const { ended, text } = useCallbackStanding(rule);
+  // The schedule and the next run come with the automations list; until it is read the row says what it can.
+  const { automation } = useAutomation(String(tid.id));
   if (notFound) return <ContextEntityChip typeId={tid} />;
+  const schedule = automation?.when?.schedule;
+  const kind = callbackKind(rule, schedule);
+  const mark = kind && CALLBACK_KIND[kind];
+  const next = automation && !ended ? nextRunOf(automation) : null;
+  let parts: string[];
+  if (kind === 'reply') parts = [t(CALLBACK_KIND.reply.label), text, ended ? '' : t`waiting`];
+  else if (kind === 'repeat') {
+    // A repeating one that runs again today says the time alone.
+    const time = words.at(next, { bareToday: true });
+    parts = [words.howOften(schedule), text, time && t`next ${time}`];
+  } else parts = [words.howOften(schedule), text, words.at(next)];
+  const said = parts.filter(Boolean).join(' · ');
   const Icon = iconForEntity(tid.type);
   return (
     <DropdownMenuItem
@@ -348,11 +392,17 @@ function CallbackRow({ tid }: { tid: TypeId }) {
       data-ended={ended ? 'true' : undefined}
       className={ROW}
     >
-      <Icon className="h-3 w-3 shrink-0 text-muted-foreground" />
+      {mark ? (
+        <span title={t(mark.label)} data-kind={kind} className="inline-flex shrink-0">
+          <mark.icon className="h-3 w-3 shrink-0 text-muted-foreground" />
+        </span>
+      ) : (
+        <Icon className="h-3 w-3 shrink-0 text-muted-foreground" />
+      )}
       <span className={cn(ROW_NAME, ended && 'font-normal text-muted-foreground line-through')}>
         {rule?.name ?? ''}
       </span>
-      <span className={ROW_END}>{text}</span>
+      <span className={ROW_END}>{said}</span>
     </DropdownMenuItem>
   );
 }
