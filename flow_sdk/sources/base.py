@@ -175,6 +175,13 @@ class Source:
         return ""
 
     @classmethod
+    def takes_turns_on(cls, config: Mapping[str, Any]) -> str:
+        """What this configuration's reads and sends share and only one may use at a time (a channel's
+        browser tab), by a name; ``""`` when they share nothing. The engine runs the ones of one name
+        one at a time."""
+        return ""
+
+    @classmethod
     def namespace_for(cls, binding: SourceBinding) -> str:
         """The per-row scope prefix of every origin this source produces: the account it reads
         as. A source whose ids repeat across containers (a Slack ``ts`` per channel) joins the

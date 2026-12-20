@@ -19,8 +19,10 @@ or join anything, and never type into the message box.
 
 ## 1. Open WhatsApp Web
 
-Use this session's browser (your system prompt names its tools). Open a tab of
-your own on `https://web.whatsapp.com/`. The chat list takes a few seconds to
+Use this session's browser (your system prompt names its tools). This channel keeps one tab: list the
+browser's tabs and use the one already on `web.whatsapp.com` (the first, when several
+are). Open a new tab only when there is none. Go to
+`https://web.whatsapp.com/` in it. The chat list takes a few seconds to
 appear.
 
 - No browser tool in this session, or the browser does not answer → write the
@@ -132,5 +134,6 @@ A single JSON file at the receipt path in your run details:
 - `account` — the account this session is signed in as, as the page names it (its own profile or account menu): checked before anything is read. When the run names the account this channel reads and the page is signed in as another, read nothing: write `[]` to the batch and the receipt with `"error": "account_changed"` and that `account`.
 
 Nothing new is a good outcome: write `[]` to the batch path and the receipt
-with `high_water: null`, `error: null`. Close the tab you opened. A missing
+with `high_water: null`, `error: null`. Leave the tab open: the next run uses
+it. A missing
 receipt reads as a failed run.

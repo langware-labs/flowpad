@@ -35,7 +35,7 @@ from flow_sdk.ingest.health import ACCESS_DENIED, SourceHealth, classify, stamp_
 from flow_sdk.ingest.ingest_on_tag import emit_sync_tag
 from flow_sdk.ingest.ingestor import ingest_items
 from flow_sdk.ingest.models import IngestMode, IngestReport
-from flow_sdk.ingest.read_run import ReadRun, ReadStopped, current_run, enter, leave, limits_for
+from flow_sdk.ingest.read_run import ReadRun, ReadStopped, current_run, enter, leave, limits_for, turn_for
 from flow_sdk.ingest.reflect import get_reflector, keep_out_of_git, reflect_refs
 from flow_sdk.ingest.write_back import write_back
 from flow_sdk.schema.data_spec.read_progress_spec import ReadStage
@@ -85,7 +85,7 @@ async def _sync_source(source: DataSource, run: ReadRun, *, now: Optional[dateti
 
     # A source that hosts datasets holds their rows, not a feed: the datasets read and write it themselves
     # (datasets/stores.py), so a poll only proves it is still set up -- nothing is fetched or ingested.
-    run.set_limits(limits_for(source, stype))
+    run.set_limits(limits_for(source, stype), turn_for(source, stype))
     if hosted := await source.datasets():
         return await _verify_only(source, stype, report, now, hosted)
 
@@ -219,7 +219,7 @@ async def read_older(source: DataSource, before: datetime, page_size: int) -> tu
     if stype is None or not stype.cls.pages_backward:
         return 0, True
     run = ReadRun(source, trigger="older", register=False)
-    run.set_limits(limits_for(source, stype))
+    run.set_limits(limits_for(source, stype), turn_for(source, stype))
     token = enter(run)
     try:
         found = await run.read(lambda: stype.read_before(source, before, page_size))

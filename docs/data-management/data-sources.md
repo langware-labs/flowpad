@@ -67,7 +67,9 @@ not move, and a late result is never placed (placing is on the cycle's own path)
 none. `limits.concurrent_reads` caps a driver's reads at once; a read waiting for a slot is `queued`
 and its clock starts at the slot (the agent driver: 120s, 2 at a time). Sends follow the same rule
 with `send_seconds` / `concurrent_sends`; one past its limit raises `OutcomeUnknown` — *"the message
-may or may not have been sent"*. The engine writes one line per read, quiet ones too:
+may or may not have been sent"*. A driver whose reads and sends share one thing only one can use at a
+time names it (`Source.takes_turns_on(config)`), and the engine runs those one at a time: a browser
+channel keeps one tab per channel, which its readers and senders reuse and leave open. The engine writes one line per read, quiet ones too:
 `[ingest] read gmail/Gmail trigger=pull 1.62s done created=0 unchanged=3`. The last run per source
 stays in memory (`read_status`), never in the database: a quiet read stays at zero writes.
 

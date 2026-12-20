@@ -280,6 +280,13 @@ class AgentSource(MessageSource):
         return [default, *(Choice(id=b.id, name=b.name, detail=state(b)) for b in usable)]
 
     @classmethod
+    def takes_turns_on(cls, config: Mapping[str, Any]) -> str:
+        """A browser channel keeps ONE tab, which its readers and senders reuse: one of them at a time."""
+        connector = str((config or {}).get("connector") or "").strip().lower()
+        profile = CONNECTOR_PROFILES.get(connector)
+        return f"{connector} tab" if profile is not None and profile.browser else ""
+
+    @classmethod
     def origin_kind_for(cls, config: Mapping[str, Any]) -> str:
         """The connector IS the channel — otherwise every thread badges and keys as "agent"."""
         return str((config or {}).get("connector") or "").strip() or cls.provider
