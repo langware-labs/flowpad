@@ -4,6 +4,7 @@ is the cursor, a send reports a draft and hands its copy to the engine, and a st
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import functools
 import json
 from datetime import datetime, timezone
@@ -165,7 +166,8 @@ def selected(monkeypatch):
 
 
 @pytest.mark.parametrize("connector,mailbox", [("linkedin", "inbox"), ("whatsapp", "chats"), ("telegram", "chats")])
-async def test_a_browser_connector_reads_its_pinned_browser_or_the_default(worker, selected, connector, mailbox):
+async def test_a_browser_connector_reads_its_pinned_browser_or_the_default(worker, selected, stamps, connector, mailbox):
+    worker.receipt = {**worker.receipt, "account": NUMBER}  # a phone channel's read names its number
     await DataDriver.loaded("agent").traverse(_row(connector=connector, browser="chrome:Work"), _view())
     assert worker.fetches[0]["mailbox"] == mailbox and worker.fetches[0]["config"]["browser"] == "chrome:Work"
     of = asset_module("agent").browser_of
@@ -230,7 +232,10 @@ async def test_a_read_signed_in_as_another_account_is_refused(worker, selected):
     assert classify(caught.value)[1] == "account_changed"
 
 
-async def test_a_read_only_connector_refuses_a_send_before_any_worker(worker):
+async def test_a_read_only_connector_refuses_a_send_before_any_worker(worker, monkeypatch):
+    """A connector whose profile names no send persona; every shipped one now sends, so one is made read only here."""
+    profiles = asset_module("agent").CONNECTOR_PROFILES
+    monkeypatch.setitem(profiles, "whatsapp", dataclasses.replace(profiles["whatsapp"], send_agent="", send_subagent=""))
     with pytest.raises(ValueError, match="read only"):
         await DataDriver.loaded("agent").send(_row(connector="whatsapp", browser=BROWSER), thread_key="972541234567", to="", text="hi")
     assert worker.sends == []
@@ -373,3 +378,129 @@ async def test_a_stopped_run_ends_its_worker(harness):
     with pytest.raises(asyncio.CancelledError):
         await task
     assert harness.made[0].exited
+
+
+# ── a channel whose account is a phone number ────────────────────────────────
+
+NUMBER = "972508426401"
+
+
+@pytest.fixture
+def stamps(monkeypatch):
+    """The row's identity, stamped in memory; no other source exists unless a test names one."""
+    others: list = []
+
+    async def stamp(row, *, account_key, identities):
+        row.account_key, row.account_identities = account_key, identities
+
+    async def get_all(_cls, _where=None):
+        return others
+
+    async def owner(_row):
+        return "user-1"
+
+    monkeypatch.setattr("flow_sdk.ingest.driver_runtime.stamp_identity", stamp)
+    monkeypatch.setattr("flow_sdk.builtin.data_source.DataSource.get_all", classmethod(get_all))
+    monkeypatch.setattr("flow_sdk.stream_inbox.projection.owner_of", owner)
+    return others
+
+
+async def _read(row):
+    """One read as the engine runs it: who the row reads as is checked from its start (``identify``)."""
+    await DataDriver.loaded("agent").identify(row)
+    return await DataDriver.loaded("agent").traverse(row, _view())
+
+
+def _whatsapp(identities=(), **more):
+    row = _row(connector="whatsapp", browser=BROWSER)
+    row.account_key, row.account_identities, row.name, row.status, row.created_date = "whatsapp", list(identities), "WhatsApp Web", "active", "2026-12-13"
+    for key, value in more.items():
+        setattr(row, key, value)
+    return row
+
+
+async def test_a_phone_channel_is_stamped_with_its_number_however_the_page_prints_it(worker, selected, stamps):
+    row = _whatsapp()
+    stamps.append(row)
+    worker.receipt = {"high_water": "", "account": "+972 50-842-6401", "items": []}
+    await _read(row)
+    assert (row.account_key, row.account_identities) == ("whatsapp", [NUMBER]), "the key scopes ingested ids: it stays"
+    assert worker.fetches[0]["reads"] == "", "the connector's name is nobody's account"
+
+    worker.receipt = {"high_water": "", "account": NUMBER, "items": []}
+    await _read(row)  # the same account, printed another way
+    assert worker.fetches[1]["reads"] == NUMBER and worker.fetches[1]["account"] == "whatsapp"
+
+
+@pytest.mark.parametrize("named", ["Eran", "You", "", "12345"])
+async def test_a_phone_channel_named_by_anything_but_its_number_is_retried_never_parked(worker, selected, stamps, named):
+    """What parked prod: the same account named "Eran" on one read and by its number on the next."""
+    row = _whatsapp([NUMBER])
+    stamps.append(row)
+    for receipt in ({"high_water": "", "account": named, "items": []}, {"error": "account_changed", "account": named}, {"error": "no_account"}):
+        worker.receipt = receipt
+        with pytest.raises(Exception) as caught:
+            await _read(row)
+        assert classify(caught.value)[0] is SourceHealth.TRANSIENT_ERROR, receipt
+    assert row.account_identities == [NUMBER]
+
+
+async def test_a_phone_channel_signed_in_to_another_number_is_refused(worker, selected, stamps):
+    row = _whatsapp([NUMBER])
+    stamps.append(row)
+    for receipt in ({"high_water": "", "account": "972541234567", "items": []}, {"error": "account_changed", "account": "+972 54-123-4567"}):
+        worker.receipt = receipt
+        with pytest.raises(Exception) as caught:
+            await _read(row)
+        assert classify(caught.value)[1] == "account_changed" and "972541234567" in str(caught.value) and NUMBER in str(caught.value)
+
+
+async def test_a_second_channel_on_the_same_number_is_refused(worker, selected, stamps):
+    first = _whatsapp([NUMBER])
+    second = _whatsapp(id="ds-second", name="WhatsApp again", created_date="2026-12-20")
+    stamps.extend([first, second])
+    worker.receipt = {"high_water": "", "account": NUMBER, "items": []}
+
+    with pytest.raises(Exception) as caught:
+        await _read(second)
+    assert classify(caught.value)[1] == "account_shared" and "WhatsApp Web" in str(caught.value)
+    assert second.account_identities == [], "refused before the number is its own"
+
+    await _read(first)  # the first keeps reading
+    second.account_identities = [NUMBER]  # two channels stamped before the rule existed: the oldest keeps it
+    await _read(first)
+    with pytest.raises(Exception) as caught:
+        await _read(second)
+    assert classify(caught.value)[1] == "account_shared"
+
+    first.status = "disabled"  # a paused channel reads nothing: the number is free
+    await _read(second)
+
+
+async def test_a_channel_named_by_its_page_keeps_the_name(worker, selected, stamps):
+    row = _row(connector="linkedin", browser=BROWSER)
+    stamps.append(row)
+    worker.receipt = {"high_water": "", "account": "Dana Levi", "items": []}
+    await _read(row)
+    assert (row.account_key, row.account_identities) == ("Dana Levi", ["Dana Levi"])
+    await _read(row)
+    assert worker.fetches[1]["reads"] == "Dana Levi"
+
+
+def test_the_reader_is_told_the_number_the_channel_reads():
+    transport = asset_module("agent", "transport")
+    told = "\n".join(transport.account_lines(SimpleNamespace(account="whatsapp", reads=NUMBER)))
+    assert f"this channel reads `{NUMBER}`" in told and "`whatsapp`" not in told
+    assert "this channel reads" not in "\n".join(transport.account_lines(SimpleNamespace(account="whatsapp", reads="")))
+    assert "this channel reads `me@x.io`" in "\n".join(transport.account_lines(SimpleNamespace(account="me@x.io")))
+
+
+def test_our_own_messages_are_addressed_to_the_chats_contact():
+    """What hid a chat from a search by name: every message in the window was ours, so no row said who it was with."""
+    page_batch = asset_module("agent", "page_batch")
+    build = functools.partial(page_batch.items, source="ds", provider="whatsapp", kind="content.message.chat", account="whatsapp")
+    ours = {"conversation": "972508876298", "sender": "Me", "mine": True, "date": "2026-12-20", "time": "18:58", "text": "sales engineer"}
+    theirs = {**ours, "sender": "בן חור", "mine": False, "title": "בן חור"}
+    named, bare, his = build([{**ours, "title": "בן חור"}])[0], build([ours])[0], build([theirs])[0]
+    assert (named["recipients"], bare["recipients"], his["recipients"]) == (['"בן חור" <972508876298>'], [], [])
+    assert named["external_id"] == bare["external_id"], "who it is to is not part of a message's identity: no second copy"

@@ -1676,7 +1676,7 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
         """POST /api/v1/graph/data_source/{id}/items — this source's records, newest first.
 
         Body: ``{"limit"?, "text"?, "since"?}`` (limit default 20). ``text`` keeps the records whose body,
-        title or sender contains it; ``since`` (ISO-8601) is a floor on ``occurred_at``. Item bodies are
+        title, sender, recipient or thread contains it; ``since`` (ISO-8601) is a floor on ``occurred_at``. Item bodies are
         ``PREVIEW_CHARS``-character previews;
         ``body_truncated`` and ``full_body_length`` describe that preview, not storage.
         ``name`` is complete, including original ellipses and newlines. GET each item's
@@ -1729,6 +1729,8 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
         return refuse("AMBIGUOUS_SOURCE", f"{name!r} has several sources — pass --source")
 
     async def recent_items(self, limit: int = 20, *, text: str = "", since: "Optional[datetime]" = None) -> list[dict]:
+        import json  # noqa: PLC0415
+
         from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
         from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
@@ -1736,8 +1738,12 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
         if text:
             likes = [
                 ExpressionNode(op=QueryOp.LIKE, operands=[f, f"%{text}%"])
-                for f in ("body", "name", "author_display", "author_external_id")
+                for f in ("body", "name", "author_display", "author_external_id", "thread_key")
             ]
+            # ``recipients`` is a list: the store hands it back as its JSON text, where a name that is not
+            # ASCII may be written escaped (``\u05d1``) -- so it is looked for both ways.
+            for form in {text, json.dumps(text)[1:-1]}:
+                likes.append(ExpressionNode(op=QueryOp.LIKE, operands=["recipients", f"%{form}%"]))
             terms.append(ExpressionNode(op=QueryOp.OR, operands=likes))
         if since is not None:
             terms.append(ExpressionNode(op=QueryOp.GE, operands=["occurred_at", since.isoformat()]))
@@ -1760,6 +1766,7 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
             "thread_key",
             "author_external_id",
             "author_display",
+            "recipients",
             "occurred_at",
         )
         items = []

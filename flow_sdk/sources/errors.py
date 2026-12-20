@@ -122,6 +122,17 @@ class AccountChanged(Rejected):
         self.found = found
 
 
+class AccountShared(Rejected):
+    """Another channel of the same owner already reads this account: nothing this one read is used, so no
+    message is ingested twice."""
+
+    code = "account_shared"
+
+    def __init__(self, message: str = "", *, account: str = "", **kw) -> None:
+        super().__init__(message or f"another channel already reads {account}", **kw)
+        self.account = account
+
+
 #: The family members a person must act on: refused access, a missing resource, an unsupported operation, a rejected
 #: input. Every other member (unavailable, outcome unknown, a stale cursor) is retried on the next tick.
 NEEDS_A_PERSON: tuple[type[SourceError], ...] = (AccessDenied, NotFound, Unsupported, Rejected)

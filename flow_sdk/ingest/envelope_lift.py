@@ -113,6 +113,14 @@ def data_of(source: Any, item: Any, origin: CloudOrigin) -> Payload:
     return MessageData(**fields)
 
 
+def _addressed(name: str, address: str) -> str:
+    """An addressee as the provider printed it. ``formataddr`` encodes a name that is not ASCII (RFC 2047),
+    which no search by that name finds: such a name is quoted in its own letters instead."""
+    if name.isascii():
+        return formataddr((name, address))
+    return '"{}" <{}>'.format(name.replace("\\", "\\\\").replace('"', '\\"'), address)
+
+
 def lift(source: Any, item: Any) -> Any:
     """The envelope with ``origin`` and ``data`` filled. What it already carries is kept."""
     if item.origin is not None and item.data is not None:
@@ -148,7 +156,7 @@ def envelope_of(item: Any, *, data_source_id: str, provider: str) -> SourceItemS
         permalink=item.origin.url or data.item_permalink,
         thread_key=data.item_thread,
         reply_to_external_id=data.item_reply_to,
-        recipients=[formataddr((p.name or "", p.address or p.origin.key)) for p in getattr(data, "recipients", ())],
+        recipients=[_addressed(p.name or "", p.address or p.origin.key) for p in getattr(data, "recipients", ())],
         files=[f.data.path for f in getattr(data, "attachments", ()) if _rides(f, item.origin) and getattr(f.data, "path", None)],
         raw=getattr(data, "raw", None),
         # Adoption hints: a record that already exists locally as a hub-mirrored row (a help-desk

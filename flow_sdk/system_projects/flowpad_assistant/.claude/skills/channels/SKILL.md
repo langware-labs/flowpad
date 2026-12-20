@@ -38,12 +38,16 @@ flow channels find <channel> ["<text>"] [--since 1h|1d|7d|1w|1m|all] [--limit 20
 ```
 
 It pulls new messages first, then returns the ones whose text, title or sender contains the text,
-newest first: `author_display`, `occurred_at`, `name`, `body` (a 500-character preview),
-`thread_key`, `id`. Answer with who, when and what, in a few lines. Nothing found → say so and
+newest first: `author_display`, `recipients` (who our own message was written to), `occurred_at`, `name`,
+`body` (a 500-character preview), `thread_key`, `id`. Answer with who, when and what, in a few lines. Nothing found → say so and
 offer a wider `--since`; don't guess.
 
 - "Check my LinkedIn", "what's new on Gmail" → leave the text out: the newest messages.
 - "Check my messages" names no channel → those are Flowpad messages (`flowpad-assistance`), not a channel.
+- A name that finds nothing may be saved on the channel in another script (the contact is "בן חור", the
+  request says "Ben Hor"): list the newest with no text and read `author_display` and `recipients` for the
+  same name in its other spelling, then search by that spelling or by its `thread_key`. Say which spelling
+  matched; never pick a different person.
 - "Find Dana" → the name. "What did Dana say about the contract" → the name, then read her hits
   for the subject.
 

@@ -20,7 +20,7 @@ import logging
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Mapping
+from typing import Any, Mapping, Optional
 
 from flow_sdk.builtin.agentic_process.launch_health import (
     LaunchError,
@@ -31,6 +31,7 @@ from flow_sdk.builtin.agentic_process.launch_health import (
 from flow_sdk.ingest.driver_runtime import ingest_run_context, message_files_root
 from flow_sdk.ingest.health import SourceError
 from flow_sdk.sources import BrowserRefused, MessageItem, report_progress
+from flow_sdk.sources.errors import AccountShared
 from flow_sdk.sources.errors import SourceError as ContractError
 
 from .source import NOT_SELECTED, PERSON_FIXES, MachineBrowsers, browser_of, pinned_browser, profile_of
@@ -49,7 +50,9 @@ BATCH_FILENAME = "batch.json"
 class HarnessWorker:
     """The ``WorkerTransport`` the ``agent`` source is handed on this machine."""
 
-    async def fetch(self, *, source_id: str, name: str, config: Mapping[str, Any], mailbox: str, since: str, account: str = "") -> dict:
+    async def fetch(
+        self, *, source_id: str, name: str, config: Mapping[str, Any], mailbox: str, since: str, account: str = "", reads: Optional[str] = None
+    ) -> dict:
         harness = config.get("harness") or None
         target = f"data_source:{source_id}"
         # Pre-flight: a missing or logged-out harness costs a 5s probe, not a PTY.
@@ -58,7 +61,7 @@ class HarnessWorker:
             emit_launch_failed(problem, target)
             raise problem.as_source_error()
         try:
-            return await self._run_fetch(source_id, name, config, harness, mailbox, since, account)
+            return await self._run_fetch(source_id, name, config, harness, mailbox, since, account, account if reads is None else reads)
         except (SourceError, ContractError):  # already says what fixes it: a browser, an account
             raise
         except Exception as exc:  # noqa: BLE001 — classify, never leak
@@ -89,7 +92,9 @@ class HarnessWorker:
 
     # ── the spawn ─────────────────────────────────────────────────────────────
 
-    async def _run_fetch(self, source_id: str, name: str, config: Mapping[str, Any], harness: Any, mailbox: str, since: str, account: str) -> dict:
+    async def _run_fetch(
+        self, source_id: str, name: str, config: Mapping[str, Any], harness: Any, mailbox: str, since: str, account: str, reads: str = ""
+    ) -> dict:
         """Launch through the NAMED agent, the way every preset launch does, so the Agent's persona
         (worker, model, permission mode, subagents) is what runs."""
         from flow_sdk.builtin.agent_registry import get_agent_local_deployment  # noqa: PLC0415
@@ -100,7 +105,7 @@ class HarnessWorker:
             deployment = await get_agent_local_deployment(agent_name)
         except LookupError as exc:
             raise SourceError.config("unknown_agent", str(exc)) from exc
-        row = SimpleNamespace(id=source_id, account=account)
+        row = SimpleNamespace(id=source_id, account=account, reads=reads)
         machine = await asyncio.to_thread(MachineBrowsers.read) if profile_of(config).browser else MachineBrowsers()
         browser = browser_of(config, machine)  # refused before a worker is spent: none selected
         pinned = pinned_browser(config, machine)
@@ -260,6 +265,33 @@ async def refuse_shared(source_id: str, config: Mapping[str, Any], browser: str,
         raise BrowserRefused(f"{first.name} already reads through this browser: pick another one", code="browser_shared", browser=browser)
 
 
+async def refuse_same_account(source_id: str, config: Mapping[str, Any], account: str) -> None:
+    """Two channels of one service that read ONE account ingest every message twice: only the first keeps
+    it, the other is refused before anything it read is used. First is the oldest of the same owner's
+    channels that already read this account; a channel reading it for the first time is never first."""
+    from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
+    from flow_sdk.stream_inbox.projection import owner_of  # noqa: PLC0415
+
+    connector = str(config.get("connector") or "")
+    wanted = account.strip().casefold()
+
+    def reads_it(row: Any) -> bool:
+        if str((row.config or {}).get("connector") or "") != connector or getattr(row, "status", "") == "disabled":
+            return False
+        return wanted in {str(v).strip().casefold() for v in getattr(row, "account_identities", None) or []}
+
+    rows = await DataSource.get_all({"provider": "agent"}) or []
+    mine = next((r for r in rows if str(r.id) == source_id), None)
+    owner = await owner_of(mine) if mine is not None else None
+    others = [r for r in rows if str(r.id) != source_id and reads_it(r) and (mine is None or await owner_of(r) == owner)]
+    if not others:
+        return
+    first = min(others, key=lambda r: str(getattr(r, "created_date", "") or ""))
+    if mine is not None and reads_it(mine) and str(getattr(mine, "created_date", "") or "") <= str(getattr(first, "created_date", "") or ""):
+        return  # this one is the oldest: the other is the one refused, on its own read
+    raise AccountShared(f"{first.name} already reads this account ({account}): one channel per account", account=account)
+
+
 # ── the contract a worker is handed ──────────────────────────────────────────
 
 
@@ -346,8 +378,8 @@ def account_lines(source: Any) -> list[str]:
     """Who the channel reads as: the worker names the signed-in account in its receipt (``account``),
     and checks it FIRST -- another account reads nothing (two accounts never mix in one channel)."""
     lines = ["- before reading, find the account this session is signed in as and put it in the receipt as `account`"]
-    if source.account:
-        lines.append(f"- this channel reads `{source.account}`: signed in as anyone else, read nothing and write the receipt "
+    if reads := getattr(source, "reads", source.account):
+        lines.append(f"- this channel reads `{reads}`: signed in as anyone else, read nothing and write the receipt "
                      'with `"error": "account_changed"` and that `account`')
     return lines
 

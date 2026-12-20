@@ -16,6 +16,7 @@ outcome, and it comes back with no ``sent_at``.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Annotated, Any, AsyncGenerator, ClassVar, Mapping, Optional, Protocol, Union
@@ -62,6 +63,9 @@ class ConnectorProfile:
     send_subagent: str = ""
     #: Read through a browser rather than a connector: the source's config names the browser driver.
     browser: bool = False
+    #: How the channel's own account is named: ``"phone"`` = its number, digits only. A page prints one
+    #: account many ways (a profile name, "You", the number); only the number is the same on every read.
+    account_form: str = ""
 
 
 CONNECTOR_PROFILES: dict[str, ConnectorProfile] = {
@@ -81,7 +85,7 @@ CONNECTOR_PROFILES: dict[str, ConnectorProfile] = {
     # Read only: sending from a person's own number is a decision of its own.
     "whatsapp": ConnectorProfile(
         kind="content.message.chat", mailbox_noun="chat list", default_mailbox="chats",
-        agent="whatsapp-reader", subagent="whatsapp_analyzer", browser=True,
+        agent="whatsapp-reader", subagent="whatsapp_analyzer", browser=True, account_form="phone",
     ),
     "telegram": ConnectorProfile(
         kind="content.message.chat", mailbox_noun="chat list", default_mailbox="chats",
@@ -96,10 +100,39 @@ PERSON_FIXES = {
     "no_connector": "the harness has no connector for this channel in this session",
     "no_browser": "the worker's browser is not connected",
     "signed_out": "the browser is not signed in to this channel",
+    "no_account": "the reader could not read this account's own number on the page",
 }
-#: Of those, the ones that pass on their own — the browser comes back with Chrome — so a fetch retries
-#: on the next pass instead of parking the source.
-PASSING = {"no_browser"}
+#: Of those, the ones that pass on their own — the browser comes back with Chrome, the next run reads
+#: the number — so a fetch retries on the next pass instead of parking the source.
+PASSING = {"no_browser", "no_account"}
+
+
+def phone_of(value: Any) -> str:
+    """A phone number as its digits (``+972 50-842-6401`` is ``972508426401``), or "" for anything that
+    is not one: a name, "You", a number too short or too long to be a phone's."""
+    text = str(value or "").strip()
+    digits = re.sub(r"\D", "", text)
+    return digits if 7 <= len(digits) <= 15 and not any(c.isalpha() for c in text) else ""
+
+
+def account_named(config: Mapping[str, Any], reported: Any) -> str:
+    """The account a worker's receipt names, in the one form this connector's account is known by. A
+    ``phone`` connector's is its number: a receipt that names anything else is a read that did not find
+    out who it is, never another account -- so it is retried, and the channel is not parked."""
+    if profile_of(config).account_form != "phone":
+        return str(reported or "")
+    if number := phone_of(reported):
+        return number
+    raise SourceUnavailable(PERSON_FIXES["no_account"])
+
+
+def account_read(binding: SourceBinding) -> str:
+    """What a worker is told this channel reads: the number a ``phone`` connector was stamped with ("" until
+    its first read -- its ``account_key`` is the connector's name, which is nobody's account), else the
+    account key."""
+    if profile_of(binding.config).account_form != "phone":
+        return binding.account_key
+    return next((n for n in map(phone_of, binding.account_identities) if n), "")
 
 
 def profile_of(config: Mapping[str, Any]) -> ConnectorProfile:
@@ -179,10 +212,13 @@ def browser_of(config: Mapping[str, Any], machine: Optional[MachineBrowsers] = N
 class WorkerTransport(Protocol):
     """A harness worker, as the application launches one."""
 
-    async def fetch(self, *, source_id: str, name: str, config: Mapping[str, Any], mailbox: str, since: str, account: str = "") -> dict:
+    async def fetch(
+        self, *, source_id: str, name: str, config: Mapping[str, Any], mailbox: str, since: str, account: str = "", reads: Optional[str] = None
+    ) -> dict:
         """Run one fetch; the worker's receipt (``high_water``, ``error``) with ``items``: the messages it
         read, as ``MessageItem``s. ``account``: what the source knows its own account by, for a worker
-        that must mark our own messages."""
+        that must mark our own messages. ``reads``: the account the worker is told this channel reads
+        ("" = not known yet; ``None`` = ``account``)."""
         ...
 
     async def send(
@@ -332,7 +368,7 @@ class AgentSource(MessageSource):
         since = cursor[len(_RESUME):] if cursor else (query.since.isoformat() if query.since else "")
         receipt = await self.worker.fetch(
             source_id=self.binding.source_id, name=self.binding.name, config=self.config, mailbox=query.conversation.key, since=since,
-            account=self.binding.account_key,
+            account=self.binding.account_key, reads=account_read(self.binding),
         )
         reported = str(receipt.get("error") or "")
         browser = str(receipt.get("browser") or "")
@@ -341,13 +377,23 @@ class AgentSource(MessageSource):
         if reported == "signed_out":
             raise BrowserRefused(PERSON_FIXES[reported], code="browser_signed_out", browser=browser)
         if reported == "account_changed":
-            raise AccountChanged(expected=self.binding.account_key, found=str(receipt.get("account") or "another account"))
+            # The worker's word is checked like any account it names: one it could not name is retried.
+            found = account_named(self.config, receipt.get("account")) or "another account"
+            expected = account_read(self.binding) or self.binding.account_key
+            if found == expected:
+                raise SourceUnavailable("the reader refused the account this channel reads")
+            raise AccountChanged(expected=expected, found=found)
         if reported:
             if fix := PERSON_FIXES.get(reported):
                 raise (SourceUnavailable if reported in PASSING else AccessDenied)(fix)
             raise SourceUnavailable(f"the ingest agent reported: {reported}")
         # Who the page is signed in as, checked before a single message is used: two accounts never mix.
-        await reads_as(str(receipt.get("account") or ""))
+        account = account_named(self.config, receipt.get("account"))
+        if account and profile_of(self.config).account_form:
+            from .transport import refuse_same_account  # noqa: PLC0415 -- the application's rows
+
+            await refuse_same_account(self.binding.source_id, self.config, account)
+        await reads_as(account)
         items = tuple(receipt.get("items") or ())
         stamps = [item.data.sent_at for item in items if getattr(item.data, "sent_at", None) is not None]
         high_water = str(receipt.get("high_water") or "") or (max(stamps).isoformat() if stamps else "")
@@ -391,4 +437,4 @@ class AgentSource(MessageSource):
         raise Unsupported("the agent transport replies into a thread; send to the conversation instead")
 
 
-__all__ = ["CONNECTOR_PROFILES", "DEFAULT_BROWSER", "MachineBrowsers", "NOT_SELECTED", "PERSON_FIXES", "browser_of", "pinned_browser", "AgentSendData", "AgentSentData", "AgentSource", "ConnectorProfile", "WorkerTransport", "profile_of"]
+__all__ = ["CONNECTOR_PROFILES", "DEFAULT_BROWSER", "MachineBrowsers", "NOT_SELECTED", "PERSON_FIXES", "account_named", "account_read", "browser_of", "phone_of", "pinned_browser", "AgentSendData", "AgentSentData", "AgentSource", "ConnectorProfile", "WorkerTransport", "profile_of"]

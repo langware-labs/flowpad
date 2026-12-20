@@ -50,6 +50,9 @@ with yourself. A group row usually shows a member's name before its last
 message. If a chat you opened turns out to be a group (its header lists
 members, or opens "Group info"), record nothing from it and go on.
 
+A row whose last activity is a call, a photo or a sticker still holds the text
+messages before it: it counts by its time like any other row.
+
 Opening a chat marks it as read on WhatsApp. So open only the chats you are
 going to record, one at a time, and never open one twice.
 
@@ -94,16 +97,18 @@ Write what you read to one JSON file — with a serializer, never by hand:
 # observed.py — run it with python3
 import json
 observed = [
-    {"conversation": "972541234567", "sender": "Dana Levi", "sender_id": "972541234567",
+    {"conversation": "972541234567", "title": "Dana Levi", "sender": "Dana Levi", "sender_id": "972541234567",
      "date": "2026-11-20", "time": "23:55", "text": "the message text, copied exactly"},
-    {"conversation": "972541234567", "sender": "Me", "mine": True,
+    {"conversation": "972541234567", "title": "Dana Levi", "sender": "Me", "mine": True,
      "date": "2026-11-20", "time": "23:58", "text": "a message the signed-in account wrote"},
 ]
 json.dump(observed, open("/tmp/wa_observed.json", "w"), ensure_ascii=False)
 ```
 
 `conversation` and the contact's `sender_id` are the chat's phone number,
-digits only. `text` is the message exactly as shown: every character, emoji,
+digits only. `title` is the contact's name as the chat's header prints it, the
+same on every message of that chat — yours too: it is how a chat is found by
+who it is with. `text` is the message exactly as shown: every character, emoji,
 line break and right-to-left text as it is. Do not translate, shorten, tidy or
 join messages. `time` is copied as the page prints it.
 
@@ -126,12 +131,21 @@ receipt's `error`.
 A single JSON file at the receipt path in your run details:
 
 ```json
-{"high_water": "2026-11-20T21:55:00+00:00", "account": "Dana Levi", "error": null}
+{"high_water": "2026-11-20T21:55:00+00:00", "account": "972501234567", "error": null}
 ```
 
 - `high_water` — what the script printed, or `null` when the batch is empty.
-- `error` — `null` on success; `no_browser`, `signed_out`, or verbatim stderr.
-- `account` — the account this session is signed in as, as the page names it (its own profile or account menu): checked before anything is read. When the run names the account this channel reads and the page is signed in as another, read nothing: write `[]` to the batch and the receipt with `"error": "account_changed"` and that `account`.
+- `error` — `null` on success; `no_browser`, `signed_out`, `no_account`, or verbatim stderr.
+- `account` — the signed-in account's own **phone number**, digits only, country
+  code included (`+972 50-842-6401` is `972508426401`): find it before anything
+  is read, in the account's own profile (Settings → Profile, or the profile
+  picture at the top of the chat list), and close that panel again. Always the
+  number — never the profile name, never "You", never a contact's number. If
+  the page does not show the account's number, read nothing: write `[]` to the
+  batch and the receipt with `"error": "no_account"`. When the run names the
+  number this channel reads and the page is signed in to another, read nothing:
+  write `[]` to the batch and the receipt with `"error": "account_changed"` and
+  that `account`.
 
 Nothing new is a good outcome: write `[]` to the batch path and the receipt
 with `high_water: null`, `error: null`. Leave the tab open: the next run uses

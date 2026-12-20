@@ -10,7 +10,9 @@ browser's local time; it becomes UTC here, not in a model's head.
     python page_batch.py --source <data_source_id> --provider <p> --kind <k> [--account <a>] [--media <dir>] --in observed.json --out batch.json
 
 ``observed.json`` is a list of ``{conversation, sender, date: "YYYY-MM-DD", time: "11:55 PM" | "23:55", text}``
-in page order, with optional ``mine`` (the signed-in account wrote it), ``sender_id``,
+in page order, with optional ``mine`` (the signed-in account wrote it), ``sender_id``, ``title`` (what
+the page calls the conversation: a chat's contact -- who our own messages there were written to, kept as
+their recipient, so a chat is found by its contact's name whoever wrote in it),
 ``permalink`` and ``files`` — media the worker saved from the page, by path. With ``--media`` each
 file is moved into that folder under a name built from the message's identity, so the same media
 read twice is one file. ``--account`` is what the source knows its own account by: a ``mine`` message is
@@ -59,9 +61,15 @@ def items(observed: list[dict], *, source: str, provider: str, kind: str, accoun
             "external_id": f"{conversation}:{digest}", "name": "", "body": text, "occurred_at": at,
             "author_display": sender, "author_external_id": account if account and row.get("mine") else str(row.get("sender_id") or sender),
             "thread_key": conversation, "permalink": row.get("permalink") or None,
+            "recipients": [_addressed(title, conversation)] if (title := str(row.get("title") or "").strip()) and row.get("mine") else [],
             "files": [home for n, path in enumerate(row.get("files") or ()) if (home := _keep(Path(path), media, f"{digest}-{n}"))],
         })
     return out
+
+
+def _addressed(name: str, address: str) -> str:
+    """``name <address>`` with the name in its own letters: a search finds a Hebrew name, never its encoding."""
+    return '"{}" <{}>'.format(name.replace("\\", "\\\\").replace('"', '\\"'), address)
 
 
 def _body(text: str) -> str:

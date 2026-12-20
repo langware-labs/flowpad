@@ -337,6 +337,7 @@ def binding_of(
         source_id=str(getattr(row, "id", "") or ""),
         name=str(getattr(row, "provider", "") or ""),
         account_key=str(getattr(row, "account_key", "") or ""),
+        account_identities=[str(v) for v in getattr(row, "account_identities", None) or [] if v],
         config=config,
         credentials=credentials,
         persona=persona or Persona(),
@@ -1139,7 +1140,9 @@ class DriverRuntime:
             await stamp_identity(row, account_key=str(getattr(row, "account_key", "") or found[0]), identities=found)
             return
         if not known & {f.strip().casefold() for f in found}:
-            expected = str(getattr(row, "account_key", "") or (getattr(row, "account_identities", None) or [""])[0])
+            # A key that is not one of the account's names (a browser channel's is its connector) names nobody.
+            key, names = str(getattr(row, "account_key", "") or ""), [str(v) for v in getattr(row, "account_identities", None) or [] if v]
+            expected = key if key.strip().casefold() in known or not names else names[0]
             raise AccountChanged(expected=expected, found=found[0], provider=self.provider)
 
     async def _stamp(self, row: Any, source: Source) -> bool:
