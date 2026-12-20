@@ -14,9 +14,8 @@ const BE = `http://localhost:${process.env.SS_BE_PORT || '6002'}`;
 const PROMPT =
   'Start two subagents in parallel and wait for both. Do not do the work yourself. ' +
   'Subagent "Count files": begin every message with COUNT:, list the files in the current folder and say how many there are. ' +
-  'Subagent "Spell word": begin every message with SPELL:, do these steps one at a time and before each step say in one ' +
-  'short sentence what you are about to do: 1) use a shell command to print the word PINEAPPLE, 2) use a shell command ' +
-  'to count its letters, 3) report the word and its length. ' +
+  'Subagent "Spell word": begin every message with SPELL:, before running the command say in one short sentence what you ' +
+  'are about to do: 1) use a shell command to print the word PINEAPPLE and its letter count, 2) report the word and its length. ' +
   'When both are done, reply with one line starting with FINISHED: and both answers. Never write COUNT: or SPELL: yourself.';
 
 let projectId = '';
@@ -76,12 +75,12 @@ for (const mode of ['vibe', 'standard'] as const) {
     // Main chat, once both are done: one launch row per subagent and the main answer, none of
     // their output.
     await panel.getByTestId('subagent-back').click();
-    await expect(answers.filter({ hasText: 'FINISHED:' })).toBeVisible();
     await expect(launches.filter({ hasText: 'Count files' })).toHaveCount(1);
     await expect(launches.filter({ hasText: 'Spell word' })).toHaveCount(1);
-    await expect(answers.filter({ hasText: /COUNT:|SPELL:/ })).toHaveCount(0);
     await expect(entries.filter({ hasText: 'Count files' }).getByTestId('subagent-dismiss')).toBeVisible();
     await expect(spell.getByTestId('subagent-dismiss')).toBeVisible();
+    await expect(answers.filter({ hasText: 'FINISHED:' })).toBeVisible();
+    await expect(answers.filter({ hasText: /COUNT:|SPELL:/ })).toHaveCount(0);
 
     // A finished subagent still opens on its own stream, with its report and not the main answer.
     await spell.click();
