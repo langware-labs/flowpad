@@ -122,6 +122,17 @@ def test_json_spawn_args_read_prompt_from_stdin():
     assert env == {"FOO": "bar"}
 
 
+def test_interactive_fork_names_no_add_dirs():
+    # codex 0.178.0 exits with "Cannot verify custom rules or additional directories
+    # when forking a saved thread" when a fork launch carries --add-dir.
+    cmd = CodexAgentOptions(workdir="/repo", add_dirs=["/extra"], json_stream=False, ephemeral=False)
+    cmd.configure_fork("parent-session")
+    argv, _ = cmd.to_spawn_args()
+
+    assert "--add-dir" not in argv
+    assert argv[-2:] == ["fork", "parent-session"]
+
+
 def test_interactive_spawn_args_use_bare_codex():
     cmd = CodexAgentOptions(
         session_id="abc-123",
