@@ -4360,6 +4360,10 @@ async def conversation_transcript() -> ApiResponse:
             since=since,
             thread_id=thread_id,
         )
+        from flow_sdk.app.actions.help_task_status import open_tasks  # noqa: PLC0415
+
+        # Reading a conversation shows its open tasks: a reader that sends nothing still sees the work open in it.
+        data["open_tasks"] = await open_tasks(str(conv.id))
         return ApiSuccessResponse(data=data)
     except Exception as e:
         logger.error("[flow_message_action] conversation-transcript error: %s", e, exc_info=True)

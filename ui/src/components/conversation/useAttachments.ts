@@ -55,6 +55,8 @@ const STRUCTURAL_ATTACHMENT_TYPES = new Set([
   // An invitation to a Flowpad event and its answer: the event card is their one rendering.
   EVENT_INVITE_TYPE,
   EVENT_ANSWER_TYPE,
+  // What a message says happened to a task (an agent's `--outcome`): the task's own status shows it.
+  'task_outcome',
 ]);
 
 /** One downloadable attachment, resolved into everything a chip needs to render

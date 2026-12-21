@@ -142,7 +142,15 @@ async def require_assignable_task(action_name: str) -> tuple[Task, RequestInfo, 
         raise HTTPException(status_code=403, detail=f"Cloud login required to {action_name}")
 
     task, request_info, body = await _target_task(action_name)
-    return task, request_info, body, normalize_email((creds.user or {}).get("email"))
+    return task, request_info, body, _signed_in_email(creds)
+
+
+def _signed_in_email(creds=None) -> str | None:
+    """The signed-in hub user's email, from the stored credentials."""
+    from flow_sdk.cli.auth.credentials import load_credentials  # noqa: PLC0415
+
+    creds = creds or load_credentials()
+    return normalize_email(((creds.user if creds else None) or {}).get("email"))
 
 
 async def _target_task(action_name: str) -> tuple[Task, RequestInfo, dict]:
@@ -229,15 +237,42 @@ async def assign_task() -> ApiResponse:
     user_id = recipient_user_id(body.get("user_id"))
     if not email and not user_id:
         raise HTTPException(status_code=400, detail="assign-task: 'user_id' or 'email' required")
-    message = str(body.get("message") or "").strip() or None
+    try:
+        data = await hand_over(
+            task,
+            user_id=user_id,
+            email=email,
+            name=str(body.get("name") or "").strip(),
+            message=str(body.get("message") or "").strip() or None,
+            someone_typeid=request_info.someone_typeid,
+            owner_email=owner_email,
+        )
+    except HubError as e:
+        return e.fail_response("Could not assign the task")
+    return ApiSuccessResponse(data=data)
 
+
+async def hand_over(
+    task: Task,
+    *,
+    user_id: str | None,
+    email: str | None,
+    name: str = "",
+    message: str | None = None,
+    someone_typeid,
+    owner_email: str | None = None,
+) -> dict:
+    """Make that person ``task``'s assignee: on the hub first (a refusal there raises ``HubError`` and
+    leaves the task as it was), then here. The one hand-over, for ``assign-task`` and for a message that
+    hands its task over (``add_message``'s ``hand_to``)."""
     from flow_sdk.builtin import task_changes  # noqa: PLC0415
     from flow_sdk.tasks.identity import local_user_id  # noqa: PLC0415
 
     prior = await task_changes.before(task)
     if prior is not None:
-        prior[task_changes.ASSIGNEE_NAME] = str(body.get("name") or "").strip() or (await _known_name(user_id) if not email else "")
+        prior[task_changes.ASSIGNEE_NAME] = name or (await _known_name(user_id) if not email else "")
     my_id = local_user_id() or None
+    owner_email = owner_email or _signed_in_email()
     reporter_id, reporter = task.reporter_as(my_id, owner_email)
     mine = Task.same_person(user_id, email, my_id, owner_email)
     hand_back = task.remote and task.is_reporter(user_id, email)
@@ -249,23 +284,21 @@ async def assign_task() -> ApiResponse:
         # Persist the latched ``remote=True`` silently until the handover itself lands
         # so the UI never sees a cloud chip still attributed to the old assignee.
         if not mine and not hand_back:
-            await _grant_assignee(
-                task, email, message, request_info.someone_typeid, user_id=user_id, notify=False
-            )
+            await _grant_assignee(task, email, message, someone_typeid, user_id=user_id, notify=False)
         if task.remote:
             await HubProxy.call("PUT", BuiltinEntityType.TASK, task.id, payload=stamps, strict=True)
-    except HubError as e:
+    except HubError:
         if not was_remote and task.remote:
             # The share above saved the row silently and left it clean, so a save here
             # would announce nothing: announce it, or the UI keeps showing a local task.
             await task.notify_updated()
-        return e.fail_response("Could not assign the task")
+        raise
 
     for field, value in stamps.items():
         setattr(task, field, value)
     with task_changes.measured_from(prior):
-        await task.save(request_info.someone_typeid)
-    return ApiSuccessResponse(data={"self": mine, "assignee_id": user_id, "assignee": email})
+        await task.save(someone_typeid)
+    return {"self": mine, "assignee_id": user_id, "assignee": email}
 
 
 async def assign_on_hub(

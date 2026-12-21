@@ -138,9 +138,9 @@ async def set_task_status(request: Request):
         )
     except HelpTaskStatusError as exc:
         return ApiFailResponse(message=str(exc))
-    return ApiSuccessResponse(
-        data={"id": task.id, "title": task.title, "status": str(task.status), "conversation_id": task.conversation_id}
-    )
+    from flow_sdk.app.actions.help_task_status import summary  # noqa: PLC0415
+
+    return ApiSuccessResponse(data=await summary(task))
 
 
 @router.post("/tasks/{task_id}/{verb}")

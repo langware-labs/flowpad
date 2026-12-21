@@ -11,6 +11,7 @@ import {
   QueryRequest,
   Task,
   TypeId,
+  isSelfAssigned,
   isTaskAssignee,
   isTaskReporter,
   normalizeEmail,
@@ -327,12 +328,24 @@ function TaskDoneLines({ task, onClosed }: { task: Task; onClosed: () => void })
   );
 }
 
+/** What a person picks on a task: New | In progress | Done, and Waiting for reply when someone else asked
+ *  for it — it then waits for them. Nothing sets Waiting but this pick (or an agent's named outcome). */
+type PickedStatus = TaskStatusFamily | typeof TaskStatus.WAITING_REPLY;
+
+function pickableStatuses(task: Task): PickedStatus[] {
+  if (!taskReporter(task) || isSelfAssigned(task)) return [...STATUS_FAMILIES];
+  return [TaskStatus.TO_DO, TaskStatus.IN_PROGRESS, TaskStatus.WAITING_REPLY, TaskStatus.DONE];
+}
+
+const pickedStatus = (task: Task): PickedStatus =>
+  task.status === TaskStatus.WAITING_REPLY ? TaskStatus.WAITING_REPLY : statusFamily(task.status);
+
 /** A status pick, for both status controls: Done on a task someone else asked for opens the closing prompt
  *  ({@link TaskDonePrompt}) instead of closing it; any other pick is set at once. */
 function useStatusPick(task: Task) {
   const me = useTaskViewer();
   const [closing, setClosing] = useState(false);
-  const asksLine = (status: TaskStatusFamily) => status === TaskStatus.DONE && needsDoneMessage(task, me);
+  const asksLine = (status: PickedStatus) => status === TaskStatus.DONE && needsDoneMessage(task, me);
   return { closing, setClosing, asksLine };
 }
 
@@ -365,14 +378,14 @@ export function TaskStatusMenu({ task, readOnly }: { task: Task; readOnly?: bool
   // while the menu is still closing, the menu's own dismissal would close it at once.
   const prompting = useRef(false);
   if (readOnly || isDelegatedTask(task)) return <TaskStatusChip status={task.status} />;
-  const current = statusFamily(task.status);
+  const current = pickedStatus(task);
   return (
     <DropdownMenu>
       <TaskDonePrompt task={task} open={closing} onOpenChange={setClosing}>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            className={`${CHIP_LAYOUT} ${STATUS_FAMILY_CHIP[current]}`}
+            className={`${CHIP_LAYOUT} ${STATUS_FAMILY_CHIP[statusFamily(current)]}`}
             title={t`Change status`}
             data-testid="task-status-chip"
           >
@@ -390,7 +403,7 @@ export function TaskStatusMenu({ task, readOnly }: { task: Task; readOnly?: bool
           requestAnimationFrame(() => setClosing(true));
         }}
       >
-        {STATUS_FAMILIES.map((status) => (
+        {pickableStatuses(task).map((status) => (
           <DropdownMenuItem
             key={status}
             disabled={status === current}
@@ -408,17 +421,17 @@ export function TaskStatusMenu({ task, readOnly }: { task: Task; readOnly?: bool
   );
 }
 
-/** A task's status in the open — New | In progress | Done, the current one lit — set in one click.
+/** A task's status in the open — New | In progress | (Waiting for reply) | Done, the current one lit — set in one click.
  *  Read-only (the chip) for a delegated task and for someone who cannot edit it. */
 export function TaskStatusSwitch({ task, readOnly }: { task: Task; readOnly?: boolean }) {
   const { closing, setClosing, asksLine } = useStatusPick(task);
   if (readOnly || isDelegatedTask(task)) return <TaskStatusChip status={task.status} />;
-  const current = statusFamily(task.status);
+  const current = pickedStatus(task);
   const lit =
     current === TaskStatus.TO_DO
       ? 'border border-border bg-background text-foreground shadow-sm'
-      : STATUS_FAMILY_CHIP[current];
-  const pick = (status: TaskStatusFamily) => {
+      : STATUS_FAMILY_CHIP[statusFamily(current)];
+  const pick = (status: PickedStatus) => {
     if (status === current) return;
     if (asksLine(status)) setClosing(true);
     else void setTaskStatus(task, status);
@@ -426,7 +439,7 @@ export function TaskStatusSwitch({ task, readOnly }: { task: Task; readOnly?: bo
   return (
     <TaskDonePrompt task={task} open={closing} onOpenChange={setClosing}>
       <StatusSwitchBar
-        options={STATUS_FAMILIES.map((status) => ({ value: status, label: statusLabel(status) }))}
+        options={pickableStatuses(task).map((status) => ({ value: status, label: statusLabel(status) }))}
         value={current}
         litClassName={lit}
         onPick={pick}

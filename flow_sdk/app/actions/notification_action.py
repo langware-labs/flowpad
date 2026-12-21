@@ -1377,6 +1377,21 @@ async def handle_add_message(
         from flow_sdk.schema.data_spec.process_call_spec import call_attachment  # noqa: PLC0415
 
         raw_attachments = [*raw_attachments, call_attachment(prompt_call(call_prompt))]
+    # A message that says what it does to a task (``task_id`` + ``outcome`` / ``hand_to``): checked whole
+    # here, before anything is written, and carried on the message as a value both machines apply.
+    outcome_task, hand_to = None, _json_field(body.get("hand_to") or {}, {})
+    if body.get("task_id") or body.get("outcome") or hand_to:
+        from flow_sdk.app.actions.help_task_status import HelpTaskStatusError, carried_outcome  # noqa: PLC0415
+
+        try:
+            if is_draft:
+                raise HelpTaskStatusError("nothing changed: a draft moves no task; send it with its outcome")
+            outcome_task, carried = await carried_outcome(
+                conv.id, str(body.get("task_id") or "").strip(), str(body.get("outcome") or "").strip(), bool(hand_to)
+            )
+        except HelpTaskStatusError as exc:
+            return ApiFailResponse(message=str(exc), status_code=400)
+        raw_attachments = [*raw_attachments, carried]
     if raw_attachments:
         from flow_sdk.builtin.flow_message import FlowMessage, check_sent_values  # noqa: PLC0415
 
@@ -1416,6 +1431,10 @@ async def handle_add_message(
             someone_typeid=someone_typeid,
         )
         if hub_response is not None:
+            if isinstance(hub_response.data, dict):
+                from flow_sdk.app.actions.help_task_status import open_tasks  # noqa: PLC0415
+
+                hub_response.data["open_tasks"] = await open_tasks(str(conv.id))  # a plain send answers them too
             return hub_response
 
     if raw_attachments:
@@ -1496,12 +1515,29 @@ async def handle_add_message(
 
         reply_fm.delivery_status = DeliveryStatus.PENDING_SEND.value
 
+    if outcome_task is not None and hand_to:
+        # The last thing that can refuse: a hand-over the hub turns down sends nothing and changes nothing.
+        from flow_sdk.app.actions.task_assign_action import hand_over  # noqa: PLC0415
+        from flow_sdk.builtin.user import normalize_email, recipient_user_id  # noqa: PLC0415
+        from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
+
+        try:
+            await hand_over(
+                outcome_task,
+                user_id=recipient_user_id(hand_to.get("user_id")),
+                email=normalize_email(hand_to.get("email")),
+                name=str(hand_to.get("name") or "").strip(),
+                someone_typeid=someone_typeid,
+            )
+        except HubError as e:
+            return e.fail_response("Nothing sent: could not hand the task over")
+
     reply_fm = await reply_fm.save(someone_typeid)
 
     if not is_draft:
         from flow_sdk.app.actions.help_task_status import act_on  # noqa: PLC0415
 
-        await act_on(reply_fm, sent_here=True)  # an action I sent (Fixed / Need info / an answer) moves its help task
+        await act_on(reply_fm, sent_here=True)  # the outcome this message carries moves its task; no outcome, no move
 
     if reply_fm.thread_root_id and not is_draft:
         from flow_sdk.stream_inbox.native_threads import project_native_thread  # noqa: PLC0415
@@ -1537,7 +1573,10 @@ async def handle_add_message(
 
         emit_conversation_message_tag(str(reply_fm.id), str(conv.id))
 
-    return ApiSuccessResponse(data=_fm_response_fields(reply_fm, conv))
+    from flow_sdk.app.actions.help_task_status import open_tasks  # noqa: PLC0415
+
+    # What the conversation's tasks are NOW, read back: a sender sees what its message left open.
+    return ApiSuccessResponse(data={**_fm_response_fields(reply_fm, conv), "open_tasks": await open_tasks(str(conv.id))})
 
 
 async def _run_if_hosted_here(session_id: str) -> None:

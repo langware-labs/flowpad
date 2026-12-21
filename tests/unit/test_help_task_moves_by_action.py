@@ -1,5 +1,5 @@
-"""A person task follows whose turn it is: the assignee's message → waiting_reply, anyone else's → to_do; a
-form (Fixed / Need info / Works / Still happening) says it outright; an older message never moves it.
+"""A person's task moves only by an outcome named for it: on a message (``task_id`` + ``outcome``, carried as a
+value both machines apply) or by hand (``flow task status``). A plain message moves nothing, whoever wrote it.
 
 These drive the real send handler and the real arrival path (real entities, real persistence, no mocks).
 """
@@ -21,7 +21,7 @@ from flow_sdk.fs_store.record_paths import (
     set_default_records_data_root,
     set_default_records_root,
 )
-from flow_sdk.schema.data_spec.message_form_spec import FormAnswers, MessageForm, answers_attachment, form_attachment
+from flow_sdk.schema.data_spec.task_outcome_spec import TaskOutcome, outcome_attachment
 from flow_sdk.schema.data_spec.task_spec import TaskKind, TaskStatus, status_family
 
 pytestmark = [pytest.mark.timeout(30)]  # do not increase timeout without approval
@@ -50,8 +50,11 @@ def records_root(tmp_path):
         default_service_config.development = prev_dev
 
 
+ASKER = "asker@example.com"
+
+
 async def _help_task(
-    *, assignee: str, status: str = TaskStatus.TO_DO.value, kind: TaskKind = TaskKind.VIBE
+    *, assignee: str, status: str = TaskStatus.TO_DO.value, kind: TaskKind = TaskKind.VIBE, reporter: str | None = ASKER
 ) -> tuple[str, Task]:
     conv_id = str(uuid.uuid4())
     await Conversation.model_validate({"id": conv_id, "remote": False}).save(None)
@@ -60,6 +63,7 @@ async def _help_task(
         title=f"help {conv_id[:6]}",
         kind=kind,
         assignee=assignee,
+        reporter=reporter,
     )
     task.link_conversation(conv_id)
     task.status = status
@@ -98,94 +102,104 @@ def test_waiting_reply_is_still_open():
     assert status_family(TaskStatus.WAITING_REPLY.value) == TaskStatus.IN_PROGRESS.value
 
 
-def _form(form_id: str) -> dict:
-    field = (
-        {"id": "help_result", "label": "Did it work?", "type": "buttons", "options": ["Works", "Still happening"]}
-        if form_id.startswith("help-check")
-        else {"id": "help_answer", "label": "Your answer", "type": "long_text"}
-    )
-    return form_attachment(MessageForm(form_id=form_id, title="Check", fields=[field]))
+async def _send(conv_id: str, sender: str, text: str = "", **outcome) -> dict:
+    """A message I send; ``task_id`` / ``outcome`` / ``hand_to`` say what it does to a task. The answer's body."""
+    response = await handle_add_message({"conversation_id": conv_id, "message": text or "-", **outcome}, sender)
+    return response.model_dump(mode="json")
 
 
-async def _send(conv_id: str, sender: str, text: str = "", attachment: dict | None = None) -> None:
-    body = {"conversation_id": conv_id, "message": text or "-"}
-    if attachment:
-        body["attachment"] = [attachment]
-    await handle_add_message(body, sender)
+def _carrying(task: Task, outcome: str) -> dict:
+    return {"attachment": [outcome_attachment(TaskOutcome(task_id=str(task.id), outcome=outcome))]}
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("kind", [TaskKind.VIBE, TaskKind.STANDARD])
-async def test_the_turn_follows_the_last_message(records_root, kind):
+async def test_a_plain_message_moves_nothing(records_root, kind):
+    """The 2026-12-21 case: "fixed, please check" as a plain message is a note. Nobody's message is a guess."""
     me, sender = await _me()
     conv_id, task = await _help_task(assignee=me, kind=kind)
-    await _send(conv_id, sender, "fixed, please check")
-    assert await _status(task) == "waiting_reply"
+    sent = await _send(conv_id, sender, "fixed, please check")
+    assert await _status(task) == "to_do"
+    assert [t["id"] for t in sent["data"]["open_tasks"]] == [task.id], "the answer shows what the message left open"
     await _their_message(conv_id)
     assert await _status(task) == "to_do"
 
 
 @pytest.mark.asyncio
-async def test_their_message_keeps_in_progress(records_root):
-    me, _ = await _me()
-    conv_id, task = await _help_task(assignee=me, status=TaskStatus.IN_PROGRESS.value)
-    await _their_message(conv_id)
-    assert await _status(task) == "in_progress"
-
-
-@pytest.mark.asyncio
-async def test_an_older_message_moves_nothing(records_root):
+async def test_a_message_with_an_outcome_moves_its_one_task_and_says_who_acts_next(records_root):
     me, sender = await _me()
     conv_id, task = await _help_task(assignee=me)
-    await _send(conv_id, sender, "done on my side")
-    await _their_message(conv_id, sent_at="2020-01-01T00:00:00+00:00")  # a catch-up of an old one
-    assert await _status(task) == "waiting_reply"
+    _, other = await _help_task(assignee=me)
+    other.link_conversation(conv_id)
+    other = await other.save()
 
+    sent = await _send(conv_id, sender, "fixed, please check", task_id=task.id, outcome="waiting")
+    moved = {t["id"]: t for t in sent["data"]["open_tasks"]}
+    assert (moved[task.id]["status"], moved[task.id]["acts_next"]) == ("waiting_reply", "Asker")
+    assert (moved[other.id]["status"], moved[other.id]["acts_next"]) == ("to_do", "Me"), "the other task is untouched"
 
-@pytest.mark.asyncio
-async def test_a_delegated_task_keeps_its_lifecycle(records_root):
-    me, sender = await _me()
-    conv_id, task = await _help_task(assignee=me)
-    task.owner = "subagent:general-worker"
-    await task.save()
-    await _send(conv_id, sender, "status?")
+    await _their_message(conv_id, **_carrying(task, "open"))  # "still happening", said for this task
     assert await _status(task) == "to_do"
-
-
-@pytest.mark.asyncio
-async def test_fixed_then_still_then_works(records_root):
-    me, sender = await _me()
-    conv_id, task = await _help_task(assignee=me)
-    await _send(conv_id, sender, attachment=_form("help-check-a"))
-    assert await _status(task) == "waiting_reply"
-    still = answers_attachment(FormAnswers(form_id="help-check-a", values={"help_result": "Still happening"}))
-    await _send(conv_id, sender, attachment=still)
-    assert await _status(task) == "to_do"
-    await _send(conv_id, sender, attachment=_form("help-check-b"))
-    works = answers_attachment(FormAnswers(form_id="help-check-b", values={"help_result": "Works"}))
-    await _send(conv_id, sender, attachment=works)
+    await _send(conv_id, sender, "all three are in", task_id=task.id, outcome="done")
     saved = await Task.get_one({"id": task.id})
     assert saved.status == "done" and saved.completed_at is not None
+    assert await _status(other) == "to_do"
 
 
 @pytest.mark.asyncio
-async def test_need_info_then_answer(records_root):
+async def test_a_refused_outcome_sends_nothing(records_root):
+    """Checked whole before anything is written: no id, a task of mine alone told to wait, another
+    conversation's task, a delegated one, a finished one."""
+    from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
+
     me, sender = await _me()
     conv_id, task = await _help_task(assignee=me)
-    await _send(conv_id, sender, "which file?", attachment=_form("help-info-1"))
-    assert await _status(task) == "waiting_reply"
-    answer = answers_attachment(FormAnswers(form_id="help-info-1", values={"help_answer": "the report"}))
-    await _send(conv_id, sender, attachment=answer)
-    assert await _status(task) == "to_do"
+    _, mine_alone = await _help_task(assignee=me, reporter=me)  # "Task it": I asked and I do it
+    mine_alone.link_conversation(conv_id)
+    mine_alone = await mine_alone.save()
+    _, elsewhere = await _help_task(assignee=me)
+    _, delegated = await _help_task(assignee=me)
+    delegated.link_conversation(conv_id)
+    delegated.owner = "subagent:general-worker"
+    await delegated.save()
+    _, finished = await _help_task(assignee=me, status=TaskStatus.DONE.value)
+    finished.link_conversation(conv_id)
+    await finished.save()
+
+    for said, why in [
+        ({"outcome": "done"}, "by its id"),
+        ({"task_id": task.id}, "say what the message does"),
+        ({"task_id": task.id, "outcome": "later"}, "no status"),
+        ({"task_id": mine_alone.id, "outcome": "waiting"}, "nobody else is on task"),
+        ({"task_id": elsewhere.id, "outcome": "done"}, "not a task of conversation"),
+        ({"task_id": delegated.id, "outcome": "done"}, "delegated"),
+        ({"task_id": finished.id, "outcome": "open"}, "already done"),
+        ({"task_id": task.id, "outcome": "done", "hand_to": {"email": ASKER}}, "handed over starts open"),
+    ]:
+        body = await _send(conv_id, sender, "fixed", **said)
+        assert body["status"] != "SUCCESS" and why in body["message"], (said, body)
+    assert await FlowMessage.sent_in(conv_id) == []
+    assert await _status(task) == "to_do" and await _status(mine_alone) == "to_do"
 
 
 @pytest.mark.asyncio
-async def test_a_finished_task_is_not_reopened(records_root):
+async def test_an_older_outcome_does_not_undo_a_newer_one(records_root):
     me, sender = await _me()
-    conv_id, task = await _help_task(assignee=me, status=TaskStatus.DONE.value)
-    await _send(conv_id, sender, attachment=_form("help-check-z"))
-    await _their_message(conv_id)
-    assert await _status(task) == "done"
+    conv_id, task = await _help_task(assignee=me)
+    await _send(conv_id, sender, "done on my side", task_id=task.id, outcome="waiting")
+    await _their_message(conv_id, sent_at="2020-01-01T00:00:00+00:00", **_carrying(task, "open"))  # a catch-up
+    assert await _status(task) == "waiting_reply"
+
+
+@pytest.mark.asyncio
+async def test_an_arriving_outcome_leaves_a_hub_held_task_to_the_hubs_row(records_root):
+    """Two people act at the same moment: each machine would end on the other's word. The hub's row decides."""
+    me, sender = await _me()
+    conv_id, task = await _help_task(assignee=me)
+    task.remote = True
+    await task.save()
+    await _their_message(conv_id, **_carrying(task, "in_progress"))
+    assert await _status(task) == "to_do"
 
 
 @pytest.mark.asyncio
@@ -194,7 +208,7 @@ async def test_a_task_in_a_conversation_writes_no_status_posts(records_root):
 
     me, sender = await _me()
     conv_id, task = await _help_task(assignee=me)
-    await _send(conv_id, sender, attachment=_form("help-check-1"))
+    await _send(conv_id, sender, task_id=task.id, outcome="waiting")
     saved = await Task.get_one({"id": task.id})
     assert [str(r) for r in saved.shared_context_entities] == [f"conversation-{conv_id}"]  # the link travels
     assert not await Comment.get_all({"parent_type_id": str(saved.typeid)})
@@ -214,29 +228,20 @@ async def _post_status(payload: dict) -> dict:
 
 
 @pytest.mark.asyncio
-async def test_status_by_hand_by_conversation_and_by_id(records_root):
+@pytest.mark.parametrize("kind", [TaskKind.VIBE, TaskKind.STANDARD])
+async def test_status_by_hand_names_the_task_by_its_id(records_root, kind):
+    """A conversation names no task: the refusal lists its open ones (a help request's, or one a message
+    opened), and only the id moves one."""
     me, _ = await _me()
-    conv_id, task = await _help_task(assignee=me)
+    conv_id, task = await _help_task(assignee=me, kind=kind)
 
-    body = await _post_status({"status": "waiting", "conversation_id": conv_id})
-    assert body["status"] == "SUCCESS", body
-    assert await _status(task) == "waiting_reply"
+    body = await _post_status({"status": "done", "conversation_id": conv_id})
+    assert body["status"] != "SUCCESS" and task.id in body["message"], body
+    assert await _status(task) == "to_do"
 
     body = await _post_status({"status": "done", "task_id": task.id})
     assert body["data"]["status"] == "done"
     assert (await Task.get_one({"id": task.id})).completed_at is not None
-
-
-@pytest.mark.asyncio
-async def test_status_by_hand_finds_a_task_opened_with_a_message(records_root):
-    """`flow conversation send --task` opens a standard task, not a help request's vibe one: it is still
-    the conversation's task (2026-12-13: "no task for conversation" on Ami's browser-setup task)."""
-    me, _ = await _me()
-    conv_id, task = await _help_task(assignee=me, kind=TaskKind.STANDARD)
-
-    body = await _post_status({"status": "waiting", "conversation_id": conv_id})
-    assert body["status"] == "SUCCESS", body
-    assert await _status(task) == "waiting_reply"
 
 
 @pytest.mark.asyncio
@@ -273,13 +278,13 @@ async def test_a_task_with_someone_else_on_it_is_pushed_even_unmarked(records_ro
 
     monkeypatch.setattr(assign, "push_hub_fields", push)
     me, sender = await _me()
-    conv_id, task = await _help_task(assignee=me)
-    await _send(conv_id, sender, attachment=_form("help-check-1"))
+    conv_id, task = await _help_task(assignee=me, reporter=None)
+    await _send(conv_id, sender, task_id=task.id, outcome="in_progress")
     assert pushed == []  # only me on it: nothing to tell anyone
     task = await Task.get_one({"id": task.id})
-    task.reporter, task.status = "asker@example.com", TaskStatus.TO_DO.value
+    task.reporter = ASKER
     await task.save()
-    await _send(conv_id, sender, attachment=_form("help-check-2"))
+    await _send(conv_id, sender, task_id=task.id, outcome="waiting")
     assert pushed == [(task.id, ["status", "completed_at"])]
 
 
@@ -296,16 +301,16 @@ async def test_a_task_the_hub_has_is_adopted_before_it_moves(records_root, monke
         pushed.append(task.id)
 
     me, sender = await _me()
-    conv_id, task = await _help_task(assignee=me)
+    conv_id, task = await _help_task(assignee=me, reporter=None)
 
     async def hub_get(method, entity_type, entity_id=None, *a, **k):
         return {"id": entity_id, "title": task.title, "reporter": "asker@example.com", "assignee": me, "kind": "vibe"}
 
     monkeypatch.setattr(assign, "push_hub_fields", push)
     monkeypatch.setattr(HubProxy, "call", hub_get)
-    await _send(conv_id, sender, attachment=_form("help-check-1"))
+    await _send(conv_id, sender, task_id=task.id, outcome="in_progress")
     saved = await Task.get_one({"id": task.id})
-    assert saved.remote and saved.reporter == "asker@example.com" and saved.status == "waiting_reply"
+    assert saved.remote and saved.reporter == "asker@example.com" and saved.status == "in_progress"
     assert pushed == [task.id]
 
 

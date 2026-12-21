@@ -377,6 +377,7 @@ VALUE_KINDS: dict[str, str] = {
     "form_answers": "message.form_answers",
     "event_invite": "message.event_invite",
     "event_answer": "message.event_answer",
+    "task_outcome": "task.outcome",
 }
 
 

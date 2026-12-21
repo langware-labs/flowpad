@@ -57,6 +57,16 @@ describe('HelpRequestBar', () => {
     expect(h.send).not.toHaveBeenCalled();
   });
 
+  it('Waiting for reply is picked by hand, and only when someone else asked', async () => {
+    const task = show();
+    fireEvent.click(screen.getByTestId('task-status-waiting_reply'));
+    await waitFor(() => expect(task.status).toBe('waiting_reply'));
+    expect(h.send).not.toHaveBeenCalled();
+    cleanup();
+    show({ reporter_id: 'bob' }); // a task I gave myself has nobody to wait for
+    expect(screen.queryByTestId('task-status-waiting_reply')).toBeNull();
+  });
+
   it("the helper's Done asks for a line; a usual one is sent once, then the task closes", async () => {
     h.send.mockResolvedValue({});
     const task = show();

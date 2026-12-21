@@ -17,6 +17,7 @@ import typer
 from typing_extensions import Annotated
 
 from flow_sdk.cli.commands._common import current_process_typeid, discover_port, fail, local_request, ok
+from flow_sdk.schema.data_spec.task_spec import TASK_OUTCOMES
 
 task_app = typer.Typer(
     name="task",
@@ -26,6 +27,7 @@ task_app = typer.Typer(
 )
 
 EXIT_REFUSED = 7
+_OUTCOMES = " | ".join(TASK_OUTCOMES)
 
 
 def _call(method: str, path: str, *, payload: Optional[dict] = None, params: Optional[dict] = None) -> dict:
@@ -121,13 +123,16 @@ def cancel(task_id: str, reason: Annotated[str, typer.Argument(help="Why.")] = "
 
 @task_app.command(
     "status",
-    help="A person's task (a help request): waiting | open | in_progress | done | canceled. "
-    "A plain reply moves nothing (only a help form does): set it when your message changes whose turn it is.",
+    help="A person's task (a help request, a task made from a message), by its id, with no message sent: "
+    f"{_OUTCOMES}. To say it in the task's conversation too, use `flow conversation send --task-id --outcome`. "
+    "Nothing else moves a task: not a plain message, not closing its chat.",
 )
 def status(
-    value: Annotated[str, typer.Argument(help="waiting | open | in_progress | done | canceled")],
-    task_id: Annotated[str, typer.Argument(help="Task id (or give --conversation).")] = "",
-    conversation: Annotated[str, typer.Option("--conversation", help="The help task asked in this conversation.")] = "",
+    value: Annotated[str, typer.Argument(help=_OUTCOMES)],
+    task_id: Annotated[str, typer.Argument(help="Task id.")] = "",
+    conversation: Annotated[
+        str, typer.Option("--conversation", help="List this conversation's tasks with their ids; changes nothing.")
+    ] = "",
 ) -> None:
     ok({"task": _call("POST", "task-status", payload={
         "status": value, "task_id": task_id, "conversation_id": conversation,

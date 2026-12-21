@@ -92,7 +92,7 @@ export function vibeTaskRows(
   return { rows, unread: rows.reduce((sum, row) => sum + row.unread, 0) };
 }
 
-/** A help task whose last word was the person it is assigned to: it waits for the other side. */
+/** A person's task that waits for the person who asked: picked on its status, or an agent's named outcome. */
 export function isWaitingForReply(task: Pick<Task, 'status'>): boolean {
   return task.status === TaskStatus.WAITING_REPLY;
 }

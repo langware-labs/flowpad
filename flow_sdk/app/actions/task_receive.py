@@ -117,8 +117,16 @@ async def materialize_remote_task(
     # from outside) or HUB_WRITE (per-device state). Restating a copy here would
     # go stale the next time a field's policy changes.
     keep_local = {"id"} | blocked
+    # A person is an id and an email that travel together: when the id changes, the email is the payload's
+    # even when it has none. A hand-over to someone the hub knows by id alone would otherwise leave the
+    # previous person's email beside the new id (two-instance run, 2026-12-21).
+    cleared = {
+        email
+        for person_id, email in (("assignee_id", "assignee"), ("reporter_id", "reporter"))
+        if sanitized.get(person_id) and sanitized[person_id] != getattr(existing, person_id, None)
+    }
     for k, v in sanitized.items():
-        if k in keep_local or v is None:
+        if k in keep_local or (v is None and k not in cleared):
             continue
         if k in blob_fields and v == "" and getattr(existing, k, None):
             continue

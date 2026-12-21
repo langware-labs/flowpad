@@ -20,7 +20,7 @@ export const TaskStatus = {
   INPUT_REQUIRED: 'input_required',
   FAILED: 'failed',
   CANCELED: 'canceled',
-  // A person's help task that waits for the other side's reply — set by sending one in its conversation.
+  // A person's task that waits for the person who asked — picked on the status control, or an agent's named outcome.
   WAITING_REPLY: 'waiting_reply',
 } as const;
 

@@ -279,12 +279,17 @@ Task · [New | In progress | Done] · owner · note                             
   conversation, then closes the task (`TaskDonePrompt`, `ui/src/components/conversation/task-it.tsx`). A send
   that fails leaves the task as it was. The same holds for every shared task in a conversation, not help only;
   the asker closing their own request is asked nothing.
-- **Whose turn it is follows the last message** (`waiting_reply`, the backend's `help_task_status`): asking for
-  something or saying it is fixed is a plain message.
+- **A message moves no task by who wrote it** (2026-12-21). The switch is New | In progress | Waiting for reply |
+  Done; **Waiting for reply** is offered when someone else asked for the task, and is one click like the rest.
+  An agent says it on its message: `flow conversation send --task-id <id> --outcome <word>` or `--hand-to`
+  (the words are `TASK_OUTCOMES`, `flow_sdk/schema/data_spec/task_spec.py`); the message carries a
+  `task_outcome` value; the sending machine moves that one task and pushes it to the hub, whose row the other
+  machine takes (`help_task_status.act_on`). Every send
+  answers `open_tasks`. `flow conversation close` / `solved` refuse a conversation that is not a ticket.
 - **Claude** opens a session on the request's message, for the helper on their turn.
 - **The note** says who it waits for.
 - **The conversation's Tasks list** opens from the top bar only (`ConversationTasksButton`).
-- The backend still reads the check / question forms an older app sends (`help_result`, `help_answer`).
+- The check / question forms an older app sent (`help_result`, `help_answer`) are no longer read: they named no task.
 
 ### One backbone: minimal input → background → the conversation (2026-11-07)
 
@@ -363,7 +368,7 @@ The badge is how many things wait on me, and the "Asked of you" tab lists them. 
 
 | Waits on me | Leaves my list when |
 |---|---|
-| A request someone asked of me | I answer and it waits for them (`waiting_reply`), or it is done |
+| A request someone asked of me | I mark it Waiting for reply (`waiting_reply`), or it is done |
 | A request I asked that was handed back to me (`waiting_reply`), or a shared task I hold myself | I answer, reassign it, or it is done |
 | My own desk ticket with an unread reply | I read it, or it is closed |
 | A plain task of this machine only, assigned to me or to nobody | it gets another assignee, or it is done or archived |
