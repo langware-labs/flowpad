@@ -45,12 +45,17 @@ vi.mock('@src/components/contact-picker/ContactPicker', () => ({
   ContactPicker: ({
     value,
     onChange,
+    includeTeams,
+    includeDeployments,
   }: {
     value: { email: string }[];
     onChange: (value: { email: string }[]) => void;
+    includeTeams?: boolean;
+    includeDeployments?: boolean;
   }) => (
     <input
       data-testid="test-recipients"
+      data-kinds={[includeTeams && 'team', includeDeployments && 'agent'].filter(Boolean).join(',')}
       value={value.map((p) => p.email).join(',')}
       onChange={(event) => onChange(event.target.value.split(',').map((email) => ({ email })))}
     />
@@ -200,6 +205,10 @@ it('flags a non-member under To; Fix reveals the role picker on Member', async (
 it('starts with nobody in To when the caller names no one', () => {
   show({ initialParticipants: undefined });
   expect((screen.getByTestId('test-recipients') as HTMLInputElement).value).toBe('');
+});
+it('offers teams and agents in To, the same address bar as New conversation', () => {
+  show();
+  expect(screen.getByTestId('test-recipients').getAttribute('data-kinds')).toBe('team,agent');
 });
 it('asks to link without a project box: Skip on the left of Link', () => {
   stable.owner.project = new Project({
