@@ -30,11 +30,10 @@ import { STATUS_FAMILY_CHIP, statusLabel } from '@src/components/task-bar/consta
 import { useTaskPeople } from '@src/components/task-bar/task-people';
 import {
   isDelegatedTask,
-  STATUS_FAMILIES,
+  PICKABLE_STATUSES,
   statusFamily,
   taskOwner,
   TaskStatus,
-  type TaskStatusFamily,
 } from '@src/components/task-bar/task-utils';
 import { ContactPicker } from '@src/components/contact-picker/ContactPicker';
 import { Button } from '@src/components/ui/button';
@@ -330,11 +329,13 @@ function TaskDoneLines({ task, onClosed }: { task: Task; onClosed: () => void })
 
 /** What a person picks on a task: New | In progress | Done, and Waiting for reply when someone else asked
  *  for it — it then waits for them. Nothing sets Waiting but this pick (or an agent's named outcome). */
-type PickedStatus = TaskStatusFamily | typeof TaskStatus.WAITING_REPLY;
+type PickedStatus = Exclude<(typeof PICKABLE_STATUSES)[number], typeof TaskStatus.CANCELED>;
 
 function pickableStatuses(task: Task): PickedStatus[] {
-  if (!taskReporter(task) || isSelfAssigned(task)) return [...STATUS_FAMILIES];
-  return [TaskStatus.TO_DO, TaskStatus.IN_PROGRESS, TaskStatus.WAITING_REPLY, TaskStatus.DONE];
+  const someoneElseAsked = !!taskReporter(task) && !isSelfAssigned(task);
+  return PICKABLE_STATUSES.filter(
+    (s): s is PickedStatus => s !== TaskStatus.CANCELED && (s !== TaskStatus.WAITING_REPLY || someoneElseAsked),
+  );
 }
 
 const pickedStatus = (task: Task): PickedStatus =>

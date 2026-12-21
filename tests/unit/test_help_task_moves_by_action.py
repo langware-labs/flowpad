@@ -135,8 +135,10 @@ async def test_a_message_with_an_outcome_moves_its_one_task_and_says_who_acts_ne
 
     sent = await _send(conv_id, sender, "fixed, please check", task_id=task.id, outcome="waiting")
     moved = {t["id"]: t for t in sent["data"]["open_tasks"]}
-    assert (moved[task.id]["status"], moved[task.id]["acts_next"]) == ("waiting_reply", "Asker")
-    assert (moved[other.id]["status"], moved[other.id]["acts_next"]) == ("to_do", "Me"), "the other task is untouched"
+    waiting, untouched = moved[task.id], moved[other.id]
+    assert (waiting["status"], waiting["acts_next"]) == ("waiting_reply", waiting["reporter"])  # the asker's turn
+    assert waiting["reporter"] != waiting["assignee"]
+    assert (untouched["status"], untouched["acts_next"]) == ("to_do", untouched["assignee"]), "the other task is untouched"
 
     await _their_message(conv_id, **_carrying(task, "open"))  # "still happening", said for this task
     assert await _status(task) == "to_do"

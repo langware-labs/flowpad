@@ -7,6 +7,7 @@ import { AgenticProcess, dataContext, PageId, type Task, taskAssignee, taskRepor
 import { setTaskStatus } from '@src/components/conversation/task-it';
 import { statusLabel } from '@src/components/task-bar/constants';
 import { useTaskPeople } from '@src/components/task-bar/task-people';
+import { PICKABLE_STATUSES } from '@src/components/task-bar/task-utils';
 import { Button } from '@src/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@src/components/ui/dropdown-menu';
 import { SegmentedControl } from '@src/components/ui/segmented-control';
@@ -28,9 +29,6 @@ import { useRecapCalls } from './use-recap-calls';
  * to change it), the session working on it, its age, and its last recap (`Task.recap`), kept by the backend and shown by the `task.recap`
  * kind's viewer. A recap the task has moved past says what moved and offers no actions; only a click recaps again.
  */
-
-/** The statuses a person picks here. */
-export const PICKABLE_STATUSES = ['to_do', 'in_progress', 'waiting_reply', 'done', 'canceled'] as const;
 
 /** How long ago `when` was: `3h`, `2d`. */
 function ageOf(when: Date | string | null | undefined): string {

@@ -62,6 +62,16 @@ export function byNewestTask(a: Pick<Task, 'created_date'>, b: Pick<Task, 'creat
   return new Date(b.created_date ?? 0).getTime() - new Date(a.created_date ?? 0).getTime();
 }
 
+/** Every status a person picks on a task, in order. Each control shows the ones that fit it: My tasks all of
+ *  them, a task's own status control without Canceled, and Waiting for reply only when someone else asked. */
+export const PICKABLE_STATUSES = [
+  TaskStatus.TO_DO,
+  TaskStatus.IN_PROGRESS,
+  TaskStatus.WAITING_REPLY,
+  TaskStatus.DONE,
+  TaskStatus.CANCELED,
+] as const;
+
 /** The bucket statuses — what a person sets by hand. */
 export const STATUS_FAMILIES: readonly TaskStatusFamily[] = [TaskStatus.TO_DO, TaskStatus.IN_PROGRESS, TaskStatus.DONE];
 

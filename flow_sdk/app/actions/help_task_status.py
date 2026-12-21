@@ -21,7 +21,7 @@ from typing import Optional
 
 from flow_sdk.builtin import task_changes
 from flow_sdk.builtin.task import Task
-from flow_sdk.builtin.user import User, normalize_email, person_name
+from flow_sdk.builtin.user import User, normalize_email, person_name, recipient_user_id
 from flow_sdk.schema.data_spec.task_outcome_spec import outcome_in
 from flow_sdk.schema.data_spec.task_spec import TASK_OUTCOMES, TERMINAL_STATUSES, TaskStatus
 
@@ -136,12 +136,17 @@ async def summary(task, known: Optional[dict] = None) -> dict:
     }
 
 
-def transition(task, outcome: str) -> str:
-    """The status ``outcome`` gives ``task``, or the refusal. Changes nothing."""
+def transition(task, outcome: str, *, by_message: bool = False) -> str:
+    """The status ``outcome`` gives ``task``, or the refusal. Changes nothing. ``by_message``: said on a
+    message, which never moves a finished task (reopening one is done by hand, ``flow task status``)."""
     if outcome not in TASK_OUTCOMES:
         raise HelpTaskStatusError(f"no status {outcome!r} (one of {', '.join(TASK_OUTCOMES)})")
     if getattr(task, "owner", None):
         raise HelpTaskStatusError(f"task {task.id} is a delegated task: use flow task done / fail / cancel / ask")
+    if by_message and TaskStatus(task.status or TaskStatus.TO_DO.value) in TERMINAL_STATUSES:
+        raise HelpTaskStatusError(
+            f"nothing sent: task {task.id} is already {task.status}. Reopen it first: flow task status open {task.id}"
+        )
     status = TASK_OUTCOMES[outcome][0]
     if status == TaskStatus.WAITING_REPLY and (not (task.reporter_id or task.reporter) or task.self_assigned):
         raise HelpTaskStatusError(
@@ -162,18 +167,29 @@ async def _apply(task, status: str, *, push: bool) -> None:
         await task.save()
 
 
-async def named_task(task_id: str, conversation_id: str):
-    """The open person task ``task_id`` of ``conversation_id`` a message may move, or the refusal."""
+async def _task_of(task_id: str, conversation_id: str = ""):
+    """The task ``task_id``, or the refusal; with ``conversation_id``, it must be that conversation's."""
     task = await Task.get_by_id(task_id) if task_id else None
     if task is None:
-        raise HelpTaskStatusError(f"nothing sent: no task {task_id or '(no id)'}")
-    if task.conversation_id != conversation_id:
+        raise HelpTaskStatusError(f"no task {task_id or '(no id)'}")
+    if conversation_id and task.conversation_id != conversation_id:
         raise HelpTaskStatusError(f"nothing sent: task {task.id} is not a task of conversation {conversation_id}")
-    if TaskStatus(task.status or TaskStatus.TO_DO.value) in TERMINAL_STATUSES:
-        raise HelpTaskStatusError(
-            f"nothing sent: task {task.id} is already {task.status}. Reopen it first: flow task status open {task.id}"
-        )
     return task
+
+
+async def hand_task_over(task, hand_to: dict, someone_typeid) -> None:
+    """Make the person ``hand_to`` names (``user_id`` / ``email`` / ``name``) the task's assignee, on the hub
+    first: its refusal (``HubError``) leaves the task as it was."""
+    from flow_sdk.app.actions.task_assign_action import hand_over  # noqa: PLC0415 — heavy module
+
+    with task_changes.said_by_message():  # the hand-over message says it
+        await hand_over(
+            task,
+            user_id=recipient_user_id(hand_to.get("user_id")),
+            email=normalize_email(hand_to.get("email")),
+            name=str(hand_to.get("name") or "").strip(),
+            someone_typeid=someone_typeid,
+        )
 
 
 async def carried_outcome(conversation_id: str, task_id: str, outcome: str, hand_to: bool) -> tuple:
@@ -183,14 +199,14 @@ async def carried_outcome(conversation_id: str, task_id: str, outcome: str, hand
 
     if not task_id:
         raise HelpTaskStatusError(f"nothing sent: {await _name_the_task(conversation_id)}")
-    task = await named_task(task_id, conversation_id)
+    task = await _task_of(task_id, conversation_id)
     if hand_to:
         if outcome not in ("", "open"):
             raise HelpTaskStatusError(f"nothing sent: a task handed over starts open for that person, not {outcome}")
         outcome = "open"
     if not outcome:
         raise HelpTaskStatusError(f"nothing sent: say what the message does to task {task.id} (outcome)")
-    transition(task, outcome)
+    transition(task, outcome, by_message=True)
     return task, outcome_attachment(TaskOutcome(task_id=str(task.id), outcome=outcome))
 
 
@@ -213,12 +229,12 @@ async def act_on(fm, *, sent_here: bool) -> None:
     """Move the task ``fm`` names, by the outcome it carries. ``sent_here``: this machine sent it, so a hub
     task is pushed; an arrival only moves this machine's copy (the sender pushed the hub's). A message
     with no outcome moves nothing. Never raises: a message stands whatever happens to its task (the
-    sender's door refused a bad outcome before the message was written, ``named_task``)."""
+    sender's door refused a bad outcome before the message was written, ``carried_outcome``)."""
     try:
         carried = outcome_in(fm.attachment)
         if carried is None:
             return
-        task = await named_task(carried.task_id, (fm.conversation_id or "").strip())
+        task = await _task_of(carried.task_id, (fm.conversation_id or "").strip())
         if not sent_here and task.remote:
             # A task the hub holds has one row: the sender pushed its change there, and the hub's row is
             # what this machine takes. Applying the message here too let two people who acted at the same
@@ -227,7 +243,7 @@ async def act_on(fm, *, sent_here: bool) -> None:
         if await _superseded(fm, task.id):
             return
         with task_changes.said_by_message():  # the message that moved it is what the conversation reads
-            await _apply(task, transition(task, carried.outcome), push=sent_here)
+            await _apply(task, transition(task, carried.outcome, by_message=True), push=sent_here)
         logger.info("[task-outcome] %s → %s (message %s)", task.id, task.status, fm.id)
     except Exception as e:  # noqa: BLE001
         logger.warning("[task-outcome] message %s: its task not moved: %s", getattr(fm, "id", "?"), e)
@@ -256,9 +272,7 @@ async def set_status(*, status: str, task_id: str = "", conversation_id: str = "
         if not conversation_id:
             raise HelpTaskStatusError("name the task by its id")
         raise HelpTaskStatusError(f"nothing changed: {await _name_the_task(conversation_id)}")
-    task = await Task.get_by_id(task_id)
-    if task is None:
-        raise HelpTaskStatusError(f"no task {task_id}")
+    task = await _task_of(task_id)
     await _apply(task, transition(task, status), push=True)
     return task
 
@@ -267,9 +281,7 @@ async def edit(*, task_id: str, title: Optional[str] = None, description: Option
     """Change a person task's title or description by hand (``flow task edit``), as its editor does: saved
     (its history, and a line in its conversation), then pushed to the hub so the other side has it. A
     delegated task (it has an ``owner``) is refused — its brief is the ledger's."""
-    task = await Task.get_by_id(task_id) if task_id else None
-    if task is None:
-        raise HelpTaskStatusError(f"no task {task_id or '(no id)'}")
+    task = await _task_of(task_id)
     if task.owner:
         raise HelpTaskStatusError(f"task {task.id} is a delegated task: add to its brief with flow task reply")
     if not task.remote:

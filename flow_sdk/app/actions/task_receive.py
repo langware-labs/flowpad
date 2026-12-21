@@ -121,10 +121,13 @@ async def materialize_remote_task(
     # even when it has none. A hand-over to someone the hub knows by id alone would otherwise leave the
     # previous person's email beside the new id (two-instance run, 2026-12-21).
     cleared = {
-        email
+        email: None
         for person_id, email in (("assignee_id", "assignee"), ("reporter_id", "reporter"))
-        if sanitized.get(person_id) and sanitized[person_id] != getattr(existing, person_id, None)
+        if sanitized.get(person_id)
+        and sanitized[person_id] != getattr(existing, person_id, None)
+        and sanitized.get(email) is None  # null, or left out of an update that names only what changed
     }
+    sanitized |= cleared
     for k, v in sanitized.items():
         if k in keep_local or (v is None and k not in cleared):
             continue

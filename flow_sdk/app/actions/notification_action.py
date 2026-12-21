@@ -65,6 +65,14 @@ def _prompt_file_is_image_or_binary(filename: str, raw: bytes) -> bool:
     return is_binary_bytes(bytes(raw))
 
 
+async def _send_answer(data: dict, conv: "Conversation") -> dict:
+    """What every sent (not drafted) message answers, whichever path sent it: the message's fields and the
+    conversation's open tasks as they are NOW, read back, so a sender sees what its message left open."""
+    from flow_sdk.app.actions.help_task_status import open_tasks  # noqa: PLC0415
+
+    return {**data, "open_tasks": await open_tasks(str(conv.id))}
+
+
 def _fm_response_fields(fm: "FlowMessage", conv: "Conversation") -> dict:
     """The add_message response payload for a FlowMessage.
 
@@ -1432,9 +1440,7 @@ async def handle_add_message(
         )
         if hub_response is not None:
             if isinstance(hub_response.data, dict):
-                from flow_sdk.app.actions.help_task_status import open_tasks  # noqa: PLC0415
-
-                hub_response.data["open_tasks"] = await open_tasks(str(conv.id))  # a plain send answers them too
+                hub_response.data = await _send_answer(hub_response.data, conv)
             return hub_response
 
     if raw_attachments:
@@ -1517,18 +1523,11 @@ async def handle_add_message(
 
     if outcome_task is not None and hand_to:
         # The last thing that can refuse: a hand-over the hub turns down sends nothing and changes nothing.
-        from flow_sdk.app.actions.task_assign_action import hand_over  # noqa: PLC0415
-        from flow_sdk.builtin.user import normalize_email, recipient_user_id  # noqa: PLC0415
+        from flow_sdk.app.actions.help_task_status import hand_task_over  # noqa: PLC0415
         from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
 
         try:
-            await hand_over(
-                outcome_task,
-                user_id=recipient_user_id(hand_to.get("user_id")),
-                email=normalize_email(hand_to.get("email")),
-                name=str(hand_to.get("name") or "").strip(),
-                someone_typeid=someone_typeid,
-            )
+            await hand_task_over(outcome_task, hand_to, someone_typeid)
         except HubError as e:
             return e.fail_response("Nothing sent: could not hand the task over")
 
@@ -1573,10 +1572,7 @@ async def handle_add_message(
 
         emit_conversation_message_tag(str(reply_fm.id), str(conv.id))
 
-    from flow_sdk.app.actions.help_task_status import open_tasks  # noqa: PLC0415
-
-    # What the conversation's tasks are NOW, read back: a sender sees what its message left open.
-    return ApiSuccessResponse(data={**_fm_response_fields(reply_fm, conv), "open_tasks": await open_tasks(str(conv.id))})
+    return ApiSuccessResponse(data=await _send_answer(_fm_response_fields(reply_fm, conv), conv))
 
 
 async def _run_if_hosted_here(session_id: str) -> None:
