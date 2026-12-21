@@ -8,7 +8,11 @@
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { prepareAgentSession, useAgentLauncher } from '@src/components/agents/use-agent-launcher';
+import {
+  prepareAgentSession,
+  startDeploymentSession,
+  useAgentLauncher,
+} from '@src/components/agents/use-agent-launcher';
 import { hasLaunchWatch, releaseLaunchWatch } from '@src/components/agents/launch-watch';
 
 const mocks = vi.hoisted(() => ({
@@ -121,6 +125,17 @@ describe('prepareAgentSession', () => {
 
     expect(proc).toBeNull();
     expect(mocks.drainById).toHaveBeenCalledWith(PROCESS_ID);
+  });
+});
+
+describe('startDeploymentSession', () => {
+  it("starts on that deployment's machine with the auto prompt, and answers it once prepared", async () => {
+    const useDeployment = vi.fn().mockResolvedValue({ process_id: PROCESS_ID });
+
+    expect(await startDeploymentSession({ useDeployment } as never, 'dep-1')).toBe(PROCESS_ID);
+
+    expect(useDeployment).toHaveBeenCalledWith('dep-1', true);
+    expect(mocks.drainQueue).toHaveBeenCalledTimes(1);
   });
 });
 

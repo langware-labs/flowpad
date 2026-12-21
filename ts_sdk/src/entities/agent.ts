@@ -1133,5 +1133,7 @@ export interface AgentVersionState {
   /** That checkout has a remote of its own (then `unpushed` counts commits no remote holds). */
   has_remote?: boolean;
   uncommitted?: number;
+  /** Those changes by path (file by file; the first 200). */
+  uncommitted_paths?: string[];
   unpushed?: number;
 }

@@ -1945,6 +1945,8 @@ export interface ProjectDeployArgs {
   nodeId?: string;
   /** The person confirmed moving `deploymentId` to the machine this deploy names; the old one is cleaned after. */
   confirmMove?: boolean;
+  /** Commit and push the project's changes first, as a step of the deploy; without it a deploy refuses them. */
+  commitChanges?: boolean;
 }
 
 export const AGENT_CHANNELS = ['email', 'slack', 'chat_api'] as const;
@@ -1976,6 +1978,7 @@ function projectDeployBody(args: ProjectDeployArgs): Record<string, unknown> {
     ...(args.values && Object.keys(args.values).length ? { values: args.values } : {}),
     ...(args.references && Object.keys(args.references).length ? { references: args.references } : {}),
     ...(args.monitorKey ? { monitor_key: true } : {}),
+    ...(args.commitChanges ? { commit_changes: true } : {}),
     ...(args.agentMode ? { agent_mode: args.agentMode } : {}),
     ...(args.channels ? { channels: args.channels } : {}),
     ...(args.idlePauseSeconds ? { idle_pause_seconds: args.idlePauseSeconds } : {}),

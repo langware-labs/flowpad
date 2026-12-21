@@ -182,6 +182,8 @@ def version_state(agent: "Agent") -> dict[str, Any]:
             git_native=True,
             has_remote=git.remote,
             uncommitted=len(git.uncommitted),
+            # What a deploy that commits takes, to show before it does.
+            uncommitted_paths=git.uncommitted[:200],
             unpushed=unpushed,
             pending_changes=len(git.uncommitted) + unpushed,
         )

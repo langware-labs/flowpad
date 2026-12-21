@@ -237,7 +237,7 @@ message itself is not drawn beside a request (it still arrives, so its notificat
 
 ```
 Status         [Open]            Diagnosing · Open · Fixing · Fixed · Help requested · No problem found · Done
-Issue          the request, one line (the conversation's title)
+Issue          the request in full, as the person wrote it
 Diagnosis      [Ready]           Not requested · On its way · Ready · Could not run
 Root cause     the diagnosis, one line (`DiagnosisSpec.title`); absent while there is none
 Suggested fix  `DiagnosisSpec.fix` ("What was done" once it is fixed)
@@ -262,7 +262,7 @@ Attached       Diagnosis · Session: <title> · Screen · Logs, then the person'
 - **Ask for help** is `help-request-report`: the request becomes a support conversation with the configured
   help desk (Flowpad support by default), whatever the cause.
 - **Done** archives the conversation and settles the warning or error it was started from.
-- **Details** holds the rest: the request in full, what happened, the root cause, whose it is, the
+- **Details** holds the rest: what happened, the root cause, whose it is, the
   suspected bug, what else was noticed, the environment, and the context kept here (Share | Open).
 
 ### The task bar: one line above the reply box (2026-12-21)

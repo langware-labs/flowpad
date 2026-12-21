@@ -37,8 +37,8 @@ await save_credential(
 ## 2. Variant A — the app answers
 
 The agent owns the source; it is answered from wherever the agent is **deployed**. Owning a
-channel places the agent nowhere — run it on this machine (`agent.run_locally()`, the "This
-computer" choice under New deployment). That deployment is a **process** the app starts and keeps
+channel places the agent nowhere — run it on this machine (`agent.run_locally()`, the **This
+computer** switch on the project's Deployments page). That deployment is a **process** the app starts and keeps
 running (`flow_sdk/builtin/agent_loop.py`): its loop drains every channel it answers — one durable
 position per source, so a restart resumes after the last answer — turns each message from an
 allowed sender into a turn in that conversation's process, and sends the answer back on the

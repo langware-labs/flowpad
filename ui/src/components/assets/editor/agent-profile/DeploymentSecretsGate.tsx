@@ -247,7 +247,7 @@ export function DeploySecretsLine({ agent, onMissing, onMissingNames, covered = 
           ) : (
             <span
               className="text-amber-500"
-              title={t`No value in the project yet — set it on the agent's Env tab; machines get it then.`}
+              title={t`No value in the project yet — set it in the agent's Settings, under Environment; machines get it then.`}
             >
               {t`⚠ missing`}
             </span>

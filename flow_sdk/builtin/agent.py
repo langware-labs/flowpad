@@ -342,11 +342,11 @@ class Agent(Entity):
     )
 
     # ── contact ───────────────────────────────────────────────────────────
-    # DECLARATION ONLY: never enters `to_agent_options`.
+    # Never enters `to_agent_options`: its sessions read it as `AGENT_PHONE` (`apply_worker_secret_env`).
     phone: Optional[PhoneNumberSpec] = APIField(
         default=None,
         description="The agent's own phone number — country code and national number — the one its "
-        "WhatsApp channel answers on.",
+        "WhatsApp channel answers on. The agent's sessions read it as AGENT_PHONE.",
     )
 
     # ── requirements ──────────────────────────────────────────────────────

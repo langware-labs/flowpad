@@ -31,8 +31,8 @@ export function DiagnosisAvailabilityLine({ availability }: { availability: Diag
 }
 
 /**
- * A help request's diagnosis in a few lines — the issue, the root cause and the fix, the rest folded under
- * Details. The one rendering of it: the card on the request's message adds its status and buttons
+ * A help request's diagnosis — the issue as the person wrote it, in full, the root cause and the fix; the rest
+ * folded under Details. The one rendering of it: the card on the request's message adds its status and buttons
  * around it, the help task's page shows it as the task's context.
  */
 export function DiagnosisSummary({
@@ -57,9 +57,8 @@ export function DiagnosisSummary({
     ? [d.bug.package, d.bug.version].filter(Boolean).join(' ') + (d.bug.suspected ? `\n${d.bug.suspected}` : '')
     : '';
   const env = d?.environment;
-  // What Details opens: what was asked, what happened, why in full, whose it is.
+  // What Details opens: what happened, why in full, whose it is.
   const rows: [string, ReactNode][] = [
-    [t`Request`, state.request],
     [t`What happened`, d?.symptoms || d?.summary],
     [t`Root cause`, d?.rca],
     [t`Whose it is`, d ? (d.cause_asset ? `${d.cause} — ${d.cause_asset}` : d.cause) : ''],
@@ -75,7 +74,11 @@ export function DiagnosisSummary({
     <>
       <div className="space-y-1 break-words">
         {lead}
-        <CardLine name={t`Issue`}>{state.issue || state.request.split('\n')[0]}</CardLine>
+        <CardLine name={t`Issue`}>
+          <span dir="auto" className="block whitespace-pre-wrap" data-testid="diagnosis-issue">
+            {state.request || state.issue}
+          </span>
+        </CardLine>
         <DiagnosisAvailabilityLine availability={state.availability} />
         {rootCause && <CardLine name={t`Root cause`}>{rootCause}</CardLine>}
         {d?.fix && <CardLine name={d.status === 'fixed' ? t`What was done` : t`Suggested fix`}>{d.fix}</CardLine>}

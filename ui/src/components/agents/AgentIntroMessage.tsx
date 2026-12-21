@@ -6,16 +6,20 @@ import { useLinkHandlers } from '@src/components/links/LinkHandlersContext';
 import { useLocale } from '@src/contexts/locale-context';
 import { surfaceForViewMode, useViewMode } from '@src/contexts/view-mode-context';
 
+/** The agent's `intro` in *locale*: that language's own entry, else the default one; null when it has none. */
+export function agentIntroText(agent: Agent | null | undefined, locale: string): string | null {
+  return (agent?.intro_translations?.[locale]?.trim() || agent?.intro)?.trim() || null;
+}
+
 /**
  * The agent's `intro` for the CURRENT skin and language, or null. Chat surfaces
  * (Vibe, Standard) show it; the terminal surface (Advanced/Dev) fronts the raw
- * session, where a row that is not in the transcript would mislead. The active
- * locale's `intro_translations` entry wins over the default `intro`.
+ * session, where a row that is not in the transcript would mislead.
  */
 export function useAgentIntro(agent?: Agent | null): string | null {
   const surface = surfaceForViewMode(useViewMode());
   const locale = useLocale();
-  const intro = (agent?.intro_translations?.[locale]?.trim() || agent?.intro)?.trim();
+  const intro = agentIntroText(agent, locale);
   return intro && surface !== 'terminal' ? intro : null;
 }
 

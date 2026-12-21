@@ -1,6 +1,6 @@
 /**
  * A local deployment's process panel: the terminal its file runs in (by the process's shell id), a
- * header saying whether it runs, a minimize that folds it to its header and is remembered, and a
+ * header saying whether it runs, folded to its header until opened, which is remembered, and a
  * Restart that only asks the deployment to restart.
  */
 import '@testing-library/jest-dom/vitest';
@@ -12,14 +12,23 @@ vi.mock('@src/components/terminal/interactive-terminal/ShellTerminal', () => ({
   ShellTerminal: ({ shellId }: { shellId: string }) => <div data-testid="terminal" data-shell={shellId} />,
 }));
 vi.mock('@monaco-editor/react', () => ({ default: () => null, loader: { init: () => Promise.resolve({}) } }));
-vi.mock('@src/components/code-editor/shikiMonaco', () => ({ ensureShikiMonaco: () => Promise.resolve(), monacoTheme: () => 'x' }));
+vi.mock('@src/components/code-editor/shikiMonaco', () => ({
+  ensureShikiMonaco: () => Promise.resolve(),
+  monacoTheme: () => 'x',
+}));
 vi.mock('@sdk/react/hooks', () => ({ useOnTag: () => undefined }));
 
 import { DeploymentProcessPanel } from '@src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel';
 
 function deployment(process: Partial<DeploymentProcess> = {}) {
   const value: DeploymentProcess = {
-    deployment_id: 'd1', shell_id: 'sh-1', file: '/x/d1.py', command: 'python /x/d1.py d1', pid: 4242, serving: true, ...process,
+    deployment_id: 'd1',
+    shell_id: 'sh-1',
+    file: '/x/d1.py',
+    command: 'python /x/d1.py d1',
+    pid: 4242,
+    serving: true,
+    ...process,
   };
   return {
     id: 'd1',
@@ -33,15 +42,16 @@ function deployment(process: Partial<DeploymentProcess> = {}) {
 
 async function renderPanel(d: Deployment) {
   render(<DeploymentProcessPanel deployment={d} />);
-  await act(async () => undefined);
+  await act(() => Promise.resolve());
 }
 
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 
 describe('deployment process panel', () => {
-  it("shows the terminal its file runs in, and that it runs", async () => {
+  it('shows the terminal its file runs in, and that it runs', async () => {
     await renderPanel(deployment());
+    fireEvent.click(screen.getByTestId('deployment-process-toggle'));
     expect(screen.getByTestId('terminal')).toHaveAttribute('data-shell', 'sh-1');
     expect(screen.getByTestId('deployment-process-state')).toHaveTextContent('Running · pid 4242');
   });
@@ -51,15 +61,15 @@ describe('deployment process panel', () => {
     expect(screen.getByTestId('deployment-process-state')).toHaveTextContent('Stopped');
   });
 
-  it('minimizes to its header, and remembers it', async () => {
+  it('starts folded to its header, and remembers being opened', async () => {
     await renderPanel(deployment());
-    fireEvent.click(screen.getByTestId('deployment-process-toggle'));
     expect(screen.queryByTestId('terminal')).toBeNull();
     expect(screen.getByTestId('deployment-process-panel')).toHaveAttribute('data-minimized', 'true');
+    fireEvent.click(screen.getByTestId('deployment-process-toggle'));
     cleanup();
 
     await renderPanel(deployment());
-    expect(screen.queryByTestId('terminal')).toBeNull();
+    expect(screen.getByTestId('terminal')).toBeInTheDocument();
   });
 
   it('a local deployment that does not serve offers Start, which starts it', async () => {
@@ -68,9 +78,7 @@ describe('deployment process panel', () => {
     const d = deployment({ pid: null, serving: false });
     await renderPanel(d);
     expect(screen.queryByTestId('deployment-process-restart')).toBeNull();
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('deployment-process-start'));
-    });
+    await act(() => Promise.resolve(void fireEvent.click(screen.getByTestId('deployment-process-start'))));
     expect(d.resume).toHaveBeenCalledTimes(1);
     expect(d.restart).not.toHaveBeenCalled();
   });
@@ -78,9 +86,7 @@ describe('deployment process panel', () => {
   it('Restart asks the deployment to restart — nothing else', async () => {
     const d = deployment();
     await renderPanel(d);
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('deployment-process-restart'));
-    });
+    await act(() => Promise.resolve(void fireEvent.click(screen.getByTestId('deployment-process-restart'))));
     expect(d.restart).toHaveBeenCalledTimes(1);
   });
 });

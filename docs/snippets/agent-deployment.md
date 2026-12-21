@@ -15,7 +15,7 @@ the project's one local deployment — the seam for choosing another is `deploym
 
 The project recommends its main agent in git (`flow.json` `"mainAgent": "<name>"`); a new deployment
 copies it and may name another — stored on the row, never in git, with the agent's launch overrides
-(`main_agent_overrides`). What a deployment places is its PARENT (a project), and what it serves is its
+(`main_agent_overrides`; a cloud deployment's are changed on the hub, which hands them to its machine). What a deployment places is its PARENT (a project), and what it serves is its
 endpoints' `subkind` (`system`, `admin`, `app`, `agent`, `service` — `service-endpoints.md`). The machine it runs on
 is a `ComputeNode` (a box): this computer hosts many deployments, a cloud box one. `identity` says who
 the box logs in as for it: `agent` (the main agent's own identity, shared by its boxes), `deployment` (an
@@ -194,13 +194,22 @@ they are re-placed. Live only.
 
 ### Updating a running deployment
 
-**Update** (its card, or `flow agent deploy` again) sends the new version to the machine beside the one that runs; the
-request is answered then, not once the new version runs. When this computer has commits the machine does not run, the
-button is **Publish and update** and publishes them first; when there is nothing new it says so.
+**Update** (or `flow agent deploy` again) sends the new version to the machine beside the one that runs; the request is
+answered then, not once the new version runs. It is in two places:
+
+- **On the deployment's row in a Deployments list, and on the agent's own page** when the agent runs on one cloud
+  machine (with several, that button opens the list): one press, shown only when this computer has something newer. It
+  waits only for the answer being given.
+- **In the deployment's Settings, under Version**: **Publish and update** when this computer has something the machine
+  does not run, else **Update**, which says so when there is nothing new. **Update now** is a choice there.
+
+**Changes not committed.** In a git project, a deploy or an update asked with `commit_changes` (the app always
+asks, and says so beside the button) commits everything git lists as changed, never a `.env`, and pushes it first. When the push fails nothing is deployed,
+and the reason git gave is the answer.
 
 1. The machine keeps it under `versions/<project id>/v<N>/` (the newest five stay; `core/compute/project_versions.py`).
 2. It waits until the agent was quiet for 10 minutes; a cloud machine that went to sleep (after a few idle minutes)
-   counts as quiet. With **Update now** checked under the button, Update waits only for the answer being given; when
+   counts as quiet. With **Update now** (checked in Settings; always on for the one-press Update), it waits only for the answer being given; when
    there is nothing else to send it runs the version that waits, even when a newer one was published since.
 3. The agent stands by: what arrives meanwhile is answered after. The machine checks that the deployment works, switches
    the project's files, checks again, and the deployer agent judges the two (`builtin/deployment_check.py`).
@@ -215,7 +224,7 @@ A placement has a credential **environment**. A deploy that names none (`flow ag
 `--environment`) takes the deploy dialog's default — `staging` when this instance is signed in to a staging
 hub, else `production` (`cloud_deploy.default_cloud_environment`) — so it continues the placement the dialog
 made. When several running placements of the agent match, the deploy is refused (409
-`several_placements`) and lists them: name one (`flow agent deploy --deployment <id>`, or Update on its card). A deploy to another environment makes a second placement beside it; a conversation adds the placement that
+`several_placements`) and lists them: name one (`flow agent deploy --deployment <id>`, or Update on its row). A deploy to another environment makes a second placement beside it; a conversation adds the placement that
 answers it, so the two never compete.
 
 A credential requirement marked `hub_made` (a read-only cloud key) is not typed: the hub makes it at Launch
@@ -288,7 +297,7 @@ async with workflow("acme-support"):                          # names the durabl
 
 ## 7. Run it on this computer — a process per deployment
 
-"This computer" under New deployment is `run_locally()`: the project's ONE local deployment with the agent as main, as its own
+The **This computer** switch on the project's Deployments page (or Try it on the agent's Build tab) is `run_locally()`: the project's ONE local deployment with the agent as main, as its own
 process. It answers every channel that names no place (and those that name it). Running it again —
 after a pause — starts the same deployment, never a second. It gets its `chat` endpoint — an HTTP
 message channel (`subkind` `agent`) — at launch.

@@ -1,5 +1,5 @@
 /**
- * A help request and its diagnosis are one card: a status chip, the issue, the root cause and the fix in a line each,
+ * A help request and its diagnosis are one card: a status chip, the issue in full, the root cause and the fix,
  * and only the actions that apply -- Fix when the diagnosis can apply its fix here, Ask for help, Done.
  */
 import '@testing-library/jest-dom/vitest';
@@ -69,13 +69,15 @@ const answer = (over: Record<string, unknown> = {}, diagnosis: Record<string, un
 });
 
 describe('DiagnosisCard', () => {
-  it('says the status, the issue, the root cause and the fix, and folds the rest', async () => {
+  it('says the status, the whole issue, the root cause and the fix, and folds the rest', async () => {
     sdk.held.mockResolvedValue({ items: [], private: true });
     sdk.diagnosis.mockResolvedValue(answer());
     render(<DiagnosisCard conversationId={CONV} isMine />);
 
     expect(await screen.findByTestId('diagnosis-status')).toHaveTextContent('Open');
-    expect(screen.getByText('1 project without a folder')).toBeInTheDocument();
+    expect(screen.getByTestId('diagnosis-issue').textContent).toBe(
+      '1 project without a folder\nTheir folders were deleted or moved.',
+    );
     expect(screen.getByText('The folder of demo was deleted')).toBeInTheDocument();
     expect(screen.getByText('Suggested fix').nextSibling).toHaveTextContent('Remove the entry.');
     expect(screen.getByTestId('diagnosis-open-session')).toHaveTextContent('flow diagnose · 1 project');

@@ -74,6 +74,13 @@ export async function startAgentSession(agent: Agent, projectId: string | null):
   return process_id;
 }
 
+/** `startAgentSession` on the machine of one deployment of `agent`. */
+export async function startDeploymentSession(agent: Agent, deploymentId: string): Promise<string> {
+  const { process_id } = await agent.useDeployment(deploymentId, true);
+  await prepareAgentSession(process_id);
+  return process_id;
+}
+
 /**
  * Where OPENING an agent lands: its last chat in this project, else a new one — always in Vibe.
  * The one answer for every place an agent is opened (Apps menu, agent tiles, project home).

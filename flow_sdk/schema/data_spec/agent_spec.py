@@ -84,7 +84,7 @@ class AgentSpec(AssetDocumentSpec):
     #: What every new session as this agent opens with: a place, a ``navigate`` op that can repair
     #: it (``{"op": name}``) or a wizard (``{"wizard": name}``); the first place is the active one.
     auto_open: Optional[list[AutoOpenEntry]] = None
-    #: The agent's own phone number (the one its WhatsApp channel answers on). Declaration only.
+    #: The agent's own phone number (the one its WhatsApp channel answers on), `AGENT_PHONE` in its sessions.
     phone: Optional[PhoneNumberSpec] = None
     #: What this asset needs, in the one dependency shape (``dependency_spec``).
     dependencies: Dependencies = Field(default_factory=dict)
