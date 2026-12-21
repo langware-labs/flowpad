@@ -177,11 +177,47 @@ function useRailItems(): RailEntry[] {
 }
 
 const RailEntriesContext = React.createContext<RailEntry[] | null>(null);
+const RailHubModeContext = React.createContext<boolean>(false);
+
+function railEntriesEqual(a: RailEntry[] | null, b: RailEntry[]): boolean {
+  if (!a || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (
+      x.key !== y.key ||
+      x.id !== y.id ||
+      x.title !== y.title ||
+      x.icon !== y.icon ||
+      x.active !== y.active ||
+      x.badge !== y.badge ||
+      x.tag !== y.tag ||
+      x.needsYou !== y.needsYou
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 /** Computes the rail's entries ONCE for the shell: the icon rail and the phone menu read the same list,
  *  so there is one stream-inbox subscription and one unread count. */
 export function RailEntriesProvider({ children }: { children: React.ReactNode }) {
-  return <RailEntriesContext.Provider value={useRailItems()}>{children}</RailEntriesContext.Provider>;
+  const { currentDock } = useDockNavigation();
+  const hubMode = currentDock?.page === PageId.HUB;
+  const fresh = useRailItems();
+  const stableRef = React.useRef<RailEntry[] | null>(null);
+  if (!railEntriesEqual(stableRef.current, fresh)) {
+    stableRef.current = fresh;
+  } else if (stableRef.current) {
+    // Keep click handlers fresh without invalidating context identity for visual consumers.
+    for (let i = 0; i < fresh.length; i++) stableRef.current[i].open = fresh[i].open;
+  }
+  return (
+    <RailHubModeContext.Provider value={hubMode}>
+      <RailEntriesContext.Provider value={stableRef.current}>{children}</RailEntriesContext.Provider>
+    </RailHubModeContext.Provider>
+  );
 }
 
 export function useRailEntries(): RailEntry[] {
@@ -190,11 +226,10 @@ export function useRailEntries(): RailEntry[] {
   return entries;
 }
 
-export function CollapsedSidebar() {
+export const CollapsedSidebar = React.memo(function CollapsedSidebar() {
   const devMode = useIsDev();
   const { t } = useLingui();
-  const { currentDock } = useDockNavigation();
-  const hubMode = currentDock?.page === PageId.HUB;
+  const hubMode = React.useContext(RailHubModeContext);
   const items = useRailEntries();
 
   /** One rail entry, wrapped in its menu item. The entry at index 0 sits
@@ -257,7 +292,7 @@ export function CollapsedSidebar() {
       </Sidebar>
     </>
   );
-}
+});
 
 /**
  * The Chats slot: its badge counts the sessions that need you, and hovering it — or clicking it while

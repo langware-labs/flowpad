@@ -4,7 +4,7 @@ import { useLingui } from '@lingui/react/macro';
 import { AgenticProcess, toplog, isSessionError, WORKER_STATUS_LABEL, WorkerStatus, isTurnError, SessionStatus, statusFamily } from '@sdk';
 import { sessionStatusConfig } from '@src/components/agentic-progress/shared/status-indicator';
 import { openAgenticProcess } from '@src/navigation/agentic-process-open';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useNavigationActions } from '@src/navigation/useDockNavigation';
 import { cn } from '@src/lib/utils';
 import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
@@ -55,7 +55,7 @@ function detail(p: AgenticProcess): string {
 
 function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: () => void }) {
   const { t } = useLingui();
-  const { navigation } = useDockNavigation();
+  const navigation = useNavigationActions();
   const status = process.status;
   const chat = !process.pty_mode;
   const question = (process.pending_user_input?.input?.questions as Question[] | undefined)?.[0];
@@ -241,7 +241,7 @@ function SessionLine({ process, onOpen, children }: { process: AgenticProcess; o
 /** The last sessions, newest first, one line each: a way back to what was just worked on. Read only while open. */
 function RecentSessions({ onDone }: { onDone: () => void }) {
   const { t } = useLingui();
-  const { navigation } = useDockNavigation();
+  const navigation = useNavigationActions();
   const recent = useRecentSessions();
   const open = (p: AgenticProcess) => {
     onDone();

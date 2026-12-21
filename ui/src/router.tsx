@@ -104,12 +104,9 @@ function DevToDockRedirect() {
  * below `<RouterProvider>` while still letting `FloatingChatProvider` (in
  * `<App>`) own the open/close state across route changes.
  */
-function RootLayout() {
-  // `tab_switch` paint point for EVERY tab kind — home, the dock, the `/win`
-  // focus window: this is the one parent of every body, and a parent's effect
-  // runs after its children committed, so the rAF lands on the first frame that
-  // shows the new URL. Kinds with async content (terminal replay, chat
-  // history…) add their own `ready` line.
+/** Leaf listener so `RootLayout` itself never subscribes to `useLocation()` and
+ *  never re-renders `<App>` and all global overlays on every route change. */
+function TabSwitchPaintLogger() {
   const { pathname, search } = useLocation();
   useEffect(() => {
     if (!toplog.isOn('tab_switch')) return;
@@ -119,9 +116,13 @@ function RootLayout() {
     });
     return () => cancelAnimationFrame(frame);
   }, [pathname, search]);
+  return null;
+}
 
+function RootLayout() {
   return (
     <App>
+      <TabSwitchPaintLogger />
       <Suspense fallback={<div className="h-screen"><ScreenLoading /></div>}>
         <Outlet />
       </Suspense>
@@ -184,7 +185,6 @@ export const router = createBrowserRouter(
     >
       {/* Root and /main routes use DeveloperLayout */}
 
-      <Route index element={<FlowPage />} loader={loadHomePage} />
       {/* Legacy hub-console deep links → the hub page's dock URLs, so old
           bookmarks/links keep working after the console is retired. (On a
           desk-only server these targets get bounced back to /dock/home by the
@@ -252,20 +252,24 @@ export const router = createBrowserRouter(
         }
       />
       {/* Root dock routes - use default agent from bootstrap */}
-      <Route
-        path="dock"
-        element={<AgentLayout />}
-        loader={loadAgentApp}
-        shouldRevalidate={shouldRevalidateDock}
-        errorElement={<ErrorScreen />}
-      >
-        <Route index element={<Navigate to="/" replace />} />
-        {/* Dead/legacy slugs → canonical asset routes. Static segments outrank
-            the `:viewType` dynamic match, so these must stay above it. */}
-        <Route path="skills" element={<SkillsRedirect />} />
-        <Route path="markdown/:id" element={<MarkdownRedirect />} />
-        <Route path=":viewType" element={<FlowPage />} />
-        <Route path=":viewType/*" element={<FlowPage />} />
+      <Route element={<AgentLayout />} errorElement={<ErrorScreen />}>
+        <Route element={<FlowPage />}>
+          <Route index element={null} loader={loadHomePage} />
+          <Route
+            path="dock"
+            loader={loadAgentApp}
+            shouldRevalidate={shouldRevalidateDock}
+            errorElement={<ErrorScreen />}
+          >
+            <Route index element={<Navigate to="/" replace />} />
+            {/* Dead/legacy slugs → canonical asset routes. Static segments outrank
+                the `:viewType` dynamic match, so these must stay above it. */}
+            <Route path="skills" element={<SkillsRedirect />} />
+            <Route path="markdown/:id" element={<MarkdownRedirect />} />
+            <Route path=":viewType" element={null} />
+            <Route path=":viewType/*" element={null} />
+          </Route>
+        </Route>
       </Route>
       {/* win/ focus-window routes (tab-management.md Part 3 §7): mirror the
           dock routes — same loaders — but render the chrome-less FocusLayout

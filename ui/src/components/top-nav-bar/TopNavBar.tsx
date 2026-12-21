@@ -1,10 +1,10 @@
-import { Fragment, useState } from 'react';
+import { memo, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { ArrowLeft, ArrowRight, FolderOpen, Home, RefreshCw, type LucideIcon } from 'lucide-react';
 import type { RailEntry } from '@src/components/collapsed-sidebar/collapsed-sidebar';
 import { useContext } from '@src/hooks/useContext';
 import { smartAskOrOpen } from '@src/navigation/smart-ask';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useDockNavigation, useNavigationActions } from '@src/navigation/useDockNavigation';
 import { ViewType } from '@src/types/ViewType';
 import { useHistoryNav } from '@src/navigation/use-history-nav';
 import { useDocumentTitle, windowTitleFor } from '@src/navigation/window-title';
@@ -59,32 +59,19 @@ export function useNavBarPlaces(): (RailEntry & { icon: LucideIcon })[] {
  * button inside a button is invalid HTML that React warns about and screen
  * readers mis-announce. A unit test pins that.
  */
-export function TopNavBar() {
-  const { t } = useLingui();
-  // The address slot's mode: where you are, where you'd rather be, or what you want done.
-  const [mode, setMode] = useState<'address' | 'search' | 'ask'>('address');
-  const assistant = useOptionalFloatingChat();
-  const { currentDock, navigation } = useDockNavigation();
-  const { runtimeKind, project: contextProject } = useContext();
-  // A project of another workspace is not shown as current: a new workspace starts
-  // with none. Display-only — the context is the loader's to write.
-  const { contains } = useActiveWorkspace();
-  const project = contextProject && contains(contextProject.fs_storage_mount_path) ? contextProject : null;
-  const { canGoBack, canGoForward, goBack, goForward, reload } = useHistoryNav();
-  const places = useNavBarPlaces();
-  // Resolved ONCE per navigation and shared: the address and the actions both
-  // need the dock's target, and resolving it twice would double the work on
-  // every click.
-  const { crumbs, targetTypeId, targetTitle } = useEntityBreadcrumbs(currentDock);
-  // The OS window title mirrors the address — same crumbs, no second resolve.
-  useDocumentTitle(windowTitleFor(crumbs));
+const MemoAppButton = memo(AppButton);
+const MemoRuntimeChip = memo(RuntimeChip);
+const MemoProjectSetupButton = memo(ProjectSetupButton);
+const MemoNewWorkspaceDialogHost = memo(NewWorkspaceDialogHost);
+const MemoStalePageIndicator = memo(StalePageIndicator);
+const MemoUpdateReadyIndicator = memo(UpdateReadyIndicator);
+const MemoTopBarAskForHelp = memo(TopBarAskForHelp);
 
+const TopBarHistoryControls = memo(function TopBarHistoryControls() {
+  const { t } = useLingui();
+  const { canGoBack, canGoForward, goBack, goForward, reload } = useHistoryNav();
   return (
-    <div
-      data-testid="top-nav-bar"
-      data-runtime={runtimeKind}
-      className="flex w-full shrink-0 items-center gap-2 border-b bg-muted/40 px-2.5 py-2"
-    >
+    <>
       {/* Back/forward are the only glyphs in this cluster that encode a
           direction, so they are the only ones that mirror — see `mirrorInRtl`. */}
       <NavIconButton
@@ -106,17 +93,47 @@ export function TopNavBar() {
       {/* A full window reload, the same as the browser's own — no modifier
           gesture and no soft variant. Anything less does not reload. */}
       <NavIconButton icon={RefreshCw} label={t`Reload`} onClick={reload} testId="top-nav-reload" />
-      {places.map((place, index) => (
-        <Fragment key={place.key}>
-          <NavIconButton icon={place.icon} label={place.title} onClick={place.open} testId={`top-nav-${place.id}`} />
-          {/* Right after Home, where it is found, rather than at the far edge of the bar. */}
-          {index === 0 && <TopBarAskForHelp projectId={project?.id ?? null} />}
-        </Fragment>
-      ))}
-      <AppButton project={project} />
-      <RuntimeChip kind={runtimeKind} project={project} />
-      <ProjectSetupButton project={project} />
-      <NewWorkspaceDialogHost />
+    </>
+  );
+});
+
+const TopBarPlaceButtons = memo(function TopBarPlaceButtons({ projectId }: { projectId: string | null }) {
+  const { t } = useLingui();
+  const navigation = useNavigationActions();
+  return (
+    <>
+      <NavIconButton
+        icon={Home}
+        label={t`Home`}
+        onClick={() => navigation.goHome({ homePage: true })}
+        testId="top-nav-home"
+      />
+      {/* Right after Home, where it is found, rather than at the far edge of the bar. */}
+      <MemoTopBarAskForHelp projectId={projectId} />
+      <NavIconButton
+        icon={FolderOpen}
+        label={t`Files`}
+        onClick={() => navigation.openTab(ViewType.EXPLORER)}
+        testId="top-nav-files"
+      />
+    </>
+  );
+});
+
+const TopBarAddressAndActions = memo(function TopBarAddressAndActions() {
+  // The address slot's mode: where you are, where you'd rather be, or what you want done.
+  const [mode, setMode] = useState<'address' | 'search' | 'ask'>('address');
+  const assistant = useOptionalFloatingChat();
+  const { currentDock, navigation } = useDockNavigation();
+  // Resolved ONCE per navigation and shared: the address and the actions both
+  // need the dock's target, and resolving it twice would double the work on
+  // every click.
+  const { crumbs, targetTypeId, targetTitle } = useEntityBreadcrumbs(currentDock);
+  // The OS window title mirrors the address — same crumbs, no second resolve.
+  useDocumentTitle(windowTitleFor(crumbs));
+
+  return (
+    <>
       {/* One slot, three modes — the address is where you are, search is
           where you'd rather be, and ask (a click on the pill's dead space) is
           what you want done, handed to the Flowpad Assistant. Same pill, same
@@ -147,9 +164,33 @@ export function TopNavBar() {
           onAsk={assistant ? () => setMode('ask') : undefined}
         />
       )}
-      <StalePageIndicator />
-      <UpdateReadyIndicator />
+      <MemoStalePageIndicator />
+      <MemoUpdateReadyIndicator />
       <TopBarActions targetTypeId={targetTypeId} targetTitle={targetTitle} dock={currentDock} />
+    </>
+  );
+});
+
+export const TopNavBar = memo(function TopNavBar() {
+  const { runtimeKind, project: contextProject } = useContext();
+  // A project of another workspace is not shown as current: a new workspace starts
+  // with none. Display-only — the context is the loader's to write.
+  const { contains } = useActiveWorkspace();
+  const project = contextProject && contains(contextProject.fs_storage_mount_path) ? contextProject : null;
+
+  return (
+    <div
+      data-testid="top-nav-bar"
+      data-runtime={runtimeKind}
+      className="flex w-full shrink-0 items-center gap-2 border-b bg-muted/40 px-2.5 py-2"
+    >
+      <TopBarHistoryControls />
+      <TopBarPlaceButtons projectId={project?.id ?? null} />
+      <MemoAppButton project={project} />
+      <MemoRuntimeChip kind={runtimeKind} project={project} />
+      <MemoProjectSetupButton project={project} />
+      <MemoNewWorkspaceDialogHost />
+      <TopBarAddressAndActions />
     </div>
   );
-}
+});

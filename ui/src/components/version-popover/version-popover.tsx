@@ -41,7 +41,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { openLlmSources } from '@src/components/llm-sources/llm-sources-pointer';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useNavigationActions } from '@src/navigation/useDockNavigation';
 import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
 
 interface PypiRelease {
@@ -309,7 +309,7 @@ interface VersionPopoverProps {
 }
 
 export function VersionPopover({ currentVersion: pageVersion }: VersionPopoverProps) {
-  const { navigation } = useDockNavigation();
+  const navigation = useNavigationActions();
   const { t, i18n } = useLingui();
   const [open, setOpen] = useState(false);
   // Closing the popover genie-minimizes it into the version button.

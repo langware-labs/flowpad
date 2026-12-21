@@ -27,7 +27,7 @@ import {
   type LLMFundingStatus,
   type StatusRecord,
 } from '@sdk';
-import { usePrimaryContentReady } from '@sdk/react/primary-content';
+import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { useCloudStatus } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Check, Cloud, KeyRound } from 'lucide-react';
@@ -93,7 +93,7 @@ export function markHarnessGateSeen(): void {
  * Other assistants' gaps are the footer warning's job, which opens this modal on click.
  */
 function useHarnessLoginGate() {
-  const primaryReady = usePrimaryContentReady();
+  const primaryReady = useAfterPrimaryContent();
   const decided = useRef(false);
   useEffect(() => {
     if (!primaryReady || decided.current || harnessGateDismissed()) return;

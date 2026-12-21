@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { dataContext, RuntimeKind } from '@sdk';
 import { useContext } from '@src/hooks/useContext';
 import { ProjectApps } from '@src/components/project-home/ProjectApps';
-import { QuickCreateNewSection } from '@src/components/quick-create';
+import { QuickCreateNewSection } from '@src/components/quick-create/QuickCreateNewSection';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useStartVibeSession } from './use-start-vibe-session';
 

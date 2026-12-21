@@ -41,41 +41,9 @@ export function TopBarActions({
     targetTitle || t`Bookmarked view`,
   );
 
-  if (targetTypeId) {
-    return (
-      <>
-        <RecordingIndicator />
-        <EntityActionsToolbar
-          typeId={targetTypeId}
-          favoriteTitle={targetTitle}
-          variant="compact"
-          // The chrome size is applied from the bar, not inside the toolbar —
-          // the toolbar's compact size belongs to the entity headers that share
-          // it.
-          className={`shrink-0 ${chromeActionClusterClassName}`}
-          // The bar owns the star (it carries the bookmarks menu), so the toolbar
-          // must not draw a second one. Riding the `trailing` slot keeps it inside
-          // the toolbar's own row rather than in a wrapper repeating its classes.
-          hideFavorite
-          trailing={
-            <>
-              {favorite && <BookmarksStarButton favorite={favorite} />}
-              <TopBarMoreMenu contextTypeId={targetTypeId} contextTitle={targetTitle} />
-            </>
-          }
-        />
-      </>
-    );
-  }
-
-  // No entity to act on (an assets list, settings, a bare shell). The view is
-  // still bookmarkable BY ITS DOCK — resolved through the same rule the
-  // bookmarks menu uses, so a star set here is the row shown there. Sharing has
-  // no subject, except a standalone page (shared as the artifact that names it,
-  // minted on click); pop-out gates itself.
-  if (!dock) return null;
+  if (!targetTypeId && !dock) return null;
   // A transcript opened by file has no entity target, but the page still shows one session.
-  const transcript = dock.transcriptSessionTypeId;
+  const transcript = dock?.transcriptSessionTypeId ?? null;
   return (
     <>
       <RecordingIndicator />
@@ -83,9 +51,24 @@ export function TopBarActions({
         className={`flex shrink-0 items-center gap-0.5 ${chromeActionClusterClassName}`}
         data-testid="top-nav-actions"
       >
-        <PageShareButton dock={dock} />
+        {targetTypeId ? (
+          <EntityActionsToolbar
+            typeId={targetTypeId}
+            favoriteTitle={targetTitle}
+            variant="compact"
+            // The chrome size is applied from the bar, not inside the toolbar —
+            // the toolbar's compact size belongs to the entity headers that share
+            // it.
+            className={`shrink-0 ${chromeActionClusterClassName}`}
+            // The bar owns the star (it carries the bookmarks menu), so the toolbar
+            // must not draw a second one.
+            hideFavorite
+          />
+        ) : (
+          dock && <PageShareButton dock={dock} />
+        )}
         {favorite && <BookmarksStarButton favorite={favorite} />}
-        <TopBarMoreMenu contextTypeId={transcript} contextTitle={targetTitle} />
+        <TopBarMoreMenu contextTypeId={targetTypeId ?? transcript} contextTitle={targetTitle} />
       </div>
     </>
   );

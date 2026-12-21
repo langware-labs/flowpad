@@ -4,7 +4,9 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useStat
 export class ContentReadiness {
   private pending = new Set<symbol>();
   private listeners = new Set<() => void>();
+  private everReadyListeners = new Set<() => void>();
   private ready = false;
+  private everReady = false;
   private frame: number | undefined;
   private mounted = false;
 
@@ -13,7 +15,22 @@ export class ContentReadiness {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
   };
+  getEverReadySnapshot = () => this.everReady;
+  subscribeEverReady = (listener: () => void) => {
+    if (this.everReady) return () => {};
+    this.everReadyListeners.add(listener);
+    return () => { this.everReadyListeners.delete(listener); };
+  };
   mount() { this.mounted = true; this.schedule(); return () => { this.mounted = false; this.cancel(); }; }
+  reset() {
+    this.cancel();
+    const wasReady = this.ready;
+    this.ready = false;
+    if (wasReady) {
+      for (const listener of this.listeners) listener();
+    }
+    this.schedule();
+  }
   hold() {
     const token = Symbol();
     this.pending.add(token);
@@ -34,6 +51,11 @@ export class ContentReadiness {
         this.ready = true;
         performance.mark?.('ui:primary:ready');
         for (const listener of this.listeners) listener();
+        if (!this.everReady) {
+          this.everReady = true;
+          for (const listener of this.everReadyListeners) listener();
+          this.everReadyListeners.clear();
+        }
       });
     });
   }
@@ -44,11 +66,30 @@ const PrimaryRegion = createContext(false);
 const subscribeNothing = () => () => {};
 const alreadyReady = () => true;
 
-/** Changing navigation resets scheduling without remounting editors or their buffers. */
-export function PrimaryContentProvider({ navigationKey, children }: { navigationKey: string; children: ReactNode }) {
-  const readiness = useMemo(() => new ContentReadiness(), [navigationKey]);
+/** Changing navigation resets scheduling without remounting editors or their buffers,
+ *  and without churning context identity for already-latched chrome consumers. */
+export function PrimaryContentProvider({ navigationKey, children }: { navigationKey?: string; children: ReactNode }) {
+  const [readiness] = useState(() => new ContentReadiness());
+  const prevKey = useMemo(() => ({ current: navigationKey }), []);
   useLayoutEffect(() => readiness.mount(), [readiness]);
+  useLayoutEffect(() => {
+    if (navigationKey === undefined || prevKey.current === navigationKey) return;
+    prevKey.current = navigationKey;
+    readiness.reset();
+  }, [navigationKey, prevKey, readiness]);
   return <ReadinessContext.Provider value={readiness}>{children}</ReadinessContext.Provider>;
+}
+
+/** Notify the enclosing PrimaryContentProvider of a navigation key change from a leaf,
+ *  so the provider's parent does not need to subscribe to router location. */
+export function usePrimaryContentNavigationReset(navigationKey: string): void {
+  const readiness = useContext(ReadinessContext);
+  const prevKey = useMemo(() => ({ current: navigationKey }), []);
+  useLayoutEffect(() => {
+    if (prevKey.current === navigationKey) return;
+    prevKey.current = navigationKey;
+    readiness?.reset();
+  }, [navigationKey, prevKey, readiness]);
 }
 
 export function PrimaryContentRegion({ active = true, children }: { active?: boolean; children: ReactNode }) {
@@ -63,12 +104,12 @@ export function usePrimaryContentReady(): boolean {
 /** Latches true once primary content has painted at least once, so global chrome
  *  subscriptions do not churn on subsequent tab switches. */
 export function useAfterPrimaryContent(): boolean {
-  const primaryReady = usePrimaryContentReady();
-  const [started, setStarted] = useState(primaryReady);
-  useEffect(() => {
-    if (primaryReady) setStarted(true);
-  }, [primaryReady]);
-  return started;
+  const readiness = useContext(ReadinessContext);
+  return useSyncExternalStore(
+    readiness?.subscribeEverReady ?? subscribeNothing,
+    readiness?.getEverReadySnapshot ?? alreadyReady,
+    alreadyReady,
+  );
 }
 
 /** Only identity/ref/content reads in the selected content region participate. */

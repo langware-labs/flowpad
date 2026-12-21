@@ -26,6 +26,7 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
     isDockUrl: !!dock.current,
     windowMode: false,
   }),
+  useNavigationActions: () => nav,
 }));
 
 // The cluster at the foot of the rail — it carries `data-testid`, not

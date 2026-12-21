@@ -22,14 +22,15 @@ interface CloudAssetPublishButtonProps {
  */
 export function CloudAssetPublishButton({ typeId, variant }: CloudAssetPublishButtonProps) {
   const { t } = useLingui();
-  const { data: entity } = useEntity(typeId);
   const typeInfo = useMemo(() => dataManager.getTypeInfo(typeId.type), [typeId.type]);
+  const isGitTransport = typeInfo?.cloud_file_transport === 'git';
+  const { data: entity } = useEntity(isGitTransport ? typeId : null);
   const [busy, setBusy] = useState(false);
   // Derived, never mirrored into state: ``share()`` adopts the backend's
   // canonical entity, which is the only thing allowed to declare ``remote``.
   const published = Boolean(entity?.remote);
 
-  if (typeInfo?.cloud_file_transport !== 'git') return null;
+  if (!isGitTransport) return null;
 
   const publish = async () => {
     if (!entity || published || busy) return;
