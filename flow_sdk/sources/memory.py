@@ -18,8 +18,8 @@ from typing import Any, AsyncIterator, ClassVar, Iterable, Mapping, Optional
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.sources.base import Altitude, CollectionSource
 from flow_sdk.sources.binding import SourceBinding
-from flow_sdk.sources.errors import NotFound, Rejected, Unsupported
 from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.errors import NotFound, Rejected, Unsupported
 from flow_sdk.sources.families import MessageSource, RecordSource
 from flow_sdk.sources.files import FileSupport, check_files, chunked
 from flow_sdk.sources.values.items import (

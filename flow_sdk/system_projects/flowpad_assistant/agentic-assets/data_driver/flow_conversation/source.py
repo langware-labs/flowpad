@@ -28,16 +28,16 @@ from typing import Annotated, Any, ClassVar, Optional, Sequence
 
 from pydantic import StringConstraints
 
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
-from flow_sdk.sources.files import FileSupport
 from flow_sdk.builtin.source_item import MessageSpec
 from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode
 from flow_sdk.schema.data_spec.guest_message_spec import GuestMessageStatus
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgentSide
 from flow_sdk.sources.base import CollectionSource
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.errors import NotFound, OutcomeUnknown, Unsupported
 from flow_sdk.sources.families import MessageSource
+from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.hub_conversations import AppHub, try_read_agent_login
 from flow_sdk.sources.memory import check_outgoing
 from flow_sdk.sources.values.items import MessageData, MessageItem, UserProfile

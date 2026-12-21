@@ -42,13 +42,12 @@ import re
 from datetime import datetime, timezone
 from typing import Any, AsyncGenerator, ClassVar, Literal, Mapping, Optional, Union
 
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
-from flow_sdk.sources.files import FileSupport
 from flow_sdk.schema.data_spec.channel_spec import ActionSpec
 from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
 from flow_sdk.sources import http
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import SourceBinding
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
 from flow_sdk.sources.config import ChoiceEntry, SourceConfig
 from flow_sdk.sources.errors import (
     AccessDenied,
@@ -60,6 +59,7 @@ from flow_sdk.sources.errors import (
     Unsupported,
 )
 from flow_sdk.sources.families import MessageSource
+from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.memory import check_outgoing
 from flow_sdk.sources.protocols import Verdict
 from flow_sdk.sources.values.items import MessageData, MessageItem, MessageMarkSpec, UserProfile

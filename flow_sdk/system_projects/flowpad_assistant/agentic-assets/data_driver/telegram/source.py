@@ -26,11 +26,11 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any, AsyncGenerator, AsyncIterator, ClassVar, Mapping, Optional
 
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
 from flow_sdk.builtin.source_item import MessageSpec
 from flow_sdk.sources import http
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import SourceBinding
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.errors import (
     AccessDenied,

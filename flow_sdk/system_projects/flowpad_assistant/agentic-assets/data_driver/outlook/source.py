@@ -25,9 +25,9 @@ from contextlib import asynccontextmanager, nullcontext
 from datetime import datetime, timezone
 from typing import Any, AsyncGenerator, AsyncIterator, ClassVar, Mapping, Optional
 
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
 from flow_sdk.sources import http
 from flow_sdk.sources.base import positive_int
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
 from flow_sdk.sources.config import Sharing, SourceConfig, config_field
 from flow_sdk.sources.email import EmailAddressing
 from flow_sdk.sources.errors import (

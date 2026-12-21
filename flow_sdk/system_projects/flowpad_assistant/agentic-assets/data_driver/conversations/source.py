@@ -21,10 +21,10 @@ any sender (``open_inbound``); the agent's own messages are told apart by its Id
 
 from __future__ import annotations
 
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
-from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.binding import SourceBinding
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
 from flow_sdk.sources.errors import Rejected
+from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.hub_conversations import (
     AppHub,
     HubConversationSource,

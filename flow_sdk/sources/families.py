@@ -27,7 +27,7 @@ from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgentSide
 from flow_sdk.sources.base import Family, Source
 from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Threads
 from flow_sdk.sources.errors import Unsupported
-from flow_sdk.sources.protocols import Calling, Choosing, Openable, ReadMarking, Reacting, Verifiable
+from flow_sdk.sources.protocols import Calling, Choosing, Openable, Reacting, ReadMarking, Verifiable
 
 
 class ObjectSource(Source):

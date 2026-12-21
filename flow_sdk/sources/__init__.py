@@ -11,10 +11,10 @@ built on it, never dependencies of it. See ``docs/data-management/source-contrac
 
 from flow_sdk.sources.base import Altitude, CollectionSource, Family, Source, on_stop, reads_as, report_progress
 from flow_sdk.sources.binding import SourceBinding
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
 from flow_sdk.sources.credentials import AuthShape, ResolvedSecrets
 from flow_sdk.sources.errors import (
     AccessDenied,
-    SignInRefused,
     AccountChanged,
     BrowserRefused,
     BrowserUnavailable,
@@ -23,11 +23,11 @@ from flow_sdk.sources.errors import (
     NotFound,
     OutcomeUnknown,
     Rejected,
+    SignInRefused,
     SourceError,
     SourceUnavailable,
     Unsupported,
 )
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
 from flow_sdk.sources.families import CalendarSource, MessageChannel, MessageSource, ObjectSource, RecordSource
 from flow_sdk.sources.files import FileSupport, local_file, read_file
 from flow_sdk.sources.folder import FolderSource

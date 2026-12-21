@@ -56,10 +56,10 @@ from typing import Annotated, Any, AsyncGenerator, AsyncIterator, ClassVar, Mapp
 
 from pydantic import StringConstraints
 
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
 from flow_sdk.builtin.source_item import MessageSpec
 from flow_sdk.sources import http
 from flow_sdk.sources.binding import SourceBinding
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
 from flow_sdk.sources.config import Sharing, SourceConfig, config_field
 from flow_sdk.sources.credentials import ResolvedSecrets
 from flow_sdk.sources.errors import (

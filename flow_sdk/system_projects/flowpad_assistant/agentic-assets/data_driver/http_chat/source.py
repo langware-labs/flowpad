@@ -18,11 +18,11 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
-from flow_sdk.sources.files import FileSupport
 from flow_sdk.builtin.source_item import MessageSpec
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.families import MessageSource
+from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.values.event import DataSourceEvent, EventKind
 from flow_sdk.sources.values.items import MessageData, MessageItem, UserProfile
 from flow_sdk.sources.values.origin import CloudOrigin

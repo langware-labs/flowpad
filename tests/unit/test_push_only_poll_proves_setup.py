@@ -10,7 +10,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from flow_sdk.sources.testing.capabilities import no_capabilities
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.data_source import DataSource, SourceStatus
@@ -19,6 +18,7 @@ from flow_sdk.ingest.sync import sync_source
 from flow_sdk.sources.errors import SourceUnavailable
 from flow_sdk.sources.families import MessageSource
 from flow_sdk.sources.protocols import Verdict
+from flow_sdk.sources.testing.capabilities import no_capabilities
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase timeout without approval
 

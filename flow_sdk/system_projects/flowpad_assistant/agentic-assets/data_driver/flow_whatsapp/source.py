@@ -11,8 +11,8 @@ from __future__ import annotations
 from typing import Any
 
 from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
-from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.config import SourceConfig
+from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.flow_channel import FlowChannel, unix_time
 
 #: The medium (the stream inbox shows it as WhatsApp), not the transport.

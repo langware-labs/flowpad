@@ -31,13 +31,13 @@ from typing import Annotated, Any, ClassVar, Mapping, Union
 
 from pydantic import StringConstraints
 
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
-from flow_sdk.sources.files import FileSupport
 from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgentSide
 from flow_sdk.sources.binding import SourceBinding
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
 from flow_sdk.sources.config import ChoiceEntry, SourceConfig
 from flow_sdk.sources.errors import Rejected
+from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.hub_conversations import (
     HubConversationSource,
     HubMessageData,

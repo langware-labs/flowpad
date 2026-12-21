@@ -16,17 +16,17 @@ from typing import AsyncGenerator, ClassVar, Iterable, NamedTuple, Optional
 
 from pydantic import PrivateAttr
 
-from flow_sdk.sources.capabilities import Arrival, History, Threads
-from flow_sdk.sources.testing.capabilities import no_capabilities
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.ingest.driver_runtime import DRIVERS
 from flow_sdk.sources import UserProfile
 from flow_sdk.sources.binding import SourceBinding
+from flow_sdk.sources.capabilities import Arrival, History, Threads
 from flow_sdk.sources.errors import NotFound, Rejected
 from flow_sdk.sources.families import MessageSource
 from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.protocols import Verdict
+from flow_sdk.sources.testing.capabilities import no_capabilities
 from flow_sdk.sources.values.items import (
     EmailMessageData,
     FileItem,

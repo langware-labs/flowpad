@@ -31,10 +31,9 @@ import json
 from datetime import datetime, timedelta, timezone
 from typing import Any, AsyncGenerator, ClassVar, Mapping, Optional, Protocol
 
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
-from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import SourceBinding
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.email import EmailAddressing
 from flow_sdk.sources.errors import (
@@ -47,7 +46,7 @@ from flow_sdk.sources.errors import (
     Unsupported,
 )
 from flow_sdk.sources.families import MessageSource
-from flow_sdk.sources.files import kind_of
+from flow_sdk.sources.files import FileSupport, kind_of
 from flow_sdk.sources.values.items import (
     EmailMessageData,
     FileItem,
