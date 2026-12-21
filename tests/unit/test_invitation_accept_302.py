@@ -297,3 +297,148 @@ async def test_handle_invitation_accept_non_2xx_non_302_returns_failure(monkeypa
     assert isinstance(result, ApiFailResponse)
     assert "500" in result.message
     assert "login" not in result.message.lower()
+
+
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.threaded_invite_accept.rules: FAILING? read this tag's rules before
+#       editing handle_invitation_accept
+# flowpad:endcapsule tag
+@pytest.mark.asyncio
+async def test_handle_invitation_accept_threaded_project_invite_without_local_invitation_sets_up_git_origin(
+    monkeypatch,
+):
+    """Hub-threaded shares arrive as FlowMessage.invite without a local Invitation row.
+
+    Accepting via InviteCard must still resolve the project target from FlowMessage.invite
+    (even on a 409 already-accepted response with no Location header), fetch the hub project,
+    materialize it locally, and run setup_from_git_origin().
+    """
+    from flow_sdk.app.actions import flow_message_action
+    from flow_sdk.builtin.flow_message import FlowMessage, FlowMessageKind
+    from flow_sdk.builtin.invitation import Invitation
+    from flow_sdk.builtin.project import Project
+    from flow_sdk.fs_store.origin.git_origin import GitOrigin
+
+    monkeypatch.setattr(flow_message_action, "hub_base_url", lambda: "https://hub.test", raising=False)
+    monkeypatch.setattr("flow_sdk.cli.auth.credentials.load_credentials", lambda: MagicMock(api_key="test-key"))
+
+    inv_id = str(uuid4())
+    project_id = str(uuid4())
+    origin = GitOrigin(
+        provider="github",
+        owner="acme",
+        name=f"threaded-{uuid4().hex}",
+        branch="main",
+        rel_path=".",
+    )
+    invite_msg = FlowMessage(
+        id=str(uuid4()),
+        kind=FlowMessageKind.INVITATION,
+        text='Shared project "Threaded Project" with you.',
+        invite={
+            "invitation_id": inv_id,
+            "state": "pending",
+            "target_type": "project",
+            "target_id": project_id,
+            "target_name": "Threaded Project",
+            "roles": ["admin"],
+        },
+    )
+    await invite_msg.save()
+    assert await Invitation.get_one({"id": inv_id}) is None
+
+    # 409 (already accepted, no Location/body) proves resolution comes from FlowMessage.invite.
+    accept_resp = MagicMock(spec=httpx.Response)
+    accept_resp.status_code = 409
+    accept_resp.headers = {}
+    accept_resp.text = ""
+
+    project_get = AsyncMock(
+        return_value={
+            "id": project_id,
+            "name": "Threaded Project",
+            "origin": origin.model_dump(mode="json"),
+        }
+    )
+    setup_called: list[str] = []
+
+    async def fake_setup(self):
+        setup_called.append(self.id)
+        return self
+
+    monkeypatch.setattr(Project, "setup_from_git_origin", fake_setup)
+
+    with (
+        patch.object(HubProxy, "send", AsyncMock(return_value=accept_resp)),
+        patch.object(HubProxy, "call", project_get),
+    ):
+        result = await flow_message_action.handle_invitation_accept(
+            {"invitation_id": inv_id},
+            someone_typeid=f"user-{uuid4()}",
+        )
+
+    assert getattr(result, "status", None) != "fail"
+    project = await Project.get_by_id(project_id)
+    assert project is not None
+    assert project.remote is True
+    assert setup_called == [project_id]
+
+
+@pytest.mark.asyncio
+async def test_handle_invitation_accept_302_project_redirect_without_local_rows_resolves_from_location(monkeypatch):
+    """302 Location: /project/<id> with neither local Invitation nor FlowMessage still materializes and clones."""
+    from flow_sdk.app.actions import flow_message_action
+    from flow_sdk.builtin.project import Project
+    from flow_sdk.fs_store.origin.git_origin import GitOrigin
+
+    monkeypatch.setattr(flow_message_action, "hub_base_url", lambda: "https://hub.test", raising=False)
+    monkeypatch.setattr("flow_sdk.cli.auth.credentials.load_credentials", lambda: MagicMock(api_key="test-key"))
+
+    inv_id = str(uuid4())
+    project_id = str(uuid4())
+    origin = GitOrigin(
+        provider="github",
+        owner="acme",
+        name=f"redirected-{uuid4().hex}",
+        branch="main",
+        rel_path=".",
+    )
+
+    accept_resp = MagicMock(spec=httpx.Response)
+    accept_resp.status_code = 302
+    accept_resp.headers = {"location": f"https://hub.test/project/{project_id}"}
+    accept_resp.text = ""
+
+    project_get = AsyncMock(
+        return_value={
+            "id": project_id,
+            "name": "Redirected Project",
+            "origin": origin.model_dump(mode="json"),
+        }
+    )
+    setup_called: list[str] = []
+
+    async def fake_setup(self):
+        setup_called.append(self.id)
+        return self
+
+    monkeypatch.setattr(Project, "setup_from_git_origin", fake_setup)
+
+    with (
+        patch.object(HubProxy, "send", AsyncMock(return_value=accept_resp)),
+        patch.object(HubProxy, "call", project_get),
+    ):
+        result = await flow_message_action.handle_invitation_accept(
+            {"invitation_id": inv_id},
+            someone_typeid=f"user-{uuid4()}",
+        )
+
+    assert getattr(result, "status", None) != "fail"
+    project = await Project.get_by_id(project_id)
+    assert project is not None
+    assert project.remote is True
+    assert setup_called == [project_id]
+

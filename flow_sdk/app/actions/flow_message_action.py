@@ -4658,6 +4658,8 @@ async def handle_invitation_accept(body: dict, someone_typeid: str) -> ApiRespon
     accept_url = f"{base}/api/v1/graph/members/accept"
     linked_fm_id: Optional[str] = None
     linked_conv_id: Optional[str] = None
+    resp_target_type: Optional[str] = None
+    resp_target_id: Optional[str] = None
     try:
         resp = await HubProxy.send(
             "GET",
@@ -4750,11 +4752,26 @@ async def handle_invitation_accept(body: dict, someone_typeid: str) -> ApiRespon
                 target = (resp.json() or {}).get("data")
             fm_prefix = f"{BuiltinEntityType.FLOW_MESSAGE.value}-"
             conv_prefix = f"{BuiltinEntityType.CONVERSATION.value}-"
+
+            def _is_membership_target(t_type: str, t_id: str) -> bool:
+                if not t_type or not t_id:
+                    return False
+                if t_type in (BuiltinEntityType.FLOW_MESSAGE.value, BuiltinEntityType.CONVERSATION.value):
+                    return False
+                from flow_sdk.api.api_types.identifier import is_valid_uuid  # noqa: PLC0415
+                from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+                return is_valid_uuid(t_id) and SchemaRegistry.get_entity_cls(t_type) is not None
+
             if isinstance(target, str):
                 if target.startswith(fm_prefix):
                     linked_fm_id = target[len(fm_prefix) :]
                 elif target.startswith(conv_prefix):
                     linked_conv_id = target[len(conv_prefix) :]
+                elif "-" in target:
+                    t_type, _, t_id = target.partition("-")
+                    if _is_membership_target(t_type, t_id):
+                        resp_target_type, resp_target_id = t_type, t_id
             elif isinstance(target, dict):
                 t_type = (target.get("type") or "").strip()
                 t_id = (target.get("id") or target.get("identifier") or "").strip()
@@ -4762,9 +4779,12 @@ async def handle_invitation_accept(body: dict, someone_typeid: str) -> ApiRespon
                     linked_fm_id = t_id
                 elif t_type == BuiltinEntityType.CONVERSATION.value and t_id:
                     linked_conv_id = t_id
+                elif _is_membership_target(t_type, t_id):
+                    resp_target_type, resp_target_id = t_type, t_id
             # 302 success: parse the Location header. Path shapes we expect:
-            # ``/flow_message/<id>`` (FM landing) or ``/conversation/<id>``
-            # (legacy/conv landing). Scan segments so a SUBPATH prefix
+            # ``/flow_message/<id>`` (FM landing), ``/conversation/<id>``
+            # (legacy/conv landing), or ``/<entity_type>/<id>`` (shared asset
+            # such as ``/project/<id>``). Scan segments so a SUBPATH prefix
             # (e.g. ``/app/...``) doesn't break the match.
             if not linked_fm_id and not linked_conv_id:
                 location = resp.headers.get("location") or resp.headers.get("Location") or ""
@@ -4780,6 +4800,11 @@ async def handle_invitation_accept(body: dict, someone_typeid: str) -> ApiRespon
                         if seg == BuiltinEntityType.CONVERSATION.value:
                             linked_conv_id = parts[i + 1]
                             break
+                    if not linked_fm_id and not linked_conv_id and not resp_target_type:
+                        for i, seg in enumerate(parts[:-1]):
+                            if _is_membership_target(seg, parts[i + 1]):
+                                resp_target_type, resp_target_id = seg, parts[i + 1]
+                                break
             # When we only have the FlowMessage id, fetch its parent conv id
             # so the join + msg-sync path runs (same as the email-accept flow).
             # Hub FMs don't expose a top-level ``conversation_id`` field — the
@@ -4872,7 +4897,9 @@ async def handle_invitation_accept(body: dict, someone_typeid: str) -> ApiRespon
     # Local accept transition (best-effort): mark the VERIFIED invitation
     # preview read + the Invitation accepted, then reconcile the unread
     # projection — one idempotent path (repeat / 409 accepts included).
-    membership_target: Optional["Invitation"] = None
+    target_type: Optional[str] = None
+    target_id: Optional[str] = None
+    target_name: Optional[str] = None
     try:
         from flow_sdk.builtin.invitation import Invitation as LocalInvitation
         from flow_sdk.stream_inbox import accept_mark_preview_read
@@ -4886,15 +4913,45 @@ async def handle_invitation_accept(body: dict, someone_typeid: str) -> ApiRespon
                 owner=someone_typeid,
             )
             if existing.target_type and existing.target_id:
-                membership_target = existing
+                target_type = existing.target_type
+                target_id = existing.target_id
+                target_name = existing.target_name
     except Exception as e:
         logger.warning("[invitation-accept] local update failed: %s", e)
 
-    # Membership invitation (organization / team): the hub accept granted the
+    if not (target_type and target_id):
+        # Hub-threaded shares arrive as a FlowMessage carrying ``invite: MessageInvite``
+        # in the 1:1 conversation with the sharer; no local Invitation row is required
+        # when the recipient clicks Accept on InviteCard.
+        try:
+            invite_msgs = await FlowMessage.get_all(
+                {"match": {"kind": FlowMessageKind.INVITATION.value}},
+                hydrate=False,
+            )
+            for msg in invite_msgs or []:
+                inv_meta = getattr(msg, "invite", None)
+                if (
+                    inv_meta is not None
+                    and inv_meta.invitation_id == inv_id
+                    and inv_meta.target_type
+                    and inv_meta.target_id
+                ):
+                    target_type = inv_meta.target_type
+                    target_id = inv_meta.target_id
+                    target_name = inv_meta.target_name
+                    break
+        except Exception as e:
+            logger.warning("[invitation-accept] invite message lookup failed: %s", e)
+
+    if not (target_type and target_id) and resp_target_type and resp_target_id:
+        target_type = resp_target_type
+        target_id = resp_target_id
+
+    # Membership invitation (organization / team / project / …): the hub accept granted the
     # role — that IS the membership, no conversation/bundle to pull. Mirror the
-    # target locally as remote=True so the Organization tab / member list shows
-    # it immediately, and notify so the UI repaints.
-    if membership_target is not None and membership_target.target_type == BuiltinEntityType.TASK.value:
+    # target locally as remote=True so the Organization tab / member list / project
+    # workspace shows it immediately, and notify so the UI repaints.
+    if target_type == BuiltinEntityType.TASK.value and target_id:
         # Task invitation: pull the real task (+ its group parent, if it has one)
         # from the hub — the generic membership mirror below only carries
         # name/icon and would materialize a husk.
@@ -4903,23 +4960,22 @@ async def handle_invitation_accept(body: dict, someone_typeid: str) -> ApiRespon
                 materialize_accepted_task_invitation,
             )
 
-            child_task = await materialize_accepted_task_invitation(membership_target.target_id, someone_typeid)
+            child_task = await materialize_accepted_task_invitation(target_id, someone_typeid)
             if child_task is not None:
                 await child_task.notify_updated()
         except Exception as e:  # noqa: BLE001
             logger.warning("[invitation-accept] task target materialize failed: %s", e)
-    elif membership_target is not None:
+    elif target_type and target_id:
         try:
-            cls = _membership_cls(membership_target.target_type)
+            cls = _membership_cls(target_type)
             from flow_sdk.app.actions.membership_sync import (  # noqa: PLC0415
                 materialize_remote_membership_entity,
             )
 
-            target_payload = {
-                "id": membership_target.target_id,
-                "name": membership_target.target_name,
-            }
-            if membership_target.target_type == BuiltinEntityType.PROJECT.value:
+            target_payload: dict[str, Any] = {"id": target_id}
+            if target_name is not None:
+                target_payload["name"] = target_name
+            if target_type == BuiltinEntityType.PROJECT.value:
                 project_payload_error: str | None = None
                 try:
                     from flow_sdk.cli.auth.credentials import load_credentials  # noqa: PLC0415
@@ -4929,7 +4985,7 @@ async def handle_invitation_accept(body: dict, someone_typeid: str) -> ApiRespon
                         project_payload_error = "cloud login required"
                     else:
                         hub_project = await HubProxy.call(
-                            "GET", BuiltinEntityType.PROJECT, membership_target.target_id, strict=True
+                            "GET", BuiltinEntityType.PROJECT, target_id, strict=True
                         )
                         if isinstance(hub_project, dict) and hub_project.get("id"):
                             target_payload.update(hub_project)
@@ -4940,7 +4996,7 @@ async def handle_invitation_accept(body: dict, someone_typeid: str) -> ApiRespon
                 if project_payload_error:
                     logger.warning(
                         "[invitation-accept] project payload fetch failed for %s: %s",
-                        membership_target.target_id,
+                        target_id,
                         project_payload_error,
                     )
                     return ApiFailResponse(
@@ -4953,8 +5009,8 @@ async def handle_invitation_accept(body: dict, someone_typeid: str) -> ApiRespon
             else:
                 # Any other shared entity (a machine, a team, an agent…): its hub row, so the mirror is
                 # the real thing (a machine's provider, size, status) and not a name-only husk.
-                hub_row = await HubProxy.try_call("GET", membership_target.target_type, membership_target.target_id)
-                if isinstance(hub_row, dict) and hub_row.get("id") == membership_target.target_id:
+                hub_row = await HubProxy.try_call("GET", target_type, target_id)
+                if isinstance(hub_row, dict) and hub_row.get("id") == target_id:
                     target_payload.update(hub_row)
             ent = await materialize_remote_membership_entity(
                 cls,
@@ -4963,7 +5019,7 @@ async def handle_invitation_accept(body: dict, someone_typeid: str) -> ApiRespon
             )
             if ent is not None:
                 if (
-                    membership_target.target_type == BuiltinEntityType.PROJECT.value
+                    target_type == BuiltinEntityType.PROJECT.value
                     and getattr(ent, "origin", None) is not None
                 ):
                     try:
