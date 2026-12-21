@@ -51,13 +51,21 @@ test.beforeAll(async () => {
   });
   control = await new Promise<string>((resolve, reject) => {
     let buffer = '';
+    let stderr = '';
     doubles!.stdout.setEncoding('utf8');
+    doubles!.stderr.setEncoding('utf8');
     doubles!.stdout.on('data', (chunk: string) => {
       buffer += chunk;
       const line = buffer.split('\n').find((l) => l.includes('"control"'));
       if (line) resolve((JSON.parse(line) as { control: string }).control);
     });
-    doubles!.on('exit', (code, signal) => reject(new Error(`channel doubles exited with ${code ?? signal}`)));
+    doubles!.stderr.on('data', (chunk: string) => {
+      stderr += chunk;
+    });
+    doubles!.on('exit', (code, signal) => {
+      const detail = stderr.trim();
+      reject(new Error(`channel doubles exited with ${code ?? signal}${detail ? `\n${detail}` : ''}`));
+    });
   });
   const entry = ((await (await api.get(`${control}/channels`)).json()) as Record<string, { config: { channel: string }; fields?: object }>).slack;
   sourceId = (
