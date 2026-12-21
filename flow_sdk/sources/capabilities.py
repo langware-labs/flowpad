@@ -52,6 +52,13 @@ class Link(StrEnum):
     NONE = "none"
 
 
+class People(StrEnum):
+    """Whether the people of a conversation can be changed from here, and what adding one means."""
+
+    NONE = "none"  # they are changed at the provider only
+    RECIPIENTS = "recipients"  # whoever a message is addressed to (email): an added person is copied on the next reply
+
+
 class Calls(StrEnum):
     NONE = "none"
     WEBRTC = "webrtc"
@@ -75,6 +82,8 @@ class ChannelCapabilitiesSpec(DataSpec):
     send_into_thread: bool
     #: Most recipients of one send; 0: no limit of the channel's own.
     recipients_max: int = Field(ge=0)
+    #: Whether a person can be added to a conversation, and how (``People``).
+    people: People
     #: An inbound file's bytes can be read (``Openable``).
     files_in: bool
     #: What ``send`` accepts; ``FileSupport()`` takes none.
@@ -96,4 +105,4 @@ class ChannelCapabilitiesSpec(DataSpec):
     account_key: str
 
 
-__all__ = ["Arrival", "Calls", "ChannelCapabilitiesSpec", "History", "Link", "Seen", "Threads"]
+__all__ = ["Arrival", "Calls", "ChannelCapabilitiesSpec", "History", "Link", "People", "Seen", "Threads"]

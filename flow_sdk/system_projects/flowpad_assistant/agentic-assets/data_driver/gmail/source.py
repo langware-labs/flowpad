@@ -37,10 +37,10 @@ from typing import Any, AsyncGenerator, AsyncIterator, ClassVar, Iterator, Mappi
 
 from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
 from flow_sdk.sources.base import on_stop, positive_int
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.charsets import body_text, header_text
 from flow_sdk.sources.config import Sharing, SourceConfig, config_field
-from flow_sdk.sources.email import EmailAddressing, add_calendar_reply, calendar_part
+from flow_sdk.sources.email import EmailAddressing, add_calendar_reply, addresses, calendar_part
 from flow_sdk.sources.errors import (
     AccessDenied,
     InvalidCursor,
@@ -161,7 +161,8 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
         send_new=True,
         reply=True,
         send_into_thread=True,
-        recipients_max=1,
+        recipients_max=0,
+        people=People.RECIPIENTS,
         files_in=True,
         files_out=FileSupport(kinds=frozenset(FileKind), per_message=50, max_message_bytes=25_000_000),
         reactions_in=False,
@@ -366,9 +367,7 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
             if latest is None:
                 raise NotFound("no message in that Gmail thread to continue")
             return await self._reply_to(latest, data, None, conversation=data.conversation)
-        if len(data.recipients) != 1:
-            raise Unsupported("a Gmail send has exactly one recipient")
-        recipient = data.recipients[0].address or data.recipients[0].origin.key
+        recipient = ", ".join(addresses(data.recipients))
         sent = await self._smtp(recipient, data, subject=getattr(data, "subject", None) or "", in_reply_to="")
         found = await self._imap(find_message, self._mailbox(), sent.origin.key)
         thread = found.thread_id if found is not None else ""
@@ -411,10 +410,12 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
         return MessageItem(origin=sent.origin, data=sent.data.model_copy(update=update))
 
     async def _smtp(self, recipient: str, data: MessageData, *, subject: str, in_reply_to: str, calendar: str = "") -> MessageItem:
+        # Again here: an answered mail's Reply-To may have changed who it goes to.
+        copied = self.copies(", ".join(addresses(getattr(data, "cc", ()) or ())), to=recipient)
         # Built in a worker thread: the attachments are read from disk.
         message = await self._blocking(partial(
             smtp_message, sender=self.address, recipient=recipient, text=data.text or "", subject=subject, in_reply_to=in_reply_to, files=data.attachments,
-            calendar=calendar,
+            calendar=calendar, cc=addresses(copied),
         ))
         try:
             await self._blocking(send_smtp, self._mailbox(self.config.get("smtp_host")), message)
@@ -886,15 +887,19 @@ def send_smtp(account: Mailbox, message: EmailMessage) -> None:
 
 
 def smtp_message(
-    *, sender: str, recipient: str, text: str, subject: str, in_reply_to: str, files: Sequence[FileItem] = (), calendar: str = ""
+    *, sender: str, recipient: str, text: str, subject: str, in_reply_to: str, files: Sequence[FileItem] = (), calendar: str = "",
+    cc: Sequence[str] = (),
 ) -> EmailMessage:
-    """An outbound message carrying the cross-transport reply headers, ``files`` as its attachments, and
-    ``calendar`` (an iTIP ``METHOD:REPLY`` body) as its calendar alternative."""
+    """An outbound message to ``recipient`` (one address, or several comma-separated) carrying the
+    cross-transport reply headers, ``files`` as its attachments, and
+    ``calendar`` (an iTIP ``METHOD:REPLY`` body) as its calendar alternative. ``cc`` are copied openly."""
     if not str(recipient or "").strip():
-        raise ValueError("a Gmail send needs one recipient")
+        raise ValueError("a Gmail send needs a recipient")
     message = EmailMessage(policy=policy.default)
     message["From"] = sender
     message["To"] = recipient
+    if cc:
+        message["Cc"] = ", ".join(cc)
     message["Subject"] = subject
     message["Date"] = formatdate(localtime=False)
     message["Message-ID"] = make_msgid(domain=sender.rsplit("@", 1)[-1] if "@" in sender else None)

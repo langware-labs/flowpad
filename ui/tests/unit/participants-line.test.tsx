@@ -221,3 +221,74 @@ describe('ParticipantsLine', () => {
     expect(screen.getByTestId('group-dialog').textContent).toBe('gadi@openrouter.example,Dana@Acme.example');
   });
 });
+
+describe('ParticipantsLine: adding people', () => {
+  const emailConversation = (people: 'recipients' | 'none', title = 'Gmail') => {
+    const conversation = channelConversation();
+    conversation.channel_spec = { transport: 'source', people, title } as never;
+    return conversation;
+  };
+
+  it('email: Add is offered beside the people, and one of them can be taken off', async () => {
+    const conversation = emailConversation('recipients');
+    const change = vi.spyOn(conversation, 'changePeople').mockResolvedValue(undefined);
+    render(<ParticipantsLine conversation={conversation} typeId={null} />);
+
+    const add = screen.getByTestId('conversation-add-people');
+    expect(add.disabled).toBe(false);
+    expect(screen.getByTestId('participants-line').contains(add)).toBe(true);
+
+    fireEvent.click(within(people()[1]).getByTestId('participant-remove'));
+    await waitFor(() => expect(change).toHaveBeenCalledWith({ remove: ['Dana@Acme.example'] }));
+  });
+
+  it('a refused removal says why on the line, in the words of the refusal, and runs once per click', async () => {
+    const conversation = emailConversation('recipients');
+    const why = 'your next reply answers Dana Levi, so they stay';
+    // What the action call rejects with: axios' own status line, the reason in the response body.
+    const refusal = Object.assign(new Error('Request failed with status code 422'), {
+      isAxiosError: true,
+      response: { status: 422, data: { message: why } },
+    });
+    let refuse = () => {};
+    const change = vi
+      .spyOn(conversation, 'changePeople')
+      .mockImplementationOnce(() => new Promise((_, reject) => (refuse = () => reject(refusal))))
+      .mockResolvedValue(undefined);
+    render(<ParticipantsLine conversation={conversation} typeId={null} />);
+
+    const remove = within(people()[1]).getByTestId('participant-remove');
+    fireEvent.click(remove);
+    fireEvent.click(remove);
+    refuse();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(why);
+    expect(screen.getByTestId('participants-line').contains(alert)).toBe(true);
+    expect(change).toHaveBeenCalledTimes(1);
+
+    // The next try clears it.
+    fireEvent.click(remove);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it('a channel that keeps its own people: Add is disabled and says where they are added; nobody is removable', () => {
+    render(<ParticipantsLine conversation={emailConversation('none', 'Slack')} typeId={null} />);
+
+    const add = screen.getByTestId('conversation-add-people');
+    expect(add.disabled).toBe(true);
+    expect(add.title).toBe('People are added in Slack, not here.');
+    expect(screen.queryByTestId('participant-remove')).toBeNull();
+  });
+
+  it("Flowpad's own chat keeps its members control: no Add on the line", () => {
+    state.members = [{ user_id: 'hub-noa', name: 'Noa Levi', email: 'noa@local.test' }];
+    render(
+      <ParticipantsLine
+        conversation={new Conversation({ id: '44444444-4444-4444-8444-444444444444', channel: 'flowpad' })}
+        typeId={null}
+      />,
+    );
+    expect(screen.queryByTestId('conversation-add-people')).toBeNull();
+  });
+});

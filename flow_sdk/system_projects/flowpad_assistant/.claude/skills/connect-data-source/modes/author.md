@@ -158,7 +158,7 @@ A message channel (`MessageChannel`; `MessageSource` is its old name) must send 
 the loader refuses a channel whose value and code disagree (`docs/message_channels.md`):
 
 ```python
-from flow_sdk.sources import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.files import FileSupport
 
 class WikiChatSource(MessageChannel):
@@ -166,6 +166,7 @@ class WikiChatSource(MessageChannel):
         arrival=frozenset({Arrival.POLL}),   # POLL needs `fetch`; PUSH needs `events_from_webhook`
         history=History.FORWARD, threads=Threads.NATIVE, thread_read=False,
         send_new=True, reply=True, send_into_thread=True, recipients_max=1,
+        people=People.NONE,                               # RECIPIENTS is email's Cc
         files_in=False, files_out=FileSupport(),          # files_in needs `open`
         reactions_in=False, reactions_out=False, reactions_per_actor=0,   # out needs `react`/`unreact`
         read_marking=False, edits=Seen.NEVER, deletes=Seen.NEVER, echoes_sends=True,

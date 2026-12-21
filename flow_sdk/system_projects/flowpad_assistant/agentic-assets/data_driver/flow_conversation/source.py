@@ -33,7 +33,7 @@ from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode
 from flow_sdk.schema.data_spec.guest_message_spec import GuestMessageStatus
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgentSide
 from flow_sdk.sources.base import CollectionSource
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.errors import NotFound, OutcomeUnknown, Unsupported
 from flow_sdk.sources.families import MessageSource
@@ -90,6 +90,7 @@ class FlowConversationSource(MessageSource, CollectionSource):
         reply=True,
         send_into_thread=True,
         recipients_max=1,
+        people=People.NONE,
         files_in=False,
         files_out=FileSupport(),
         reactions_in=False,

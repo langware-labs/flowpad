@@ -110,6 +110,7 @@ def channel_spec(name: str | None, provider: str | None = None) -> ChannelSpec:
         quotes=caps is not None and caps.threads is Threads.QUOTE,
         reacts=isinstance(cls, type) and issubclass(cls, Reacting),
         answers_invites=isinstance(cls, type) and issubclass(cls, InviteAnswering),
+        people=caps.people.value if caps is not None else "none",
         actions=list(actions_of(cls)),
     )
 

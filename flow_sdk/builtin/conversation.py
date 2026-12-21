@@ -531,6 +531,20 @@ class Conversation(ProjectedFields, Entity):
             str(self.id), target, body, files=outgoing_files(target, files), quote=reply_id is not None
         )
 
+    async def add_people(self, people) -> list:
+        """Add ``people`` (addresses, or dicts with ``address`` and ``name``) where the channel can
+        (``ChannelSpec.people``): email copies them on the next reply; any other refuses with where people
+        are added. Answers the new ones."""
+        from flow_sdk.stream_inbox.conversation_people import add_people  # noqa: PLC0415
+
+        return await add_people(self, people)
+
+    async def remove_people(self, addresses) -> None:
+        """Take ``addresses`` off an email conversation: the next reply no longer copies them."""
+        from flow_sdk.stream_inbox.conversation_people import remove_people  # noqa: PLC0415
+
+        await remove_people(self, addresses)
+
     async def _thread_of(self, ref) -> "MessageThread":
         thread = await self.resolve_thread(ref)
         if thread is None:

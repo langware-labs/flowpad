@@ -31,9 +31,9 @@ from typing import Any, AsyncGenerator, AsyncIterator, ClassVar, Mapping, Option
 
 from flow_sdk.sources import http
 from flow_sdk.sources.base import positive_int
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.config import Sharing, SourceConfig, config_field
-from flow_sdk.sources.email import EmailAddressing
+from flow_sdk.sources.email import EmailAddressing, addresses
 from flow_sdk.sources.errors import (
     AccessDenied,
     InvalidCursor,
@@ -111,6 +111,7 @@ class OutlookSource(EmailAddressing, MessageSource):
         reply=True,
         send_into_thread=True,
         recipients_max=0,
+        people=People.RECIPIENTS,
         files_in=True,
         files_out=FileSupport(kinds=frozenset(FileKind), per_message=20, max_message_bytes=INLINE_ATTACHMENT_BYTES),
         reactions_in=False,
@@ -359,10 +360,10 @@ class OutlookSource(EmailAddressing, MessageSource):
             if latest is None:
                 raise NotFound("no message in that Outlook conversation to continue")
             return await self._reply_to(latest, data, None)
-        to = [{"emailAddress": {"address": r.address or r.origin.key}} for r in data.recipients]
         draft = await self._graph("POST", "me/messages", json={
             "subject": getattr(data, "subject", None) or "",
-            "toRecipients": to,
+            "toRecipients": _recipients(data.recipients),
+            **_copied(data),
             **_content(data),
         })
         return await self._send_draft(draft, data, None)
@@ -378,7 +379,7 @@ class OutlookSource(EmailAddressing, MessageSource):
         return await self._reply_to(graph_id, data, origin)
 
     async def _reply_to(self, graph_id: str, data: MessageData, answered: Optional[CloudOrigin]) -> MessageItem:
-        draft = await self._graph("POST", f"me/messages/{graph_id}/createReply", json={"message": _content(data)})
+        draft = await self._graph("POST", f"me/messages/{graph_id}/createReply", json={"message": {**_copied(data), **_content(data)}})
         return await self._send_draft(draft, data, answered)
 
     async def _send_draft(self, draft: dict, data: MessageData, answered: Optional[CloudOrigin]) -> MessageItem:
@@ -515,6 +516,16 @@ def _when(value: Any) -> Optional[datetime]:
 
 
 __all__ = ["GRAPH_API_BASE", "INBOX", "OutlookConfig", "OutlookMessageData", "OutlookSource"]
+
+
+def _recipients(people) -> list[dict[str, Any]]:
+    """``people`` as Graph takes a To or Cc line."""
+    return [{"emailAddress": {"address": a}} for a in addresses(people)]
+
+
+def _copied(data: MessageData) -> dict[str, Any]:
+    """The Cc line of an outgoing message; nothing when nobody is copied."""
+    return {"ccRecipients": cc} if (cc := _recipients(getattr(data, "cc", ()) or ())) else {}
 
 
 def _content(data: MessageData) -> dict[str, Any]:

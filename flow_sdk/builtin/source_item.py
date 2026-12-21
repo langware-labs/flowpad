@@ -95,6 +95,8 @@ class MessageSpec(DataSpec):
     body: str
     thread_key: str = ""
     reply_to_external_id: str = ""
+    #: Who else it goes to, openly — on a channel whose messages carry a Cc line (email); any other refuses it.
+    cc: list[str] = []
     #: Pointers, never bytes — resolved at the send edge. A channel that cannot
     #: take one refuses loudly rather than dropping it.
     files: list[MessageFile] = []

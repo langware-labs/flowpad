@@ -34,7 +34,7 @@ from flow_sdk.ingest.acting_agent import acting_agent_for, speaks_as_agent_later
 from flow_sdk.ingest.envelope_lift import envelope_of
 from flow_sdk.sources.base import Family, Source, account_check, report_progress
 from flow_sdk.sources.binding import Persona, SourceBinding
-from flow_sdk.sources.capabilities import Threads
+from flow_sdk.sources.capabilities import People, Threads
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.credentials import ResolvedSecrets
 from flow_sdk.sources.errors import AccountChanged, OutcomeUnknown, Rejected, SourceError, Unsupported
@@ -852,6 +852,8 @@ class DriverRuntime:
         whose reply only threads (email, Slack) keeps ``in_reply_to`` — dropping it would break the thread."""
         if not self.can_send:
             raise NotImplementedError(f"{self.provider} cannot send")
+        if cc and self.cls.capabilities.people is not People.RECIPIENTS:
+            raise ValueError(f"{self.provider} sends no Cc")
         files = resolve_files(files, self.cls.files, title=self.display_title) if files else ()
         answering = in_reply_to if (quote or self.cls.capabilities.threads is not Threads.QUOTE) else ""
         parts = plan_parts(self.cls.files, text, files, quote=bool(answering))
@@ -872,12 +874,13 @@ class DriverRuntime:
                     if part.files or part.text is None:
                         data = data.model_copy(update={"text": part.text, "attachments": part.files})
                     if cc or html:
-                        if "html" not in type(data).model_fields:
-                            raise ValueError(f"{self.provider} sends no Cc or HTML")
-                        data = data.model_copy(update={"cc": source.people(cc) if cc else (), "html": html or None})
+                        if html and "html" not in type(data).model_fields:
+                            raise ValueError(f"{self.provider} sends no HTML")
+                        data = data.model_copy(update={"cc": source.copies(cc, to=to, own=self_addresses(row)) if cc else (), "html": html or None})
                     sents.append(await (source.reply(answered, data) if answered is not None else source.send(data)))  # type: ignore[attr-defined]
 
         from flow_sdk.ingest.read_run import limited_send  # noqa: PLC0415 — the engine's send limit and slots
+        from flow_sdk.stream_inbox.projection import self_addresses  # noqa: PLC0415
 
         try:
             await limited_send(self, row, send_parts)

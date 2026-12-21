@@ -18,7 +18,7 @@ from typing import Any, AsyncIterator, ClassVar, Iterable, Mapping, Optional
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.sources.base import Altitude, CollectionSource
 from flow_sdk.sources.binding import SourceBinding
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.errors import NotFound, Rejected, Unsupported
 from flow_sdk.sources.families import MessageSource, RecordSource
 from flow_sdk.sources.files import FileSupport, check_files, chunked
@@ -140,6 +140,7 @@ class MemoryMessages(MessageSource, MemoryStore):
         reply=True,
         send_into_thread=True,
         recipients_max=0,
+        people=People.NONE,
         files_in=True,
         files_out=FileSupport(kinds=frozenset(FileKind), per_message=1, caption_max=1024),
         reactions_in=False,

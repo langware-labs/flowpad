@@ -72,6 +72,18 @@ class SourceMessaging:
         spec = driver.outbound_spec(self).reply_to(item, body=body, files=files)
         return spec if quote else spec.model_copy(update={"quote": False})
 
+    async def copying(self, item, spec: MessageSpec) -> MessageSpec:
+        """``spec``, the reply to ``item``, copied to the other people of the conversation ``item`` is in —
+        unchanged on a channel whose people are not its recipients (``ChannelSpec.people``)."""
+        from flow_sdk.builtin.agent_serve import conversation_of  # noqa: PLC0415
+        from flow_sdk.stream_inbox.conversation_people import copied, copies_people  # noqa: PLC0415
+
+        driver = self._driver()
+        if not copies_people(driver):
+            return spec
+        cc = await copied(driver, await conversation_of(item, self), spec.to[0])
+        return spec.model_copy(update={"cc": cc}) if cc else spec
+
     async def start(self, *, to: str, body: str, subject: str = "") -> "Conversation":
         """Open a conversation with *to* on this line — send the email, place the call, write the first chat
         message — and answer the Conversation it is. Its ``address`` is *to*, so it can be continued
@@ -120,6 +132,7 @@ class SourceMessaging:
             # Checked against the channel's own limits before any provider I/O (``resolve_files``).
             files=tuple(f.to_item() for f in spec.files),
             quote=spec.quote,
+            **({"cc": _address_line(spec.cc)} if spec.cc else {}),
         )
 
     async def expect_reply(self, sent: SendOutcome) -> SourceItemSpec:
@@ -189,4 +202,4 @@ class SourceMessaging:
             raise LookupError(f"no item {item_id!r} on this source")
         if not (text or "").strip():
             raise ValueError("text is required")
-        return _outcome_dict(await self.send(self.reply_spec(item, body=text)))
+        return _outcome_dict(await self.send(await self.copying(item, self.reply_spec(item, body=text))))

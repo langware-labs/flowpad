@@ -59,7 +59,7 @@ from pydantic import StringConstraints
 from flow_sdk.builtin.source_item import MessageSpec
 from flow_sdk.sources import http
 from flow_sdk.sources.binding import SourceBinding
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.config import Sharing, SourceConfig, config_field
 from flow_sdk.sources.credentials import ResolvedSecrets
 from flow_sdk.sources.errors import (
@@ -205,6 +205,7 @@ class WhatsAppSource(MessageSource):
         reply=True,
         send_into_thread=False,
         recipients_max=1,
+        people=People.NONE,
         files_in=True,
         files_out=FileSupport(
         kinds=frozenset(FileKind),

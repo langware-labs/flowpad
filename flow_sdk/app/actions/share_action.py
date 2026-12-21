@@ -601,6 +601,30 @@ async def flow_message_answer_invite() -> ApiResponse:
     return ApiSuccessResponse(data={})
 
 
+@action.post(action_name="people", types=["conversation"])
+async def conversation_people() -> ApiResponse:
+    """``POST /graph/conversation/<id>/people`` ``{add?: [{address, name?}], remove?: [address]}`` — change who
+    the conversation is with, the way its channel does (``ChannelSpec.people``). Answers its people after."""
+    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
+    from flow_sdk.sources.errors import SourceError  # noqa: PLC0415
+
+    request_info = get_current_request_info()
+    if not request_info or not request_info.target_entity_typeid:
+        raise HTTPException(status_code=400, detail="people: target conversation typeid required")
+    body = await request_info.get_post_data() or {}
+    conversation = await Conversation.get_one({"id": request_info.target_entity_typeid.id})
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="no such conversation")
+    try:
+        if body.get("remove"):
+            await conversation.remove_people([str(a) for a in body["remove"]])
+        if body.get("add"):
+            await conversation.add_people(list(body["add"]))
+    except (SourceError, ValueError, LookupError) as exc:
+        return channel_refusal(exc)
+    return ApiSuccessResponse(data={"participants": [p.model_dump() for p in conversation.participants]})
+
+
 @action.post(action_name="act", types=["conversation"])
 async def conversation_act() -> ApiResponse:
     """``POST /graph/conversation/<id>/act`` ``{action, text?}`` — run one of the channel's actions

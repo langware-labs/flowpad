@@ -6,8 +6,8 @@ import { SourceChip, channelLabel, useChannelAttribution } from './channel-attri
 
 /**
  * A CHANNEL conversation's mark — in the place a Flowpad conversation shows its members and Invite. A channel's
- * people are on that channel, not on the Flowpad roster, so there is nobody to invite here; who they are is the
- * conversation's `ParticipantsLine`. Clicking the mark opens the channel's data source and its connection.
+ * people are on that channel, not on the Flowpad roster; who they are, and adding one where the channel can, is
+ * the conversation's `ParticipantsLine`. Clicking the mark opens the channel's data source and its connection.
  */
 export function ChannelParticipants({ conversation }: { conversation: Conversation }) {
   const { t } = useLingui();

@@ -34,7 +34,7 @@ from pydantic import StringConstraints
 from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgentSide
 from flow_sdk.sources.binding import SourceBinding
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.config import ChoiceEntry, SourceConfig
 from flow_sdk.sources.errors import Rejected
 from flow_sdk.sources.files import FileSupport
@@ -95,6 +95,7 @@ class HelpdeskSource(HubConversationSource):
         reply=True,
         send_into_thread=True,
         recipients_max=1,
+        people=People.NONE,
         files_in=False,
         files_out=FileSupport(),
         reactions_in=False,

@@ -11,7 +11,7 @@ built on it, never dependencies of it. See ``docs/data-management/source-contrac
 
 from flow_sdk.sources.base import Altitude, CollectionSource, Family, Source, on_stop, reads_as, report_progress
 from flow_sdk.sources.binding import SourceBinding
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.credentials import AuthShape, ResolvedSecrets
 from flow_sdk.sources.errors import (
     AccessDenied,
@@ -96,6 +96,7 @@ __all__ = [
     "ChannelCapabilitiesSpec",
     "History",
     "Link",
+    "People",
     "Seen",
     "Threads",
     "AccountChanged",

@@ -33,9 +33,9 @@ from typing import Any, AsyncGenerator, ClassVar, Mapping, Optional, Protocol
 
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import SourceBinding
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.config import SourceConfig
-from flow_sdk.sources.email import EmailAddressing
+from flow_sdk.sources.email import EmailAddressing, addresses
 from flow_sdk.sources.errors import (
     InvalidCursor,
     NotFound,
@@ -78,15 +78,11 @@ def _body(data: MessageData) -> dict[str, Any]:
     body: dict[str, Any] = {"text": data.text}
     if getattr(data, "subject", None):
         body["subject"] = data.subject
-    if cc := [_address(p) for p in getattr(data, "cc", ()) or () if _address(p)]:
+    if cc := addresses(getattr(data, "cc", ()) or ()):
         body["cc"] = cc
     if getattr(data, "html", None):
         body["html"] = data.html
     return body
-
-
-def _address(person) -> str:
-    return str(getattr(person, "address", "") or getattr(getattr(person, "origin", None), "key", "") or "")
 
 
 class MailboxTransport(Protocol):
@@ -148,6 +144,7 @@ class CloudEmailSource(EmailAddressing, MessageSource):
         reply=True,
         send_into_thread=True,
         recipients_max=0,
+        people=People.RECIPIENTS,
         files_in=False,
         files_out=FileSupport(),
         reactions_in=False,
@@ -359,7 +356,7 @@ class CloudEmailSource(EmailAddressing, MessageSource):
         if data.conversation is not None:
             latest = await self._latest_in(self._key_of(data.conversation))
             return await self.reply_as(latest, data, data.conversation)
-        body = {"to": [_address(p) for p in data.recipients], **_body(data)}
+        body = {"to": addresses(data.recipients), **_body(data)}
         return self._sent(await self.mailbox.send(self.agent_id, body), data, None)
 
     async def reply(self, origin: CloudOrigin, data: MessageData) -> MessageItem:

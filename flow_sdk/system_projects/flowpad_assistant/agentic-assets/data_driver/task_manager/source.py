@@ -40,7 +40,7 @@ from typing import Any, ClassVar, Mapping, Optional
 from flow_sdk.builtin.source_item import MessageSpec
 from flow_sdk.builtin.user import normalize_email
 from flow_sdk.sources.base import CollectionSource
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.errors import NotFound, Unsupported
 from flow_sdk.sources.families import MessageSource
@@ -143,6 +143,7 @@ class TaskManagerSource(MessageSource, CollectionSource):
         reply=True,
         send_into_thread=True,
         recipients_max=1,
+        people=People.NONE,
         files_in=False,
         files_out=FileSupport(),
         reactions_in=False,

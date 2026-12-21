@@ -30,7 +30,7 @@ from flow_sdk.builtin.source_item import MessageSpec
 from flow_sdk.sources import http
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import SourceBinding
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.errors import (
     AccessDenied,
@@ -146,6 +146,7 @@ class TelegramSource(MessageSource):
         reply=True,
         send_into_thread=True,
         recipients_max=1,
+        people=People.NONE,
         files_in=True,
         files_out=FileSupport(
         kinds=frozenset(SEND_METHOD),

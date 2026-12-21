@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.flow_channel import FlowChannel, unix_time
 
@@ -33,6 +33,7 @@ class FlowSlackSource(FlowChannel):
         reply=True,
         send_into_thread=False,
         recipients_max=1,
+        people=People.NONE,
         files_in=False,
         files_out=FileSupport(),
         reactions_in=False,

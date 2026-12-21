@@ -468,6 +468,18 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     return dataManager.callAction<unknown, { ok: boolean; item_id?: string | null }>(info);
   }
 
+  /** Change who the conversation is with, the way its channel does (`channel_spec.people`): on email an
+   *  added person is copied from the next reply on. A refusal throws with the channel's own words. */
+  async changePeople(change: {
+    add?: { address: string; name?: string | null }[];
+    remove?: string[];
+  }): Promise<{ participants: IContactProfile[] } | undefined> {
+    if (!this.id) throw new Error('changePeople requires this.id');
+    const info = new ActionInfo('people', Conversation.type, this.id, 'POST');
+    info.bodyParameters = change;
+    return dataManager.callAction<unknown, { participants: IContactProfile[] }>(info);
+  }
+
   /** When the newest message was sent — the time a list row shows and sorts by. The hub's row names
    *  it (`latest_message_at`); this computer's row keeps it as `updated_date`. Never the hub's
    *  `updated_date`, which any write to the conversation moves (a read receipt, a member change). */

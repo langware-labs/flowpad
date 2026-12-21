@@ -236,9 +236,10 @@ def _reply_target(source, item, channel: str) -> ReplyTarget:
 
 
 async def quoting(target: ReplyTarget, reply_to) -> ReplyTarget:
-    """*target* answering one chosen message (a FlowMessage, or its id) instead of the newest. Only
-    the reference changes: WHO the reply goes to and on which thread stays the target's — quoting our
-    own message on email must still mail the other person."""
+    """*target* answering one chosen message (a FlowMessage, or its id) instead of the newest. The thread
+    stays the target's, and so does WHO it goes to — except where people are a message's recipients
+    (email): there the reply is mailed to whoever the chosen message is with (``_mailed_to``), so ``to``
+    says so and the Cc line is everybody else."""
     from flow_sdk.stream_inbox.reactions import source_item_of  # noqa: PLC0415
 
     item = await source_item_of(reply_to)
@@ -246,7 +247,21 @@ async def quoting(target: ReplyTarget, reply_to) -> ReplyTarget:
         raise ChannelSendUnavailable("the message to reply to did not come through this channel")
     if str(item.data_source_id) != str(target.source.id):
         raise ChannelSendUnavailable("the message to reply to is on another channel")
-    return replace(target, in_reply_to=item.external_id)
+    return replace(target, in_reply_to=item.external_id, to=_mailed_to(target, item) or target.to)
+
+
+def _mailed_to(target: ReplyTarget, item) -> str:
+    """Whom a mail answering ``item`` goes to: its author, or whom we wrote it to when it is ours.
+    Empty on a channel whose people are not its recipients."""
+    from email.utils import getaddresses  # noqa: PLC0415
+
+    from flow_sdk.stream_inbox.conversation_people import copies_people  # noqa: PLC0415
+
+    if not copies_people(target.driver):
+        return ""
+    if item.is_ours(target.source):
+        return next((address for _name, address in getaddresses(list(item.recipients or [])) if address), "")
+    return str(item.author_external_id or "").strip()
 
 
 def outgoing_files(target: ReplyTarget, files) -> tuple:
@@ -326,6 +341,11 @@ async def dispatch_channel_reply(
 async def send_to(conversation_id: str, target: ReplyTarget, text: str, *, files: tuple = (), quote: bool = True):
     """*text* (and *files*, the contract's local files) into the conversation, where *target* says —
     the one outbound send. Answers the ``SendOutcome``."""
+    from flow_sdk.stream_inbox.conversation_people import copied  # noqa: PLC0415
+
+    # A reply goes to the one it answers; the conversation's other people are copied where the channel's
+    # people are its recipients (email) -- which is how somebody added here receives it.
+    cc = await copied(target.driver, conversation_id, target.to)
     return await target.driver.send(
         target.source,
         thread_key=target.thread_key,
@@ -336,6 +356,7 @@ async def send_to(conversation_id: str, target: ReplyTarget, text: str, *, files
         in_reply_to=target.in_reply_to,
         files=files,
         quote=quote,
+        **({"cc": ", ".join(cc)} if cc else {}),
     )
 
 

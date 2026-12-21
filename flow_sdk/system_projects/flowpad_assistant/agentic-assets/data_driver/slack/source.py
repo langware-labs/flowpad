@@ -77,7 +77,7 @@ from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue
 from flow_sdk.sources import http
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import SourceBinding
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.config import ChoiceEntry, Sharing, SourceConfig, config_field
 from flow_sdk.sources.errors import (
     AccessDenied,
@@ -240,6 +240,7 @@ class SlackSource(MessageSource):
         reply=True,
         send_into_thread=True,
         recipients_max=1,
+        people=People.NONE,
         files_in=True,
         files_out=FileSupport(kinds=frozenset({FileKind.IMAGE, FileKind.VIDEO, FileKind.AUDIO, FileKind.DOCUMENT}), per_message=10),
         reactions_in=True,

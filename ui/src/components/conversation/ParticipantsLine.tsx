@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
-import { Trans } from '@lingui/react/macro';
+import { ChevronDown, X } from 'lucide-react';
+import { Trans, useLingui } from '@lingui/react/macro';
 import { contactToParticipant, dataContext, sameProfile, type Conversation, type ConversationParticipant, type TypeId } from '@sdk';
 import { ContactsGroupDialog } from '@src/components/contact-picker/ContactsGroupDialog';
 import { ContactName } from '@src/components/contacts/ContactName';
@@ -8,6 +8,8 @@ import { StakeholderChip, StakeholderMenu } from '@src/components/stakeholders/S
 import { useStakeholderProjects } from '@src/components/stakeholders/use-stakeholders';
 import type { PersonRef } from '@src/components/contacts/person';
 import { isPerson, useParticipants, useTrust } from '@src/hooks/use-participants';
+import { errorMessage } from '@src/lib/error-message';
+import { AddPeopleButton } from './AddPeopleButton';
 import { ContactDialog } from './ContactDialog';
 import { SourceChip, useChannelAttribution } from './channel-attribution';
 import { TrustChip, TrustedCheck } from './trust-marks';
@@ -39,7 +41,23 @@ function PeopleLine({ conversation, typeId }: ParticipantsProps) {
   const { projects } = useStakeholderProjects(showTrust && conversation.isChannel);
   const [contact, setContact] = useState<PersonRef | null>(null);
   const [groupOf, setGroupOf] = useState<ConversationParticipant[] | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const { t } = useLingui();
   if (!participants.length && !room) return null;
+  // Where the people are a message's recipients (email), one can be taken off: the next reply no longer copies them.
+  const removable = conversation.isChannel && conversation.channel_spec?.people === 'recipients' && participants.length > 1;
+  const remove = async (address: string) => {
+    setRemoving(true);
+    setFailure(null);
+    try {
+      await conversation.changePeople({ remove: [address] });
+    } catch (e) {
+      setFailure(errorMessage(e, t`Could not remove this person`));
+    } finally {
+      setRemoving(false);
+    }
+  };
   // The people of a channel conversation, kept as a group to write to again: offered once there are two.
   const others = showTrust && conversation.isChannel
     ? participants.flatMap((p) => (p.isSelf || !isPerson(p) ? [] : [contactToParticipant(p.contact)].filter((x) => !!x)))
@@ -86,7 +104,7 @@ function PeopleLine({ conversation, typeId }: ParticipantsProps) {
         const outside = showTrust && conversation.isChannel && !p.isSelf && isPerson(p);
         const name = <span className="truncate font-medium text-foreground">{p.name}</span>;
         return (
-          <span key={p.key} className="inline-flex min-w-0 items-center gap-1" data-testid="participant">
+          <span key={p.key} className="group/person inline-flex min-w-0 items-center gap-1" data-testid="participant">
             {outside ? (
               <StakeholderMenu
                 kind="person"
@@ -134,9 +152,23 @@ function PeopleLine({ conversation, typeId }: ParticipantsProps) {
             ) : (
               <TrustChip onTrust={() => trust(p)} />
             )}
+            {removable && !p.isSelf && (
+              <button
+                type="button"
+                className="rounded text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover/person:opacity-100"
+                title={t`Stop copying ${p.name} on your replies`}
+                aria-label={t`Remove ${p.name}`}
+                disabled={removing}
+                onClick={() => void remove(p.address)}
+                data-testid="participant-remove"
+              >
+                <X className="size-3" aria-hidden />
+              </button>
+            )}
           </span>
         );
       })}
+      {conversation.isChannel && <AddPeopleButton conversation={conversation} channelName={attribution?.label} />}
       {others.length > 1 && (
         <button
           type="button"
@@ -146,6 +178,11 @@ function PeopleLine({ conversation, typeId }: ParticipantsProps) {
         >
           <Trans>Save as group</Trans>
         </button>
+      )}
+      {failure && (
+        <p className="w-full text-destructive" role="alert" data-testid="participants-error">
+          {failure}
+        </p>
       )}
       {contact && <ContactDialog open onClose={() => setContact(null)} person={contact} />}
       {groupOf && <ContactsGroupDialog open initialMembers={groupOf} onOpenChange={(o) => !o && setGroupOf(null)} />}

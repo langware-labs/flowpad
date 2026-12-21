@@ -41,7 +41,7 @@ logger = logging.getLogger("migrate.channel_capabilities")
 _CHANNEL_BASES = ("MessageSource", "MessageChannel")
 _FOLDED = ("replies", "quotes", "echoes_sends", "files", "reactions_per_actor", "pages_backward", "identity_config_key")
 _IMPORTS = (
-    "from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads\n",
+    "from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads\n",
     "from flow_sdk.sources.files import FileSupport\n",
 )
 
@@ -122,6 +122,7 @@ def convert_text(text: str) -> tuple[str, bool]:
         "reply": str(flag("replies", True)),
         "send_into_thread": "False",
         "recipients_max": "0",
+        "people": "People.NONE",
         "files_in": str("open" in methods),
         "files_out": kept.get("files", "FileSupport()"),
         "reactions_in": "False",

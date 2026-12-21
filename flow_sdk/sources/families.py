@@ -25,7 +25,7 @@ from typing import Any, ClassVar, Mapping, Optional
 from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgentSide
 from flow_sdk.sources.base import Family, Source
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Threads
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Threads
 from flow_sdk.sources.errors import Unsupported
 from flow_sdk.sources.protocols import (
     Calling,
@@ -293,6 +293,8 @@ def capability_problems(cls: type) -> list[str]:
     ]
     if caps.threads is Threads.NONE and (caps.thread_read or caps.send_into_thread):
         problems.append(f"{cls.__name__}: no threads, yet `thread_read` or `send_into_thread` is declared")
+    if caps.people is People.RECIPIENTS and caps.recipients_max == 1:
+        problems.append(f"{cls.__name__}: `people` is recipients, yet a message has one recipient (`recipients_max`)")
     if not caps.reactions_out and not caps.reactions_in and caps.reactions_per_actor:
         problems.append(f"{cls.__name__}: `reactions_per_actor` without reactions")
     return problems

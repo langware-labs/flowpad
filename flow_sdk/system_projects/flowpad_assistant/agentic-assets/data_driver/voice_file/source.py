@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, ClassVar, Optional
 
 from flow_sdk.external_apis.voice import speech
-from flow_sdk.sources.capabilities import Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.capabilities import Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.config import Sharing, SourceConfig, config_field
 from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.values.call import CallEvent, IncomingCall
@@ -53,6 +53,7 @@ class VoiceFileSource(VoiceChannel):
         reply=False,
         send_into_thread=True,
         recipients_max=1,
+        people=People.NONE,
         files_in=False,
         files_out=FileSupport(),
         reactions_in=False,

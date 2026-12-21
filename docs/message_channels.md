@@ -49,14 +49,14 @@ tag: message_channels.capabilities
 depends_on:
   - message_channels.contract
 statements:
-  - text: 'The capabilities value says: how messages arrive (poll, push, bus, none); history (none, forward, forward and backward); threads (native, quote, conversation, none) and whether one thread can be read alone; sending (new, reply, into a thread, most recipients, may open a conversation); files in and out; reactions in and out and how many per person; read marking; whether edits and deletes are seen; whether its own sends come back; permalink; verify; picker; calls; the account key.'
+  - text: 'The capabilities value says: how messages arrive (poll, push, bus, none); history (none, forward, forward and backward); threads (native, quote, conversation, none) and whether one thread can be read alone; sending (new, reply, into a thread, most recipients, may open a conversation); people (none, recipients — an added person is copied on the next reply); files in and out; reactions in and out and how many per person; read marking; whether edits and deletes are seen; whether its own sends come back; permalink; verify; picker; calls; the account key.'
     basis: stated
     issues:
       - No such value exists; the facts are spread over ClassVar flags, manifest keys and method presence.
   - text: A limit a channel has is declared there, never discovered as a runtime error.
     basis: stated
     issues:
-      - slack, teams, gmail, outlook, cloud_email and agentmail raise Unsupported on a single-thread read; gmail and agentmail refuse a second recipient; conversations refuses to open a conversation — all only at run time.
+      - slack, teams, gmail, outlook, cloud_email and agentmail raise Unsupported on a single-thread read; agentmail refuses a second recipient; conversations refuses to open a conversation — all only at run time.
   - text: A file, emoji or message a channel cannot take is refused with the reason before anything is sent; nothing is dropped silently.
     basis: stated
     issues:

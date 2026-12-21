@@ -66,6 +66,24 @@ def test_a_channel_with_no_value_of_its_own_or_one_its_code_contradicts_is_named
     ]
 
 
+def test_a_channel_that_adds_people_can_carry_them():
+    """``people`` is checked at load: recipients need room for more than one."""
+
+    class _OneRecipient(MessageChannel):
+        capabilities = no_capabilities(people="recipients", recipients_max=1)
+
+    assert capability_problems(_OneRecipient) == [
+        "_OneRecipient: `people` is recipients, yet a message has one recipient (`recipients_max`)"
+    ]
+
+
+@pytest.mark.parametrize(("name", "people"), [("gmail", "recipients"), ("outlook", "recipients"), ("cloud_email", "recipients"), ("slack", "none")])
+def test_what_adding_a_person_means_reaches_the_channel_spec(name, people):
+    from flow_sdk.builtin.conversation_channel import channel_spec
+
+    assert channel_spec(name).people == people
+
+
 #: Every member the system asks a channel class or source for. Each is declared on ``Source``, ``MessageChannel``
 #: or a protocol, so no code may look one up by name.
 _MEMBERS = (

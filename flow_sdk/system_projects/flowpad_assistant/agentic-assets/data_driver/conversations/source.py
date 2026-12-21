@@ -22,7 +22,7 @@ any sender (``open_inbound``); the agent's own messages are told apart by its Id
 from __future__ import annotations
 
 from flow_sdk.sources.binding import SourceBinding
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.errors import Rejected
 from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.hub_conversations import (
@@ -54,6 +54,7 @@ class ConversationsSource(HubConversationSource):
         reply=True,
         send_into_thread=True,
         recipients_max=1,
+        people=People.NONE,
         files_in=False,
         files_out=FileSupport(),
         reactions_in=False,

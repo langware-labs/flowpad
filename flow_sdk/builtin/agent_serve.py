@@ -1580,12 +1580,9 @@ async def _hold_failed(
     try:
         # Sent straight through the source, not ``message.reply``: that would record the message as replied
         # to, and the held answer sent later would then be taken for a resend and never go out.
-        make = getattr(message, "reply_spec", None)
+        # Built by the source, so only the one who wrote is told: the conversation's other people are not copied.
         body = unavailable_reply(ap, str(getattr(outcome, "detail", "") or ""))
-        spec = (
-            await make(body=body, quote=False) if callable(make) else source.reply_spec(message, body=body, quote=False)
-        )
-        await source.send(spec)
+        await source.send(source.reply_spec(message, body=body, quote=False))
         console.info("→ %s  the person was told the agent cannot answer right now", source.channel or source.provider)
     except Exception:  # noqa: BLE001 — the notice is a courtesy; the message is held either way
         logger.exception("agent %s: the unavailable notice was not sent", getattr(engine.agent, "name", ""))

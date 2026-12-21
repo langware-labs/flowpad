@@ -388,6 +388,16 @@ async def test_a_reply_routes_to_the_author_with_the_reply_headers(gmail):
     assert out.external_id == str(sent["Message-ID"]) and out.recorded is True
 
 
+async def test_a_reply_copies_the_people_it_is_told_to_and_never_the_author_or_us(gmail):
+    gmail.deliver(_raw(), "9988")
+    await DataDriver.loaded("gmail").send(
+        _row(), thread_key="", to="sailor@example.com", text="Arr.", in_reply_to="<incoming@gmail.test>",
+        cc="mate@example.com, Sailor@example.com, mate@example.com",
+    )
+    (sent,) = gmail.sent
+    assert (sent["To"], sent["Cc"]) == ("sailor@example.com", "mate@example.com")
+
+
 async def test_reply_lookup_fetches_only_the_newest_matching_header(monkeypatch):
     class Client:
         calls = []
@@ -800,3 +810,50 @@ async def test_a_stopped_read_frees_a_connection_the_server_never_answers(black_
         leave(token)
     conn, _ = await asyncio.to_thread(black_hole.accept)
     assert await asyncio.to_thread(conn.recv, 1) == b""  # the client shut its side; a hang here is the bug
+
+
+async def _exchange(gmail) -> tuple[DataSource, Conversation, str]:
+    """One Gmail thread Dana wrote in first and Amit last."""
+    from flow_sdk.server.routes.bootstrap import get_or_create_local_user  # noqa: PLC0415
+
+    await get_or_create_local_user()  # who we are, so that our own copies read as ours
+    tag = uuid.uuid4().hex[:8]
+    for n, person in enumerate(("Dana", "Amit"), 1):
+        gmail.deliver(_raw(message_id=f"<{person}-{tag}@x>", in_reply_to="", sender=f"{person} <{person.lower()}@example.com>",
+                           date=f"Tue, {n} Sep 2025 12:00:00 +0000"), "7788")
+    source = make_data_source("gmail", config={"address": f"{tag}@gmail.com"})
+    await source.save()
+    await sync_source(source, now=READ_AT)
+    for item in sorted(await SourceItem.get_all({"data_source_id": str(source.id)}), key=lambda i: i.occurred_at):
+        await project_source_item(item, source=source, notify=False, announce=False)
+    return source, await _conversation_of(source, f"<Amit-{tag}@x>"), tag
+
+
+async def _message_of(source, message_id) -> FlowMessage:
+    (item,) = await SourceItem.get_all({"data_source_id": str(source.id), "external_id": message_id})
+    return await FlowMessage.get_one({"source_item_id": str(item.id)})
+
+
+async def test_quoting_an_older_message_writes_to_its_author_and_copies_everybody_else(gmail):
+    source, conversation, tag = await _exchange(gmail)
+    assert conversation.address == ["dana@example.com", "amit@example.com"]
+
+    await conversation.send("Thanks, Dana.", reply_to=await _message_of(source, f"<Dana-{tag}@x>"))
+    assert (gmail.sent[0]["To"], gmail.sent[0]["Cc"]) == ("dana@example.com", "amit@example.com")
+
+    # Our own message to Dana, answered again: still to Dana, still a copy to Amit.
+    (own,) = await SourceItem.get_all({"data_source_id": str(source.id), "external_id": str(gmail.sent[0]["Message-ID"])})
+    await project_source_item(own, source=source, notify=False, announce=False)
+    await conversation.send("One more thing.", reply_to=await _message_of(source, own.external_id))
+    assert (gmail.sent[1]["To"], gmail.sent[1]["Cc"]) == ("dana@example.com", "amit@example.com")
+
+    # Nothing quoted: to who wrote last, a copy to the other.
+    await conversation.send("Thanks, both.")
+    assert (gmail.sent[2]["To"], gmail.sent[2]["Cc"]) == ("amit@example.com", "dana@example.com")
+
+
+async def test_a_new_mail_goes_to_every_recipient_it_names(gmail):
+    async with GmailSource(_binding()) as source:
+        await source.send(MessageData(text="Ahoy.", recipients=source.people("sailor@example.com, mate@example.com")))
+    (sent,) = gmail.sent
+    assert [a.addr_spec for a in sent["To"].addresses] == ["sailor@example.com", "mate@example.com"] and sent["Cc"] is None

@@ -7,10 +7,16 @@ reply to a known message keeps the exchange one thread on the recipient's side; 
 from __future__ import annotations
 
 from email.message import EmailMessage, Message
-from typing import Optional
+from typing import Iterable, Optional
 
+from flow_sdk.schema.data_spec.contact_profile_spec import fold_address
 from flow_sdk.sources.values.items import ArchiveData, ArchiveItem, EmailMessageData, UserProfile
 from flow_sdk.sources.values.origin import CloudOrigin
+
+
+def addresses(people: Iterable[UserProfile]) -> list[str]:
+    """The address of each of ``people``, those with none left out."""
+    return [a for p in people if (a := str(p.address or p.origin.key or "").strip())]
 
 
 class EmailAddressing:
@@ -44,8 +50,19 @@ class EmailAddressing:
             if a
         )
 
+    def copies(self, cc: str, *, to: str, own: Iterable[str] = ()) -> tuple[UserProfile, ...]:
+        """The Cc line of a mail to ``to``: each address of ``cc`` once, never one of ``to`` or our own."""
+        ours = getattr(self, "address", "") or self.config.get("address") or ""  # type: ignore[attr-defined]
+        seen = {fold_address(a) for a in (*(p.address for p in self.people(to)), *own, ours)}
+        out = []
+        for person in self.people(cc):
+            if fold_address(person.address) not in seen:
+                seen.add(fold_address(person.address))
+                out.append(person)
+        return tuple(out)
 
-__all__ = ["EmailAddressing"]
+
+__all__ = ["EmailAddressing", "addresses"]
 
 
 def calendar_part(message: Message) -> Optional[bytes]:

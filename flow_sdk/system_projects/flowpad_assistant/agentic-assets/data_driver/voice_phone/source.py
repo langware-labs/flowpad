@@ -28,7 +28,7 @@ from xml.sax.saxutils import escape
 
 from flow_sdk.external_apis.voice import realtime
 from flow_sdk.sources import http
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.credentials import ResolvedSecrets
 from flow_sdk.sources.errors import AccessDenied, Rejected, SourceError, is_transient
@@ -72,6 +72,7 @@ class VoicePhoneSource(VoiceChannel):
         reply=False,
         send_into_thread=True,
         recipients_max=1,
+        people=People.NONE,
         files_in=False,
         files_out=FileSupport(),
         reactions_in=False,
