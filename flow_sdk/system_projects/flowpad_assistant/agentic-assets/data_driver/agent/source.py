@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Annotated, Any, AsyncGenerator, ClassVar, Mapping, Optional, Protocol, Union
 
-from pydantic import StringConstraints
+from pydantic import StringConstraints, field_validator
 
 from flow_sdk.sources.base import positive_int, reads_as
 from flow_sdk.sources.binding import SourceBinding
@@ -305,6 +305,14 @@ class AgentConfig(SourceConfig):
     max_items: Optional[int] = None
     send_agent: str = ""
     send_subagent: str = ""
+
+    @field_validator("connector")
+    @classmethod
+    def _a_known_connector(cls, value: str) -> str:
+        """A connector with no profile cannot be read: refused when the source is made, not at its first pass."""
+        if value not in CONNECTOR_PROFILES:
+            raise ValueError(f"connector {value!r} has no profile; supported: {' | '.join(sorted(CONNECTOR_PROFILES))}")
+        return value
 
 
 class AgentSource(MessageSource):

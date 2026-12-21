@@ -21,8 +21,8 @@ from flow_sdk.ingest.testing import position
 from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.errors import Unsupported
 from flow_sdk.sources.protocols import Messaging
-from flow_sdk.sources.values.items import EmailMessageData, MessageItem
 from flow_sdk.sources.testing import Subject, checks_for
+from flow_sdk.sources.values.items import EmailMessageData, MessageItem
 
 AgentSource = asset_module("agent").AgentSource
 
@@ -579,3 +579,8 @@ async def test_a_file_past_the_connectors_limit_is_refused_before_any_worker(wor
 def test_the_transport_takes_what_any_connector_sender_attaches():
     module = asset_module("agent")
     assert module.AgentSource.files.kinds >= module.CONNECTOR_PROFILES["whatsapp"].send_files.kinds
+
+
+def test_a_connector_with_no_profile_is_refused_when_the_source_is_configured():
+    with pytest.raises(ValueError, match="has no profile"):
+        AgentSource.Config(connector="fax")
