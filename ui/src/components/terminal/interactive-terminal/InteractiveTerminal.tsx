@@ -491,7 +491,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
         // The caption rides as a note after the file line — bracketed, so a
         // multi-line note is typed into the prompt, never submitted line by line.
         if (caption) await shellRef.current?.sendInput(bracketedPaste(`User note: ${caption}`));
-        openSideTab(SideTabId.Files);
+        if (!bare) openSideTab(SideTabId.Files);
         // Opening the Files drawer (and the annotate dialog before it) drops
         // focus to <body> — hand it back to the terminal so typing continues.
         requestAnimationFrame(() => terminalRef.current?.focus());
@@ -499,7 +499,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
         // clipboard read failed — fall through to default xterm behavior
       }
     };
-  }, [inputDirInfo, openSideTab]);
+  }, [inputDirInfo, openSideTab, bare]);
 
   // Scroll metrics from pty-sync library (firstVisibleRow, cellHeight, etc.)
   const metrics = useScrollSync(terminalRef.current, ptySyncSnapshot.adapter, []);
@@ -1594,10 +1594,10 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
         const fullPath = `${inputDirInfo.absPath}/${file.name}`;
         await shellRef.current?.sendInput(`\nFile ${file.name} is available here: ${shellQuote(fullPath)}\n`);
       }
-      openSideTab(SideTabId.Files);
+      if (!bare) openSideTab(SideTabId.Files);
       requestAnimationFrame(() => terminalRef.current?.focus());
     },
-    [inputDirInfo, openSideTab],
+    [inputDirInfo, openSideTab, bare],
   );
 
   // "Paste path" from the Files tab: into the chat composer at its caret when
@@ -1624,14 +1624,14 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
       if (!files.length) return [];
       const uploads = await fsStore.getState().uploadFiles(inputDirInfo.computeNodeTypeId, inputDirInfo.absPath, files);
       await Promise.all(uploads.map((u) => u.waitForCompletion()));
-      openSideTab(SideTabId.Files);
+      if (!bare) openSideTab(SideTabId.Files);
       const refs = files.map(
         (file) => `File ${file.name} is available here: ${shellQuote(`${inputDirInfo.absPath}/${file.name}`)}`,
       );
       // The caption is the user's own prompt text — it follows the refs as-is.
       return caption ? [...refs, caption] : refs;
     },
-    [inputDirInfo, openSideTab],
+    [inputDirInfo, openSideTab, bare],
   );
 
   // Compute synthetic shell-pane active state for the ribbon
