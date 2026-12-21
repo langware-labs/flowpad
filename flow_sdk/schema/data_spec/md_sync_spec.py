@@ -38,6 +38,8 @@ class MdSyncStaleSpec(DataSpec):
     source: str = ""
     #: The files a sync writes, creates or deletes.
     targets: list[str] = Field(default_factory=list)
+    #: The first changed lines, ``-`` the first target's and ``+`` the source's (empty when none is read).
+    preview: list[str] = Field(default_factory=list)
 
 
 class MdSyncUnsyncedSpec(DataSpec):
@@ -59,6 +61,8 @@ class MdSyncStatusSpec(DataSpec):
     version: str = ""
     stale: list[MdSyncStaleSpec] = Field(default_factory=list)
     unsynced: list[MdSyncUnsyncedSpec] = Field(default_factory=list)
+    #: The sources the repository syncs now (``claude``, ``agents``, …).
+    active: list[str] = Field(default_factory=list)
     #: Set on the answer to a sync: how many files it wrote.
     written: int | None = None
     #: ``unavailable`` / ``outdated``: the command that installs or updates syncmd.

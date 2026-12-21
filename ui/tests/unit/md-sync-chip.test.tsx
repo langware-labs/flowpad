@@ -92,6 +92,27 @@ it('lists what is out of sync, and Sync and Add act on it', async () => {
   expect(add).toHaveBeenCalledWith('drifted', '/app', 'cursor');
 });
 
+it('counts what it found, names the active sources, and an entry opens a card that syncs only it', async () => {
+  const stale = { ...drifted.stale[0], preview: ['-# Old rules', '+# Rules v2'] };
+  await show(status({ ...drifted, stale: [stale], active: ['claude', 'agents'] }), 'carded');
+  const sync = vi.spyOn(mdSyncService, 'sync').mockResolvedValue(status({ unsynced: drifted.unsynced, written: 1 }));
+
+  fireEvent.click(screen.getByTestId('footer-md-sync-chip'));
+  expect(screen.getByTestId('md-sync-counts')).toHaveTextContent('2 sources found·1 to sync·1 not synced');
+  expect(screen.getByTestId('md-sync-active')).toHaveTextContent('Syncingclaudeagents');
+
+  fireEvent.click(within(screen.getByTestId('md-sync-stale-instructions')).getAllByRole('button')[0]);
+  const card = within(screen.getByTestId('md-sync-card-instructions'));
+  expect(card.getByTestId('md-sync-preview')).toHaveTextContent('- # Old rules+ # Rules v2');
+  fireEvent.click(card.getByTestId('md-sync-run-one'));
+  expect(await card.findByTestId('md-sync-done')).toHaveTextContent('1 file updated');
+  expect(sync).toHaveBeenCalledWith('carded', '/app', 'instructions');
+
+  fireEvent.click(screen.getByTestId('md-sync-back'));
+  fireEvent.click(within(screen.getByTestId('md-sync-source-cursor')).getAllByRole('button')[0]);
+  expect(screen.getByTestId('md-sync-card-cursor')).toHaveTextContent('.cursorrules');
+});
+
 it('Delete deletes a source\'s files, and a refusal leaves the list with what syncmd said', async () => {
   await show(drifted, 'deleting');
   const refusal = 'syncmd: 1 file(s) are untracked or have uncommitted changes';

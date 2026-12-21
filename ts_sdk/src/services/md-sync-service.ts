@@ -32,6 +32,8 @@ export interface MdSyncStale {
   source: string;
   /** The files a sync writes. */
   targets: string[];
+  /** The first changed lines: `-` the first target's, `+` the source's. */
+  preview: string[];
 }
 
 /** A source with files in the repo that is not synced. */
@@ -46,6 +48,8 @@ export interface MdSyncStatus {
   version: string;
   stale: MdSyncStale[];
   unsynced: MdSyncUnsynced[];
+  /** The sources the repository syncs now (`claude`, `agents`, …). */
+  active: string[];
   /** On the answer to a sync: how many files it wrote. */
   written?: number | null;
   /** `unavailable` / `outdated`: the command that installs or updates syncmd. */
@@ -81,9 +85,12 @@ export class MdSyncService {
     return (await this.call<{ projects: MdSyncProject[] }>('status', projectId))?.projects ?? null;
   }
 
-  /** Bring the stale files of the repository at `root` together; answers its status as it is now, with `written`. */
-  sync(projectId: string, root: string): Promise<MdSyncStatus | null> {
-    return this.call('sync', projectId, { root });
+  /**
+   * Bring the stale files of the repository at `root` together — only group `group`'s when one is named;
+   * answers its status as it is now, with `written`.
+   */
+  sync(projectId: string, root: string, group?: string): Promise<MdSyncStatus | null> {
+    return this.call('sync', projectId, group ? { root, group } : { root });
   }
 
   /** Start syncing source `name` in the repository at `root` (saved in its syncmd.toml). */

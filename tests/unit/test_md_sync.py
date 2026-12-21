@@ -1,6 +1,7 @@
 """``flow_sdk/core/md_sync``: every way syncmd can be absent or fail is a state, never an exception."""
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -22,6 +23,7 @@ REPORT = {
     ],
     "summary": {"written": 0},
     "unconfigured": [{"source": "cursor", "kind": "unsynced_copy", "paths": [".cursorrules"]}],
+    "sources": ["claude"],
 }
 
 
@@ -31,7 +33,7 @@ def repo(tmp_path):
     return str(tmp_path)
 
 
-def fake_syncmd(monkeypatch, *, version="syncmd 0.3.0", written=1, fail=""):
+def fake_syncmd(monkeypatch, *, version="syncmd 0.4.0", written=1, fail=""):
     """Stand in for the executable; returns the argument lists it was run with."""
     calls = []
 
@@ -78,6 +80,21 @@ async def test_report_becomes_stale_rows_and_unsynced_sources(repo, monkeypatch)
     assert answer.state == MdSyncState.OK
     assert [(s.name, s.source, s.targets) for s in answer.stale] == [("instructions", "CLAUDE.md", ["AGENTS.md"])]
     assert [(u.source, u.paths) for u in answer.unsynced] == [("cursor", [".cursorrules"])]
+
+
+async def test_a_stale_row_previews_its_change_and_the_active_sources_are_named(repo, monkeypatch):
+    fake_syncmd(monkeypatch)
+    (Path(repo) / "CLAUDE.md").write_text("# Rules v2\nsame\n")
+    (Path(repo) / "AGENTS.md").write_text("# Old rules\nsame\n")
+    answer = await md_sync.status(repo)
+    assert answer.stale[0].preview == ["-# Old rules", "+# Rules v2"]
+    assert answer.active == ["claude"]
+
+
+async def test_one_group_is_synced_by_name(repo, monkeypatch):
+    calls = fake_syncmd(monkeypatch)
+    await md_sync.sync(repo, "instructions")
+    assert ("sync", repo, "--backup=false", "--group", "instructions", "--json") in calls
 
 
 async def test_sync_writes_without_backups_and_reports_what_it_wrote(repo, monkeypatch):

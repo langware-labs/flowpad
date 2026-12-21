@@ -87,11 +87,14 @@ export function recheckMdSync(): Promise<void> {
   return refreshMdSync(currentProjectId);
 }
 
-/** Sync the files of one listed repository; the answer carries `written`. Throws when the call fails. */
-export async function syncMd(root: string): Promise<MdSyncStatus | null> {
+/**
+ * Sync the files of one listed repository — only one stale group's when `group` names it; the answer
+ * carries `written`. Throws when the call fails.
+ */
+export async function syncMd(root: string, group?: string): Promise<MdSyncStatus | null> {
   const id = currentProjectId;
   if (!id) return null;
-  const status = await mdSyncService.sync(id, root);
+  const status = await mdSyncService.sync(id, root, ...(group ? [group] : []));
   keepOne(id, root, status);
   return status;
 }

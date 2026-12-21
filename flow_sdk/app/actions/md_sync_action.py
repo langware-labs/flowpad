@@ -3,7 +3,7 @@
 Addressed as ``/api/v1/graph/compute_node/@local/md_sync/...``:
 
   GET    /md_sync/status?project_id=   → MdSyncProjectsSpec: the project, then the packages it uses
-  POST   /md_sync/sync                 → body {project_id, root?} → MdSyncStatusSpec (with ``written``)
+  POST   /md_sync/sync                 → body {project_id, root?, group?} → MdSyncStatusSpec (with ``written``)
   POST   /md_sync/source/add           → body {project_id, name, root?} → MdSyncStatusSpec
   POST   /md_sync/source/delete        → body {project_id, name, root?} → MdSyncStatusSpec
 
@@ -46,7 +46,7 @@ async def md_sync_action() -> ApiResponse:
         if root is None:
             return ApiFailResponse(message="That folder is not this project or one of its packages", status_code=400)
         if sub_path == "sync":
-            result = await md_sync.sync(root)
+            result = await md_sync.sync(root, str(payload.get("group") or ""))
         else:
             result = await md_sync.edit_source(root, sub_path.removeprefix("source/"), str(payload.get("name") or ""))
     else:

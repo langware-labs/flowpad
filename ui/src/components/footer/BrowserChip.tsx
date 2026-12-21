@@ -211,7 +211,7 @@ function ErrorChip({ message = '' }: { message?: string }) {
 
 export const smallBtn = 'rounded px-2 py-0.5 text-[11px] border hover:bg-accent';
 const iconBtn = 'shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground';
-const primaryBtn = 'rounded px-2 py-0.5 text-[11px] bg-primary text-primary-foreground';
+export const primaryBtn = 'rounded px-2 py-0.5 text-[11px] bg-primary text-primary-foreground';
 
 /** One browser's row: a profile of the person's, or one of Flowpad's own. Its name is the person's
  *  to edit; the id it names never changes. */

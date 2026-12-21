@@ -8,6 +8,8 @@ exception: a missing tool is a warning in the footer, not a broken screen.
 from __future__ import annotations
 
 import asyncio
+import difflib
+import itertools
 import json
 import logging
 import os
@@ -32,8 +34,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 EXECUTABLE = "syncmd"
-#: The first version with ``source delete``.
-MIN_VERSION = Semver(0, 3, 0, "")
+#: The first version with ``sync --group`` and the synced ``sources`` in its report.
+MIN_VERSION = Semver(0, 4, 0, "")
 #: Scoped: npm refuses the bare name "syncmd" as too close to "syncso".
 INSTALL_HINT = "npm install -g @langware/syncmd"
 
@@ -103,18 +105,39 @@ async def _report(exe: str, *args: str) -> dict | MdSyncStatusSpec:
     return report
 
 
-def _status(report: dict) -> MdSyncStatusSpec:
+#: How many changed lines a stale group's preview shows.
+_PREVIEW_LINES = 6
+
+
+def _preview(root: Path, source: str, target: str) -> list[str]:
+    """The first changed lines between ``target`` (as it is) and ``source`` (what it becomes)."""
+    def lines(path: str) -> list[str]:
+        try:
+            return (root / path).read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            return []
+
+    if not source or not target:
+        return []
+    diff = difflib.unified_diff(lines(target), lines(source), lineterm="", n=0)
+    changed = (line for line in diff if line[:1] in "+-" and not line.startswith(("+++", "---")))
+    return list(itertools.islice(changed, _PREVIEW_LINES))
+
+
+def _status(report: dict, root: str) -> MdSyncStatusSpec:
     stale = []
     for group in report.get("groups") or []:
         if group.get("status") not in _STALE:
             continue
         targets = [m.get("path", "") for m in group.get("mounts") or [] if m.get("action") in _WRITES]
+        source = str(group.get("winner_path") or "")
         stale.append(
             MdSyncStaleSpec(
                 name=str(group.get("name") or ""),
                 kind=str(group.get("type") or ""),
-                source=str(group.get("winner_path") or ""),
+                source=source,
                 targets=targets,
+                preview=_preview(Path(root), source, targets[0] if targets else ""),
             )
         )
     unsynced = [
@@ -123,12 +146,14 @@ def _status(report: dict) -> MdSyncStatusSpec:
         )
         for u in report.get("unconfigured") or []
     ]
-    return MdSyncStatusSpec(state=MdSyncState.OK, stale=stale, unsynced=unsynced)
+    active = [str(s) for s in report.get("sources") or []]
+    return MdSyncStatusSpec(state=MdSyncState.OK, stale=stale, unsynced=unsynced, active=active)
 
 
 async def _plan(exe: str, root: str) -> MdSyncStatusSpec:
     report = await _report(exe, "plan", root)
-    return _status(report) if isinstance(report, dict) else report
+    # The preview reads the repository's files: off the loop.
+    return await asyncio.to_thread(_status, report, root) if isinstance(report, dict) else report
 
 
 async def status(root: str | None) -> MdSyncStatusSpec:
@@ -202,13 +227,14 @@ async def root_to_write(project: "Project | None", asked: str) -> str | None:
     return asked if any(repo.root == asked for repo in repos) else None
 
 
-async def sync(root: str | None) -> MdSyncStatusSpec:
-    """Bring the stale files together, then answer with the status as it is now."""
+async def sync(root: str | None, group: str = "") -> MdSyncStatusSpec:
+    """Bring the stale files together — only ``group``'s when one is named — then answer with the
+    status as it is now."""
     exe, refused = await _tool(root)
     if refused:
         return refused
     # No ``.syncmd.bak`` files: the project is a git repository, which is the backup.
-    report = await _report(exe, "sync", str(root), "--backup=false")
+    report = await _report(exe, "sync", str(root), "--backup=false", *(["--group", group] if group else []))
     if not isinstance(report, dict):
         return report
     after = await _plan(exe, str(root))
