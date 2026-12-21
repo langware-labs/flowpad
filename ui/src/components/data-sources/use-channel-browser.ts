@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { BrowserStatus, Project } from '@sdk';
+import { BrowserTab, QueryRequest, type BrowserStatus, type Project } from '@sdk';
+import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useProjectLocation } from '@src/hooks/use-project-location';
 
 /** As often as the footer's browser chip asks: a window closed a moment ago shows on the row. */
@@ -44,4 +45,13 @@ export function useChannelBrowsers(): { status: BrowserStatus | null; project: P
   }, [load]);
   const refresh = useCallback(() => load(true), [load]);
   return { status, project: project ?? null, refresh };
+}
+
+/** Every tab a browser holds for an owner (`BrowserTab` rows) — one query, global like the browsers. */
+const browserTabsQuery = new QueryRequest({ type: BrowserTab.type, scope: [], name: 'browser-tabs:list' });
+
+/** The tab `owner` (a TypeId string) holds in `browser`; null when it has none yet. */
+export function useBrowserTab(browser: string, owner: string): BrowserTab | null {
+  const { data = [] } = useEntitiesQuery(browserTabsQuery);
+  return (data as BrowserTab[]).find((tab) => tab.browser === browser && tab.owner === owner) ?? null;
 }

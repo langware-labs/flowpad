@@ -2,12 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@lingui/react';
 import { i18n } from '@lingui/core';
-import type { BrowserStatus, DataSource, IBrowser } from '@sdk';
+import type { BrowserStatus, BrowserTab, DataSource, IBrowser } from '@sdk';
 
 const openBrowser = vi.fn(() => Promise.resolve({ url: '' }));
 let status: BrowserStatus;
+let tab: BrowserTab | null = null;
 vi.mock('@src/components/data-sources/use-channel-browser', () => ({
   useChannelBrowsers: () => ({ status, project: { openBrowser }, refresh: vi.fn() }),
+  useBrowserTab: () => tab,
 }));
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: { openDock: vi.fn() } }),
@@ -44,13 +46,14 @@ const line = () =>
   );
 
 describe("a channel's browser line", () => {
-  it("names the browser, says it is connected, and Show tab shows the channel's page in front", () => {
+  it("names the browser, says it is connected, and Show tab shows the channel's own tab in front", () => {
     status = { selected: 'canary:debug', browsers: [debug()] } as BrowserStatus;
+    tab = { state: 'ready', target: 'T1' } as BrowserTab;
     line();
     expect(screen.getByTestId('channel-browser-name').textContent).toBe('Chrome debug -langware');
     expect(screen.getByTestId('channel-browser-status').textContent).toBe('Connected');
     fireEvent.click(screen.getByTestId('channel-browser-action'));
-    expect(openBrowser).toHaveBeenLastCalledWith('canary:debug', false, 'https://web.whatsapp.com/', true);
+    expect(openBrowser).toHaveBeenLastCalledWith('canary:debug', false, 'https://web.whatsapp.com/', true, 'T1');
   });
 
   it('starts a browser that is not running without bringing it to the front, and its name opens the picker', () => {
@@ -58,10 +61,11 @@ describe("a channel's browser line", () => {
       selected: 'canary:debug',
       browsers: [debug({ state: 'stopped' as IBrowser['state'] })],
     } as BrowserStatus;
+    tab = null;
     line();
     expect(screen.getByTestId('channel-browser-status').textContent).toBe('Not running');
     fireEvent.click(screen.getByTestId('channel-browser-action'));
-    expect(openBrowser).toHaveBeenLastCalledWith('canary:debug', false, '', false);
+    expect(openBrowser).toHaveBeenLastCalledWith('canary:debug', false, '', false, '');
     fireEvent.click(screen.getByTestId('channel-browser-name'));
     expect(screen.getAllByTestId('channel-browser-option').map((o) => o.dataset.browser)).toEqual([
       'default',

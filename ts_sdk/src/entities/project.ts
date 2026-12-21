@@ -1316,9 +1316,9 @@ export class Project extends APIEntity<Project> {
 
   /** Bring a browser's window up — on `url` when given (the page already open on that site is shown, not
    *  opened again); with `setup`, on its setup page (names it, marks it with its id). `front: false` starts
-   *  Flowpad's own browser without taking focus. */
-  async openBrowser(browser: string, setup = false, url = '', front = true) {
-    return this.post<{ browser: string; opened: boolean; url?: string }>('browser-open', { browser, setup, url, front });
+   *  Flowpad's own browser without taking focus. `tab`: the `BrowserTab` target to show (a channel's own tab). */
+  async openBrowser(browser: string, setup = false, url = '', front = true, tab = '') {
+    return this.post<{ browser: string; opened: boolean; url?: string }>('browser-open', { browser, setup, url, front, tab });
   }
 
   /** What a person calls a browser on this computer; "" goes back to its profile's name. */

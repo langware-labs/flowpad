@@ -494,6 +494,17 @@ def test_agent_browser_first_call_starts_it_once(monkeypatch, tmp_path):
     assert [m.get("id") for m in spawned[0].sent] == ["proxy-init", None, 3, 4]
 
 
+def test_a_run_with_its_own_tab_cannot_open_select_or_close_tabs(monkeypatch, tmp_path):
+    """Selecting a tab raises the browser over the person's work; a run that has its tab never needs to."""
+    monkeypatch.setenv(ab.TAB_ENV, "T1")
+    ensure = lambda **_: ab.AgentBrowserStatus(up=True, port=1234)  # noqa: E731
+    select = {**_CALL, "id": 3, "params": {"name": "browser_tabs", "arguments": {"action": "select", "index": 1}}}
+    listing = {**_CALL, "id": 4, "params": {"name": "browser_tabs", "arguments": {"action": "list"}}}
+    replies, spawned = _serve(monkeypatch, tmp_path, [_INIT, select, listing], ensure)
+    assert replies[1]["id"] == 3 and replies[1]["result"]["isError"]
+    assert [m.get("id") for m in spawned[0].sent][-1] == 4  # a list still reaches the browser
+
+
 def test_agent_browser_start_failure_is_a_tool_error(monkeypatch, tmp_path):
     def ensure(**_):
         raise ab.AgentBrowserError("NO_BROWSER: neither Chrome nor Edge is installed")

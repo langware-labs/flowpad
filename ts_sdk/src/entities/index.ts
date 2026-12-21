@@ -100,6 +100,7 @@ export * from './claude-memory';
 export * from './claude-rules';
 export * from './worker-session';
 export * from './command';
+export * from './browser-tab';
 export * from './workspace';
 export * from './project-manifest';
 export * from './organization';

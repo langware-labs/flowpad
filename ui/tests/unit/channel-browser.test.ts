@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { BrowserStatus, DataSource, IBrowser } from '@sdk';
+import type { BrowserStatus, BrowserTab, DataSource, IBrowser } from '@sdk';
 import { browserChoices, browserLine, lineState } from '@src/components/data-sources/channel-browser';
 
 const browser = (id: string, over: Partial<IBrowser> = {}): IBrowser =>
@@ -47,5 +47,12 @@ describe('the browser a channel reads through', () => {
       action: 'sign_in',
     });
     expect(state(source('chrome:Gone'))).toMatchObject({ dot: 'warn', action: 'pick' });
+    // A working browser whose channel tab is still opening says so, from the tab's own row.
+    const opening = { state: 'init', detail: 'Loading WhatsApp' } as BrowserTab;
+    expect(lineState(browserLine(source('canary:Debug'), live)!, 'WhatsApp', opening)).toEqual({
+      dot: 'off',
+      word: 'Loading WhatsApp',
+      action: 'show',
+    });
   });
 });

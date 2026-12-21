@@ -29,9 +29,10 @@ Use this session's browser (your system prompt names its tools).
 - A sign-in page, checkpoint or verification challenge → receipt
   `{"sent": false, "error": "signed_out"}` and stop. Never type a credential.
 
-This channel keeps one tab: list the browser's
-tabs and use the one already on `www.linkedin.com` (the first, when several
-are). Open a new tab only when there is none. Everything below happens in it.
+This channel's tab is already open and current in this session's
+browser: work in it, and never open, select or close a tab. Only when the
+browser shows several tabs (no tab of its own), use the one on `www.linkedin.com`,
+and open one only when there is none. Everything below happens in it.
 
 Where the message goes, from your run details:
 

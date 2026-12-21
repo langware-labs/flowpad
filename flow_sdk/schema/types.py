@@ -214,6 +214,8 @@ class EntityType(StrEnum):
     AGENT_HOOK = "agent_hook"
     TRIGGER = "trigger"
     PROCESS_RESULT = "process_result"
+    # One real tab in a browser, used by ONE owner (a channel, a session, an agent): builtin/browser_tab.py.
+    BROWSER_TAB = "browser_tab"
     FLOW_MESSAGE = "flow_message"
     # ── Flow-graph slice (GraphWorkflowManager) — DB-only entities, no asset_ref ──────
     # A station in the flow graph: binds a program (skill/callback/instruction)

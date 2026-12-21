@@ -45,9 +45,10 @@ out to be a group (its header lists members or opens "Group info") →
 (your run details name it): then that note IS the target, and its header reads
 "Me (You)" / "Message yourself" instead of the number.
 
-This channel keeps one tab: list the
-browser's tabs and use the one already on `web.whatsapp.com` (the first, when several
-are). Open a new tab only when there is none.
+This channel's tab is already open and current in this session's
+browser: work in it, and never open, select or close a tab. Only when the
+browser shows several tabs (no tab of its own), use the one on `web.whatsapp.com`,
+and open one only when there is none.
 Go to `https://web.whatsapp.com/send?phone=<digits>` in it (digits only, no
 `+`). The chat takes a few seconds to open. If `send to` names a
 person, check the chat header is that person or that number; if it is not, or

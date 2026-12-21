@@ -933,12 +933,13 @@ class Project(SetupSkippable, Entity):
         return ApiSuccessResponse(data={"browser": browser, "error": message.strip()})
 
     @action.post(action_name="browser-open")
-    async def browser_open_action(self, browser: str = "", setup: bool = False, url: str = "", front: bool = True) -> "ApiResponse":
+    async def browser_open_action(self, browser: str = "", setup: bool = False, url: str = "", front: bool = True, tab: str = "") -> "ApiResponse":
         """`POST /project/<id>/browser-open {browser, setup, url}` — bring that browser's window up on this
         computer, on ``url`` when given (a channel's sign-in page); with ``setup``, on its setup page
         (names it and marks it with its id) — for Flowpad's own browser that page is returned as
         ``url`` for a Flowpad tab instead. A page already open on ``url``'s site is shown, not opened again.
-        ``front=False`` starts Flowpad's own browser without taking focus. Refused on a machine nobody is looking at."""
+        ``front=False`` starts Flowpad's own browser without taking focus. ``tab``: the ``BrowserTab`` target to show
+        (a channel's own tab), before any other page on the site. Refused on a machine nobody is looking at."""
         from flow_sdk import browsers  # noqa: PLC0415
         from flow_sdk.core import browser_drivers  # noqa: PLC0415
         from flow_sdk.core.agent_browser import AgentBrowserError  # noqa: PLC0415
@@ -955,7 +956,7 @@ class Project(SetupSkippable, Entity):
         if in_flowpad:
             return ApiSuccessResponse(data={"browser": browser, "opened": False, "url": page})
         try:
-            await asyncio.to_thread(browsers.open_browser, browser, page, front)
+            await asyncio.to_thread(browsers.open_browser, browser, page, front, tab)
         except (AgentBrowserError, BrowserProfileError) as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
         return ApiSuccessResponse(data={"browser": browser, "opened": True})

@@ -8,6 +8,7 @@ from flow_sdk.builtin.project_manifest import ProjectManifest
 from flow_sdk.builtin.journey_journal import JourneyJournal
 from flow_sdk.builtin.message_suggest import MessageSuggest
 from flow_sdk.builtin.process_result import ProcessResult
+from flow_sdk.builtin.browser_tab import BrowserTab
 from flow_sdk.builtin.spec import Spec
 from flow_sdk.builtin.user_note import UserNote
 from flow_sdk.core.network.connection import Notification

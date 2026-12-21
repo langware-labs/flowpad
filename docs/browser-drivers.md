@@ -107,6 +107,29 @@ that are set up — so the internal browser is never offered. The source's confi
   links to (`#<id>`: the Bot API `chat_id`, the `telegram` driver's key), so groups (negative ids)
   are skipped unopened, and Telegram's own service chat (`777000`, login codes) is never opened.
 
+### The channel's tab (`BrowserTab`)
+
+A channel keeps ONE tab in its browser, reused run after run: a `BrowserTab` row
+(`flow_sdk/builtin/browser_tab.py`), found by its browser and its owner (the data source's TypeId).
+Its life is `open` → `init` → `ready` → `terminating`, and one module moves it
+(`flow_sdk/core/browser_tabs.py`):
+
+- **Before a run** (`give_tab` in the driver's transport): `acquire` finds the owner's tab, else adopts
+  a tab already on the channel's site (`ConnectorProfile.page`) that no other owner holds, else opens one
+  in the background (`Target.createTarget`, `background: true`). Other tabs of that site no one holds are
+  closed — on a site that allows one tab (WhatsApp Web) they are dead anyway.
+- **During the run** its session's browser tools see that tab only: the launch sets
+  `FLOWPAD_BROWSER_TAB` on the driver's MCP server, and `agent_browser` attaches Playwright MCP through
+  `one_tab_cdp`, which hides every other page. The tab is current from the first call, so the run never
+  selects a tab — selecting one calls `bringToFront` and raises the window over the person's work — and
+  `browser_tabs` new / select / close are refused.
+- **Show tab** on the channel's line shows that tab (`target`), and the line reads the row's `state`.
+- One run at a time per tab: `takes_turns_on` is `<browser> tab on <site>`.
+- **Terminating** closes the tab and deletes the row. A tab that died between runs is re-found or opened
+  again on the next run.
+- A browser of the person's own (the extension driver) cannot be reached from here: its row only records
+  the owner, and its worker finds the tab itself.
+
 ## Browsers and their state
 
 `browser_drivers.list_browsers` builds the list (`BrowserSpec`), the same for every worker: the

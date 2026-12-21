@@ -124,6 +124,7 @@ class HarnessWorker:
         proc = await deployment.create_process("", **options)
         if browser:
             browser = await require_browser(proc, pinned)
+            await give_tab(proc, browser, source_id, name, config)
         base = execution_base(proc)
         (base / "output").mkdir(parents=True, exist_ok=True)
         receipt_path, batch_path = base / "output" / RECEIPT_FILENAME, base / "output" / BATCH_FILENAME
@@ -177,9 +178,10 @@ class HarnessWorker:
         proc = await deployment.create_process("", **options)
         if browser:
             try:
-                await require_browser(proc, pinned)
+                got = await require_browser(proc, pinned)
             except ContractError as exc:
                 raise LaunchError.config(LaunchErrorCode.UNKNOWN, exc.message, str(harness or "")) from exc
+            await give_tab(proc, got, source_id, "", config)
         base = execution_base(proc)
         (base / "output").mkdir(parents=True, exist_ok=True)
         receipt_path, batch_path = base / "output" / SEND_RECEIPT_FILENAME, base / "output" / BATCH_FILENAME
@@ -232,6 +234,25 @@ _REFUSALS = {
     "setup_required": ("browser_setup_required", "{name} needs setup"),
     "worker_cannot_use": ("browser_worker_cannot_use", "the worker cannot use {name}"),
 }
+
+
+async def give_tab(proc: Any, browser: str, source_id: str, name: str, config: Mapping[str, Any]) -> None:
+    """The channel's one tab in ``browser`` (its ``BrowserTab``), made ready before the worker starts and
+    handed to the run's session: its browser tools see only that tab, so the run never picks a tab and
+    never raises the window. A browser that cannot give it leaves the run as before (it finds its tab)."""
+    from flow_sdk.core import browser_tabs  # noqa: PLC0415
+    from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
+
+    page = profile_of(config).page
+    if not page:
+        return
+    try:
+        tab = await browser_tabs.acquire(browser, str(TypeId(type="data_source", id=source_id)), page, name=name)
+    except Exception:  # noqa: BLE001 -- a run without its own tab still runs, as it did before tabs had owners
+        logger.info("ingest/agent: no tab of its own for %s", source_id, exc_info=True)
+        return
+    if tab.target and tab.state == "ready":
+        proc.context_data = {**(proc.context_data or {}), "browser_tab": tab.target}
 
 
 async def require_browser(proc: Any, pinned: str) -> str:

@@ -9,7 +9,7 @@
  */
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
-import type { BrowserStatus, DataSource, IBrowser } from '@sdk';
+import type { BrowserStatus, BrowserTab, DataSource, IBrowser } from '@sdk';
 import { choiceOf } from './source-form';
 
 export const DEFAULT_BROWSER = 'default';
@@ -104,11 +104,15 @@ export const DOT_CLASS: Record<BrowserDot, string> = {
 /** The line's one button: a working browser shows the channel's tab; a problem gets its own fix. */
 export type BrowserAction = 'show' | BrowserVerb;
 
-/** What the line under a channel shows: a dot, a word, and the one button (the approved channel-browser mock). */
+/** What the line under a channel shows: a dot, a word, and the one button (the approved channel-browser mock).
+ *  A working browser whose channel tab (`BrowserTab`) is not ready yet says why. */
 export function lineState(
   line: BrowserLine,
   channel: string,
+  tab: BrowserTab | null = null,
 ): { dot: BrowserDot; word: string; action: BrowserAction } {
+  if (!line.problem && tab && tab.state !== 'ready')
+    return { dot: 'off', word: tab.detail || i18n._(msg`Opening the tab`), action: 'show' };
   if (!line.problem) return { dot: 'connected', word: i18n._(msg`Connected`), action: 'show' };
   if (line.problem === 'not_connected') return { dot: 'off', word: i18n._(msg`Not running`), action: 'open' };
   if (line.problem === 'setup_required') return { dot: 'warn', word: i18n._(msg`Needs setup`), action: 'setup' };

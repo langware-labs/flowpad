@@ -14,7 +14,7 @@ import {
   DOT_CLASS,
   lineState,
 } from './channel-browser';
-import { useChannelBrowsers } from './use-channel-browser';
+import { useBrowserTab, useChannelBrowsers } from './use-channel-browser';
 
 /** The browser a channel reads through, as one line under the channel's row: the browser's name (a click
  *  changes it), its status as a dot and a word, and the one button its state calls for — Show tab when it
@@ -39,8 +39,10 @@ export function ChannelBrowserLine({
   const [listing, setListing] = useState(false);
   const [busy, setBusy] = useState(false);
   const line = browserLine(source, status);
+  // The channel's own tab in that browser, when a run has opened one: its state and the tab Show tab shows.
+  const tab = useBrowserTab(line?.browser ?? '', `${source.type}-${source.id}`);
   if (!line) return null;
-  const { dot, word, action } = lineState(line, channel);
+  const { dot, word, action } = lineState(line, channel, tab);
 
   const run = async (title: string, work: () => Promise<void>) => {
     setBusy(true);
@@ -56,7 +58,7 @@ export function ChannelBrowserLine({
   const open = (setup: boolean, url: string, front: boolean) =>
     run(t`Could not open ${line.name}`, async () => {
       if (!project || !line.browser) return;
-      const done = await project.openBrowser(line.browser, setup, url, front);
+      const done = await project.openBrowser(line.browser, setup, url, front, tab?.target ?? '');
       // A browser set up in a Flowpad tab answers with its setup page: open it there, as the footer does.
       if (done.url) navigation.openDock(DockPointer.forWebUrl(done.url));
       refresh();

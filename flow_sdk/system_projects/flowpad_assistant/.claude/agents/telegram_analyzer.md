@@ -19,9 +19,10 @@ or join anything, and never type into the message box.
 
 ## 1. Open Telegram Web
 
-Use this session's browser (your system prompt names its tools). This channel keeps one tab: list the
-browser's tabs and use the one already on `web.telegram.org` (the first, when several
-are). Open a new tab only when there is none. Go to
+Use this session's browser (your system prompt names its tools). This channel's tab is already open and current in this session's
+browser: work in it, and never open, select or close a tab. Only when the
+browser shows several tabs (no tab of its own), use the one on `web.telegram.org`,
+and open one only when there is none. Go to
 `https://web.telegram.org/k/` in it. The chat list takes a few seconds to
 appear. If the page moves you to `/a/`, carry on there: everything below holds.
 A tip, banner or popup that covers the page is closed with its own close

@@ -38,9 +38,10 @@ The chat id must be a positive number other than `777000`. A negative id is a
 group or a channel, and `777000` is Telegram's own service chat: for either →
 `{"sent": false, "error": "wrong_conversation"}` and stop.
 
-This channel keeps one tab: list the
-browser's tabs and use the one already on `web.telegram.org` (the first, when several
-are). Open a new tab only when there is none.
+This channel's tab is already open and current in this session's
+browser: work in it, and never open, select or close a tab. Only when the
+browser shows several tabs (no tab of its own), use the one on `web.telegram.org`,
+and open one only when there is none.
 Go to `https://web.telegram.org/k/#<chat id>` in it. If `send to`
 names a person, check the chat's header is that person; if it is not, or the
 chat does not open → `{"sent": false, "error": "wrong_conversation"}` and stop.

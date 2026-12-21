@@ -146,14 +146,18 @@ def _bring_to_front(port: int, url: str = "") -> None:
                                 f'ObjC.import("AppKit"); $.NSRunningApplication.runningApplicationWithProcessIdentifier({pid}).activateWithOptions(3)'])
 
 
-def show_window(instance: str | None = None, driver: str = browser_drivers.INTERNAL, url: str = "", front: bool = True) -> AgentBrowserStatus:
+def show_window(
+    instance: str | None = None, driver: str = browser_drivers.INTERNAL, url: str = "", front: bool = True, tab: str = ""
+) -> AgentBrowserStatus:
     """What a person's Open does: start the driver's window when it is not running, and (``front``) put
     it in front of them. With ``url``, the page already open on that site is shown — a second page on a
     site that allows one (WhatsApp Web) would end the first — and a page is opened only when none is.
+    ``tab`` (an owner's ``BrowserTab`` target) is shown first when it is still open.
     A session's own start (:func:`ensure_running`) never steals focus."""
     current = ensure_running(instance, driver)
     port: int = current.port  # type: ignore[assignment]
-    if url and (target := page_on(port, url)):
+    target = tab if tab and tab in {str(p.get("id") or "") for p in _pages(port)} else (page_on(port, url) if url else "")
+    if target:
         activate_page(port, target)
         url = ""
     if front:
@@ -358,12 +362,32 @@ def mcp_spec(driver: str = browser_drivers.INTERNAL):
     return browser_drivers.mcp_spec_for(driver)
 
 
+#: The run's own tab (``BrowserTab.target``), set on the session's browser server by its launch.
+TAB_ENV = "FLOWPAD_BROWSER_TAB"
+
+
+def _endpoint(port: int) -> str:
+    """Where Playwright MCP attaches: the whole browser, or — for a run that has its own tab — an
+    endpoint that shows it only that tab (``one_tab_cdp``), so it never selects, and so never raises, another."""
+    target = os.environ.get(TAB_ENV, "")
+    if not target:
+        return f"http://127.0.0.1:{port}"
+    from flow_sdk.core.one_tab_cdp import OneTab  # noqa: PLC0415
+
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=2) as resp:  # noqa: S310 -- our own port
+            upstream = json.loads(resp.read())["webSocketDebuggerUrl"]
+    except (OSError, ValueError, KeyError):  # no browser on the port (the tools probe): nothing to show
+        return f"http://127.0.0.1:{port}"
+    return f"ws://127.0.0.1:{OneTab(upstream, target).start()}/"
+
+
 def _spawn_playwright(port: int) -> subprocess.Popen:
     npx = shutil.which("npx")
     if not npx:
         raise AgentBrowserError("NEEDS_SETUP: npx (Node.js) is not installed")
     return subprocess.Popen(
-        [npx, "-y", PLAYWRIGHT_MCP, "--cdp-endpoint", f"http://127.0.0.1:{port}"],
+        [npx, "-y", PLAYWRIGHT_MCP, "--cdp-endpoint", _endpoint(port)],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1,
     )
 
@@ -434,6 +458,16 @@ def _start_playwright(init: dict, out, driver: str = browser_drivers.INTERNAL) -
     return child
 
 
+TAB_REFUSED = "This run has its own tab, already open and current: use it. Do not open, select or close tabs."
+
+
+def _tab_change(msg: dict) -> bool:
+    """A call that would open, select or close a tab, in a run that has its own tab."""
+    params = msg.get("params") or {}
+    action = (params.get("arguments") or {}).get("action")
+    return bool(os.environ.get(TAB_ENV)) and str(params.get("name", "")).endswith("browser_tabs") and action in ("new", "select", "close")
+
+
 def serve(inp, out, driver: str = browser_drivers.INTERNAL) -> None:
     """The lazy proxy: no window and no Playwright until the first ``tools/call``."""
     spec = browser_drivers.get(driver)
@@ -441,13 +475,18 @@ def serve(inp, out, driver: str = browser_drivers.INTERNAL) -> None:
     init: dict = {"jsonrpc": "2.0", "method": "initialize", "params": {}}
     child: Optional[subprocess.Popen] = None
     for line in inp:
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            msg = {}
+        if msg.get("method") == "tools/call" and _tab_change(msg):
+            _reply(out, msg.get("id"), {"isError": True, "content": [{"type": "text", "text": TAB_REFUSED}]})
+            continue
         if child is not None:
             child.stdin.write(line)
             child.stdin.flush()
             continue
-        try:
-            msg = json.loads(line)
-        except ValueError:
+        if not msg:
             continue
         method, msg_id = msg.get("method"), msg.get("id")
         if method == "initialize":

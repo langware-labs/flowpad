@@ -115,10 +115,10 @@ def listed(browser: object) -> bool:
     return spec is not None and spec.listed
 
 
-def open_browser(browser: str, url: str = "", front: bool = True) -> None:
+def open_browser(browser: str, url: str = "", front: bool = True, tab: str = "") -> None:
     """Bring a browser's window up for the person: a profile of Flowpad's own (started when it is
     not running; ``front=False`` starts it without taking focus), or the real profile's — on ``url`` when
-    given. Raises ``AgentBrowserError`` / ``BrowserProfileError``."""
+    given; ``tab`` (a ``BrowserTab`` target) is the tab to show. Raises ``AgentBrowserError`` / ``BrowserProfileError``."""
     from flow_sdk.core import agent_browser  # noqa: PLC0415 — it imports this module
     from flow_sdk.core.browser_profiles import BrowserProfileError, open_profile  # noqa: PLC0415
 
@@ -127,7 +127,7 @@ def open_browser(browser: str, url: str = "", front: bool = True) -> None:
     if spec is None or not app:
         raise BrowserProfileError("UNKNOWN_BROWSER", f"{browser!r} is not a browser")
     if spec.managed:
-        agent_browser.show_window(driver=spec.name, url=url, front=front)
+        agent_browser.show_window(driver=spec.name, url=url, front=front, tab=tab)
     else:
         open_profile(app, profile, url)
 

@@ -69,6 +69,8 @@ class ConnectorProfile:
     account_form: str = ""
     #: The files its sender attaches; ``None``: it sends text only, and a file is refused before a worker.
     send_files: Optional[FileSupport] = None
+    #: A browser channel's page: where its one tab (``BrowserTab``) is opened, and the site that tab stays on.
+    page: str = ""
 
 
 #: WhatsApp Web's attach menu: one file per message, the text as its caption.
@@ -92,7 +94,7 @@ CONNECTOR_PROFILES: dict[str, ConnectorProfile] = {
     "linkedin": ConnectorProfile(
         kind="content.message.chat", mailbox_noun="inbox", default_mailbox="inbox",
         agent="linkedin-reader", subagent="linkedin_analyzer", send_agent="linkedin-poster", send_subagent="linkedin_sender",
-        browser=True,
+        browser=True, page="https://www.linkedin.com/messaging/",
     ),
     # Sends one-to-one text through the signed-in browser, as Telegram does. Files and groups are
     # not addressable on this browser channel (text only, a person is their phone number) — they
@@ -100,12 +102,12 @@ CONNECTOR_PROFILES: dict[str, ConnectorProfile] = {
     "whatsapp": ConnectorProfile(
         kind="content.message.chat", mailbox_noun="chat list", default_mailbox="chats",
         agent="whatsapp-reader", subagent="whatsapp_analyzer", send_agent="whatsapp-poster", send_subagent="whatsapp_sender",
-        browser=True, account_form="phone", send_files=WHATSAPP_WEB_FILES,
+        browser=True, account_form="phone", send_files=WHATSAPP_WEB_FILES, page="https://web.whatsapp.com/",
     ),
     "telegram": ConnectorProfile(
         kind="content.message.chat", mailbox_noun="chat list", default_mailbox="chats",
         agent="telegram-reader", subagent="telegram_analyzer", send_agent="telegram-poster", send_subagent="telegram_sender",
-        browser=True,
+        browser=True, page="https://web.telegram.org/",
     ),
 }
 
@@ -350,10 +352,15 @@ class AgentSource(MessageSource):
 
     @classmethod
     def takes_turns_on(cls, config: Mapping[str, Any]) -> str:
-        """A browser channel keeps ONE tab, which its readers and senders reuse: one of them at a time."""
+        """A browser channel keeps ONE tab (its ``BrowserTab``: a browser, on the channel's site), which its
+        readers and senders reuse: one of them at a time."""
         connector = str((config or {}).get("connector") or "").strip().lower()
         profile = CONNECTOR_PROFILES.get(connector)
-        return f"{connector} tab" if profile is not None and profile.browser else ""
+        if profile is None or not profile.browser:
+            return ""
+        from urllib.parse import urlsplit  # noqa: PLC0415
+
+        return f"{choice_id((config or {}).get('browser')) or DEFAULT_BROWSER} tab on {urlsplit(profile.page).netloc}"
 
     @classmethod
     def origin_kind_for(cls, config: Mapping[str, Any]) -> str:

@@ -18,9 +18,10 @@ links inside messages, do not send, react, accept or follow anything.
 
 ## 1. Open the inbox
 
-Use this session's browser (your system prompt names its tools). This channel keeps one tab: list the
-browser's tabs and use the one already on `www.linkedin.com` (the first, when several
-are). Open a new tab only when there is none. Go to
+Use this session's browser (your system prompt names its tools). This channel's tab is already open and current in this session's
+browser: work in it, and never open, select or close a tab. Only when the
+browser shows several tabs (no tab of its own), use the one on `www.linkedin.com`,
+and open one only when there is none. Go to
 `https://www.linkedin.com/messaging/` in it.
 
 - No browser tool in this session, or the browser does not answer → write the
