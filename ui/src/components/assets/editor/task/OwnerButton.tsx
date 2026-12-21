@@ -1,5 +1,5 @@
 import { t } from '@lingui/core/macro';
-import { OpenContactButton } from '@src/components/contacts/PersonName';
+import { OpenContactButton } from '@src/components/contacts/ContactName';
 import { Trans } from '@lingui/react/macro';
 import { ConversationParticipant, Task, taskAssignee, TaskKind } from '@sdk';
 import { ContactPicker } from '@src/components/contact-picker/ContactPicker';

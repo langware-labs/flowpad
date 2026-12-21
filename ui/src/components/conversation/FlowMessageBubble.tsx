@@ -35,7 +35,7 @@ import {
   FlowpadDiagnosis,
 } from '@sdk';
 import { canOpenContact, type PersonRef } from '@src/components/contacts/person';
-import { PersonCard } from '@src/components/contacts/PersonName';
+import { PersonCard } from '@src/components/contacts/ContactName';
 import { useTaskViewer } from '@src/hooks/use-my-email';
 import { isValidIdentifier } from '@sdk/models/TypeId';
 import { profileLabel } from '@sdk/models/MessageEnvelope';

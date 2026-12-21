@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Loader2, UsersRound } from 'lucide-react';
+import { Loader2, Trash2, UsersRound } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ContactsGroup, type ConversationParticipant } from '@sdk';
 import { useAuth } from '@sdk/react/hooks';
@@ -19,18 +19,21 @@ import { Label } from '@src/components/ui/label';
 import { AddressBookButton } from './AddressBookButton';
 import { ContactPicker } from './ContactPicker';
 
-interface CreateContactsGroupDialogProps {
+interface ContactsGroupDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Given: the group's card — rename it, change its members, delete it. Absent: a new group. */
+  group?: ContactsGroup | null;
+  /** The people to start a new group with (a conversation's participants). */
+  initialMembers?: ConversationParticipant[];
 }
 
 /**
- * CreateContactsGroupDialog — name a contacts group and pick its members with
- * the same autocomplete used when adding people to a conversation. The saved
- * group then shows up in every ContactPicker dropdown, where selecting it
- * bulk-adds the members to the conversation.
+ * A contacts group: its name and its members, picked with the same autocomplete used when adding
+ * people to a conversation. The saved group shows up in every ContactPicker dropdown, where selecting
+ * it adds its members to the conversation. Opened on a group, it is that group's card.
  */
-export function CreateContactsGroupDialog({ open, onOpenChange }: CreateContactsGroupDialogProps) {
+export function ContactsGroupDialog({ open, onOpenChange, group = null, initialMembers }: ContactsGroupDialogProps) {
   const { t } = useLingui();
   const ctx = useDataContext();
   const { cloudUser } = useAuth();
@@ -40,28 +43,42 @@ export function CreateContactsGroupDialog({ open, onOpenChange }: CreateContacts
 
   useEffect(() => {
     if (!open) return;
-    setName('');
-    setMembers([]);
-  }, [open]);
+    setName(group?.name ?? '');
+    setMembers(group ? [...group.contacts] : (initialMembers ?? []));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- seeded once per opening
+  }, [open, group]);
 
-  const canCreate = name.trim().length > 0 && members.length > 0 && !busy;
+  const canSave = name.trim().length > 0 && members.length > 0 && !busy;
 
-  const handleCreate = async () => {
-    if (!canCreate) return;
+  const run = async (work: () => Promise<void>, failure: string) => {
     setBusy(true);
     try {
-      const group = new ContactsGroup({ name: name.trim(), contacts: members });
-      await group.save();
-      notify.success({ title: t`Contacts group "${name.trim()}" created` });
+      await work();
       onOpenChange(false);
     } catch (err) {
-      notify.error({
-        title: t`Failed to create contacts group`,
-        message: err instanceof Error ? err.message : undefined,
-      });
+      notify.error({ title: failure, message: err instanceof Error ? err.message : undefined });
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleSave = () => {
+    if (!canSave) return;
+    const trimmed = name.trim();
+    void run(async () => {
+      if (group) {
+        group.name = trimmed;
+        group.contacts = members;
+        await group.save();
+      } else {
+        await new ContactsGroup({ name: trimmed, contacts: members }).save();
+        notify.success({ title: t`Contacts group "${trimmed}" created` });
+      }
+    }, group ? t`Failed to save contacts group` : t`Failed to create contacts group`);
+  };
+
+  const handleDelete = () => {
+    if (group) void run(() => group.delete(), t`Failed to delete contacts group`);
   };
 
   return (
@@ -71,11 +88,11 @@ export function CreateContactsGroupDialog({ open, onOpenChange }: CreateContacts
         if (!busy) onOpenChange(o);
       }}
     >
-      <DialogContent className="sm:max-w-md" data-testid="create-contacts-group-dialog">
+      <DialogContent className="sm:max-w-md" data-testid={group ? 'contacts-group-card' : 'create-contacts-group-dialog'}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <UsersRound className="h-5 w-5 text-primary" />
-            <Trans>New contacts group</Trans>
+            {group ? group.displayName : <Trans>New contacts group</Trans>}
           </DialogTitle>
           <DialogDescription>
             <Trans>Pick a group in any conversation to add all its members at once.</Trans>
@@ -126,17 +143,30 @@ export function CreateContactsGroupDialog({ open, onOpenChange }: CreateContacts
         </div>
 
         <DialogFooter>
+          {group && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="me-auto text-muted-foreground"
+              onClick={handleDelete}
+              disabled={busy}
+              data-testid="contacts-group-delete"
+            >
+              <Trash2 className="me-1.5 h-4 w-4" />
+              <Trans>Delete group</Trans>
+            </Button>
+          )}
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             <Trans>Cancel</Trans>
           </Button>
           <Button
             type="button"
-            onClick={() => void handleCreate()}
-            disabled={!canCreate}
+            onClick={handleSave}
+            disabled={!canSave}
             data-testid="contacts-group-create"
           >
             {busy ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : null}
-            <Trans>Create</Trans>
+            {group ? <Trans>Save</Trans> : <Trans>Create</Trans>}
           </Button>
         </DialogFooter>
       </DialogContent>

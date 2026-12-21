@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { PersonName } from '@src/components/contacts/PersonName';
+import { ContactName } from '@src/components/contacts/ContactName';
 import { useLingui } from '@lingui/react/macro';
 import { EyeOff } from 'lucide-react';
 import { CARD_FILE, type FlowMessage } from '@sdk';
@@ -69,7 +69,7 @@ export function PrivateMessageFrame({
           {fm.sender_name && (
             <>
               {' · '}
-              <PersonName person={{ name: fm.sender_name, user_id: fm.sender_id }}>{fm.sender_name}</PersonName>
+              <ContactName contact={{ name: fm.sender_name, user_id: fm.sender_id }}>{fm.sender_name}</ContactName>
             </>
           )}
         </span>

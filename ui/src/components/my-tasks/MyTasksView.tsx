@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { PersonCard, PersonName } from '@src/components/contacts/PersonName';
+import { PersonCard, ContactName } from '@src/components/contacts/ContactName';
 import { canOpenContact, type PersonRef } from '@src/components/contacts/person';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { ChevronDown, Sparkles } from 'lucide-react';
@@ -218,9 +218,9 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
                       )}
                     </td>
                     <td className="py-2">
-                      <PersonName person={people.person(taskReporter(task))}>
+                      <ContactName contact={people.person(taskReporter(task))}>
                         {people.name(taskReporter(task)) || task.sender_name || '—'}
-                      </PersonName>
+                      </ContactName>
                     </td>
                     <td className="py-2">
                       <DropdownMenu>

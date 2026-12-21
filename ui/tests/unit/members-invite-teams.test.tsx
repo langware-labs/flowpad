@@ -12,6 +12,7 @@
  * `useMembers` runs; only the entity/team queries and `dataManager.callAction`
  * are stubbed.
  */
+import { MemoryRouter } from 'react-router';
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -129,7 +130,12 @@ afterEach(() => {
 
 async function openInvite(entity: Project | Conversation) {
   h.entity = entity;
-  render(<MembersAvatarStack typeId={new TypeId(entity.typeId.type, entity.id)} inviteRoles={['reader', 'admin']} />);
+  render(
+    // A team's name opens the team's page: the stack sits in the app's router.
+    <MemoryRouter>
+      <MembersAvatarStack typeId={new TypeId(entity.typeId.type, entity.id)} inviteRoles={['reader', 'admin']} />
+    </MemoryRouter>,
+  );
   fireEvent.click(screen.getByTestId('members-avatar-stack'));
   // The form shows once my roster row (admin) has loaded.
   await screen.findByTestId('members-invite-form');

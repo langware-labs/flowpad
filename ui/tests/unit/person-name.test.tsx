@@ -23,7 +23,7 @@ vi.mock('@sdk/react/hooks', async (importOriginal) => ({
 }));
 
 import { PeopleMenu } from '@src/components/contacts/PeopleMenu';
-import { PersonName } from '@src/components/contacts/PersonName';
+import { ContactName } from '@src/components/contacts/ContactName';
 
 const noa = () =>
   new User({ id: '22222222-2222-4222-8222-222222222222', user_id: 'hub-noa', name: 'Noa Levi', trusted: true });
@@ -39,7 +39,7 @@ it("a contact's name opens their card, and the click does not reach the row it s
   const rowOpened = vi.fn();
   render(
     <div onClick={rowOpened}>
-      <PersonName person={{ name: 'Noa Levi', user_id: 'hub-noa' }} />
+      <ContactName contact={{ name: 'Noa Levi', user_id: 'hub-noa' }} />
     </div>,
   );
   fireEvent.click(screen.getByTestId('person-name'));
@@ -49,7 +49,7 @@ it("a contact's name opens their card, and the click does not reach the row it s
 
 it('somebody who is not a contact: the card says untrusted, and Trust adds them and shows the full card', async () => {
   const addContact = vi.spyOn(User, 'addContact').mockResolvedValue(noa());
-  render(<PersonName person={{ name: 'Noa Levi', user_id: 'hub-noa', email: 'noa@local.test' }} />);
+  render(<ContactName contact={{ name: 'Noa Levi', user_id: 'hub-noa', email: 'noa@local.test' }} />);
   fireEvent.click(screen.getByTestId('person-name'));
 
   expect(screen.getByTestId('contact-stranger')).toBeTruthy();
@@ -65,15 +65,15 @@ it('somebody who is not a contact: the card says untrusted, and Trust adds them 
 });
 
 it('plain text when there is no card to open: a bare name, the viewer, a runtime with no address book', () => {
-  const { rerender } = render(<PersonName person={{ name: 'Noa Levi' }} />);
+  const { rerender } = render(<ContactName contact={{ name: 'Noa Levi' }} />);
   expect(screen.queryByTestId('person-name')).toBeNull();
   expect(screen.getByText('Noa Levi')).toBeTruthy();
 
-  rerender(<PersonName person={{ name: 'Me', user_id: 'me' }} />);
+  rerender(<ContactName contact={{ name: 'Me', user_id: 'me' }} />);
   expect(screen.queryByTestId('person-name')).toBeNull();
 
   vi.spyOn(dataContext, 'caps', 'get').mockReturnValue({ ...dataContext.caps, localFiles: false });
-  rerender(<PersonName person={{ name: 'Noa Levi', user_id: 'hub-noa' }} />);
+  rerender(<ContactName contact={{ name: 'Noa Levi', user_id: 'hub-noa' }} />);
   expect(screen.queryByTestId('person-name')).toBeNull();
 });
 

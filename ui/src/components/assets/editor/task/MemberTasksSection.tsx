@@ -1,6 +1,6 @@
 import { Trans } from '@lingui/react/macro';
 import { findContact } from '@src/components/contacts/person';
-import { PersonName } from '@src/components/contacts/PersonName';
+import { ContactName } from '@src/components/contacts/ContactName';
 import { ActionInfo, dataManager, QueryRequest, Task, TaskKind } from '@sdk';
 import { useContacts } from '@src/components/contact-picker/use-contacts';
 import { statusLabel } from '@src/components/task-bar/constants';
@@ -103,9 +103,9 @@ export function MemberTasksSection({ task }: MemberTasksSectionProps) {
                 ) : (
                   <UserIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                 )}
-                <PersonName person={{ email: m.assignee, user_id: m.assignee_id }} className="min-w-0 flex-1 truncate">
+                <ContactName contact={{ email: m.assignee, user_id: m.assignee_id }} className="min-w-0 flex-1 truncate">
                   {displayName(m.assignee)}
-                </PersonName>
+                </ContactName>
                 <span
                   className={cn(
                     'shrink-0 rounded-full px-2 py-0.5 text-[10px]',

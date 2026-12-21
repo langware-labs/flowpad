@@ -10,10 +10,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@src/components/ui/dropdown-menu';
-import { participantRef, useParticipants } from '@src/hooks/use-participants';
+import { isPerson, useParticipants } from '@src/hooks/use-participants';
 import { contactsAvailable, type PersonRef } from './person';
 import { cn } from '@src/lib/utils';
-import { PersonCard } from './PersonName';
+import { PersonCard } from './ContactName';
 
 /** The people of a conversation, read only while the menu is open: a closed row costs nothing. */
 function PeopleItems({
@@ -26,7 +26,8 @@ function PeopleItems({
   onPick: (person: PersonRef) => void;
 }) {
   // The others first, the viewer last: the order the label names them in.
-  const everyone = useParticipants(conversation, typeId).filter((p) => !p.system);
+  // People only: an agent or a team in the conversation has a page, not a contact card.
+  const everyone = useParticipants(conversation, typeId).filter(isPerson);
   const people = [...everyone.filter((p) => !p.isSelf), ...everyone.filter((p) => p.isSelf)];
   if (!people.length) {
     return (
@@ -43,7 +44,7 @@ function PeopleItems({
           disabled={p.isSelf}
           className="gap-2"
           data-testid="people-menu-item"
-          onSelect={() => onPick(participantRef(p))}
+          onSelect={() => p.contact.kind === 'person' && onPick(p.contact)}
         >
           <Avatar className="size-6">
             <AvatarFallback className="bg-muted text-[10px] font-bold text-muted-foreground">

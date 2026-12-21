@@ -134,7 +134,7 @@ import { iconForType, labelForType } from '@src/components/graph-view/icons/icon
 import { CategoryChips, COMPACT } from '@src/components/conversation/CategoryChips';
 import { MatchQuestion, MatchingMark, TrustChip } from '@src/components/conversation/trust-marks';
 import { PeopleMenu } from '@src/components/contacts/PeopleMenu';
-import { PersonName } from '@src/components/contacts/PersonName';
+import { ContactName } from '@src/components/contacts/ContactName';
 import { ConversationMarkChips } from '@src/components/conversation/ChannelMessageExtras';
 import { InvitesChannelChip, MembershipInvitations } from './MembershipInvitations';
 import { InviteStateChip } from '@src/components/conversation/InviteCard';
@@ -721,8 +721,8 @@ export const ConversationListRow = memo(function ConversationListRow({
         )}
         {sender ? (
           // The sender's name opens their contact card; it is not opening the row.
-          <PersonName
-            person={{ name: sender.display_name, user_id: sender.id }}
+          <ContactName
+            contact={{ name: sender.display_name, user_id: sender.id }}
             testId="stream-inbox-row-sender-name"
           />
         ) : convId && !isInvitationRow ? (

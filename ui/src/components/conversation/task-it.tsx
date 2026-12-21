@@ -1,5 +1,5 @@
 import { t } from '@lingui/core/macro';
-import { OpenContactButton } from '@src/components/contacts/PersonName';
+import { OpenContactButton } from '@src/components/contacts/ContactName';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Cloud, HardDrive, UserPlus } from 'lucide-react';

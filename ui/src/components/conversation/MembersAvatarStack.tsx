@@ -1,6 +1,5 @@
 import { Fragment, useMemo, useState } from 'react';
-import { PersonName } from '@src/components/contacts/PersonName';
-import type { PersonRef } from '@src/components/contacts/person';
+import { ContactName } from '@src/components/contacts/ContactName';
 import { RolesPicker } from './RolesPicker';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Check, Link as LinkIcon, Loader2, Plus, UserPlus, UsersRound, X } from 'lucide-react';
@@ -11,6 +10,7 @@ import {
   normalizeEmail,
   Project,
   Team,
+  Agent,
   type ContactsGroup,
   type ConversationParticipant,
   type ShareResult,
@@ -20,6 +20,7 @@ import {
   isGroupPrincipal,
   contactFromMember,
   memberPrincipalOf,
+  type ContactRef,
 } from '@sdk';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { Avatar, AvatarFallback } from '@src/components/ui/avatar';
@@ -94,18 +95,18 @@ interface MembersAvatarStackProps {
 function NameWithSubtitle({
   name,
   subtitle,
-  person,
+  contact,
 }: {
   name: string;
   subtitle: string | null;
-  /** Given: the name opens this person's contact card. */
-  person?: PersonRef;
+  /** Given: the name opens what this contact is (a person's card, a team's page, the agent). */
+  contact?: ContactRef;
 }) {
   return (
     <span className="flex min-w-0 flex-1 flex-col leading-tight">
-      <PersonName person={person} className="truncate" testId="member-name">
+      <ContactName contact={contact} className="truncate" testId="member-name">
         {name}
-      </PersonName>
+      </ContactName>
       {subtitle && (
         <span className="truncate text-[10px] text-muted-foreground" data-testid="member-subtitle">
           {subtitle}
@@ -245,6 +246,7 @@ export function MembersAvatarStack({
   const offersTeams = typeId.type === Project.type;
   const { teams } = useTeamSuggestions(formOpen && offersTeams);
   const TeamIcon = iconForType(Team.type);
+  const AgentIcon = iconForType(Agent.type);
   const suggestedTeams = useMemo(
     () => (draftText ? filterTeams(teams, draftText).slice(0, MAX_TEAM_SUGGESTIONS) : []),
     [teams, draftText],
@@ -495,14 +497,19 @@ export function MembersAvatarStack({
     // the invite form offers; otherwise the full ladder.
     // A nested row's access is its team's: no role change, no remove.
     const roles = nested ? [] : rowRoles(p);
-    const group = isGroupPrincipal(contactFromMember(p));
-    const principalId = memberPrincipalOf(contactFromMember(p));
+    const contact = contactFromMember(p);
+    const group = isGroupPrincipal(contact);
+    const principalId = memberPrincipalOf(contact);
     const identity = (
       <>
         <Avatar className="h-6 w-6">
           {group ? (
             <AvatarFallback className="bg-muted text-muted-foreground" data-testid="member-team-icon">
               <TeamIcon className="h-3.5 w-3.5" aria-hidden />
+            </AvatarFallback>
+          ) : contact.kind === 'agent' ? (
+            <AvatarFallback className="bg-muted text-muted-foreground" data-testid="member-agent-icon">
+              <AgentIcon className="h-3.5 w-3.5" aria-hidden />
             </AvatarFallback>
           ) : (
             <AvatarFallback
@@ -512,7 +519,7 @@ export function MembersAvatarStack({
             </AvatarFallback>
           )}
         </Avatar>
-        <NameWithSubtitle name={participantLabel(p)} subtitle={participantSubtitle(p)} person={group ? undefined : p} />
+        <NameWithSubtitle name={participantLabel(p)} subtitle={participantSubtitle(p)} contact={contact} />
       </>
     );
     return (

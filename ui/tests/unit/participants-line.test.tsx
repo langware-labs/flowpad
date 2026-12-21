@@ -15,9 +15,18 @@ vi.mock('@src/components/conversation/channel-attribution', () => ({
   useChannelAttribution: () => ({ attributionForConversation: () => null }),
   SourceChip: ({ room }: { room?: string }) => room ?? null,
 }));
+const AGENT_POINTER = { viewType: 'agent', pointer: 'qa-cycle-manager' };
 vi.mock('@sdk/react/hooks', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useAuth: () => ({ cloudUser: { id: 'me' } }),
+  // What an agent member acts for: the agent, whose page its name opens.
+  useEntity: (typeId: { toString(): string } | null) => ({
+    data: typeId?.toString().startsWith('agent-') ? { dockPointer: AGENT_POINTER } : null,
+  }),
+}));
+const openDock = vi.hoisted(() => vi.fn());
+vi.mock('@src/navigation/useDockNavigation', () => ({
+  useDockNavigation: () => ({ navigation: { openDock }, currentDock: null }),
 }));
 
 import { ParticipantsLine } from '@src/components/conversation/ParticipantsLine';
@@ -156,5 +165,26 @@ describe('ParticipantsLine', () => {
     expect(screen.getAllByTestId('stakeholder-project-chip')).toHaveLength(2); // the room's, and Yossi's
     expect(within(first).getByTestId('stakeholder-project-chip').textContent).toBe('acme');
     expect(within(second).queryByTestId('stakeholder-project-chip')).toBeNull();
+  });
+
+  it('an agent in the roster: no trust mark, and its name opens the agent', () => {
+    state.members = [
+      {
+        type: 'identity',
+        id: '44444444-4444-4444-8444-444444444444',
+        user_id: null,
+        email: null,
+        name: 'QA Cycle Manager',
+        subject_typeid: 'agent-55555555-5555-4555-8555-555555555555',
+        roles: ['reader', 'runner'],
+      },
+    ];
+    render(<ParticipantsLine conversation={new Conversation({ id: '66666666-6666-4666-8666-666666666666' })} typeId={null} />);
+
+    const [agent] = people();
+    expect(within(agent).queryByTestId('untrusted-badge')).toBeNull();
+    expect(within(agent).queryByTestId('trust-button')).toBeNull();
+    fireEvent.click(within(agent).getByTestId('participant-name'));
+    expect(openDock).toHaveBeenCalledWith(AGENT_POINTER);
   });
 });
