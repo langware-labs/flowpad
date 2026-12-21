@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Trans } from '@lingui/react/macro';
-import { dataContext, sameProfile, type Conversation, type TypeId } from '@sdk';
+import { contactToParticipant, dataContext, sameProfile, type Conversation, type ConversationParticipant, type TypeId } from '@sdk';
+import { ContactsGroupDialog } from '@src/components/contact-picker/ContactsGroupDialog';
 import { ContactName } from '@src/components/contacts/ContactName';
 import { StakeholderChip, StakeholderMenu } from '@src/components/stakeholders/StakeholderMenu';
 import { useStakeholderProjects } from '@src/components/stakeholders/use-stakeholders';
@@ -37,7 +38,12 @@ function PeopleLine({ conversation, typeId }: ParticipantsProps) {
   const { attributionForConversation } = useChannelAttribution();
   const { projects } = useStakeholderProjects(showTrust && conversation.isChannel);
   const [contact, setContact] = useState<PersonRef | null>(null);
+  const [groupOf, setGroupOf] = useState<ConversationParticipant[] | null>(null);
   if (!participants.length && !room) return null;
+  // The people of a channel conversation, kept as a group to write to again: offered once there are two.
+  const others = showTrust && conversation.isChannel
+    ? participants.flatMap((p) => (p.isSelf || !isPerson(p) ? [] : [contactToParticipant(p.contact)].filter((x) => !!x)))
+    : [];
   const attribution = conversation.isChannel ? attributionForConversation(conversation) : null;
   const projectId = conversation.project_id ?? null;
   const here = projects.find((p) => p.id === projectId);
@@ -131,7 +137,18 @@ function PeopleLine({ conversation, typeId }: ParticipantsProps) {
           </span>
         );
       })}
+      {others.length > 1 && (
+        <button
+          type="button"
+          className="text-muted-foreground hover:text-foreground hover:underline"
+          onClick={() => setGroupOf(others)}
+          data-testid="participants-save-group"
+        >
+          <Trans>Save as group</Trans>
+        </button>
+      )}
       {contact && <ContactDialog open onClose={() => setContact(null)} person={contact} />}
+      {groupOf && <ContactsGroupDialog open initialMembers={groupOf} onOpenChange={(o) => !o && setGroupOf(null)} />}
     </div>
   );
 }

@@ -29,6 +29,12 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: { openDock }, currentDock: null }),
 }));
 
+vi.mock('@src/components/contact-picker/ContactsGroupDialog', () => ({
+  ContactsGroupDialog: ({ initialMembers }: { initialMembers?: { address?: string }[] }) => (
+    <div data-testid="group-dialog">{(initialMembers ?? []).map((m) => m.address).join(',')}</div>
+  ),
+}));
+
 import { ParticipantsLine } from '@src/components/conversation/ParticipantsLine';
 
 const channelConversation = () =>
@@ -186,5 +192,13 @@ describe('ParticipantsLine', () => {
     expect(within(agent).queryByTestId('trust-button')).toBeNull();
     fireEvent.click(within(agent).getByTestId('participant-name'));
     expect(openDock).toHaveBeenCalledWith(AGENT_POINTER);
+  });
+
+  it("saves a channel conversation's people as a group", () => {
+    render(<ParticipantsLine conversation={channelConversation()} typeId={null} />);
+
+    fireEvent.click(screen.getByTestId('participants-save-group'));
+
+    expect(screen.getByTestId('group-dialog').textContent).toBe('gadi@openrouter.example,Dana@Acme.example');
   });
 });
