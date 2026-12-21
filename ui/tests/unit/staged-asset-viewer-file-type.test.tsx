@@ -2,7 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import { FSRef, MessageAttachment } from '@sdk';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { EDITOR_MODULES } from '@src/components/assets/editor/editor-modules';
 import { StagedAssetViewer } from '@src/components/conversation/asset-review/StagedAssetViewer';
 
 vi.mock('@src/components/agent-layout/agent-layout', () => ({
@@ -33,6 +34,12 @@ function renderReview(ma: MessageAttachment) {
     </QueryClientProvider>,
   );
 }
+
+// Warm the lazy markdown editor chunk before tests so Vitest's cold module
+// transform does not run inside the `.md` test's 1s `findByTestId` window.
+beforeAll(async () => {
+  await EDITOR_MODULES.markdown();
+});
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
