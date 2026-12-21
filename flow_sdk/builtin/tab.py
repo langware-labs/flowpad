@@ -918,7 +918,10 @@ async def _load_target_entity(target_type: str | None, target_id: str | None):
     entity_cls = SchemaRegistry.get_entity_cls(target_type)
     if entity_cls is None:
         return None
-    return await entity_cls.get_one({"id": str(target_id)})
+    raw_id = str(target_id)
+    if raw_id.startswith("@") and len(raw_id) > 1:
+        return await entity_cls.get_by_uname(raw_id[1:])
+    return await entity_cls.get_one({"id": raw_id})
 
 
 async def ensure_tab(pointer: str, **options: Any) -> Tab:
@@ -995,6 +998,8 @@ async def ensure_tab_created(
     # rest — not only on the read path — is what keeps ``_reap_orphans`` and
     # ``reconcile_tab_project``, which read the PERSISTED value, honest.
     target = await Entity.load_by_type(target_type, target_id)
+    if target is not None and target_id and str(target_id).startswith("@"):
+        target_id = str(target.id)
     resolved_project = await resolve_tab_project(
         pointer,
         target_type,
@@ -1648,9 +1653,19 @@ async def _project_from_pointer(pointer: str | None, existing: "set[str] | None"
     missing/unindexed (an editor on a not-yet-indexed markdown) — the URL itself
     is the authority. Returns the id only when it's a valid entity id AND the
     project still exists, so a stale pointer to a deleted project never stamps a
-    dangling id."""
+    dangling id. Also resolves ``@<uname>`` project URLs to their canonical UUID."""
     candidate = _pointer_project_id(pointer)
     if candidate is None:
+        if pointer and '"project"' in pointer and "@" in pointer:
+            try:
+                data = _json.loads(pointer)
+            except (ValueError, TypeError):
+                data = None
+            if isinstance(data, dict) and data.get("viewType") == "project":
+                raw = str(data.get("pointer") or "").split("/", 1)[0].strip()
+                if raw.startswith("@") and len(raw) > 1:
+                    proj = await Entity.load_by_type(EntityType.PROJECT.value, raw)
+                    return str(proj.id) if proj is not None else None
         return None
     from flow_sdk.api.api_types.identifier import is_valid_entity_id  # noqa: PLC0415
 
@@ -1807,7 +1822,13 @@ async def tab_owner_project(
     no lookup; any other stamp is looked up here.
     """
     if target_type == EntityType.PROJECT.value and target_id:
-        return str(target_id)
+        raw = str(target_id)
+        if target is not _UNSET and target is not None and getattr(target, "id", None):
+            return str(target.id)
+        if raw.startswith("@") and len(raw) > 1:
+            proj = await Entity.load_by_type(EntityType.PROJECT.value, raw)
+            return str(proj.id) if proj is not None else None
+        return raw
     if target is _UNSET:
         target = await Entity.load_by_type(target_type, target_id)
     if target is not None:
@@ -1878,7 +1899,13 @@ async def resolve_tab_project(
     if consumer and await _project_known(consumer, existing_projects):
         return consumer
     if target_type == EntityType.PROJECT.value and target_id:
-        return str(target_id)
+        if owner:
+            return owner
+        raw = str(target_id)
+        if raw.startswith("@") and len(raw) > 1:
+            proj = await Entity.load_by_type(EntityType.PROJECT.value, raw)
+            return str(proj.id) if proj is not None else None
+        return raw
     presenting = await _project_from_pointer(pointer, existing_projects)
     if presenting:
         return presenting

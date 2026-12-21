@@ -232,6 +232,7 @@ export interface Tab extends EntityMerge<ITab> {}
 
 /** The fields `resolveTabProject` reads off a dock's resolved target entity. */
 export type TabProjectTarget = {
+  id?: string | null;
   typeId?: TypeId | null;
   project_id?: string | null;
   effective_project_id?: string | null;
@@ -280,11 +281,30 @@ async function cachedProjectIds(): Promise<Set<string> | null> {
 
 /** A project id named by a URL/pointer (steps 1, 3), or null when it cannot be one:
  *  checked against the cached project list like the backend's existence check, and
- *  by shape alone while that list isn't loaded. */
+ *  by shape alone while that list isn't loaded. Resolves `@uname` refs via getByTypeId. */
 async function namedProject(id: string | null | undefined): Promise<string | null> {
-  if (!id || !isValidEntityId(id)) return null;
+  if (!id) return null;
+  if (id.startsWith('@') && id.length > 1) {
+    const project = await dataManager.getByTypeId<Project>(new TypeId(EntityTypes.Project, id)).catch(() => null);
+    return project?.id ?? null;
+  }
+  if (!isValidEntityId(id)) return null;
   const live = await cachedProjectIds();
   return !live || live.has(id) ? id : null;
+}
+
+/** Resolve a Project target's canonical UUID (unwrapping `@uname` aliases). */
+async function resolvedProjectTargetId(
+  targetTypeId: TypeId | null,
+  target: TabProjectTarget,
+): Promise<string | null> {
+  if (targetTypeId?.type !== EntityTypes.Project) return null;
+  if (target?.id) return target.id;
+  if (targetTypeId.id.startsWith('@') && targetTypeId.id.length > 1) {
+    const project = await dataManager.getByTypeId<Project>(targetTypeId).catch(() => null);
+    return project?.id ?? null;
+  }
+  return targetTypeId.id;
 }
 
 /** A project id stamped on the target (step 5), or null when no such project exists: an asset
@@ -305,7 +325,7 @@ async function existingProject(id: string | null | undefined): Promise<string | 
 export async function tabOwnerProject(dock: IDockPointer, target: TabProjectTarget): Promise<string | null> {
   const targetTypeId = dock.targetTypeId ?? target?.typeId ?? null;
   // 2
-  if (targetTypeId?.type === EntityTypes.Project) return targetTypeId.id;
+  if (targetTypeId?.type === EntityTypes.Project) return resolvedProjectTargetId(targetTypeId, target);
   // 5 — a stamp naming no project (a non-project folder's derived id) falls through to the path.
   const own = await existingProject(target?.project_id ?? target?.effective_project_id);
   if (own) return own;
@@ -343,7 +363,7 @@ export async function resolveTabProject(dock: IDockPointer, target: TabProjectTa
   const consumer = dock.options?.providerProject ? await namedProject(dock.options.consumerProject) : null;
   if (consumer) return consumer;
   // 2
-  if (targetTypeId?.type === EntityTypes.Project) return targetTypeId.id;
+  if (targetTypeId?.type === EntityTypes.Project) return resolvedProjectTargetId(targetTypeId, target);
   // 3
   const named = dock.viewType === ViewType.PROJECT && dock.pointer ? dock.pointer.split('/', 1)[0] : dock.presentedIn;
   const presenting = named ? await namedProject(named) : null;
@@ -531,7 +551,7 @@ export class Tab extends APIEntity<Tab> implements ITab {
 
     return Tab.ensure(pointerJson, {
       targetType: targetTypeId?.type ?? null,
-      targetId: targetTypeId?.id ?? null,
+      targetId: target?.id ?? targetTypeId?.id ?? null,
       projectId,
       name: dataManager.getTabName(dock),
       iconKey,
