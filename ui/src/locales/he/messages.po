@@ -43328,3 +43328,30 @@ msgstr "שמירה כקבוצה"
 #: src/components/contact-picker/ContactsGroupDialog.tsx
 msgid "Contacts group \"{trimmed}\" created"
 msgstr "קבוצת אנשי קשר \"{trimmed}\" נוצרה"
+
+#: src/components/contact-picker/ContactPicker.tsx
+msgid "{label} only"
+msgstr "רק ב-{label}"
+
+#: src/components/contact-picker/ContactPicker.tsx
+msgid "Reachable on {label} only: start a new conversation to write to them"
+msgstr "זמינים רק ב-{label}: התחילו שיחה חדשה כדי לכתוב להם"
+
+#. placeholder {0}: channelOf(onChannel[0])
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "{0} contacts cannot join a Flowpad conversation: start a separate conversation with them."
+msgstr "אנשי קשר ב-{0} לא יכולים להצטרף לשיחת Flowpad: התחילו איתם שיחה נפרדת."
+
+#. placeholder {0}: channelOf(onChannel[0])
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "A {0} conversation starts with one person."
+msgstr "שיחה ב-{0} מתחילה עם אדם אחד."
+
+#. placeholder {0}: channelOf(onChannel[0])
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "Send the files once the {0} conversation is open."
+msgstr "שלחו את הקבצים אחרי שהשיחה ב-{0} נפתחה."
+
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "These people are on different channels: start one conversation per channel."
+msgstr "האנשים האלה בערוצים שונים: התחילו שיחה אחת לכל ערוץ."
