@@ -920,6 +920,10 @@ class AgenticProcess(Entity):
     #: Shown in the "Needs you" menu: the status waits for its person, it is not dismissed, and the session is
     #: one a person chats with. Stored beside ``status`` by the same writer so the menu is one query.
     needs_you: bool = APIField(default=False)
+    #: A person's reminder fired: on top of "Needs you" whatever the status, until they dismiss or open the session.
+    remind_due: bool = APIField(default=False)
+    #: When the person's waiting reminder fires (``Trigger.remind``); None when there is none.
+    reminder_at: datetime | None = APIField(default=None)
     #: Where the session stands and what its person could do next (a ``session.recap`` value), while it
     #: needs them. Written and cleared only by ``recap_trigger``.
     recap: dict | None = APIField(default=None)
@@ -1063,11 +1067,16 @@ class AgenticProcess(Entity):
         return bool(self.visible) and self.process_type not in _NOT_A_PERSONS_SESSION
 
     def _needs_you(self, status: str, dismissed: bool) -> bool:
-        return not dismissed and ss.needs_you(status) and self.is_persons_session()
+        # A fired reminder lists it whatever the status — except while a turn runs (its own prompt): it is
+        # back with that turn's recap when the turn ends.
+        due = self.remind_due and not ss.is_working(status)
+        return (due or (not dismissed and ss.needs_you(status))) and self.is_persons_session()
 
     def _project_status(self, status: str, dismissed: bool) -> None:
         """THE place this instance decides its status: the next save writes it (others keep the stored one)."""
         before, needed_you = self.status, self.needs_you
+        if dismissed:  # its person dismissed it: the reminder is spent
+            self.remind_due = False
         self.status, self.dismissed = status, dismissed
         self.needs_you = self._needs_you(status, dismissed)
         object.__setattr__(self, "_status_written", True)
@@ -1202,19 +1211,79 @@ class AgenticProcess(Entity):
             self.dismissed != dismissed,
             self.status,
         )
-        if self.dismissed == dismissed:
+        if self.dismissed == dismissed and not (dismissed and self.remind_due):
             return False
         self._project_status(self.status, dismissed)
         await self._db.update_existing_data_fields(
-            self.id, self.type, {"dismissed": dismissed, "needs_you": self.needs_you}
+            self.id, self.type, {"dismissed": dismissed, "remind_due": self.remind_due, "needs_you": self.needs_you}
         )
         await self.notify_updated()
         return True
+
+    async def set_remind_due(self, due: bool = True) -> None:
+        """A person's reminder fired (``due``): back on "Needs you" whatever the status. Its time is spent."""
+        self.remind_due, self.reminder_at = due, None
+        self.needs_you = self._needs_you(self.status, self.dismissed)
+        await self._db.update_existing_data_fields(
+            self.id, self.type, {"remind_due": due, "reminder_at": None, "needs_you": self.needs_you}
+        )
+        await self.notify_updated()
+
+    async def _set_reminder_at(self, at: datetime | None) -> None:
+        self.reminder_at = at
+        await self._db.update_existing_data_fields(
+            self.id, self.type, {"reminder_at": at.isoformat() if at else None}
+        )
+        await self.notify_updated()
+
+    @action.post(action_name="remind")
+    async def _remind_action(self) -> ApiSuccessResponse | ApiFailResponse:
+        """POST /graph/agentic_process/<id>/remind ``{at: ISO, prompt?: str}`` — "Remind me": off "Needs you"
+        now, back at ``at``, with ``prompt`` sent first. Replaces the reminder already waiting."""
+        if self.hub_route:
+            return self._remote_refusal("remind")
+        body = await _read_json_body()
+        if isinstance(body, ApiFailResponse):
+            return body
+        try:
+            at = datetime.fromisoformat(str(body.get("at") or ""))
+        except ValueError:
+            return ApiFailResponse(message="Give the time as ISO: 2026-12-22T09:00.")
+        from flow_sdk.builtin.trigger import Trigger  # noqa: PLC0415
+
+        try:
+            rule = await Trigger.remind(self, at, str(body.get("prompt") or ""))
+        except ValueError as exc:
+            return ApiFailResponse(message=str(exc))
+        await self.set_dismissed(True)
+        await self._set_reminder_at(at if at.tzinfo else at.astimezone())
+        return ApiSuccessResponse(data=_reminder_value(rule))
+
+    @action.get(action_name="reminder")
+    async def _reminder_action(self) -> ApiSuccessResponse:
+        """GET /graph/agentic_process/<id>/reminder — the person's waiting reminder ``{trigger_id, at, prompt}``, or null."""
+        from flow_sdk.builtin.trigger import Trigger  # noqa: PLC0415
+
+        rule = await Trigger.reminder_of(self)
+        return ApiSuccessResponse(data=_reminder_value(rule) if rule else None)
+
+    @action.post(action_name="remind-cancel")
+    async def _remind_cancel_action(self) -> ApiSuccessResponse:
+        """POST /graph/agentic_process/<id>/remind-cancel — remove the person's waiting reminder."""
+        from flow_sdk.builtin.trigger import Trigger  # noqa: PLC0415
+
+        rule = await Trigger.reminder_of(self)
+        if rule is not None:
+            await rule.cancel()
+        await self._set_reminder_at(None)
+        return ApiSuccessResponse(data=None)
 
     async def on_activated(self) -> None:
         """The person is looking at this session — opened it, or has it on screen when its status
         changes. THE rule for what that takes off "Needs you" is ``session_status.seen_by_looking``."""
         stored = await AgenticProcess.get_by_id(self.id)
+        if stored is not None and stored.remind_due:  # the reminder brought them here: it is spent
+            await stored.set_remind_due(False)
         if stored is not None and not stored.dismissed and ss.seen_by_looking(stored.status):
             await stored.http_dismiss()
 
@@ -9946,7 +10015,7 @@ class AgenticProcess(Entity):
 
 
 #: The saved status and the two flags written with it (``_project_status``).
-_STATUS_FIELDS = ("status", "dismissed", "needs_you")
+_STATUS_FIELDS = ("status", "dismissed", "needs_you", "remind_due", "reminder_at")
 #: Sessions no person chats with: their results arrive elsewhere (a run, an analysis, a wizard).
 #: Not CONVERSATION: a background one has no tab (``visible`` keeps it out); one opened from a message is.
 #: ``ProcessKind`` is a str enum, so a stored plain value matches its member.
@@ -9970,3 +10039,9 @@ async def _latch_crash(proc: "AgenticProcess", detail: str) -> None:  # evidence
 
 
 AgenticProcess.on_event("wizard.close")(AgenticProcess.on_wizard_close)
+
+
+def _reminder_value(rule: Any) -> dict:
+    """A reminder rule as the menu reads it."""
+    prompt = next((a.prompt for a in rule.actions if a.prompt), "") or ""
+    return {"trigger_id": rule.id, "at": rule.expr, "prompt": prompt}

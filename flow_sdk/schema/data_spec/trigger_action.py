@@ -19,6 +19,13 @@ class ActionType(StrEnum):
     #: Send ``prompt`` into the EXISTING session ``target_type_id`` names (started if stopped,
     #: delivered when idle). Row-only: a session id is one machine's, so no ``trigger.json`` says it.
     PROMPT_PROCESS = "prompt_process"
+    #: A person's reminder on the session ``target_type_id`` names: put it back on "Needs you", then send
+    #: ``prompt`` (optional) as the person's own words. Row-only, like ``PROMPT_PROCESS``.
+    REMIND_PROCESS = "remind_process"
+
+
+#: The actions that act on an existing session (``target_type_id`` is ``agentic_process-<id>``).
+SESSION_ACTIONS = frozenset({ActionType.PROMPT_PROCESS, ActionType.REMIND_PROCESS})
 
 
 class TriggerAction(DataSpec):

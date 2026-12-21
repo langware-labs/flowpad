@@ -7526,6 +7526,10 @@ msgstr "Cancel reply"
 msgid "Cancel request"
 msgstr "Cancel request"
 
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "Cancel this reminder"
+msgstr "Cancel this reminder"
+
 #: src/components/conversation/SessionCard.tsx
 #: src/components/footer/activity-words.ts
 msgid "cancelled"
@@ -13753,10 +13757,18 @@ msgstr "Dismiss download error"
 msgid "Dismiss failed"
 msgstr "Dismiss failed"
 
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "Dismiss it now; it comes back at this time"
+msgstr "Dismiss it now; it comes back at this time"
+
 #: src/notifications/feed/NotificationFeed.tsx
 #: src/notifications/NotificationOutlet.tsx
 msgid "Dismiss notification"
 msgstr "Dismiss notification"
+
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+msgid "Dismiss: take this off the list"
+msgstr "Dismiss: take this off the list"
 
 #: src/i18n/pref-labels.ts
 #: src/pages/flow-page/workspace-child-strip.tsx
@@ -13946,8 +13958,8 @@ msgstr "Done as asked."
 #~ msgstr "Done editing"
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-msgid "Done: take this off the list"
-msgstr "Done: take this off the list"
+#~ msgid "Done: take this off the list"
+#~ msgstr "Done: take this off the list"
 
 #: src/components/task-receive/IncomingTaskDialog.tsx
 msgid "Done!"
@@ -18543,6 +18555,14 @@ msgstr "Improving asset"
 msgid "Improving…"
 msgstr "Improving…"
 
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "In 1 hour"
+msgstr "In 1 hour"
+
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "In 3 hours"
+msgstr "In 3 hours"
+
 #: src/components/links/LinkMenu.tsx
 msgid "in a new Flowpad terminal"
 msgstr "in a new Flowpad terminal"
@@ -19731,6 +19751,10 @@ msgstr "Keep the existing automation actions"
 #: src/components/data-sources/DataSourceDialog.tsx
 msgid "Keep the local copy out of git"
 msgstr "Keep the local copy out of git"
+
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "Keep the reminder with these changes"
+msgstr "Keep the reminder with these changes"
 
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Keep the values in"
@@ -28262,6 +28286,10 @@ msgstr "Pick a run to see why it ran, what it did, and what went wrong."
 msgid "Pick a tag to say when a message belongs there."
 msgstr "Pick a tag to say when a message belongs there."
 
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "Pick a time…"
+msgstr "Pick a time…"
+
 #: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/automations/ThenStepsEditor.tsx
 msgid "Pick an agent…"
@@ -29259,6 +29287,10 @@ msgstr "Prompt to run on {hostName}'s machine…"
 #: src/components/conversation/attachment-actions/PromptAttachmentPreview.tsx
 msgid "Prompt to run:"
 msgstr "Prompt to run:"
+
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "Prompt to send then (optional)"
+msgstr "Prompt to send then (optional)"
 
 #: src/components/lens-viewer/shared/transcript-features/TranscriptEntryItem.tsx
 msgid "Prompt:"
@@ -30426,6 +30458,19 @@ msgstr "Reload"
 msgid "Reload the MarkdownIndex list."
 msgstr "Reload the MarkdownIndex list."
 
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "Remind me"
+msgstr "Remind me"
+
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "Remind me: off the list now, back at the time you pick"
+msgstr "Remind me: off the list now, back at the time you pick"
+
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "Reminder at {when}: edit or remove"
+msgstr "Reminder at {when}: edit or remove"
+
 #: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/top-nav-bar/TopBarMoreMenu.tsx
@@ -30703,6 +30748,10 @@ msgstr "Remove prompt"
 #: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #~ msgid "Remove public access"
 #~ msgstr "Remove public access"
+
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "Remove reminder"
+msgstr "Remove reminder"
 
 #: src/components/llm-endpoints/AliasesEditor.tsx
 #: src/components/organization/budgets/AddPeopleDialog.tsx
@@ -39879,6 +39928,11 @@ msgstr "Tomorrow"
 #: src/components/calendar-view/CalendarEntryList.tsx
 msgid "Tomorrow · {date}"
 msgstr "Tomorrow · {date}"
+
+#. placeholder {0}: fmt.time.format(d)
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "Tomorrow {0}"
+msgstr "Tomorrow {0}"
 
 #: src/components/automations/automation-words.ts
 msgid "tomorrow {hhmm}"

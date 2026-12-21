@@ -13,6 +13,7 @@ import { RecapSuggestions, RecapSummary } from '@src/components/session-recap/Se
 import { APPROVE_PLAN_PROMPT } from '@src/components/terminal/interactive-terminal/chat-plan-mode-context';
 import { formatTimeAgoShort } from '@src/utils/format-time-ago';
 import { RECENT_SESSIONS, useRecentSessions } from '@src/store/session-queries';
+import { COMPACT, RemindButton, RemindForm } from './NeedsYouRemind';
 
 /**
  * "Needs you": every session waiting for its person, from every project (the backend's `needs_you`
@@ -22,10 +23,10 @@ import { RECENT_SESSIONS, useRecentSessions } from '@src/store/session-queries';
  */
 
 /** The menu is dense: the shared small button, one row tall. */
-const COMPACT = 'h-6 px-2';
 
-/** Most urgent first: a question, then a session that is down, a failed turn, then finished results. */
-function rank(status: string): number {
+/** Most urgent first: a reminder that just fired, a question, then a session that is down, a failed turn, then finished results. */
+function rank(status: string, remindDue?: boolean): number {
+  if (remindDue) return -1;
   if (statusFamily(status) === 'waiting') return 0;
   if (isSessionError(status)) return 1;
   if (isTurnError(status)) return 2;
@@ -35,7 +36,7 @@ function rank(status: string): number {
 
 export function sortNeedsYou(sessions: AgenticProcess[]): AgenticProcess[] {
   return sessions
-    .map((p) => ({ p, rank: rank(p.status), at: Date.parse(String(p.updated_date)) || 0 }))
+    .map((p) => ({ p, rank: rank(p.status, p.remind_due), at: Date.parse(String(p.updated_date)) || 0 }))
     .sort((a, b) => a.rank - b.rank || a.at - b.at)
     .map(({ p }) => p);
 }
@@ -62,6 +63,8 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
   /** The pencil turns the actions line into a reply box; closing the menu drops the draft. */
   const [replying, setReplying] = useState(false);
   const [reply, setReply] = useState('');
+  /** The clock turns the summary and the actions line into the reminder form. */
+  const [reminding, setReminding] = useState(false);
 
   /** toplog `needs_you`: every click on an item, and its outcome when it fails. */
   const trace = (what: string, run: () => Promise<unknown>) => {
@@ -148,17 +151,20 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
   return (
     <div className="border-b px-3 py-2 text-xs last:border-b-0" data-testid="needs-you-item" data-status={status}>
       <SessionLine process={process} onOpen={open}>
+        {!process.hub_route && <RemindButton process={process} onClick={() => { setReplying(false); setReminding(true); }} />}
         <Button
           size="sm"
           className={`${COMPACT} shrink-0 bg-green-600 text-white hover:bg-green-500 active:bg-green-700`}
-          title={t`Done: take this off the list`}
+          title={t`Dismiss: take this off the list`}
           onClick={dismiss}
           data-testid="needs-you-dismiss"
         >
-          {t`Done`}
+          {t`Dismiss`}
         </Button>
       </SessionLine>
-      {recap ? (
+      {reminding ? (
+        <RemindForm process={process} onBack={() => setReminding(false)} onDone={() => setReminding(false)} />
+      ) : recap ? (
         <RecapSummary summary={recap.summary} className="mt-1.5" />
       ) : (
         what && <div className="mt-1 truncate text-muted-foreground">{what}</div>
@@ -195,7 +201,7 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
           </button>
         </form>
       ) : (
-        actions.length + suggestions.length > 0 && (
+        !reminding && actions.length + suggestions.length > 0 && (
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
             {actions}
             <RecapSuggestions suggestions={suggestions} onPick={(s) => trace(`suggestion "${s.label}"`, () => leaveWith(s.description))} buttonClassName={COMPACT} />

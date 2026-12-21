@@ -131,3 +131,51 @@ describe('NeedsYouMenu — inline reply', () => {
     expect(within(item).getByRole('button', { name: 'Continue' })).toBeInTheDocument();
   });
 });
+
+describe('NeedsYouMenu — Remind me', () => {
+  it('Dismiss sits beside a clock that turns the summary and actions into the reminder form', async () => {
+    const done = session({ recap: RECAP });
+    const remind = vi.fn(() => Promise.resolve({ trigger_id: 't', at: '', prompt: '' }));
+    done.remind = remind as never;
+
+    render(<NeedsYouMenu sessions={[done]} onDone={() => {}} />);
+    const item = screen.getByTestId('needs-you-item');
+    expect(within(item).getByTestId('needs-you-dismiss')).toHaveTextContent('Dismiss');
+
+    await userEvent.click(within(item).getByTestId('needs-you-remind'));
+    expect(within(item).queryByTestId('recap-summary')).toBeNull();
+    expect(within(item).queryByRole('button', { name: 'Commit the fix' })).toBeNull();
+
+    await userEvent.click(within(item).getByTestId('remind-choice-3h'));
+    await userEvent.type(within(item).getByTestId('remind-prompt'), 'Is CI green?');
+    await userEvent.click(within(item).getByTestId('remind-set'));
+    const [at, prompt] = remind.mock.calls[0] as unknown as [string, string];
+    expect(new Date(at).getTime() - Date.now()).toBeGreaterThan(2.9 * 3_600_000);
+    expect(prompt).toBe('Is CI green?');
+  });
+
+  it('a reminder that just fired comes first', () => {
+    const question = session({ name: 'Asks', status: SessionStatus.WAITING_QUESTION });
+    const fired = session({ name: 'Reminded', remind_due: true, updated_date: new Date().toISOString() });
+    render(<NeedsYouMenu sessions={[question, fired]} onDone={() => {}} />);
+    expect(screen.getAllByTestId('needs-you-item')[0]).toHaveTextContent('Reminded');
+  });
+
+  it('a waiting reminder shows its time on the clock, which opens it filled in to save or remove', async () => {
+    const at = new Date(Date.now() + 86_400_000).toISOString();
+    const back = session({ recap: RECAP, reminder_at: at });
+    back.reminder = vi.fn(() => Promise.resolve({ trigger_id: 't', at, prompt: 'Is CI green?' })) as never;
+    const cancel = vi.fn(() => Promise.resolve());
+    back.cancelReminder = cancel;
+
+    render(<NeedsYouMenu sessions={[back]} onDone={() => {}} />);
+    const item = screen.getByTestId('needs-you-item');
+    expect(within(item).queryByTestId('needs-you-remind')).toBeNull();
+    await userEvent.click(within(item).getByTestId('needs-you-remind-set'));
+    expect(await within(item).findByDisplayValue('Is CI green?')).toBeInTheDocument();
+    expect(within(item).getByTestId('remind-save')).toHaveTextContent('Save');
+
+    await userEvent.click(within(item).getByTestId('remind-remove'));
+    expect(cancel).toHaveBeenCalled();
+  });
+});

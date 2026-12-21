@@ -328,6 +328,15 @@ export interface SessionRecapSuggestion {
 }
 
 /** A `session.recap` value: one status line and at most three suggestions. */
+/** A person's waiting reminder on a session ("Remind me" in the "Needs you" menu). */
+export interface SessionReminder {
+  trigger_id: string;
+  /** When it fires, ISO. */
+  at: string;
+  /** Sent into the session as the person's words when it fires; empty for none. */
+  prompt: string;
+}
+
 export interface SessionRecap {
   summary: string;
   suggestions?: SessionRecapSuggestion[];
@@ -372,6 +381,8 @@ export interface IAgenticProcess extends IEntity {
   readonly dismissed?: boolean;
   /** Listed in the "Needs you" menu (backend-stored beside ``status``). */
   readonly needs_you?: boolean;
+  /** When the person's waiting reminder fires (ISO), or null. */
+  readonly reminder_at?: string | null;
   /** Where the session stands and what could come next, while it needs its person. */
   readonly recap?: SessionRecap | null;
   /** ``status === working`` — kept on the wire for older readers. */
@@ -1221,6 +1232,12 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   dismissed?: boolean;
   /** Listed in the "Needs you" menu (stored beside ``status`` by the backend). */
   needs_you?: boolean;
+  /** When the person's waiting reminder fires (ISO), or null: "Remind me" in the "Needs you" menu. */
+  reminder_at?: string | null;
+  /** The person's reminder fired: on top of "Needs you" until they dismiss or open it. */
+  remind_due?: boolean;
+  /** The session runs on the hub (a deployed agent's): actions here relay there; "Remind me" is not offered. */
+  hub_route?: boolean;
   /** Where the session stands and what could come next (a `session.recap` value), while it needs its person. */
   recap?: SessionRecap | null;
 
@@ -1902,6 +1919,9 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     if ('recap' in wire) this.recap = wire.recap ?? null;
     if ('pending_user_input' in wire) this.pending_user_input = wire.pending_user_input ?? null;
     if ('worker_status_detail' in wire) this.worker_status_detail = wire.worker_status_detail ?? null;
+    if ('reminder_at' in wire) this.reminder_at = wire.reminder_at ?? null;
+    if ('remind_due' in wire) this.remind_due = wire.remind_due ?? false;
+    if ('hub_route' in wire) this.hub_route = wire.hub_route ?? false;
   }
 
   // NOTE: project_id projection moved server-side. The base Python
@@ -3022,6 +3042,22 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   /** The person reviewed this session: it leaves the "Needs you" menu; its status is unchanged. */
   async dismiss(): Promise<void> {
     await this.post('dismiss');
+  }
+
+  /** "Remind me": off the "Needs you" menu now, back at `at` (ISO), with `prompt` (optional) sent first. Replaces the waiting one. */
+  async remind(at: string, prompt?: string): Promise<SessionReminder> {
+    return this.post<SessionReminder>('remind', { at, ...(prompt ? { prompt } : {}) });
+  }
+
+  /** The person's waiting reminder on this session, or null. */
+  async reminder(): Promise<SessionReminder | null> {
+    const actionInfo = new ActionInfo('reminder', AgenticProcess.type, this.id, 'GET');
+    return (await dataManager.callAction<void, SessionReminder | null>(actionInfo)) ?? null;
+  }
+
+  /** Remove the person's waiting reminder. */
+  async cancelReminder(): Promise<void> {
+    await this.post('remind-cancel');
   }
 
   async cancelPrompt(): Promise<void> {

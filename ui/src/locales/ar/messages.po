@@ -7526,6 +7526,10 @@ msgstr "إلغاء الرد"
 msgid "Cancel request"
 msgstr "إلغاء الطلب"
 
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "Cancel this reminder"
+msgstr ""
+
 #: src/components/conversation/SessionCard.tsx
 #: src/components/footer/activity-words.ts
 msgid "cancelled"
@@ -13753,10 +13757,18 @@ msgstr "تجاهل خطأ التنزيل"
 msgid "Dismiss failed"
 msgstr "تجاهل الخطأ"
 
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "Dismiss it now; it comes back at this time"
+msgstr ""
+
 #: src/notifications/feed/NotificationFeed.tsx
 #: src/notifications/NotificationOutlet.tsx
 msgid "Dismiss notification"
 msgstr "تجاهل الإشعار"
+
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+msgid "Dismiss: take this off the list"
+msgstr ""
 
 #: src/i18n/pref-labels.ts
 #: src/pages/flow-page/workspace-child-strip.tsx
@@ -13946,8 +13958,8 @@ msgstr ""
 #~ msgstr "إنهاء التحرير"
 
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
-msgid "Done: take this off the list"
-msgstr ""
+#~ msgid "Done: take this off the list"
+#~ msgstr ""
 
 #: src/components/task-receive/IncomingTaskDialog.tsx
 msgid "Done!"
@@ -18543,6 +18555,14 @@ msgstr "جارٍ تحسين الأصل"
 msgid "Improving…"
 msgstr "جاري التحسين…"
 
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "In 1 hour"
+msgstr ""
+
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "In 3 hours"
+msgstr ""
+
 #: src/components/links/LinkMenu.tsx
 msgid "in a new Flowpad terminal"
 msgstr "في طرفية Flowpad جديدة"
@@ -19731,6 +19751,10 @@ msgstr "الإبقاء على إجراءات الأتمتة الحالية"
 #: src/components/data-sources/DataSourceDialog.tsx
 msgid "Keep the local copy out of git"
 msgstr "استبعاد النسخة المحلية من Git"
+
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "Keep the reminder with these changes"
+msgstr ""
 
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Keep the values in"
@@ -28262,6 +28286,10 @@ msgstr "يمكن اختيار تشغيل لمعرفة سبب تشغيله وما
 msgid "Pick a tag to say when a message belongs there."
 msgstr "يمكن اختيار وسم لتحديد متى تنتمي الرسالة إليه."
 
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "Pick a time…"
+msgstr ""
+
 #: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/automations/ThenStepsEditor.tsx
 msgid "Pick an agent…"
@@ -29259,6 +29287,10 @@ msgstr "موجّه لتشغيله على جهاز {hostName}…"
 #: src/components/conversation/attachment-actions/PromptAttachmentPreview.tsx
 msgid "Prompt to run:"
 msgstr "الطلب المراد تشغيله:"
+
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "Prompt to send then (optional)"
+msgstr ""
 
 #: src/components/lens-viewer/shared/transcript-features/TranscriptEntryItem.tsx
 msgid "Prompt:"
@@ -30426,6 +30458,19 @@ msgstr "إعادة تحميل"
 msgid "Reload the MarkdownIndex list."
 msgstr "إعادة تحميل قائمة MarkdownIndex."
 
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "Remind me"
+msgstr ""
+
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "Remind me: off the list now, back at the time you pick"
+msgstr ""
+
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "Reminder at {when}: edit or remove"
+msgstr ""
+
 #: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/remote-control/RemoteControlPanel.tsx
 #: src/components/top-nav-bar/TopBarMoreMenu.tsx
@@ -30703,6 +30748,10 @@ msgstr "إزالة الموجّه"
 #: src/components/assets/editor/agent-profile/AgentVisibilitySection.tsx
 #~ msgid "Remove public access"
 #~ msgstr "إزالة الوصول العام"
+
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "Remove reminder"
+msgstr ""
 
 #: src/components/llm-endpoints/AliasesEditor.tsx
 #: src/components/organization/budgets/AddPeopleDialog.tsx
@@ -39878,6 +39927,11 @@ msgstr "غداً"
 
 #: src/components/calendar-view/CalendarEntryList.tsx
 msgid "Tomorrow · {date}"
+msgstr ""
+
+#. placeholder {0}: fmt.time.format(d)
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+msgid "Tomorrow {0}"
 msgstr ""
 
 #: src/components/automations/automation-words.ts

@@ -39,10 +39,10 @@ def _all_day(day: date) -> str:
 
 def _session_of(trigger: Any) -> Optional[str]:
     """The session a one-time callback calls back into (``flow process schedule``), if this is one."""
-    from flow_sdk.schema.data_spec.trigger_action import ActionType  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.trigger_action import SESSION_ACTIONS  # noqa: PLC0415
 
     for action in getattr(trigger, "actions", None) or []:
-        if action.action_type == ActionType.PROMPT_PROCESS and action.target_type_id:
+        if action.action_type in SESSION_ACTIONS and action.target_type_id:
             return str(action.target_type_id)
     return None
 

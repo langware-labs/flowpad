@@ -26,7 +26,7 @@ from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.ingest.models import STORM_CAP_PER_MINUTE
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
-from flow_sdk.schema.data_spec.trigger_action import ActionType, TriggerAction, delivery_address
+from flow_sdk.schema.data_spec.trigger_action import SESSION_ACTIONS, ActionType, TriggerAction, delivery_address
 from flow_sdk.schema.data_spec.trigger_types import MESSAGE_CLASSIFIER, TriggerType
 
 if TYPE_CHECKING:
@@ -800,18 +800,18 @@ class Trigger(ProjectedFields, Entity):
     # ── Calling back into a session ───────────────────────────────────────────
 
     def calls_back(self, process: Any = None) -> bool:
-        """This rule sends its prompt into an existing session (``process``, when given)."""
+        """This rule acts on an existing session (``process``, when given): a callback or a reminder."""
         return any(
-            a.action_type == ActionType.PROMPT_PROCESS and (process is None or a.target_type_id == str(process.typeid))
+            a.action_type in SESSION_ACTIONS and (process is None or a.target_type_id == str(process.typeid))
             for a in self.actions
         )
 
     async def target_process(self) -> Any:
-        """The session a ``prompt_process`` action names, or None."""
+        """The session a ``prompt_process`` / ``remind_process`` action names, or None."""
         from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
 
         target = next(
-            (a.target_type_id for a in self.actions if a.action_type == ActionType.PROMPT_PROCESS and a.target_type_id),
+            (a.target_type_id for a in self.actions if a.action_type in SESSION_ACTIONS and a.target_type_id),
             None,
         )
         if not str(target or "").startswith(f"{AgenticProcess.get_type()}-"):
@@ -883,15 +883,49 @@ class Trigger(ProjectedFields, Entity):
             ],
             scope="user",
         )
-        problem = _schedule_problem(rule.expr, rule.sched_trigger_type, rule.timezone) or await rule.bind_callback()
+        return await rule._arm_for_session()
+
+    async def _arm_for_session(self, replaces: Optional["Trigger"] = None) -> "Trigger":
+        """Check, save, link to its session and arm a callback rule (cancelling ``replaces`` once it is valid)."""
+        problem = _schedule_problem(self.expr, self.sched_trigger_type, self.timezone) or await self.bind_callback()
         if problem:
             raise ValueError(problem)
-        await rule.save()
-        await rule.link_process()
+        if replaces is not None:
+            await replaces.cancel()
+        await self.save()
+        await self.link_process()
         from flow_sdk.builtin.trigger_arming import arm_trigger  # noqa: PLC0415
 
-        await arm_trigger(rule, replace=True)
-        return rule
+        await arm_trigger(self, replace=True)
+        return self
+
+    @classmethod
+    async def reminder_of(cls, process: Any) -> Optional["Trigger"]:
+        """The person's reminder waiting on ``process`` (one at most), or None."""
+        return next(
+            (t for t in await pending_callbacks(process) if any(a.action_type == ActionType.REMIND_PROCESS for a in t.actions)),
+            None,
+        )
+
+    @classmethod
+    async def remind(cls, process: Any, at: datetime, prompt: str = "") -> "Trigger":
+        """A person's reminder: at ``at`` the session is back on "Needs you", and ``prompt`` (optional) is sent
+        into it first. One per session: a new one replaces the one waiting. Raises ``ValueError`` in words."""
+        if at.tzinfo is None:
+            at = at.astimezone()
+        if at <= datetime.now(timezone.utc):
+            raise ValueError("Pick a time in the future.")
+        old = await cls.reminder_of(process)
+        prompt = (prompt or "").strip()
+        rule = cls(
+            name=f"Remind me: {process.name or 'session'}"[:60],
+            trigger_type=TriggerType.SCHEDULE,
+            sched_trigger_type="date",
+            expr=at.astimezone().isoformat(timespec="seconds"),
+            actions=[TriggerAction(action_type=ActionType.REMIND_PROCESS, target_type_id=str(process.typeid), prompt=prompt or None)],
+            scope="user",
+        )
+        return await rule._arm_for_session(replaces=old)
 
     async def fire(self) -> None:
         """This schedule's time came: what the scheduler does on its tick — a rule that ended, is off or
