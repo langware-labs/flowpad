@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import collections
 import contextvars
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from enum import Enum
 from pathlib import Path
 
@@ -139,13 +139,15 @@ def catalog_from_folders(folders, sources, types):
 # What makes two scans the same scan: the folders walked, the sources they are attributed to, the types kept.
 ScanKey = collections.namedtuple("ScanKey", "folders sources types")
 
-_inflight_scans: dict[ScanKey, asyncio.Future] = {}
+InflightScan = collections.namedtuple("InflightScan", "job future")
 
-# One scan at a time, on a worker of its own. Scans are per-entry Python work, so
-# several at once only take turns on the interpreter lock: three ~7s scans of one
-# project took ~200s each together and starved the event loop for all of it (a
-# chat start went from under 1s to 40s). Queued one after another they cost their
-# sum, and the default pool keeps its workers for everything else.
+_inflight_scans: dict[ScanKey, InflightScan] = {}
+
+# Callers awaiting each scan. A scan still queued when its last caller goes away is dropped.
+_scan_waiters: collections.Counter[Future] = collections.Counter()
+
+# One scan at a time, on a worker of its own: several at once take turns on the interpreter
+# lock and starve the event loop (docs/breadcrumbs/asset_scan_one_at_a_time.md).
 _scan_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="asset-scan")
 
 
@@ -157,18 +159,29 @@ async def scan_catalog(folders, sources, types) -> AssetCatalog:
     the same folders. Callers that arrive while a scan is running await that
     scan instead of starting another; nothing is cached past its completion,
     so a later call still sees the disk as it is. Scans of different folder
-    sets or types queue behind each other (``_scan_worker``).
+    sets or types queue behind each other (``_scan_worker``); a queued scan
+    whose callers were all cancelled is dropped before it starts.
     """
     key = ScanKey(folders=tuple((str(f.path), f.project_id, f.recursive) for f in folders),
                   sources=tuple((str(p), s) for p, s in sources), types=tuple(sorted(map(str, types))))
-    future = _inflight_scans.get(key)
-    if future is None or future.get_loop() is not asyncio.get_running_loop():
+    loop = asyncio.get_running_loop()
+    scan = _inflight_scans.get(key)
+    if scan is None or scan.future.cancelled() or scan.future.get_loop() is not loop:
         # ``copy_context().run`` keeps what ``asyncio.to_thread`` gave the scan: the caller's context.
-        future = asyncio.get_running_loop().run_in_executor(
-            _scan_worker, contextvars.copy_context().run, catalog_from_folders, folders, sources, types)
-        _inflight_scans[key] = future
-        future.add_done_callback(lambda done: _inflight_scans.pop(key, None) if _inflight_scans.get(key) is done else None)
-    return await asyncio.shield(future)
+        job = _scan_worker.submit(contextvars.copy_context().run, catalog_from_folders, folders, sources, types)
+        scan = InflightScan(job=job, future=asyncio.wrap_future(job, loop=loop))
+        _inflight_scans[key] = scan
+        scan.future.add_done_callback(lambda done: _inflight_scans.pop(key, None) if _inflight_scans.get(key) is scan else None)
+    _scan_waiters[scan.job] += 1
+    try:
+        return await asyncio.shield(scan.future)
+    finally:
+        _scan_waiters[scan.job] -= 1
+        if not _scan_waiters[scan.job]:
+            del _scan_waiters[scan.job]
+            # Nobody is waiting any more: a scan that has not started never runs (a running or
+            # finished one is left alone), so abandoned requests do not pile up before fresh ones.
+            scan.job.cancel()
 
 
 async def scan_path_asset_descriptors(sources, own_project_id, types, limit=10000, offset=0):

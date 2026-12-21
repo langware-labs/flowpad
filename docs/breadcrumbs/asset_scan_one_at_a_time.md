@@ -22,6 +22,7 @@ statements:
   - text: '`scan_catalog` never runs two scans at the same time, whatever their folders or types.'
   - text: Callers asking for the same scan (same `ScanKey`) share one in-flight scan.
   - text: Nothing is cached past a scan's completion.
+  - text: A scan still queued when its last caller is cancelled never runs; a running one finishes.
   - text: The test never sleeps and never raises a wait to pass.
 ```
 
@@ -54,6 +55,8 @@ loading the agent page and starting a chat while its scans ran. One round before
 
 * A chat start in the first ~10s after the page opens still takes about 9s.
 * The scans themselves still take over a minute for this project.
+* One long scan (a big context folder) holds up every scan behind it, small ones included
+  (the picker, the project menu). That is the price of one worker.
 
 Queueing does not address either. Look at the per-entry cost of `AssetFolder.scan` (about ten
 `stat` calls and a `resolve` per file) and at the navigator asking for three scans where one
@@ -64,5 +67,7 @@ the slowdown, so measure in a running backend.
 
 * **`scan_catalog`** (`flow_sdk/assets/catalog.py`) keys a scan by `ScanKey(folders, sources, types)`,
   shares an in-flight scan with the same key, and submits a new one to `_scan_worker`.
+  It counts the callers awaiting each scan (`_scan_waiters`) and cancels the queued job when
+  the last one goes away.
 * **`_scan_worker`** is a one-thread pool of its own, so a queued scan holds no worker of the
   loop's default pool.

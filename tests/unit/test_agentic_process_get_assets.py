@@ -334,6 +334,44 @@ async def test_scans_of_different_types_run_one_at_a_time(tmp_path, monkeypatch)
 
 
 @pytest.mark.asyncio
+async def test_queued_scan_nobody_waits_for_never_runs(tmp_path, monkeypatch):
+    # The navigator re-asks on navigation and the old requests are cancelled. A scan still
+    # queued then must not run, or abandoned scans pile up in front of the fresh one.
+    import asyncio
+    import threading
+
+    from flow_sdk.assets import catalog
+    skill(tmp_path / 'project')
+    sources = [(str(tmp_path / 'project'), AssetSource.PROJECT_DIR)]
+    folders = catalog.folders_for_sources(sources, 'project-id')
+    real_scan = catalog.catalog_from_folders
+    first_started = threading.Event()
+    release = threading.Event()
+    scanned: list[list[str]] = []
+
+    def watched_scan(scan_folders, scan_sources, types):
+        scanned.append(types)
+        first_started.set()
+        release.wait()
+        return real_scan(scan_folders, scan_sources, types)
+
+    monkeypatch.setattr(catalog, 'catalog_from_folders', watched_scan)
+    loop = asyncio.get_running_loop()
+    running = asyncio.ensure_future(catalog.scan_catalog(folders, sources, ['skill']))
+    queued = asyncio.ensure_future(catalog.scan_catalog(folders, sources, ['skill', 'subagent']))
+    # Both were asked for before this wait is handed to a thread: one runs, one is queued.
+    await loop.run_in_executor(None, first_started.wait)
+    queued.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await queued
+    release.set()
+    assert len((await running).assets) == 1
+    # The worker has one thread: once this runs, anything queued before it has run too.
+    await loop.run_in_executor(catalog._scan_worker, release.is_set)
+    assert scanned == [['skill']]
+
+
+@pytest.mark.asyncio
 async def test_live_worker_snapshot_scan_of_a_checkout_prunes_ignored_trees(home, tmp_path):
     # The live-worker branch: inventory_process_view freezes the launched
     # workdir as a RECURSIVE project source. On a checkout-shaped tree that is
