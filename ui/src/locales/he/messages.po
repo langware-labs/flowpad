@@ -1166,11 +1166,6 @@ msgstr "ספירת יתומים"
 msgid "{0} participants · {1} messages"
 msgstr "{0} משתתפים · {1} הודעות"
 
-#. placeholder {0}: (g.contacts ?? []).length
-#: src/components/conversation/MembersAvatarStack.tsx
-msgid "{0} people"
-msgstr "{0} אנשים"
-
 #. placeholder {0}: problems.length
 #: src/components/code-editor/SnippetView.tsx
 msgid "{0} problems"
@@ -9686,11 +9681,6 @@ msgstr "אנשי קשר"
 msgid "Contacts Group"
 msgstr "קבוצת אנשי קשר"
 
-#. placeholder {0}: name.trim()
-#: src/components/contact-picker/CreateContactsGroupDialog.tsx
-msgid "Contacts group \"{0}\" created"
-msgstr "קבוצת אנשי קשר \"{0}\" נוצרה"
-
 #: src/components/graph-view/ui/AccessTab.tsx
 msgid "Contained by"
 msgstr "כלול ב-"
@@ -14558,10 +14548,6 @@ msgstr "התראות באימייל"
 #: src/components/conversation/MembersAvatarStack.tsx
 msgid "Email or name"
 msgstr "אימייל או שם"
-
-#: src/components/conversation/MembersAvatarStack.tsx
-msgid "Email or name to invite"
-msgstr "אימייל או שם להזמנה"
 
 #: src/i18n/pref-labels.ts
 msgid "Email rules"
@@ -23536,10 +23522,6 @@ msgstr "אין חיבורים"
 #: src/components/connections-manager.tsx
 msgid "No connections yet"
 msgstr "אין חיבורים עדיין"
-
-#: src/components/conversation/MembersAvatarStack.tsx
-msgid "No contact by that name — enter a full email"
-msgstr "אין איש קשר בשם הזה — הזינו כתובת אימייל מלאה"
 
 #: src/components/contact-picker/ContactRows.tsx
 msgid "No contacts found."
@@ -34412,10 +34394,6 @@ msgstr "נדרשת הגדרה"
 msgid "Several are signed in. {name} reads one of them."
 msgstr ""
 
-#: src/components/conversation/MembersAvatarStack.tsx
-msgid "Several contacts match — pick one from the list"
-msgstr "יש כמה אנשי קשר תואמים — בחרו אחד מהרשימה"
-
 #: src/components/asset-manager/AssetManagerPopover.tsx
 msgid "Several matches"
 msgstr "כמה התאמות"
@@ -40335,10 +40313,6 @@ msgstr "הקלידו תגובה..."
 msgid "Type a note..."
 msgstr "הקלידו הערה..."
 
-#: src/components/conversation/MembersAvatarStack.tsx
-msgid "Type an email or a name"
-msgstr "הקלידו אימייל או שם"
-
 #: src/components/agents/MailboxListsEditor.tsx
 msgid "Type an email, @domain, or the exact name of someone in your contacts."
 msgstr "הקלידו אימייל, ‎@דומיין, או את השם המדויק של מישהו מאנשי הקשר."
@@ -43334,3 +43308,23 @@ msgstr "הגדילו"
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
 msgid "Zoom out"
 msgstr "הקטינו"
+
+#: src/components/contact-picker/ContactsGroupDialog.tsx
+msgid "Delete group"
+msgstr ""
+
+#: src/components/contact-picker/ContactsGroupDialog.tsx
+msgid "Failed to delete contacts group"
+msgstr ""
+
+#: src/components/contact-picker/ContactsGroupDialog.tsx
+msgid "Failed to save contacts group"
+msgstr ""
+
+#: src/components/conversation/ParticipantsLine.tsx
+msgid "Save as group"
+msgstr ""
+
+#: src/components/contact-picker/ContactsGroupDialog.tsx
+msgid "Contacts group \"{trimmed}\" created"
+msgstr ""

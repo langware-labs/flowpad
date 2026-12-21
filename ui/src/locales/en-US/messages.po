@@ -1166,11 +1166,6 @@ msgstr "{0} orphan{1}"
 msgid "{0} participants · {1} messages"
 msgstr "{0} participants · {1} messages"
 
-#. placeholder {0}: (g.contacts ?? []).length
-#: src/components/conversation/MembersAvatarStack.tsx
-msgid "{0} people"
-msgstr "{0} people"
-
 #. placeholder {0}: problems.length
 #: src/components/code-editor/SnippetView.tsx
 msgid "{0} problems"
@@ -9686,11 +9681,6 @@ msgstr "Contacts"
 msgid "Contacts Group"
 msgstr "Contacts Group"
 
-#. placeholder {0}: name.trim()
-#: src/components/contact-picker/CreateContactsGroupDialog.tsx
-msgid "Contacts group \"{0}\" created"
-msgstr "Contacts group \"{0}\" created"
-
 #: src/components/graph-view/ui/AccessTab.tsx
 msgid "Contained by"
 msgstr "Contained by"
@@ -14558,10 +14548,6 @@ msgstr "Email notifications"
 #: src/components/conversation/MembersAvatarStack.tsx
 msgid "Email or name"
 msgstr "Email or name"
-
-#: src/components/conversation/MembersAvatarStack.tsx
-msgid "Email or name to invite"
-msgstr "Email or name to invite"
 
 #: src/i18n/pref-labels.ts
 msgid "Email rules"
@@ -23536,10 +23522,6 @@ msgstr "no connections"
 #: src/components/connections-manager.tsx
 msgid "No connections yet"
 msgstr "No connections yet"
-
-#: src/components/conversation/MembersAvatarStack.tsx
-msgid "No contact by that name — enter a full email"
-msgstr "No contact by that name — enter a full email"
 
 #: src/components/contact-picker/ContactRows.tsx
 msgid "No contacts found."
@@ -34412,10 +34394,6 @@ msgstr "Setup required"
 msgid "Several are signed in. {name} reads one of them."
 msgstr "Several are signed in. {name} reads one of them."
 
-#: src/components/conversation/MembersAvatarStack.tsx
-msgid "Several contacts match — pick one from the list"
-msgstr "Several contacts match — pick one from the list"
-
 #: src/components/asset-manager/AssetManagerPopover.tsx
 msgid "Several matches"
 msgstr "Several matches"
@@ -40335,10 +40313,6 @@ msgstr "Type a comment..."
 msgid "Type a note..."
 msgstr "Type a note..."
 
-#: src/components/conversation/MembersAvatarStack.tsx
-msgid "Type an email or a name"
-msgstr "Type an email or a name"
-
 #: src/components/agents/MailboxListsEditor.tsx
 msgid "Type an email, @domain, or the exact name of someone in your contacts."
 msgstr "Type an email, @domain, or the exact name of someone in your contacts."
@@ -43334,3 +43308,23 @@ msgstr "Zoom in"
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
 msgid "Zoom out"
 msgstr "Zoom out"
+
+#: src/components/contact-picker/ContactsGroupDialog.tsx
+msgid "Delete group"
+msgstr "Delete group"
+
+#: src/components/contact-picker/ContactsGroupDialog.tsx
+msgid "Failed to delete contacts group"
+msgstr "Failed to delete contacts group"
+
+#: src/components/contact-picker/ContactsGroupDialog.tsx
+msgid "Failed to save contacts group"
+msgstr "Failed to save contacts group"
+
+#: src/components/conversation/ParticipantsLine.tsx
+msgid "Save as group"
+msgstr "Save as group"
+
+#: src/components/contact-picker/ContactsGroupDialog.tsx
+msgid "Contacts group \"{trimmed}\" created"
+msgstr "Contacts group \"{trimmed}\" created"
