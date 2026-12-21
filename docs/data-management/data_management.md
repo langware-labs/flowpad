@@ -14,7 +14,7 @@ tags:
 - data_management.setup
 description: Where the Flow SDK keeps each kind of data, in what shape, and what is
   the same for every scope and worker.
-version: 2
+version: 3
 ---
 # Data management
 
@@ -25,6 +25,8 @@ Captured from the code and the docs as they are today (`langit capture`). A blue
 ```statements
 tag: data_management.truth
 statements:
+  - text: New statement
+    basis: stated
   - text: Disk is the source of truth; the database is an index that can be deleted and rebuilt from disk without data loss.
     basis: proposed
     issues:
@@ -50,8 +52,6 @@ statements:
     about:
       - flow_sdk/project_device_state.py
       - flow_sdk/builtin/trigger.py
-  - text: New statement
-    basis: stated
 ```
 
 ```statements
