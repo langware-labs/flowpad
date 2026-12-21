@@ -362,14 +362,26 @@ def mcp_spec(driver: str = browser_drivers.INTERNAL):
     return browser_drivers.mcp_spec_for(driver)
 
 
-#: The run's own tab (``BrowserTab.target``), set on the session's browser server by its launch.
-TAB_ENV = "FLOWPAD_BROWSER_TAB"
+#: A file holding the run's own tab (``BrowserTab.target``; "" = no tab), named on the session's browser
+#: server by its launch. Its process writes it (``AgenticProcess.use_tab``), so the tab can change mid-run.
+TAB_FILE_ENV = "FLOWPAD_BROWSER_TAB_FILE"
 
 
-def _endpoint(port: int) -> str:
+def current_tab() -> Optional[str]:
+    """The run's tab now: None when the run was never given a tab (no file: it sees the whole browser, as
+    before tabs had owners), "" when its tab was taken away."""
+    path = os.environ.get(TAB_FILE_ENV, "")
+    try:
+        return Path(path).read_text().strip() if path else None
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return ""
+
+
+def _endpoint(port: int, target: str = "") -> str:
     """Where Playwright MCP attaches: the whole browser, or — for a run that has its own tab — an
     endpoint that shows it only that tab (``one_tab_cdp``), so it never selects, and so never raises, another."""
-    target = os.environ.get(TAB_ENV, "")
     if not target:
         return f"http://127.0.0.1:{port}"
     from flow_sdk.core.one_tab_cdp import OneTab  # noqa: PLC0415
@@ -382,12 +394,12 @@ def _endpoint(port: int) -> str:
     return f"ws://127.0.0.1:{OneTab(upstream, target).start()}/"
 
 
-def _spawn_playwright(port: int) -> subprocess.Popen:
+def _spawn_playwright(port: int, target: str = "") -> subprocess.Popen:
     npx = shutil.which("npx")
     if not npx:
         raise AgentBrowserError("NEEDS_SETUP: npx (Node.js) is not installed")
     return subprocess.Popen(
-        [npx, "-y", PLAYWRIGHT_MCP, "--cdp-endpoint", _endpoint(port)],
+        [npx, "-y", PLAYWRIGHT_MCP, "--cdp-endpoint", _endpoint(port, target)],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1,
     )
 
@@ -444,9 +456,9 @@ def _tools(init: dict) -> list:
     return tools
 
 
-def _start_playwright(init: dict, out, driver: str = browser_drivers.INTERNAL) -> subprocess.Popen:
-    """The window (started or reused), then Playwright MCP on it, its replies piped to ``out``."""
-    child = _spawn_playwright(ensure_running(driver=driver).port)
+def _start_playwright(init: dict, out, driver: str = browser_drivers.INTERNAL, target: str = "") -> subprocess.Popen:
+    """The window (started or reused), then Playwright MCP on it (on ``target`` alone when given), its replies piped to ``out``."""
+    child = _spawn_playwright(ensure_running(driver=driver).port, target)
     _handshake(child, init)
 
     def pump() -> None:
@@ -459,13 +471,14 @@ def _start_playwright(init: dict, out, driver: str = browser_drivers.INTERNAL) -
 
 
 TAB_REFUSED = "This run has its own tab, already open and current: use it. Do not open, select or close tabs."
+NO_TAB = "This session has no browser tab now. The person gives it one from the session's tab card."
 
 
-def _tab_change(msg: dict) -> bool:
-    """A call that would open, select or close a tab, in a run that has its own tab."""
+def _tab_change(msg: dict, tab: Optional[str]) -> bool:
+    """A call that would open, select or close a tab, in a run that has its own tab (``tab`` not None)."""
     params = msg.get("params") or {}
     action = (params.get("arguments") or {}).get("action")
-    return bool(os.environ.get(TAB_ENV)) and str(params.get("name", "")).endswith("browser_tabs") and action in ("new", "select", "close")
+    return tab is not None and str(params.get("name", "")).endswith("browser_tabs") and action in ("new", "select", "close")
 
 
 def serve(inp, out, driver: str = browser_drivers.INTERNAL) -> None:
@@ -474,14 +487,26 @@ def serve(inp, out, driver: str = browser_drivers.INTERNAL) -> None:
     server_name = spec.mcp.name if spec is not None and spec.mcp is not None else driver
     init: dict = {"jsonrpc": "2.0", "method": "initialize", "params": {}}
     child: Optional[subprocess.Popen] = None
+    on_tab = ""
     for line in inp:
         try:
             msg = json.loads(line)
         except ValueError:
             msg = {}
-        if msg.get("method") == "tools/call" and _tab_change(msg):
+        tab = current_tab() if msg.get("method") == "tools/call" else None  # one read per call
+        if tab is not None and _tab_change(msg, tab):
             _reply(out, msg.get("id"), {"isError": True, "content": [{"type": "text", "text": TAB_REFUSED}]})
             continue
+        if tab is not None:
+            # The run's tab is read on every call: a switch (or a removal) takes effect on the next one.
+            if not tab:
+                _reply(out, msg.get("id"), {"isError": True, "content": [{"type": "text", "text": NO_TAB}]})
+                continue
+            if child is not None and tab != on_tab:
+                child.stdin.close()
+                child.kill()
+                child = None
+            on_tab = tab
         if child is not None:
             child.stdin.write(line)
             child.stdin.flush()
@@ -496,7 +521,7 @@ def serve(inp, out, driver: str = browser_drivers.INTERNAL) -> None:
                                  "serverInfo": {"name": server_name, "version": "1"}})
         elif method == "tools/call":
             try:
-                child = _start_playwright(init, out, driver)
+                child = _start_playwright(init, out, driver, on_tab)
             except (AgentBrowserError, OSError) as exc:
                 _reply(out, msg_id, {"isError": True, "content": [{"type": "text", "text": str(exc)}]})
                 continue

@@ -462,15 +462,24 @@ class _FakeChild:
     def wait(self):
         return 0
 
+    def kill(self):
+        self.killed = True
+
 
 def _serve(monkeypatch, tmp_path, lines, ensure):
     spawned = []
     monkeypatch.setattr(ab, "_base_dir", lambda instance=None: tmp_path)
     (tmp_path / "tools.json").write_text(json.dumps({"server": ab.PLAYWRIGHT_MCP, "tools": [{"name": "browser_navigate"}]}))
     monkeypatch.setattr(ab, "ensure_running", ensure)
-    monkeypatch.setattr(ab, "_spawn_playwright", lambda port: spawned.append(_FakeChild()) or spawned[-1])
+    def spawn(port, target=""):
+        spawned.append(_FakeChild())
+        spawned[-1].target = target
+        return spawned[-1]
+
+    monkeypatch.setattr(ab, "_spawn_playwright", spawn)
     out = io.StringIO()
-    ab.serve(io.StringIO("".join(json.dumps(m) + "\n" for m in lines)), out)
+    # A callable among the lines runs between two messages (the person switching the tab mid-run).
+    ab.serve((json.dumps(m) + "\n" for m in lines if not (callable(m) and (m() or True))), out)
     return [json.loads(x) for x in out.getvalue().splitlines()], spawned
 
 
@@ -496,13 +505,36 @@ def test_agent_browser_first_call_starts_it_once(monkeypatch, tmp_path):
 
 def test_a_run_with_its_own_tab_cannot_open_select_or_close_tabs(monkeypatch, tmp_path):
     """Selecting a tab raises the browser over the person's work; a run that has its tab never needs to."""
-    monkeypatch.setenv(ab.TAB_ENV, "T1")
+    (tmp_path / "tab").write_text("T1")
+    monkeypatch.setenv(ab.TAB_FILE_ENV, str(tmp_path / "tab"))
     ensure = lambda **_: ab.AgentBrowserStatus(up=True, port=1234)  # noqa: E731
     select = {**_CALL, "id": 3, "params": {"name": "browser_tabs", "arguments": {"action": "select", "index": 1}}}
     listing = {**_CALL, "id": 4, "params": {"name": "browser_tabs", "arguments": {"action": "list"}}}
     replies, spawned = _serve(monkeypatch, tmp_path, [_INIT, select, listing], ensure)
     assert replies[1]["id"] == 3 and replies[1]["result"]["isError"]
     assert [m.get("id") for m in spawned[0].sent][-1] == 4  # a list still reaches the browser
+
+
+def test_a_session_moves_to_its_new_tab_on_the_next_call_and_has_none_once_removed(monkeypatch, tmp_path):
+    tab = tmp_path / "tab"
+    tab.write_text("T1")
+    monkeypatch.setenv(ab.TAB_FILE_ENV, str(tab))
+    ensure = lambda **_: ab.AgentBrowserStatus(up=True, port=1234)  # noqa: E731
+    lines = [_INIT, {**_CALL, "id": 3}, {**_CALL, "id": 4}, lambda: tab.write_text("T2"), {**_CALL, "id": 5},
+             lambda: tab.write_text(""), {**_CALL, "id": 6}]
+    replies, spawned = _serve(monkeypatch, tmp_path, lines, ensure)
+    assert [c.target for c in spawned] == ["T1", "T2"]  # one browser attach per tab, not per call
+    assert [m.get("id") for m in spawned[0].sent][-2:] == [3, 4] and spawned[0].killed
+    assert [m.get("id") for m in spawned[1].sent][-1] == 5
+    assert replies[-1]["id"] == 6 and replies[-1]["result"]["isError"]
+
+
+def test_a_session_never_given_a_tab_sees_the_whole_browser(monkeypatch, tmp_path):
+    monkeypatch.setenv(ab.TAB_FILE_ENV, str(tmp_path / "never-written"))
+    ensure = lambda **_: ab.AgentBrowserStatus(up=True, port=1234)  # noqa: E731
+    select = {**_CALL, "id": 3, "params": {"name": "browser_tabs", "arguments": {"action": "select", "index": 1}}}
+    _, spawned = _serve(monkeypatch, tmp_path, [_INIT, select], ensure)
+    assert spawned[0].target == "" and [m.get("id") for m in spawned[0].sent][-1] == 3
 
 
 def test_agent_browser_start_failure_is_a_tool_error(monkeypatch, tmp_path):

@@ -38,7 +38,7 @@ export { releaseWhenWatched } from './watch-lease';
 export { WORKER_STATUS_LABEL, sessionStatusLabel, workerStatusText } from './status-labels';
 
 export { AgenticProcess, AgenticProcessEventName } from './agentic-process';
-export type { SessionRecap, SessionRecapSuggestion, SessionReminder, SpawnedSubagentState } from './agentic-process';
+export type { SessionRecap, SessionRecapSuggestion, SessionBrowserTab, SessionBrowserTabs, SessionReminder, SpawnedSubagentState } from './agentic-process';
 export type {
   AgenticProcessReportEventResult,
   DisplayContextState,

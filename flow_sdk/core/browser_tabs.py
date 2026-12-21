@@ -9,15 +9,31 @@ terminating it forgets the row.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import urllib.request
+from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlsplit
 
 from flow_sdk.core import agent_browser, browser_drivers
 
 logger = logging.getLogger(__name__)
+
+
+def tab_file(process: Any) -> Path:
+    """Where a process's tab is written for its browser server (``agent_browser.current_tab``)."""
+    from flow_sdk.graph_workflow_manager.manager import execution_base  # noqa: PLC0415
+
+    return execution_base(process) / "browser_tab"
+
+
+def hand_to(process: Any, target: str) -> None:
+    """Give the process's browser server ``target`` ("" = no tab); its next tool call is on it."""
+    path = tab_file(process)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(target)
 
 
 def host_of(url: str) -> str:
@@ -35,10 +51,23 @@ def _page_hosts(port: int) -> dict[str, str]:
 
 
 def _close(port: int, target: str) -> bool:
+    """Close the tab and return once the browser says it is gone. A close only starts it (`/json/close` and
+    `Target.closeTarget` both answer first), and a closing tab is still listed: `acquire` would hand it back."""
+    from websockets.sync.client import connect  # noqa: PLC0415
+
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/close/{target}", timeout=1) as resp:  # noqa: S310 -- our own port
-            return resp.status == 200
-    except OSError:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=1) as resp:  # noqa: S310 -- our own port
+            endpoint = json.loads(resp.read())["webSocketDebuggerUrl"]
+        with connect(endpoint, open_timeout=1, max_size=None) as ws:
+            ws.send(json.dumps({"id": 1, "method": "Target.setDiscoverTargets", "params": {"discover": True}}))
+            ws.send(json.dumps({"id": 2, "method": "Target.closeTarget", "params": {"targetId": target}}))
+            while True:
+                msg = json.loads(ws.recv(timeout=1))
+                if msg.get("id") == 2 and not msg.get("result", {}).get("success", "error" not in msg):
+                    return False
+                if msg.get("method") == "Target.targetDestroyed" and msg["params"]["targetId"] == target:
+                    return True
+    except (OSError, TimeoutError, KeyError, ValueError):
         return False
 
 
@@ -87,7 +116,8 @@ async def acquire(browser: str, owner: str, url: str, *, name: str = "") -> Any:
         row.state, row.detail = "ready", ""
         await row.save()
         return row
-    port = agent_browser.ensure_running(driver=driver).port
+    # Starting a browser and closing tabs wait on the browser: off the event loop.
+    port = (await asyncio.to_thread(agent_browser.ensure_running, driver=driver)).port
     if not port:
         raise RuntimeError(f"{browser} is not running")
     pages = _page_hosts(port)
@@ -96,18 +126,80 @@ async def acquire(browser: str, owner: str, url: str, *, name: str = "") -> Any:
         row.state = "open"
         row.target = next((t for t, h in pages.items() if h == site and t not in taken), "")
         if not row.target:
-            row.target = create_in_background(port, url)
+            row.target = await asyncio.to_thread(create_in_background, port, url)
             if not row.target:
                 row.state, row.detail = "open", "The browser did not open the tab"
                 await row.save()
                 return row
             pages[row.target] = site
-    for target, host in pages.items():
-        if host == site and target != row.target and target not in taken:
-            _close(port, target)
+    extra = [t for t, h in pages.items() if h == site and t != row.target and t not in taken]
+    await asyncio.gather(*(asyncio.to_thread(_close, port, t) for t in extra))
     row.state, row.detail = "ready", ""
     await row.save()
     return row
+
+
+async def create(browser: str, url: str = "", *, owner: str = "", name: str = "") -> Any:
+    """A new tab in ``browser``, opened in the background on ``url`` (a blank page when none), and its row,
+    ready. ``owner`` "" = nobody holds it yet (``AgenticProcess.use_tab`` gives it one). Raises ``RuntimeError``
+    for a browser Flowpad cannot open tabs in (the person's own Chrome, through the extension)."""
+    from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
+
+    driver = browser_drivers.driver_of(browser)
+    if not _managed(driver):
+        raise RuntimeError("Flowpad cannot open tabs in this browser")
+    port = (await asyncio.to_thread(agent_browser.ensure_running, driver=driver)).port
+    target = await asyncio.to_thread(create_in_background, port, url or "about:blank") if port else ""
+    if not target:
+        raise RuntimeError(f"{browser} did not open the tab")
+    row = BrowserTab(name=name or host_of(url) or "New tab", browser=browser, driver=driver, owner=owner,
+                     site=host_of(url), url=url, target=target, state="ready")
+    await row.save()
+    return row
+
+
+def tabs_of(browser: str) -> list[dict]:
+    """The browser's open tabs, ``{target, title, url, host}`` each; empty when it is not running."""
+    port = agent_browser.status(driver=browser_drivers.driver_of(browser)).port
+    if not port:
+        return []
+    return [{"target": str(p.get("id") or ""), "title": str(p.get("title") or ""), "url": str(p.get("url") or ""),
+             "host": host_of(str(p.get("url") or ""))} for p in agent_browser._pages(port)]
+
+
+#: One claim at a time per tab: two sessions taking the same free tab at once must not both get it.
+_claims: dict[str, "asyncio.Lock"] = {}
+
+
+async def claim(tab_id: str, owner: str) -> Any:
+    """``owner`` takes the tab ``tab_id``: its row, now held by ``owner``. Raises ``ValueError`` when there is
+    no such tab or another owner holds it — read again under the tab's lock, so of two claims at once one wins."""
+    from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
+
+    async with _claims.setdefault(tab_id, asyncio.Lock()):
+        row = await BrowserTab.get_by_id(tab_id)
+        if row is None:
+            raise ValueError(f"no browser tab {tab_id}")
+        if row.owner and row.owner != owner:
+            raise ValueError(f"that tab is used by {row.owner}")
+        if row.owner != owner:
+            row.owner = owner
+            await row.save()
+        return row
+
+
+async def row_for(browser: str, target: str) -> Any:
+    """The row of the open tab ``target`` in ``browser``: its own, else a new one held by nobody — once, however
+    many ask at the same time."""
+    from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
+
+    async with _claims.setdefault(f"{browser}/{target}", asyncio.Lock()):
+        held = [t for t in await BrowserTab.get_all() or [] if t.browser == browser and t.target == target]
+        if held:
+            return held[0]
+        row = BrowserTab(browser=browser, driver=browser_drivers.driver_of(browser), owner="", target=target, state="ready")
+        await row.save()
+        return row
 
 
 async def mark(row: Any, state: str, detail: str = "") -> Any:
@@ -124,7 +216,7 @@ async def terminate(row: Any) -> None:
     if _managed(row.driver) and row.target:
         port = agent_browser.status(driver=row.driver).port
         if port:
-            _close(port, row.target)
+            await asyncio.to_thread(_close, port, row.target)
     await row.delete()
 
 

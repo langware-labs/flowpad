@@ -130,6 +130,30 @@ Its life is `open` → `init` → `ready` → `terminating`, and one module move
 - A browser of the person's own (the extension driver) cannot be reached from here: its row only records
   the owner, and its worker finds the tab itself.
 
+### A session's tab
+
+Any session can be given a tab, and have it changed or taken away while it runs:
+
+```python
+from flow_sdk import browsers
+browser = browsers.get_browser(selected_browser())          # a BrowserSpec
+tab = await browser.create_tab("https://docs.google.com")  # a BrowserTab, ready, held by nobody yet
+await process.use_tab(tab)                                 # the session holds it; the old tab stays open
+await process.use_tab(new="https://…")                     # a new tab, held by the session
+await process.use_tab(None)                                # no tab: its browser tools answer "no tab"
+```
+
+`flow process tab [<browser_tab id> | --new [URL] | --none]` does the same; with no argument it lists the
+session's browser and its tabs, each with who holds it (`GET …/agentic_process/<id>/browser-tabs`).
+
+- `use_tab` writes the tab's id to the session's tab file (`<execution>/browser_tab`), whose path every
+  session's browser server gets (`FLOWPAD_BROWSER_TAB_FILE`). The server reads it before each tool call: a new
+  tab re-attaches Playwright MCP through `one_tab_cdp` on the next call; an empty file answers "no tab"; no file
+  (a session never given a tab) keeps the whole browser, as before. A channel's run writes the same file.
+- A tab another owner holds (a channel's) is refused. A deleted session closes the tabs it held.
+- The session's tab card shows it (`SessionTabLine`, the same `BrowserLineView` as a channel's line): the
+  browser, `No tab` / `Opening the tab` / `<site> · Ready` / `Not running`, and one button.
+
 ## Browsers and their state
 
 `browser_drivers.list_browsers` builds the list (`BrowserSpec`), the same for every worker: the

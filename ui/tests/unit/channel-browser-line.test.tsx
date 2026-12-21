@@ -67,7 +67,7 @@ describe("a channel's browser line", () => {
     fireEvent.click(screen.getByTestId('channel-browser-action'));
     expect(openBrowser).toHaveBeenLastCalledWith('canary:debug', false, '', false, '');
     fireEvent.click(screen.getByTestId('channel-browser-name'));
-    expect(screen.getAllByTestId('channel-browser-option').map((o) => o.dataset.browser)).toEqual([
+    expect(screen.getAllByTestId('channel-browser-option').map((o) => o.dataset.option)).toEqual([
       'default',
       'canary:debug',
     ]);

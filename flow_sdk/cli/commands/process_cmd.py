@@ -407,6 +407,23 @@ def recap(
         typer.echo(f"{number}. {step['label']} — {step['description']}")
 
 
+@process_app.command("tab", help="The session's browser tab: give it one (an id, or --new [URL]), take it away (--none), or list its browser's tabs (no argument).")
+def process_tab(
+    tab: Annotated[Optional[str], typer.Argument(help="A browser_tab id.")] = None,
+    new: Annotated[Optional[str], typer.Option("--new", help="Open a new tab (on this URL; \"\" for blank) and give it.")] = None,
+    none: Annotated[bool, typer.Option("--none", help="Take the session's tab away.")] = False,
+    process: Annotated[Optional[str], typer.Option("--process", "-p", help="Defaults to the current session.")] = None,
+) -> None:
+    process_id = _resolve_process_id(process)
+    port = _discover_port()
+    if tab is None and new is None and not none:
+        _ok(_get_graph_json(_graph_url(port, f"agentic_process/{process_id}/browser-tabs"), on_error=_action_failed))
+        return
+    body = {} if none else {"new": new} if new is not None else {"tab": tab}
+    data = _post_graph_json(_graph_url(port, f"agentic_process/{process_id}/use-tab"), body, on_error=_action_failed)
+    _ok({"process_id": process_id, **(data or {})})
+
+
 @process_app.command("unschedule", help="End a callback now (its runs stay in Automations).")
 def unschedule_prompt(trigger_id: Annotated[str, typer.Argument(help="The trigger id `schedule` printed.")]) -> None:
     # Named so the backend knows the session ended its own callback (anyone else's cancel is said to it).

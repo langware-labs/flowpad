@@ -474,13 +474,14 @@ class ProcessAssets:
             return ProcessMcpRuntime()
         # The browser driver's own MCP server (None when it rides the worker's switch).
         browser_server = launch.mcp_spec()
-        # A run that owns a tab (``BrowserTab``, handed over in ``context_data["browser_tab"]``): its browser
-        # tools see only that tab, so they never pick another and never raise the window.
-        tab = str((getattr(self.process, "context_data", None) or {}).get("browser_tab") or "")
-        if browser_server is not None and tab:
-            from flow_sdk.core.agent_browser import TAB_ENV  # noqa: PLC0415
+        # The run's tab file (``BrowserTab``): once a tab is given (``AgenticProcess.use_tab``, a channel's run),
+        # the browser tools see only that tab — read on every call, so it can change mid-run.
+        if browser_server is not None and getattr(self.process, "id", None):
+            from flow_sdk.core.agent_browser import TAB_FILE_ENV  # noqa: PLC0415
+            from flow_sdk.core.browser_tabs import tab_file  # noqa: PLC0415
 
-            browser_server = browser_server.model_copy(update={"env": {**browser_server.env, TAB_ENV: tab}})
+            env = {**browser_server.env, TAB_FILE_ENV: str(tab_file(self.process))}
+            browser_server = browser_server.model_copy(update={"env": env})
         servers = list(self.process.resolved_mcp_servers())
         # The browser's server is ADDED to the user's own servers: when it is the whole set,
         # the launch is not strict, so ``~/.claude.json`` still applies — unless the process

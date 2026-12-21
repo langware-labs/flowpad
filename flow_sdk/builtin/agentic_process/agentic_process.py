@@ -127,6 +127,17 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+
+async def _owner_name(owner: str) -> str:
+    """What a person calls a tab's owner (a channel, a session); its type when it cannot be read."""
+    from flow_sdk.db.db_entity import DBEntity  # noqa: PLC0415
+
+    try:
+        row = await DBEntity.get_by_typeid(owner)
+    except Exception:  # noqa: BLE001 -- a name is a nicety; the tab is still another's
+        row = None
+    return str(getattr(row, "name", "") or owner.partition("-")[0].replace("_", " "))
+
 #: toplog tag for `flow show`: who showed what, when, why, and on which page.
 SHOW_TAG = "flow_show"
 
@@ -912,6 +923,8 @@ class AgenticProcess(Entity):
     context_data: dict[str, Any] = APIField(default_factory=dict)
     cli_config: dict[str, Any] = APIField(default_factory=dict)
     workdir: str | None = APIField(default=None)
+    #: The browser tab this session works in (a ``BrowserTab`` id); None = none given (``use_tab``).
+    browser_tab: str | None = APIField(default=None)
     favorite_index: int | None = APIField(default=None)
     #: The one session status, a dot path (``session_status``). Saved; changed only by a ``StatusEvent``.
     status: str = APIField(default=ss.READY)
@@ -1230,6 +1243,72 @@ class AgenticProcess(Entity):
             self.id, self.type, {"reminder_at": at.isoformat() if at else None}
         )
         await self.notify_updated()
+
+    async def session_browser(self) -> str:
+        """The browser this session works in: its own (launch, setting), else the one selected on this computer."""
+        from flow_sdk.builtin.agentic_process.browser_choice import resolve_for, selected_browser  # noqa: PLC0415
+
+        try:
+            got = (await resolve_for(self)).browser
+        except Exception:  # noqa: BLE001 -- a session that cannot be resolved still has the computer's browser
+            got = ""
+        return got or selected_browser()
+
+    async def use_tab(self, tab: "str | Any | None" = None, *, new: str | None = None) -> "Any | None":
+        """Give this session ``tab`` (a ``BrowserTab`` or its id), a new tab (``new``: its URL, "" = blank), or
+        none (``None``). Its browser tools move there on their next call; nothing comes to the front. The old
+        tab stays open. Raises ``ValueError`` for a tab another owner holds."""
+        from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
+        from flow_sdk.core import browser_tabs  # noqa: PLC0415
+
+        me = f"{self.type}-{self.id}"
+        row = None
+        if new is not None:
+            row = await browser_tabs.create(await self.session_browser(), new, owner=me)
+        elif tab is not None:
+            row = await browser_tabs.claim(tab.id if isinstance(tab, BrowserTab) else str(tab), me)
+        self.browser_tab = row.id if row else None
+        await self.save()
+        await asyncio.to_thread(browser_tabs.hand_to, self, row.target if row else "")
+        return row
+
+    @action.post(action_name="use-tab")
+    async def _use_tab_action(self) -> ApiSuccessResponse | ApiFailResponse:
+        """POST /graph/agentic_process/<id>/use-tab ``{tab?: id, target?: an open tab's id, new?: url}`` — the
+        session's browser tab; an empty body takes it away."""
+        body = await _read_json_body()
+        if isinstance(body, ApiFailResponse):
+            return body
+
+        try:
+            if body.get("target"):  # an open tab, maybe held by nobody yet: its row first
+                from flow_sdk.core import browser_tabs  # noqa: PLC0415
+
+                row = await self.use_tab(await browser_tabs.row_for(await self.session_browser(), str(body["target"])))
+            elif "new" in body:
+                row = await self.use_tab(new=str(body.get("new") or ""))
+            else:
+                row = await self.use_tab(body.get("tab") or None)
+        except (ValueError, RuntimeError) as exc:
+            return ApiFailResponse(message=str(exc))
+        return ApiSuccessResponse(data={"browser_tab": row.id if row else None})
+
+    @action.get(action_name="browser-tabs")
+    async def _browser_tabs_action(self) -> ApiSuccessResponse:
+        """GET /graph/agentic_process/<id>/browser-tabs — the session's browser and its open tabs, each with who
+        holds it: what the tab card lists."""
+        from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
+        from flow_sdk.core import browser_tabs  # noqa: PLC0415
+
+        browser = await self.session_browser()
+        held = {t.target: t for t in await BrowserTab.get_all() or [] if t.browser == browser and t.target}
+        me = f"{self.type}-{self.id}"
+        tabs = []
+        for page in await asyncio.to_thread(browser_tabs.tabs_of, browser):
+            row = held.get(page["target"])
+            tabs.append({**page, "owner": row.owner if row else "", "mine": bool(row and row.owner == me),
+                         "owner_name": await _owner_name(row.owner) if row and row.owner and row.owner != me else ""})
+        return ApiSuccessResponse(data={"browser": browser, "tabs": tabs})
 
     @action.post(action_name="remind")
     async def _remind_action(self) -> ApiSuccessResponse | ApiFailResponse:
@@ -7658,8 +7737,19 @@ class AgenticProcess(Entity):
             await row._drop_callbacks()
         return await super().delete_by_id(eid)
 
-    async def delete(self, *, delete_chats: bool = True):  # noqa: D401
-        """Tombstone the on-disk session transcript, then delete the entity.
+    async def _release_own_tabs(self) -> None:
+        """A session that is gone closes the tabs it held; a channel's tabs are the channel's, never touched."""
+        from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
+        from flow_sdk.core import browser_tabs  # noqa: PLC0415
+
+        for tab in await BrowserTab.owned_by(f"{self.type}-{self.id}"):
+            try:
+                await browser_tabs.terminate(tab)
+            except Exception:  # noqa: BLE001 -- a tab that cannot be closed must not keep the session alive
+                logger.info("browser tab %s of %s was not released", tab.id, self.id, exc_info=True)
+
+    async def delete(self, *, delete_chats: bool = True):
+        """Release the tabs the session held, tombstone the on-disk session transcript, then delete the entity.
 
         Project deletion can pass ``delete_chats=False`` to discard only the
         index row while keeping the native chat available for rediscovery.
@@ -7684,6 +7774,7 @@ class AgenticProcess(Entity):
         headless turn is stopped first: its CLI child would otherwise outlive
         the row, and keep writing the transcript this delete removes.
         """
+        await self._release_own_tabs()
         end_process_activity(self.id, message="deleted")
         await self._drop_callbacks()
         if self.hub_route:

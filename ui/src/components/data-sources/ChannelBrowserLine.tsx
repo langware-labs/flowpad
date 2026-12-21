@@ -1,20 +1,12 @@
 import { useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { Check, Globe } from 'lucide-react';
 import type { DataSource } from '@sdk';
-import { cn } from '@src/lib/utils';
 import { notify } from '@src/notifications';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
-import {
-  type BrowserAction,
-  browserChoices,
-  browserLine,
-  DEFAULT_BROWSER,
-  DOT_CLASS,
-  lineState,
-} from './channel-browser';
+import { type BrowserAction, browserChoices, browserLine, DEFAULT_BROWSER, lineState } from './channel-browser';
 import { useBrowserTab, useChannelBrowsers } from './use-channel-browser';
+import { BrowserLineView } from './BrowserLineView';
 
 /** The browser a channel reads through, as one line under the channel's row: the browser's name (a click
  *  changes it), its status as a dot and a word, and the one button its state calls for — Show tab when it
@@ -87,56 +79,17 @@ export function ChannelBrowserLine({
   ];
 
   return (
-    <div className="px-3 pb-2 ps-9 text-[11px]" data-testid="channel-browser" data-dot={dot} data-action={action}>
-      <div className="flex items-center gap-2" title={line.title}>
-        <Globe className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span className="min-w-0 flex-1">
-          <button
-            type="button"
-            onClick={() => setListing((v) => !v)}
-            className="block max-w-full truncate text-left text-foreground hover:underline"
-            data-testid="channel-browser-name"
-          >
-            {line.name}
-          </button>
-          <span
-            className={cn('flex items-center gap-1', dot === 'warn' ? 'text-amber-600' : 'text-muted-foreground')}
-            data-testid="channel-browser-status"
-          >
-            <span className={cn('inline-block size-1.5 rounded-full', DOT_CLASS[dot])} />
-            {word}
-          </span>
-        </span>
-        <button
-          type="button"
-          onClick={button.run}
-          disabled={busy}
-          className="shrink-0 rounded-md border border-border px-2 py-0.5 text-[11px] hover:bg-accent disabled:opacity-60"
-          data-testid="channel-browser-action"
-        >
-          {button.label}
-        </button>
-      </div>
-      {listing && (
-        <div className="mt-1 rounded-md border border-border bg-popover py-1" data-testid="channel-browser-list">
-          {choices.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => pick(c.id)}
-              className="flex w-full items-start gap-1.5 px-2 py-1 text-start text-[12px] leading-snug hover:bg-accent"
-              data-testid="channel-browser-option"
-              data-browser={c.id}
-            >
-              <Check
-                className={cn('mt-0.5 size-3.5 shrink-0', c.on ? 'opacity-100' : 'opacity-0')}
-                aria-hidden="true"
-              />
-              <span className="min-w-0 break-words">{c.name}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+    <BrowserLineView
+      testId="channel-browser"
+      className="px-3 pb-2 ps-9"
+      title={line.title}
+      name={line.name}
+      dot={dot}
+      word={word}
+      action={action}
+      onName={() => setListing((v) => !v)}
+      button={{ ...button, busy }}
+      options={listing ? choices.map((c) => ({ ...c, pick: () => pick(c.id) })) : null}
+    />
   );
 }

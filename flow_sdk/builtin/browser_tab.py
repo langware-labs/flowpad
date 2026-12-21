@@ -14,7 +14,8 @@ the row goes back to ``open`` and the tab is found again by its site.
 from typing import Literal, Optional
 
 from flow_sdk.api.api_types.api_field import APIField
-from flow_sdk.core import Entity
+from flow_sdk.responses.response import ApiSuccessResponse
+from flow_sdk.core import Entity, action
 from flow_sdk.schema.types import EntityType
 
 BrowserTabState = Literal["open", "init", "ready", "terminating"]
@@ -36,7 +37,18 @@ class BrowserTab(Entity):
 
     @classmethod
     async def find_for(cls, browser: str, owner: str) -> Optional["BrowserTab"]:
-        """The tab ``owner`` holds in ``browser``, or None: the natural key, looked up."""
-        from types import SimpleNamespace  # noqa: PLC0415
+        """The tab ``owner`` holds in ``browser``, or None."""
+        return next((t for t in await cls.owned_by(owner) if t.browser == browser), None)
 
-        return await cls.serializer().resolve(cls, SimpleNamespace(browser=browser, owner=owner))
+    @classmethod
+    async def owned_by(cls, owner: str) -> list["BrowserTab"]:
+        """Every tab ``owner`` (a TypeId string) holds."""
+        return [t for t in await cls.get_all() or [] if t.owner == owner]
+
+    @action.post(action_name="release")
+    async def release(self) -> ApiSuccessResponse:
+        """``POST /browser_tab/<id>/release`` — close the tab and forget it (``terminating``, then gone)."""
+        from flow_sdk.core import browser_tabs  # noqa: PLC0415
+
+        await browser_tabs.terminate(self)
+        return ApiSuccessResponse(data={"released": self.id})

@@ -363,10 +363,31 @@ export interface SpawnedSubagentState {
   has_output: boolean;
 }
 
+/** One open tab of a session's browser, as `browser-tabs` lists it. */
+export interface SessionBrowserTab {
+  target: string;
+  title: string;
+  url: string;
+  host: string;
+  /** Who holds it (a TypeId); '' = nobody. */
+  owner: string;
+  /** This session holds it. */
+  mine: boolean;
+  /** What a person calls another holder ("WhatsApp Web"); '' when it is this session's or nobody's. */
+  owner_name: string;
+}
+
+export interface SessionBrowserTabs {
+  browser: string;
+  tabs: SessionBrowserTab[];
+}
+
 export interface IAgenticProcess extends IEntity {
   instruction_content?: string;
   asset_ref?: string;
   workdir?: string | null;
+  /** The browser tab this session works in (a `BrowserTab` id); null when none was given. */
+  browser_tab?: string | null;
   context_data?: Record<string, unknown>;
   /** The `Deployment` this run was launched through (`Deployment.launch`);
    *  null for a process not spawned from an Agent. */
@@ -1347,6 +1368,30 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   /** Process-local worker hook intent, persisted by the backend. */
   process_hook_events: HookEventType[] = [];
 
+  /** The browser tab this session works in (a `BrowserTab` id); null when none was given. */
+  browser_tab: string | null = null;
+
+  /** Give this session a tab: an open one (`target`, its id in the browser), a held row (`tab`), a new one
+   *  (`newUrl`, '' = blank) — or none at all (no argument). Its browser tools move there on their next call. */
+  async useTab(choice: { tab?: string; target?: string; newUrl?: string } = {}): Promise<string | null> {
+    const body =
+      choice.newUrl !== undefined
+        ? { new: choice.newUrl }
+        : choice.target
+          ? { target: choice.target }
+          : choice.tab
+            ? { tab: choice.tab }
+            : {};
+    const { browser_tab } = await this.post<{ browser_tab: string | null }>('use-tab', body);
+    this.browser_tab = browser_tab;
+    return browser_tab;
+  }
+
+  /** The session's browser and its open tabs, each with who holds it: what the tab card lists. */
+  async browserTabs(): Promise<SessionBrowserTabs> {
+    return this.get<SessionBrowserTabs>('browser-tabs');
+  }
+
   async setHook(event: HookEventType): Promise<boolean> {
     const response = await this.post<{ changed: boolean }>('set-hook', { event });
     await this.adoptHookChange(response.changed);
@@ -1870,6 +1915,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     this.resolved_llm_endpoint_typeid = entity.resolved_llm_endpoint_typeid ?? null;
     this.process_type = entity.process_type ?? null;
     this.shell_id = entity.shell_id;
+    this.browser_tab = entity.browser_tab ?? null;
     this.visible = entity.visible;
     // Default true so an entity that predates the field (or any caller that
     // doesn't set it) behaves exactly as today (PTY). Only an explicit `false`

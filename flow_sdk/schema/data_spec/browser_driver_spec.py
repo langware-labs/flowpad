@@ -126,6 +126,13 @@ class BrowserSpec(DataSpec):
     def id(self) -> str:
         return f"{self.app}:{self.profile}"
 
+    async def create_tab(self, url: str = ""):
+        """A new tab in this browser (a ``BrowserTab``, ready, held by nobody yet), opened in the background.
+        Give it to a session with ``AgenticProcess.use_tab``."""
+        from flow_sdk.core import browser_tabs  # noqa: PLC0415
+
+        return await browser_tabs.create(self.id, url)
+
     @computed_field  # type: ignore[prop-decorator]
     @property
     def pickable(self) -> bool:

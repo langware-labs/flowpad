@@ -55,3 +55,10 @@ export function useBrowserTab(browser: string, owner: string): BrowserTab | null
   const { data = [] } = useEntitiesQuery(browserTabsQuery);
   return (data as BrowserTab[]).find((tab) => tab.browser === browser && tab.owner === owner) ?? null;
 }
+
+/** The tab row with this id (a session's `browser_tab`); null for none. A session may hold several tabs, only one
+ *  of them current. */
+export function useBrowserTabById(id: string | null | undefined): BrowserTab | null {
+  const { data = [] } = useEntitiesQuery(browserTabsQuery);
+  return id ? ((data as BrowserTab[]).find((tab) => tab.id === id) ?? null) : null;
+}

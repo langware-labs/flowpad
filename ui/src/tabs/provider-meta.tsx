@@ -1,3 +1,4 @@
+import { SessionTabLine } from '@src/components/tabs/SessionTabLine';
 import { msg } from '@lingui/core/macro';
 import type { MessageDescriptor } from '@lingui/core';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -178,7 +179,13 @@ export const ProcessTabCard: React.FC<{
   const details = process && isAdvanced ? <ProcessInfoTooltip process={process} statusReason={statusReason} /> : null;
 
   if (!agent) {
-    if (details) return <div className="p-2.5">{details}</div>;
+    if (details)
+      return (
+        <div className="space-y-1.5 p-2.5">
+          {details}
+          {process && <SessionTabLine process={process} />}
+        </div>
+      );
     // A plain session, outside advanced mode: what it is doing and where.
     if (process) {
       return (
@@ -191,6 +198,7 @@ export const ProcessTabCard: React.FC<{
             <span> · {formatTimeAgoShort(process.updated_date)}</span>
           </p>
           {process.workdir && <WorkdirLine workdir={process.workdir} />}
+          <SessionTabLine process={process} />
         </div>
       );
     }
@@ -210,6 +218,11 @@ export const ProcessTabCard: React.FC<{
         <div className="border-t border-border p-2.5">{details}</div>
       ) : (
         process?.workdir && <WorkdirLine workdir={process.workdir} className="border-t border-border px-3 py-2" />
+      )}
+      {process && (
+        <div className="px-3 pb-2">
+          <SessionTabLine process={process} />
+        </div>
       )}
     </div>
   );
