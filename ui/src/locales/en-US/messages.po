@@ -730,6 +730,11 @@ msgstr "{0} connected"
 msgid "{0} connection failed"
 msgstr "{0} connection failed"
 
+#. placeholder {0}: channelOf(onChannel[0])
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "{0} contacts cannot join a Flowpad conversation: start a separate conversation with them."
+msgstr "{0} contacts cannot join a Flowpad conversation: start a separate conversation with them."
+
 #. placeholder {0}: target.split('/')[0]
 #: src/components/footer/MdSyncChip.tsx
 msgid "{0} copy behind"
@@ -1875,6 +1880,10 @@ msgstr "{label} is off on this hub"
 #: src/components/data-sources/source-form.ts
 msgid "{label} is required."
 msgstr "{label} is required."
+
+#: src/components/contact-picker/ContactPicker.tsx
+msgid "{label} only"
+msgstr "{label} only"
 
 #: src/components/search-index/ActivityProgressModal.tsx
 msgid "{label} records"
@@ -3202,6 +3211,11 @@ msgstr "7 days"
 msgid "80% Alert Threshold"
 msgstr "80% Alert Threshold"
 
+#. placeholder {0}: channelOf(onChannel[0])
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "A {0} conversation starts with one person."
+msgstr "A {0} conversation starts with one person."
+
 #: src/components/llm-endpoints/FundingProvenance.tsx
 msgid "a {label} key stored on this machine"
 msgstr "a {label} key stored on this machine"
@@ -3784,7 +3798,6 @@ msgstr "Activity"
 #: src/components/assets/editor/chart/chartControls.tsx
 #: src/components/assets/ProjectDependencyDialog.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
-#: src/components/conversation/MembersAvatarStack.tsx
 #: src/components/conversation/TaskParticipantsLine.tsx
 #: src/components/credentials-view/EnvFilesChip.tsx
 #: src/components/credentials/CredentialDialog.tsx
@@ -4466,6 +4479,7 @@ msgstr "agent"
 #: src/components/automations/automation-words.ts
 #: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/contact-picker/ContactPicker.tsx
+#: src/components/conversation/MembersAvatarStack.tsx
 #: src/components/home-tiles/HomeTiles.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/quick-create/registry.ts
@@ -6600,6 +6614,8 @@ msgstr "AWS region for Bedrock"
 #: src/components/collaboration/LiveSessionView.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
 #: src/components/git/GitSetupWizard.tsx
 #: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
@@ -6998,6 +7014,8 @@ msgstr "Browse the working directory"
 msgid "Browse…"
 msgstr "Browse…"
 
+#: src/components/browser/BrowserCard.tsx
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 #: src/components/footer/BrowserChip.tsx
 #: src/components/footer/HostedAppRow.tsx
 #: src/components/links/LinkMenu.tsx
@@ -7012,6 +7030,11 @@ msgstr "Browser name"
 #: src/components/links/BrowserProfileMenu.tsx
 msgid "Browser profile"
 msgstr "Browser profile"
+
+#. placeholder {0}: line.name
+#: src/components/data-sources/ChannelBrowserIcon.tsx
+msgid "Browser: {0}, connected"
+msgstr "Browser: {0}, connected"
 
 #: src/components/image-editor/SmartImageEditor.tsx
 msgid "Brush"
@@ -7407,7 +7430,7 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/assets/PushContextFolderDialog.tsx
 #: src/components/calendar-view/NewEventDialog.tsx
 #: src/components/contact-picker/AddProfileRow.tsx
-#: src/components/contact-picker/CreateContactsGroupDialog.tsx
+#: src/components/contact-picker/ContactsGroupDialog.tsx
 #: src/components/contact-picker/NewHelpDeskDialog.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 #: src/components/conversation/AutomateMessage.tsx
@@ -7705,6 +7728,10 @@ msgstr "Change answers"
 msgid "Change avatar"
 msgstr "Change avatar"
 
+#: src/components/data-sources/ChannelBrowserIcon.tsx
+msgid "Change browser"
+msgstr "Change browser"
+
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
 msgid "Change budget"
 msgstr "Change budget"
@@ -7718,6 +7745,8 @@ msgstr "Change chart"
 msgid "Change destination"
 msgstr "Change destination"
 
+#: src/components/tabs/TabStrip.tsx
+#: src/components/tabs/TabStrip.tsx
 #: src/components/webapp-display/WebAppIconPicker.tsx
 msgid "Change icon"
 msgstr "Change icon"
@@ -9577,6 +9606,7 @@ msgstr "connected"
 #: src/components/account/user-info.tsx
 #: src/components/connections-manager/connection-state-visual.ts
 #: src/components/connections-manager/credential-rows-view.tsx
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 msgid "Connected"
 msgstr "Connected"
@@ -9684,6 +9714,10 @@ msgstr "Contacts"
 #: src/i18n/type-labels.ts
 msgid "Contacts Group"
 msgstr "Contacts Group"
+
+#: src/components/contact-picker/ContactsGroupDialog.tsx
+msgid "Contacts group \"{trimmed}\" created"
+msgstr "Contacts group \"{trimmed}\" created"
 
 #: src/components/graph-view/ui/AccessTab.tsx
 msgid "Contained by"
@@ -10320,7 +10354,7 @@ msgstr "Could not change tags"
 msgid "Could not change the allocation"
 msgstr "Could not change the allocation"
 
-#: src/components/data-sources/ChannelBrowserLine.tsx
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 msgid "Could not change the browser"
 msgstr "Could not change the browser"
 
@@ -10841,7 +10875,7 @@ msgstr "Could not name the invites"
 #. placeholder {0}: a.label
 #. placeholder {0}: line.name
 #: src/components/assets/editor/task/TaskAttachments.tsx
-#: src/components/data-sources/ChannelBrowserLine.tsx
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 msgid "Could not open {0}"
 msgstr "Could not open {0}"
 
@@ -11368,6 +11402,7 @@ msgid "Could not send your answers"
 msgstr "Could not send your answers"
 
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "Could not send."
 msgstr "Could not send."
 
@@ -11857,7 +11892,7 @@ msgid "CPU:"
 msgstr "CPU:"
 
 #: src/components/automations/AutomationPage.tsx
-#: src/components/contact-picker/CreateContactsGroupDialog.tsx
+#: src/components/contact-picker/ContactsGroupDialog.tsx
 #: src/components/cron-view/CronForm.tsx
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
@@ -12528,7 +12563,7 @@ msgstr "default"
 #: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
 #: src/components/conversation/MessageFormCard.tsx
 #: src/components/credentials/VariableDetails.tsx
-#: src/components/data-sources/ChannelBrowserLine.tsx
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 #: src/components/links/LinkMenu.tsx
 #: src/components/project-home/HomeCustomizationCard.tsx
 #: src/components/terminal/openers/AskInstallOneOfDialog.tsx
@@ -12547,7 +12582,7 @@ msgstr "Default — dropped unless a rule matches"
 msgid "Default — the number's fallback"
 msgstr "Default — the number's fallback"
 
-#: src/components/data-sources/ChannelBrowserLine.tsx
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 msgid "Default · {selectedName}"
 msgstr "Default · {selectedName}"
 
@@ -12904,6 +12939,10 @@ msgstr "Delete for everyone"
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Delete for everyone — permanent"
 msgstr "Delete for everyone — permanent"
+
+#: src/components/contact-picker/ContactsGroupDialog.tsx
+msgid "Delete group"
+msgstr "Delete group"
 
 #: src/components/hooks-view/HooksBrowser.tsx
 #: src/pages/live-status/LiveStatus.tsx
@@ -13305,8 +13344,8 @@ msgid "Design a pricing page"
 msgstr "Design a pricing page"
 
 #: src/components/help/AskForHelpButton.tsx
-msgid "Desk tickets"
-msgstr "Desk tickets"
+#~ msgid "Desk tickets"
+#~ msgstr "Desk tickets"
 
 #: src/components/top-nav-bar/RuntimeChip.tsx
 #: src/components/version-popover/version-popover.tsx
@@ -13718,6 +13757,7 @@ msgstr "Discovering {typeLabel}…"
 msgid "Disk I/O backend"
 msgstr "Disk I/O backend"
 
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/conversation/PrivateMessageFrame.tsx
 #: src/components/diagnose/diagnosis-action-buttons.tsx
 #: src/components/diagnose/diagnosis-action-buttons.tsx
@@ -13905,7 +13945,6 @@ msgstr "done"
 #: src/components/automations/AutomationsList.tsx
 #: src/components/calendar-view/AutomationRunPanel.tsx
 #: src/components/calendar-view/run-words.ts
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/contact-picker/AddressBookButton.tsx
 #: src/components/contact-picker/ContactsDialog.tsx
 #: src/components/conversation/ContactDialog.tsx
@@ -14278,7 +14317,7 @@ msgstr "e.g. 0fa1a8c2-7b1d-4d6c-9d4e-b3e6c2f1d8aa"
 msgid "e.g. Alex"
 msgstr "e.g. Alex"
 
-#: src/components/contact-picker/CreateContactsGroupDialog.tsx
+#: src/components/contact-picker/ContactsGroupDialog.tsx
 msgid "e.g. My class"
 msgstr "e.g. My class"
 
@@ -15659,7 +15698,7 @@ msgstr "Failed to create"
 msgid "Failed to create artifact"
 msgstr "Failed to create artifact"
 
-#: src/components/contact-picker/CreateContactsGroupDialog.tsx
+#: src/components/contact-picker/ContactsGroupDialog.tsx
 msgid "Failed to create contacts group"
 msgstr "Failed to create contacts group"
 
@@ -15703,6 +15742,10 @@ msgstr "Failed to Delete"
 #: src/components/api-keys-view/use-user-api-keys.ts
 msgid "Failed to delete API key"
 msgstr "Failed to delete API key"
+
+#: src/components/contact-picker/ContactsGroupDialog.tsx
+msgid "Failed to delete contacts group"
+msgstr "Failed to delete contacts group"
 
 #: src/components/hooks-view/HooksBrowser.tsx
 #: src/components/hooks-view/HooksBrowser.tsx
@@ -15894,6 +15937,10 @@ msgstr "Failed to reveal"
 #: src/components/hooks-view/hooks-view.tsx
 msgid "Failed to Save"
 msgstr "Failed to Save"
+
+#: src/components/contact-picker/ContactsGroupDialog.tsx
+msgid "Failed to save contacts group"
+msgstr "Failed to save contacts group"
 
 #: src/components/account/secrets-section.tsx
 msgid "Failed to save secret"
@@ -16810,6 +16857,10 @@ msgstr "Flowpad's assistant is fixing the app"
 msgid "Flowpad's number · linked sender"
 msgstr "Flowpad's number · linked sender"
 
+#: src/components/browser/BrowserCard.tsx
+msgid "Flowpad's own profile"
+msgstr "Flowpad's own profile"
+
 #: src/components/webapp-display/AppLifecyclePanel.tsx
 msgid "Flowpad's setup comes first"
 msgstr "Flowpad's setup comes first"
@@ -17664,7 +17715,7 @@ msgstr "Group Events"
 msgid "Group keys into a credential"
 msgstr "Group keys into a credential"
 
-#: src/components/contact-picker/CreateContactsGroupDialog.tsx
+#: src/components/contact-picker/ContactsGroupDialog.tsx
 msgid "Group name"
 msgstr "Group name"
 
@@ -17959,8 +18010,8 @@ msgid "Hide all types"
 msgstr "Hide all types"
 
 #: src/components/conversation/ConversationTasksPanel.tsx
-msgid "Hide details"
-msgstr "Hide details"
+#~ msgid "Hide details"
+#~ msgstr "Hide details"
 
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Hide empty"
@@ -21827,7 +21878,7 @@ msgid "members"
 msgstr "members"
 
 #: src/components/account/organization-panel.tsx
-#: src/components/contact-picker/CreateContactsGroupDialog.tsx
+#: src/components/contact-picker/ContactsGroupDialog.tsx
 #: src/components/entity-card/entity-card-rows.ts
 #: src/components/organization/org-node-management.tsx
 #: src/components/organization/org-node-management.tsx
@@ -22876,7 +22927,7 @@ msgstr "New Claude Session"
 msgid "New code"
 msgstr "New code"
 
-#: src/components/contact-picker/CreateContactsGroupDialog.tsx
+#: src/components/contact-picker/ContactsGroupDialog.tsx
 msgid "New contacts group"
 msgstr "New contacts group"
 
@@ -24875,6 +24926,7 @@ msgid "none"
 msgstr "none"
 
 #: src/components/assets/editor/mcp/McpViewer.tsx
+#: src/components/browser/BrowserCard.tsx
 #: src/components/capabilities-view/CapabilitiesView.tsx
 #: src/components/graph-view/ui/FilterChips.tsx
 #: src/pages/live-status/LiveStatus.tsx
@@ -25056,6 +25108,7 @@ msgstr "not fired yet"
 msgid "not found"
 msgstr "not found"
 
+#: src/components/browser/BrowserCard.tsx
 #: src/components/credentials-view/EnvFilesChip.tsx
 #: src/pages/entry/entry-shell.tsx
 #: src/pages/hub-home/HubHome.tsx
@@ -25190,6 +25243,10 @@ msgstr "Not pushed yet"
 msgid "not reachable"
 msgstr "not reachable"
 
+#: src/components/data-sources/ChannelBrowserIcon.tsx
+msgid "not read yet"
+msgstr "not read yet"
+
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/MessageRulePage.tsx
 msgid "Not ready to save"
@@ -25247,6 +25304,7 @@ msgid "not running"
 msgstr "not running"
 
 #: src/components/assets/editor/app-profile/AppEditor.tsx
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 msgid "Not running"
 msgstr "Not running"
 
@@ -26222,6 +26280,7 @@ msgstr "Oops! Page not found"
 #: src/components/conversation/SessionCard.tsx
 #: src/components/conversation/task-it.tsx
 #: src/components/data-sources/channel-browser.ts
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 #: src/components/diagnose/diagnosis-details.tsx
 #: src/components/entity-context/EntityContextPanel.tsx
 #: src/components/footer/ActivityDetailsModal.tsx
@@ -26472,7 +26531,7 @@ msgstr "Open comment"
 msgid "Open connections"
 msgstr "Open connections"
 
-#: src/components/contacts/PersonName.tsx
+#: src/components/contacts/ContactName.tsx
 #: src/components/my-tasks/MyTasksView.tsx
 #: src/components/stakeholders/StakeholderMenu.tsx
 msgid "Open contact"
@@ -28250,7 +28309,7 @@ msgstr "Pick a deployment"
 msgid "Pick a flow from the left menu, or create one with “+ New flow”."
 msgstr "Pick a flow from the left menu, or create one with “+ New flow”."
 
-#: src/components/contact-picker/CreateContactsGroupDialog.tsx
+#: src/components/contact-picker/ContactsGroupDialog.tsx
 msgid "Pick a group in any conversation to add all its members at once."
 msgstr "Pick a group in any conversation to add all its members at once."
 
@@ -28393,6 +28452,7 @@ msgid "picked up"
 msgstr "picked up"
 
 #: src/components/conversation/conversation-category.ts
+#: src/components/conversation/TicketStatusControl.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
 msgid "Picked up"
 msgstr "Picked up"
@@ -28402,8 +28462,6 @@ msgid "Picked up by {by}"
 msgstr "Picked up by {by}"
 
 #: src/components/conversation/conversation-category.ts
-#: src/components/conversation/TicketStatusControl.tsx
-#: src/components/help/AskForHelpButton.tsx
 msgid "Picked up by you"
 msgstr "Picked up by you"
 
@@ -28907,6 +28965,7 @@ msgid "Processes (pid)"
 msgstr "Processes (pid)"
 
 #: src/components/account/user-info.tsx
+#: src/components/browser/BrowserCard.tsx
 msgid "Profile"
 msgstr "Profile"
 
@@ -29796,6 +29855,10 @@ msgstr "Re-scan"
 #: src/components/search-index/SweepOrphansDialog.tsx
 msgid "Re-scan now"
 msgstr "Re-scan now"
+
+#: src/components/contact-picker/ContactPicker.tsx
+msgid "Reachable on {label} only: start a new conversation to write to them"
+msgstr "Reachable on {label} only: start a new conversation to write to them"
 
 #: src/components/conversation/MessageActionsMenu.tsx
 msgid "React"
@@ -31365,6 +31428,10 @@ msgstr "Reset machine"
 msgid "Reset setup"
 msgstr "Reset setup"
 
+#: src/components/tabs/TabIconPicker.tsx
+msgid "Reset to {typeTitle}"
+msgstr "Reset to {typeTitle}"
+
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
 msgid "Reset to project"
 msgstr "Reset to project"
@@ -32586,7 +32653,9 @@ msgstr "Sandbox upgraded"
 #: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/MessageRulePage.tsx
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
 #: src/components/contact-picker/AddProfileRow.tsx
+#: src/components/contact-picker/ContactsGroupDialog.tsx
 #: src/components/credentials/CredentialDialog.tsx
 #: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/cron-view/CronForm.tsx
@@ -32630,6 +32699,10 @@ msgstr "Save and run once now"
 #: src/components/notes/QuickPromptsMenu.tsx
 msgid "Save as a quick prompt"
 msgstr "Save as a quick prompt"
+
+#: src/components/conversation/ParticipantsLine.tsx
+msgid "Save as group"
+msgstr "Save as group"
 
 #: src/components/image-editor/SmartImageEditor.tsx
 msgid "Save as new file"
@@ -33055,6 +33128,11 @@ msgstr "Sealed on this computer for each recipient's Flowpad — only they can o
 msgid "Search"
 msgstr "Search"
 
+#. placeholder {0}: LUCIDE_ICON_NAMES.length.toLocaleString()
+#: src/components/ui/icon-picker.tsx
+msgid "Search {0} icons"
+msgstr "Search {0} icons"
+
 #: src/components/assets/editor/task/OwnerButton.tsx
 #: src/components/conversation/task-it.tsx
 #: src/components/conversation/TaskParticipantsLine.tsx
@@ -33145,8 +33223,8 @@ msgid "Search icons"
 msgstr "Search icons"
 
 #: src/components/ui/icon-picker.tsx
-msgid "Search icons…"
-msgstr "Search icons…"
+#~ msgid "Search icons…"
+#~ msgstr "Search icons…"
 
 #: src/hooks/use-rag-roots.tsx
 msgid "Search index"
@@ -33713,6 +33791,11 @@ msgstr "Send securely"
 msgid "Send the agent's answer to the person"
 msgstr "Send the agent's answer to the person"
 
+#. placeholder {0}: channelOf(onChannel[0])
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "Send the files once the {0} conversation is open."
+msgstr "Send the files once the {0} conversation is open."
+
 #: src/components/conversation/MessageComposer.tsx
 msgid "Send the first message to start the conversation, then a live session can run"
 msgstr "Send the first message to start the conversation, then a live session can run"
@@ -34214,6 +34297,7 @@ msgstr "Set the value in the agent's Settings, under Environment."
 #: src/components/capabilities-view/CapabilitiesView.tsx
 #: src/components/credentials-view/SecretVaultPanel.tsx
 #: src/components/data-sources/channel-browser.ts
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 #: src/components/data-sources/SourceSetupButton.tsx
 #: src/components/footer/BrowserChip.tsx
 #: src/components/footer/SecretManagerChip.tsx
@@ -34825,8 +34909,8 @@ msgid "Show detail panel"
 msgstr "Show detail panel"
 
 #: src/components/conversation/ConversationTasksPanel.tsx
-msgid "Show details"
-msgstr "Show details"
+#~ msgid "Show details"
+#~ msgstr "Show details"
 
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "Show each channel"
@@ -34952,13 +35036,17 @@ msgstr "Show system projects"
 msgid "Show system skills"
 msgstr "Show system skills"
 
+#: src/components/data-sources/ChannelBrowserIcon.tsx
+msgid "Show tab"
+msgstr "Show tab"
+
 #: src/components/conversation/GuestMessageLine.tsx
 msgid "Show text"
 msgstr "Show text"
 
 #: src/components/conversation/ConversationTasksPanel.tsx
-msgid "Show the message it was made from"
-msgstr "Show the message it was made from"
+#~ msgid "Show the message it was made from"
+#~ msgstr "Show the message it was made from"
 
 #: src/components/entity-execution-panel/TurnFilesChips.tsx
 msgid "Show the other files this turn touched"
@@ -35092,6 +35180,7 @@ msgstr "Sign {title} out on this computer, in every terminal"
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/data-sources/channel-browser.ts
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/help/AskForHelpDialog.tsx
@@ -35270,6 +35359,7 @@ msgid "Sign-in wasn't completed. Try again when you're ready."
 msgstr "Sign-in wasn't completed. Try again when you're ready."
 
 #: src/components/credentials-view/CredentialView.tsx
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 #: src/components/footer/SecretManagerChip.tsx
 msgid "signed in"
 msgstr "signed in"
@@ -36283,6 +36373,7 @@ msgstr "status"
 #: src/components/asset-counters/hub-counters.tsx
 #: src/components/asset-counters/StatChips.tsx
 #: src/components/assets/editor/task/DelegationBlock.tsx
+#: src/components/browser/BrowserCard.tsx
 #: src/components/connections-manager.tsx
 #: src/components/conversation/DiagnosisCard.tsx
 #: src/components/conversation/ItSendTable.tsx
@@ -36976,6 +37067,10 @@ msgstr "Tab failed to open"
 msgid "Table"
 msgstr "Table"
 
+#: src/components/browser/BrowserCard.tsx
+msgid "Tabs"
+msgstr "Tabs"
+
 #: src/components/project-deployments/DeploymentContext.tsx
 msgid "tag"
 msgstr "tag"
@@ -37160,7 +37255,6 @@ msgstr "Tasks of this conversation"
 
 #: src/components/account/organization-panel.tsx
 #: src/components/contact-picker/ContactPicker.tsx
-#: src/components/conversation/MembersAvatarStack.tsx
 #: src/components/conversation/MembersAvatarStack.tsx
 #: src/components/conversation/TicketPage.tsx
 #: src/components/conversation/TicketPage.tsx
@@ -38479,6 +38573,10 @@ msgstr "These conversations exist only on this device."
 msgid "These installers are for 64-bit Intel/AMD (x86_64) Linux."
 msgstr "These installers are for 64-bit Intel/AMD (x86_64) Linux."
 
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "These people are on different channels: start one conversation per channel."
+msgstr "These people are on different channels: start one conversation per channel."
+
 #: src/components/automations/AutomationPage.tsx
 msgid "These react to what a coding agent is doing — before a tool runs, when a turn ends — and decide in code. Each is a folder with a record.json and a trigger.py."
 msgstr "These react to what a coding agent is doing — before a tool runs, when a turn ends — and decide in code. Each is a folder with a record.json and a trigger.py."
@@ -39644,8 +39742,8 @@ msgid "Ticket status"
 msgstr "Ticket status"
 
 #: src/components/conversation/TicketStatusControl.tsx
-msgid "Ticket status — click to change"
-msgstr "Ticket status — click to change"
+#~ msgid "Ticket status — click to change"
+#~ msgstr "Ticket status — click to change"
 
 #: src/components/helpdesk/HelpDeskPage.tsx
 msgid "Tickets"
@@ -40666,7 +40764,6 @@ msgid "Untitled event"
 msgstr "Untitled event"
 
 #: src/components/help/AskForHelpButton.tsx
-#: src/components/help/AskForHelpButton.tsx
 #: src/components/help/MyHelpRequests.tsx
 #: src/components/my-tasks/MyTasksView.tsx
 msgid "Untitled request"
@@ -41175,6 +41272,7 @@ msgstr "Used / cap"
 msgid "Used assets"
 msgstr "Used assets"
 
+#: src/components/browser/BrowserCard.tsx
 #: src/components/connections-manager.tsx
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
 #: src/components/llm-endpoints/LlmEndpointsList.tsx
@@ -41549,6 +41647,7 @@ msgid "View Claude Code settings across user, project, and local scopes"
 msgstr "View Claude Code settings across user, project, and local scopes"
 
 #: src/components/contact-picker/ContactPicker.tsx
+#: src/components/contact-picker/ContactPicker.tsx
 #: src/components/contact-picker/ContactRows.tsx
 msgid "View contact details"
 msgstr "View contact details"
@@ -41680,6 +41779,7 @@ msgstr "visible"
 msgid "Visitor"
 msgstr "Visitor"
 
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 #: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 msgid "waiting"
 msgstr "waiting"
@@ -41747,8 +41847,8 @@ msgid "Waiting for keychain approval…"
 msgstr "Waiting for keychain approval…"
 
 #: src/components/help/AskForHelpButton.tsx
-msgid "Waiting for pickup"
-msgstr "Waiting for pickup"
+#~ msgid "Waiting for pickup"
+#~ msgstr "Waiting for pickup"
 
 #: src/components/conversation/MessageBubble.tsx
 msgid "Waiting for sign-in"
@@ -43362,50 +43462,3 @@ msgstr "Zoom in"
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
 msgid "Zoom out"
 msgstr "Zoom out"
-
-#: src/components/contact-picker/ContactsGroupDialog.tsx
-msgid "Delete group"
-msgstr "Delete group"
-
-#: src/components/contact-picker/ContactsGroupDialog.tsx
-msgid "Failed to delete contacts group"
-msgstr "Failed to delete contacts group"
-
-#: src/components/contact-picker/ContactsGroupDialog.tsx
-msgid "Failed to save contacts group"
-msgstr "Failed to save contacts group"
-
-#: src/components/conversation/ParticipantsLine.tsx
-msgid "Save as group"
-msgstr "Save as group"
-
-#: src/components/contact-picker/ContactsGroupDialog.tsx
-msgid "Contacts group \"{trimmed}\" created"
-msgstr "Contacts group \"{trimmed}\" created"
-
-#: src/components/contact-picker/ContactPicker.tsx
-msgid "{label} only"
-msgstr "{label} only"
-
-#: src/components/contact-picker/ContactPicker.tsx
-msgid "Reachable on {label} only: start a new conversation to write to them"
-msgstr "Reachable on {label} only: start a new conversation to write to them"
-
-#. placeholder {0}: channelOf(onChannel[0])
-#: src/components/new-conversation-dialog/NewConversationDialog.tsx
-msgid "{0} contacts cannot join a Flowpad conversation: start a separate conversation with them."
-msgstr "{0} contacts cannot join a Flowpad conversation: start a separate conversation with them."
-
-#. placeholder {0}: channelOf(onChannel[0])
-#: src/components/new-conversation-dialog/NewConversationDialog.tsx
-msgid "A {0} conversation starts with one person."
-msgstr "A {0} conversation starts with one person."
-
-#. placeholder {0}: channelOf(onChannel[0])
-#: src/components/new-conversation-dialog/NewConversationDialog.tsx
-msgid "Send the files once the {0} conversation is open."
-msgstr "Send the files once the {0} conversation is open."
-
-#: src/components/new-conversation-dialog/NewConversationDialog.tsx
-msgid "These people are on different channels: start one conversation per channel."
-msgstr "These people are on different channels: start one conversation per channel."

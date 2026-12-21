@@ -730,6 +730,11 @@ msgstr "{0} מחובר"
 msgid "{0} connection failed"
 msgstr "החיבור ל{0} נכשל"
 
+#. placeholder {0}: channelOf(onChannel[0])
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "{0} contacts cannot join a Flowpad conversation: start a separate conversation with them."
+msgstr "אנשי קשר ב-{0} לא יכולים להצטרף לשיחת Flowpad: התחילו איתם שיחה נפרדת."
+
 #. placeholder {0}: target.split('/')[0]
 #: src/components/footer/MdSyncChip.tsx
 msgid "{0} copy behind"
@@ -1875,6 +1880,10 @@ msgstr "{label} כבוי ב-hub הזה"
 #: src/components/data-sources/source-form.ts
 msgid "{label} is required."
 msgstr "{label} הוא שדה חובה."
+
+#: src/components/contact-picker/ContactPicker.tsx
+msgid "{label} only"
+msgstr "רק ב-{label}"
 
 #: src/components/search-index/ActivityProgressModal.tsx
 msgid "{label} records"
@@ -3202,6 +3211,11 @@ msgstr "7 ימים"
 msgid "80% Alert Threshold"
 msgstr "סף התראה 80%"
 
+#. placeholder {0}: channelOf(onChannel[0])
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "A {0} conversation starts with one person."
+msgstr "שיחה ב-{0} מתחילה עם אדם אחד."
+
 #: src/components/llm-endpoints/FundingProvenance.tsx
 msgid "a {label} key stored on this machine"
 msgstr "מפתח {label} שמור במחשב הזה"
@@ -3784,7 +3798,6 @@ msgstr "פעילות"
 #: src/components/assets/editor/chart/chartControls.tsx
 #: src/components/assets/ProjectDependencyDialog.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
-#: src/components/conversation/MembersAvatarStack.tsx
 #: src/components/conversation/TaskParticipantsLine.tsx
 #: src/components/credentials-view/EnvFilesChip.tsx
 #: src/components/credentials/CredentialDialog.tsx
@@ -4466,6 +4479,7 @@ msgstr "סוכן"
 #: src/components/automations/automation-words.ts
 #: src/components/automations/blocks/ThenBlock.tsx
 #: src/components/contact-picker/ContactPicker.tsx
+#: src/components/conversation/MembersAvatarStack.tsx
 #: src/components/home-tiles/HomeTiles.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/quick-create/registry.ts
@@ -6600,6 +6614,8 @@ msgstr "אזור AWS עבור Bedrock"
 #: src/components/collaboration/LiveSessionView.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
 #: src/components/git/GitSetupWizard.tsx
 #: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
@@ -6998,6 +7014,8 @@ msgstr "עיון בתיקיית העבודה"
 msgid "Browse…"
 msgstr "דפדפו…"
 
+#: src/components/browser/BrowserCard.tsx
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 #: src/components/footer/BrowserChip.tsx
 #: src/components/footer/HostedAppRow.tsx
 #: src/components/links/LinkMenu.tsx
@@ -7012,6 +7030,11 @@ msgstr "שם הדפדפן"
 #: src/components/links/BrowserProfileMenu.tsx
 msgid "Browser profile"
 msgstr "פרופיל דפדפן"
+
+#. placeholder {0}: line.name
+#: src/components/data-sources/ChannelBrowserIcon.tsx
+msgid "Browser: {0}, connected"
+msgstr ""
 
 #: src/components/image-editor/SmartImageEditor.tsx
 msgid "Brush"
@@ -7407,7 +7430,7 @@ msgstr "לא ניתן לעדכן כרגע — מוצגת הרשימה שסונכ
 #: src/components/assets/PushContextFolderDialog.tsx
 #: src/components/calendar-view/NewEventDialog.tsx
 #: src/components/contact-picker/AddProfileRow.tsx
-#: src/components/contact-picker/CreateContactsGroupDialog.tsx
+#: src/components/contact-picker/ContactsGroupDialog.tsx
 #: src/components/contact-picker/NewHelpDeskDialog.tsx
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 #: src/components/conversation/AutomateMessage.tsx
@@ -7705,6 +7728,10 @@ msgstr "שינוי תשובות"
 msgid "Change avatar"
 msgstr "החלפת תמונה"
 
+#: src/components/data-sources/ChannelBrowserIcon.tsx
+msgid "Change browser"
+msgstr ""
+
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
 msgid "Change budget"
 msgstr "שינוי תקציב"
@@ -7718,6 +7745,8 @@ msgstr "שינוי התרשים"
 msgid "Change destination"
 msgstr "שינוי יעד"
 
+#: src/components/tabs/TabStrip.tsx
+#: src/components/tabs/TabStrip.tsx
 #: src/components/webapp-display/WebAppIconPicker.tsx
 msgid "Change icon"
 msgstr "שינוי סמל"
@@ -9577,6 +9606,7 @@ msgstr "מחובר"
 #: src/components/account/user-info.tsx
 #: src/components/connections-manager/connection-state-visual.ts
 #: src/components/connections-manager/credential-rows-view.tsx
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 msgid "Connected"
 msgstr "מחובר"
@@ -9684,6 +9714,10 @@ msgstr "אנשי קשר"
 #: src/i18n/type-labels.ts
 msgid "Contacts Group"
 msgstr "קבוצת אנשי קשר"
+
+#: src/components/contact-picker/ContactsGroupDialog.tsx
+msgid "Contacts group \"{trimmed}\" created"
+msgstr "קבוצת אנשי קשר \"{trimmed}\" נוצרה"
 
 #: src/components/graph-view/ui/AccessTab.tsx
 msgid "Contained by"
@@ -10320,7 +10354,7 @@ msgstr "לא ניתן היה לשנות תגיות"
 msgid "Could not change the allocation"
 msgstr "לא ניתן לשנות את ההקצאה"
 
-#: src/components/data-sources/ChannelBrowserLine.tsx
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 msgid "Could not change the browser"
 msgstr ""
 
@@ -10841,7 +10875,7 @@ msgstr "לא ניתן היה לתת שמות להזמנות"
 #. placeholder {0}: a.label
 #. placeholder {0}: line.name
 #: src/components/assets/editor/task/TaskAttachments.tsx
-#: src/components/data-sources/ChannelBrowserLine.tsx
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 msgid "Could not open {0}"
 msgstr "לא ניתן היה לפתוח את {0}"
 
@@ -11368,6 +11402,7 @@ msgid "Could not send your answers"
 msgstr "שליחת התשובות שלכם נכשלה"
 
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "Could not send."
 msgstr "לא ניתן היה לשלוח."
 
@@ -11857,7 +11892,7 @@ msgid "CPU:"
 msgstr "מעבד:"
 
 #: src/components/automations/AutomationPage.tsx
-#: src/components/contact-picker/CreateContactsGroupDialog.tsx
+#: src/components/contact-picker/ContactsGroupDialog.tsx
 #: src/components/cron-view/CronForm.tsx
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
@@ -12528,7 +12563,7 @@ msgstr "ברירת מחדל"
 #: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
 #: src/components/conversation/MessageFormCard.tsx
 #: src/components/credentials/VariableDetails.tsx
-#: src/components/data-sources/ChannelBrowserLine.tsx
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 #: src/components/links/LinkMenu.tsx
 #: src/components/project-home/HomeCustomizationCard.tsx
 #: src/components/terminal/openers/AskInstallOneOfDialog.tsx
@@ -12547,7 +12582,7 @@ msgstr "ברירת מחדל — נזרק אלא אם כלל מתאים"
 msgid "Default — the number's fallback"
 msgstr "ברירת מחדל — הגיבוי של המספר"
 
-#: src/components/data-sources/ChannelBrowserLine.tsx
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 msgid "Default · {selectedName}"
 msgstr ""
 
@@ -12904,6 +12939,10 @@ msgstr "מחקו לכל אחד"
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Delete for everyone — permanent"
 msgstr "מחקו לכל אחד — קבוע"
+
+#: src/components/contact-picker/ContactsGroupDialog.tsx
+msgid "Delete group"
+msgstr "מחיקת הקבוצה"
 
 #: src/components/hooks-view/HooksBrowser.tsx
 #: src/pages/live-status/LiveStatus.tsx
@@ -13305,8 +13344,8 @@ msgid "Design a pricing page"
 msgstr "עצבו דף תמחור"
 
 #: src/components/help/AskForHelpButton.tsx
-msgid "Desk tickets"
-msgstr ""
+#~ msgid "Desk tickets"
+#~ msgstr ""
 
 #: src/components/top-nav-bar/RuntimeChip.tsx
 #: src/components/version-popover/version-popover.tsx
@@ -13718,6 +13757,7 @@ msgstr "מגלה {typeLabel}…"
 msgid "Disk I/O backend"
 msgstr "מנוע קלט/פלט לדיסק"
 
+#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/conversation/PrivateMessageFrame.tsx
 #: src/components/diagnose/diagnosis-action-buttons.tsx
 #: src/components/diagnose/diagnosis-action-buttons.tsx
@@ -13905,7 +13945,6 @@ msgstr "הושלם"
 #: src/components/automations/AutomationsList.tsx
 #: src/components/calendar-view/AutomationRunPanel.tsx
 #: src/components/calendar-view/run-words.ts
-#: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/contact-picker/AddressBookButton.tsx
 #: src/components/contact-picker/ContactsDialog.tsx
 #: src/components/conversation/ContactDialog.tsx
@@ -14278,7 +14317,7 @@ msgstr "לדוגמה 0fa1a8c2-7b1d-4d6c-9d4e-b3e6c2f1d8aa"
 msgid "e.g. Alex"
 msgstr "לדוגמא Alex"
 
-#: src/components/contact-picker/CreateContactsGroupDialog.tsx
+#: src/components/contact-picker/ContactsGroupDialog.tsx
 msgid "e.g. My class"
 msgstr "למשל, הכיתה שלי"
 
@@ -15659,7 +15698,7 @@ msgstr "יצירה נכשלה"
 msgid "Failed to create artifact"
 msgstr "נכשל ליצור ארטיפקט"
 
-#: src/components/contact-picker/CreateContactsGroupDialog.tsx
+#: src/components/contact-picker/ContactsGroupDialog.tsx
 msgid "Failed to create contacts group"
 msgstr "יצירת קבוצת אנשי קשר נכשלה"
 
@@ -15703,6 +15742,10 @@ msgstr "כישלון במחיקה"
 #: src/components/api-keys-view/use-user-api-keys.ts
 msgid "Failed to delete API key"
 msgstr "הייתה שגיאה במחיקת מפתח API"
+
+#: src/components/contact-picker/ContactsGroupDialog.tsx
+msgid "Failed to delete contacts group"
+msgstr "מחיקת קבוצת אנשי הקשר נכשלה"
 
 #: src/components/hooks-view/HooksBrowser.tsx
 #: src/components/hooks-view/HooksBrowser.tsx
@@ -15894,6 +15937,10 @@ msgstr "ההצגה בתיקייה נכשלה"
 #: src/components/hooks-view/hooks-view.tsx
 msgid "Failed to Save"
 msgstr "כישלון בשמירה"
+
+#: src/components/contact-picker/ContactsGroupDialog.tsx
+msgid "Failed to save contacts group"
+msgstr "שמירת קבוצת אנשי הקשר נכשלה"
 
 #: src/components/account/secrets-section.tsx
 msgid "Failed to save secret"
@@ -16810,6 +16857,10 @@ msgstr "העוזר של Flowpad מתקן את האפליקציה"
 msgid "Flowpad's number · linked sender"
 msgstr "מספר Flowpad · שולח מקושר"
 
+#: src/components/browser/BrowserCard.tsx
+msgid "Flowpad's own profile"
+msgstr ""
+
 #: src/components/webapp-display/AppLifecyclePanel.tsx
 msgid "Flowpad's setup comes first"
 msgstr "קודם כול ההגדרה של Flowpad"
@@ -17664,7 +17715,7 @@ msgstr "אירועים בקבוצה"
 msgid "Group keys into a credential"
 msgstr "קיבוץ מפתחות לפרטי גישה"
 
-#: src/components/contact-picker/CreateContactsGroupDialog.tsx
+#: src/components/contact-picker/ContactsGroupDialog.tsx
 msgid "Group name"
 msgstr "שם הקבוצה"
 
@@ -17959,8 +18010,8 @@ msgid "Hide all types"
 msgstr "הסתירו את כל הסוגים"
 
 #: src/components/conversation/ConversationTasksPanel.tsx
-msgid "Hide details"
-msgstr ""
+#~ msgid "Hide details"
+#~ msgstr ""
 
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Hide empty"
@@ -21827,7 +21878,7 @@ msgid "members"
 msgstr "חברים"
 
 #: src/components/account/organization-panel.tsx
-#: src/components/contact-picker/CreateContactsGroupDialog.tsx
+#: src/components/contact-picker/ContactsGroupDialog.tsx
 #: src/components/entity-card/entity-card-rows.ts
 #: src/components/organization/org-node-management.tsx
 #: src/components/organization/org-node-management.tsx
@@ -22876,7 +22927,7 @@ msgstr "סשן Claude חדש"
 msgid "New code"
 msgstr "קוד חדש"
 
-#: src/components/contact-picker/CreateContactsGroupDialog.tsx
+#: src/components/contact-picker/ContactsGroupDialog.tsx
 msgid "New contacts group"
 msgstr "קבוצת אנשי קשר חדשה"
 
@@ -24875,6 +24926,7 @@ msgid "none"
 msgstr "ללא"
 
 #: src/components/assets/editor/mcp/McpViewer.tsx
+#: src/components/browser/BrowserCard.tsx
 #: src/components/capabilities-view/CapabilitiesView.tsx
 #: src/components/graph-view/ui/FilterChips.tsx
 #: src/pages/live-status/LiveStatus.tsx
@@ -25056,6 +25108,7 @@ msgstr "עדיין לא הופעל"
 msgid "not found"
 msgstr "לא נמצא"
 
+#: src/components/browser/BrowserCard.tsx
 #: src/components/credentials-view/EnvFilesChip.tsx
 #: src/pages/entry/entry-shell.tsx
 #: src/pages/hub-home/HubHome.tsx
@@ -25190,6 +25243,10 @@ msgstr "עדיין לא נדחף"
 msgid "not reachable"
 msgstr "לא נגיש"
 
+#: src/components/data-sources/ChannelBrowserIcon.tsx
+msgid "not read yet"
+msgstr ""
+
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/MessageRulePage.tsx
 msgid "Not ready to save"
@@ -25247,6 +25304,7 @@ msgid "not running"
 msgstr "לא פועלת"
 
 #: src/components/assets/editor/app-profile/AppEditor.tsx
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 msgid "Not running"
 msgstr "לא פועלת"
 
@@ -26222,6 +26280,7 @@ msgstr "אופס! הדף לא נמצא"
 #: src/components/conversation/SessionCard.tsx
 #: src/components/conversation/task-it.tsx
 #: src/components/data-sources/channel-browser.ts
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 #: src/components/diagnose/diagnosis-details.tsx
 #: src/components/entity-context/EntityContextPanel.tsx
 #: src/components/footer/ActivityDetailsModal.tsx
@@ -26472,7 +26531,7 @@ msgstr "פתחו הערה"
 msgid "Open connections"
 msgstr "פתחו את החיבורים"
 
-#: src/components/contacts/PersonName.tsx
+#: src/components/contacts/ContactName.tsx
 #: src/components/my-tasks/MyTasksView.tsx
 #: src/components/stakeholders/StakeholderMenu.tsx
 msgid "Open contact"
@@ -28250,7 +28309,7 @@ msgstr "בחירת פריסה"
 msgid "Pick a flow from the left menu, or create one with “+ New flow”."
 msgstr "בחרו זרימה מהתפריט השמאלי, או צרו חדשה עם “+ זרימה חדשה”."
 
-#: src/components/contact-picker/CreateContactsGroupDialog.tsx
+#: src/components/contact-picker/ContactsGroupDialog.tsx
 msgid "Pick a group in any conversation to add all its members at once."
 msgstr "ניתן לבחור קבוצה בכל שיחה כדי להוסיף את כל החברים שלה בבת אחת."
 
@@ -28393,6 +28452,7 @@ msgid "picked up"
 msgstr ""
 
 #: src/components/conversation/conversation-category.ts
+#: src/components/conversation/TicketStatusControl.tsx
 #: src/components/helpdesk/HelpDeskPage.tsx
 msgid "Picked up"
 msgstr "נקלטה"
@@ -28402,8 +28462,6 @@ msgid "Picked up by {by}"
 msgstr "נקלטה על ידי {by}"
 
 #: src/components/conversation/conversation-category.ts
-#: src/components/conversation/TicketStatusControl.tsx
-#: src/components/help/AskForHelpButton.tsx
 msgid "Picked up by you"
 msgstr "נקלטה על ידכם"
 
@@ -28907,6 +28965,7 @@ msgid "Processes (pid)"
 msgstr "תהליכים (pid)"
 
 #: src/components/account/user-info.tsx
+#: src/components/browser/BrowserCard.tsx
 msgid "Profile"
 msgstr "פרופיל"
 
@@ -29796,6 +29855,10 @@ msgstr "סרקו מחדש"
 #: src/components/search-index/SweepOrphansDialog.tsx
 msgid "Re-scan now"
 msgstr "סרקו מחדש עכשיו"
+
+#: src/components/contact-picker/ContactPicker.tsx
+msgid "Reachable on {label} only: start a new conversation to write to them"
+msgstr "זמינים רק ב-{label}: התחילו שיחה חדשה כדי לכתוב להם"
 
 #: src/components/conversation/MessageActionsMenu.tsx
 msgid "React"
@@ -31365,6 +31428,10 @@ msgstr "איפוס המכונה"
 msgid "Reset setup"
 msgstr "איפוס ההגדרה"
 
+#: src/components/tabs/TabIconPicker.tsx
+msgid "Reset to {typeTitle}"
+msgstr ""
+
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
 msgid "Reset to project"
 msgstr "איפוס לערך הפרויקט"
@@ -32586,7 +32653,9 @@ msgstr "ארגז החול שודרג"
 #: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/MessageRulePage.tsx
+#: src/components/collapsed-sidebar/NeedsYouRemind.tsx
 #: src/components/contact-picker/AddProfileRow.tsx
+#: src/components/contact-picker/ContactsGroupDialog.tsx
 #: src/components/credentials/CredentialDialog.tsx
 #: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/cron-view/CronForm.tsx
@@ -32630,6 +32699,10 @@ msgstr "שמרו והריצו פעם אחת עכשיו"
 #: src/components/notes/QuickPromptsMenu.tsx
 msgid "Save as a quick prompt"
 msgstr "שמירה כפרומפט מהיר"
+
+#: src/components/conversation/ParticipantsLine.tsx
+msgid "Save as group"
+msgstr "שמירה כקבוצה"
 
 #: src/components/image-editor/SmartImageEditor.tsx
 msgid "Save as new file"
@@ -33055,6 +33128,11 @@ msgstr "נאטמו במחשב הזה עבור ה-Flowpad של כל נמען — 
 msgid "Search"
 msgstr "חיפוש"
 
+#. placeholder {0}: LUCIDE_ICON_NAMES.length.toLocaleString()
+#: src/components/ui/icon-picker.tsx
+msgid "Search {0} icons"
+msgstr ""
+
 #: src/components/assets/editor/task/OwnerButton.tsx
 #: src/components/conversation/task-it.tsx
 #: src/components/conversation/TaskParticipantsLine.tsx
@@ -33145,8 +33223,8 @@ msgid "Search icons"
 msgstr "חפשו סמלים"
 
 #: src/components/ui/icon-picker.tsx
-msgid "Search icons…"
-msgstr "חפשו סמלים…"
+#~ msgid "Search icons…"
+#~ msgstr "חפשו סמלים…"
 
 #: src/hooks/use-rag-roots.tsx
 msgid "Search index"
@@ -33713,6 +33791,11 @@ msgstr "שליחה מאובטחת"
 msgid "Send the agent's answer to the person"
 msgstr "שליחת תשובת הסוכן לאדם"
 
+#. placeholder {0}: channelOf(onChannel[0])
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "Send the files once the {0} conversation is open."
+msgstr "שלחו את הקבצים אחרי שהשיחה ב-{0} נפתחה."
+
 #: src/components/conversation/MessageComposer.tsx
 msgid "Send the first message to start the conversation, then a live session can run"
 msgstr "יש לשלוח את ההודעה הראשונה כדי להתחיל את השיחה, ואז אפשר להריץ סשן זמן אמת"
@@ -34214,6 +34297,7 @@ msgstr "הגדירו את הערך בהגדרות הסוכן, תחת סביבה.
 #: src/components/capabilities-view/CapabilitiesView.tsx
 #: src/components/credentials-view/SecretVaultPanel.tsx
 #: src/components/data-sources/channel-browser.ts
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 #: src/components/data-sources/SourceSetupButton.tsx
 #: src/components/footer/BrowserChip.tsx
 #: src/components/footer/SecretManagerChip.tsx
@@ -34825,8 +34909,8 @@ msgid "Show detail panel"
 msgstr "הציגו לוח פרטים"
 
 #: src/components/conversation/ConversationTasksPanel.tsx
-msgid "Show details"
-msgstr ""
+#~ msgid "Show details"
+#~ msgstr ""
 
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "Show each channel"
@@ -34952,13 +35036,17 @@ msgstr "הציגו פרויקטי מערכת"
 msgid "Show system skills"
 msgstr "הציגו מיומנויות מערכת"
 
+#: src/components/data-sources/ChannelBrowserIcon.tsx
+msgid "Show tab"
+msgstr ""
+
 #: src/components/conversation/GuestMessageLine.tsx
 msgid "Show text"
 msgstr "הצגת הטקסט"
 
 #: src/components/conversation/ConversationTasksPanel.tsx
-msgid "Show the message it was made from"
-msgstr "הצגת ההודעה שממנה נוצרה המשימה"
+#~ msgid "Show the message it was made from"
+#~ msgstr "הצגת ההודעה שממנה נוצרה המשימה"
 
 #: src/components/entity-execution-panel/TurnFilesChips.tsx
 msgid "Show the other files this turn touched"
@@ -35092,6 +35180,7 @@ msgstr ""
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/data-sources/channel-browser.ts
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/help/AskForHelpDialog.tsx
@@ -35270,6 +35359,7 @@ msgid "Sign-in wasn't completed. Try again when you're ready."
 msgstr "ההתחברות לא הושלמה. נסו שוב כשתהיו מוכנים."
 
 #: src/components/credentials-view/CredentialView.tsx
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 #: src/components/footer/SecretManagerChip.tsx
 msgid "signed in"
 msgstr "מחובר"
@@ -36283,6 +36373,7 @@ msgstr "סטטוס"
 #: src/components/asset-counters/hub-counters.tsx
 #: src/components/asset-counters/StatChips.tsx
 #: src/components/assets/editor/task/DelegationBlock.tsx
+#: src/components/browser/BrowserCard.tsx
 #: src/components/connections-manager.tsx
 #: src/components/conversation/DiagnosisCard.tsx
 #: src/components/conversation/ItSendTable.tsx
@@ -36976,6 +37067,10 @@ msgstr "לא הצליח לפתוח את הכרטיסייה"
 msgid "Table"
 msgstr "טבלה"
 
+#: src/components/browser/BrowserCard.tsx
+msgid "Tabs"
+msgstr ""
+
 #: src/components/project-deployments/DeploymentContext.tsx
 msgid "tag"
 msgstr "תגית"
@@ -37160,7 +37255,6 @@ msgstr ""
 
 #: src/components/account/organization-panel.tsx
 #: src/components/contact-picker/ContactPicker.tsx
-#: src/components/conversation/MembersAvatarStack.tsx
 #: src/components/conversation/MembersAvatarStack.tsx
 #: src/components/conversation/TicketPage.tsx
 #: src/components/conversation/TicketPage.tsx
@@ -38479,6 +38573,10 @@ msgstr "שיחות אלה קיימות רק בהתקן זה."
 msgid "These installers are for 64-bit Intel/AMD (x86_64) Linux."
 msgstr "קובצי ההתקנה האלה מיועדים ל-Linux של 64 ביט במעבדי Intel/AMD (x86_64)."
 
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "These people are on different channels: start one conversation per channel."
+msgstr "האנשים האלה בערוצים שונים: התחילו שיחה אחת לכל ערוץ."
+
 #: src/components/automations/AutomationPage.tsx
 msgid "These react to what a coding agent is doing — before a tool runs, when a turn ends — and decide in code. Each is a folder with a record.json and a trigger.py."
 msgstr "אלה מגיבים למה שסוכן הקוד עושה — לפני הפעלת כלי או בסיום תור — ומחליטים בקוד. לכל אחד יש תיקייה עם record.json ו-trigger.py."
@@ -39644,8 +39742,8 @@ msgid "Ticket status"
 msgstr "סטטוס הפנייה"
 
 #: src/components/conversation/TicketStatusControl.tsx
-msgid "Ticket status — click to change"
-msgstr "סטטוס הפנייה — לחצו לשינוי"
+#~ msgid "Ticket status — click to change"
+#~ msgstr "סטטוס הפנייה — לחצו לשינוי"
 
 #: src/components/helpdesk/HelpDeskPage.tsx
 msgid "Tickets"
@@ -40666,7 +40764,6 @@ msgid "Untitled event"
 msgstr ""
 
 #: src/components/help/AskForHelpButton.tsx
-#: src/components/help/AskForHelpButton.tsx
 #: src/components/help/MyHelpRequests.tsx
 #: src/components/my-tasks/MyTasksView.tsx
 msgid "Untitled request"
@@ -41175,6 +41272,7 @@ msgstr "נוצל / תקרה"
 msgid "Used assets"
 msgstr "נכסים בשימוש"
 
+#: src/components/browser/BrowserCard.tsx
 #: src/components/connections-manager.tsx
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
 #: src/components/llm-endpoints/LlmEndpointsList.tsx
@@ -41549,6 +41647,7 @@ msgid "View Claude Code settings across user, project, and local scopes"
 msgstr "צפו בהגדרות Claude Code בין ההיקפים של משתמש, פרויקט, ומקומי"
 
 #: src/components/contact-picker/ContactPicker.tsx
+#: src/components/contact-picker/ContactPicker.tsx
 #: src/components/contact-picker/ContactRows.tsx
 msgid "View contact details"
 msgstr "הצגת פרטי איש קשר"
@@ -41680,6 +41779,7 @@ msgstr "נראה"
 msgid "Visitor"
 msgstr "מבקר"
 
+#: src/components/data-sources/ChannelBrowserIcon.tsx
 #: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 msgid "waiting"
 msgstr ""
@@ -41747,8 +41847,8 @@ msgid "Waiting for keychain approval…"
 msgstr "ממתין לאישור מפתחות…"
 
 #: src/components/help/AskForHelpButton.tsx
-msgid "Waiting for pickup"
-msgstr ""
+#~ msgid "Waiting for pickup"
+#~ msgstr ""
 
 #: src/components/conversation/MessageBubble.tsx
 msgid "Waiting for sign-in"
@@ -43362,50 +43462,3 @@ msgstr "הגדילו"
 #: src/components/knowledge-atlas/KnowledgeAtlas.tsx
 msgid "Zoom out"
 msgstr "הקטינו"
-
-#: src/components/contact-picker/ContactsGroupDialog.tsx
-msgid "Delete group"
-msgstr "מחיקת הקבוצה"
-
-#: src/components/contact-picker/ContactsGroupDialog.tsx
-msgid "Failed to delete contacts group"
-msgstr "מחיקת קבוצת אנשי הקשר נכשלה"
-
-#: src/components/contact-picker/ContactsGroupDialog.tsx
-msgid "Failed to save contacts group"
-msgstr "שמירת קבוצת אנשי הקשר נכשלה"
-
-#: src/components/conversation/ParticipantsLine.tsx
-msgid "Save as group"
-msgstr "שמירה כקבוצה"
-
-#: src/components/contact-picker/ContactsGroupDialog.tsx
-msgid "Contacts group \"{trimmed}\" created"
-msgstr "קבוצת אנשי קשר \"{trimmed}\" נוצרה"
-
-#: src/components/contact-picker/ContactPicker.tsx
-msgid "{label} only"
-msgstr "רק ב-{label}"
-
-#: src/components/contact-picker/ContactPicker.tsx
-msgid "Reachable on {label} only: start a new conversation to write to them"
-msgstr "זמינים רק ב-{label}: התחילו שיחה חדשה כדי לכתוב להם"
-
-#. placeholder {0}: channelOf(onChannel[0])
-#: src/components/new-conversation-dialog/NewConversationDialog.tsx
-msgid "{0} contacts cannot join a Flowpad conversation: start a separate conversation with them."
-msgstr "אנשי קשר ב-{0} לא יכולים להצטרף לשיחת Flowpad: התחילו איתם שיחה נפרדת."
-
-#. placeholder {0}: channelOf(onChannel[0])
-#: src/components/new-conversation-dialog/NewConversationDialog.tsx
-msgid "A {0} conversation starts with one person."
-msgstr "שיחה ב-{0} מתחילה עם אדם אחד."
-
-#. placeholder {0}: channelOf(onChannel[0])
-#: src/components/new-conversation-dialog/NewConversationDialog.tsx
-msgid "Send the files once the {0} conversation is open."
-msgstr "שלחו את הקבצים אחרי שהשיחה ב-{0} נפתחה."
-
-#: src/components/new-conversation-dialog/NewConversationDialog.tsx
-msgid "These people are on different channels: start one conversation per channel."
-msgstr "האנשים האלה בערוצים שונים: התחילו שיחה אחת לכל ערוץ."
