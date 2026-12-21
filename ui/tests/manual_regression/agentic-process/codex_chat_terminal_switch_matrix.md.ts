@@ -1,8 +1,10 @@
 /**
  * Codex chat/terminal switch base matrix.
  *
- * A cold headless Codex process is created through the real compute-node
- * action, opened through production navigation, and checked before/after a
+ * A cold headless Codex process is created (through the real compute-node
+ * action when Codex is funded, or directly as an AgenticProcess entity when
+ * createProcess returns its typed preflight funding refusal on an unfunded
+ * host), opened through production navigation, and checked before/after a
  * browser reload. The source contract test pins the shared switch seam used by
  * the live C04-C15 permutations without starting a paid/non-deterministic turn.
  */
@@ -11,6 +13,16 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { apiBase, apiContext } from '../_shared/api';
 import { withViewMode } from '../_shared/view-mode';
+
+const FUNDING_PREFLIGHT_CODES = [
+  'signed_out',
+  'not_authenticated',
+  'budget_used',
+  'budget_not_ready',
+  'key_rejected',
+  'pinned_source_unavailable',
+  'model_unavailable',
+];
 
 test('C01/C03/C09/C10: a new headless Codex opens as chat and reload preserves transport identity', async ({
   page,
@@ -27,9 +39,38 @@ test('C01/C03/C09/C10: a new headless Codex opens as chat and reload preserves t
       pty_mode: false,
     },
   });
-  expect(create.status()).toBe(200);
-  const payload = await create.json();
-  const processId = payload?.data?.id as string;
+  let processId: string;
+  if (create.status() === 200) {
+    const payload = await create.json();
+    processId = payload?.data?.id as string;
+  } else {
+    // createProcess enforces LLM funding preflight before persisting a process.
+    // On an unfunded host, verify the typed preflight refusal and seed the cold
+    // headless Codex entity directly (this test runs no model turn).
+    expect(create.status()).toBe(400);
+    const refusal = (await create.json()) as {
+      data?: { launch_failure?: { code?: string; phase?: string; worker_type?: string } };
+    };
+    expect(refusal?.data?.launch_failure?.phase).toBe('preflight');
+    expect(refusal?.data?.launch_failure?.worker_type).toBe('codex');
+    expect(FUNDING_PREFLIGHT_CODES).toContain(refusal?.data?.launch_failure?.code);
+
+    const seed = await api.post(`${apiBase()}/api/v1/graph/agentic_process`, {
+      data: {
+        worker_type: 'codex',
+        visible: false,
+        pty_mode: false,
+        context_data: {
+          workdir: '/tmp',
+          worker_type: 'codex',
+          permission_mode: 'bypassPermissions',
+        },
+      },
+    });
+    expect(seed.status()).toBe(200);
+    const seeded = await seed.json();
+    processId = seeded?.data?.id as string;
+  }
   expect(processId).toMatch(/^[0-9a-f-]{36}$/);
 
   try {
