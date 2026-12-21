@@ -20,7 +20,7 @@
  * Skips otherwise. Do NOT raise a timeout here without explicit approval.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import type { Browser } from 'playwright';
@@ -54,6 +54,7 @@ const SESSION_ID = randomUUID();
 
 let projectId = '';
 let workdir = '';
+let seededTranscriptDir = '';
 let processId = '';
 let taskId = '';
 let conversationId = '';
@@ -61,12 +62,20 @@ let fmId = '';
 
 const getApi = (apiUrl: string, p: string) => fetch(`${apiUrl}/api/v1${p}`).then((r) => r.json());
 
+// Mirror BaseInstanceSettings._resolve_claude_home: FLOWPAD_CLAUDE_HOME wins,
+// then CLAUDE_CONFIG_DIR, else ~/.claude.
+const CLAUDE_HOME = path.resolve(
+  process.env.FLOWPAD_CLAUDE_HOME || process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'),
+);
+
 /** A minimal but REAL claude transcript on disk for the process's session, in
- *  the encoded-project layout `get_claude_session` resolves (`/`→`-`). Without
- *  it the default-on checkbox would silently downgrade to "not attached", and
- *  the test would pass while proving nothing about the transcript. */
+ *  the encoded-project layout `get_claude_session` resolves (non-alnum→`-`).
+ *  Without it the default-on checkbox would silently downgrade to "not
+ *  attached", and the test would pass while proving nothing about the
+ *  transcript. */
 function seedTranscript(): void {
-  const dir = path.join(os.homedir(), '.claude', 'projects', workdir.replace(/\//g, '-'));
+  const dir = path.join(CLAUDE_HOME, 'projects', workdir.replace(/[^a-zA-Z0-9]/g, '-'));
+  seededTranscriptDir = dir;
   mkdirSync(dir, { recursive: true });
   const lines = [
     { type: 'user', timestamp: new Date(0).toISOString(), message: { role: 'user', content: `vibe session ${token}` } },
@@ -89,6 +98,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await browser?.close().catch(() => undefined);
+  if (seededTranscriptDir) rmSync(seededTranscriptDir, { recursive: true, force: true });
 });
 
 beforeEach((ctx: any) => {
