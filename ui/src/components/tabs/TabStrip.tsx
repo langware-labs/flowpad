@@ -37,7 +37,7 @@ import {
   type ShowDragOut,
 } from '@src/components/tabs/tab-drag-out';
 import { TabFavoriteStar } from '@src/components/tabs/TabFavoriteStar';
-import type { FavoriteRef } from '@src/hooks/use-favorites';
+import { useFavorites, type FavoriteRef } from '@src/hooks/use-favorites';
 import type { Annotation } from '@sdk';
 import {
   clearTabColor,
@@ -63,7 +63,7 @@ import { animateGlow } from '@src/lib/animate-glow';
 import { chipSizing } from '@src/components/tabs/close-freeze';
 import { useCloseFreeze } from '@src/components/tabs/use-close-freeze';
 import { consumeTabHighlight, TAB_HIGHLIGHT_MS, useTabHighlights } from '@src/tabs/tab-highlight';
-import { ExternalLink, Maximize2, Plus, X, type LucideIcon } from 'lucide-react';
+import { ExternalLink, Maximize2, Plus, Star, X, type LucideIcon } from 'lucide-react';
 import { StickyNoteShape } from '@src/components/notes/StickyNoteShape';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Trans } from '@lingui/react/macro';
@@ -147,7 +147,7 @@ export interface TabStripItem {
   /** Rename capability — present iff the tab has a target entity (Part 3 §3). */
   renameable?: boolean;
   /** What bookmarking THIS tab means (`favoriteTargetForDock`) — present iff the
-   *  tab is bookmarkable; the chip then leads with its own star. */
+   *  tab is bookmarkable; its card then carries the star, and a bookmarked chip a small star mark. */
   favorite?: FavoriteRef | null;
   /** The entity this tab's sticky notes sit on — present iff the tab can carry
    *  notes; its hover card then offers the color and "Add a note", the chip a notes badge. */
@@ -232,12 +232,10 @@ const CHIP_MAX_PX = 200;
 /** Icon-only floor — chips never shrink below this; past it the row clips. */
 const CHIP_MIN_PX = 40;
 const ICON_ONLY_BELOW_PX = 64;
-/** Hover time before a tab's icon turns into its favorite star, so a plain tab click never lands on the star. 0 = immediate. */
-const TAB_STAR_HOVER_DELAY_MS = 1500;
-/** Visibility flips after the hover delay; leaving the tab flips it back at once. */
+/** The mark on the chip icon's corner: the "Needs you" dot, else the bookmarked star. */
+const CORNER_MARK = 'pointer-events-none absolute -end-1 -top-1 h-2 w-2';
 /** Shared empty list: a chip without notes gets the same array every render. */
 const NO_NOTES: readonly Annotation[] = [];
-const TAB_STAR_SWAP = 'transition-[visibility] duration-0 group-hover:[transition-delay:var(--tab-star-delay)]';
 
 export const TabStrip: React.FC<TabStripProps> = ({
   items,
@@ -519,9 +517,11 @@ export const TabStrip: React.FC<TabStripProps> = ({
   };
 
   const activeIndex = allVisibleItems.findIndex((i) => i.key === activeKey);
+  // One read for the whole strip: a chip only needs "is it bookmarked".
+  const { isFavorited } = useFavorites();
 
-  // Full screen + open external sit in the tab's hover card, beside its name;
-  // the chip itself keeps only close.
+  // Full screen + open external sit in the tab's hover card, beside its name and
+  // its bookmark star; the chip itself keeps only close.
   const renderCardAction = (
     key: string,
     isDisabled: boolean,
@@ -586,8 +586,6 @@ export const TabStrip: React.FC<TabStripProps> = ({
     const displayTitle = item.title;
     const iconOnly = density === 'icon' && !isEditing;
     const closable = item.closable !== false;
-    // On the active tab only, the bookmark star takes the icon's place on hover.
-    const showStar = !!item.favorite && !isEditing && isActive;
     const noteTarget = !isEditing ? item.notes : null;
     const chipNotes = (noteTarget && notesFor.get(noteTarget.typeId.toString())) || NO_NOTES;
     const mark = item.notes ? marksFor.get(item.notes.typeId.toString())?.[0] : undefined;
@@ -666,24 +664,24 @@ export const TabStrip: React.FC<TabStripProps> = ({
         {...(item.dataAttributes ?? {})}
         data-active={isActive ? 'true' : undefined}
       >
-        <span
-          className="relative inline-flex shrink-0 items-center justify-center"
-          style={{ '--tab-star-delay': `${TAB_STAR_HOVER_DELAY_MS}ms` } as React.CSSProperties}
-        >
-          <span className={`inline-flex ${showStar ? `${TAB_STAR_SWAP} group-hover:invisible` : ''}`}>{chipIcon}</span>
-          {item.favorite && showStar && (
-            <span
-              className={`invisible absolute inset-0 flex items-center justify-center ${TAB_STAR_SWAP} group-hover:visible`}
-            >
-              <TabFavoriteStar favorite={item.favorite} chip={() => tabRefs.current[key] ?? null} />
-            </span>
-          )}
-          {item.needsYou && (
+        <span className="relative inline-flex shrink-0 items-center justify-center">
+          {chipIcon}
+          {/* One corner mark: "Needs you" wins, else the bookmarked star, else nothing. */}
+          {item.needsYou ? (
             <span
               aria-hidden
               data-testid="tab-needs-you"
-              className="pointer-events-none absolute -end-1 -top-1 h-2 w-2 rounded-full bg-blue-600"
+              className={`${CORNER_MARK} rounded-full bg-blue-600`}
             />
+          ) : (
+            item.favorite &&
+            isFavorited(item.favorite.entityType, item.favorite.entityId) && (
+              <Star
+                aria-hidden
+                data-testid="tab-favorite-mark"
+                className={`${CORNER_MARK} fill-amber-500 text-amber-500`}
+              />
+            )
           )}
         </span>
         {!iconOnly && item.badge}
@@ -807,6 +805,9 @@ export const TabStrip: React.FC<TabStripProps> = ({
                         </button>
                       )}
                       <TabTooltipName name={displayTitle} className={tipBody ? undefined : 'text-base font-normal'} />
+                      {item.favorite && (
+                        <TabFavoriteStar favorite={item.favorite} chip={() => tabRefs.current[key] ?? null} />
+                      )}
                       {onFullScreen &&
                         renderCardAction(
                           key,
