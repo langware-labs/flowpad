@@ -109,6 +109,7 @@ export function AgentSchedulesSection({ agentTypeId }: { agentTypeId: TypeId }) 
                 autoLaunchPrompt={agent.auto_launch_prompt ?? ''}
                 deploymentId={selected.deployment.id}
                 isLocal={selected.is_local}
+                onNavigate={() => setAdding(false)}
               />
             </Suspense>
           </DialogContent>
