@@ -41,7 +41,9 @@ number. A group, community, channel or broadcast list has no phone-number id:
 if the target is not a plain positive run of digits, or the chat you open turns
 out to be a group (its header lists members or opens "Group info") →
 `{"sent": false, "error": "wrong_conversation"}` and stop. Never send into the
-"message yourself" note unless the target number is your own signed-in number.
+"message yourself" note unless the target number is this channel's own account
+(your run details name it): then that note IS the target, and its header reads
+"Me (You)" / "Message yourself" instead of the number.
 
 This channel keeps one tab: list the
 browser's tabs and use the one already on `web.whatsapp.com` (the first, when several
@@ -55,10 +57,28 @@ or a start-chat prompt that never resolves) → `{"sent": false, "error":
 
 Then:
 
-1. Click the message box and enter the body from the fenced block exactly.
-   **Enter sends in WhatsApp Web**: for a line break inside the body press
-   Shift+Enter, never Enter. Read the box back before sending: it must equal
-   the body character for character. If it does not, clear it and stop with
+1. Click the message box and empty it first: WhatsApp keeps an unsent draft
+   per chat, so the box may hold earlier text. Select all and delete, then
+   read it back — it must be empty before anything goes in. Then **paste the whole body from the fenced block in
+   one go, as plain text**. Never type it key by key or line by line: the box
+   formats as you type (a line starting `- ` opens a bullet list), and the
+   lines typed after it come out wrong. With the box focused:
+
+   ```js
+   box.evaluate((e, text) => {
+     const dt = new DataTransfer();
+     dt.setData('text/plain', text);
+     e.dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true}));
+   }, body)
+   ```
+
+   Read the box back before sending, one line per paragraph
+   (`[...box.querySelectorAll('p')].map(p => p.textContent)`): the same
+   number of lines as the body, each equal to the body's line character for
+   character. One difference is WhatsApp's own drawing and is not a mismatch:
+   a body line starting `- `, `* ` or `> ` shows its marker as WhatsApp draws
+   it (`• `, or a blank for a quote) with the rest of the line unchanged.
+   Anything else differs → clear the box and stop with
    `"error": "body_mismatch"`.
 2. Send it once (the Send button, or Enter once). Do not send again for any
    reason.

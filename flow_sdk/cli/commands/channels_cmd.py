@@ -15,7 +15,7 @@ Same envelope as every ``flow`` command: ``{"ok": true, ...}`` on stdout, or
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from typing import NoReturn, Optional
+from typing import Any, NoReturn, Optional
 
 import typer
 from typing_extensions import Annotated
@@ -91,16 +91,75 @@ def send(
     # handles files, quoting and the channel's capability check — the send path `conversation reply`
     # uses. A cold `--to` (no conversation yet) stays on the source `send`, the one path that can
     # address a recipient never heard from.
-    cid = ""
-    if thread.strip():
-        answer = post_graph_json(_url("conversation-for-thread"), {"data_source_id": source_id, "thread_key": thread, "channel": channel}, on_error=lambda *_: None)
-        cid = str((answer or {}).get("conversation_id") or "")
+    cid = _conversation_for(source_id, thread, channel) if thread.strip() else ""
     if files and not cid:
         fail(EXIT_REFUSED, "NO_CONVERSATION", "a file sends through an existing conversation: reply with --thread to a message you already have (flow channels find), or send without --file")
     if cid:
         from flow_sdk.cli.commands.conversation_cmd import post_channel_reply  # noqa: PLC0415
-        sent = post_channel_reply(cid, text, files)
+        # Wait for the channel's answer, as the cold path below does: "accepted" is not "sent".
+        sent = post_channel_reply(cid, text, files, wait=True)
         ok({"source_id": source_id, "conversation_id": cid, "sent": sent})
         return
     sent = _source_action(source_id, "send", {"to": to, "text": text, "thread_key": thread, "subject": subject}, timeout=300)
     ok({"source_id": source_id, "sent": sent})
+
+
+def _conversation_for(source_id: str, thread: str, channel: str) -> str:
+    """The conversation a thread already has here, or ""."""
+    answer = post_graph_json(_url("conversation-for-thread"), {"data_source_id": source_id, "thread_key": thread, "channel": channel}, on_error=lambda *_: None)
+    return str((answer or {}).get("conversation_id") or "")
+
+
+def _own_number(identities: Any) -> str:
+    """The channel's own phone number among its account identities (the agent driver's ``phone_of`` rule), or ""."""
+    for value in identities or ():
+        text = str(value or "").strip()
+        digits = "".join(c for c in text if c.isdigit())
+        if 7 <= len(digits) <= 15 and not any(c.isalpha() for c in text):
+            return digits
+    return ""
+
+
+@channels_app.command("check", help="Prove the channel end to end: read it, send one note to its own account, and read that note back.")
+def check(channel: str, source: SourceOpt = "") -> None:
+    """Read → send to self → read back. The send goes only to the channel's OWN account (WhatsApp's
+    "message yourself" chat), so a check reaches no one else. A channel without its own number to send
+    to reports the read alone. Stops at the first step that fails."""
+    from flow_sdk.cli.commands.conversation_cmd import post_channel_reply  # noqa: PLC0415
+
+    source_id = pick(channel, source)
+    steps: dict[str, Any] = {}
+
+    def done(failed: str = "") -> None:
+        if failed:
+            fail(EXIT_REFUSED, "CHECK_FAILED", f"{failed}: {steps[failed]['why']}", {"source_id": source_id, "steps": steps})
+        ok({"source_id": source_id, "steps": steps})
+
+    read = _source_action(source_id, "sync", timeout=600) or {}
+    steps["read"] = {"ok": read.get("health") == "ok", "why": read.get("error_detail") or "", "created": read.get("created"), "updated": read.get("updated")}
+    if not steps["read"]["ok"]:
+        return done("read")
+    row = next((r for r in rows_of(_get("data_source")) if isinstance(r, dict) and str(r.get("id")) == source_id), {})
+    own = _own_number(row.get("account_identities"))
+    if not own:
+        steps["send"] = {"ok": None, "why": "this channel has no number of its own to send a check to"}
+        return done()
+    marker = f"Flowpad channel check {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+    note = f"{marker}\n- read ok\n- this note is the send"
+    cid = _conversation_for(source_id, own, channel)
+    try:
+        sent = post_channel_reply(cid, note, [], wait=True) if cid else _source_action(source_id, "send", {"to": own, "text": note, "thread_key": own, "subject": ""}, timeout=300)
+    except SystemExit:  # the refusal was already printed by the send's own error
+        steps["send"] = {"ok": False, "why": "the channel did not send the check (see the error above)", "to": own}
+        return done("send")
+    steps["send"] = {"ok": True, "why": "", "to": own, "answer": sent}
+
+    def find() -> list:
+        return (_source_action(source_id, "items", {"text": marker, "since": "", "limit": 5}) or {}).get("items") or []
+
+    hits = find()
+    if not hits:
+        _source_action(source_id, "sync", timeout=600)
+        hits = find()
+    steps["read_back"] = {"ok": bool(hits), "why": "" if hits else "the note was sent but the reader did not find it", "ids": [h.get("id") for h in hits]}
+    done("" if hits else "read_back")

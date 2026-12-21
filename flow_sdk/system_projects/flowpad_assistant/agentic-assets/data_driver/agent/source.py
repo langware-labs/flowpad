@@ -226,7 +226,7 @@ class WorkerTransport(Protocol):
 
     async def send(
         self, *, source_id: str, config: Mapping[str, Any], channel: str, thread_key: str, to: str, text: str, subject: str, conversation_id: str,
-        account: str = "",
+        account: str = "", reads: str = "",
     ) -> dict:
         """Run one send; the confirmed outcome (``external_id``, ``drafted``, ``item``: the sent copy as a
         ``MessageItem`` with the id the reader gives it, when the worker wrote one)."""
@@ -425,6 +425,7 @@ class AgentSource(MessageSource):
             source_id=self.binding.source_id, config=self.config, channel=self.origin_kind_for(self.config),
             thread_key=thread_key, to=to, text=data.text or "", subject=getattr(data, "subject", None) or "",
             conversation_id=getattr(data, "conversation_id", ""), account=self.binding.account_key,
+            reads=account_read(self.binding),
         )
         drafted = bool(outcome.get("drafted"))
         if not drafted and isinstance(copy := outcome.get("item"), MessageItem):

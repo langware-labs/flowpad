@@ -186,7 +186,10 @@ async def conversation_reply(conversation_id: str, request: Request):
     origin_process = str(body.get("origin_process") or "").strip()
     # An agent a deployment runs speaks under its reply mode here too, not only through its turn's text.
     agent = await deployed_agent_of(origin_process)
-    response = await dispatch_channel_reply(conversation_id, text=text, reply_to=reply_to, files=files, agent=agent)
+    # ``wait``: answer with what the channel did (sent / drafted / its refusal), not with "accepted".
+    response = await dispatch_channel_reply(
+        conversation_id, text=text, reply_to=reply_to, files=files, agent=agent, wait=bool(body.get("wait"))
+    )
     if agent is not None and isinstance(response, ApiSuccessResponse):
         note_agent_said(conversation_id)
     # The send runs in the background (no message id yet): only the conversation learns its session.

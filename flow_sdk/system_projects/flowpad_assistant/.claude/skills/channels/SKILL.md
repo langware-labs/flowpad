@@ -93,8 +93,20 @@ offer a wider `--since`; don't guess.
    recipient with no conversation here yet is text only; attach a file by replying to a thread you
    already have.
 
-Report what came back: sent, drafted (the channel could only draft), or the error. Never send a
-second time to make up for an unclear result.
+Report what came back: sent, drafted (the channel could only draft), or the error. `send` waits
+for the channel's answer; `accepted` alone is not "sent". Never send a second time to make up for
+an unclear result.
+
+## Check
+
+```bash
+flow channels check <channel> [--source <id>]
+```
+
+Proves the channel works: reads it, sends one note to the channel's own account (WhatsApp's
+"message yourself" chat; it reaches no one else), and reads that note back. Each step says ok or
+why not, and it stops at the first that fails. Use it when a channel is set up or repaired, or when
+a send looked wrong — never as a way to resend a message.
 
 ## When it stops
 

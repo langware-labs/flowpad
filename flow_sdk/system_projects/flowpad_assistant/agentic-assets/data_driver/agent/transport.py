@@ -71,7 +71,7 @@ class HarnessWorker:
 
     async def send(
         self, *, source_id: str, config: Mapping[str, Any], channel: str, thread_key: str, to: str, text: str, subject: str, conversation_id: str,
-        account: str = "",
+        account: str = "", reads: str = "",
     ) -> dict:
         harness = config.get("harness") or None
         target = f"conversation_send:{source_id}"
@@ -81,7 +81,7 @@ class HarnessWorker:
             raise problem
         try:
             receipt = await self._run_send(source_id, config, harness, thread_key=thread_key, to=to, text=text, subject=subject,
-                                           channel=channel, conversation_id=conversation_id, account=account)
+                                           channel=channel, conversation_id=conversation_id, account=account, reads=reads)
         except LaunchError:
             raise
         except Exception as exc:  # noqa: BLE001 — classify, never leak
@@ -146,7 +146,7 @@ class HarnessWorker:
 
     async def _run_send(
         self, source_id: str, config: Mapping[str, Any], harness: Any, *, thread_key: str, to: str, text: str, subject: str, channel: str, conversation_id: str,
-        account: str,
+        account: str, reads: str = "",
     ) -> dict:
         from flow_sdk.builtin.agent_registry import get_agent_local_deployment  # noqa: PLC0415
         from flow_sdk.graph_workflow_manager.manager import execution_base  # noqa: PLC0415
@@ -156,7 +156,7 @@ class HarnessWorker:
             deployment = await get_agent_local_deployment(agent_name)
         except LookupError as exc:
             raise LaunchError.config(LaunchErrorCode.UNKNOWN, str(exc), "") from exc
-        row = SimpleNamespace(id=source_id, account=account)
+        row = SimpleNamespace(id=source_id, account=account, reads=reads)
         machine = await asyncio.to_thread(MachineBrowsers.read) if profile_of(config).browser else MachineBrowsers()
         browser = browser_of(config, machine)
         pinned = pinned_browser(config, machine)
@@ -395,6 +395,8 @@ def send_instruction(
         *_run_prefix(source, config),
         f"- reply into thread (`thread_key`): `{thread_key or '(none — start a new thread)'}`",
         f"- send to: `{to}`",
+        *([f"- this channel's own account: `{own}` (its \"message yourself\" chat is the target only when `send to` is this number)"]
+          if (own := getattr(source, "reads", "")) else []),
         f"- subject: `{subject or '(reuse the thread’s subject)'}`",
         *_run_suffix(receipt_path, batch_path),
         "", "### The message body — send exactly this, and nothing else", "", "```", text, "```", "",

@@ -1287,21 +1287,27 @@ def reply_on_channel(
         Optional[list[str]],
         typer.Option("--file", help="A file to send; repeat for several. The channel refuses what it cannot take."),
     ] = None,
+    wait: Annotated[
+        bool,
+        typer.Option("--wait", help="Wait until the channel answered: says sent / drafted, or exits with its refusal."),
+    ] = False,
 ) -> None:
     cid = _conversation_id(conversation_id)
     if not ((text or "").strip() or (file or [])):
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", "text (or --file) is required")
-    data = post_channel_reply(cid, text, file or [], reply_to=reply_to)
+    data = post_channel_reply(cid, text, file or [], reply_to=reply_to, wait=wait)
     _ok({"conversation_id": cid, **data})
 
 
 def post_channel_reply(
-    conversation_id: str, text: str, file_paths: list[str], *, reply_to: Optional[str] = None
+    conversation_id: str, text: str, file_paths: list[str], *, reply_to: Optional[str] = None, wait: bool = False
 ) -> dict:
     """Send TEXT (and any FILE_PATHS) out on a conversation's OWN channel, through the file-capable
     reply route (``outbound.send_to`` → ``outgoing_files``, quoting, the channel's capability check).
     Returns the reply's data envelope; exits via ``_fail`` on a missing file or a channel refusal.
-    Shared by ``conversation reply`` and ``channels send`` so both reflect onto the one send path."""
+    Shared by ``conversation reply`` and ``channels send`` so both reflect onto the one send path.
+    ``wait`` holds the call until the channel answered: the data then carries ``status`` (sent /
+    drafted), and a send that did not go out exits via ``_fail`` with the channel's own words."""
     from flow_sdk.cli.commands._common import local_request  # noqa: PLC0415
 
     cid = _conversation_id(conversation_id)
@@ -1313,10 +1319,11 @@ def post_channel_reply(
         "text": text,
         "files": paths,
         **({"reply_to_id": reply_to.strip()} if reply_to else {}),
+        **({"wait": True} if wait else {}),
         **_origin_session(),
     }
     url = f"http://127.0.0.1:{_discover_port()}/api/v1/conversations/{cid}/reply"
-    body = local_request("POST", url, json=payload, timeout=30).json()
+    body = local_request("POST", url, json=payload, timeout=300 if wait else 30).json()
     if body.get("status") != "SUCCESS":
         _fail(7, "REFUSED", str(body.get("message") or body))
     return body.get("data") or {}

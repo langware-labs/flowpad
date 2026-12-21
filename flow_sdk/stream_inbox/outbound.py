@@ -270,8 +270,11 @@ async def dispatch_channel_reply(
     reply_to=None,
     files=(),
     agent=None,
+    wait: bool = False,
 ):
-    """Accept a reply and start it. Returns once DISPATCHED. ``item`` is the message this answers;
+    """Accept a reply and start it. Returns once DISPATCHED — or, with ``wait``, once the channel has
+    answered: the outcome (``status``: sent / drafted) or its refusal, for a caller that reports what
+    happened and has nobody watching the conversation (the CLI). ``item`` is the message this answers;
     without it the reply answers the newest message someone else wrote. ``source`` is ``item``'s
     already-loaded row, when the caller holds one.
 
@@ -300,15 +303,22 @@ async def dispatch_channel_reply(
         if not await may_speak(agent, target.source, target.thread_key):
             return ApiFailResponse(message=REPLY_MODE_REFUSAL, status_code=409)
     quote = bool(reply_to) or item is not None
+    accepted = {"accepted": True, "channel": target.channel, "to": target.to}
+    send = _run_send(conversation_id, target, text, files=outgoing, quote=quote)
+    if wait:
+        status, why = await send
+        if why:
+            return ApiFailResponse(message=why, status_code=422)
+        return ApiSuccessResponse(data={**accepted, "status": status})
 
     task = asyncio.create_task(
-        _run_send(conversation_id, target, text, files=outgoing, quote=quote),
+        send,
         name=f"channel_send_{conversation_id[:8]}",
     )
     _INFLIGHT.add(task)
     task.add_done_callback(_INFLIGHT.discard)
 
-    return ApiSuccessResponse(data={"accepted": True, "channel": target.channel, "to": target.to})
+    return ApiSuccessResponse(data=accepted)
 
 
 async def send_to(conversation_id: str, target: ReplyTarget, text: str, *, files: tuple = (), quote: bool = True):
@@ -329,9 +339,10 @@ async def send_to(conversation_id: str, target: ReplyTarget, text: str, *, files
 
 async def _run_send(
     conversation_id: str, target: ReplyTarget, text: str, *, files: tuple = (), quote: bool = True
-) -> None:
-    """The background half. Never raises — a failed reply must not take down
-    the request that started it, and the worker's own record is the trail."""
+) -> tuple[str, str]:
+    """The send itself: ``(status, "")`` when the channel took it, ``("", why)`` when it did not.
+    Never raises — a failed reply must not take down the request that started it, and the worker's
+    own record is the trail."""
     from flow_sdk.builtin.agentic_process.launch_health import LaunchError  # noqa: PLC0415
     from flow_sdk.stream_inbox.stream_inbox_on_tag import emit_reply_failed  # noqa: PLC0415
 
@@ -345,10 +356,13 @@ async def _run_send(
             outcome.external_id or "?",
             outcome.artifact_id or "-",
         )
+        return outcome.status.value, ""
     except LaunchError as exc:
         logger.error("[channel-send] %s → %s failed: %s", target.channel, target.to, exc.as_dict())
-        emit_reply_failed(target.source, conversation_id, str(exc))
+        why = str(exc)
     except Exception as exc:  # noqa: BLE001
         logger.exception("[channel-send] %s → %s failed", target.channel, target.to)
         # A refusal carries the far end's own words (``HubError.reason``: "WhatsApp refused: …").
-        emit_reply_failed(target.source, conversation_id, str(getattr(exc, "reason", "") or exc))
+        why = str(getattr(exc, "reason", "") or exc)
+    emit_reply_failed(target.source, conversation_id, why)
+    return "", why or "the channel did not take the message"
