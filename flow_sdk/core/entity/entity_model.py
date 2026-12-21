@@ -3151,6 +3151,9 @@ class Entity(DBEntity):
                 )
                 await persist_prepared_entity()
 
+        project_changed = self._project_id_dirty or was_create
+        self._project_id_dirty = False
+
         # The disk→DB adopt path (from_record) suppresses disk write-back via
         # the _SUPPRESS_STORE contextvar so the source-of-truth file is never
         # rewritten — structural loop suppression, override-agnostic (all
@@ -3164,7 +3167,7 @@ class Entity(DBEntity):
             # check so the disk→DB adopt / bulk-indexer path never triggers it.
             # Best-effort — the Tab type may be absent (e.g. a pytest env without
             # register_all), so a failure here must never block the save.
-            if not self._inserted and self.type != "tab" and hasattr(self, "project_id"):
+            if not self._inserted and self.type != "tab" and hasattr(self, "project_id") and project_changed:
                 try:
                     from flow_sdk.builtin.tab import reconcile_tab_project
 

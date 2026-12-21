@@ -91,6 +91,7 @@ class DBEntity(DBBaseRecord):
     _db: ClassVar[DBDriver] = LazyDBDriver()
     expand: EntityExpansion | None = NoDBAPIField(None, sharing=Sharing.PRIVATE)
     _dirty: bool = False
+    _project_id_dirty: bool = False
 
     def __init__(self, **data):
         super().__init__(**data)
@@ -176,6 +177,8 @@ class DBEntity(DBBaseRecord):
 
     def __setattr__(self, key, value):
         if key in self._dirty_marking_fields():
+            if key == "project_id" and self.__dict__.get("project_id") != value:
+                self._project_id_dirty = True
             self._dirty = True
         return super().__setattr__(key, value)
 

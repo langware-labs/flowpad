@@ -449,6 +449,17 @@ async def _end_the_loop_like_asyncio_run():
     for task in pending:
         task.cancel()
     await asyncio.gather(*pending, return_exceptions=True)
+    # Dispose the session-scoped pooled engine before this test's loop closes:
+    # tests marked with a bare ``@pytest.mark.asyncio`` run on a function-scoped
+    # loop, and ``AsyncAdaptedQueuePool`` binds its ``asyncio.Queue`` to the loop
+    # that first awaits it. Disposing here closes idle connections on their own
+    # loop and installs a fresh, unbound pool for the next test (~1 ms/test),
+    # while keeping every query inside a test fully pooled.
+    if _test_db_driver is not None and _test_db_driver.engine is not None and _test_db_driver.config.pooled:
+        try:
+            await _test_db_driver.engine.dispose()
+        except RuntimeError:
+            _test_db_driver.engine.sync_engine.dispose(close=False)
 
 
 @pytest.fixture(autouse=True)
@@ -586,15 +597,11 @@ async def initialize_test_db(tmp_path_factory):
     tmp_dir = tmp_path_factory.mktemp("db")
     db_path = str(tmp_dir / "test.db")
 
-    # pooled=False, and this is a KNOWN GAP, not a preference: production pools
-    # (DBConfig.pooled defaults True). The suite cannot yet run pooled because
-    # the asset-descriptor / path-map layer caches across tests — with pooling
-    # the stale entry is served instead of being re-read, so a freshly-seeded
-    # entity resolves to a previous test's row (test_path_to_typeid_map,
-    # test_agentic_process_get_assets). The DB itself is correct; the cache is
-    # not. Until that isolation bug is fixed the suite validates the unpooled
-    # path only.
-    config = DBConfig(database=db_path, pooled=False)
+    # Pool connections just like production (DBConfig.pooled defaults True).
+    # NullPool spawned a fresh aiosqlite OS thread and replayed 7 PRAGMAs on
+    # every single DB operation (~1,300+ connects per multi-turn API test),
+    # starving concurrent pytest workers.
+    config = DBConfig(database=db_path, pooled=True)
     driver = SQLiteDBDriver(config)
     _driver_instances["sqlite"] = driver
     _test_db_driver = driver
