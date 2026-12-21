@@ -199,6 +199,12 @@ async def test_the_connection_row_checks_scopes_against_what_was_granted(hub, us
     assert missing.value.missing == ["files.write"]
 
 
+async def test_a_grant_recorded_as_one_comma_list_still_covers_its_scopes(hub, user):
+    """GitHub and Slack answer their grant comma-separated, and a hub before the fix recorded it as one string."""
+    await _connect(hub, token="files-token-1", granted=["files.read,files.write"])
+    assert await granted_scopes(PROVIDER, user) == ("files.read", "files.write")
+
+
 async def test_a_use_points_extra_scopes_go_to_its_own_consent(hub, user):
     asked = await _connect(hub, token="files-token-1", granted=["files.read", "files.write"], scopes="files.write")
     assert asked.get("scopes") == "files.write"

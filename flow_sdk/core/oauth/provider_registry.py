@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Optional
@@ -1073,7 +1074,9 @@ async def granted_scopes(provider: str, user: Any, *, name: str | None = None) -
         logger.debug("%s: granted scopes unreadable", provider, exc_info=True)
         return ()
     scopes = value.get("scopes") if isinstance(value, dict) else None
-    return tuple(str(s) for s in scopes) if isinstance(scopes, list) else ()
+    # GitHub and Slack answer their grant comma-separated, Google space-separated; a hub before the fix
+    # kept a comma list as one entry, which read as missing every permission.
+    return tuple(s for item in scopes for s in re.split(r"[,\s]+", str(item)) if s) if isinstance(scopes, list) else ()
 
 
 async def group_credentials(provider: str, group: str, account: str = "") -> str | None:
