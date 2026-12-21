@@ -3,7 +3,7 @@ import { PersonCard, PersonName } from '@src/components/contacts/PersonName';
 import { canOpenContact, type PersonRef } from '@src/components/contacts/person';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { ChevronDown, Sparkles } from 'lucide-react';
-import { dataContext, PageId, type Task, taskAssignee, taskReporter, type TaskSavedRecap } from '@sdk';
+import { AgenticProcess, dataContext, PageId, type Task, taskAssignee, taskReporter, type TaskSavedRecap } from '@sdk';
 import { setTaskStatus } from '@src/components/conversation/task-it';
 import { statusLabel } from '@src/components/task-bar/constants';
 import { useTaskPeople } from '@src/components/task-bar/task-people';
@@ -12,6 +12,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { SegmentedControl } from '@src/components/ui/segmented-control';
 import { KindValue } from '@src/components/value-viewer/KindValue';
 import { useContacts } from '@src/components/contact-picker/use-contacts';
+import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator';
+import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { splitHelpRows, useMyVibeTasks, type VibeTaskRow } from '@src/hooks/use-my-vibe-tasks';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -23,7 +25,7 @@ import { useRecapCalls } from './use-recap-calls';
 /**
  * My tasks — the help button's two lists at full size (`/dock/<page>/my-tasks[/open]`): what waits on me,
  * and what waits on someone else. One row per task: who opened it, its owner and its status (each a list
- * to change it), its age, and its last recap (`Task.recap`), kept by the backend and shown by the `task.recap`
+ * to change it), the session working on it, its age, and its last recap (`Task.recap`), kept by the backend and shown by the `task.recap`
  * kind's viewer. A recap the task has moved past says what moved and offers no actions; only a click recaps again.
  */
 
@@ -36,6 +38,11 @@ function ageOf(when: Date | string | null | undefined): string {
   if (Number.isNaN(then)) return '';
   const hours = Math.max(0, Math.floor((Date.now() - then) / 3_600_000));
   return hours < 48 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
+}
+
+/** The session working on a task: the one I started for it, else the one in its context. */
+export function taskSessionId(task: Task): string | null {
+  return task.my_process_id || task.firstContextOfType(AgenticProcess.type)?.id || null;
 }
 
 export function MyTasksView({ pointer }: { pointer?: string | null }) {
@@ -56,6 +63,11 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
   }, [rows, incoming, local]);
   const book = useMemo(() => contacts.map((c) => ({ email: c.email, user_id: c.user_id, name: c.name })), [contacts]);
   const shown = tab === 'open' ? tracked : needs;
+
+  const sessionIds = useMemo(() => shown.map((row) => taskSessionId(row.task)).filter((id): id is string => !!id), [shown]);
+  const sessions = useEntityBatch<AgenticProcess>(AgenticProcess.type, sessionIds);
+  const sessionOf = (task: Task) => sessions.find((s) => s.id === taskSessionId(task));
+  const SessionIcon = iconForType(AgenticProcess.type);
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [contactCard, setContactCard] = useState<PersonRef | null>(null);
@@ -168,6 +180,7 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
                   />
                 </th>
                 <th className="py-2 font-normal"><Trans>Task</Trans></th>
+                <th className="py-2 font-normal"><Trans>Session</Trans></th>
                 <th className="py-2 font-normal"><Trans>Opened by</Trans></th>
                 <th className="py-2 font-normal"><Trans>Owner</Trans></th>
                 <th className="py-2 font-normal"><Trans>Status</Trans></th>
@@ -180,6 +193,7 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
                 const { task } = row;
                 const state = stateOf(row);
                 const owner = owners(task);
+                const session = sessionOf(task);
                 return [
                   <tr key={task.id} className="border-b" data-testid={`my-tasks-row-${task.id}`}>
                     <td className="py-2">
@@ -189,6 +203,22 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
                       <button type="button" className="text-start hover:underline" onClick={() => openRow(row)}>
                         {task.title || t`Untitled request`}
                       </button>
+                    </td>
+                    <td className="max-w-56 py-2 pe-3">
+                      {session ? (
+                        <button
+                          type="button"
+                          className="flex max-w-full items-center gap-1 text-start text-muted-foreground hover:text-foreground hover:underline"
+                          title={t`Open session`}
+                          onClick={() => navigation.openDock(DockPointer.forSession(session.id))}
+                          data-testid={`my-tasks-session-${task.id}`}
+                        >
+                          <SessionIcon className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{session.name?.trim() || t`Session`}</span>
+                        </button>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
                     </td>
                     <td className="py-2">
                       <PersonName person={people.person(taskReporter(task))}>
@@ -250,7 +280,7 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
                   (task.recap || state.state === 'updating' || state.state === 'failed' || failed[task.id]) && (
                     <tr key={`${task.id}-recap`}>
                       <td />
-                      <td colSpan={6} className="pb-3 pt-1">
+                      <td colSpan={7} className="pb-3 pt-1">
                         {task.recap ? (
                           <Recap taskId={task.id} saved={task.recap} state={state} error={failed[task.id]} />
                         ) : state.state === 'updating' ? (

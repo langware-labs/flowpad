@@ -14,7 +14,10 @@ const h = vi.hoisted(() => ({
   kindValue: vi.fn(),
   setStatus: vi.fn(),
   openPage: vi.fn(),
+  openDock: vi.fn(),
+  sessions: [] as unknown[],
 }));
+vi.mock('@src/components/entity-batch/EntityBatchHydrator', () => ({ useEntityBatch: () => h.sessions }));
 vi.mock('@src/hooks/use-my-vibe-tasks', async (orig) => {
   const real = await orig<typeof import('@src/hooks/use-my-vibe-tasks')>();
   return { ...real, useMyVibeTasks: () => ({ rows: h.rows, incoming: h.incoming, local: [], staffTickets: [], unread: 0 }) };
@@ -24,7 +27,7 @@ vi.mock('@src/components/value-viewer/KindValue', () => ({
 }));
 vi.mock('@src/components/conversation/task-it', () => ({ setTaskStatus: h.setStatus }));
 vi.mock('@src/navigation/useDockNavigation', () => ({
-  useDockNavigation: () => ({ navigation: { openDock: vi.fn(), openPage: h.openPage }, currentDock: null }),
+  useDockNavigation: () => ({ navigation: { openDock: h.openDock, openPage: h.openPage }, currentDock: null }),
 }));
 
 import { Task } from '@sdk';
@@ -57,6 +60,8 @@ afterEach(() => {
   h.kindValue.mockReset();
   h.setStatus.mockReset();
   h.openPage.mockReset();
+  h.openDock.mockReset();
+  h.sessions = [];
 });
 
 describe('MyTasksView', () => {
@@ -97,6 +102,15 @@ describe('MyTasksView', () => {
     fireEvent.click(button);
     expect(h.start.mock.calls.flat()).toEqual(['same']);
     await waitFor(() => expect(button).toHaveTextContent('Update recaps (2)'));
+  });
+
+  it('a row names the session working on the task and opens it; a task with none shows a dash', () => {
+    h.sessions = [{ id: 'p1', name: 'Fix the refresh' }];
+    h.incoming = [row('with', 'to_do', { my_process_id: 'p1' }), row('without', 'to_do')];
+    render(<MyTasksView pointer={null} />);
+    expect(screen.queryByTestId('my-tasks-session-without')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Fix the refresh'));
+    expect(h.openDock.mock.calls[0][0].toUrl()).toContain('agentic_process-p1');
   });
 
   it('a run that failed says why under the recap it did not replace', async () => {
