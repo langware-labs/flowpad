@@ -54,7 +54,7 @@ whenever the desk ships an agent.
 | `AskForHelpRequest` | `conversation_id` (client-minted, adopted only via `is_valid_entity_id`, kept by the dialog across resubmits — the idempotency key); `recipient: HelpRecipient`; `title`; `text`; `project_id \| None` (where the user was; for listing only); `context: list[TypeId]` (exactly what the caller names; no server-side inference); `files` (multipart on the action); `origin: HelpOrigin{vibe, footer, portal, portal_agent_chat, load_failure}` |
 | `HubFailure` | `kind: HubFailureKind{offline, not_configured, signed_out, rejected, server_error}`; `status: int \| None`; `code: str \| None` (hub `error_code` such as `target_not_found`, `unauthenticated`; local codes `local_source_missing`, `hub_too_old`); `message` (one sentence, never HTML) |
 | `DeliveryState` | `header: DeliveryStatus`, `body: BodyStatus \| None`, `failure: HubFailure \| None` |
-| `HelpRequestStatus` | `open \| resolved \| closed` — computed in ONE backend function. Person ask: the task's status decides. Desk ask: the conversation's status decides. |
+| `HelpRequestStatus` | `open \| resolved \| closed` — computed in ONE backend function. Both kinds: the task's status decides — a desk ask's task is the hub's (`desk_id` set, minted with the ticket, pulled by `catch_up_desk_tasks`). A desk ask not on the hub yet has no task: it waits on the desk and is listed, never counted as needing you. |
 | `HelpdeskTarget` | becomes a frozen `DataSpec` schema (it is a NamedTuple today) |
 
 **Enums and fields**

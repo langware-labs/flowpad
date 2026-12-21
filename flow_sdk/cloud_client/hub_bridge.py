@@ -1129,6 +1129,14 @@ class HubWsBridge:
                 await Conversation.mirror_from_hub({**data, "id": conv_id}, someone_typeid)
             except Exception:
                 logger.exception("hub_bridge: conversation mirror failed conv=%s", conv_id)
+        if data.get("kind") == "helpdesk":
+            # A ticket is a task on the hub: its pickup, turn and close move with the ticket's conversation.
+            from flow_sdk.app.actions.task_receive import pull_ticket_task  # noqa: PLC0415
+
+            try:
+                await pull_ticket_task(conv_id, someone_typeid)
+            except Exception:
+                logger.exception("hub_bridge: desk task pull failed conv=%s", conv_id)
 
     async def _handle_llm_endpoint_op(self, op: str, eid: str, data: dict) -> None:
         """A budget this user holds a role on changed on the hub.

@@ -63,6 +63,9 @@ class Task(ProjectedFields, Entity):
     spec_type: Optional[str] = APIField(None)
     my_process_id: Optional[str] = APIField(None, sharing=Sharing.PRIVATE)
     shared_process_id: Optional[str] = APIField(None)
+    #: The help desk (its hub project id) this task was asked of, set by the hub when the ticket opens. Unpicked,
+    #: the task has no assignee: the desk holds it. A desk task is a task with this set; there is no desk kind.
+    desk_id: Optional[str] = APIField(None)
     # NOTE: spec_id, conversation_id, links — moved into the unified
     # ``context_entities`` list on the base ``Entity``. Read via
     # ``task.first_context_of_type('spec')`` / ``task.first_context_of_type('conversation')``;

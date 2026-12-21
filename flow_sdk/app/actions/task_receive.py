@@ -94,6 +94,9 @@ async def materialize_remote_task(
     if existing is None:
         ent = Task.model_validate(sanitized)
         ent.remote = True
+        if ent.desk_id:
+            # A ticket lives on the hub and on this machine's records only, never in a project's git tree.
+            ent.placement = "instance"
         if data.get("parent_id"):
             ref = _member_asset_ref(parent_ref, ent.title, ent_id)
             if ref:
@@ -257,3 +260,33 @@ async def catch_up_open_remote_tasks(someone_typeid) -> int:
             refreshed += 1
     return refreshed
 
+
+
+#: Every open desk task this login can read: a ticket I asked, or one on a desk I staff.
+_OPEN_DESK_TASKS = {
+    "op": "$AND",
+    "operands": [
+        {"op": "$IS_NOT_NULL", "operands": ["desk_id"]},
+        {"op": "$NIN", "operands": ["status", sorted(str(s) for s in TERMINAL_STATUSES)]},
+    ],
+}
+
+
+async def _pull_tasks(match: dict, someone_typeid) -> int:
+    walk = await HubProxy.walk(BuiltinEntityType.TASK, match=match)
+    landed = 0
+    for row in walk.rows:
+        if row.get("id") and await materialize_remote_task(row, someone_typeid) is not None:
+            landed += 1
+    return landed
+
+
+async def catch_up_desk_tasks(someone_typeid) -> int:
+    """On reconnect: pull every open desk task (a ticket is a task on the hub); returns how many the hub answered."""
+    return await _pull_tasks(_OPEN_DESK_TASKS, someone_typeid)
+
+
+async def pull_ticket_task(conversation_id: str, someone_typeid) -> int:
+    """A ticket's conversation changed: its task (pickup, turn, close) moved with it. Pull that one task."""
+    linked = {"op": "$EDGE", "operands": ["context", "shared", "out", f"conversation-{conversation_id}"]}
+    return await _pull_tasks(linked, someone_typeid)

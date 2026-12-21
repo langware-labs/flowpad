@@ -26,7 +26,7 @@ vi.mock('@src/hooks/use-my-vibe-tasks', async (orig) => {
       // What I asked (rows) and what others asked of me (incoming), as the hook answers.
       const outgoing = real.vibeTaskRows(real.openHelpTasks(tasks, 'me@x.com'), conversations);
       const incoming = real.vibeTaskRows(real.incomingHelpTasks(tasks, 'me@x.com'), conversations);
-      return { ...outgoing, incoming: incoming.rows, local: [], staffTickets: [], unread: outgoing.unread + incoming.unread };
+      return { ...outgoing, incoming: incoming.rows, local: [], unread: outgoing.unread + incoming.unread };
     },
   };
 });
@@ -216,7 +216,7 @@ describe('AskForHelpButton — the current task button', () => {
     expect(screen.getByTestId('vibe-help-count')).not.toHaveClass('bg-primary');
   });
 
-  it('lists my open desk tickets too, and a click opens the ticket', async () => {
+  it('lists my desk request not on the hub yet under Open tasks (it waits on the desk), and a click opens it', async () => {
     const ticket = {
       conversation_id: 'ticket-1',
       task_id: null,
@@ -240,6 +240,8 @@ describe('AskForHelpButton — the current task button', () => {
     );
     fireEvent.pointerDown(screen.getByTestId('vibe-assign-task'), { button: 0 });
     fireEvent.click(screen.getByTestId('vibe-assign-task'));
+    expect(screen.getByTestId('vibe-assign-task')).toHaveAttribute('data-needs-me', '0');
+    fireEvent.click(await screen.findByTestId('vibe-help-tab-open'));
     // One click on the row's X closes the ticket on the hub, without opening it.
     fireEvent.click(await screen.findByTestId('help-request-close-ticket-1'));
     expect(callAction.mock.calls.map(([a]) => a.name)).toContain('close');

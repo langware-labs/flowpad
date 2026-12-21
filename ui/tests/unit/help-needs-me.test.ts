@@ -3,17 +3,16 @@
  * count). `splitHelpRows` decides it from real Task rows — the same function the button renders from.
  */
 import { describe, expect, it } from 'vitest';
-import { Conversation, Task } from '@sdk';
+import { Task } from '@sdk';
 import { TaskStatus } from '@src/components/task-bar/task-utils';
 import {
-  OPEN_DESK_TICKETS,
   OPEN_PLAIN_TASKS,
   VIBE_HELP_TASKS,
   pendingTaskGroups,
   splitHelpRows,
-  staffTicketsOnMe,
   vibeTaskRows,
   type VibeTaskRow,
+  waitsOn as tabsOf,
 } from '@src/hooks/use-my-vibe-tasks';
 
 const row = (id: string, status: string, unread = 0): VibeTaskRow => ({
@@ -25,7 +24,7 @@ const row = (id: string, status: string, unread = 0): VibeTaskRow => ({
 describe('splitHelpRows', () => {
   it('an answered request asked of me waits for them: not counted, still open', () => {
     const incoming = [row('asked', TaskStatus.TO_DO), row('answered', TaskStatus.WAITING_REPLY)];
-    const s = splitHelpRows([], incoming, []);
+    const s = splitHelpRows([], incoming);
     expect(s.incoming.map((r) => r.task.id)).toEqual(['asked']);
     expect(s.incoming).toHaveLength(1);
   });
@@ -36,23 +35,16 @@ describe('splitHelpRows', () => {
       row('check-the-fix', TaskStatus.WAITING_REPLY),
       row('unread', TaskStatus.IN_PROGRESS, 2),
     ];
-    const s = splitHelpRows(mine, [], []);
+    const s = splitHelpRows(mine, []);
     expect(s.outgoing.map((r) => r.task.id)).toEqual(['check-the-fix']);
-  });
-
-  it('a desk ticket counts only with an unread reply', () => {
-    const s = splitHelpRows([], [], [{ unread: 0 }, { unread: 1 }]);
-    expect(s.tickets).toHaveLength(1);
   });
 
   it('a request is in exactly one tab: the rest waits on the other side', () => {
     const incoming = [row('asked', TaskStatus.TO_DO), row('answered', TaskStatus.WAITING_REPLY)];
     const mine = [row('quiet', TaskStatus.TO_DO), row('check-the-fix', TaskStatus.WAITING_REPLY)];
-    const tickets = [{ unread: 0 }, { unread: 1 }];
-    const others = splitHelpRows(mine, incoming, tickets, false);
+    const others = splitHelpRows(mine, incoming, false);
     expect(others.incoming.map((r) => r.task.id)).toEqual(['answered']);
     expect(others.outgoing.map((r) => r.task.id)).toEqual(['quiet']);
-    expect(others.tickets).toEqual([{ unread: 0 }]);
   });
 
   it("Shani's case: 4 open, the answered one drops the badge to 3", () => {
@@ -62,7 +54,7 @@ describe('splitHelpRows', () => {
       row('ami-2', TaskStatus.TO_DO),
       row('gmail', TaskStatus.TO_DO),
     ];
-    expect(splitHelpRows([], incoming, []).incoming).toHaveLength(3);
+    expect(splitHelpRows([], incoming).incoming).toHaveLength(3);
   });
 });
 
@@ -98,8 +90,8 @@ function waitsOn(fields: Record<string, unknown>): string[] {
   );
   return [ERAN, AMI].filter((me) => {
     const { open, asked, local } = pendingTaskGroups(help, plain, me);
-    const s = splitHelpRows(vibeTaskRows(open, []).rows, vibeTaskRows(asked, []).rows, []);
-    return s.incoming.length + s.outgoing.length + local.length > 0;
+    const rows = (tasks: Task[]) => vibeTaskRows(tasks, []).rows;
+    return tabsOf({ rows: rows(open), incoming: rows(asked), local: rows(local) }).needs.length > 0;
   });
 }
 
@@ -158,23 +150,22 @@ describe('a task of this machine only waits on me while it is mine', () => {
   });
 });
 
-describe('a desk ticket waits on me as staff until someone else has it', () => {
-  const ME = 'u-eran';
-  const onMe = (fields: Record<string, unknown>) => {
-    const ticket = Object.assign(new Conversation(), { id: 't', channel: 'helpdesk', status: 'open', initiated_by: 'u-guest', ...fields });
-    const listed = matches(OPEN_DESK_TICKETS, ticket as unknown as Record<string, unknown>) ? [ticket] : [];
-    return staffTicketsOnMe(listed, ME).length > 0;
-  };
+describe('a desk ticket is a task: it waits on whoever holds the turn', () => {
+  // The hub's task for a ticket: its desk, the person who asked, and the staffer who picked it up (if any).
+  const ticket = (fields: Record<string, unknown>) =>
+    waitsOn({ kind: 'standard', remote: true, desk_id: 'desk-1', reporter: 'guest@x.com', ...fields });
 
-  it('nobody picked it up, or I did: on me', () => {
-    expect(onMe({})).toBe(true);
-    expect(onMe({ picked_up_by: [ME], staffed: true })).toBe(true);
+  it('nobody picked it up: it waits on the desk, not on any one of its staff', () => {
+    expect(ticket({})).toEqual([]);
   });
 
-  it('another staffer picked it up, it is closed or archived, or I opened it: not on me', () => {
-    expect(onMe({ picked_up_by: ['u-gadi'], staffed: true })).toBe(false);
-    expect(onMe({ status: 'closed' })).toBe(false);
-    expect(onMe({ archived: true })).toBe(false);
-    expect(onMe({ initiated_by: ME })).toBe(false);
+  it('picked up, it waits on the staffer who holds it until they answer', () => {
+    expect(ticket({ assignee: ERAN })).toEqual([ERAN]);
+    expect(ticket({ assignee: ERAN, status: TaskStatus.WAITING_REPLY })).toEqual([]);
+  });
+
+  it('the asker waits only once the desk answered; their copy never names who holds it', () => {
+    expect(ticket({ reporter: ERAN, status: TaskStatus.WAITING_REPLY })).toEqual([ERAN]);
+    expect(ticket({ reporter: ERAN })).toEqual([]);
   });
 });

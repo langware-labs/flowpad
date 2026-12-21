@@ -121,6 +121,9 @@ export interface ITask extends IEntity {
   project_id?: string | null;
   /** Cached `Spec.spec_type` so receivers don't need the Spec loaded to know "session" vs "plan". */
   spec_type?: string | null;
+  /** The help desk (its hub project id) this task was asked of, set by the hub when the ticket opens. Unpicked, it
+   *  has no assignee: the desk holds it. A desk task is a task with this set; there is no desk kind. */
+  desk_id?: string | null;
   /** Local AgenticProcess for this conversation (the user's clean Claude Code session). */
   my_process_id?: string | null;
   /** Forked AgenticProcess that runs *approved* incoming prompts. Initiator-only. */

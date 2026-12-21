@@ -1,6 +1,6 @@
 import { lazy, type ReactNode, Suspense, useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ArrowDownLeft, ArrowUpRight, LifeBuoy, ListTodo, type LucideIcon, Maximize2, Plus } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ListTodo, type LucideIcon, Maximize2, Plus } from 'lucide-react';
 import { Conversation, type HelpOrigin, PageId, settleTicket, taskAssignee, taskReporter, TypeId } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 import { ConversationHeaderSession } from '@src/components/conversation/ConversationHeaderSession';
@@ -12,9 +12,9 @@ import { useTaskPeople } from '@src/components/task-bar/task-people';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import {
   type HelpDirection,
-  splitHelpRows,
   useMyVibeTasks,
   type VibeTaskRow,
+  waitsOn,
 } from '@src/hooks/use-my-vibe-tasks';
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
@@ -54,25 +54,22 @@ export function AskForHelpButton({
 }) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
-  const { rows, incoming, local, staffTickets, unread } = useMyVibeTasks();
+  const { rows, incoming, local, unread } = useMyVibeTasks();
   const people = useTaskPeople();
   const [listOpen, setListOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   // Bumped after a ticket is closed from the list, so the list is read again.
   const [closedCount, setClosedCount] = useState(0);
   const requests = useHelpRequests(`${listOpen}:${dialogOpen}:${closedCount}`);
-  const tickets = requests.filter((row) => row.kind === 'desk' && row.status === 'open');
-  // My own tasks and the desk tickets I staff always wait on me.
-  const mineCount = local.length + staffTickets.length;
-  const total = rows.length + incoming.length + tickets.length + mineCount;
-  const hasList = total > 0;
+  // A desk request not on the hub yet has no task: it is listed (it may still be sending) and waits on the desk.
+  const tasked = new Set([...rows, ...incoming].map((row) => row.conversationId));
+  const tickets = requests.filter((row) => row.kind === 'desk' && row.status === 'open' && !tasked.has(row.conversation_id));
   // A request either waits on me ("Needs you", what the badge counts) or on the other side ("Open tasks"):
-  // the two tabs never share a row.
-  const waitingOnMe = splitHelpRows(rows, incoming, tickets);
-  const waitingOnOthers = splitHelpRows(rows, incoming, tickets, false);
-  const needsMeCount =
-    waitingOnMe.incoming.length + waitingOnMe.outgoing.length + waitingOnMe.tickets.length + mineCount;
-  const othersCount = total - needsMeCount;
+  // the two tabs never share a row. My tasks counts with the same selector.
+  const tabs = waitsOn({ rows, incoming, local });
+  const needsMeCount = tabs.needs.length;
+  const othersCount = tabs.tracked.length + tickets.length;
+  const hasList = needsMeCount + othersCount > 0;
   const [tab, setTab] = useState<'needs-me' | 'open'>('needs-me');
   // "ask someone for help" (smart navigation): the same dialog the button opens.
   useUiActionRequest(['ask-for-help-dialog'], () => setDialogOpen(true));
@@ -139,7 +136,8 @@ export function AskForHelpButton({
     </div>
   );
 
-  const shown = tab === 'open' ? waitingOnOthers : waitingOnMe;
+  const shown = tab === 'open' ? tabs.them : tabs.me;
+  const shownTickets = tab === 'open' ? tickets : [];
 
   return (
     <>
@@ -206,14 +204,14 @@ export function AskForHelpButton({
                 {shown.incoming.map((row) => taskRow(row, 'incoming'))}
               </>
             )}
-            {shown.outgoing.length + shown.tickets.length > 0 && (
+            {shown.outgoing.length + shownTickets.length > 0 && (
               <>
                 <SectionHeader icon={ArrowUpRight}>
                   <Trans>You asked</Trans>
                 </SectionHeader>
                 {shown.outgoing.map((row) => taskRow(row, 'outgoing'))}
                 <HelpRequestList
-                  rows={shown.tickets}
+                  rows={shownTickets}
                   onOpen={(row) => {
                     setListOpen(false);
                     navigation.openDock(DockPointer.forConversation(row.conversation_id));
@@ -232,32 +230,6 @@ export function AskForHelpButton({
                   <Trans>Your tasks</Trans>
                 </SectionHeader>
                 {local.map((row) => taskRow(row, 'local'))}
-              </>
-            )}
-            {tab === 'needs-me' && staffTickets.length > 0 && (
-              <>
-                <SectionHeader icon={LifeBuoy}>
-                  <Trans>Desk tickets</Trans>
-                </SectionHeader>
-                {staffTickets.map((ticket) => (
-                  <button
-                    key={ticket.id}
-                    type="button"
-                    onClick={() => {
-                      setListOpen(false);
-                      navigation.openDock(DockPointer.forConversation(ticket.id));
-                    }}
-                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-start text-sm hover:bg-accent"
-                    data-testid={`vibe-help-staff-ticket-${ticket.id}`}
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate">{ticket.title || t`Untitled request`}</span>
-                      <span className="block truncate text-xs text-foreground/75">
-                        {ticket.picked_up_by?.length ? t`Picked up by you` : t`Waiting for pickup`}
-                      </span>
-                    </span>
-                  </button>
-                ))}
               </>
             )}
           </PopoverContent>

@@ -14,7 +14,7 @@ import { KindValue } from '@src/components/value-viewer/KindValue';
 import { useContacts } from '@src/components/contact-picker/use-contacts';
 import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
-import { splitHelpRows, useMyVibeTasks, type VibeTaskRow } from '@src/hooks/use-my-vibe-tasks';
+import { useMyVibeTasks, type VibeTaskRow, waitsOn } from '@src/hooks/use-my-vibe-tasks';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { formatTimeAgo } from '@src/utils/format-time-ago';
@@ -56,11 +56,8 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
   const canRecap = dataContext.caps.terminals;
   const page = currentDock?.page ?? PageId.DESK;
 
-  const { needs, tracked } = useMemo(() => {
-    const mine = splitHelpRows(rows, incoming, []);
-    const theirs = splitHelpRows(rows, incoming, [], false);
-    return { needs: [...mine.incoming, ...mine.outgoing, ...local], tracked: [...theirs.incoming, ...theirs.outgoing] };
-  }, [rows, incoming, local]);
+  // The same selector the button counts with: one number on both.
+  const { needs, tracked } = useMemo(() => waitsOn({ rows, incoming, local }), [rows, incoming, local]);
   const book = useMemo(() => contacts.map((c) => ({ email: c.email, user_id: c.user_id, name: c.name })), [contacts]);
   const shown = tab === 'open' ? tracked : needs;
 

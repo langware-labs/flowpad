@@ -20,7 +20,7 @@ const h = vi.hoisted(() => ({
 vi.mock('@src/components/entity-batch/EntityBatchHydrator', () => ({ useEntityBatch: () => h.sessions }));
 vi.mock('@src/hooks/use-my-vibe-tasks', async (orig) => {
   const real = await orig<typeof import('@src/hooks/use-my-vibe-tasks')>();
-  return { ...real, useMyVibeTasks: () => ({ rows: h.rows, incoming: h.incoming, local: [], staffTickets: [], unread: 0 }) };
+  return { ...real, useMyVibeTasks: () => ({ rows: h.rows, incoming: h.incoming, local: [], unread: 0 }) };
 });
 vi.mock('@src/components/value-viewer/KindValue', () => ({
   KindValue: (props: { kind: string; value: unknown }) => (h.kindValue(props), null),
