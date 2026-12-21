@@ -189,17 +189,28 @@ async def _await_reply(endpoint, asked: _Asked, within: float, *, wake_every: Op
 
 async def _turn_failed(endpoint, item) -> bool:
     """Whether the loop answering *endpoint* ended *item*'s turn in error — its record on the placement's
-    session processes, the one place the loop writes it."""
+    session processes, the one place the loop writes it.
+
+    Only the sessions whose turn records name *item*'s turn key are read: SQL matches the key in their
+    ``context_data``, and the record itself is checked here (``LIKE`` only narrows: ``_`` and ``%`` are
+    wildcards). Building every session the deployment ever had, on each check (once a second while a caller
+    waits), froze the loop for seconds on a busy deployment: 787 sessions on the Q box (FLOWPAD-2438)."""
     from flow_sdk.builtin.agent_serve import FAILED, turn_key, turns_of  # noqa: PLC0415
     from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
     from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
 
+    failed = False
     parent = str(getattr(endpoint, "parent_type_id", "") or "")
-    if not parent.startswith("deployment-"):
-        return False
     key = turn_key(item)
-    processes = await AgenticProcess.get_all({"deployment_id": TypeId(parent).id}) or []
-    return any((turns_of(p).get(key) or {}).get("status") == FAILED for p in processes)
+    if parent.startswith("deployment-") and key:
+        placement = ExpressionNode(op=QueryOp.EQ, operands=["deployment_id", TypeId(parent).id])
+        holds_turn = ExpressionNode(op=QueryOp.LIKE, operands=["context_data", key])
+        processes = await AgenticProcess.get_all(
+            QueryFilter(match=ExpressionNode(op=QueryOp.AND, operands=[placement, holds_turn]))
+        )
+        failed = any((turns_of(p).get(key) or {}).get("status") == FAILED for p in processes or [])
+    return failed
 
 
 async def _sse(endpoint, asked: _Asked):
