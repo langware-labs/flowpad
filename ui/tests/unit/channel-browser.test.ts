@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BrowserStatus, DataSource, IBrowser } from '@sdk';
-import { browserChoices, browserLine, healthOf } from '@src/components/data-sources/channel-browser';
+import { browserChoices, browserLine, lineState } from '@src/components/data-sources/channel-browser';
 
 const browser = (id: string, over: Partial<IBrowser> = {}): IBrowser =>
   ({ id, name: id.split(':')[1], driver: 'chrome_debug', owner: 'user', state: 'connected', pickable: true, hidden: false, ...over }) as IBrowser;
@@ -31,12 +31,21 @@ describe('the browser a channel reads through', () => {
     expect(browserChoices(live).map((b) => b.id)).toEqual(['canary:Debug']);
   });
 
-  it('gives the icon one of three states: connected, not running, or an error', () => {
-    const live = status([browser('canary:Debug'), browser('chrome:Flow', { owner: 'flowpad', state: 'stopped' as IBrowser['state'] })]);
-    const health = (s: DataSource) => healthOf(browserLine(s, live)!);
-    expect(health(source('canary:Debug'))).toBe('connected');
-    expect(health(source('chrome:Flow'))).toBe('disconnected');
-    expect(health(source('default', { isParked: true, error_code: 'browser_signed_out' }))).toBe('error');
-    expect(browserLine(source('default', { isParked: true, error_code: 'browser_signed_out' }), live)?.status).toBe('Not signed in');
+  it('gives the line under a channel a dot, a word and one button per state', () => {
+    const live = status([
+      browser('canary:Debug'),
+      browser('chrome:Flow', { owner: 'flowpad', state: 'stopped' as IBrowser['state'] }),
+      browser('canary:New', { pickable: false }),
+    ]);
+    const state = (s: DataSource) => lineState(browserLine(s, live)!, 'WhatsApp');
+    expect(state(source('canary:Debug'))).toEqual({ dot: 'connected', word: 'Connected', action: 'show' });
+    expect(state(source('chrome:Flow'))).toEqual({ dot: 'off', word: 'Not running', action: 'open' });
+    expect(state(source('canary:New'))).toEqual({ dot: 'warn', word: 'Needs setup', action: 'setup' });
+    expect(state(source('default', { isParked: true, error_code: 'browser_signed_out' }))).toEqual({
+      dot: 'warn',
+      word: 'Signed out of WhatsApp',
+      action: 'sign_in',
+    });
+    expect(state(source('chrome:Gone'))).toMatchObject({ dot: 'warn', action: 'pick' });
   });
 });

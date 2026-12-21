@@ -10,7 +10,6 @@
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import type { BrowserStatus, DataSource, IBrowser } from '@sdk';
-import type { BrowserHealth } from '@src/components/browser/BrowserCard';
 import { choiceOf } from './source-form';
 
 export const DEFAULT_BROWSER = 'default';
@@ -94,9 +93,29 @@ export function pinnedBrowser(source: DataSource, browsers: IBrowser[]): string 
 export const browserChoices = (status: BrowserStatus | null): IBrowser[] =>
   (status?.browsers ?? []).filter((b) => b.pickable && !b.hidden);
 
-/** The line at a glance, the dot on the browser icon: not running is disconnected, any other problem an error. */
-export const healthOf = (line: BrowserLine): BrowserHealth =>
-  !line.problem ? 'connected' : line.problem === 'not_connected' ? 'disconnected' : 'error';
+/** The line's dot: green connected, grey not running, amber anything to fix. */
+export type BrowserDot = 'connected' | 'off' | 'warn';
+export const DOT_CLASS: Record<BrowserDot, string> = {
+  connected: 'bg-emerald-500',
+  off: 'bg-muted-foreground',
+  warn: 'bg-amber-500',
+};
+
+/** The line's one button: a working browser shows the channel's tab; a problem gets its own fix. */
+export type BrowserAction = 'show' | BrowserVerb;
+
+/** What the line under a channel shows: a dot, a word, and the one button (the approved channel-browser mock). */
+export function lineState(
+  line: BrowserLine,
+  channel: string,
+): { dot: BrowserDot; word: string; action: BrowserAction } {
+  if (!line.problem) return { dot: 'connected', word: i18n._(msg`Connected`), action: 'show' };
+  if (line.problem === 'not_connected') return { dot: 'off', word: i18n._(msg`Not running`), action: 'open' };
+  if (line.problem === 'setup_required') return { dot: 'warn', word: i18n._(msg`Needs setup`), action: 'setup' };
+  if (line.problem === 'signed_out')
+    return { dot: 'warn', word: i18n._(msg`Signed out of ${channel}`), action: 'sign_in' };
+  return { dot: 'warn', word: line.status, action: line.verb };
+}
 
 export function browserLine(source: DataSource, status: BrowserStatus | null): BrowserLine | null {
   if (!status) return null;

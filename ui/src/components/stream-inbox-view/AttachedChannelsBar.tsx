@@ -53,7 +53,7 @@ import {
   offerOf,
   useSourceSpecs,
 } from '@src/components/data-sources/use-source-specs';
-import { ChannelBrowserIcon } from '@src/components/data-sources/ChannelBrowserIcon';
+import { ChannelBrowserLine } from '@src/components/data-sources/ChannelBrowserLine';
 import { isBrowserError } from '@src/components/data-sources/channel-browser';
 import { lucideByName } from '@src/lib/lucide-by-name';
 import { SourceSettingsButton } from '@src/components/data-sources/SourceSetupButton';
@@ -804,7 +804,7 @@ function ChannelRow({
   // The words stay the foreground colour (coloured text on a dark theme does not read); the strip
   // above the list says the same thing at full width. A paused row needs no line: its switch says it.
   const flagged = attention && state === 'parked' ? attention : null;
-  // A channel read through a browser shows that browser as one icon with its status; a click opens its card.
+  // A channel read through a browser shows that browser on a line under its row: name, status, one button.
   const offer = offerOf(spec, (source.config ?? {}) as Record<string, string | undefined>);
   const readsThroughBrowser = !!offer?.fields?.includes('browser');
   const recover = {
@@ -814,81 +814,88 @@ function ChannelRow({
     pull: { label: t`Pull`, run: pull, busy: pulling },
   }[flagged ? ATTENTION[flagged.kind].verb : 'verify'];
   return (
-    <div
-      className="flex items-center gap-2.5 px-3 py-2 text-[13px]"
-      data-testid="attached-channel-row"
-      data-provider={source.provider}
-    >
-      <IconWithBadge Base={Base} Badge={Badge} className="size-4 shrink-0" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate">{source.name || source.provider}</span>
-        {/* Which account it is — the connected phone, the mailbox address. */}
-        {source.account_key && (
-          <span className="block truncate text-[11px] text-muted-foreground" data-testid="attached-channel-account">
-            {source.account_key}
-          </span>
-        )}
-        {flagged && !(readsThroughBrowser && isBrowserError(source.error_code)) && (
-          <button
-            type="button"
-            onClick={() => void recover.run()}
-            disabled={recover.busy}
-            title={`${recover.label}: ${attentionText(flagged)}`}
-            className="block w-full truncate text-left text-[11px] underline decoration-dotted underline-offset-2 hover:decoration-solid disabled:opacity-60"
-            data-testid="attached-channel-verify"
-          >
-            {attentionHeadline(flagged)}
-          </button>
-        )}
-      </span>
-      {readsThroughBrowser && (
-        <ChannelBrowserIcon source={source} signInUrl={offer?.sign_in_url ?? ''} onChanged={() => void pull()} />
-      )}
-      <Switch
-        checked={state !== 'off'}
-        aria-busy={busy || undefined}
-        onClick={(e) => e.stopPropagation()}
-        onCheckedChange={() => void toggle()}
-        aria-label={t`Listen on ${source.name || source.provider}`}
-        data-testid="attached-channel-switch"
-      />
-      {/* Refresh: a source past setup pulls now; one in setup re-checks its status (Verify), since nothing polls it. */}
-      {state !== 'off' &&
-        (source.needsSetup ? (
-          <button
-            type="button"
-            onClick={() => void verify()}
-            disabled={verifying}
-            className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-60"
-            aria-label={t`Check ${source.name || source.provider} again`}
-            title={t`Check again`}
-            data-testid="attached-channel-recheck"
-          >
-            <RefreshCw className={cn('size-3.5', verifying && 'animate-spin')} />
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => void pull()}
-            disabled={pulling}
-            className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-60"
-            aria-label={t`Pull changes now from ${source.name || source.provider}`}
-            title={t`Pull changes now`}
-            data-testid="attached-channel-pull"
-          >
-            <RefreshCw className={cn('size-3.5', pulling && 'animate-spin')} />
-          </button>
-        ))}
-      <SourceSettingsButton source={source} testId="attached-channel-settings" />
-      <button
-        type="button"
-        onClick={onDelete}
-        className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-destructive"
-        aria-label={t`Remove ${source.name || source.provider}`}
-        data-testid="attached-channel-delete"
+    <>
+      <div
+        className="flex items-center gap-2.5 px-3 py-2 text-[13px]"
+        data-testid="attached-channel-row"
+        data-provider={source.provider}
       >
-        <Trash2 className="size-3.5" />
-      </button>
-    </div>
+        <IconWithBadge Base={Base} Badge={Badge} className="size-4 shrink-0" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate">{source.name || source.provider}</span>
+          {/* Which account it is — the connected phone, the mailbox address. */}
+          {source.account_key && (
+            <span className="block truncate text-[11px] text-muted-foreground" data-testid="attached-channel-account">
+              {source.account_key}
+            </span>
+          )}
+          {flagged && !(readsThroughBrowser && isBrowserError(source.error_code)) && (
+            <button
+              type="button"
+              onClick={() => void recover.run()}
+              disabled={recover.busy}
+              title={`${recover.label}: ${attentionText(flagged)}`}
+              className="block w-full truncate text-left text-[11px] underline decoration-dotted underline-offset-2 hover:decoration-solid disabled:opacity-60"
+              data-testid="attached-channel-verify"
+            >
+              {attentionHeadline(flagged)}
+            </button>
+          )}
+        </span>
+        <Switch
+          checked={state !== 'off'}
+          aria-busy={busy || undefined}
+          onClick={(e) => e.stopPropagation()}
+          onCheckedChange={() => void toggle()}
+          aria-label={t`Listen on ${source.name || source.provider}`}
+          data-testid="attached-channel-switch"
+        />
+        {/* Refresh: a source past setup pulls now; one in setup re-checks its status (Verify), since nothing polls it. */}
+        {state !== 'off' &&
+          (source.needsSetup ? (
+            <button
+              type="button"
+              onClick={() => void verify()}
+              disabled={verifying}
+              className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-60"
+              aria-label={t`Check ${source.name || source.provider} again`}
+              title={t`Check again`}
+              data-testid="attached-channel-recheck"
+            >
+              <RefreshCw className={cn('size-3.5', verifying && 'animate-spin')} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void pull()}
+              disabled={pulling}
+              className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-60"
+              aria-label={t`Pull changes now from ${source.name || source.provider}`}
+              title={t`Pull changes now`}
+              data-testid="attached-channel-pull"
+            >
+              <RefreshCw className={cn('size-3.5', pulling && 'animate-spin')} />
+            </button>
+          ))}
+        <SourceSettingsButton source={source} testId="attached-channel-settings" />
+        <button
+          type="button"
+          onClick={onDelete}
+          className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-destructive"
+          aria-label={t`Remove ${source.name || source.provider}`}
+          data-testid="attached-channel-delete"
+        >
+          <Trash2 className="size-3.5" />
+        </button>
+      </div>
+      {readsThroughBrowser && (
+        <ChannelBrowserLine
+          source={source}
+          channel={offer?.title || source.name || source.provider}
+          signInUrl={offer?.sign_in_url ?? ''}
+          onChanged={() => void pull()}
+        />
+      )}
+    </>
   );
 }
