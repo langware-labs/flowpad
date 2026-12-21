@@ -24,12 +24,26 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Container
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 from flow_sdk.assets.identity_carrier import Foreign, Found, Unstamped, foreign_detail
 from flow_sdk.assets.layout import Layout
-from flow_sdk.fs_store.gitignore import flowignored
+from flow_sdk.fs_store.gitignore import FlowIgnore, flowignored
 from flow_sdk.fs_store.indexer.index_log import FOREIGN_ID, ScanIssue, append_scan_issue
+
+_ACTIVE_FLOWIGNORE: ContextVar[FlowIgnore | None] = ContextVar("_ACTIVE_FLOWIGNORE", default=None)
+
+
+@contextmanager
+def scoped_flowignore(flowignore: FlowIgnore):
+    """Share one ``FlowIgnore`` cache across a batch of ``reconcile()`` calls."""
+    token = _ACTIVE_FLOWIGNORE.set(flowignore)
+    try:
+        yield flowignore
+    finally:
+        _ACTIVE_FLOWIGNORE.reset(token)
 
 
 def reconcile(
@@ -40,6 +54,7 @@ def reconcile(
     *,
     write: bool,
     ref: Any = None,
+    flowignore: FlowIgnore | None = None,
 ) -> str:
     """The id for the asset at ``layout`` given what the store knows: the row
     owning its path (``owner_row``) and the live ids of its type. ``write``
@@ -47,9 +62,17 @@ def reconcile(
     carries more than the path. Sync; never touches the DB."""
     carrier = info.carrier
     where = carrier.locate(layout)
-    # No id is ever written into a file a .flowignore excludes.
-    write = write and (where is None or not flowignored(where))
     found = carrier.read(where)
+
+    def _can_write() -> bool:
+        # No id is ever written into a file a .flowignore excludes.
+        if not write:
+            return False
+        if where is None:
+            return True
+        active = flowignore if flowignore is not None else _ACTIVE_FLOWIGNORE.get()
+        excluded = active.excludes(where) if active is not None else flowignored(where)
+        return not excluded
 
     def _fallback() -> str:
         key, keyed = info.keyed_id(layout, ref)
@@ -74,7 +97,7 @@ def reconcile(
         return _fallback()
     elif owner_row and carrier.writable:
         # Absent carrier under an owning row: heal it in place when allowed.
-        if write and carrier.accepts(where):
+        if _can_write() and carrier.accepts(where):
             try:
                 carrier.stamp(where, owner_row)
             except OSError:
@@ -82,7 +105,7 @@ def reconcile(
         return owner_row
 
     try:
-        return info.mint(layout, write=write, ref=ref, found=found)
+        return info.mint(layout, write=_can_write(), ref=ref, found=found)
     except Unstamped:
         # Not written and keyless: the stable path-derived v5 is the one
         # deterministic answer (a read-only portable asset, a failed write).

@@ -1779,10 +1779,19 @@ class FSIndexer:
         # walk's own pruning cannot be the only gate.
         flowignore = FlowIgnore()
 
+        from flow_sdk.assets.layout import LayoutKind  # noqa: PLC0415
+
+        def _is_dir_hint(child: FSRef) -> bool | None:
+            if child.record_type is RecordType.FOLDER:
+                return True
+            if child.layout is not None:
+                return child.layout.kind is LayoutKind.FOLDER
+            return None
+
         def kept(children: list[FSRef]) -> list[FSRef]:
             return [
                 child for child in children
-                if not flowignore.excludes(child.path, True if child.record_type is RecordType.FOLDER else None)
+                if not flowignore.excludes(child.path, _is_dir_hint(child))
             ]
 
         stack[:] = kept(stack)

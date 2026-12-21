@@ -136,8 +136,8 @@ def document_files_in_folder_fn(
 def _doc_folder_files(nodes: list[FSRef], suffixes: tuple[str, ...], record_type: RecordType) -> list[FSRef]:
     out: list[FSRef] = []
     seen: set[str] = set()
-    typed_dirs = _typed_record_dirs()
-    mains = _walked_folder_mains()
+    typed_dirs: frozenset[str] | None = None
+    mains: frozenset[str] | None = None
     claimed: dict[Path, bool] = {}
     for node in nodes:
         if node.record_type != RecordType.FOLDER:
@@ -145,11 +145,16 @@ def _doc_folder_files(nodes: list[FSRef], suffixes: tuple[str, ...], record_type
         folder_path = Path(node.path)
         # The FOLDER's parent is the project root the walker started from.
         root = node._parent
-        if not is_in_doc_dir(folder_path, Path(root.path) if root is not None else None):
+        root_path = Path(root.path) if root is not None else None
+        if not is_in_doc_dir(folder_path, root_path):
             continue
+        if typed_dirs is None:
+            typed_dirs = _typed_record_dirs()
         if _has_typed_ancestor(folder_path, typed_dirs):
             continue
-        if _in_claimed_folder(folder_path, Path(root.path) if root is not None else None, mains, claimed):
+        if mains is None:
+            mains = _walked_folder_mains()
+        if _in_claimed_folder(folder_path, root_path, mains, claimed):
             continue
         try:
             entries = sorted(p for p in folder_path.iterdir() if p.suffix.lower() in suffixes)

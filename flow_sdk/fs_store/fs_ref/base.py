@@ -45,8 +45,9 @@ class FSRef:
         project_id: str | None = None,
         json_path: str | None = None,
         layout: "Layout | None" = None,
+        resolved: bool = False,
     ) -> None:
-        self._path = Path(path) if isinstance(path, ResolvedPath) else Path(path).resolve()
+        self._path = Path(path) if resolved or isinstance(path, ResolvedPath) else Path(path).resolve()
         self._read_only_flag: bool = read_only
         self._parent: "FSRef | None" = parent
         self._record_type: "RecordType | None" = record_type
