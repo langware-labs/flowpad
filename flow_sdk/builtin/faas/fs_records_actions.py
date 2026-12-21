@@ -634,7 +634,7 @@ class FsRecordsActionsMixin:
         return ApiSuccessResponse(data={"results": results, "query": q, "total": len(results), "indexer_ready": True})
 
     @staticmethod
-    def _ref_id(ref) -> "str | None":
+    def _ref_id(ref, *, flowignore=None) -> "str | None":
         """Extract or mint an FSRef id through its registered TypeInfo.
 
         Returns None when the type has no identity policy or resolution raises —
@@ -648,7 +648,9 @@ class FsRecordsActionsMixin:
         if info is None:
             return None
         try:
-            return reconcile(info, info.layout_for(ref), None, None, write=not ref.read_only, ref=ref)
+            return reconcile(
+                info, info.layout_for(ref), None, None, write=not ref.read_only, ref=ref, flowignore=flowignore
+            )
         except Exception:
             return None
 
@@ -691,12 +693,14 @@ class FsRecordsActionsMixin:
         bracket only ``indexer.scan``, so a 34s request advertised 0.5s.
         """
         from flow_sdk.fs_store.fs_record import FSRecord  # noqa: PLC0415
+        from flow_sdk.fs_store.gitignore import FlowIgnore  # noqa: PLC0415
         from flow_sdk.fs_store.indexer import (
             index_log,  # noqa: PLC0415
             indexable_types,  # noqa: PLC0415
         )
-        from flow_sdk.fs_store.indexer.index_function import FSIndexer  # noqa: PLC0415
+        from flow_sdk.fs_store.record_paths import get_default_records_root, is_record_dir  # noqa: PLC0415
 
+        flowignore = FlowIgnore()
         terminal_names = {str(record_type) for record_type in types_filter} if types_filter is not None else None
         all_indexable_names = {str(record_type) for record_type in indexable_types()}
 
@@ -732,7 +736,7 @@ class FsRecordsActionsMixin:
                 stat = node._path.stat()
                 bucket["total_bytes"] += stat.st_size
                 if filter_type:
-                    record_id = self._ref_id(node) or str(node._path)
+                    record_id = self._ref_id(node, flowignore=flowignore) or str(node._path)
                     bucket["_records"].append(
                         {
                             "id": record_id,
@@ -752,9 +756,34 @@ class FsRecordsActionsMixin:
         # A full-coverage walk can classify freshness and orphans on disk.
         do_diff = not scope_explicit
         if do_diff:
+            import os  # noqa: PLC0415
+
             indexable_names = (
                 terminal_names & all_indexable_names if terminal_names is not None else all_indexable_names
             )
+            records_root = get_default_records_root()
+            disk_ids: dict[str, set[str]] = {}
+            shadow_dir_ids: dict[str, set[str]] = {}
+            for type_name in indexable_names:
+                type_dir = records_root / type_name
+                if not type_dir.is_dir():
+                    continue
+                rec_ids: set[str] = set()
+                dir_ids: set[str] = set()
+                try:
+                    with os.scandir(type_dir) as it:
+                        for entry in it:
+                            if entry.is_dir():
+                                dir_ids.add(entry.name)
+                                if is_record_dir(Path(entry.path)):
+                                    rec_ids.add(entry.name)
+                except OSError:
+                    continue
+                if dir_ids:
+                    shadow_dir_ids[type_name] = dir_ids
+                if rec_ids:
+                    disk_ids[type_name] = rec_ids
+
             seen_ids: dict[str, set[str]] = {type_name: set() for type_name in indexable_names}
             diff: dict[str, dict[str, int]] = {
                 type_name: {
@@ -772,10 +801,14 @@ class FsRecordsActionsMixin:
                 type_name = str(record_type)
                 if type_name not in indexable_names:
                     continue
-                record_id = self._ref_id(ref)
+                record_id = self._ref_id(ref, flowignore=flowignore)
                 if not record_id:
                     continue
                 seen_ids[type_name].add(record_id)
+                existing_dirs = shadow_dir_ids.get(type_name)
+                if not existing_dirs or record_id not in existing_dirs:
+                    diff[type_name]["new"] += 1
+                    continue
                 probe = FSRecord(type=type_name, id=record_id, asset_ref=ref)
                 indexed_hash = probe.indexed_hash
                 if indexed_hash is None:
@@ -785,7 +818,6 @@ class FsRecordsActionsMixin:
                 else:
                     diff[type_name]["fresh"] += 1
 
-            disk_ids = FSIndexer._discover_records_dir_ids(indexable_names)
             for type_name in indexable_names:
                 home_ids = disk_ids.get(type_name, set())
                 diff[type_name]["orphan"] = len(home_ids - seen_ids[type_name])
@@ -1002,7 +1034,8 @@ class FsRecordsActionsMixin:
                 )
             )
             walk_ms = round((time.perf_counter() - t0) * 1000, 1)
-            response = self._project_fs_records_scan(
+            response = await asyncio.to_thread(
+                self._project_fs_records_scan,
                 nodes=nodes,
                 filter_type=filter_type,
                 types_filter=types_filter,
@@ -1241,6 +1274,7 @@ class FsRecordsActionsMixin:
         won: another waiter may take the slot first.
         """
         from flow_sdk.core.network.resource_tracker import broadcast_progress  # noqa: PLC0415
+        from flow_sdk.request_context.foreground import suspend_foreground_priority  # noqa: PLC0415
 
         activity = None
         while True:
@@ -1251,7 +1285,8 @@ class FsRecordsActionsMixin:
                 holder = self._running_activity(job_name) if queue else None
                 if holder is None:
                     raise
-                await holder.wait_released()
+                with suspend_foreground_priority():
+                    await holder.wait_released()
 
         async def emit(table) -> None:
             activity.set_table(table)

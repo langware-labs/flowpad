@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
 from pathlib import Path
 
@@ -85,13 +86,33 @@ class AssetDir:
                 overwrite=True,
                 exclude=(".flow_record", "record.json"),
             )
-        # Generate bytes before entering the shared replacement transaction.
-        # A failed write must leave an existing owned projection and receipt intact.
-        with tempfile.TemporaryDirectory(prefix=".asset-content-", dir=target.parent) as temporary:
-            source_path = Path(temporary) / target.name
+        # Write bytes to a sibling temp file and atomically replace target.
+        # A failed write leaves any existing owned projection and receipt intact,
+        # without the nested TemporaryDirectory + copy2 + rmtree overhead of
+        # materialize_asset_sync. Fall back when replacing an existing directory.
+        if target.is_dir() and not target.is_symlink():
+            with tempfile.TemporaryDirectory(prefix=".asset-content-", dir=target.parent) as temporary:
+                source_path = Path(temporary) / target.name
+                if isinstance(content, bytes):
+                    source_path.write_bytes(content)
+                else:
+                    source_path.write_text(content, encoding="utf-8")
+                materialize_asset_sync(source_path, target, overwrite=True)
+            return target
+
+        fd, tmp_name = tempfile.mkstemp(prefix=".asset-content-", dir=target.parent)
+        os.close(fd)
+        tmp_path = Path(tmp_name)
+        try:
             if isinstance(content, bytes):
-                source_path.write_bytes(content)
+                tmp_path.write_bytes(content)
             else:
-                source_path.write_text(content, encoding="utf-8")
-            materialize_asset_sync(source_path, target, overwrite=True)
+                tmp_path.write_text(content, encoding="utf-8")
+            os.replace(tmp_name, target)
+        except BaseException:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
         return target

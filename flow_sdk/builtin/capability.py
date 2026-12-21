@@ -239,8 +239,17 @@ class Capability(Entity):
     async def get_by_kind(
         cls, kind: str, scope_type: str | None = None, scope_id: str | None = None
     ) -> "Capability | None":
+        from flow_sdk.request_context.foreground import get_scoped_read_cache  # noqa: PLC0415
+
+        cache = get_scoped_read_cache()
+        cache_key = ("capability_by_kind", kind, scope_type, scope_id)
+        if cache is not None and cache_key in cache:
+            return cache[cache_key]
         await cls.ensure_seeded()
-        return await cls._db.get_by_id(capability_id_for_kind(kind, scope_type, scope_id), cls.get_type())
+        result = await cls._db.get_by_id(capability_id_for_kind(kind, scope_type, scope_id), cls.get_type())
+        if cache is not None:
+            cache[cache_key] = result
+        return result
 
     @classmethod
     async def get_or_create_scoped(cls, kind: str, scope_type: str, scope_id: str) -> "Capability":

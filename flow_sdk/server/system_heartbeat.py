@@ -71,9 +71,12 @@ def _registered_tasks() -> dict[str, HeartbeatTask]:
             "per-task soft timeout of 5 s.",
 )
 async def _dispatch_heartbeat(_trigger: Any, _changes: Any) -> None:
+    from flow_sdk.request_context.foreground import yield_to_foreground  # noqa: PLC0415
+
     # Snapshot the task list — a task registering or unregistering mid-tick
     # (e.g. hot-reload during dev) must not affect this tick's iteration.
     for name, task in list(_tasks.items()):
+        await yield_to_foreground()
         try:
             await asyncio.wait_for(task(), timeout=TASK_TIMEOUT_SECONDS)
         except asyncio.TimeoutError:
