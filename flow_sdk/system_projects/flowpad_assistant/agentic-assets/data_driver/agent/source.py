@@ -45,6 +45,8 @@ from flow_sdk.sources.values.page import MAX_PAGE_SIZE, ChangePage
 from flow_sdk.sources.values.query import MessageQuery
 
 _RESUME = "resume:"
+#: Messages one worker run records when neither the caller (``page_size``) nor ``config.max_items`` says.
+RUN_ITEMS = 25
 
 
 @dataclass(frozen=True)
@@ -246,12 +248,15 @@ class WorkerTransport(Protocol):
     """A harness worker, as the application launches one."""
 
     async def fetch(
-        self, *, source_id: str, name: str, config: Mapping[str, Any], mailbox: str, since: str, account: str = "", reads: Optional[str] = None
+        self, *, source_id: str, name: str, config: Mapping[str, Any], mailbox: str, since: str, account: str = "", reads: Optional[str] = None,
+        limit: int = RUN_ITEMS, forward: bool = False,
     ) -> dict:
         """Run one fetch; the worker's receipt (``high_water``, ``error``) with ``items``: the messages it
         read, as ``MessageItem``s. ``account``: what the source knows its own account by, for a worker
         that must mark our own messages. ``reads``: the account the worker is told this channel reads
-        ("" = not known yet; ``None`` = ``account``)."""
+        ("" = not known yet; ``None`` = ``account``). ``limit``: the most messages the run records —
+        the newest ones, or with ``forward`` (``since`` is where the last read stopped) the ones right
+        after ``since``, oldest first, so a run that stops at the limit leaves nothing behind it."""
         ...
 
     async def send(
@@ -308,6 +313,8 @@ class AgentSource(MessageSource):
     provider = "agent"
     #: The receipt's high-water is the only thing that says where the worker stopped.
     durable_cursor = True
+    #: One worker run a pass: a run that stopped at its limit is continued by the next pass.
+    pages_per_pass = 1
     sends_may_draft: ClassVar[bool] = True
     capabilities = ChannelCapabilitiesSpec(
         arrival=frozenset({Arrival.POLL}),
@@ -418,17 +425,20 @@ class AgentSource(MessageSource):
     async def fetch(
         self, cursor: Optional[str] = None, *, page_size: Optional[int] = None, narrow: Optional[Mapping[str, Any]] = None
     ) -> ChangePage:
+        """One worker run. With no cursor it samples the newest messages (a first read is not a backfill);
+        from a cursor it reads forward from where the last run stopped, oldest first, and a run that
+        stopped at its limit says so (``next_cursor``): nothing between two runs is skipped."""
         self._require_open()
-        if page_size is not None:
-            positive_int(page_size, "page_size", MAX_PAGE_SIZE)
+        limit = int(self.config.get("max_items") or RUN_ITEMS) if page_size is None else positive_int(page_size, "page_size", MAX_PAGE_SIZE)
         if cursor is not None and (not isinstance(cursor, str) or not cursor.startswith(_RESUME) or len(cursor) == len(_RESUME)):
             raise InvalidCursor("not an agent-transport cursor")
         browser_of(self.config)  # refused before a worker is spent
         query = self.effective_query(narrow)
-        since = cursor[len(_RESUME):] if cursor else (query.since.isoformat() if query.since else "")
+        floor = query.since.isoformat() if query.since else ""
+        since = cursor[len(_RESUME):] if cursor else floor
         receipt = await self.worker.fetch(
             source_id=self.binding.source_id, name=self.binding.name, config=self.config, mailbox=query.conversation.key, since=since,
-            account=self.binding.account_key, reads=account_read(self.binding),
+            account=self.binding.account_key, reads=account_read(self.binding), limit=limit, forward=cursor is not None,
         )
         reported = str(receipt.get("error") or "")
         browser = str(receipt.get("browser") or "")
@@ -455,15 +465,26 @@ class AgentSource(MessageSource):
             await refuse_same_account(self.binding.source_id, self.config, account)
         await reads_as(account)
         items = tuple(receipt.get("items") or ())
-        stamps = [item.data.sent_at for item in items if getattr(item.data, "sent_at", None) is not None]
-        high_water = str(receipt.get("high_water") or "") or (max(stamps).isoformat() if stamps else "")
-        return ChangePage(items=items, resume_cursor=_RESUME + high_water if high_water else cursor)
+        stamps = [item.data.sent_at for item in items if isinstance(item, MessageItem) and item.data.sent_at is not None]
+        # A forward run that filled its limit stopped mid-way: the next one starts at the last message it
+        # RECORDED, whatever newer ones the worker saw.
+        full = cursor is not None and len(stamps) >= limit
+        high_water = (max(stamps).isoformat() if full else str(receipt.get("high_water") or "")) or (max(stamps).isoformat() if stamps else "")
+        # A first read that found nothing newer than its floor has read up to it: the next one reads
+        # forward from there, so whatever arrives before it is read whole and not sampled.
+        resume = _RESUME + high_water if high_water else cursor or (_RESUME + floor if floor else None)
+        return ChangePage(items=items, next_cursor=resume if full and resume != cursor else None, resume_cursor=resume)
 
     async def iterate(
         self, *, page_size: Optional[int] = None, narrow: Optional[Mapping[str, Any]] = None
     ) -> AsyncGenerator[MessageItem, None]:
-        for item in (await self.fetch(page_size=page_size, narrow=narrow)).items:
-            yield item
+        cursor: Optional[str] = None
+        while True:
+            page = await self.fetch(cursor, page_size=page_size, narrow=narrow)
+            for item in page.items:
+                yield item
+            if (cursor := page.next_cursor) is None:
+                return
 
     async def send(self, data: MessageData) -> MessageItem:
         """One harness send. A refused or unconfirmed send is the APPLICATION's launch error and
@@ -504,4 +525,4 @@ class AgentSource(MessageSource):
         raise Unsupported("the agent transport replies into a thread; send to the conversation instead")
 
 
-__all__ = ["CONNECTOR_PROFILES", "DEFAULT_BROWSER", "MachineBrowsers", "NOT_SELECTED", "PERSON_FIXES", "account_named", "account_read", "browser_of", "phone_of", "pinned_browser", "AgentSendData", "AgentSentData", "AgentSource", "ConnectorProfile", "WorkerTransport", "profile_of"]
+__all__ = ["CONNECTOR_PROFILES", "DEFAULT_BROWSER", "RUN_ITEMS", "MachineBrowsers", "NOT_SELECTED", "PERSON_FIXES", "account_named", "account_read", "browser_of", "phone_of", "pinned_browser", "AgentSendData", "AgentSentData", "AgentSource", "ConnectorProfile", "WorkerTransport", "profile_of"]

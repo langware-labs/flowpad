@@ -36,7 +36,7 @@ from flow_sdk.sources.errors import AccountShared
 from flow_sdk.sources.errors import SourceError as ContractError
 from flow_sdk.sources.values.items import ReactionData
 
-from .source import NOT_SELECTED, PERSON_FIXES, MachineBrowsers, browser_of, pinned_browser, profile_of
+from .source import NOT_SELECTED, PERSON_FIXES, RUN_ITEMS, MachineBrowsers, browser_of, pinned_browser, profile_of
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +53,8 @@ class HarnessWorker:
     """The ``WorkerTransport`` the ``agent`` source is handed on this machine."""
 
     async def fetch(
-        self, *, source_id: str, name: str, config: Mapping[str, Any], mailbox: str, since: str, account: str = "", reads: Optional[str] = None
+        self, *, source_id: str, name: str, config: Mapping[str, Any], mailbox: str, since: str, account: str = "", reads: Optional[str] = None,
+        limit: int = 0, forward: bool = False,
     ) -> dict:
         harness = config.get("harness") or None
         target = f"data_source:{source_id}"
@@ -63,7 +64,8 @@ class HarnessWorker:
             emit_launch_failed(problem, target)
             raise problem.as_source_error()
         try:
-            return await self._run_fetch(source_id, name, config, harness, mailbox, since, account, account if reads is None else reads)
+            return await self._run_fetch(source_id, name, config, harness, mailbox, since, account, account if reads is None else reads,
+                                         limit=limit, forward=forward)
         except (SourceError, ContractError):  # already says what fixes it: a browser, an account
             raise
         except Exception as exc:  # noqa: BLE001 — classify, never leak
@@ -95,7 +97,8 @@ class HarnessWorker:
     # ── the spawn ─────────────────────────────────────────────────────────────
 
     async def _run_fetch(
-        self, source_id: str, name: str, config: Mapping[str, Any], harness: Any, mailbox: str, since: str, account: str, reads: str = ""
+        self, source_id: str, name: str, config: Mapping[str, Any], harness: Any, mailbox: str, since: str, account: str, reads: str = "",
+        *, limit: int = 0, forward: bool = False,
     ) -> dict:
         """Launch through the NAMED agent, the way every preset launch does, so the Agent's persona
         (worker, model, permission mode, subagents) is what runs."""
@@ -128,7 +131,7 @@ class HarnessWorker:
         base = execution_base(proc)
         (base / "output").mkdir(parents=True, exist_ok=True)
         receipt_path, batch_path = base / "output" / RECEIPT_FILENAME, base / "output" / BATCH_FILENAME
-        instruction = fetch_instruction(row, config, receipt_path, batch_path, mailbox=mailbox, since=since)
+        instruction = fetch_instruction(row, config, receipt_path, batch_path, mailbox=mailbox, since=since, limit=limit, forward=forward)
         proc.instruction_content = instruction
         await proc.save()
         try:
@@ -252,7 +255,7 @@ async def give_tab(proc: Any, browser: str, source_id: str, name: str, config: M
         logger.info("ingest/agent: no tab of its own for %s", source_id, exc_info=True)
         return
     if tab.target and tab.state == "ready":
-        proc.context_data = {**(proc.context_data or {}), "browser_tab": tab.target}
+        browser_tabs.hand_to(proc, tab.target)
 
 
 async def require_browser(proc: Any, pinned: str) -> str:
@@ -385,16 +388,26 @@ def page_clock(since: str) -> list[str]:
     return lines
 
 
-def fetch_instruction(source: Any, config: Mapping[str, Any], receipt_path: Any, batch_path: Any, *, mailbox: str, since: str) -> str:
-    """The subagent markdown leads; only the per-run addendum is built here."""
+def fetch_instruction(
+    source: Any, config: Mapping[str, Any], receipt_path: Any, batch_path: Any, *, mailbox: str, since: str, limit: int = 0, forward: bool = False,
+) -> str:
+    """The subagent markdown leads; only the per-run addendum is built here. ``forward``: ``since`` is
+    where the last run stopped, so this one takes the messages right after it — a run that took the
+    newest ``limit`` instead would skip, for good, whatever arrived between the two."""
     profile = profile_of(config)
+    limit = limit or int(config.get("max_items") or RUN_ITEMS)
+    order = (
+        f"- record at most {limit} messages, oldest first: the {limit} that come right after the floor, skipping none. "
+        "The next run continues after the last message you record, so the receipt's `high_water` is that message's time"
+        if forward and since else f"- record at most {limit} messages, newest first"
+    )
     body = _subagent_prompt(str(config.get("subagent") or profile.subagent))
     run_lines = [
         *_run_prefix(source, config),
         f"- {profile.mailbox_noun}: `{mailbox}`",
         f"- fetch messages newer than: `{since or '(no floor — fetch the most recent)'}`",
         *(page_clock(since) if profile.browser else []),
-        f"- record at most {int(config.get('max_items') or 25)} messages, newest first",
+        order,
         *account_lines(source),
         *_run_suffix(receipt_path, batch_path),
     ]

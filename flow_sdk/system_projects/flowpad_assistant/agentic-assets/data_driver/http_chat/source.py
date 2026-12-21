@@ -22,7 +22,7 @@ from flow_sdk.builtin.source_item import MessageSpec
 from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.families import MessageSource
-from flow_sdk.sources.files import FileSupport
+from flow_sdk.sources.files import FileSupport, check_files
 from flow_sdk.sources.values.event import DataSourceEvent, EventKind
 from flow_sdk.sources.values.items import MessageData, MessageItem, UserProfile
 from flow_sdk.sources.values.origin import CloudOrigin
@@ -140,6 +140,8 @@ class HttpChatSource(MessageSource):
         return self._said(data.model_copy(update={"conversation": self.thread(thread_key)}), in_reply_to=origin)
 
     def _said(self, data: MessageData, *, in_reply_to: Optional[CloudOrigin]) -> MessageItem:
+        # The answer is the HTTP response's text: a file has nowhere to go, so it is refused, never dropped.
+        check_files(data.attachments, self.capabilities.files_out, title="a chat reply", text=data.text)
         thread_key = data.conversation.key if data.conversation is not None else ""
         origin = self.origin(f"r-{secrets.token_hex(8)}", "threads", thread_key)
         return MessageItem(origin=origin, data=MessageData(
