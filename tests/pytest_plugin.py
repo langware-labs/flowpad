@@ -445,10 +445,17 @@ async def _end_the_loop_like_asyncio_run():
     covers what this cannot see: tasks left on OTHER loops (a session loop, a sync test's own).
     """
     yield
-    pending = asyncio.all_tasks() - {asyncio.current_task()}
-    for task in pending:
-        task.cancel()
-    await asyncio.gather(*pending, return_exceptions=True)
+    # Drain in passes: a task that just finished or was cancelled schedules its
+    # done-callbacks via call_soon (e.g. register_prompt_task -> settle_ended_turn),
+    # so yield one tick before checking all_tasks() and loop until none remain.
+    for _ in range(10):
+        await asyncio.sleep(0)
+        pending = asyncio.all_tasks() - {asyncio.current_task()}
+        if not pending:
+            break
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
     # Dispose the session-scoped pooled engine before this test's loop closes:
     # tests marked with a bare ``@pytest.mark.asyncio`` run on a function-scoped
     # loop, and ``AsyncAdaptedQueuePool`` binds its ``asyncio.Queue`` to the loop
@@ -516,6 +523,9 @@ def _drop_leftover_bus_tasks():
     detached = _sys.modules.get("flow_sdk.request_context.detached")
     if detached is not None:
         task_sets.append(detached._DETACHED)
+    ap_mod = _sys.modules.get("flow_sdk.builtin.agentic_process.agentic_process")
+    if ap_mod is not None:
+        task_sets.append(ap_mod._DETACHED_TASKS)
     if not task_sets:
         return
     by_loop: dict = {}
