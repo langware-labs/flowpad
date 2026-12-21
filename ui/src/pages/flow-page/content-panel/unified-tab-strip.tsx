@@ -247,14 +247,23 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
 
   // The on-screen tab closed from OUTSIDE the strip (`flow tab close`, another
   // window): its chip vanishes while the URL still names it. Land where the X would.
+  // Skip when a navigation away from `prev` is already in flight — e.g. `enterVibeWithDoc`
+  // navigating to the hosted doc and immediately closing the old standalone tab before
+  // `loadAgentApp` commits (or `handleClose` navigating before closing). Check both
+  // React Router's `pendingActiveKey` and `navigation.pendingDock` because React Router v7
+  // wraps `useNavigation()` updates in `startTransition`, so urgent `tabManager` updates
+  // can render while `routerNavigation.state` is still `idle`.
   const shownBefore = useRef<string | null>(null);
   useEffect(() => {
     const prev = shownBefore.current;
     shownBefore.current = urlActiveKey && tabByKey.has(urlActiveKey) ? urlActiveKey : null;
     if (!prev || prev !== urlActiveKey) return;
     if (allTabs.some((t) => tabKey(t) === prev)) return; // moved (e.g. nested), not closed
+    if (pendingActiveKey && pendingActiveKey !== prev) return;
+    const pendingDock = navigation.pendingDock;
+    if (pendingDock && pendingDock.tabHash !== prev) return;
     navigateAfterClose([]);
-  }, [urlActiveKey, tabByKey, allTabs, navigateAfterClose]);
+  }, [urlActiveKey, tabByKey, allTabs, pendingActiveKey, navigation, navigateAfterClose]);
 
   // Keyboard shortcuts (the strip owns them): mod+W close active, mod+T new
   // terminal, mod+PgUp/PgDn cycle. Mac=Ctrl, Windows=Meta, Linux=Alt.

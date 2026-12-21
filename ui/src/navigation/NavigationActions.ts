@@ -260,6 +260,18 @@ export class NavigationActions {
   }
 
   /**
+   * The destination of an in-flight `openDock` / `commitPointer` navigation,
+   * or `null` once the browser URL has moved or no navigation is pending.
+   * Updated synchronously before `navigate()` runs, so readers reacting to
+   * urgent store updates (before React Router's `startTransition` commits
+   * `useNavigation().location`) still see that a leave is already underway.
+   */
+  get pendingDock(): DockPointer | null {
+    NavigationActions.clearCommittedPendingNavigation();
+    return pendingDockNavigation?.target ?? null;
+  }
+
+  /**
    * WHERE THE APP IS, OR IS ABOUT TO BE — the pointer every URL write composes
    * onto.
    *
@@ -271,7 +283,7 @@ export class NavigationActions {
    * Never null: the app root is an ordinary pointer now.
    */
   get here(): DockPointer {
-    return pendingDockNavigation?.target ?? NavigationActions.currentBrowserDock();
+    return this.pendingDock ?? NavigationActions.currentBrowserDock();
   }
 
   /** The live browser URL as a pointer. Falls back to the root for a URL we
