@@ -5,6 +5,7 @@ transport double, the account linked. Its messages are handed to it by the hub's
 from __future__ import annotations
 
 import json
+import time
 from contextlib import contextmanager
 from typing import Optional
 
@@ -54,7 +55,9 @@ class Double:
         the sender; ``thread`` (a delivered ``external_id``) makes it a reply quoting that message."""
         self._delivered += 1
         quoted = int(thread.split(":", 1)[-1]) if thread and thread.split(":", 1)[-1].isdigit() else 0
-        raw = json.dumps(_update(text, sender=sender, message_id=self._delivered, reply_to=quoted)).encode()
+        update = _update(text, sender=sender, message_id=self._delivered, reply_to=quoted)
+        update["message"]["date"] = int(time.time())  # now: a message dated before the channel was bound is history
+        raw = json.dumps(update).encode()
         return {"external_id": f"{sender}:{self._delivered}", "thread": sender, "path": WEBHOOK_PATH, "body": raw, "headers": dict(HEADERS)}
 
     def sent(self) -> list[dict]:
