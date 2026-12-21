@@ -56,3 +56,18 @@ export function lucideByName(iconName: string | null | undefined): LucideIcon {
 export function isCustomIconName(iconName: string | null | undefined): boolean {
   return resolveIcon(iconName, getIconPacks()).kind !== 'none';
 }
+
+let lucideIconNames: readonly string[] | null = null;
+
+/** Every lucide icon's export name, once (the `*Icon` / `Lucide*` aliases left out) — what an icon search covers.
+ *  Built on first use, not at load: only the icon picker's search needs it. */
+export function getLucideIconNames(): readonly string[] {
+  lucideIconNames ??= Object.keys(lucideIcons).filter(
+    (n) =>
+      /^[A-Z]/.test(n) &&
+      !n.endsWith('Icon') &&
+      !n.startsWith('Lucide') &&
+      typeof (lucideIcons as Record<string, unknown>)[n] === 'object',
+  );
+  return lucideIconNames;
+}

@@ -39,7 +39,20 @@ import {
 import { TabFavoriteStar } from '@src/components/tabs/TabFavoriteStar';
 import type { FavoriteRef } from '@src/hooks/use-favorites';
 import type { Annotation } from '@sdk';
-import { deleteNote, notesByTarget, setTabMark, useNotesAndMarks, type NoteTarget } from '@src/hooks/use-entity-notes';
+import {
+  clearTabColor,
+  notesByTarget,
+  setTabIcon,
+  setTabMark,
+  tabMarkColor,
+  tabMarkIcon,
+  useNotesAndMarks,
+  type NoteTarget,
+} from '@src/hooks/use-entity-notes';
+import { Popover, PopoverAnchor, PopoverContent } from '@src/components/ui/popover';
+import { TabIconPicker, TabOwnIcon } from '@src/components/tabs/TabIconPicker';
+import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
+import { dataManager } from '@sdk';
 import { noteColor, notePaperStyle } from '@src/components/notes/note-palette';
 import { NoteColorPicker } from '@src/components/notes/NoteViews';
 import { TabNotesBadge, TabNotesPopover, type TabNotesView } from '@src/components/notes/TabNotes';
@@ -79,10 +92,13 @@ export const TAB_LINE_HEIGHT_CLASS = 'h-[35px]';
 function TabChipTooltip({
   trigger,
   opensOnClick,
+  holdOpen = false,
   children,
 }: {
   trigger: React.ReactNode;
   opensOnClick: () => boolean;
+  /** Keeps the card up while something opened from it (the icon picker) is open. */
+  holdOpen?: boolean;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -90,7 +106,7 @@ function TabChipTooltip({
   useCloseOnIframeFocus(open, close);
 
   return (
-    <Tooltip open={open} onOpenChange={setOpen}>
+    <Tooltip open={open || holdOpen} onOpenChange={setOpen}>
       <TooltipTrigger
         asChild
         onClick={(e) => {
@@ -286,6 +302,14 @@ export const TabStrip: React.FC<TabStripProps> = ({
   const marksFor = useMemo(() => notesByTarget(marks), [marks]);
   const [notesView, setNotesView] = useState<TabNotesView | null>(null);
   const notesItem = notesView ? items.find((i) => i.key === notesView.key) : undefined;
+  // The chip whose card has its icon picker open, and the card button it hangs off. ONE popover for the
+  // strip: the card is rendered twice (Radix keeps a hidden copy for screen readers), and two popovers
+  // each dismiss the other.
+  const [iconPicker, setIconPicker] = useState<{ key: string; anchor: HTMLElement } | null>(null);
+  const iconPickerItem = iconPicker ? items.find((i) => i.key === iconPicker.key) : undefined;
+  const iconPickerTarget = iconPickerItem?.notes;
+  const iconPickerMark = iconPickerTarget ? marksFor.get(iconPickerTarget.typeId.toString())?.[0] : undefined;
+  const iconPickerAnchor = useMemo(() => ({ current: iconPicker?.anchor ?? null }), [iconPicker]);
 
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
@@ -572,7 +596,11 @@ export const TabStrip: React.FC<TabStripProps> = ({
     const noteTarget = !isEditing ? item.notes : null;
     const chipNotes = (noteTarget && notesFor.get(noteTarget.typeId.toString())) || NO_NOTES;
     const mark = item.notes ? marksFor.get(item.notes.typeId.toString())?.[0] : undefined;
-    const tint = mark && !isDisabled && !hasError ? noteColor(mark.data?.color) : null;
+    const markColor = tabMarkColor(mark);
+    const tint = markColor && !isDisabled && !hasError ? noteColor(markColor) : null;
+    // The tab's own icon (set from its card) wins over the type's.
+    const ownIcon = tabMarkIcon(mark);
+    const chipIcon = ownIcon ? <TabOwnIcon value={ownIcon} /> : (item.standsFor?.icon ?? item.icon);
     // A guest chip is marked by a green line along its bottom, never a fill (a fill means selected).
     const guestLine = !!item.guest && !tint && !isDisabled && !hasError;
 
@@ -647,9 +675,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
           className="relative inline-flex shrink-0 items-center justify-center"
           style={{ '--tab-star-delay': `${TAB_STAR_HOVER_DELAY_MS}ms` } as React.CSSProperties}
         >
-          <span className={`inline-flex ${showStar ? `${TAB_STAR_SWAP} group-hover:invisible` : ''}`}>
-            {item.standsFor?.icon ?? item.icon}
-          </span>
+          <span className={`inline-flex ${showStar ? `${TAB_STAR_SWAP} group-hover:invisible` : ''}`}>{chipIcon}</span>
           {item.favorite && showStar && (
             <span
               className={`invisible absolute inset-0 flex items-center justify-center ${TAB_STAR_SWAP} group-hover:visible`}
@@ -759,12 +785,32 @@ export const TabStrip: React.FC<TabStripProps> = ({
           <TabChipTooltip
             trigger={<ContextMenuTrigger asChild>{tabContent}</ContextMenuTrigger>}
             opensOnClick={() => isActive && !isDisabled && !isEditing && !justDraggedRef.current}
+            holdOpen={iconPicker?.key === key}
           >
             {(displayTitle || tipBody) && (
               <TooltipContent side="bottom" className="p-0">
                 {displayTitle && (
                   <div className="px-3 py-1.5">
                     <div className="flex items-center gap-1">
+                      {noteTarget && (
+                        <button
+                          type="button"
+                          title={t`Change icon`}
+                          aria-label={t`Change icon`}
+                          data-testid={`tab-change-icon-${key}`}
+                          data-state={iconPicker?.key === key ? 'open' : 'closed'}
+                          className="flex shrink-0 items-center rounded p-0.5 hover:bg-muted data-[state=open]:bg-muted"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            // Beside the card, not over it.
+                            const card = e.currentTarget.closest<HTMLElement>('[data-radix-popper-content-wrapper]');
+                            setIconPicker({ key, anchor: card ?? e.currentTarget });
+                          }}
+                        >
+                          {ownIcon ? <TabOwnIcon value={ownIcon} className="h-4 w-4" /> : chipIcon}
+                        </button>
+                      )}
                       <TabTooltipName name={displayTitle} className={tipBody ? undefined : 'text-base font-normal'} />
                       {onFullScreen &&
                         renderCardAction(
@@ -800,10 +846,10 @@ export const TabStrip: React.FC<TabStripProps> = ({
                       onClick={(e) => e.stopPropagation()}
                     >
                       <NoteColorPicker
-                        value={mark ? noteColor(mark.data?.color).token : null}
+                        value={markColor}
                         onChange={(c) => {
                           if (c) void setTabMark(noteTarget, c, mark);
-                          else if (mark) void deleteNote(mark);
+                          else if (mark) void clearTabColor(mark);
                         }}
                       />
                     </span>
@@ -899,6 +945,22 @@ export const TabStrip: React.FC<TabStripProps> = ({
     // on to the next chip shows its tip at once.
     <TooltipProvider delayDuration={600}>
       {onDragOut && <DragOutOverlay ref={showDragOut} />}
+      {iconPicker && iconPickerTarget && (
+        <Popover open onOpenChange={(o) => !o && setIconPicker(null)}>
+          <PopoverAnchor virtualRef={iconPickerAnchor as React.RefObject<HTMLElement>} />
+          <PopoverContent side="right" align="start" sideOffset={8} className="w-auto p-0">
+            <TabIconPicker
+              value={tabMarkIcon(iconPickerMark)}
+              typeIcon={React.createElement(iconForType(iconPickerTarget.typeId.type), {
+                className: 'h-3.5 w-3.5 shrink-0',
+              })}
+              typeTitle={labelForType(iconPickerTarget.typeId.type)}
+              typeIconName={dataManager?.iconForType?.(iconPickerTarget.typeId.type) || 'FileText'}
+              onChange={(v) => void setTabIcon(iconPickerTarget, v, iconPickerMark)}
+            />
+          </PopoverContent>
+        </Popover>
+      )}
       {notesView && notesItem?.notes && (
         <TabNotesPopover
           view={notesView}

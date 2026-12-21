@@ -40,6 +40,11 @@ export const NOTE_PALETTE: Record<NoteColorToken, NoteColor> = {
   gray: { token: 'gray', face: ['#DADDE3', '#BFC4CC'], fold: '#858C97', flap: '#F0F2F5', ink: '#1f2329' },
 };
 
+/** The swatch tone of a colour — what the picker shows and a coloured glyph is drawn in. */
+export function noteSwatchHex(token: NoteColorToken): string {
+  return NOTE_PALETTE[token].face[1];
+}
+
 /** The palette entry for a stored token; an unknown or missing one is the default. */
 export function noteColor(token: unknown): NoteColor {
   return NOTE_PALETTE[
