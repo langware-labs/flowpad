@@ -1,9 +1,12 @@
 """The task ledger: one writer of a delegated task's lifecycle — row, comment and bus event together."""
 from __future__ import annotations
 
+import collections
+
 import pytest
 
 from flow_sdk.builtin.task import Task
+from flow_sdk.db import get_db_driver
 from flow_sdk.schema.data_spec.task_spec import TaskStatus, status_family
 from flow_sdk.tags import on_tag
 from flow_sdk.tasks import ledger
@@ -110,6 +113,38 @@ async def test_open_tasks_are_a_principals_unfinished_ones_by_conversation():
     other = await _task(title="d", creator="agent:other", conversation_id=CONV_2)
     ids = {t.id for t in await ledger.open_tasks(principal=CREATOR, conversation_id=CONV_1)}
     assert mine.id in ids and done.id not in ids and other.id not in ids
+
+
+def _count_built_entities(monkeypatch) -> collections.Counter:
+    """Every entity the database driver builds from now on, by type: the cost a read pays per row."""
+    driver = get_db_driver()
+    original = driver._schema_to_entity
+    built: collections.Counter = collections.Counter()
+
+    def counting(schema, *args, **kwargs):
+        built[schema.type] += 1
+        return original(schema, *args, **kwargs)
+
+    monkeypatch.setattr(driver, "_schema_to_entity", counting)
+    return built
+
+
+async def test_open_tasks_builds_only_the_unfinished_tasks(monkeypatch):
+    """Finished tasks stay in the database: building every delegated task and dropping the finished ones
+    in Python froze the loop ~3 s on each 60 s stall check (2,643 of 2,699 on the Q box, FLOWPAD-2438).
+    Counted, not timed: the tasks built equal the tasks returned, however many have finished."""
+    still_open = await _task(title="open")
+    finished = []
+    for i in range(15):
+        task = await _task(title=f"finished-{i}")
+        finished.append((await ledger.record(task, TaskEvent.CANCELED, author=CREATOR, text="not needed")).id)
+
+    built = _count_built_entities(monkeypatch)
+    tasks = await ledger.open_tasks()
+
+    ids = {t.id for t in tasks}
+    assert still_open.id in ids and not ids & set(finished)
+    assert built[Task.get_type()] == len(tasks)
 
 
 def test_every_status_sits_on_the_three_bucket_board():
