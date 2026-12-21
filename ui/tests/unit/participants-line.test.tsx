@@ -16,14 +16,23 @@ vi.mock('@src/components/conversation/channel-attribution', () => ({
   SourceChip: ({ room }: { room?: string }) => room ?? null,
 }));
 const AGENT_POINTER = { viewType: 'agent', pointer: 'qa-cycle-manager' };
-vi.mock('@sdk/react/hooks', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  useAuth: () => ({ cloudUser: { id: 'me' } }),
-  // What an agent member acts for: the agent, whose page its name opens.
-  useEntity: (typeId: { toString(): string } | null) => ({
-    data: typeId?.toString().startsWith('agent-') ? { dockPointer: AGENT_POINTER } : null,
-  }),
-}));
+const DEPLOYMENT_ID = '77777777-7777-4777-8777-777777777777';
+vi.mock('@sdk/react/hooks', async (importOriginal) => {
+  const { Deployment } = await import('@sdk');
+  // A deployment names its main agent; the deployment's own page is not where its name goes.
+  const deployment = Object.assign(Object.create(Deployment.prototype), {
+    main_agent_id: 'agent-55555555-5555-4555-8555-555555555555',
+  });
+  return {
+    ...(await importOriginal<object>()),
+    useAuth: () => ({ cloudUser: { id: 'me' } }),
+    // What an agent member acts for: the agent, whose page its name opens.
+    useEntity: (typeId: { toString(): string } | null) => {
+      const id = typeId?.toString() ?? '';
+      return { data: id.startsWith('agent-') ? { dockPointer: AGENT_POINTER } : id.startsWith('deployment-') ? deployment : null };
+    },
+  };
+});
 const openDock = vi.hoisted(() => vi.fn());
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: { openDock }, currentDock: null }),
@@ -192,6 +201,16 @@ describe('ParticipantsLine', () => {
     expect(within(agent).queryByTestId('trust-button')).toBeNull();
     fireEvent.click(within(agent).getByTestId('participant-name'));
     expect(openDock).toHaveBeenCalledWith(AGENT_POINTER);
+  });
+
+  it("a deployed agent's name opens the agent it runs, not the deployment", () => {
+    state.members = [
+      { type: 'identity', id: '88888888-8888-4888-8888-888888888888', name: 'QA bot', subject_typeid: `deployment-${DEPLOYMENT_ID}`, roles: ['reader'] },
+    ];
+    render(<ParticipantsLine conversation={new Conversation({ id: '66666666-6666-4666-8666-666666666666' })} typeId={null} />);
+
+    fireEvent.click(within(people()[0]).getByTestId('participant-name'));
+    expect(openDock).toHaveBeenLastCalledWith(AGENT_POINTER);
   });
 
   it("saves a channel conversation's people as a group", () => {

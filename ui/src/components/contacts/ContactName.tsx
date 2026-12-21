@@ -9,6 +9,7 @@ import {
   type ContactRef,
   type OrganizationContact,
   type TeamContact,
+  Deployment,
 } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 import { ContactsGroupDialog } from '@src/components/contact-picker/ContactsGroupDialog';
@@ -121,7 +122,13 @@ function useAgentOpener(contact: AgentContact): Opener {
   const { navigation } = useDockNavigation();
   const subject = useMemo(() => subjectTypeId(contact.subject), [contact.subject]);
   const { data: subjectEntity } = useEntity<AnyEntity>(subject);
-  const pointer = subjectEntity?.dockPointer ?? null;
+  // A deployment acts for its main agent: the name opens that agent, the deployment only when it has none.
+  const agentOf = useMemo(
+    () => (subjectEntity instanceof Deployment ? subjectTypeId(subjectEntity.main_agent_id ?? undefined) : null),
+    [subjectEntity],
+  );
+  const { data: agent } = useEntity<AnyEntity>(agentOf);
+  const pointer = agent?.dockPointer ?? (agentOf ? null : subjectEntity?.dockPointer) ?? null;
   return { canOpen: !!pointer, open: () => pointer && navigation.openDock(pointer), card: null };
 }
 
