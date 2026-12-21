@@ -30,9 +30,6 @@ from pathlib import Path
 
 import pytest
 
-# Imported for its side effect: it fills the shared tables for the three types
-# that already had a hand-written round-trip test, and this file defers to them.
-import tests.unit.test_data_spec.test_asset_roundtrip  # noqa: F401
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
 from flow_sdk.schema.data_spec.compute_op_spec import Rung
 from flow_sdk.schema.data_spec.credential_spec import CredentialVarSpec
