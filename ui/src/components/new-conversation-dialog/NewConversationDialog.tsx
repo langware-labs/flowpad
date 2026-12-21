@@ -1,6 +1,6 @@
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ConversationParticipant, hasRemoteParticipant, startInRoom, Task, type IChatRoom } from '@sdk';
+import { ConversationParticipant, hasRemoteParticipant, startInRoom, startWithPerson, Task, type IChatRoom } from '@sdk';
 import { SourceChip, useChannelAttribution } from '@src/components/conversation/channel-attribution';
 import type { AssetDescriptor, ConversationSendPayload } from '@sdk';
 import { useAuth } from '@sdk/react/hooks';
@@ -88,11 +88,18 @@ export function NewConversationDialog({
   const [destError, setDestError] = useState<string | null>(null);
   const busy = sending || submitting;
   const [taskError, setTaskError] = useState<string | null>(null);
-  const error = destination ? destError : (sendError ?? taskError);
+
 
   const [projectOpen, setProjectOpen] = useState(false);
   const selectedProject = projects.find((p) => p.id === projectId);
   const [participants, setParticipants] = useState<ConversationParticipant[]>([]);
+  // Somebody picked on a channel profile (a WhatsApp number): the conversation is held ON that channel.
+  const onChannel = participants.filter(
+    (p): p is ConversationParticipant & { channel: string; address: string } =>
+      typeof p.channel === 'string' && !!p.channel && typeof p.address === 'string' && !p.email && !p.user_id,
+  );
+  const channelPerson = onChannel.length === 1 && participants.length === 1 ? onChannel[0] : null;
+  const error = destination || channelPerson ? destError : (sendError ?? taskError);
   const [initialMessage, setInitialMessage] = useState('');
   const [title, setTitle] = useState('');
   const [files, setFiles] = useState<File[]>([]);
@@ -155,9 +162,23 @@ export function NewConversationDialog({
   const participantTitle = useAutoTitle(open, participants, projectName);
   const autofillTitle = destination?.title ?? participantTitle;
 
-  const canCreate = destination
-    ? !busy && initialMessage.trim().length > 0
-    : !busy && (isRemote || !!projectId) && participants.length > 0;
+  // Why the picked people cannot share one conversation, when they cannot: one reason, shown under the picker.
+  const channelOf = (p: { channel: string }) => attributionForChannel(p.channel)?.label ?? p.channel;
+  const channelBlock = !onChannel.length
+    ? null
+    : new Set(onChannel.map((p) => p.channel)).size > 1
+      ? t`These people are on different channels: start one conversation per channel.`
+      : onChannel.length < participants.length
+        ? t`${channelOf(onChannel[0])} contacts cannot join a Flowpad conversation: start a separate conversation with them.`
+        : onChannel.length > 1
+          ? t`A ${channelOf(onChannel[0])} conversation starts with one person.`
+          : files.length > 0
+            ? t`Send the files once the ${channelOf(onChannel[0])} conversation is open.`
+            : null;
+
+  const canCreate = destination || channelPerson
+    ? !busy && !channelBlock && initialMessage.trim().length > 0
+    : !busy && !channelBlock && (isRemote || !!projectId) && participants.length > 0;
 
   // One click, one conversation: the task create + assign runs before `send` marks the dialog busy, and a
   // slow hub left Create clickable for seconds — every extra click made another task ("… (2)").
@@ -180,6 +201,17 @@ export function NewConversationDialog({
           navigation.openDockOnThisPage(DockPointer.forConversation(conversationId));
           onClose();
         }
+      } catch (e) {
+        setDestError(errorMessage(e, t`Could not send.`));
+      }
+      return;
+    }
+    if (channelPerson) {
+      setDestError(null);
+      try {
+        const conversation = await startWithPerson(channelPerson, initialMessage.trim(), projectId || null);
+        navigation.openDockOnThisPage(DockPointer.forConversation(conversation.id));
+        onClose();
       } catch (e) {
         setDestError(errorMessage(e, t`Could not send.`));
       }
@@ -420,6 +452,7 @@ export function NewConversationDialog({
                     enabled={open}
                     includeTeams
                     includeDeployments
+                    channelContacts="pick"
                     testId="participant-input"
                   />
                 </div>
@@ -433,6 +466,11 @@ export function NewConversationDialog({
                   onPickRoom={setRoom}
                 />
               </div>
+            )}
+            {!destination && channelBlock && (
+              <p className="text-xs text-muted-foreground" data-testid="channel-pick-reason">
+                {channelBlock}
+              </p>
             )}
           </div>
 

@@ -25,3 +25,15 @@ export async function startInRoom(room: IChatRoom, text: string, projectId?: str
   info.bodyParameters = { channel: room.channel, address: room.address, name: room.name, text, project_id: projectId ?? undefined };
   return new Conversation((await dataManager.callAction<unknown, IConversation>(info))!);
 }
+
+/** Open a conversation with somebody known only on a channel: writes `text` to `address` there and answers the
+ *  new conversation. */
+export async function startWithPerson(
+  person: { channel: string; address: string },
+  text: string,
+  projectId?: string | null,
+): Promise<Conversation> {
+  const info = new ActionInfo('start-with-person', null, null, 'POST');
+  info.bodyParameters = { channel: person.channel, address: person.address, text, project_id: projectId ?? undefined };
+  return new Conversation((await dataManager.callAction<unknown, IConversation>(info))!);
+}

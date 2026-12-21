@@ -30,7 +30,7 @@ vi.mock('@src/components/contact-picker/use-contacts-groups', async (importOrigi
 const TEAM_ROWS = [{ id: TEAM_ID, name: 'initech', remote: true }];
 vi.mock('@src/hooks/entity-hooks', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useEntitiesQuery: (_req: unknown, opts: { enabled?: boolean }) => ({ data: opts.enabled ? TEAM_ROWS : [] }),
+  useEntitiesQuery: (_req: unknown, opts?: { enabled?: boolean }) => ({ data: opts?.enabled ? TEAM_ROWS : [] }),
 }));
 
 function Harness({ initial, includeTeams = true }: { initial: ConversationParticipant[]; includeTeams?: boolean }) {

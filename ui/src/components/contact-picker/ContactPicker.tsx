@@ -1,13 +1,14 @@
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { ContactDialog } from '@src/components/conversation/ContactDialog';
 import { useOrgRoute } from '@src/components/organization/tabs/org-route';
-import { ContactsGroup, ConversationParticipant, normalizeEmail, Team, User, participantKey, teamAsParticipant } from '@sdk';
+import { ContactsGroup, ConversationParticipant, Deployment, normalizeEmail, Team, User, participantKey, teamAsParticipant } from '@sdk';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { Input } from '@src/components/ui/input';
 import { Separator } from '@src/components/ui/separator';
 import { Bot, UsersRound, X, type LucideIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { EMAIL_RE, filterContacts, participantFromContact, useContacts } from './use-contacts';
+import { SourceChip, useChannelAttribution } from '@src/components/conversation/channel-attribution';
+import { EMAIL_RE, filterContacts, isChannelOnly, participantFromContact, participantFromProfile, useContacts } from './use-contacts';
 import { filterGroups, mergeGroupMembers, useContactsGroups } from './use-contacts-groups';
 import { useRecentContacts } from './use-recent-contacts';
 import { filterTeams, useTeamSuggestions, type TeamSuggestion } from './use-team-suggestions';
@@ -43,6 +44,11 @@ interface ContactPickerProps {
   includeDeployments?: boolean;
   /** Who is already in, outside `value` (e.g. a roster): shown, but not offered to pick again. */
   taken?: (participant: ConversationParticipant) => boolean;
+  /** A contact known only on a channel (a WhatsApp number, …). ``pick``: each of their profiles is a row that
+   *  adds them as a chip on that channel — only where a conversation can still be started ON that channel (a
+   *  new conversation) or nothing is sent (a contacts group). ``disabled`` (default): shown, not pickable, with
+   *  the reason — an existing conversation is bound to its own channel. */
+  channelContacts?: 'pick' | 'disabled';
 }
 
 /**
@@ -67,6 +73,7 @@ export function ContactPicker({
   includeTeams = false,
   includeDeployments = false,
   taken,
+  channelContacts = 'disabled',
 }: ContactPickerProps) {
   const [filterText, setFilterText] = useState('');
   const typedEmail = filterText.trim();
@@ -76,6 +83,7 @@ export function ContactPicker({
   // The contact whose detail dialog is open from a row's open icon (null = closed).
   const [detailFor, setDetailFor] = useState<User | null>(null);
   const PersonIcon = iconForType(User.type);
+  const { attributionForChannel } = useChannelAttribution();
 
   const { contacts } = useContacts(excludeUserId, enabled);
   const recent = useRecentContacts(contacts, enabled);
@@ -103,6 +111,13 @@ export function ContactPicker({
   const addContact = (u: User) => {
     const participant = participantFromContact(u);
     if ((!participant.user_id && !participant.email) || alreadyAdded(participant) || isFull) return;
+    onChange([...value, participant]);
+    setFilterText('');
+    setListOpen(false);
+  };
+
+  const addProfile = (participant: ConversationParticipant) => {
+    if (channelContacts !== 'pick' || alreadyAdded(participant) || isFull) return;
     onChange([...value, participant]);
     setFilterText('');
     setListOpen(false);
@@ -165,7 +180,42 @@ export function ContactPicker({
     onChange(value.filter((p) => participantKey(p) !== key));
   };
 
-  const contactRow = (u: User) => (
+  // A channel-only contact: one row per profile, each wearing its channel's icon, so it is plain which
+  // channel the pick goes over.
+  const profileRows = (u: User) =>
+    u.profiles.map((profile) => {
+      const participant = participantFromProfile(u, profile);
+      const label = attributionForChannel(profile.channel)?.label ?? profile.channel;
+      const blocked = channelContacts !== 'pick';
+      return (
+        <div key={`${u.id}:${profile.channel}:${profile.address}`} className="flex items-center hover:bg-muted">
+          <button
+            type="button"
+            className="flex min-w-0 flex-1 items-center justify-between gap-2 px-2 py-1.5 text-start text-sm disabled:opacity-50"
+            onClick={() => addProfile(participant)}
+            disabled={blocked || alreadyAdded(participant) || disabled}
+            title={blocked ? t`Reachable on ${label} only: start a new conversation to write to them` : undefined}
+            data-testid={`contact-profile-option-${u.id}-${profile.channel}`}
+          >
+            <span className="flex min-w-0 items-center gap-1.5">
+              <SourceChip attribution={attributionForChannel(profile.channel)} iconOnly />
+              <span className="truncate">{personName(u)}</span>
+            </span>
+            <span className="truncate text-xs text-muted-foreground">
+              {blocked ? <Trans>{label} only</Trans> : profile.address}
+            </span>
+          </button>
+          <OpenButton
+            Icon={PersonIcon}
+            title={t`View contact details`}
+            onClick={() => setDetailFor(u)}
+            testId={`contact-open-${u.id}-${profile.channel}`}
+          />
+        </div>
+      );
+    });
+
+  const contactRow = (u: User) => isChannelOnly(u) ? profileRows(u) : (
     <div key={u.id} className="flex items-center hover:bg-muted">
       <button
         type="button"
@@ -174,7 +224,10 @@ export function ContactPicker({
         disabled={alreadyAdded(participantFromContact(u)) || disabled}
         data-testid={`contact-option-${u.id}`}
       >
-        <span className="truncate">{personName(u)}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <PersonIcon className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
+          <span className="truncate">{personName(u)}</span>
+        </span>
         {participantSubtitle(u) && (
           <span className="truncate text-xs text-muted-foreground">{participantSubtitle(u)}</span>
         )}
@@ -196,7 +249,9 @@ export function ContactPicker({
             <span
               key={participantKey(p)}
               className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs"
+              data-testid={`contact-chip-${participantKey(p)}`}
             >
+              <ChipIcon participant={p} />
               {personName(p)}
               <button
                 type="button"
@@ -345,6 +400,18 @@ export function ContactPicker({
       {detailFor && <ContactDialog open onClose={() => setDetailFor(null)} user={detailFor} />}
     </div>
   );
+}
+
+/** What a chip is, before its name: the channel's own icon for somebody reached on a channel, else the
+ *  type's icon (a person, a team, an agent). */
+function ChipIcon({ participant }: { participant: ConversationParticipant }) {
+  const { attributionForChannel } = useChannelAttribution();
+  if (typeof participant.channel === 'string' && participant.channel && typeof participant.address === 'string') {
+    return <SourceChip attribution={attributionForChannel(participant.channel)} iconOnly />;
+  }
+  const type = participant.kind === 'team' ? Team.type : participant.kind === 'deployment' ? Deployment.type : User.type;
+  const Icon = iconForType(type);
+  return <Icon className="h-3 w-3 shrink-0 text-muted-foreground" />;
 }
 
 /** A row's trailing open icon — the row's type glyph; opens the entity instead of adding it. */

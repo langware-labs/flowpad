@@ -106,7 +106,7 @@ export * from './organization';
 export * from './team';
 export * from './access';
 export * from './members';
-export { addressBook, startInRoom } from './address-book';
+export { addressBook, startInRoom, startWithPerson } from './address-book';
 export * from './help-desk';
 export * from './git-workdir';
 export * from './git-repo';

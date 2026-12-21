@@ -124,6 +124,7 @@ export function ContactsGroupDialog({ open, onOpenChange, group = null, initialM
                 <ContactPicker
                   value={members}
                   onChange={setMembers}
+                  channelContacts="pick"
                   excludeUserId={cloudUser?.id ?? ctx.user?.id}
                   enabled={open}
                   disabled={busy}

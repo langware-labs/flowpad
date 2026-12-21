@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import {
   ConversationParticipant,
+  type IContactProfile,
   normalizeEmail,
   QueryRequest,
   User,
@@ -51,5 +52,21 @@ export function useContacts(
 export function filterContacts(contacts: User[], query: string): User[] {
   const q = query.trim().toLowerCase();
   if (!q) return contacts;
-  return contacts.filter((u) => (u.name ?? '').toLowerCase().includes(q) || (u.email ?? '').toLowerCase().includes(q));
+  return contacts.filter(
+    (u) =>
+      (u.name ?? '').toLowerCase().includes(q) ||
+      (u.email ?? '').toLowerCase().includes(q) ||
+      (u.profiles ?? []).some((p) => p.address.toLowerCase().includes(q) || (p.name ?? '').toLowerCase().includes(q)),
+  );
+}
+
+/** A contact known only by channel profiles: no email and no hub id, so only a channel reaches them. */
+export function isChannelOnly(u: User): boolean {
+  const p = participantFromContact(u);
+  return !p.email && !p.user_id && (u.profiles ?? []).length > 0;
+}
+
+/** A contact on one of their channel profiles: the person that channel addresses. */
+export function participantFromProfile(u: User, profile: IContactProfile): ConversationParticipant {
+  return { name: u.name ?? profile.name ?? null, email: null, user_id: null, channel: profile.channel, address: profile.address };
 }
