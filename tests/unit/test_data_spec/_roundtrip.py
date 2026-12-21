@@ -199,3 +199,53 @@ NOT_COMPARED: dict[type, set[str]] = {}
 #: Fields compared by a projection rather than ``==`` — a written example dir
 #: is named ``0001``, which re-mints the row ``id``, so rows compare without it.
 COMPARE: dict[type, dict[str, Any]] = {}
+
+
+def spec_fields(cls: type) -> set[str]:
+    from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
+
+    return set(SchemaRegistry.get(cls.model_fields["type"].default).asset_spec.model_fields)
+
+
+def _register_builtin_defaults() -> None:
+    """Register the shared non-disk fields, overrides, and comparisons for builtin
+    types so every round-trip test file works standalone without import-order
+    side effects from another test module."""
+    from flow_sdk.builtin.agent import Agent  # noqa: PLC0415
+    from flow_sdk.builtin.dataset import Dataset  # noqa: PLC0415
+    from flow_sdk.builtin.subagent import SubAgent  # noqa: PLC0415
+    from flow_sdk.schema.data_spec.dataset_spec import (  # noqa: PLC0415
+        DEFAULT_DATASET_SPEC,
+        DataLayoutEnum,
+        DatasetSpec,
+        FileRef,
+        RowKind,
+    )
+
+    # Entity plumbing that never reaches disk — DB-side only.
+    NOT_ON_DISK[SubAgent] = set(SubAgent.model_fields) - spec_fields(SubAgent) - {"id"}
+    NOT_ON_DISK[Agent] = set(Agent.model_fields) - spec_fields(Agent) - {"id", "name"}
+    NOT_ON_DISK[Dataset] = set(Dataset.model_fields) - spec_fields(Dataset) - {"id", "rows"}
+    row_cls = DEFAULT_DATASET_SPEC.row_type()
+    OVERRIDES[Dataset] = {
+        "data_layout": DataLayoutEnum.IO_FOLDER,
+        "data_source": None,
+        "path": None,
+        "spec": DatasetSpec.parse({"rows": [{"input": "file_ref", "output": "file_ref"}]}),
+        "rows": [row_cls(
+            kind=RowKind.EVAL,
+            input=FileRef(path="input.txt"),
+            output=[FileRef(path="output-1.txt"), FileRef(path="output-2.txt")],
+            # `kind` rides in row.json.metadata and is lifted-but-preserved on read
+            # (the grammar's reserved-keys rule), so an authored row carries it too.
+            metadata={"note": 1, "kind": "eval", "input.json": {"metadata": {"pages": 3}, "data": {}}},
+            data={"x": 1},
+        )],
+    }
+    # the written dir is named 0001, which re-mints the row id and sets its key — compare rows without them
+    COMPARE[Dataset] = {
+        "rows": lambda rows: [r.model_dump(mode="json", exclude={"id", "key", "version"}) for r in rows]
+    }
+
+
+_register_builtin_defaults()
