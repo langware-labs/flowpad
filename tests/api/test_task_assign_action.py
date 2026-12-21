@@ -73,8 +73,16 @@ async def test_assign_shares_the_task_and_grants_the_assignee_editor(bootstrappe
     assert body["invitation_targets"] == [{"typeid": f"task-{task['id']}", "roles": ["editor"]}]
     assert body["message"] == "please take a look"
 
-    # Grant access before the new responsibility is announced, including on first share.
-    assert hub_faked["calls"] == [("POST", "members"), ("PUT", None)]
+    # First share carries the assignment stamps in the hub CREATE body so the row
+    # already names the assignee when POST /members immediately delivers it to them.
+    assert len(hub_faked["shares"]) == 1
+    shared_id, shared_body = hub_faked["shares"][0]
+    assert shared_id == task["id"]
+    assert shared_body["assignee"] == "bob@x.com"
+    assert shared_body["assignee_id"] is None
+    assert shared_body["reporter"] == "owner@x.com"
+    assert shared_body["reporter_id"] is None
+    assert hub_faked["calls"] == [("POST", "members")]
 
 
 async def test_assign_is_idempotent(bootstrapped_client, hub_faked):
@@ -152,7 +160,7 @@ async def test_refused_grant_never_announces_a_handover(bootstrapped_client, hub
     assert (await Task.get_one({"id": task["id"]})).assignee == "bob@x.com"
     changes = await Comment.get_all({"parent_type_id": f"task-{task['id']}"})
     assert [c.data["to"] for c in changes] == ["bob@x.com"]
-    assert len(hub_faked["puts"]) == 1
+    assert hub_faked["puts"] == []
 
 
 async def test_assigning_to_yourself_stays_local(bootstrapped_client, hub_faked):
@@ -332,3 +340,7 @@ async def test_refused_invite_after_first_share_announces_the_shared_task(bootst
     row = await Task.get_one({"id": task["id"]})
     assert (row.remote, row.assignee) == (True, "owner@x.com"), "shared, but never handed over"
     assert announced == [Announced(OperationType.UPDATE.value, True, "owner@x.com")]
+    # First share wrote bob@x.com into the hub CREATE body; the refused invite restores owner@x.com on the hub too.
+    assert hub_faked["puts"] == [
+        (f"/graph/task/{task['id']}", {"assignee_id": None, "assignee": "owner@x.com", "reporter_id": None, "reporter": None})
+    ]
