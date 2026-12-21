@@ -9,7 +9,7 @@ from __future__ import annotations
 from email.message import EmailMessage, Message
 from typing import Optional
 
-from flow_sdk.sources.values.items import EmailMessageData, UserProfile
+from flow_sdk.sources.values.items import ArchiveData, ArchiveItem, EmailMessageData, UserProfile
 from flow_sdk.sources.values.origin import CloudOrigin
 
 
@@ -28,6 +28,13 @@ class EmailAddressing:
         if not recipients:
             raise ValueError(f"a {self.provider} send needs a recipient address in `to`")  # type: ignore[attr-defined]
         return EmailMessageData(text=text, subject=subject or None, recipients=recipients), None
+
+    def archive_report(self, key: str, archived: bool) -> ArchiveItem:
+        """The report that the message keyed ``key`` was archived in the mailbox, or is back in its inbox."""
+        return ArchiveItem(
+            origin=self.origin(f"{key}#archive"),  # type: ignore[attr-defined]
+            data=ArchiveData(target=self.origin(key), archived=archived),  # type: ignore[attr-defined]
+        )
 
     def people(self, addresses: str) -> tuple[UserProfile, ...]:
         """A comma-separated address line as recipients (the To or Cc line)."""

@@ -47,8 +47,6 @@ from flow_sdk.sources.families import MessageSource
 from flow_sdk.sources.files import FileSupport, check_files, chunked, kind_of, read_file
 from flow_sdk.sources.protocols import Verdict
 from flow_sdk.sources.values.items import (
-    ArchiveData,
-    ArchiveItem,
     EmailMessageData,
     FileItem,
     FileKind,
@@ -73,7 +71,7 @@ _NEXT = "next:"
 _DELTA = "delta:"
 #: Where mail that leaves the inbox goes, by Graph's own folder names: deleted, and put away. Each has
 #: a change feed of its own; its position rides the cursor on a line after the inbox's.
-_DEPARTED = ("deleteditems", "archive")
+_DELETED, _ARCHIVE = "deleteditems", "archive"
 #: Mail in those folders is only named, so a page of it is large.
 _DEPARTED_PAGE = 200
 #: Ask Graph for bodies as text, not the HTML a client composed.
@@ -176,7 +174,7 @@ class OutlookSource(EmailAddressing, MessageSource):
         if query.before is not None:
             return await self._older(query.before, limit)
         page_header = {"Prefer": f'{_TEXT_BODY["Prefer"]}, odata.maxpagesize={limit}'}
-        inbox, *departed = cursor.split("\n") if isinstance(cursor, str) else (None,)
+        inbox, at_deleted, at_archived = (cursor.split("\n") + ["", ""])[:3] if isinstance(cursor, str) else (None, "", "")
         if inbox is None:
             params = {"$select": _FIELDS}
             if query.since is not None:
@@ -186,18 +184,17 @@ class OutlookSource(EmailAddressing, MessageSource):
             body = await self._graph("GET", _link(inbox), headers=page_header)
         items = [self._item(m) for m in await self._with_attachments(body.get("value") or [])]
         items.sort(key=lambda item: item.data.sent_at or datetime.min.replace(tzinfo=timezone.utc))
-        more, done = str(body.get("@odata.nextLink") or ""), str(body.get("@odata.deltaLink") or "")
-        deleted, at_deleted = await self._departed(_DEPARTED[0], departed[0] if departed else "")
-        archived, at_archived = await self._departed(_DEPARTED[1], departed[1] if len(departed) > 1 else "")
-        tail = f"\n{at_deleted}\n{at_archived}" if at_deleted or at_archived else ""
+        token = _position(body)
+        # The two folders are independent of each other: asked together.
+        (deleted, at_deleted), (archived, at_archived) = await asyncio.gather(
+            self._departed(_DELETED, at_deleted), self._departed(_ARCHIVE, at_archived)
+        )
+        resume = f"{token}\n{at_deleted}\n{at_archived}" if token and (at_deleted or at_archived) else token or None
         return ChangePage(
-            items=(
-                *items,
-                *(ArchiveItem(origin=self.origin(f"{key}#archive"), data=ArchiveData(target=self.origin(key), archived=True)) for key in archived),
-            ),
+            items=(*items, *(self.archive_report(key, archived=True) for key in archived)),
             removed=tuple(self.origin(key) for key in deleted),
-            next_cursor=_NEXT + more + tail if more else None,
-            resume_cursor=_NEXT + more + tail if more else (_DELTA + done + tail if done else None),
+            next_cursor=resume if token.startswith(_NEXT) else None,
+            resume_cursor=resume,
         )
 
     async def _departed(self, folder: str, position: str) -> tuple[list[str], str]:
@@ -213,12 +210,11 @@ class OutlookSource(EmailAddressing, MessageSource):
                 body = await self._graph("GET", f"me/mailFolders/{folder}/messages/delta", params=params, headers=prefer)
         except (NotFound, InvalidCursor):
             return [], ""
-        more, done = str(body.get("@odata.nextLink") or ""), str(body.get("@odata.deltaLink") or "")
         arrived = [
             key for m in body.get("value") or []
             if not m.get("@removed") and (key := str(m.get("internetMessageId") or "").strip())
         ]
-        return arrived, _NEXT + more if more else (_DELTA + done if done else position)
+        return arrived, _position(body) or position
 
     async def _older(self, before: datetime, limit: int) -> ChangePage:
         """One page of inbox messages received strictly before ``before``, newest first. Neither reads
@@ -460,6 +456,12 @@ class OutlookSource(EmailAddressing, MessageSource):
 def _key(message: dict) -> str:
     """What names a message here: its RFC Message-ID, else its Graph id."""
     return str(message.get("internetMessageId") or "").strip() or f"graph:{message.get('id') or ''}"
+
+
+def _position(body: dict) -> str:
+    """Where a change feed's answer says its next read starts: the rest of this sync, else the next one."""
+    more, done = str(body.get("@odata.nextLink") or ""), str(body.get("@odata.deltaLink") or "")
+    return _NEXT + more if more else (_DELTA + done if done else "")
 
 
 def _link(cursor: object) -> str:

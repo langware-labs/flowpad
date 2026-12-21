@@ -33,7 +33,7 @@ from email.message import EmailMessage, Message
 from email.parser import BytesParser
 from email.utils import formatdate, getaddresses, make_msgid, parseaddr, parsedate_to_datetime
 from functools import partial
-from typing import Any, AsyncGenerator, AsyncIterator, ClassVar, Mapping, Optional, Sequence
+from typing import Any, AsyncGenerator, AsyncIterator, ClassVar, Iterator, Mapping, Optional, Sequence
 
 from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
 from flow_sdk.sources.base import on_stop, positive_int
@@ -60,8 +60,6 @@ from flow_sdk.sources.values.items import (
     MessageData,
     MessageFileData,
     MessageItem,
-    ArchiveData,
-    ArchiveItem,
     ReadData,
     ReadItem,
     UserProfile,
@@ -129,7 +127,7 @@ class Snapshot:
     trashed: tuple[str, ...] = ()
     #: ``(Message-ID, still in the inbox)`` of the mail whose labels changed since the counter.
     labelled: tuple[tuple[str, bool], ...] = ()
-    #: Where the Trash folder was read up to (``<UIDVALIDITY>.<last UID>``); ``""`` when it was not read.
+    #: Where the Trash folder is read up to (``<UIDVALIDITY>.<last UID>``).
     trash: str = ""
 
 
@@ -259,15 +257,12 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
         snapshot = await self._imap(list_inbox, self._mailbox(), validity, floor, since, limit, modseq, trash)
         floor = floor if validity == snapshot.uid_validity else 0
         last = max((message.uid for message in snapshot.messages), default=floor)
-        token = self.resume_at(snapshot.uid_validity, last, snapshot.modseq, snapshot.trash or trash) if last else None
+        token = self.resume_at(snapshot.uid_validity, last, snapshot.modseq, snapshot.trash) if last else None
         return ChangePage(
             items=(
                 *(self._item(snapshot.uid_validity, message) for message in snapshot.messages),
                 *(self._read_item(snapshot.uid_validity, message) for message in snapshot.flagged),
-                *(
-                    ArchiveItem(origin=self.origin(f"{key}#archive"), data=ArchiveData(target=self.origin(key), archived=not kept))
-                    for key, kept in snapshot.labelled
-                ),
+                *(self.archive_report(key, archived=not kept) for key, kept in snapshot.labelled),
             ),
             removed=tuple(self.origin(key) for key in snapshot.trashed),
             next_cursor=token if snapshot.more and token else None,
@@ -584,7 +579,10 @@ def list_inbox(
         messages = _fetch_messages(client, uids[:limit])
         # Last: these select other folders. The first read with a change counter only records where
         # Trash stands; mail archived before it stays as it is.
-        trashed, labelled, trash = _departed(client, modseq, trash) if current and (changed or not trash) else ((), (), "")
+        trashed: tuple[str, ...] = ()
+        labelled: tuple[tuple[str, bool], ...] = ()
+        if current and (changed or not trash):
+            trashed, labelled, trash = _departed(client, modseq, trash)
         return Snapshot(
             uid_validity, messages, more=len(uids) > limit, modseq=current, flagged=flagged,
             trashed=trashed, labelled=labelled, trash=trash,
@@ -605,9 +603,12 @@ def _departed(client: imaplib.IMAP4, modseq: int, trash: str) -> tuple[tuple[str
         _require_ok(client.select(name, readonly=True)[0], "select All Mail")
         status, parts = client.uid("FETCH", "1:*", f"{_LABELLED} (CHANGEDSINCE {modseq})")
         _require_ok(status, "fetch changed labels")
-        labelled = tuple((key, kept) for key, kept in _labelled(parts) if key)
+        labelled = tuple(
+            (key, _IN_INBOX in metadata.lower()) for metadata, raw in _fetch_units(parts) if (key := _header(raw, "Message-ID"))
+        )
     trashed: tuple[str, ...] = ()
-    position = trash
+    # No Trash folder to follow: said once, so an idle mailbox is not asked for its folders on every read.
+    position = trash or "-"
     if name := folders.get(rb"\trash"):
         status, _ = client.select(name, readonly=True)
         _require_ok(status, "select Trash")
@@ -617,7 +618,7 @@ def _departed(client: imaplib.IMAP4, modseq: int, trash: str) -> tuple[tuple[str
         status, data = client.uid("SEARCH", None, f"UID {floor + 1}:*" if floor else "ALL")
         _require_ok(status, "search Trash")
         uids = [uid for uid in _uids(data) if uid > floor]
-        trashed = tuple(key for message in _fetch_message_parts(client, uids, _NAMED) if (key := _named(message.raw)))
+        trashed = tuple(key for message in _fetch_message_parts(client, uids, _NAMED) if (key := _header(message.raw, "Message-ID")))
         position = f"{validity}.{max(uids, default=floor)}"
     return trashed, labelled, position
 
@@ -635,23 +636,6 @@ def _special_folders(client: imaplib.IMAP4) -> dict[bytes, str]:
             for flag in match.group("flags").lower().split():
                 found[flag] = name if name.startswith('"') else mailbox_arg(name)
     return found
-
-
-def _labelled(parts: Any) -> list[tuple[str, bool]]:
-    """``(Message-ID, still in the inbox)`` of each message in a labels FETCH response."""
-    parts, out = list(parts or []), []
-    for index, part in enumerate(parts):
-        if not isinstance(part, tuple) or len(part) < 2 or not isinstance(part[1], bytes):
-            continue
-        after = parts[index + 1] if index + 1 < len(parts) else b""
-        metadata = part[0] + (b" " + after if isinstance(after, bytes) else b"")
-        out.append((_named(part[1]), _IN_INBOX in metadata.lower()))
-    return out
-
-
-def _named(raw: bytes) -> str:
-    """The Message-ID in ``raw`` headers, spelled as ``_item`` keys the message."""
-    return _header(raw, "Message-ID")
 
 
 def _header(raw: bytes, name: str) -> str:
@@ -842,22 +826,27 @@ def _fetch_message_parts(client: imaplib.IMAP4, uids: list[int], query: str) -> 
     return messages
 
 
-def _parse_fetched(parts: Any) -> tuple[FetchedMessage, ...]:
-    """The messages of one FETCH response, by UID. A server may name an attribute before the
-    literal or after it, so each message's metadata is its opening line plus what follows the literal."""
+def _fetch_units(parts: Any) -> Iterator[tuple[bytes, bytes]]:
+    """``(metadata, literal)`` of each message in a FETCH response. A server may name an attribute
+    before the literal or after it, so the metadata is the opening line plus what follows the literal."""
     parts = list(parts or [])
-    messages: list[FetchedMessage] = []
     for index, part in enumerate(parts):
         if not isinstance(part, tuple) or len(part) < 2 or not isinstance(part[1], bytes):
             continue
         metadata = part[0] if isinstance(part[0], bytes) else str(part[0]).encode()
         after = parts[index + 1] if index + 1 < len(parts) else b""
-        metadata += b" " + after if isinstance(after, bytes) else b""
+        yield metadata + (b" " + after if isinstance(after, bytes) else b""), part[1]
+
+
+def _parse_fetched(parts: Any) -> tuple[FetchedMessage, ...]:
+    """The messages of one FETCH response, by UID."""
+    messages: list[FetchedMessage] = []
+    for metadata, raw in _fetch_units(parts):
         uid_match, thread_match, flags = _UID_RE.search(metadata), _THREAD_RE.search(metadata), _FLAGS_RE.search(metadata)
         if not uid_match:
             raise imaplib.IMAP4.error("fetch response carried no UID")
         messages.append(FetchedMessage(
-            int(uid_match.group(1)), thread_match.group(1).decode("ascii") if thread_match else "", part[1],
+            int(uid_match.group(1)), thread_match.group(1).decode("ascii") if thread_match else "", raw,
             seen=_SEEN.lower() in flags.group(1).lower().split() if flags else None,
         ))
     return tuple(sorted(messages, key=lambda message: message.uid))
@@ -976,7 +965,7 @@ def _in_reply_to_ids(raw: bytes) -> set[str]:
 
 
 def _message_id_of(raw: bytes) -> str:
-    return _named(raw).casefold()
+    return _header(raw, "Message-ID").casefold()
 
 
 def _reply_subject(subject: str) -> str:
@@ -998,7 +987,9 @@ def _decode(cursor: object) -> tuple[str, int, int, str]:
     fields = cursor[len(_RESUME):].split(":") if cursor.startswith(_RESUME) else []
     if not 2 <= len(fields) <= 4:
         raise InvalidCursor("not a Gmail cursor")
-    validity, last, modseq, trash = fields + ["0", ""][len(fields) - 2:]
+    validity, last, *later = fields
+    modseq = later[0] if later else "0"
+    trash = later[1] if len(later) > 1 else ""
     if not validity or not last.isdigit() or not modseq.isdigit():
         raise InvalidCursor("not a Gmail cursor")
     return validity, int(last), int(modseq), trash

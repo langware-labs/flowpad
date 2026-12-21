@@ -1120,17 +1120,23 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
                     )
                 )
             )
-        for item in doomed:
+        return await cls.drop_records(doomed)
+
+    @staticmethod
+    async def drop_records(items: list) -> int:
+        """Remove stored records and their place in the stream inbox; how many went.
+
+        The stream inbox side is mandatory, not hygiene: under the reference model the projected
+        FlowMessages hold no body of their own, so leaving them behind would fill the stream inbox
+        with blank rows.
+        """
+        for item in items:
             await item.destroy()
-        if doomed:
-            # The stream inbox side of the purge. Under the reference model the
-            # projected FlowMessages hold no body of their own — leaving them
-            # behind would fill the stream inbox with blank rows, so the cascade is
-            # mandatory, not hygiene.
+        if items:
             from flow_sdk.stream_inbox.projection import remove_projection_for_items  # noqa: PLC0415
 
-            await remove_projection_for_items([i.id for i in doomed])
-        return len(doomed)
+            await remove_projection_for_items([i.id for i in items])
+        return len(items)
 
     @classmethod
     async def delete_children_of(cls, source_id: str) -> None:

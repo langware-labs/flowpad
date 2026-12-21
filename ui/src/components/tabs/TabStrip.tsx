@@ -298,7 +298,10 @@ export const TabStrip: React.FC<TabStripProps> = ({
   // The chip whose card has its icon picker open, and the card button it hangs off. ONE popover for the
   // strip: the card is rendered twice (Radix keeps a hidden copy for screen readers), and two popovers
   // each dismiss the other.
-  const [iconPicker, setIconPicker] = useState<{ key: string; anchor: HTMLElement } | null>(null);
+  // `from`: the card's icon opens it beside the card; the selected chip's own icon opens it under the chip.
+  const [iconPicker, setIconPicker] = useState<{ key: string; anchor: HTMLElement; from: 'card' | 'chip' } | null>(
+    null,
+  );
   const iconPickerItem = iconPicker ? items.find((i) => i.key === iconPicker.key) : undefined;
   const iconPickerTarget = iconPickerItem?.notes;
   const iconPickerMark = iconPickerTarget ? marksFor.get(iconPickerTarget.typeId.toString())?.[0] : undefined;
@@ -664,7 +667,16 @@ export const TabStrip: React.FC<TabStripProps> = ({
         {...(item.dataAttributes ?? {})}
         data-active={isActive ? 'true' : undefined}
       >
-        <span className="relative inline-flex shrink-0 items-center justify-center">
+        <span
+          className="relative inline-flex shrink-0 items-center justify-center"
+          data-testid={`tab-chip-icon-${key}`}
+          onClick={(e) => {
+            // The selected tab has nothing to select: a click on its icon changes the icon.
+            if (!isActive || isDisabled || !noteTarget || justDraggedRef.current) return;
+            e.stopPropagation();
+            setIconPicker({ key, anchor: e.currentTarget, from: 'chip' });
+          }}
+        >
           {chipIcon}
           {/* One corner mark: "Needs you" wins, else the bookmarked star, else nothing. */}
           {item.needsYou ? (
@@ -778,7 +790,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
           <TabChipTooltip
             trigger={<ContextMenuTrigger asChild>{tabContent}</ContextMenuTrigger>}
             opensOnClick={() => isActive && !isDisabled && !isEditing && !justDraggedRef.current}
-            holdOpen={iconPicker?.key === key}
+            holdOpen={iconPicker?.key === key && iconPicker.from === 'card'}
           >
             {(displayTitle || tipBody) && (
               <TooltipContent side="bottom" className="p-0">
@@ -798,7 +810,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
                             e.stopPropagation();
                             // Beside the card, not over it.
                             const card = e.currentTarget.closest<HTMLElement>('[data-radix-popper-content-wrapper]');
-                            setIconPicker({ key, anchor: card ?? e.currentTarget });
+                            setIconPicker({ key, anchor: card ?? e.currentTarget, from: 'card' });
                           }}
                         >
                           {ownIcon ? <TabOwnIcon value={ownIcon} className="h-4 w-4" /> : chipIcon}
@@ -944,7 +956,12 @@ export const TabStrip: React.FC<TabStripProps> = ({
       {iconPicker && iconPickerTarget && (
         <Popover open onOpenChange={(o) => !o && setIconPicker(null)}>
           <PopoverAnchor virtualRef={iconPickerAnchor as React.RefObject<HTMLElement>} />
-          <PopoverContent side="right" align="start" sideOffset={8} className="w-auto p-0">
+          <PopoverContent
+            side={iconPicker.from === 'card' ? 'right' : 'bottom'}
+            align="start"
+            sideOffset={8}
+            className="w-auto p-0"
+          >
             <TabIconPicker
               value={tabMarkIcon(iconPickerMark)}
               typeIcon={React.createElement(iconForType(iconPickerTarget.typeId.type), {

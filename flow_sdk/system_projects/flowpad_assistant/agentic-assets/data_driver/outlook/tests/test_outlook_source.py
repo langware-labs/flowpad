@@ -89,7 +89,8 @@ class _FakeGraph:
         if parts[:2] == ["me", "mailFolders"] and len(parts) == 5 and parts[2] in self.folders:
             held = self.folders[parts[2]]
             start = int(str(params.get("$deltatoken") or "T0")[1:])
-            feed = f"{outlook.GRAPH_API_BASE}/me/mailFolders/{parts[2]}/messages/delta"
+            # Where this fake is served: a double on its own port says so (``base``), never Microsoft's host.
+            feed = f"{getattr(self, 'base', '') or outlook.GRAPH_API_BASE}/me/mailFolders/{parts[2]}/messages/delta"
             return _ok({"value": [{"id": m["id"], "internetMessageId": m["internetMessageId"]} for m in held[start:]], "@odata.deltaLink": f"{feed}?$deltatoken=T{len(held)}"})
         if parts == ["me", "messages"] and method == "POST":
             return _ok(self._draft(body))
