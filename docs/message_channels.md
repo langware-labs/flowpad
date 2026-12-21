@@ -1,4 +1,5 @@
 ---
+id: bee2877e-98f8-4772-8ee7-2e260fb46043
 title: Message channels
 tags:
 - message_channels
