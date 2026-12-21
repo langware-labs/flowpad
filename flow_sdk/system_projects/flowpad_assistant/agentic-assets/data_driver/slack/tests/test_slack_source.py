@@ -148,7 +148,7 @@ class _FakeSlack:
     me = "UBOT"
 
     def __init__(self):
-        self.clock = 300.0
+        self.micros = 300_000_000
         self.channels = {
             "C1": [
                 _message("100.000100", "root"),
@@ -168,8 +168,9 @@ class _FakeSlack:
     def fresh_ts(self) -> str:
         """A ts later than every one handed out so far and never behind the wall clock, so a
         message written now lands after a resume cursor taken a moment ago."""
-        self.clock = max(time.time(), self.clock + 0.000001)
-        return f"{self.clock:.6f}"
+        # Whole microseconds: a float second this large loses the last digit, and two messages got one ts.
+        self.micros = max(int(time.time() * 1_000_000), self.micros + 1)
+        return f"{self.micros // 1_000_000}.{self.micros % 1_000_000:06d}"
 
     def arrive(
         self,

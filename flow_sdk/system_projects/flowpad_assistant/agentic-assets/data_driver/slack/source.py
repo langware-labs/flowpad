@@ -11,8 +11,11 @@ answered as them), or by hand as their own app: ``flow source step`` public-webh
 
 **One channel as a bot** (``channel`` configured): a channel the bot has been let into, read one page
 per pass. **The rate cap shapes that mode.** Since 2025-05-29 Slack allows an app distributed outside
-the Marketplace one ``conversations.history`` request a minute, at most 15 messages, so a pass reads one
-page of the channel (``pages_per_pass = 1``): a busy channel is sampled, not mirrored. An internal app
+the Marketplace one ``conversations.history`` request a minute, at most 15 messages, so a pass reads the newest
+page of the channel (``pages_per_pass = 1``) and at most one page more. When more arrived since the last pass than
+a page holds, the unread stretch under that page is kept in the cursor (``|gap:<floor>,<ceiling>``) and read a
+page a pass, newest first, until it is closed: a burst arrives late, never sampled. (A FIRST read is still one
+page: what the channel held before it is history.) An internal app
 (the person's own, above) is exempt — Slack's changelog: "internal customer-built applications are not
 impacted" — so everything-mode reads ``EVERYTHING_PAGE`` a call, ``CHANNELS_PER_PASS`` conversations a pass.
 
@@ -22,8 +25,11 @@ in its one history call (the new messages are the ones past the position) and re
 each root with a reply past the cursor's reply mark (``resume:<ts>|replies:<ts>``). A failed thread read costs the
 replies this pass, never the channel page: the mark stays, and the next pass asks again. A first read (backfill)
 and a cursor written before replies were read have no mark: what the threads hold then is marked read, not handed
-over. Polling does not read a reply under a root older than the newest ``HISTORY_PAGE`` roots, nor replies on a
-backward read (``before``) or in everything-mode, whose live events carry them.
+over. A reply under a root OLDER than the newest ``HISTORY_PAGE`` is found by a round over the older roots, one
+page a pass while nothing is unread (``|sweep:<before>,<since>,<upto>``): a round reads every reply newer than
+``since`` and the next one starts from where this one began (``upto``), so a reply landing behind the round is
+read by the next. A round goes ``THREAD_DAYS`` back. Polling does not read replies on a backward read
+(``before``) or in everything-mode, whose live events carry them.
 
 **Setup is a state, not a failure.** Slack will not let an app read a channel the bot was never
 invited to, and a private channel needs a human to do the inviting. ``verify`` asks the channel
@@ -110,6 +116,8 @@ SLACK_API_BASE = "https://slack.com/api"
 #: Slack's ceiling per ``conversations.history`` call for an app distributed outside the Marketplace
 #: (one call a minute) — the bot mode's page.
 HISTORY_PAGE = 15
+#: How far back a round over the older roots goes: a reply under an older root is read live or not at all.
+THREAD_DAYS = 7
 #: What a person's own internal app reads a call (Slack's hard ceiling is 999; 100 keeps a pass short).
 EVERYTHING_PAGE = 100
 #: Conversations one everything-mode pass reads (in the order ``_AllCursor.due`` gives): a first connect
@@ -178,6 +186,10 @@ CHUNK = 65536
 _RESUME = "resume:"
 #: What a resume cursor carries once a thread reply was read: ``resume:<ts>|replies:<ts>``.
 _REPLIES = "|replies:"
+#: The unread stretch a burst left under the newest page, exclusive both ends: ``|gap:<floor>,<ceiling>``.
+_GAP = "|gap:"
+#: The round over the older roots: ``|sweep:<before>,<since>,<upto>`` (``before`` empty: the next round starts).
+_SWEEP = "|sweep:"
 _PAGE = "page:"
 _ALL = "all:"
 
@@ -249,8 +261,9 @@ class SlackSource(MessageSource):
     # agent's own replies (``sent_by_us``) are not. See ``agent_serve.answer``.
     answers_its_account = True
     #: While someone waits on the channel (an agent serving it, a viewer), poll it this often. Slack's
-    #: ``conversations.history`` allows ~50 calls a minute; 5s is 12 (a pass makes one, two when new messages
-    #: overflow a page), plus one ``conversations.replies`` per thread with a new reply.
+    #: ``conversations.history`` allows ~50 calls a minute; 5s is 12, or 24 (a pass makes one, two while a burst
+    #: is still unread or the channel has older roots to look under), plus one ``conversations.replies`` per
+    #: thread with a new reply.
     attention_poll_seconds = 5
     connection = "slack"
 
@@ -363,48 +376,98 @@ class SlackSource(MessageSource):
         params: dict[str, Any] = {"channel": channel, "limit": min(limit, HISTORY_PAGE), "inclusive": "false"}
         if query.before is not None:
             return await self._older(channel, query.before, params)
+        if isinstance(cursor, str) and cursor.startswith(_RESUME):
+            return await self._resumed(channel, _Resume.decode(cursor), params["limit"])
         oldest, newest = _start(query, cursor)
-        replies_read = _replies_read(cursor)
-        resuming = isinstance(cursor, str) and cursor.startswith(_RESUME)
         if isinstance(cursor, str) and cursor.startswith(_PAGE):
             params["cursor"] = _page_state(cursor)["cursor"]
         if oldest:
             params["oldest"] = oldest
-
-        roots: list[dict] = []
-        if resuming:
-            # One call for both reads: the newest roots carry their threads' ``latest_reply``, and the ones past the
-            # position are the new messages. Only a page of nothing but new messages, with more behind it, asks
-            # again from the position, for a page cursor that stops there.
-            listed = await self._call("conversations.history", channel=channel, limit=params["limit"])
-            roots = [m for m in listed.get("messages") or [] if m.get("ts")]
-            fresh = [m for m in roots if _ts_key(str(m["ts"])) > _ts_key(oldest or "")]
-            behind = (listed.get("response_metadata") or {}).get("next_cursor")
-            body = await self._call("conversations.history", **params) if fresh and len(fresh) == len(roots) and behind else {"messages": fresh}
-        else:
-            body = await self._call("conversations.history", **params)
+        body = await self._call("conversations.history", **params)
         messages = [m for m in body.get("messages") or [] if m.get("ts")]
         seen = [str(m["ts"]) for m in messages] + [ts for ts in (newest, oldest) if ts]
         newest = max(seen, key=_ts_key) if seen else None
         more = str((body.get("response_metadata") or {}).get("next_cursor") or "")
+        # No reply mark yet (a first read): what the threads hold now is history, not news, so it is marked read,
+        # not handed over.
+        replies_read = _replies_read(cursor) if cursor is not None else max([newest or "", *(str(m.get("latest_reply") or "") for m in messages)], key=_ts_key)
+        return ChangePage(
+            items=tuple(self._items(channel, messages)),
+            next_cursor=_PAGE + json.dumps({"cursor": more, "oldest": oldest, "newest": newest, "replies": replies_read}) if more else None,
+            resume_cursor=_RESUME + newest + (_REPLIES + replies_read if replies_read else "") if newest else None,
+        )
+
+    async def _resumed(self, channel: str, at: "_Resume", limit: int) -> ChangePage:
+        """A pass from a position. One call lists the newest roots: the ones past the position are the new
+        messages, and each carries its thread's ``latest_reply``. One call more, at most: a page of the unread
+        stretch a burst left (``gap``), else a page of the round over the older roots (``sweep``)."""
+        listed = await self._call("conversations.history", channel=channel, limit=limit)
+        roots = [m for m in listed.get("messages") or [] if m.get("ts")]
+        fresh = [m for m in roots if _ts_key(str(m["ts"])) > _ts_key(at.newest)]
+        behind = bool((listed.get("response_metadata") or {}).get("next_cursor"))
+        if fresh and len(fresh) == len(roots) and behind:
+            # Nothing listed was read before and more lies behind: down to the position (or to the floor of a
+            # stretch already open) it is unread.
+            at.gap = (at.gap[0] if at.gap else at.newest, min((str(m["ts"]) for m in fresh), key=_ts_key))
+        items = self._items(channel, fresh)
+        since = at.replies
+        if since:
+            replies, at.replies = await self._new_replies(channel, roots, since)
+            items.extend(replies)
+        at.newest = max([at.newest, *(str(m["ts"]) for m in fresh)], key=_ts_key)
+        if not since:
+            # A cursor written before replies were read: what the threads hold now is marked read, not handed over.
+            at.replies = max([at.newest, *(str(m.get("latest_reply") or "") for m in roots)], key=_ts_key)
+        if at.gap:
+            items.extend(await self._fill(channel, at, limit))
+        elif behind and since:
+            items.extend(await self._sweep(channel, at, roots, since, limit))
+        held: set = set()  # a reply also sent to the channel is in both reads
+        once = [i for i in items if (key := (type(i), i.origin.key)) not in held and not held.add(key)]
+        cursor = at.encode()
+        return ChangePage(items=tuple(once), next_cursor=cursor if at.gap else None, resume_cursor=cursor)
+
+    async def _fill(self, channel: str, at: "_Resume", limit: int) -> list:
+        """The newest page of the unread stretch, with the replies its roots already have. The stretch closes
+        from the top; a thread that could not be read leaves it where it was, and the page is asked again."""
+        floor, ceiling = at.gap
+        body = await self._call("conversations.history", channel=channel, limit=limit, oldest=floor, latest=ceiling, inclusive="false")
+        older = [m for m in body.get("messages") or [] if _ts_key(floor) < _ts_key(str(m.get("ts") or "")) < _ts_key(ceiling)]
+        items = self._items(channel, older)
+        try:
+            items.extend(await self._replies_under(channel, older, ""))
+        except SourceError:
+            return items
+        more = (body.get("response_metadata") or {}).get("next_cursor")
+        at.gap = (floor, min((str(m["ts"]) for m in older), key=_ts_key)) if more and older else None
+        return items
+
+    async def _sweep(self, channel: str, at: "_Resume", roots: list[dict], since: str, limit: int) -> list:
+        """One page of the round over the roots older than the listed ones: the replies newer than the round's
+        ``since``. A round that ends hands its start (``upto``) to the next as ``since``; a failed page stays
+        where it was."""
+        before, since, upto = at.sweep or ("", since, "")
+        if not before:
+            before, upto = min((str(m["ts"]) for m in roots), key=_ts_key), max(at.newest, at.replies, key=_ts_key)
+        at.sweep = (before, since, upto)
+        floor = f"{time.time() - THREAD_DAYS * 86400:.6f}"
+        try:
+            body = await self._call("conversations.history", channel=channel, limit=limit, oldest=floor, latest=before, inclusive="false")
+            older = [m for m in body.get("messages") or [] if 0 < _ts_key(str(m.get("ts") or "")) < _ts_key(before)]
+            items = await self._replies_under(channel, older, since)
+        except SourceError:
+            return []
+        more = (body.get("response_metadata") or {}).get("next_cursor")
+        at.sweep = (min((str(m["ts"]) for m in older), key=_ts_key), since, upto) if more and older else ("", upto, "")
+        return items
+
+    def _items(self, channel: str, messages: list[dict]) -> list:
         items: list = []
         for m in messages:
             if m.get("subtype") not in NOT_A_MESSAGE:
                 items.append(self._item(channel, m))
                 items.extend(self._reactions(channel, m))
-        if resuming and replies_read:
-            replies, replies_read = await self._new_replies(channel, roots, replies_read)
-            held = {item.origin.key for item in items}  # a reply also sent to the channel is in both
-            items.extend(reply for reply in replies if reply.origin.key not in held)
-        elif resuming or cursor is None:
-            # No reply mark: a first read, or a cursor written before replies were read. What the threads hold now
-            # is history, not news, so it is marked read, not handed over.
-            replies_read = max([newest or "", *(str(m.get("latest_reply") or "") for m in roots or messages)], key=_ts_key)
-        return ChangePage(
-            items=tuple(items),
-            next_cursor=_PAGE + json.dumps({"cursor": more, "oldest": oldest, "newest": newest, "replies": replies_read}) if more else None,
-            resume_cursor=_RESUME + newest + (_REPLIES + replies_read if replies_read else "") if newest else None,
-        )
+        return items
 
     async def _new_replies(self, channel: str, roots: list[dict], read: str) -> tuple[list, str]:
         """``(items, replies read up to)``: every reply newer than ``read`` in the threads of ``roots``. The mark is
@@ -412,16 +475,22 @@ class SlackSource(MessageSource):
         is past it, and read next pass. A thread deleted since it was listed is skipped. Any other failure keeps
         the mark where it was: the channel page still lands, and the next pass reads these replies again."""
         replied = [m for m in roots if _ts_key(str(m.get("latest_reply") or "")) > _ts_key(read)]
-        items: list = []
         try:
-            for root in replied:
-                try:
-                    items.extend(await self._replies_of(channel, str(root["ts"]), read))
-                except NotFound:
-                    continue
+            items = await self._replies_under(channel, replied, read)
         except SourceError:
             return [], read
         return items, max((str(m["latest_reply"]) for m in replied), key=_ts_key, default=read)
+
+    async def _replies_under(self, channel: str, roots: list[dict], floor: str) -> list:
+        """Every reply newer than ``floor`` in the threads of ``roots``; a thread deleted since is skipped."""
+        items: list = []
+        for root in roots:
+            if _ts_key(str(root.get("latest_reply") or "")) > _ts_key(floor):
+                try:
+                    items.extend(await self._replies_of(channel, str(root["ts"]), floor))
+                except NotFound:
+                    continue
+        return items
 
     async def _replies_of(self, channel: str, root: str, floor: str) -> list:
         """The replies in thread ``root`` newer than ``floor``, without the root (Slack answers with it)."""
@@ -1145,28 +1214,59 @@ class _AllCursor:
         self.pending.pop(channel, None)
 
 
+class _Resume:
+    """A channel row's position: ``resume:<newest ts>[|replies:<ts>][|gap:<floor>,<ceiling>][|sweep:<before>,<since>,<upto>]``."""
+
+    def __init__(self, newest: str) -> None:
+        self.newest = newest
+        self.replies = ""
+        self.gap: Optional[tuple[str, str]] = None
+        self.sweep: Optional[tuple[str, str, str]] = None
+
+    @classmethod
+    def decode(cls, cursor: str) -> "_Resume":
+        newest, *parts = cursor[len(_RESUME):].split("|")
+        if not newest:
+            raise InvalidCursor("not a Slack cursor")
+        at = cls(newest)
+        for part in parts:
+            name, _, value = part.partition(":")
+            values = tuple(value.split(","))
+            if name == "replies":
+                at.replies = value
+            elif name == "gap" and len(values) == 2 and all(values):
+                at.gap = values
+            elif name == "sweep" and len(values) == 3:
+                at.sweep = values
+            else:
+                raise InvalidCursor("malformed Slack cursor")
+        return at
+
+    def encode(self) -> str:
+        return (
+            _RESUME + self.newest
+            + (_REPLIES + self.replies if self.replies else "")
+            + (_GAP + ",".join(self.gap) if self.gap else "")
+            + (_SWEEP + ",".join(self.sweep) if self.sweep else "")
+        )
+
+
 def _start(query: Optional[MessageQuery], cursor: Optional[str]) -> tuple[Optional[str], Optional[str]]:
-    """``(oldest, newest so far)`` a traversal continues from."""
+    """``(oldest, newest so far)`` a first traversal continues from."""
     if cursor is None:
         since = query.since if query is not None else None
         return (f"{since.timestamp():.6f}" if since else None), None
     if not isinstance(cursor, str):
         raise TypeError(f"cursor must be a string, got {type(cursor).__name__}")
-    if cursor.startswith(_RESUME) and len(cursor) > len(_RESUME):
-        return cursor[len(_RESUME):].split(_REPLIES, 1)[0], None
     if cursor.startswith(_PAGE):
         state = _page_state(cursor)
         return state.get("oldest"), state.get("newest")
     raise InvalidCursor("not a Slack cursor")
 
 
-def _replies_read(cursor: Optional[str]) -> str:
-    """How far ``cursor`` says thread replies were read; ``""`` when none has been."""
-    if cursor is None:
-        return ""
-    if cursor.startswith(_PAGE):
-        return str(_page_state(cursor).get("replies") or "")
-    return cursor.split(_REPLIES, 1)[1] if _REPLIES in cursor else ""
+def _replies_read(cursor: str) -> str:
+    """How far a page cursor says thread replies were read; ``""`` when none has been."""
+    return str(_page_state(cursor).get("replies") or "")
 
 
 def _page_state(cursor: str) -> dict:
