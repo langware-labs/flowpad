@@ -338,7 +338,7 @@ class AgentSource(MessageSource):
         verify=False,
         picker=True,
         calls=Calls.NONE,
-        account_key="address",
+        account_key="connector",
     )
 
     def __init__(self, binding: SourceBinding, worker: Optional[WorkerTransport] = None) -> None:

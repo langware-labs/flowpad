@@ -67,7 +67,7 @@ class ConversationsSource(HubConversationSource):
         verify=False,
         picker=False,
         calls=Calls.NONE,
-        account_key="address",
+        account_key="",
     )
     provider = "conversations"
     origin_kind = CHANNEL
