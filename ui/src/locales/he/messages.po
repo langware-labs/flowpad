@@ -43311,20 +43311,20 @@ msgstr "הקטינו"
 
 #: src/components/contact-picker/ContactsGroupDialog.tsx
 msgid "Delete group"
-msgstr ""
+msgstr "מחיקת הקבוצה"
 
 #: src/components/contact-picker/ContactsGroupDialog.tsx
 msgid "Failed to delete contacts group"
-msgstr ""
+msgstr "מחיקת קבוצת אנשי הקשר נכשלה"
 
 #: src/components/contact-picker/ContactsGroupDialog.tsx
 msgid "Failed to save contacts group"
-msgstr ""
+msgstr "שמירת קבוצת אנשי הקשר נכשלה"
 
 #: src/components/conversation/ParticipantsLine.tsx
 msgid "Save as group"
-msgstr ""
+msgstr "שמירה כקבוצה"
 
 #: src/components/contact-picker/ContactsGroupDialog.tsx
 msgid "Contacts group \"{trimmed}\" created"
-msgstr ""
+msgstr "קבוצת אנשי קשר \"{trimmed}\" נוצרה"
