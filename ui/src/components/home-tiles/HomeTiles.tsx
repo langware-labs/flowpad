@@ -12,7 +12,7 @@ import { AxisToggle } from '@src/components/asset-counters/StatChips';
 import { colorForIdentityKey } from '@src/components/conversation/avatar-color';
 import { initialsFromLabel } from '@src/components/conversation/participant-display';
 import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
-import { DesktopTile, TileSection } from '@src/components/quick-create/QuickCreatePanel';
+import { DesktopTile, TileSection } from '@src/components/quick-create/QuickCreateTiles';
 import { BreadcrumbChevron } from '@src/components/ui/breadcrumb';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@src/components/ui/table';
 import { SegmentedControl } from '@src/components/ui/segmented-control';

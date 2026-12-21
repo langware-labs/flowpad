@@ -21,6 +21,7 @@ const openDock = vi.hoisted(() => vi.fn());
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useCurrentDock: () => null,
   useDockNavigation: () => ({ navigation: { openShellProcess: vi.fn(), openLens: vi.fn(), openDock } }),
+  useNavigationActions: () => ({ openShellProcess: vi.fn(), openLens: vi.fn(), openDock }),
 }));
 
 import { WebApp, type HostedApp } from '@sdk';

@@ -18,8 +18,9 @@ import { PageId } from '@sdk';
 import { VIEWER_REGISTRY, type ViewType } from '@src/types/ViewType';
 import { TabFullScreenExit, useTabFullScreen } from '@src/tabs/tab-full-screen';
 
+import { VibeNewChat } from './vibe-new-chat';
+
 const VibeWorkspace = lazy(() => import('./vibe-workspace').then((m) => ({ default: m.VibeWorkspace })));
-const VibeNewChat = lazy(() => import('./vibe-new-chat').then((m) => ({ default: m.VibeNewChat })));
 const VibeNoProcessWorkspace = lazy(() =>
   import('./vibe-no-process-workspace').then((m) => ({ default: m.VibeNoProcessWorkspace })),
 );
@@ -45,13 +46,11 @@ export default function FlowPage() {
   const fullScreen = useTabFullScreen((s) => s.on);
 
   const vibeOnly = !!useVibeOnlyAgent(vibeSession?.processId);
+  const stripEligible = !windowMode && !vibeOnly && currentDock?.page !== PageId.HUB;
   const framedByStrip =
-    !windowMode &&
-    !vibeOnly &&
+    stripEligible &&
     layout !== DockLayout.VIBE_NEW_CHAT &&
-    layout !== DockLayout.VIBE_NO_PROCESS &&
-    // The hub page materializes no tabs: its strip would only ever be an empty band.
-    currentDock?.page !== PageId.HUB;
+    layout !== DockLayout.VIBE_NO_PROCESS;
 
   // A phone (below md) is one pane: the nav bar, rail, tab strip and footer are desktop chrome, and
   // `PhoneTopBar` stands in for them. CSS only — nothing unmounts, and at md and up nothing changes.
@@ -86,8 +85,8 @@ export default function FlowPage() {
               (dozens of chips) blows the column out to thousands of px,
               pushing the right arrow / close-all / opener toolbar off-screen. */}
           <div className="flex min-w-0 flex-1 flex-col">
-            {framedByStrip && (
-              <div className={phoneChrome}>
+            {stripEligible && (
+              <div className={framedByStrip ? phoneChrome : 'hidden'}>
                 <UnifiedTabStrip />
               </div>
             )}
@@ -115,9 +114,7 @@ export default function FlowPage() {
                       <VibeNoProcessWorkspace />
                     </Suspense>
                   ) : layout === DockLayout.VIBE_NEW_CHAT ? (
-                    <Suspense fallback={<ScreenLoading />}>
-                      <VibeNewChat />
-                    </Suspense>
+                    <VibeNewChat />
                   ) : (
                     <ContentPanel />
                   )}

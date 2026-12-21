@@ -4,7 +4,7 @@ import { ChevronDown } from 'lucide-react';
 import { PageId, Project, RuntimeKind } from '@sdk';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { IconWithBadge } from '@src/components/graph-view/icons/IconWithBadge';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useNavigationActions } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@src/components/ui/hover-card';
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
@@ -111,7 +111,7 @@ export interface RuntimeChipProps {
 }
 
 export function RuntimeChip({ kind, project }: RuntimeChipProps) {
-  const { navigation } = useDockNavigation();
+  const navigation = useNavigationActions();
   const { t } = useLingui();
   const menu = useProjectListMenu({ currentProjectId: project?.id, currentProjectName: project?.displayName });
 

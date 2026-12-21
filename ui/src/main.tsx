@@ -97,12 +97,50 @@ async function init() {
   await initLocale();
   trackKeyboardInset();
 
+  // Defer sub-frame `navigation.state === 'loading'` updates so a fast warm
+  // loader (~2ms) commits directly to `idle` without scheduling a redundant
+  // full-tree React render for the outgoing route first.
+  const viewRouter = Object.create(router, {
+    subscribe: {
+      value(fn: Parameters<typeof router.subscribe>[0]) {
+        let lastLocationKey = router.state.location.key;
+        let pendingRaf: number | null = null;
+        const unsub = router.subscribe((state, opts) => {
+          if (pendingRaf !== null) {
+            cancelAnimationFrame(pendingRaf);
+            pendingRaf = null;
+          }
+          const isIntermediateLoading =
+            state.navigation.state === 'loading' &&
+            state.location.key === lastLocationKey &&
+            !opts?.flushSync &&
+            !opts?.viewTransitionOpts &&
+            !state.errors;
+          if (isIntermediateLoading) {
+            pendingRaf = requestAnimationFrame(() => {
+              pendingRaf = null;
+              fn(state, opts);
+            });
+            return;
+          }
+          lastLocationKey = state.location.key;
+          fn(state, opts);
+        });
+        return () => {
+          if (pendingRaf !== null) cancelAnimationFrame(pendingRaf);
+          unsub();
+        };
+      },
+    },
+  });
+
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
         <LocaleProviders>
           <RouterProvider
-            router={router}
+            router={viewRouter}
+            unstable_useTransitions={false}
             onError={(error) => {
               console.error('Error loading session:', error);
               reportError(error, 'router');

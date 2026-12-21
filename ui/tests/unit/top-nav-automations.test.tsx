@@ -25,6 +25,7 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
     navigation: { openDock, goHome: vi.fn(), openTab: vi.fn() },
     currentDock: { tabHash: 'h1' },
   }),
+  useNavigationActions: () => ({ openDock, goHome: vi.fn(), openTab: vi.fn() }),
 }));
 vi.mock('@src/hooks/useContext', () => ({
   useContext: () => ({

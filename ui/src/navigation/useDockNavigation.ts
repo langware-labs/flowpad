@@ -1,7 +1,15 @@
 import { Layout } from '@sdk';
 import { defineGlobal } from '@sdk/utils';
-import { useLayoutEffect, useMemo } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { useContext as useReactContext, useLayoutEffect, useMemo } from 'react';
+import {
+  UNSAFE_NavigationContext,
+  useLocation,
+  useNavigate,
+  useParams,
+  type NavigateFunction,
+  type NavigateOptions,
+  type To,
+} from 'react-router';
 import { ViewType } from '@src/types/ViewType';
 import { DockPointer } from './DockPointer';
 import { NavigationActions } from './NavigationActions';
@@ -91,6 +99,46 @@ export function useCurrentDock(): DockPointer | null {
  */
 export function useIsHomeSurface(): boolean {
   return isHomeSurface(useCurrentDock());
+}
+
+/**
+ * Navigation-only handle for chrome widgets (footer chips, menus, buttons) that
+ * only navigate on click and never render location-derived state. Reads the
+ * stable `UNSAFE_NavigationContext` so route changes never re-render its callers.
+ */
+export function useNavigationActions(): NavigationActions {
+  const { navigator } = useReactContext(UNSAFE_NavigationContext);
+  return useMemo(() => {
+    const navigate: NavigateFunction = ((to: To | number, options?: NavigateOptions) => {
+      if (typeof to === 'number') {
+        navigator.go(to);
+      } else if (options?.replace) {
+        navigator.replace(to, options.state);
+      } else {
+        navigator.push(to, options?.state);
+      }
+    }) as NavigateFunction;
+    const base = new NavigationActions(navigate, null);
+    return new Proxy(base, {
+      get(_target, prop) {
+        const path = window.location.pathname;
+        const url = `${path}${window.location.search}`;
+        let liveDock: DockPointer | null = null;
+        if (/\/(?:dock|win)(?:\/|$)/.test(path)) {
+          try {
+            liveDock = DockPointer.fromUrl(url);
+          } catch {
+            liveDock = new DockPointer();
+          }
+        } else if (path === ROOT_PATH) {
+          liveDock = DockPointer.root().withOptionsFromUrl(url);
+        }
+        const fresh = new NavigationActions(navigate, liveDock);
+        const value = Reflect.get(fresh, prop, fresh);
+        return typeof value === 'function' ? value.bind(fresh) : value;
+      },
+    });
+  }, [navigator]);
 }
 
 export function useDockNavigation(): UseDockNavigationReturn {

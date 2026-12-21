@@ -33,7 +33,7 @@ type IframeOwner = symbol;
 // frame out of hit-testing entirely; `visibility` is in the transition so the
 // fade-out still plays before it flips.
 const PARKED_CLASS = 'absolute invisible opacity-0 pointer-events-none transition-[opacity,visibility] duration-200';
-const SHOWN_CLASS = 'absolute visible opacity-100 pointer-events-auto transition-[opacity,visibility] duration-200';
+const SHOWN_CLASS = 'absolute visible opacity-100 pointer-events-auto';
 
 // A served app runs on its own origin with full browser powers.
 const APP_SANDBOX =
@@ -281,8 +281,15 @@ class IframeRegistry {
     this.getOrCreateIframe(src, {});
 
     // Already active over this exact target — the observers/listeners are in
-    // place and the position is current, so skip the teardown-and-rebuild.
+    // place, so skip teardown-and-rebuild, but refresh geometry synchronously
+    // in case the target's ancestor just returned from display:none parking.
     if (this.activeOwners.get(src) === owner && this.ownerTargets.get(src)?.get(owner) === targetElement) {
+      this.updateIframePosition(src, targetElement);
+      const container = this.containers.get(src);
+      if (container && container.className !== SHOWN_CLASS) {
+        container.className = SHOWN_CLASS;
+        this.tellVisibility(src);
+      }
       return true;
     }
 
@@ -329,6 +336,15 @@ class IframeRegistry {
 
     this.activeOwners.delete(src);
     this.hideContainer(src);
+  }
+
+  repositionActive(): void {
+    for (const [src, owner] of this.activeOwners) {
+      const target = this.ownerTargets.get(src)?.get(owner);
+      if (target && target.isConnected) {
+        this.updateIframePosition(src, target);
+      }
+    }
   }
 
   getLoadingState(src: string): boolean {
@@ -409,6 +425,16 @@ export function reloadOnNewEpoch(src: string, epoch: number | undefined, reload:
 export function releaseFrame(src: string): void {
   registry.cleanup(src);
   shownAtEpoch.delete(src);
+}
+
+/**
+ * Synchronously sync every active frame's portal rect with its host element.
+ * Called when a pooled view's host moves back onto screen from `display: none`
+ * parking so the frame is positioned before the next paint without waiting for
+ * an asynchronous ResizeObserver tick.
+ */
+export function repositionActiveFrames(): void {
+  registry.repositionActive();
 }
 
 const PersistentIframe = forwardRef<PersistentIframeHandle, PersistentIframeProps>(

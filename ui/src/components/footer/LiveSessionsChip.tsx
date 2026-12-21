@@ -8,7 +8,7 @@ import { byWorkerSessionActivityDesc, sessionsQuery } from '@src/hooks/useRemote
 import { isLiveSessionOpen } from '@src/components/conversation/session-card-state';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useNavigationActions } from '@src/navigation/useDockNavigation';
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '@src/lib/utils';
 
@@ -50,7 +50,7 @@ function usePulse(latest: RemoteWorkerSession | undefined, myUserId: string | un
  *  is received and blue when one is sent. */
 export function LiveSessionsChip() {
   const { t } = useLingui();
-  const { navigation } = useDockNavigation();
+  const navigation = useNavigationActions();
   const [open, setOpen] = useState(false);
   const started = useAfterPrimaryContent();
   const { data: sessions = [] } = useEntitiesQuery<RemoteWorkerSession>(sessionsQuery, { enabled: started });
