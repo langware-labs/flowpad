@@ -34,6 +34,8 @@ interface AgentScheduleSectionProps {
   isLocal: boolean;
   /** This list is Flowpad cloud's: the hub schedules that run the agent (`deploymentId` is then unused). */
   onHub?: boolean;
+  /** Called right before navigating away (e.g. to close a hosting modal immediately). */
+  onNavigate?: () => void;
 }
 
 type ScheduleKind = NonNullable<AgentScheduleFields['every']>;
@@ -70,6 +72,7 @@ export function AgentScheduleSection({
   deploymentId,
   isLocal,
   onHub = false,
+  onNavigate,
 }: AgentScheduleSectionProps) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
@@ -268,9 +271,15 @@ export function AgentScheduleSection({
   };
 
   // URL-first: a click only navigates — to the automation's own page.
-  const openTrigger = (row: AutomationSummary) => navigation.openDock(DockPointer.forAutomations({ trigger: row.id }));
+  const openTrigger = (row: AutomationSummary) => {
+    onNavigate?.();
+    navigation.openDock(DockPointer.forAutomations({ trigger: row.id }));
+  };
 
-  const openRuns = (row: AutomationSummary) => navigation.openDock(DockPointer.forProcessRuns({ trigger_id: row.id }));
+  const openRuns = (row: AutomationSummary) => {
+    onNavigate?.();
+    navigation.openDock(DockPointer.forProcessRuns({ trigger_id: row.id }));
+  };
 
   if (editing) {
     const row = editing === 'new' ? null : editing;
