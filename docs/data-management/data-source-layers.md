@@ -94,8 +94,18 @@ Not done here:
 - 2.6: `ConnectButton` (`ui/src/components/oauth/`) is the one button; `ConnectGithubButton` wraps it. The ask
   block and the source setup dialog share its hook (`useProviderSignIn`) and draw their own waiting text; the
   Connections screen's rows still connect through `useOAuthConnection`.
-- 2.7 done in the hub (2026-12-17): `flowpad/hub/tests/unit/test_google_needed_scopes_in_group.py` reads every
-  shipped driver and Credential of the desktop wheel and fails on a Google scope outside the group it names.
+- 2.7 done in the hub (2026-12-17), widened 2026-12-20: `flowpad/hub/tests/unit/test_shipped_scopes_are_offered.py`
+  reads every shipped driver and Credential of the desktop wheel and fails on a scope the hub's sign-in for that
+  provider and group does not offer (providers the desktop signs in to itself are skipped).
+- A Credential's sign-in method is a use point like a driver's dependency: `signin.connection.scopes` is sent on
+  connect (`wanted_scopes`) and checked by setup. Slack's declares its 14 permissions; the own-app manifest reads
+  the same list. The hub checks a client's scopes against the parameter the provider names
+  (`client_scopes_extra`: Slack's `user_scope`) and refuses one it does not offer with `scopes_not_offered`; the
+  desktop says that as the third answer, "The <provider> sign-in cannot give X. Use another way to connect."
+- A grant is stored one scope per entry: GitHub and Slack answer theirs comma-separated, Google space-separated
+  (hub `EnvVar.oauth_granted_scopes`, desktop `granted_scopes`).
+- Live on the local hub (2026-12-21): Drive, Gmail, Calendar, GitHub and Outlook sign in and pass their check.
+  Teams needs a Microsoft account with a Teams license; Slack needs the local hub's Slack app's own workspace.
 - Two older checks of a token's own grant (`provider_registry.missing_scopes`, the data source's) still count an
   unrecorded grant as covering. They go with phases 3 and 5.
 - A second computer still does not see a group's token the hub holds until it signs in there once.
