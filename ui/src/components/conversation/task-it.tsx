@@ -50,6 +50,7 @@ import { useTaskViewer } from '@src/hooks/use-my-email';
 import { errorMessage } from '@src/lib/error-message';
 import { guardCloudAction } from '@src/services/privacy-guard';
 import { CHIP_LAYOUT, chipStyleFor } from './EntityChip';
+import { StatusSwitchBar } from './StatusSwitchBar';
 import { useEntitiesQuery } from '@sdk/react/hooks';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { DockPointer } from '@src/navigation/DockPointer';
@@ -424,25 +425,14 @@ export function TaskStatusSwitch({ task, readOnly }: { task: Task; readOnly?: bo
   };
   return (
     <TaskDonePrompt task={task} open={closing} onOpenChange={setClosing}>
-      <div
-        className="inline-flex items-center gap-0.5 rounded-full border bg-muted/30 p-0.5"
-        role="group"
-        aria-label={t`Task status`}
-        data-testid="task-status-switch"
-      >
-        {STATUS_FAMILIES.map((status) => (
-          <button
-            key={status}
-            type="button"
-            aria-pressed={status === current}
-            onClick={() => pick(status)}
-            className={`${CHIP_LAYOUT} whitespace-nowrap ${status === current ? lit : 'text-muted-foreground hover:text-foreground'}`}
-            data-testid={`task-status-${status}`}
-          >
-            {statusLabel(status)}
-          </button>
-        ))}
-      </div>
+      <StatusSwitchBar
+        options={STATUS_FAMILIES.map((status) => ({ value: status, label: statusLabel(status) }))}
+        value={current}
+        litClassName={lit}
+        onPick={pick}
+        ariaLabel={t`Task status`}
+        testId="task-status-switch"
+      />
     </TaskDonePrompt>
   );
 }
