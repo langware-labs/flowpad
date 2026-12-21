@@ -634,7 +634,7 @@ class FsRecordsActionsMixin:
         return ApiSuccessResponse(data={"results": results, "query": q, "total": len(results), "indexer_ready": True})
 
     @staticmethod
-    def _ref_id(ref, *, flowignore=None) -> "str | None":
+    def _ref_id(ref) -> "str | None":
         """Extract or mint an FSRef id through its registered TypeInfo.
 
         Returns None when the type has no identity policy or resolution raises —
@@ -648,9 +648,7 @@ class FsRecordsActionsMixin:
         if info is None:
             return None
         try:
-            return reconcile(
-                info, info.layout_for(ref), None, None, write=not ref.read_only, ref=ref, flowignore=flowignore
-            )
+            return reconcile(info, info.layout_for(ref), None, None, write=not ref.read_only, ref=ref)
         except Exception:
             return None
 
@@ -695,12 +693,45 @@ class FsRecordsActionsMixin:
         from flow_sdk.fs_store.fs_record import FSRecord  # noqa: PLC0415
         from flow_sdk.fs_store.gitignore import FlowIgnore  # noqa: PLC0415
         from flow_sdk.fs_store.indexer import (
+            FSIndexer,  # noqa: PLC0415
             index_log,  # noqa: PLC0415
             indexable_types,  # noqa: PLC0415
         )
-        from flow_sdk.fs_store.record_paths import get_default_records_root, is_record_dir  # noqa: PLC0415
+        from flow_sdk.fs_store.indexer.reconcile import scoped_flowignore  # noqa: PLC0415
+        from flow_sdk.fs_store.record_paths import get_default_records_root  # noqa: PLC0415
 
-        flowignore = FlowIgnore()
+        with scoped_flowignore(FlowIgnore()):
+            return self._project_fs_records_scan_inner(
+                nodes=nodes,
+                filter_type=filter_type,
+                types_filter=types_filter,
+                trigger=trigger,
+                walk_ms=walk_ms,
+                started_at=started_at,
+                scope_explicit=scope_explicit,
+                FSRecord=FSRecord,
+                FSIndexer=FSIndexer,
+                index_log=index_log,
+                indexable_types=indexable_types,
+                get_default_records_root=get_default_records_root,
+            )
+
+    def _project_fs_records_scan_inner(
+        self,
+        *,
+        nodes,
+        filter_type: str,
+        types_filter,
+        trigger: str,
+        walk_ms: float,
+        started_at: float,
+        scope_explicit: bool,
+        FSRecord,
+        FSIndexer,
+        index_log,
+        indexable_types,
+        get_default_records_root,
+    ) -> ApiResponse:
         terminal_names = {str(record_type) for record_type in types_filter} if types_filter is not None else None
         all_indexable_names = {str(record_type) for record_type in indexable_types()}
 
@@ -736,7 +767,7 @@ class FsRecordsActionsMixin:
                 stat = node._path.stat()
                 bucket["total_bytes"] += stat.st_size
                 if filter_type:
-                    record_id = self._ref_id(node, flowignore=flowignore) or str(node._path)
+                    record_id = self._ref_id(node) or str(node._path)
                     bucket["_records"].append(
                         {
                             "id": record_id,
@@ -761,28 +792,23 @@ class FsRecordsActionsMixin:
             indexable_names = (
                 terminal_names & all_indexable_names if terminal_names is not None else all_indexable_names
             )
+            disk_ids = FSIndexer._discover_records_dir_ids(indexable_names)
             records_root = get_default_records_root()
-            disk_ids: dict[str, set[str]] = {}
             shadow_dir_ids: dict[str, set[str]] = {}
             for type_name in indexable_names:
                 type_dir = records_root / type_name
                 if not type_dir.is_dir():
                     continue
-                rec_ids: set[str] = set()
                 dir_ids: set[str] = set()
                 try:
                     with os.scandir(type_dir) as it:
                         for entry in it:
                             if entry.is_dir():
                                 dir_ids.add(entry.name)
-                                if is_record_dir(Path(entry.path)):
-                                    rec_ids.add(entry.name)
                 except OSError:
                     continue
                 if dir_ids:
                     shadow_dir_ids[type_name] = dir_ids
-                if rec_ids:
-                    disk_ids[type_name] = rec_ids
 
             seen_ids: dict[str, set[str]] = {type_name: set() for type_name in indexable_names}
             diff: dict[str, dict[str, int]] = {
@@ -795,13 +821,12 @@ class FsRecordsActionsMixin:
                 for type_name in indexable_names
             }
             for ref in nodes:
-                record_type = ref.record_type
-                if record_type is None:
+                if ref.record_type is None:
                     continue
-                type_name = str(record_type)
+                type_name = str(ref.record_type)
                 if type_name not in indexable_names:
                     continue
-                record_id = self._ref_id(ref, flowignore=flowignore)
+                record_id = self._ref_id(ref)
                 if not record_id:
                     continue
                 seen_ids[type_name].add(record_id)

@@ -30,6 +30,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, ClassVar, Protocol, runtime_checkable
 
+try:
+    import orjson as _orjson
+
+    _json_loads = _orjson.loads
+except ImportError:
+    _json_loads = json.loads
+
 from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.assets.frontmatter import (
     StaleWrite,
@@ -354,19 +361,32 @@ class JsonRoot:
     def accepts(self, where: Path) -> bool:
         return where.suffix.lower() == ".json" and where.is_file()
 
-    def _load(self, where: Path) -> dict:
+    def _load_bytes(self, raw: bytes, where: Path) -> dict:
         try:
-            data = json.loads(where.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
+            data = _json_loads(raw)
+        except ValueError as exc:
             raise MalformedCarrier(f"{where}: {exc}") from exc
         if not isinstance(data, dict):
             raise MalformedCarrier(f"{where}: root must be an object")
         return data
 
+    def _load(self, where: Path) -> dict:
+        try:
+            with open(where, "rb") as fh:
+                raw = fh.read()
+        except OSError as exc:
+            raise MalformedCarrier(f"{where}: {exc}") from exc
+        return self._load_bytes(raw, where)
+
     def read(self, where: Path) -> CarrierRead:
-        if not where.exists():
+        try:
+            with open(where, "rb") as fh:
+                raw = fh.read()
+        except (FileNotFoundError, NotADirectoryError):
             return ABSENT
-        return _outcome(self._load(where).get("id"), "native-json")
+        except OSError as exc:
+            raise MalformedCarrier(f"{where}: {exc}") from exc
+        return _outcome(self._load_bytes(raw, where).get("id"), "native-json")
 
     def stamp(self, where: Path, entity_id: str) -> str:
         from flow_sdk.capsules.atomic import capsule_lock

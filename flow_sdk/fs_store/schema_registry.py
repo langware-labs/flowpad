@@ -572,12 +572,20 @@ class TypeInfo:
         id is a keyed function of the source, never a write, so an unshaped
         path is the file itself (mcp_server declares ``.json`` but also
         derives from ``.toml`` and settings entries)."""
-        path = Path(getattr(ref, "_path", ref))
+        raw = getattr(ref, "_path", ref)
+        path = raw if isinstance(raw, Path) else Path(raw)
         # A walker's ref carries the layout its walk already verified;
         # locating it again would stat the same path for the same answer.
-        layout = getattr(ref, "layout", None) or self.layout_of(path)
-        if self.carrier.writable and (reason := self._refusal(path, layout)) is not None:
-            raise UnclaimedPath(self.type_name, path, reason)
+        precomputed = getattr(ref, "layout", None)
+        layout = precomputed if precomputed is not None else self.layout_of(path)
+        if self.carrier.writable:
+            if not (
+                precomputed is not None
+                and precomputed.kind is LayoutKind.FOLDER
+                and isinstance(self.shape, Folder)
+            ):
+                if (reason := self._refusal(path, layout)) is not None:
+                    raise UnclaimedPath(self.type_name, path, reason)
         return layout if layout.kind is not LayoutKind.NONE else Layout(LayoutKind.FILE, path, path)
 
     def claims(self, path: Path) -> "str | None":

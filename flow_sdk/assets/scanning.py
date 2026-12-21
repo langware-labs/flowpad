@@ -26,6 +26,7 @@ class AssetCandidate:
     traversal_parent: Path | None = None
     included: bool = True
     asset: Asset | None = None
+    is_resolved: bool = False
 
 
 class AssetScanIssue(DataSpec):
@@ -110,6 +111,20 @@ def directory_candidates(mount: Path, shape: File | Folder, *, recursive: bool) 
         if recursive:
             pattern = f"*{shape.ext}" if isinstance(shape, File) else "*"
             return sorted(mount.rglob(pattern))
+        if isinstance(shape, File):
+            if shape.names:
+                allowed = {n.lower() for n in shape.names}
+                return sorted(
+                    mount / name
+                    for name in os.listdir(extended_length_path(mount))
+                    if name.lower() in allowed
+                )
+            exts = shape.exts
+            return sorted(
+                mount / name
+                for name in os.listdir(extended_length_path(mount))
+                if name.lower().endswith(exts)
+            )
         return sorted(mount / name for name in os.listdir(extended_length_path(mount)))
     except OSError as exc:
         logger.warning("asset scan: cannot read %s, skipping it: %s", mount, exc)
@@ -136,6 +151,9 @@ def scan_declared(info: TypeInfo, root: Path, root_type: str) -> AssetScanResult
         if root_type not in walk.roots:
             continue
         if walk.anywhere:
+            if isinstance(shape, Folder) and shape.main and root.name.lower() != shape.main.lower():
+                if not os.path.isfile(os.path.join(root, shape.main)):
+                    continue
             entries = [root] if isinstance(shape, Folder) else directory_candidates(root, shape, recursive=False)
             for entry in entries:
                 if not is_appledouble(entry.name) and not under_mount(entry):
@@ -167,13 +185,14 @@ def scan_repo_tree(root: Path, infos: dict[str, TypeInfo], *, types: set[str] | 
     renamed = {old: info for info in infos.values() for old in info.retired_families}
 
     def scan(container: Path, parent: Path, ancestors: frozenset[Path]) -> None:
+        directory = container / AGENTIC_ASSETS_DIR
+        if not os.path.isdir(directory):
+            return
         resolved = container.resolve()
         if resolved in ancestors:
             return
         ancestry = ancestors | {resolved}
-        directory = container / AGENTIC_ASSETS_DIR
-        if not directory.is_dir():
-            return
+        dir_resolved = (resolved == container) and not directory.is_symlink()
         try:
             families = sorted(directory.iterdir())
         except OSError as error:
@@ -193,14 +212,75 @@ def scan_repo_tree(root: Path, infos: dict[str, TypeInfo], *, types: set[str] | 
                 continue
             if info is None or not family.is_dir():
                 continue
+            family_resolved = dir_resolved and not family.is_symlink()
+            included = types is None or info.type_name in types
+            shape = info.shape
+            if not info.singleton and isinstance(shape, Folder) and shape.main and not info.retired_files:
+                main = shape.main
+                main_lower = main.lower()
+                try:
+                    with os.scandir(family) as it:
+                        dir_entries = sorted(it, key=lambda e: e.name)
+                except OSError as error:
+                    result.issues.append(AssetScanIssue(path=family, message=str(error), type_name=info.type_name))
+                    continue
+                for dir_entry in dir_entries:
+                    entry_is_dir = False
+                    try:
+                        entry_is_dir = dir_entry.is_dir()
+                    except OSError:
+                        continue
+                    if entry_is_dir and dir_entry.name.lower() != main_lower:
+                        if os.path.isfile(os.path.join(dir_entry.path, main)):
+                            entry_path = Path(dir_entry.path)
+                            is_symlink = dir_entry.is_symlink()
+                            entry_resolved = family_resolved and not is_symlink
+                            layout = Layout(LayoutKind.FOLDER, entry_path, entry_path / main)
+                            result.candidates.append(
+                                AssetCandidate(entry_path, info.type_name, layout, parent, included,
+                                               is_resolved=entry_resolved)
+                            )
+                            # On POSIX filesystems that maintain directory link counts
+                            # (ext4/xfs/APFS/tmpfs), st_nlink == 2 means zero subdirectories
+                            # ('.' and '..' only), so no nested agentic-assets/ can exist.
+                            # Filesystems without subdir link counts report 0 or 1 and fall through.
+                            can_have_subdirs = True
+                            if os.name == "posix" and not is_symlink:
+                                try:
+                                    can_have_subdirs = dir_entry.stat(follow_symlinks=False).st_nlink != 2
+                                except OSError:
+                                    can_have_subdirs = True
+                            if can_have_subdirs:
+                                scan(entry_path, entry_path, ancestry)
+                            continue
+                        if info.retired_mains:
+                            retired = next((name for name in info.retired_mains
+                                            if os.path.isfile(os.path.join(dir_entry.path, name))), None)
+                            if retired is not None:
+                                result.issues.append(AssetScanIssue(
+                                    path=Path(dir_entry.path),
+                                    message=f"{retired} is a retired {info.type_name} document; run {info.retired_migration}",
+                                    type_name=info.type_name, retired=retired))
+                        continue
+                    entry = Path(dir_entry.path)
+                    candidate = classify_candidate(entry, info, parent=parent, included=included)
+                    if candidate is None:
+                        continue
+                    if family_resolved and not dir_entry.is_symlink() and candidate.path == entry:
+                        candidate = AssetCandidate(candidate.path, candidate.type_name, candidate.layout,
+                                                   candidate.traversal_parent, candidate.included,
+                                                   candidate.asset, is_resolved=True)
+                    result.candidates.append(candidate)
+                    if candidate.layout.kind is LayoutKind.FOLDER:
+                        scan(candidate.path, candidate.path, ancestry)
+                continue
             try:
                 entries = [family] if info.singleton else sorted(family.iterdir())
             except OSError as error:
                 result.issues.append(AssetScanIssue(path=family, message=str(error), type_name=info.type_name))
                 continue
             for entry in entries:
-                candidate = classify_candidate(entry, info, parent=parent,
-                                               included=types is None or info.type_name in types)
+                candidate = classify_candidate(entry, info, parent=parent, included=included)
                 if candidate is None:
                     retired = next((name for name in info.retired_mains if (entry / name).is_file()), None)
                     if retired is not None and entry.is_dir():
@@ -216,6 +296,10 @@ def scan_repo_tree(root: Path, infos: dict[str, TypeInfo], *, types: set[str] | 
                         message=f"{ported[0]} belongs to a retired {info.type_name} runtime — {ported[1]}",
                         type_name=info.type_name, retired=ported[0]))
                     continue
+                if family_resolved and not entry.is_symlink() and candidate.path == entry:
+                    candidate = AssetCandidate(candidate.path, candidate.type_name, candidate.layout,
+                                               candidate.traversal_parent, candidate.included,
+                                               candidate.asset, is_resolved=True)
                 result.candidates.append(candidate)
                 if candidate.layout.kind is LayoutKind.FOLDER:
                     scan(candidate.path, candidate.path, ancestry)
