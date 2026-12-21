@@ -196,11 +196,13 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   autoFocusRef.current = autoFocus;
 
   const { t } = useLingui();
-  const { agenticProcessTypeId, agenticProcess: contextProcess } = useContext();
-  // Prop takes precedence (e.g. WorkflowsPage passes an explicit process).
-  // For TabbedTerminal, no prop is passed — fall back to the context process
-  // set by the loader, which is always authoritative for the active tab.
-  const suppliedProcess = propProcess ?? contextProcess ?? undefined;
+  const { agenticProcessTypeId } = useContext();
+  // Use only the explicitly supplied process prop — never fall back to global
+  // dataContext.agenticProcess. TerminalPanel passes `process={undefined}` for
+  // plain-shell tabs kept mounted in TerminalPool, and falling back to global
+  // context causes those panels to mount a rogue SimpleChatPane when loadProcess
+  // writes CurrentProcessTypeId before React Router commits the new URL.
+  const suppliedProcess = propProcess;
   // Lifecycle reconciliation lives in the always-mounted TerminalPanel, but
   // this memoized renderer still needs its own entity subscription. Process
   // instances mutate in place, so a parent re-render with the same process id
