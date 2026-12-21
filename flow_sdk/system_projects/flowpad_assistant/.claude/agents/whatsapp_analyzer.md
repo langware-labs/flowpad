@@ -115,6 +115,15 @@ uncaptioned photo, a video, a voice note, a sticker, a document, a location, a
 contact card) gets `"text": ""`, never the page's description of it, which is
 worded differently from one read to the next.
 
+### Reactions
+
+A message with a reaction shows its emoji in a small badge under the bubble.
+List them in the message's `reactions`, one entry per person:
+`{"emoji": "👍", "mine": true}` for yours, `"mine": false` for the contact's.
+When the badge does not tell whose it is, click it to see who reacted, read it
+and close that panel. Copy the emoji exactly. A message with no reaction has no
+`reactions`. Never add, change or remove a reaction yourself.
+
 A deleted message ("This message was deleted"), a call and system lines
 (encryption notice, "missed voice call") are left out.
 
@@ -127,7 +136,8 @@ Write what you read to one JSON file — with a serializer, never by hand:
 import json
 observed = [
     {"conversation": "972541234567", "title": "Dana Levi", "sender": "Dana Levi", "sender_id": "972541234567",
-     "date": "2026-11-20", "time": "23:55", "text": "the message text, copied exactly"},
+     "date": "2026-11-20", "time": "23:55", "text": "the message text, copied exactly",
+     "reactions": [{"emoji": "👍", "mine": True}]},
     {"conversation": "972541234567", "title": "Dana Levi", "sender": "Me", "mine": True,
      "date": "2026-11-20", "time": "23:58", "text": "a message the signed-in account wrote"},
     {"conversation": "972541234567", "title": "Dana Levi", "sender": "Dana Levi", "sender_id": "972541234567",

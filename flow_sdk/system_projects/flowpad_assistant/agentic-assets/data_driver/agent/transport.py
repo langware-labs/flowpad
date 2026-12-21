@@ -30,9 +30,10 @@ from flow_sdk.builtin.agentic_process.launch_health import (
 )
 from flow_sdk.ingest.driver_runtime import ingest_run_context, message_files_root
 from flow_sdk.ingest.health import SourceError
-from flow_sdk.sources import BrowserRefused, MessageItem, report_progress
+from flow_sdk.sources import BrowserRefused, MessageItem, ReactionItem, report_progress
 from flow_sdk.sources.errors import AccountShared
 from flow_sdk.sources.errors import SourceError as ContractError
+from flow_sdk.sources.values.items import ReactionData
 
 from .source import NOT_SELECTED, PERSON_FIXES, MachineBrowsers, browser_of, pinned_browser, profile_of
 
@@ -423,7 +424,7 @@ def read_receipt(path: Path) -> dict[str, Any]:
     return data
 
 
-async def read_batch(path: Path, source_id: str) -> list[MessageItem]:
+async def read_batch(path: Path, source_id: str) -> list[MessageItem | ReactionItem]:
     """The worker's batch as items: each row lifted the way the write route lifts one, so a message
     keeps the identity it had when the worker recorded it itself. No batch is nothing read."""
     from flow_sdk.ingest.ingestor import lift_page  # noqa: PLC0415
@@ -442,7 +443,7 @@ async def read_batch(path: Path, source_id: str) -> list[MessageItem]:
         specs = [SourceItemSpec.model_validate({**row, "data_source_id": source_id}) for row in rows]
     except (ValueError, TypeError) as exc:
         raise SourceError.transient("bad_batch", f"the worker's batch is not valid: {exc}") from exc
-    return [MessageItem(origin=spec.origin, data=spec.data) for spec in await lift_page(specs)]
+    return [(ReactionItem if isinstance(spec.data, ReactionData) else MessageItem)(origin=spec.origin, data=spec.data) for spec in await lift_page(specs)]
 
 
 def send_result_from(receipt: dict) -> dict:

@@ -504,3 +504,30 @@ def test_our_own_messages_are_addressed_to_the_chats_contact():
     named, bare, his = build([{**ours, "title": "בן חור"}])[0], build([ours])[0], build([theirs])[0]
     assert (named["recipients"], bare["recipients"], his["recipients"]) == (['"בן חור" <972508876298>'], [], [])
     assert named["external_id"] == bare["external_id"], "who it is to is not part of a message's identity: no second copy"
+
+
+async def test_a_reaction_under_a_page_message_lands_on_it_and_is_never_a_message(worker, selected, tmp_path):
+    from flow_sdk.builtin.data_source import DataSource
+    from flow_sdk.builtin.source_item import SourceItem
+    from flow_sdk.ingest.sync import sync_source
+
+    src = DataSource(name=f"WhatsApp Web {tmp_path.name}", provider="agent", account_key="whatsapp", account_identities=[NUMBER],
+                     config={"connector": "whatsapp", "harness": "claude", "browser": BROWSER})
+    await src.save()
+    said = {"conversation": "972541234567", "title": "Dana", "sender": "Dana", "sender_id": "972541234567",
+            "date": "2026-12-21", "time": "09:43", "text": "deployed",
+            "reactions": [{"emoji": "👍", "mine": True}, {"emoji": "❤️", "mine": False}]}
+    page_batch, transport = asset_module("agent", "page_batch"), asset_module("agent", "transport")
+
+    async def read(observed):
+        batch = tmp_path / "batch.json"
+        batch.write_text(json.dumps(page_batch.items(observed, source=str(src.id), provider="whatsapp",
+                                                     kind="content.message.chat", account=NUMBER)), encoding="utf-8")
+        worker.receipt = {"high_water": "", "account": NUMBER, "items": await transport.read_batch(batch, str(src.id))}
+        await sync_source(src)
+        return await SourceItem.get_all({"data_source_id": str(src.id)})
+
+    await read([said])
+    rows = await read([said])  # the next read sees the same page: nothing moves
+    assert len(rows) == 1, "a reaction is state on a message, never a row of its own"
+    assert sorted((r.emoji, r.ours) for r in rows[0].reactions) == [("❤️", False), ("👍", True)]

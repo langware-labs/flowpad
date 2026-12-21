@@ -32,6 +32,8 @@ from flow_sdk.sources.values.items import (
     MessageData,
     MessageFileData,
     Payload,
+    ReactionData,
+    ReactionMode,
     RecordData,
     UserProfile,
 )
@@ -40,6 +42,8 @@ from flow_sdk.sources.values.origin import CloudOrigin
 MESSAGE_KIND = "content.message"
 EMAIL_KIND = "content.message.email"
 CHAT_KIND = "content.message.chat"
+#: An emoji on the message ``reply_to_external_id`` names: ``body`` is the emoji, the author the person.
+REACTION_KIND = "content.message.reaction"
 FEED_KIND = "content.feed.item"
 RECORD_KIND = "content.record"
 CALENDAR_KIND = "content.calendar.entry"
@@ -90,6 +94,14 @@ def data_of(source: Any, item: Any, origin: CloudOrigin) -> Payload:
     sender = person(author, _verbatim(item, "author_display")) if author else None
     if kind.startswith(RECORD_KIND):
         return RecordData(title=_verbatim(item, "name"), text=_verbatim(item, "body"), url=_verbatim(item, "permalink"))
+    if kind == REACTION_KIND:
+        return ReactionData(
+            target=_beside(origin, _text(item, "reply_to_external_id")),
+            sender=sender,
+            emojis=(_text(item, "body"),),
+            mode=ReactionMode.SET,
+            sent_at=_when(item),
+        )
     if not kind.startswith(MESSAGE_KIND):
         return FeedItemData(
             title=_verbatim(item, "name"),
@@ -194,4 +206,4 @@ def _when(item: Any) -> Optional[datetime]:
     return iso_to_utc(value) if value else None
 
 
-__all__ = ["CHAT_KIND", "EMAIL_KIND", "FEED_KIND", "MESSAGE_KIND", "data_of", "envelope_of", "kind_of", "lift", "origin_kind_of", "origin_of"]
+__all__ = ["CHAT_KIND", "EMAIL_KIND", "FEED_KIND", "MESSAGE_KIND", "REACTION_KIND", "data_of", "envelope_of", "kind_of", "lift", "origin_kind_of", "origin_of"]
