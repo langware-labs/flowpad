@@ -37,6 +37,11 @@ from flow_sdk.fs_store.indexer.roots import resolve_project_id_for_cwd
 from flow_sdk.schema.data_spec.activity_spec import MAX_ERROR_SAMPLE
 from flow_sdk.fs_store.path_owners import PathOwnerIndex
 from flow_sdk.fs_store.record_types import RecordType
+from flow_sdk.request_context.foreground import (
+    is_foreground_request,
+    should_yield_to_foreground,
+    yield_to_foreground,
+)
 from flow_sdk.server.search_filters import PROJECT_LIKE_SCOPES, SCOPED_RECORD_TYPES, ScopeFilter
 
 # DFS waypoints the walker visits to reach leaf record types. Either they
@@ -863,7 +868,10 @@ class FSIndexer:
         # per-batch durability (vs one all-or-nothing transaction) loses
         # nothing on a mid-run crash. This is a contention fix, NOT a
         # busy_timeout/retry change.
-        _INDEX_COMMIT_BATCH = 50
+        # Keep each write batch small so no single BEGIN IMMEDIATE transaction
+        # holds the SQLite writer lock for hundreds of milliseconds while
+        # interactive writes (e.g. createProcess) arrive.
+        _INDEX_COMMIT_BATCH = 4
         _since_commit = 0
         # Sentinels to stamp once the current batch COMMITS. write_hash() is a
         # non-transactional fs write — stamping it before the deferred commit
@@ -936,38 +944,34 @@ class FSIndexer:
                 await driver.fts_upsert(fts_batch)
             fts_batch.clear()
 
-        async def _commit_batch() -> None:
-            """Flush FTS, commit, THEN stamp the batch's ``.hash`` sentinels.
+        def _stamp_hashes(pending: list[FSRecord]) -> None:
+            for pr in pending:
+                pr.write_hash()
 
-            Single home for the write-ahead invariant: a sentinel is written
-            only after its row is durably committed, so a crash before commit
-            leaves no sentinel (skip-fresh re-indexes next run). Every commit
-            site must go through here — never stamp ``_pending_hashes`` ad hoc.
-            It also restarts the batch count: the writer lock is free again.
+        async def _commit_batch(session: Any) -> None:
+            """Flush FTS and commit the current write batch.
+
+            Called right before exiting ``async with _db_session()`` so the
+            SQLite writer lock is released immediately after commit — never
+            held across sentinel file writes or writer yields.
             """
             nonlocal _since_commit
             await _flush_fts()
-            await _idx_session.commit()
+            await session.commit()
             _since_commit = 0
-            for pr in _pending_hashes:
-                pr.write_hash()
-            _pending_hashes.clear()
 
-        async def _hand_over_if_waited_on() -> None:
-            """Commit early and let a queued writer in before this run writes again.
+        async def _flush_pending_hashes() -> None:
+            """Stamp queued ``.hash`` sentinels AFTER the batch commits and its
+            DB session (and writer lock) have been released.
 
-            The batch keeps the writer lock for up to _INDEX_COMMIT_BATCH records
-            of parse + link resolution + disk writes — seconds on a cold index —
-            and the busy handler never gets a waiter in on the gap between two
-            batches (see ``writers_waiting``). Checked once per record, so a
-            user's write waits for at most the record in hand. Only while this
-            run holds writes (``_since_commit``): with nothing written since the
-            last commit it holds no lock, and there is nothing to hand over.
+            Single home for the write-ahead invariant: a sentinel is written
+            only after its row is durably committed, so a crash before commit
+            leaves no sentinel (skip-fresh re-indexes next run).
             """
-            if not _since_commit or not writers_waiting():
-                return
-            await _commit_batch()
-            await yield_to_waiting_writers()
+            if _pending_hashes:
+                to_stamp = list(_pending_hashes)
+                _pending_hashes.clear()
+                await asyncio.to_thread(_stamp_hashes, to_stamp)
 
         # Why a ref's identity probe failed, by path — the probe runs in a thread and
         # returns ref_id=None; the loop below turns that into a counted, NAMED error.
@@ -1025,6 +1029,7 @@ class FSIndexer:
         # duplicate has a deterministic winner independent of DFS/chunk order.
         all_probed: list[tuple[FSRef, Any, str | None, FSRecord | None, bool, str]] = []
         for chunk_start in range(0, len(dispatchable), _PROBE_CHUNK_REFS):
+            await yield_to_foreground()
             chunk = dispatchable[chunk_start : chunk_start + _PROBE_CHUNK_REFS]
             all_probed.extend(await asyncio.to_thread(_probe_chunk, chunk))
 
@@ -1063,6 +1068,7 @@ class FSIndexer:
             ref, _info, ref_id, _probe, _fresh, canon_path = candidate
             return None if ref_id is None else (str(ref.record_type), ref_id, canon_path)
 
+        await yield_to_foreground()
         collision_decisions = await asyncio.to_thread(
             resolve_collisions, all_probed, resolver_occurrences, _live_identity
         )
@@ -1094,11 +1100,81 @@ class FSIndexer:
 
         from flow_sdk.wiki.run_scope import link_scope  # noqa: PLC0415
 
+        parsed_batch: list[tuple[FSRef, FSRecord, str | None, list[FSRecord], dict[str, Any]]] = []
+        batch_limit = 1 if (opts.limit_per_type is not None or not is_foreground_request()) else _INDEX_COMMIT_BATCH
+
+        async def _flush_parsed_batch() -> None:
+            """Sync pre-parsed records inside a short write transaction.
+
+            Disk parsing (``from_disk_fn``) happens before this call with no DB
+            session open, so SQLite's writer lock is held only for DB writes and
+            never across file reads/parsing, progress emission, or sentinel writes.
+            When a foreground HTTP request arrives mid-batch, commits and exits
+            the session after the record in hand so the request gets the event
+            loop, GIL, and DB writer lock without contention.
+            """
+            nonlocal _since_commit
+            if not parsed_batch:
+                return
+            idx = 0
+            while idx < len(parsed_batch):
+                await yield_to_foreground()
+                if writers_waiting():
+                    await yield_to_waiting_writers()
+                async with _db_session() as _idx_session:
+                    while idx < len(parsed_batch):
+                        b_ref, b_probe, b_canon_path, b_records, b_acc = parsed_batch[idx]
+                        idx += 1
+                        if opts.limit_per_type is not None and (b_acc["indexed"] + b_acc["skipped"]) >= opts.limit_per_type:
+                            continue
+                        progress.current = b_ref.record_type
+                        t_sync = time.perf_counter()
+                        try:
+                            for rec in b_records:
+                                await rec.sync_to_db(fts_batch=fts_batch, notify=False)
+                            b_acc["indexed"] += len(b_records)
+                            b_acc["parsed_refs"] += 1
+                            # Same-path reconciliation: a successful parse enumerates
+                            # the file's COMPLETE record set (all landed in seen_ids
+                            # just above), so any other pre-existing id anchored to
+                            # this exact path is a stale-duplicate candidate. Only
+                            # parsed refs nominate — a fresh-skip or per-type-cap
+                            # skip doesn't prove the file's full id set.
+                            if b_canon_path is not None and (
+                                prior := dupe_ids_by_path.get(str(b_ref.record_type), {}).get(b_canon_path)
+                            ):
+                                stale_dupe_candidates.setdefault(b_ref.record_type, set()).update(prior)
+                            # Stamp the sentinel only on a successful parse+sync (a
+                            # failed parse stays index_required and is retried) AND
+                            # only after the row commits — defer to the post-commit
+                            # stamp below so a crash before commit leaves no sentinel.
+                            _pending_hashes.append(b_probe)
+                        except Exception as e:
+                            _note_error(b_acc, b_ref, str(e), "index.parse")
+                            # Make failures observable, but cap the full traceback to
+                            # the first few per type so a pathological tree (thousands
+                            # of unparseable files) can't flood the log; the one-line
+                            # warning still counts every failure.
+                            logging.warning(
+                                "indexer: failed to index %s (%s)",
+                                getattr(b_ref, "path", b_ref),
+                                b_ref.record_type,
+                                exc_info=b_acc["errors"] <= 5,
+                            )
+                        b_acc["duration_ms"] += (time.perf_counter() - t_sync) * 1000
+                        _since_commit += 1
+                        if should_yield_to_foreground() or writers_waiting() or _since_commit >= batch_limit:
+                            break
+                    await _commit_batch(_idx_session)
+                await _flush_pending_hashes()
+            parsed_batch.clear()
+            await progress.emit()
+
         # Links resolve from per-run memory: a database read per link would sit
         # inside the batch's writer lock (see flow_sdk/wiki/run_scope.py).
-        async with _db_session() as _idx_session, link_scope():
+        async with link_scope():
             for ref, info, ref_id, probe, fresh, canon_path in all_probed:
-                await _hand_over_if_waited_on()
+                await yield_to_foreground()
                 progress.current = ref.record_type
                 acc = per_type_counts[ref.record_type]
                 # Start the per-type clock at the TOP of the ref, not after the
@@ -1208,52 +1284,25 @@ class FSIndexer:
                             cwd_pid := resolve_project_id_for_cwd(getattr(rec, "cwd", None))
                         ):
                             object.__setattr__(rec, "project_id", cwd_pid)
-                        await rec.sync_to_db(fts_batch=fts_batch, notify=False)
-                    acc["indexed"] += len(records)
-                    acc["parsed_refs"] += 1
-                    # Same-path reconciliation: a successful parse enumerates
-                    # the file's COMPLETE record set (all landed in seen_ids
-                    # just above), so any other pre-existing id anchored to
-                    # this exact path is a stale-duplicate candidate. Only
-                    # parsed refs nominate — a fresh-skip or per-type-cap
-                    # skip doesn't prove the file's full id set.
-                    if canon_path is not None and (
-                        prior := dupe_ids_by_path.get(str(ref.record_type), {}).get(canon_path)
-                    ):
-                        stale_dupe_candidates.setdefault(ref.record_type, set()).update(prior)
-                    # Stamp the sentinel only on a successful parse+sync (a
-                    # failed parse stays index_required and is retried) AND
-                    # only after the row commits — defer to the post-commit
-                    # stamp below so a crash before commit leaves no sentinel.
-                    _pending_hashes.append(probe)
+                    acc["duration_ms"] += (time.perf_counter() - t_start) * 1000
+                    parsed_batch.append((ref, probe, canon_path, records, acc))
                 except Exception as e:
                     _note_error(acc, ref, str(e), "index.parse")
-                    # Make failures observable, but cap the full traceback to
-                    # the first few per type so a pathological tree (thousands
-                    # of unparseable files) can't flood the log; the one-line
-                    # warning still counts every failure.
                     logging.warning(
                         "indexer: failed to index %s (%s)",
                         getattr(ref, "path", ref),
                         ref.record_type,
                         exc_info=acc["errors"] <= 5,
                     )
-                acc["duration_ms"] += (time.perf_counter() - t_start) * 1000
+                    acc["duration_ms"] += (time.perf_counter() - t_start) * 1000
+                    await progress.emit()
+                    continue
 
-                await progress.emit()
+                if len(parsed_batch) >= batch_limit:
+                    await _flush_parsed_batch()
 
-                # Bounded-batch commit: flush this batch's FTS then commit the
-                # session, releasing the writer lock so concurrent requests
-                # aren't starved (see batch rationale above the loop).
-                _since_commit += 1
-                if _since_commit >= _INDEX_COMMIT_BATCH:
-                    await _commit_batch()
-
-            # Commit + stamp the trailing partial batch (records since the last
-            # bounded-batch commit). The commit was implicit on session exit
-            # before; _commit_batch makes it explicit so the trailing batch's
-            # sentinels are stamped under the same write-ahead ordering.
-            await _commit_batch()
+            # Flush any trailing partial batch.
+            await _flush_parsed_batch()
 
             # Reflect the complete collision view only after all primaries have
             # been parsed/skipped, so a newly-created row is available too.
@@ -1267,18 +1316,30 @@ class FSIndexer:
             # concurrent writes past busy_timeout into "database is locked". The
             # record loop's batching never reached here, which is why tuning
             # _INDEX_COMMIT_BATCH did nothing to it.
-            for (type_name, entity_id), decision in collision_by_key.items():
-                if not decision.changed:
-                    continue
-                await _hand_over_if_waited_on()
-                entity = await driver.get_by_id(entity_id, type_name)
-                if entity is None or not hasattr(entity, "reflect_asset_occurrences"):
-                    continue
-                await entity.reflect_asset_occurrences(decision.occurrences, notify=True)
-                _since_commit += 1
-                if _since_commit >= _INDEX_COMMIT_BATCH:
-                    await _commit_batch()
-            await _commit_batch()
+            changed_collisions = [
+                (type_name, entity_id, decision)
+                for (type_name, entity_id), decision in collision_by_key.items()
+                if decision.changed
+            ]
+            if changed_collisions:
+                c_idx = 0
+                while c_idx < len(changed_collisions):
+                    await yield_to_foreground()
+                    if writers_waiting():
+                        await yield_to_waiting_writers()
+                    async with _db_session() as _idx_session:
+                        while c_idx < len(changed_collisions):
+                            type_name, entity_id, decision = changed_collisions[c_idx]
+                            c_idx += 1
+                            entity = await driver.get_by_id(entity_id, type_name)
+                            if entity is None or not hasattr(entity, "reflect_asset_occurrences"):
+                                continue
+                            await entity.reflect_asset_occurrences(decision.occurrences, notify=True)
+                            _since_commit += 1
+                            if should_yield_to_foreground() or writers_waiting() or _since_commit >= batch_limit:
+                                break
+                        await _commit_batch(_idx_session)
+                    await _flush_pending_hashes()
 
         # The writer session ends above, before the potentially long orphan
         # discovery below. Discovery is read-only and may walk every record
@@ -1772,6 +1833,7 @@ class FSIndexer:
             return pending, hit_limit
 
         while stack:
+            await yield_to_foreground()
             pending, hit_limit = await asyncio.to_thread(
                 _process_chunk,
                 _SCAN_CHUNK_NODES,

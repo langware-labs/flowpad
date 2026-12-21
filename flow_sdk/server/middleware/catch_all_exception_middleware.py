@@ -10,9 +10,8 @@ Simplified for desktop — no auth context or telemetry.
 import logging
 import traceback
 
-from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
-from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
+from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 logger = logging.getLogger(__name__)
 
@@ -20,22 +19,40 @@ logger = logging.getLogger(__name__)
 DEFAULT_REQUEST_TIMEOUT = 300
 
 
-class CatchAllExceptionMiddleware(BaseHTTPMiddleware):
-    """Outermost middleware — catches unhandled exceptions and returns ApiFailResponse."""
+class CatchAllExceptionMiddleware:
+    """Pure ASGI catch-all exception middleware — returns ApiFailResponse on unhandled errors.
 
-    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+    Pure ASGI (not ``BaseHTTPMiddleware``) so responses are not wrapped in a
+    streaming task group / memory channel and keep their ``Content-Length``
+    without extra post-header scheduling hops.
+    """
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        response_started = False
+
+        async def _send(message: Message) -> None:
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
         try:
-            response = await call_next(request)
-            return response
+            await self.app(scope, receive, _send)
         except Exception as exc:
-            # Log the full traceback for debugging
             logger.error(
-                f"Unhandled exception in {request.method} {request.url.path}: {exc}\n"
+                f"Unhandled exception in {scope.get('method', '')} {scope.get('path', '')}: {exc}\n"
                 f"{traceback.format_exc()}"
             )
-
-            # Return ApiFailResponse-shaped JSON
-            return JSONResponse(
+            if response_started:
+                raise
+            response = JSONResponse(
                 status_code=500,
                 content={
                     "status": "FAIL",
@@ -43,3 +60,4 @@ class CatchAllExceptionMiddleware(BaseHTTPMiddleware):
                     "data": None,
                 },
             )
+            await response(scope, receive, send)
