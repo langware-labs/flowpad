@@ -23,6 +23,8 @@ export function SessionTabLine({ process }: { process: AgenticProcess }) {
   const row = status?.browsers.find((b) => b.id === browser);
   if (!browser || !row) return null;
   // Flowpad's own browser that is not running (the person's own browsers are reached by their worker).
+  // A session's reported failure is said as itself (its reason on hover), not as a stopped window.
+  const failing = row.state === 'failing';
   const stopped = row.owner === 'flowpad' && row.state !== 'connected';
 
   const run = (title: string, work: () => Promise<unknown>) => {
@@ -49,10 +51,11 @@ export function SessionTabLine({ process }: { process: AgenticProcess }) {
   let word = t`No tab`;
   let button = { label: t`Add tab`, run: () => setListing((v) => !v) };
   if (stopped) {
-    word = t`Not running`;
+    dot = failing ? 'warn' : 'off';
+    word = failing ? t`Failing` : t`Not running`;
     button = {
       label: t`Open`,
-      run: () => run(t`Could not open ${row.name}`, async () => project?.openBrowser(browser, false, '', false)),
+      run: () => run(t`Could not open ${row.name}`, async () => project?.openBrowser(browser, false, '', failing)),
     };
   } else if (tab) {
     const site = tab.site || (tabs?.tabs.find((p) => p.target === tab.target)?.host ?? '');
@@ -82,7 +85,11 @@ export function SessionTabLine({ process }: { process: AgenticProcess }) {
       <BrowserLineView
         testId="session-tab"
         className="border-t border-border pt-1.5"
-        title={t`${row.name}: the browser this session works in. Click to change.`}
+        title={
+          failing && row.error
+            ? row.error
+            : t`${row.name}: the browser this session works in. Click to change.`
+        }
         name={row.name}
         dot={dot}
         word={word}

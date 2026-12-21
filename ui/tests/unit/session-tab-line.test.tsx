@@ -102,4 +102,13 @@ describe("a session's browser tab line", () => {
     fireEvent.click(screen.getByTestId('session-tab-action'));
     expect(openBrowser).toHaveBeenLastCalledWith('canary:debug', false, '', false);
   });
+
+  it('says a reported failure as Failing with its reason, not as a stopped browser', async () => {
+    const error = 'The served page returned HTTP 401';
+    status = { selected: 'canary:debug', browsers: [{ ...debug, state: 'failing', error }] } as BrowserStatus;
+    tab = null;
+    line(session(null));
+    await waitFor(() => expect(screen.getByTestId('session-tab-status').textContent).toBe('Failing'));
+    expect(screen.getByTitle(error)).toBeTruthy();
+  });
 });
