@@ -15,6 +15,11 @@ import {
   type ConversationParticipant,
   type ShareResult,
   type TypeId,
+  participantKey,
+  teamTypeIdOf,
+  isGroupPrincipal,
+  contactFromMember,
+  memberPrincipalOf,
 } from '@sdk';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { Avatar, AvatarFallback } from '@src/components/ui/avatar';
@@ -24,23 +29,10 @@ import { useMembers } from '@src/hooks/use-members';
 import { useLoginRequired } from '@src/hooks/use-login-required';
 import LoginDialog, { ActionType } from '@src/components/login-required-dialog';
 import { AddressBookButton } from '@src/components/contact-picker/AddressBookButton';
-import {
-  filterTeams,
-  TEAM_INVITE_ROLE,
-  teamParticipant,
-  teamTypeIdOf,
-  useTeamSuggestions,
-  type TeamSuggestion,
-} from '@src/components/contact-picker/use-team-suggestions';
-import {
-  EMAIL_RE,
-  filterContacts,
-  participantFromContact,
-  participantKey,
-  useContacts,
-} from '@src/components/contact-picker/use-contacts';
+import { filterTeams, TEAM_INVITE_ROLE, teamParticipant, useTeamSuggestions, type TeamSuggestion } from '@src/components/contact-picker/use-team-suggestions';
+import { EMAIL_RE, filterContacts, participantFromContact, useContacts } from '@src/components/contact-picker/use-contacts';
 import { filterGroups, mergeGroupMembers, useContactsGroups } from '@src/components/contact-picker/use-contacts-groups';
-import { isGroupMember, memberPrincipalId } from '@src/components/organization/member-roles';
+
 import { useLocalUser } from './useLocalUser';
 import { nestTeamMembers, useTeamRosters } from './team-member-nesting';
 import { avatarColorForParticipant } from './avatar-color';
@@ -198,9 +190,9 @@ export function MembersAvatarStack({
   // remove a member ranked strictly below them (the ``can_assign`` ceiling —
   // peers, those above, an unranked role and myself are untouchable).
   const mayRemove = (p: ConversationParticipant) => {
-    if (!memberPrincipalId(p) || p.user_id === me?.user_id) return false;
+    if (!memberPrincipalOf(contactFromMember(p)) || p.user_id === me?.user_id) return false;
     if (isConversation) return iAmOwner && !participantIsOwner(p);
-    return assignableRoles(me, { ...p, user_id: memberPrincipalId(p) }).length > 0;
+    return assignableRoles(me, { ...p, user_id: memberPrincipalOf(contactFromMember(p)) }).length > 0;
   };
   // Invite roles capped by my rank (the hub refuses a grant at or above it).
   // No roster row yet = first share, which makes me the owner: offer them all.
@@ -217,7 +209,7 @@ export function MembersAvatarStack({
   // role offers exactly what inviting does (a project's ``share-roles``).
   const rowRoles = (p: ConversationParticipant) => {
     // A team's role is shown locked: re-roling a group is out of scope here.
-    if (isGroupMember(p)) return [];
+    if (isGroupPrincipal(contactFromMember(p))) return [];
     const assignable = assignableRoles(me, p);
     return inviteRoles?.length ? inviteRoles.filter((r) => assignable.includes(r)) : assignable;
   };
@@ -258,7 +250,7 @@ export function MembersAvatarStack({
     [teams, draftText],
   );
   const teamPicked = (team: TeamSuggestion) =>
-    members.some((m) => isGroupMember(m) && memberPrincipalId(m) === team.id) ||
+    members.some((m) => isGroupPrincipal(contactFromMember(m)) && memberPrincipalOf(contactFromMember(m)) === team.id) ||
     pendingTeams.some((p) => participantKey(p) === participantKey(teamParticipant(team)));
   const showSuggestions =
     suggestOpen &&
@@ -503,8 +495,8 @@ export function MembersAvatarStack({
     // the invite form offers; otherwise the full ladder.
     // A nested row's access is its team's: no role change, no remove.
     const roles = nested ? [] : rowRoles(p);
-    const group = isGroupMember(p);
-    const principalId = memberPrincipalId(p);
+    const group = isGroupPrincipal(contactFromMember(p));
+    const principalId = memberPrincipalOf(contactFromMember(p));
     const identity = (
       <>
         <Avatar className="h-6 w-6">
@@ -627,8 +619,8 @@ export function MembersAvatarStack({
                 </span>
               ) : (
                 inline.map((p, i) => (
-                  <Avatar key={memberPrincipalId(p) || p.email || i} className="h-6 w-6 ring-2 ring-background">
-                    {isGroupMember(p) ? (
+                  <Avatar key={memberPrincipalOf(contactFromMember(p)) || p.email || i} className="h-6 w-6 ring-2 ring-background">
+                    {isGroupPrincipal(contactFromMember(p)) ? (
                       <AvatarFallback className="bg-muted text-muted-foreground">
                         <TeamIcon className="h-3.5 w-3.5" aria-hidden />
                       </AvatarFallback>
@@ -684,8 +676,8 @@ export function MembersAvatarStack({
                 )}
                 <ul className="flex flex-col gap-1.5">
                   {roster.top.map((p, i) => {
-                    const key = memberPrincipalId(p) || p.email || String(i);
-                    const children = isGroupMember(p) ? (roster.childrenOf.get(memberPrincipalId(p) ?? '') ?? []) : [];
+                    const key = memberPrincipalOf(contactFromMember(p)) || p.email || String(i);
+                    const children = isGroupPrincipal(contactFromMember(p)) ? (roster.childrenOf.get(memberPrincipalOf(contactFromMember(p)) ?? '') ?? []) : [];
                     return (
                       <Fragment key={key}>
                         {renderMember(p, i, key, false)}

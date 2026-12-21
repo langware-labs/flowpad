@@ -1,16 +1,16 @@
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { ContactDialog } from '@src/components/conversation/ContactDialog';
 import { useOrgRoute } from '@src/components/organization/tabs/org-route';
-import { ContactsGroup, ConversationParticipant, normalizeEmail, Team, User } from '@sdk';
+import { ContactsGroup, ConversationParticipant, normalizeEmail, Team, User, participantKey, teamAsParticipant } from '@sdk';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { Input } from '@src/components/ui/input';
 import { Separator } from '@src/components/ui/separator';
 import { Bot, UsersRound, X, type LucideIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { EMAIL_RE, filterContacts, participantFromContact, participantKey, useContacts } from './use-contacts';
+import { EMAIL_RE, filterContacts, participantFromContact, useContacts } from './use-contacts';
 import { filterGroups, mergeGroupMembers, useContactsGroups } from './use-contacts-groups';
 import { useRecentContacts } from './use-recent-contacts';
-import { filterTeams, useMessageableTeams, type MessageableTeam } from './use-team-suggestions';
+import { filterTeams, useTeamSuggestions, type TeamSuggestion } from './use-team-suggestions';
 import {
   deploymentParticipant,
   filterDeployments,
@@ -78,7 +78,7 @@ export function ContactPicker({
   const { contacts } = useContacts(excludeUserId, enabled);
   const recent = useRecentContacts(contacts, enabled);
   const { groups } = useContactsGroups(enabled && includeGroups);
-  const { teams } = useMessageableTeams(enabled && includeTeams, excludeUserId);
+  const { teams } = useTeamSuggestions(enabled && includeTeams);
   const TeamIcon = iconForType(Team.type);
   const { deployments } = useDeploymentSuggestions(enabled && includeDeployments);
 
@@ -126,14 +126,11 @@ export function ContactPicker({
     setListOpen(false);
   };
 
-  // A team adds its members (deduped, self excluded); the team itself is never
-  // a chip, so the conversation is sent to each member individually.
-  const addTeam = (team: MessageableTeam) => {
-    if (isFull) return;
-    const next = mergeGroupMembers(value, team.members, excludeUserId);
-    const capped = typeof max === 'number' ? next.slice(0, max) : next;
-    if (capped.length === value.length) return;
-    onChange(capped);
+  // A team is ONE chip: it joins as one principal, and the people on it follow it.
+  const addTeam = (team: TeamSuggestion) => {
+    const participant = teamAsParticipant(team);
+    if (alreadyAdded(participant) || isFull) return;
+    onChange([...value, participant]);
     setFilterText('');
     setListOpen(false);
   };
@@ -273,14 +270,14 @@ export function ContactPicker({
               </span>
             </button>
           ))}
-          {/* Teams — one click adds every member of the team. */}
+          {/* Teams — one chip each, joining as one member. */}
           {visibleTeams.map((team) => (
             <div key={team.id} className="flex items-center hover:bg-muted">
               <button
                 type="button"
                 className="flex min-w-0 flex-1 items-center justify-between gap-2 px-2 py-1.5 text-start text-sm disabled:opacity-50"
                 onClick={() => addTeam(team)}
-                disabled={disabled}
+                disabled={alreadyAdded(teamAsParticipant(team)) || disabled}
                 data-testid={`contact-team-option-${team.id}`}
               >
                 <span className="flex min-w-0 items-center gap-1.5">

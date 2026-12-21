@@ -9,6 +9,7 @@
  *  - It is named by its agent, with the environment when the agent has several.
  *  - A picked deployment is one participant keyed `deployment-<id>`, granted reader + runner.
  */
+import { participantKey } from '@sdk';
 import { describe, expect, it } from 'vitest';
 import { deploymentTypeIdOf, isDeploymentParticipant } from '@sdk/entities/conversation';
 import {
@@ -17,7 +18,6 @@ import {
   invitableDeployments,
   type HubDeploymentRow,
 } from '@src/components/contact-picker/use-deployment-suggestions';
-import { participantKey } from '@src/components/contact-picker/use-contacts';
 
 const UUID = (n: number) => `550e8400-e29b-41d4-a716-4466554400${String(n).padStart(2, '0')}`;
 const AGENT = { id: UUID(90), name: 'helper' };

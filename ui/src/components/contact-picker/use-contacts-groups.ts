@@ -1,9 +1,8 @@
 import { useMemo } from 'react';
-import { ContactsGroup, QueryRequest, type ConversationParticipant } from '@sdk';
+import { ContactsGroup, QueryRequest, type ConversationParticipant, participantKey } from '@sdk';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { combineGroups } from './computed-groups';
 import { useComputedGroups } from './use-computed-groups';
-import { participantKey } from './use-contacts';
 
 /**
  * All contacts groups: computed groups (frontend-derived rosters like

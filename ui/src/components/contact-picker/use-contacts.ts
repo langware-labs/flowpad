@@ -1,32 +1,14 @@
 import { useMemo } from 'react';
 import {
   ConversationParticipant,
-  isDeploymentParticipant,
   normalizeEmail,
   QueryRequest,
   User,
 } from '@sdk';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
-import { isTeamParticipant } from './use-team-suggestions';
 
 /** Shared email shape check, used by every recipient-entry surface. */
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/**
- * Stable identity key for a participant. user_id wins (cross-machine stable),
- * then email, then name as a last resort. The single canonical keying — used by
- * ContactPicker / AddressBookButton (dedup + selected-state) AND
- * useConversationsForContacts (subset match), so the picker and the matcher
- * always agree on "the same person".
- *
- * A picked TEAM (`kind: 'team'`, see `use-team-suggestions`) is keyed by its
- * typeid (`team-<id>`) — never by its name, which a person may share. So is a
- * picked deployment (`deployment-<id>`).
- */
-export function participantKey(p: ConversationParticipant): string {
-  if (isTeamParticipant(p) || isDeploymentParticipant(p)) return String(p.typeid).trim().toLowerCase();
-  return (p.user_id || p.email || p.name || '').trim().toLowerCase();
-}
 
 /**
  * Build a ConversationParticipant from a contact User. Carry the contact's

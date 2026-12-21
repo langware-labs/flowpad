@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { BookUser } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { normalizeEmail, type ConversationParticipant, type IChatRoom, type User } from '@sdk';
+import { normalizeEmail, type ConversationParticipant, type IChatRoom, type User, participantKey } from '@sdk';
 import { RoomRow } from '@src/components/stakeholders/rows';
 import { filterRooms, useAddressBook, useStakeholderProjects } from '@src/components/stakeholders/use-stakeholders';
 import { Button } from '@src/components/ui/button';
@@ -9,7 +9,7 @@ import { Input } from '@src/components/ui/input';
 import { ContactDialog } from '@src/components/conversation/ContactDialog';
 import { Dialog, DialogContent, DialogFooter, DialogHeader } from '@src/components/ui/dialog';
 import { ContactRows, ContactsTitle } from './ContactRows';
-import { filterContacts, participantFromContact, participantKey, useContacts } from './use-contacts';
+import { filterContacts, participantFromContact, useContacts } from './use-contacts';
 
 interface AddressBookButtonProps {
   /** Currently selected contacts (shared with the sibling ContactPicker). */

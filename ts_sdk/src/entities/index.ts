@@ -55,6 +55,7 @@ export * from './remote-worker-session';
 export * from './prompt-completion';
 export * from './siteconfig';
 export * from './conversation';
+export * from './contact-ref';
 export * from './conversation-send';
 export * from './helpdesk';
 export * from './help-request';

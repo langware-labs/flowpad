@@ -52,6 +52,12 @@ export interface EntityMember {
   name?: string | null;
   roles?: string[] | null;
   status?: string | null;
+  /** The principal's type: ``user`` (a person), ``team``, ``organization``, ``identity`` (an agent), ``agent``. */
+  type?: string | null;
+  /** The principal's own id (a person's equals ``user_id``). */
+  id?: string | null;
+  /** An ``identity`` row only: what the agent acts for, ``agent-<id>`` or ``deployment-<id>``. */
+  subject_typeid?: string | null;
   [key: string]: unknown;
 }
 

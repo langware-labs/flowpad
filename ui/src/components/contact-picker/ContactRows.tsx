@@ -1,14 +1,14 @@
 import type { ReactNode } from 'react';
 import { BookUser, IdCard } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { User } from '@sdk';
+import { User, participantKey } from '@sdk';
 import { Button } from '@src/components/ui/button';
 import { Checkbox } from '@src/components/ui/checkbox';
 import { DialogTitle } from '@src/components/ui/dialog';
 import { SourceChip, useChannelAttribution } from '@src/components/conversation/channel-attribution';
 import { TrustedCheck } from '@src/components/conversation/trust-marks';
 import { AddProfileRow } from './AddProfileRow';
-import { participantFromContact, participantKey } from './use-contacts';
+import { participantFromContact } from './use-contacts';
 import { personName } from '@src/components/conversation/participant-display';
 
 /** The Contacts dialog title, with "+ Add contact": the only way a person gets into the address book. */
