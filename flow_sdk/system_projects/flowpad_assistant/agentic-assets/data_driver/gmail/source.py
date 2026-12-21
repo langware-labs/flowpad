@@ -60,6 +60,8 @@ from flow_sdk.sources.values.items import (
     MessageData,
     MessageFileData,
     MessageItem,
+    ArchiveData,
+    ArchiveItem,
     ReadData,
     ReadItem,
     UserProfile,
@@ -83,6 +85,12 @@ _FULL = "(UID X-GM-THRID FLAGS RFC822)"
 #: What a flag change is read with: the flags, and the Message-ID that names the message here.
 _FLAGGED = "(UID FLAGS BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])"
 _SEEN = rb"\Seen"
+#: What mail that left the inbox is read with: the Message-ID that names it here, and (in All Mail) its labels.
+_NAMED = "(UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])"
+_LABELLED = "(UID X-GM-LABELS BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])"
+#: Gmail's own label of mail in the inbox, as a FETCH response spells it (quoted or not).
+_IN_INBOX = rb"\inbox"
+_FOLDER_RE = re.compile(rb'^\((?P<flags>[^)]*)\)\s+(?:"[^"]*"|NIL)\s+(?P<name>.+)$')
 _DATED = "(UID BODY.PEEK[HEADER.FIELDS (DATE)])"
 _ROUTING = "(UID X-GM-THRID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID FROM TO REPLY-TO SUBJECT)])"
 _UID_RE = re.compile(rb"\bUID\s+(\d+)\b", re.IGNORECASE)
@@ -117,6 +125,12 @@ class Snapshot:
     modseq: int = 0
     #: Messages whose flags changed since the counter the read was given: headers and ``seen`` only.
     flagged: tuple[FetchedMessage, ...] = ()
+    #: Message-IDs of the mail moved to Trash since ``trash`` was last read: deleted, as far as an inbox goes.
+    trashed: tuple[str, ...] = ()
+    #: ``(Message-ID, still in the inbox)`` of the mail whose labels changed since the counter.
+    labelled: tuple[tuple[str, bool], ...] = ()
+    #: Where the Trash folder was read up to (``<UIDVALIDITY>.<last UID>``); ``""`` when it was not read.
+    trash: str = ""
 
 
 class LoginRefused(Exception):
@@ -157,7 +171,7 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
         reactions_per_actor=0,
         read_marking=True,
         edits=Seen.NEVER,
-        deletes=Seen.NEVER,
+        deletes=Seen.POLL,
         echoes_sends=False,
         permalink=Link.FORMULA,
         verify=True,
@@ -186,10 +200,15 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
         return Verdict(ready=True, detail=f"Reading {mailbox.address}.")
 
     @classmethod
-    def resume_at(cls, uid_validity: str, last_uid: int, modseq: int = 0) -> str:
+    def resume_at(cls, uid_validity: str, last_uid: int, modseq: int = 0, trash: str = "") -> str:
         """Where the next read starts: after ``last_uid``, and — when the server counts changes —
-        with the flag changes made since ``modseq``."""
-        return f"{_RESUME}{uid_validity}:{int(last_uid)}" + (f":{int(modseq)}" if modseq else "")
+        with the flag and label changes made since ``modseq`` and the mail trashed after ``trash``."""
+        fields = [uid_validity, str(int(last_uid))]
+        if modseq:
+            fields.append(str(int(modseq)))
+            if trash:
+                fields.append(trash)
+        return _RESUME + ":".join(fields)
 
     # ── what the application asks ───────────────────────────────────────────
     @classmethod
@@ -235,17 +254,22 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
             # One page of history, newest first: no cursor read or written, no `since` window.
             snapshot = await self._imap(list_before, self._mailbox(), query.before, limit)
             return ChangePage(items=tuple(self._item(snapshot.uid_validity, message) for message in snapshot.messages))
-        validity, floor, modseq = _decode(cursor)
+        validity, floor, modseq, trash = _decode(cursor)
         since = query.since if cursor is None else None
-        snapshot = await self._imap(list_inbox, self._mailbox(), validity, floor, since, limit, modseq)
+        snapshot = await self._imap(list_inbox, self._mailbox(), validity, floor, since, limit, modseq, trash)
         floor = floor if validity == snapshot.uid_validity else 0
         last = max((message.uid for message in snapshot.messages), default=floor)
-        token = self.resume_at(snapshot.uid_validity, last, snapshot.modseq) if last else None
+        token = self.resume_at(snapshot.uid_validity, last, snapshot.modseq, snapshot.trash or trash) if last else None
         return ChangePage(
             items=(
                 *(self._item(snapshot.uid_validity, message) for message in snapshot.messages),
                 *(self._read_item(snapshot.uid_validity, message) for message in snapshot.flagged),
+                *(
+                    ArchiveItem(origin=self.origin(f"{key}#archive"), data=ArchiveData(target=self.origin(key), archived=not kept))
+                    for key, kept in snapshot.labelled
+                ),
             ),
+            removed=tuple(self.origin(key) for key in snapshot.trashed),
             next_cursor=token if snapshot.more and token else None,
             resume_cursor=token,
         )
@@ -532,15 +556,19 @@ def smtp_client(host_spec: str = "") -> smtplib.SMTP:
     return SMTP_TLS(host, port) if tls else SMTP_PLAIN(host, port)
 
 
-def list_inbox(mailbox: Mailbox, saved_validity: str, floor: int, since: Optional[datetime], limit: int, modseq: int = 0) -> Snapshot:
-    """One page of new INBOX messages, and — given the change counter of the last read — the
-    messages whose flags changed since (read in Gmail, marked unread there)."""
+def list_inbox(
+    mailbox: Mailbox, saved_validity: str, floor: int, since: Optional[datetime], limit: int, modseq: int = 0, trash: str = ""
+) -> Snapshot:
+    """One page of new INBOX messages, and — given the change counter of the last read — what changed
+    since: the messages whose flags changed (read in Gmail, marked unread there), and the mail that
+    left the inbox (``_departed``). A mailbox where nothing changed is asked for the new mail only."""
     client, uid_validity = open_inbox(mailbox)
     try:
         floor = floor if saved_validity == uid_validity else 0
         current = _highest_modseq(client)
         flagged: tuple[FetchedMessage, ...] = ()
-        if modseq and current > modseq and saved_validity == uid_validity:
+        changed = bool(modseq) and current > modseq
+        if changed and saved_validity == uid_validity:
             status, parts = client.uid("FETCH", "1:*", f"{_FLAGGED} (CHANGEDSINCE {modseq})")
             _require_ok(status, "fetch changed flags")
             flagged = _parse_fetched(parts)
@@ -553,9 +581,81 @@ def list_inbox(mailbox: Mailbox, saved_validity: str, floor: int, since: Optiona
         _require_ok(status, "search INBOX")
         # `UID n:*` answers the highest UID even when nothing is newer: filter, never trust.
         uids = [uid for uid in _uids(data) if uid > floor]
-        return Snapshot(uid_validity, _fetch_messages(client, uids[:limit]), more=len(uids) > limit, modseq=current, flagged=flagged)
+        messages = _fetch_messages(client, uids[:limit])
+        # Last: these select other folders. The first read with a change counter only records where
+        # Trash stands; mail archived before it stays as it is.
+        trashed, labelled, trash = _departed(client, modseq, trash) if current and (changed or not trash) else ((), (), "")
+        return Snapshot(
+            uid_validity, messages, more=len(uids) > limit, modseq=current, flagged=flagged,
+            trashed=trashed, labelled=labelled, trash=trash,
+        )
     finally:
         close_inbox(client)
+
+
+def _departed(client: imaplib.IMAP4, modseq: int, trash: str) -> tuple[tuple[str, ...], tuple[tuple[str, bool], ...], str]:
+    """The mail that left the inbox since the last read, by Message-ID: ``(trashed, labelled, where
+    Trash was read up to)``. Gmail keeps one copy of a message: deleting moves it to Trash under a new,
+    higher UID, and archiving leaves it in All Mail with its inbox label gone and its change counter
+    raised. Neither folder is asked about a message that did not change. The first read of Trash
+    (``trash`` empty) names everything in it — Gmail empties it after 30 days."""
+    folders = _special_folders(client)
+    labelled: tuple[tuple[str, bool], ...] = ()
+    if modseq and (name := folders.get(rb"\all")):
+        _require_ok(client.select(name, readonly=True)[0], "select All Mail")
+        status, parts = client.uid("FETCH", "1:*", f"{_LABELLED} (CHANGEDSINCE {modseq})")
+        _require_ok(status, "fetch changed labels")
+        labelled = tuple((key, kept) for key, kept in _labelled(parts) if key)
+    trashed: tuple[str, ...] = ()
+    position = trash
+    if name := folders.get(rb"\trash"):
+        status, _ = client.select(name, readonly=True)
+        _require_ok(status, "select Trash")
+        validity = _uid_validity(client, name.strip('"'))
+        saved, _, last = trash.partition(".")
+        floor = int(last) if saved == validity and last.isdigit() else 0
+        status, data = client.uid("SEARCH", None, f"UID {floor + 1}:*" if floor else "ALL")
+        _require_ok(status, "search Trash")
+        uids = [uid for uid in _uids(data) if uid > floor]
+        trashed = tuple(key for message in _fetch_message_parts(client, uids, _NAMED) if (key := _named(message.raw)))
+        position = f"{validity}.{max(uids, default=floor)}"
+    return trashed, labelled, position
+
+
+def _special_folders(client: imaplib.IMAP4) -> dict[bytes, str]:
+    """The account's folders by special-use flag (``\\all``, ``\\trash``), each as the quoted name
+    ``SELECT`` takes: Gmail shows these names in the account's language."""
+    status, lines = client.list()
+    _require_ok(status, "list folders")
+    found: dict[bytes, str] = {}
+    for line in lines or []:
+        match = _FOLDER_RE.match(line) if isinstance(line, bytes) else None
+        if match:
+            name = match.group("name").decode("utf-8", "replace").strip()
+            for flag in match.group("flags").lower().split():
+                found[flag] = name if name.startswith('"') else mailbox_arg(name)
+    return found
+
+
+def _labelled(parts: Any) -> list[tuple[str, bool]]:
+    """``(Message-ID, still in the inbox)`` of each message in a labels FETCH response."""
+    parts, out = list(parts or []), []
+    for index, part in enumerate(parts):
+        if not isinstance(part, tuple) or len(part) < 2 or not isinstance(part[1], bytes):
+            continue
+        after = parts[index + 1] if index + 1 < len(parts) else b""
+        metadata = part[0] + (b" " + after if isinstance(after, bytes) else b"")
+        out.append((_named(part[1]), _IN_INBOX in metadata.lower()))
+    return out
+
+
+def _named(raw: bytes) -> str:
+    """The Message-ID in ``raw`` headers, spelled as ``_item`` keys the message."""
+    return _header(raw, "Message-ID")
+
+
+def _header(raw: bytes, name: str) -> str:
+    return str(BytesParser(policy=policy.default).parsebytes(raw, headersonly=True).get(name) or "").strip()
 
 
 def find_reply_inbox(mailbox: Mailbox, message_id: str) -> Snapshot:
@@ -871,12 +971,12 @@ def _uids(data: Any) -> list[int]:
 
 
 def _in_reply_to_ids(raw: bytes) -> set[str]:
-    value = str(BytesParser(policy=policy.default).parsebytes(raw, headersonly=True).get("In-Reply-To") or "").strip().casefold()
+    value = _header(raw, "In-Reply-To").casefold()
     return set(re.findall(r"<[^>]+>", value) or ([value] if value else []))
 
 
 def _message_id_of(raw: bytes) -> str:
-    return str(BytesParser(policy=policy.default).parsebytes(raw, headersonly=True).get("Message-ID") or "").strip().casefold()
+    return _named(raw).casefold()
 
 
 def _reply_subject(subject: str) -> str:
@@ -888,16 +988,20 @@ def _require_ok(status: Any, operation: str) -> None:
         raise imaplib.IMAP4.error(f"{operation} failed: {status}")
 
 
-def _decode(cursor: object) -> tuple[str, int, int]:
-    """``(uid_validity, last_uid, modseq)`` — ``modseq`` 0 for a cursor written before flags were followed."""
+def _decode(cursor: object) -> tuple[str, int, int, str]:
+    """``(uid_validity, last_uid, modseq, trash)`` — ``modseq`` 0 for a cursor written before flags
+    were followed, ``trash`` empty for one written before deleted mail was."""
     if cursor is None:
-        return "", 0, 0
+        return "", 0, 0, ""
     if not isinstance(cursor, str):
         raise TypeError(f"cursor must be a string, got {type(cursor).__name__}")
-    validity, last, modseq = (cursor[len(_RESUME):].split(":") + ["0"])[:3] if cursor.startswith(_RESUME) else ("", "", "")
-    if not validity or not last.isdigit() or not modseq.isdigit() or cursor.count(":") > 3:
+    fields = cursor[len(_RESUME):].split(":") if cursor.startswith(_RESUME) else []
+    if not 2 <= len(fields) <= 4:
         raise InvalidCursor("not a Gmail cursor")
-    return validity, int(last), int(modseq)
+    validity, last, modseq, trash = fields + ["0", ""][len(fields) - 2:]
+    if not validity or not last.isdigit() or not modseq.isdigit():
+        raise InvalidCursor("not a Gmail cursor")
+    return validity, int(last), int(modseq), trash
 
 
 def _check_outgoing(data: object) -> None:

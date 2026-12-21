@@ -156,7 +156,7 @@ statements:
 |---|---|---|
 | `tag` | every block | The block's name: a tag in the one grammar ([tags.md](tags.md)), unique in the project. |
 | `depends_on` | every block | Tags this block builds on: a block's or a doc's. Another project's tag carries its prefix, `--<package>--.<tag>`. Optional. |
-| `statements` | `statements`, `test_debug` | A list. Each has `text`; optional `basis` (`stated` by the owner, `proven` by a test or a root cause), `issues`, `about`. |
+| `statements` | `statements`, `test_debug` | A list. Each has `text`; optional `basis` (`stated` by the owner, `proven` by a test or a root cause, `proposed` for the owner to accept), `issues`, `about`. |
 | `issues` | a statement | What in today's code violates the statement, one sentence each. None means it passes. |
 | `about` | a statement | The files it is about: `path` or `path:line`, from the project root. |
 | `requirements` | `statements` | A list. Each has `text` only: what must be built to make the block's statements true. Optional. |
@@ -210,6 +210,8 @@ that project lives is known to a running Flowpad; on the command line pass
 - The **`langit`** skill records an owner's design one statement at a time: it writes the statement,
   lists what in today's code violates it, crosses it with the statements it depends on (a new
   statement that contradicts an earlier one wins), and keeps the requirements that follow.
+  `langit capture <topic>` starts from what is already built: it writes the rules the code and the docs
+  already follow as `proposed` statements, in dependency order, and the owner decides them one after the other.
 - The **`tagit`** skill writes a proven root cause as a rules doc whose bound tests and invariants are one
   `test_debug` block. The breadcrumb it drops on the failing test is the separate link from code to that doc's tag.
 

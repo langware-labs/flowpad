@@ -283,6 +283,8 @@ class SourceItem(ProjectedFields, Entity):
     # ── local state — PRESERVED across re-delivery ─────────────────────────
     read: bool = APIField(default=False, persist=Persist.TRUE)
     starred: bool = APIField(default=False, persist=Persist.TRUE)
+    # Put away at the provider (archived there), as last reported (``stream_inbox.archives``).
+    archived: bool = APIField(default=False, persist=Persist.TRUE)
     # This machine sent it (``DataDriver.send`` records the copy at send time). Outside the spec,
     # so the provider's echo of the same message — same natural key — never clears it, and no
     # ingest caller can claim it.

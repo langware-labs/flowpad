@@ -11,6 +11,10 @@ Four facts about Graph decide the shape:
   is a lookup away and is kept in ``raw``; mail without a Message-ID falls back to ``graph:<id>``.
 * **A conversation is ``conversationId``.** Sending into one replies to its newest message, because
   email continues a thread by replying.
+* **Mail that leaves the inbox arrives somewhere.** Deleted mail lands in ``deleteditems`` and
+  archived mail in ``archive``, and each folder has the same change feed. One page of each is read per
+  pass: mail new to the first is reported deleted, mail new to the second archived. A mailbox without
+  one of the folders is not asked about it again in that pass.
 * **Sending goes draft → send,** so the sent message's Message-ID and conversation are known: Graph's
   ``sendMail`` answers 202 with no body.
 
@@ -43,6 +47,8 @@ from flow_sdk.sources.families import MessageSource
 from flow_sdk.sources.files import FileSupport, check_files, chunked, kind_of, read_file
 from flow_sdk.sources.protocols import Verdict
 from flow_sdk.sources.values.items import (
+    ArchiveData,
+    ArchiveItem,
     EmailMessageData,
     FileItem,
     FileKind,
@@ -65,6 +71,11 @@ INLINE_ATTACHMENT_BYTES = 3_000_000
 _FIELDS = "id,internetMessageId,conversationId,subject,from,toRecipients,ccRecipients,receivedDateTime,isRead,hasAttachments,body,webLink"
 _NEXT = "next:"
 _DELTA = "delta:"
+#: Where mail that leaves the inbox goes, by Graph's own folder names: deleted, and put away. Each has
+#: a change feed of its own; its position rides the cursor on a line after the inbox's.
+_DEPARTED = ("deleteditems", "archive")
+#: Mail in those folders is only named, so a page of it is large.
+_DEPARTED_PAGE = 200
 #: Ask Graph for bodies as text, not the HTML a client composed.
 _TEXT_BODY = {"Prefer": 'outlook.body-content-type="text"'}
 
@@ -109,7 +120,7 @@ class OutlookSource(EmailAddressing, MessageSource):
         reactions_per_actor=0,
         read_marking=True,
         edits=Seen.NEVER,
-        deletes=Seen.NEVER,
+        deletes=Seen.POLL,
         echoes_sends=False,
         permalink=Link.FORMULA,
         verify=True,
@@ -165,21 +176,49 @@ class OutlookSource(EmailAddressing, MessageSource):
         if query.before is not None:
             return await self._older(query.before, limit)
         page_header = {"Prefer": f'{_TEXT_BODY["Prefer"]}, odata.maxpagesize={limit}'}
-        if cursor is None:
+        inbox, *departed = cursor.split("\n") if isinstance(cursor, str) else (None,)
+        if inbox is None:
             params = {"$select": _FIELDS}
             if query.since is not None:
                 params["$filter"] = f"receivedDateTime ge {_iso(query.since)}"
             body = await self._graph("GET", f"me/mailFolders/{INBOX}/messages/delta", params=params, headers=page_header)
         else:
-            body = await self._graph("GET", _link(cursor), headers=page_header)
+            body = await self._graph("GET", _link(inbox), headers=page_header)
         items = [self._item(m) for m in await self._with_attachments(body.get("value") or [])]
         items.sort(key=lambda item: item.data.sent_at or datetime.min.replace(tzinfo=timezone.utc))
         more, done = str(body.get("@odata.nextLink") or ""), str(body.get("@odata.deltaLink") or "")
+        deleted, at_deleted = await self._departed(_DEPARTED[0], departed[0] if departed else "")
+        archived, at_archived = await self._departed(_DEPARTED[1], departed[1] if len(departed) > 1 else "")
+        tail = f"\n{at_deleted}\n{at_archived}" if at_deleted or at_archived else ""
         return ChangePage(
-            items=tuple(items),
-            next_cursor=_NEXT + more if more else None,
-            resume_cursor=_NEXT + more if more else (_DELTA + done if done else None),
+            items=(
+                *items,
+                *(ArchiveItem(origin=self.origin(f"{key}#archive"), data=ArchiveData(target=self.origin(key), archived=True)) for key in archived),
+            ),
+            removed=tuple(self.origin(key) for key in deleted),
+            next_cursor=_NEXT + more + tail if more else None,
+            resume_cursor=_NEXT + more + tail if more else (_DELTA + done + tail if done else None),
         )
+
+    async def _departed(self, folder: str, position: str) -> tuple[list[str], str]:
+        """One page of ``folder``'s change feed from ``position``: the Message-IDs of the mail that
+        arrived in it, and where the next read of it starts. A mailbox with no such folder, or a feed
+        position Graph has dropped, starts that folder over on a later pass — it never fails the inbox."""
+        prefer = {"Prefer": f"odata.maxpagesize={_DEPARTED_PAGE}"}
+        try:
+            if position:
+                body = await self._graph("GET", _link(position), headers=prefer)
+            else:
+                params = {"$select": "internetMessageId"}
+                body = await self._graph("GET", f"me/mailFolders/{folder}/messages/delta", params=params, headers=prefer)
+        except (NotFound, InvalidCursor):
+            return [], ""
+        more, done = str(body.get("@odata.nextLink") or ""), str(body.get("@odata.deltaLink") or "")
+        arrived = [
+            key for m in body.get("value") or []
+            if not m.get("@removed") and (key := str(m.get("internetMessageId") or "").strip())
+        ]
+        return arrived, _NEXT + more if more else (_DELTA + done if done else position)
 
     async def _older(self, before: datetime, limit: int) -> ChangePage:
         """One page of inbox messages received strictly before ``before``, newest first. Neither reads

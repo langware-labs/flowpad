@@ -308,6 +308,21 @@ class ReadItem(SourceItemSpec):
     data: Tagged[ReadData]
 
 
+class ArchiveData(Payload):
+    """The account owner put ``target`` away at the provider without deleting it (archived there), or
+    brought it back to the inbox. A change of state on a message, like ``ReadData`` — never a message
+    of its own. A message DELETED there is not this: it is named in ``ChangePage.removed``."""
+
+    spec_kind: ClassVar[str] = "ingest.message.archive"
+
+    target: CloudOrigin
+    archived: bool
+
+
+class ArchiveItem(SourceItemSpec):
+    data: Tagged[ArchiveData]
+
+
 class RecordData(Payload):
     """A record: a row a record source keeps, updated in place (an issue, a ticket, a table row, a
     feed entry). What every record has — a title, a text, a link; a provider narrows it with its own

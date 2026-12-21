@@ -10,7 +10,14 @@ from urllib.parse import parse_qs, unquote
 import pytest
 from pydantic import SecretStr
 
+from flow_sdk.builtin.conversation import Conversation
+from flow_sdk.builtin.data_driver import DataDriver
+from flow_sdk.builtin.data_source import DataSource
+from flow_sdk.builtin.flow_message import FlowMessage
+from flow_sdk.builtin.source_item import SourceItem
 from flow_sdk.ingest.driver_registry import asset_module
+from flow_sdk.ingest.sync import sync_source
+from flow_sdk.ingest.testing import make_data_source
 from flow_sdk.sources import UserProfile
 from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.credentials import AuthShape, ResolvedSecrets
@@ -18,6 +25,8 @@ from flow_sdk.sources.errors import InvalidCursor
 from flow_sdk.sources.testing import Subject, checks_for
 from flow_sdk.sources.testing.http import local_http_server
 from flow_sdk.sources.values.items import MessageData
+from flow_sdk.stream_inbox.projection import project_source_item
+from tests.unit._detached_tasks import drain_detached
 
 outlook = asset_module("outlook")
 OutlookSource = outlook.OutlookSource
@@ -43,6 +52,8 @@ class _FakeGraph:
 
     def __init__(self):
         self.inbox = [_message(n) for n in (1, 2, 3)]
+        #: Where mail that leaves the inbox goes; each folder's change feed answers what arrived since.
+        self.folders: dict[str, list[dict]] = {"deleteditems": [], "archive": []}
         self.drafts: dict[str, dict] = {}
         self.sent: list[dict] = []
         self.patched: list[tuple[str, dict]] = []
@@ -50,6 +61,12 @@ class _FakeGraph:
         self.prefers: list[str] = []
         self.next_id = 100
         self.expired = False
+
+    def move(self, n: int, folder: str) -> None:
+        """What deleting (``deleteditems``) or archiving (``archive``) message ``n`` in Outlook does."""
+        message = next(m for m in self.inbox if m["id"] == f"G{n}")
+        self.inbox.remove(message)
+        self.folders[folder].append(message)
 
     def __call__(self, path, headers):
         method = headers.get("_method", "GET")
@@ -69,6 +86,11 @@ class _FakeGraph:
                 older = sorted((m for m in self.inbox if m["receivedDateTime"] < bound), key=lambda m: m["receivedDateTime"], reverse=True)
                 return _ok({"value": older[: int(params.get("$top") or 50)]})
             return _ok({"value": self.inbox[:1]})
+        if parts[:2] == ["me", "mailFolders"] and len(parts) == 5 and parts[2] in self.folders:
+            held = self.folders[parts[2]]
+            start = int(str(params.get("$deltatoken") or "T0")[1:])
+            feed = f"{outlook.GRAPH_API_BASE}/me/mailFolders/{parts[2]}/messages/delta"
+            return _ok({"value": [{"id": m["id"], "internetMessageId": m["internetMessageId"]} for m in held[start:]], "@odata.deltaLink": f"{feed}?$deltatoken=T{len(held)}"})
         if parts == ["me", "messages"] and method == "POST":
             return _ok(self._draft(body))
         if parts == ["me", "messages"]:
@@ -233,3 +255,28 @@ async def test_a_backward_read_is_older_and_newest_first(graph):
     async with _source() as source:
         page = await source.fetch(narrow={"before": datetime(2026, 11, 3, tzinfo=timezone.utc)})
     assert [i.origin.key for i in page.items] == ["<m2@x.test>", "<m1@x.test>"]
+
+
+async def test_mail_deleted_or_archived_in_outlook_leaves_the_inbox_here(graph, monkeypatch):
+    graph.inbox = [_message(n, conversation=f"C{n}") for n in (1, 2, 3)]
+    monkeypatch.setattr(DataDriver.loaded("outlook"), "credentials_for", _token("t"))
+    source = make_data_source("outlook", config={"address": ME})
+    await source.save()
+    now = datetime(2026, 11, 5, tzinfo=timezone.utc)
+    await sync_source(source, now=now)
+    # The projector is an event subscriber of the running app; a test places what was read itself.
+    for item in await SourceItem.get_all({"data_source_id": str(source.id)}):
+        await project_source_item(item, source=source, notify=False, announce=False)
+
+    graph.move(1, "deleteditems")
+    graph.move(2, "archive")
+    report = await sync_source(await DataSource.get_one({"id": source.id}), now=now)
+    await drain_detached()  # the stream inbox recounts in a task of its own
+
+    held = {item.external_id: item for item in await SourceItem.get_all({"data_source_id": str(source.id)})}
+    assert report.removed == 1 and sorted(held) == ["<m2@x.test>", "<m3@x.test>"]
+    archived = {}
+    for key, item in held.items():
+        message = await FlowMessage.get_one({"source_item_id": str(item.id)})
+        archived[key] = (await Conversation.get_one({"id": str(message.conversation_id)})).is_archived()
+    assert archived == {"<m2@x.test>": True, "<m3@x.test>": False}

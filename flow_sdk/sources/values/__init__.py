@@ -20,6 +20,8 @@ from flow_sdk.sources.values.items import (
     ReactionData,
     ReactionItem,
     ReactionMode,
+    ArchiveData,
+    ArchiveItem,
     ReadData,
     ReadItem,
     RecordData,
@@ -33,6 +35,8 @@ from flow_sdk.sources.values.query import DataQuery, MessageQuery, ObjectQuery, 
 
 __all__ = [
     "ReactionMode",
+    "ArchiveData",
+    "ArchiveItem",
     "ReadData",
     "ReadItem",
     "ReactionItem",

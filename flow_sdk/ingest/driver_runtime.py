@@ -54,7 +54,15 @@ from flow_sdk.sources.protocols import (
     Verifiable,
     actions_of,
 )
-from flow_sdk.sources.values.items import FileItem, MessageData, MessageFileData, ReactionData, ReadData, UserProfile
+from flow_sdk.sources.values.items import (
+    ArchiveData,
+    FileItem,
+    MessageData,
+    MessageFileData,
+    ReactionData,
+    ReadData,
+    UserProfile,
+)
 from flow_sdk.sources.values.origin import CloudOrigin
 from flow_sdk.sources.values.page import ChangePage
 from flow_sdk.sources.values.query import MessageQuery
@@ -154,21 +162,24 @@ class Pass:
     reactions: list = field(default_factory=list)
     #: Read-state reports the pass found — applied to the messages they name, like ``reactions``.
     reads: list = field(default_factory=list)
+    #: Archive reports the pass found — applied to the conversations of the messages they name.
+    archives: list = field(default_factory=list)
+    #: Messages the source says were deleted in the outside system since the cursor (``ChangePage.removed``).
+    removed: list = field(default_factory=list)
 
 
 #: Inbound files copied at once per message — enough to beat a provider's short-lived link.
 STAGE_CONCURRENCY = 4
 
 
-def split_reports(items: list) -> tuple[list, list, list]:
-    """``(messages, reactions, reads)``: a reaction or read-state report is applied to the message it
-    names, never stored as a record."""
-    messages, reactions, reads = [], [], []
+def split_reports(items: list) -> tuple[list, list, list, list]:
+    """``(messages, reactions, reads, archives)``: a reaction, read-state or archive report is applied
+    to the message it names, never stored as a record."""
+    messages, reactions, reads, archives = [], [], [], []
+    by_report = {ReactionData: reactions, ReadData: reads, ArchiveData: archives}
     for item in items:
-        (
-            reactions if isinstance(item.data, ReactionData) else reads if isinstance(item.data, ReadData) else messages
-        ).append(item)
-    return messages, reactions, reads
+        by_report.get(type(item.data), messages).append(item)
+    return messages, reactions, reads, archives
 
 
 async def _write_stream(home: Path, opening: Any) -> None:
@@ -619,7 +630,9 @@ class DriverRuntime:
             # (`cursor is None`), unnarrowed, by a source that lists everything. Every LISTED record
             # counts -- one older than the window is still there.
             whole = cls.lists_everything and complete and cursor is None and narrow is None
-            return self._records(row, kept, carried, moved_on=carried != started_at, listed=items if whole else None)
+            return self._records(
+                row, kept, carried, moved_on=carried != started_at, listed=items if whole else None, removed=removed
+            )
 
     async def read_before(self, row: Any, before: datetime, page_size: int) -> Pass:
         """One page of what the source held BEFORE ``before``, newest first: a list paged past its oldest held
@@ -632,9 +645,9 @@ class DriverRuntime:
             return self._records(row, kept, None, moved_on=False)
 
     def _records(
-        self, row: Any, items, cursor: Optional[str], *, moved_on: bool, listed: Optional[list] = None
+        self, row: Any, items, cursor: Optional[str], *, moved_on: bool, listed: Optional[list] = None, removed=()
     ) -> Pass:
-        messages, reactions, reads = split_reports(items)
+        messages, reactions, reads, archives = split_reports(items)
         kept = sorted(messages, key=lambda item: _when(item) or _EPOCH)
         envelopes = [envelope_of(item, data_source_id=str(row.id), provider=self.provider) for item in kept]
         stamps = [when for when in map(_when, kept) if when is not None]
@@ -652,9 +665,11 @@ class DriverRuntime:
             # Nothing arrived and the position did not move: the free no-op a 304 or an empty page is.
             # ... unless the source lists everything: its listing must still be compared with what is
             # stored (the last record may have just been removed outside).
-            unchanged=not items and not moved_on and every is None,
+            unchanged=not items and not moved_on and every is None and not removed,
             reactions=reactions,
             reads=reads,
+            archives=archives,
+            removed=list(removed),
         )
 
     # ── files on messages ───────────────────────────────────────────────────
@@ -971,15 +986,18 @@ class DriverRuntime:
         reaction report is applied to the message it names, after the messages it came with."""
         from flow_sdk.ingest.ingestor import ingest_items  # noqa: PLC0415
         from flow_sdk.stream_inbox.reactions import apply_reactions  # noqa: PLC0415
+        from flow_sdk.stream_inbox.archives import apply_archives  # noqa: PLC0415
         from flow_sdk.stream_inbox.reads import apply_reads  # noqa: PLC0415
 
-        messages, reactions, reads = split_reports([event.item for event in events if event.item is not None])
+        messages, reactions, reads, archives = split_reports([event.item for event in events if event.item is not None])
         items = [envelope_of(item, data_source_id=str(row.id), provider=self.provider) for item in messages]
         report = await ingest_items(items) if items else None
         if reactions:
             await apply_reactions(row, reactions)
         if reads:
             await apply_reads(row, reads)
+        if archives:
+            await apply_archives(row, archives)
         if not items:
             return {"ingested": 0, "reactions": len(reactions)}
         return {

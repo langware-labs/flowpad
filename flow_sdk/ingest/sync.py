@@ -262,7 +262,33 @@ async def _place(source: DataSource, found: Pass) -> Optional[IngestReport]:
         from flow_sdk.stream_inbox.reads import apply_reads  # noqa: PLC0415
 
         await apply_reads(source, found.reads)
+    if found.archives:
+        from flow_sdk.stream_inbox.archives import apply_archives  # noqa: PLC0415
+
+        await apply_archives(source, found.archives)
+    if found.removed:
+        removed = await _drop_removed(source, found.removed)
+        if removed:
+            report = report or IngestReport()
+            report.removed += removed
     return report
+
+
+async def _drop_removed(source: DataSource, origins: list) -> int:
+    """Remove the stored messages the source says were deleted in the outside system, each with its
+    place in the stream inbox. An origin this source never stored (mail deleted before it was read,
+    mail of another folder) is nothing to remove. Returns how many went."""
+    from flow_sdk.stream_inbox.projection import remove_projection_for_items  # noqa: PLC0415
+    from flow_sdk.stream_inbox.reactions import _target  # noqa: PLC0415
+
+    held = {str(item.id): item for origin in origins if (item := await _target(source, origin)) is not None}
+    for item in held.values():
+        await item.destroy()
+    if held:
+        await remove_projection_for_items(list(held))
+        logger.info("[ingest] %s/%s: %d message(s) deleted in the outside system, removed",
+                    source.provider, source.name or source.account_key, len(held))
+    return len(held)
 
 
 async def _drop_gone(source: DataSource, listed: frozenset) -> int:
