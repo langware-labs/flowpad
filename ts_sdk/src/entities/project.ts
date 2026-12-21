@@ -552,6 +552,8 @@ export interface BrowserStatus {
   session: SessionBrowserLaunch;
   /** One per browser profile on this machine: the menu's rows, and what `flow browser list` prints. */
   browsers: IBrowser[];
+  /** The pages open in each of Flowpad's own browsers, by browser id; a person's own profile is not listed. */
+  tabs?: Record<string, { host: string; title: string }[]>;
   last_use: { family: string; tool: string; url: string; at: string | null; failed: boolean } | null;
 }
 
@@ -1312,10 +1314,11 @@ export class Project extends APIEntity<Project> {
     return this.post<{ browser: SessionBrowser }>('select-browser', { process_id: processId, browser });
   }
 
-  /** Bring a browser's window up — on `url` when given (a channel's sign-in page); with `setup`, on its
-   *  setup page (names it, marks it with its id). */
-  async openBrowser(browser: string, setup = false, url = '') {
-    return this.post<{ browser: string; opened: boolean; url?: string }>('browser-open', { browser, setup, url });
+  /** Bring a browser's window up — on `url` when given (the page already open on that site is shown, not
+   *  opened again); with `setup`, on its setup page (names it, marks it with its id). `front: false` starts
+   *  Flowpad's own browser without taking focus. */
+  async openBrowser(browser: string, setup = false, url = '', front = true) {
+    return this.post<{ browser: string; opened: boolean; url?: string }>('browser-open', { browser, setup, url, front });
   }
 
   /** What a person calls a browser on this computer; "" goes back to its profile's name. */

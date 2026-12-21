@@ -10,6 +10,7 @@
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import type { BrowserStatus, DataSource, IBrowser } from '@sdk';
+import type { BrowserHealth } from '@src/components/browser/BrowserCard';
 import { choiceOf } from './source-form';
 
 export const DEFAULT_BROWSER = 'default';
@@ -39,6 +40,8 @@ export interface BrowserLine {
   text: string;
   /** The hover: the whole reason. */
   title: string;
+  /** The problem in a few words ("Not signed in"); "" when there is none. */
+  status: string;
 }
 
 const VERB: Record<BrowserProblem, BrowserVerb> = {
@@ -91,6 +94,10 @@ export function pinnedBrowser(source: DataSource, browsers: IBrowser[]): string 
 export const browserChoices = (status: BrowserStatus | null): IBrowser[] =>
   (status?.browsers ?? []).filter((b) => b.pickable && !b.hidden);
 
+/** The line at a glance, the dot on the browser icon: not running is disconnected, any other problem an error. */
+export const healthOf = (line: BrowserLine): BrowserHealth =>
+  !line.problem ? 'connected' : line.problem === 'not_connected' ? 'disconnected' : 'error';
+
 export function browserLine(source: DataSource, status: BrowserStatus | null): BrowserLine | null {
   if (!status) return null;
   const pinned = pinnedBrowser(source, status.browsers);
@@ -142,5 +149,6 @@ export function browserLine(source: DataSource, status: BrowserStatus | null): B
     verb,
     text: problem ? `${words[problem]} · ${verbs[verb]}` : isDefault ? i18n._(msg`${name} · default`) : name,
     title: problem ? detail || words[problem] : working,
+    status: problem ? words[problem] : '',
   };
 }

@@ -53,7 +53,7 @@ import {
   offerOf,
   useSourceSpecs,
 } from '@src/components/data-sources/use-source-specs';
-import { ChannelBrowserLine } from '@src/components/data-sources/ChannelBrowserLine';
+import { ChannelBrowserIcon } from '@src/components/data-sources/ChannelBrowserIcon';
 import { isBrowserError } from '@src/components/data-sources/channel-browser';
 import { lucideByName } from '@src/lib/lucide-by-name';
 import { SourceSettingsButton } from '@src/components/data-sources/SourceSetupButton';
@@ -804,7 +804,7 @@ function ChannelRow({
   // The words stay the foreground colour (coloured text on a dark theme does not read); the strip
   // above the list says the same thing at full width. A paused row needs no line: its switch says it.
   const flagged = attention && state === 'parked' ? attention : null;
-  // A channel read through a browser shows that browser, live, and its problems with their own fix.
+  // A channel read through a browser shows that browser as one icon with its status; a click opens its card.
   const offer = offerOf(spec, (source.config ?? {}) as Record<string, string | undefined>);
   const readsThroughBrowser = !!offer?.fields?.includes('browser');
   const recover = {
@@ -828,9 +828,6 @@ function ChannelRow({
             {source.account_key}
           </span>
         )}
-        {readsThroughBrowser && (
-          <ChannelBrowserLine source={source} signInUrl={offer?.sign_in_url ?? ''} onChanged={() => void pull()} />
-        )}
         {flagged && !(readsThroughBrowser && isBrowserError(source.error_code)) && (
           <button
             type="button"
@@ -844,6 +841,9 @@ function ChannelRow({
           </button>
         )}
       </span>
+      {readsThroughBrowser && (
+        <ChannelBrowserIcon source={source} signInUrl={offer?.sign_in_url ?? ''} onChanged={() => void pull()} />
+      )}
       <Switch
         checked={state !== 'off'}
         aria-busy={busy || undefined}

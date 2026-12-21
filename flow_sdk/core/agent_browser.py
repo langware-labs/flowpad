@@ -146,12 +146,60 @@ def _bring_to_front(port: int, url: str = "") -> None:
                                 f'ObjC.import("AppKit"); $.NSRunningApplication.runningApplicationWithProcessIdentifier({pid}).activateWithOptions(3)'])
 
 
-def show_window(instance: str | None = None, driver: str = browser_drivers.INTERNAL, url: str = "") -> AgentBrowserStatus:
-    """What a person's Open does: start the driver's window when it is not running, and in either
-    case put it in front of them. A session's own start (:func:`ensure_running`) never steals focus."""
+def show_window(instance: str | None = None, driver: str = browser_drivers.INTERNAL, url: str = "", front: bool = True) -> AgentBrowserStatus:
+    """What a person's Open does: start the driver's window when it is not running, and (``front``) put
+    it in front of them. With ``url``, the page already open on that site is shown — a second page on a
+    site that allows one (WhatsApp Web) would end the first — and a page is opened only when none is.
+    A session's own start (:func:`ensure_running`) never steals focus."""
     current = ensure_running(instance, driver)
-    _bring_to_front(current.port, url)  # type: ignore[arg-type]
+    port: int = current.port  # type: ignore[assignment]
+    if url and (target := page_on(port, url)):
+        activate_page(port, target)
+        url = ""
+    if front:
+        _bring_to_front(port, url)
+    elif url:
+        open_page(port, url)
     return current
+
+
+def _pages(port: int) -> list[dict]:
+    """The window's pages, as its debugging port lists them; empty when it cannot be asked."""
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=1) as resp:  # noqa: S310 -- our own port
+            tabs = json.loads(resp.read())
+    except (OSError, ValueError):
+        return []
+    return [t for t in tabs if isinstance(t, dict) and t.get("type") == "page"]
+
+
+def _host(url: str) -> str:
+    from urllib.parse import urlsplit  # noqa: PLC0415
+
+    return urlsplit(url).netloc.lower()
+
+
+def page_on(port: int, url: str) -> str:
+    """The target id of the first page open on ``url``'s site; "" when none is."""
+    host = _host(url)
+    return next((str(t.get("id") or "") for t in _pages(port) if host and _host(str(t.get("url") or "")) == host), "")
+
+
+def activate_page(port: int, target: str) -> bool:
+    """Make ``target`` the window's shown tab. It does not bring the window in front."""
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/activate/{target}", timeout=1) as resp:  # noqa: S310
+            return resp.status == 200
+    except OSError:
+        return False
+
+
+def tabs(instance: str | None = None, driver: str = browser_drivers.INTERNAL) -> list[dict[str, str]]:
+    """The pages open in the driver's window now, ``{host, title}`` each; empty when it is not up."""
+    port = status(instance, driver).port
+    if not port:
+        return []
+    return [{"host": _host(str(t.get("url") or "")), "title": str(t.get("title") or "")} for t in _pages(port)]
 
 
 def open_page(port: int, url: str) -> str:
