@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import base64
 import io
+import logging
 from datetime import datetime, timezone
 from typing import Any, ClassVar, Mapping, Optional, Protocol
 
@@ -36,6 +37,8 @@ from flow_sdk.sources.values.event import DataSourceEvent, EventKind
 from flow_sdk.sources.values.items import MessageData, MessageItem, UserProfile
 from flow_sdk.sources.values.origin import CloudOrigin
 from flow_sdk.sources.values.query import MessageQuery
+
+logger = logging.getLogger(__name__)
 
 MESSAGES_STREAM = "messages"
 #: The platform's own account on every such channel, as the setup card and a sent message name it.
@@ -314,7 +317,11 @@ class FlowChannel(MessageSource):
         message_id = str(message.get("id") or "").strip()
         sender = self.sender_of(message.get("sender"))
         text = str(message.get("text") or "")
-        if not (message_id and sender and text):
+        if not (message_id and sender):
+            return None  # not a person's message (a vendor status, an edit, a bot's own event)
+        if not text:
+            # ``files_in=False``: a photo, a voice note or a sticker has no words to take. Said, never silent.
+            logger.warning("[%s] message %s from %s has no text and is not taken: this channel takes text only", self.provider, message_id, sender)
             return None
         author = UserProfile(origin=self.conversation_origin(sender), name=message.get("name") or None)
         quoted = str(message.get("reply_to") or "")
