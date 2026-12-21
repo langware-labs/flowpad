@@ -17,10 +17,11 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Mapping, Optional
+from typing import Any, Mapping, Optional, Sequence
 
 from flow_sdk.builtin.agentic_process.launch_health import (
     LaunchError,
@@ -72,7 +73,7 @@ class HarnessWorker:
 
     async def send(
         self, *, source_id: str, config: Mapping[str, Any], channel: str, thread_key: str, to: str, text: str, subject: str, conversation_id: str,
-        account: str = "", reads: str = "",
+        account: str = "", reads: str = "", files: tuple[str, ...] = (),
     ) -> dict:
         harness = config.get("harness") or None
         target = f"conversation_send:{source_id}"
@@ -82,7 +83,7 @@ class HarnessWorker:
             raise problem
         try:
             receipt = await self._run_send(source_id, config, harness, thread_key=thread_key, to=to, text=text, subject=subject,
-                                           channel=channel, conversation_id=conversation_id, account=account, reads=reads)
+                                           channel=channel, conversation_id=conversation_id, account=account, reads=reads, files=files)
         except LaunchError:
             raise
         except Exception as exc:  # noqa: BLE001 — classify, never leak
@@ -147,7 +148,7 @@ class HarnessWorker:
 
     async def _run_send(
         self, source_id: str, config: Mapping[str, Any], harness: Any, *, thread_key: str, to: str, text: str, subject: str, channel: str, conversation_id: str,
-        account: str, reads: str = "",
+        account: str, reads: str = "", files: tuple[str, ...] = (),
     ) -> dict:
         from flow_sdk.builtin.agent_registry import get_agent_local_deployment  # noqa: PLC0415
         from flow_sdk.graph_workflow_manager.manager import execution_base  # noqa: PLC0415
@@ -182,7 +183,9 @@ class HarnessWorker:
         base = execution_base(proc)
         (base / "output").mkdir(parents=True, exist_ok=True)
         receipt_path, batch_path = base / "output" / SEND_RECEIPT_FILENAME, base / "output" / BATCH_FILENAME
-        instruction = send_instruction(row, config, receipt_path, batch_path, thread_key=thread_key, to=to, text=text, subject=subject)
+        outbox = await stage_files(files, proc)
+        staged = tuple(str(outbox / Path(f).name) for f in files) if outbox else ()
+        instruction = send_instruction(row, config, receipt_path, batch_path, thread_key=thread_key, to=to, text=text, subject=subject, files=staged)
         proc.instruction_content = instruction
         await proc.save()
         try:
@@ -192,6 +195,8 @@ class HarnessWorker:
             await proc.wait()
         finally:
             await _exit_quietly(proc)
+            if outbox:  # the page has the bytes now; the copies were only for its upload
+                await asyncio.to_thread(shutil.rmtree, outbox, True)
         receipt = read_receipt(receipt_path)
         if receipt.get("sent") and not receipt.get("drafted"):
             try:
@@ -385,8 +390,29 @@ def account_lines(source: Any) -> list[str]:
     return lines
 
 
+async def stage_files(files: Sequence[str], proc: Any) -> Optional[Path]:
+    """The folder holding a copy of each file where the worker's browser may read it: a browser's
+    file-upload tool takes only paths under the worker's own folder, so a file elsewhere is refused."""
+    if not files:
+        return None
+    if not proc.workdir:
+        await proc.get_project()  # resolves the worker's folder
+    if not proc.workdir or not Path(proc.workdir).is_dir():
+        raise LaunchError.config(LaunchErrorCode.UNKNOWN, "the sender has no working folder to hand its browser the files", "")
+    outbox = Path(proc.workdir) / ".playwright-mcp" / "outbox" / str(proc.id)
+
+    def copy() -> None:
+        outbox.mkdir(parents=True, exist_ok=True)
+        for path in files:
+            shutil.copyfile(path, outbox / Path(path).name)
+
+    await asyncio.to_thread(copy)
+    return outbox
+
+
 def send_instruction(
-    source: Any, config: Mapping[str, Any], receipt_path: Any, batch_path: Any, *, thread_key: str, to: str, text: str, subject: str
+    source: Any, config: Mapping[str, Any], receipt_path: Any, batch_path: Any, *, thread_key: str, to: str, text: str, subject: str,
+    files: Sequence[str] = (),
 ) -> str:
     """The send contract plus this run's facts; the body is fenced so the model sees exactly where the
     user's words start and stop — it must send them verbatim."""
@@ -401,6 +427,9 @@ def send_instruction(
         f"- subject: `{subject or '(reuse the thread’s subject)'}`",
         *_run_suffix(receipt_path, batch_path),
         "", "### The message body — send exactly this, and nothing else", "", "```", text, "```", "",
+        *(["### Files to attach — exactly these, in this order, the body as their caption", "",
+           *(f"- `{f}` ({Path(f).name})" for f in files),
+           "", "The send is done only when the sent message shows every one of these files.", ""] if files else []),
     ]
     return (body + "\n\n" + "\n".join(lines)) if body else "\n".join(lines)
 

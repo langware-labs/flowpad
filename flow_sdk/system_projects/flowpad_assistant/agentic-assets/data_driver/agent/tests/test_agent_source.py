@@ -531,3 +531,51 @@ async def test_a_reaction_under_a_page_message_lands_on_it_and_is_never_a_messag
     rows = await read([said])  # the next read sees the same page: nothing moves
     assert len(rows) == 1, "a reaction is state on a message, never a row of its own"
     assert sorted((r.emoji, r.ours) for r in rows[0].reactions) == [("❤️", False), ("👍", True)]
+
+
+# ── files: the connector's sender attaches them, the text as their caption ────────
+
+
+def _files(tmp_path, name="report.html", size=200):
+    from flow_sdk.builtin.source_item import MessageFile  # noqa: PLC0415
+
+    path = tmp_path / name
+    path.write_bytes(b"x" * size)
+    return (MessageFile.model_validate(str(path)).to_item(),)
+
+
+async def test_whatsapp_web_hands_its_sender_the_file_and_the_caption(worker, tmp_path):
+    files = _files(tmp_path)
+    out = await DataDriver.loaded("agent").send(
+        _row(connector="whatsapp", browser=BROWSER), thread_key="972541234567", to="", text="the summary", files=files)
+    run = worker.sends[0]
+    assert (run["files"], run["text"]) == ((files[0].data.path,), "the summary")
+    assert out.status == SendStatus.SENT
+
+
+async def test_a_file_alone_is_a_send(worker, tmp_path):
+    files = _files(tmp_path)
+    await DataDriver.loaded("agent").send(_row(connector="whatsapp", browser=BROWSER), thread_key="972541234567", to="", text="", files=files)
+    assert worker.sends[0]["files"] == (files[0].data.path,)
+
+
+async def test_a_connector_whose_sender_attaches_nothing_refuses_a_file_before_any_worker(worker, tmp_path):
+    with pytest.raises(ValueError, match="does not send files"):
+        await DataDriver.loaded("agent").send(
+            _row(connector="telegram", browser=BROWSER), thread_key="123456789", to="", text="hi", files=_files(tmp_path))
+    assert worker.sends == []
+
+
+async def test_a_file_past_the_connectors_limit_is_refused_before_any_worker(worker, tmp_path, monkeypatch):
+    profiles = asset_module("agent").CONNECTOR_PROFILES
+    small = profiles["whatsapp"].send_files.model_copy(update={"max_bytes": {k: 100 for k in profiles["whatsapp"].send_files.kinds}})
+    monkeypatch.setitem(profiles, "whatsapp", dataclasses.replace(profiles["whatsapp"], send_files=small))
+    with pytest.raises(ValueError, match="at most"):
+        await DataDriver.loaded("agent").send(
+            _row(connector="whatsapp", browser=BROWSER), thread_key="972541234567", to="", text="hi", files=_files(tmp_path))
+    assert worker.sends == []
+
+
+def test_the_transport_takes_what_any_connector_sender_attaches():
+    module = asset_module("agent")
+    assert module.AgentSource.files.kinds >= module.CONNECTOR_PROFILES["whatsapp"].send_files.kinds

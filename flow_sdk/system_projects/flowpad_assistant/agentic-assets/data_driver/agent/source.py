@@ -38,6 +38,7 @@ from flow_sdk.sources.errors import (
     Unsupported,
 )
 from flow_sdk.sources.families import MessageSource
+from flow_sdk.sources.files import FileKind, FileSupport, check_files
 from flow_sdk.sources.values.items import EmailMessageData, MessageData, MessageItem
 from flow_sdk.sources.values.origin import CloudOrigin
 from flow_sdk.sources.values.page import MAX_PAGE_SIZE, ChangePage
@@ -66,6 +67,17 @@ class ConnectorProfile:
     #: How the channel's own account is named: ``"phone"`` = its number, digits only. A page prints one
     #: account many ways (a profile name, "You", the number); only the number is the same on every read.
     account_form: str = ""
+    #: The files its sender attaches; ``None``: it sends text only, and a file is refused before a worker.
+    send_files: Optional[FileSupport] = None
+
+
+#: WhatsApp Web's attach menu: one file per message, the text as its caption.
+WHATSAPP_WEB_FILES = FileSupport(
+    kinds=frozenset({FileKind.DOCUMENT, FileKind.IMAGE, FileKind.VIDEO}),
+    per_message=1,
+    max_bytes={FileKind.DOCUMENT: 100_000_000, FileKind.IMAGE: 16_000_000, FileKind.VIDEO: 16_000_000},
+    caption_max=1024,
+)
 
 
 CONNECTOR_PROFILES: dict[str, ConnectorProfile] = {
@@ -88,7 +100,7 @@ CONNECTOR_PROFILES: dict[str, ConnectorProfile] = {
     "whatsapp": ConnectorProfile(
         kind="content.message.chat", mailbox_noun="chat list", default_mailbox="chats",
         agent="whatsapp-reader", subagent="whatsapp_analyzer", send_agent="whatsapp-poster", send_subagent="whatsapp_sender",
-        browser=True, account_form="phone",
+        browser=True, account_form="phone", send_files=WHATSAPP_WEB_FILES,
     ),
     "telegram": ConnectorProfile(
         kind="content.message.chat", mailbox_noun="chat list", default_mailbox="chats",
@@ -96,6 +108,22 @@ CONNECTOR_PROFILES: dict[str, ConnectorProfile] = {
         browser=True,
     ),
 }
+
+def _any_send_files() -> FileSupport:
+    """The widest file support any connector's sender has: what the application checks against before
+    it knows the connector; ``AgentSource.send`` then holds the send to its own connector's."""
+    own = [p.send_files for p in CONNECTOR_PROFILES.values() if p.send_files is not None]
+    if not own:
+        return FileSupport()
+    sizes: dict[FileKind, int] = {}
+    for support in own:
+        for kind, cap in support.max_bytes.items():
+            sizes[kind] = max(sizes.get(kind, 0), cap)
+    return FileSupport(
+        kinds=frozenset().union(*(o.kinds for o in own)), per_message=max(o.per_message for o in own),
+        max_bytes=sizes, caption_max=max(o.caption_max for o in own),
+    )
+
 
 #: What a worker's receipt reports when a person must act — the one table a fetch (parks the source)
 #: and a send (not authenticated) both read.
@@ -226,9 +254,9 @@ class WorkerTransport(Protocol):
 
     async def send(
         self, *, source_id: str, config: Mapping[str, Any], channel: str, thread_key: str, to: str, text: str, subject: str, conversation_id: str,
-        account: str = "", reads: str = "",
+        account: str = "", reads: str = "", files: tuple[str, ...] = (),
     ) -> dict:
-        """Run one send; the confirmed outcome (``external_id``, ``drafted``, ``item``: the sent copy as a
+        """Run one send (``files``: local paths the sender attaches, the text as their caption); the confirmed outcome (``external_id``, ``drafted``, ``item``: the sent copy as a
         ``MessageItem`` with the id the reader gives it, when the worker wrote one)."""
         ...
 
@@ -281,6 +309,8 @@ class AgentSource(MessageSource):
     sends_may_draft: ClassVar[bool] = True
     #: ``reply`` is unsupported: the worker writes into the thread; a send goes to the conversation.
     replies: ClassVar[bool] = False
+    #: What any connector's sender can attach; ``send`` narrows it to this connector's own.
+    files = _any_send_files()
 
     def __init__(self, binding: SourceBinding, worker: Optional[WorkerTransport] = None) -> None:
         super().__init__(binding)
@@ -413,26 +443,32 @@ class AgentSource(MessageSource):
         propagates as such: one failed reply must never become source health."""
         self._require_open()
         browser_of(self.config)  # refused before a worker is spent
-        if not profile_of(self.config).send_agent:
+        profile, channel = profile_of(self.config), self.origin_kind_for(self.config)
+        if not profile.send_agent:
             raise Unsupported("this channel is read only here: answer it in the app it belongs to")
         if not isinstance(data, MessageData):
             raise TypeError(f"expected MessageData, got {type(data).__name__}")
-        if not (data.text or "").strip():
-            raise ValueError("a harness send needs text")
+        if data.attachments:
+            check_files(data.attachments, profile.send_files or FileSupport(), title=channel, text=data.text)
+        elif not (data.text or "").strip():
+            raise ValueError("a harness send needs text or a file")
+        # ``plan_parts`` moves the body into the first file's caption; the sender types it there.
+        text = data.text or next((f.data.caption for f in data.attachments if f.data.caption), "")
         thread_key = getattr(data, "thread_key", "") or (data.conversation.key if data.conversation is not None else "")
         to = getattr(data, "to", "") or (data.recipients[0].address or data.recipients[0].origin.key if data.recipients else "")
         outcome = await self.worker.send(
-            source_id=self.binding.source_id, config=self.config, channel=self.origin_kind_for(self.config),
-            thread_key=thread_key, to=to, text=data.text or "", subject=getattr(data, "subject", None) or "",
+            source_id=self.binding.source_id, config=self.config, channel=channel,
+            thread_key=thread_key, to=to, text=text, subject=getattr(data, "subject", None) or "",
             conversation_id=getattr(data, "conversation_id", ""), account=self.binding.account_key,
             reads=account_read(self.binding),
+            files=tuple(f.data.path for f in data.attachments),
         )
         drafted = bool(outcome.get("drafted"))
         if not drafted and isinstance(copy := outcome.get("item"), MessageItem):
             return copy  # the worker's copy, keyed as the reader keys it: the engine records it once
         external_id = str(outcome.get("external_id") or "")
         sent = AgentSentData(
-            text=data.text, subject=getattr(data, "subject", None), conversation=data.conversation,
+            text=data.text, subject=getattr(data, "subject", None), conversation=data.conversation, attachments=data.attachments,
             sent_at=None if drafted else datetime.now(timezone.utc),
         )
         return MessageItem(origin=self.origin(external_id or "unconfirmed", thread_key or "sent"), data=sent)

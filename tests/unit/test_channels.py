@@ -113,6 +113,20 @@ def test_send_thread_with_conversation_reflects_onto_reply(monkeypatch):
     assert replied == [("C", "hi", [], {"wait": True})] and sent == [], "the command waits for the channel's answer"
 
 
+def test_send_thread_with_a_file_hands_the_file_to_the_reply(monkeypatch, tmp_path):
+    """`--file` on a thread rides the conversation reply, waited, with the text as its caption."""
+    from flow_sdk.cli.commands import conversation_cmd  # noqa: PLC0415
+
+    f = tmp_path / "report.html"
+    f.write_text("<p>x</p>")
+    runner = _pick_and_thread(monkeypatch, conversation="C")
+    replied = []
+    monkeypatch.setattr(conversation_cmd, "post_channel_reply", lambda cid, text, files, **k: replied.append((cid, text, files, k)) or {"sent": True})
+    result = runner.invoke(channels_cmd.channels_app, ["send", "whatsapp", "--thread", "T", "--text", "hi", "--file", str(f)])
+    assert result.exit_code == 0, result.output
+    assert replied == [("C", "hi", [str(f)], {"wait": True})]
+
+
 def test_a_waited_reply_answers_what_the_channel_did(monkeypatch):
     """`channels send --thread` asks the reply path to wait: a send the channel did not take is a
     refusal carrying the channel's own word, never `accepted`; one it took says `sent`."""

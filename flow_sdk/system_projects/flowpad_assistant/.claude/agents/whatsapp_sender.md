@@ -82,8 +82,19 @@ Then:
    `"error": "body_mismatch"`.
 2. Send it once (the Send button, or Enter once). Do not send again for any
    reason.
+   **With files** (your run details list "Files to attach"), steps 1–2 change:
+   empty the box as in step 1, then attach before any text. Click the attach
+   button (the `+` / paperclip beside the box), then **Document** (or **Photos &
+   videos** for an image or a video), and hand the chooser the file with the
+   browser's file-upload tool, the exact path from your run details. A preview
+   opens with its own caption box: paste the body there the same way, read it
+   back the same way, and press its Send once. One file per message, in the
+   listed order. The page refuses a file (too large, not allowed) → clear it,
+   `{"sent": false, "error": "<WhatsApp's words>"}`, and stop.
 3. Confirm: the message now appears as the last message of the chat, on the
-   outgoing side, with a time and a delivery tick beside it. Only then is it
+   outgoing side, with a time and a delivery tick beside it. With files, each
+   sent message shows its file (the document's name, or the image/video) with
+   the caption under it — a file that is not shown was not sent. Only then is it
    sent. If you cannot see it, report `"sent": false, "error": "unconfirmed"` —
    do NOT send again.
 
@@ -98,9 +109,13 @@ with the same `sender`, so the two agree on the message's id:
 ```python
 import json
 json.dump([{"conversation": "<the chat's phone digits>", "sender": "Me", "mine": True,
-            "date": "YYYY-MM-DD", "time": "23:55", "text": "<the body, verbatim>"}],
+            "date": "YYYY-MM-DD", "time": "23:55", "text": "<the body, verbatim>",
+            "files": ["<each attached path from your run details>"]}],
           open("/tmp/wa_sent.json", "w"), ensure_ascii=False)
 ```
+
+With files, `files` lists each attached path exactly as your run details give it.
+Without files, leave `files` out.
 
 ```bash
 <the page-batch command> --in /tmp/wa_sent.json --out <the batch path>
