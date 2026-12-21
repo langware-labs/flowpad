@@ -519,3 +519,47 @@ async def test_unadopt_removes_the_sources_this_machine_made_and_no_others(tmp_p
     assert await DataSource.get_by_id(chat) is None
     assert await DataSource.get_by_id(for_the_agent.id) is None
     assert await DataSource.get_by_id(mine.id) is not None
+
+
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.cloud_override_on_hub.rules: FAILING? read this tag's rules before
+#       writing an override to the local row
+# flowpad:endcapsule tag
+@pytest.mark.asyncio
+async def test_a_cloud_placements_override_is_the_hubs_and_this_copy_follows(tmp_path, monkeypatch):
+    from flow_sdk.request_context import methods
+    from flow_sdk.request_context.request_info import RequestInfo
+
+    agent = await _agent(tmp_path, "cloud-override")
+    cloud = await _cloud_place(agent, remote=True)
+    asked: list = []
+    refusal: list[HubError] = []
+
+    async def hub(method, _type, entity_id, verb, *, payload=None, **_):
+        asked.append((method, entity_id, verb, payload))
+        if refusal:
+            raise refusal[0]
+        row = await Deployment.get_by_id(cloud.id)
+        return {**row.model_dump(mode="json"), "main_agent_overrides": {payload["field"]: payload["value"]}}
+
+    asked_for = {"field": "model", "value": "sonnet"}
+
+    async def body():
+        return dict(asked_for)
+
+    info = RequestInfo()
+    monkeypatch.setattr(RequestInfo, "get_post_data", lambda _self: body())
+    monkeypatch.setattr(HubProxy, "call", staticmethod(hub))
+    monkeypatch.setattr(methods, "get_current_request_info", lambda: info)
+
+    answer = await cloud.set_main_agent_override_action()
+    assert asked == [("POST", cloud.id, "set_main_agent_override", {"field": "model", "value": "sonnet"})]
+    assert answer.data["main_agent_overrides"] == {"model": "sonnet"}
+
+    refusal.append(HubError(409, "an update is running now"))
+    asked_for["value"] = "haiku"
+    assert (await cloud.set_main_agent_override_action()).status == "FAIL"
+    assert (await Deployment.get_by_id(cloud.id)).main_agent_overrides == {"model": "sonnet"}, "refused: unchanged"

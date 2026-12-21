@@ -1,7 +1,7 @@
 """A project's cloud deploy over HTTP (``POST project/<id>/deploy``): the request, its steps, and the activity they run under.
 
 A deployment places the whole PROJECT on a machine, with one optional main agent answering every call there.
-The deploy is six plain steps (``DEPLOYMENT_STEPS``) — publish the project, share its hub dependencies, plan its
+The deploy is plain steps (``DEPLOYMENT_STEPS``, after ``COMMIT_STEP`` when it was asked to commit) — publish the project, share its hub dependencies, plan its
 placement on the hub, store the values typed for it, check readiness, have the hub place it on a machine — that know nothing of progress.
 :func:`run_deployment_steps` runs them under the project's ``deploy`` activity, each one a child of it: everything up
 to readiness before it answers, so a refusal (a missing value, a publish problem) is the answer; the machine after,
@@ -78,6 +78,9 @@ class DeployRequest(DataSpec):
     #: What to deploy: a tag, a release or a commit; ``source_ref`` names it (empty: the checkout's HEAD).
     source_kind: Literal["tag", "release", "commit"] = "commit"
     source_ref: Optional[str] = None
+    #: The person agreed that this deploy commits and pushes the checkout's changes first; without it a deploy
+    #: refuses them.
+    commit_changes: bool = False
     #: The agent that answers on the box (``agent-<uuid>`` or its id); absent: the project's ``main_agent``
     #: recommendation; ``""`` (given, empty): no agent.
     main_agent_id: Optional[str] = None
@@ -407,13 +410,13 @@ class MonitorKeyRefusal(StrEnum):
 _MONITOR_KEY_FIXES = {
     MonitorKeyRefusal.DEPLOYMENT_DELETING: "this deployment is being deleted. Deploy again once it is gone.",
     MonitorKeyRefusal.VARIABLE_IS_PLAIN: (
-        "{variable} is set on this deployment as a plain value. Delete it on the Env tab, then deploy again."
+        "{variable} is set on this deployment as a plain value. Delete it in the deployment's Settings, then deploy again."
     ),
     MonitorKeyRefusal.VARIABLE_TAKEN: (
-        "{variable} already holds another secret on this deployment. Delete it on the Env tab, then deploy again."
+        "{variable} already holds another secret on this deployment. Delete it in the deployment's Settings, then deploy again."
     ),
     MonitorKeyRefusal.NOT_SET_UP: (
-        "this hub cannot make Google Cloud keys. Set your own read-only key on the Env tab instead."
+        "this hub cannot make Google Cloud keys. Set your own read-only key in the agent's Settings instead."
     ),
     MonitorKeyRefusal.OWN_KEY_ONLY: (
         "keys from this hub's cloud are for its own team. Set {variable} to a read-only key of your own cloud."
@@ -462,7 +465,7 @@ def funding_warnings(agent: "Agent", ready: "ReadinessSpec") -> list[str]:
 def credential_warnings(ready: "ReadinessSpec") -> list[str]:
     """The credentials a deploy proceeds without: one sentence per missing item, names only."""
     return [
-        f"Secret {item.requirement.name} missing: set it on the agent's Env tab; machines get it then"
+        f"Secret {item.requirement.name} missing: set it in the agent's Settings, under Environment; machines get it then"
         for item in ready.advisories()
         if item.requirement.kind in (REQUIREMENT_CREDENTIAL, REQUIREMENT_VARIABLE)
     ]
@@ -524,6 +527,11 @@ async def _start_machine(ctx: DeployContext) -> Optional[str]:
     return _UPGRADE_WAITS if (answer.get("deployment") or {}).get("pending_upgrade") else None
 
 
+#: First, only when the person asked for it and the project's checkout has something to commit or push.
+COMMIT_STEP = DeployStep(
+    "commit", "Commit and push your changes", lambda ctx: ctx.project.commit_and_push(), inline=True
+)
+
 DEPLOYMENT_STEPS = [
     # A deploy names a project the hub has to already know, at the version being deployed: published every time
     # (a git-backed project pushes its HEAD — a no-op when the hub has it — or refuses uncommitted/unpushed work).
@@ -578,11 +586,13 @@ async def run_deployment_steps(
     source_kind: str = "commit",
     source_ref: Optional[str] = None,
     mode_fields: Optional[dict[str, Any]] = None,
+    commit_changes: bool = False,
 ) -> dict[str, Any]:
     """``DEPLOYMENT_STEPS`` under *project*'s ``deploy`` activity, each as its child — running, then done or failed
     with its error — then the activity's end. The ``inline`` steps run first, a failure raised to the caller (and
     ending the activity); the rest run after this returns, a failure told only on the activity. ``deployment_id``
-    names the planned placement the deploy is for; none plans a new one.
+    names the planned placement the deploy is for; none plans a new one. ``commit_changes`` puts ``COMMIT_STEP``
+    first when the checkout has changes.
 
     The answer: where the activity reports, and the placement it lands on. Single-flight per project: a deploy
     already running raises :class:`DeployRunning`. A main agent that runs on another machine raises
@@ -617,6 +627,9 @@ async def run_deployment_steps(
             raise AlreadyPlaced(name, await _machine_name(elsewhere), str(elsewhere.id))
         ctx.move_from = elsewhere
     await _refuse_several(ctx)
+    steps = (
+        [COMMIT_STEP, *DEPLOYMENT_STEPS] if commit_changes and await project.has_work_to_push() else DEPLOYMENT_STEPS
+    )
     subject = str(project.typeid)
     try:
         # Held for as long as the hub may take to place the machine; a holder past it is claimable again.
@@ -625,7 +638,7 @@ async def run_deployment_steps(
         raise DeployRunning(f"{project.name or project.id} is already being deployed") from exc
     # The whole outline before any step starts: every step is on the screen, pending, at once.
     root.label(f"Deploy {project.name or project.id}").plan(
-        [{"name": step.name, "label": step.label} for step in DEPLOYMENT_STEPS]
+        [{"name": step.name, "label": step.label} for step in steps]
     )
 
     async def run(steps: list[DeployStep]) -> Optional[str]:
@@ -657,12 +670,12 @@ async def run_deployment_steps(
         root.done(ended)
 
     try:
-        await run([step for step in DEPLOYMENT_STEPS if step.inline])
+        await run([step for step in steps if step.inline])
     except BaseException as exc:
         root.fail(str(exc) or type(exc).__name__)
         raise
     create_detached_task(
-        run_after_the_answer([step for step in DEPLOYMENT_STEPS if not step.inline]),
+        run_after_the_answer([step for step in steps if not step.inline]),
         name=f"project-deploy:{project.id}",
     )
     return {
@@ -672,6 +685,7 @@ async def run_deployment_steps(
 
 
 __all__ = [
+    "COMMIT_STEP",
     "DEPLOY_ACTIVITY",
     "DEPLOYMENT_STEPS",
     "AlreadyPlaced",

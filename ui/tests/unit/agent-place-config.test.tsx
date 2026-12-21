@@ -38,11 +38,10 @@ afterEach(() => {
 });
 
 describe('place config', () => {
-  it('shows every setting with the agent\'s value when nothing is overridden', () => {
+  it("shows every setting with the agent's value when nothing is overridden", () => {
     render(<AgentPlaceConfig agent={agent()} deployment={deployment()} onChanged={vi.fn()} />);
     const model = screen.getByTestId('agent-place-inherited-model');
-    expect(model).toHaveTextContent('Model: haiku');
-    expect(model).toHaveTextContent('From the agent');
+    expect(model).toHaveTextContent("The agent's: haiku");
     for (const field of ['worker_type', 'permission_mode', 'effort', 'mcp_servers']) {
       expect(screen.getByTestId(`agent-place-inherited-${field}`)).toBeInTheDocument();
     }
@@ -59,6 +58,16 @@ describe('place config', () => {
     await waitFor(() => expect(set).toHaveBeenCalledWith('model', 'sonnet'));
   });
 
+  it('a value typed in the words the page shows is saved as the value they stand for', async () => {
+    const d = deployment();
+    const set = vi.spyOn(d, 'setMainAgentOverride').mockResolvedValue();
+    render(<AgentPlaceConfig agent={agent()} deployment={d} onChanged={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('agent-place-add-override-permission_mode'));
+    fireEvent.change(screen.getByTestId('agent-place-override-input'), { target: { value: 'runs without asking' } });
+    fireEvent.click(screen.getByTestId('agent-place-override-save'));
+    await waitFor(() => expect(set).toHaveBeenCalledWith('permission_mode', 'bypassPermissions'));
+  });
+
   it('shows an override beside the default it replaces, and Reset clears it', async () => {
     const a = agent();
     const d = deployment({ model: 'sonnet' });
@@ -67,8 +76,7 @@ describe('place config', () => {
     render(<AgentPlaceConfig agent={a} deployment={d} onChanged={changed} />);
 
     const row = screen.getByTestId('agent-place-override-model');
-    expect(row).toHaveTextContent('Model: sonnet');
-    expect(row).toHaveTextContent("The agent's: haiku");
+    expect(row).toHaveTextContent("sonnet. The agent's: haiku");
     fireEvent.click(screen.getByTestId('agent-place-reset-model'));
     await waitFor(() => expect(set).toHaveBeenCalledWith('model', null));
     await waitFor(() => expect(changed).toHaveBeenCalled());

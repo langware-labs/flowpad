@@ -1,146 +1,181 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
 import { useLingui } from '@lingui/react/macro';
+import { ChevronDown } from 'lucide-react';
 
+import { Button } from '@src/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@src/components/ui/dropdown-menu';
 import { Input } from '@src/components/ui/input';
+import { Textarea } from '@src/components/ui/textarea';
+import { cn } from '@src/lib/utils';
 
-/**
- * A suggestion-backed text field: the vocabulary is advisory, so the control
- * stays a free-text input with a datalist rather than a hard `<select>`.
- *
- * That is deliberate — `model` accepts a tier *or* a concrete model id, and
- * none of these fields is constrained backend-side, so a closed dropdown would
- * make existing valid values unrepresentable.
- */
-export function AgentSelectField({
+/** A row's text field: saved on blur, and only when it changed; emptied, the field is dropped. */
+export function AgentTextInput({
   label,
   value,
-  options = [],
   placeholder,
+  className,
+  multiline = false,
   onCommit,
+  testId,
 }: {
   label: string;
   value?: string | null;
-  options?: readonly string[];
+  /** A text of several lines, kept as typed. */
+  multiline?: boolean;
   placeholder?: string;
+  className?: string;
   onCommit: (value: string | undefined) => void;
+  testId?: string;
 }) {
   const current = value ?? '';
   const [draft, setDraft] = useState(current);
   useEffect(() => setDraft(current), [current]);
-  const listId = `agent-opts-${label.replace(/\W+/g, '-').toLowerCase()}`;
-  return (
-    <label className="block space-y-1.5">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <Input
-        value={draft}
-        list={listId}
-        placeholder={placeholder ?? '—'}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => {
-          const next = draft.trim();
-          if (next !== current) onCommit(next === '' ? undefined : next);
-        }}
-      />
-      <datalist id={listId}>
-        {options.map((o) => (
-          <option key={o} value={o} />
-        ))}
-      </datalist>
-    </label>
+  const props = {
+    value: draft,
+    placeholder,
+    'aria-label': label,
+    onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft(e.target.value),
+    onBlur: () => {
+      const next = draft.trim();
+      if (next !== current) onCommit(next === '' ? undefined : next);
+    },
+    'data-testid': testId,
+  };
+  return multiline ? (
+    <Textarea {...props} rows={2} className={cn('min-h-8 text-xs', className)} />
+  ) : (
+    <Input {...props} className={cn('h-8 text-xs', className)} />
   );
 }
 
-/**
- * The agent's phone number as its two stored parts. Commits on blur once both
- * parts are filled (or both are cleared, which drops the field); the backend
- * normalises `+972` / `050-000-0000` and refuses what is not a number.
- */
-export function AgentPhoneField({
+/** The comma-separated names typed in a list field. */
+export function namesOf(text: string | undefined): string[] {
+  return (text ?? '')
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean);
+}
+
+/** A row's picker of several named things: a menu of checkboxes that says what is picked. */
+export function AgentPickList({
   label,
-  value,
-  onCommit,
+  shown,
+  options,
+  picked,
+  all,
+  onPick,
+  className,
+  testId,
 }: {
   label: string;
-  value?: { country_code: string; number: string } | null;
-  onCommit: (value: { country_code: string; number: string } | undefined) => void;
+  /** What the closed picker says. */
+  shown: string;
+  options: { name: string; description?: string }[];
+  picked: string[];
+  /** "Everything": picked when `on`, and then no single one can be. */
+  all?: { label: string; on: boolean; onChange: (on: boolean) => void };
+  onPick: (names: string[]) => void;
+  className?: string;
+  testId: string;
+}) {
+  const keepOpen = (e: Event) => e.preventDefault();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label={label}
+          className={cn('justify-between bg-transparent font-normal', className)}
+          data-testid={testId}
+        >
+          <span className="truncate">{shown}</span>
+          <ChevronDown className="h-4 w-4 opacity-50" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="max-h-72">
+        {all && (
+          <>
+            <DropdownMenuCheckboxItem checked={all.on} onCheckedChange={all.onChange} onSelect={keepOpen}>
+              {all.label}
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        {options.map(({ name, description }) => (
+          <DropdownMenuCheckboxItem
+            key={name}
+            checked={!!all?.on || picked.includes(name)}
+            disabled={all?.on}
+            onSelect={keepOpen}
+            onCheckedChange={(on) => onPick(on ? [...picked, name] : picked.filter((p) => p !== name))}
+            title={description}
+          >
+            {name}
+          </DropdownMenuCheckboxItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+interface PhoneNumber {
+  country_code: string;
+  number: string;
+}
+
+/**
+ * The agent's phone number as its two stored parts. Saves once both parts are filled (or both are
+ * cleared, which drops the field); the backend normalises `+972` / `050-000-0000` and refuses what is
+ * not a number.
+ */
+export function AgentPhoneFields({
+  value,
+  onSave,
+  onCancel,
+}: {
+  value?: PhoneNumber | null;
+  onSave: (value: PhoneNumber | undefined) => void;
+  onCancel: () => void;
 }) {
   const { t } = useLingui();
-  // Memoised so the pair is ONE value: the resync below is the same
-  // `setDraft(current)` idiom as the text fields, not a per-part effect.
-  const current = useMemo(
-    () => ({ country_code: value?.country_code ?? '', number: value?.number ?? '' }),
-    [value?.country_code, value?.number],
-  );
-  const [draft, setDraft] = useState(current);
-  useEffect(() => setDraft(current), [current]);
-
-  const commit = () => {
-    const next = { country_code: draft.country_code.trim(), number: draft.number.trim() };
-    if (next.country_code === current.country_code && next.number === current.number) return;
-    if (!next.country_code && !next.number) onCommit(undefined);
-    else if (next.country_code && next.number) onCommit(next);
-  };
-
+  const [draft, setDraft] = useState({ country_code: value?.country_code ?? '', number: value?.number ?? '' });
+  const next = useMemo(() => ({ country_code: draft.country_code.trim(), number: draft.number.trim() }), [draft]);
   return (
-    <div className="space-y-1.5" data-testid="agent-phone-field">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <div className="flex gap-2">
-        <Input
-          className="w-20"
-          value={draft.country_code}
-          placeholder="+972"
-          inputMode="tel"
-          aria-label={t`Country code`}
-          onChange={(e) => setDraft((d) => ({ ...d, country_code: e.target.value }))}
-          onBlur={commit}
-        />
-        <Input
-          value={draft.number}
-          placeholder="050-000-0000"
-          inputMode="tel"
-          aria-label={t`Phone number`}
-          onChange={(e) => setDraft((d) => ({ ...d, number: e.target.value }))}
-          onBlur={commit}
-        />
-      </div>
-    </div>
-  );
-}
-
-/**
- * Comma-separated editor for a list field. `tools` and `disallowed_tools`
- * round-trip through `agent.json` but reach no worker yet; `subagents` is a
- * Chief of Staff's staff roster. `mcp_servers` is NOT one of these — it is
- * derived rather than typed, and it does reach the worker; see `useAgentMcpSync`.
- */
-export function AgentListField({
-  label,
-  value,
-  onCommit,
-}: {
-  label: string;
-  value?: string[] | null;
-  onCommit: (value: string[] | undefined) => void;
-}) {
-  const text = (value ?? []).join(', ');
-  const [draft, setDraft] = useState(text);
-  useEffect(() => setDraft(text), [text]);
-
-  return (
-    <div className="space-y-1.5">
-      <span className="text-xs text-muted-foreground">{label}</span>
+    <div className="flex flex-wrap items-center gap-2" data-testid="agent-phone-field">
       <Input
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => {
-          if (draft === text) return;
-          const items = draft
-            .split(',')
-            .map((v) => v.trim())
-            .filter(Boolean);
-          onCommit(items.length ? items : undefined);
-        }}
+        className="h-8 w-20 text-xs"
+        value={draft.country_code}
+        placeholder="+972"
+        inputMode="tel"
+        aria-label={t`Country code`}
+        onChange={(e) => setDraft((d) => ({ ...d, country_code: e.target.value }))}
       />
+      <Input
+        className="h-8 w-40 text-xs"
+        value={draft.number}
+        placeholder="050-000-0000"
+        inputMode="tel"
+        aria-label={t`Phone number`}
+        onChange={(e) => setDraft((d) => ({ ...d, number: e.target.value }))}
+      />
+      <Button
+        size="sm"
+        disabled={!next.country_code !== !next.number}
+        onClick={() => onSave(next.number ? next : undefined)}
+        data-testid="agent-phone-save"
+      >
+        {t`Save`}
+      </Button>
+      <Button size="sm" variant="ghost" onClick={onCancel}>
+        {t`Cancel`}
+      </Button>
     </div>
   );
 }

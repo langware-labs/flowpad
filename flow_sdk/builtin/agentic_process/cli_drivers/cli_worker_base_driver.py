@@ -691,6 +691,25 @@ def shell_secret_env(command_env: dict[str, str], resolved_env: dict[str, str]) 
     return injected
 
 
+#: The agent's own phone number (``Agent.phone``) in its session's environment, e.g. for its WhatsApp channel.
+AGENT_PHONE_ENV = "AGENT_PHONE"
+
+
+async def _agent_phone(process: "AgenticProcess") -> str | None:
+    """The phone number of the agent this session runs as: the agent it was opened for, else its deployment's."""
+    from flow_sdk.builtin.agent import Agent  # noqa: PLC0415
+    from flow_sdk.builtin.deployment import Deployment  # noqa: PLC0415
+
+    target = str(getattr(process, "target_typeid_str", "") or "")
+    deployment_id = str(getattr(process, "deployment_id", "") or "")
+    agent = None
+    if target.startswith("agent-"):
+        agent = await Agent.get_by_id(target.removeprefix("agent-"))
+    elif deployment_id and (deployment := await Deployment.get_by_id(deployment_id)) is not None:
+        agent = await deployment.main_agent()
+    return agent.phone.e164 if agent is not None and agent.phone else None
+
+
 async def apply_worker_secret_env(env: dict[str, str], process: "AgenticProcess") -> dict[str, str]:
     """Resolve declared credentials (user scope + the process's project) into
     this transient worker env.
@@ -712,6 +731,8 @@ async def apply_worker_secret_env(env: dict[str, str], process: "AgenticProcess"
     for env_var, value in (await resolve_attached_secrets(project, process=process)).items():
         # setdefault, not assignment: an explicitly-set env var wins.
         env.setdefault(env_var, value.get_secret_value())
+    if phone := await _agent_phone(process):
+        env.setdefault(AGENT_PHONE_ENV, phone)
 
     # API-key auth (harness in "api" mode): inject the provider env block + key.
     # Lazy import avoids a cycle with the driver registry. This wins over device

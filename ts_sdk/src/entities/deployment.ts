@@ -296,6 +296,8 @@ export interface DeploymentFunding {
   model?: string | null;
   /** Why the next turn would be refused; empty = it can be paid for. */
   exhausted: string;
+  /** It would be refused because a budget it was given is used up (not for a missing budget or model). */
+  budget_used_up?: boolean;
 }
 
 @registerEntity
@@ -501,14 +503,16 @@ export class Deployment extends APIEntity<Deployment> implements IDeployment {
   /**
    * Bring the machine to a source — the same one again when omitted. It runs once the agent has been quiet for ten
    * minutes or its machine sleeps (`pending_upgrade` until then); `now` waits only for the answer being given, and with
-   * `sendId` it runs that waiting upgrade, whatever was published since. `publish` first publishes this computer's copy.
+   * `sendId` it runs that waiting upgrade, whatever was published since. `publish` first publishes this computer's copy,
+   * and `commitChanges` with it commits and pushes the project's changes before.
    * The answered row has no `pending_upgrade` when the machine already runs that version.
    */
   async update(
-    source: { kind?: DeploymentSourceKind; ref?: string | null; publish?: boolean; now?: boolean; sendId?: string } = {},
+    source: { kind?: DeploymentSourceKind; ref?: string | null; publish?: boolean; commitChanges?: boolean; now?: boolean; sendId?: string } = {},
   ): Promise<Partial<IDeployment>> {
     const body = {
       ...(source.publish ? { publish: true } : {}),
+      ...(source.commitChanges ? { commit_changes: true } : {}),
       ...(source.kind ? { source_kind: source.kind } : {}),
       ...(source.ref ? { source_ref: source.ref } : {}),
       ...(source.now ? { now: true } : {}),
