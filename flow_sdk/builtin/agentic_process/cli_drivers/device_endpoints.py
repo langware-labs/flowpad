@@ -113,10 +113,18 @@ async def device_endpoint_rows() -> list:
 async def device_tiers(worker_type: str) -> dict[str, str]:
     """The sizes and custom names the user set on *worker_type*'s device login; ``{}`` when none."""
     from flow_sdk.builtin.llm_endpoint import LLMEndpoint  # noqa: PLC0415
+    from flow_sdk.request_context.foreground import get_scoped_read_cache  # noqa: PLC0415
 
+    cache = get_scoped_read_cache()
+    cache_key = ("device_tiers", worker_type)
+    if cache is not None and cache_key in cache:
+        return dict(cache[cache_key])
     await migrate_capability_model_maps()
     row = await LLMEndpoint.find_device(worker_type)
-    return dict(row.tiers or {}) if row is not None else {}
+    tiers = dict(row.tiers or {}) if row is not None else {}
+    if cache is not None:
+        cache[cache_key] = dict(tiers)
+    return tiers
 
 
 async def configure_device(harness: str, tiers: dict[str, str | None], *, name: str | None = None):

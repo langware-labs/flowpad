@@ -102,6 +102,8 @@ class FlowServer:
         app = FastAPI(lifespan=self._build_lifespan())
 
         # 4. Middleware (added in reverse execution order)
+        from flow_sdk.request_context.foreground import ForegroundPriorityMiddleware
+
         from .middleware.acting_agent_middleware import ActingAgentMiddleware
         from .middleware.caller_middleware import CallerMiddleware
         from .middleware.catch_all_exception_middleware import CatchAllExceptionMiddleware
@@ -129,6 +131,8 @@ class FlowServer:
         # RequestTransactionMiddleware opens a transaction or resolves a user.
         # On for every local install (the local token) and every hub-armed box; off only with FLOWPAD_COOKIE_GATE=off.
         app.add_middleware(CookieGateMiddleware)
+        # Track in-flight HTTP computation so background indexing yields cleanly until headers go out.
+        app.add_middleware(ForegroundPriorityMiddleware)
         # Outermost of all: the `http` toplog tag times every request that reaches
         # the app, including the ones an inner layer rejects or answers itself.
         app.add_middleware(HttpTimingMiddleware)

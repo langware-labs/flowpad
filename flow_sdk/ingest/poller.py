@@ -320,6 +320,10 @@ async def poll_source(
 async def _run_poll(source: DataSource, now: datetime, *, trigger: str = "schedule") -> None:
     """Owns its own slot: whatever happens, the source is released."""
     try:
+        if trigger == "schedule":
+            from flow_sdk.request_context.foreground import yield_to_foreground  # noqa: PLC0415
+
+            await yield_to_foreground()
         # Push the next due time out BEFORE any I/O. If this process dies
         # mid-poll, the source waits one interval on restart instead of being
         # re-picked — and re-crashed — on every tick.

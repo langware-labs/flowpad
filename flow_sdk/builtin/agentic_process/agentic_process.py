@@ -1761,20 +1761,47 @@ class AgenticProcess(Entity):
         which a TUI repaints on resume and resize, so nothing after the composer is read: a quoted
         "401" in the history is not a refusal. Detection only reports; it never stops the worker."""
         from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import strip_pty_controls
+        from flow_sdk.request_context.foreground import mark_background_task, yield_to_foreground
 
+        mark_background_task()
+        await yield_to_foreground()
         async with shell._output_feed() as feed:
             text, shown = strip_pty_controls(feed.initial[-16384:]) if feed else "", None
             while feed is not None:
+                await yield_to_foreground()
                 if (verdict := screen.classify(text)) != shown:
                     if verdict in BLOCKING_CODES or shown in BLOCKING_CODES:
+                        await yield_to_foreground()
                         await self._apply_launch_screen(verdict, text, screen)
                     if verdict == "ready":
                         return
                     shown = verdict
+                if feed.closed:
+                    return
                 chunk = await feed.next()
                 if feed.closed:
                     return
-                text = (text + strip_pty_controls(chunk))[-16384:]
+                await yield_to_foreground()
+                # Coalesce any additional chunks already buffered on the queue so
+                # strip_pty_controls + regex classification run once per burst
+                # rather than once per PTY read across dozens of live PTYs.
+                chunks = [chunk]
+                q = getattr(feed, "_queue", None)
+                snap_seq = getattr(feed, "_snapshot_max_seq", -1)
+                if q is not None:
+                    while True:
+                        try:
+                            item = q.get_nowait()
+                        except asyncio.QueueEmpty:
+                            break
+                        if item is None:
+                            feed.closed = True
+                            break
+                        seq, more = item
+                        if seq > snap_seq and more:
+                            chunks.append(more)
+                merged = b"".join(chunks) if len(chunks) > 1 else chunk
+                text = (text + strip_pty_controls(merged[-16384:]))[-16384:]
 
     async def _apply_launch_screen(self, verdict: str | None, text: str, screen) -> None:
         proc = await AgenticProcess.get_by_id(self.id) or self
@@ -1791,6 +1818,9 @@ class AgenticProcess(Entity):
             proc.launch_failure = None
             # The prompt left the screen: the worker is at its composer.
             proc.apply_status(StatusEvent.LAUNCH_CLEARED, worker_alive=True)
+        from flow_sdk.request_context.foreground import yield_to_foreground
+
+        await yield_to_foreground()
         await proc.save()
 
     async def _latched_failure_recovered(self) -> bool:
@@ -1875,6 +1905,9 @@ class AgenticProcess(Entity):
         session_id_override: str | None = None,
         terminal_theme: str | None = None,
         recovering: bool = False,
+        _already_fresh: bool = False,
+        _initial_save_owner: TypeId | None = None,
+        _defer_initial_save: bool = False,
     ) -> ApiSuccessResponse | ApiFailResponse:
         """Spawn (or reattach to) this AgenticProcess's PTY worker.
 
@@ -1914,7 +1947,11 @@ class AgenticProcess(Entity):
                 self.id,
                 (time.monotonic() - t_lock) * 1000,
             )
-            fresh = await AgenticProcess.get_by_id(self.id)
+            fresh = (
+                self
+                if (_already_fresh and (_defer_initial_save or self.exist_in_db))
+                else await AgenticProcess.get_by_id(self.id)
+            )
             if fresh is None and not self.exist_in_db:
                 await self.save()
                 fresh = await AgenticProcess.get_by_id(self.id)
@@ -1934,10 +1971,25 @@ class AgenticProcess(Entity):
             # fields (status, session_id are tracked, but those mutations are
             # not "drift"). Cleared on success after we capture the new snapshot.
             fresh._set_start_lifecycle(True)
+            # A brand-new process (no prior shell, no prior session) has never
+            # had a worker that could write a display pin via ``flow show``, so
+            # intermediate launch saves don't need to re-read the row from SQLite.
+            is_brand_new = not fresh.shell_id and not fresh.session_id
+            if is_brand_new:
+                fresh.__dict__["_skip_display_pin_preserve"] = True
             try:
-                result = await fresh._perform_open(instruction, visible, retry=retry)
+                result = await fresh._perform_open(
+                    instruction,
+                    visible,
+                    retry=retry,
+                    _already_fresh=_already_fresh,
+                    _initial_save_owner=_initial_save_owner,
+                    _defer_initial_save=_defer_initial_save,
+                )
                 return result
             finally:
+                fresh.__dict__.pop("_skip_display_pin_preserve", None)
+                fresh.__dict__.pop("_fresh_session_id", None)
                 fresh._set_start_lifecycle(False)
                 # The launch ran on ``fresh``, so every field it minted lives
                 # there. Copy them back: the object the caller still holds must
@@ -1977,6 +2029,9 @@ class AgenticProcess(Entity):
         instruction: str | None,
         visible: bool | None,
         retry: bool = False,
+        _already_fresh: bool = False,
+        _initial_save_owner: TypeId | None = None,
+        _defer_initial_save: bool = False,
     ) -> ApiSuccessResponse | ApiFailResponse:
         """Body of ``start_pty`` (the legacy ``start``/HTTP ``open`` aliases route
         here) — runs while the per-process open lock
@@ -2042,6 +2097,7 @@ class AgenticProcess(Entity):
             # at the prompt admission); this is the same gate on the open path.
             if self._should_preassign_session_id():
                 self.session_id = str(uuid4())
+                self.__dict__["_fresh_session_id"] = self.session_id
             reattach_changed = False
             # True iff this open is respawning a dead worker (after-restart
             # recovery), set in the stale-shell-drop branch below. Drives the
@@ -2051,6 +2107,8 @@ class AgenticProcess(Entity):
             # runner that would sit waiting for a prompt on a terminal's stdin. Checked before
             # anything is mutated, so there is nothing to roll back.
             if not self._vendor().interactive:
+                if _defer_initial_save and not self.exist_in_db:
+                    await self.save(_initial_save_owner)
                 return ApiFailResponse(
                     message=f"{self._vendor().label} is a headless worker: it has no terminal session to open. Prompt it instead."
                 )
@@ -2127,6 +2185,8 @@ class AgenticProcess(Entity):
                         # Never degrade a vanished parent into ``--resume`` of the
                         # brand-new child id, which has no transcript and produces
                         # a misleading worker start failure after spawning a PTY.
+                        if _defer_initial_save and not self.exist_in_db:
+                            await self.save(_initial_save_owner)
                         return ApiFailResponse(
                             message=f"Fork source session not found: {requested_fork_session_id}",
                             status_code=404,
@@ -2170,7 +2230,9 @@ class AgenticProcess(Entity):
 
             is_resume = cmd.resume
 
-            shell = await self._get_or_create_shell()
+            shell = await self._get_or_create_shell(
+                cli_options=cmd, is_resume=is_resume, defer_save=_already_fresh
+            )
             launch_shell = shell
             self.shell_id = shell.id
             self.apply_status(StatusEvent.START_REQUESTED)
@@ -2178,8 +2240,12 @@ class AgenticProcess(Entity):
                 self._record_worker_started_at(datetime.now(timezone.utc).isoformat())
             # Save STARTING + shell_id before launching the worker so a
             # concurrent revalidation observes the in-flight start instead
-            # of issuing a second open.
-            await self.save()
+            # of issuing a second open. When ``_already_fresh`` is True this
+            # process was just minted inside ``createProcess`` (not yet
+            # returned or committed to any caller) and the final save below
+            # (or the error handler on failure) persists ``shell_id`` + status.
+            if not _already_fresh:
+                await self.save()
             toplog.log(
                 "agentic_process.load",
                 "open shell bound + STARTING saved process=%s shell=%s ms=%.0f",
@@ -2215,6 +2281,7 @@ class AgenticProcess(Entity):
                                 prompt=str(instruction)[:200],
                             )
 
+            deferred_shell_saves: list = []
             if self.shell_mode:
                 # Legacy path — zsh intermediary
                 secret_extra_env = None
@@ -2270,40 +2337,38 @@ class AgenticProcess(Entity):
                 if folder and "PATH" in spawn_env:
                     spawn_env["PATH"] = insert_capability_path_dir(folder, spawn_env["PATH"])
                 hide_flowpad_interpreter(spawn_env)  # an install agent must not see our python
+                from flow_sdk.core.entity.entity_model import defer_entity_save  # noqa: PLC0415
                 if _shell_compute_is_local(shell):
-                    await apply_worker_secret_env(spawn_env, self)
-                spawned = await shell.start_pty(
-                    on_exit=on_exit_cleanup(self, on_exit),
-                    spawn_args=spawn_argv,
-                    extra_env=spawn_env,
-                    live_session_id=await self.live_session_id(shell),
-                )
-                toplog.log(
-                    "agentic_process.load",
-                    "open PTY spawned process=%s spawned=%s ms=%.0f",
-                    self.id,
-                    spawned,
-                    (time.monotonic() - t0) * 1000,
-                )
-                if not spawned:
-                    worker_is_alive = await shell.worker_alive()
-                if not worker_is_alive:
-                    execution_info = await shell.set_worker_pid_direct(cmd)
-                    logger.info(
-                        "AgenticProcess %s worker launched (direct PTY): pid=%s name=%r",
-                        self.id,
-                        execution_info.pid,
-                        execution_info.name,
+                    with defer_entity_save(self.id):
+                        await apply_worker_secret_env(spawn_env, self)
+                with defer_entity_save(shell.id) as deferred_shell_saves:
+                    spawned = await shell.start_pty(
+                        on_exit=on_exit_cleanup(self, on_exit),
+                        spawn_args=spawn_argv,
+                        extra_env=spawn_env,
+                        live_session_id=await self.live_session_id(shell),
                     )
+                    toplog.log(
+                        "agentic_process.load",
+                        "open PTY spawned process=%s spawned=%s ms=%.0f",
+                        self.id,
+                        spawned,
+                        (time.monotonic() - t0) * 1000,
+                    )
+                    if not spawned:
+                        worker_is_alive = await shell.worker_alive()
+                    if not worker_is_alive:
+                        execution_info = await shell.set_worker_pid_direct(cmd)
+                        logger.info(
+                            "AgenticProcess %s worker launched (direct PTY): pid=%s name=%r",
+                            self.id,
+                            execution_info.pid,
+                            execution_info.name,
+                        )
 
             if execution_info is not None:
                 self._record_worker_started_at(execution_info.started_at)
-                await worker_identity.record(self, execution_info.pid)
-                if shell is not None and self.driver.launch_screen is not None:
-                    _LAUNCH_WATCHES.add(
-                        task := asyncio.create_task(self._watch_launch_screen(shell, self.driver.launch_screen))
-                    )
-                    task.add_done_callback(_LAUNCH_WATCHES.discard)
+                await worker_identity.record(self, execution_info.pid, persist=False)
 
             # Completion detection is now driven by the TranscriptStreamer
             # subscriber (transcript_subscriber.py → on_transcript_change →
@@ -2320,7 +2385,45 @@ class AgenticProcess(Entity):
             self.last_started_hash = self._restart_snapshot(snapshot_payload)
             self.restart_required = False
             self.restart_changes = []
-            await self.save()
+            pending_attach_cn = shell.__dict__.pop("_pending_attach_cn", None) if shell is not None else None
+            if (deferred_shell_saves or pending_attach_cn is not None) and shell is not None:
+                # Coalesce Shell creation/update, ComputeNode child edge, and
+                # AgenticProcess save into ONE write transaction (canonical lock
+                # order: record_sync_guard before _one_write).
+                from flow_sdk.core.entity.entity_model import _VERIFIED_ABSENT, _one_write  # noqa: PLC0415
+                from flow_sdk.db.db_entity import OperationType  # noqa: PLC0415
+                from flow_sdk.fs_store.fs_record import record_sync_guard  # noqa: PLC0415
+
+                absent_ids: set[str] = set()
+                if _defer_initial_save and not self.exist_in_db:
+                    absent_ids.add(str(self.id))
+                if pending_attach_cn is not None:
+                    absent_ids.add(str(shell.id))
+                absent_token = _VERIFIED_ABSENT.set(absent_ids) if absent_ids else None
+                try:
+                    async with (
+                        record_sync_guard(self.get_type(), self.id),
+                        record_sync_guard(shell.get_type(), shell.id),
+                        _one_write(),
+                    ):
+                        await shell.save()
+                        if pending_attach_cn is not None:
+                            await pending_attach_cn.attach_child(shell, proven_new_child=True, notify=False)
+                        await self.save(_initial_save_owner)
+                finally:
+                    if absent_token is not None:
+                        _VERIFIED_ABSENT.reset(absent_token)
+                if pending_attach_cn is not None:
+                    await pending_attach_cn.emit_child_op(shell, OperationType.CHILD_CREATED)
+                    shell.__dict__["_attached_to_compute_node_id"] = str(pending_attach_cn.id)
+            else:
+                await self.save(_initial_save_owner)
+
+            if execution_info is not None and shell is not None and self.driver.launch_screen is not None:
+                _LAUNCH_WATCHES.add(
+                    task := asyncio.create_task(self._watch_launch_screen(shell, self.driver.launch_screen))
+                )
+                task.add_done_callback(_LAUNCH_WATCHES.discard)
 
             # The worker is live with the queued prompt as its launch arg; the
             # head is already off the queue. Record the completed injection and
@@ -2363,12 +2466,18 @@ class AgenticProcess(Entity):
                 "AgenticProcess %s start_pty cancelled (status=%s shell_id=%s)", self.id, self.status, self.shell_id
             )
             if launch_shell is not None:
-                await launch_shell.stop()
+                if launch_shell.__dict__.pop("_pending_attach_cn", None) is not None:
+                    from flow_sdk.core.entity.entity_model import defer_entity_save  # noqa: PLC0415
+
+                    with defer_entity_save(launch_shell.id):
+                        await launch_shell.stop()
+                else:
+                    await launch_shell.stop()
                 from flow_sdk.builtin.agentic_process.cli_drivers.credential_artifacts import cleanup
 
                 cleanup(self)
             self.apply_status(StatusEvent.LAUNCH_FAILED, code="cancelled")
-            await self.save()
+            await self.save(_initial_save_owner)
             self._requeue_undelivered(launched_head)
             raise
         except Exception as e:
@@ -2390,7 +2499,13 @@ class AgenticProcess(Entity):
             # seen during the reattach phase may host a live healthy worker.
             if launch_shell is not None:
                 try:
-                    await launch_shell.stop()
+                    if launch_shell.__dict__.pop("_pending_attach_cn", None) is not None:
+                        from flow_sdk.core.entity.entity_model import defer_entity_save  # noqa: PLC0415
+
+                        with defer_entity_save(launch_shell.id):
+                            await launch_shell.stop()
+                    else:
+                        await launch_shell.stop()
                     from flow_sdk.builtin.agentic_process.cli_drivers.credential_artifacts import cleanup
 
                     cleanup(self)
@@ -2415,7 +2530,7 @@ class AgenticProcess(Entity):
                 self.apply_status(StatusEvent.LAUNCH_FAILED, code=str(verdict.code))
             else:
                 self.latch_launch_failure(verdict, evidence=str(e))
-            await self.save()
+            await self.save(_initial_save_owner)
             self._requeue_undelivered(launched_head)
             return launch_refusal(str(e), verdict.wire(evidence=str(e)))
 
@@ -7231,6 +7346,8 @@ class AgenticProcess(Entity):
         such save — cheaper than a lost show, and shows are rare vs saves."""
         if not getattr(self, "exist_in_db", False):
             return
+        if self.__dict__.get("_skip_display_pin_preserve"):
+            return
         if self._is_display_authoritative():
             return
         current_context = self.context_data if isinstance(self.context_data, dict) else {}
@@ -8766,6 +8883,7 @@ class AgenticProcess(Entity):
         """Resolve project_id and workdir from DB ancestry."""
         from flow_sdk.builtin.project import Project
 
+        resolved_project = None
         if not self.project_id:
             if self.context_data.get("project_id"):
                 self._bind_project_id(self.context_data["project_id"])
@@ -8773,6 +8891,7 @@ class AgenticProcess(Entity):
                 ancestor = await Project.get_ancestor(self.typeid)
                 if ancestor:
                     self._bind_project_id(ancestor.id)
+                    resolved_project = ancestor
 
         # Before the @local catch-all, derive the project from this process's
         # own workdir (received/recovered processes have a cwd but no DB
@@ -8783,6 +8902,7 @@ class AgenticProcess(Entity):
             project = await Project.recover_by_path(self.workdir, mint_in_temp=False)
             if project:
                 self._bind_project_id(project.id)
+                resolved_project = project
 
         # Fall back to @local project when no ancestor project is found
         if not self.project_id:
@@ -8790,6 +8910,7 @@ class AgenticProcess(Entity):
             if not local_project:
                 raise RuntimeError("No project found for agentic process and no @local project available")
             self._bind_project_id(local_project.id)
+            resolved_project = local_project
 
         # Single fetch of the owning project: derive workdir (when unset) and
         # cache its context folders (``include_dirs``) so the sync
@@ -8798,17 +8919,35 @@ class AgenticProcess(Entity):
         # ``project.include_dirs`` take effect on the next launch.
         context_dirs: list[str] = []
         locale = None
-        if self.project_id:
+        project = resolved_project if (resolved_project and resolved_project.id == self.project_id) else None
+        if self.project_id and project is None:
+            from flow_sdk.request_context.foreground import get_scoped_read_cache  # noqa: PLC0415
+
+            _cache = get_scoped_read_cache()
+            if _cache is not None:
+                cached = self.__dict__.get("_project_entity")
+                if cached is not None and getattr(cached, "id", None) == self.project_id:
+                    project = cached
+                elif ("project_by_id", self.project_id) in _cache:
+                    project = _cache[("project_by_id", self.project_id)]
+        if self.project_id and project is None:
             project = await Project.get_by_id(self.project_id)
-            if project:
-                if not self.workdir and project.fs_storage_mount_path:
-                    self.workdir = str(project.fs_storage_mount_path)
-                context_dirs = list(getattr(project, "include_dirs", []) or [])
-                locale = getattr(project, "locale", None)
+        if project:
+            if not self.workdir and project.fs_storage_mount_path:
+                self.workdir = str(project.fs_storage_mount_path)
+            context_dirs = list(getattr(project, "include_dirs", []) or [])
+            locale = getattr(project, "locale", None)
+        object.__setattr__(self, "_project_entity", project)
         object.__setattr__(self, "_project_context_dirs", context_dirs)
         # Same fetch, same lifetime: the LANGUAGE system-prompt layer reads it
         # (``resolve_worker_language``) instead of fetching the project again.
         object.__setattr__(self, "_project_locale", locale)
+        if project is not None:
+            from flow_sdk.request_context.foreground import get_scoped_read_cache  # noqa: PLC0415
+
+            _cache = get_scoped_read_cache()
+            if _cache is not None:
+                _cache[("project_by_id", project.id)] = project
 
     @action.get(action_name="input-dir")
     async def get_input_dir(self):
@@ -8842,6 +8981,8 @@ class AgenticProcess(Entity):
         """
         if not session_id:
             return False
+        if self.__dict__.get("_fresh_session_id") == session_id:
+            return False
         try:
             return self.driver.has_resumable_session(self)
         except Exception:
@@ -8849,6 +8990,8 @@ class AgenticProcess(Entity):
 
     def _is_exist_claude_resume_session(self, session_id: str | None) -> bool:
         """Check if there's a resumable Claude session for this agentic process."""
+        if session_id and self.__dict__.get("_fresh_session_id") == session_id:
+            return False
         return self._discover_claude_record_session(session_id) is not None
 
     def _discover_claude_record_session(self, session_id: str | None) -> "FSRecord | None":
@@ -9756,7 +9899,13 @@ class AgenticProcess(Entity):
             candidate = parent.context_data.get("resume_session_id") if parent else None
         return None
 
-    async def _get_or_create_shell(self) -> "Shell":
+    async def _get_or_create_shell(
+        self,
+        *,
+        cli_options: Any = None,
+        is_resume: bool | None = None,
+        defer_save: bool = False,
+    ) -> "Shell":
         """Get existing shell by shell_id, or create a new one."""
         from flow_sdk.builtin.shell import Shell
 
@@ -9779,14 +9928,26 @@ class AgenticProcess(Entity):
         # AP ownership may still hold a slot in context_data; adopt it once.
         if not self.tab_order:
             legacy_prev = (self.context_data or {}).get("_prev_tab_order")
-            self.tab_order = legacy_prev if legacy_prev else await Shell.next_tab_order()
+            if legacy_prev:
+                self.tab_order = legacy_prev
+            else:
+                from flow_sdk.db.drivers.db_driver import get_db_driver  # noqa: PLC0415
+
+                db = get_db_driver()
+                if hasattr(db, "allocate_json_int_field"):
+                    self.tab_order = await db.allocate_json_int_field("shell", "tab_order")
+                elif hasattr(db, "max_json_int_field"):
+                    self.tab_order = (await db.max_json_int_field("shell", "tab_order")) + 1
+                else:
+                    self.tab_order = await Shell.next_tab_order()
         if isinstance(self.context_data, dict) and "_prev_tab_order" in self.context_data:
             self.context_data = {k: v for k, v in self.context_data.items() if k != "_prev_tab_order"}
         tab_order = self.tab_order
 
-        is_resume = self._is_exist_claude_resume_session(self.session_id) if self.session_id else False
+        if is_resume is None:
+            is_resume = self._is_exist_claude_resume_session(self.session_id) if self.session_id else False
         # Fork is Claude-only; ``fork_session_id`` is a base attr (None elsewhere).
-        cli_opts_local = getattr(self, "cli_options", None)
+        cli_opts_local = cli_options if cli_options is not None else getattr(self, "cli_options", None)
         is_fork = bool(cli_opts_local and cli_opts_local.fork_session_id)
         session_label = "fork" if is_fork else "resume" if is_resume else "new"
         worker_label = self.driver.name.capitalize() if self.driver else "Claude"
@@ -9814,7 +9975,34 @@ class AgenticProcess(Entity):
         if shell_id:
             shell_kwargs["id"] = shell_id
         shell = Shell(**shell_kwargs)
-        await shell.save()
+        if not shell_id:
+            from flow_sdk.request_context.foreground import get_scoped_read_cache
+
+            if defer_save:
+                shell.__dict__["_pending_attach_cn"] = cn
+                _cache = get_scoped_read_cache()
+                if _cache is not None:
+                    _cache[("shell_by_id", str(shell.id))] = shell
+                return shell
+
+            from flow_sdk.core.entity.entity_model import _VERIFIED_ABSENT, _one_write
+            from flow_sdk.db.db_entity import OperationType
+            from flow_sdk.fs_store.fs_record import record_sync_guard
+
+            _absent_token = _VERIFIED_ABSENT.set({str(shell.id)})
+            try:
+                async with record_sync_guard(shell.get_type(), shell.id), _one_write():
+                    await shell.save()
+                    await cn.attach_child(shell, proven_new_child=True, notify=False)
+                await cn.emit_child_op(shell, OperationType.CHILD_CREATED)
+                shell.__dict__["_attached_to_compute_node_id"] = str(cn.id)
+                _cache = get_scoped_read_cache()
+                if _cache is not None:
+                    _cache[("shell_by_id", str(shell.id))] = shell
+            finally:
+                _VERIFIED_ABSENT.reset(_absent_token)
+        else:
+            await shell.save()
         return shell
 
     def _make_pty_exit_callback(self) -> Callable[[int | None], None]:
