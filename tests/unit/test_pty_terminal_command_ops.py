@@ -15,6 +15,7 @@ mocked-provider tier as ``test_pty_api.py``. No real OS PTY is spawned:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -64,27 +65,31 @@ def eviction_registry(monkeypatch):
     """Lower the FIFO cap to a deterministic 4/evict-2, stub the registry seams so
     no OS PTY spawns, and snapshot/restore the shared ``pty_registry.states``.
 
-    Returns a namespace with ``evicted`` (keys passed to ``close_session``); the
-    test populates ``pty_registry.states`` itself, then asserts against it."""
+    Returns a namespace with ``evicted`` (keys passed to ``teardown_session``) and
+    ``drain()`` to await background cap-eviction tasks; the test populates
+    ``pty_registry.states`` itself, then asserts against it."""
     monkeypatch.setattr(pty_actions, "_PTY_CAP", 4)
     monkeypatch.setattr(pty_actions, "_PTY_EVICT_COUNT", 2)
 
     original_states = pty_registry.states
     evicted: list = []
 
-    async def _fake_close(key):
+    async def _fake_teardown(key, _session, *, compute_provider=None):
         evicted.append(key)
-        pty_registry.states.pop(key, None)
 
     async def _fake_generate(*_args, **_kwargs):
         # Reached only after eviction ran — stop here so no DB/disk work fires.
         raise _StopBeforeSpawn
 
-    monkeypatch.setattr(pty_registry, "close_session", _fake_close)
+    async def _drain():
+        if pty_actions._cap_evict_tasks:
+            await asyncio.gather(*list(pty_actions._cap_evict_tasks))
+
+    monkeypatch.setattr(pty_registry, "teardown_session", _fake_teardown)
     monkeypatch.setattr(pty_registry, "get_session", AsyncMock(return_value=None))
     monkeypatch.setattr(pty_registry, "generate_session", _fake_generate)
     try:
-        yield SimpleNamespace(evicted=evicted)
+        yield SimpleNamespace(evicted=evicted, drain=_drain)
     finally:
         pty_registry.states = original_states
 
@@ -261,14 +266,46 @@ async def test_pty_cap_evicts_oldest_first(eviction_registry):
     with pytest.raises(_StopBeforeSpawn):
         await node.start_machine_pty_session(shell_id="shell-new", connection_id="conn-1")
 
-    # Exactly the two oldest THIS-node keys were closed, oldest first.
-    assert eviction_registry.evicted == node_keys[:2]
-    # They are gone; the two newer node states and the other node survive.
+    # Immediately detached before spawn so cap accounting drops synchronously.
     assert node_keys[0] not in pty_registry.states
     assert node_keys[1] not in pty_registry.states
     assert node_keys[2] in pty_registry.states
     assert node_keys[3] in pty_registry.states
     assert other_key in pty_registry.states
+
+    # Background teardown closes the two oldest THIS-node keys, oldest first.
+    await eviction_registry.drain()
+    assert eviction_registry.evicted == node_keys[:2]
+
+
+@pytest.mark.asyncio
+async def test_pty_cap_eviction_does_not_block_spawn(eviction_registry, monkeypatch):
+    """Slow OS teardown during cap eviction must not block spawning the new PTY."""
+    node = _Node(MagicMock())
+    pty_registry.states = {}
+    node_keys = _seed_node_states(node, 4)
+
+    release = asyncio.Event()
+    torn_down: list = []
+
+    async def _slow_teardown(key, _session, *, compute_provider=None):
+        await release.wait()
+        torn_down.append(key)
+
+    monkeypatch.setattr(pty_registry, "teardown_session", _slow_teardown)
+    node.compute_provider.get_or_create_pty_session = AsyncMock(return_value={"pid": 1})
+
+    # Reaches spawn while teardown is still blocked on ``release``.
+    with pytest.raises(_StopBeforeSpawn):
+        await node.start_machine_pty_session(shell_id="shell-new", connection_id="conn-1")
+
+    assert torn_down == []
+    assert node_keys[0] not in pty_registry.states
+    assert node_keys[1] not in pty_registry.states
+
+    release.set()
+    await eviction_registry.drain()
+    assert torn_down == node_keys[:2]
 
 
 @pytest.mark.asyncio
