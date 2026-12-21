@@ -198,6 +198,16 @@ function formatGmailTime(iso?: string | Date | null): string {
   return DATE_FMT.format(d);
 }
 
+/** Remember the channel pick on this machine; storage that is unavailable keeps it for this visit only. */
+function storeChannels(key: string | null, keys: string[]): void {
+  if (!key) return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(keys));
+  } catch {
+    // Storage is unavailable.
+  }
+}
+
 // ── Conversation list row (Gmail thread row) ────────────────────────────────
 // Single line: [sender(s)] [subject — snippet…] [time]
 // Click anywhere on the row opens the conversation via its dockPointer.
@@ -1039,13 +1049,7 @@ export function StreamInboxView({
   );
   const setChannelFilter = useCallback(
     (next: Set<string>) => {
-      if (!initialChannel && channelStoreKey) {
-        try {
-          window.localStorage.setItem(channelStoreKey, JSON.stringify([...next]));
-        } catch {
-          // Storage is unavailable: the pick holds for this visit only.
-        }
-      }
+      if (!initialChannel) storeChannels(channelStoreKey, [...next]);
       // "Every channel" is written out (`channel=all`) whenever the URL alone would not say it: with a default
       // channel, or with a remembered pick — dropping an absent param leaves the URL unchanged, so the
       // remembered pick would keep showing.
@@ -1121,21 +1125,24 @@ export function StreamInboxView({
     [fromWidth, commitFromWidth],
   );
   const columnFilterActive = isColumnFilterActive(columnFilter);
-  // The rail's Stream Inbox icon: back to every message, no filter of any kind. Only the user's own
-  // stream listens; a fresh mount already starts unfiltered.
+  // The rail's Stream Inbox icon: back to every message, no filter of any kind — the channel pick this
+  // machine remembers included. Only the user's own stream listens.
   useUiActionRequest(embedded || agentId || sourceId ? [] : ['stream-inbox.reset'], () => {
+    storeChannels(channelStoreKey, []);
     if (
       currentDock &&
       (currentDock.streamInboxView !== 'all' ||
         currentDock.streamInboxSearch ||
         currentDock.pageBefore ||
         currentDock.streamInboxChannels !== null ||
+        channelFilter.size > 0 ||
         columnFilterActive)
     )
       navigation.openDock(
         currentDock
           .withStreamInboxFilters({ view: 'all', search: '' })
-          .withStreamInboxChannels([])
+          // A pick that was only remembered leaves no param to drop, so "every channel" is written out.
+          .withStreamInboxChannels([], channelFilter.size > 0 && rawChannels === undefined)
           .withStreamInboxColumns(NO_COLUMN_FILTER),
       );
     setColumnInput(NO_COLUMN_FILTER);
@@ -1854,6 +1861,7 @@ export function StreamInboxView({
             specFor={specFor}
             selected={channelFilter}
             onSelectedChange={setChannelFilter}
+            delivered={withConversations}
             className="shrink-0"
             leading={leadingMarks}
           />

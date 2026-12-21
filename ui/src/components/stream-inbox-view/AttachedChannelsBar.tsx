@@ -64,7 +64,7 @@ import { CallControls } from '@src/components/voice/CallControls';
 import {
   ATTENTION,
   attentionReason,
-  isListening,
+  type ChannelMark as MarkState,
   markOf,
   needsPerson,
   attentionHeadline,
@@ -127,14 +127,15 @@ function useBuiltInEmailOffered(agent: TypeId | null | undefined): boolean {
 
 type SpecFor = (provider: string) => DataDriver | undefined;
 
-/** Sources of one channel kind, sharing a mark: lit when any of them listens, dashed when all are
- *  paused. A source a person must act on is never among them — it is in the warnings chip. */
+/** Sources of one channel kind, sharing a mark: lit when any of them listens, badged with a warning
+ *  when none listens and one needs a person, dashed when all are paused. A source a person must act
+ *  on is also counted in the warnings chip. */
 interface ChannelGroup {
   key: string;
   provider: string;
   channel: string;
   sources: DataSource[];
-  state: 'on' | 'off';
+  state: MarkState;
 }
 export function groupChannels(rows: DataSource[]): ChannelGroup[] {
   const groups = new Map<string, DataSource[]>();
@@ -145,7 +146,8 @@ export function groupChannels(rows: DataSource[]): ChannelGroup[] {
   }
   return [...groups.entries()]
     .map(([key, sources]) => {
-      const state = sources.some(isListening) ? ('on' as const) : ('off' as const);
+      const marks = sources.map((s) => markOf(attentionReason(s)));
+      const state: MarkState = marks.includes('on') ? 'on' : marks.includes('parked') ? 'parked' : 'off';
       return { key, provider: sources[0].provider, channel: sources[0].channel, sources, state };
     })
     .sort((a, b) => a.key.localeCompare(b.key));
@@ -175,6 +177,9 @@ interface Props {
   /** Channel keys (`channelKeyOf`) the list is narrowed to; empty = everything. Absent with
    *  `onSelectedChange` where there is no list to narrow (the agent page). */
   selected?: ReadonlySet<string>;
+  /** Ids of the sources that hold a conversation. A source a person must act on keeps its mark when it
+   *  is one of them, or while the list is narrowed to it — so its filter can always be turned off. */
+  delivered?: ReadonlySet<string>;
   onSelectedChange?: (next: Set<string>) => void;
   /** Where there is no list to narrow, a mark press goes here with the channel's key instead of
    *  toggling the filter — the caller opens the owner's stream inbox on that channel. */
@@ -194,6 +199,7 @@ export function AttachedChannelsBar({
   builtIns = BUILT_IN_CHANNELS,
   added,
   selected = NO_SELECTION,
+  delivered,
   onSelectedChange,
   onMarkPress,
   className,
@@ -205,11 +211,15 @@ export function AttachedChannelsBar({
   const [adding, setAdding] = useState<{ initial?: ChannelOffer } | null>(null);
   const { deleting, setDeleting, remove, confirm } = useSourceDelete();
   const filtering = selected.size > 0;
-  // A source a person must act on is counted in the chip; the marks are the rest.
+  // A source a person must act on is counted in the chip. It keeps its mark once it holds a
+  // conversation, and while the list is narrowed to it.
   const { flagged, groups } = useMemo(() => {
     const flagged = rows.filter(needsPerson);
-    return { flagged, groups: groupChannels(rows.filter((s) => !flagged.includes(s))) };
-  }, [rows]);
+    const marked = rows.filter(
+      (s) => !needsPerson(s) || delivered?.has(s.id ?? '') || selected.has(channelKeyOf(s)),
+    );
+    return { flagged, groups: groupChannels(marked) };
+  }, [rows, delivered, selected]);
   const { t: tr } = useLingui();
   const addedTips = useMemo(
     () => added ?? addedChannels(rows, specFor, () => tr`This channel is already added`),
@@ -551,7 +561,7 @@ function ChannelMark({
   const title = channelTitle(spec, group.provider);
   // Inline, not a helper taking `t`: the lingui macro only compiles a `t` it can
   // see come from `useLingui()`.
-  const stateLabel = state === 'on' ? t`listening` : t`paused`;
+  const stateLabel = state === 'on' ? t`listening` : state === 'parked' ? t`needs attention` : t`paused`;
   return (
     <HoverCard {...MARK_HOVER}>
       <HoverCardTrigger asChild>
@@ -581,6 +591,14 @@ function ChannelMark({
               data-testid="attached-channel-on"
             >
               <Check className="size-2" strokeWidth={4} />
+            </span>
+          )}
+          {state === 'parked' && (
+            <span
+              className={cn(MARK_BADGE, 'grid size-3.5 place-items-center bg-yellow-500 text-white')}
+              data-testid="attached-channel-warning"
+            >
+              <TriangleAlert className="size-2" strokeWidth={3} />
             </span>
           )}
           {count > 1 && (
