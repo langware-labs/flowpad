@@ -58,7 +58,7 @@ statements:
     about:
       - flow_sdk/core/oauth/provider_registry.py
 requirements:
-  - text: The Connections screen starts a first sign-in for any group and can pass scopes; the SDK Connection takes an account and its token() honours group and account; a Credential's sign-in method sends its declared scopes.
+  - text: The Connections screen starts a first sign-in for any group and can pass scopes; the SDK Connection takes an account and its token() honours group and account.
   - text: The Connections screen shows a group's row whether or not the default group is held, and local connectors show their account.
   - text: Google's scopes leave the desktop registry and a source's scopes are bounded by the hub catalogue's group; the hub declares them once; LocalOAuthProvider gets groups.
   - text: The desktop test checks each declared scope against its named group, for every connector; outlook, teams and github_pr name a group.
@@ -245,7 +245,6 @@ statements:
     issues:
       - 'Coverage is answered in four places: coverage (flow_sdk/core/connections/specs.py), missing_granted (flow_sdk/core/oauth/provider_registry.py), an inline copy in DataSource._missing_grant (flow_sdk/builtin/data_source.py) and an inline check in connect (flow_sdk/core/connections/orchestrator.py).'
       - 'Three callers pick needed scopes their own way: DataSource.connections (flow_sdk/builtin/data_source.py), requirements_of_source (flow_sdk/builtin/source_requirements.py) and _scopes_of (flow_sdk/core/setup/wanted_scopes.py).'
-      - The scopes of a Credential's connection sign-in method are in none of them; they are checked separately in oauth_states (flow_sdk/builtin/credential_status.py).
     about:
       - flow_sdk/core/oauth/provider_registry.py
       - flow_sdk/connections.py
