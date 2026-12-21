@@ -53,6 +53,14 @@ class Editing(Protocol):
 
 
 @runtime_checkable
+class Taking(Protocol):
+    """The delivery reaches the application through a door of the channel's own (an HTTP chat request goes
+    through its endpoint, not the webhook route): the double carries it there."""
+
+    async def take(self, source: Any, delivered: dict) -> None: ...
+
+
+@runtime_checkable
 class CallDouble(Protocol):
     """A line somebody can call, for a channel whose capabilities declare ``calls``. Entered with
     ``async with``. ``offer`` is what a caller starts a call with; ``ring`` places one and answers the
@@ -74,4 +82,4 @@ class CallDouble(Protocol):
     async def ring(self, driver: Any, row: Any) -> Any: ...
 
 
-__all__ = ["CallDouble", "ChannelDouble", "Editing", "Failing", "Removing"]
+__all__ = ["CallDouble", "ChannelDouble", "Editing", "Failing", "Removing", "Taking"]

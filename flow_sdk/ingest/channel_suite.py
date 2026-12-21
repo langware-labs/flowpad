@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
 from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, Threads
-from flow_sdk.sources.testing.double import ChannelDouble, Failing
+from flow_sdk.sources.testing.double import ChannelDouble, Failing, Taking
 
 #: Messages in a burst: several pages on every channel.
 BURST = 500
@@ -28,11 +28,13 @@ class Subject:
     capabilities: ChannelCapabilitiesSpec
 
     async def take(self, delivered: dict) -> None:
-        """Ingest one delivery the way the backend does: the push chokepoint, or a poll pass."""
+        """Ingest one delivery the way the backend does: the channel's own door, the push chokepoint, or a poll pass."""
         from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
         from flow_sdk.ingest.sync import sync_source  # noqa: PLC0415
 
-        if delivered.get("path"):
+        if isinstance(self.double, Taking):
+            await self.double.take(self.source, delivered)
+        elif delivered.get("path"):
             raw = delivered["body"]
             await DataDriver.loaded(self.double.provider).ingest_pushed(
                 self.source, json.loads(raw), headers=delivered["headers"], raw=raw
