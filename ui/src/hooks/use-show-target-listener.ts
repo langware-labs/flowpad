@@ -19,15 +19,8 @@ import { useCallback, useEffect, useRef } from 'react';
  * tab exists, even if the workspace is in the background. A session on Vibe auto
  * enters the workspace on its first live show.
  *
- * **It never navigates.** A show is the agent saying "this is ready", not "drop
- * what you are doing" — and unlike vibe's pane repaint, navigating here would
- * yank a user who is mid-task in another tab. The intent is carried instead by
- * a brief glow on the destination tab and the Shown chip on the process's
- * bottom ribbon (beside Open Plan). Three problems
- * fall away with the navigation: a background agent cannot interrupt anyone,
- * `on_show`'s broadcast to EVERY client (browser tabs, `/win` popouts, the
- * desktop shell) becomes idempotent — minting one deterministic row N times is
- * still one row and zero navigations — and there is no race with a route loader.
+ * Only a plain session on this screen follows its own live show. Other windows
+ * and background sessions update the tab list without moving anyone's focus.
  */
 /** Stable identity — `useEntityOps` re-subscribes when this changes. */
 const PROCESS_TYPES = [AgenticProcess.type];
@@ -91,17 +84,20 @@ async function enterVibeForShow(
   processId: string,
   target: ShowTarget,
   placement: ShowPlacement,
-  nav: { navigation: ReturnType<typeof useDockNavigation>['navigation']; currentDock: DockPointer | null },
+  navRef: { current: Pick<ReturnType<typeof useDockNavigation>, 'navigation' | 'currentDock'> },
 ): Promise<DockPointer> {
   const host = new TypeId(AgenticProcess.type, processId).toString();
+  if (!tabManager.sessionTab(processId)) await tabManager.refresh();
+  const sessionTab = tabManager.sessionTab(processId);
+  if (!sessionTab || sessionTab.id !== placement.tab_id) throw new Error('Session is no longer open');
+  await makeVibeTab(sessionTab);
+  const nav = navRef.current;
   if (plainSessionOnScreen(nav.currentDock, processId)) {
     const shown = openActiveDisplay({ target, ...nav, host, projectId: placement.project_id, push: true });
     if (!shown) void nav.navigation.enterVibe({ processId });
   }
   // Minted here as well, on screen or not: with shows in quick succession a navigation is
   // replaced by the next before its loader runs, and the item it named would get no tab.
-  const sessionTab = tabManager.sessionTab(processId);
-  if (sessionTab) makeVibeTab(sessionTab);
   const child = activeDisplayDock(target, { host, projectId: placement.project_id });
   // Terminal targets are child tabs, outside the active display route.
   const dock = child ?? dockForDisplayTarget(target)?.withHost(host);
@@ -199,7 +195,7 @@ export function useShowTargetListener(): void {
       if (entering) enteredRef.current.add(processId);
       const result = confirmPlacement(
         entering
-          ? enterVibeForShow(processId, target, placement, navRef.current)
+          ? enterVibeForShow(processId, target, placement, navRef)
           : showTarget(processId, target, placement, slot!),
       );
       handledRef.current.set(processId, { key, sawLive: live, result });

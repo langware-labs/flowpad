@@ -1008,11 +1008,8 @@ class AgenticProcess(Entity):
         default=None,
         sharing=Sharing.PRIVATE,
         description=(
-            "Last UI view mode this session was viewed in (vibe|standard|advanced|dev). "
-            "Per-SESSION memory: opening the session applies this mode. Written only by "
-            "the client's view-mode memory policy (VIEW_MODE_STORE, default: on a mode "
-            "switch), so switching modes no longer repaints every other session. Mirrors "
-            "``Project.last_mode``; per-device UI state, so it does not travel to the hub."
+            "Session layout selected at tab creation or by an explicit tab transition. "
+            "Per-device UI state. A visit only reads it."
         ),
     )
     visible: bool = APIField(
@@ -1043,7 +1040,7 @@ class AgenticProcess(Entity):
         """``status`` / ``dismissed`` / ``needs_you`` keep their stored value unless THIS instance moved
         them (``_project_status``): a save holding a copy read before a turn ended cannot write the
         old status back. Only the naming transaction may change an initialized naming state, and
-        only the client's own ``update`` may change ``last_mode`` — a server save
+        only a tab transition may change ``last_mode`` — a server save
         holds an instance loaded before the user switched modes (``switch-mode`` →
         ``exit()`` wrote the old mode back). ``last_active_at`` is written only by
         ``activate`` (``stamp_last_active_at``): a turn's own save holds the process
@@ -1051,13 +1048,11 @@ class AgenticProcess(Entity):
         found the chat and every open started a new one."""
         naming = ("name", "naming_state", "auto_rename") if current_data.get("naming_state") is not None else ()
         stamped = ("last_active_at",) if current_data.get("last_active_at") is not None else ()
-        info = get_current_request_info()
-        client_update = info is not None and info.action == "update"
         written = self.__dict__.pop("_status_written", False)
         projected = () if written or not current_data else _STATUS_FIELDS
         # One writer each: worker_identity, recap_trigger.
         projected = (*projected, "worker_proc", "recap") if current_data else projected
-        return (*projected, *naming, *stamped) if client_update else (*projected, *naming, *stamped, "last_mode")
+        return (*projected, *naming, *stamped, "last_mode")
 
     # ── Status: one writer ────────────────────────────────────────────────────
 

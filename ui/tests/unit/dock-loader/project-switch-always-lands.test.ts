@@ -149,8 +149,13 @@ it("opening a session that showed another project's app lands on a strip holding
     fakeTabStore(),
     (req) => (req.method === 'GET' && req.path === '/graph/project' ? projectList() : undefined),
   ]);
-  // The live show, as `use-show-target-listener` files it.
-  await presentDockTab(activeDisplayDock(target, { host, projectId: LEFT })!, { projectId: LEFT });
+  // The live show belongs to this workspace even though the app belongs to another project.
+  await presentDockTab(DockPointer.forVibeSession(SESSION), { projectId: LEFT });
+  const parent = tabManager.sessionTab(SESSION)!;
+  await presentDockTab(activeDisplayDock(target, { host, projectId: LEFT })!, {
+    projectId: LEFT,
+    parentTabId: parent.id,
+  });
 
   let url = `/dock/vibe/${host}?scope-mode=project&scope-activeProjectId=${LEFT}`;
   let outcome = await runDockLoader(url);

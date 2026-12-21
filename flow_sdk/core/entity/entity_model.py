@@ -3438,7 +3438,7 @@ class Entity(DBEntity):
 
             for tab in await _tabs_for_target(entity_type, str(entity_id)):
                 if getattr(tab, "visible", False):
-                    await tab.close()
+                    await tab.close(stop_target=True)
         except Exception as tab_exc:
             import logging
 

@@ -588,23 +588,17 @@ export function useProjectListMenu({
   // row disappears as a CONSEQUENCE, not as a separate step: the menu is built
   // from open tabs, so a project with none is no longer listed.
   //
-  // Order matters when emptying the CURRENT scope. Leaving first (while its tabs
-  // still exist) keeps this URL-first (CLAUDE.md) — the destination is resolved
-  // from live rows, then the loader re-scopes. Closing first would strand the URL
-  // on a tab that no longer exists and leave the resolver nothing to pick. Global
-  // is the honest landing: the project being emptied cannot be the destination.
-  // Emptying the scope you are in is also the one close that ends your MEMBERSHIP
-  // of it, which is why this leaves via `leaveProjectScope` (it owns the context
-  // clear no loader can) rather than merely navigating.
-  //
+  // Cancel keeps the current scope. Resolve the destination only after a choice.
+  // A stop also waits for the server to accept the confirmed runtime identities.
   // The Global row's X is the same verb: Global is always the CURRENT scope when
   // its row shows, so it always leaves first — onto the all-scoped Home (see
   // `globalHomeDock` for why not a bare one).
-  const closeScope = async (rowId: string, leave: DockPointer | null, close: () => Promise<void>) => {
+  const closeScope = async (rowId: string, leave: (() => DockPointer | Promise<DockPointer>) | null, close: TabProjectBucket['closeAll']) => {
     setClosingId(rowId);
     try {
-      if (leave) navigation.openDock(leave);
-      await close();
+      await close(async () => {
+        if (leave) navigation.openDock(await leave());
+      });
     } catch (error) {
       notify.error({
         title: t`Couldn't close the tabs`,
@@ -618,10 +612,10 @@ export function useProjectListMenu({
   const handleCloseProject = async (bucket: TabProjectBucket) =>
     closeScope(
       bucket.projectId,
-      bucket.projectId === currentProjectId ? await leaveProjectScope(currentDock) : null,
+      bucket.projectId === currentProjectId ? () => leaveProjectScope(currentDock) : null,
       bucket.closeAll,
     );
-  const handleCloseGlobal = () => closeScope(GLOBAL_ROW_ID, globalHomeDock(), closeGlobal);
+  const handleCloseGlobal = () => closeScope(GLOBAL_ROW_ID, globalHomeDock, closeGlobal);
 
   // Selecting the Global row re-focuses the Global scope (it's only shown while
   // Global is already current). URL-first: resolve the most-recently-active
@@ -891,7 +885,10 @@ function HubProjectList({ menu }: { menu: ProjectListMenu }) {
 }
 
 export function ProjectListPopoverContent({ menu }: { menu: ProjectListMenu }) {
-  if (!dataContext.caps.localFiles) return <HubProjectList menu={menu} />;
+  return dataContext.caps.localFiles ? <DesktopProjectList menu={menu} /> : <HubProjectList menu={menu} />;
+}
+
+function DesktopProjectList({ menu }: { menu: ProjectListMenu }) {
   const {
     buckets,
     currentProjectId,

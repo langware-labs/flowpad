@@ -7536,6 +7536,7 @@ msgstr "לא ניתן לעדכן כרגע — מוצגת הרשימה שסונכ
 #: src/pages/hub-home/ShareSandboxDialog.tsx
 #: src/pages/hub-home/TurnOnRemoteControlDialog.tsx
 #: src/pages/live-status/LiveStatus.tsx
+#: src/tabs/close-running-tabs.tsx
 msgid "Cancel"
 msgstr "ביטול"
 
@@ -8813,6 +8814,7 @@ msgstr "משבוט…"
 #: src/components/ui/media-lightbox.tsx
 #: src/components/ui/sheet.tsx
 #: src/components/version-popover/diagnosis-report-modal.tsx
+#: src/navigation/NavigationActions.ts
 #: src/notifications/ErrorDetailsDialog.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
@@ -10345,6 +10347,10 @@ msgstr "לא היה ניתן לשנות את מצב הפרטיות"
 msgid "Could not change role"
 msgstr "לא ניתן היה לשנות את התפקיד"
 
+#: src/navigation/NavigationActions.ts
+msgid "Could not change session mode"
+msgstr "לא ניתן היה לשנות את מצב הסשן"
+
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Could not change tags"
@@ -10852,6 +10858,10 @@ msgstr "לא ניתן לטעון את תוכנית הטוקנים שלך."
 msgid "Could not mark it done"
 msgstr "סימון כהושלם נכשל"
 
+#: src/navigation/NavigationActions.ts
+msgid "Could not move the document into Vibe"
+msgstr "לא ניתן היה להעביר את המסמך למצב Vibe"
+
 #: src/components/project-home/ProjectHomeMenu.tsx
 msgid "Could not move the project"
 msgstr "לא ניתן להעביר את הפרויקט"
@@ -10897,9 +10907,17 @@ msgstr "לא ניתן לפתוח את ההגדרה"
 msgid "Could not open skill"
 msgstr "לא הצליח לפתוח כישור"
 
+#: src/navigation/NavigationActions.ts
+msgid "Could not open the chat"
+msgstr "לא ניתן היה לפתוח את הצ'אט"
+
 #: src/components/assets/editor/chart/useOpenChart.ts
 msgid "Could not open the data schema"
 msgstr "לא ניתן היה לפתוח את סכמת הנתונים"
+
+#: src/navigation/NavigationActions.ts
+msgid "Could not open the document in this chat"
+msgstr "לא ניתן היה לפתוח את המסמך בצ'אט הזה"
 
 #: src/components/data-sources/OpenFolderButton.tsx
 msgid "Could not open the folder"
@@ -11696,6 +11714,7 @@ msgid "Couldn't clone that repository: it doesn't exist, or it is private and Gi
 msgstr "לא ניתן לשכפל את המאגר: הוא לא קיים, או שהוא פרטי ו-GitHub אינו מחובר לחשבון שלכם."
 
 #: src/components/terminal/project-list-menu.tsx
+#: src/tabs/close-running-tabs.tsx
 msgid "Couldn't close the tabs"
 msgstr "לא ניתן לסגור את הכרטיסיות"
 
@@ -19787,6 +19806,10 @@ msgstr "להשאיר את שלי"
 msgid "Keep off"
 msgstr "להשאיר כבוי"
 
+#: src/tabs/close-running-tabs.tsx
+msgid "Keep running"
+msgstr "סגרו בלי לעצור"
+
 #: src/components/assets/editor/revisions/MarkdownReviewDiff.tsx
 msgid "Keep text"
 msgstr "שמירת הטקסט"
@@ -19810,6 +19833,10 @@ msgstr ""
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Keep the values in"
 msgstr ""
+
+#: src/tabs/close-running-tabs.tsx
+msgid "Keep these sessions running?"
+msgstr "להשאיר את הסשנים האלה פעילים?"
 
 #: src/components/assets/confirm-project-delete.ts
 msgid "Keeping chat history can make this project reappear when projects are scanned."
@@ -30431,6 +30458,10 @@ msgstr "רעננו סטטיסטיקות"
 msgid "Refresh status"
 msgstr "רעננו סטטוס"
 
+#: src/navigation/NavigationActions.ts
+msgid "Refresh the session and try again."
+msgstr "רעננו את הסשן ונסו שוב."
+
 #: src/components/graph-view/GraphView.tsx
 msgid "Refreshing…"
 msgstr "מתבצע רענון…"
@@ -31835,6 +31866,10 @@ msgstr "יש לבדוק כל נכס מצורף ולבחור כיצד להתקי�
 #: src/components/chats-navigator/ChatHistoryRow.tsx
 msgid "Review prompts"
 msgstr "סקירת פרומפטים"
+
+#: src/tabs/close-running-tabs.tsx
+msgid "Review the current sessions and try again."
+msgstr "בדקו את הסשנים הנוכחיים ונסו שוב."
 
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
 msgid "Review the shared project and install it."
@@ -36554,6 +36589,10 @@ msgstr "עדיין עובד — ממתין לענן. זה עשוי לקחת דק
 msgid "Stop"
 msgstr "עצרו"
 
+#: src/tabs/close-running-tabs.tsx
+msgid "Stop and close"
+msgstr "עצרו וסגרו"
+
 #: src/components/entity-execution-panel/BackgroundWorkChip.tsx
 msgid "Stop background work"
 msgstr "עצרו עבודת רקע"
@@ -36628,6 +36667,10 @@ msgstr ""
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "Stopped while waiting · nothing saved"
 msgstr ""
+
+#: src/tabs/close-running-tabs.tsx
+msgid "Stopping a session interrupts its work. You can close its tab and keep it running."
+msgstr "עצירת סשן מפסיקה את העבודה בו. אפשר לסגור את הכרטיסייה ולהשאיר את הסשן פעיל."
 
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Storage"
@@ -37851,6 +37894,10 @@ msgstr "בפרסום האחרון לא ניתן היה להעלות את המס�
 msgid "The document could not be read."
 msgstr "לא ניתן היה לקרוא את המסמך."
 
+#: src/navigation/NavigationActions.ts
+msgid "The document was not attached. Its original tab remains open."
+msgstr "המסמך לא צורף. הכרטיסייה המקורית עדיין פתוחה."
+
 #. placeholder {0}: String(desktopUpdate?.error)
 #: src/components/version-popover/version-popover.tsx
 msgid "The download failed: {0}"
@@ -38348,6 +38395,10 @@ msgstr "השרת רץ כעת בגרסה v{runningVersion}; הדף הזה עדי�
 #: src/components/lens-viewer/shared/transcript-features/AnalysisControls.tsx
 msgid "The session has new activity since the last analysis — run a fresh one (previous runs are kept)"
 msgstr "לסשן יש פעילות חדשה מאז הניתוח האחרון — הריצו ניתוח חדש (הניתוחים הקודמים נשמרים)"
+
+#: src/navigation/NavigationActions.ts
+msgid "The session is no longer open."
+msgstr "הסשן כבר לא פתוח."
 
 #: src/components/entity-execution-panel/EntityExecutionPanel.tsx
 msgid "The session is still connecting — try again in a moment."

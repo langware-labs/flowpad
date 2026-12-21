@@ -7536,6 +7536,7 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/pages/hub-home/ShareSandboxDialog.tsx
 #: src/pages/hub-home/TurnOnRemoteControlDialog.tsx
 #: src/pages/live-status/LiveStatus.tsx
+#: src/tabs/close-running-tabs.tsx
 msgid "Cancel"
 msgstr "Cancel"
 
@@ -8813,6 +8814,7 @@ msgstr "Cloning…"
 #: src/components/ui/media-lightbox.tsx
 #: src/components/ui/sheet.tsx
 #: src/components/version-popover/diagnosis-report-modal.tsx
+#: src/navigation/NavigationActions.ts
 #: src/notifications/ErrorDetailsDialog.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
@@ -10345,6 +10347,10 @@ msgstr "Could not change privacy mode"
 msgid "Could not change role"
 msgstr "Could not change role"
 
+#: src/navigation/NavigationActions.ts
+msgid "Could not change session mode"
+msgstr "Could not change session mode"
+
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Could not change tags"
@@ -10852,6 +10858,10 @@ msgstr "Could not load your token plan."
 msgid "Could not mark it done"
 msgstr "Could not mark it done"
 
+#: src/navigation/NavigationActions.ts
+msgid "Could not move the document into Vibe"
+msgstr "Could not move the document into Vibe"
+
 #: src/components/project-home/ProjectHomeMenu.tsx
 msgid "Could not move the project"
 msgstr "Could not move the project"
@@ -10897,9 +10907,17 @@ msgstr "Could not open setup"
 msgid "Could not open skill"
 msgstr "Could not open skill"
 
+#: src/navigation/NavigationActions.ts
+msgid "Could not open the chat"
+msgstr "Could not open the chat"
+
 #: src/components/assets/editor/chart/useOpenChart.ts
 msgid "Could not open the data schema"
 msgstr "Could not open the data schema"
+
+#: src/navigation/NavigationActions.ts
+msgid "Could not open the document in this chat"
+msgstr "Could not open the document in this chat"
 
 #: src/components/data-sources/OpenFolderButton.tsx
 msgid "Could not open the folder"
@@ -11696,6 +11714,7 @@ msgid "Couldn't clone that repository: it doesn't exist, or it is private and Gi
 msgstr "Couldn't clone that repository: it doesn't exist, or it is private and GitHub isn't connected to your account."
 
 #: src/components/terminal/project-list-menu.tsx
+#: src/tabs/close-running-tabs.tsx
 msgid "Couldn't close the tabs"
 msgstr "Couldn't close the tabs"
 
@@ -19787,6 +19806,10 @@ msgstr "Keep mine"
 msgid "Keep off"
 msgstr "Keep off"
 
+#: src/tabs/close-running-tabs.tsx
+msgid "Keep running"
+msgstr "Keep running"
+
 #: src/components/assets/editor/revisions/MarkdownReviewDiff.tsx
 msgid "Keep text"
 msgstr "Keep text"
@@ -19810,6 +19833,10 @@ msgstr "Keep the reminder with these changes"
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Keep the values in"
 msgstr "Keep the values in"
+
+#: src/tabs/close-running-tabs.tsx
+msgid "Keep these sessions running?"
+msgstr "Keep these sessions running?"
 
 #: src/components/assets/confirm-project-delete.ts
 msgid "Keeping chat history can make this project reappear when projects are scanned."
@@ -30431,6 +30458,10 @@ msgstr "Refresh stats"
 msgid "Refresh status"
 msgstr "Refresh status"
 
+#: src/navigation/NavigationActions.ts
+msgid "Refresh the session and try again."
+msgstr "Refresh the session and try again."
+
 #: src/components/graph-view/GraphView.tsx
 msgid "Refreshing…"
 msgstr "Refreshing…"
@@ -31835,6 +31866,10 @@ msgstr "Review each attached asset and choose how to install it."
 #: src/components/chats-navigator/ChatHistoryRow.tsx
 msgid "Review prompts"
 msgstr "Review prompts"
+
+#: src/tabs/close-running-tabs.tsx
+msgid "Review the current sessions and try again."
+msgstr "Review the current sessions and try again."
 
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
 msgid "Review the shared project and install it."
@@ -36554,6 +36589,10 @@ msgstr "Still working — waiting on the cloud. This can take a minute."
 msgid "Stop"
 msgstr "Stop"
 
+#: src/tabs/close-running-tabs.tsx
+msgid "Stop and close"
+msgstr "Stop and close"
+
 #: src/components/entity-execution-panel/BackgroundWorkChip.tsx
 msgid "Stop background work"
 msgstr "Stop background work"
@@ -36628,6 +36667,10 @@ msgstr "Stopped while fetching page {0} · nothing saved"
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "Stopped while waiting · nothing saved"
 msgstr "Stopped while waiting · nothing saved"
+
+#: src/tabs/close-running-tabs.tsx
+msgid "Stopping a session interrupts its work. You can close its tab and keep it running."
+msgstr "Stopping a session interrupts its work. You can close its tab and keep it running."
 
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Storage"
@@ -37851,6 +37894,10 @@ msgstr "The document could not be put on the hub the last time it was published.
 msgid "The document could not be read."
 msgstr "The document could not be read."
 
+#: src/navigation/NavigationActions.ts
+msgid "The document was not attached. Its original tab remains open."
+msgstr "The document was not attached. Its original tab remains open."
+
 #. placeholder {0}: String(desktopUpdate?.error)
 #: src/components/version-popover/version-popover.tsx
 msgid "The download failed: {0}"
@@ -38348,6 +38395,10 @@ msgstr "The server now runs v{runningVersion}; this page is still v{pageVersion}
 #: src/components/lens-viewer/shared/transcript-features/AnalysisControls.tsx
 msgid "The session has new activity since the last analysis — run a fresh one (previous runs are kept)"
 msgstr "The session has new activity since the last analysis — run a fresh one (previous runs are kept)"
+
+#: src/navigation/NavigationActions.ts
+msgid "The session is no longer open."
+msgstr "The session is no longer open."
 
 #: src/components/entity-execution-panel/EntityExecutionPanel.tsx
 msgid "The session is still connecting — try again in a moment."

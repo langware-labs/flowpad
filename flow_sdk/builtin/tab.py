@@ -27,7 +27,7 @@ import contextlib
 import json as _json
 import logging
 import uuid
-from typing import Any, Callable, ClassVar, FrozenSet
+from typing import Any, Callable, ClassVar, FrozenSet, Literal
 
 from flow_sdk.actions.action_registry import action as _action_registry
 from flow_sdk.api.api_types.api_field import APIField, NoDBAPIField, Persist
@@ -41,6 +41,7 @@ from flow_sdk.builtin.tab_order import (
 from flow_sdk.core import Entity
 from flow_sdk.core.dock_address import VIEW_META, PageId, ViewType, parse_view_type
 from flow_sdk.core.entity.projected_fields import ProjectedFields
+from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.schema.types import EntityType
 
 logger = logging.getLogger(__name__)
@@ -284,6 +285,12 @@ def tab_id_for(pointer: str) -> str:
 VIBE_AUTO, VIBE_ON, VIBE_OFF = "auto", "on", "off"
 
 
+class WorkspaceTransition(DataSpec):
+    mode: Literal["standard", "advanced", "vibe"]
+    intent: Literal["switch", "auto"]
+    expected_revision: int
+
+
 class Tab(ProjectedFields, Entity):
     type: str = APIField(default=EntityType.TAB.value)
 
@@ -312,8 +319,15 @@ class Tab(ProjectedFields, Entity):
     # A session tab's Vibe mode (``docs/modes/vibe_mode.md``): ``on`` — it is a Vibe tab;
     # ``off`` — the user left Vibe, what it opens is a tab beside it; ``auto`` — a plain tab
     # that becomes Vibe by itself on its first child (``show_placement``), once. Written only
-    # by ``ensure_tab_created``, where a row enters or leaves its host presentation.
+    # at creation and through the session's revision-checked transition action.
     vibe_mode: str = APIField(default=VIBE_AUTO)
+    workspace_revision: int = APIField(default=0)
+    session_mode: str | None = NoDBAPIField(default=None)
+    # The workspace copy is hidden while another top-level tab represents the same document.
+    folded_into_tab_id: str | None = APIField(default=None)
+    # That row was created solely by re-addressing this carried document (path ↔ id).
+    # It has no independent membership to leave behind when the document returns.
+    folded_into_alias: bool = APIField(default=False)
 
     # Display primitives the strip draws straight off the Tab, so the chip never
     # has to fetch its backing Shell/AgenticProcess (docs/tab-management.md). Both
@@ -359,42 +373,36 @@ class Tab(ProjectedFields, Entity):
     # owned by ``ensure_tab`` below, which mints ``tab_id_for(pointer)`` and
     # passes it as the explicit ``id`` — exactly the ``File`` pattern.
 
-    async def close(self) -> None:
-        """Soft-close: hide the tab and dispatch per-target-type teardown.
-
-        ``visible=False`` is the membership-removal signal — non-null so it
-        broadcasts (never delete-to-close). Then teardown is dispatched **by
-        target_type, not by an inline ``if name==``** (slick P6): the target
-        entity owns its own ``teardown_for_tab`` (e.g. a shell/agentic_process
-        tears down its PTY/worker; a markdown/skill survives untouched). A
-        target without that method is a no-op.
-
-        Closing a HOST closes its nested children with it (one level deep, so
-        children have none of their own): a workspace does not outlive its tab.
-        """
-        closing = await _with_children([self])
-        for tab in closing:
-            await tab._soft_hide()
-        for tab in closing:
-            await tab._dispatch_teardown()
+    async def close(self, *, stop_target: bool = False) -> None:
+        """Hide this group. An explicit target deletion stops only its own runtime."""
+        async with Tab._db.write_transaction():
+            await _hide_group(await _closing_tabs([self.id]))
+        self.visible = False
+        if stop_target:
+            await self._dispatch_teardown()
 
     async def _soft_hide(self) -> None:
-        """The membership-removal half of close — ONE definition of "soft-close"
-        shared by ``close`` and the fast HTTP handler (``_http_close``)."""
+        """Membership-only change during a workspace move."""
         self.visible = False
         await self.save()
 
-    async def _dispatch_teardown(self) -> None:
+    async def _dispatch_teardown(self, generation: str | None = None) -> None:
         target = await self._target_entity()
         teardown = getattr(target, "teardown_for_tab", None)
-        if target is not None and callable(teardown):
+        if callable(teardown):
+            # Check again at dispatch. A process may have restarted after confirmation.
+            if generation is not None and await _runtime_generation(self, target) != generation:
+                logger.warning("Skipped stop for replaced runtime on tab %s", self.id)
+                return
             await teardown()
 
     @classmethod
     def preserved_fields_on_save(cls, current_data: dict) -> tuple[str, ...]:
         from flow_sdk.schema.types import EntityType
 
-        return ("name",) if current_data.get("target_type") == EntityType.AGENTIC_PROCESS else ()
+        if current_data.get("target_type") == EntityType.AGENTIC_PROCESS:
+            return ("name", "pointer", "workspace_revision", "vibe_mode")
+        return ()
 
     async def reconcile_target_name(self, target=None) -> None:
         """Process tab names project durable naming state, even on reopen."""
@@ -930,7 +938,7 @@ async def ensure_tab(pointer: str, **options: Any) -> Tab:
 #: Most top-level tabs the Desktop strip (tabs with no project) keeps open.
 MAX_DESKTOP_TABS = 7
 
-#: A close of these tears down a running session, so the cap never closes them.
+#: Keep process and terminal tabs visible even when opening past the desktop cap.
 _CAP_PROTECTED_TARGET_TYPES = frozenset({EntityType.SHELL, EntityType.AGENTIC_PROCESS})
 
 
@@ -962,6 +970,7 @@ async def ensure_tab_created(
     worktree: bool | None = None,
     after_tab_id: str | None = None,
     parent_tab_id: str | None = None,
+    session_mode: str | None = None,
 ) -> tuple[Tab, bool]:
     """Deterministic get-or-create for a tab, keyed by the canonical pointer.
     Returns the tab and whether this call minted its row (a hidden row re-shown
@@ -1031,14 +1040,20 @@ async def ensure_tab_created(
     # second row with the same identity.
     if existing is None:
         existing = await Tab.get_one({"id": tid})
-    # One document, one tab (``_fold_path_tabs``). A tab already on the strip folded when it opened.
-    if existing is None or not existing.visible:
-        # A tab that came out of a workspace IS this content's tab while it is out.
-        carried = _carried_out_tab(pointer, await _visible_in_order())
-        if carried is not None:
-            return carried, False
-        slot = await _fold_path_tabs(pointer, target)
-        after_tab_id = after_tab_id or slot
+    # Resolve aliases against actual membership. A carried-out row retains its old
+    # host suffix in storage, but is now visible in the top-level strip.
+    reopening = existing is None or not existing.visible
+    if reopening or "editor/" in pointer:
+        visible = await _visible_in_order()
+        if reopening:
+            carried = _carried_out_tab(pointer, visible)
+            if carried is not None:
+                return carried, False
+        if "editor/" in pointer:
+            parent = existing.parent_tab_id if existing and existing.visible else parent_tab_id or None
+            slot = await _fold_document_tabs(pointer, target, visible, parent, resolved_project)
+            if reopening:
+                after_tab_id = after_tab_id or slot
     if existing is not None:
         dirty = False
         # A row whose IDENTITY is stable while its TARGET moves — the vibe
@@ -1046,13 +1061,13 @@ async def ensure_tab_created(
         # whether the target actually changed; the label refresh below needs it,
         # and after this assignment the fact is no longer readable.
         repointed_target = _pointer_target(existing.pointer) != _pointer_target(pointer)
-        # A HOST re-pointed to a non-host presentation (a Vibe tab switched to its
-        # terminal): its nested tabs move out to the top level (below).
-        left_host = existing.pointer != pointer and _pointer_is_host(existing.pointer) and not _pointer_is_host(pointer)
-        # …and back: a tab re-pointed to its HOST presentation takes back the tabs that came out of it.
-        entered_host = (
-            existing.pointer != pointer and not _pointer_is_host(existing.pointer) and _pointer_is_host(pointer)
-        )
+        # A session address is a visit, including stale history entries. Only the
+        # transition action changes the saved layout or moves the session's children.
+        if existing.target_type == EntityType.AGENTIC_PROCESS:
+            pointer = existing.pointer
+            target_type, target_id = existing.target_type, existing.target_id
+            if existing.visible:
+                after_tab_id = None
         if existing.pointer != pointer and _pointer_to_hash(existing.pointer) == _pointer_to_hash(pointer):
             existing.pointer = pointer
             dirty = True
@@ -1063,16 +1078,6 @@ async def ensure_tab_created(
             sub = parts[1] if len(parts) > 1 else ""
             existing.pointer = _json.dumps({"viewType": vt, "pointer": sub})
             dirty = True
-        # The one writer of ``vibe_mode``: a host IS on; leaving it is the user's ``off``.
-        if _pointer_is_host(existing.pointer):
-            vibe_mode = VIBE_ON
-        elif left_host:
-            vibe_mode = VIBE_OFF
-        else:
-            vibe_mode = existing.vibe_mode
-        if existing.vibe_mode != vibe_mode:
-            existing.vibe_mode = vibe_mode
-            dirty = True
         reopened = not existing.visible
         # A closed row reopened for DIFFERENT content (Project home landing on the
         # scoped-Assets pointer a closed credential tab used) is a new tab in an old
@@ -1081,6 +1086,8 @@ async def ensure_tab_created(
         if reopened:
             existing.visible = True
             existing.closed_with_parent = False
+            existing.folded_into_tab_id = None
+            existing.folded_into_alias = False
             dirty = True
         for attr, val in (
             ("target_type", target_type),
@@ -1162,9 +1169,7 @@ async def ensure_tab_created(
         # session lands beside that session. User opens never pass an opener.
         if reopened or after_tab_id:
             await _place_reopened(existing, after_tab_id, revive=reopened)
-        if left_host and existing.pointer == pointer:
-            await _carry_children_out(existing)
-        if (entered_host or reopened) and _pointer_is_host(existing.pointer):
+        if reopened and _pointer_is_host(existing.pointer):
             await _adopt_children_back(existing)
         await existing.reconcile_target_name()
         if reopened:
@@ -1207,7 +1212,16 @@ async def ensure_tab_created(
     # index never "changed" from 0) and insert alike.
     tab.tab_order = new_order.index(tid)
     await _persist_global_order(new_order, {t.id: t for t in visible})
-    await tab.save()
+    if target_type == EntityType.AGENTIC_PROCESS and target is not None:
+        # Initial creation is the only navigation allowed to seed session memory.
+        mode = "vibe" if _pointer_is_host(pointer) else (
+            session_mode if session_mode in ("standard", "advanced") else _session_mode(tab, target)
+        )
+        async with Tab._db.write_transaction():
+            await tab.save()
+            await Tab._db.update_existing_data_fields(str(target.id), target_type, {"last_mode": mode})
+    else:
+        await tab.save()
     if _pointer_is_host(pointer):
         await _adopt_children_back(tab)
     await tab.reconcile_target_name()
@@ -1239,6 +1253,37 @@ def _content_hash(pointer: str | None) -> str:
     return _pointer_to_hash(pointer or "").split(_HOST_KEY_SEP, 1)[0]
 
 
+def _document_key(pointer: str, target: object | None) -> tuple[str, str, str] | None:
+    """An editor's file, independent of path vs entity addressing and of former hosts."""
+    view, sub = _pointer_target(pointer)
+    prefix, marker, _ = sub.partition("/typeid/")
+    if marker:
+        path = getattr(target, "asset_ref", None)
+    else:
+        prefix, marker, _ = sub.partition("/vfs/")
+        path = _pointer_machine_path(view, sub) if marker else None
+    if not path or "editor/" not in prefix:
+        return None
+    return view, prefix, str(path)
+
+
+async def _tabs_matching_ids(field: str, tab_ids: set[str]) -> list[Tab]:
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
+
+    if not tab_ids:
+        return []
+    refs = QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=[field, sorted(tab_ids)]))
+    return await Tab.get_all(refs)
+
+
+async def _forget_folded_children(tab_ids: set[str]) -> None:
+    """A deliberate close of the shared copy also removes the pending pairing."""
+    for child in await _tabs_matching_ids("folded_into_tab_id", tab_ids):
+        await Tab._db.update_existing_data_fields(child.id, child.type, {
+            "folded_into_tab_id": None, "folded_into_alias": False,
+        })
+
+
 async def _carry_children_out(tab: Tab) -> None:
     """``tab`` stopped being a host (its Vibe tab became a terminal): its visible
     nested tabs become top-level tabs, right after it, in their order. One document
@@ -1247,14 +1292,23 @@ async def _carry_children_out(tab: Tab) -> None:
     children = [t for t in visible if t.parent_tab_id == tab.id]
     if not children:
         return
-    open_already = {_content_hash(t.pointer) for t in visible if not t.parent_tab_id}
+    targets = await _load_remote_targets([t for t in visible if "/typeid/" in t.pointer])
+
+    def identity(row: Tab):
+        target = targets.get((row.target_type, row.target_id))
+        return row.project_id, _document_key(row.pointer, target) or _content_hash(row.pointer)
+
+    open_already = {identity(t): t for t in visible if not t.parent_tab_id}
     carried = []
     for child in children:
-        if _content_hash(child.pointer) in open_already:
-            await child._soft_hide()
+        copy = open_already.get(identity(child))
+        if copy:
+            child.visible = False
+            await Tab._db.update_existing_data_fields(child.id, child.type, {
+                "visible": False, "folded_into_tab_id": copy.id, "folded_into_alias": False,
+            })
             continue
-        child.parent_tab_id = None
-        await child.save()
+        await Tab._db.update_existing_data_fields(child.id, child.type, {"parent_tab_id": None})
         carried.append(child.id)
     if carried:
         await _move_block([t for t in visible if t.visible], carried, tab.id)
@@ -1303,11 +1357,35 @@ async def _adopt_children_back(tab: Tab) -> None:
     if not host:
         return
     suffix = _HOST_KEY_SEP + host
-    for child in await _visible_in_order():
-        if child.parent_tab_id or child.id == tab.id or not _pointer_to_hash(child.pointer or "").endswith(suffix):
+    visible = await _visible_in_order()
+    independent = {row.id for row in visible if not row.parent_tab_id}
+    removed: set[str] = set()
+    for child in await Tab.get_all({"parent_tab_id": tab.id, "visible": False}):
+        if child.folded_into_tab_id and child.folded_into_tab_id in independent:
+            if child.folded_into_alias:
+                await Tab._db.update_existing_data_fields(child.folded_into_tab_id, tab.type, {"visible": False})
+                removed.add(child.folded_into_tab_id)
+            await Tab._db.update_existing_data_fields(child.id, child.type, {
+                "visible": True, "folded_into_tab_id": None, "folded_into_alias": False,
+            })
+    returning = [
+        row for row in visible
+        if not row.parent_tab_id and row.id != tab.id and _pointer_to_hash(row.pointer).endswith(suffix)
+    ]
+    for child in returning:
+        await Tab._db.update_existing_data_fields(child.id, child.type, {"parent_tab_id": tab.id})
+    # Two sessions can both leave Vibe with the same file. When the first
+    # takes its row back, another still needs a top-level representative.
+    representatives: dict[str, str] = {}
+    moved = removed | {child.id for child in returning}
+    for other in _in_tab_order(await _tabs_matching_ids("folded_into_tab_id", moved)):
+        if not other.folded_into_tab_id:
             continue
-        child.parent_tab_id = tab.id
-        await child.save()
+        replacement = representatives.setdefault(other.folded_into_tab_id, other.id)
+        fields: dict[str, object] = {"folded_into_tab_id": replacement}
+        if replacement == other.id:
+            fields = {"visible": True, "folded_into_tab_id": None, "folded_into_alias": False, "parent_tab_id": None}
+        await Tab._db.update_existing_data_fields(other.id, other.type, fields)
 
 
 def _in_tab_order(tabs: list[Tab]) -> list[Tab]:
@@ -1328,43 +1406,43 @@ async def _move_block(visible: list[Tab], moving: list[str], after_id: str | Non
     await _persist_global_order(order[:at] + moving + order[at:], {t.id: t for t in visible})
 
 
-async def _fold_path_tabs(pointer: str, target: "Entity | None") -> str | None:
-    """Hide the visible tabs that address *target*'s file by path, in the same view as the
-    id-addressed *pointer*, and hand their children to it. Returns the tab that preceded the
-    first one — the slot the id tab takes unless an opener places it — or None when nothing
-    was folded.
-
-    `flow show file` answers a path while a file has no record and an id once it has one
-    (opening the path tab is what creates the record), so both spellings reach here for
-    one document."""
-    asset_ref = getattr(target, "asset_ref", None)
-    view_type, sub = _pointer_target(pointer)
-    head, marker, _ = sub.partition("editor/")
-    if not asset_ref or not marker or "/typeid/" not in sub:
+async def _fold_document_tabs(
+    pointer: str, target: "Entity | None", visible: list[Tab], parent: str | None, project: str | None,
+) -> str | None:
+    """Replace path ↔ id aliases in the same strip, retaining pending workspace returns."""
+    key = _document_key(pointer, target)
+    if not key:
         return None
-    # A tab nested in a workspace (``…|@<host>``) is that workspace's own: fold within one host only.
-    host = _pointer_to_hash(pointer).partition(_HOST_KEY_SEP)[2]
-
-    def same_document(tab: Tab) -> bool:
-        if asset_ref not in (tab.pointer or ""):
-            return False
-        tab_view, tab_sub = _pointer_target(tab.pointer)
-        return (
-            tab_view == view_type
-            and tab_sub.startswith(f"{head}editor/")
-            and _pointer_machine_path(tab_view, tab_sub) == asset_ref
-            and _pointer_to_hash(tab.pointer).partition(_HOST_KEY_SEP)[2] == host
-        )
-
-    visible = await _visible_in_order()
-    folded = [t for t in visible if same_document(t)]
-    if not folded:
+    tid = tab_id_for(pointer)
+    candidates = [
+        row for row in visible if row.id != tid and row.project_id == project and row.parent_tab_id == parent
+        and "editor/" in row.pointer and ("/typeid/" in row.pointer or key[2] in row.pointer)
+    ]
+    targets = await _load_remote_targets([row for row in candidates if "/typeid/" in row.pointer])
+    aliases = [
+        row for row in candidates
+        if _document_key(row.pointer, targets.get((row.target_type, row.target_id))) == key
+    ]
+    if not aliases:
         return None
-    first = visible.index(folded[0])
-    for tab in folded:
-        tab.visible = False
-        await tab.save()
-    await _reparent_children({tab.id: tab_id_for(pointer) for tab in folded})
+    first = visible.index(aliases[0])
+    was_independent = any(row.id == tid and not row.parent_tab_id for row in visible)
+    for row in aliases:
+        fields: dict[str, object] = {"visible": False}
+        # Replacing a carried-out document must retain its workspace pairing even
+        # when the tab's new identity has no host suffix.
+        origin = _pointer_to_hash(row.pointer).partition(_HOST_KEY_SEP)[2]
+        if not parent and origin:
+            owner = next((t for t in visible if _pointer_target(t.pointer)[1] == origin), None)
+            if owner:
+                fields.update(parent_tab_id=owner.id, folded_into_tab_id=tid, folded_into_alias=not was_independent)
+        await Tab._db.update_existing_data_fields(row.id, row.type, fields)
+    replacements = {row.id: tid for row in aliases}
+    for child in await _tabs_matching_ids("folded_into_tab_id", set(replacements)):
+        await Tab._db.update_existing_data_fields(child.id, child.type, {
+            "folded_into_tab_id": tid, "folded_into_alias": child.folded_into_alias and not was_independent,
+        })
+    await _reparent_children(replacements)
     return visible[first - 1].id if first else None
 
 
@@ -1577,6 +1655,15 @@ def _normalize_project(project: str | None) -> str | None:
     return project
 
 
+def _session_mode(tab: Tab, process: object) -> str:
+    if _pointer_is_host(tab.pointer):
+        return "vibe"
+    mode = getattr(process, "last_mode", None)
+    if mode in ("advanced", "standard"):
+        return mode
+    return "advanced" if getattr(process, "pty_mode", True) else "standard"
+
+
 async def _populate_tab_statuses(
     tabs: list[Tab],
     target_map: "dict[tuple[str, str], object] | None" = None,
@@ -1596,6 +1683,8 @@ async def _populate_tab_statuses(
         if tab.target_type in status_types and tab.target_id:
             target = target_map.get((tab.target_type, str(tab.target_id)))
             tab.status = await _resolve_status(tab, target)
+            if tab.target_type == EntityType.AGENTIC_PROCESS:
+                tab.session_mode = _session_mode(tab, target)
         else:
             tab.status = None
         # Only a shell being closed disables its tab. A session's own "closing" (its worker
@@ -1995,6 +2084,8 @@ def _serialize_row(tab: Tab) -> dict:
         "name": tab.name,
         "icon_key": tab.icon_key,
         "vibe_mode": tab.vibe_mode,
+        "workspace_revision": tab.workspace_revision,
+        "session_mode": tab.session_mode,
         "worktree": tab.worktree,
         "tab_order": tab.tab_order,
         "last_active_at": tab.last_active_at,
@@ -2062,6 +2153,60 @@ async def _list_response(project: str | None, **extra: object):
     return ApiSuccessResponse(data={"tabs": [_serialize_row(t) for t in tabs], **extra})
 
 
+async def _http_transition(self: Tab, mode: str, intent: str, expected_revision: int):
+    """Only this action changes a stored session layout. No runtime work under the writer."""
+    from flow_sdk.responses.response import ApiFailResponse
+
+    try:
+        change = WorkspaceTransition(mode=mode, intent=intent, expected_revision=expected_revision)
+    except ValueError:
+        return ApiFailResponse(message="Invalid session transition.", status_code=400)
+
+    db = Tab._db
+    async with db.write_transaction():
+        tab = await Tab.get_one({"id": self.id})
+        if not tab or not tab.visible or tab.target_type != EntityType.AGENTIC_PROCESS or not tab.target_id:
+            return ApiFailResponse(message="This session tab is no longer open.", status_code=409)
+        if tab.workspace_revision != change.expected_revision or (
+            change.intent == "auto" and (change.mode != "vibe" or tab.vibe_mode != VIBE_AUTO)
+        ):
+            return ApiFailResponse(message="The workspace changed. Refresh the session.", status_code=409)
+        process, _ = await db.update_existing_data_fields(tab.target_id, tab.target_type, {"last_mode": change.mode})
+        if process is None:
+            return ApiFailResponse(message="This session no longer exists.", status_code=404)
+        was_host = _pointer_is_host(tab.pointer)
+        host = change.mode == "vibe"
+        pointer = _json.loads(tab.pointer) if tab.pointer.startswith("{") else {"pointer": _pointer_target(tab.pointer)[1]}
+        pointer["viewType"] = "vibe" if host else "shell"
+        pointer["tabHash"] = _pointer_to_hash(tab.pointer)
+        await db.update_existing_data_fields(tab.id, tab.type, {
+            "pointer": _json.dumps(pointer, separators=(",", ":")),
+            "workspace_revision": tab.workspace_revision + 1,
+            "vibe_mode": VIBE_ON if host else VIBE_OFF if was_host else tab.vibe_mode,
+        })
+        if host != was_host:
+            if host:
+                await _adopt_children_back(tab)
+            else:
+                await _carry_children_out(tab)
+
+        async def publish() -> None:
+            await broadcast_tabs_changed()
+            await process.notify_updated()
+
+        await db.after_commit(publish)
+    return await _list_response(tab.project_id)
+
+
+_action_registry.register(
+    action_name="transition",
+    function_name="transition",
+    handler=_http_transition,
+    methods="post",
+    types=["tab"],
+)
+
+
 async def _http_new_tab(
     cls,
     pointer: str,
@@ -2073,23 +2218,41 @@ async def _http_new_tab(
     worktree: bool = False,
     after_tab_id: str | None = None,
     parent_tab_id: str | None = None,
+    session_mode: str | None = None,
     ping_caller: bool = True,
 ):
-    """POST /graph/tab/new_tab — loader-driven get-or-create. A fresh tab lands
-    right after ``after_tab_id`` (the opener); a reopen keeps its slot unless an opener is given. Returns the
-    updated project-filtered list, and ``created`` — whether this call minted the
-    row, which the client's view-mode memory policy keys ``TabCreate`` on."""
-    tab, created = await ensure_tab_created(
-        pointer,
-        target_type=target_type,
-        target_id=target_id,
-        project_id=project_id,
-        name=name,
-        icon_key=icon_key,
-        worktree=worktree,
-        after_tab_id=after_tab_id,
-        parent_tab_id=parent_tab_id,
-    )
+    """Get or open a tab. The address can seed a mode, never switch an existing session."""
+    from flow_sdk.responses.response import ApiFailResponse
+
+    # A close may be waiting on the same writer. Join teardown before taking it.
+    pending = _PENDING_TEARDOWNS.get(tab_id_for(pointer))
+    if pending:
+        with contextlib.suppress(Exception):
+            await pending
+    # A delayed show must not attach a child to a tab whose user already left Vibe.
+    # Check and place under the same writer as exit. Folded document aliases and
+    # their replacements must also become visible in a single commit.
+    guarded = parent_tab_id or "editor/" in pointer or target_type == EntityType.AGENTIC_PROCESS
+    async with Tab._db.write_transaction() if guarded else contextlib.nullcontext():
+        if parent_tab_id:
+            host = await Tab.get_one({"id": parent_tab_id})
+            origin = _pointer_to_hash(pointer).partition(_HOST_KEY_SEP)[2]
+            if not host or not host.visible or not _pointer_is_host(host.pointer) or (
+                origin and _pointer_target(host.pointer)[1] != origin
+            ):
+                return ApiFailResponse(message="The requested workspace is no longer open.", status_code=409)
+        tab, created = await ensure_tab_created(
+            pointer,
+            target_type=target_type,
+            target_id=target_id,
+            project_id=project_id,
+            name=name,
+            icon_key=icon_key,
+            worktree=worktree,
+            after_tab_id=after_tab_id,
+            parent_tab_id=parent_tab_id or None,
+            session_mode=session_mode,
+        )
     await broadcast_tabs_changed(_connection_to_skip(ping_caller))
     return await _list_response(tab.project_id, created=created)
 
@@ -2236,65 +2399,103 @@ async def drain_pending_teardowns() -> None:
     await asyncio.gather(*_PENDING_TEARDOWNS.values(), return_exceptions=True)
 
 
-async def _http_close(self: Tab):
-    """POST /graph/tab/<id>/close — soft-close, respond immediately, tear down
-    in the background.
-
-    The membership flip (``visible=False``) + broadcast + list response happen
-    before the per-target teardown (PTY/worker kill can take seconds), so the
-    client drops the chip instantly. A teardown failure therefore no longer
-    surfaces as an HTTP error — the tab hides regardless and the failure is
-    logged (``Shell.close`` already swallowed its sub-failures anyway).
-    Programmatic callers keep the synchronous semantics via ``Tab.close``.
-    """
-    # A host closes with its nested children (see ``Tab.close``) — in the same
-    # broadcast, so no client ever sees the children orphaned for a beat.
-    closing = await _with_children([self])
-    for tab in closing:
-        await tab._soft_hide()
-    await broadcast_tabs_changed()
-    response = await _list_response(self.project_id)
-    for tab in closing:
-        _schedule_teardown(tab)
-    return response
+class TabRuntime(DataSpec):
+    tab_id: str
+    name: str
+    generation: str
 
 
-async def _with_children(tabs: list[Tab]) -> list[Tab]:
-    """``tabs`` plus every visible tab nested under one of them — what closing them
-    closes (a host closes with its children; nesting is one level deep)."""
-    from flow_sdk.db.drivers.query import (  # noqa: PLC0415
-        ExpressionNode,
-        QueryFilter,
-        QueryOp,
-    )
+async def _runtime_generation(tab: Tab, target: Entity) -> str | None:
+    """Identify the live execution, independently of tab visibility and session name."""
+    from hashlib import sha256
 
-    ids = [tab.id for tab in tabs]
-    if not ids:
-        return []
-    # A tab closed directly is not one that "went with" a parent.
-    for tab in tabs:
-        tab.closed_with_parent = False
-    children = await Tab.get_all(
-        QueryFilter(
-            match=ExpressionNode(
-                op=QueryOp.AND,
-                operands=[
-                    ExpressionNode(op=QueryOp.IN, operands=["parent_tab_id", ids]),
-                    ExpressionNode(op=QueryOp.EQ, operands=["visible", True]),
-                ],
-            )
+    from flow_sdk.builtin.agentic_process import agentic_process as ap
+    from flow_sdk.builtin.agentic_process import worker_identity
+    from flow_sdk.builtin.agentic_process.session_status import READY_BACKGROUND, family, has_worker
+    from flow_sdk.builtin.shell import Shell
+
+    if not callable(getattr(target, "teardown_for_tab", None)):
+        return None
+    parts = [target.type, target.id, tab.workspace_revision]
+    shell = target if isinstance(target, Shell) else None
+    if isinstance(target, ap.AgenticProcess):
+        shell = await Shell.get_by_id(target.shell_id) if target.shell_id else None
+        pid = ap.prompt_worker_pid(target.id)
+        running = (
+            ap.prompt_worker_active(target.id) or ap.prompt_worker_parked(target.id)
+            or ap.prompt_task_active(target.id) or has_worker(target.status, pty_mode=target.pty_mode)
+            or target.status == READY_BACKGROUND or family(target.status) == "waiting"
         )
-    )
-    swept = [child for child in children if child.id not in ids]
-    for child in swept:
-        child.closed_with_parent = True
-    return [*tabs, *swept]
+        if not running and not (shell and shell.is_alive):
+            return None
+        # During admission no pid exists yet. Bind the decision to that specific
+        # admission or worker, never to a subsequent turn in the same session.
+        owner = ap._PROMPT_WORKERS.get(target.id) or ap._PROMPT_ADMISSIONS.get(target.id)
+        parts.extend((target.session_id, target.worker_proc, id(owner), worker_identity.identify(pid) if pid else None))
+    if shell:
+        if shell.is_alive:
+            node = shell.compute_node
+            pid = node.compute_provider.get_pty_shell_pid(node.node_provider_id, shell.id)
+            parts.extend((shell.id, worker_identity.identify(pid) if pid else None))
+        elif shell is target:
+            return None
+    return sha256(_json.dumps(parts, sort_keys=True).encode()).hexdigest()
 
 
-def _schedule_teardown(tab: Tab) -> None:
-    """Run a hidden tab's target teardown without delaying the close response."""
+async def _closing_tabs(tab_ids: list[str]) -> list[Tab]:
+    """Resolve the complete visible set, including children enumerated by Close All."""
+    rows = await _tabs_matching_ids("id", set(tab_ids))
+    roots = {row.id: row for row in rows if row.visible}
+    children = await _tabs_matching_ids("parent_tab_id", set(roots))
+    return _in_tab_order([*roots.values(), *(row for row in children if row.visible and row.id not in roots)])
+
+
+async def _hide_group(tabs: list[Tab]) -> None:
+    ids = {tab.id for tab in tabs}
+    for tab in tabs:
+        fields = {"visible": False, "closed_with_parent": tab.parent_tab_id in ids}
+        if tab.target_type == EntityType.AGENTIC_PROCESS:
+            fields["workspace_revision"] = tab.workspace_revision + 1
+        await Tab._db.update_existing_data_fields(tab.id, tab.type, fields)
+    await _forget_folded_children(ids)
+
+
+async def _running_targets(tabs: list[Tab]) -> list[TabRuntime]:
+    from flow_sdk.fs_store.schema_registry import SchemaRegistry
+
+    running = []
+    for tab in tabs:
+        cls = SchemaRegistry.get_entity_cls(tab.target_type) if tab.target_type else None
+        if not getattr(cls, "teardown_for_tab", None):
+            continue
+        target = await tab._target_entity()
+        generation = await _runtime_generation(tab, target) if target else None
+        if generation:
+            running.append(TabRuntime(tab_id=tab.id, name=tab.name or target.name or target.type, generation=generation))
+    return running
+
+
+async def _http_close_preview(cls, tab_ids: list[str]):
+    from flow_sdk.responses.response import ApiSuccessResponse
+
+    running = await _running_targets(await _closing_tabs(tab_ids))
+    return ApiSuccessResponse(data={"running": [entry.model_dump() for entry in running]})
+
+
+_action_registry.register(
+    action_name="close_preview", function_name="close_preview", handler=_http_close_preview,
+    methods="post", types=["tab"],
+)
+
+
+async def _http_close(self: Tab, disposition: str = "hide", confirmed: dict[str, str] | None = None):
+    return await _http_close_many(Tab, [self.id], self.project_id, disposition, confirmed)
+
+
+def _schedule_teardown(tab: Tab, generation: str) -> None:
+    """Stop only the confirmed runtime, after the hide transaction succeeded."""
     tab_id = tab.id
-    task = asyncio.create_task(tab._dispatch_teardown(), name=f"tab-teardown:{tab_id}")
+    task = asyncio.create_task(tab._dispatch_teardown(generation), name=f"tab-teardown:{tab_id}")
     _PENDING_TEARDOWNS[tab_id] = task
 
     def _done(t: asyncio.Task) -> None:
@@ -2318,38 +2519,32 @@ async def _http_close_many(
     cls,
     tab_ids: list[str],
     project: str | None = None,
+    disposition: str = "hide",
+    confirmed: dict[str, str] | None = None,
 ):
-    """POST /graph/tab/close_many — durably hide a set of tabs in one request.
+    """Hide a group atomically. Only individually confirmed generations may stop."""
+    from flow_sdk.responses.response import ApiFailResponse
 
-    The close-all UI must not issue independent requests that a reload can
-    abort after the optimistic chips disappear. Resolve every requested row,
-    persist all membership flips, broadcast once, and only then acknowledge.
-    Target teardown remains background work, matching the single-close seam.
-    """
-    from flow_sdk.db.drivers.query import (  # noqa: PLC0415
-        ExpressionNode,
-        QueryFilter,
-        QueryOp,
-    )
+    if disposition not in ("hide", "stop") or (disposition == "stop") != bool(confirmed):
+        return ApiFailResponse(message="Choose hide or confirm the sessions to stop.", status_code=400)
 
-    ids = list(dict.fromkeys(str(tab_id) for tab_id in tab_ids if tab_id))
-    if not ids:
-        return await _list_response(project)
+    async with Tab._db.write_transaction():
+        closing = await _closing_tabs(tab_ids)
+        if confirmed:
+            current = {r.tab_id: r.generation for r in await _running_targets(closing)}
+            if any(key not in current or current[key] != value for key, value in confirmed.items()):
+                return ApiFailResponse(message="The running sessions changed. Review them again.", status_code=409)
+        await _hide_group(closing)
 
-    rows = await Tab.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", ids])))
-    by_id = {tab.id: tab for tab in rows}
-    # Hosts close with their nested children (see ``Tab.close``).
-    closing = await _with_children([by_id[tab_id] for tab_id in ids if tab_id in by_id and by_id[tab_id].visible])
+        async def publish() -> None:
+            for tab in closing:
+                if confirmed and tab.id in confirmed:
+                    _schedule_teardown(tab, confirmed[tab.id])
+            await broadcast_tabs_changed()
 
-    for tab in closing:
-        await tab._soft_hide()
-
-    if closing:
-        await broadcast_tabs_changed()
-    response = await _list_response(project)
-    for tab in closing:
-        _schedule_teardown(tab)
-    return response
+        if closing:
+            await Tab._db.after_commit(publish)
+    return await _list_response(project)
 
 
 _action_registry.register(

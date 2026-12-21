@@ -54,7 +54,7 @@ export function useOpenTurnFile(process?: AgenticProcess | null): TurnFileOpener
       if (!vfsPath) return;
       // The plain dock: the loader rebases the file onto the project folder
       // holding it (its own per-document tab), not onto the session's project.
-      navigation.openFromSession(process?.id, dockPointerForFile(vfsPath));
+      void navigation.openFromSession(process?.id, dockPointerForFile(vfsPath));
     },
     [resolve, navigation, process?.id],
   );

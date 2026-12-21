@@ -17,7 +17,8 @@ import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
 from flow_sdk.builtin.project import Project
-from flow_sdk.builtin.tab import Tab, ensure_tab, process_tab, show_placement
+from flow_sdk.builtin.tab import Tab, _http_transition, ensure_tab, show_placement
+from flow_sdk.responses.response import ApiFailResponse
 
 from ._graph_client import call_local
 
@@ -42,46 +43,89 @@ async def test_a_vibe_tab_is_a_host() -> None:
     assert await show_placement(pid) == {"tab_id": tab.id, "host": True, "project_id": None}
 
 
-@pytest.mark.asyncio
-async def test_a_terminal_tab_the_user_took_out_of_vibe_shows_beside_it() -> None:
-    pid = str(uuid.uuid4())
-    await _open("vibe", pid)
-    tab = await _open("shell", pid)
-
-    assert await show_placement(pid) == {"tab_id": tab.id, "host": False, "project_id": None}
+async def _transition(tab: Tab, mode: str, intent: str = "switch", status: int = 200) -> Tab:
+    response = await _http_transition(tab, mode, intent, tab.workspace_revision)
+    assert (response.status_code if isinstance(response, ApiFailResponse) else 200) == status
+    return await Tab.get_one({"id": tab.id})
 
 
-@pytest.mark.asyncio
-async def test_vibe_mode_auto_enters_once_and_only_the_user_moves_it_after() -> None:
-    """``Tab.vibe_mode``: a plain session tab starts ``auto`` and its show says ``enter``;
-    entering is ``on``, leaving is ``off``, and nothing brings ``auto`` back."""
-    pid = str(uuid.uuid4())
-    tab = await _open("shell", pid)
-    assert tab.vibe_mode == "auto"
-    assert await show_placement(pid) == {"tab_id": tab.id, "host": False, "project_id": None, "enter": True}
-
-    assert (await _open("vibe", pid)).vibe_mode == "on"
-    assert "enter" not in await show_placement(pid)
-
-    assert (await _open("shell", pid)).vibe_mode == "off"
-    assert "enter" not in await show_placement(pid)
-    assert (await _open("shell", pid)).vibe_mode == "off"  # a plain reopen is not an exit, and not auto
-
-    assert (await _open("vibe", pid)).vibe_mode == "on"
-    assert (await _open("vibe", str(uuid.uuid4()))).vibe_mode == "on"  # opened straight in Vibe
+async def test_only_an_explicit_transition_or_first_show_changes_a_session(tmp_path) -> None:
+    proc = AgenticProcess(workdir=str(tmp_path), pty_mode=False)
+    await proc.save()
+    tab = await _open("shell", proc.id)
+    assert (await show_placement(proc.id))["enter"]
+    assert (await _open("vibe", proc.id)).vibe_mode == "auto"  # stale address
+    host = await _transition(tab, "vibe", "auto")
+    assert host.id == tab.id and (await show_placement(proc.id))["host"]
+    await _transition(tab, "advanced", status=409)  # stale revision
+    assert (await _open("shell", proc.id)).vibe_mode == "on"
+    plain = await _transition(host, "standard")
+    assert plain.vibe_mode == "off" and "enter" not in await show_placement(proc.id)
+    await _transition(plain, "vibe", "auto", status=409)
+    assert (await AgenticProcess.get_by_id(proc.id)).last_mode == "standard"
 
 
-@pytest.mark.asyncio
-async def test_the_answer_follows_the_tab_when_it_switches_surface() -> None:
-    """One row per process: switching it to Vibe re-points the SAME row, and the
-    next show sees the host."""
-    pid = str(uuid.uuid4())
-    shell = await _open("shell", pid)
-    vibe = await _open("vibe", pid)
+async def test_reentry_restores_pairing_when_document_also_open_independently(tmp_path) -> None:
+    proc = AgenticProcess(workdir=str(tmp_path))
+    await proc.save()
+    host = await _open("vibe", proc.id)
+    sub = f"editor/markdown/vfs/compute_node-@local{tmp_path}/doc.md"
+    own = await ensure_tab(json.dumps({"viewType": "assets", "pointer": sub}))
+    nested = json.dumps({"viewType": "assets", "pointer": sub, "tabHash": f"assets|{sub}|@agentic_process-{proc.id}"})
+    child = await ensure_tab(nested, parent_tab_id=host.id)
+    plain = await _transition(host, "advanced")
+    assert not (await Tab.get_one({"id": child.id})).visible
+    await _transition(plain, "vibe")
+    assert (await Tab.get_one({"id": child.id})).visible
+    assert (await Tab.get_one({"id": own.id})).parent_tab_id is None
 
-    assert vibe.id == shell.id
-    assert (await process_tab(pid)).id == shell.id
-    assert (await show_placement(pid))["host"] is True
+
+async def test_shared_file_stays_available_when_the_first_of_two_workspaces_returns(tmp_path) -> None:
+    from flow_sdk.builtin.agent_auto_open import workspace_tab_pointer
+
+    project = Project(name="shared document", fs_storage_mount_path=str(tmp_path))
+    await project.save()
+    pointer = json.dumps({"viewType": "assets", "pointer": f"editor/markdown/vfs/compute_node-@local{tmp_path}/a.md"})
+    pairs = []
+    for _ in range(2):
+        proc = AgenticProcess(workdir=str(tmp_path), project_id=project.id)
+        await proc.save()
+        host = await _open("vibe", proc.id)
+        child = await ensure_tab(
+            workspace_tab_pointer(pointer, f"agentic_process-{proc.id}"), parent_tab_id=host.id, project_id=project.id,
+        )
+        pairs.append((await _transition(host, "advanced"), child.id))
+    for plain, child_id in pairs:
+        child = await Tab.get_one({"id": child_id})
+        assert child.visible and child.parent_tab_id is None
+        await _transition(plain, "vibe")
+        assert (await Tab.get_one({"id": child_id})).parent_tab_id == plain.id
+
+
+@pytest.mark.parametrize("already_open", [False, True])
+async def test_detached_path_and_indexed_document_share_one_top_level_slot(tmp_path, already_open) -> None:
+    from flow_sdk.builtin.claude_memory_entities import Docs
+
+    proc = AgenticProcess(workdir=str(tmp_path))
+    await proc.save()
+    host = await _open("vibe", proc.id)
+    file = tmp_path / "report.md"
+    sub = f"editor/markdown/vfs/compute_node-@local{file}"
+    child = await ensure_tab(json.dumps({
+        "viewType": "assets", "pointer": sub, "tabHash": f"assets|{sub}|@agentic_process-{proc.id}",
+    }), parent_tab_id=host.id)
+    doc = Docs(name="report", asset_ref=str(file))
+    await doc.save()
+    pointer = json.dumps({"viewType": "assets", "pointer": f"editor/markdown/typeid/{doc.typeid}"})
+    if already_open:
+        await ensure_tab(pointer, target_type=doc.type, target_id=doc.id)
+    plain = await _transition(host, "advanced")
+    indexed = await ensure_tab(pointer, target_type=doc.type, target_id=doc.id)
+    assert not (await Tab.get_one({"id": child.id})).visible
+    assert indexed.visible
+    await _transition(plain, "vibe")
+    assert (await Tab.get_one({"id": child.id})).visible
+    assert (await Tab.get_one({"id": indexed.id})).visible == already_open
 
 
 @pytest.mark.asyncio
@@ -198,8 +242,8 @@ async def test_dataset_show_reports_failure_without_a_receiver(tmp_path) -> None
     await editor.save()
     process = AgenticProcess(workdir=str(tmp_path), project_id=project.id, pty_mode=False)
     await process.save()
-    await _open("vibe", process.id)
-    assert (await _open("shell", process.id)).vibe_mode == "off"
+    host = await _open("vibe", process.id)
+    assert (await _transition(host, "standard")).vibe_mode == "off"
     assert not get_connection_infos()
 
     response = await call_local("POST", f"agentic_process/{process.id}/show", json={"typeid": str(dataset.typeid)})

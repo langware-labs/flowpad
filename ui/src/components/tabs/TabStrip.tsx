@@ -146,11 +146,6 @@ export interface TabStripItem {
   guest?: { projectId: string; homeProjectId: string; open?: () => void };
   /** Rename capability — present iff the tab has a target entity (Part 3 §3). */
   renameable?: boolean;
-  /** What this chip DISPLAYS while standing in for something else — the ancestor
-   *  chip showing the workspace child that fills the panel. `key` and `title`
-   *  keep meaning "the row I am", so select/close/rename stay pointed at this
-   *  tab; only the rendered icon and label defer. */
-  standsFor?: { icon?: React.ReactNode; title: string };
   /** What bookmarking THIS tab means (`favoriteTargetForDock`) — present iff the
    *  tab is bookmarkable; the chip then leads with its own star. */
   favorite?: FavoriteRef | null;
@@ -588,7 +583,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
     const isDisabled = !!item.isDisabled;
     const hasError = !!item.hasError;
     const isEditing = editingKey === key;
-    const displayTitle = item.standsFor?.title ?? item.title;
+    const displayTitle = item.title;
     const iconOnly = density === 'icon' && !isEditing;
     const closable = item.closable !== false;
     // On the active tab only, the bookmark star takes the icon's place on hover.
@@ -600,7 +595,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
     const tint = markColor && !isDisabled && !hasError ? noteColor(markColor) : null;
     // The tab's own icon (set from its card) wins over the type's.
     const ownIcon = tabMarkIcon(mark);
-    const chipIcon = ownIcon ? <TabOwnIcon value={ownIcon} /> : (item.standsFor?.icon ?? item.icon);
+    const chipIcon = ownIcon ? <TabOwnIcon value={ownIcon} /> : item.icon;
     // A guest chip is marked by a green line along its bottom, never a fill (a fill means selected).
     const guestLine = !!item.guest && !tint && !isDisabled && !hasError;
 

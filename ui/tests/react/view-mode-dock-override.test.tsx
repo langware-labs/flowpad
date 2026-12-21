@@ -1,10 +1,4 @@
-/**
- * A view mode is read off a SESSION's address — and only there.
- *
- * Pinned: a page's `?viewMode` is ignored (one look); a session's is displayed
- * without being saved as "the last mode selected"; only a marked switch — what
- * the session's own switch navigates with — saves it.
- */
+/** A marked session switch can animate. It never changes the default for new sessions. */
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
@@ -93,7 +87,7 @@ describe('DockPointer viewMode override', () => {
     expect(instancePreferences.get(PrefKey.VIEW_MODE)).toBe('standard');
   });
 
-  it('a marked switch on a session saves the mode and shows the glow flicker', async () => {
+  it('a marked session switch shows the glow and preserves the default', async () => {
     const router = renderAt(`${SESSION}?viewMode=advanced`);
 
     await waitFor(() => expect(mode()).toBe('advanced'));
@@ -102,11 +96,12 @@ describe('DockPointer viewMode override', () => {
     await router.navigate(`${SESSION}?viewMode=standard`, { state: VIEW_MODE_SWITCH_STATE });
 
     await waitFor(() => expect(mode()).toBe('standard'));
-    await waitFor(() => expect(instancePreferences.get(PrefKey.VIEW_MODE)).toBe('standard'));
+    expect(instancePreferences.get(PrefKey.VIEW_MODE)).toBe('standard');
     expect(document.documentElement.classList.contains('view-mode-glow-flicker')).toBe(true);
 
     await router.navigate(`${SESSION}?viewMode=advanced`, { state: VIEW_MODE_SWITCH_STATE });
-    await waitFor(() => expect(instancePreferences.get(PrefKey.VIEW_MODE)).toBe('advanced'));
+    await waitFor(() => expect(mode()).toBe('advanced'));
+    expect(instancePreferences.get(PrefKey.VIEW_MODE)).toBe('standard');
   });
 
   it('a marked switch into Vibe is animated by the browser, so it does not glow', async () => {
@@ -118,7 +113,8 @@ describe('DockPointer viewMode override', () => {
 
     await router.navigate(`${SESSION}?viewMode=vibe`, { state: VIEW_MODE_SWITCH_STATE });
 
-    await waitFor(() => expect(instancePreferences.get(PrefKey.VIEW_MODE)).toBe('vibe'));
+    await waitFor(() => expect(mode()).toBe('vibe'));
+    expect(instancePreferences.get(PrefKey.VIEW_MODE)).toBe('standard');
     expect(document.documentElement.classList.contains('view-mode-glow-flicker')).toBe(false);
 
     // Back replays the animation, so it does not glow either.

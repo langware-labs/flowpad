@@ -93,6 +93,13 @@ describe('vibe display restore redirect', () => {
     expect(restoreDisplayRedirect(PROCESS_ID, REQUEST_PATH, { viewMode: ViewMode.Vibe })).not.toBeNull();
   });
 
+  it('a closed child stays closed when the workspace still exists', () => {
+    seed({ lastShown: { kind: 'vfs', path: DOC_PATH }, withDisplayTab: false });
+    vi.spyOn(tabManager, 'sessionTab').mockReturnValue({ id: 'process-tab' } as Tab);
+    vi.spyOn(tabManager, 'findByDockKey').mockReturnValue(null);
+    expect(restoreDisplayRedirect(PROCESS_ID, REQUEST_PATH, { viewMode: ViewMode.Vibe })).toBeNull();
+  });
+
   it('never restores a terminal', () => {
     // A shell target lives on as its own child tab; re-entering it would drag the
     // user back into a terminal on every reload.

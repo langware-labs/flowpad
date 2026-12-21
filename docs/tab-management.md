@@ -61,9 +61,11 @@ and, on a child's URL, lights the host's chip.
   `ui/tests/unit/tab-host-children.test.ts`).
 - **Depth 1:** a host is a workspace ANCHOR (`isWorkspaceAnchorDock`) and is never
   accepted as a child (backend: `_pointer_is_adoptable_child` refuses a host view).
-- **Closing a host closes its children** — `Tab.close`, the `close` action and
-  `close_many` hide the children in the same `tabs_changed` broadcast and tear them
-  down. The edge is kept, so a child reopened inside the host regroups under it.
+- **Closing a host** hides its children in the same operation and keeps their
+  membership for reopen. This also applies when Close All lists children individually.
+  A running agent or terminal prompts once for the group. Cancel leaves everything
+  in place. Keeping work running hides the group. Stopping requires confirmation
+  for the specific running targets and rechecks their identities.
 - **Vibe is the first host:** `ViewType.VIBE`, `/dock/vibe/agentic_process-<id>`. Its
   `tabHash` folds onto `shell|agentic_process-<id>`, so a process is one row whether
   it is shown as a chat, a terminal or a Vibe workspace; the stored pointer is
@@ -84,10 +86,9 @@ and, on a child's URL, lights the host's chip.
   (`NavigationActions.openVibeTabBeside`).
 - **Leaving Vibe carries children out, entering takes them back:** re-pointing a
   host to a non-host presentation (`exitVibe`) makes its nested tabs top-level
-  tabs right after it; one whose document already has a top-level tab closes into
-  it. A carried-out tab keeps its row and is that document's own tab while out;
-  re-pointing the session to its host presentation (`enterVibe`) nests the ones
-  still open again. See [Vibe Mode → Entering and leaving](modes/vibe_mode.md#entering-and-leaving-vibe).
+  tabs right after it. A document already on the strip keeps a single top-level
+  tab and a recoverable association with its workspace. Re-entering restores the
+  documents that are still open. History navigation never performs this move.
 - **Dragging one child out:** a nested chip dropped on the global strip becomes its
   content's own top-level tab in that gap, and is opened (`tab-drag-out.tsx` →
   `tabManager.moveOut` → the `move_out` action). It is a separate row from the nested
@@ -96,7 +97,7 @@ and, on a child's URL, lights the host's chip.
 - **Surface switch:** every session has one Terminal | Chat switch,
   `SessionRunsAsSwitch` (in the bottom ribbon; in the composer of Vibe's chat), and the one Vibe switch
   (`VibeSwitch`: enter / exit) in its session bar. The strip's
-  agent openers open the one last picked on it (`newSessionViewMode`); "New Vibe"
+  agent openers use the separate new-session preference (`newSessionViewMode`). "New Vibe"
   opens the Vibe home.
 - **Closing a project's last tab** lands where Home does (`goHome({ homePage:
   true })`): the project's home agent, else the tabless home. A session launched
@@ -112,8 +113,15 @@ Collection-level: `list?project=<id>` (the exact project scope;
 projects — the global source the client store reads), `new_tab` (loader-driven
 get-or-create + global-order placement), `order` (drag-reorder commit).
 By-id, `move_out`: a nested tab dropped on the global strip (above).
-By-id: `close` (soft `visible=false` + per-`target_type` teardown via
-`teardown_for_tab`), `rename` (reflects explicit user input onto the target;
+The session's `transition` action accepts a mode, intent (`switch` or `auto`) and
+`expected_revision`. A stale request is rejected. A switch updates the saved mode,
+pointer and affected membership as one transaction. A normal visit keeps them intact.
+
+Use `close_preview` for running targets. Both `close` and `close_many` default to
+hiding the tabs. Only an explicit stop with confirmed runtime identities dispatches
+teardown. The CLI's explicit self-close is scoped to its calling session.
+
+Other by-id actions include `rename` (reflects explicit user input onto the target;
 worker processes update their canonical name and linked tabs atomically), and
 `set_name` (sets an ordinary tab label; worker process tabs instead reconcile the
 canonical process name and ignore the supplied automatic label). Worker

@@ -79,6 +79,15 @@ describe('NeedsYouMenu — recap', () => {
 });
 
 describe('NeedsYouMenu — Recent', () => {
+  it('a Chats click opens Recent and moves keyboard focus even when hover opened the menu first', () => {
+    recentRows.value = [session({ name: 'my project chat' })];
+    const view = render(<NeedsYouMenu sessions={[]} onDone={() => {}} />);
+    view.rerender(<NeedsYouMenu sessions={[]} onDone={() => {}} browse />);
+    expect(screen.getByTestId('needs-you-recent-toggle')).toHaveFocus();
+    expect(screen.getByTestId('needs-you-recent-item')).toHaveTextContent('my project chat');
+  });
+
+
   it('toggles the recent sessions on top of the list, in the order the query returns them', async () => {
     recentRows.value = [session({ name: 'newest' }), session({ name: 'older' })];
     render(<NeedsYouMenu sessions={[session({ name: 'waiting' })]} onDone={() => {}} />);

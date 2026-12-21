@@ -1,13 +1,15 @@
 import { ThemeToggle } from '@src/components/theme-toggle/theme-toggle';
 import { requestUiAction } from '@src/navigation/ui-actions';
 import { FlowpadAssistantButton } from '@src/components/floating-chat';
-import { useIsDev, useIsVibe } from '@src/components/view-mode';
+import { useIsDev } from '@src/components/view-mode';
+import { vibeSessionIdForDock } from '@src/navigation/tab-hosts';
 import { buildHubRailItems, type HubItem, type RailIcon } from './hub-rail';
 import { OrgTeamsButton } from './OrgTeamsButton';
 import { RAIL_ITEMS, type RailItemId } from './rail-visibility';
 import { Button } from '@src/components/ui/button';
 import { UserDropdown } from '@src/pages/flow-page/content-panel/user-dropdown/user-dropdown';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { NavigationActions } from '@src/navigation/NavigationActions';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { ViewType } from '@src/types/ViewType';
 import { useStreamInboxManager } from '@src/hooks/useStreamInboxManager';
@@ -98,17 +100,11 @@ function useRailItems(): RailEntry[] {
 
   /** Title/icon/target per id. A LOOKUP, not an order — see RAIL_ITEMS. */
   const navMeta: Record<RailItemId, NavItem> = {
-    // Glyph from the type registry: the rail slot and an AgenticProcess entity
-    // are one thing to a user, so one TypeInfo. Chats opens the tabs view. From
-    // inside a Vibe that is the one way out (`exitVibe`): the session's own tab.
     chats: {
       title: t`Chats`,
       icon: iconForType(AgenticProcess.type),
       viewType: ViewType.SHELL,
-      // Anywhere else the last chat reopens in the mode it was left in.
-      open: () => {
-        if (!navigation.exitVibeHere()) navigation.openTab(ViewType.SHELL);
-      },
+      open: () => navigation.openTab(ViewType.SHELL),
       badge: needsYou.length,
       needsYou,
     },
@@ -281,10 +277,7 @@ function ChatsRailItem({
   needsYou: AgenticProcess[];
   index: number;
 }) {
-  // "Already in Chats" is the Chats list on screen; from Vibe a click still goes there.
-  const isVibe = useIsVibe();
-  const inChats = item.active && !isVibe;
-  const [open, setOpen] = useState(false);
+  const [menu, setMenu] = useState<'hover' | 'click' | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const Icon = item.icon;
   const hold = () => {
@@ -292,11 +285,11 @@ function ChatsRailItem({
   };
   const leave = () => {
     hold();
-    closeTimer.current = setTimeout(() => setOpen(false), 250);
+    if (menu === 'hover') closeTimer.current = setTimeout(() => setMenu(null), 250);
   };
   return (
     <SidebarMenuItem>
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover open={!!menu} onOpenChange={(open) => !open && setMenu(null)}>
         <PopoverAnchor asChild>
           <SidebarMenuButton
             data-rail-item={item.id}
@@ -304,10 +297,22 @@ function ChatsRailItem({
             isActive={item.active}
             onMouseEnter={() => {
               hold();
-              if (sessions.length > 0) setOpen(true);
+              if (!menu && sessions.length > 0) setMenu('hover');
             }}
             onMouseLeave={leave}
-            onClick={() => (inChats ? setOpen((v) => !v) : item.open())}
+            aria-expanded={!!menu}
+            aria-haspopup="dialog"
+            onClick={() => {
+              hold();
+              // On a fast second click React can still be showing the previous address.
+              const here = NavigationActions.currentBrowserDock();
+              if (DockPointer.isSessionView(here.viewType) || vibeSessionIdForDock(here)) {
+                setMenu(menu === 'click' ? null : 'click');
+              } else {
+                setMenu(null);
+                item.open();
+              }
+            }}
             className={`relative w-full justify-center px-2 ${index === 0 ? TAB_LINE_HEIGHT_CLASS : ''}`}
           >
             <Icon className="h-5 w-5" />
@@ -323,7 +328,7 @@ function ChatsRailItem({
           onMouseLeave={leave}
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
-          <NeedsYouMenu sessions={sessions} onDone={() => setOpen(false)} />
+          <NeedsYouMenu sessions={sessions} onDone={() => setMenu(null)} browse={menu === 'click'} />
         </PopoverContent>
       </Popover>
     </SidebarMenuItem>

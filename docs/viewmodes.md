@@ -5,22 +5,12 @@ title: View Modes
 
 # View Modes — Vibe / Standard / Advanced / Dev "skin" system
 
-> **2026-10-11 — a mode belongs to a session tab.** The footer selector is gone and
-> there is no app-wide mode. Only a session dock (`/dock/shell/agentic_process-…`,
-> `/dock/vibe/…`) and a child its workspace hosts carry `?viewMode`; every other page
-> drops it (`DockPointer.carriesViewMode`) and has one look. The home is always the
-> tabless Vibe hero. A session's tab remembers the mode it was last shown in
-> (`AgenticProcess.last_mode`, `VIEW_MODE_STORE.tab = TabOpen`); a session with no
-> memory opens in the last mode the user selected with a session's own switch
-> (`lastSelectedViewMode()`). Sections below that describe the footer control or
-> `Project.last_mode` are history.
->
-> Both halves of that memory — the mode, and the address the session's one tab row
-> reopens (`/dock/vibe/…` or `/dock/shell/…`) — are saved in the background, one save
-> at a time, and read the presentation shown LAST at once: an answer or a tab list
-> still on its way never puts an older one back (`stamp` in `view-mode-memory.ts`;
-> `TabManager.repoint` and `Tab.holdPointer`). The hold ends with the save's answer,
-> so another window's change is read as usual.
+> **Session layout belongs to the session.** A new session establishes its initial layout.
+> After that, the tab transition action updates the saved address, workspace membership
+> and `AgenticProcess.last_mode` together. Opening a session, following a link, reloading
+> and using browser history respect that saved choice. When a switch fails, the client
+> refreshes the authoritative state. The Chat / Terminal switch is local to the session.
+> Older descriptions of the global footer control and project mode below are historical.
 
 > **2026-12-05 — Vibe is a layout; it states no transport.** A session's switch has
 > two parts: **Terminal | Chat** is what the session RUNS AS (the pair
@@ -313,8 +303,8 @@ Notes:
   embedded terminal) and on no chat.
 - Terminal | Chat is not in the bar: it is `SessionRunsAsSwitch`, two joined
   segments in the bottom ribbon beside the quick prompts note (in Vibe's chat, which
-  has no ribbon, in the composer). A pick is also what the next new chat opens in
-  (`newSessionViewMode`); Vibe's own New stays a Vibe chat.
+  has no ribbon, in the composer). New chats use the separate new-session preference.
+  New in Vibe starts a Vibe chat.
 - Share + Bookmark are deliberately absent — the top navigation bar already
   carries them.
 - The restart-required signal is on the session actions **button**, so it is

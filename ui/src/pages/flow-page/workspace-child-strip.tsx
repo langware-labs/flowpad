@@ -1,3 +1,4 @@
+import { closeFromUI } from '@src/tabs/close-running-tabs';
 import type { ReactNode } from 'react';
 import { tabKey, tabManager, Tab } from '@sdk';
 import { Monitor } from 'lucide-react';
@@ -9,7 +10,6 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { useTabCloser } from '@src/tabs/tab-close-request';
 import { tabDock } from '@src/tabs/project-entry';
 import { notify } from '@src/notifications';
-import { closeTabWithLifecycle } from '@src/tabs/tab-content-lifecycle';
 import { useTabStripItems } from '@src/tabs/tab-row-item';
 import { useTabLifecycles, useWorkspaceChildren } from '@src/tabs/use-tab-manager';
 import { useLingui } from '@lingui/react/macro';
@@ -76,8 +76,9 @@ export function WorkspaceChildStrip({ processTab, processDock, trailing }: Works
       if (!tab) return; // the Display chip is not closable
       // Closing the active child always returns to the Display (the workspace
       // home), never to an arbitrary sibling.
-      if (key === activeKey) navigation.openDock(processDock);
-      void closeTabWithLifecycle(tab).finally(() => void tabManager.refresh());
+      void closeFromUI([tab], () => {
+        if (key === activeKey) navigation.openDock(processDock);
+      });
     },
     [childByKey, activeKey, processDock, navigation],
   );

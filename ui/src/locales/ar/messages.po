@@ -7536,6 +7536,7 @@ msgstr "تعذّر التحديث الآن — يُعرض آخر قائمة تم
 #: src/pages/hub-home/ShareSandboxDialog.tsx
 #: src/pages/hub-home/TurnOnRemoteControlDialog.tsx
 #: src/pages/live-status/LiveStatus.tsx
+#: src/tabs/close-running-tabs.tsx
 msgid "Cancel"
 msgstr "إلغاء"
 
@@ -8813,6 +8814,7 @@ msgstr "جارِ الاستنساخ…"
 #: src/components/ui/media-lightbox.tsx
 #: src/components/ui/sheet.tsx
 #: src/components/version-popover/diagnosis-report-modal.tsx
+#: src/navigation/NavigationActions.ts
 #: src/notifications/ErrorDetailsDialog.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
@@ -10345,6 +10347,10 @@ msgstr "تعذر تغيير وضع الخصوصية"
 msgid "Could not change role"
 msgstr "تعذّر تغيير الدور"
 
+#: src/navigation/NavigationActions.ts
+msgid "Could not change session mode"
+msgstr "تعذّر تغيير وضع الجلسة"
+
 #: src/components/tags/MessageTags.tsx
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Could not change tags"
@@ -10852,6 +10858,10 @@ msgstr "تعذّر تحميل خطة الرموز."
 msgid "Could not mark it done"
 msgstr "تعذّر وضع علامة «تم»"
 
+#: src/navigation/NavigationActions.ts
+msgid "Could not move the document into Vibe"
+msgstr "تعذّر نقل المستند إلى وضع Vibe"
+
 #: src/components/project-home/ProjectHomeMenu.tsx
 msgid "Could not move the project"
 msgstr "تعذّر نقل المشروع"
@@ -10897,9 +10907,17 @@ msgstr "تعذّر فتح الإعداد"
 msgid "Could not open skill"
 msgstr "تعذّر فتح المهارة"
 
+#: src/navigation/NavigationActions.ts
+msgid "Could not open the chat"
+msgstr "تعذّر فتح المحادثة"
+
 #: src/components/assets/editor/chart/useOpenChart.ts
 msgid "Could not open the data schema"
 msgstr "تعذّر فتح مخطط البيانات"
+
+#: src/navigation/NavigationActions.ts
+msgid "Could not open the document in this chat"
+msgstr "تعذّر فتح المستند في هذه المحادثة"
 
 #: src/components/data-sources/OpenFolderButton.tsx
 msgid "Could not open the folder"
@@ -11696,6 +11714,7 @@ msgid "Couldn't clone that repository: it doesn't exist, or it is private and Gi
 msgstr "تعذّر استنساخ هذا المستودع: إما أنه غير موجود، أو أنه خاص ولم يُربط GitHub بحسابكم."
 
 #: src/components/terminal/project-list-menu.tsx
+#: src/tabs/close-running-tabs.tsx
 msgid "Couldn't close the tabs"
 msgstr "تعذّر إغلاق علامات التبويب"
 
@@ -19787,6 +19806,10 @@ msgstr "الإبقاء على ما لدي"
 msgid "Keep off"
 msgstr "إبقاؤه معطّلًا"
 
+#: src/tabs/close-running-tabs.tsx
+msgid "Keep running"
+msgstr "متابعة التشغيل"
+
 #: src/components/assets/editor/revisions/MarkdownReviewDiff.tsx
 msgid "Keep text"
 msgstr "الاحتفاظ بالنص"
@@ -19810,6 +19833,10 @@ msgstr ""
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Keep the values in"
 msgstr ""
+
+#: src/tabs/close-running-tabs.tsx
+msgid "Keep these sessions running?"
+msgstr "هل نُبقي هذه الجلسات قيد التشغيل؟"
 
 #: src/components/assets/confirm-project-delete.ts
 msgid "Keeping chat history can make this project reappear when projects are scanned."
@@ -30431,6 +30458,10 @@ msgstr "تحديث الإحصائيات"
 msgid "Refresh status"
 msgstr "تحديث الحالة"
 
+#: src/navigation/NavigationActions.ts
+msgid "Refresh the session and try again."
+msgstr "يُرجى تحديث الجلسة ثم إعادة المحاولة."
+
 #: src/components/graph-view/GraphView.tsx
 msgid "Refreshing…"
 msgstr "جارٍ التحديث…"
@@ -31835,6 +31866,10 @@ msgstr "يُرجى مراجعة كل عنصر مرفق واختيار كيفية
 #: src/components/chats-navigator/ChatHistoryRow.tsx
 msgid "Review prompts"
 msgstr "مراجعة التعليمات"
+
+#: src/tabs/close-running-tabs.tsx
+msgid "Review the current sessions and try again."
+msgstr "يُرجى مراجعة الجلسات الحالية ثم إعادة المحاولة."
 
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
 msgid "Review the shared project and install it."
@@ -36554,6 +36589,10 @@ msgstr "لا يزال العمل جارياً — في انتظار السحاب
 msgid "Stop"
 msgstr "إيقاف"
 
+#: src/tabs/close-running-tabs.tsx
+msgid "Stop and close"
+msgstr "إيقاف وإغلاق"
+
 #: src/components/entity-execution-panel/BackgroundWorkChip.tsx
 msgid "Stop background work"
 msgstr "إيقاف العمل في الخلفية"
@@ -36628,6 +36667,10 @@ msgstr ""
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "Stopped while waiting · nothing saved"
 msgstr ""
+
+#: src/tabs/close-running-tabs.tsx
+msgid "Stopping a session interrupts its work. You can close its tab and keep it running."
+msgstr "يؤدي إيقاف الجلسة إلى مقاطعة العمل فيها. يمكن إغلاق علامة التبويب مع إبقاء الجلسة قيد التشغيل."
 
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Storage"
@@ -37851,6 +37894,10 @@ msgstr "تعذّر نقل المستند إلى المركز في آخر مرة 
 msgid "The document could not be read."
 msgstr "تعذّرت قراءة المستند."
 
+#: src/navigation/NavigationActions.ts
+msgid "The document was not attached. Its original tab remains open."
+msgstr "تعذّر إرفاق المستند. لا تزال علامة التبويب الأصلية مفتوحة."
+
 #. placeholder {0}: String(desktopUpdate?.error)
 #: src/components/version-popover/version-popover.tsx
 msgid "The download failed: {0}"
@@ -38348,6 +38395,10 @@ msgstr "يعمل الخادم الآن بالإصدار v{runningVersion}؛ وم
 #: src/components/lens-viewer/shared/transcript-features/AnalysisControls.tsx
 msgid "The session has new activity since the last analysis — run a fresh one (previous runs are kept)"
 msgstr "توجد أنشطة جديدة في الجلسة منذ آخر تحليل — يمكن إجراء تحليل جديد (وتبقى التحليلات السابقة محفوظة)"
+
+#: src/navigation/NavigationActions.ts
+msgid "The session is no longer open."
+msgstr "لم تعد الجلسة مفتوحة."
 
 #: src/components/entity-execution-panel/EntityExecutionPanel.tsx
 msgid "The session is still connecting — try again in a moment."

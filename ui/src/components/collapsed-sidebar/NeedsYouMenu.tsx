@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronDown, ChevronUp, Pencil } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
-import { AgenticProcess, toplog, isSessionError, WORKER_STATUS_LABEL, WorkerStatus, isTurnError, SessionStatus, statusFamily } from '@sdk';
+import { AgenticProcess, toplog, isSessionError, WORKER_STATUS_LABEL, isTurnError, SessionStatus, statusFamily } from '@sdk';
 import { sessionStatusConfig } from '@src/components/agentic-progress/shared/status-indicator';
-import { openAgenticProcess } from '@src/navigation/agentic-process-open';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { cn } from '@src/lib/utils';
 import { Button } from '@src/components/ui/button';
@@ -49,7 +48,7 @@ function detail(p: AgenticProcess): string {
     const q = (pending.input?.questions as Question[] | undefined)?.[0];
     return q?.question ?? '';
   }
-  if (pending?.tool_name === 'ExitPlanMode') return String(pending.input?.plan ?? '').split('\n')[0];
+  if (pending?.tool_name === 'ExitPlanMode' && typeof pending.input?.plan === 'string') return pending.input.plan.split('\n')[0];
   // The CLI's own sentence names the failure; on any other status it is an old turn's.
   return statusFamily(p.status) === 'error' ? (p.worker_status_detail ?? '') : '';
 }
@@ -75,7 +74,7 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
   const open = () =>
     trace('open', () => {
       onDone();
-      return openAgenticProcess(process.id, navigation, process.pty_mode === true);
+      return navigation.openShellProcess(process.id);
     });
   const send = (text: string) => trace(`send "${text.slice(0, 40)}"`, () => process.prompt(text));
   const dismiss = () => trace('dismiss', () => process.dismiss());
@@ -227,7 +226,7 @@ function SessionLine({ process, onOpen, children }: { process: AgenticProcess; o
   const { t } = useLingui();
   const look = sessionStatusConfig(process.status);
   const Icon = look.icon;
-  const workerLabel = process.workerStatus ? (WORKER_STATUS_LABEL[process.workerStatus as WorkerStatus] ?? process.workerStatus) : '';
+  const workerLabel = process.workerStatus ? (WORKER_STATUS_LABEL[process.workerStatus] ?? process.workerStatus) : '';
   const workerTip = [workerLabel && t`Worker: ${workerLabel}`, process.worker_status_detail].filter(Boolean).join('\n') || undefined;
   return (
     <div className="flex items-center gap-1.5 text-[13px]">
@@ -258,7 +257,7 @@ function RecentSessions({ onDone }: { onDone: () => void }) {
   const recent = useRecentSessions();
   const open = (p: AgenticProcess) => {
     onDone();
-    void openAgenticProcess(p.id, navigation, p.pty_mode === true);
+    void navigation.openShellProcess(p.id);
   };
   return (
     <div className="bg-muted/40" data-testid="needs-you-recent">
@@ -272,10 +271,16 @@ function RecentSessions({ onDone }: { onDone: () => void }) {
   );
 }
 
-export function NeedsYouMenu({ sessions, onDone }: { sessions: AgenticProcess[]; onDone: () => void }) {
+export function NeedsYouMenu({ sessions, onDone, browse = false }: { sessions: AgenticProcess[]; onDone: () => void; browse?: boolean }) {
   const { t } = useLingui();
   const sorted = sortNeedsYou(sessions);
-  const [recentOpen, setRecentOpen] = useState(false);
+  const [recentOpen, setRecentOpen] = useState(browse);
+  const toggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!browse) return;
+    setRecentOpen(true);
+    toggle.current?.focus();
+  }, [browse]);
   const Chevron = recentOpen ? ChevronUp : ChevronDown;
   useEffect(() => {
     if (!toplog.isOn('needs_you')) return;
@@ -296,6 +301,7 @@ export function NeedsYouMenu({ sessions, onDone }: { sessions: AgenticProcess[];
             title={t`Recent sessions, newest first`}
             aria-expanded={recentOpen}
             onClick={() => setRecentOpen((v) => !v)}
+            ref={toggle}
             data-testid="needs-you-recent-toggle"
           >
             {t`Recent`}

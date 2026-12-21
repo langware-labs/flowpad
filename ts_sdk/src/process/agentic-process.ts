@@ -453,9 +453,7 @@ export interface IAgenticProcess extends IEntity {
   /** Compatibility projection: false when the backend naming state protects this name. */
   auto_rename?: boolean;
   readonly naming_state?: SessionNameState | null;
-  /** Last view mode this session was viewed in (`vibe|standard|advanced|dev`).
-   *  Per-session memory: opening the session applies it. Written only through
-   *  `viewModeMemory` under `VIEW_MODE_STORE` (default: on a mode switch). */
+  /** Backend-owned presentation. Ordinary entity saves never change it. */
   last_mode?: string | null;
   /**
    * Derived: true when the worker is ready for a new user prompt.
@@ -1158,16 +1156,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   auto_rename: boolean = true;
   readonly naming_state: SessionNameState | null;
 
-  /**
-   * The view mode this session was last seen in — per-SESSION mode memory.
-   *
-   * Mode used to be one global preference (plus a per-project `last_mode`), so
-   * switching to Terminal repainted every open session, not the one in hand.
-   * The mode is a property of the session you are looking at: opening a session
-   * applies this. Null until the policy mints it — written only through
-   * `viewModeMemory` (`ts_sdk/src/tabs/view-mode-memory.ts`) under
-   * `VIEW_MODE_STORE`, whose default is: on a mode switch, never on an open.
-   */
+  /** Backend-owned session presentation, updated atomically with the tab on a switch. */
   last_mode: string | null = null;
 
   /** Backend-owned lifecycle status. */

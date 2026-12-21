@@ -1,4 +1,4 @@
-import { Tab, TabLifecycleState, ViewModeEvent, perfTime, tabForDockKey, tabKey, tabManager, toplog } from '@sdk';
+import { Tab, TabLifecycleState, perfTime, tabForDockKey, tabKey, tabManager, toplog } from '@sdk';
 import { ViewMode } from '@src/contexts/view-mode-context';
 import { isEmbeddedView } from '@src/tabs/embedded-tab';
 import { isHubOnly } from '@src/navigation/hub-runtime';
@@ -93,10 +93,6 @@ async function materializeTab(
   const addressesAdoptable = isAdoptableChildDock(dock) || isWorkspaceChildDock(dock);
   const hostTab = hostTabFromDock(dock);
   const hostTabId = hostTab?.id ?? null;
-  // A tab shown INSIDE a workspace says its host is in Vibe, whether or not the host's
-  // own dock was loaded on the way: Back, Forward and a reload land on the nested tab
-  // directly. Without this the host row stays a terminal's, and leaving Vibe then moves nothing.
-  if (hostTab && addressesAdoptable) makeVibeTab(hostTab);
   const parentTabId = addressesAdoptable ? (options.parentTabId ?? hostTabId) : null;
   // Mirror the backend's self-parent guard: a tab can never adopt itself, and
   // would otherwise re-resolve on every return navigation forever.
@@ -134,13 +130,6 @@ async function materializeTab(
   // to the mint below, where the backend (`ensure_tab`'s adoptable-pointer
   // guard) null-heals the row — same self-heal seam as its stale siblings.
   const staleParentEdge = !!existingTab?.parent_tab_id && !addressesAdoptable;
-  // Opened with NO workspace in the URL (the Apps menu, a top-level chip): it is its own tab,
-  // so a row still grouped under a workspace leaves it (`""` = detach, `ensure_tab`).
-  const detach =
-    addressesAdoptable &&
-    !!existingTab?.parent_tab_id &&
-    options.parentTabId === undefined &&
-    !hostTabId;
   // A lens dock can't trust the row's denormalized project_id: the loader
   // activates the TARGET entity's project on every load, and the indexer may
   // re-stamp that target through the disk→DB path (`sync_to_db`), which skips
@@ -188,17 +177,8 @@ async function materializeTab(
     !derivedProjectStale &&
     (existingTab.project_id || !isContentAssetDock(dock)) &&
     !needsReparent &&
-    !staleParentEdge &&
-    !detach
+    !staleParentEdge
   ) {
-    // A process is ONE row whether it is shown as the Vibe host or as a shell (the
-    // Vibe dock's tabHash folds onto the shell's). The row's stored pointer is what
-    // its chip reopens, so when the presentation changed, re-point it — in the
-    // background: the row's identity, label and project are unchanged, so nothing
-    // on screen waits for it (I4: a warm visit asks the backend for nothing). The
-    // row reads the new presentation at once (`tabManager.repoint`), so a visit
-    // made before the backend answered is compared with what was shown last.
-    if (presentationChanged(existingTab, dock)) tabManager.repoint(dock);
     return { tab: existingTab, tabs: existing };
   }
 
@@ -211,7 +191,7 @@ async function materializeTab(
   // the materialized tab, then re-read the UNSCOPED global list for adoption.
   const { tabs: scoped } = await perfTime('materializeTab.ensureDock', () =>
     tabManager.ensureDock(dock, {
-      parentTabId: detach ? '' : parentTabId,
+      parentTabId,
       viewMode: dock.viewMode,
       pingCaller: false,
     }),
@@ -221,14 +201,6 @@ async function materializeTab(
   await perfTime('materializeTab.refresh(adopt)', () => tabManager.refresh());
   const all = tabManager.getSnapshot();
   return { tab: tabForDockKey(all, dock.tabHash) ?? scopedTab, tabs: all };
-}
-
-/** Is `dock` a session shown in another presentation (Vibe host ⇄ shell) than the
- *  one `tab` last stored? Only those two fold onto one identity. */
-function presentationChanged(tab: Tab, dock: DockPointer): boolean {
-  if (!DockPointer.isSessionView(dock.viewType) || !DockPointer.isAgenticProcessPointer(dock.pointer)) return false;
-  const stored = tab.dockPointer?.viewType;
-  return !!stored && stored !== dock.viewType;
 }
 
 /**
@@ -249,15 +221,16 @@ function hostTabFromDock(dock: DockPointer): Tab | null {
   return tabForDockKey(tabManager.getSnapshot(), hostKey);
 }
 
-/**
- * Make a session's open tab a Vibe tab without putting it on screen — a tab shown inside it
- * was loaded directly, or its agent's first show arrived while it sat on Vibe `auto`. The
- * session also remembers Vibe: it reopens in the mode it remembers, and would otherwise leave.
- */
-export function makeVibeTab(sessionTab: Tab): void {
-  if (sessionTab.dockPointer?.viewType === ViewType.VIBE || !sessionTab.target_id) return;
-  tabManager.repoint(DockPointer.forVibeSession(sessionTab.target_id));
-  tabManager.recordViewModeEvent(sessionTab, ViewModeEvent.ModeSwitch, ViewMode.Vibe);
+// Only a live first item can consume auto. A stale show must never reverse Exit.
+export async function makeVibeTab(tab: Tab): Promise<void> {
+  if (tab.vibe_mode === 'on') return;
+  if (tab.vibe_mode !== 'auto') throw new Error('Session has left Vibe');
+  try {
+    await tabManager.transition(tab, ViewMode.Vibe, 'auto');
+  } catch (error) {
+    // Another window can have committed the very same first show.
+    if (!tab.target_id || tabManager.sessionVibeMode(tab.target_id) !== 'on') throw error;
+  }
 }
 
 function adapterFor(dock: DockPointer, options: SetupTabOptions): TabContentAdapter {

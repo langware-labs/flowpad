@@ -152,6 +152,8 @@ export interface ITab extends IEntity {
   /** A session tab's Vibe mode (backend `Tab.vibe_mode`): `on` in Vibe, `off` left by the
    *  user, `auto` a plain tab that becomes Vibe on its first child. Read-only here. */
   vibe_mode?: VibeMode;
+  workspace_revision?: number;
+  session_mode?: string | null;
   /** Visibility = membership. Non-null; a close broadcasts ``visible=false``. */
   visible?: boolean;
   /**
@@ -198,6 +200,8 @@ function applyPingCaller(info: ActionInfo, pingCaller: boolean | undefined): voi
 }
 
 export interface INewTabOpts extends IEnsureTabOpts {
+  /** Initial presentation only. Existing sessions transition explicitly. */
+  sessionMode?: string | null;
   /** The opener (current active tab id): a fresh tab lands right after it. */
   afterTabId?: string | null;
   /** False: this caller re-reads the list itself (`applyPingCaller`). */
@@ -205,6 +209,18 @@ export interface INewTabOpts extends IEnsureTabOpts {
 }
 
 export type VibeMode = 'auto' | 'on' | 'off';
+
+export interface TabRuntime {
+  tab_id: string;
+  name: string;
+  generation: string;
+}
+
+export type ConfirmedStops = Record<string, string>;
+
+function closeDisposition(confirmed?: ConfirmedStops) {
+  return confirmed ? { disposition: 'stop', confirmed } : { disposition: 'hide' };
+}
 
 /** Backward-compatible name for older call sites/tests during the Tab migration. */
 export interface TabRow extends ITab {
@@ -368,6 +384,8 @@ export class Tab extends APIEntity<Tab> implements ITab {
   target_id: string | null = null;
   parent_tab_id: string | null = null;
   vibe_mode: VibeMode = 'auto';
+  workspace_revision = 0;
+  session_mode: string | null = null;
   visible: boolean = true;
   icon_key: string | null = null;
   worktree: boolean = false;
@@ -380,26 +398,14 @@ export class Tab extends APIEntity<Tab> implements ITab {
   target_remote?: boolean;
   target_project_id?: string | null;
 
-  /**
-   * The stored pointer this client is still sending (`TabManager.repoint`), or
-   * null. A row is re-pointed in the background, so a list answered meanwhile
-   * carries the presentation the row had BEFORE: while this is set, a wire
-   * `pointer` that disagrees is older than what is on screen and is dropped before
-   * the merge — the desired-value latch `AgenticProcess._pendingTransport` is.
-   */
-  private _sendingPointer: string | null = null;
-
-  /** Read `pointer` as this row's stored one from now on, against any list that
-   *  still says otherwise; `null` once the backend has it. */
-  holdPointer(pointer: string | null): void {
-    this._sendingPointer = pointer;
-    if (pointer) this.pointer = pointer;
-  }
-
-  /** @internal Runs before every merge of wire data into this cached row
-   *  (`fromResponse`, and the cache's own). */
+  /** A list started before a switch can arrive after its acknowledgement. */
   protected onEntityUpdate(data: Partial<ITab>): void {
-    if (this._sendingPointer && 'pointer' in data && data.pointer !== this._sendingPointer) delete data.pointer;
+    if (data.workspace_revision != null && data.workspace_revision < this.workspace_revision) {
+      delete data.pointer;
+      delete data.workspace_revision;
+      delete data.vibe_mode;
+      delete data.session_mode;
+    }
   }
 
   /** Computed DockPointer from the stored pointer. Parsed directly (SDK layer, no UI dependency). */
@@ -456,6 +462,7 @@ export class Tab extends APIEntity<Tab> implements ITab {
     const info = new ActionInfo('new_tab', Tab.type, null, 'POST');
     info.bodyParameters = {
       pointer,
+      ...(opts.sessionMode && { session_mode: opts.sessionMode }),
       target_type: opts.targetType ?? null,
       target_id: opts.targetId ?? null,
       project_id: opts.projectId ?? null,
@@ -520,7 +527,7 @@ export class Tab extends APIEntity<Tab> implements ITab {
 
   static async getFromDockPointer(
     dock: IDockPointer,
-    opts: { parentTabId?: string | null; afterTabId?: string | null; pingCaller?: boolean } = {},
+    opts: { parentTabId?: string | null; afterTabId?: string | null; pingCaller?: boolean; viewMode?: string | null } = {},
   ): Promise<TabEnsureResult> {
     const pointerJson = dock.toJSON?.();
     if (!pointerJson) return { tabs: [], created: false };
@@ -530,6 +537,7 @@ export class Tab extends APIEntity<Tab> implements ITab {
     const { iconKey, worktree } = displayForTarget(targetTypeId?.type ?? null, target);
 
     return Tab.ensure(pointerJson, {
+      sessionMode: targetTypeId?.type === EntityTypes.AgenticProcess ? opts.viewMode : null,
       targetType: targetTypeId?.type ?? null,
       targetId: targetTypeId?.id ?? null,
       projectId,
@@ -580,6 +588,16 @@ export class Tab extends APIEntity<Tab> implements ITab {
     return Tab.fromResponse(res?.tabs ?? []);
   }
 
+  /** A switch is acknowledged by the server before navigation. Never emulate one by opening a tab. */
+  static async transition(id: string, mode: string, intent: 'auto' | 'switch', revision: number): Promise<void> {
+    const info = new ActionInfo('transition', Tab.type, id, 'POST');
+    info.bodyParameters = { mode, intent, expected_revision: revision };
+    const result = await dataManager.callAction<unknown, { tabs: ITab[] }>(info);
+    if (!result?.tabs?.some((row) => row.id === id && row.session_mode === mode)) {
+      throw new Error('Session switch was not confirmed');
+    }
+  }
+
   /** POST /graph/tab/<id>/move_out — a nested tab becomes a top-level tab in the
    *  drop-gap. Returns that tab's id: another row than `id`, since a workspace's tab
    *  and the content's own tab are two identities. */
@@ -597,10 +615,18 @@ export class Tab extends APIEntity<Tab> implements ITab {
   // store ("already registered with different entity"). These call the action by
   // id directly and return the canonical list.
 
-  /** POST /graph/tab/<id>/close — soft-close (backend flips visible + dispatches
-   *  target teardown). Returns the updated list. */
-  static async closeById(id: string): Promise<Tab[]> {
+  static async previewClose(ids: string[]): Promise<TabRuntime[]> {
+    const info = new ActionInfo('close_preview', Tab.type, null, 'POST');
+    info.bodyParameters = { tab_ids: ids };
+    const result = await dataManager.callAction<unknown, { running: TabRuntime[] }>(info);
+    if (!result?.running) throw new Error('No session preview returned');
+    return result.running;
+  }
+
+  /** Closing only hides a tab. A stop names the exact confirmed runtime generations. */
+  static async closeById(id: string, confirmed?: ConfirmedStops): Promise<Tab[]> {
     const info = new ActionInfo('close', Tab.type, id, 'POST');
+    info.bodyParameters = closeDisposition(confirmed);
     // Optimistic close: see ActionInfo.keepalive.
     info.keepalive = true;
     const res = await dataManager.callAction<unknown, { tabs: ITab[] }>(info);
@@ -610,11 +636,12 @@ export class Tab extends APIEntity<Tab> implements ITab {
   /** POST /graph/tab/close_many — durably hide all requested tabs in one
    * acknowledgement. Used by close-all so a reload cannot abort a fan-out of
    * independent requests after the chips have disappeared. */
-  static async closeManyByIds(ids: string[], projectId: string | null = null): Promise<Tab[]> {
+  static async closeManyByIds(ids: string[], projectId: string | null = null, confirmed?: ConfirmedStops): Promise<Tab[]> {
     const info = new ActionInfo('close_many', Tab.type, null, 'POST');
     info.bodyParameters = {
       tab_ids: ids,
       project: projectId ?? '',
+      ...closeDisposition(confirmed),
     };
     const res = await dataManager.callAction<unknown, { tabs: ITab[] }>(info);
     return Tab.fromResponse(res?.tabs ?? []);
@@ -676,9 +703,7 @@ export class Tab extends APIEntity<Tab> implements ITab {
         typeof t.target_remote === 'boolean' ? t.target_remote : undefined;
       const cached = Tab.getByIdFromCache<Tab>(t.id ?? '');
       const tab = cached ?? new Tab(t);
-      // The same hook the cache runs before its own merge: a row keeps what it
-      // is still sending (`holdPointer`).
-      const wire = tab._sendingPointer ? { ...t } : t;
+      const wire = { ...t };
       tab.onEntityUpdate(wire);
       Object.assign(tab, wire);
       tab.target_remote = targetRemote;

@@ -37,7 +37,7 @@ import {
 import { sinceTabSwitch } from '@src/navigation/tab-switch-state';
 import { notify } from '@src/notifications';
 import { buildShellRedirectUrl, detectLayout, DockPointer } from '@src/navigation';
-import { sessionOpenViewMode, ViewMode } from '@src/contexts/view-mode-context';
+import { rememberedViewMode, sessionOpenViewMode, ViewMode } from '@src/contexts/view-mode-context';
 import { NODE_PARAM } from '@src/navigation/DockPointer';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { activeDisplayDock } from '@src/navigation/open-active-display';
@@ -65,7 +65,6 @@ export function processRouteCarry(dock: DockPointer, extra: Partial<ProcessRoute
 import { ViewType } from '@sdk';
 import { projectScope, scopeFilterEqual, type ScopeFilter } from '@src/lib/scope-filter';
 import { redirect } from 'react-router';
-import { errorStatus } from '@src/lib/error-message';
 import { perfLog, perfTime } from './_perf';
 import { loadProcess, ProcessLoadError, resolveProcessIdentity } from './load-process';
 import { loadProject } from './load-project';
@@ -256,25 +255,39 @@ async function reconcileProcessScope(processId: string, requestPath: string, car
   // The mode rides the same identity redirect, so the route takes ONE redirect
   // before a tab is minted (I2): a bare URL states the session's remembered
   // mode, else the last mode the user selected.
-  // Restoring writes nothing; memory is minted by `VIEW_MODE_STORE`.
+  // Only an explicit transition changes saved mode.
   const want = ownerProjectId ? projectScope(ownerProjectId) : null;
   const aligned = want ? !!carry?.scope && scopeFilterEqual(carry.scope, want) : !carry?.scope;
-  if (aligned && carry?.viewMode) return; // already aligned and stated — no redirect loop
+  // A stale history entry must not switch the saved surface or the worker transport.
+  const mode = sessionOpenViewMode(proc, carry?.viewMode);
+  if (aligned && carry?.viewMode === mode) return;
   const base = new DockPointer(
     ViewType.SHELL,
     proc.terminalDockPointer.pointer,
     carry?.options,
     detectLayout(requestPath),
-  ).withViewMode(carry?.viewMode ?? sessionOpenViewMode(proc));
+  ).withViewMode(mode);
   // eslint-disable-next-line @typescript-eslint/only-throw-error
   throw redirect((want ? base.withScopeFilter(want) : base.withoutScopeFilter()).toUrl(requestPath));
 }
 
-/**
- * Redirect a cold landing on an explicit vibe process URL to `last_shown`,
- * unconditionally, every time — no once-per-session memory.
- * `NavigationActions.openDock`'s same-URL no-op check prevents looping.
- */
+/** History can name a workspace the user has since left. Hidden sessions are absent
+ * from the visible tab list, so resolve their saved surface from the process itself. */
+export async function resolveWorkspaceDock(dock: DockPointer): Promise<DockPointer> {
+  const host = dock.hostProcessId;
+  if (!host || !DockPointer.isAgenticProcessPointer(host) || isHubOnly()) return dock;
+  const id = DockPointer.extractAgenticProcessId(host);
+  await tabManager.snapshotOrRefresh();
+  const tab = tabManager.sessionTab(id);
+  const detach = () => dock.withHost(null).withViewMode(null);
+  if (tab) return tab.vibe_mode === 'on' ? dock : detach();
+  const process = AgenticProcess.getByIdFromCache<AgenticProcess>(id)
+    ?? (await AgenticProcess.getById<AgenticProcess>(id).catch(() => null));
+  const saved = rememberedViewMode(process);
+  return saved && saved !== ViewMode.Vibe ? detach() : dock;
+}
+
+/** A cold landing resumes a display pin unless its child was closed or moved. */
 export function restoreDisplayRedirect(processId: string, requestPath: string, carry?: ProcessRouteCarry): string | null {
   if (carry?.viewMode !== ViewMode.Vibe) return null;
 
@@ -292,7 +305,10 @@ export function restoreDisplayRedirect(processId: string, requestPath: string, c
     projectId: process?.project_id ?? null,
   });
   if (!placed) return null;
-
+  // An explicit close or move takes precedence over the last show. A session
+  // without a tab can still carry a pin that was never placed by any client.
+  const host = tabManager.sessionTab(processId);
+  if (host && tabManager.findByDockKey(placed.tabHash)?.parent_tab_id !== host.id) return null;
   return placed.toUrl(requestPath);
 }
 
