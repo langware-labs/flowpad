@@ -220,6 +220,15 @@ async def test_claude_api_binding(env) -> None:
     assert auth.env["ANTHROPIC_API_KEY"] == ""  # present-but-blank
     assert auth.env["MAX_THINKING_TOKENS"] == "0"
     assert auth.env["DISABLE_INTERLEAVED_THINKING"] == "1"
+    for var in (
+        "ANTHROPIC_MODEL",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_OPUS_MODEL",
+        "ANTHROPIC_SMALL_FAST_MODEL",
+        "CLAUDE_CODE_SUBAGENT_MODEL",
+    ):
+        assert auth.env[var] == "anthropic/claude-haiku-5.5"
     assert auth.model_slug == "anthropic/claude-haiku-5.5"
     assert auth.config_overrides == []  # claude uses no -c overrides
 
@@ -355,6 +364,15 @@ async def test_claude_hub_endpoint_binding(env, monkeypatch) -> None:
     assert auth.env["MAX_THINKING_TOKENS"] == "0"
     assert auth.env["DISABLE_INTERLEAVED_THINKING"] == "1"
     assert auth.env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] == str(FUNDED_MAX_OUTPUT_TOKENS)
+    for var in (
+        "ANTHROPIC_MODEL",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_OPUS_MODEL",
+        "ANTHROPIC_SMALL_FAST_MODEL",
+        "CLAUDE_CODE_SUBAGENT_MODEL",
+    ):
+        assert auth.env[var] == "anthropic/claude-haiku-5.5"
     assert auth.model_slug == "anthropic/claude-haiku-5.5"  # OpenRouter slugs: the endpoint is a passthrough
     assert auth.config_overrides == []
 
