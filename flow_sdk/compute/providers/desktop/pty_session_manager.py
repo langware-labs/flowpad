@@ -359,31 +359,38 @@ class PtyRegistry:
                 state.pinned = found = True
         return found
 
-    async def close_session(self, pty_key: PtyKey) -> None:
-        """Close and remove PTY session.
+    def detach_session(self, pty_key: PtyKey) -> Optional[PtyState]:
+        """Synchronously remove a PTY session from ``states`` and wake queue waiters.
 
-        Args:
-            pty_key: (compute_node_id, provider_node_id, shell_id) tuple
+        Used by both ``close_session`` and ``start_machine_pty_session``'s cap
+        eviction so FIFO accounting drops immediately without waiting for slow
+        OS process termination (~0.4s per live PTY).
         """
         session = self.states.pop(pty_key, None)
-        if not session:
-            logger.warning(f"PTY session not found for close: pty_key={pty_key}")
-            return
+        if session is not None:
+            # Release every waiter BEFORE any teardown, or a consumer blocked on
+            # ``q.get()`` never wakes: the session is already out of ``states``,
+            # so nothing will ever put to those queues again. ``wait_for_composer_ready``
+            # is the one that bites — its documented "returns False when the PTY
+            # closes" contract silently became "hangs forever", and a gated first
+            # prompt stalled instead of falling through to blind delivery.
+            #
+            # It belongs HERE rather than in ``PtyState.close()`` because close() is
+            # only one of the ways a session dies. ``close_for_connection`` (last
+            # connection drops), ``close_all_sessions`` (factory reset), the TTL
+            # reaper and ``pty_actions``' evict path all reach this method directly
+            # and bypassed the signalling entirely.
+            _signal_session_queues(session)
+        return session
 
-        # Release every waiter BEFORE the teardown below, or a consumer blocked
-        # on ``q.get()`` never wakes: the session is already out of ``states``,
-        # so nothing will ever put to those queues again. ``wait_for_composer_ready``
-        # is the one that bites — its documented "returns False when the PTY
-        # closes" contract silently became "hangs forever", and a gated first
-        # prompt stalled instead of falling through to blind delivery.
-        #
-        # It belongs HERE rather than in ``PtyState.close()`` because close() is
-        # only one of the ways a session dies. ``close_for_connection`` (last
-        # connection drops), ``close_all_sessions`` (factory reset), the TTL
-        # reaper and ``pty_actions``' evict path all reach this method directly
-        # and bypassed the signalling entirely.
-        _signal_session_queues(session)
-
+    async def teardown_session(
+        self,
+        pty_key: PtyKey,
+        session: PtyState,
+        *,
+        compute_provider: Any = None,
+    ) -> None:
+        """Tear down an already-detached PTY session (record, stream file, OS process)."""
         compute_node_id, provider_node_id, shell_id = pty_key
 
         # Transition shell session record to CLOSED
@@ -405,16 +412,31 @@ class PtyRegistry:
 
         # Close PTY via provider
         try:
-            from flow_sdk.builtin.faas.compute_node import ComputeNode
+            if compute_provider is not None and provider_node_id:
+                await compute_provider.close_pty_session(provider_node_id, shell_id)
+            else:
+                from flow_sdk.builtin.faas.compute_node import ComputeNode
 
-            # Get compute node and close PTY
-            compute_node = await ComputeNode.get_by_id(compute_node_id)
-            if compute_node and compute_node.node_provider_id:
-                await compute_node.compute_provider.close_pty_session(compute_node.node_provider_id, shell_id)
+                # Get compute node and close PTY
+                compute_node = await ComputeNode.get_by_id(compute_node_id)
+                if compute_node and compute_node.node_provider_id:
+                    await compute_node.compute_provider.close_pty_session(compute_node.node_provider_id, shell_id)
         except Exception as e:
             logger.warning(f"[PtyRegistry] Error closing PTY {pty_key}: {e}")
 
         logger.info(f"PTY session closed: pty_key={pty_key} total_sessions={len(self.states)}")
+
+    async def close_session(self, pty_key: PtyKey) -> None:
+        """Close and remove PTY session.
+
+        Args:
+            pty_key: (compute_node_id, provider_node_id, shell_id) tuple
+        """
+        session = self.detach_session(pty_key)
+        if not session:
+            logger.warning(f"PTY session not found for close: pty_key={pty_key}")
+            return
+        await self.teardown_session(pty_key, session)
 
     async def close_all_sessions(self) -> int:
         """Close every live PTY tracked by this backend.
