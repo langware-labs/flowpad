@@ -242,6 +242,43 @@ async def test_reconcile_leaves_a_scope_keyed_row_on_its_scope(world: World) -> 
 
 
 @pytest.mark.asyncio
+async def test_entity_save_reconciles_tabs_only_when_project_id_changes(world: World, monkeypatch) -> None:
+    """Entity.save() skips tab reconciliation when project_id did not change."""
+    import flow_sdk.builtin.tab as tab_mod  # noqa: PLC0415
+
+    plain = await ensure_tab(
+        _ptr("assets", f"editor/markdown/typeid/markdown-{world.doc_a.id}"),
+        target_type="markdown", target_id=world.doc_a.id,
+    )
+    assert plain.project_id == world.a.id
+
+    calls: list[tuple[str, str, str | None]] = []
+    real_reconcile = tab_mod.reconcile_tab_project
+
+    async def _counting_reconcile(target_type: str, target_id: str, new_project_id: str | None) -> int:
+        calls.append((target_type, target_id, new_project_id))
+        return await real_reconcile(target_type, target_id, new_project_id)
+
+    monkeypatch.setattr(tab_mod, "reconcile_tab_project", _counting_reconcile)
+
+    # Non-project update: must not query or reconcile tabs.
+    world.doc_a.name = "renamed-doc"
+    await world.doc_a.save()
+    assert calls == []
+
+    # Project reassignment: must reconcile and move the plain tab.
+    world.doc_a.project_id = world.inner.id
+    await world.doc_a.save()
+    assert calls == [("markdown", world.doc_a.id, world.inner.id)]
+    assert (await Tab.get_by_id(plain.id)).project_id == world.inner.id
+
+    # Subsequent non-project update: dirty flag was cleared after the previous save.
+    world.doc_a.name = "renamed-doc-again"
+    await world.doc_a.save()
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
 async def test_a_shown_app_opens_in_the_showing_sessions_project(world: World) -> None:
     """`flow show` of an app from another project, session not in Vibe: the UI asks
     for the session's project (placement.project_id). The tab must land in that
