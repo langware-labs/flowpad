@@ -23,6 +23,7 @@ from typing import Annotated, Any, AsyncGenerator, ClassVar, Mapping, Optional, 
 
 from pydantic import StringConstraints
 
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.config import ChoiceEntry, SourceConfig, choice_id
@@ -309,10 +310,30 @@ class AgentSource(MessageSource):
     #: The receipt's high-water is the only thing that says where the worker stopped.
     durable_cursor = True
     sends_may_draft: ClassVar[bool] = True
-    #: ``reply`` is unsupported: the worker writes into the thread; a send goes to the conversation.
-    replies: ClassVar[bool] = False
-    #: What any connector's sender can attach; ``send`` narrows it to this connector's own.
-    files = _any_send_files()
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.POLL}),
+        history=History.FORWARD,
+        threads=Threads.CONVERSATION,
+        thread_read=False,
+        send_new=True,
+        reply=False,
+        send_into_thread=True,
+        recipients_max=1,
+        files_in=False,
+        files_out=_any_send_files(),
+        reactions_in=True,
+        reactions_out=False,
+        reactions_per_actor=0,
+        read_marking=False,
+        edits=Seen.NEVER,
+        deletes=Seen.NEVER,
+        echoes_sends=True,
+        permalink=Link.NONE,
+        verify=False,
+        picker=True,
+        calls=Calls.NONE,
+        account_key="address",
+    )
 
     def __init__(self, binding: SourceBinding, worker: Optional[WorkerTransport] = None) -> None:
         super().__init__(binding)

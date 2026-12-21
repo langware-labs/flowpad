@@ -65,6 +65,7 @@ from urllib.parse import quote
 
 from pydantic import StringConstraints
 
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
 from flow_sdk.builtin.source_item import ChannelMessageSpec
 from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
 from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue
@@ -218,13 +219,32 @@ class SlackSource(MessageSource):
     Config = SlackConfig
     provider = "slack"
     durable_cursor = True
-    #: ``narrow={"before": t}`` reads one page of history older than ``t`` (``latest``), newest first.
-    pages_backward = True
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.POLL, Arrival.PUSH}),
+        history=History.BOTH,
+        threads=Threads.NATIVE,
+        thread_read=False,
+        send_new=True,
+        reply=True,
+        send_into_thread=True,
+        recipients_max=1,
+        files_in=True,
+        files_out=FileSupport(kinds=frozenset({FileKind.IMAGE, FileKind.VIDEO, FileKind.AUDIO, FileKind.DOCUMENT}), per_message=10),
+        reactions_in=True,
+        reactions_out=True,
+        reactions_per_actor=0,
+        read_marking=False,
+        edits=Seen.PUSH,
+        deletes=Seen.PUSH,
+        echoes_sends=True,
+        permalink=Link.ITEM,
+        verify=True,
+        picker=True,
+        calls=Calls.NONE,
+        account_key="channel",
+    )
     page_size = HISTORY_PAGE
     pages_per_pass = 1
-    #: A Slack source is ABOUT its channel: a caller reuses the row that names it. An everything row
-    #: names none: it is the account itself (``account_part``).
-    identity_config_key = "channel"
     # Signed in as a person, the account is shared: what that person types is answered, only the
     # agent's own replies (``sent_by_us``) are not. See ``agent_serve.answer``.
     answers_its_account = True
@@ -233,12 +253,6 @@ class SlackSource(MessageSource):
     #: overflow a page), plus one ``conversations.replies`` per thread with a new reply.
     attention_poll_seconds = 5
     connection = "slack"
-    #: Every kind goes up as a plain file; up to ten, and the text, in one message. No per-file caption.
-    files = FileSupport(kinds=frozenset({FileKind.IMAGE, FileKind.VIDEO, FileKind.AUDIO, FileKind.DOCUMENT}), per_message=10)
-    #: A reply threads; it never quotes the message it answers.
-    quotes = False
-    #: A person keeps any number of reactions on a message.
-    reactions_per_actor = 0
 
     @classmethod
     async def profile(cls) -> dict:

@@ -28,6 +28,8 @@ from typing import Annotated, Any, ClassVar, Optional, Sequence
 
 from pydantic import StringConstraints
 
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.files import FileSupport
 from flow_sdk.builtin.source_item import MessageSpec
 from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode
 from flow_sdk.schema.data_spec.guest_message_spec import GuestMessageStatus
@@ -79,15 +81,36 @@ class FlowConversationSource(MessageSource, CollectionSource):
     Config = FlowConversationConfig
     provider = "flow_conversation"
     origin_kind = CHANNEL
-    identity_config_key = "desk_project_id"
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.POLL, Arrival.BUS}),
+        history=History.FORWARD,
+        threads=Threads.CONVERSATION,
+        thread_read=False,
+        send_new=True,
+        reply=True,
+        send_into_thread=True,
+        recipients_max=1,
+        files_in=False,
+        files_out=FileSupport(),
+        reactions_in=False,
+        reactions_out=False,
+        reactions_per_actor=0,
+        read_marking=False,
+        edits=Seen.NEVER,
+        deletes=Seen.NEVER,
+        echoes_sends=False,
+        permalink=Link.NONE,
+        verify=False,
+        picker=False,
+        calls=Calls.NONE,
+        account_key="desk_project_id",
+    )
     supported_queries = (MessageQuery,)
     item_type = MessageItem
     #: A team conversation is Flowpad's own: a teammate writes in it as themselves, never through this channel.
     native_conversations = True
     #: Whoever is in a team conversation may call the agent: the hub already decided who that is.
     open_inbound = True
-    #: A message the agent writes comes back through the hub mirror under its own id, never as a new call.
-    echoes_sends = False
     #: A Flowpad conversation message arriving here (or a guest message flipping to passed) says "pull now".
     bus_topics: ClassVar[tuple[str, ...]] = (ARRIVED_TAG,)
     #: People are in the conversation, so ``auto`` would silence the agent: it answers in free text, always.

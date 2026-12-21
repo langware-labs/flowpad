@@ -29,6 +29,8 @@ from typing import Annotated, Any, AsyncGenerator, ClassVar, Mapping, Optional, 
 
 from pydantic import StringConstraints
 
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.files import FileSupport
 from flow_sdk.builtin.source_item import ChannelMessageSpec
 from flow_sdk.sources import http
 from flow_sdk.sources.base import positive_int
@@ -108,9 +110,30 @@ class TeamsSource(MessageSource):
     durable_cursor = True
     page_size = MESSAGE_PAGE
     pages_per_pass = 1
-    pages_backward = True
-    #: A Teams source is ABOUT its channel, the composite ``{teamId}/{channelId}``.
-    identity_config_key = "channel"
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.POLL}),
+        history=History.BOTH,
+        threads=Threads.NATIVE,
+        thread_read=False,
+        send_new=True,
+        reply=True,
+        send_into_thread=True,
+        recipients_max=1,
+        files_in=False,
+        files_out=FileSupport(),
+        reactions_in=False,
+        reactions_out=False,
+        reactions_per_actor=0,
+        read_marking=False,
+        edits=Seen.NEVER,
+        deletes=Seen.NEVER,
+        echoes_sends=True,
+        permalink=Link.ITEM,
+        verify=True,
+        picker=True,
+        calls=Calls.NONE,
+        account_key="channel",
+    )
     connection = "microsoft"
 
     def __init__(self, binding: SourceBinding) -> None:

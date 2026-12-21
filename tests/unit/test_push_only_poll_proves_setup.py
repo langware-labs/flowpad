@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from flow_sdk.sources.testing.capabilities import no_capabilities
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.data_source import DataSource, SourceStatus
@@ -33,6 +34,7 @@ def pushed(request):
 
     class _Pushed(MessageSource):
         provider = state.name
+        capabilities = no_capabilities(reply=True, verify=True)
 
         async def verify(self) -> Verdict:
             if isinstance(state.answer, Exception):

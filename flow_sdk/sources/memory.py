@@ -19,6 +19,7 @@ from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.sources.base import Altitude, CollectionSource
 from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.errors import NotFound, Rejected, Unsupported
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
 from flow_sdk.sources.families import MessageSource, RecordSource
 from flow_sdk.sources.files import FileSupport, check_files, chunked
 from flow_sdk.sources.values.items import (
@@ -130,10 +131,30 @@ class MemoryMessages(MessageSource, MemoryStore):
     schema = MessageData
     supported_queries = (MessageQuery,)
     item_type = MessageItem
-    files = FileSupport(kinds=frozenset(FileKind), per_message=1, caption_max=1024)
-    quotes = True
-    reactions_per_actor = 1
-    pages_backward = True
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.POLL}),
+        history=History.BOTH,
+        threads=Threads.QUOTE,
+        thread_read=True,
+        send_new=True,
+        reply=True,
+        send_into_thread=True,
+        recipients_max=0,
+        files_in=True,
+        files_out=FileSupport(kinds=frozenset(FileKind), per_message=1, caption_max=1024),
+        reactions_in=False,
+        reactions_out=True,
+        reactions_per_actor=1,
+        read_marking=True,
+        edits=Seen.NEVER,
+        deletes=Seen.NEVER,
+        echoes_sends=False,
+        permalink=Link.NONE,
+        verify=False,
+        picker=False,
+        calls=Calls.NONE,
+        account_key="address",
+    )
     #: The emoji this channel can show — a stand-in for a provider's list.
     allowed_emoji: ClassVar[frozenset[str]] = frozenset({"👍", "👀", "✅", "❤️", "🔥", "🎉", "🙏", "😂"})
 

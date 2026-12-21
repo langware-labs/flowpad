@@ -14,6 +14,8 @@ from __future__ import annotations
 import secrets
 from typing import Any, ClassVar, Optional
 
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.files import FileSupport
 from flow_sdk.external_apis.voice import realtime
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.values.call import IncomingCall
@@ -37,7 +39,30 @@ class VoiceBrowserSource(VoiceChannel):
 
     Config = VoiceBrowserConfig
     provider = "voice_browser"
-    identity_config_key: ClassVar[str] = "room"
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset(),
+        history=History.NONE,
+        threads=Threads.CONVERSATION,
+        thread_read=False,
+        send_new=False,
+        reply=False,
+        send_into_thread=True,
+        recipients_max=1,
+        files_in=False,
+        files_out=FileSupport(),
+        reactions_in=False,
+        reactions_out=False,
+        reactions_per_actor=0,
+        read_marking=False,
+        edits=Seen.NEVER,
+        deletes=Seen.NEVER,
+        echoes_sends=False,
+        permalink=Link.NONE,
+        verify=False,
+        picker=False,
+        calls=Calls.WEBRTC,
+        account_key="room",
+    )
     open_inbound: ClassVar[bool] = True
     #: A line with nobody on it cannot be spoken into: a send then is a draft, kept for when they call.
     sends_may_draft: ClassVar[bool] = True

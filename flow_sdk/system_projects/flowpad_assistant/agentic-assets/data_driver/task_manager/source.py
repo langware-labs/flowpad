@@ -35,6 +35,8 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Any, ClassVar, Mapping, Optional
 
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.files import FileSupport
 from flow_sdk.builtin.source_item import MessageSpec
 from flow_sdk.builtin.user import normalize_email
 from flow_sdk.sources.base import CollectionSource
@@ -130,13 +132,34 @@ class TaskManagerSource(MessageSource, CollectionSource):
     Config = TaskManagerConfig
     provider = "task_manager"
     origin_kind = TASKS
-    identity_config_key = "principal"
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.POLL, Arrival.BUS}),
+        history=History.FORWARD,
+        threads=Threads.CONVERSATION,
+        thread_read=False,
+        send_new=False,
+        reply=True,
+        send_into_thread=True,
+        recipients_max=1,
+        files_in=False,
+        files_out=FileSupport(),
+        reactions_in=False,
+        reactions_out=False,
+        reactions_per_actor=0,
+        read_marking=False,
+        edits=Seen.NEVER,
+        deletes=Seen.NEVER,
+        echoes_sends=True,
+        permalink=Link.NONE,
+        verify=False,
+        picker=False,
+        calls=Calls.NONE,
+        account_key="principal",
+    )
     supported_queries = (MessageQuery,)
     item_type = MessageItem
     #: Whoever may touch a task may be heard — the task's own sharing already decided who that is.
     open_inbound = True
-    #: A send comes back as the comment it wrote, under the same key the next pull lists it by.
-    echoes_sends = True
     #: Task and comment writes say "pull now"; the heartbeat poll is the safety net.
     bus_topics: ClassVar[tuple[str, ...]] = ("task.*", "entity.*")
     #: One source per principal (``principal`` config = its identity): machinery that needs "the

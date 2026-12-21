@@ -35,6 +35,7 @@ from email.utils import formatdate, getaddresses, make_msgid, parseaddr, parseda
 from functools import partial
 from typing import Any, AsyncGenerator, AsyncIterator, ClassVar, Mapping, Optional, Sequence
 
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
 from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
 from flow_sdk.sources.base import on_stop, positive_int
 from flow_sdk.sources.charsets import body_text, header_text
@@ -140,10 +141,30 @@ class GmailSource(EmailAddressing, MessageSource, InviteAnswering):
     durable_cursor = True
     page_size = PAGE_LIMIT
     pages_per_pass = 1
-    pages_backward = True
-    identity_config_key = "address"
-    #: Gmail's own ceiling is 25 MB a message, attachments together.
-    files = FileSupport(kinds=frozenset(FileKind), per_message=50, max_message_bytes=25_000_000)
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.POLL}),
+        history=History.BOTH,
+        threads=Threads.NATIVE,
+        thread_read=False,
+        send_new=True,
+        reply=True,
+        send_into_thread=True,
+        recipients_max=1,
+        files_in=True,
+        files_out=FileSupport(kinds=frozenset(FileKind), per_message=50, max_message_bytes=25_000_000),
+        reactions_in=False,
+        reactions_out=False,
+        reactions_per_actor=0,
+        read_marking=True,
+        edits=Seen.NEVER,
+        deletes=Seen.NEVER,
+        echoes_sends=False,
+        permalink=Link.FORMULA,
+        verify=True,
+        picker=False,
+        calls=Calls.NONE,
+        account_key="address",
+    )
 
     async def _open(self) -> None:
         await super()._open()

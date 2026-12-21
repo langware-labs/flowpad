@@ -18,6 +18,8 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.files import FileSupport
 from flow_sdk.builtin.source_item import MessageSpec
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.families import MessageSource
@@ -52,11 +54,32 @@ class HttpChatSource(MessageSource):
 
     Config = HttpChatConfig
     provider = "http_chat"
-    identity_config_key = "deployment_id"
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.PUSH}),
+        history=History.NONE,
+        threads=Threads.CONVERSATION,
+        thread_read=False,
+        send_new=False,
+        reply=True,
+        send_into_thread=True,
+        recipients_max=1,
+        files_in=False,
+        files_out=FileSupport(),
+        reactions_in=False,
+        reactions_out=False,
+        reactions_per_actor=0,
+        read_marking=False,
+        edits=Seen.NEVER,
+        deletes=Seen.NEVER,
+        echoes_sends=False,
+        permalink=Link.NONE,
+        verify=False,
+        picker=False,
+        calls=Calls.NONE,
+        account_key="deployment_id",
+    )
     #: The endpoint route authenticated the caller before the message got here.
     open_inbound = True
-    #: Nothing is sent anywhere: the reply IS the recorded copy the HTTP response is read from.
-    echoes_sends = False
     #: A chat is waiting on the other end — drain as fast as the loop will.
     attention_poll_seconds = 1
 

@@ -42,6 +42,8 @@ import re
 from datetime import datetime, timezone
 from typing import Any, AsyncGenerator, ClassVar, Literal, Mapping, Optional, Union
 
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.files import FileSupport
 from flow_sdk.schema.data_spec.channel_spec import ActionSpec
 from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
 from flow_sdk.sources import http
@@ -167,17 +169,34 @@ class GithubPrSource(MessageSource):
     provider = "github_pr"
     connection = "github"
     durable_cursor = True
-    #: A ``before`` narrow reads one page of the newest messages older than it (``_older``).
-    pages_backward = True
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.POLL}),
+        history=History.BOTH,
+        threads=Threads.NATIVE,
+        thread_read=False,
+        send_new=True,
+        reply=True,
+        send_into_thread=True,
+        recipients_max=1,
+        files_in=False,
+        files_out=FileSupport(),
+        reactions_in=False,
+        reactions_out=False,
+        reactions_per_actor=0,
+        read_marking=False,
+        edits=Seen.NEVER,
+        deletes=Seen.NEVER,
+        echoes_sends=True,
+        permalink=Link.ITEM,
+        verify=True,
+        picker=True,
+        calls=Calls.NONE,
+        account_key="",
+    )
     #: The open PRs are a small, live set: a first read lists every one, however long it has been quiet.
     windowed = False
-    #: The account is the GitHub login (``account_key``), not a config field; each PR is its own
-    #: conversation within it, so a reply is addressed to the PR, never to a person.
-    identity_config_key = ""
     #: A normal pass hands out a whole search page of PRs at once.
     page_size = MAX_PAGE_SIZE
-    #: A reply lands in the PR (or the review thread); it never quotes.
-    quotes = False
     actions: ClassVar[tuple[ActionSpec, ...]] = (
         ActionSpec(id="approve", label="Approve", icon_name="CheckCircle", done_mark="approved"),
         ActionSpec(id="request_changes", label="Request changes", icon_name="CircleAlert", needs_text=True, done_mark="changes_requested"),

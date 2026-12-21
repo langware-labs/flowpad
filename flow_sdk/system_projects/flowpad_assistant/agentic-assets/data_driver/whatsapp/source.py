@@ -56,6 +56,7 @@ from typing import Annotated, Any, AsyncGenerator, AsyncIterator, ClassVar, Mapp
 
 from pydantic import StringConstraints
 
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
 from flow_sdk.builtin.source_item import MessageSpec
 from flow_sdk.sources import http
 from flow_sdk.sources.binding import SourceBinding
@@ -195,9 +196,17 @@ class WhatsAppSource(MessageSource):
 
     Config = WhatsAppConfig
     provider = "whatsapp"
-    identity_config_key = "phone_number_id"
-    #: Meta's documented media limits (Cloud API "Supported media types").
-    files = FileSupport(
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.PUSH}),
+        history=History.NONE,
+        threads=Threads.QUOTE,
+        thread_read=False,
+        send_new=True,
+        reply=True,
+        send_into_thread=False,
+        recipients_max=1,
+        files_in=True,
+        files_out=FileSupport(
         kinds=frozenset(FileKind),
         per_message=1,
         max_bytes={
@@ -210,9 +219,20 @@ class WhatsAppSource(MessageSource):
         },
         caption_max=1024,
         caption_kinds=frozenset({FileKind.IMAGE, FileKind.VIDEO, FileKind.DOCUMENT}),
+    ),
+        reactions_in=True,
+        reactions_out=True,
+        reactions_per_actor=1,
+        read_marking=False,
+        edits=Seen.NEVER,
+        deletes=Seen.NEVER,
+        echoes_sends=False,
+        permalink=Link.NONE,
+        verify=True,
+        picker=False,
+        calls=Calls.NONE,
+        account_key="phone_number_id",
     )
-    quotes = True
-    reactions_per_actor = 1
 
     def __init__(self, binding: SourceBinding) -> None:
         super().__init__(binding)

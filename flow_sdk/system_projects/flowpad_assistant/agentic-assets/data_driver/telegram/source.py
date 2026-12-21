@@ -26,6 +26,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any, AsyncGenerator, AsyncIterator, ClassVar, Mapping, Optional
 
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
 from flow_sdk.builtin.source_item import MessageSpec
 from flow_sdk.sources import http
 from flow_sdk.sources.base import positive_int
@@ -136,22 +137,38 @@ class TelegramSource(MessageSource):
     provider = "telegram"
     durable_cursor = True
     page_size = PAGE_LIMIT
-    #: The token names WHICH bot a row serves — what a caller matches to reuse a source.
-    #: The bot is named by getMe, not by a config field: its token is a credential.
-    identity_config_key = ""
-    #: Chat-grade while watched: the Bot API is comfortable at one getUpdates every few seconds.
-    attention_poll_seconds = 5
-    #: One file per message; photos upload at 10 MB, everything else at 50 MB (Bot API limits).
-    files = FileSupport(
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.POLL}),
+        history=History.FORWARD,
+        threads=Threads.QUOTE,
+        thread_read=False,
+        send_new=True,
+        reply=True,
+        send_into_thread=True,
+        recipients_max=1,
+        files_in=True,
+        files_out=FileSupport(
         kinds=frozenset(SEND_METHOD),
         per_message=1,
         max_bytes={kind: 10_000_000 if kind is FileKind.IMAGE else 50_000_000 for kind in SEND_METHOD},
         caption_max=1024,
         caption_kinds=_CAPTIONED,
+    ),
+        reactions_in=True,
+        reactions_out=True,
+        reactions_per_actor=1,
+        read_marking=False,
+        edits=Seen.NEVER,
+        deletes=Seen.NEVER,
+        echoes_sends=False,
+        permalink=Link.NONE,
+        verify=False,
+        picker=False,
+        calls=Calls.NONE,
+        account_key="",
     )
-    quotes = True
-    #: A bot keeps one reaction on a message; a new one replaces it.
-    reactions_per_actor = 1
+    #: Chat-grade while watched: the Bot API is comfortable at one getUpdates every few seconds.
+    attention_poll_seconds = 5
 
     def __init__(self, binding: SourceBinding) -> None:
         super().__init__(binding)

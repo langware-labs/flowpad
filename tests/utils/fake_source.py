@@ -16,6 +16,8 @@ from typing import AsyncGenerator, ClassVar, Iterable, NamedTuple, Optional
 
 from pydantic import PrivateAttr
 
+from flow_sdk.sources.capabilities import Arrival, History, Threads
+from flow_sdk.sources.testing.capabilities import no_capabilities
 from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.ingest.driver_runtime import DRIVERS
@@ -93,15 +95,25 @@ class Script:
 
 class ScriptedSource(MessageSource):
     provider = "scripted"
-    files = FileSupport(
-        kinds=frozenset(FileKind),
-        per_message=1,
-        max_bytes={FileKind.IMAGE: 5_000_000},
-        caption_max=1024,
-        caption_kinds=frozenset({FileKind.IMAGE, FileKind.VIDEO, FileKind.DOCUMENT}),
+    capabilities = no_capabilities(
+        arrival=frozenset({Arrival.POLL}),
+        history=History.FORWARD,
+        threads=Threads.QUOTE,
+        send_new=True,
+        reply=True,
+        files_out=FileSupport(
+            kinds=frozenset(FileKind),
+            per_message=1,
+            max_bytes={FileKind.IMAGE: 5_000_000},
+            caption_max=1024,
+            caption_kinds=frozenset({FileKind.IMAGE, FileKind.VIDEO, FileKind.DOCUMENT}),
+        ),
+        files_in=True,
+        reactions_out=True,
+        reactions_per_actor=1,
+        read_marking=True,
+        verify=True,
     )
-    quotes = True
-    reactions_per_actor = 1
     #: The script a registered subclass is built over — the engine builds a fresh source per session.
     script_of: ClassVar[Optional[Script]] = None
 

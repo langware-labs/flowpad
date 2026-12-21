@@ -24,6 +24,7 @@ from urllib.parse import quote
 
 from pydantic import StringConstraints
 
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
 from flow_sdk.sources import http
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import SourceBinding
@@ -72,15 +73,33 @@ class AgentMailSource(EmailAddressing, MessageSource):
 
     Config = AgentMailConfig
     provider = "agentmail"
-    identity_config_key = "inbox"
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.POLL}),
+        history=History.BOTH,
+        threads=Threads.NATIVE,
+        thread_read=False,
+        send_new=True,
+        reply=True,
+        send_into_thread=True,
+        recipients_max=1,
+        files_in=True,
+        files_out=FileSupport(kinds=frozenset(FileKind), per_message=50, max_message_bytes=6_000_000),
+        reactions_in=False,
+        reactions_out=False,
+        reactions_per_actor=0,
+        read_marking=False,
+        edits=Seen.NEVER,
+        deletes=Seen.NEVER,
+        echoes_sends=True,
+        permalink=Link.NONE,
+        verify=False,
+        picker=False,
+        calls=Calls.NONE,
+        account_key="inbox",
+    )
     durable_cursor = True
-    #: A ``before`` narrow reads one page of older mail. The listing documents no ``before`` filter, so
-    #: the inbox is walked by ``page_token`` and filtered here.
-    pages_backward = True
     page_size = PAGE_LIMIT
     pages_per_pass = 1
-    #: The send body carries the files base64-encoded; AgentMail takes a few MB a request.
-    files = FileSupport(kinds=frozenset(FileKind), per_message=50, max_message_bytes=6_000_000)
 
     def __init__(self, binding: SourceBinding) -> None:
         super().__init__(binding)

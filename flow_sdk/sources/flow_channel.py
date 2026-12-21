@@ -126,7 +126,6 @@ class FlowChannel(MessageSource):
     ``origin_kind``; implement ``items_of``."""
 
     Config = FlowChannelConfig
-    identity_config_key = "sender"
     #: The hub's name for the channel (its ``webhook_providers`` adapter): the root claimed is ``@<channel>``.
     channel: ClassVar[str] = ""
     #: The channel as people name it ("WhatsApp"), in what the setup says.

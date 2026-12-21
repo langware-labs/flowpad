@@ -31,6 +31,8 @@ import json
 from datetime import datetime, timedelta, timezone
 from typing import Any, AsyncGenerator, ClassVar, Mapping, Optional, Protocol
 
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.config import SourceConfig
@@ -138,12 +140,32 @@ class CloudEmailSource(EmailAddressing, MessageSource):
     durable_cursor = True
     page_size = PAGE_LIMIT
     pages_per_pass = 1
-    identity_config_key = "agent_id"
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.POLL}),
+        history=History.BOTH,
+        threads=Threads.NATIVE,
+        thread_read=False,
+        send_new=True,
+        reply=True,
+        send_into_thread=True,
+        recipients_max=0,
+        files_in=False,
+        files_out=FileSupport(),
+        reactions_in=False,
+        reactions_out=False,
+        reactions_per_actor=0,
+        read_marking=False,
+        edits=Seen.NEVER,
+        deletes=Seen.NEVER,
+        echoes_sends=True,
+        permalink=Link.NONE,
+        verify=False,
+        picker=False,
+        calls=Calls.NONE,
+        account_key="agent_id",
+    )
     #: Mailbox-grade while watched.
     attention_poll_seconds = 5
-    #: ``narrow={"before": t}`` reads one page of the mailbox older than ``t`` — the hub's own
-    #: ``before`` filter with its default newest-first order.
-    pages_backward = True
 
     def __init__(self, binding: SourceBinding, mailbox: Optional[MailboxTransport] = None) -> None:
         super().__init__(binding)

@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.flow_channel import FlowChannel, unix_time
 
@@ -28,11 +30,32 @@ class FlowWhatsAppSource(FlowChannel):
     Config = FlowWhatsAppConfig
     provider = "flow_whatsapp"
     origin_kind = CHANNEL
-    identity_config_key = "wa_id"
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.PUSH}),
+        history=History.NONE,
+        threads=Threads.QUOTE,
+        thread_read=False,
+        send_new=True,
+        reply=True,
+        send_into_thread=False,
+        recipients_max=1,
+        files_in=False,
+        files_out=FileSupport(),
+        reactions_in=False,
+        reactions_out=True,
+        reactions_per_actor=1,
+        read_marking=False,
+        edits=Seen.NEVER,
+        deletes=Seen.NEVER,
+        echoes_sends=False,
+        permalink=Link.NONE,
+        verify=True,
+        picker=False,
+        calls=Calls.NONE,
+        account_key="wa_id",
+    )
     channel = CHANNEL
     title = "WhatsApp"
-    #: As on WhatsApp itself: a reply quotes the message it answers on the phone.
-    quotes = True
     noun = "phone"
 
 

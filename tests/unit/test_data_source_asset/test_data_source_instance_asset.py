@@ -11,6 +11,7 @@ import uuid
 
 import pytest
 
+from flow_sdk.sources.testing.capabilities import no_capabilities
 from flow_sdk.api.api_types.api_field import Persist, Sharing
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.data_source import (
@@ -540,10 +541,12 @@ async def test_resume_returns_a_source_to_where_it_stood_and_asks_its_driver(sco
 # ── where a new source lands ────────────────────────────────────────────────
 class _Chat(MessageSource):
     provider = "asset-chat-test"
+    capabilities = no_capabilities(reply=True)
 
 
 class _MyTasks(MessageSource):
     provider = "asset-principal-test"
+    capabilities = no_capabilities(reply=True)
     principal_channel = True
 
 
