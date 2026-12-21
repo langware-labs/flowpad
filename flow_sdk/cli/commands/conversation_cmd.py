@@ -528,9 +528,11 @@ def _task_owner(people: list[dict], task_owner: Optional[str], flag: str = "--ta
     _fail(EXIT_INVALID_ARG, "AMBIGUOUS", f"{flag} needs one owner; name one of: {names}")
 
 
-def _open_task(port: int, title: str, description: str, owner: dict) -> str:
-    """Create the task and hand it to ``owner``; its id. The app's "Create task" calls, in its order:
-    the task under the working directory's project (a taken title becomes "title (2)"), then ``assign-task``."""
+def _open_task(port: int, title: str, description: str, owner: dict, conversation_id: str) -> str:
+    """Create the task in ``conversation_id`` and hand it to ``owner``; its id. The app's "Create task" calls,
+    in its order: the task under the working directory's project (a taken title becomes "title (2)"), then
+    ``assign-task``. The task names its conversation from its first write, as "Task it" does: one linked
+    only after the send is listed by the Tasks channel in between, and gets a second thread there."""
     from flow_sdk.cli.commands._common import project_for_path  # noqa: PLC0415
     from flow_sdk.fs_store.path_utils import is_valid_project_folder  # noqa: PLC0415
 
@@ -538,7 +540,8 @@ def _open_task(port: int, title: str, description: str, owner: dict) -> str:
     project_id = project_for_path(port, cwd, create=False) if is_valid_project_folder(cwd) else None
     url = _graph_url(port, f"project/{project_id}/task" if project_id else "task")
     for n in range(1, _TASK_TITLE_TRIES + 1):
-        body = {"type": "task", "title": title if n == 1 else f"{title} ({n})", "description": description}
+        body = {"type": "task", "title": title if n == 1 else f"{title} ({n})", "description": description,
+                "shared_context_entities": [f"conversation-{conversation_id}"]}
         try:
             resp = _local_post(url, json=body, timeout=30)
         except requests.exceptions.RequestException as e:
@@ -752,7 +755,7 @@ def send_message(
         body["follow"] = True
     attached = _read_files(file or [])
     # Last before the send: everything above can still refuse, and a refused send must leave no task.
-    task_id = _open_task(port, task_title, message, _task_owner_in(port, cid, task_owner)) if task_title else None
+    task_id = _open_task(port, task_title, message, _task_owner_in(port, cid, task_owner), cid) if task_title else None
     body.update(_task_chip(task_id))
     data = _post_json(
         _add_message_url(port, cid),
@@ -1081,7 +1084,7 @@ def new_conversation(
         first["attachment"] = [form_att]
     first.update(reply_fields)
     # The task goes to its owner before the opening message, which carries it.
-    task_id = _open_task(port, task_title, message, owner) if owner else None
+    task_id = _open_task(port, task_title, message, owner, cid) if owner else None
     first.update(_task_chip(task_id))
     data = _post_json(_add_message_url(port, cid), first)
     data["invited"] = invitees

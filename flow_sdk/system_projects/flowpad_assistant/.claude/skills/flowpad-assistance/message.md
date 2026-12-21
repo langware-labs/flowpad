@@ -256,7 +256,12 @@ The outcome words:
   That is where a task id comes from, and how you see what is still open. Before you say the work is finished,
   no task of yours there is still open on you. `flow task list` is the agents' ledger: it never lists these.
 - A refusal (`nothing sent: …`) sent nothing and changed nothing: do what it says.
-- No message to send: `flow task status <word> <task id>` sets the same thing silently.
+- No message of your own to send: `flow task status <word> <task id>` sets the same thing; Flowpad says it
+  in the task's conversation in one line ("<title> · Status: In progress").
+- **Changing the task itself** (asked to "update the task"): `flow task edit <task id> --title "<new title>"`
+  and/or `--description "<markdown>"` (`--description -` reads stdin). It reaches the other person and is
+  said in the conversation ("<title> · Description updated"). **Never edit a shared task's `task.md` and
+  re-index it**: that change stays on this machine, tells nobody, and the next sync puts the old status back.
 - `flow conversation close` / `solved` are a help-desk ticket's: on any other conversation they refuse.
 
 ## Error map

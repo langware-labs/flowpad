@@ -147,15 +147,17 @@ class Task(ProjectedFields, Entity):
         return bool(self.asset_ref) or self.placement != "instance"
 
     async def save(self, owner=None, notify: bool = True) -> "Task":
-        """Save, and record a local change of status, assignee or title as history (``task_changes``)."""
+        """Save, and record a local change of status, assignee, title or description as history
+        (``task_changes``)."""
         from flow_sdk.builtin import task_changes  # noqa: PLC0415
         from flow_sdk.core.entity.entity_model import store_suppressed  # noqa: PLC0415
 
-        if self.description is None and not self.is_expanded_blobs() and not store_suppressed():
+        unread = self.description is None and not self.is_expanded_blobs()
+        if unread and not store_suppressed():
             # A row is read without its description, and a save renders task.md whole: read it first,
             # or the save empties the document. (A re-index writes no file: there the file is right.)
             await self.expand_blobs()
-        before = await task_changes.before(self)
+        before = await task_changes.before(self, description=not unread)
         saved = await super().save(owner, notify)
         if before is not None:
             await task_changes.record(saved, before)

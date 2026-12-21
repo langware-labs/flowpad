@@ -202,20 +202,57 @@ async def test_an_arriving_outcome_leaves_a_hub_held_task_to_the_hubs_row(record
     assert await _status(task) == "to_do"
 
 
+async def _said(conv_id: str) -> list[str]:
+    from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
+
+    return [fm.text for fm in await FlowMessage.get_all({"conversation_id": conv_id}) or []]
+
+
 @pytest.mark.asyncio
-async def test_a_task_in_a_conversation_writes_no_status_posts(records_root):
+async def test_a_message_that_moves_a_task_is_the_only_thing_said_in_its_conversation(records_root):
+    """The move is history on the task (one comment), and the message that made it is what the
+    conversation reads: no second line saying the same."""
     from flow_sdk.builtin.comment import Comment  # noqa: PLC0415
 
     me, sender = await _me()
-    conv_id, task = await _help_task(assignee=me)
-    await _send(conv_id, sender, task_id=task.id, outcome="waiting")
+    conv_id, task = await _help_task(assignee=me, kind=TaskKind.STANDARD)
+    await _send(conv_id, sender, "fixed, please check", task_id=task.id, outcome="waiting")
     saved = await Task.get_one({"id": task.id})
     assert [str(r) for r in saved.shared_context_entities] == [f"conversation-{conv_id}"]  # the link travels
-    assert not await Comment.get_all({"parent_type_id": str(saved.typeid)})
+    history = await Comment.get_all({"parent_type_id": str(saved.typeid)})
+    assert [(c.data or {}).get("text") for c in history] == ["Status: Waiting reply"]
+    assert await _said(conv_id) == ["fixed, please check"]
 
 
-async def _post_status(payload: dict) -> dict:
-    """The route ``flow task status`` calls, in-process (real router, no server)."""
+@pytest.mark.asyncio
+async def test_a_status_set_by_hand_is_said_in_the_tasks_conversation(records_root):
+    """No message made this move, so the conversation is told: one line, naming the task."""
+    me, _ = await _me()
+    conv_id, task = await _help_task(assignee=me, kind=TaskKind.STANDARD)
+
+    body = await _post_status({"status": "in_progress", "task_id": task.id})
+    assert body["data"]["status"] == "in_progress", body
+    assert await _said(conv_id) == [f"{task.title} · Status: In progress"]
+
+
+@pytest.mark.asyncio
+async def test_an_edit_by_hand_changes_the_task_and_is_said_in_its_conversation(records_root):
+    me, _ = await _me()
+    conv_id, task = await _help_task(assignee=me, kind=TaskKind.STANDARD)
+
+    body = await _post_status({"task_id": task.id, "description": "now with docs"}, "task-edit")
+    assert body["status"] == "SUCCESS", body
+    stored = await Task.get_one({"id": task.id})
+    await stored.expand_blobs()
+    assert stored.description == "now with docs"
+    assert await _said(conv_id) == [f"{task.title} · Description updated"]
+
+    body = await _post_status({"task_id": task.id, "description": "now with docs"}, "task-edit")
+    assert body["status"] != "SUCCESS" and "nothing changed" in body["message"], body
+
+
+async def _post_status(payload: dict, route: str = "task-status") -> dict:
+    """The route ``flow task status`` (or ``flow task edit``) calls, in-process (real router, no server)."""
     from fastapi import FastAPI  # noqa: PLC0415
     from httpx import ASGITransport, AsyncClient  # noqa: PLC0415
 
@@ -224,7 +261,7 @@ async def _post_status(payload: dict) -> dict:
     app = FastAPI()
     app.include_router(router)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://localhost") as client:
-        return (await client.post("/api/v1/task-status", json=payload)).json()
+        return (await client.post(f"/api/v1/{route}", json=payload)).json()
 
 
 @pytest.mark.asyncio

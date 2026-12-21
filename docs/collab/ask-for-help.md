@@ -274,7 +274,12 @@ A help request is a plain task there — no help-only buttons or forms:
 Task · [New | In progress | Done] · owner · note                                              Claude
 ```
 
-- **The status is one click** and sends nothing, except **Done** on a task someone else asked for: the status
+- **A change of the task is said in its conversation** (2026-12-21): a status, owner, title or description
+  changed by hand (the status control, the task editor, `flow task status`, `flow task edit`) is one line
+  there from whoever changed it, "<title> · Status: In progress" (`flow_sdk/builtin/task_changes.py`), so
+  everyone in the conversation reads it. A change a message itself made (an outcome, a hand-over) adds no
+  line: that message says it. A task's first owner adds none either: the message that carries the task does.
+- **The status is one click**; **Done** on a task someone else asked for asks more: the status
   control asks for the closing line first — a usual one in one click, or one's own — sends it into the
   conversation, then closes the task (`TaskDonePrompt`, `ui/src/components/conversation/task-it.tsx`). A send
   that fails leaves the task as it was. The same holds for every shared task in a conversation, not help only;
@@ -285,7 +290,8 @@ Task · [New | In progress | Done] · owner · note                             
   (the words are `TASK_OUTCOMES`, `flow_sdk/schema/data_spec/task_spec.py`); the message carries a
   `task_outcome` value; the sending machine moves that one task and pushes it to the hub, whose row the other
   machine takes (`help_task_status.act_on`). Every send
-  answers `open_tasks`. `flow conversation close` / `solved` refuse a conversation that is not a ticket.
+  answers `open_tasks`. `flow conversation close` / `solved` refuse a conversation that is not a ticket, and so does the hub's own
+  `close` / `reopen` action (400): a chat has nothing to settle.
 - **Claude** opens a session on the request's message, for the helper on their turn.
 - **The note** says who it waits for.
 - **The conversation's Tasks list** opens from the top bar only (`ConversationTasksButton`).

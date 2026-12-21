@@ -11,6 +11,7 @@ ledger's reason (exit 7).
 
 from __future__ import annotations
 
+import sys
 from typing import Optional
 
 import typer
@@ -137,6 +138,24 @@ def status(
     ok({"task": _call("POST", "task-status", payload={
         "status": value, "task_id": task_id, "conversation_id": conversation,
     })})
+
+
+@task_app.command(
+    "edit",
+    help="Change a person task's title or description, by its id, as its editor does: the change reaches the "
+    "other person and is said in the task's conversation. Never edit a shared task's task.md instead: that "
+    "change stays on this machine and the next sync undoes it.",
+)
+def edit(
+    task_id: Annotated[str, typer.Argument(help="Task id.")],
+    title: Annotated[Optional[str], typer.Option("--title", help="The new title.")] = None,
+    description: Annotated[
+        Optional[str], typer.Option("--description", help="The new description (markdown); `-` reads stdin.")
+    ] = None,
+) -> None:
+    if description == "-":
+        description = sys.stdin.read()
+    ok({"task": _call("POST", "task-edit", payload={"task_id": task_id, "title": title, "description": description})})
 
 
 @task_app.command("keep", help="Keep a delegated task in its project (a task.md folder, in git). Not for a task's own run.")

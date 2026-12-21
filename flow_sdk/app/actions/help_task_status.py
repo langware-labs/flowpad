@@ -19,6 +19,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Optional
 
+from flow_sdk.builtin import task_changes
 from flow_sdk.builtin.task import Task
 from flow_sdk.builtin.user import User, normalize_email, person_name
 from flow_sdk.schema.data_spec.task_outcome_spec import outcome_in
@@ -81,12 +82,17 @@ async def _save_and_push(task) -> None:
     if not task.remote:
         task = await _adopt_hub_row(task)
     await task.save()
+    await _push(task, ["status", "completed_at"])
+
+
+async def _push(task, fields: list[str]) -> None:
+    """Push ``fields`` of a saved task to the hub when the hub holds it (see ``_save_and_push``)."""
     emails = {normalize_email(task.reporter), normalize_email(task.assignee)}
     people = (emails | {(i or "").lower() for i in (task.reporter_id, task.assignee_id)}) - {None, ""}
     if task.remote or people - await _my_identities():
         from flow_sdk.app.actions.task_assign_action import push_hub_fields  # noqa: PLC0415 — heavy module
 
-        await push_hub_fields(task, ["status", "completed_at"])
+        await push_hub_fields(task, fields)
 
 
 class HelpTaskStatusError(ValueError):
@@ -220,7 +226,8 @@ async def act_on(fm, *, sent_here: bool) -> None:
             return
         if await _superseded(fm, task.id):
             return
-        await _apply(task, transition(task, carried.outcome), push=sent_here)
+        with task_changes.said_by_message():  # the message that moved it is what the conversation reads
+            await _apply(task, transition(task, carried.outcome), push=sent_here)
         logger.info("[task-outcome] %s → %s (message %s)", task.id, task.status, fm.id)
     except Exception as e:  # noqa: BLE001
         logger.warning("[task-outcome] message %s: its task not moved: %s", getattr(fm, "id", "?"), e)
@@ -253,4 +260,29 @@ async def set_status(*, status: str, task_id: str = "", conversation_id: str = "
     if task is None:
         raise HelpTaskStatusError(f"no task {task_id}")
     await _apply(task, transition(task, status), push=True)
+    return task
+
+
+async def edit(*, task_id: str, title: Optional[str] = None, description: Optional[str] = None):
+    """Change a person task's title or description by hand (``flow task edit``), as its editor does: saved
+    (its history, and a line in its conversation), then pushed to the hub so the other side has it. A
+    delegated task (it has an ``owner``) is refused — its brief is the ledger's."""
+    task = await Task.get_by_id(task_id) if task_id else None
+    if task is None:
+        raise HelpTaskStatusError(f"no task {task_id or '(no id)'}")
+    if task.owner:
+        raise HelpTaskStatusError(f"task {task.id} is a delegated task: add to its brief with flow task reply")
+    if not task.remote:
+        task = await _adopt_hub_row(task)
+    await task.expand_blobs()  # the description is a blob, read to compare it with the new one
+    wanted = {"title": (title or "").strip() or None, "description": description}
+    changed = [f for f, value in wanted.items() if value is not None and value != getattr(task, f)]
+    if not changed:
+        raise HelpTaskStatusError("nothing changed: give a new --title or --description")
+    prior = task_changes.snapshot(task, read=True)
+    for field in changed:
+        setattr(task, field, wanted[field])
+    with task_changes.measured_from(prior):  # the row was just read: the save need not read it again
+        await task.save()
+    await _push(task, changed)
     return task
