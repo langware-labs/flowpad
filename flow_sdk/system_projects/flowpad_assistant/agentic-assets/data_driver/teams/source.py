@@ -8,12 +8,13 @@ Four facts about Graph decide the shape:
 * **A channel is addressable only through its team,** and a channel id is not unique across teams.
   The source's channel is the composite ``{teamId}/{channelId}``; origins are scoped by it.
 * **``/messages`` returns ROOTS; the conversation is in ``replies``.** ``$expand=replies`` brings a
-  chain back in one request, which is what makes one page per pass enough. Teams has exactly two
-  levels, so a message's conversation is always its root. ``page_size`` bounds conversations; a
-  root's replies ride with it.
+  chain back in one request. Teams has exactly two levels, so a message's conversation is always
+  its root. ``page_size`` bounds conversations; a root's replies ride with it.
 * **There is no incremental filter.** Graph takes neither ``$filter`` nor ``$orderby`` here and
-  sorts chains by last activity, so "since" is a ``createdDateTime`` floor applied after the fetch.
-  A channel receiving more than a page between passes is sampled, not mirrored.
+  sorts chains by last activity, so "since" is a ``createdDateTime`` floor applied after the fetch,
+  and a read walks pages until it meets a chain with nothing new. A pass reads one page: a channel
+  that received more keeps its place in the walk (the cursor is the next link) and the next pass
+  continues it, so nothing between two passes is skipped.
 
 What it cannot do: post as an agent. Graph posts as the signed-in user; there is no per-message
 name or avatar, so the row's persona is ignored rather than promised.
@@ -212,23 +213,31 @@ class TeamsSource(MessageSource):
         team, channel = split_channel(container)
         if query.before is not None:
             return await self._older(container, team, channel, query.before, limit)
-        since, newest, link = _start(query, cursor)
+        since, floor, newest, link = _start(query, cursor)
         body = await self._page(team, channel, limit, link)
         items: list[MessageItem] = []
+        caught_up = False
         for message_root in body.get("value") or []:
-            for message in (message_root, *(message_root.get("replies") or [])):
+            chain = (message_root, *(message_root.get("replies") or []))
+            if since and max((str(m.get("createdDateTime") or "") for m in chain), default="") <= since:
+                caught_up = True  # chains come newest activity first: every later one is older still
+                continue
+            for message in chain:
                 created = str(message.get("createdDateTime") or "")
-                if not created or (since and created <= since):
+                if not created or (floor and created <= floor):
                     continue
                 newest = max(newest or "", created)
                 if message.get("messageType") not in NOT_A_MESSAGE and message.get("id"):
                     items.append(self._item(container, message_root, message))
-        more = str(body.get("@odata.nextLink") or "")
-        return ChangePage(
-            items=tuple(items),
-            next_cursor=_PAGE + json.dumps({"link": more, "since": since, "newest": newest}) if more else None,
-            resume_cursor=_RESUME + newest if newest else None,
-        )
+        more = "" if caught_up else str(body.get("@odata.nextLink") or "")
+        if more:
+            # Mid-walk: the place in it is what the next pass resumes from.
+            onward = _PAGE + json.dumps({"link": more, "since": since, "floor": floor, "newest": newest})
+            return ChangePage(items=tuple(items), next_cursor=onward, resume_cursor=onward)
+        # A walk of several pages ends: a chain that a reply lifted to the top while it ran left the
+        # page it was on unread, so the next walk reads the chains it visits back to this walk's floor.
+        behind = f"|{since}" if link and since and newest else ""
+        return ChangePage(items=tuple(items), resume_cursor=_RESUME + newest + behind if newest else None)
 
     async def _older(self, container: str, team: str, channel: str, before: datetime, limit: int) -> ChangePage:
         """One page of messages (roots and replies) created strictly before ``before``, newest first,
@@ -459,22 +468,25 @@ def _check_outgoing(data: object) -> None:
         raise ValueError("sender, in_reply_to, sent_at and attachments are assigned by the provider")
 
 
-def _start(query: Optional[MessageQuery], cursor: Optional[str]) -> tuple[Optional[str], Optional[str], str]:
-    """``(since, newest so far, next link)`` a traversal continues from."""
+def _start(query: Optional[MessageQuery], cursor: Optional[str]) -> tuple[Optional[str], Optional[str], Optional[str], str]:
+    """``(since, floor, newest so far, next link)`` a traversal continues from: a chain with nothing
+    created after ``since`` ends the walk, and a chain it visits is read back to ``floor``."""
     if cursor is None:
         since = query.since if query is not None else None
-        return (since.astimezone(timezone.utc).isoformat().replace("+00:00", "Z") if since else None), None, ""
+        stamp = since.astimezone(timezone.utc).isoformat().replace("+00:00", "Z") if since else None
+        return stamp, stamp, None, ""
     if not isinstance(cursor, str):
         raise TypeError(f"cursor must be a string, got {type(cursor).__name__}")
     if cursor.startswith(_RESUME) and len(cursor) > len(_RESUME):
-        return cursor[len(_RESUME):], None, ""
+        since, _, floor = cursor[len(_RESUME):].partition("|")
+        return since, floor or since, None, ""
     if cursor.startswith(_PAGE):
         try:
             state = json.loads(cursor[len(_PAGE):])
         except ValueError as exc:
             raise InvalidCursor("malformed Teams page cursor") from exc
         if isinstance(state, dict) and state.get("link"):
-            return state.get("since"), state.get("newest"), str(state["link"])
+            return state.get("since"), state.get("floor", state.get("since")), state.get("newest"), str(state["link"])
     raise InvalidCursor("not a Teams cursor")
 
 
