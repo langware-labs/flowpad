@@ -14,10 +14,12 @@ test('a VFS editor URL selects the real file in the Files tree', async ({ page, 
       /* sandboxed frame (mcp-ui): no storage, and nothing there needs the flag */
     }
   });
-  // macOS exposes the temp tree through both /var and /private/var. The project
-  // route adopts the canonical mount, so build the VFS URL from that same
-  // identity instead of manufacturing two names for one file.
-  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'flowpad-vfs-selection-')));
+  // Projects inside os.tmpdir() are intentionally excluded from Documents vaults
+  // (is_indexable_project_folder), so mint the disposable root under
+  // ~/.flowpad-qa-roots/ and resolve its canonical path for VFS URL parity.
+  const qaRoots = path.join(os.homedir(), '.flowpad-qa-roots');
+  await fs.mkdir(qaRoots, { recursive: true });
+  const root = await fs.realpath(await fs.mkdtemp(path.join(qaRoots, 'flowpad-vfs-selection-')));
   const file = path.join(root, 'docs', 'agent', 'interface.md');
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.writeFile(file, '# Interface\n');
