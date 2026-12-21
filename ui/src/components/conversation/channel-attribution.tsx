@@ -40,6 +40,8 @@ export interface ChannelAttribution {
   /** Whose way it is, on the channel's mark (Flow on WhatsApp) — the same pair the source's own row shows. */
   badge: LucideIcon | null;
   label: string;
+  /** The data source that carries this channel, when one is set up here. */
+  sourceId?: string;
 }
 
 export function channelLabel(kind: string | undefined | null): string {
@@ -113,9 +115,9 @@ export function useChannelAttribution() {
       // The first spec that names a glyph; none: a chat bubble, not the DataSource type's registry glyph.
       const ownSpec = channelSpec?.name === kind ? { icon_name: channelSpec.icon_name } : undefined;
       const spec = [sourceSpec, kindSpec, ownSpec].find((x) => sourceIconName(x, kind));
-      if (!spec) return { icon: MessageSquare, badge: null, label };
+      if (!spec) return { icon: MessageSquare, badge: null, label, sourceId: source?.id };
       const { Base, Badge } = sourceGlyphs(spec, kind);
-      return { icon: Base, badge: Badge, label };
+      return { icon: Base, badge: Badge, label, sourceId: source?.id };
     },
     [sources, specFor, t],
   );
