@@ -19,7 +19,7 @@ from pydantic import ValidationError
 
 from flow_sdk.actions import action
 from flow_sdk.builtin.conversation import Conversation
-from flow_sdk.builtin.project import Project, ProjectInviteRoleError
+from flow_sdk.builtin.project import Project, ProjectInviteRoleError, share_team_ref
 from flow_sdk.cloud_client.shared.errors import HubError
 from flow_sdk.core.entity.entity_model import Entity
 from flow_sdk.flowpad_types.enums.auth_enums import INVITE_ROLES
@@ -99,8 +99,10 @@ async def share_entity() -> ApiResponse:
     teams = list(share_request.teams)
     note = share_request.note
     via = share_request.via
-    if (teams or note or via is not ShareVia.GIT) and not issubclass(entity_model, Project):
-        raise HTTPException(status_code=400, detail="share: 'teams', 'note' and 'via' apply to a project share only")
+    if teams and not issubclass(entity_model, (Project, Conversation)):
+        raise HTTPException(status_code=400, detail="share: 'teams' apply to a project or a conversation share only")
+    if (note or via is not ShareVia.GIT) and not issubclass(entity_model, Project):
+        raise HTTPException(status_code=400, detail="share: 'note' and 'via' apply to a project share only")
 
     # By-email and by-id invitees split back into the two addressing forms
     # ``Conversation.share`` takes; ``Project.share`` takes ``invitees`` as-is
@@ -191,6 +193,9 @@ async def share_entity() -> ApiResponse:
     # ``share()`` below.
     try:
         if isinstance(entity, Conversation):
+            # A team joins as ONE principal: its people follow it, it is never expanded here.
+            if teams:
+                await entity.share(principals=[ref for t in teams if (ref := share_team_ref(t))])
             if any(inv.roles is not None for inv in invitees):
                 for inv in invitees:
                     await entity.share(
@@ -198,7 +203,7 @@ async def share_entity() -> ApiResponse:
                         recipient_user_ids=[inv.user_id] if inv.user_id else None,
                         invitation={"roles": inv.roles} if inv.roles is not None else None,
                     )
-            else:
+            elif recipients or recipient_user_ids or not teams:
                 await entity.share(recipients=recipients, recipient_user_ids=recipient_user_ids)
         elif project_invite_only:
             await entity.invite(invitees=invitees or None, teams=teams or None, note=note)

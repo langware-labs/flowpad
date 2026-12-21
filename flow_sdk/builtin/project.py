@@ -372,7 +372,7 @@ def _merge_share_people(people: list[_SharePerson]) -> list[_SharePerson]:
     return merged
 
 
-def _share_team_ref(value: str) -> Optional[str]:
+def share_team_ref(value: str) -> Optional[str]:
     """The ``team-<uuid>`` typeid a share names, or None for anything else
     (ignored). ``ShareRequestSpec`` already validates this shape on the wire."""
     from flow_sdk.api.api_types.identifier import is_valid_uuid  # noqa: PLC0415
@@ -2332,7 +2332,7 @@ class Project(SetupSkippable, Entity):
         new_teams: list[str] = []
         skipped_teams: list[ShareSkippedTeamSpec] = []
         for team in teams or []:
-            team_ref = _share_team_ref(team)
+            team_ref = share_team_ref(team)
             if team_ref is None:
                 continue
             if team_ref in new_teams or any(t.team == team_ref for t in skipped_teams):
