@@ -30,3 +30,23 @@ async def test_a_conversation_we_start_is_addressed_and_continued(provider, monk
         finally:
             await cell.source.delete()
             await cell.agent.delete()
+
+
+async def test_somebody_known_only_on_a_channel_gets_a_conversation_from_its_first_message(monkeypatch):
+    """The New-conversation pick of a WhatsApp-only contact: the first message goes out through the channel's one
+    source (``DataSource.start``) and the conversation it landed in is the answer."""
+    from flow_sdk.builtin.conversation import Conversation
+
+    with double_for("whatsapp") as double:
+        cell = await make_cell("user", "whatsapp", double, monkeypatch)
+        try:
+            before = len(double.sent())
+            conversation = await Conversation.start_with_person(cell.source.channel, double.sender, "Hi from Flowpad")
+            assert len(double.sent()) == before + 1
+            assert conversation.address[0] == double.sender
+            assert str(conversation.channel_source_id) == str(cell.source.id)
+            with pytest.raises(ValueError):
+                await Conversation.start_with_person("no-such-channel", double.sender, "Hi")
+        finally:
+            await cell.source.delete()
+            await cell.agent.delete()

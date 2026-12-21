@@ -696,6 +696,30 @@ class Conversation(ProjectedFields, Entity):
             await conversation.save()
         return conversation
 
+    @classmethod
+    async def start_with_person(
+        cls, channel: str, address: str, text: str, *, project_id: Optional[str] = None
+    ) -> "Conversation":
+        """Open a conversation with somebody known only on ``channel``: write ``text`` to ``address`` through the
+        channel's one sending source (``DataSource.start``, the path a room's first message takes) and answer the
+        conversation it landed in, placed in ``project_id``. A channel with several accounts is refused, as
+        ``flow channels send`` refuses it: a message must not go out from an account the person did not mean."""
+        from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
+
+        rows = await DataSource.get_all({"channel": channel}) or []
+        senders = [s for s in rows if s.usable]
+        if not rows:
+            raise ValueError(f"no {channel} channel is set up here")
+        if len(rows) > 1:
+            raise ValueError(f"{channel} has several accounts: write from the one you mean in its own inbox")
+        if not senders:
+            raise ValueError(f"the {channel} channel cannot send now: fix it first")
+        conversation = await senders[0].start(to=address, body=text)
+        if project_id and conversation.project_id != project_id:
+            conversation.project_id = project_id
+            await conversation.save()
+        return conversation
+
     def adopt_channel(self, channel: str, source_id: str, provider: str = "") -> bool:
         """Name the data source channel this conversation replies through. Returns whether
         anything changed (the caller saves).

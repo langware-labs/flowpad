@@ -343,3 +343,19 @@ async def start_in_room() -> ApiResponse:
     except (ValueError, RuntimeError, NotImplementedError) as error:
         return ApiFailResponse(message=str(error), status_code=409)
     return ApiSuccessResponse(data=conversation.model_dump(mode="json"))
+
+
+@action.post(action_name="start-with-person", types=None)
+async def start_with_person() -> ApiResponse:
+    """Open a conversation with somebody known only on a channel: ``{channel, address, text, project_id?}``.
+    Writes ``text`` to them through that channel and answers the new conversation."""
+    body = await _body()
+    channel, address, text = _text(body, "channel"), _text(body, "address"), _text(body, "text")
+    if not (channel and address and text):
+        return ApiFailResponse(message="A channel, an address and a first message are needed.", status_code=400)
+    try:
+        conversation = await Conversation.start_with_person(channel, address, text,
+                                                            project_id=_text(body, "project_id") or None)
+    except (ValueError, RuntimeError, NotImplementedError) as error:
+        return ApiFailResponse(message=str(error), status_code=409)
+    return ApiSuccessResponse(data=conversation.model_dump(mode="json"))
