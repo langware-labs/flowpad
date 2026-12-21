@@ -250,7 +250,11 @@ class ClaudeDriver:
     #: The worker can run a subagent itself (``--agents`` → Claude's Agent tool). A vendor without
     #: it gets its embedded agents as prompt text; a Chief of Staff on it delegates through tasks.
     spawns_subagents = True
-    pty_submits_on_paste = True
+    # Claude Code's TUI composer treats a single-write ``text + "\r"`` as a paste
+    # with an embedded invisible CR: the next Enter strips it ("Removed 1
+    # invisible character · review and press Enter to send") and blocks submit
+    # until a second Enter. Send text, settle, then a discrete Enter instead.
+    pty_submits_on_paste = False
     pty_shell_escape = "!"
     # Real Claude Code PTY captures expose two grounded blank-composer frames:
     # a fresh boot paints the rotating ``Try "…"`` placeholder (2.1.207+),
