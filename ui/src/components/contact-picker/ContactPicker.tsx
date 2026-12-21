@@ -35,13 +35,14 @@ interface ContactPickerProps {
    *  bulk-adds its members as individual chips (deduped) — groups never
    *  become chips themselves. The group-create dialog turns this off. */
   includeGroups?: boolean;
-  /** Offer the user's hub TEAMS in the dropdown (default off) — only those whose
-   *  roster the user may read. Selecting one adds every member as an individual
-   *  chip (deduped); like a group, the team itself is never a chip. */
+  /** Offer the user's hub TEAMS in the dropdown (default off). A picked team is ONE chip: it joins as one
+   *  principal, and the people on it follow it. */
   includeTeams?: boolean;
   /** Offer the deployments the user may add to a conversation (default off). Unlike a team, a picked
    *  deployment IS a chip: the hub adds it as one member, and the agent on its machine answers. */
   includeDeployments?: boolean;
+  /** Who is already in, outside `value` (e.g. a roster): shown, but not offered to pick again. */
+  taken?: (participant: ConversationParticipant) => boolean;
 }
 
 /**
@@ -65,6 +66,7 @@ export function ContactPicker({
   includeGroups = true,
   includeTeams = false,
   includeDeployments = false,
+  taken,
 }: ContactPickerProps) {
   const [filterText, setFilterText] = useState('');
   const typedEmail = filterText.trim();
@@ -95,7 +97,7 @@ export function ContactPicker({
 
   const alreadyAdded = (participant: ConversationParticipant) => {
     const key = participantKey(participant);
-    return !!key && value.some((p) => participantKey(p) === key);
+    return (!!key && value.some((p) => participantKey(p) === key)) || !!taken?.(participant);
   };
 
   const addContact = (u: User) => {
@@ -170,6 +172,7 @@ export function ContactPicker({
         className="flex min-w-0 flex-1 items-center justify-between gap-2 px-2 py-1.5 text-start text-sm disabled:opacity-50"
         onClick={() => addContact(u)}
         disabled={alreadyAdded(participantFromContact(u)) || disabled}
+        data-testid={`contact-option-${u.id}`}
       >
         <span className="truncate">{personName(u)}</span>
         {participantSubtitle(u) && (

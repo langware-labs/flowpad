@@ -2,21 +2,23 @@ import { Fragment, useMemo, useState } from 'react';
 import { ContactName } from '@src/components/contacts/ContactName';
 import { RolesPicker } from './RolesPicker';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Check, Link as LinkIcon, Loader2, Plus, UserPlus, UsersRound, X } from 'lucide-react';
+import { Check, Link as LinkIcon, Loader2, UserPlus, X } from 'lucide-react';
 import {
   Conversation,
   isHelpdeskKind,
   mintInviteLink,
-  normalizeEmail,
   Project,
   Team,
   Agent,
-  type ContactsGroup,
   type ConversationParticipant,
   type ShareResult,
   type TypeId,
   participantKey,
   teamTypeIdOf,
+  contactFromParticipant,
+  contactKey,
+  deploymentTypeIdOf,
+  DEPLOYMENT_MEMBER_ROLES,
   isGroupPrincipal,
   contactFromMember,
   memberPrincipalOf,
@@ -24,15 +26,13 @@ import {
 } from '@sdk';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { Avatar, AvatarFallback } from '@src/components/ui/avatar';
-import { Input } from '@src/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { useMembers } from '@src/hooks/use-members';
 import { useLoginRequired } from '@src/hooks/use-login-required';
 import LoginDialog, { ActionType } from '@src/components/login-required-dialog';
 import { AddressBookButton } from '@src/components/contact-picker/AddressBookButton';
-import { filterTeams, TEAM_INVITE_ROLE, teamParticipant, useTeamSuggestions, type TeamSuggestion } from '@src/components/contact-picker/use-team-suggestions';
-import { EMAIL_RE, filterContacts, participantFromContact, useContacts } from '@src/components/contact-picker/use-contacts';
-import { filterGroups, mergeGroupMembers, useContactsGroups } from '@src/components/contact-picker/use-contacts-groups';
+import { TEAM_INVITE_ROLE } from '@src/components/contact-picker/use-team-suggestions';
+import { ContactPicker } from '@src/components/contact-picker/ContactPicker';
 
 import { useLocalUser } from './useLocalUser';
 import { nestTeamMembers, useTeamRosters } from './team-member-nesting';
@@ -51,16 +51,11 @@ import {
   participantRoles,
   participantRoleLabel,
   participantSubtitle,
-  personName,
 } from './participant-display';
 
 const MAX_INLINE_AVATARS = 4;
-const MAX_CONTACT_SUGGESTIONS = 6;
-const MAX_GROUP_SUGGESTIONS = 3;
-const MAX_TEAM_SUGGESTIONS = 3;
-
-/** What the add row's text resolved to when a suggestion was picked. */
-type DraftPick = { kind: 'contact'; participant: ConversationParticipant } | { kind: 'group'; group: ContactsGroup };
+/** What a person invited to a conversation gets, and a team added to it. */
+const CONVERSATION_ROLES = ['reader', 'runner'];
 
 /** A recipient added to the list but not sent yet — Apply sends the batch. */
 interface PendingInvite {
@@ -140,17 +135,12 @@ export function MembersAvatarStack({
   const { localUser } = useLocalUser();
   const { checkLoginAndProceed, showLoginDialog, closeLoginDialog } = useLoginRequired();
   const [open, setOpen] = useState(false);
-  // The add row's draft: the typed text, plus the suggestion it resolved to
-  // when one was picked from the dropdown (dropped as soon as the text changes).
-  const [draft, setDraft] = useState('');
-  const [draftPick, setDraftPick] = useState<DraftPick | null>(null);
-  const [suggestOpen, setSuggestOpen] = useState(false);
   // Added recipients, each with the role it will be granted. Nothing reaches
   // the backend until Apply sends the whole list as one batch.
   const [pending, setPending] = useState<PendingInvite[]>([]);
-  // Whole teams picked on a Project — one chip each (a ``teamParticipant``),
-  // never expanded: Apply sends them and the hub grants each team as ONE principal.
-  const [pendingTeams, setPendingTeams] = useState<ConversationParticipant[]>([]);
+  // Whole teams and agents (deployments) picked — one row each, never expanded: Apply sends them and
+  // the hub grants each as ONE principal.
+  const [pendingPrincipals, setPendingPrincipals] = useState<ConversationParticipant[]>([]);
   // What the last Apply did per recipient, for the partial outcomes it reports
   // (a refused team, a team granted without its message, a failed person).
   const [shareOutcome, setShareOutcome] = useState<ShareResult | null>(null);
@@ -218,7 +208,7 @@ export function MembersAvatarStack({
   // shows when Add is clicked is the role that recipient joins the list with;
   // each listed row can still be changed individually (a project invite is one
   // ``MembershipRequest`` per person, and each may carry a different role).
-  const [inviteRole, setInviteRole] = useState<string[]>(isConversation ? ['reader', 'runner'] : ['reader']);
+  const [inviteRole, setInviteRole] = useState<string[]>(isConversation ? [...CONVERSATION_ROLES] : ['reader']);
   const effectiveInviteRole = offeredRoles.length
     ? inviteRole.filter((role) => offeredRoles.includes(role))
     : undefined;
@@ -227,37 +217,22 @@ export function MembersAvatarStack({
   const roleOf = (invite: PendingInvite) =>
     invite.role?.filter((role) => offeredRoles.includes(role)) ?? effectiveInviteRole;
 
-  // Contacts + groups feed the add row's suggestions — only queried while the
-  // form is actually on screen (every conversation header renders this stack).
+  // The address bar is on screen only while the form is (every conversation header renders this stack).
   const formOpen = open && mayInvite && available && !stale;
-  const { contacts } = useContacts(localUser?.id, formOpen);
-  const { groups } = useContactsGroups(formOpen);
-  const draftText = draft.trim();
-  const suggestedGroups = useMemo(
-    () => (draftText ? filterGroups(groups, draftText).slice(0, MAX_GROUP_SUGGESTIONS) : []),
-    [groups, draftText],
-  );
-  const suggestedContacts = useMemo(
-    () => (draftText ? filterContacts(contacts, draftText).slice(0, MAX_CONTACT_SUGGESTIONS) : []),
-    [contacts, draftText],
-  );
-  // Whole teams — a Project only (the one entity whose ``share`` action takes
-  // ``teams``), offered to anyone who can open this form.
-  const offersTeams = typeId.type === Project.type;
-  const { teams } = useTeamSuggestions(formOpen && offersTeams);
+  // Whole teams on a project or a conversation; an agent (a deployment) on a conversation.
+  const offersTeams = typeId.type === Project.type || isConversation;
+  const offersAgents = isConversation;
   const TeamIcon = iconForType(Team.type);
   const AgentIcon = iconForType(Agent.type);
-  const suggestedTeams = useMemo(
-    () => (draftText ? filterTeams(teams, draftText).slice(0, MAX_TEAM_SUGGESTIONS) : []),
-    [teams, draftText],
-  );
-  const teamPicked = (team: TeamSuggestion) =>
-    members.some((m) => isGroupPrincipal(contactFromMember(m)) && memberPrincipalOf(contactFromMember(m)) === team.id) ||
-    pendingTeams.some((p) => participantKey(p) === participantKey(teamParticipant(team)));
-  const showSuggestions =
-    suggestOpen &&
-    !draftPick &&
-    (suggestedGroups.length > 0 || suggestedTeams.length > 0 || suggestedContacts.length > 0);
+  // A team or an agent already on the roster or on the list is not offered again.
+  const principalListed = (p: ConversationParticipant) => {
+    if (contactFromParticipant(p).kind === 'person') return false;
+    const key = participantKey(p);
+    return (
+      members.some((m) => contactKey(contactFromMember(m)) === key) ||
+      pendingPrincipals.some((x) => participantKey(x) === key)
+    );
+  };
 
   const handleRemove = async (principalId: string) => {
     setRemovingId(principalId);
@@ -323,58 +298,26 @@ export function MembersAvatarStack({
   };
 
   /**
-   * What the add row's draft means: the suggestion picked from the dropdown,
-   * else the one contact the text names (exact name/email, or the only match),
-   * else a free-form email. Returns a message when it names nobody.
+   * What the address bar picked: a person joins the list at the add row's role (a local group arrives as
+   * its people); a team or an agent joins as one row of its own. Nothing is sent until Apply.
    */
-  const resolveDraft = (): ConversationParticipant[] | string => {
-    if (draftPick?.kind === 'group') return mergeGroupMembers([], draftPick.group.contacts ?? [], localUser?.id);
-    if (draftPick) return [draftPick.participant];
-    if (!draftText) return t`Type an email or a name`;
-    const q = draftText.toLowerCase();
-    const matches = filterContacts(contacts, draftText);
-    const exact = matches.find((u) => (u.email ?? '').toLowerCase() === q || (u.name ?? '').toLowerCase() === q);
-    const contact = exact ?? (matches.length === 1 ? matches[0] : undefined);
-    if (contact) return [participantFromContact(contact)];
-    if (EMAIL_RE.test(draftText)) return [{ email: normalizeEmail(draftText) || q, name: null }];
-    return matches.length > 1
-      ? t`Several contacts match — pick one from the list`
-      : t`No contact by that name — enter a full email`;
-  };
-
-  const clearDraft = () => {
-    setDraft('');
-    setDraftPick(null);
-    setSuggestOpen(false);
-  };
-
-  const handleAdd = () => {
-    const resolved = resolveDraft();
-    if (typeof resolved === 'string') {
-      setInviteError(resolved);
-      return;
-    }
-    const fresh = resolved.filter(isInvitable);
-    if (!fresh.length) {
+  const handlePicked = (picked: ConversationParticipant[]) => {
+    const principals = picked.filter((p) => contactFromParticipant(p).kind !== 'person');
+    const people = picked.filter((p) => contactFromParticipant(p).kind === 'person');
+    const fresh = people.filter(isInvitable);
+    if (people.length && !fresh.length && !principals.length) {
       setInviteError(t`Already a member — change their role in the list above`);
       return;
     }
     addToList(fresh, effectiveInviteRole);
-    clearDraft();
-    setInviteError(null);
-  };
-
-  /** A picked team goes straight onto the list as one chip; picking it again adds nothing. */
-  const addTeam = (team: TeamSuggestion) => {
-    if (!teamPicked(team)) setPendingTeams((prev) => [...prev, teamParticipant(team)]);
-    clearDraft();
-    setInviteError(null);
-  };
-
-  const pickSuggestion = (pick: DraftPick, label: string) => {
-    setDraftPick(pick);
-    setDraft(label);
-    setSuggestOpen(false);
+    const newPrincipals = principals.filter((p) => !principalListed(p));
+    if (newPrincipals.length) {
+      // A team joins a conversation as a person does; on a project it gets the team role.
+      setPendingPrincipals((prev) => [
+        ...prev,
+        ...newPrincipals.map((p) => (isConversation && contactFromParticipant(p).kind === 'team' ? { ...p, roles: [...CONVERSATION_ROLES] } : p)),
+      ]);
+    }
     setInviteError(null);
   };
 
@@ -442,9 +385,17 @@ export function MembersAvatarStack({
       if (userId) return existingUserIds.has(userId) ? [] : [{ idOrEmail: userId, roles: role }];
       return [];
     });
-    // Picked teams travel as teams (``team-<id>``) in the same one share action.
-    const teamIds = pendingTeams.map(teamTypeIdOf).filter((id): id is TypeId => id !== null);
-    if (!invitable.length && !teamIds.length) {
+    // On a project, picked teams travel as teams (``team-<id>``) in the same one share action. A conversation
+    // admits each team or agent (a deployment) as one principal of its own, at the role its row carries.
+    const isProject = typeId.type === Project.type;
+    const teamIds = isProject ? pendingPrincipals.map(teamTypeIdOf).filter((id): id is TypeId => id !== null) : [];
+    const admitted = isProject
+      ? []
+      : pendingPrincipals.flatMap((p) => {
+          const principal = teamTypeIdOf(p) ?? deploymentTypeIdOf(p);
+          return principal ? [{ principal, roles: p.roles ?? DEPLOYMENT_MEMBER_ROLES }] : [];
+        });
+    if (!invitable.length && !teamIds.length && !admitted.length) {
       setInviteError(
         pending.length > 0 ? t`Already a member — change their role in the list above` : t`Add someone first`,
       );
@@ -455,8 +406,10 @@ export function MembersAvatarStack({
     setShareOutcome(null);
     try {
       const result = teamIds.length ? await addMembers(invitable, { teams: teamIds }) : await addMembers(invitable);
+      for (const { principal, roles } of admitted) await entity?.addGroupMember(principal, roles);
+      if (admitted.length) await refresh();
       setPending([]);
-      setPendingTeams([]);
+      setPendingPrincipals([]);
       setShareOutcome(result);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Invite failed';
@@ -471,7 +424,7 @@ export function MembersAvatarStack({
   };
 
   /** People and teams on the list — what Apply would send. */
-  const listed = pending.length + pendingTeams.length;
+  const listed = pending.length + pendingPrincipals.length;
   const teamLabel = (team: { name?: string | null; team: string }) => team.name || team.team;
   const failedTeams = shareOutcome?.failed_teams ?? [];
   const alreadyGranted = shareOutcome?.skipped_teams ?? [];
@@ -573,10 +526,9 @@ export function MembersAvatarStack({
       // selection or error from a previous attempt. The people and teams on
       // the list are NOT transient: they are an invite not sent yet, and only
       // Apply sends it — dropping them here silently loses the invite.
-      clearDraft();
       setShareOutcome(null);
       setMemberError(null);
-      setInviteRole(isConversation ? ['reader', 'runner'] : ['reader']);
+      setInviteRole(isConversation ? [...CONVERSATION_ROLES] : ['reader']);
       setInviteError(null);
       setInviting(false);
       setLinkError(null);
@@ -721,116 +673,23 @@ export function MembersAvatarStack({
                     <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                       <Trans>Invite people</Trans>
                     </div>
-                    {/* The add row: who (typed, or picked from the suggestions /
-                    address book) → role → Add. Order doesn't matter — Add
-                    reads both at click time. Nothing is sent from here; Add
-                    only puts the person on the list below. */}
-                    <div className="flex items-center gap-1.5">
-                      <div className="relative min-w-0 flex-1">
-                        <Input
-                          value={draft}
-                          onChange={(e) => {
-                            setDraft(e.target.value);
-                            setDraftPick(null);
-                            setSuggestOpen(true);
-                            if (inviteError) setInviteError(null);
-                          }}
-                          onFocus={() => setSuggestOpen(true)}
-                          onBlur={() => setSuggestOpen(false)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              handleAdd();
-                            } else if (e.key === 'Escape' && showSuggestions) {
-                              // Close the suggestions, not the whole popover.
-                              e.stopPropagation();
-                              setSuggestOpen(false);
-                            }
-                          }}
+                    {/* The add row: the role, then who — typed or picked from the address bar (people,
+                    groups, teams, agents) or the address book. Nothing is sent from here: a pick only puts
+                    them on the list below. */}
+                    <div className="flex items-start gap-1.5">
+                      <div className="min-w-0 flex-1">
+                        <ContactPicker
+                          value={[]}
+                          onChange={handlePicked}
+                          excludeUserId={localUser?.id}
+                          enabled={formOpen}
                           disabled={inviting}
+                          includeTeams={offersTeams}
+                          includeDeployments={offersAgents}
+                          taken={principalListed}
                           placeholder={t`Email or name`}
-                          aria-label={t`Email or name to invite`}
-                          className="h-9 text-xs md:text-xs"
-                          data-testid="members-invite-input"
+                          testId="members-invite-input"
                         />
-                        {showSuggestions && (
-                          <div
-                            className="absolute inset-x-0 top-full z-50 mt-1 max-h-52 overflow-y-auto rounded-md border border-border bg-popover py-1 shadow-md"
-                            data-testid="members-invite-suggestions"
-                          >
-                            {/* Groups first — adding one lists every member. */}
-                            {suggestedGroups.map((g) => (
-                              <button
-                                key={g.id}
-                                type="button"
-                                // Keep focus in the input so its blur doesn't
-                                // close the list before the click lands.
-                                onMouseDown={(e) => e.preventDefault()}
-                                onClick={() => pickSuggestion({ kind: 'group', group: g }, g.displayName ?? '')}
-                                className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-start text-xs hover:bg-muted"
-                                data-testid={`members-invite-suggestion-group-${g.id}`}
-                              >
-                                <span className="flex min-w-0 items-center gap-1.5">
-                                  <UsersRound className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                                  <span className="truncate">{g.displayName}</span>
-                                </span>
-                                <span className="shrink-0 text-[10px] text-muted-foreground">
-                                  {t`${(g.contacts ?? []).length} people`}
-                                </span>
-                              </button>
-                            ))}
-                            {/* Teams — one chip each, granted as one principal when sent. */}
-                            {suggestedTeams.map((team) => (
-                              <button
-                                key={team.id}
-                                type="button"
-                                onMouseDown={(e) => e.preventDefault()}
-                                onClick={() => addTeam(team)}
-                                disabled={teamPicked(team)}
-                                className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-start text-xs hover:bg-muted disabled:opacity-50"
-                                data-testid={`contact-team-option-${team.id}`}
-                              >
-                                <span className="flex min-w-0 items-center gap-1.5">
-                                  <TeamIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                                  <span className="truncate">{team.name}</span>
-                                </span>
-                                <span
-                                  className="shrink-0 rounded border border-border px-1 text-[10px] text-muted-foreground"
-                                  data-testid={`contact-team-option-label-${team.id}`}
-                                >
-                                  <Trans>Team</Trans>
-                                </span>
-                              </button>
-                            ))}
-                            {suggestedContacts.map((u) => {
-                              const participant = participantFromContact(u);
-                              return (
-                                <button
-                                  key={u.id}
-                                  type="button"
-                                  onMouseDown={(e) => e.preventDefault()}
-                                  onClick={() =>
-                                    pickSuggestion(
-                                      { kind: 'contact', participant },
-                                      u.name || u.email || participant.user_id || '',
-                                    )
-                                  }
-                                  className="flex w-full items-center gap-2 px-2.5 py-1.5 text-start text-xs hover:bg-muted"
-                                  data-testid={`members-invite-suggestion-${u.id}`}
-                                >
-                                  <Avatar className="h-5 w-5">
-                                    <AvatarFallback
-                                      className={`text-[9px] text-white ${avatarColorForParticipant(participant, false)}`}
-                                    >
-                                      {participantInitials(participant)}
-                                    </AvatarFallback>
-                                  </Avatar>
-                                  <NameWithSubtitle name={personName(u)} subtitle={participantSubtitle(u)} />
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
                       </div>
                       <AddressBookButton
                         value={pending.map((x) => x.participant)}
@@ -851,16 +710,6 @@ export function MembersAvatarStack({
                           className="h-9 text-xs"
                         />
                       )}
-                      <button
-                        type="button"
-                        onClick={handleAdd}
-                        disabled={inviting || (!draftText && !draftPick)}
-                        className="inline-flex h-9 shrink-0 items-center gap-1 rounded-md border border-input bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
-                        data-testid="members-invite-add"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        <Trans>Add</Trans>
-                      </button>
                     </div>
                     {inviteError && (
                       <div className="mt-1.5 text-[11px] text-destructive" role="alert">
@@ -908,17 +757,19 @@ export function MembersAvatarStack({
                     {/* The list Apply sends — one row per recipient with the
                     role they'll be granted, changeable until Apply. A mixed
                     batch (some admin, some member, some addressed by email,
-                    some only by hub id, whole teams) is still one submission.
-                    A team row's role is fixed: its people join as ``member``. */}
+                    some only by hub id, whole teams, agents) is still one submission.
+                    A team's or an agent's role is fixed. */}
                     {listed > 0 && (
                       <ul
                         className="mt-2 flex max-h-44 flex-col gap-0.5 overflow-y-auto rounded-md border border-border p-1"
                         data-testid="members-invite-list"
                       >
-                        {pendingTeams.map((p) => {
+                        {pendingPrincipals.map((p) => {
                           const key = participantKey(p);
                           const label = p.name || key;
-                          // The team entry's own role (set when it was picked), shown locked.
+                          const agent = contactFromParticipant(p).kind === 'agent';
+                          const PrincipalIcon = agent ? AgentIcon : TeamIcon;
+                          // The entry's own role (set when it was picked), shown locked.
                           const teamRole = p.roles?.join(', ') || TEAM_INVITE_ROLE;
                           return (
                             <li
@@ -927,7 +778,7 @@ export function MembersAvatarStack({
                               data-testid={`members-invite-row-${key}`}
                             >
                               <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-muted">
-                                <TeamIcon className="h-3 w-3 text-muted-foreground" />
+                                <PrincipalIcon className="h-3 w-3 text-muted-foreground" />
                               </span>
                               <span className="flex min-w-0 flex-1 items-center gap-1.5">
                                 <span className="truncate">{label}</span>
@@ -935,7 +786,7 @@ export function MembersAvatarStack({
                                   className="shrink-0 rounded border border-border px-1 text-[10px] text-muted-foreground"
                                   data-testid={`members-invite-row-label-${key}`}
                                 >
-                                  <Trans>Team</Trans>
+                                  {agent ? <Trans>Agent</Trans> : <Trans>Team</Trans>}
                                 </span>
                               </span>
                               <select
@@ -951,7 +802,7 @@ export function MembersAvatarStack({
                                 type="button"
                                 aria-label={t`Remove ${label} from the list`}
                                 disabled={inviting}
-                                onClick={() => setPendingTeams((prev) => prev.filter((x) => participantKey(x) !== key))}
+                                onClick={() => setPendingPrincipals((prev) => prev.filter((x) => participantKey(x) !== key))}
                                 className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-40"
                                 data-testid={`members-invite-remove-${key}`}
                               >
