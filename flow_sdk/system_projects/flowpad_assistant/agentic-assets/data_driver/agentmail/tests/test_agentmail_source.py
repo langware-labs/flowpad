@@ -196,7 +196,7 @@ class TestCursor:
         mail.messages = [MSG, {**MSG, "message_id": "<old@x>", "timestamp": "2026-08-01T00:00:00.000Z"}]
         result = await DataDriver.loaded("agentmail").traverse(_row(mail), _view(cursor=AgentMailSource.resume_after("2026-08-02T00:00:00.000Z")))
         assert [i.external_id for i in result.items] == ["<abc@email.amazonses.com>"]
-        assert result.cursor == AgentMailSource.resume_after(MSG["timestamp"])
+        assert result.cursor == AgentMailSource.resume_after(MSG["timestamp"], [MSG["message_id"]])
 
     async def test_nothing_new_is_reported_unchanged(self, mail):
         mail.messages = []

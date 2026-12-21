@@ -233,30 +233,37 @@ class CloudEmailSource(EmailAddressing, MessageSource):
         # Deliberately no `labels` filter: our own sent copies come back through this very listing,
         # and filtering to `received` would make every reply vanish from its own thread. The nudged
         # `after` re-reads the boundary second, so the request asks for the ids already seen there on
-        # top of the page — otherwise a burst sharing a second fills the page and never advances.
+        # top of the page, and the listing is followed page by page past what that second already
+        # gave — otherwise a burst sharing a second fills the page and never advances.
         requested = min(limit + len(mark.boundary_ids), 100)
         filters: dict[str, str] = {"limit": str(requested), "ascending": "true"}
         if mark.high_water:
             filters["after"] = _nudge_back(mark.high_water)
-        listing = await self.mailbox.list_messages(self.agent_id, **filters)
-        messages = listing.get("messages") or []
         items: list[MessageItem] = []
-        stopped = False
-        for message in messages:
-            if len(items) == limit:
-                stopped = True
+        more, page_token = False, ""
+        while True:
+            listing = await self.mailbox.list_messages(self.agent_id, **filters, **({"page_token": page_token} if page_token else {}))
+            messages = listing.get("messages") or []
+            page_token = str(listing.get("next_page_token") or "")
+            unread = False
+            for message in messages:
+                stamp, message_id = str(message.get("timestamp") or ""), str(message.get("message_id") or "")
+                if not message_id or not mark.is_new(stamp, message_id):
+                    continue
+                if len(items) == limit:
+                    more = True
+                    break
+                try:
+                    full = await self.mailbox.get_message(self.agent_id, message_id)
+                except SourceError:
+                    unread = True  # keep the cursor at the prefix that was read; the next pass retries this one
+                    break
+                items.append(self._item(full or message))
+                mark.advance(stamp, message_id)
+            if more or unread or not page_token:
+                more = more or (bool(items) and len(messages) >= requested)
                 break
-            stamp, message_id = str(message.get("timestamp") or ""), str(message.get("message_id") or "")
-            if not message_id or not mark.is_new(stamp, message_id):
-                continue
-            try:
-                full = await self.mailbox.get_message(self.agent_id, message_id)
-            except SourceError:
-                break  # keep the cursor at the prefix that was read; the next pass retries this one
-            items.append(self._item(full or message))
-            mark.advance(stamp, message_id)
         token = mark.encode()
-        more = bool(items) and (stopped or len(messages) >= requested)
         return ChangePage(
             items=tuple(items),
             next_cursor=token if more else None,
@@ -377,15 +384,19 @@ class CloudEmailSource(EmailAddressing, MessageSource):
         return MessageItem(origin=self.origin(message_id), data=sent)
 
     async def _latest_in(self, thread_key: str) -> CloudOrigin:
-        """Email continues a thread by replying: the newest message in it is what a thread send answers."""
-        listing = await self.mailbox.list_messages(self.agent_id, limit="100")
-        in_thread = [
-            m for m in listing.get("messages") or []
-            if m.get("message_id") and self.thread_key(self.agent_id, str(m.get("thread_id") or "")) == thread_key
-        ]
-        if not in_thread:
-            raise NotFound(f"no message in thread {thread_key} to continue")
-        return self.origin(str(max(in_thread, key=lambda m: str(m.get("timestamp") or ""))["message_id"]))
+        """Email continues a thread by replying: the newest message in it is what a thread send answers.
+        The listing is newest first, so the first page that holds the thread holds its newest."""
+        page_token = ""
+        while True:
+            listing = await self.mailbox.list_messages(self.agent_id, limit="100", **({"page_token": page_token} if page_token else {}))
+            in_thread = [
+                m for m in listing.get("messages") or []
+                if m.get("message_id") and self.thread_key(self.agent_id, str(m.get("thread_id") or "")) == thread_key
+            ]
+            if in_thread:
+                return self.origin(str(max(in_thread, key=lambda m: str(m.get("timestamp") or ""))["message_id"]))
+            if not (page_token := str(listing.get("next_page_token") or "")):
+                raise NotFound(f"no message in thread {thread_key} to continue")
 
     def _key_of(self, origin: object) -> str:
         if not isinstance(origin, CloudOrigin):

@@ -16,10 +16,11 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
 from contextlib import asynccontextmanager
 from datetime import datetime
 from email.utils import getaddresses, parseaddr
-from typing import Annotated, Any, AsyncGenerator, AsyncIterator, Mapping, Optional
+from typing import Annotated, Any, AsyncGenerator, AsyncIterator, Iterable, Mapping, Optional
 from urllib.parse import quote
 
 from pydantic import StringConstraints
@@ -106,8 +107,9 @@ class AgentMailSource(EmailAddressing, MessageSource):
         self._client: Any = None
 
     @classmethod
-    def resume_after(cls, timestamp: str) -> str:
-        return _RESUME + timestamp
+    def resume_after(cls, timestamp: str, ids: Iterable[str] = ()) -> str:
+        """Where the next read starts: after ``timestamp``, and past the ``ids`` already read AT it."""
+        return _Mark(timestamp, ids).encode()
 
     @property
     def inbox(self) -> str:
@@ -146,25 +148,29 @@ class AgentMailSource(EmailAddressing, MessageSource):
         limit = self.effective_page_size if page_size is None else positive_int(page_size, "page_size", MAX_PAGE_SIZE)
         if query.before is not None:
             return await self._older(query.before, limit)
-        floor, newest, token = _start(query, cursor)
+        floor, top, token = _start(query, cursor)
         params: dict[str, Any] = {"limit": limit}
         if token:
             params["page_token"] = token
         body = await self._api("GET", f"/inboxes/{self.inbox}/messages", params=params)
-        items, stamps = [], [ts for ts in (newest,) if ts]
+        items, reached = [], False
         for message in body.get("messages") or []:
-            stamp = str(message.get("timestamp") or "")
-            if floor and stamp and stamp <= floor:
-                continue  # already seen: not fetching beats de-duplicating
-            if message.get("message_id"):
+            stamp, message_id = str(message.get("timestamp") or ""), str(message.get("message_id") or "")
+            if floor.covers(stamp, message_id):
+                reached = True  # newest first: what the listing holds below this was read before
+                continue
+            if message_id:
                 items.append(self._item(message))
-            stamps.append(stamp)
-        newest = max((s for s in stamps if s), default=None)
-        more = str(body.get("next_page_token") or "")
+            top.take(stamp, message_id)
+        more = "" if reached else str(body.get("next_page_token") or "")
+        if more:
+            # Not down to what was read before: the next page is where this read goes on, in this pass
+            # or the next one. Resuming at the newest stamp instead skips every message in between.
+            onward = _PAGE + json.dumps({"token": more, "floor": floor.state(), "top": top.state()})
+            return ChangePage(items=tuple(items), next_cursor=onward, resume_cursor=onward)
         return ChangePage(
             items=tuple(items),
-            next_cursor=_PAGE + "|".join((more, floor or "", newest or "")) if more else None,
-            resume_cursor=_RESUME + newest if newest else (cursor if isinstance(cursor, str) and cursor.startswith(_RESUME) else None),
+            resume_cursor=top.encode() if top.stamp else (cursor if isinstance(cursor, str) and cursor.startswith(_RESUME) else None),
         )
 
     async def _older(self, before: datetime, limit: int) -> ChangePage:
@@ -295,11 +301,17 @@ class AgentMailSource(EmailAddressing, MessageSource):
         return MessageItem(origin=self.origin(message_id), data=sent)
 
     async def _latest_in(self, thread: str) -> str:
-        listing = await self._api("GET", f"/inboxes/{self.inbox}/messages", params={"limit": 100})
-        in_thread = [m for m in listing.get("messages") or [] if str(m.get("thread_id") or "") == thread and m.get("message_id")]
-        if not in_thread:
-            raise NotFound(f"no message in thread {thread} to continue")
-        return str(max(in_thread, key=lambda m: str(m.get("timestamp") or ""))["message_id"])
+        """The thread's newest message. The listing is newest first, so the first page that holds the
+        thread holds its newest; a quiet thread in a busy inbox is pages down, not gone."""
+        token = ""
+        while True:
+            params: dict[str, Any] = {"limit": MAX_PAGE_SIZE, **({"page_token": token} if token else {})}
+            listing = await self._api("GET", f"/inboxes/{self.inbox}/messages", params=params)
+            in_thread = [m for m in listing.get("messages") or [] if str(m.get("thread_id") or "") == thread and m.get("message_id")]
+            if in_thread:
+                return str(max(in_thread, key=lambda m: str(m.get("timestamp") or ""))["message_id"])
+            if not (token := str(listing.get("next_page_token") or "")):
+                raise NotFound(f"no message in thread {thread} to continue")
 
     # ── transport ───────────────────────────────────────────────────────────
     def _key_of(self, origin: object) -> str:
@@ -363,19 +375,59 @@ def _content(data: MessageData) -> dict[str, Any]:
     return content
 
 
-def _start(query: Optional[MessageQuery], cursor: Optional[str]) -> tuple[Optional[str], Optional[str], str]:
-    """``(floor, newest so far, page token)``."""
+class _Mark:
+    """A point in the inbox: a timestamp and the ids read AT it. Several messages share a timestamp, so
+    the stamp alone would either drop the ones that arrive later at it or re-read them all."""
+
+    def __init__(self, stamp: str = "", ids: Iterable[str] = ()) -> None:
+        self.stamp, self.ids = stamp, set(ids)
+
+    @classmethod
+    def of(cls, state: Any) -> "_Mark":
+        if not isinstance(state, dict) or not isinstance(state.get("at"), str) or not isinstance(state.get("ids"), list):
+            raise InvalidCursor("not an AgentMail cursor")
+        return cls(state["at"], (str(i) for i in state["ids"]))
+
+    def covers(self, stamp: str, message_id: str) -> bool:
+        """Read before: older than the mark, or one of the messages read at it."""
+        if not (stamp and self.stamp):
+            return False
+        return stamp < self.stamp or (stamp == self.stamp and message_id in self.ids)
+
+    def take(self, stamp: str, message_id: str) -> None:
+        if stamp > self.stamp:
+            self.stamp, self.ids = stamp, {message_id}
+        elif stamp and stamp == self.stamp:
+            self.ids.add(message_id)
+
+    def state(self) -> dict:
+        return {"at": self.stamp, "ids": sorted(self.ids)}
+
+    def encode(self) -> str:
+        return _RESUME + (json.dumps(self.state()) if self.ids else self.stamp)
+
+
+def _start(query: Optional[MessageQuery], cursor: Optional[str]) -> tuple[_Mark, _Mark, str]:
+    """``(what was read before, the newest read so far, page token)``."""
     if cursor is None:
         since = query.since if query is not None else None
-        return (since.isoformat() if since else None), None, ""
+        # A window floor names no message: everything at it is new.
+        return _Mark(since.isoformat() if since else ""), _Mark(), ""
     if not isinstance(cursor, str):
         raise TypeError(f"cursor must be a string, got {type(cursor).__name__}")
-    if cursor.startswith(_RESUME) and len(cursor) > len(_RESUME):
-        return cursor[len(_RESUME):], None, ""
-    if cursor.startswith(_PAGE) and cursor.count("|") == 2:
-        token, floor, newest = cursor[len(_PAGE):].split("|")
-        if token:
-            return floor or None, newest or None, token
+    try:
+        if cursor.startswith(_RESUME + "{"):
+            floor = _Mark.of(json.loads(cursor[len(_RESUME):]))
+            return floor, _Mark(floor.stamp, floor.ids), ""
+        if cursor.startswith(_RESUME) and len(cursor) > len(_RESUME):
+            # A cursor saved before the ids were kept: its own second is read again, and de-duplicated.
+            return _Mark(cursor[len(_RESUME):]), _Mark(cursor[len(_RESUME):]), ""
+        if cursor.startswith(_PAGE):
+            state = json.loads(cursor[len(_PAGE):])
+            if isinstance(state, dict) and isinstance(state.get("token"), str) and state["token"]:
+                return _Mark.of(state.get("floor")), _Mark.of(state.get("top")), state["token"]
+    except ValueError as exc:
+        raise InvalidCursor("not an AgentMail cursor") from exc
     raise InvalidCursor("not an AgentMail cursor")
 
 

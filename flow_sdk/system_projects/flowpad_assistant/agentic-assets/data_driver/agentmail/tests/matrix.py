@@ -8,7 +8,10 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, unquote
 
+from pydantic import SecretStr
+
 from flow_sdk.ingest.testing import local_http_server
+from flow_sdk.sources.credentials import AuthShape, ResolvedSecrets
 
 from .test_agentmail_source import INBOX, MSG, _AgentMail
 
@@ -40,6 +43,8 @@ class _Inbox:
         #: attachment_id → bytes, behind a signed URL on this same server.
         self.blobs: dict[str, bytes] = {}
         self.base = ""
+        #: The statuses the next listings answer, one each, before the inbox is read again.
+        self.failures: list[int] = []
 
     def __call__(self, path, headers):
         route, _, query = path.partition("?")
@@ -68,6 +73,8 @@ class _Inbox:
             self.outbox.append({"to": ",".join(sent["to"]), "text": body.get("text"), "thread": thread,
                                 "external_id": sent["message_id"], **({"files": files} if files else {})})
             return self._json(200, {"message_id": sent["message_id"], "thread_id": thread})
+        if self.failures:
+            return self._json(self.failures.pop(0), {"error": "the service failed"})
         # Newest first, as AgentMail lists an inbox: a pass reads the first page down to what it has
         # seen, so an oldest-first listing hid every new message once the inbox outgrew one page.
         start, limit = int(params.get("page_token") or 0), int(params.get("limit") or 25)
@@ -107,6 +114,14 @@ class Double:
         if self._server is not None:
             self._server.__exit__(*exc)
             self._server = None
+
+    async def credentials(self, _row) -> ResolvedSecrets:
+        """The in-process stand-in for ``DataDriver.credentials_for``: the key, as the machine secret holds it."""
+        return ResolvedSecrets(shape=AuthShape.SECRETS, values={k: SecretStr(v) for k, v in self.secrets.items()})
+
+    def fail_next(self, status: int) -> None:
+        """The next listing answers ``status``, once."""
+        self.inbox.failures.append(status)
 
     def deliver(self, text: str, *, sender: str, thread=None, files=()) -> dict:
         """An inbound message; ``files`` (``{name, media_type, bytes}``) are listed as its attachments."""
