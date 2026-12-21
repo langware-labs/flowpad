@@ -15,8 +15,8 @@ from typing import Any, Awaitable, Callable
 from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, Threads
 from flow_sdk.sources.testing.double import ChannelDouble, Failing, Taking
 
-#: Messages in a burst: several pages on every channel.
-BURST = 500
+#: Messages in a burst: several pages on every channel (the largest shipped page is 100).
+BURST = 250
 
 
 @dataclass
