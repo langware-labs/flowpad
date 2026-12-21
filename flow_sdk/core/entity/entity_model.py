@@ -3729,14 +3729,20 @@ class Entity(DBEntity):
 
     @staticmethod
     async def load_by_type(entity_type: "str | None", entity_id: "str | None") -> "Entity | None":
-        """Any entity by ``(type, id)`` through its type's ``get_by_id`` (which for
-        some types includes on-disk recovery for unindexed rows). ``None`` when
-        either is empty, the type is unknown, or the row is gone. Best-effort."""
+        """Any entity by ``(type, id)`` through its type's ``get_by_id`` (or
+        ``get_by_uname`` for ``@<uname>`` references, matching ``get_by_typeid``).
+        ``None`` when either is empty, the type is unknown, or the row is gone.
+        Best-effort."""
         if not (entity_type and entity_id):
             return None
         try:
             model = SchemaRegistry.get_entity_cls(entity_type)
-            return await model.get_by_id(str(entity_id)) if model is not None else None
+            if model is None:
+                return None
+            raw_id = str(entity_id)
+            if raw_id.startswith("@") and len(raw_id) > 1:
+                return await model.get_by_uname(raw_id[1:])
+            return await model.get_by_id(raw_id)
         except Exception:
             import logging  # noqa: PLC0415
 
