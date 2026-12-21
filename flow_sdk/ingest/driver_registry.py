@@ -34,7 +34,7 @@ from flow_sdk.assets.python_module import load_package_module
 from flow_sdk.schema.data_spec._namespace import loading as loading_ns
 from flow_sdk.schema.data_spec.data_driver_spec import SOURCE_FILE, DataDriverSpec, ReflectMode
 from flow_sdk.sources.base import Family, Source
-from flow_sdk.sources.families import capability_problems
+from flow_sdk.sources.families import MessageChannel, capability_problems
 from flow_sdk.sources.protocols import Messaging
 from flow_sdk.utils.hashing import folder_code_hash
 
@@ -153,7 +153,7 @@ def check_family(cls: type[Source], manifest: DataDriverSpec) -> None:
             f"{cls.__name__} extends Source directly: extend ObjectSource (files), RecordSource (records) "
             "or MessageSource (messages) from flow_sdk.sources"
         )
-    if family is Family.MESSAGE and not (issubclass(cls, Messaging) and callable(getattr(cls, "message_for", None))):
+    if family is Family.MESSAGE and not (issubclass(cls, Messaging) and cls.message_for is not MessageChannel.message_for):
         raise DriverLoadError(f"{cls.__name__} is a message channel: it must send and reply (Messaging) and define message_for")
     if family is Family.MESSAGE:
         problems = capability_problems(cls)

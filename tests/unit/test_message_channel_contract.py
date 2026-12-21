@@ -64,3 +64,30 @@ def test_a_channel_with_no_value_of_its_own_or_one_its_code_contradicts_is_named
         "_Reacts: `reactions_out` is not declared but Reacting is present",
         "_Reacts: `verify` is declared but Verifiable is missing",
     ]
+
+
+#: Every member the system asks a channel class or source for. Each is declared on ``Source``, ``MessageChannel``
+#: or a protocol, so no code may look one up by name.
+_MEMBERS = (
+    "bus_topics|principal_channel|wants|choices_for|webhook_targets|webhook_authentic|webhook_reply|webhook_challenge|"
+    "webhook_account|hub_claim|takes_turns_on|teardown|conversation_kind|subject_tracks_item|replies_explicitly|"
+    "addressed_by_thread|answers_its_account|delivered_by_hub|turn_session|team_author|untrusted_author|"
+    "ensure_sources|calls_from_webhook|events_from_webhook|events_from_request|reply_payload|request_thread|"
+    "find_reply|start_call|accept|room_of|desk_agent_side|speaks_as_agent|default_reply_mode|answers_once|"
+    "queued_steers|replies|quotes|files|reactions_per_actor|echoes_sends|capabilities|message_for|outbound_spec"
+)
+
+
+def test_the_system_never_probes_a_channel_for_a_member():
+    import re
+
+    probe = re.compile(rf"""(?:getattr|hasattr)\([^()]*?(?:\bcls|driver_cls|\.cls)\b[^()]*?,\s*["'](?:{_MEMBERS})["']""")
+    root = DRIVERS.parents[3]
+    found = [
+        f"{path.relative_to(root)}:{n}"
+        for path in sorted(root.rglob("*.py"))
+        if "system_projects" not in path.parts and path.name != "protocols.py"
+        for n, line in enumerate(path.read_text().splitlines(), 1)
+        if probe.search(line)
+    ]
+    assert found == []

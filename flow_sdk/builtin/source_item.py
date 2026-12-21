@@ -24,8 +24,8 @@ a hand-kept field map.
 
 from __future__ import annotations
 
-from datetime import datetime
 import os
+from datetime import datetime
 from typing import ClassVar, Optional
 
 from pydantic import ConfigDict, model_validator
@@ -35,13 +35,14 @@ from flow_sdk.builtin import ingest_order
 from flow_sdk.core import Entity
 from flow_sdk.core.entity.projected_fields import ProjectedFields
 from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
+from flow_sdk.schema.data_spec.message_reaction_spec import MessageReaction
 from flow_sdk.schema.data_spec.source_item_spec import (  # noqa: F401 — re-exported; the row and its snapshot read as one module
     NonBlank,
     SourceItemSpec,
 )
-from flow_sdk.schema.data_spec.message_reaction_spec import MessageReaction
 from flow_sdk.schema.data_spec.spec import DataSpec, Tagged
 from flow_sdk.schema.types import EntityType
+from flow_sdk.sources.families import channel_class
 from flow_sdk.sources.values.items import Payload
 from flow_sdk.sources.values.origin import CloudOrigin
 
@@ -345,7 +346,8 @@ class SourceItem(ProjectedFields, Entity):
         from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
 
         driver = DataDriver.loaded(str(getattr(source, "provider", "") or ""))
-        return not getattr(driver.cls if driver is not None else None, "answers_its_account", False)
+        channel = channel_class(driver.cls if driver is not None else None)
+        return not (channel is not None and channel.answers_its_account)
 
     @classmethod
     async def newest_for(cls, data_source_id: str, *, at_or_before: Optional[datetime] = None) -> Optional["SourceItem"]:

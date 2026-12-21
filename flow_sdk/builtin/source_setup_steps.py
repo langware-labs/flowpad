@@ -341,7 +341,7 @@ class SourceSetupSteps:
         if delivery is WebhookDelivery.DIRECT:
             from flow_sdk.server.webhook_listener import callback_base_url  # noqa: PLC0415
 
-            if not callable(getattr(driver.cls, "webhook_authentic", None)):
+            if driver.cls.webhook_authentic is None:
                 return ReturnedValue.not_applicable("direct delivery requires a driver signature verifier")
             base = await callback_base_url(start=not check)
             if base is None:
@@ -478,7 +478,7 @@ class SourceSetupSteps:
 
     async def _declared_claim(self, driver, config: dict) -> Optional[dict]:
         """What the driver declares as its hub claim (``hub_claim``) given this source's secrets, or None."""
-        declare = getattr(driver.cls, "hub_claim", None)
+        declare = driver.cls.hub_claim
         if declare is None:
             return None
         try:

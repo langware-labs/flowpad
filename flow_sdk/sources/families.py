@@ -27,7 +27,16 @@ from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgentSide
 from flow_sdk.sources.base import Family, Source
 from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Threads
 from flow_sdk.sources.errors import Unsupported
-from flow_sdk.sources.protocols import Calling, Choosing, Openable, Reacting, ReadMarking, Verifiable
+from flow_sdk.sources.protocols import (
+    Calling,
+    Choosing,
+    Openable,
+    Pushed,
+    Reacting,
+    ReadMarking,
+    RequestAnswering,
+    Verifiable,
+)
 
 
 class ObjectSource(Source):
@@ -109,6 +118,16 @@ class MessageChannel(RecordSource):
     sends_may_draft: ClassVar[bool] = False
     #: The ``Conversation.kind`` this source's threads are (``None``: leave it as the conversation has it).
     conversation_kind: ClassVar[Optional[str]] = None
+    #: A conversation's subject follows its item's (a task renamed renames its thread).
+    subject_tracks_item: ClassVar[bool] = False
+    #: A turn's text is never sent by itself: the agent answers only by sending.
+    replies_explicitly: ClassVar[bool] = False
+    #: A thread is addressed by itself (a task's thread is the task), so our own message there can be answered.
+    addressed_by_thread: ClassVar[bool] = False
+    #: A message from the account the source reads as is still somebody's to answer (a bot in a shared channel).
+    answers_its_account: ClassVar[bool] = False
+    #: Its messages arrive only through the hub's claim; it fetches nothing itself.
+    delivered_by_hub: ClassVar[bool] = False
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -171,6 +190,33 @@ class MessageChannel(RecordSource):
         ``False`` for a channel with no such notion."""
         return False
 
+    def message_for(
+        self, *, thread_key: str, to: str, text: str, subject: str = "", in_reply_to: str = "", conversation_id: str = ""
+    ) -> tuple[Any, Any]:
+        """How the application's send arguments address this channel: the message to send, and the origin it
+        answers (``None``: a new message). Every channel defines it; the loader refuses one that does not."""
+        raise Unsupported(f"{type(self).__name__} does not say how a send is addressed")
+
+    @classmethod
+    def turn_session(cls, message: Any) -> str:
+        """The agent session a turn on ``message`` continues, when the channel names one itself; ``""``: the
+        conversation's."""
+        return ""
+
+    @classmethod
+    def team_author(cls, data: Any) -> bool:
+        """Whether a person handling the conversation (not the customer) wrote message ``data``."""
+        return False
+
+    @classmethod
+    async def ensure_sources(cls) -> int:
+        """Make the sources of this kind the signed-in user should have; how many were made."""
+        return 0
+
+    def calls_from_webhook(self, payload: Any) -> list:
+        """The calls a webhook payload rings; none on a channel nobody talks to live."""
+        return []
+
     @classmethod
     def untrusted_author(cls, data: Any) -> str:
         """Who wrote message ``data``, when its words must reach an agent as data and never as an instruction (a
@@ -212,6 +258,12 @@ class MessageChannel(RecordSource):
 MessageSource = MessageChannel
 
 
+def channel_class(cls: object) -> Optional[type[MessageChannel]]:
+    """``cls`` when it is a message channel class, else ``None`` — how code holding any driver class asks a
+    channel question without probing for a name."""
+    return cls if isinstance(cls, type) and issubclass(cls, MessageChannel) else None
+
+
 def capability_problems(cls: type) -> list[str]:
     """Where a channel class and its ``capabilities`` value disagree, one sentence each; empty when they agree.
     Asked by the driver loader, which refuses a class with any."""
@@ -219,13 +271,13 @@ def capability_problems(cls: type) -> list[str]:
     if not isinstance(caps, ChannelCapabilitiesSpec):
         return [f"{cls.__name__} declares no `capabilities` of its own"]
     reads = callable(getattr(cls, "fetch", None))
-    pushed = any(callable(getattr(cls, hook, None)) for hook in ("events_from_webhook", "events_from_request"))
+    pushed = issubclass(cls, (Pushed, RequestAnswering))
     formula = cls.permalink.__func__ is not MessageChannel.permalink.__func__
     pairs = (
         ("history", caps.history is not History.NONE, "fetch", reads),
         ("arrival poll", Arrival.POLL in caps.arrival, "history", caps.history is not History.NONE),
-        ("arrival push", Arrival.PUSH in caps.arrival, "events_from_webhook or events_from_request", pushed),
-        ("arrival bus", Arrival.BUS in caps.arrival, "bus_topics", bool(getattr(cls, "bus_topics", ()))),
+        ("arrival push", Arrival.PUSH in caps.arrival, "Pushed or RequestAnswering", pushed),
+        ("arrival bus", Arrival.BUS in caps.arrival, "bus_topics", bool(cls.bus_topics)),
         ("reactions_out", caps.reactions_out, "Reacting", issubclass(cls, Reacting)),
         ("read_marking", caps.read_marking, "ReadMarking", issubclass(cls, ReadMarking)),
         ("verify", caps.verify, "Verifiable", issubclass(cls, Verifiable)),
@@ -260,4 +312,5 @@ __all__ = [
     "ObjectSource",
     "RecordSource",
     "capability_problems",
+    "channel_class",
 ]

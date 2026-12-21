@@ -113,7 +113,7 @@ _TURNS = new_registry()
 def turn_for(source: Any, driver: Any) -> Optional[asyncio.Lock]:
     """The lock this source's reads and sends take turns on; None when its driver shares nothing."""
     cls = getattr(driver, "cls", None)
-    shared = cls.takes_turns_on(getattr(source, "config", None) or {}) if hasattr(cls, "takes_turns_on") else ""
+    shared = cls.takes_turns_on(getattr(source, "config", None) or {}) if cls is not None else ""
     return keyed_loop_lock(_TURNS, f"{getattr(driver, 'provider', '')}:{shared}") if shared else None
 
 

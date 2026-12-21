@@ -34,10 +34,11 @@ from flow_sdk.ingest.acting_agent import acting_agent_for, speaks_as_agent_later
 from flow_sdk.ingest.envelope_lift import envelope_of
 from flow_sdk.sources.base import Family, Source, account_check, report_progress
 from flow_sdk.sources.binding import Persona, SourceBinding
+from flow_sdk.sources.capabilities import Threads
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.credentials import ResolvedSecrets
 from flow_sdk.sources.errors import AccountChanged, OutcomeUnknown, Rejected, SourceError, Unsupported
-from flow_sdk.sources.families import MessageSource
+from flow_sdk.sources.families import MessageChannel, MessageSource
 from flow_sdk.sources.files import LOCAL_KIND, extension_of, plan_parts, resolve_files, safe_name
 from flow_sdk.sources.protocols import (
     Choosing,
@@ -47,6 +48,7 @@ from flow_sdk.sources.protocols import (
     Openable,
     Reacting,
     ReadMarking,
+    ReplyFinding,
     StableHandle,
     Verdict,
     Verifiable,
@@ -429,12 +431,12 @@ class DriverRuntime:
 
     @property
     def offers_choices(self) -> bool:
-        return callable(getattr(self.cls, "choices_for", None)) or issubclass(self.cls, Choosing)
+        return self.cls.choices_for is not None or issubclass(self.cls, Choosing)
 
     @property
     def finds_replies(self) -> bool:
         """A transport that can look one response up by what it answers (Gmail's In-Reply-To scan)."""
-        return hasattr(self.cls, "find_reply")
+        return issubclass(self.cls, ReplyFinding)
 
     @property
     def open_inbound(self) -> bool:
@@ -836,7 +838,7 @@ class DriverRuntime:
         if not self.can_send:
             raise NotImplementedError(f"{self.provider} cannot send")
         files = resolve_files(files, self.cls.files, title=self.display_title) if files else ()
-        answering = in_reply_to if (quote or not getattr(self.cls, "quotes", False)) else ""
+        answering = in_reply_to if (quote or self.cls.capabilities.threads is not Threads.QUOTE) else ""
         parts = plan_parts(self.cls.files, text, files, quote=bool(answering))
         source = await self.open(row, persona=True)
         sents = []
@@ -942,7 +944,7 @@ class DriverRuntime:
         credentials = await self.credentials_for(row)
         # ``verified_by_hub``: the hub checked the vendor's signature at its edge and split the batch, so the
         # vendor's signature no longer covers these bytes (``/<source id>/webhook``, reached only from the hub).
-        authentic = None if verified_by_hub else getattr(self.cls, "webhook_authentic", None)
+        authentic = None if verified_by_hub else self.cls.webhook_authentic
         if authentic is not None and not authentic(headers or {}, raw, credentials):
             raise Rejected("the delivery's signature did not verify")
         source = await self.open(row, credentials=credentials)
@@ -950,7 +952,7 @@ class DriverRuntime:
             events = list(source.events_from_webhook(payload))  # type: ignore[attr-defined]
             events = await self._stage_events(row, source, events)
             # A source people talk to live rings its calls here too; the caller hands them to whoever answers.
-            calls = list(source.calls_from_webhook(payload)) if hasattr(source, "calls_from_webhook") else []
+            calls = list(source.calls_from_webhook(payload)) if isinstance(source, MessageChannel) else []
         result = await self.ingest_events(row, events)
         if calls:
             result["calls"] = calls
@@ -1164,8 +1166,8 @@ class DriverRuntime:
         """What the credential can see for one config field. Raises like a fetch; the one caller
         (``DataSource.choices_for``) turns a refusal into a sentence. A field whose offer is
         APPLICATION state (the desks this instance adopted) the class answers from that state."""
-        if callable(getattr(self.cls, "choices_for", None)):
-            return list(await self.cls.choices_for(row, field))  # type: ignore[attr-defined]
+        if self.cls.choices_for is not None:
+            return list(await self.cls.choices_for(row, field))
         from flow_sdk.schema.data_spec.choice_spec import Choice  # noqa: PLC0415
 
         async with await self.open(row) as source:

@@ -20,6 +20,8 @@ import logging
 from dataclasses import dataclass, replace
 from typing import Any
 
+from flow_sdk.sources.families import channel_class
+
 logger = logging.getLogger(__name__)
 
 #: How far back to look for the message that names the channel. Every message
@@ -180,7 +182,7 @@ async def _started_target(conversation_id: str, newest) -> ReplyTarget:
         # A channel whose threads are addressed by themselves (a task's thread is the task) answers its
         # own message on the thread — never safe for a channel that writes to people: an email reply to
         # our own message would mail ourselves.
-        if getattr(getattr(driver, "cls", None), "addressed_by_thread", False) and item is not None:
+        if (channel := channel_class(driver.cls if driver is not None else None)) and channel.addressed_by_thread and item is not None:
             return _reply_target(source, item, newest.origin.kind)
         raise ChannelSendUnavailable("no one else has written in this thread yet")
     return ReplyTarget(

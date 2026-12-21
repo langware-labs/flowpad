@@ -155,6 +155,27 @@ class Drafting(Protocol):
     async def draft(self, data: MessageData) -> MessageItem: ...
 
 
+@runtime_checkable
+class Pushed(Protocol):
+    """A source the provider delivers to: one webhook payload becomes its events."""
+
+    def events_from_webhook(self, payload: Any) -> list: ...
+
+
+@runtime_checkable
+class RequestAnswering(Protocol):
+    """A channel an HTTP request is a message on, answered in the response."""
+
+    def events_from_request(self, payload: Any) -> list: ...
+
+
+@runtime_checkable
+class ReplyFinding(Protocol):
+    """A transport that can look one response up by what it answers (mail's In-Reply-To)."""
+
+    async def find_reply(self, message_id: str) -> Optional[MessageItem]: ...
+
+
 # ── beyond the contract: what the sync runtime asks ────────────────────────────
 
 

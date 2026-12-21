@@ -8,6 +8,7 @@ from flow_sdk.builtin import data_source
 from flow_sdk.builtin.data_source import DataSource
 from flow_sdk.builtin.message_channel_routes import _channel_row, _claims_for, _place_of
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
+from flow_sdk.sources.families import channel_class
 
 
 @action.get(action_name="route", types=["data_source"])
@@ -62,7 +63,8 @@ async def channels_action(cls) -> ApiResponse:
         if not is_message_source(source):
             continue
         driver = DataDriver.loaded(source.provider)
-        by_hub = bool(getattr(getattr(driver, "cls", None), "delivered_by_hub", False))
+        channel = channel_class(driver.cls if driver is not None else None)
+        by_hub = channel is not None and channel.delivered_by_hub
         # One row per place it is delivered to (a channel with no claim: one row).
         for claim in by_channel.pop(str(source.id), None) or [None]:
             rows.append(_channel_row(claim, instance, source, by_hub=by_hub))

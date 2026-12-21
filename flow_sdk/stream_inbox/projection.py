@@ -42,6 +42,7 @@ from typing import TYPE_CHECKING, Any, Optional
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.schema.data_spec.contact_profile_spec import fold_address
 from flow_sdk.schema.data_spec.message_sender_spec import MessageSender
+from flow_sdk.sources.families import channel_class
 from flow_sdk.sources.values.subject import normalize_subject
 from flow_sdk.stream_inbox._locks import loop_lock, new_registry, single_flight
 from flow_sdk.utils.serialization import iso_to_utc
@@ -499,7 +500,8 @@ def _adopt_kind(source, conversation) -> bool:
     from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
 
     driver = DataDriver.loaded(str(getattr(source, "provider", "") or ""))
-    kind = getattr(driver.cls, "conversation_kind", None) if driver is not None else None
+    channel = channel_class(driver.cls if driver is not None else None)
+    kind = channel.conversation_kind if channel is not None else None
     if not kind:
         return False
     changed = conversation.kind != kind
@@ -519,7 +521,8 @@ async def _follow_subject(source, thread, conversation, subject: str) -> bool:
     from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
 
     driver = DataDriver.loaded(str(getattr(source, "provider", "") or ""))
-    if driver is None or not getattr(driver.cls, "subject_tracks_item", False):
+    channel = channel_class(driver.cls if driver is not None else None)
+    if channel is None or not channel.subject_tracks_item:
         return False
     previous = thread.title or ""
     thread.title = thread.name = subject
@@ -584,8 +587,8 @@ def _room_of(item) -> str:
     from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
 
     driver = DataDriver.loaded(str(getattr(item, "provider", "") or ""))
-    room_of = getattr(driver.cls, "room_of", None) if driver is not None else None
-    return str(room_of(item) or "").strip() if room_of is not None else ""
+    channel = channel_class(driver.cls if driver is not None else None)
+    return str(channel.room_of(item) or "").strip() if channel is not None else ""
 
 
 def _origins(item, source, channel: str, key: str):

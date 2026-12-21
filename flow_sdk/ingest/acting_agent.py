@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from flow_sdk.sources.binding import ActingAgent
+from flow_sdk.sources.families import channel_class
 
 #: Resolved names, for this process: an agent's identity and a desk's naming of it change only by setting up again,
 #: and a name the hub no longer honours is refused there.
@@ -60,7 +61,8 @@ async def speaks_as_agent_later(row: Any, driver_cls: Any) -> bool:
 
 async def _agent_owner(row: Any, driver_cls: Any) -> Any:
     """The agent owning *row*, when its driver speaks as the agent and this machine is signed in as a person."""
-    if not getattr(driver_cls, "speaks_as_agent", False):
+    channel = channel_class(driver_cls)
+    if channel is None or not channel.speaks_as_agent:
         return None
     from flow_sdk.cli.app_config import get_user  # noqa: PLC0415
     from flow_sdk.stream_inbox.projection import is_agent_owner, owner_of  # noqa: PLC0415

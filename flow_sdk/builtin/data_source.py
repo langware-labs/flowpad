@@ -627,7 +627,7 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
         from flow_sdk.stream_inbox.projection import owning_agent  # noqa: PLC0415
 
         driver = DataDriver.loaded(self.provider or "")
-        if driver is not None and getattr(driver.cls, "principal_channel", False):
+        if driver is not None and driver.cls.principal_channel:
             return None  # one principal's channel on this machine (its Tasks): never a project file
         if driver is not None and not driver.supports_projects:
             return None  # its driver keeps it its person's (a calendar), whoever created it and from where
@@ -2211,7 +2211,7 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
 
         try:
             driver = await DataDriver.find(self.provider or "")
-            if driver is None or getattr(driver.cls, "teardown", Source.teardown) is Source.teardown:
+            if driver is None or driver.cls.teardown is Source.teardown:
                 return ""  # nothing to undo: no source is opened for it
             async with await self.open() as live:
                 return await live.source.teardown() or ""

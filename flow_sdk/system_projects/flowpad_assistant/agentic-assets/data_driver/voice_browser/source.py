@@ -15,7 +15,7 @@ import secrets
 from typing import Any, ClassVar, Optional
 
 from flow_sdk.external_apis.voice import realtime
-from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
+from flow_sdk.sources.capabilities import Calls, ChannelCapabilitiesSpec, History, Link, Seen, Threads
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.values.call import IncomingCall

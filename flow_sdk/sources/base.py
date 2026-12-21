@@ -102,12 +102,30 @@ class Source:
 
     # ── what the application asks the class ─────────────────────────────────
     # Everything the application needs to know about ONE source, the source says itself — so no
-    # table outside its asset folder ever names it. Optional capabilities are methods a class
-    # defines when it has them, discovered with ``hasattr``: ``message_for`` (how the application's
-    # send arguments address this channel), ``choices_for`` (a field whose options are application
-    # state), ``webhook_challenge`` / ``webhook_account`` / ``events_from_webhook`` (push delivery),
-    # ``webhook_authentic`` (the provider's signature over a delivery's raw body; declared, it is required),
-    # ``ensure_sources`` (the sources of this kind the signed-in user should have, made on login and start).
+    # table outside its asset folder ever names it. A hook a class may have is declared below as ``None``
+    # and machinery asks ``is not None``; nothing is found by probing for a name.
+
+    #: The bus topics that ask this driver for a pass (``ingest.bus_sources``).
+    bus_topics: ClassVar[tuple[str, ...]] = ()
+    #: The driver carries its bus topic's events as one channel per principal: how machinery finds it by topic.
+    principal_channel: ClassVar[bool] = False
+    #: ``wants(tag, data) -> bool``: whether a bus event on its topics concerns it.
+    wants: ClassVar[Optional[Callable[..., bool]]] = None
+    #: ``async choices_for(row, field) -> list``: a field whose options are application state (no session).
+    choices_for: ClassVar[Optional[Callable[..., Any]]] = None
+    #: ``webhook_challenge(params, configs) -> str | None``: the provider's one-time handshake.
+    webhook_challenge: ClassVar[Optional[Callable[..., Any]]] = None
+    #: ``webhook_account(payload) -> str``: the account a delivery is for.
+    webhook_account: ClassVar[Optional[Callable[..., Any]]] = None
+    #: ``webhook_targets(payload) -> list[WebhookTargetSpec]``: one delivery split by the account it is for.
+    webhook_targets: ClassVar[Optional[Callable[..., Any]]] = None
+    #: ``webhook_authentic(headers, body, credentials) -> bool``: the provider's signature over a delivery's
+    #: raw body; declared, it is required.
+    webhook_authentic: ClassVar[Optional[Callable[..., bool]]] = None
+    #: ``webhook_reply(payload, config) -> (body, media_type) | None``: what the provider is answered with.
+    webhook_reply: ClassVar[Optional[Callable[..., Any]]] = None
+    #: ``hub_claim(config, secrets) -> dict | None``: the address the hub holds for it.
+    hub_claim: ClassVar[Optional[Callable[..., Any]]] = None
 
     @classmethod
     def build(cls, binding: SourceBinding) -> "Source":

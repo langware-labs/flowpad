@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from flow_sdk.fs_store.schema_registry import humanize_type
 from flow_sdk.schema.data_spec.channel_spec import ChannelSpec, ChannelTransport
+from flow_sdk.sources.capabilities import Threads
+from flow_sdk.sources.families import channel_class
 
 FLOWPAD = ChannelSpec(
     name="flowpad",
@@ -96,16 +98,16 @@ def channel_spec(name: str | None, provider: str | None = None) -> ChannelSpec:
 
     driver = (DataDriver.loaded(provider) if provider else None) or DataDriver.loaded(key)
     cls = getattr(driver, "cls", None)
-    files = getattr(cls, "files", None)
+    caps = channel.capabilities if (channel := channel_class(cls)) is not None else None
     return ChannelSpec(
         name=key,
         # A driver in a group is one way to that channel ("Flow — no setup" is a way to WhatsApp): the channel is
         # titled by its group, never by the way's own title.
         title=str(getattr(driver, "group", "") or getattr(driver, "title", "") or "") or humanize_type(key),
         icon_name=str(getattr(driver, "icon_name", "") or ""),
-        accepts_attachments=bool(getattr(files, "kinds", None)),
-        replies=bool(getattr(cls, "replies", False)),
-        quotes=bool(getattr(cls, "quotes", False)),
+        accepts_attachments=caps is not None and bool(caps.files_out.kinds),
+        replies=caps is not None and caps.reply,
+        quotes=caps is not None and caps.threads is Threads.QUOTE,
         reacts=isinstance(cls, type) and issubclass(cls, Reacting),
         answers_invites=isinstance(cls, type) and issubclass(cls, InviteAnswering),
         actions=list(actions_of(cls)),
