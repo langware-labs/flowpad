@@ -33,6 +33,14 @@ export const ALL_AGENTS = new QueryRequest({
   query: WITH_PERMISSIONS,
   name: 'assetCounters:agents',
 });
+/** The hub's agents with the caller's role on each (`Hub-Reflect` on desktop; direct on hub). */
+export const HUB_AGENTS = new QueryRequest({
+  type: Agent.type,
+  scope: [],
+  query: WITH_PERMISSIONS,
+  hubReflect: true,
+  name: 'assetCounters:hubAgents',
+});
 // Every deployment; `deploymentsByAgent` keys them by main agent, `deploymentsByProject` by the project placed.
 // One request for every counter group, so they share one watch.
 export const ALL_DEPLOYMENTS = new QueryRequest({
@@ -40,6 +48,14 @@ export const ALL_DEPLOYMENTS = new QueryRequest({
   scope: [],
   query: null,
   name: 'assetCounters:deployments',
+});
+/** The hub's deployments (`Hub-Reflect` on desktop; direct on hub). */
+export const HUB_DEPLOYMENTS = new QueryRequest({
+  type: Deployment.type,
+  scope: [],
+  query: null,
+  hubReflect: true,
+  name: 'assetCounters:hubDeployments',
 });
 
 /** The same deployments with the caller's role on each — only the Deployments tab shows it. */

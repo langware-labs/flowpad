@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Cloud, Monitor } from 'lucide-react';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { AgentAvatar } from '@src/components/agents/AgentAvatar';
 import { useAgentLauncher } from '@src/components/agents/use-agent-launcher';
-import { ALL_AGENTS, ALL_DEPLOYMENTS } from '@src/components/asset-counters/agent-counters';
+import { ALL_AGENTS, ALL_DEPLOYMENTS, HUB_AGENTS, HUB_DEPLOYMENTS } from '@src/components/asset-counters/agent-counters';
 import { NoRows, QuickSearchInput, useQuickSearchBy } from '@src/components/asset-counters/AssetItems';
 import { useIssues } from '@src/components/asset-counters/issue-counters';
 import { AxisToggle } from '@src/components/asset-counters/StatChips';
@@ -145,8 +145,8 @@ const NO_APPS: HomeTile[] = [];
  */
 export function useHubHomeTiles(): HomeTilesState {
   const { navigation } = useDockNavigation();
-  const { data: knownAgents = NO_AGENTS } = useEntitiesQuery<Agent>(ALL_AGENTS);
-  const { data: deployments = NO_DEPLOYMENTS } = useEntitiesQuery<Deployment>(ALL_DEPLOYMENTS);
+  const { data: knownAgents = NO_AGENTS } = useEntitiesQuery<Agent>(HUB_AGENTS);
+  const { data: deployments = NO_DEPLOYMENTS } = useEntitiesQuery<Deployment>(HUB_DEPLOYMENTS);
   const { issues } = useIssues();
   const agents = useMemo(
     () => buildHubAgentTiles(knownAgents, deployments, issues),

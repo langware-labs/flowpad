@@ -2165,6 +2165,7 @@ export class DataManager<T extends Manageable> extends EventEmitter {
       const endpoint = `${GRAPH_API_PREFIX}${scope_path}/${type}`;
       const entitiesJson: IEntity[] = (await apiClient.get<IEntity[]>(endpoint, {
         params: apiQuery,
+        ...(request.hubReflect && !isHubOnly() ? { headers: { 'Hub-Reflect': 'true' } } : {}),
       })) as unknown as IEntity[];
       if (epoch !== this.queryEpoch) throw new Error('SDK scope changed');
       const queryResult: U[] = [];
