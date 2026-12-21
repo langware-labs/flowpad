@@ -594,7 +594,9 @@ const TASK_TITLE_MAX = 80;
 
 /** A task title from a message: its first non-empty line, cut at a word to {@link TASK_TITLE_MAX}. */
 export function taskTitleFromText(text: string): string {
-  const line = (text.split('\n').find((l) => l.trim()) ?? '').trim().replace(/\s+/g, ' ');
+  const first = (text.split('\n').find((l) => l.trim()) ?? '').trim();
+  // A title is plain text: markdown's heading marks and emphasis/code markers are dropped, not shown.
+  const line = first.replace(/^#+\s*/, '').replace(/\*\*|__|`/g, '').trim().replace(/\s+/g, ' ');
   if (line.length <= TASK_TITLE_MAX) return line;
   const cut = line.slice(0, TASK_TITLE_MAX - 1);
   const space = cut.lastIndexOf(' ');

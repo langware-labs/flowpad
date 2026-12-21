@@ -119,6 +119,13 @@ async def resolve_display_target(
             return await _asset_app_payload(entity)
         if entity.get_type() == "service_endpoint":
             return endpoint_target(entity)
+        if entity.get_type() == "artifact":
+            from flow_sdk.builtin.webapp_placement import artifact_routes  # noqa: PLC0415
+
+            if await artifact_routes(str(entity.id)):
+                # A served artifact is RUN, the same as `flow show app <id>`: as an entity it has no
+                # editor (no_editor), and its bare URL would load with no page key.
+                return await _app_payload(str(entity.id))
         if entity.get_type() == "project":
             # A project has no document editor: it opens on its own page, the
             # one its "Open project home" button and its tab land on.

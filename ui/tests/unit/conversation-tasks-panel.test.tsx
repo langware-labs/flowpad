@@ -60,16 +60,14 @@ describe('ConversationTasksPanel', () => {
     expect(rows()[4].textContent).not.toContain('Reported by');
   });
 
-  it('opens a row into its details — status and owner that act — and "Open task" tells its host', () => {
+  it('is one flat card: the title opens the task, the status switch sets it, no owner chip', () => {
     const onOpen = vi.fn();
     panel({ onOpen });
-    expect(screen.queryByTestId('conversation-task-details')).toBeNull();
-    fireEvent.click(screen.getAllByTitle('Show details')[0]);
-    const details = screen.getByTestId('conversation-task-details');
-    expect(details.querySelector('button[data-testid="task-status-chip"]')).not.toBeNull();
-    expect(details.querySelector('button[data-testid="task-owner-chip"]')).not.toBeNull();
-    expect(onOpen).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByTestId('conversation-task-open'));
+    const row = rows()[0];
+    expect(row.querySelector('[data-testid="task-status-switch"]')).not.toBeNull();
+    expect(row.querySelector('[data-testid="task-owner-chip"]')).toBeNull();
+    expect(row.querySelector('[aria-expanded]')).toBeNull();
+    fireEvent.click(screen.getAllByTestId('conversation-task-open')[0]);
     expect(onOpen).toHaveBeenCalledOnce();
   });
 

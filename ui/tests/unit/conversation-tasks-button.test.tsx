@@ -38,7 +38,7 @@ describe('ConversationTasksButton', () => {
   it('shows the message a task was made from, out of the dialog', () => {
     show([{ id: '1', title: 'Fix the 403', status: 'to_do', messageId: 'm1' }] as unknown as Task[]);
     fireEvent.click(screen.getByTestId('conversation-tasks-button'));
-    fireEvent.click(screen.getByTestId('conversation-task-message'));
+    fireEvent.click(screen.getByTestId('conversation-task-show-message'));
     expect(onShowMessage).toHaveBeenCalledWith('m1');
     expect(screen.queryByTestId('conversation-tasks-dialog')).toBeNull();
   });
