@@ -968,6 +968,8 @@ export function ShareToConversationDialog({
                     onChange={setParticipants}
                     excludeUserId={cloudUser?.id ?? ctx.user?.id}
                     enabled={open}
+                    includeTeams
+                    includeDeployments
                     testId="share-contact-picker"
                   />
                 </div>
