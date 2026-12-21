@@ -178,7 +178,9 @@ def _action_row(action, *, parent_type_id: str = "") -> dict:
 def extract_trigger(ref: FSRef, resolved_id: str) -> list[FSRecord]:
     """Parse a trigger folder into one Record row."""
     path = ref._path
-    spec, problem = read_trigger_result(path) if path.is_dir() else (None, "not a folder")
+    if not path.is_dir():
+        return []
+    spec, problem = read_trigger_result(path)
     name = (spec.name if spec and spec.name else path.name)
 
     rec_kwargs: dict = {

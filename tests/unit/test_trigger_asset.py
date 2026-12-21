@@ -141,6 +141,30 @@ def test_a_broken_document_still_emits_a_row_and_says_why(tmp_path):
     assert records[0].name == "broken"
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.trigger_vanished_folder_indexer.rules: FAILING? Read breadcrumb.test.trigger_vanished_folder_indexer.rules
+#       before editing extract_trigger or IndexFunction batch sync
+# flowpad:endcapsule tag
+def test_vanished_folder_emits_no_record(tmp_path):
+    """When a trigger folder is deleted (e.g. ``remove_schedule``) between the
+    indexer walk and ``extract_trigger``, the parser must return ``[]`` rather
+    than emitting a spec-less ghost record (which resurrects a default
+    ``trigger_type='hook'`` / ``action='nop'`` row in SQLite)."""
+    import shutil
+
+    from flow_sdk.fs_store.fs_ref import FSRef
+
+    folder = _write(tmp_path, AGENT_SCHEDULE_DOC, name="once-soon")
+    ref = FSRef(folder)
+    shutil.rmtree(folder)
+
+    records = extract_trigger(ref, "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")
+    assert records == []
+
+
 def test_the_row_fields_ride_the_record_FLAT(tmp_path):
     """`Entity.from_record` lifts a NESTED `metadata` onto entity fields only
     for names the type's `meta_model` declares — TRIGGER declares none. So a

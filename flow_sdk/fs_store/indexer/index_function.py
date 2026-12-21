@@ -1127,6 +1127,9 @@ class FSIndexer:
                         idx += 1
                         if opts.limit_per_type is not None and (b_acc["indexed"] + b_acc["skipped"]) >= opts.limit_per_type:
                             continue
+                        if not b_ref._path.exists():
+                            seen_ids.get(b_ref.record_type, set()).discard(b_probe.id)
+                            continue
                         progress.current = b_ref.record_type
                         t_sync = time.perf_counter()
                         try:
@@ -1285,6 +1288,10 @@ class FSIndexer:
                         ):
                             object.__setattr__(rec, "project_id", cwd_pid)
                     acc["duration_ms"] += (time.perf_counter() - t_start) * 1000
+                    if not records and not ref._path.exists():
+                        seen_ids.get(ref.record_type, set()).discard(ref_id)
+                        await progress.emit()
+                        continue
                     parsed_batch.append((ref, probe, canon_path, records, acc))
                 except Exception as e:
                     _note_error(acc, ref, str(e), "index.parse")
