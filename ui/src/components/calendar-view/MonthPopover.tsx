@@ -7,6 +7,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popo
 import { formatter } from './calendar-entries';
 import { addDays, dayKey, daysOf } from './week-grid';
 
+const monthOf = (day: Date) => new Date(day.getFullYear(), day.getMonth(), 1);
+
 interface Props {
   /** The days on the grid now. */
   shown: Date[];
@@ -24,19 +26,20 @@ export function MonthPopover({ shown, today, min, max, weekStart, locale, onPick
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
   // The month being looked at: the shown one each time it opens.
-  const [month, setMonth] = useState(() => new Date(shown[0].getFullYear(), shown[0].getMonth(), 1));
+  const [month, setMonth] = useState(() => monthOf(shown[0]));
   const first = daysOf('week', month, weekStart)[0];
   const weeks = Array.from({ length: 6 }, (_, w) => daysOf('week', addDays(first, w * 7), weekStart)).filter(
     (week, w) => w === 0 || week[0].getMonth() === month.getMonth(),
   );
   const shownKeys = new Set(shown.map(dayKey));
+  const [todayKey, firstKey, lastKey] = [today, shown[0], shown[shown.length - 1]].map(dayKey);
   const move = (n: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1));
   const arrow = 'grid size-6 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground';
   return (
     <Popover
       open={open}
       onOpenChange={(next) => {
-        if (next) setMonth(new Date(shown[0].getFullYear(), shown[0].getMonth(), 1));
+        if (next) setMonth(monthOf(shown[0]));
         setOpen(next);
       }}
     >
@@ -76,15 +79,15 @@ export function MonthPopover({ shown, today, min, max, weekStart, locale, onPick
           {weeks.flat().map((day, i) => {
             const key = dayKey(day);
             const isShown = shownKeys.has(key);
-            const isToday = key === dayKey(today);
+            const isToday = key === todayKey;
             const outside = day < min || day > max;
             return (
               <span
                 key={key}
                 className={cn(
                   isShown && 'bg-primary/15',
-                  isShown && (i % 7 === 0 || key === dayKey(shown[0])) && 'rounded-s-full',
-                  isShown && (i % 7 === 6 || key === dayKey(shown[shown.length - 1])) && 'rounded-e-full',
+                  isShown && (i % 7 === 0 || key === firstKey) && 'rounded-s-full',
+                  isShown && (i % 7 === 6 || key === lastKey) && 'rounded-e-full',
                 )}
               >
                 <button

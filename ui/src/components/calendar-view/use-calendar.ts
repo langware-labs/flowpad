@@ -29,9 +29,10 @@ import {
 import { ANSWER } from './entry-event';
 import { answerEvent } from './event-invite';
 
-/** The days of automation runs the calendar shows, around today: what a calendar source keeps (`CalendarSource`). */
-const RUNS_PAST_DAYS = 30;
-const RUNS_FUTURE_DAYS = 90;
+/** The days the calendar shows around today — its runs, and how far Day and Week go: what a calendar source keeps
+ *  (`CalendarSource`). */
+export const PAST_DAYS = 30;
+export const FUTURE_DAYS = 90;
 /** How often the runs are asked for again while the page is open: a run that just happened turns "Done". */
 const RUNS_POLL_MS = 60_000;
 
@@ -96,10 +97,10 @@ export function useCalendarEntries(
 
 /** The person's automation runs around `today` (local midnight), as rows: what ran, and what will. */
 export function useAutomationRuns(today: Date, options?: { enabled?: boolean }) {
-  const from = today.getTime() - RUNS_PAST_DAYS * 86_400_000;
+  const from = today.getTime() - PAST_DAYS * 86_400_000;
   const query = useQuery<AutomationOccurrence[], Error>({
     queryKey: ['calendar', 'automation-runs', from],
-    queryFn: () => Trigger.occurrences(new Date(from), new Date(today.getTime() + RUNS_FUTURE_DAYS * 86_400_000)),
+    queryFn: () => Trigger.occurrences(new Date(from), new Date(today.getTime() + FUTURE_DAYS * 86_400_000)),
     refetchInterval: RUNS_POLL_MS,
     enabled: options?.enabled ?? true,
   });

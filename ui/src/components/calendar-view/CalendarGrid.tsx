@@ -14,7 +14,6 @@ import {
   isRun,
   timeRange,
   waitsForAnswer,
-  type AutomationRun,
   type CalendarEntry,
   type CalendarRow,
 } from './calendar-entries';
@@ -26,6 +25,7 @@ import {
   dayKey,
   daysOf,
   minuteAt,
+  minuteOf,
   momentOf,
   placeDay,
   STEP_MINUTES,
@@ -70,7 +70,7 @@ interface Props {
 
 /** What the pointer is doing: marking the time of a new event, or taking an event to another time or length. */
 type Drag =
-  | { kind: 'new'; col: number; from: number; to: number; y: number; moved: boolean }
+  | { kind: 'new'; col: number; to: number; /** Where it was pressed. */ y: number; moved: boolean }
   | {
       kind: 'move' | 'resize';
       entry: CalendarEntry;
@@ -113,35 +113,33 @@ export function CalendarGrid({
   const scroller = useRef<HTMLDivElement>(null);
   const columns = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
-  const [minuteNow, setMinuteNow] = useState(() => new Date().getHours() * 60 + new Date().getMinutes());
+  const [minuteNow, setMinuteNow] = useState(() => minuteOf(new Date()));
 
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = OPENS_AT_HOUR * HOUR;
   }, []);
   useEffect(() => {
-    const tick = setInterval(() => setMinuteNow(new Date().getHours() * 60 + new Date().getMinutes()), 60_000);
+    const tick = setInterval(() => setMinuteNow(minuteOf(new Date())), 60_000);
     return () => clearInterval(tick);
   }, []);
 
   // Each day's rows: timed entries as placed blocks, all-day entries and the day's automation runs for the line above.
-  const perDay = useMemo(
-    () =>
-      days.map((d) => {
-        const opens = d.getTime();
-        const closes = addDays(d, 1).getTime();
-        const entries = rows.filter((r): r is CalendarEntry => !isRun(r));
-        return {
-          day: d,
-          blocks: placeDay(
-            entries.filter((e) => !e.data.all_day),
-            d,
-          ),
-          allDay: entries.filter((e) => e.data.all_day && e.start.getTime() < closes && e.end.getTime() > opens),
-          runs: rows.filter((r): r is AutomationRun => isRun(r) && dayOf(r.start).getTime() === opens),
-        };
-      }),
-    [days, rows],
-  );
+  const perDay = useMemo(() => {
+    const runs = rows.filter(isRun);
+    const entries = rows.filter((r): r is CalendarEntry => !isRun(r));
+    const timed = entries.filter((e) => !e.data.all_day);
+    const wholeDay = entries.filter((e) => e.data.all_day);
+    return days.map((d) => {
+      const opens = d.getTime();
+      const closes = addDays(d, 1).getTime();
+      return {
+        day: d,
+        blocks: placeDay(timed, d),
+        allDay: wholeDay.filter((e) => e.start.getTime() < closes && e.end.getTime() > opens),
+        runs: runs.filter((r) => dayOf(r.start).getTime() === opens),
+      };
+    });
+  }, [days, rows]);
 
   const time = formatter(locale, { timeStyle: 'short' });
   const title =
@@ -154,6 +152,8 @@ export function CalendarGrid({
   const before = stepDay(view, day, -1);
   const after = stepDay(view, day, 1);
   const stepName = view === 'day' ? t`day` : t`week`;
+
+  const moving = drag && drag.kind !== 'new' ? drag : null;
 
   /** The column, and the minute of its day, under the pointer. */
   const at = (e: PointerEvent) => {
@@ -170,7 +170,7 @@ export function CalendarGrid({
     if (e.button !== 0 || drag) return;
     const { y } = at(e);
     columns.current!.setPointerCapture(e.pointerId);
-    setDrag({ kind: 'new', col, from: minuteAt(y, HOUR), to: minuteAt(y, HOUR), y, moved: false });
+    setDrag({ kind: 'new', col, to: minuteAt(y, HOUR), y, moved: false });
   };
   const startMove = (
     e: PointerEvent,
@@ -198,11 +198,13 @@ export function CalendarGrid({
     });
   };
   const onPointerMove = (e: PointerEvent) => {
-    if (!drag || ('saving' in drag && drag.saving)) return;
+    if (!drag || moving?.saving) return;
     const here = at(e);
     if (drag.kind === 'new') {
       const to = minuteAt(here.y, HOUR);
-      setDrag({ ...drag, to, moved: drag.moved || Math.abs(here.y - drag.y) > DRAG_PIXELS });
+      const moved = drag.moved || Math.abs(here.y - drag.y) > DRAG_PIXELS;
+      // Most pointer events land in the same quarter hour: nothing to draw again.
+      if (to !== drag.to || moved !== drag.moved) setDrag({ ...drag, to, moved });
       return;
     }
     const moved =
@@ -211,24 +213,25 @@ export function CalendarGrid({
     const delta = Math.round((((e.clientY - drag.y) / HOUR) * 60) / STEP_MINUTES) * STEP_MINUTES;
     if (drag.kind === 'resize') {
       const minutes = Math.min(DAY_MINUTES - drag.fromTop, Math.max(STEP_MINUTES, drag.fromMinutes + delta));
-      setDrag({ ...drag, minutes, moved });
+      if (minutes !== drag.minutes || !drag.moved) setDrag({ ...drag, minutes, moved });
     } else {
       const top = Math.min(DAY_MINUTES - drag.fromMinutes, Math.max(0, drag.fromTop + delta));
-      setDrag({ ...drag, top, col: here.col, moved });
+      if (top !== drag.top || here.col !== drag.col || !drag.moved) setDrag({ ...drag, top, col: here.col, moved });
     }
   };
   const onPointerUp = (e: PointerEvent) => {
-    if (!drag || ('saving' in drag && drag.saving)) return;
+    if (!drag || moving?.saving) return;
     columns.current?.releasePointerCapture(e.pointerId);
     if (drag.kind === 'new') {
       setDrag(null);
       const target = days[drag.col];
+      const from = minuteAt(drag.y, HOUR);
       if (!drag.moved) {
         // A click: the half hour it landed in, for an hour.
         const start = Math.min(DAY_MINUTES - 60, Math.floor(((drag.y / HOUR) * 60) / 30) * 30);
         onNew(momentOf(target, start), momentOf(target, start + 60));
-      } else if (drag.from !== drag.to) {
-        onNew(momentOf(target, Math.min(drag.from, drag.to)), momentOf(target, Math.max(drag.from, drag.to)));
+      } else if (from !== drag.to) {
+        onNew(momentOf(target, Math.min(from, drag.to)), momentOf(target, Math.max(from, drag.to)));
       }
       return;
     }
@@ -265,8 +268,6 @@ export function CalendarGrid({
   const grid = { gridTemplateColumns: `${GUTTER}px repeat(${days.length}, minmax(0, 1fr))` };
   const navButton =
     'inline-flex h-7 items-center justify-center rounded-md border border-border text-xs font-medium text-foreground hover:bg-accent disabled:opacity-40';
-  const moving = drag && drag.kind !== 'new' ? drag : null;
-
   return (
     <div className="flex h-full flex-col" data-testid="calendar-grid" data-view={view}>
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border/40 px-3">
@@ -283,7 +284,7 @@ export function CalendarGrid({
           type="button"
           className={cn(navButton, 'w-7')}
           onClick={() => onShow(view, before)}
-          disabled={daysOf(view, before, weekStart).at(-1)! < min}
+          disabled={addDays(days[0], -1) < min}
           title={t`Previous ${stepName}`}
           aria-label={t`Previous ${stepName}`}
           data-testid="calendar-grid-previous"
@@ -294,7 +295,7 @@ export function CalendarGrid({
           type="button"
           className={cn(navButton, 'w-7')}
           onClick={() => onShow(view, after)}
-          disabled={daysOf(view, after, weekStart)[0] > max}
+          disabled={addDays(days.at(-1)!, 1) > max}
           title={t`Next ${stepName}`}
           aria-label={t`Next ${stepName}`}
           data-testid="calendar-grid-next"
@@ -379,9 +380,21 @@ export function CalendarGrid({
           const failed = runs.filter((r) => r.run.status === 'failed').length;
           const count = runs.length;
           const said = failed ? t`${count} automations · ${failed} failed` : t`${count} automations`;
-          const chip = cn(
-            'flex h-5 w-full items-center gap-1 rounded border px-1.5 text-start text-[11px] text-foreground',
-            failed ? CHIP_FAILED : 'border-border bg-muted/20',
+          // The day's automations: one chip, whatever their number.
+          const chip = (label: string, testId: string, onClick?: () => void) => (
+            <button
+              type="button"
+              className={cn(
+                'flex h-5 w-full items-center gap-1 rounded border px-1.5 text-start text-[11px] text-foreground',
+                failed ? CHIP_FAILED : 'border-border bg-muted/20',
+              )}
+              onClick={onClick}
+              title={label}
+              data-testid={testId}
+            >
+              <Zap className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="truncate">{label}</span>
+            </button>
           );
           return (
             <div key={d.getTime()} className="flex min-w-0 flex-col gap-0.5 border-s border-border p-1">
@@ -392,30 +405,11 @@ export function CalendarGrid({
                   selectedId={runs.some((r) => r.id === selectedId) ? selectedId : null}
                   onOpen={onOpen}
                 >
-                  <button
-                    type="button"
-                    className={chip}
-                    title={said}
-                    aria-label={said}
-                    data-testid="calendar-grid-runs"
-                  >
-                    <Zap className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-                    <span className="truncate">{said}</span>
-                  </button>
+                  {chip(said, 'calendar-grid-runs')}
                 </RunsMenu>
               )}
-              {runs.length === 1 && (
-                <button
-                  type="button"
-                  className={chip}
-                  onClick={() => onOpen(runs[0])}
-                  title={runs[0].run.name}
-                  data-testid="calendar-grid-run"
-                >
-                  <Zap className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-                  <span className="truncate">{runs[0].run.name || t`Untitled automation`}</span>
-                </button>
-              )}
+              {runs.length === 1 &&
+                chip(runs[0].run.name || t`Untitled automation`, 'calendar-grid-run', () => onOpen(runs[0]))}
               {allDay.map((entry) => (
                 <button
                   key={entry.id}
@@ -460,12 +454,13 @@ export function CalendarGrid({
           </div>
           {perDay.map(({ day: d, blocks }, col) => {
             const isToday = d.getTime() === today.getTime();
+            const pressed = drag?.kind === 'new' ? minuteAt(drag.y, HOUR) : 0;
             const drafted =
               drag?.kind === 'new' && drag.col === col && drag.moved
-                ? { top: Math.min(drag.from, drag.to), minutes: Math.abs(drag.to - drag.from) }
+                ? { top: Math.min(pressed, drag.to), minutes: Math.abs(drag.to - pressed) }
                 : draft && dayOf(draft.start).getTime() === d.getTime()
                   ? {
-                      top: draft.start.getHours() * 60 + draft.start.getMinutes(),
+                      top: minuteOf(draft.start),
                       minutes: Math.max(STEP_MINUTES, (draft.end.getTime() - draft.start.getTime()) / 60_000),
                     }
                   : null;

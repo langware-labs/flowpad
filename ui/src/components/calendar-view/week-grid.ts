@@ -5,6 +5,7 @@
 import { dayOf } from './calendar-entries';
 
 export type GridView = 'day' | 'week';
+export const isGridView = (view: string): view is GridView => view === 'day' || view === 'week';
 export const DAY_MINUTES = 1440;
 /** A click or a drag lands on a quarter of an hour. */
 export const STEP_MINUTES = 15;
@@ -102,6 +103,9 @@ export function minuteAt(y: number, hourHeight: number): number {
   const minute = Math.round(((y / hourHeight) * 60) / STEP_MINUTES) * STEP_MINUTES;
   return Math.min(DAY_MINUTES, Math.max(0, minute));
 }
+
+/** The minute of its day a moment is at. */
+export const minuteOf = (at: Date): number => at.getHours() * 60 + at.getMinutes();
 
 /** `minute` of `day` as a moment. */
 export const momentOf = (day: Date, minute: number): Date =>

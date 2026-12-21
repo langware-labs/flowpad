@@ -16,9 +16,9 @@ import { Input } from '@src/components/ui/input';
 import { Label } from '@src/components/ui/label';
 import { errorMessage } from '@src/lib/error-message';
 import { invitedPerson, sendInvite, type EventInvite, type InvitedPerson } from './event-invite';
+import { dayKey } from './week-grid';
 
 const pad = (n: number) => String(n).padStart(2, '0');
-const dateOf = (at: Date) => `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
 const timeOf = (at: Date) => `${pad(at.getHours())}:${pad(at.getMinutes())}`;
 
 /** The next full hour: what a new event starts at until the person says otherwise. */
@@ -45,7 +45,7 @@ export function NewEventDialog({ calendar, start: opensAt, end: closesAt, onClos
   const { localUser } = useLocalUser();
   const [title, setTitle] = useState('');
   const [opens] = useState(() => opensAt ?? nextHour());
-  const [day, setDay] = useState(() => dateOf(opens));
+  const [day, setDay] = useState(() => dayKey(opens));
   const [from, setFrom] = useState(() => timeOf(opens));
   const [to, setTo] = useState(() => timeOf(closesAt ?? new Date(opens.getTime() + 30 * 60_000)));
   const [people, setPeople] = useState<ConversationParticipant[]>([]);

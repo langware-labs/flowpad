@@ -50,15 +50,19 @@ import { CalendarGrid } from './CalendarGrid';
 import { CalendarEntryPanel } from './CalendarEntryPanel';
 import { sendNewTime } from './event-invite';
 import { NewEventDialog } from './NewEventDialog';
-import { useAutomationRuns, useCalendarEntries, useCalendarSources, useToday } from './use-calendar';
-import { addDays, dayKey, firstWeekday, parseDay, type GridView } from './week-grid';
+import {
+  FUTURE_DAYS,
+  PAST_DAYS,
+  useAutomationRuns,
+  useCalendarEntries,
+  useCalendarSources,
+  useToday,
+} from './use-calendar';
+import { addDays, dayKey, firstWeekday, isGridView, parseDay } from './week-grid';
 
 const NO_MARKS: ReadonlySet<string> = new Set();
-type View = GridView | 'upcoming' | 'past';
-const VIEWS: readonly View[] = ['day', 'week', 'upcoming', 'past'];
-/** The days a calendar keeps around today (`CalendarSource`): the Day and Week views stop at them. */
-const PAST_DAYS = 30;
-const FUTURE_DAYS = 90;
+const VIEWS = ['day', 'week', 'upcoming', 'past'] as const;
+type View = (typeof VIEWS)[number];
 
 export function CalendarView() {
   const { t, i18n } = useLingui();
@@ -96,9 +100,10 @@ export function CalendarView() {
     const flagged = sources.filter((s) => !own.includes(s) && needsPerson(s));
     return { own, flagged, marked: sources.filter((s) => !own.includes(s) && !flagged.includes(s)) };
   }, [sources, specFor]);
+  const isOwnSource = useCallback((sourceId: string) => own.some((s) => s.id === sourceId), [own]);
   const markOfSource = useCallback(
-    (sourceId: string) => (own.some((s) => s.id === sourceId) ? FLOWPAD_CHANNEL : sourceId),
-    [own],
+    (sourceId: string) => (isOwnSource(sourceId) ? FLOWPAD_CHANNEL : sourceId),
+    [isOwnSource],
   );
 
   // The picked marks ride the address. Every mark is lit by default; a click shows only that one, or all again when
@@ -118,7 +123,7 @@ export function CalendarView() {
       navigation.openDock(
         DockPointer.forCalendar(entryId, {
           view: to,
-          date: to === 'day' || to === 'week' ? date : null,
+          date: isGridView(to) ? date : null,
           show: [...marks],
         }),
       ),
@@ -179,7 +184,7 @@ export function CalendarView() {
         'flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors',
         view === to ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
       )}
-      data-testid={to === 'day' || to === 'week' ? `calendar-tab-${to}` : `calendar-${to}`}
+      data-testid={isGridView(to) ? `calendar-tab-${to}` : `calendar-${to}`}
     >
       <Icon className="size-3.5" />
       {label}
@@ -204,8 +209,8 @@ export function CalendarView() {
   };
 
   const listed = rows.some((e) => isPast(e, now) === past);
-  const grid = view === 'day' || view === 'week';
-  const body = loading ? null : grid ? (
+  const grid = isGridView(view);
+  const body = loading ? null : isGridView(view) ? (
     <CalendarGrid
       view={view}
       day={day}
@@ -216,9 +221,9 @@ export function CalendarView() {
       weekStart={weekStart}
       min={addDays(now, -PAST_DAYS)}
       max={addDays(now, FUTURE_DAYS)}
-      isOwn={(entry) => own.some((s) => s.id === entry.sourceId)}
+      isOwn={(entry) => isOwnSource(entry.sourceId)}
       canMove={(entry) =>
-        own.some((s) => s.id === entry.sourceId) && !!entry.data.organizer?.me && entry.data.status !== 'cancelled'
+        isOwnSource(entry.sourceId) && !!entry.data.organizer?.me && entry.data.status !== 'cancelled'
       }
       draft={creating?.start && creating.end ? { start: creating.start, end: creating.end } : null}
       onOpen={openEntry}

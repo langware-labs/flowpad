@@ -94,12 +94,12 @@ async def take(message_id: str) -> bool:
     invited = carried_value(message.attachment, EVENT_INVITE_TYPE)
     if invited is None:
         return False
-    source = await ensure_user_calendar()
-    if source is None:
-        return False
     invite = EventInvite.model_validate(invited[1])
     # Only someone it names is invited.
     if not any(_is_me(p.address) for p in invite.attendees):
+        return False
+    source = await ensure_user_calendar()
+    if source is None:
         return False
     said = {
         "title": invite.title, "text": invite.text or None,
