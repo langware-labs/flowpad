@@ -156,11 +156,13 @@ class FlowConversationSource(MessageSource, CollectionSource):
         since = getattr(query, "since", None)
         entries: list[tuple[str, Any]] = []
         for conversation in await self._team_conversations():
-            for fm in await FlowMessage.sent_in(str(conversation.id)):
-                call = await self._call_of(fm, me)
-                if call is None or not _in_window(fm, since):
-                    continue
-                entries.append((f"{fm.id}:{call}", fm))
+            calls = [
+                (fm, call)
+                for fm in await FlowMessage.sent_in(str(conversation.id))
+                if (call := self._call_of(fm, me)) is not None and _in_window(fm, since)
+            ]
+            own = await self._sent_among(str(conversation.id), [str(fm.id) for fm, _ in calls])
+            entries.extend((f"{fm.id}:{call}", fm) for fm, call in calls if str(fm.id) not in own)
         return sorted(entries, key=lambda entry: entry[0])
 
     async def _lookup(self, key: str) -> Any:
@@ -168,7 +170,7 @@ class FlowConversationSource(MessageSource, CollectionSource):
 
         message_id, _, call = key.partition(":")
         fm = await FlowMessage.get_one({"id": message_id}) if message_id else None
-        if fm is None or await self._call_of(fm, await self._identity()) != call:
+        if fm is None or self._call_of(fm, await self._identity()) != call or await self._sent_it(fm):
             return None
         conversation = await self._conversation(str(fm.conversation_id or ""))
         return fm if conversation is not None else None
@@ -199,11 +201,13 @@ class FlowConversationSource(MessageSource, CollectionSource):
             raise ValueError(f"{origin!r} is outside this source's scope")
         return origin.key
 
-    async def _call_of(self, fm: Any, me: str) -> Optional[str]:
-        """What makes ``fm`` call the agent -- ``"passed"`` or ``"tagged"`` -- or ``None`` for everything else."""
+    def _call_of(self, fm: Any, me: str) -> Optional[str]:
+        """What makes ``fm`` call the agent -- ``"passed"`` or ``"tagged"`` -- or ``None`` for everything else. A
+        message this source posted is the agent's own too, whoever the hub says sent it: ``_sent_it`` / ``_sent_among``
+        say so, asked only of a message that calls."""
         from flow_sdk.builtin.flow_message import FlowMessageKind  # noqa: PLC0415
 
-        if (me and str(fm.sender_id or "") == me) or await self._sent_it(fm):
+        if me and str(fm.sender_id or "") == me:
             return None  # the agent's own words
         kind = str(getattr(fm.kind, "value", fm.kind) or "")
         if kind == FlowMessageKind.GUEST_MESSAGE.value:
@@ -256,6 +260,29 @@ class FlowConversationSource(MessageSource, CollectionSource):
             return False
         sent = self.origin(f"{fm.id}:sent", str(fm.conversation_id or ""))
         return await SourceItem.find_existing(self.binding.source_id, sent) is not None
+
+    async def _sent_among(self, conversation_id: str, message_ids: Sequence[str]) -> set[str]:
+        """The ones of ``message_ids`` this source posted into ``conversation_id``: ``_sent_it`` for a whole
+        conversation in one lookup, so a pass costs a query per conversation and not one per message."""
+        from types import SimpleNamespace  # noqa: PLC0415
+
+        from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
+        from flow_sdk.sources.base import scope_in  # noqa: PLC0415
+
+        source_id = self.binding.source_id
+        if not source_id or not message_ids:
+            return set()
+        named = []
+        for message_id in message_ids:
+            sent = self.origin(f"{message_id}:sent", conversation_id)
+            named.append(
+                SimpleNamespace(
+                    data_source_id=source_id, item_scope=scope_in(sent), item_key=sent.key,
+                    origin_kind=sent.kind, origin_namespace=sent.namespace, origin_key=sent.key,
+                )
+            )
+        held = await SourceItem.serializer().resolve_many(SourceItem, named)
+        return {key[-1][: -len(":sent")] for key in held}
 
     async def _team_conversations(self) -> list:
         from flow_sdk.builtin.conversation import Conversation, ConversationKind  # noqa: PLC0415

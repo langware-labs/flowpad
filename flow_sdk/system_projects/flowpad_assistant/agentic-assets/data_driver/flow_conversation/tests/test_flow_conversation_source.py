@@ -181,12 +181,16 @@ async def test_on_the_owners_computer_the_owners_tag_calls_the_agent_and_only_it
     asked = await _message(team, "@agent which month?", sender=owner, mentions=[ME])
     answer = await _message(team, "March, per the logs.", sender=owner, mentions=[ME])
 
-    async def recorded(_source_id, origin):
-        return object() if origin.key == f"{answer.id}:sent" else None
+    source_id = f"ds-{uuid.uuid4().hex[:8]}"
+    await SourceItem(
+        data_source_id=source_id, provider="flow_conversation", item_scope=team, item_key=f"{answer.id}:sent",
+        external_id=f"{answer.id}:sent", body="March, per the logs.", sent_by_us=True,
+    ).save()
 
-    monkeypatch.setattr(SourceItem, "find_existing", classmethod(lambda cls, *a: recorded(*a)))
-
-    assert await _keys(_source(desk, source_id="ds-1")) == [f"{asked.id}:tagged"]
+    source = _source(desk, source_id=source_id)
+    assert await _keys(source) == [f"{asked.id}:tagged"]
+    async with source:
+        assert await source.get(source.origin(f"{answer.id}:tagged", team)) is None, "nor read back by its origin"
 
 
 async def test_an_agent_the_machine_speaks_as_knows_its_own_id_without_asking_the_hub(monkeypatch, desk):
