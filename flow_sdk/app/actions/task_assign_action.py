@@ -46,19 +46,33 @@ from flow_sdk.responses.response import ApiResponse, ApiSuccessResponse
 logger = logging.getLogger(__name__)
 
 
-def assignee_invite_body(email: str | None, task: Task, message: str | None = None, *, user_id: str | None = None) -> dict:
+def assignee_invite_body(
+    email: str | None,
+    task: Task,
+    message: str | None = None,
+    *,
+    user_id: str | None = None,
+    notify_by_email: bool = True,
+) -> dict:
     """The ``MembershipRequest`` that hands ``task`` to its assignee — by email, or by hub user id
     for a person the hub knows but whose address we do not.
 
     ONE target, ``editor`` on the task itself. The group flow's two-target form
     (editor-on-child + guest-on-parent) exists only because it has a child; a
     single-target internal invite auto-grants just the same.
+
+    ``notify_by_email=False`` withholds the hub's invitation email when a
+    companion share (e.g. a help-request conversation) already notifies the
+    recipient.
     """
-    return {
+    body: dict[str, Any] = {
         **({"recipient_user_id": user_id} if user_id else {"recipient_email": email}),
         "invitation_targets": [{"typeid": f"task-{task.id}", "roles": [HubRole.EDITOR.value]}],
         "message": message or f'You have been assigned the task "{task.title}"',
     }
+    if not notify_by_email:
+        body["notify_by_email"] = False
+    return body
 
 
 async def ensure_task_on_hub(
@@ -168,10 +182,21 @@ async def _target_task(action_name: str) -> tuple[Task, RequestInfo, dict]:
     return task, request_info, body
 
 
-async def _invite_assignee(task: Task, email: str | None, message: str | None, *, user_id: str | None = None) -> None:
+async def _invite_assignee(
+    task: Task,
+    email: str | None,
+    message: str | None,
+    *,
+    user_id: str | None = None,
+    notify_by_email: bool = True,
+) -> None:
     await HubProxy.call(
-        "POST", BuiltinEntityType.TASK, task.id, "members",
-        payload=assignee_invite_body(email, task, message, user_id=user_id), strict=True,
+        "POST",
+        BuiltinEntityType.TASK,
+        task.id,
+        "members",
+        payload=assignee_invite_body(email, task, message, user_id=user_id, notify_by_email=notify_by_email),
+        strict=True,
     )
 
 
@@ -287,7 +312,13 @@ async def assign_task() -> ApiResponse:
 
 
 async def assign_on_hub(
-    task: Task, *, email: str | None, someone_typeid, message: str | None = None, user_id: str | None = None
+    task: Task,
+    *,
+    email: str | None,
+    someone_typeid,
+    message: str | None = None,
+    user_id: str | None = None,
+    notify_by_email: bool = True,
 ) -> None:
     """Put ``task`` on the hub and give it to its assignee. Safe to repeat: the share is once-only,
     and the hub answers an invite the assignee already holds as done (hub f9ff57ace) — so a retry
@@ -298,7 +329,7 @@ async def assign_on_hub(
     if not await ensure_task_on_hub(task, someone_typeid):
         await task.save(someone_typeid)
         await push_hub_fields(task, ("assignee_id", "assignee", "reporter_id", "reporter"))
-    await _invite_assignee(task, email, message, user_id=user_id)
+    await _invite_assignee(task, email, message, user_id=user_id, notify_by_email=notify_by_email)
 
 
 @action.post(action_name="link-conversation", types=["task"])
