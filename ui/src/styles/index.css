@@ -36,6 +36,8 @@
        everywhere — Invite — cannot use it. Same hue the vibe theme sets. */
     --brand: 221 87% 45%;
     --brand-foreground: 0 0% 100%;
+    /* Selected-state text (a segmented control's chosen segment): brand blue, legible on its theme. */
+    --brand-text: 221 87% 40%;
 
     --secondary: 0 0% 96.1%;
     --secondary-foreground: 0 0% 9%;
@@ -100,6 +102,7 @@
 
     --brand: 221 87% 58%;
     --brand-foreground: 0 0% 100%;
+    --brand-text: 210 100% 80%;
 
     --secondary: 0 0% 14.9%;
     --secondary-foreground: 0 0% 98%;
