@@ -65,7 +65,7 @@ class _Inbox:
             if answered and parent is None:
                 return self._json(404, {"error": "no such message"})
             thread = parent["thread_id"] if parent else f"t-{uuid.uuid4().hex[:8]}"
-            sent = {"message_id": f"<out-{uuid.uuid4().hex[:8]}@agentmail.to>", "thread_id": thread, "timestamp": _now(),
+            sent = {"message_id": f"<out-{uuid.uuid4().hex[:8]}@agentmail.to>", "thread_id": thread, "timestamp": _now(), "created_at": _now(),
                     "from": self.inbox, "to": list(body.get("to") or ([parent["from"]] if parent else [])),
                     "subject": body.get("subject") or (parent or {}).get("subject") or "", "preview": body.get("text") or ""}
             self.messages.append(sent)
@@ -75,8 +75,8 @@ class _Inbox:
             return self._json(200, {"message_id": sent["message_id"], "thread_id": thread})
         if self.failures:
             return self._json(self.failures.pop(0), {"error": "the service failed"})
-        # Newest first, as AgentMail lists an inbox: a pass reads the first page down to what it has
-        # seen, so an oldest-first listing hid every new message once the inbox outgrew one page.
+        # Newest first BY `timestamp` (the mail's own Date), as AgentMail lists an inbox — not by
+        # `created_at`, when it arrived: mail delivered late sits below mail that was read before it.
         start, limit = int(params.get("page_token") or 0), int(params.get("limit") or 25)
         page = sorted(self.messages, key=lambda m: m["timestamp"], reverse=True)[start:start + limit]
         more = start + limit < len(self.messages)
@@ -123,8 +123,9 @@ class Double:
         """The next listing answers ``status``, once."""
         self.inbox.failures.append(status)
 
-    def deliver(self, text: str, *, sender: str, thread=None, files=()) -> dict:
-        """An inbound message; ``files`` (``{name, media_type, bytes}``) are listed as its attachments."""
+    def deliver(self, text: str, *, sender: str, thread=None, files=(), dated=None) -> dict:
+        """An inbound message, arriving now; ``files`` (``{name, media_type, bytes}``) are listed as its
+        attachments. ``dated`` is the mail's own Date when it is older than its arrival."""
         message_id = f"<in-{uuid.uuid4().hex[:8]}@example.com>"
         thread_id = thread or f"t-{uuid.uuid4().hex[:8]}"
         attachments = []
@@ -133,7 +134,7 @@ class Double:
             self.inbox.blobs[attachment_id] = f["bytes"]
             attachments.append({"attachment_id": attachment_id, "filename": f["name"], "content_type": f["media_type"],
                                 "size": len(f["bytes"]), "content_disposition": "attachment"})
-        self.inbox.messages.append({"message_id": message_id, "thread_id": thread_id, "timestamp": _now(), "from": sender,
+        self.inbox.messages.append({"message_id": message_id, "thread_id": thread_id, "timestamp": dated or _now(), "created_at": _now(), "from": sender,
                                     "to": [self.inbox_address], "subject": "Hello", "preview": text,
                                     **({"attachments": attachments} if attachments else {})})
         return {"external_id": message_id, "thread": thread_id}

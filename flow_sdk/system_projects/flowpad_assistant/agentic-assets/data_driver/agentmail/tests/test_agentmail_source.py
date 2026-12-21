@@ -47,7 +47,8 @@ BLOBS = {"att-map": MAP, "att-log": LOG}
 
 
 class _AgentMail:
-    """An inbox: a listing (paged by token), a send route, a reply route. Records what it was asked."""
+    """An inbox: a listing (paged by token, newest ``timestamp`` first — a message's ``created_at`` is
+    when it arrived), a send route, a reply route. Records what it was asked."""
 
     def __init__(self, messages=None):
         self.messages, self.requests, self.bodies, self.sent, self.downloads = list(messages or []), [], [], 0, []
@@ -84,7 +85,7 @@ class _AgentMail:
             self.messages.append(sent)
             return self._json(200, {"message_id": sent["message_id"], "thread_id": thread})
         start, limit = int(params.get("page_token") or 0), int(params.get("limit") or 25)
-        page = self.messages[start:start + limit]
+        page = sorted(self.messages, key=lambda m: m["timestamp"], reverse=True)[start:start + limit]
         more = start + limit < len(self.messages)
         return self._json(200, {"messages": page, **({"next_page_token": str(start + limit)} if more else {})})
 
@@ -197,6 +198,21 @@ class TestCursor:
         result = await DataDriver.loaded("agentmail").traverse(_row(mail), _view(cursor=AgentMailSource.resume_after("2026-08-02T00:00:00.000Z")))
         assert [i.external_id for i in result.items] == ["<abc@email.amazonses.com>"]
         assert result.cursor == AgentMailSource.resume_after(MSG["timestamp"], [MSG["message_id"]])
+
+    async def test_mail_that_arrives_late_with_an_older_date_is_read_once(self, mail):
+        """The listing is ordered by the mail's Date; a mail received after newer-dated ones were read
+        appears below them, and is still new."""
+        def letter(second, received):
+            return {**MSG, "message_id": f"<r{second}@x>", "timestamp": f"2026-08-02T08:00:{second}.000Z", "created_at": f"2026-08-02T08:01:{received}Z"}
+
+        driver = DataDriver.loaded("agentmail")
+        mail.messages = [letter(22, "51.651"), letter(23, "51.085")]
+        first = await driver.traverse(_row(mail), _view())
+        mail.messages.append(letter(21, "52.959"))
+        late = await driver.traverse(_row(mail), _view(first))
+        assert sorted(i.external_id for i in first.items) == ["<r22@x>", "<r23@x>"]
+        assert [i.external_id for i in late.items] == ["<r21@x>"]
+        assert (await driver.traverse(_row(mail), _view(late))).unchanged is True
 
     async def test_nothing_new_is_reported_unchanged(self, mail):
         mail.messages = []
