@@ -2,7 +2,9 @@
  * One participants line for every conversation: a channel conversation's people and a Flowpad
  * roster draw the same way, each with the user's trust in them — and Trust goes through the SDK.
  */
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render as renderBare, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Conversation, dataContext, Project, User } from '@sdk';
 
@@ -45,6 +47,13 @@ vi.mock('@src/components/contact-picker/ContactsGroupDialog', () => ({
 }));
 
 import { ParticipantsLine } from '@src/components/conversation/ParticipantsLine';
+
+const render = (ui: ReactElement) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrap = (el: ReactElement) => <QueryClientProvider client={client}>{el}</QueryClientProvider>;
+  const view = renderBare(wrap(ui));
+  return { ...view, rerender: (el: ReactElement) => view.rerender(wrap(el)) };
+};
 
 const channelConversation = () =>
   new Conversation({
@@ -226,8 +235,55 @@ describe('ParticipantsLine: adding people', () => {
   const emailConversation = (people: 'recipients' | 'none', title = 'Gmail') => {
     const conversation = channelConversation();
     conversation.channel_spec = { transport: 'source', people, title } as never;
+    vi.spyOn(conversation, 'replyPeople').mockResolvedValue({ to: 'gadi@openrouter.example', cc: ['dana@acme.example'] });
     return conversation;
   };
+  const line = () => screen.getByTestId('participants-line').textContent ?? '';
+
+  it('email: reads as an address line, To who the reply goes to and Cc who it copies; only a Cc can be taken off', async () => {
+    render(<ParticipantsLine conversation={emailConversation('recipients')} typeId={null} />);
+
+    await waitFor(() => expect(line()).toMatch(/^To:.*Gadi Cohen.*Cc:.*Dana Levi/));
+    expect(line()).not.toContain('Participants:');
+    const [to, cc] = people();
+    expect(within(to).queryByTestId('participant-remove')).toBeNull();
+    expect(within(cc).getByTestId('participant-remove')).toBeTruthy();
+  });
+
+  it('email: answering an older message asks again, and To and Cc follow it', async () => {
+    const conversation = emailConversation('recipients');
+    const ask = vi
+      .spyOn(conversation, 'replyPeople')
+      .mockImplementation((id) =>
+        Promise.resolve(
+          id ? { to: 'dana@acme.example', cc: ['gadi@openrouter.example'] } : { to: 'gadi@openrouter.example', cc: ['dana@acme.example'] },
+        ),
+      );
+    const { rerender } = render(<ParticipantsLine conversation={conversation} typeId={null} />);
+    await waitFor(() => expect(line()).toMatch(/^To:.*Gadi Cohen.*Cc:.*Dana Levi/));
+
+    rerender(<ParticipantsLine conversation={conversation} typeId={null} answeringId="older" />);
+    await waitFor(() => expect(line()).toMatch(/^To:.*Dana Levi.*Cc:.*Gadi Cohen/));
+    expect(ask).toHaveBeenLastCalledWith('older');
+  });
+
+  it('email: nobody to copy draws no Cc, and a Reply-To of its own is drawn by its address', async () => {
+    const conversation = emailConversation('recipients');
+    vi.spyOn(conversation, 'replyPeople').mockResolvedValue({ to: 'desk@acme.example', cc: [] });
+    render(<ParticipantsLine conversation={conversation} typeId={null} />);
+
+    await waitFor(() => expect(line()).toMatch(/^To:.*desk@acme.example/));
+    expect(line()).not.toContain('Cc:');
+  });
+
+  it('email no reply can go out on: the people are its participants, and one can still be taken off', async () => {
+    const conversation = emailConversation('recipients');
+    vi.spyOn(conversation, 'replyPeople').mockResolvedValue({ to: '', cc: [] });
+    render(<ParticipantsLine conversation={conversation} typeId={null} />);
+
+    await waitFor(() => expect(screen.getAllByTestId('participant-remove')).toHaveLength(2));
+    expect(line()).toMatch(/^Participants:/);
+  });
 
   it('email: Add is offered beside the people, and one of them can be taken off', async () => {
     const conversation = emailConversation('recipients');
@@ -238,7 +294,7 @@ describe('ParticipantsLine: adding people', () => {
     expect(add.disabled).toBe(false);
     expect(screen.getByTestId('participants-line').contains(add)).toBe(true);
 
-    fireEvent.click(within(people()[1]).getByTestId('participant-remove'));
+    fireEvent.click(await screen.findByTestId('participant-remove'));
     await waitFor(() => expect(change).toHaveBeenCalledWith({ remove: ['Dana@Acme.example'] }));
   });
 
@@ -257,7 +313,7 @@ describe('ParticipantsLine: adding people', () => {
       .mockResolvedValue(undefined);
     render(<ParticipantsLine conversation={conversation} typeId={null} />);
 
-    const remove = within(people()[1]).getByTestId('participant-remove');
+    const remove = await screen.findByTestId('participant-remove');
     fireEvent.click(remove);
     fireEvent.click(remove);
     refuse();
@@ -278,6 +334,7 @@ describe('ParticipantsLine: adding people', () => {
     const add = screen.getByTestId('conversation-add-people');
     expect(add.disabled).toBe(true);
     expect(add.title).toBe('People are added in Slack, not here.');
+    expect(line()).toMatch(/^Participants:/);
     expect(screen.queryByTestId('participant-remove')).toBeNull();
   });
 

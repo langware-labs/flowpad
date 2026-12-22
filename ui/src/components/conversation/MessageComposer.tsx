@@ -208,6 +208,12 @@ function PendingFileChip({ file, disabled, onRemove }: { file: File; disabled?: 
  * editable draft bubble. This is the one place the conversation attaches assets, so a
  * feature added here (e.g. Attach Repo) reaches every send surface.
  */
+/** The message a send answers: the one the person picked, else the open thread's; null: the newest. */
+export const answeredMessageId = (
+  replyTo: { id?: string | null } | null,
+  threadTarget: { answerId?: string | null } | null,
+): string | null => replyTo?.id || threadTarget?.answerId || null;
+
 export function MessageComposer({
   conversationId,
   disabled,
@@ -471,7 +477,7 @@ export function MessageComposer({
       extras.assetReferences = assetSelection.selectedTypeIds;
     }
     // The message this send answers: the one the user picked, else the thread this view writes into.
-    const answering = replyTo?.id || threadTarget?.answerId || null;
+    const answering = answeredMessageId(replyTo, threadTarget);
     setSending(true);
     setError(null);
 

@@ -81,6 +81,10 @@ msgstr " (you)"
 msgid " or "
 msgstr " or "
 
+#: src/components/conversation/ParticipantsLine.tsx
+msgid "Cc:"
+msgstr "Cc:"
+
 #: src/tabs/close-running-tabs.tsx
 msgid "Close the tab and let the work continue in the background"
 msgstr "Close the tab and let the work continue in the background"
@@ -1365,6 +1369,10 @@ msgstr "Stop copying {0} on your replies"
 #: src/components/conversation/AddPeopleButton.tsx
 msgid "They are copied on your next reply. Nothing is sent now."
 msgstr "They are copied on your next reply. Nothing is sent now."
+
+#: src/components/conversation/ParticipantsLine.tsx
+msgid "To:"
+msgstr "To:"
 
 #. js-lingui-explicit-id
 #. placeholder {0}: typeRows.length

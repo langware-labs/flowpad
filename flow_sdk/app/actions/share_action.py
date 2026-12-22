@@ -625,6 +625,22 @@ async def conversation_people() -> ApiResponse:
     return ApiSuccessResponse(data={"participants": [p.model_dump() for p in conversation.participants]})
 
 
+@action.post(action_name="reply_people", types=["conversation"])
+async def conversation_reply_people() -> ApiResponse:
+    """``POST /graph/conversation/<id>/reply_people`` ``{reply_to?}`` — who a reply sent now goes to:
+    ``{to, cc}``; ``reply_to`` is the id of the message being answered. Reads only, sends nothing."""
+    from flow_sdk.stream_inbox.conversation_people import reply_people  # noqa: PLC0415
+
+    request_info = get_current_request_info()
+    if not request_info or not request_info.target_entity_typeid:
+        raise HTTPException(status_code=400, detail="reply_people: target conversation typeid required")
+    body = await request_info.get_post_data() or {}
+    conversation = await request_info.get_target_entity()
+    if conversation is None:
+        raise HTTPException(status_code=404, detail="no such conversation")
+    return ApiSuccessResponse(data=await reply_people(conversation, body.get("reply_to")))
+
+
 @action.post(action_name="act", types=["conversation"])
 async def conversation_act() -> ApiResponse:
     """``POST /graph/conversation/<id>/act`` ``{action, text?}`` — run one of the channel's actions

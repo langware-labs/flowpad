@@ -81,6 +81,10 @@ msgstr " (אתם)"
 msgid " or "
 msgstr " או "
 
+#: src/components/conversation/ParticipantsLine.tsx
+msgid "Cc:"
+msgstr "עותק:"
+
 #: src/tabs/close-running-tabs.tsx
 msgid "Close the tab and let the work continue in the background"
 msgstr "סגירת הכרטיסייה והמשך העבודה ברקע"
@@ -1365,6 +1369,10 @@ msgstr "הפסקת שליחת העתקים אל {0} בתשובות שלך"
 #: src/components/conversation/AddPeopleButton.tsx
 msgid "They are copied on your next reply. Nothing is sent now."
 msgstr "הם יקבלו עותק מהתשובה הבאה שלכם. שום דבר לא נשלח עכשיו."
+
+#: src/components/conversation/ParticipantsLine.tsx
+msgid "To:"
+msgstr "אל:"
 
 #. js-lingui-explicit-id
 #. placeholder {0}: typeRows.length

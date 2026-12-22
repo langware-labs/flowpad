@@ -69,6 +69,9 @@ interface ConversationPanelProps {
   onThreadNavigate?: (threadId: string | null) => void;
   /** Agent mailbox scope preserved from the URL. */
   agentId?: string | null;
+  /** Told which message the composer answers (null: the newest), for a host that draws the participants
+   *  line itself. Must be stable. */
+  onAnsweringChange?: (messageId: string | null) => void;
 }
 
 /**
@@ -188,6 +191,7 @@ export function ConversationPanel({
   threadId,
   onThreadNavigate: hostThreadNavigate,
   agentId,
+  onAnsweringChange,
 }: ConversationPanelProps) {
   const { navigation: dockNavigation } = useDockNavigation();
   const onThreadNavigate = useCallback(
@@ -212,6 +216,7 @@ export function ConversationPanel({
   // Starts minimized: executing a prompt surfaces the run inline via the
   // per-message run-status one-liner (near the Execute button), so the drawer
   // opens only on demand (ribbon toggle or clicking a run-status one-liner).
+  const [answeringId, setAnsweringId] = useState<string | null>(null);
   const [sideOpen, setSideOpen] = useState<boolean>(false);
   const [activeSideTab, setActiveSideTab] = useState<ConversationSideTab>('context');
   // The run a message's one-liner asked to open — highlighted in the Runs tab.
@@ -354,6 +359,7 @@ export function ConversationPanel({
     threadId,
     onThreadNavigate,
     agentId,
+    onAnsweringChange: onAnsweringChange ?? setAnsweringId,
   };
   const staffTicket = variant !== 'compact' && isStaffTicket(convEntity, viewerId);
 
@@ -382,7 +388,11 @@ export function ConversationPanel({
             </div>
           )}
           {headerLabel !== null && convEntity && (
-            <ParticipantsLine conversation={convEntity} typeId={new TypeId(Conversation.type, conversationId)} />
+            <ParticipantsLine
+              conversation={convEntity}
+              typeId={new TypeId(Conversation.type, conversationId)}
+              answeringId={answeringId}
+            />
           )}
           {staffTicket ? (
             // A help-desk ticket, for its desk's staff: the ticket and the team's conversation, side by side.

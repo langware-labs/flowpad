@@ -21,7 +21,7 @@ export function AddPeopleButton({ conversation, channelName }: { conversation: C
   const spec = conversation.channel_spec;
   // The channel as the person knows it (the source's own label), never a driver's title.
   const channel = channelName || spec?.title || '';
-  const can = spec?.people === 'recipients';
+  const can = conversation.copiesPeople;
   const known = new Set((conversation.participants ?? []).map((p) => foldAddress(p.address)));
   const people = picked.flatMap((p) => (p.email ? [{ address: p.email, name: p.name ?? null }] : []));
   const fresh = people.filter((p) => !known.has(foldAddress(p.address)));

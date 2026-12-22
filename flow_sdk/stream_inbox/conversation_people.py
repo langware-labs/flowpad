@@ -49,8 +49,6 @@ async def remove_people(conversation, addresses: Iterable[str]) -> None:
     copies them. Somebody who writes there again is one of its people again. The one the next reply is
     addressed to is refused (it would still go to them), and the last one stays -- a conversation is with
     somebody."""
-    from flow_sdk.stream_inbox.outbound import ChannelSendUnavailable, resolve_reply_target  # noqa: PLC0415
-
     spec = conversation.channel_spec
     if spec.people != "recipients":
         raise ValueError(f"people are removed in {spec.title}, not here")
@@ -58,10 +56,7 @@ async def remove_people(conversation, addresses: Iterable[str]) -> None:
     kept = [a for a in conversation.address or [] if fold_address(a) not in gone]
     if not kept:
         raise ValueError("a conversation is with somebody: the last person stays")
-    try:
-        answered = (await resolve_reply_target(str(conversation.id))).to
-    except ChannelSendUnavailable:
-        answered = ""  # no reply can go out from here, so none can reach them
+    answered = (await reply_people(conversation))["to"]  # empty: no reply can go out, so none can reach them
     if fold_address(answered) in gone:
         raise ValueError(f"the next reply goes to {answered}: they cannot be removed")
     conversation.address = kept
@@ -75,6 +70,11 @@ def copies_people(driver: Any) -> bool:
     return channel is not None and channel.capabilities.people is People.RECIPIENTS
 
 
+def _others(conversation, to: str) -> list[str]:
+    """The conversation's people but the one a reply is written ``to``."""
+    return [a for a in (conversation.address if conversation else None) or [] if fold_address(a) != fold_address(to)]
+
+
 async def copied(driver: Any, conversation_id: str | None, to: str) -> list[str]:
     """Who a reply to ``to`` copies: the conversation's other people. Nobody -- and nothing is read -- on a
     channel whose people are not its recipients."""
@@ -82,8 +82,22 @@ async def copied(driver: Any, conversation_id: str | None, to: str) -> list[str]
 
     if not conversation_id or not copies_people(driver):
         return []
-    conversation = await Conversation.get_one({"id": conversation_id})
-    return [a for a in (conversation.address if conversation else None) or [] if fold_address(a) != fold_address(to)]
+    return _others(await Conversation.get_one({"id": conversation_id}), to)
 
 
-__all__ = ["add_people", "copied", "copies_people", "remove_people"]
+async def reply_people(conversation, reply_to: str | None = None) -> dict[str, Any]:
+    """Who a reply sent from here now goes to: ``{to, cc}``, asked of the send's own resolution.
+    ``reply_to`` is the message being answered (its id), else the reply answers the newest. ``to`` is empty
+    where no reply can go out."""
+    from flow_sdk.stream_inbox.outbound import ChannelSendUnavailable, quoting, resolve_reply_target  # noqa: PLC0415
+
+    try:
+        target = await resolve_reply_target(str(conversation.id))
+        if reply_to:
+            target = await quoting(target, reply_to)
+    except ChannelSendUnavailable:
+        return {"to": "", "cc": []}
+    return {"to": target.to, "cc": _others(conversation, target.to) if copies_people(target.driver) else []}
+
+
+__all__ = ["add_people", "copied", "copies_people", "remove_people", "reply_people"]

@@ -480,6 +480,21 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     return dataManager.callAction<unknown, { participants: IContactProfile[] }>(info);
   }
 
+  /** Its people are whoever a message is addressed to (email): a reply goes to one and copies the rest. */
+  get copiesPeople(): boolean {
+    return this.isChannel && this.channel_spec?.people === 'recipients';
+  }
+
+  /** Who a reply sent now goes to, on a channel whose people are a message's recipients (email): the
+   *  address it is written to and the ones it copies. `replyToId` is the message being answered, else the
+   *  newest. `to` is empty where no reply can go out. */
+  async replyPeople(replyToId?: string | null): Promise<{ to: string; cc: string[] }> {
+    if (!this.id) throw new Error('replyPeople requires this.id');
+    const info = new ActionInfo('reply_people', Conversation.type, this.id, 'POST');
+    info.bodyParameters = { reply_to: replyToId };
+    return dataManager.callAction<unknown, { to: string; cc: string[] }>(info);
+  }
+
   /** When the newest message was sent — the time a list row shows and sorts by. The hub's row names
    *  it (`latest_message_at`); this computer's row keeps it as `updated_date`. Never the hub's
    *  `updated_date`, which any write to the conversation moves (a read receipt, a member change). */

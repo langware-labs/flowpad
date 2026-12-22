@@ -13,6 +13,7 @@ from flow_sdk.builtin.data_source import DataSource
 from flow_sdk.builtin.message_thread import MessageThread
 from flow_sdk.builtin.source_item import SourceItem
 from flow_sdk.ingest import IngestMode, SourceItemSpec, ingest_items
+from flow_sdk.stream_inbox.conversation_people import reply_people
 from flow_sdk.stream_inbox.outbound import ReplyTarget, resolve_reply_target, send_to
 from flow_sdk.stream_inbox.projection import project_source_item
 
@@ -116,3 +117,28 @@ async def test_a_conversation_that_cannot_be_replied_to_still_lets_a_person_go()
     assert (await Conversation.get_one({"id": conversation.id})).address == ["dana@example.com"]
     with pytest.raises(ValueError, match="last person stays"):
         await conversation.remove_people(["dana@example.com"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_the_address_line_says_who_the_reply_goes_to_and_follows_the_message_it_answers():
+    conversation, src = await _conversation("gmail", "amit@example.com", {"address": "me@example.com"})
+    first = (await conversation.messages())[-1]
+    await conversation.add_people(["dana@example.com"])
+    assert await reply_people(conversation) == {"to": "amit@example.com", "cc": ["dana@example.com"]}
+
+    # Dana writes in the same thread: the next reply is hers, and answering Amit's mail is still his.
+    item = await SourceItem.get_one({"id": first.origin_local.source_item_id})
+    spec = SourceItemSpec(
+        data_source_id=str(src.id), provider="gmail", kind="content.message.email", external_id=f"<{uuid.uuid4().hex}@x>",
+        body="me too", thread_key=item.thread_key, author_external_id="dana@example.com",
+    )
+    report = await ingest_items([spec], mode=IngestMode.for_run(item_count=10_000))
+    await project_source_item(await SourceItem.get_one({"id": report.outcomes[0].entity_id}), source=src, announce=False)
+
+    conversation = await Conversation.get_one({"id": conversation.id})
+    assert await reply_people(conversation) == {"to": "dana@example.com", "cc": ["amit@example.com"]}
+    assert await reply_people(conversation, str(first.id)) == {"to": "amit@example.com", "cc": ["dana@example.com"]}
+
+    await src.delete()
+    assert await reply_people(conversation) == {"to": "", "cc": []}

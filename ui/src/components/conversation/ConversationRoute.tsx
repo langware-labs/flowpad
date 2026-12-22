@@ -152,6 +152,8 @@ export function ConversationRoute() {
   const agentId = currentDock?.viewType === ViewType.CONVERSATION ? currentDock.agentScopeId : null;
 
   const scopeKey = agentId && conversationId ? `${agentId}:${conversationId}` : null;
+  // The message the composer answers, said by the view below: on email it decides the To / Cc line above it.
+  const [answeringId, setAnsweringId] = useState<string | null>(null);
   const [scopeDecision, setScopeDecision] = useState<{ key: string; allowed: boolean | null } | null>(null);
   const scopeAllowed = !scopeKey ? true : scopeDecision?.key === scopeKey ? scopeDecision.allowed : null;
   useEffect(() => {
@@ -362,7 +364,7 @@ export function ConversationRoute() {
   return (
     <div className="flex h-full flex-col">
       {header}
-      {!isMobile && <ParticipantsLine conversation={conversation} typeId={convTypeId} />}
+      {!isMobile && <ParticipantsLine conversation={conversation} typeId={convTypeId} answeringId={answeringId} />}
       <div className="flex min-h-0 flex-1 flex-col">
         <ConversationPanel
           task={task}
@@ -376,6 +378,7 @@ export function ConversationRoute() {
           threadId={threadId}
           onThreadNavigate={handleThreadNavigate}
           agentId={agentId}
+          onAnsweringChange={setAnsweringId}
         />
       </div>
     </div>

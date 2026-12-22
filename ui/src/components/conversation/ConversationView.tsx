@@ -92,7 +92,7 @@ import { SessionEventLine } from './SessionEventLine';
 import { SessionCard } from './SessionCard';
 import { PromptRequestAnswerContext } from './attachment-actions';
 import { LatestScroll } from './LatestScroll';
-import { MessageComposer } from './MessageComposer';
+import { answeredMessageId, MessageComposer } from './MessageComposer';
 import { ConversationActions, ConversationEndedLine } from './ConversationActions';
 import { useImplementPlan } from './useImplementPlan';
 import { useLocalUser } from './useLocalUser';
@@ -187,6 +187,8 @@ interface ConversationViewProps {
   onThreadNavigate?: (threadId: string | null) => void;
   /** Restrict this view and every mutation to one Agent's formal stream inbox. */
   agentId?: string | null;
+  /** Told which message the composer answers (null: the newest). Must be stable. */
+  onAnsweringChange?: (messageId: string | null) => void;
   /** Drawn as one side of a page that holds two conversations on one timeline (a help-desk ticket and its
    *  team conversation): the host places every feed item and owns where the controls and the composer go. */
   embed?: ConversationEmbed | null;
@@ -248,6 +250,7 @@ export function ConversationView({
   threadId,
   onThreadNavigate,
   agentId,
+  onAnsweringChange,
   embed,
 }: ConversationViewProps) {
   const { t } = useLingui();
@@ -981,6 +984,8 @@ export function ConversationView({
       .find((it) => it.kind === ConversationItemKind.POINTER && itemThreadId(it, getFm) === threadId);
     return { title, answerId: newest?.kind === ConversationItemKind.POINTER ? newest.messageId : null };
   }, [threadId, currentThread, channel, channelSpec?.quotes, orderedItems, messagesById]);
+  const answeringId = answeredMessageId(replyTo, threadTarget);
+  useEffect(() => onAnsweringChange?.(answeringId), [answeringId, onAnsweringChange]);
 
   // One row of the feed — a normal bubble or a draft bubble. A stray
   // kind=session_event row (a lifecycle line whose session the feed could not
