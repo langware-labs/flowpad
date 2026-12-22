@@ -25,7 +25,7 @@ from flow_sdk.fs_store.fs_ref import FSRef
 from flow_sdk.fs_store.indexer import FSIndexer, IndexerOptions
 from flow_sdk.fs_store.indexer.walkers.generic import walker_for
 from flow_sdk.fs_store.record_types import RecordType
-from flow_sdk.wiki.run_scope import _load_names, link_scope
+from flow_sdk.wiki.run_scope import LinkLookups, _load_names, link_scope
 from flow_sdk.wiki.service import bind, ensure_default_wiki
 from tests.wiki._seed import seed_doc, seed_wiki_project
 
@@ -170,3 +170,18 @@ async def test_an_index_run_reads_a_projects_names_without_building_its_assets(r
 
     assert built[Docs.get_type()] == 0
     assert all([str(t) for t in names.lookup(doc.name)] == [str(doc.typeid)] for doc in docs)
+
+
+async def test_an_index_run_finds_an_asset_by_its_uname_too(records_root, tmp_path):
+    """A link may name an asset by its uname, which is stored in a column, not in the row's JSON: an index
+    run resolves it as a single save does."""
+    project = await seed_wiki_project(tmp_path)
+    doc = await seed_doc(project, tmp_path, "shown-name")
+    doc.uname = "linked-uname"
+    await doc.save()
+
+    names = await _load_names(project)
+
+    for word in ("shown-name", "linked-uname"):
+        saved = await LinkLookups().project_assets(project, word)
+        assert [str(t) for t in names.lookup(word)] == [str(t) for t in saved] == [str(doc.typeid)], word
