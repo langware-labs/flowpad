@@ -102,6 +102,14 @@ async def _sweep_builds(monkeypatch, size: int) -> int:
     return seen["n"]
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.loop_entity_builds.rules: FAILING? read this tag's rules first;
+#       count a thread with field_values, build no message
+# flowpad:endcapsule tag
+@pytest.mark.long  # 28s on a busy machine: places 22 messages one by one
 @pytest.mark.timeout(TIMEOUT_SECONDS)
 async def test_a_thread_recount_builds_no_message_however_long_the_thread(monkeypatch):
     short = await _recount_builds(monkeypatch, SHORT)
@@ -109,6 +117,14 @@ async def test_a_thread_recount_builds_no_message_however_long_the_thread(monkey
     assert long == short == 0
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.loop_entity_builds.rules: FAILING? read this tag's rules first;
+#       read placed ids with field_values, build no message
+# flowpad:endcapsule tag
+@pytest.mark.long  # 22s on a busy machine: places 22 messages one by one
 @pytest.mark.timeout(TIMEOUT_SECONDS)
 async def test_a_source_sweep_builds_no_message_however_many_are_placed(monkeypatch):
     short = await _sweep_builds(monkeypatch, SHORT)

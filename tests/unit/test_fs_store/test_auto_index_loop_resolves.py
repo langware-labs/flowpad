@@ -59,6 +59,13 @@ async def _indexed_project(node: ComputeNode, mount: Path) -> Project:
     return project
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.loop_item_work.rules: FAILING? read this tag's rules first; keep
+#       the path the scan resolved, resolve stored rows in a thread
+# flowpad:endcapsule tag
 async def test_an_auto_index_resolves_no_path_on_the_loop_per_file_or_stored_row(tmp_path_factory, loop_resolves):
     # Not under ``tmp_path``: that is the records root here, and no project may own files in it.
     outer = tmp_path_factory.mktemp("projects")

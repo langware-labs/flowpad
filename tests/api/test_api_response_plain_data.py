@@ -57,6 +57,13 @@ async def _get_counting_encoder_calls(client: AsyncClient, url: str, **params: s
     return Counted(response.json()["data"], calls)
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.loop_item_work.rules: FAILING? read this tag's rules first; encode
+#       plain data with json.dumps, not jsonable_encoder
+# flowpad:endcapsule tag
 async def test_git_status_encoding_does_not_grow_with_the_changed_files(
     bootstrapped_client, bootstrap_payload, tmp_path: Path
 ):
@@ -73,6 +80,13 @@ async def test_git_status_encoding_does_not_grow_with_the_changed_files(
     assert many.encoder_calls == few.encoder_calls
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.loop_item_work.rules: FAILING? read this tag's rules first; encode
+#       plain data with json.dumps, not jsonable_encoder
+# flowpad:endcapsule tag
 async def test_transcript_encoding_does_not_grow_with_the_entries(bootstrapped_client):
     folder = get_instance_settings().claude_projects_dir / f"plain-data-{uuid.uuid4()}"
     folder.mkdir(parents=True)

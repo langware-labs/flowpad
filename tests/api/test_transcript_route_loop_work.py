@@ -81,6 +81,13 @@ async def _loop_work(client, url: str, path: Path) -> Counter:
     return work
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.loop_item_work.rules: FAILING? read this tag's rules first; parse
+#       and encode a session in a thread
+# flowpad:endcapsule tag
 @pytest.mark.parametrize(
     "url",
     ["/api/v1/workers/claude/{path.stem}/transcript", "/api/v1/transcripts/claude?path={path}"],

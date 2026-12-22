@@ -172,6 +172,13 @@ async def test_an_index_run_reads_a_projects_names_without_building_its_assets(r
     assert all([str(t) for t in names.lookup(doc.name)] == [str(doc.typeid)] for doc in docs)
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.loop_entity_builds.rules: FAILING? read this tag's rules first;
+#       uname is a column, not in the row's JSON
+# flowpad:endcapsule tag
 async def test_an_index_run_finds_an_asset_by_its_uname_too(records_root, tmp_path):
     """A link may name an asset by its uname, which is stored in a column, not in the row's JSON: an index
     run resolves it as a single save does."""
