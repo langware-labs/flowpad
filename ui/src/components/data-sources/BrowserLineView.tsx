@@ -59,8 +59,8 @@ export function BrowserLineView({
             className={cn('flex items-center gap-1', dot === 'warn' ? 'text-amber-600' : 'text-muted-foreground')}
             data-testid={`${testId}-status`}
           >
-            <span className={cn('inline-block size-1.5 rounded-full', DOT_CLASS[dot])} />
-            {word}
+            <span className={cn('inline-block size-1.5 shrink-0 rounded-full', DOT_CLASS[dot])} />
+            <span className="truncate">{word}</span>
           </span>
         </span>
         {button && (

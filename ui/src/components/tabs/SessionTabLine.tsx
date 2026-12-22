@@ -9,7 +9,7 @@ import { useBrowserTabById, useChannelBrowsers } from '@src/components/data-sour
 /** The browser tab a session works in, as one line of its tab card: the browser's name (a click lists its
  *  tabs: New tab, the open ones — another owner's greyed —, Remove), the tab's status, and one button.
  *  Nothing here brings the browser forward except Show tab. */
-export function SessionTabLine({ process }: { process: AgenticProcess }) {
+export function SessionTabLine({ process, bare = false }: { process: AgenticProcess; bare?: boolean }) {
   const { t } = useLingui();
   const { status, project, refresh } = useChannelBrowsers();
   const [tabs, setTabs] = useState<SessionBrowserTabs | null>(null);
@@ -23,7 +23,8 @@ export function SessionTabLine({ process }: { process: AgenticProcess }) {
   const row = status?.browsers.find((b) => b.id === browser);
   if (!browser || !row) return null;
   // Flowpad's own browser that is not running (the person's own browsers are reached by their worker).
-  // A session's reported failure is said as itself (its reason on hover), not as a stopped window.
+  // A reported failure is said with its reason: Failing when the browser itself is not working, a Warning
+  // when its window runs and only a page failed (the backend keeps that one connected, with its error).
   const failing = row.state === 'failing';
   const stopped = row.owner === 'flowpad' && row.state !== 'connected';
 
@@ -52,7 +53,7 @@ export function SessionTabLine({ process }: { process: AgenticProcess }) {
   let button = { label: t`Add tab`, run: () => setListing((v) => !v) };
   if (stopped) {
     dot = failing ? 'warn' : 'off';
-    word = failing ? t`Failing` : t`Not running`;
+    word = failing ? (row.error ? t`Failing · ${row.error}` : t`Failing`) : t`Not running`;
     button = {
       label: t`Open`,
       run: () => run(t`Could not open ${row.name}`, async () => project?.openBrowser(browser, false, '', failing)),
@@ -63,6 +64,10 @@ export function SessionTabLine({ process }: { process: AgenticProcess }) {
     dot = ready ? 'connected' : 'off';
     word = !ready ? tab.detail || t`Opening the tab` : site ? t`${site} · Ready` : t`Ready`;
     button = { label: t`Show tab`, run: show };
+  }
+  if (!stopped && !failing && row.error) {
+    dot = 'warn';
+    word = t`Warning · ${row.error}`;
   }
 
   const options: BrowserLineOption[] = [
@@ -84,9 +89,9 @@ export function SessionTabLine({ process }: { process: AgenticProcess }) {
     <div onPointerDown={(e) => e.stopPropagation()}>
       <BrowserLineView
         testId="session-tab"
-        className="border-t border-border pt-1.5"
+        className={bare ? '' : 'border-t border-border pt-1.5'}
         title={
-          failing && row.error
+          row.error
             ? row.error
             : t`${row.name}: the browser this session works in. Click to change.`
         }

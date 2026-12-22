@@ -422,11 +422,16 @@ def reset_browser(browser: str) -> None:
         _set_browser_pref(key, browser, None)
 
 
-def report_error(browser: str, message: str) -> None:
-    """A session's report that the browser is failing; "" clears it."""
+def report_error(browser: str, message: str, *, checked: bool = False) -> None:
+    """A report that the browser is failing; "" clears it. ``checked``: Flowpad's own check of the browser
+    found it (setup's round trip, the wrong profile), not a session's word about a page it worked on."""
     from flow_sdk.instances.model import utc_now_iso  # noqa: PLC0415
 
-    _set_browser_pref(PREF_ERRORS, browser, {"message": message.strip(), "at": utc_now_iso()} if message.strip() else None)
+    text = message.strip()
+    kept = {"message": text, "at": utc_now_iso()} if text else None
+    if kept and checked:
+        kept["checked"] = True
+    _set_browser_pref(PREF_ERRORS, browser, kept)
 
 
 def record_verified(browser: str, at: str) -> None:
@@ -446,7 +451,7 @@ def record_check(browser: str, worker: str, *, ok: bool, at: str, error: str = "
     if ok:
         record_verified(browser, at)
     else:
-        report_error(browser, report or error)
+        report_error(browser, report or error, checked=True)
 
 
 def worker_title(worker: str) -> str:
@@ -520,7 +525,11 @@ def list_browsers(*, scan: Any = None, unlisted: bool = False, proven: tuple[str
             if proven_at:
                 made["state"] = BrowserState.CONNECTED
             if failure.get("message") and not proven_at > str(failure.get("at") or ""):
-                made.update(state=BrowserState.FAILING, error=str(failure["message"]))
+                # A session's word about a page, on Flowpad's own window that is running: the browser works,
+                # the reason rides along as a warning. A failed check, or any other browser, is failing.
+                made["error"] = str(failure["message"])
+                if failure.get("checked") or row.owner != "flowpad" or row.state != BrowserState.CONNECTED:
+                    made["state"] = BrowserState.FAILING
         return row.model_copy(update=made)
 
     return [mine(row) for row in rows]

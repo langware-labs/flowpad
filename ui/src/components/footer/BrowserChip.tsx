@@ -12,7 +12,7 @@ import { lucideByName } from '@src/lib/lucide-by-name';
 import { formatDay, formatTimeAgo } from '@src/utils/format-time-ago';
 import { InlineRenameInput } from '@src/components/browseable-tree/InlineRenameInput';
 import { useInlineRename } from '@src/components/browseable-tree/use-inline-rename';
-import { Check, Circle, CircleAlert, CircleCheck, CircleDashed, EyeOff, Globe, MoreHorizontal, Pencil } from 'lucide-react';
+import { Check, Circle, CircleAlert, CircleCheck, CircleDashed, EyeOff, Globe, MoreHorizontal, Pencil, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 const POLL_MS = 5000;
@@ -157,6 +157,8 @@ function StateIcon({ browser, testId }: { browser: IBrowser; testId: string }) {
   );
   if (browser.hidden) return mark(EyeOff, t`hidden`);
   if (browser.state === 'failing') return <ErrorChip message={browser.error} />;
+  // Running, but a session reported a page failing in it: a warning, its reason on hover.
+  if (browser.state === 'connected' && browser.error) return mark(TriangleAlert, browser.error, 'text-amber-600');
   if (browser.state === 'connected') return mark(CircleCheck, t`connected`, 'text-green-600 dark:text-green-400');
   if (browser.state === 'ready') return mark(Circle, t`ready`);
   return mark(CircleDashed, browser.needs === 'name' ? t`setup required` : browser.needs === 'extension' ? t`no extension` : t`not installed`);

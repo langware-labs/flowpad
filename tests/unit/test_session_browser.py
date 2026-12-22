@@ -369,6 +369,12 @@ def test_the_browsers_are_one_per_profile(tmp_path, monkeypatch):
     assert shape()[debug][3:] == ("setup_required", "app", "install", False)
     window["chrome_debug"] = "running"
     assert shape()[debug][3::2] == ("connected", "show"), "a window that answers: its button brings it forward"
+    bd.report_error(debug, "the page returned 401")
+    assert (rows()[debug].state, rows()[debug].error) == ("connected", "the page returned 401"), \
+        "a session's word about a page on a running window is a warning: the browser still works"
+    bd.report_error(debug, "Codex did not open the test page", checked=True)
+    assert rows()[debug].state == "failing", "a failed check of the browser is failing"
+    bd.report_error(debug, "")
 
     # The project's actions. The name that sets a browser up selects it when none is selected;
     # renaming one that is set up selects nothing; selecting a browser ends a failure reported on it.

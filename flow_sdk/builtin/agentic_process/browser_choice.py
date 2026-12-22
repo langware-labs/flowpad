@@ -276,7 +276,7 @@ def record_check(process: "AgenticProcess", launch: BrowserLaunch, found: Option
         browser_drivers.report_error(launch.browser, "")
     elif launch.browser:
         where = f"{browser_drivers.name_of(found) or found} ({found})" if found else "a browser that was never set up here"
-        browser_drivers.report_error(launch.browser, f"WRONG_PROFILE: the session's tab is in {where}")
+        browser_drivers.report_error(launch.browser, f"WRONG_PROFILE: the session's tab is in {where}", checked=True)
     return match
 
 

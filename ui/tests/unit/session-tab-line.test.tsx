@@ -108,7 +108,17 @@ describe("a session's browser tab line", () => {
     status = { selected: 'canary:debug', browsers: [{ ...debug, state: 'failing', error }] } as BrowserStatus;
     tab = null;
     line(session(null));
-    await waitFor(() => expect(screen.getByTestId('session-tab-status').textContent).toBe('Failing'));
+    await waitFor(() => expect(screen.getByTestId('session-tab-status').textContent).toBe(`Failing · ${error}`));
     expect(screen.getByTitle(error)).toBeTruthy();
+  });
+
+  it('says a page failure in a running browser as a warning with its reason, and keeps the tab', async () => {
+    const error = 'The served page returned HTTP 401';
+    status = { selected: 'canary:debug', browsers: [{ ...debug, error }] } as BrowserStatus;
+    tab = { state: 'ready', target: 'T1', site: 'docs.google.com', url: 'https://docs.google.com/' } as BrowserTab;
+    line(session('bt1'));
+    await waitFor(() => expect(screen.getByTestId('session-tab-status').textContent).toBe(`Warning · ${error}`));
+    expect(screen.getByTestId('session-tab').dataset.dot).toBe('warn');
+    expect(screen.getByTestId('session-tab-action').textContent).toBe('Show tab');
   });
 });
