@@ -14,7 +14,7 @@ tags:
 - data_management.setup
 description: Where the Flow SDK keeps each kind of data, in what shape, and what is
   the same for every scope and worker.
-version: 3
+version: 4
 ---
 # Data management
 
@@ -25,7 +25,7 @@ Captured from the code and the docs as they are today (`langit capture`). A blue
 ```statements
 tag: data_management.truth
 statements:
-  - text: New statement
+  - text: "There are 3 layers of data: System of record, Disk records, local db index"
     basis: stated
   - text: Disk is the source of truth; the database is an index that can be deleted and rebuilt from disk without data loss.
     basis: proposed
