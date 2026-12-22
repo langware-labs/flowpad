@@ -33,7 +33,7 @@
  * @param {{stop: () => Promise<any>}} opts.uvManager  backend lifecycle owner
  * @param {{info: Function, warn: Function, error: Function}} opts.log
  * @param {(code: number) => void} opts.exit           app.exit
- * @param {() => void} opts.relaunch                   app.relaunch
+ * @param {() => (void|Promise<void>)} opts.relaunch   reopens the app; awaited before the exit
  */
 function createShutdown({ uvManager, log, exit, relaunch }) {
   let running = false;
@@ -75,7 +75,8 @@ function createShutdown({ uvManager, log, exit, relaunch }) {
         running = false;
         if (relaunchRequested) {
           log.info('[shutdown] relaunching after a clean stop');
-          relaunch();
+          // Whatever happens to the relaunch, exit: the window is already hidden.
+          try { await relaunch(); } catch (err) { log.error(`[shutdown] relaunch failed: ${err && err.message}`); }
         }
         exit(0);
       }
