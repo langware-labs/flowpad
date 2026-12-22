@@ -16,8 +16,8 @@ from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpe
 from flow_sdk.sources.testing.double import ChannelDouble, Failing, Taking
 
 #: Messages in a burst: more than one page on every channel (the largest shipped page is 100). Sized to what the
-#: application really does per message once the stream inbox is on (about 0.2 s to place one in its conversation),
-#: so the case holds its cap whether or not an earlier test turned the inbox on.
+#: application really does per message once the StreamInbox projection is on (about 0.2 s to place one in its conversation),
+#: so the case holds its cap whether or not an earlier test turned that projection on.
 BURST = 120
 
 
