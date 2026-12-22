@@ -674,8 +674,12 @@ async def restore(backup_path: str) -> RestoreResult:
     async def _swap_and_reinit() -> None:
         async with db_lifecycle_guard():
             await close_db()
-            shutil.copy2(src, db_path)
-            # The copied file pairs with the OLD inode's sidecars — same
+            # A NEW inode, never a rewrite in place: a connection still open elsewhere keeps the old file
+            # instead of reading one rewritten under it (an in-place copy is a "disk I/O error" there).
+            staged = Path(db_path).with_name(Path(db_path).name + ".restoring")
+            shutil.copy2(src, staged)
+            os.replace(staged, db_path)
+            # The new file must not pair with the OLD inode's sidecars — same
             # "locking protocol" hazard as clear_all_data's unlink path.
             remove_db_sidecars(db_path)
             logger.info(f"Database restored from: {src}")
