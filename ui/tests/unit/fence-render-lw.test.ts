@@ -180,6 +180,17 @@ statements:
     host.remove();
   });
 
+  it('changes a statement\'s basis from its badge, only in an editable card', () => {
+    const commit = vi.fn();
+    const host = render('statements', STATEMENTS, { editable: true, commit });
+    const pick = () => host.querySelectorAll<HTMLSelectElement>('[data-testid="lw-basis"]')[1];
+    pick().value = 'proposed';
+    pick().dispatchEvent(new Event('change'));
+    expect(parseLwBlock('statements', commit.mock.calls[0][0]).statements.map((s) => s.basis)).toEqual(['stated', 'proposed']);
+    expect(pick().dataset.basis).toBe('proposed');
+    expect(render('statements', STATEMENTS).querySelector('select')).toBeNull();
+  });
+
   it('adds a statement from the row at the end, ready to be typed over', () => {
     const commit = vi.fn();
     const host = render('statements', STATEMENTS, { editable: true, commit });
@@ -192,6 +203,22 @@ statements:
     expect(texts(host, 'lw-number')).toEqual(['1', '2', '3']);
     expect(document.activeElement).toBe(host.querySelector('[data-testid="lw-statement-text-2"]'));
     expect(document.getSelection()!.toString()).toBe('New statement');
+    host.remove();
+  });
+
+  it('adds a statement between two others, ready to be typed over', () => {
+    const commit = vi.fn();
+    const host = render('statements', STATEMENTS, { editable: true, commit });
+    document.body.appendChild(host);
+    // One line per gap: none above the first statement.
+    expect(host.querySelectorAll('[data-testid^="lw-statement-insert-"]')).toHaveLength(1);
+    host.querySelector<HTMLButtonElement>('[data-testid="lw-statement-insert-1"]')!.click();
+    expect(parseLwBlock('statements', commit.mock.calls[0][0]).statements.map((s) => s.text)).toEqual([
+      'Remote control is flow connect with a node created locked.',
+      'New statement',
+      'A machine may protect its privileged access with a device passkey.',
+    ]);
+    expect(document.activeElement).toBe(host.querySelector('[data-testid="lw-statement-text-1"]'));
     host.remove();
   });
 
@@ -210,6 +237,7 @@ statements:
     const host = render('statements', STATEMENTS);
     expect(host.querySelector('[data-testid="lw-statement-add"]')).toBeNull();
     expect(host.querySelector('[data-testid^="lw-statement-delete-"]')).toBeNull();
+    expect(host.querySelector('[data-testid^="lw-statement-insert-"]')).toBeNull();
   });
 
   it('draws the sentence as plain text in a read-only doc', () => {

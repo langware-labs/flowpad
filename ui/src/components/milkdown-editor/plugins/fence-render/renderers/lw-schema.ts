@@ -80,11 +80,15 @@ const noIdNoRequirements = (value: unknown, ctx: z.RefinementCtx) => {
   }
 };
 
+/** Who stands behind a statement: `stated` by the owner, `proven`, or `proposed` for the owner to accept. */
+export const LW_BASES = ['stated', 'proven', 'proposed'] as const;
+export type LwBasis = (typeof LW_BASES)[number];
+
 const statement = z.unknown().superRefine(noIdNoRequirements).pipe(
   z
     .object({
       text: sentence,
-      basis: z.enum(['stated', 'proven', 'proposed']).optional(),
+      basis: z.enum(LW_BASES).optional(),
       issues: z.array(sentence).optional(),
       about: z.array(about).optional(),
     })
@@ -121,7 +125,7 @@ export type LwFileRef = Omit<BreadcrumbSite, 'note'>;
 
 export interface LwStatement {
   text: string;
-  basis?: 'stated' | 'proven' | 'proposed';
+  basis?: LwBasis;
   /** What in today's code violates the statement. Empty means it passes. */
   issues: string[];
   about: LwFileRef[];

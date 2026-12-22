@@ -1,6 +1,7 @@
 // An edit made on a statements card, written into the block's YAML (docs/lw.md).
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
+import { applyCardEdit } from '@src/components/milkdown-editor/plugins/fence-render/renderers/card-edit';
 import { applyLwEdit } from '@src/components/milkdown-editor/plugins/fence-render/renderers/lw-edit';
 
 const BLOCK = `tag: machine_access.model # the model
@@ -17,6 +18,16 @@ describe('editing a statement on its card', () => {
   it('changes that sentence and leaves the rest of the block as it was, comments included', () => {
     const next = applyLwEdit(BLOCK, { kind: 'text', statement: 1, text: 'A machine has exactly one id.' });
     expect(next).toBe(BLOCK.replace('A machine has one id.', 'A machine has exactly one id.'));
+  });
+
+  it('changes a statement\'s basis and nothing else, comments included', () => {
+    const next = applyLwEdit(BLOCK, { kind: 'basis', statement: 0, basis: 'proposed' });
+    expect(next).toBe(BLOCK.replace('basis: stated #', 'basis: proposed #'));
+  });
+
+  it('changes the tag of the block and nothing else, comments included', () => {
+    const next = applyCardEdit(BLOCK, 'tag', 'machine_access.remote');
+    expect(next).toBe(BLOCK.replace('tag: machine_access.model #', 'tag: machine_access.remote #'));
   });
 
   it('writes a long sentence on one line, as typed', () => {

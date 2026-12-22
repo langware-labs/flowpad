@@ -1,5 +1,5 @@
 /**
- * An edit to one field of a `card` block, made from its card.
+ * An edit to one top-level field of a block, made from its card: a `card`'s field, a statements block's tag.
  *
  * Like `lw-edit.ts`, it goes through `yaml`'s Document API: only the edited
  * value changes; comments, key order and quoting of everything else survive,

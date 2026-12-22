@@ -1,4 +1,4 @@
-import { forwardRef, Fragment, useMemo, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, Fragment, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Plus, Tag as TagIcon, X, Zap } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
@@ -152,9 +152,9 @@ function useConversationAutomations(conversationId: string | null | undefined, e
 
 export { tagChipStyle };
 
-/** The tags under `root` as a tree: each node with its depth, intermediates included. */
+/** The tags under `root` (`''`: all of them) as a tree: each node with its depth, intermediates included. */
 export function treeRows(names: string[], root: string): Array<{ name: string; depth: number }> {
-  const tree = tagTree(names.filter((name) => tagIsWithin(name, root)));
+  const tree = tagTree(names.filter((name) => !root || tagIsWithin(name, root)));
   const rows: Array<{ name: string; depth: number }> = [];
   const walk = (parent: string, depth: number) => {
     for (const child of tree[parent] ?? []) {
@@ -194,7 +194,13 @@ type TagTreeMode =
       onToggle: (name: string, on: boolean) => void;
       optionTestId: string;
     }
-  | { onSelect: (name: string) => void; selected: string | null; rowTestId: (name: string) => string };
+  | {
+      onSelect: (name: string) => void;
+      selected: string | null;
+      /** Scroll the list, never the page, to the selected row. */
+      revealSelected?: boolean;
+      rowTestId: (name: string) => string;
+    };
 
 export function TagTreeList({
   rows,
@@ -218,9 +224,17 @@ export function TagTreeList({
   'data-testid'?: string;
 } & TagTreeMode) {
   const colors = useTagColors();
+  const list = useRef<HTMLUListElement>(null);
+  const selectedRow = useRef<HTMLDivElement>(null);
+  const reveal = 'onSelect' in mode && mode.revealSelected ? mode.selected : null;
+  useEffect(() => {
+    if (!reveal || !list.current || !selectedRow.current) return;
+    const below = selectedRow.current.getBoundingClientRect().bottom - list.current.getBoundingClientRect().bottom;
+    if (below > 0) list.current.scrollTop += below + list.current.clientHeight / 2;
+  }, [reveal, rows]);
   const all = root ? [{ name: root, depth: 0 }, ...rows.map((row) => ({ ...row, depth: row.depth + 1 }))] : rows;
   return (
-    <ul className={className} data-testid={testId}>
+    <ul ref={list} className={className} data-testid={testId}>
       {all.map(({ name, depth }) => {
         const body = (
           <>
@@ -247,6 +261,7 @@ export function TagTreeList({
               </label>
             ) : (
               <div
+                ref={mode.selected === name ? selectedRow : undefined}
                 role="button"
                 tabIndex={0}
                 data-testid={mode.rowTestId(name)}

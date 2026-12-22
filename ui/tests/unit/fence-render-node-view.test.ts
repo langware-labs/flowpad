@@ -6,7 +6,8 @@
  */
 
 import { createFenceModePlugin } from '@src/components/milkdown-editor/plugins/fence-render/fence-mode';
-import { fenceNodeViewConstructor } from '@src/components/milkdown-editor/plugins/fence-render/node-view';
+import { createFenceNodeViewConstructor, fenceNodeViewConstructor } from '@src/components/milkdown-editor/plugins/fence-render/node-view';
+import { NO_HOST_SERVICES, type FenceHostServices } from '@src/components/milkdown-editor/plugins/fence-render/host-services';
 import {
   clearFenceRenderers,
   registerFenceRenderer,
@@ -441,6 +442,45 @@ describe('a renderer with extra views and a tag', () => {
     const tabs = [...block(v)!.querySelectorAll('.fence-render-tabs > button')].map((node) => node.textContent);
     expect(tabs).toEqual(['Stub', 'issues1', 'references2', 'Code']);
     expect(block(v)!.querySelector('[data-testid="fence-render-tag"] [title]')!.getAttribute('title')).toBe('docs.stub.block');
+  });
+
+  it('opens the tag tree from the chip, writes the picked tag and draws the card again', async () => {
+    const render = vi.fn((code: string, host: HTMLElement) => void (host.textContent = code));
+    registerFenceRenderer({
+      language: 'stub',
+      tabLabel: 'Stub',
+      render,
+      chrome: (code) => ({ tag: code }),
+      retag: (_code, tag) => tag,
+    });
+    const pickTag = vi.fn<NonNullable<FenceHostServices['pickTag']>>();
+    const open = (editable: boolean) =>
+      new EditorView(document.body.appendChild(document.createElement('div')), {
+        state: EditorState.create({
+          doc: schema.nodes.doc.create(null, [para('x'), fence('stub', 'docs.old')]),
+          plugins: [createFenceModePlugin()],
+        }),
+        nodeViews: { code_block: createFenceNodeViewConstructor(() => ({ ...NO_HOST_SERVICES, pickTag })) },
+        editable: () => editable,
+      });
+    const chip = () => block(view!)!.querySelector<HTMLElement>('[data-testid="fence-render-tag"]')!;
+
+    view = open(false);
+    await settle();
+    expect(chip().tagName).toBe('SPAN');
+    view.destroy();
+
+    view = open(true);
+    await settle();
+    chip().click();
+    expect(pickTag).toHaveBeenCalledWith(chip(), 'docs.old', expect.any(Function));
+
+    pickTag.mock.calls[0][2]('docs.new');
+    await settle();
+    expect(view.state.doc.lastChild!.textContent).toBe('docs.new');
+    expect(chip().querySelector('[title]')!.getAttribute('title')).toBe('docs.new');
+    // The card keeps its own copy of the source: a stale one would write the old tag back.
+    expect(render.mock.calls.at(-1)![0]).toBe('docs.new');
   });
 
   const order = (v: EditorView) => {

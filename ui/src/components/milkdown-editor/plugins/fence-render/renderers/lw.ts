@@ -31,10 +31,13 @@ import { Plus, Trash2 } from 'lucide-react';
 import { registerFenceRenderer, type FenceChrome, type FenceRenderContext, type FenceRenderer } from '../registry';
 import { ensureBreadcrumbContext, peekBreadcrumbContext } from './breadcrumb-context';
 import { formatSiteLabel } from './breadcrumb-schema';
+import { applyCardEdit } from './card-edit';
 import { editable, el, iconMarkup } from './dom';
 import { applyLwEdit, type LwEdit } from './lw-edit';
 import {
+  LW_BASES,
   parseLwBlock,
+  type LwBasis,
   type LwBlock,
   type LwBlockKind,
   type LwFileRef,
@@ -75,10 +78,22 @@ function fileChips(statement: LwStatement, root: string | null, ctx: FenceRender
   return chips;
 }
 
-function basisBadge(statement: LwStatement): HTMLElement | null {
+/** A statement's basis. With `pick` (an editable card) the badge is a dropdown that changes it. */
+function basisBadge(statement: LwStatement, pick?: (basis: LwBasis) => void): HTMLElement | null {
   if (!statement.basis) return null;
-  const word = { stated: t`stated`, proven: t`proven`, proposed: t`proposed` }[statement.basis];
-  const badge = el('span', 'lw-card-badge', word);
+  const words = { stated: t`stated`, proven: t`proven`, proposed: t`proposed` };
+  if (pick) {
+    const select = el('select', 'lw-card-badge');
+    select.setAttribute('data-testid', 'lw-basis');
+    select.setAttribute('aria-label', t`Change state`);
+    select.title = t`Change state`;
+    select.dataset.basis = statement.basis;
+    LW_BASES.forEach((basis) => select.appendChild(new Option(words[basis], basis)));
+    select.value = statement.basis;
+    select.addEventListener('change', () => pick(select.value as LwBasis));
+    return select;
+  }
+  const badge = el('span', 'lw-card-badge', words[statement.basis]);
   badge.dataset.basis = statement.basis;
   return badge;
 }
@@ -240,10 +255,22 @@ function dragByNumber(node: HTMLElement, index: number, edit: (change: LwEdit) =
   });
 }
 
+/** The line between two statements, shown on hover: a click adds one there. */
+function insertLine(index: number, edit: (change: LwEdit) => void): HTMLElement {
+  const insert = el('button', 'lw-card-insert');
+  insert.type = 'button';
+  insert.setAttribute('data-testid', `lw-statement-insert-${index}`);
+  insert.setAttribute('aria-label', t`Add statement here`);
+  insert.title = t`Add statement here`;
+  insert.innerHTML = ADD_ICON;
+  insert.addEventListener('click', () => edit({ kind: 'add', text: t`New statement`, at: index }));
+  return insert;
+}
+
 /**
  * The Statements view: each sentence and its basis. In an editable host a
- * sentence is click-to-edit, each statement can be deleted (while more than one
- * is left) or dragged to a new place, and a row at the end adds one.
+ * sentence is click-to-edit, its basis is picked on its badge, each statement can be deleted (while more than one
+ * is left) or dragged to a new place, and one is added between two others or from the row at the end.
  */
 function statementsView(block: LwBlock, ctx: FenceRenderContext, edit: (change: LwEdit) => void): HTMLElement {
   const deletable = ctx.editable && block.statements.length > 1;
@@ -258,10 +285,11 @@ function statementsView(block: LwBlock, ctx: FenceRenderContext, edit: (change: 
         (text) => edit({ kind: 'text', statement: index, text }),
         { multiline: true },
       ),
-      [basisBadge(statement)],
+      [basisBadge(statement, ctx.editable ? (basis) => edit({ kind: 'basis', statement: index, basis }) : undefined)],
       [],
       index + 1,
     );
+    if (ctx.editable && index > 0) node.appendChild(insertLine(index, edit));
     if (deletable) {
       dragByNumber(node, index, edit);
       const remove = el('button', 'lw-card-delete');
@@ -403,10 +431,14 @@ function draw(kind: LwBlockKind, source: string, host: HTMLElement, ctx: FenceRe
     draw(kind, next, host, ctx);
     // The delete button is gone with its row: hand focus to the document, so undo reaches the edit.
     if (change.kind === 'delete') ctx.focusDocument?.();
+    // The badge was redrawn: keep the keyboard on it.
+    if (change.kind === 'basis') {
+      host.querySelectorAll('[data-testid="lw-statement"]')[change.statement]?.querySelector('select')?.focus();
+    }
     if (change.kind === 'add') {
       // The new statement is there to be typed over: put the caret in it, all of it selected.
       const fields = host.querySelectorAll<HTMLElement>('[data-testid^="lw-statement-text-"]');
-      const field = fields[fields.length - 1];
+      const field = fields[change.at ?? fields.length - 1];
       field?.focus();
       if (field) field.ownerDocument.getSelection()?.selectAllChildren(field);
     }
@@ -447,6 +479,7 @@ const RENDERERS: FenceRenderer[] = [
     layout: 'block',
     render: (code, host, ctx) => renderLwCard('statements', code, host, ctx),
     chrome: (code) => lwChrome('statements', code),
+    retag: (code, tag) => applyCardEdit(code, 'tag', tag),
   },
   { language: 'test_debug', tabLabel: 'Test debug', layout: 'block', render: renderTestDebugCard },
 ];

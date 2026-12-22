@@ -112,6 +112,8 @@ export interface FenceRenderer {
    * the row the last good render left.
    */
   chrome?(code: string): FenceChrome;
+  /** The source with the block's tag changed to `tag`. Absent: the tag chip is only a label. */
+  retag?(code: string, tag: string): string;
 }
 
 const RENDERERS = new Map<string, FenceRenderer>();

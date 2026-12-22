@@ -8,12 +8,16 @@
 
 import { isScalar, isSeq, parseDocument, Scalar } from 'yaml';
 
+import type { LwBasis } from './lw-schema';
+
 /** What a statements card can change in its block. */
 export type LwEdit =
   /** Replace one statement's sentence. `statement` is its index in the block's `statements` list. */
   | { kind: 'text'; statement: number; text: string }
-  /** Add a statement at the end of the list. */
-  | { kind: 'add'; text: string }
+  /** Change one statement's basis (picked on its badge). */
+  | { kind: 'basis'; statement: number; basis: LwBasis }
+  /** Add a statement: before the one at index `at`, or at the end of the list. */
+  | { kind: 'add'; text: string; at?: number }
   /** Remove a statement, with its issues and files. A block keeps at least one. */
   | { kind: 'delete'; statement: number }
   /** Move a statement, with its issues and files, from index `from` to index `to` (dragged on the card). */
@@ -34,7 +38,8 @@ export function applyLwEdit(source: string, edit: LwEdit): string {
 
   if (edit.kind === 'add') {
     // A statement added on the card is the owner's: `stated`.
-    statements.add(doc.createNode({ text: edit.text, basis: 'stated' }));
+    const items = statements.items;
+    items.splice(edit.at ?? items.length, 0, doc.createNode({ text: edit.text, basis: 'stated' }));
   } else if (edit.kind === 'move') {
     const items = statements.items;
     const { from, to } = edit;
@@ -44,6 +49,11 @@ export function applyLwEdit(source: string, edit: LwEdit): string {
   } else if (edit.kind === 'delete') {
     // An empty list is not a block; the last statement goes with the block (Code tab, `flow tag drop`).
     if (statements.items.length < 2 || !statements.delete(edit.statement)) return source;
+  } else if (edit.kind === 'basis') {
+    // The scalar keeps its node, so a comment on its line stays put.
+    const node = statements.getIn([edit.statement, 'basis'], true);
+    if (!isScalar(node)) return source;
+    node.value = edit.basis;
   } else {
     const node = statements.getIn([edit.statement, 'text'], true);
     if (!isScalar(node) || typeof node.value !== 'string') return source;

@@ -241,9 +241,11 @@ The editor draws each block as a card ([renderable-fences.md](renderable-fences.
   a chip at the end of the tab row (its last part; the whole tag on hover).
 - **Editing.** In Editor mode a click on a sentence makes it editable in place. A statement may run
   over several lines: Enter is a new line, a click away or Cmd/Ctrl+Enter keeps the change, Escape
-  drops it, and the typed text goes into the block as it is. A row at the end of the Statements tab adds a
-  statement, and each statement has a delete control on hover (the last one stays; undo brings one back). Tags,
-  dependencies, issues and files are changed with `flow tag put` or on the Code tab.
+  drops it, and the typed text goes into the block as it is. A click on a statement's badge changes its
+  state (`stated`, `proven` or `proposed`). A row at the end of the Statements tab adds a
+  statement, a line with a plus between two statements (on hover) adds one there, and each statement has a delete control on hover (the last one stays; undo brings one back). A click on
+  the block's tag opens the tag tree; the tag picked replaces it in the block and in the header's `tags`, and
+  a `depends_on` that names the old tag is left as it is (`flow tag check` reports it). Dependencies, issues and files are changed with `flow tag put` or on the Code tab.
 - **`test_debug` block.** Its bound tests and when it was proven first, then the rules with `pass` or
   their issues and a chip per file.
 

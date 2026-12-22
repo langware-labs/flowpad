@@ -75,6 +75,7 @@ import './plugins/fence-render/fence-render.css';
 import { configureRefractor } from './plugins/prism-languages';
 import { fenceRenderPlugins, fenceHostServicesCtx, type FenceHostServices } from './plugins/fence-render';
 import { changeMarksKey, changeMarksPlugin, type ChangeMark } from './plugins/change-marks';
+import { TagSelector } from '@src/components/tags/TagSelector';
 import { docTagsKey, docTagsPlugin, type DocTags } from './plugins/doc-tags';
 import {
   commentSlot,
@@ -252,6 +253,8 @@ interface MilkdownEditorProps {
   commentLayer?: CommentLayer;
   /** The file header's `tag` and `depends_on`, drawn as chips under the title. */
   docTags?: DocTags;
+  /** A block's tag was changed on its chip: the host keeps the file header's `tags` in step. Absent: a tag is only a label. */
+  onBlockTagChange?: (from: string, to: string) => void;
   /**
    * Optional outer ref that mirrors the internal editor instance. Lets host
    * components (e.g. the wiki toolbar) issue ProseMirror transactions like
@@ -1153,7 +1156,9 @@ function MilkdownEditorInner({
   changeMarks,
   commentLayer,
   docTags,
+  onPickTag,
 }: MilkdownEditorProps & {
+  onPickTag?: FenceHostServices['pickTag'];
   onActiveStateChange?: (s: ActiveState) => void;
   onSelectionRectChange?: (r: SelectionRect | null) => void;
   editorRef?: React.MutableRefObject<Editor | null>;
@@ -1265,6 +1270,8 @@ function MilkdownEditorInner({
             previewFile: (path, options) => hostServicesRef.current.previewFile(path, options),
             documentProjectRoot: () => hostServicesRef.current.documentProjectRoot(),
             projectRootById: (id) => hostServicesRef.current.projectRootById(id),
+            // Tags are a desktop feature: the hub has no tag names to list.
+            pickTag: dataContext.caps.localFiles ? onPickTag : undefined,
           });
           ctx.update(editorViewOptionsCtx, (prev) => ({
             ...prev,
@@ -1590,6 +1597,7 @@ export function MilkdownEditor({
   initialLine,
   direction,
   docTags,
+  onBlockTagChange,
   scrollKey,
 }: MilkdownEditorProps) {
   const isReadOnly = editorMode === 'view' || editorMode === 'review';
@@ -1597,6 +1605,7 @@ export function MilkdownEditor({
   const [selectionRect, setSelectionRect] = useState<SelectionRect | null>(null);
   const [linkPopup, setLinkPopup] = useState<LinkPopupState | null>(null);
   const [changeBox, setChangeBox] = useState<ChangeBoxState | null>(null);
+  const [tagPick, setTagPick] = useState<{ anchor: HTMLElement; tag: string; onPick: (tag: string) => void } | null>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const internalEditorRef = useRef<Editor | null>(null);
   const editorRef = externalEditorRef ?? internalEditorRef;
@@ -1910,6 +1919,11 @@ export function MilkdownEditor({
             changeMarks={changeMarks}
             commentLayer={commentLayer}
             docTags={docTags}
+            onPickTag={
+              onBlockTagChange &&
+              ((anchor, tag, onPick) =>
+                setTagPick((open) => (open?.anchor === anchor ? null : { anchor, tag, onPick })))
+            }
           />
         </div>
       </div>
@@ -1925,6 +1939,18 @@ export function MilkdownEditor({
         />
       )}
       {changeBox && !isReadOnly && <ChangeBox state={changeBox} onAdd={handleAddChange} onClose={closeChangeBox} />}
+      {tagPick && !isReadOnly && (
+        <TagSelector
+          anchor={tagPick.anchor}
+          tag={tagPick.tag}
+          onPick={(tag) => {
+            tagPick.onPick(tag);
+            onBlockTagChange?.(tagPick.tag, tag);
+            markEditIntent();
+          }}
+          onClose={() => setTagPick(null)}
+        />
+      )}
       {linkPopup && (
         <LinkPopup
           state={linkPopup}

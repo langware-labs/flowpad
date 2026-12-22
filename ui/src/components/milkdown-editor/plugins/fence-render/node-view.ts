@@ -328,7 +328,8 @@ class FenceRenderNodeView implements NodeView {
 
   /** Redraw the extra tabs and the tag chip when the block's chrome changed. */
   private syncChrome(chrome: FenceChrome): void {
-    const key = JSON.stringify(chrome);
+    const pickTag = this.view.editable && this.renderer.retag ? this.getHost().pickTag : undefined;
+    const key = JSON.stringify([chrome, !!pickTag]);
     if (key === this.chromeKey) return;
     this.chromeKey = key;
 
@@ -351,7 +352,15 @@ class FenceRenderNodeView implements NodeView {
     this.tagChip = null;
     if (chrome.tag) {
       // The app's own tag chip, as markup: a NodeView has no React tree to mount it in.
-      this.tagChip = document.createElement('span');
+      const { tag } = chrome;
+      const chip = document.createElement(pickTag ? 'button' : 'span');
+      if (pickTag) {
+        chip.setAttribute('type', 'button');
+        chip.setAttribute('aria-haspopup', 'dialog');
+        chip.setAttribute('aria-label', t`Change tag ${tag}`);
+        chip.addEventListener('click', () => pickTag(chip, tag, this.retag));
+      }
+      this.tagChip = chip;
       this.tagChip.className = 'fence-render-tag';
       this.tagChip.setAttribute('data-testid', 'fence-render-tag');
       this.tagChip.innerHTML = tagChipMarkup(chrome.tag, 'lg');
@@ -360,6 +369,15 @@ class FenceRenderNodeView implements NodeView {
     }
     this.markTabs();
   }
+
+  /** Write the tag picked for the block. The card did not make this edit, so unlike its own it is drawn again. */
+  private retag = (tag: string): void => {
+    const next = this.renderer.retag?.(this.node.textContent, tag);
+    if (next == null) return;
+    this.write(next, false);
+    // Now, not after the typing delay: until then the card holds the old source, and an edit on it would write the old tag back.
+    this.scheduleRender(0);
+  };
 
   /** The row's own buttons: move up, move down, delete — delete asks first, in place. */
   private drawActions(confirming = false): void {
@@ -486,16 +504,19 @@ class FenceRenderNodeView implements NodeView {
     if (at) this.view.dispatch(this.view.state.tr.delete(at.pos, at.pos + at.node.nodeSize));
   }
 
+  /** An edit the card made, and has already drawn. */
+  private commit = (rawSource: string): void => this.write(rawSource, true);
+
   /**
    * Replace the fence's source text from inside the render pane.
    *
-   * Marks the new text as already-rendered *before* dispatching: the resulting
+   * `drawn` marks the new text as already-rendered *before* dispatching: the resulting
    * `update()` then finds nothing to do and skips the re-render, so interactive
    * DOM (and the user's focus in it) survives the commit. Without that guard,
    * every keystroke in an inline field would tear down the field it was typed
    * into.
    */
-  private commit = (rawSource: string): void => {
+  private write(rawSource: string, drawn: boolean): void {
     // Defence in depth: a renderer is expected to hide its controls when the
     // host is read-only, but the render pane is outside ProseMirror's own
     // editable check, so refuse the write here too.
@@ -514,11 +535,13 @@ class FenceRenderNodeView implements NodeView {
     const node = state.doc.nodeAt(pos);
     if (!node || node.type !== this.node.type) return;
 
-    // Record the full signature, not just the source: a commit during the very
-    // first render would otherwise leave the theme/editable halves unset, and
-    // that mismatch alone would trigger a redundant re-render.
-    this.renderedSignature = this.signature(nextSource);
-    this.lastRenderFailed = false;
+    if (drawn) {
+      // Record the full signature, not just the source: a commit during the very
+      // first render would otherwise leave the theme/editable halves unset, and
+      // that mismatch alone would trigger a redundant re-render.
+      this.renderedSignature = this.signature(nextSource);
+      this.lastRenderFailed = false;
+    }
     // Invalidate any render still in flight. A renderer may commit from inside
     // its own `render()` call; without this, that render would resume after the
     // await and overwrite `renderedCode` with the pre-commit text, defeating the
@@ -540,7 +563,7 @@ class FenceRenderNodeView implements NodeView {
     } catch {
       // not a valid block: the row stays as the last good render left it
     }
-  };
+  }
 
   private applyMode(): void {
     const showCode = this.mode === 'code';

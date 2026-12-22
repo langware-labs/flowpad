@@ -62,6 +62,15 @@
   margin-inline-end: 0.5rem;
 }
 
+.milkdown-editor-wrapper button.fence-render-tag {
+  border-radius: 9999px;
+  cursor: pointer;
+}
+
+.milkdown-editor-wrapper button.fence-render-tag:hover {
+  background: hsl(var(--muted));
+}
+
 .milkdown-editor-wrapper .fence-render-actions {
   display: inline-flex;
   align-items: center;
@@ -688,6 +697,7 @@
 }
 
 .milkdown-editor-wrapper .lw-card-row {
+  position: relative; /* holds `.lw-card-insert` */
   padding: 0.4375rem 0;
   border-top: 1px solid hsl(var(--border) / 0.5);
 }
@@ -728,6 +738,23 @@
 .milkdown-editor-wrapper .lw-card-badge[data-verdict='pass'] {
   color: hsl(142 60% 40%);
   border-color: hsl(142 60% 40% / 0.5);
+}
+
+/* An editable basis is a dropdown that looks like the badge it replaces. */
+.milkdown-editor-wrapper select.lw-card-badge {
+  appearance: none;
+  field-sizing: content;
+  background: transparent;
+  cursor: pointer;
+}
+
+.milkdown-editor-wrapper select.lw-card-badge:hover {
+  background: hsl(var(--muted));
+}
+
+.milkdown-editor-wrapper select.lw-card-badge option {
+  color: hsl(var(--foreground));
+  background: hsl(var(--background));
 }
 
 /* A statement's basis: the owner said it (green), or it is offered for the owner to accept (blue). */
@@ -861,6 +888,34 @@
 
 .milkdown-editor-wrapper .lw-card-row.lw-card-drop {
   box-shadow: inset 0 2px 0 hsl(var(--primary));
+}
+
+/* The line between two statements that adds one there. The strip stays inside the rows' padding, so it
+   never covers a sentence; the line is inset, to read apart from the full-width line of a drop. */
+.milkdown-editor-wrapper .lw-card-insert {
+  position: absolute;
+  inset: -8px 2rem auto; /* 15px tall from here: its middle pixel is the row's border */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 15px;
+  background: linear-gradient(hsl(var(--primary)), hsl(var(--primary))) center / 100% 1px no-repeat;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.milkdown-editor-wrapper .lw-card-insert:hover,
+.milkdown-editor-wrapper .lw-card-insert:focus-visible {
+  opacity: 1;
+}
+
+.milkdown-editor-wrapper .lw-card-insert svg {
+  width: 1rem;
+  height: 1rem;
+  padding: 0.125rem;
+  border-radius: 999px;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
 }
 
 /* Where a dragged block will land: a line between two top-level blocks. */
