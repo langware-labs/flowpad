@@ -249,9 +249,11 @@ class TestAttentionFastLane:
         monkeypatch.setattr(poller, "_run_poll", _fake_run_poll)
         first = await _source(provider="telegram", config={}, account_key=f"@bot-{uuid.uuid4().hex[:8]}")
         await first.request_poll_action()
+        t0 = _time.monotonic()
+        while not polled and _time.monotonic() - t0 < 5:
+            await asyncio.sleep(0.02)
         # The loop has now read the schedule and is waiting on it: the only
         # edge it knows is `first`'s next round, a full cadence away.
-        await asyncio.sleep(0.2)
         assert polled == [str(first.id)], "the armed source is polled once up front"
 
         second = await _source(provider="telegram", config={}, account_key=f"@bot-{uuid.uuid4().hex[:8]}")
