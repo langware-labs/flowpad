@@ -49,7 +49,7 @@ class VoiceFileSource(VoiceChannel):
         history=History.NONE,
         threads=Threads.CONVERSATION,
         thread_read=False,
-        send_new=True,
+        send_new=False,  # a first message on a line would be a call
         reply=False,
         send_into_thread=True,
         recipients_max=1,

@@ -12,6 +12,7 @@ import {
   EMAIL_RE,
   filterContacts,
   isChannelOnly,
+  participantByEmail,
   participantFromContact,
   participantFromProfile,
   participantOn,
@@ -60,8 +61,7 @@ interface ContactPickerProps {
    *  shown, not pickable, with the reason — an existing conversation is bound to its own channel. */
   channelContacts?: 'pick' | 'disabled';
   /** The channel the message goes out on: only the people it reaches are listed, as it addresses them. `null` is
-   *  Flowpad itself. Left out: everybody, per `channelContacts`. A channel's conversation starts with ONE person:
-   *  on one, no more can be picked, and no group, team or deployment is offered. */
+   *  Flowpad itself. Left out: everybody, per `channelContacts`. */
   on?: ContactChannel | null;
   /** Controls beside the input (the channel, the address book). They stay on its line while the list is open. */
   trailing?: ReactNode;
@@ -80,12 +80,12 @@ export function ContactPicker({
   value,
   onChange,
   excludeUserId,
-  max: maxPicked,
+  max,
   disabled,
   enabled = true,
   placeholder = 'Search by name or email — Enter to add',
   testId = 'contact-input',
-  includeGroups: withGroups = true,
+  includeGroups = true,
   includeTeams = false,
   includeDeployments = false,
   taken,
@@ -94,7 +94,10 @@ export function ContactPicker({
   trailing,
 }: ContactPickerProps) {
   const [filterText, setFilterText] = useState('');
-  const typedEmail = filterText.trim();
+  const trimmed = filterText.trim();
+  const typedEmail = normalizeEmail(trimmed);
+  // Somebody typed as an email, on the channel in hand; null when it is no email, or the channel takes none.
+  const typed = typedEmail && EMAIL_RE.test(typedEmail) ? participantByEmail(typedEmail, null, on) : null;
   const [listOpen, setListOpen] = useState(false);
   const { t } = useLingui();
   const { openTeam } = useOrgRoute();
@@ -105,13 +108,11 @@ export function ContactPicker({
 
   const { contacts: everyone } = useContacts(excludeUserId, enabled);
   const contacts = useMemo(() => contactsOn(everyone, on), [everyone, on]);
-  const max = on ? 1 : maxPicked;
-  const includeGroups = withGroups && !on;
   const recent = useRecentContacts(contacts, enabled);
   const { groups } = useContactsGroups(enabled && includeGroups);
-  const { teams } = useTeamSuggestions(enabled && includeTeams && !on);
+  const { teams } = useTeamSuggestions(enabled && includeTeams);
   const TeamIcon = iconForType(Team.type);
-  const { deployments } = useDeploymentSuggestions(enabled && includeDeployments && !on);
+  const { deployments } = useDeploymentSuggestions(enabled && includeDeployments);
 
   const filteredContacts = useMemo(() => filterContacts(contacts, filterText), [contacts, filterText]);
   const filteredGroups = useMemo(
@@ -137,15 +138,6 @@ export function ContactPicker({
   };
   const addContact = (u: User) => add(participantOn(u, on));
 
-  // Somebody typed as an email, on the channel in hand; null when it is no email, or the channel takes none.
-  const typedPerson = (text: string): ConversationParticipant | null => {
-    const email = normalizeEmail(text) || '';
-    if (!EMAIL_RE.test(email) || (on && !on.byEmail)) return null;
-    return on ? { name: email, channel: on.channel, address: email } : { email, name: null };
-  };
-
-  const addFreeFormEmail = () => add(typedPerson(filterText));
-
   // A group may hold people known only on a channel: a Flowpad conversation cannot take them.
   const membersOf = (group: ContactsGroup) =>
     (group.contacts ?? []).filter((p) => on === undefined || !p.channel || p.email || p.user_id);
@@ -167,8 +159,6 @@ export function ContactPicker({
 
   const addDeployment = (deployment: DeploymentSuggestion) => add(deploymentParticipant(deployment));
 
-  const trimmed = filterText.trim();
-  const typed = typedPerson(trimmed);
   const showList = !isFull && (trimmed.length > 0 || listOpen);
   const listSource = trimmed.length > 0 ? filteredContacts : contacts;
   // The open, unfiltered list starts with the people last talked to, then a line, then everyone else.
@@ -273,7 +263,7 @@ export function ContactPicker({
       ))}
     </div>
   );
-  const input = !isFull && (
+  const input = (
     <Input
       placeholder={placeholder}
       value={filterText}
@@ -282,7 +272,7 @@ export function ContactPicker({
       onBlur={() => {
         // Moving on from a complete email adds it, as Enter would: the person typed who they
         // meant and went to the next field. A partial name is left for the list.
-        addFreeFormEmail();
+        add(typed);
         setTimeout(() => setListOpen(false), 150);
       }}
       onKeyDown={(e) => {
@@ -295,29 +285,26 @@ export function ContactPicker({
         if (filteredContacts.length === 1) {
           addContact(filteredContacts[0]);
         } else {
-          addFreeFormEmail();
+          add(typed);
         }
       }}
       disabled={disabled}
       data-testid={testId}
     />
   );
+  // With nobody left to add, the chips take the input's place.
+  const field = isFull ? chips : input;
 
   return (
     <div className="flex flex-col gap-1.5">
+      {!isFull && chips}
       {trailing ? (
-        <>
-          {!isFull && chips}
-          <div className="flex items-center gap-2">
-            <div className="min-w-0 flex-1">{isFull ? chips : input}</div>
-            {trailing}
-          </div>
-        </>
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">{field}</div>
+          {trailing}
+        </div>
       ) : (
-        <>
-          {chips}
-          {input}
-        </>
+        field
       )}
 
       {showList &&
@@ -411,14 +398,13 @@ export function ContactPicker({
       )}
 
       {!isFull &&
-        filterText.trim() &&
         filteredContacts.length === 0 &&
         typed &&
         !alreadyAdded(typed) && (
           <button
             type="button"
             className="rounded-md border border-dashed border-border px-2 py-1.5 text-start text-sm text-muted-foreground hover:bg-muted disabled:opacity-50"
-            onClick={addFreeFormEmail}
+            onClick={() => add(typed)}
             disabled={disabled}
           >
             <Trans>

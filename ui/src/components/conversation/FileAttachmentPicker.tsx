@@ -171,7 +171,7 @@ export function useAnnotatedAttach(
  * with any text that came along as the initial caption. The handler claims the
  * event only when the clipboard carries images; text pastes fall through.
  */
-export function useImagePaste(
+function useImagePaste(
   attach: (files: File[], options: { initialCaption?: string }) => void,
   { enabled }: { enabled: boolean },
 ): (e: React.ClipboardEvent) => boolean {
@@ -186,6 +186,18 @@ export function useImagePaste(
     },
     [attach, enabled],
   );
+}
+
+/**
+ * How files get into a composer's input box: an image pasted (`handlePaste`, on its text box) or files
+ * dropped (`dragging` and `dropProps`, see `useFileDrop`). Both go to `attach`.
+ */
+export function usePasteAndDrop(
+  attach: (files: File[], options?: { initialCaption?: string }) => void,
+  { enabled, ownBox }: { enabled: boolean; ownBox?: boolean },
+) {
+  const handlePaste = useImagePaste(attach, { enabled });
+  return { handlePaste, ...useFileDrop(attach, { enabled, ownBox }) };
 }
 
 /**

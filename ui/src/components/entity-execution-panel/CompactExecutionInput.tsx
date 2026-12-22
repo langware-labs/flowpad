@@ -3,10 +3,10 @@ import {
   AttachFilesButton,
   PickedFileList,
   useAnnotatedAttach,
-  useImagePaste,
+  usePasteAndDrop,
   usePickedFiles,
 } from '@src/components/conversation/FileAttachmentPicker';
-import { useFileDrop } from '@src/components/conversation/file-drop';
+import { annotateImageFiles } from '@src/components/image-annotator/annotate-files';
 import { Send, Square } from 'lucide-react';
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useLingui } from '@lingui/react/macro';
@@ -43,19 +43,18 @@ interface CompactExecutionInputProps {
   /** Shift+Tab handler (e.g. toggle plan mode). Intercepted before the textarea. */
   onShiftTab?: () => void;
   /**
-   * Handle pasted images and dropped files (upload to the process input dir, open
-   * the Files side tab, etc). Returns one reference line per uploaded file — these
-   * are inserted into the composer at the caret so they ride along with the next
-   * send, mirroring the PTY paste behaviour; a caption typed in the annotator
-   * comes back as a trailing line. `initialCaption` is the text that came on the
-   * clipboard with the image. Without it, files are held as chips when
-   * `allowAttachments` is on, and not taken otherwise.
+   * Upload pasted images and dropped files (to the process input dir, opening the
+   * Files side tab, etc). Returns one reference line per file — these are inserted
+   * into the composer at the caret so they ride along with the next send, mirroring
+   * the PTY paste behaviour. Images have been through the annotator by then. Pass it
+   * only once there is somewhere to upload to: without it, files are held as chips
+   * when `allowAttachments` is on, and not taken otherwise.
    */
-  onAttachFiles?: (files: File[], options?: { initialCaption?: string }) => Promise<string[] | void> | string[] | void;
+  onAttachFiles?: (files: File[]) => Promise<string[] | void> | string[] | void;
   /**
-   * Opt-in attachments mode: a "+" picker button and file chips. Picked files are held locally and handed to
-   * onSend — the owner uploads them (there may be no process yet to upload
-   * into) and rides the reference lines along with the prompt.
+   * Opt-in attachments mode: a "+" picker button and file chips. Picked files are
+   * held locally and handed to onSend — the owner uploads them (there may be no
+   * process yet to upload into) and rides the reference lines along with the prompt.
    */
   allowAttachments?: boolean;
   /**
@@ -262,24 +261,30 @@ export function CompactExecutionInput({
     await onSend(text, files);
   }, [canSend, value, picker, disabled, onSend, history, running, animateEnqueue, runEnqueueAnimation]);
 
-  // The one way files get in, pasted or dropped. With an owner hook, hand them to the owner
-  // (upload + open Files tab), then splice the returned reference line(s) into the text at the
-  // caret. Without one (no process to upload into yet) they are chips sent with the text.
-  const takesFiles = !disabled && (allowAttachments || !!onAttachFiles);
+  // The one way files get in, pasted or dropped; images go through the annotator first. With an
+  // owner hook, hand them to the owner (upload + open Files tab), then splice the returned
+  // reference line(s) into the text at the caret. Without one (no process to upload into yet)
+  // they are chips sent with the text.
   const attachAsChips = useAnnotatedAttach(picker.addFiles, setValue);
   const attachFiles = useCallback(
-    (files: File[], options?: { initialCaption?: string }) => {
+    (incoming: File[], options?: { initialCaption?: string }) => {
       if (!onAttachFiles) {
-        attachAsChips(files, options);
+        attachAsChips(incoming, options);
         return;
       }
       const ta = taRef.current;
       const start = ta?.selectionStart ?? 0;
       const end = ta?.selectionEnd ?? start;
-      void Promise.resolve(onAttachFiles(files, options)).then((refs) => {
+      const upload = async () => {
+        const { files, caption } = await annotateImageFiles(incoming, options);
+        const refs = files.length ? ((await onAttachFiles(files)) ?? []) : [];
+        // The caption is the user's own prompt text — it follows the refs as-is.
+        return refs.length && caption ? [...refs, caption] : refs;
+      };
+      void upload().then((lines) => {
         // On a line of its own when dropped or pasted right after a word.
         const glued = /\S$/.test((ta?.value ?? '').slice(0, start));
-        const insert = refs && refs.length > 0 ? `${glued ? '\n' : ''}${refs.join('\n')}` : null;
+        const insert = lines.length > 0 ? `${glued ? '\n' : ''}${lines.join('\n')}` : null;
         if (insert !== null) {
           setValue((prev) => `${prev.slice(0, start)}${insert}${prev.slice(end)}`);
         }
@@ -297,8 +302,9 @@ export function CompactExecutionInput({
     },
     [onAttachFiles, attachAsChips],
   );
-  const drop = useFileDrop(attachFiles, { enabled: takesFiles });
-  const handlePaste = useImagePaste(attachFiles, { enabled: takesFiles });
+  const { handlePaste, ...drop } = usePasteAndDrop(attachFiles, {
+    enabled: !disabled && (allowAttachments || !!onAttachFiles),
+  });
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {

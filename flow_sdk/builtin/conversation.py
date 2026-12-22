@@ -724,14 +724,14 @@ class Conversation(ProjectedFields, Entity):
         rows = await DataSource.get_all({"channel": channel}) or []
         if source_id:
             rows = [s for s in rows if str(s.id) == source_id]
-        senders = [s for s in rows if s.usable]
         if not rows:
             raise ValueError(f"no {channel} channel is set up here")
         if len(rows) > 1:
             raise ValueError(f"{channel} has several accounts: write from the one you mean, in its own conversation list")
-        if not senders:
+        source = rows[0]
+        if not source.usable:
             raise ValueError(f"the {channel} channel cannot send now: fix it first")
-        conversation = await senders[0].start(to=address, body=text, subject=subject)
+        conversation = await source.start(to=address, body=text, subject=subject)
         if project_id and conversation.project_id != project_id:
             conversation.project_id = project_id
             await conversation.save()

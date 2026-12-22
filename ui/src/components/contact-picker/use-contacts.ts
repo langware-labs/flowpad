@@ -94,7 +94,17 @@ export function participantOn(u: User, on: ContactChannel | null | undefined): C
   return participantsOn(u, on ?? null)[0];
 }
 
+/** Somebody known by their email, as `on` takes them; null where nobody is reached by email. `null` is Flowpad itself. */
+export function participantByEmail(
+  email: string,
+  name: string | null | undefined,
+  on: ContactChannel | null | undefined,
+): ConversationParticipant | null {
+  if (!on) return { email, name: name ?? null };
+  return on.byEmail ? participantFromProfile({ name }, { channel: on.channel, address: email }) : null;
+}
+
 /** A contact on one of their channel profiles: the person that channel addresses. */
-export function participantFromProfile(u: User, profile: IContactProfile): ConversationParticipant {
+export function participantFromProfile(u: { name?: string | null }, profile: IContactProfile): ConversationParticipant {
   return { name: u.name || profile.name || profile.address, email: null, user_id: null, channel: profile.channel, address: profile.address };
 }

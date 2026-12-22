@@ -307,12 +307,13 @@ class DataDriver(DriverRuntime, Entity):
     @computed_field
     @property
     def starts_with(self) -> Literal["", "address", "email"]:
-        """Who a source of this driver can write to first, as its channel class says (``MessageChannel.starts_with``)."""
+        """Who a source of this driver can write to first, opening a conversation: somebody by the ``address`` the
+        channel knows them by; anybody with an ``email`` (a mailbox); ``""``: nobody."""
         from flow_sdk.sources.families import channel_class  # noqa: PLC0415
 
         driver = self._loaded()
         cls = channel_class(driver.cls) if driver is not None else None
-        return cls.starts_with() if cls is not None else ""
+        return cls.starts_by if cls is not None and cls.capabilities.send_new else ""
 
     @computed_field
     @property

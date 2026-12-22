@@ -22,10 +22,9 @@ import {
   AttachFilesButton,
   PickedFileList,
   useAnnotatedAttach,
-  useImagePaste,
+  usePasteAndDrop,
   usePickedFiles,
 } from '@src/components/conversation/FileAttachmentPicker';
-import { useFileDrop } from '@src/components/conversation/file-drop';
 import { HelpdeskLoadDialog } from '@src/components/helpdesk/HelpdeskLoadDialog';
 import { Button } from '@src/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
@@ -117,8 +116,7 @@ export function AskForHelpDialog({
   const conversationId = useRef<string>(crypto.randomUUID());
   const picker = usePickedFiles();
   const attach = useAnnotatedAttach(picker.addFiles, setText);
-  const drop = useFileDrop(attach, { enabled: !busy, ownBox: true });
-  const handlePaste = useImagePaste(attach, { enabled: !busy });
+  const { handlePaste, ...drop } = usePasteAndDrop(attach, { enabled: !busy, ownBox: true });
 
   const { addFiles } = picker;
   useEffect(() => {

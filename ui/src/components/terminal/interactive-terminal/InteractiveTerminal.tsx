@@ -1618,19 +1618,14 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   // the PTY paste/drop handlers, but returns the reference line(s) so the chat
   // composer can splice them into the next prompt (instead of sending to a PTY).
   const handleChatAttachFiles = useCallback(
-    async (incoming: File[], { initialCaption }: { initialCaption?: string } = {}): Promise<string[]> => {
-      if (!inputDirInfo || !incoming.length) return [];
-      // Offer markup before any image is attached. Cancel aborts.
-      const { files, caption } = await annotateImageFiles(incoming, { initialCaption });
-      if (!files.length) return [];
+    async (files: File[]): Promise<string[]> => {
+      if (!inputDirInfo) return [];
       const uploads = await fsStore.getState().uploadFiles(inputDirInfo.computeNodeTypeId, inputDirInfo.absPath, files);
       await Promise.all(uploads.map((u) => u.waitForCompletion()));
       if (!bare) openSideTab(SideTabId.Files);
-      const refs = files.map(
+      return files.map(
         (file) => `File ${file.name} is available here: ${shellQuote(`${inputDirInfo.absPath}/${file.name}`)}`,
       );
-      // The caption is the user's own prompt text — it follows the refs as-is.
-      return caption ? [...refs, caption] : refs;
     },
     [inputDirInfo, openSideTab, bare],
   );
@@ -1972,7 +1967,11 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
               onSendPrompt={handleSendQuickPrompt}
               composer={
                 showSimpleChat && process ? (
-                  <ChatComposerBar process={process} onAttachFiles={handleChatAttachFiles} composerRef={composerRef} />
+                  <ChatComposerBar
+                    process={process}
+                    onAttachFiles={inputDirInfo ? handleChatAttachFiles : undefined}
+                    composerRef={composerRef}
+                  />
                 ) : undefined
               }
             />

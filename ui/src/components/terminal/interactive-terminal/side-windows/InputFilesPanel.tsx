@@ -1,5 +1,4 @@
 import { type TypeId, isImagePath } from '@sdk';
-import { fsStore } from '@sdk';
 import { openExternalFromComputeNode } from '@sdk/entities/compute-node';
 import {
   ClipboardPaste,
@@ -18,6 +17,7 @@ import { Dialog, DialogContent } from '@src/components/ui/dialog';
 import { useFS } from '@src/hooks/useFS';
 import { useFileDrop } from '@src/components/conversation/file-drop';
 import { cn } from '@src/lib/utils';
+import { uploadFilesToDir } from '@src/utils/upload-to-input-dir';
 
 interface InputFilesPanelProps {
   computeNodeTypeId: TypeId;
@@ -108,12 +108,12 @@ export const InputFilesPanel: React.FC<InputFilesPanelProps> = ({
     fs.invalidate(inputDirAbsPath, 'browse');
   };
 
-  const uploadDropped = async (files: File[]) => {
-    const uploads = await fsStore.getState().uploadFiles(computeNodeTypeId, inputDirAbsPath, files);
-    await Promise.all(uploads.map((u) => u.waitForCompletion()));
-  };
   // Its own box: a file dropped here goes to the folder, not into the chat beside it.
-  const { dragging, dropProps } = useFileDrop((files) => void uploadDropped(files), { enabled: true, ownBox: true });
+  const dir = { abs_path: inputDirAbsPath, compute_node_id: computeNodeTypeId.toString() };
+  const { dragging, dropProps } = useFileDrop((files) => void uploadFilesToDir(dir, files), {
+    enabled: true,
+    ownBox: true,
+  });
 
   const handleDelete = async (path: string) => {
     if (!fs) return;

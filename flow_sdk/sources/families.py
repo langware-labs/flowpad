@@ -116,6 +116,9 @@ class MessageChannel(RecordSource):
     open_inbound: ClassVar[bool] = False
     #: A send may land as a draft instead (nobody on the line, a worker that only drafts).
     sends_may_draft: ClassVar[bool] = False
+    #: How somebody with no conversation yet is written to, where a send can open one (``send_new``): by the
+    #: ``address`` the channel knows them by, or by any ``email`` (a mailbox).
+    starts_by: ClassVar[Literal["address", "email"]] = "address"
     #: The ``Conversation.kind`` this source's threads are (``None``: leave it as the conversation has it).
     conversation_kind: ClassVar[Optional[str]] = None
     #: A conversation's subject follows its item's (a task renamed renames its thread).
@@ -228,12 +231,6 @@ class MessageChannel(RecordSource):
     def outbound_spec(cls) -> Optional[type]:
         """The message spec that knows who a reply on this channel is addressed to; ``None`` means email's."""
         return None
-
-    @classmethod
-    def starts_with(cls) -> Literal["", "address", "email"]:
-        """Who a source of this kind can write to first, opening a conversation: somebody by the ``address`` the
-        channel knows them by; anybody with an ``email`` (a mailbox); ``""``: nobody."""
-        return "address" if cls.capabilities.send_new else ""
 
     @classmethod
     def open_inbound_for(cls, config: Mapping[str, Any]) -> bool:

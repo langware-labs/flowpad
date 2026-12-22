@@ -1,7 +1,7 @@
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ConversationParticipant, hasRemoteParticipant, startInRoom, startWithPerson, Task, type IChatRoom } from '@sdk';
-import { SourceChip, useChannelAttribution } from '@src/components/conversation/channel-attribution';
+import { SourceChip } from '@src/components/conversation/channel-attribution';
 import type { AssetDescriptor, ConversationSendPayload } from '@sdk';
 import { useAuth } from '@sdk/react/hooks';
 import { useContext as useDataContext } from '@src/hooks/useContext';
@@ -12,6 +12,7 @@ import { AutofillInput } from '@src/components/ui/autofill-input';
 import { Button } from '@src/components/ui/button';
 import { AddressBookButton } from '@src/components/contact-picker/AddressBookButton';
 import { ContactPicker } from '@src/components/contact-picker/ContactPicker';
+import { participantByEmail } from '@src/components/contact-picker/use-contacts';
 import { ChannelButton } from './ChannelButton';
 import { useStartChannels, type StartChannel } from './start-channels';
 import { FileAttachmentPicker, useFileStateAttach } from '@src/components/conversation/FileAttachmentPicker';
@@ -25,7 +26,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { SendProgressNotice } from '@src/components/conversation/SendProgressNotice';
 import { errorMessage } from '@src/lib/error-message';
 import { Check, ChevronDown, Loader2, MessageSquarePlus, Pencil, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Textarea } from '@src/components/ui/textarea';
 import { Checkbox } from '@src/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@src/components/ui/select';
@@ -63,28 +64,17 @@ interface NewConversationDialogProps {
 export function NewConversationDialog({
   open,
   onClose,
-  destination: given = null,
+  destination = null,
   initialParticipants,
 }: NewConversationDialogProps) {
   const { t } = useLingui();
-  // A room picked from the address book: the room IS the conversation, so it stands in for the participants.
+  // A room of the picked channel: the room IS the conversation, so it stands in for the participants.
   const [room, setRoom] = useState<IChatRoom | null>(null);
   const [projectId, setProjectId] = useState<string>('');
-  const { attributionForChannel, attributionForConversation } = useChannelAttribution();
   // What the conversation is held on: Flowpad (null), or one of the user's own channel accounts. It decides who
   // To lists, and what the first message goes out through.
   const [channel, setChannel] = useState<StartChannel | null>(null);
-  const channels = useStartChannels(open && !given && !isHubOnly(), attributionForConversation);
-  const destination = useMemo<ConversationDestination | null>(
-    () =>
-      given ??
-      (room && {
-        label: room.name || room.address,
-        title: room.name || room.address,
-        send: async ({ text }) => (await startInRoom(room, text, projectId || null)).id ?? null,
-      }),
-    [given, room, projectId],
-  );
+  const channels = useStartChannels(open && !destination && !isHubOnly());
   const { navigation } = useDockNavigation();
   const ctx = useDataContext();
   const { projects = [] } = useProjects();
@@ -94,7 +84,6 @@ export function NewConversationDialog({
   const [destError, setDestError] = useState<string | null>(null);
   const busy = sending || submitting;
   const [taskError, setTaskError] = useState<string | null>(null);
-
 
   const [projectOpen, setProjectOpen] = useState(false);
   const selectedProject = projects.find((p) => p.id === projectId);
@@ -168,8 +157,8 @@ export function NewConversationDialog({
     if (next?.source.id === channel?.source.id) return;
     const moved = (p: ConversationParticipant): ConversationParticipant[] => {
       const email = p.email || (channel?.byEmail ? String(p.address) : null);
-      if (!email || (next && !next.byEmail)) return [];
-      return [next ? { name: p.name, channel: next.channel, address: email } : { name: p.name, email }];
+      const kept = email ? participantByEmail(email, p.name, next) : null;
+      return kept ? [kept] : [];
     };
     setParticipants(participants.flatMap(moved));
     setRoom(null);
@@ -189,7 +178,7 @@ export function NewConversationDialog({
         : null;
 
   const canCreate = destination || channel
-    ? !busy && !channelBlock && initialMessage.trim().length > 0 && (!!destination || participants.length === 1)
+    ? !busy && !channelBlock && initialMessage.trim().length > 0 && (!!destination || !!room || participants.length === 1)
     : !busy && (isRemote || !!projectId) && participants.length > 0;
 
   // One click, one conversation: the task create + assign runs before `send` marks the dialog busy, and a
@@ -203,31 +192,27 @@ export function NewConversationDialog({
       setSubmitting(false);
     }
   };
+  // The first message on a channel: into the picked room, else to the one person picked.
+  const startOn = async (on: StartChannel, text: string) => {
+    if (room) return (await startInRoom(room, text, projectId || null)).id;
+    const person = { channel: on.channel, address: String(participants[0].address) };
+    const subject = on.byEmail ? title.trim() : '';
+    return (await startWithPerson(person, text, projectId || null, { sourceId: on.source.id, subject })).id;
+  };
   const createOnce = async () => {
     const effectiveTitle = title.trim() || autofillTitle;
-    if (destination) {
+    const text = initialMessage.trim();
+    const sendElsewhere = destination
+      ? () => destination.send({ title: effectiveTitle, text, files })
+      : channel && (() => startOn(channel, text));
+    if (sendElsewhere) {
       setDestError(null);
       try {
-        const conversationId = await destination.send({ title: effectiveTitle, text: initialMessage.trim(), files });
+        const conversationId = await sendElsewhere();
         if (conversationId) {
           navigation.openDockOnThisPage(DockPointer.forConversation(conversationId));
           onClose();
         }
-      } catch (e) {
-        setDestError(errorMessage(e, t`Could not send.`));
-      }
-      return;
-    }
-    if (channel) {
-      setDestError(null);
-      try {
-        const person = { channel: channel.channel, address: String(participants[0].address) };
-        const conversation = await startWithPerson(person, initialMessage.trim(), projectId || null, {
-          sourceId: channel.source.id,
-          subject: channel.byEmail ? title.trim() : '',
-        });
-        navigation.openDockOnThisPage(DockPointer.forConversation(conversation.id));
-        onClose();
       } catch (e) {
         setDestError(errorMessage(e, t`Could not send.`));
       }
@@ -248,7 +233,7 @@ export function NewConversationDialog({
       setTaskError(null);
       try {
         task = await Task.createWithFreeTitle(
-          { title: effectiveTitle, description: initialMessage.trim() || undefined },
+          { title: effectiveTitle, description: text || undefined },
           selectedProject?.typeId ? [selectedProject.typeId] : [],
         );
         await task.assign(owner, { notify: false });
@@ -258,7 +243,7 @@ export function NewConversationDialog({
       }
     }
     const draft: ConversationSendPayload = {
-      text: initialMessage.trim(),
+      text,
       files: files.length > 0 ? files : undefined,
       assetReferences: assetRefs.length > 0 ? assetRefs.map((a) => a.typeid) : undefined,
       callPrompt: callPrompt?.trim() || undefined,
@@ -339,7 +324,7 @@ export function NewConversationDialog({
             <label className="text-[11px] uppercase tracking-widest text-muted-foreground">
               <Trans>To</Trans>
             </label>
-            {destination ? (
+            {destination || room ? (
               <div className="flex items-center gap-2">
                 <div
                   className="flex flex-1 flex-wrap items-center gap-1 rounded-md border border-input px-2 py-1.5"
@@ -347,7 +332,7 @@ export function NewConversationDialog({
                 >
                   {room ? (
                     <>
-                      <SourceChip attribution={attributionForChannel(room.channel)} room={room.name || room.address} />
+                      <SourceChip attribution={channel?.attribution ?? null} room={room.name || room.address} />
                       <button
                         type="button"
                         className="text-muted-foreground hover:text-foreground"
@@ -366,10 +351,10 @@ export function NewConversationDialog({
                       className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] leading-4 text-foreground"
                       data-testid="conversation-destination"
                     >
-                      {destination.label}
+                      {destination?.label}
                     </span>
                   )}
-                  {destination.note && <span className="text-xs text-muted-foreground">{destination.note}</span>}
+                  {destination?.note && <span className="text-xs text-muted-foreground">{destination.note}</span>}
                 </div>
                 {channelButton}
               </div>
@@ -379,8 +364,11 @@ export function NewConversationDialog({
                 onChange={setParticipants}
                 excludeUserId={cloudUser?.id ?? ctx.user?.id}
                 enabled={open}
-                includeTeams
-                includeDeployments
+                // A channel's conversation starts with one person.
+                max={channel ? 1 : undefined}
+                includeGroups={!channel}
+                includeTeams={!channel}
+                includeDeployments={!channel}
                 on={channel}
                 placeholder={channel ? t`Search ${channel.label} contacts` : undefined}
                 testId="participant-input"
@@ -396,6 +384,7 @@ export function NewConversationDialog({
                       projectId={projectId || null}
                       onPickRoom={setRoom}
                       on={channel}
+                      max={channel ? 1 : undefined}
                     />
                   </>
                 }
@@ -456,7 +445,7 @@ export function NewConversationDialog({
           {/* Project — required for project-local conversations, optional for
               cross-user bundle conversations (stamped on the local Conversation
               and shipped as remote_project_id for the receiver's mapping). */}
-          {!given && (
+          {!destination && (
             <div className="flex flex-col gap-1.5">
               <label className="text-[11px] uppercase tracking-widest text-muted-foreground">
                 {isRemote ? <Trans>Project (optional)</Trans> : <Trans>Project</Trans>}
@@ -617,7 +606,7 @@ export function NewConversationDialog({
               data-testid="new-conversation-submit"
             >
               {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-              {busy ? (destination ? t`Sending…` : t`Creating…`) : (destination?.sendLabel ?? t`Create`)}
+              {busy ? (destination || room ? t`Sending…` : t`Creating…`) : (destination?.sendLabel ?? t`Create`)}
             </Button>
           </div>
         </div>

@@ -26,8 +26,10 @@ interface AddressBookButtonProps {
   /** Given: the rooms that have no conversation yet are offered too, and picking one calls this. */
   onPickRoom?: (room: IChatRoom) => void;
   /** The channel the message goes out on (as ContactPicker's `on`): only the people and rooms it reaches are
-   *  listed, and a pick takes the place of the one before — a channel's conversation starts with one person. */
+   *  listed. */
   on?: ContactChannel | null;
+  /** Cap on how many can be picked (as ContactPicker's `max`): at the cap, a pick takes the place of the oldest. */
+  max?: number;
 }
 
 /**
@@ -47,6 +49,7 @@ export function AddressBookButton({
   projectId = null,
   onPickRoom,
   on,
+  max,
 }: AddressBookButtonProps) {
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
@@ -110,7 +113,8 @@ export function AddressBookButton({
     if (selectedKeys.has(key)) {
       onChange(value.filter((p) => participantKey(p) !== key));
     } else {
-      onChange(on ? [participant] : [...value, participant]);
+      const next = [...value, participant];
+      onChange(max ? next.slice(-max) : next);
     }
   };
 

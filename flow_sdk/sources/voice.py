@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import os
 import secrets
-from typing import Any, ClassVar, Literal, Optional
+from typing import Any, ClassVar, Optional
 
 from flow_sdk.sources.families import MessageSource
 from flow_sdk.sources.values.call import IncomingCall
@@ -63,10 +63,6 @@ class VoiceChannel(MessageSource):
         from flow_sdk.builtin.source_item import VoiceMessageSpec  # noqa: PLC0415
 
         return VoiceMessageSpec
-
-    @classmethod
-    def starts_with(cls) -> Literal["", "address", "email"]:
-        return ""  # a first message on a line would be a call
 
     # ── who we are here ─────────────────────────────────────────────────────
     @property

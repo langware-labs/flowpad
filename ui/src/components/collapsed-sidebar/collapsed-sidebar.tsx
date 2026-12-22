@@ -279,8 +279,13 @@ function ChatsRailItem({
 }) {
   const [menu, setMenu] = useState<'hover' | 'click' | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const button = useRef<HTMLButtonElement>(null);
+  // Where the icon is, read as the menu opens: a long list fills the room below it, never up over the top bar.
+  const [top, setTop] = useState(0);
   const Icon = item.icon;
+  const show = (how: 'hover' | 'click', icon: HTMLElement) => {
+    setTop(icon.getBoundingClientRect().top);
+    setMenu(how);
+  };
   const hold = () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
   };
@@ -293,23 +298,23 @@ function ChatsRailItem({
       <Popover open={!!menu} onOpenChange={(open) => !open && setMenu(null)}>
         <PopoverAnchor asChild>
           <SidebarMenuButton
-            ref={button}
             data-rail-item={item.id}
             {...(item.tag ? tagAttrs(item.tag, 'button') : {})}
             isActive={item.active}
-            onMouseEnter={() => {
+            onMouseEnter={(e) => {
               hold();
-              if (!menu && sessions.length > 0) setMenu('hover');
+              if (!menu && sessions.length > 0) show('hover', e.currentTarget);
             }}
             onMouseLeave={leave}
             aria-expanded={!!menu}
             aria-haspopup="dialog"
-            onClick={() => {
+            onClick={(e) => {
               hold();
               // On a fast second click React can still be showing the previous address.
               const here = NavigationActions.currentBrowserDock();
               if (DockPointer.isSessionView(here.viewType) || vibeSessionIdForDock(here)) {
-                setMenu(menu === 'click' ? null : 'click');
+                if (menu === 'click') setMenu(null);
+                else show('click', e.currentTarget);
               } else {
                 setMenu(null);
                 item.open();
@@ -325,8 +330,7 @@ function ChatsRailItem({
           side="right"
           align="start"
           sideOffset={6}
-          // A long list fills the room below the icon; it never slides up over the top bar.
-          collisionPadding={{ top: button.current?.getBoundingClientRect().top ?? 8, bottom: 8, left: 8, right: 8 }}
+          collisionPadding={{ top, bottom: 8, left: 8, right: 8 }}
           className="flex w-auto flex-col border-2 border-muted-foreground/60 p-0"
           onMouseEnter={hold}
           onMouseLeave={leave}

@@ -7,7 +7,7 @@ reply to a known message keeps the exchange one thread on the recipient's side; 
 from __future__ import annotations
 
 from email.message import EmailMessage, Message
-from typing import Iterable, Literal, Optional
+from typing import ClassVar, Iterable, Literal, Optional
 
 from flow_sdk.schema.data_spec.contact_profile_spec import fold_address
 from flow_sdk.sources.values.items import ArchiveData, ArchiveItem, EmailMessageData, UserProfile
@@ -22,9 +22,7 @@ def addresses(people: Iterable[UserProfile]) -> list[str]:
 class EmailAddressing:
     """Mixed into a mail ``Source``; ``origin`` and ``provider`` are the source's own."""
 
-    @classmethod
-    def starts_with(cls) -> Literal["", "address", "email"]:
-        return "email" if cls.capabilities.send_new else ""  # type: ignore[attr-defined]
+    starts_by: ClassVar[Literal["address", "email"]] = "email"
 
     def message_for(
         self, *, thread_key: str, to: str, text: str, subject: str = "", in_reply_to: str = "", conversation_id: str = ""

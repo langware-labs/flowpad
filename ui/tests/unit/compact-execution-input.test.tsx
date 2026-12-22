@@ -380,14 +380,27 @@ describe('CompactExecutionInput attaching files', () => {
     expect(files.map((f: File) => f.type)).toEqual(['image/png']);
   });
 
-  it('an owner hook gets the clipboard text as the initial caption and its lines are spliced in', async () => {
-    const onAttachFiles = vi.fn(() => Promise.resolve(['File a.png is available here: /in/a.png', 'my caption']));
+  it("an owner hook's lines are spliced in, the annotator's caption after them", async () => {
+    vi.mocked(annotateImageFiles).mockImplementationOnce((files) => Promise.resolve({ files, caption: 'my caption' }));
+    const onAttachFiles = vi.fn(() => Promise.resolve(['File a.png is available here: /in/a.png']));
     render(<Harness onAttachFiles={onAttachFiles} />);
     pasteImage('from the clipboard');
-    expect(onAttachFiles).toHaveBeenCalledWith(expect.any(Array), { initialCaption: 'from the clipboard' });
+    expect(vi.mocked(annotateImageFiles)).toHaveBeenLastCalledWith(expect.any(Array), {
+      initialCaption: 'from the clipboard',
+    });
     await waitFor(() =>
       expect((input() as HTMLTextAreaElement).value).toBe('File a.png is available here: /in/a.png\nmy caption'),
     );
+  });
+
+  it('an image cancelled in the annotator never reaches the owner hook', async () => {
+    vi.mocked(annotateImageFiles).mockImplementationOnce(() => Promise.resolve({ files: [], caption: '' }));
+    const onAttachFiles = vi.fn();
+    render(<Harness onAttachFiles={onAttachFiles} />);
+    pasteImage();
+    await waitFor(() => expect(document.activeElement).toBe(input()));
+    expect(onAttachFiles).not.toHaveBeenCalled();
+    expect((input() as HTMLTextAreaElement).value).toBe('');
   });
 
   it('a file dropped anywhere on the chat takes the same route as a pasted image', async () => {
@@ -401,10 +414,10 @@ describe('CompactExecutionInput attaching files', () => {
     fireEvent.change(input(), { target: { value: 'read this' } });
     const pdf = new File(['pdf'], 'a.pdf', { type: 'application/pdf' });
     fireEvent.drop(screen.getByText('an earlier message'), { dataTransfer: { types: ['Files'], files: [pdf] } });
-    expect(onAttachFiles).toHaveBeenCalledWith([pdf], undefined);
     await waitFor(() =>
       expect((input() as HTMLTextAreaElement).value).toBe('read this\nFile a.pdf is available here: /in/a.pdf'),
     );
+    expect(onAttachFiles).toHaveBeenCalledWith([pdf]);
   });
 
   it('a dropped image goes through the annotator and becomes a chip', async () => {

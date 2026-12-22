@@ -6,10 +6,9 @@ import {
   AttachFilesButton,
   PickedFileList,
   useAnnotatedAttach,
-  useImagePaste,
+  usePasteAndDrop,
   usePickedFiles,
 } from '@src/components/conversation/FileAttachmentPicker';
-import { useFileDrop } from '@src/components/conversation/file-drop';
 import { cn } from '@src/lib/utils';
 import { Send } from 'lucide-react';
 import React, { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -94,9 +93,7 @@ export function SessionInput({
     [message, setMessage],
   );
   const attach = useAnnotatedAttach(picker.addFiles, applyToMessage);
-  const takesFiles = allowAttachments && !disabled;
-  const handlePaste = useImagePaste(attach, { enabled: takesFiles });
-  const drop = useFileDrop(attach, { enabled: takesFiles });
+  const { handlePaste, ...drop } = usePasteAndDrop(attach, { enabled: allowAttachments && !disabled });
 
   const hasFooterControls = allowAttachments || Boolean(footerSlot);
   const sendButton = (
