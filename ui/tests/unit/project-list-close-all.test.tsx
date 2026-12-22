@@ -23,14 +23,14 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const openDock = vi.fn();
-const leaveProjectScope = vi.fn(async () => 'GLOBAL_DOCK');
+const leaveProjectScope = vi.fn(() => Promise.resolve('GLOBAL_DOCK'));
 
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ currentDock: null, navigation: { openDock, closeDock: vi.fn() } }),
 }));
 vi.mock('@src/tabs/project-entry', () => ({
   dockForGlobalEntry: vi.fn(() => Promise.resolve('GLOBAL_DOCK')),
-  dockForProjectEntry: vi.fn(async () => 'PROJECT_DOCK'),
+  dockForProjectEntry: vi.fn(() => Promise.resolve('PROJECT_DOCK')),
   globalHomeDock: () => 'GLOBAL_HOME',
   leaveProjectScope: (...args: unknown[]) => leaveProjectScope(...(args as [])),
 }));
