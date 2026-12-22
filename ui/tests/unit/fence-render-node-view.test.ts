@@ -13,6 +13,7 @@ import {
   registerFenceRenderer,
   type FenceRenderContext,
 } from '@src/components/milkdown-editor/plugins/fence-render/registry';
+import { history, undo } from '@milkdown/prose/history';
 import { Schema, type Node as PMNode } from '@milkdown/prose/model';
 import { EditorState, TextSelection } from '@milkdown/prose/state';
 import { EditorView } from '@milkdown/prose/view';
@@ -356,16 +357,30 @@ describe('fence NodeView with a renderer', () => {
       expect(render.mock.calls[0][2].editable).toBe(false);
     });
 
-    it('is undoable as an ordinary edit', async () => {
-      committingRenderer('after');
-      const v = mount(para('intro'), fence('stub', 'before'));
+    it('makes each edit its own undo step, and draws an undone one at once', async () => {
+      let commit!: FenceRenderContext['commit'];
+      registerFenceRenderer({
+        language: 'stub',
+        tabLabel: 'Preview',
+        render: (code, host, ctx) => {
+          host.textContent = `rendered:${code}`;
+          commit = ctx.commit;
+        },
+      });
+      const v = mount(para('intro'), fence('stub', 'zero'));
+      v.updateState(v.state.reconfigure({ plugins: [...v.state.plugins, history()] }));
       await settle();
+      const source = () => v.state.doc.lastChild!.textContent;
 
-      const fencePos = v.state.doc.firstChild!.nodeSize;
-      expect(v.state.doc.nodeAt(fencePos)!.textContent).toBe('after');
-      // The commit went in as a normal transaction on the document, not as
-      // out-of-band state — which is what makes undo/autosave work.
-      expect(v.state.doc.nodeAt(fencePos)!.type.name).toBe('code_block');
+      // Two quick edits: the history would group them into one step.
+      commit('one', 'zero');
+      commit('two', 'one');
+      undo(v.state, v.dispatch);
+      expect(source()).toBe('one');
+      await settle();
+      expect(block(v)!.querySelector('.fence-render-preview')!.textContent).toBe('rendered:one');
+      undo(v.state, v.dispatch);
+      expect(source()).toBe('zero');
     });
 
     /*

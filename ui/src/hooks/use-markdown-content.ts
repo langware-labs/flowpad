@@ -35,6 +35,26 @@ function isConflict(error: unknown): boolean {
   return e?.response?.status === 409 || e?.status === 409 || e?.code === 'stale_document';
 }
 
+/** Saves still on their way from an editor that already closed, by file: the next one to open the file waits for them. */
+const leaving = new Map<string, Promise<unknown>>();
+
+function saveOnLeave(target: DocumentRef, draft: DocumentDraft, after: Promise<unknown> | null): void {
+  const saved = (async () => {
+    await after;
+    if (draft.dirty) {
+      const submitted = draft.snapshot();
+      draft.accept(await target.updateDocument(draft.patch()), submitted);
+    }
+  })().catch((error: unknown) => console.error('[useMarkdownContent] The last edit was not saved:', error));
+  leaving.set(target.path, saved);
+  void saved.finally(() => { if (leaving.get(target.path) === saved) leaving.delete(target.path); });
+}
+
+async function readWhenSaved(target: DocumentRef): Promise<AssetDocument> {
+  while (leaving.has(target.path)) await leaving.get(target.path);
+  return target.readDocument();
+}
+
 /** A structured document draft; all YAML parsing and writing belongs to the backend. */
 export function useMarkdownContent(
   fsRef: DocumentRef | null,
@@ -64,7 +84,24 @@ export function useMarkdownContent(
   const [diskTick, diskChanged] = useReducer((n: number) => n + 1, 0);
   useFileWatch(fsRef?.watchId, fsRef?.path, diskChanged);
 
-  useEffect(() => () => { ++epoch.current; }, []);
+  /** The save under way, and the document it belongs to. */
+  const inFlightSave = useRef<Promise<unknown> | null>(null);
+  const loadedFrom = useRef<DocumentRef | null>(null);
+  const autoSave = options?.autoSave ?? true;
+  const autoSaveOn = useRef(autoSave);
+  autoSaveOn.current = autoSave;
+
+  /** The document just left, until the next one is here: its editor closes after it, and hands over its last edit then. */
+  const left = useRef<{ target: DocumentRef; draft: DocumentDraft } | null>(null);
+  /** This document is being left (closed, or another takes its place): save now what the autosave timer had not. */
+  const leave = useCallback(() => {
+    const [target, current] = [loadedFrom.current, draft.current];
+    if (!target || target.readOnly || !current || saveBlocked.current || !autoSaveOn.current) return;
+    left.current = { target, draft: current };
+    if (current.dirty) saveOnLeave(target, current, inFlightSave.current);
+  }, []);
+
+  useEffect(() => () => { leave(); ++epoch.current; }, [leave]);
 
   useEffect(() => {
     const previous = previousLoad.current;
@@ -88,6 +125,8 @@ export function useMarkdownContent(
       }).catch(() => { /* the loaded copy stays; the next reload or save surfaces a real failure */ });
       return;
     }
+    // Another address, not a reload: "Discard edits and reload" means what it says.
+    if (identity !== previous.identity) leave();
     // Nulling the ref renders nothing; redraw so a cleared draft reads as loading at once.
     if (draft.current) { draft.current = null; redraw(); }
     saveBlocked.current = false;
@@ -101,9 +140,11 @@ export function useMarkdownContent(
     setMissing(false);
     setLastSync(null);
     if (!target) return;
-    void target.readDocument().then((document) => {
+    void readWhenSaved(target).then((document) => {
       if (epoch.current !== token) return;
       draft.current = new DocumentDraft(document);
+      loadedFrom.current = target;
+      left.current = null;
       redraw();
     }).catch(async (error: unknown) => {
       if (epoch.current !== token) return;
@@ -112,7 +153,7 @@ export function useMarkdownContent(
       setMissing(missing);
       if (!missing) setLoadError(error instanceof Error ? error : new Error(String(error)));
     });
-  }, [identity, reloadTrigger, reloadKey, diskTick]);
+  }, [identity, reloadTrigger, reloadKey, diskTick, leave]);
 
   const saveRef = useRef<() => Promise<boolean>>(() => Promise.resolve(false));
   const save = useCallback(async () => {
@@ -126,9 +167,10 @@ export function useMarkdownContent(
     inFlight.current = true;
     setSaving(true);
     try {
-      const saved = await target.updateDocument(current.patch());
+      const request = target.updateDocument(current.patch()).then((saved) => current.accept(saved, submitted));
+      inFlightSave.current = request.catch(() => {});
+      await request;
       if (token !== epoch.current) return false;
-      current.accept(saved, submitted);
       setLastSync(new Date());
       setSaveError(null);
       return true;
@@ -151,6 +193,12 @@ export function useMarkdownContent(
   saveRef.current = save;
 
   const setBody = useCallback((body: string) => {
+    if (!draft.current && left.current) {
+      const { target, draft: closed } = left.current;
+      closed.body = body;
+      saveOnLeave(target, closed, leaving.get(target.path) ?? inFlightSave.current);
+      return;
+    }
     if (!draft.current || ref.current?.readOnly) return;
     draft.current.body = body;
     redraw();
@@ -181,7 +229,6 @@ export function useMarkdownContent(
 
   const isDirty = useCallback(() => draft.current?.dirty ?? false, []);
   const dirty = draft.current?.dirty ?? false;
-  const autoSave = options?.autoSave ?? true;
   const autoSaveMs = options?.autoSaveMs ?? 3000;
   useEffect(() => {
     if (!autoSave || !dirty || saveBlocked.current) return;

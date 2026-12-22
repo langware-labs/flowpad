@@ -290,11 +290,14 @@ def _write(doc: Path, text: str, newline: str) -> None:
     atomic_write(doc, text.replace("\n", newline).encode("utf-8"))
 
 
-def put(doc: Path, kind: str, tag: str, body: dict, root: Optional[Path] = None) -> list[Problem]:
+def put(
+    doc: Path, kind: str, tag: str, body: dict, root: Optional[Path] = None, removed: Optional[list] = None
+) -> list[Problem]:
     """Write one block into ``doc``: replace the block carrying ``tag``, or add it at the end, and
     list the tag in the doc's frontmatter ``tags``. The rest of the file is left as it is, line ends
     included. Nothing is written when the result has a problem in this doc; the problems are returned
-    instead. Two writers of one doc take turns."""
+    instead. Two writers of one doc take turns. ``removed`` collects each exception the block held and
+    the new one does not, as ``(statement, exception)``: the owner granted it, so losing it is said."""
     doc = Path(doc).resolve()
     if not doc.is_file():
         return [Problem(doc, 1, "the doc does not exist; create it first")]
@@ -321,6 +324,9 @@ def put(doc: Path, kind: str, tag: str, body: dict, root: Optional[Path] = None)
         found = [p for p in check(load(root or docs_root(doc), {doc: new_text}), only=doc) if p.path == doc]
         if not found:
             _write(doc, new_text, newline)
+            if removed is not None and current:
+                kept = {e.text for s in spec.statements for e in s.exceptions}
+                removed.extend((s, e) for s in current.items for e in s.exceptions if e.text not in kept)
         return found
 
 

@@ -34,6 +34,40 @@ describe('text both readers of a block agree on', () => {
   });
 });
 
+describe('a statement\'s exceptions', () => {
+  const WITH = `tag: a # the tag
+statements:
+  - text: One.
+    exceptions:
+      - text: A may. # since March
+        why: 'Because.'
+        about: ["x.py:3", y.py]
+      - text: B may.
+  - text: Two.
+`;
+  const save = (source: string, statement: number, at: number | null, text: string, why?: string, about: string[] = []) =>
+    applyLwEdit(source, { kind: 'exception', statement, at, value: { text, why, about } });
+
+  it('changes only what was changed, comments and quotes included', () => {
+    expect(save(WITH, 0, 0, 'A may.', 'Since it must.', ['x.py:3', 'y.py'])).toBe(WITH.replace('Because.', 'Since it must.'));
+    expect(save(WITH, 0, 0, 'A may.', 'Because.', ['y.py', 'z.py'])).toBe(WITH.replace('["x.py:3", y.py]', '[y.py, z.py]'));
+    expect(save(WITH, 0, 0, 'A may.')).toBe(WITH.replace(/ {8}why.*\n {8}about.*\n/, ''));
+  });
+
+  it('adds the first one and one more, and removes the list with its last one', () => {
+    const first = save(WITH, 1, null, 'C may.', undefined, ['c.py']);
+    expect(first).toBe(`${WITH}    exceptions:\n      - text: C may.\n        about:\n          - c.py\n`);
+    expect(save(first, 1, null, 'D may.')).toBe(`${first}      - text: D may.\n`);
+    expect(applyLwEdit(first, { kind: 'exception-delete', statement: 1, at: 0 })).toBe(WITH);
+  });
+
+  it('does nothing to one that is not there', () => {
+    expect(save(WITH, 0, 5, 'X.')).toBe(WITH);
+    expect(save(WITH, 7, null, 'X.')).toBe(WITH);
+    expect(applyLwEdit(WITH, { kind: 'exception-delete', statement: 1, at: 0 })).toBe(WITH);
+  });
+});
+
 describe('editing a statement on its card', () => {
   it('changes that sentence and leaves the rest of the block as it was, comments included', () => {
     const next = applyLwEdit(BLOCK, { kind: 'text', statement: 1, text: 'A machine has exactly one id.' });

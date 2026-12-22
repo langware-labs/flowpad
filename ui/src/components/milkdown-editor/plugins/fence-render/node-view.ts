@@ -11,6 +11,7 @@
  * `toDOM`, so every other fence behaves exactly as it did before.
  */
 
+import { closeHistory } from '@milkdown/prose/history';
 import { DOMSerializer, type Node as PMNode } from '@milkdown/prose/model';
 import type { Decoration, EditorView, NodeView, NodeViewConstructor, ViewMutationRecord } from '@milkdown/prose/view';
 import { fenceModeFromDecorations, setFenceMode, type FenceMode } from './fence-mode';
@@ -18,7 +19,7 @@ import { NO_HOST_SERVICES, type FenceHostServices } from './host-services';
 import { getFenceRenderer, type FenceChrome, type FenceRenderer, type FenceTheme } from './registry';
 import { ArrowDown, ArrowUp, GripVertical, Trash2 } from 'lucide-react';
 import { t } from '@lingui/core/macro';
-import { el, iconMarkup, tagChipMarkup } from './renderers/dom';
+import { keepFocus, el, iconMarkup, tagChipMarkup } from './renderers/dom';
 
 /** Debounce for re-rendering while the user types in the source pane. */
 const RENDER_DEBOUNCE_MS = 150;
@@ -197,6 +198,8 @@ class FenceRenderNodeView implements NodeView {
   private mode: FenceMode;
   /** The extra view on screen, or null for the main one. Only meaningful in `render` mode. */
   private activeView: string | null = null;
+  /** The renderer's own state across renders (`FenceRenderContext.memory`). */
+  private readonly memory = new Map<string, unknown>();
   private unwatch: (() => void)[] = [];
   private renderTimer: ReturnType<typeof setTimeout> | null = null;
   /**
@@ -561,7 +564,8 @@ class FenceRenderNodeView implements NodeView {
     const tr = nextSource
       ? state.tr.replaceWith(from, to, this.view.state.schema.text(nextSource))
       : state.tr.delete(from, to);
-    this.view.dispatch(tr);
+    // Each edit is its own undo step; two quick ones would otherwise be undone together.
+    this.view.dispatch(closeHistory(tr));
 
     // The card redraws itself after its own edit, but the tab row is ours: an
     // edit may change a counter or take a view away (a deleted statement's issues).
@@ -638,10 +642,11 @@ class FenceRenderNodeView implements NodeView {
         host: this.getHost(),
         commit: this.commit,
         focusDocument: () => this.view.focus(),
+        memory: this.memory,
         view: this.activeView ?? undefined,
       });
       if (token !== this.renderToken) return; // superseded by a newer render
-      this.preview.replaceChildren(host);
+      keepFocus(this.preview, () => this.preview.replaceChildren(host));
       if (chrome) this.syncChrome(chrome);
       this.clearError();
       this.renderedSignature = signature;
@@ -684,7 +689,8 @@ class FenceRenderNodeView implements NodeView {
       this.mode = nextMode;
       this.applyMode();
     }
-    if (textChanged) this.scheduleRender();
+    // The delay is for typing on the Code tab. A card on screen is drawn at once: until then it is outdated, and an edit on it is refused.
+    if (textChanged) this.scheduleRender(this.mode === 'code' ? RENDER_DEBOUNCE_MS : 0);
     return true;
   }
 

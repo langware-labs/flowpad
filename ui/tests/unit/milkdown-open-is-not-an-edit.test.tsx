@@ -4,7 +4,7 @@
  * newline), so the draft was dirty before anyone typed and the next save of any field rewrote
  * system_prompt.md and git auto-committed it ("Flowpad: <agent> vN" per page visit).
  */
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MemoryRouter } from 'react-router';
@@ -40,6 +40,15 @@ describe('opening a document in the editor', () => {
     render(<MemoryRouter><MilkdownEditor content={PROMPT} onChange={onChange} editorMode="editor" /></MemoryRouter>);
     // The editor initialises asynchronously; give it time to emit whatever it would.
     await new Promise((r) => setTimeout(r, 1000));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('emits no change when closed unedited, however the file spells its markdown', async () => {
+    const onChange = vi.fn();
+    const odd = '* one\n* two\n\n__bold__ and _it_\n\nSetext\n======\n\n| a|b |\n|-|-|\n| 1 | 2|\n';
+    const { container, unmount } = render(<MemoryRouter><MilkdownEditor content={odd} onChange={onChange} editorMode="editor" /></MemoryRouter>);
+    await waitFor(() => expect(container.querySelector('.ProseMirror')?.textContent).toContain('Setext'));
+    unmount();
     expect(onChange).not.toHaveBeenCalled();
   });
 

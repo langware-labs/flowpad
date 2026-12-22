@@ -6,10 +6,10 @@
  * comments, key order and quoting of everything else survive.
  */
 
-import { isScalar, isSeq, parseDocument } from 'yaml';
+import { isMap, isScalar, isSeq, parseDocument, YAMLMap, YAMLSeq } from 'yaml';
 
-import type { LwBasis } from './lw-schema';
-import { setText, textNode } from './yaml-text';
+import type { LwBasis, LwException } from './lw-schema';
+import { cleanText, setText, textNode } from './yaml-text';
 
 /** What a statements card can change in its block. */
 export type LwEdit =
@@ -22,7 +22,11 @@ export type LwEdit =
   /** Remove a statement, with its issues and files. A block keeps at least one. */
   | { kind: 'delete'; statement: number }
   /** Move a statement, with its issues and files, from index `from` to index `to` (dragged on the card). */
-  | { kind: 'move'; from: number; to: number };
+  | { kind: 'move'; from: number; to: number }
+  /** Save one of a statement's exceptions: the one at index `at`, or a new one (`null`) at the end. */
+  | { kind: 'exception'; statement: number; at: number | null; value: LwException }
+  /** Remove one of a statement's exceptions. */
+  | { kind: 'exception-delete'; statement: number; at: number };
 
 /**
  * Apply `edit` to the block's source.
@@ -55,6 +59,8 @@ export function applyLwEdit(source: string, edit: LwEdit): string {
     const node = statements.getIn([edit.statement, 'basis'], true);
     if (!isScalar(node)) return source;
     node.value = edit.basis;
+  } else if (edit.kind === 'exception' || edit.kind === 'exception-delete') {
+    if (!editException(statements.items[edit.statement], edit)) return source;
   } else {
     const node = statements.getIn([edit.statement, 'text'], true);
     if (!isScalar(node) || typeof node.value !== 'string') return source;
@@ -62,4 +68,52 @@ export function applyLwEdit(source: string, edit: LwEdit): string {
   }
   // `lineWidth: 0`: a sentence is written on one line, exactly as typed, never folded.
   return doc.toString({ flowCollectionPadding: false, lineWidth: 0 });
+}
+
+/** Change one exception of `statement`, or say (`false`) that it is not there to change. */
+function editException(statement: unknown, edit: Extract<LwEdit, { kind: 'exception' | 'exception-delete' }>): boolean {
+  if (!isMap(statement)) return false;
+  let list = statement.get('exceptions', true) as unknown;
+  if (edit.kind === 'exception-delete') {
+    if (!isSeq(list) || !list.items[edit.at]) return false;
+    list.items.splice(edit.at, 1);
+    if (!list.items.length) statement.delete('exceptions');
+    return true;
+  }
+  if (edit.at != null) {
+    const item = isSeq(list) ? list.items[edit.at] : null;
+    if (!isMap(item)) return false;
+    writeException(item, edit.value);
+    return true;
+  }
+  if (!isSeq(list) || !list.items.length) {
+    list = new YAMLSeq();
+    statement.set('exceptions', list);
+  }
+  const item = new YAMLMap();
+  writeException(item, edit.value);
+  (list as YAMLSeq).items.push(item);
+  return true;
+}
+
+/** Write what changed and nothing else, so comments and the way the rest is written stay. An empty field is removed. */
+function writeException(item: YAMLMap, value: LwException): void {
+  for (const name of ['text', 'why'] as const) {
+    const next = value[name];
+    const node = item.get(name, true);
+    if (!next) item.delete(name);
+    else if (!isScalar(node)) item.set(name, textNode(next));
+    else if (node.value !== cleanText(next)) setText(node, next);
+  }
+  const files = item.get('about', true) as unknown;
+  const written = isSeq(files) ? files.items : [];
+  const words = written.map((node) => (isScalar(node) ? node.value : node));
+  if (words.length === value.about.length && words.every((word, i) => word === value.about[i])) return;
+  if (!value.about.length) {
+    item.delete('about');
+    return;
+  }
+  const list = isSeq(files) ? files : new YAMLSeq();
+  list.items = value.about.map((path) => written[words.indexOf(path)] ?? textNode(path));
+  if (list !== files) item.set('about', list);
 }

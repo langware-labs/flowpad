@@ -286,6 +286,24 @@ def test_block_validity_agrees_with_the_app(tmp_path):
         assert bool(problems) != case["ok"], case["name"]
 
 
+def test_put_keeps_exceptions_and_says_which_it_removed(tmp_path):
+    root = _docs(tmp_path)
+    doc = root / "machine_access.md"
+    granted = {"text": "A test machine may have two ids.", "why": "It is thrown away.", "about": ["a.py:3"]}
+
+    def put(*exceptions):
+        body = json.dumps({"statements": [{"text": "A machine has one id.", "exceptions": list(exceptions)}]})
+        args = ["put", "--doc", str(doc), "--kind", "statements", "--tag", "machine_access.connected.build", "--json", body]
+        return CliRunner().invoke(tag_app, [*args, "--root", str(root)])
+
+    first = put(granted, {"text": "B may."})
+    assert first.exit_code == 0 and "REMOVED" not in first.output
+    block = next(b for b in parse_blocks(doc.read_text(encoding="utf-8"), doc) if b.tag.endswith("build"))
+    assert [e.model_dump(exclude_defaults=True) for e in block.items[0].exceptions] == [granted, {"text": "B may."}]
+    second = put({"text": "B may."})
+    assert second.exit_code == 0 and json.dumps(granted) in second.output and "B may." not in second.output
+
+
 def test_block_text_reads_the_same_in_the_app():
     """The shared fixture, also read by ui/tests/unit/lw-edit.test.ts."""
     for case in json.loads((REPO / "tests/fixtures/lw_text_contract.json").read_text(encoding="utf-8"))["cases"]:

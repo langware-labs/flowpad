@@ -67,6 +67,11 @@ export interface FenceRenderContext {
    */
   focusDocument?(): void;
   /**
+   * What the renderer wants to find again the next time this block is drawn: what is
+   * open, what is half-typed. Lives as long as the block's view; never written to the document.
+   */
+  memory?: Map<string, unknown>;
+  /**
    * Which of the renderer's extra views to draw (a `FenceView.id` from its
    * `chrome`), or `undefined` for the main one.
    */

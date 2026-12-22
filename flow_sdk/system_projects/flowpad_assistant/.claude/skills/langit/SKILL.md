@@ -34,13 +34,15 @@ and needs no running Flowpad.
 
 | Thing | What it is | Fields |
 |---|---|---|
-| **Statement** | Architecture: what is true by design | `text`, `basis` (`stated`, `proven` or `proposed`), `issues` (optional), `about` (optional) |
+| **Statement** | Architecture: what is true by design | `text`, `basis` (`stated`, `proven` or `proposed`), `issues` (optional), `about` (optional), `exceptions` (optional) |
+| **Exception** | A case the owner allows although it breaks the statement | `text`, `why` (optional), `about` (optional) |
 | **Requirement** | Implementation: what must be built | `text` |
 | **Block** | A fenced YAML `statements` block | `tag`, `depends_on` (tags), `statements`, `requirements` (optional) |
 | **Doc** | A plain doc anywhere in the project's docs, holding several blocks | frontmatter `tags`, `depends_on` (optional) |
 
 - A statement has **no id** and **no requirements**. A dependency names a **tag**: a block's or a doc's.
 - A statement with no `issues` **passes**: nothing in the code today violates it. Each issue is one sentence saying what violates it.
+- `exceptions` are granted by the owner only. A case an exception covers is not an issue and needs no requirement. When a violation looks intended, ask in the chat whether it is an exception; never write one the owner did not say, in capture either.
 - `about` lists the files a statement is about: `"flow_sdk/utils/machine_id.py"` or `"flow_sdk/utils/machine_id.py:29"`, relative to the project root.
 - A tag of **another project** is written with its namespace: `--<package>--.<tag>`, and that project must be in this project's `flow.json` dependencies. Tags of this project are written bare.
 - Requirements are the `requirements` list of the statements block they implement. There is no requirements block.
@@ -118,7 +120,7 @@ flow tag put --doc <path to the doc> \
   --json '{"depends_on": ["<tag>"], "statements": [{"text": "…", "basis": "stated", "issues": ["…"]}], "requirements": [{"text": "…"}]}'
 ```
 
-`--json` carries the **whole block** (every statement in it, old and new), not only the new one; a statement or a requirement you leave out is gone. `put` checks the doc before it writes: a refused put prints the reason and writes nothing; fix the block and run it again. Write a block before the blocks that depend on it.
+`--json` carries the **whole block** (every statement in it, old and new), not only the new one; a statement, a requirement or an exception you leave out is gone. `put` prints each exception it removed (`REMOVED an exception of …`): if the owner did not ask for that, put it back at once. `put` checks the doc before it writes: a refused put prints the reason and writes nothing; fix the block and run it again. Write a block before the blocks that depend on it.
 
 To delete a whole block: `flow tag drop --doc <path> --tag <block tag>`. It is refused while another block depends on it; change or remove that one first.
 

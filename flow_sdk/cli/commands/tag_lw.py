@@ -145,10 +145,14 @@ def put_block(
     if not isinstance(data, dict):
         typer.echo("--json must be an object")
         raise typer.Exit(2)
-    problems = put(doc, kind, tag, data, root)
+    removed: list = []
+    problems = put(doc, kind, tag, data, root, removed)
     for problem in problems:
         typer.echo(str(problem))
     typer.echo("REFUSED: nothing written" if problems else f"OK: wrote {kind} block '{tag}' in {short(doc)}")
+    for statement, exception in removed:
+        held = json.dumps(exception.model_dump(exclude_defaults=True), ensure_ascii=False)
+        typer.echo(f'REMOVED an exception of "{statement.text}": {held}')
     raise typer.Exit(1 if problems else 0)
 
 

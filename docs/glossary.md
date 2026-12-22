@@ -254,7 +254,7 @@ Three words were used for neighbours. Say which:
   organised into a dependency tree by tags (`flow_sdk/lw/`, read and written with `flow tag tree|check|show|put`). Written `lw` in code
   and commands because "langware" is also the company's name. A **statement** is one
   sentence of architecture in a `statements` block of a doc, with the `issues` that violate
-  it today (none = it passes); a **requirement** is one sentence of implementation in the
+  it today (none = it passes) and the `exceptions` its owner allows; a **requirement** is one sentence of implementation in the
   `requirements` list of the same block. Blocks are named and
   linked by tag (the second sense above); neither has an id. Written by the `langit` skill.
 - **card / index table** — ours (`flow_sdk/cards/`, `flow cards check|tree|show|put|drop`). A

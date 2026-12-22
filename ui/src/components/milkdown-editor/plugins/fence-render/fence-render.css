@@ -651,6 +651,200 @@
   color: hsl(var(--foreground));
 }
 
+/* A statement's exceptions: the icon beside its state (on hover only while it has none), the list under it. */
+.milkdown-editor-wrapper .lw-card-exc {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.0625rem;
+  min-width: 2rem; /* one width with and without a count, so the states stay aligned */
+  padding: 0.1875rem 0.25rem;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.milkdown-editor-wrapper .lw-card-exc[data-count],
+.milkdown-editor-wrapper .lw-card-exc[aria-expanded='true'],
+.milkdown-editor-wrapper .lw-card-exc:focus-visible,
+.milkdown-editor-wrapper .lw-card-row:hover .lw-card-exc {
+  opacity: 1;
+}
+
+.milkdown-editor-wrapper .lw-card-exc:hover,
+.milkdown-editor-wrapper .lw-card-exc[aria-expanded='true'] {
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+}
+
+.milkdown-editor-wrapper .lw-exc-panel {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+
+.milkdown-editor-wrapper .lw-exc-panel > div {
+  min-width: 0;
+  min-height: 0;
+}
+
+.milkdown-editor-wrapper .lw-exc-panel.is-opening {
+  animation: lw-exc-open 0.2s ease-out;
+}
+
+.milkdown-editor-wrapper .lw-exc-panel.is-closing {
+  animation: lw-exc-open 0.2s ease-in reverse forwards;
+}
+
+/* Clipped only while it moves: a field's focus ring is wider than the list. */
+.milkdown-editor-wrapper .lw-exc-panel.is-opening > div,
+.milkdown-editor-wrapper .lw-exc-panel.is-closing > div {
+  animation: lw-exc-clip 0.2s;
+}
+
+@keyframes lw-exc-open {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+@keyframes lw-exc-clip {
+  from,
+  to {
+    overflow: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .milkdown-editor-wrapper .lw-exc-panel,
+  .milkdown-editor-wrapper .lw-exc-panel > div {
+    animation: none !important;
+  }
+}
+
+.milkdown-editor-wrapper .lw-exc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.375rem 0 0.25rem 1.875rem;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 2px solid hsl(var(--border));
+  font-size: 13px;
+}
+
+.milkdown-editor-wrapper .lw-exc-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  line-height: 1.375rem;
+}
+
+.milkdown-editor-wrapper .lw-exc-body {
+  flex: 1;
+  min-width: 0;
+  color: hsl(var(--foreground));
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.milkdown-editor-wrapper .lw-exc-why {
+  color: hsl(var(--muted-foreground));
+}
+
+.milkdown-editor-wrapper .lw-exc-body .lw-card-chips {
+  margin-top: 0.125rem;
+}
+
+.milkdown-editor-wrapper .lw-exc-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  padding: 0.3125rem 0.25rem;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  cursor: pointer;
+}
+
+.milkdown-editor-wrapper .lw-exc-btn:hover {
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+}
+
+.milkdown-editor-wrapper .lw-exc-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.milkdown-editor-wrapper .lw-exc-field {
+  field-sizing: content;
+  width: 100%;
+  min-height: 1.875rem;
+  max-height: 16rem;
+  padding: 0.25rem 0.5rem;
+  resize: none;
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.375rem;
+  outline: none;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  line-height: 1.25rem;
+}
+
+.milkdown-editor-wrapper .lw-exc-field::placeholder {
+  color: hsl(var(--muted-foreground));
+}
+
+.milkdown-editor-wrapper .lw-exc-field:focus {
+  border-color: hsl(var(--primary));
+  box-shadow: 0 0 0 1px hsl(var(--primary));
+}
+
+.milkdown-editor-wrapper .lw-exc-field[aria-invalid='true'] {
+  border-color: hsl(var(--destructive));
+}
+
+.milkdown-editor-wrapper .lw-exc-note {
+  color: hsl(var(--foreground));
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.milkdown-editor-wrapper .lw-exc-actions {
+  display: flex;
+  gap: 0.375rem;
+}
+
+.milkdown-editor-wrapper .lw-exc-actions button {
+  padding: 0.1875rem 0.625rem;
+  border-radius: 0.375rem;
+  color: hsl(var(--muted-foreground));
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.milkdown-editor-wrapper .lw-exc-actions .lw-exc-save {
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+
+.milkdown-editor-wrapper .lw-exc-actions .lw-exc-save:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.milkdown-editor-wrapper .lw-exc-list .lw-card-add {
+  align-self: flex-start;
+  margin: 0;
+  padding-inline-start: 0;
+}
+
 /* A statement's place in its block: the same number on every tab. */
 .milkdown-editor-wrapper .lw-card-number {
   flex-shrink: 0;

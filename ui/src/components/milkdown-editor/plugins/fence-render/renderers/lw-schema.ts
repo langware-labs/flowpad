@@ -12,6 +12,7 @@
  *           - No node carries a "locked" setting.
  *     ```
  *
+ * A statement may carry `exceptions`, a list of `{ text, why?, about? }`: the cases its owner allows.
  * A statements block may also carry `requirements`, a list of `{ text }`: what
  * must be built to make its statements true.
  * A `test_debug` block is what tagit writes in a rules doc: `sites` (the bound
@@ -84,6 +85,11 @@ const noIdNoRequirements = (value: unknown, ctx: z.RefinementCtx) => {
 export const LW_BASES = ['stated', 'proven', 'proposed'] as const;
 export type LwBasis = (typeof LW_BASES)[number];
 
+/** Whether a file can be written in an `about` list. */
+export const isAbout = (value: string): boolean => about.safeParse(value).success;
+
+const exception = z.object({ text: sentence, why: sentence.nullish(), about: z.array(about).optional() }).strict();
+
 const statement = z.unknown().superRefine(noIdNoRequirements).pipe(
   z
     .object({
@@ -91,6 +97,7 @@ const statement = z.unknown().superRefine(noIdNoRequirements).pipe(
       basis: z.enum(LW_BASES).optional(),
       issues: z.array(sentence).optional(),
       about: z.array(about).optional(),
+      exceptions: z.array(exception).optional(),
     })
     .strict(),
 );
@@ -123,12 +130,21 @@ export type LwSite = BreadcrumbSite;
 /** A file a statement is about, relative to the project root. */
 export type LwFileRef = Omit<BreadcrumbSite, 'note'>;
 
+/** A case the statement's owner allows although it breaks the statement. */
+export interface LwException {
+  text: string;
+  why?: string;
+  /** `path` or `path:line`, as written. */
+  about: string[];
+}
+
 export interface LwStatement {
   text: string;
   basis?: LwBasis;
   /** What in today's code violates the statement. Empty means it passes. */
   issues: string[];
   about: LwFileRef[];
+  exceptions: LwException[];
 }
 
 /** Normalized form the renderers draw from. */
@@ -171,6 +187,7 @@ export function validateLwBlock(kind: LwBlockKind, raw: unknown): LwBlock {
       basis: s.basis,
       issues: s.issues ?? [],
       about: (s.about ?? []).map(splitAbout),
+      exceptions: (s.exceptions ?? []).map((e) => ({ text: e.text, why: e.why ?? undefined, about: e.about ?? [] })),
     })),
     requirements: (data.requirements ?? []).map((r) => r.text),
     sites: (data.sites ?? []).map((x) => ({ relPath: x.rel_path, line: x.line ?? undefined, note: x.note ?? undefined })),

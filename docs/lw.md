@@ -120,6 +120,28 @@ statements:
 ```
 ````
 
+A statement may have **exceptions**: cases its owner allows although they break the statement. Only
+`text` is needed (what is allowed, and when); `why` and `about` are optional.
+
+````
+```statements
+tag: ids
+statements:
+  - text: An entity id is a UUID v4.
+    basis: stated
+    exceptions:
+      - text: A read-only asset may have a v5 id made from its file path.
+        why: It has no row to look up; the file is the record.
+        about:
+          - flow_sdk/api/api_types/identifier.py
+```
+````
+
+An exception is not an issue: nothing is to be fixed, and a statement with exceptions still passes. A
+case an exception covers is not written as an issue. A Flowpad older than this field refuses a block
+that has it (the card shows the error and the source stays as it is), so projects that share docs
+update first.
+
 Requirements are a separate list of the same block: what must be built to make its statements
 true.
 
@@ -156,9 +178,10 @@ statements:
 |---|---|---|
 | `tag` | every block | The block's name: a tag in the one grammar ([tags.md](tags.md)), unique in the project. |
 | `depends_on` | every block | Tags this block builds on: a block's or a doc's. Another project's tag carries its prefix, `--<package>--.<tag>`. Optional. |
-| `statements` | `statements`, `test_debug` | A list. Each has `text`; optional `basis` (`stated` by the owner, `proven` by a test or a root cause, `proposed` for the owner to accept), `issues`, `about`. |
+| `statements` | `statements`, `test_debug` | A list. Each has `text`; optional `basis` (`stated` by the owner, `proven` by a test or a root cause, `proposed` for the owner to accept), `issues`, `about`, `exceptions`. |
 | `issues` | a statement | What in today's code violates the statement, one sentence each. None means it passes. |
-| `about` | a statement | The files it is about: `path` or `path:line`, from the project root. |
+| `about` | a statement, an exception | The files it is about: `path` or `path:line`, from the project root. |
+| `exceptions` | a statement | The cases its owner allows. Each has `text`; optional `why` and `about`. |
 | `requirements` | `statements` | A list. Each has `text` only: what must be built to make the block's statements true. Optional. |
 | `sites` | `test_debug` | The tests the rules are bound to: `rel_path`, optional `line` and `note`. |
 | `proven` | `test_debug` | When the rules were proven, and the ticket when there is one. |
@@ -194,7 +217,8 @@ empty list, a statement with an id or requirements), a tag used twice, a depende
 nothing, and a dependency cycle.
 `put` replaces one block by its tag, or adds it at the end of the doc, and leaves the rest of the doc
 as it is, line ends and the block's indent included; a refused `put` writes nothing, and two writers
-of one doc take turns. `drop` is refused while another block depends on the one being removed.
+of one doc take turns. An exception the old block held and the new one does not is printed in full, so
+one left out by mistake can be put back. `drop` is refused while another block depends on the one being removed.
 `tree` lists a shared dependency under each block that uses it, with its own dependencies only the
 first time. Folders the indexer ignores (`node_modules`, dot folders, anything `.gitignore` names)
 are not read.
@@ -239,6 +263,12 @@ The editor draws each block as a card ([renderable-fences.md](renderable-fences.
   every tab. A file location
   written inside an issue is drawn as a chip: the file's name, the whole path on hover. The block's tag is
   a chip at the end of the tab row (its last part; the whole tag on hover).
+- **Exceptions.** An icon beside a statement's state says how many exceptions it has; a click opens the
+  list under the sentence. In Editor mode each one is edited and deleted there and a new one is added
+  (Cmd/Ctrl+Enter saves the form, Escape leaves it); a statement without exceptions shows the icon on
+  hover, and a click opens an empty form. An open list and half-typed text stay when the card is drawn
+  again; if someone else changed the same exception meanwhile, the form says so. In a `test_debug`
+  block they are read, not changed.
 - **Editing.** In Editor mode a click on a sentence makes it editable in place. A statement may run
   over several lines: Enter is a new line, a click away or Cmd/Ctrl+Enter keeps the change, Escape
   drops it, and the typed text goes into the block as it is. A click on a statement's badge changes its
