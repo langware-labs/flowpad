@@ -263,7 +263,9 @@ def _stop_turns_on_exit() -> None:
 
     def handle_exit(self, sig, frame):
         from flow_sdk.builtin.agentic_process.agentic_process import stop_prompt_workers
+        from flow_sdk.builtin.agentic_process.turn_cut import note_shutdown
 
+        note_shutdown()  # first: what ends from here on was cut by the app closing
         stop_prompt_workers()
         original(self, sig, frame)
 

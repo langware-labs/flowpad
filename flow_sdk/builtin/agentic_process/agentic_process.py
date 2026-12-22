@@ -39,7 +39,7 @@ from flow_sdk.assets.folder import AssetFolder
 from flow_sdk.assets.usage import AssetUsage
 from flow_sdk.builtin.agent_hook import HookEventType
 from flow_sdk.builtin.agentic_process import session_status as ss
-from flow_sdk.builtin.agentic_process import transcript_cache, worker_identity
+from flow_sdk.builtin.agentic_process import transcript_cache, turn_cut, worker_identity
 from flow_sdk.builtin.agentic_process.activity_bridge import (
     end_process_activity,
     sync_process_activity,
@@ -87,7 +87,7 @@ from flow_sdk.builtin.agentic_process.switch_mode_spec import (
 )
 from flow_sdk.builtin.agentic_process.turn_error import turn_error_reason
 from flow_sdk.builtin.agentic_process.worker_turns import WorkerTurns, worker_turns_for
-from flow_sdk.builtin.process_lifecycle import backend_restart_requested, is_recoverable_worker_interruption
+from flow_sdk.builtin.process_lifecycle import is_recoverable_worker_interruption
 from flow_sdk.core import Entity, action
 from flow_sdk.core.entity.context_data_schemas import SessionLinkContextData, SessionRelation
 from flow_sdk.core.flow.models.webhook_flow_data import AgentHookData
@@ -339,11 +339,16 @@ def register_prompt_task(
         if _PROMPT_TASKS.get(process_id) is done:
             _PROMPT_TASKS.pop(process_id)
         if on_done is not None:
-            follow_up = done.get_loop().create_task(on_done())
-            _DETACHED_TASKS.add(follow_up)
-            follow_up.add_done_callback(_DETACHED_TASKS.discard)
+            _follow_up(done, on_done)
 
     task.add_done_callback(finished)
+
+
+def _follow_up(done: asyncio.Task, on_done: "Callable[[], Awaitable[Any]]") -> None:
+    """Run ``on_done`` on its own once *done* is over."""
+    follow_up = done.get_loop().create_task(on_done())
+    _DETACHED_TASKS.add(follow_up)
+    follow_up.add_done_callback(_DETACHED_TASKS.discard)
 
 
 def prompt_worker_parked(process_id: str) -> bool:
@@ -447,6 +452,8 @@ def register_prompt_worker(process_id: str, worker: Any) -> None:
     current = _PROMPT_WORKERS.get(process_id)
     if current is not None and current is not worker:
         raise RuntimeError(f"prompt worker already registered for process {process_id}")
+    if current is None:
+        turn_cut.note_turn(process_id)
     _PROMPT_WORKERS[process_id] = worker
     _PROMPT_ADMISSIONS.pop(process_id, None)
 
@@ -625,6 +632,7 @@ def _release_process_transcript_state(process: "AgenticProcess") -> None:
     _TRANSCRIPT_SIZE_AT_PROMPT.pop(key, None)
     forget_recovered(key)
     forget_subagents(key)
+    turn_cut.forget(key)
     task = _DEBOUNCE_TASKS.pop(key, None)
     # A flush that releases its own process must not cancel itself.
     if task is not None and not task.done() and task is not asyncio.current_task():
@@ -943,6 +951,8 @@ class AgenticProcess(Entity):
     #: Shown in the "Needs you" menu: the status waits for its person, it is not dismissed, and the session is
     #: one a person chats with. Stored beside ``status`` by the same writer so the menu is one query.
     needs_you: bool = APIField(default=False)
+    #: ``closed`` with its last turn unfinished: an exit, a tab close or a typed quit cut it (``_turn_cut_after``).
+    turn_cut: bool = APIField(default=False)
     #: A person's reminder fired: on top of "Needs you" whatever the status, until they dismiss or open the session.
     remind_due: bool = APIField(default=False)
     #: When the person's waiting reminder fires (``Trigger.remind``); None when there is none.
@@ -1090,11 +1100,20 @@ class AgenticProcess(Entity):
         due = self.remind_due and not ss.is_working(status)
         return (due or (not dismissed and ss.needs_you(status))) and self.is_persons_session()
 
+    def _turn_cut_after(self, status: str) -> bool:
+        """``turn_cut`` once this session moves to *status*."""
+        if status not in (ss.CLOSING, ss.CLOSED):
+            return False
+        if self.status in (ss.CLOSING, ss.CLOSED):
+            return self.turn_cut
+        return ss.in_turn(self.status) or ss.is_interrupted(self.status)
+
     def _project_status(self, status: str, dismissed: bool) -> None:
         """THE place this instance decides its status: the next save writes it (others keep the stored one)."""
         before, needed_you = self.status, self.needs_you
         if dismissed:  # its person dismissed it: the reminder is spent
             self.remind_due = False
+        self.turn_cut = self._turn_cut_after(status)
         self.status, self.dismissed = status, dismissed
         self.needs_you = self._needs_you(status, dismissed)
         object.__setattr__(self, "_status_written", True)
@@ -1147,7 +1166,9 @@ class AgenticProcess(Entity):
                 _row, swapped = await self._db.compare_and_set_data_field(self.id, self.type, "status", current, nxt)
                 if swapped:
                     await self._db.update_existing_data_fields(
-                        self.id, self.type, {"dismissed": False, "needs_you": self._needs_you(nxt, False)}
+                        self.id,
+                        self.type,
+                        {"dismissed": False, "needs_you": self._needs_you(nxt, False), "turn_cut": self._turn_cut_after(nxt)},
                     )
             if swapped:
                 self._project_status(nxt, False)  # after the commit: what it starts must not join this transaction
@@ -1160,6 +1181,7 @@ class AgenticProcess(Entity):
             if stored.status == current:
                 return False
             self._project_status(stored.status, stored.dismissed)
+            self.turn_cut = stored.turn_cut
         return False
 
     async def follow_worker(self, worker_status: "WorkerStatus | None" = None, *, ended: bool = False) -> bool:
@@ -1197,7 +1219,10 @@ class AgenticProcess(Entity):
         # A turn the runner ended that the tail does not call finished was cut short — also one whose
         # worker died before writing any transcript at all.
         if raw in (WorkerStatus.INTERRUPTED, WorkerStatus.INACTIVE) or ended:
-            return await self.transition(StatusEvent.TURN_INTERRUPTED, notify=False)
+            if turn_cut.worker_gone(self):
+                return False  # its exit callback writes the turn down
+            cause = turn_cut.cause(self, silent=raw is not WorkerStatus.INTERRUPTED)
+            return await self.transition(StatusEvent.TURN_INTERRUPTED, notify=False, cause=cause)
         return False
 
     def _turn_ran_unseen(self) -> bool:
@@ -2605,6 +2630,9 @@ class AgenticProcess(Entity):
         """Kill worker process but keep shell entity alive (status=stopped). Use before restart."""
         if self.hub_route:
             return await self._relay_json("exit", body={}, refresh=False)
+        if _PROMPT_WORKERS.get(self.id) is not None or _PROMPT_TASKS.get(self.id) is not None:
+            # Before its worker is stopped: the turn would read as interrupted on the way to closed.
+            await self.transition(StatusEvent.EXIT_REQUESTED)
         await self._stop_headless_turn(source="exit")
         if not self.shell_id:
             from flow_sdk.builtin.agentic_process.cli_drivers.credential_artifacts import cleanup
@@ -3224,7 +3252,7 @@ class AgenticProcess(Entity):
         task.add_done_callback(lambda t: self._log_drain_task_exc(t, source))
 
     async def settle_ended_turn(self) -> None:
-        """Once a headless turn's task no longer counts as a turn in flight: look at the worker again.
+        """Once a prompted turn's task no longer counts as a turn in flight: look at the worker again.
 
         A transcript flush that landed while the task was still closing read the finished turn as
         running and put the saved status back to working — and no later event looks again, so the
@@ -4506,6 +4534,7 @@ class AgenticProcess(Entity):
             # so it needs no gap. Same per-vendor trait ``write_then_submit`` uses.
             if not self.driver.pty_submits_on_paste:
                 await asyncio.sleep(_PTY_SUBMIT_SETTLE_S)
+            turn_cut.note_press(str(self.shell_id))
             await self.send(b"\r")  # discrete Enter — submit the typed line
             return ApiSuccessResponse(data={"status": "submitted"})
         # Headless: run the staged queue head via the proven drain path.
@@ -5230,6 +5259,7 @@ class AgenticProcess(Entity):
             return await self._relay_json("cancel-prompt", body={})
         worker = _PROMPT_WORKERS.get(self.id)
         if worker is not None:
+            turn_cut.note_stop(str(self.id))
             await worker.close_session()
             # Durable abort record (issue D09): a KILLED CLI writes nothing to
             # its own transcript, so a history replay after reload would show
@@ -5251,6 +5281,7 @@ class AgenticProcess(Entity):
             # on Ctrl-C, so sending it here destroyed the session instead of
             # stopping the turn. Default stays Ctrl-C for every vendor that
             # doesn't declare otherwise. Each key press is its own write.
+            turn_cut.note_press(str(self.shell_id))
             try:
                 for key in getattr(self.driver, "pty_interrupt_sequence", (b"\x03",)):
                     await self.send(key)
@@ -5796,6 +5827,10 @@ class AgenticProcess(Entity):
                                         for fd in entry_to_flowdata(entry, observation_kind="live"):
                                             await handler.on_flow_data(fd)
                                     emitted = len(entries)
+                                    # A stopped turn has no completion marker (Claude, Codex): this stream
+                                    # would hold its lock, and the session read ``working``, until inactivity.
+                                    if user_turn_landed.is_set() and self.fetch_worker_status() is WorkerStatus.INTERRUPTED:
+                                        provider_turn_complete = True
                                     if provider_turn_complete:
                                         logger.info(
                                             "prompt-pty: closing stream on %s terminal marker for turn %s (process %s)",
@@ -5921,6 +5956,7 @@ class AgenticProcess(Entity):
         def _forget_turn(task: asyncio.Task) -> None:
             if _PTY_PROMPT_TURNS.get(str(self.id)) is task:
                 del _PTY_PROMPT_TURNS[str(self.id)]
+            _follow_up(task, self.settle_ended_turn)
 
         turn_task.add_done_callback(_forget_turn)
 
@@ -10047,27 +10083,30 @@ class AgenticProcess(Entity):
                         await proc.save()
                         _release_after_armed_flush(proc)
                         return
-                    if backend_restart_requested():
-                        # `flow instance restart-backend` marks its intent
+                    if turn_cut.app_closing():
+                        # The app is quitting, or `flow instance restart-backend` marked its intent
                         # before reaping the backend process tree. A worker may
                         # translate TERM into a clean exit code, so the marker
                         # is the authoritative distinction from a real
                         # instant-exit failure. Leave the live state intact for
                         # the replacement backend's watched-session recovery.
                         logger.info(
-                            "AgenticProcess %s: backend restart requested; preserving %s for recovery",
+                            "AgenticProcess %s: backend restart or shutdown; preserving %s for recovery",
                             agentic_process_id,
                             proc.status,
                         )
                         return
-                    if is_recoverable_worker_interruption(exit_code):
+                    cause, just_cut = turn_cut.exit_cause(proc)
+                    # Copilot and opencode answer a TERM with 0, the code of a typed quit: no key, no quit.
+                    ended_outside = exit_code == 0 and cause != ss.CUT_BY_USER and (just_cut or ss.in_turn(proc.status))
+                    if ended_outside or is_recoverable_worker_interruption(exit_code):
                         # The worker is gone, so is any turn it ran: end what it left behind (a tool
                         # outlives its killed parent) and write the turn down. A watched tab still
                         # respawns it; START_REQUESTED / WORKER_UP keep ``ready.interrupted``.
                         await worker_identity.end(proc)
-                        await proc.transition(StatusEvent.TURN_INTERRUPTED)
+                        await proc.transition(StatusEvent.TURN_INTERRUPTED, cause=cause, just_cut=just_cut)
                         logger.info(
-                            "AgenticProcess %s: worker interrupted (exit code %s); %s, left for recovery",
+                            "AgenticProcess %s: worker ended from outside (exit code %s); %s, left for recovery",
                             agentic_process_id,
                             exit_code,
                             proc.status,
@@ -10093,7 +10132,7 @@ class AgenticProcess(Entity):
                     elif proc.status == ss.STARTING or (
                         ss.worker_up(proc.status)
                         and worker_lifetime < INSTANT_EXIT_WINDOW_SECONDS
-                        and not (exit_code == 0 and ss.is_working(proc.status))  # it took a turn: ``/exit``, not a failed start
+                        and not (exit_code == 0 and (ss.is_working(proc.status) or ss.is_interrupted(proc.status)))  # it took a turn: ``/exit``, not a failed start
                     ):
                         # Failed start — either the worker died before the spawn
                         # completed, or it exited within the instant-exit window.
@@ -10134,7 +10173,7 @@ class AgenticProcess(Entity):
 
 
 #: The saved status and the two flags written with it (``_project_status``).
-_STATUS_FIELDS = ("status", "dismissed", "needs_you", "remind_due", "reminder_at")
+_STATUS_FIELDS = ("status", "dismissed", "needs_you", "turn_cut", "remind_due", "reminder_at")
 #: Sessions no person chats with: their results arrive elsewhere (a run, an analysis, a wizard).
 #: Not CONVERSATION: a background one has no tab (``visible`` keeps it out); one opened from a message is.
 #: ``ProcessKind`` is a str enum, so a stored plain value matches its member.

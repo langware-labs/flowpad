@@ -138,7 +138,7 @@ async def test_boot_ends_a_chat_worker_that_outlived_the_backend(initialize_test
         psutil.wait_procs([psutil.Process(tool)], timeout=2) if not _gone(tool) else None
         assert _gone(tool)
         stored = await AgenticProcess.get_by_id(proc.id)
-        assert (stored.status, stored.worker_proc) == (ss.READY_INTERRUPTED, None)
+        assert (stored.status, stored.worker_proc) == (ss.interrupted("app_closed"), None)
     finally:
         if worker.poll() is None:
             worker.kill()
@@ -170,21 +170,25 @@ async def test_a_killed_terminal_worker_ends_its_turn_and_its_tools(initialize_t
     psutil.wait_procs([psutil.Process(tool)], timeout=2) if not _gone(tool) else None
     assert _gone(tool)
     stored = await AgenticProcess.get_by_id(proc.id)
-    assert (stored.status, stored.worker_proc) == (ss.READY_INTERRUPTED, None)
+    assert (stored.status, stored.worker_proc) == (ss.interrupted("process_closed"), None)
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "before,exit_code,after",
+    "before,exit_code,key,after,cut",
     [
-        (ss.WORKING, 143, ss.READY_INTERRUPTED),  # Claude answers a kill from outside with 128+15
-        (ss.WORKING, 0, ss.CLOSED),  # ``/exit`` typed in the first seconds of a session
-        (ss.WORKING, 1, ss.ERROR_CRASHED),
-        (ss.READY, 0, ss.ERROR_CRASHED),  # gone before it took any turn: a failed start
+        (ss.WORKING, 143, b"", ss.interrupted("process_closed"), False),  # Claude answers a kill from outside with 128+15
+        (ss.WORKING, 0, b"/exit\r", ss.CLOSED, True),  # typed in the first seconds of a session
+        (ss.WORKING, 0, b"", ss.interrupted("process_closed"), False),  # Copilot answers a kill from outside with 0
+        (ss.WORKING, 0, b"\x1b[I", ss.interrupted("process_closed"), False),  # the terminal reporting focus is no key
+        (ss.interrupted("user"), 0, b"\x03", ss.CLOSED, True),  # Ctrl-C twice: the turn, then the worker
+        (ss.READY_DONE, 0, b"", ss.CLOSED, False),
+        (ss.WORKING, 1, b"", ss.ERROR_CRASHED, False),
+        (ss.READY, 0, b"", ss.ERROR_CRASHED, False),  # gone before it took any turn: a failed start
     ],
 )
 async def test_how_a_terminal_worker_that_exits_leaves_its_session(
-    initialize_test_db, monkeypatch, before, exit_code, after
+    initialize_test_db, monkeypatch, before, exit_code, key, after, cut
 ) -> None:
     """A prompt stream still waiting on the turn holds its lock; the exit must end it, or the session
     reads ``working`` again with no worker."""
@@ -197,11 +201,14 @@ async def test_how_a_terminal_worker_that_exits_leaves_its_session(
     await proc.save(notify=False)
     turn = asyncio.create_task(asyncio.Event().wait())
     monkeypatch.setitem(ap._PTY_PROMPT_TURNS, proc.id, turn)
-
+    if before == ss.READY_DONE:
+        monkeypatch.setattr(ap, "INSTANT_EXIT_WINDOW_SECONDS", 0.0)
+    ap.turn_cut.note_key(proc.shell_id, key)
     await _pty_exits(monkeypatch, proc, exit_code)
 
     assert turn.cancelled()
-    assert (await AgenticProcess.get_by_id(proc.id)).status == after
+    stored = await AgenticProcess.get_by_id(proc.id)
+    assert (stored.status, stored.turn_cut) == (after, cut)
 
 
 @pytest.mark.asyncio

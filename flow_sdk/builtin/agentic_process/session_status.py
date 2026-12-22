@@ -4,6 +4,7 @@ A dot path whose first segment is the family; the rest picks the action:
 
     starting · working · waiting.question · waiting.plan
     ready · ready.done · ready.goal · ready.interrupted · ready.background
+    ready.interrupted.<cause>   what cut the turn: user · app_closed · process_closed
     error.turn.<reason>   the last turn failed; the worker is fine (re-prompt)
     error.<launch code>   the session is down (fix, then restart) — ``LaunchErrorCode``
     error.crashed
@@ -27,6 +28,9 @@ READY = "ready"
 READY_DONE = "ready.done"
 READY_GOAL = "ready.goal"
 READY_INTERRUPTED = "ready.interrupted"
+#: What cut the turn (``turn_cut``): its person, Flowpad closing, or the worker ended from outside. A plain
+#: ``ready.interrupted`` has no known cause (rows written before the causes, a worker that went silent).
+CUT_BY_USER, CUT_BY_APP, CUT_BY_PROCESS = INTERRUPT_CAUSES = ("user", "app_closed", "process_closed")
 #: The turn ended, but work it launched (a background command, a monitor, a subagent) still runs
 #: and will wake the worker. Not done, not the person's to act on.
 READY_BACKGROUND = "ready.background"
@@ -42,7 +46,7 @@ TURN_ERROR_REASONS = ("signed_out", "limit", "refused", "timeout")
 #: still runs (background tasks, monitors, subagents) is ``ready.background`` and stays OUT; it joins
 #: the list once that work wakes it and the resulting turn ends. Do not add a status here unless the
 #: person must act on it.
-_UNREVIEWED = frozenset({READY_DONE, READY_GOAL, READY_INTERRUPTED})
+_UNREVIEWED = frozenset({READY_DONE, READY_GOAL})
 
 
 class StatusEvent(StrEnum):
@@ -73,9 +77,24 @@ def error_turn(reason: str = "") -> str:
     return f"{_ERROR_TURN}.{reason}" if reason in TURN_ERROR_REASONS else _ERROR_TURN
 
 
+def interrupted(cause: str = "") -> str:
+    return f"{READY_INTERRUPTED}.{cause}" if cause in INTERRUPT_CAUSES else READY_INTERRUPTED
+
+
+def is_interrupted(status: str | None) -> bool:
+    """The last turn was cut before it finished, whatever cut it."""
+    return status == READY_INTERRUPTED or (status or "").startswith(READY_INTERRUPTED + ".")
+
+
+def in_turn(status: str | None) -> bool:
+    """A turn is running, or holds for its person's answer."""
+    return family(status) in ("working", "waiting")
+
+
 #: Every status in which a terminal (PTY) session's worker is alive — for queries.
 LIVE_STATUSES = (
-    WORKING, WAITING_QUESTION, WAITING_PLAN, READY, READY_DONE, READY_GOAL, READY_INTERRUPTED, READY_BACKGROUND,
+    WORKING, WAITING_QUESTION, WAITING_PLAN, READY, READY_DONE, READY_GOAL, READY_BACKGROUND,
+    READY_INTERRUPTED, *(f"{READY_INTERRUPTED}.{cause}" for cause in INTERRUPT_CAUSES),
     _ERROR_TURN, *(f"{_ERROR_TURN}.{reason}" for reason in TURN_ERROR_REASONS),
 )
 
@@ -106,7 +125,7 @@ def has_active_work(status: str | None) -> bool:
 
 def needs_you(status: str | None) -> bool:
     """The session waits for its person (before the ``dismissed`` flag is applied)."""
-    return family(status) in ("waiting", "error") or status in _UNREVIEWED
+    return family(status) in ("waiting", "error") or status in _UNREVIEWED or is_interrupted(status)
 
 
 def seen_by_looking(status: str | None) -> bool:
@@ -149,11 +168,11 @@ def next_status(
     fresh_turn: bool = False,
     reason: str = "",
     code: str = "",
+    cause: str = "",
+    just_cut: bool = False,
 ) -> str:
     """The status after *event*. Returns *current* when the event does not apply."""
     current = current or CLOSED
-    fam = family(current)
-    in_turn = fam in ("working", "waiting")
     if event is StatusEvent.LAUNCH_FAILED:
         return error_launch(code or "unknown")
     if event is StatusEvent.CRASHED:
@@ -172,8 +191,8 @@ def next_status(
         # A turn in flight was cut short — a question or plan with it: the worker that asked is gone, and
         # a respawned one (``--resume``) does not ask again. An exit under way is done. A terminal's
         # resting status is otherwise kept for the watchdog that respawns it; a chat keeps no worker.
-        if current == WORKING or fam == "waiting" or (current == STARTING and not pty_mode):
-            return READY_INTERRUPTED
+        if in_turn(current) or (current == STARTING and not pty_mode):
+            return interrupted(CUT_BY_APP)
         return CLOSED if current == CLOSING else current
     if event is StatusEvent.WORKER_EXITED:
         # A session-level error already says why the worker is gone.
@@ -191,14 +210,15 @@ def next_status(
     # Background work that ended without waking the worker settles into the result it was holding.
     if current == READY_BACKGROUND and event is StatusEvent.TURN_ENDED and not background_work:
         return READY_GOAL if goal_met else READY_DONE
-    if not in_turn and current != STARTING and not (fresh_turn and current == READY):
+    recut = just_cut and is_interrupted(current)  # the worker was already going down when its turn read as stopped
+    if not in_turn(current) and current != STARTING and not recut and not (fresh_turn and current == READY):
         return current
     if event is StatusEvent.TURN_ENDED:
         if background_work:
             return READY_BACKGROUND
         return READY_GOAL if goal_met else READY_DONE
     if event is StatusEvent.TURN_INTERRUPTED:
-        return READY_INTERRUPTED
+        return interrupted(cause)
     if event is StatusEvent.TURN_FAILED:
         return error_turn(reason)
     return current

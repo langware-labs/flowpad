@@ -118,7 +118,7 @@ export function ChatHistoryRow({
   // The session's saved status draws the mark; a past session with no process row has ended.
   const status = process?.status ?? SessionStatus.CLOSED;
   const busy = isWorking(status);
-  const cfg = sessionStatusConfig(status, { dismissed: process?.dismissed });
+  const cfg = sessionStatusConfig(status, process ?? undefined);
   const mark = busy
     ? { key: status, icon: Loader2, cls: 'animate-spin text-emerald-500', label: cfg.label }
     : { key: status, icon: cfg.icon, cls: cfg.color, label: cfg.label };

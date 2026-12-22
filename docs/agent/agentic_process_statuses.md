@@ -255,7 +255,25 @@ A suggestion is a fast prompt: `label` is the button, `description` is the messa
 to the session when it is clicked. In the menu a click dismisses the item and sends it.
 `flow process recap` (and the `recapit` skill) run the same `write_recap` on demand.
 
-## 9. Looking at a session, and why a turn failed
+## 9. What cut a turn
+
+`ready.interrupted.<cause>` says why a turn did not finish. The cause is noted where it happens
+(`builtin/agentic_process/turn_cut.py`), because nothing left behind tells it: a killed Codex writes the same
+abort line as a stopped one, and a Copilot or opencode terminal ended from outside exits with 0, like `/exit`.
+
+| what cut it | saved status |
+|---|---|
+| Stop, or Esc / Ctrl-C in the terminal when the turn ended by it | `ready.interrupted.user` |
+| Flowpad quit or restarted; the next start finds the session mid-turn | `ready.interrupted.app_closed` |
+| the worker was ended from outside | `ready.interrupted.process_closed` |
+| Exit, a tab close, or a quit typed in the terminal | `closed`, with `turn_cut: true` |
+
+A terminal worker that lives on without its turn was stopped by its person. One that is gone is judged by its
+exit callback: exit code 0 is a quit only when a key was typed just before. A plain `ready.interrupted` has no
+known cause: a row older than the causes, or a live worker that went silent. Test with `is_interrupted`, never
+by equality.
+
+## 10. Looking at a session, and why a turn failed
 
 Both rules are the backend's, and the same for every worker.
 

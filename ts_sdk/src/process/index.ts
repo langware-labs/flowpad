@@ -20,6 +20,8 @@ export {
 export {
   SessionStatus,
   statusFamily,
+  forStatus,
+  isInterrupted,
   isTurnError,
   isSessionError,
   isWorking,
@@ -36,6 +38,7 @@ export type { ParsedUIUri, ProcessIconKey, UIComponentPayload, StatusBearingProc
 export { processIconTag } from './agentic-types';
 export { releaseWhenWatched } from './watch-lease';
 export { WORKER_STATUS_LABEL, sessionStatusLabel, workerStatusText } from './status-labels';
+export type { StatusFlags } from './status-labels';
 
 export { AgenticProcess, AgenticProcessEventName } from './agentic-process';
 export type { SessionRecap, SessionRecapSuggestion, SessionBrowserTab, SessionBrowserTabs, SessionReminder, SpawnedSubagentState } from './agentic-process';

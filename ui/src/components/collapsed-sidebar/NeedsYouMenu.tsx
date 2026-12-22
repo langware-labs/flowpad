@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronDown, ChevronUp, Pencil } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
-import { AgenticProcess, toplog, isSessionError, WORKER_STATUS_LABEL, isTurnError, SessionStatus, statusFamily } from '@sdk';
+import { AgenticProcess, toplog, isSessionError, WORKER_STATUS_LABEL, isInterrupted, isTurnError, SessionStatus, statusFamily } from '@sdk';
 import { sessionStatusConfig } from '@src/components/agentic-progress/shared/status-indicator';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { cn } from '@src/lib/utils';
@@ -29,7 +29,7 @@ function rank(status: string, remindDue?: boolean): number {
   if (statusFamily(status) === 'waiting') return 0;
   if (isSessionError(status)) return 1;
   if (isTurnError(status)) return 2;
-  if (status === SessionStatus.READY_INTERRUPTED) return 3;
+  if (isInterrupted(status)) return 3;
   return 4;
 }
 
@@ -108,16 +108,16 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
         {t`Rephrase`}
       </Button>,
     );
-  } else if (isTurnError(status) || status === SessionStatus.READY_INTERRUPTED) {
+  } else if (isTurnError(status) || isInterrupted(status)) {
     actions.push(
       <Button
         key="continue"
         size="sm"
         className={COMPACT}
-        title={status === SessionStatus.READY_INTERRUPTED ? t`Tell the agent to pick up where it stopped` : t`Send the turn again`}
+        title={isInterrupted(status) ? t`Tell the agent to pick up where it stopped` : t`Send the turn again`}
         onClick={() => send('Continue.')}
       >
-        {status === SessionStatus.READY_INTERRUPTED ? t`Continue` : t`Retry`}
+        {isInterrupted(status) ? t`Continue` : t`Retry`}
       </Button>,
     );
     // The recap judged a timed-out turn really stuck: a fresh worker is the way out.

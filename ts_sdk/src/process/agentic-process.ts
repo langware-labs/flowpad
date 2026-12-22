@@ -53,6 +53,7 @@ import {
   type WorkerType,
 } from './agentic-types';
 import {
+  isInterrupted,
   SessionStatus,
   acceptsPrompt,
   hasWorker,
@@ -402,6 +403,8 @@ export interface IAgenticProcess extends IEntity {
   readonly dismissed?: boolean;
   /** Listed in the "Needs you" menu (backend-stored beside ``status``). */
   readonly needs_you?: boolean;
+  /** ``closed`` with its last turn unfinished (an exit, a tab close, a typed quit). */
+  readonly turn_cut?: boolean;
   /** When the person's waiting reminder fires (ISO), or null. */
   readonly reminder_at?: string | null;
   /** Where the session stands and what could come next, while it needs its person. */
@@ -1242,6 +1245,8 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   dismissed?: boolean;
   /** Listed in the "Needs you" menu (stored beside ``status`` by the backend). */
   needs_you?: boolean;
+  /** ``closed`` with its last turn unfinished. */
+  turn_cut?: boolean;
   /** When the person's waiting reminder fires (ISO), or null: "Remind me" in the "Needs you" menu. */
   reminder_at?: string | null;
   /** The person's reminder fired: on top of "Needs you" until they dismiss or open it. */
@@ -2076,12 +2081,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     if (isSessionError(this.status)) return new Error('Process failed');
     if (this.status === 'error.turn.timeout') return new Error('Process timed out');
     if (statusFamily(this.status) === 'error') return new Error('Process error');
-    switch (this.status) {
-      case SessionStatus.READY_INTERRUPTED:
-        return new Error('Process was terminated');
-      default:
-        return null;
-    }
+    return isInterrupted(this.status) ? new Error('Process was terminated') : null;
   }
 
   /** Start a headless turn without trusting a terminal status from its predecessor. */

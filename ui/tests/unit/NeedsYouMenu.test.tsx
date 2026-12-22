@@ -108,7 +108,7 @@ describe('NeedsYouMenu — Recent', () => {
 
 describe('NeedsYouMenu — inline reply', () => {
   it('the pencil swaps the actions line for a reply box that sends the text and dismisses the item', async () => {
-    const interrupted = session({ status: SessionStatus.READY_INTERRUPTED, recap: RECAP });
+    const interrupted = session({ status: 'ready.interrupted.process_closed', recap: RECAP });
     const calls: string[] = [];
     interrupted.dismiss = vi.fn(() => Promise.resolve(void calls.push('dismiss')));
     interrupted.promptOrEnqueue = vi.fn((text: string) => Promise.resolve(void calls.push(text))) as never;
