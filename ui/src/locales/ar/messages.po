@@ -81,27 +81,6 @@ msgstr " (أنتم)"
 msgid " or "
 msgstr " أو "
 
-#: src/components/conversation/ParticipantsLine.tsx
-msgid "Cc:"
-msgstr "نسخة:"
-
-#: src/tabs/close-running-tabs.tsx
-msgid "Close the tab and let the work continue in the background"
-msgstr "إغلاق علامة التبويب مع استمرار العمل في الخلفية"
-
-#: src/tabs/close-running-tabs.tsx
-msgid "Keep the tab open"
-msgstr "إبقاء علامة التبويب مفتوحة"
-
-#: src/tabs/close-running-tabs.tsx
-msgid "Stop the work and close the tab"
-msgstr "إيقاف العمل وإغلاق علامة التبويب"
-
-#. placeholder {0}: prompt.running.length
-#: src/tabs/close-running-tabs.tsx
-msgid "{0, plural, one {This tab still has background work} other {These tabs still have background work}}"
-msgstr "{0, plural, one {لا يزال في علامة التبويب هذه عمل في الخلفية} other {لا يزال في علامات التبويب هذه عمل في الخلفية}}"
-
 #: src/components/assets/editor/revisions/RevisionDiffModal.tsx
 msgid "— {label} vs current"
 msgstr "— {label} مقابل الحالي"
@@ -572,6 +551,11 @@ msgstr "{0, plural, zero {لم تستخدم أي جلسة هذه المهارة}
 msgid "{0, plural, one {# session} other {# sessions}}"
 msgstr "{0, plural, zero {لا جلسات} one {جلسة واحدة} two {جلستان} few {# جلسات} many {# جلسة} other {# جلسة}}"
 
+#. placeholder {0}: toSync + notSynced
+#: src/components/footer/MdSyncChip.tsx
+msgid "{0, plural, one {# source found} other {# sources found}}"
+msgstr ""
+
 #. placeholder {0}: todo.reduce((n, w) => n + w.unsynced.length, 0)
 #. placeholder {0}: unsynced.length
 #: src/components/footer/MdSyncChip.tsx
@@ -609,6 +593,11 @@ msgstr "{0, plural, one {يستضيف مجموعة بيانات واحدة} othe
 #: src/components/lens-viewer/shared/transcript-features/AnalysisControls.tsx
 msgid "{0, plural, one {Open the latest analysis timeline (# run for this session)} other {Open the latest analysis timeline (# runs for this session)}}"
 msgstr "{0, plural, zero {فتح أحدث مخطط زمني للتحليل (لا تشغيلات لهذه الجلسة)} one {فتح أحدث مخطط زمني للتحليل (تشغيل واحد لهذه الجلسة)} two {فتح أحدث مخطط زمني للتحليل (تشغيلان لهذه الجلسة)} few {فتح أحدث مخطط زمني للتحليل (# تشغيلات لهذه الجلسة)} many {فتح أحدث مخطط زمني للتحليل (# تشغيلًا لهذه الجلسة)} other {فتح أحدث مخطط زمني للتحليل (# تشغيل لهذه الجلسة)}}"
+
+#. placeholder {0}: prompt.running.length
+#: src/tabs/close-running-tabs.tsx
+msgid "{0, plural, one {This tab still has background work} other {These tabs still have background work}}"
+msgstr "{0, plural, one {لا يزال في علامة التبويب هذه عمل في الخلفية} other {لا يزال في علامات التبويب هذه عمل في الخلفية}}"
 
 #. placeholder {0}: inputs.length
 #: src/components/runs/RunDetail.tsx
@@ -650,6 +639,12 @@ msgstr "{0} · {1} · {2}ms"
 #. placeholder {0}: sorted.length
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 msgid "{0} · all projects"
+msgstr ""
+
+#. placeholder {0}: p.title || p.host
+#. placeholder {1}: p.owner_name
+#: src/components/tabs/SessionTabLine.tsx
+msgid "{0} · used by {1}"
 msgstr ""
 
 #: src/components/credentials/SecretVaultPicker.tsx
@@ -1179,18 +1174,6 @@ msgstr "{0} جلسة حية مفتوحة"
 msgid "{0} options · pick one"
 msgstr ""
 
-#: src/components/conversation/AddPeopleButton.tsx
-msgid "A contact with no email address cannot be copied."
-msgstr "لا يمكن إضافة جهة اتصال ليس لها بريد إلكتروني."
-
-#: src/components/conversation/AddPeopleButton.tsx
-msgid "Could not add people"
-msgstr "تعذّرت إضافة الأشخاص"
-
-#: src/components/conversation/ParticipantsLine.tsx
-msgid "Could not remove this person"
-msgstr "تعذّرت إزالة هذا الشخص"
-
 #. js-lingui-explicit-id
 #. placeholder {0}: row.orphan_count
 #. placeholder {1}: row.orphan_count === 1 ? '' : 's'
@@ -1218,10 +1201,6 @@ msgstr ""
 #: src/components/footer/BrowserChip.tsx
 msgid "{0} reaches this browser"
 msgstr ""
-
-#: src/components/conversation/AddPeopleButton.tsx
-msgid "People are added in {channel}, not here."
-msgstr "تتم إضافة الأشخاص في {channel}، وليس هنا."
 
 #. js-lingui-explicit-id
 #. placeholder {0}: grandTotal.toLocaleString()
@@ -1361,19 +1340,6 @@ msgstr "{0} للدفع"
 msgid "{0} tool calls"
 msgstr "{0} استدعاءات أداة"
 
-#. placeholder {0}: p.name
-#: src/components/conversation/ParticipantsLine.tsx
-msgid "Stop copying {0} on your replies"
-msgstr "إيقاف إرسال نسخ من ردودك إلى {0}"
-
-#: src/components/conversation/AddPeopleButton.tsx
-msgid "They are copied on your next reply. Nothing is sent now."
-msgstr "ستصلهم نسخة من ردّك التالي. لا يُرسل شيء الآن."
-
-#: src/components/conversation/ParticipantsLine.tsx
-msgid "To:"
-msgstr "إلى:"
-
 #. js-lingui-explicit-id
 #. placeholder {0}: typeRows.length
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
@@ -1484,6 +1450,11 @@ msgstr "{0}: الوكيل، مرة أخرى"
 #: src/components/organization/budgets/AddPeopleDialog.tsx
 msgid "{0}: the amount must be a number."
 msgstr "{0}: يجب أن يكون المبلغ رقمًا."
+
+#. placeholder {0}: row.name
+#: src/components/tabs/SessionTabLine.tsx
+msgid "{0}: the browser this session works in. Click to change."
+msgstr ""
 
 #. placeholder {0}: m[1]
 #: src/components/assets/editor/wizard/wizard-texts.ts
@@ -2194,6 +2165,10 @@ msgstr "{nodeCount} عُقد · {edgeCount} حواف"
 msgid "{notInstalled, plural, one {# optional package not installed} other {# optional packages not installed}}"
 msgstr "{notInstalled, plural, zero {لا حزم اختيارية غير مثبّتة} one {حزمة اختيارية واحدة غير مثبّتة} two {حزمتان اختياريتان غير مثبّتتين} few {# حزم اختيارية غير مثبّتة} many {# حزمة اختيارية غير مثبّتة} other {# حزمة اختيارية غير مثبّتة}}"
 
+#: src/components/footer/MdSyncChip.tsx
+msgid "{notSynced} not synced"
+msgstr ""
+
 #: src/components/assets/editor/deck/DeckViewer.tsx
 msgid "{numSlides} slides"
 msgstr "{numSlides} شرائح"
@@ -2383,6 +2358,10 @@ msgstr "متبقٍّ {setupLeft}"
 msgid "{signal} color legend"
 msgstr "مفتاح ألوان {signal}"
 
+#: src/components/tabs/SessionTabLine.tsx
+msgid "{site} · Ready"
+msgstr ""
+
 #: src/components/browseable-tree/adapters/assetContextFoldersRoot.tsx
 msgid "{state} · optional"
 msgstr "{state} · اختياري"
@@ -2483,6 +2462,10 @@ msgstr "{toolCount} أدوات · {tokens}"
 #: src/components/search-index/IndexerStatusPill.tsx
 msgid "{tooltip} — click to open Records Scanner"
 msgstr "{tooltip} — انقروا لفتح ماسح السجلات"
+
+#: src/components/footer/MdSyncChip.tsx
+msgid "{toSync} to sync"
+msgstr ""
 
 #: src/components/assets/editor/revisions/MarkdownReviewDiff.tsx
 msgid "{total, plural, one {# change} other {# changes}}"
@@ -3302,6 +3285,10 @@ msgstr ""
 msgid "a command in the project folder"
 msgstr "أمر في مجلد المشروع"
 
+#: src/components/conversation/AddPeopleButton.tsx
+msgid "A contact with no email address cannot be copied."
+msgstr "لا يمكن إضافة جهة اتصال ليس لها بريد إلكتروني."
+
 #: src/components/conversation/SealedValuesPanel.tsx
 msgid "a credential"
 msgstr "بيانات اعتماد"
@@ -3847,12 +3834,15 @@ msgstr "النشاط"
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #: src/components/assets/editor/chart/chartControls.tsx
 #: src/components/assets/ProjectDependencyDialog.tsx
+#: src/components/conversation/AddPeopleButton.tsx
 #: src/components/conversation/ConversationContextPanel.tsx
 #: src/components/conversation/TaskParticipantsLine.tsx
 #: src/components/credentials-view/EnvFilesChip.tsx
 #: src/components/credentials/CredentialDialog.tsx
 #: src/components/entity-context/EntityContextPanel.tsx
 #: src/components/entity-context/EntityContextPanel.tsx
+#: src/components/footer/MdSyncChip.tsx
+#: src/components/footer/MdSyncChip.tsx
 #: src/components/footer/MdSyncChip.tsx
 #: src/components/notes/NoteViews.tsx
 #: src/components/organization/budgets/AddPeopleDialog.tsx
@@ -4199,6 +4189,8 @@ msgstr "إضافة حزمة"
 msgid "Add participant"
 msgstr ""
 
+#: src/components/conversation/AddPeopleButton.tsx
+#: src/components/conversation/AddPeopleButton.tsx
 #: src/components/organization/tabs/TeamDetail.tsx
 msgid "Add people"
 msgstr "إضافة أشخاص"
@@ -4267,6 +4259,10 @@ msgstr "إضافة عبارة"
 #: src/components/automations/ThenStepsEditor.tsx
 msgid "Add step"
 msgstr "إضافة خطوة"
+
+#: src/components/tabs/SessionTabLine.tsx
+msgid "Add tab"
+msgstr ""
 
 #: src/components/tags/TagInput.tsx
 msgid "Add tag…"
@@ -4412,6 +4408,7 @@ msgstr "تمت الإضافة إلى هذا المشروع."
 msgid "Added vibe agent"
 msgstr "تمت إضافة وكيل vibe"
 
+#: src/components/conversation/AddPeopleButton.tsx
 #: src/components/conversation/TaskParticipantsLine.tsx
 #: src/components/entity-context/EntityContextPanel.tsx
 msgid "Adding…"
@@ -4999,6 +4996,7 @@ msgstr "المرسلون المسموح لهم — القائمة الفارغة
 msgid "Already a member — change their role in the list above"
 msgstr "عضو بالفعل — يمكن تغيير دوره من القائمة أعلاه"
 
+#: src/components/conversation/AddPeopleButton.tsx
 #: src/components/conversation/TaskParticipantsLine.tsx
 msgid "Already a participant"
 msgstr ""
@@ -5577,8 +5575,8 @@ msgid "API key {0}"
 msgstr "مفتاح API {0}"
 
 #: src/components/api-keys-view/FlowPadApiKeyPanel.tsx
-msgid "API key copied successfully"
-msgstr "تم نسخ مفتاح API بنجاح"
+#~ msgid "API key copied successfully"
+#~ msgstr "تم نسخ مفتاح API بنجاح"
 
 #: src/components/api-keys-view/use-user-api-keys.ts
 msgid "API Key Deleted"
@@ -6666,6 +6664,7 @@ msgstr "منطقة AWS لخدمة Bedrock"
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/collapsed-sidebar/NeedsYouRemind.tsx
 #: src/components/collapsed-sidebar/NeedsYouRemind.tsx
+#: src/components/footer/MdSyncChip.tsx
 #: src/components/git/GitSetupWizard.tsx
 #: src/components/image-editor/SmartImageEditor.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
@@ -6850,6 +6849,7 @@ msgstr "السلوك"
 #~ msgstr "السلوك — هوية الوكيل وموجّه النظام"
 
 #. placeholder {0}: stale.source
+#: src/components/footer/MdSyncChip.tsx
 #: src/components/footer/MdSyncChip.tsx
 msgid "behind {0}"
 msgstr "متأخر عن {0}"
@@ -7064,8 +7064,6 @@ msgstr "استعراض دليل العمل"
 msgid "Browse…"
 msgstr "استعراض…"
 
-#: src/components/browser/BrowserCard.tsx
-#: src/components/data-sources/ChannelBrowserIcon.tsx
 #: src/components/footer/BrowserChip.tsx
 #: src/components/footer/HostedAppRow.tsx
 #: src/components/links/LinkMenu.tsx
@@ -7081,10 +7079,9 @@ msgstr "اسم المتصفح"
 msgid "Browser profile"
 msgstr "الملف الشخصي للمتصفح"
 
-#. placeholder {0}: line.name
 #: src/components/data-sources/ChannelBrowserIcon.tsx
-msgid "Browser: {0}, connected"
-msgstr ""
+#~ msgid "Browser: {0}, connected"
+#~ msgstr ""
 
 #: src/components/image-editor/SmartImageEditor.tsx
 msgid "Brush"
@@ -7742,6 +7739,10 @@ msgstr "اعتُرضت بواسطة"
 #~ msgid "Cause"
 #~ msgstr ""
 
+#: src/components/conversation/ParticipantsLine.tsx
+msgid "Cc:"
+msgstr "نسخة:"
+
 #: src/components/llm-endpoints/SourcePicker.tsx
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "chain"
@@ -7780,8 +7781,8 @@ msgid "Change avatar"
 msgstr "تغيير الصورة الرمزية"
 
 #: src/components/data-sources/ChannelBrowserIcon.tsx
-msgid "Change browser"
-msgstr ""
+#~ msgid "Change browser"
+#~ msgstr ""
 
 #: src/components/project-deployments/ProjectDeploymentPage.tsx
 msgid "Change budget"
@@ -8969,6 +8970,10 @@ msgstr "إغلاق علامة التبويب"
 msgid "Close terminal"
 msgstr "إغلاق الطرفية"
 
+#: src/tabs/close-running-tabs.tsx
+msgid "Close the tab and let the work continue in the background"
+msgstr "إغلاق علامة التبويب مع استمرار العمل في الخلفية"
+
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Close the tag tree"
 #~ msgstr ""
@@ -9122,8 +9127,8 @@ msgid "Code block"
 msgstr "كتلة برمجية"
 
 #: src/components/collaboration/ProjectViewHeader.tsx
-msgid "Code copied"
-msgstr "تم نسخ الرمز"
+#~ msgid "Code copied"
+#~ msgstr "تم نسخ الرمز"
 
 #: src/components/harness-login/HarnessSignInDialog.tsx
 msgid "Code copied — paste it in the page we opened"
@@ -9658,7 +9663,7 @@ msgstr "متصل"
 #: src/components/account/user-info.tsx
 #: src/components/connections-manager/connection-state-visual.ts
 #: src/components/connections-manager/credential-rows-view.tsx
-#: src/components/data-sources/ChannelBrowserIcon.tsx
+#: src/components/data-sources/channel-browser.ts
 #: src/components/setup-wizard/SourceSetupDialog.tsx
 msgid "Connected"
 msgstr "متصل"
@@ -9941,22 +9946,12 @@ msgstr "تحويل إلى Excalidraw"
 msgid "Converted to an Excalidraw board"
 msgstr "تم التحويل إلى لوحة Excalidraw"
 
-#: src/components/account/database-section.tsx
-#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
-#: src/components/assets/editor/markdown/MarkdownEditor.tsx
-#: src/components/conversation/GuestMessageLine.tsx
-#: src/components/helpdesk/HelpDeskPage.tsx
-#: src/components/helpdesk/HelpDeskPage.tsx
-#: src/components/hooks/event-utils.tsx
-#: src/components/lens-viewer/HeartbeatEventsViewer.tsx
-#: src/components/markdown-view.tsx
-#: src/components/share-to-conversation/ShareToConversationDialog.tsx
+#: src/components/conversation/AttachmentChip.tsx
+#: src/components/conversation/GitRepoChip.tsx
 #: src/components/terminal/interactive-terminal/EntityShareDialog.tsx
+#: src/components/ui/copy-button.tsx
+#: src/components/ui/copy-button.tsx
 #: src/components/ui/media-lightbox.tsx
-#: src/components/warnings-popover/warnings-popover.tsx
-#: src/components/webapp-viewer.tsx
-#: src/notifications/ErrorDetailsDialog.tsx
-#: src/pages/hub-project/HubProjectGitView.tsx
 msgid "Copied"
 msgstr "تم النسخ"
 
@@ -9986,8 +9981,8 @@ msgid "Copied path"
 msgstr "تم نسخ المسار"
 
 #: src/components/api-keys-view/FlowPadApiKeyPanel.tsx
-msgid "Copied to Clipboard"
-msgstr "تم النسخ إلى الحافظة"
+#~ msgid "Copied to Clipboard"
+#~ msgstr "تم النسخ إلى الحافظة"
 
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
 msgid "Copied to project"
@@ -9996,8 +9991,8 @@ msgstr "تم النسخ إلى المشروع"
 #: src/components/warnings-popover/warnings-popover.tsx
 #: src/pages/entry/entry-shell.tsx
 #: src/pages/entry/MessageLanding.tsx
-msgid "Copied!"
-msgstr "تم النسخ!"
+#~ msgid "Copied!"
+#~ msgstr "تم النسخ!"
 
 #: src/components/quick-create/QuickCreatePanel.tsx
 #: src/pages/entry/ProjectShareLanding.tsx
@@ -10044,7 +10039,6 @@ msgid "Copy a link or download this {entityType} as a portable bundle."
 msgstr "نسخ رابط أو تنزيل هذا {entityType} كحزمة محمولة."
 
 #: src/components/account/system-diagnoses.tsx
-#: src/components/account/system-diagnoses.tsx
 #: src/components/assets/editor/agent-profile/FreshCodes.tsx
 #: src/components/lens-viewer/shared/transcript-features/TranscriptViewer.tsx
 #: src/notifications/ErrorDetailsDialog.tsx
@@ -10085,9 +10079,12 @@ msgid "Copy content to clipboard"
 msgstr "نسخ المحتوى إلى الحافظة"
 
 #: src/components/diagnose/diagnosis-details.tsx
-#: src/components/diagnose/diagnosis-details.tsx
 msgid "Copy diagnosis to clipboard"
 msgstr "نسخ التشخيص إلى الحافظة"
+
+#: src/components/account/user-info.tsx
+msgid "Copy email"
+msgstr ""
 
 #: src/components/stream-inbox-view/AgentStreamInboxView.tsx
 msgid "Copy email address"
@@ -10097,7 +10094,6 @@ msgstr "نسخ عنوان البريد الإلكتروني"
 msgid "Copy entry"
 msgstr "نسخ العنصر"
 
-#: src/components/assets/editor/wizard/WizardViewer.tsx
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 msgid "Copy error"
 msgstr "نسخ الخطأ"
@@ -10146,7 +10142,6 @@ msgid "Copy links"
 msgstr "نسخ الروابط"
 
 #: src/components/project-home/ProjectGitShareToggle.tsx
-#: src/components/project-home/ProjectGitShareToggle.tsx
 msgid "Copy members' clone URL"
 msgstr "نسخ رابط الاستنساخ للأعضاء"
 
@@ -10166,7 +10161,7 @@ msgstr "نسخ المسار"
 msgid "Copy path of {name}"
 msgstr "نسخ مسار {name}"
 
-#. placeholder {0}: file.path
+#. placeholder {0}: f.path
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 msgid "Copy path: {0}"
 msgstr "نسخ المسار: {0}"
@@ -10207,8 +10202,6 @@ msgid "Copy remote URL"
 msgstr "نسخ عنوان URL البعيد"
 
 #: src/components/chats-navigator/ChatHistoryRow.tsx
-#: src/components/chats-navigator/ChatHistoryRow.tsx
-#: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 #: src/components/terminal/interactive-terminal/SessionActionsMenu.tsx
 msgid "Copy session details"
 msgstr "نسخ تفاصيل الجلسة"
@@ -10258,6 +10251,10 @@ msgstr "نسخ مسار الملف النصي"
 msgid "Copy URL"
 msgstr "نسخ عنوان URL"
 
+#: src/components/account/user-info.tsx
+msgid "Copy user ID"
+msgstr ""
+
 #: src/components/warnings-popover/warnings-popover.tsx
 #: src/components/warnings-popover/warnings-popover.tsx
 msgid "Copy warning text"
@@ -10304,6 +10301,10 @@ msgstr "تعذّر تفعيل المؤسسة"
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
 msgid "Could not add codes"
 msgstr "تعذّرت إضافة الرموز"
+
+#: src/components/conversation/AddPeopleButton.tsx
+msgid "Could not add people"
+msgstr "تعذّرت إضافة الأشخاص"
 
 #: src/components/tags/StreamInboxTags.tsx
 msgid "Could not add tag"
@@ -10410,7 +10411,7 @@ msgstr "تعذّر تغيير الوسوم"
 msgid "Could not change the allocation"
 msgstr "تعذّر تغيير التخصيص"
 
-#: src/components/data-sources/ChannelBrowserIcon.tsx
+#: src/components/data-sources/ChannelBrowserLine.tsx
 msgid "Could not change the browser"
 msgstr ""
 
@@ -10425,6 +10426,10 @@ msgstr "تعذّر تغيير رسائل IT"
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "Could not change the sandbox"
 msgstr "تعذّر تغيير البيئة المعزولة"
+
+#: src/components/tabs/SessionTabLine.tsx
+msgid "Could not change the session's tab"
+msgstr ""
 
 #: src/components/footer/SecretManagerChip.tsx
 msgid "Could not change the vault."
@@ -10518,8 +10523,8 @@ msgid "Could not copy the code"
 msgstr "تعذر نسخ الرمز"
 
 #: src/components/workspace/workspace-switcher.tsx
-msgid "Could not copy the path"
-msgstr "تعذّر نسخ المسار"
+#~ msgid "Could not copy the path"
+#~ msgstr "تعذّر نسخ المسار"
 
 #: src/components/rag/RagView.tsx
 msgid "Could not cover that folder"
@@ -10934,8 +10939,10 @@ msgstr "تعذّرت تسمية الدعوات"
 
 #. placeholder {0}: a.label
 #. placeholder {0}: line.name
+#. placeholder {0}: row.name
 #: src/components/assets/editor/task/TaskAttachments.tsx
-#: src/components/data-sources/ChannelBrowserIcon.tsx
+#: src/components/data-sources/ChannelBrowserLine.tsx
+#: src/components/tabs/SessionTabLine.tsx
 msgid "Could not open {0}"
 msgstr "تعذر فتح {0}"
 
@@ -11205,6 +11212,10 @@ msgstr "تعذّرت إزالة الصف"
 #: src/components/conversation/task-it.tsx
 msgid "Could not remove the task"
 msgstr "تعذّرت إزالة المهمة"
+
+#: src/components/conversation/ParticipantsLine.tsx
+msgid "Could not remove this person"
+msgstr "تعذّرت إزالة هذا الشخص"
 
 #: src/components/account/settings-section.tsx
 msgid "Could not remove tools"
@@ -11505,6 +11516,10 @@ msgstr "تعذّرت مشاركة {projectName}"
 #: src/components/conversation/PrivateMessageFrame.tsx
 msgid "Could not share the message"
 msgstr "تعذّرت مشاركة الرسالة"
+
+#: src/components/tabs/SessionTabLine.tsx
+msgid "Could not show the tab"
+msgstr ""
 
 #: src/components/connections-manager/flowpad-connection-row.tsx
 #: src/components/harness-login/HarnessLoginModal.tsx
@@ -12632,7 +12647,7 @@ msgstr "افتراضي"
 #: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
 #: src/components/conversation/MessageFormCard.tsx
 #: src/components/credentials/VariableDetails.tsx
-#: src/components/data-sources/ChannelBrowserIcon.tsx
+#: src/components/data-sources/ChannelBrowserLine.tsx
 #: src/components/links/LinkMenu.tsx
 #: src/components/project-home/HomeCustomizationCard.tsx
 #: src/components/terminal/openers/AskInstallOneOfDialog.tsx
@@ -12651,7 +12666,7 @@ msgstr "افتراضي — يُتجاهل ما لم تنطبق قاعدة"
 msgid "Default — the number's fallback"
 msgstr "الافتراضي — الوجهة الاحتياطية للرقم"
 
-#: src/components/data-sources/ChannelBrowserIcon.tsx
+#: src/components/data-sources/ChannelBrowserLine.tsx
 msgid "Default · {selectedName}"
 msgstr ""
 
@@ -12793,6 +12808,8 @@ msgstr "حذف"
 #: src/components/credentials-view/CredentialView.tsx
 #: src/components/data-sources/SourceMenu.tsx
 #: src/components/data-sources/use-source-delete.ts
+#: src/components/footer/MdSyncChip.tsx
+#: src/components/footer/MdSyncChip.tsx
 #: src/components/footer/MdSyncChip.tsx
 #: src/components/graph-context/GraphContextViewer.tsx
 #: src/components/graph-context/GraphContextViewer.tsx
@@ -13147,6 +13164,7 @@ msgstr "حذف هذا الملف الجديد — لم يُحفظ في Git بع�
 msgid "Delete this rule?"
 msgstr "حذف هذه القاعدة؟"
 
+#: src/components/footer/MdSyncChip.tsx
 #: src/components/footer/MdSyncChip.tsx
 msgid "Delete this source's files from the project"
 msgstr ""
@@ -13580,8 +13598,8 @@ msgstr "التشخيص — التشخيصات ومكتب المساعدة"
 
 #: src/components/account/system-diagnoses.tsx
 #: src/components/diagnose/diagnosis-details.tsx
-msgid "Diagnosis copied to clipboard"
-msgstr "تم نسخ التشخيص إلى الحافظة"
+#~ msgid "Diagnosis copied to clipboard"
+#~ msgstr "تم نسخ التشخيص إلى الحافظة"
 
 #: src/components/account/system-diagnoses.tsx
 msgid "Diagnosis forwarded"
@@ -15048,7 +15066,6 @@ msgstr "خطأ"
 #: src/components/account/database-section.tsx
 #: src/components/account/database-section.tsx
 #: src/components/account/database-section.tsx
-#: src/components/account/database-section.tsx
 #: src/components/account/secrets-section.tsx
 #: src/components/account/secrets-section.tsx
 #: src/components/account/secrets-section.tsx
@@ -15754,8 +15771,8 @@ msgid "Failed to copy links"
 msgstr "فشل نسخ الروابط"
 
 #: src/components/account/database-section.tsx
-msgid "Failed to copy path to clipboard"
-msgstr "فشل نسخ المسار إلى الحافظة"
+#~ msgid "Failed to copy path to clipboard"
+#~ msgstr "فشل نسخ المسار إلى الحافظة"
 
 #: src/components/assets/AssetsBrowsePage.tsx
 #: src/components/assets/useAssetsModel.tsx
@@ -16129,6 +16146,10 @@ msgstr "فشلت العملية:"
 msgid "Failed."
 msgstr "فشل."
 
+#: src/components/tabs/SessionTabLine.tsx
+msgid "Failing"
+msgstr ""
+
 #: src/components/webapp-display/AppInfoPopover.tsx
 msgid "Failure"
 msgstr "الفشل"
@@ -16288,6 +16309,7 @@ msgstr "ملف…"
 #: src/components/data-sources/DataDriversView.tsx
 #: src/components/data-sources/DataDriversView.tsx
 #: src/components/explorer-view/ExplorerNavigator.tsx
+#: src/components/footer/MdSyncChip.tsx
 #: src/components/lens-viewer/LlmIndexersViewer.tsx
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 #: src/components/terminal/interactive-terminal/side-windows/SideWindowTypes.ts
@@ -16927,8 +16949,8 @@ msgid "Flowpad's number · linked sender"
 msgstr "رقم Flowpad · مُرسِل مرتبط"
 
 #: src/components/browser/BrowserCard.tsx
-msgid "Flowpad's own profile"
-msgstr ""
+#~ msgid "Flowpad's own profile"
+#~ msgstr ""
 
 #: src/components/webapp-display/AppLifecyclePanel.tsx
 msgid "Flowpad's setup comes first"
@@ -17137,6 +17159,7 @@ msgstr "من"
 #: src/components/assets/editor/chart/C4ChartView.tsx
 #: src/components/assets/editor/chart/SequenceChartView.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
+#: src/components/footer/MdSyncChip.tsx
 #: src/components/hub/AddMachineDialog.tsx
 #: src/components/llm-endpoints/AliasesEditor.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
@@ -18736,6 +18759,10 @@ msgstr "بالثواني."
 msgid "In Slack, create a private channel named"
 msgstr "في Slack، أنشئوا قناة خاصة باسم"
 
+#: src/components/footer/MdSyncChip.tsx
+msgid "in sync"
+msgstr ""
+
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "In Telegram, message @BotFather and send /newbot."
 msgstr "في Telegram، راسلوا @BotFather وأرسلوا /newbot."
@@ -19877,6 +19904,10 @@ msgstr "استبعاد النسخة المحلية من Git"
 msgid "Keep the reminder with these changes"
 msgstr ""
 
+#: src/tabs/close-running-tabs.tsx
+msgid "Keep the tab open"
+msgstr "إبقاء علامة التبويب مفتوحة"
+
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Keep the values in"
 msgstr ""
@@ -19893,6 +19924,10 @@ msgstr "أُبقيت (لا يمكن أو لا يجب إزالتها): {0}"
 #: src/components/helpdesk/HelpdeskLoadDialog.tsx
 msgid "kept current as a package"
 msgstr "يُحافَظ على تحديثه كحزمة"
+
+#: src/components/footer/MdSyncChip.tsx
+msgid "kept equal to {main}"
+msgstr ""
 
 #: src/components/top-nav-bar/RecordingReadyDialog.tsx
 msgid "kept in Flowpad's temp folder until you save it"
@@ -20586,8 +20621,8 @@ msgid "Link copied"
 msgstr "تم نسخ الرابط"
 
 #: src/components/terminal/interactive-terminal/EntityShareDialog.tsx
-msgid "Link copied to clipboard"
-msgstr "تم نسخ الرابط إلى الحافظة."
+#~ msgid "Link copied to clipboard"
+#~ msgstr "تم نسخ الرابط إلى الحافظة."
 
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "Link project to cloud"
@@ -22768,6 +22803,10 @@ msgstr "يتطلب مراجعة"
 msgid "Needs an LLM endpoint you administer: each person's machine is paid from it."
 msgstr "يتطلب LLM endpoint تديره: يُدفع منه ثمن جهاز كل شخص."
 
+#: src/components/stream-inbox-view/AttachedChannelsBar.tsx
+msgid "needs attention"
+msgstr ""
+
 #: src/components/data-sources/health-style.ts
 #: src/components/items/item-state.ts
 #: src/components/project-home/ProjectDependenciesCard.tsx
@@ -22790,6 +22829,7 @@ msgstr "بحاجة إلى مراجعة"
 msgid "needs setup"
 msgstr "يحتاج إلى إعداد"
 
+#: src/components/data-sources/channel-browser.ts
 #: src/components/project-setup/ProjectSetupPage.tsx
 msgid "Needs setup"
 msgstr "بحاجة إلى إعداد"
@@ -23178,6 +23218,7 @@ msgstr "عبارة جديدة"
 msgid "New sub-team"
 msgstr "فريق فرعي جديد"
 
+#: src/components/tabs/SessionTabLine.tsx
 #: src/components/terminal/openers/TerminalOpenerToolbar.tsx
 msgid "New tab"
 msgstr "تبويب جديد"
@@ -23256,6 +23297,10 @@ msgstr "مساحة عمل جديدة"
 #: src/components/workspace/workspace-switcher.tsx
 msgid "New workspace…"
 msgstr "مساحة عمل جديدة…"
+
+#: src/components/footer/MdSyncChip.tsx
+msgid "newer"
+msgstr ""
 
 #: src/components/stream-inbox-view/StreamInboxPager.tsx
 msgid "Newer"
@@ -24738,6 +24783,10 @@ msgstr "لا توجد نتائج موثّقة لتطبيقها على هذه ا�
 msgid "No such time zone."
 msgstr "لا توجد منطقة زمنية بهذا الاسم."
 
+#: src/components/tabs/SessionTabLine.tsx
+msgid "No tab"
+msgstr ""
+
 #: src/components/assets/editor/agent-profile/AgentSettingsTab.tsx
 msgid "No tabs, and no switch to Chat or Terminal."
 msgstr "بلا علامات تبويب، وبلا تبديل إلى Chat أو Terminal."
@@ -24996,7 +25045,6 @@ msgid "none"
 msgstr "بدون"
 
 #: src/components/assets/editor/mcp/McpViewer.tsx
-#: src/components/browser/BrowserCard.tsx
 #: src/components/capabilities-view/CapabilitiesView.tsx
 #: src/components/graph-view/ui/FilterChips.tsx
 #: src/pages/live-status/LiveStatus.tsx
@@ -25178,7 +25226,6 @@ msgstr "لم يعمل بعد"
 msgid "not found"
 msgstr "غير موجودة"
 
-#: src/components/browser/BrowserCard.tsx
 #: src/components/credentials-view/EnvFilesChip.tsx
 #: src/pages/entry/entry-shell.tsx
 #: src/pages/hub-home/HubHome.tsx
@@ -25314,8 +25361,8 @@ msgid "not reachable"
 msgstr "غير قابل للوصول"
 
 #: src/components/data-sources/ChannelBrowserIcon.tsx
-msgid "not read yet"
-msgstr ""
+#~ msgid "not read yet"
+#~ msgstr ""
 
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/MessageRulePage.tsx
@@ -25374,7 +25421,8 @@ msgid "not running"
 msgstr "لا يعمل"
 
 #: src/components/assets/editor/app-profile/AppEditor.tsx
-#: src/components/data-sources/ChannelBrowserIcon.tsx
+#: src/components/data-sources/channel-browser.ts
+#: src/components/tabs/SessionTabLine.tsx
 msgid "Not running"
 msgstr "لا يعمل"
 
@@ -25472,6 +25520,10 @@ msgstr "لم تبدأ بعد — ستظهر طرفيتها عند أول تشغ�
 #: src/components/automations/MessageRulePage.tsx
 msgid "Not sure, so no"
 msgstr "غير متأكد، لذا لا"
+
+#: src/components/footer/MdSyncChip.tsx
+msgid "not synced"
+msgstr ""
 
 #: src/components/footer/MdSyncChip.tsx
 msgid "Not synced · {sourcesWord}"
@@ -26350,7 +26402,7 @@ msgstr "عذرًا! الصفحة غير موجودة"
 #: src/components/conversation/SessionCard.tsx
 #: src/components/conversation/task-it.tsx
 #: src/components/data-sources/channel-browser.ts
-#: src/components/data-sources/ChannelBrowserIcon.tsx
+#: src/components/data-sources/ChannelBrowserLine.tsx
 #: src/components/diagnose/diagnosis-details.tsx
 #: src/components/entity-context/EntityContextPanel.tsx
 #: src/components/footer/ActivityDetailsModal.tsx
@@ -26370,6 +26422,7 @@ msgstr "عذرًا! الصفحة غير موجودة"
 #: src/components/runs/RunPreviewRoot.tsx
 #: src/components/schema-tree/SchemaTreeView.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
+#: src/components/tabs/SessionTabLine.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 #: src/components/top-nav-bar/RecordingReadyDialog.tsx
 #: src/components/wiki-tip/WikiLabel.tsx
@@ -27449,6 +27502,11 @@ msgstr "جاري فتح مكتب المساعدة"
 msgid "Opening the help desk…"
 msgstr "جاري فتح مكتب المساعدة…"
 
+#: src/components/data-sources/channel-browser.ts
+#: src/components/tabs/SessionTabLine.tsx
+msgid "Opening the tab"
+msgstr ""
+
 #: src/project-home-page/AgentHomeAfterLoad.tsx
 msgid "Opening your agent…"
 msgstr "Opening your agent…"
@@ -28150,8 +28208,8 @@ msgid "Path"
 msgstr "المسار"
 
 #: src/components/account/database-section.tsx
-msgid "Path copied to clipboard"
-msgstr "تم نسخ المسار إلى الحافظة"
+#~ msgid "Path copied to clipboard"
+#~ msgstr "تم نسخ المسار إلى الحافظة"
 
 #: src/components/llm-endpoints/ApiEndpointFields.tsx
 #: src/components/llm-endpoints/FiltersEditor.tsx
@@ -28270,6 +28328,10 @@ msgstr "الأشخاص"
 #: src/components/organization/organization-page.tsx
 msgid "People & teams"
 msgstr "الأشخاص والفرق"
+
+#: src/components/conversation/AddPeopleButton.tsx
+msgid "People are added in {channel}, not here."
+msgstr "تتم إضافة الأشخاص في {channel}، وليس هنا."
 
 #: src/components/contact-picker/NewHelpDeskDialog.tsx
 msgid "People ask it like a contact. You and your team answer."
@@ -28441,6 +28503,7 @@ msgid "Pick branch"
 msgstr "اختيار الفرع"
 
 #: src/components/data-sources/channel-browser.ts
+#: src/components/data-sources/ChannelBrowserLine.tsx
 msgid "Pick browser"
 msgstr ""
 
@@ -29035,7 +29098,6 @@ msgid "Processes (pid)"
 msgstr "العمليات (pid)"
 
 #: src/components/account/user-info.tsx
-#: src/components/browser/BrowserCard.tsx
 msgid "Profile"
 msgstr "الملف الشخصي"
 
@@ -29091,6 +29153,7 @@ msgstr "مشروع"
 #: src/components/entity-execution-panel/ExecutionSettingsPopover.tsx
 #: src/components/explorer-view/ExplorerNavigator.tsx
 #: src/components/explorer-view/useExplorerModel.tsx
+#: src/components/footer/MdSyncChip.tsx
 #: src/components/home-tiles/HomeTiles.tsx
 #: src/components/hooks-manager/HookForm.tsx
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
@@ -30042,6 +30105,7 @@ msgstr "جاهزة"
 #: src/components/conversation/DiagnosisSummary.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/project-setup/ProjectSetupPage.tsx
+#: src/components/tabs/SessionTabLine.tsx
 #: src/pages/home-landing/InlineSearchResults.tsx
 msgid "Ready"
 msgstr "جاهز"
@@ -30683,6 +30747,7 @@ msgstr "إزالة"
 #. placeholder {0}: m.name || m.email || ''
 #: src/components/assets/editor/agent-profile/AgentIntroTranslations.tsx
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
+#: src/components/conversation/ParticipantsLine.tsx
 #: src/components/share-to-conversation/DownloadMessageForm.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 #: src/components/stream-inbox-view/AttachedChannelsBar.tsx
@@ -30916,6 +30981,10 @@ msgstr "إزالة الوسم {name}"
 msgid "Remove tag {tag}"
 msgstr "إزالة الوسم {tag}"
 
+#: src/components/tabs/SessionTabLine.tsx
+msgid "Remove the tab from this session"
+msgstr ""
+
 #: src/pages/hub-home/AccessKeysSection.tsx
 msgid "Remove this access key?"
 msgstr "إزالة مفتاح الوصول هذا؟"
@@ -31013,6 +31082,10 @@ msgstr "تمت إزالة وكيل vibe"
 #: src/components/account/settings-section.tsx
 msgid "Removed: {0}"
 msgstr "أُزيلت: {0}"
+
+#: src/components/footer/MdSyncChip.tsx
+msgid "removes {files}"
+msgstr ""
 
 #: src/components/assets/confirm-project-delete.ts
 msgid "Removes {path} and every file in it."
@@ -33206,12 +33279,13 @@ msgstr "خُتمت على هذا الكمبيوتر لـ Flowpad الخاص بك
 msgid "Search"
 msgstr "بحث"
 
-#. placeholder {0}: LUCIDE_ICON_NAMES.length.toLocaleString()
+#. placeholder {0}: getLucideIconNames().length.toLocaleString()
 #: src/components/ui/icon-picker.tsx
 msgid "Search {0} icons"
 msgstr ""
 
 #: src/components/assets/editor/task/OwnerButton.tsx
+#: src/components/conversation/AddPeopleButton.tsx
 #: src/components/conversation/task-it.tsx
 #: src/components/conversation/TaskParticipantsLine.tsx
 msgid "Search a contact or type an email"
@@ -34375,7 +34449,7 @@ msgstr "اضبط القيمة في إعدادات الوكيل، ضمن البي
 #: src/components/capabilities-view/CapabilitiesView.tsx
 #: src/components/credentials-view/SecretVaultPanel.tsx
 #: src/components/data-sources/channel-browser.ts
-#: src/components/data-sources/ChannelBrowserIcon.tsx
+#: src/components/data-sources/ChannelBrowserLine.tsx
 #: src/components/data-sources/SourceSetupButton.tsx
 #: src/components/footer/BrowserChip.tsx
 #: src/components/footer/SecretManagerChip.tsx
@@ -35114,7 +35188,8 @@ msgstr "عرض مشاريع النظام"
 msgid "Show system skills"
 msgstr "عرض مهارات النظام"
 
-#: src/components/data-sources/ChannelBrowserIcon.tsx
+#: src/components/data-sources/ChannelBrowserLine.tsx
+#: src/components/tabs/SessionTabLine.tsx
 msgid "Show tab"
 msgstr ""
 
@@ -35258,7 +35333,7 @@ msgstr ""
 #: src/components/assets/editor/agent-profile/AgentDeployChecklist.tsx
 #: src/components/credentials/SecretVaultPicker.tsx
 #: src/components/data-sources/channel-browser.ts
-#: src/components/data-sources/ChannelBrowserIcon.tsx
+#: src/components/data-sources/ChannelBrowserLine.tsx
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/harness-login/HarnessLoginModal.tsx
 #: src/components/help/AskForHelpDialog.tsx
@@ -35437,7 +35512,6 @@ msgid "Sign-in wasn't completed. Try again when you're ready."
 msgstr "لم يكتمل تسجيل الدخول. يمكنكم المحاولة مجدداً في أي وقت."
 
 #: src/components/credentials-view/CredentialView.tsx
-#: src/components/data-sources/ChannelBrowserIcon.tsx
 #: src/components/footer/SecretManagerChip.tsx
 msgid "signed in"
 msgstr "مسجّل الدخول"
@@ -35523,6 +35597,10 @@ msgstr "لم يتم تسجيل الدخول — يعمل بلا هوية"
 #: src/pages/hub-home/machines-bulk.ts
 msgid "Signed out {ok} of {total} machines."
 msgstr "تم تسجيل الخروج من {ok} من أصل {total} من الأجهزة."
+
+#: src/components/data-sources/channel-browser.ts
+msgid "Signed out of {channel}"
+msgstr ""
 
 #: src/components/account/hub-status-visuals.ts
 msgid "Signing in"
@@ -36451,7 +36529,6 @@ msgstr "الحالة"
 #: src/components/asset-counters/hub-counters.tsx
 #: src/components/asset-counters/StatChips.tsx
 #: src/components/assets/editor/task/DelegationBlock.tsx
-#: src/components/browser/BrowserCard.tsx
 #: src/components/connections-manager.tsx
 #: src/components/conversation/DiagnosisCard.tsx
 #: src/components/conversation/ItSendTable.tsx
@@ -36636,6 +36713,11 @@ msgstr "إيقاف"
 msgid "Stop background work"
 msgstr "إيقاف العمل في الخلفية"
 
+#. placeholder {0}: p.name
+#: src/components/conversation/ParticipantsLine.tsx
+msgid "Stop copying {0} on your replies"
+msgstr "إيقاف إرسال نسخ من ردودك إلى {0}"
+
 #: src/components/rag/RagView.tsx
 msgid "Stop covering this folder"
 msgstr "إيقاف شمول هذا المجلد بالفهرس"
@@ -36666,6 +36748,10 @@ msgstr "إيقاف التسجيل"
 #: src/components/webapp-display/AppLifecyclePanel.tsx
 msgid "Stop the app"
 msgstr "إيقاف التطبيق"
+
+#: src/tabs/close-running-tabs.tsx
+msgid "Stop the work and close the tab"
+msgstr "إيقاف العمل وإغلاق علامة التبويب"
 
 #: src/components/project-setup/ProjectSetupPage.tsx
 #: src/components/terminal/interactive-terminal/command-status-viewer/CommandStatusViewer.tsx
@@ -37071,6 +37157,10 @@ msgstr "مزامنة تغييرات {0} وتحديث الإحصاءات"
 msgid "Sync {filesWord}"
 msgstr "مزامنة {filesWord}"
 
+#: src/components/footer/MdSyncChip.tsx
+msgid "Sync {name}"
+msgstr ""
+
 #: src/components/data-sources/DataSourceDetail.tsx
 #: src/components/data-sources/DataSourcesView.tsx
 #: src/components/entity-card/entity-card-rows.ts
@@ -37081,6 +37171,10 @@ msgstr "تمت المزامنة"
 #: src/components/data-sources/DataSourcePage.tsx
 msgid "Synced {0}"
 msgstr "تمت المزامنة {0}"
+
+#: src/components/footer/MdSyncChip.tsx
+msgid "Syncing"
+msgstr ""
 
 #. placeholder {0}: row.type
 #: src/components/lens-viewer/FsRecordsScannerViewer.tsx
@@ -37146,8 +37240,8 @@ msgid "Table"
 msgstr "جدول"
 
 #: src/components/browser/BrowserCard.tsx
-msgid "Tabs"
-msgstr ""
+#~ msgid "Tabs"
+#~ msgstr ""
 
 #: src/components/project-deployments/DeploymentContext.tsx
 msgid "tag"
@@ -38681,6 +38775,10 @@ msgstr "الطرف الآخر"
 msgid "They approve the steps and what you sent along, describe the issue, and decide whether the result is sent to you."
 msgstr "يوافقون على الخطوات وما أرسلتموه، ويصفون المشكلة، ويقررون ما إذا كانت النتيجة ستُرسل إليكم."
 
+#: src/components/conversation/AddPeopleButton.tsx
+msgid "They are copied on your next reply. Nothing is sent now."
+msgstr "ستصلهم نسخة من ردّك التالي. لا يُرسل شيء الآن."
+
 #: src/components/conversation/trust-marks.tsx
 msgid "They are not: never suggested again"
 msgstr ""
@@ -39974,6 +40072,10 @@ msgstr "للتحقق من هويتك، أرسلنا رمزًا من 6 أرقام
 #: src/pages/entry/entry-shell.tsx
 msgid "To open the {label}:"
 msgstr "للفتح:"
+
+#: src/components/conversation/ParticipantsLine.tsx
+msgid "To:"
+msgstr "إلى:"
 
 #: src/components/token-plan/SourceSummary.tsx
 #: src/components/token-plan/token-plan-math.ts
@@ -41359,7 +41461,6 @@ msgstr "المستهلَك / الحد الأقصى"
 msgid "Used assets"
 msgstr "الأصول المستخدمة"
 
-#: src/components/browser/BrowserCard.tsx
 #: src/components/connections-manager.tsx
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
 #: src/components/llm-endpoints/LlmEndpointsList.tsx
@@ -41866,7 +41967,6 @@ msgstr "مرئي"
 msgid "Visitor"
 msgstr "زائر"
 
-#: src/components/data-sources/ChannelBrowserIcon.tsx
 #: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 msgid "waiting"
 msgstr ""
@@ -42877,8 +42977,8 @@ msgid "Workspace"
 msgstr "مساحة العمل"
 
 #: src/components/workspace/workspace-switcher.tsx
-msgid "Workspace folder path copied"
-msgstr "تم نسخ مسار مجلد مساحة العمل"
+#~ msgid "Workspace folder path copied"
+#~ msgstr "تم نسخ مسار مجلد مساحة العمل"
 
 #: src/components/workspace/workspace-switcher.tsx
 msgid "Workspace name"
@@ -42950,6 +43050,10 @@ msgstr "صِفوا ما يجب أن يفعله الوكيل."
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
 msgid "Write-only: it cannot be shown again."
 msgstr "للكتابة فقط: لا يمكن عرضه مرة أخرى."
+
+#: src/components/footer/MdSyncChip.tsx
+msgid "Writes"
+msgstr ""
 
 #: src/components/assets/editor/PublishedToggle.tsx
 msgid "Writes a row for this asset into the project's manifest (agentic-assets/project_manifest/project_manifest.json) and lists it on the project's Discover page."
