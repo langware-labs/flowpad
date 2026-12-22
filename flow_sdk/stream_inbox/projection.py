@@ -1231,7 +1231,7 @@ async def remove_projection_for_items(item_ids, *, notify: bool = True) -> int:
     from flow_sdk.builtin.message_thread import MessageThread  # noqa: PLC0415
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
     from flow_sdk.fs_store.fs_record import FSRecord  # noqa: PLC0415
-    from flow_sdk.fs_store.operations.conversation import prune_message_pointer  # noqa: PLC0415
+    from flow_sdk.fs_store.operations.conversation import prune_message_pointers  # noqa: PLC0415
     from flow_sdk.fs_store.record_types import RecordType  # noqa: PLC0415
 
     ids = [str(i) for i in item_ids if i]
@@ -1246,19 +1246,22 @@ async def remove_projection_for_items(item_ids, *, notify: bool = True) -> int:
 
     touched_threads = {str(fm.thread_id) for fm in doomed if fm.thread_id}
     touched_convs = {str(fm.conversation_id) for fm in doomed if fm.conversation_id}
+    destroyed: dict[str, list[str]] = {}
     for fm in doomed:
-        conv_id = str(fm.conversation_id or "")
         try:
             await fm.destroy()
         except Exception:  # noqa: BLE001 — one stuck row must not stall the purge
             logger.exception("[stream-inbox] purge: destroy failed for flow_message %s", fm.id)
             continue
-        if conv_id:
-            try:
-                rec = FSRecord(type=RecordType.CONVERSATION, id=conv_id)
-                await prune_message_pointer(rec, str(fm.id), notify=notify)
-            except Exception:  # noqa: BLE001
-                logger.exception("[stream-inbox] purge: pointer prune failed fm=%s conv=%s", fm.id, conv_id)
+        if fm.conversation_id:
+            destroyed.setdefault(str(fm.conversation_id), []).append(str(fm.id))
+    # Per conversation, not per message: each prune re-reads the whole conversation.
+    for conv_id, gone in destroyed.items():
+        try:
+            rec = FSRecord(type=RecordType.CONVERSATION, id=conv_id)
+            await prune_message_pointers(rec, gone, notify=notify)
+        except Exception:  # noqa: BLE001
+            logger.exception("[stream-inbox] purge: pointer prune failed conv=%s", conv_id)
 
     # Grouped, not per-row: a whole-source purge touches hundreds of threads,
     # and 2-3 point queries each turns one purge into a query storm. One IN
