@@ -36,7 +36,7 @@ class EmailAddressing:
         return EmailMessageData(text=text, subject=subject or None, recipients=recipients), None
 
     def archive_report(self, key: str, archived: bool) -> ArchiveItem:
-        """The report that the message keyed ``key`` was archived in the mailbox, or is back in its inbox."""
+        """The report that the message keyed ``key`` was archived in the mailbox, or is back among its incoming mail."""
         return ArchiveItem(
             origin=self.origin(f"{key}#archive"),  # type: ignore[attr-defined]
             data=ArchiveData(target=self.origin(key), archived=archived),  # type: ignore[attr-defined]

@@ -310,7 +310,7 @@ class ReadItem(SourceItemSpec):
 
 class ArchiveData(Payload):
     """The account owner put ``target`` away at the provider without deleting it (archived there), or
-    brought it back to the inbox. A change of state on a message, like ``ReadData`` — never a message
+    brought it back to incoming mail. A change of state on a message, like ``ReadData`` — never a message
     of its own. A message DELETED there is not this: it is named in ``ChangePage.removed``."""
 
     spec_kind: ClassVar[str] = "ingest.message.archive"

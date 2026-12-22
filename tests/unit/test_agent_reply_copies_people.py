@@ -140,9 +140,9 @@ async def test_every_other_way_to_answer_an_item_copies_them_too(sent):
     message, source, conversation = await _arrival("gmail", "amit@example.com", {"address": "me@example.com"})
     await conversation.add_people(["dana@example.com"])
 
-    inbox = StreamInbox("me@example.com", provider="gmail")
-    inbox._source = source
-    assert (await inbox.reply_spec(message.item, body="On it.")).cc == ["dana@example.com"]
+    stream_inbox = StreamInbox("me@example.com", provider="gmail")
+    stream_inbox._source = source
+    assert (await stream_inbox.reply_spec(message.item, body="On it.")).cc == ["dana@example.com"]
 
     def at(key):
         return CloudOrigin(kind="gmail", namespace="me@example.com", key=key)

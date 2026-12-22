@@ -2042,7 +2042,7 @@ class Entity(DBEntity):
 
         skill = getattr(self.type_info, "setup_skill", None)
         if not skill:
-            return _entity_payload(self)
+            return await _entity_payload(self)
         return await self._spawn_setup_session(skill, project_id=project_id, workdir=workdir)
 
     async def _setup_workdir(self, project_id: str | None) -> str | None:
@@ -2093,12 +2093,12 @@ class Entity(DBEntity):
             )
             await ap.save()
             _schedule_setup_prompt(ap, prompt)
-            return _entity_payload(ap)
+            return await _entity_payload(ap)
         except Exception:
             service_log.warn(
                 f"[reception] setup_on_receive spawn failed for {typeid_str}; opening entity", exc_info=True
             )
-            return _entity_payload(self)
+            return await _entity_payload(self)
 
     @property
     def frontmatter(self):

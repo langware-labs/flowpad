@@ -36,10 +36,16 @@ async def test_somebody_known_only_on_a_channel_gets_a_conversation_from_its_fir
     """The New-conversation pick of a WhatsApp-only contact: the first message goes out through the channel's one
     source (``DataSource.start``) and the conversation it landed in is the answer."""
     from flow_sdk.builtin.conversation import Conversation
+    from flow_sdk.builtin.data_source import DataSource
 
     with double_for("whatsapp") as double:
         cell = await make_cell("user", "whatsapp", double, monkeypatch)
         try:
+            # The session's DB is shared: earlier tests leave their own WhatsApp sources. This case is the channel
+            # with ONE account (several are refused), so it starts from that.
+            for other in await DataSource.get_all({"channel": cell.source.channel}) or []:
+                if str(other.id) != str(cell.source.id):
+                    await other.delete()
             before = len(double.sent())
             conversation = await Conversation.start_with_person(cell.source.channel, double.sender, "Hi from Flowpad")
             assert len(double.sent()) == before + 1

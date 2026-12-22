@@ -1339,7 +1339,7 @@ class AgenticProcess(Entity):
         from flow_sdk.core import browser_tabs  # noqa: PLC0415
 
         browser = await self.session_browser()
-        held = {t.target: t for t in await BrowserTab.get_all() or [] if t.browser == browser and t.target}
+        held = {t.target: t for t in await BrowserTab.get_all({"browser": browser}) or [] if t.target}
         me = f"{self.type}-{self.id}"
         tabs = []
         for page in await asyncio.to_thread(browser_tabs.tabs_of, browser):

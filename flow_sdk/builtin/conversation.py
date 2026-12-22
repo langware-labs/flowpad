@@ -725,7 +725,7 @@ class Conversation(ProjectedFields, Entity):
         if not rows:
             raise ValueError(f"no {channel} channel is set up here")
         if len(rows) > 1:
-            raise ValueError(f"{channel} has several accounts: write from the one you mean in its own inbox")
+            raise ValueError(f"{channel} has several accounts: write from the one you mean, in its own conversation list")
         if not senders:
             raise ValueError(f"the {channel} channel cannot send now: fix it first")
         conversation = await senders[0].start(to=address, body=text)

@@ -141,6 +141,7 @@ _NOT_ROUND_TRIPPED = {
     "placement",
     "received_by", "received_at",                                   # this machine's receipt of an invitation
     "recap", "recap_call",                                          # this machine's recap of the task
+    "desk_id",                                                      # a desk ticket is the hub's task, pulled, never a task.md
 }
 
 

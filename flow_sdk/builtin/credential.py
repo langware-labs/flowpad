@@ -292,7 +292,7 @@ class Credential(SetupSkippable, Entity):
                         await project.refresh_pulled_assets()
             except Exception as e:  # noqa: BLE001
                 logging.getLogger(__name__).warning("[credential] refresh on receive failed: %s", type(e).__name__)
-        target = _entity_payload(self)
+        target = await _entity_payload(self)
         if self.stored_var_names():
             state = await self.secret_vault_state(project)
             if not set(self.vault_names()) & set(state["vaults"]):

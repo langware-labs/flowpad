@@ -43,7 +43,7 @@ class BrowserTab(Entity):
     @classmethod
     async def owned_by(cls, owner: str) -> list["BrowserTab"]:
         """Every tab ``owner`` (a TypeId string) holds."""
-        return [t for t in await cls.get_all() or [] if t.owner == owner]
+        return await cls.get_all({"owner": owner}) or []
 
     @action.post(action_name="release")
     async def release(self) -> ApiSuccessResponse:

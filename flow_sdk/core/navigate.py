@@ -380,7 +380,9 @@ def _verdict(delivered: NavigateResult, probed: tuple[ExitCode, Optional[str], s
         return delivered
     # Where it went (a show's placement) and what the probe found are both worth saying.
     said = " ".join(part for part in (delivered.detail, detail) if part)
-    return delivered.model_copy(update={"exit_code": code, "verdict": verdict, "detail": said})
+    # The probe ran on the target whether or not a window was open: a repair that fixes the target is
+    # worth running without one (``ran`` False would stop the op's repair ladder).
+    return delivered.model_copy(update={"exit_code": code, "verdict": verdict, "detail": said, "ran": True})
 
 
 # ── the call ──────────────────────────────────────────────────────────────────

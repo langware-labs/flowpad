@@ -18,6 +18,7 @@ from typing import Any, Optional
 from urllib.parse import urlsplit
 
 from flow_sdk.core import agent_browser, browser_drivers
+from flow_sdk.utils.loop_locks import keyed_loop_lock, new_registry
 
 logger = logging.getLogger(__name__)
 
@@ -94,8 +95,8 @@ async def _others_targets(row: Any) -> set[str]:
     """The tabs other owners hold in the same browser: never adopted, never closed as extra."""
     from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
 
-    rows = await BrowserTab.get_all() or []
-    return {r.target for r in rows if r.browser == row.browser and r.owner != row.owner and r.target}
+    rows = await BrowserTab.get_all({"browser": row.browser}) or []
+    return {r.target for r in rows if r.owner != row.owner and r.target}
 
 
 async def acquire(browser: str, owner: str, url: str, *, name: str = "") -> Any:
@@ -168,7 +169,7 @@ def tabs_of(browser: str) -> list[dict]:
 
 
 #: One claim at a time per tab: two sessions taking the same free tab at once must not both get it.
-_claims: dict[str, "asyncio.Lock"] = {}
+_claims = new_registry()
 
 
 async def claim(tab_id: str, owner: str) -> Any:
@@ -176,7 +177,7 @@ async def claim(tab_id: str, owner: str) -> Any:
     no such tab or another owner holds it — read again under the tab's lock, so of two claims at once one wins."""
     from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
 
-    async with _claims.setdefault(tab_id, asyncio.Lock()):
+    async with keyed_loop_lock(_claims, tab_id):
         row = await BrowserTab.get_by_id(tab_id)
         if row is None:
             raise ValueError(f"no browser tab {tab_id}")
@@ -193,8 +194,8 @@ async def row_for(browser: str, target: str) -> Any:
     many ask at the same time."""
     from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
 
-    async with _claims.setdefault(f"{browser}/{target}", asyncio.Lock()):
-        held = [t for t in await BrowserTab.get_all() or [] if t.browser == browser and t.target == target]
+    async with keyed_loop_lock(_claims, f"{browser}/{target}"):
+        held = await BrowserTab.get_all({"browser": browser, "target": target}) or []
         if held:
             return held[0]
         row = BrowserTab(browser=browser, driver=browser_drivers.driver_of(browser), owner="", target=target, state="ready")
