@@ -81,6 +81,50 @@ msgstr " (אתם)"
 msgid " or "
 msgstr " או "
 
+#: src/components/assets/editor/docx/DocxAssetEditor.tsx
+msgid "Could not open this document: {path}"
+msgstr "לא ניתן לפתוח את המסמך: {path}"
+
+#: src/components/assets/editor/docx/DocxAssetEditor.tsx
+msgid "Deleted text is kept in the file but not shown here. Open it in Word to accept or reject the changes."
+msgstr "טקסט שנמחק נשמר בקובץ אך אינו מוצג כאן. פתחו אותו ב-Word כדי לאשר או לדחות את השינויים."
+
+#: src/components/assets/editor/docx/DocxAssetEditor.tsx
+msgid "Has tracked changes"
+msgstr "כולל מעקב שינויים"
+
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+msgid "No comments yet. Select text in the document to comment on it."
+msgstr "אין עדיין תגובות. סמנו טקסט במסמך כדי להגיב עליו."
+
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+msgid "No comments."
+msgstr "אין תגובות."
+
+#: src/components/assets/editor/docx/docx-runtime.tsx
+msgid "Select text to comment on it"
+msgstr "סמנו טקסט כדי להגיב עליו"
+
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
+msgid "The comment could not be written into this document."
+msgstr "לא ניתן לכתוב את התגובה במסמך הזה."
+
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+msgid "The commented text was removed"
+msgstr "הטקסט שעליו הגיבו הוסר"
+
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
+msgid "The document changed while the comment was being saved. Try again."
+msgstr "המסמך השתנה בזמן שמירת התגובה. נסו שוב."
+
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
+msgid "This is not a Word document this editor can read"
+msgstr "זה אינו מסמך Word שהעורך יכול לקרוא"
+
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+msgid "Write a comment"
+msgstr "כתבו תגובה"
+
 #: src/components/assets/editor/revisions/RevisionDiffModal.tsx
 msgid "— {label} vs current"
 msgstr "— {label} לעומת הנוכחי"
@@ -32901,7 +32945,7 @@ msgstr "השמירה נכשלה"
 
 #: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
 msgid "Save failed: {saveError}"
-msgstr ""
+msgstr "השמירה נכשלה: {saveError}"
 
 #: src/components/help/AskForHelpDialog.tsx
 msgid "Save on this machine"
@@ -43052,7 +43096,7 @@ msgstr "כתבו הערה…"
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 msgid "Write a reply"
-msgstr ""
+msgstr "כתבו תשובה"
 
 #: src/components/quick-create/McpCreateDialog.tsx
 msgid "Write it here"

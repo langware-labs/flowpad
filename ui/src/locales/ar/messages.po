@@ -81,6 +81,50 @@ msgstr " (أنتم)"
 msgid " or "
 msgstr " أو "
 
+#: src/components/assets/editor/docx/DocxAssetEditor.tsx
+msgid "Could not open this document: {path}"
+msgstr "تعذر فتح هذا المستند: {path}"
+
+#: src/components/assets/editor/docx/DocxAssetEditor.tsx
+msgid "Deleted text is kept in the file but not shown here. Open it in Word to accept or reject the changes."
+msgstr "النص المحذوف محفوظ في الملف لكنه لا يظهر هنا. افتحه في Word لقبول التغييرات أو رفضها."
+
+#: src/components/assets/editor/docx/DocxAssetEditor.tsx
+msgid "Has tracked changes"
+msgstr "يحتوي على تغييرات متعقبة"
+
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+msgid "No comments yet. Select text in the document to comment on it."
+msgstr "لا توجد تعليقات بعد. حدد نصًا في المستند للتعليق عليه."
+
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+msgid "No comments."
+msgstr "لا توجد تعليقات."
+
+#: src/components/assets/editor/docx/docx-runtime.tsx
+msgid "Select text to comment on it"
+msgstr "حدد نصًا للتعليق عليه"
+
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
+msgid "The comment could not be written into this document."
+msgstr "تعذرت كتابة التعليق في هذا المستند."
+
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+msgid "The commented text was removed"
+msgstr "تمت إزالة النص الذي عُلّق عليه"
+
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
+msgid "The document changed while the comment was being saved. Try again."
+msgstr "تغير المستند أثناء حفظ التعليق. حاول مرة أخرى."
+
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
+msgid "This is not a Word document this editor can read"
+msgstr "هذا ليس مستند Word يمكن للمحرر قراءته"
+
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+msgid "Write a comment"
+msgstr "اكتب تعليقًا"
+
 #: src/components/assets/editor/revisions/RevisionDiffModal.tsx
 msgid "— {label} vs current"
 msgstr "— {label} مقابل الحالي"
@@ -32901,7 +32945,7 @@ msgstr "فشل الحفظ"
 
 #: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
 msgid "Save failed: {saveError}"
-msgstr ""
+msgstr "فشل الحفظ: {saveError}"
 
 #: src/components/help/AskForHelpDialog.tsx
 msgid "Save on this machine"
@@ -43052,7 +43096,7 @@ msgstr "كتابة ملاحظة…"
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 msgid "Write a reply"
-msgstr ""
+msgstr "اكتب ردًا"
 
 #: src/components/quick-create/McpCreateDialog.tsx
 msgid "Write it here"

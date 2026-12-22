@@ -1,6 +1,6 @@
 # ui/tests/playwright - how to run
 
-**What**: three loose specs, `markdown-comments.spec.ts`, `trace-gutter.spec.ts` and `spreadsheet-xlsx.spec.ts`. Tier: live app at HARD-CODED URLs, `http://localhost:4098` (markdown-comments) and `http://localhost:4097` (trace-gutter), with a real backend. Some assertions are intentionally permissive (`count >= 0`); full historical/live trace tests are manual/CI-only per the spec comment.
+**What**: four loose specs, `markdown-comments.spec.ts`, `trace-gutter.spec.ts`, `spreadsheet-xlsx.spec.ts` and `docx-editor.spec.ts`. Tier: live app at HARD-CODED URLs, `http://localhost:4098` (markdown-comments) and `http://localhost:4097` (trace-gutter), with a real backend. Some assertions are intentionally permissive (`count >= 0`); full historical/live trace tests are manual/CI-only per the spec comment.
 
 ## Prerequisites
 - Frontend dev servers on 4097 (`cd ui && npm run dev`; 4097 is the default `VITE_PORT`) and 4098 for markdown-comments, plus a backend with a terminal tab available.
@@ -15,13 +15,15 @@ npx playwright test tests/playwright/trace-gutter.spec.ts -g "renders trace-gutt
 ```
 
 ## Env vars
-`markdown-comments` and `trace-gutter` read none; their URL is hard-coded. `spreadsheet-xlsx` reads `FLOWPAD_UI_URL` (default `http://localhost:4097`):
+`markdown-comments` and `trace-gutter` read none; their URL is hard-coded. `spreadsheet-xlsx` and `docx-editor` read `FLOWPAD_UI_URL` (default `http://localhost:4097`):
 
 ```bash
 FLOWPAD_UI_URL=http://localhost:<frontend port> npx playwright test tests/playwright/spreadsheet-xlsx.spec.ts
 ```
 
 It copies the fixtures of `tests/fixtures/xlsx/` into a temp folder and opens them by path, so the backend must run on this machine. It reads cell fills as canvas pixels at offsets fixed for its own 1512x862 viewport: if Univer's ribbon or header heights change with an upgrade, those offsets (top of the spec) are what to re-measure.
+
+`docx-editor` writes its own document into a temp folder, and expects the interface in English. Run it against a built UI: on a dev server the editor loads as hundreds of separate modules, and on a busy machine that alone can pass the 5 s expect limit.
 
 ## Pitfalls
 - Hard-coded ports 4097/4098: if your instance uses other ports, edit locally (do not commit) or proxy 4097.

@@ -154,7 +154,7 @@ export function useIcsEvents(fsRef: FSRef | null, reloadKey?: string | number) {
   return { events, loadError, parseError, isMissing };
 }
 
-/** Read-only view of an iCalendar file by path (like DocxViewer): each event it holds, as a card. */
+/** Read-only view of an iCalendar file by path (like PdfViewer): each event it holds, as a card. */
 export function IcsViewer({ path }: { path: string }) {
   const { subPath, typeId, revision } = useDownloadUrl(path);
   const fsRef = useMemo(() => (typeId ? new FSRef(subPath, typeId) : null), [subPath, typeId]);
