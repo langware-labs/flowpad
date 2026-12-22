@@ -288,7 +288,7 @@ export function NeedsYouMenu({ sessions, onDone, browse = false }: { sessions: A
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per open
   }, []);
   return (
-    <div className="flex max-h-[70vh] w-[640px] flex-col" data-testid="needs-you-menu">
+    <div className="flex min-h-0 w-[640px] flex-col" data-testid="needs-you-menu">
       <div className="flex items-center justify-between border-b px-3 py-2 text-xs font-medium">
         <span>{t`Needs you`}</span>
         <span className="flex items-center gap-2">

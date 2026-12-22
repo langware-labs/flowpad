@@ -279,6 +279,7 @@ function ChatsRailItem({
 }) {
   const [menu, setMenu] = useState<'hover' | 'click' | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const Icon = item.icon;
   const hold = () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
@@ -292,6 +293,7 @@ function ChatsRailItem({
       <Popover open={!!menu} onOpenChange={(open) => !open && setMenu(null)}>
         <PopoverAnchor asChild>
           <SidebarMenuButton
+            ref={button}
             data-rail-item={item.id}
             {...(item.tag ? tagAttrs(item.tag, 'button') : {})}
             isActive={item.active}
@@ -323,7 +325,9 @@ function ChatsRailItem({
           side="right"
           align="start"
           sideOffset={6}
-          className="w-auto p-0"
+          // A long list fills the room below the icon; it never slides up over the top bar.
+          collisionPadding={{ top: button.current?.getBoundingClientRect().top ?? 8, bottom: 8, left: 8, right: 8 }}
+          className="flex w-auto flex-col border-2 border-muted-foreground/60 p-0"
           onMouseEnter={hold}
           onMouseLeave={leave}
           onOpenAutoFocus={(e) => e.preventDefault()}
