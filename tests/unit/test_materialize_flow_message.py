@@ -11,9 +11,8 @@ Verifies the unified producer:
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock, patch
-
 from datetime import datetime, timezone
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -26,7 +25,6 @@ from flow_sdk.builtin.flow_message import FlowMessage
 from flow_sdk.fs_store.operations.conversation import default_jsonl_path
 from flow_sdk.fs_store.pointer import Pointer
 from flow_sdk.fs_store.type_id import TypeId
-
 
 _CONV_ID = "aaaa1111-2222-3333-4444-555555555551"
 _TASK_ID = "bbbb1111-2222-3333-4444-555555555552"
