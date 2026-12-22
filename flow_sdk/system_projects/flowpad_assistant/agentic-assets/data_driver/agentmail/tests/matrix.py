@@ -13,7 +13,7 @@ from pydantic import SecretStr
 from flow_sdk.ingest.testing import local_http_server
 from flow_sdk.sources.credentials import AuthShape, ResolvedSecrets
 
-from .test_agentmail_source import INBOX, MSG, _AgentMail
+from .test_agentmail_source import INBOX, MSG, _AgentMail, listing
 
 
 @contextmanager
@@ -32,6 +32,11 @@ def case(monkeypatch, tmp_path):
 
 def _now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+
+def _dated(stamp: str) -> str:
+    """A mail's Date as AgentMail reports it: whole seconds, so a burst shares its ``timestamp``."""
+    return stamp[:19] + ".000Z"
 
 
 class _Inbox:
@@ -65,7 +70,7 @@ class _Inbox:
             if answered and parent is None:
                 return self._json(404, {"error": "no such message"})
             thread = parent["thread_id"] if parent else f"t-{uuid.uuid4().hex[:8]}"
-            sent = {"message_id": f"<out-{uuid.uuid4().hex[:8]}@agentmail.to>", "thread_id": thread, "timestamp": _now(), "created_at": _now(),
+            sent = {"message_id": f"<out-{uuid.uuid4().hex[:8]}@agentmail.to>", "thread_id": thread, "timestamp": _dated(_now()), "created_at": _now(),
                     "from": self.inbox, "to": list(body.get("to") or ([parent["from"]] if parent else [])),
                     "subject": body.get("subject") or (parent or {}).get("subject") or "", "preview": body.get("text") or ""}
             self.messages.append(sent)
@@ -75,12 +80,7 @@ class _Inbox:
             return self._json(200, {"message_id": sent["message_id"], "thread_id": thread})
         if self.failures:
             return self._json(self.failures.pop(0), {"error": "the service failed"})
-        # Newest first BY `timestamp` (the mail's own Date), as AgentMail lists an inbox — not by
-        # `created_at`, when it arrived: mail delivered late sits below mail that was read before it.
-        start, limit = int(params.get("page_token") or 0), int(params.get("limit") or 25)
-        page = sorted(self.messages, key=lambda m: m["timestamp"], reverse=True)[start:start + limit]
-        more = start + limit < len(self.messages)
-        return self._json(200, {"messages": page, **({"next_page_token": str(start + limit)} if more else {})})
+        return self._json(200, listing(self.messages, params))
 
     @staticmethod
     def _json(status: int, reply: dict):
@@ -134,7 +134,7 @@ class Double:
             self.inbox.blobs[attachment_id] = f["bytes"]
             attachments.append({"attachment_id": attachment_id, "filename": f["name"], "content_type": f["media_type"],
                                 "size": len(f["bytes"]), "content_disposition": "attachment"})
-        self.inbox.messages.append({"message_id": message_id, "thread_id": thread_id, "timestamp": dated or _now(), "created_at": _now(), "from": sender,
+        self.inbox.messages.append({"message_id": message_id, "thread_id": thread_id, "timestamp": _dated(dated or _now()), "created_at": _now(), "from": sender,
                                     "to": [self.inbox_address], "subject": "Hello", "preview": text,
                                     **({"attachments": attachments} if attachments else {})})
         return {"external_id": message_id, "thread": thread_id}
