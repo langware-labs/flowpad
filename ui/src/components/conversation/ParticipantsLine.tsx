@@ -7,7 +7,7 @@ import { ContactName } from '@src/components/contacts/ContactName';
 import { StakeholderChip, StakeholderMenu } from '@src/components/stakeholders/StakeholderMenu';
 import { useStakeholderProjects } from '@src/components/stakeholders/use-stakeholders';
 import type { PersonRef } from '@src/components/contacts/person';
-import { isPerson, useParticipants, useTrust, type Participant } from '@src/hooks/use-participants';
+import { isPerson, readableAddress, useParticipants, useTrust, type Participant } from '@src/hooks/use-participants';
 import { useReplyPeople } from '@src/hooks/use-reply-people';
 import { errorMessage } from '@src/lib/error-message';
 import { AddPeopleButton } from './AddPeopleButton';
@@ -123,7 +123,7 @@ function PeopleLine({ conversation, typeId, answeringId }: ParticipantsProps) {
             {p.name}
           </ContactName>
         )}
-        {p.address && p.address !== p.name && (
+        {readableAddress(p) && (
           <span className="truncate text-muted-foreground">&lt;{p.address}&gt;</span>
         )}
         {outside && here?.holdsStakeholder('person', p.channel, p.address) && (

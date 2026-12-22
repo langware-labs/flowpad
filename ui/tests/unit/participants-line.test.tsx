@@ -8,7 +8,7 @@ import { cleanup, fireEvent, render as renderBare, screen, waitFor, within } fro
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Conversation, dataContext, Project, User } from '@sdk';
 
-const state = vi.hoisted(() => ({ contacts: [] as unknown[], members: [] as unknown[], projects: [] as unknown[] }));
+const state = vi.hoisted(() => ({ contacts: [] as unknown[], members: [] as unknown[], projects: [] as unknown[], me: 'me' }));
 vi.mock('@src/components/contact-picker/use-contacts', () => ({ useContacts: () => ({ contacts: state.contacts }) }));
 vi.mock('@src/hooks/use-members', () => ({ useMembers: () => ({ members: state.members }) }));
 vi.mock('@src/hooks/use-projects', () => ({ useProjects: () => ({ projects: state.projects }) }));
@@ -27,7 +27,7 @@ vi.mock('@sdk/react/hooks', async (importOriginal) => {
   });
   return {
     ...(await importOriginal<object>()),
-    useAuth: () => ({ cloudUser: { id: 'me' } }),
+    useAuth: () => ({ cloudUser: { id: state.me } }),
     // What an agent member acts for: the agent, whose page its name opens.
     useEntity: (typeId: { toString(): string } | null) => {
       const id = typeId?.toString() ?? '';
@@ -70,7 +70,7 @@ const people = () => screen.getAllByTestId('participant');
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  Object.assign(state, { contacts: [], members: [], projects: [] });
+  Object.assign(state, { contacts: [], members: [], projects: [], me: 'me' });
 });
 
 describe('ParticipantsLine', () => {
@@ -129,6 +129,23 @@ describe('ParticipantsLine', () => {
     expect(other.textContent).toContain('Noa Levi<noa@local.test>');
     fireEvent.click(within(other).getByTestId('trust-button'));
     await waitFor(() => expect(setTrusted).toHaveBeenCalledWith(true));
+  });
+
+  it('a help desk ticket: no ids on the line, and the user is "you", never untrusted', () => {
+    const mine = '99999999-9999-4999-8999-999999999999';
+    const guest = '88888888-8888-4888-8888-888888888888';
+    state.me = mine;
+    const conversation = channelConversation();
+    conversation.participants = [
+      { channel: 'helpdesk', address: guest, name: 'Shay' },
+      { channel: 'helpdesk', address: mine, name: 'Eran' },
+    ];
+    render(<ParticipantsLine conversation={conversation} typeId={null} />);
+
+    const [shay, me] = people();
+    expect(shay.textContent).not.toContain(guest);
+    expect(within(shay).getByTestId('untrusted-badge')).toBeTruthy();
+    expect(me.textContent).toBe('Eranyou');
   });
 
   it("a Flowpad member's name opens their contact card; our own name is plain text", () => {

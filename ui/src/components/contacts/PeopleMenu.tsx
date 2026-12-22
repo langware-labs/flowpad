@@ -10,7 +10,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@src/components/ui/dropdown-menu';
-import { isPerson, useParticipants } from '@src/hooks/use-participants';
+import { isPerson, readableAddress, useParticipants } from '@src/hooks/use-participants';
 import { contactsAvailable, type PersonRef } from './person';
 import { cn } from '@src/lib/utils';
 import { PersonCard } from './ContactName';
@@ -53,7 +53,7 @@ function PeopleItems({
           </Avatar>
           <span className="min-w-0 flex-1">
             <span className="block truncate font-medium text-foreground">{p.name}</span>
-            {p.address && p.address !== p.name && (
+            {readableAddress(p) && (
               <span className="block truncate text-[11px] text-muted-foreground">{p.address}</span>
             )}
           </span>

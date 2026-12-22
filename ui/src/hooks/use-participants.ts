@@ -5,6 +5,7 @@ import {
   REMOTE_CONTROL_CHANNEL,
   User,
   contactFromMember,
+  isValidUuid,
   type ContactRef,
   type Conversation,
   type DataSource,
@@ -43,6 +44,10 @@ export interface Participant {
 /** Whether a participant is a person: the only kind the user trusts, or attaches to a project. */
 export const isPerson = (p: Participant): boolean => p.contact.kind === 'person';
 
+/** The address to draw beside a participant's name; null when it says nothing more: the name itself, or an id. */
+export const readableAddress = (p: Participant): string | null =>
+  p.address && p.address !== p.name && !isValidUuid(p.address) ? p.address : null;
+
 /**
  * The people of a conversation in ONE shape: a channel conversation's `participants`, a Flowpad
  * conversation's member roster — each joined to the user's contacts, which is where trust lives.
@@ -68,6 +73,7 @@ export function useParticipants(
   const addresses = conversation?.address;
 
   return useMemo(() => {
+    const isMe = (id: string | null | undefined) => !!id && [cloudId, localId, bootstrapId].includes(id);
     if (isChannel) {
       // A conversation stamped before names were kept has only its bare addresses.
       const people = profiles?.length
@@ -83,7 +89,8 @@ export function useParticipants(
           channel: p.channel,
           saved: contact,
           trusted: !!contact?.trusted,
-          isSelf: false,
+          // A help desk addresses its people by hub id, the user among them.
+          isSelf: isMe(p.address),
           contact: { kind: 'person', name, channel: p.channel, address: p.address },
         };
       });
@@ -119,7 +126,7 @@ export function useParticipants(
         saved,
         // An agent, a team: added by a member, trusted through them — no trust mark of its own.
         trusted: person ? !!saved?.trusted : true,
-        isSelf: (!!m.user_id && [cloudId, localId, bootstrapId].includes(m.user_id)) || saved?.uname === 'local',
+        isSelf: isMe(m.user_id) || saved?.uname === 'local',
         contact: { ...member, name },
       };
     });
