@@ -9,7 +9,7 @@ import { Input } from '@src/components/ui/input';
 import { ContactDialog } from '@src/components/conversation/ContactDialog';
 import { Dialog, DialogContent, DialogFooter, DialogHeader } from '@src/components/ui/dialog';
 import { ContactRows, ContactsTitle } from './ContactRows';
-import { filterContacts, participantFromContact, useContacts } from './use-contacts';
+import { contactsOn, filterContacts, participantOn, useContacts, type ContactChannel } from './use-contacts';
 
 interface AddressBookButtonProps {
   /** Currently selected contacts (shared with the sibling ContactPicker). */
@@ -25,6 +25,9 @@ interface AddressBookButtonProps {
   projectId?: string | null;
   /** Given: the rooms that have no conversation yet are offered too, and picking one calls this. */
   onPickRoom?: (room: IChatRoom) => void;
+  /** The channel the message goes out on (as ContactPicker's `on`): only the people and rooms it reaches are
+   *  listed, and a pick takes the place of the one before — a channel's conversation starts with one person. */
+  on?: ContactChannel | null;
 }
 
 /**
@@ -43,6 +46,7 @@ export function AddressBookButton({
   testId = 'address-book-button',
   projectId = null,
   onPickRoom,
+  on,
 }: AddressBookButtonProps) {
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
@@ -50,14 +54,17 @@ export function AddressBookButton({
   // The contact whose detail dialog is open (null = closed).
   const [detailFor, setDetailFor] = useState<User | null>(null);
   const [adding, setAdding] = useState(false);
-  const { contacts } = useContacts(excludeUserId, enabled && open);
+  const { contacts: everyone } = useContacts(excludeUserId, enabled && open);
+  const contacts = useMemo(() => contactsOn(everyone, on), [everyone, on]);
 
   // The project's own first: its members and stakeholders, as the address book answers for this project.
   const { projects } = useStakeholderProjects(enabled && open && !!projectId);
+  const withRooms = !!onPickRoom && !!on; // Flowpad has no rooms to ask for
   const { entries, rooms } = useAddressBook({
     project: projectId,
-    discover: !!onPickRoom,
-    enabled: enabled && open && (!!projectId || !!onPickRoom),
+    discover: withRooms,
+    channel: on?.channel,
+    enabled: enabled && open && (!!projectId || withRooms),
   });
   const { mine, rest, standing } = useMemo(() => {
     // One person may be several contact rows: the book names them by contact id, hub id or email.
@@ -71,7 +78,7 @@ export function AddressBookButton({
     return { mine: found.filter((u) => standing(u)), rest: found.filter((u) => !standing(u)), standing };
   }, [contacts, query, entries]);
   const roomRows = filterRooms(rooms, query)
-    .filter((r) => !r.conversation_id)
+    .filter((r) => !r.conversation_id && r.channel === on?.channel)
     .map((r) => (
       <RoomRow
         key={`${r.channel}:${r.address}`}
@@ -92,14 +99,18 @@ export function AddressBookButton({
 
   const selectedKeys = useMemo(() => new Set(value.map(participantKey).filter(Boolean)), [value]);
 
+  const keyOf = (u: User) => {
+    const participant = participantOn(u, on);
+    return participant ? participantKey(participant) : '';
+  };
   const toggle = (u: User) => {
-    const participant = participantFromContact(u);
-    const key = participantKey(participant);
-    if (!key) return;
+    const participant = participantOn(u, on);
+    const key = keyOf(u);
+    if (!participant || !key) return;
     if (selectedKeys.has(key)) {
       onChange(value.filter((p) => participantKey(p) !== key));
     } else {
-      onChange([...value, participant]);
+      onChange(on ? [participant] : [...value, participant]);
     }
   };
 
@@ -137,7 +148,7 @@ export function AddressBookButton({
             sections={sections}
             testId={testId}
             onOpen={setDetailFor}
-            selection={{ keys: selectedKeys, onToggle: toggle }}
+            selection={{ isPicked: (u) => selectedKeys.has(keyOf(u)), onToggle: toggle }}
             chips={(u) => {
               const what = standing(u);
               return what ? (

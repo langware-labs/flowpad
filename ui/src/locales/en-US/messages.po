@@ -502,7 +502,7 @@ msgstr "{0, plural, one {# layout} other {# layouts}}"
 
 #. placeholder {0}: (g.contacts ?? []).length
 #. placeholder {0}: g.contacts.length
-#. placeholder {0}: team.member_count
+#. placeholder {0}: membersOf(g).length
 #: src/components/assets/editor/task/GroupTaskDialog.tsx
 #: src/components/contact-picker/ContactPicker.tsx
 #: src/components/contact-picker/ContactsDialog.tsx
@@ -746,10 +746,9 @@ msgstr "{0} connected"
 msgid "{0} connection failed"
 msgstr "{0} connection failed"
 
-#. placeholder {0}: channelOf(onChannel[0])
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
-msgid "{0} contacts cannot join a Flowpad conversation: start a separate conversation with them."
-msgstr "{0} contacts cannot join a Flowpad conversation: start a separate conversation with them."
+#~ msgid "{0} contacts cannot join a Flowpad conversation: start a separate conversation with them."
+#~ msgstr "{0} contacts cannot join a Flowpad conversation: start a separate conversation with them."
 
 #. placeholder {0}: target.split('/')[0]
 #: src/components/footer/MdSyncChip.tsx
@@ -3244,7 +3243,7 @@ msgstr "7 days"
 msgid "80% Alert Threshold"
 msgstr "80% Alert Threshold"
 
-#. placeholder {0}: channelOf(onChannel[0])
+#. placeholder {0}: channel.label
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "A {0} conversation starts with one person."
 msgstr "A {0} conversation starts with one person."
@@ -7928,6 +7927,11 @@ msgstr "Channel ID (C0123456789)"
 #: src/components/inbound/DestinationPicker.tsx
 msgid "Channel id (data source id there)"
 msgstr "Channel id (data source id there)"
+
+#: src/components/new-conversation-dialog/ChannelButton.tsx
+#: src/components/new-conversation-dialog/ChannelButton.tsx
+msgid "Channel: {name}"
+msgstr "Channel: {name}"
 
 #: src/components/helpdesk/HelpDeskAgentDialog.tsx
 #~ msgid "Channel: Help desk · {deskName}"
@@ -23400,6 +23404,11 @@ msgstr "no"
 msgid "No"
 msgstr "No"
 
+#. placeholder {0}: on.label
+#: src/components/contact-picker/ContactPicker.tsx
+msgid "No {0} contacts found."
+msgstr "No {0} contacts found."
+
 #: src/pages/entry/entry-shell.tsx
 msgid "No {label} with this id was found"
 msgstr "No {label} with this id was found"
@@ -28058,7 +28067,6 @@ msgid "Participant"
 msgstr "Participant"
 
 #: src/components/conversation/TaskParticipantsLine.tsx
-#: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "Participants"
 msgstr "Participants"
 
@@ -33280,6 +33288,11 @@ msgstr "Sealed on this computer for each recipient's Flowpad — only they can o
 msgid "Search"
 msgstr "Search"
 
+#. placeholder {0}: channel.label
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "Search {0} contacts"
+msgstr "Search {0} contacts"
+
 #. placeholder {0}: getLucideIconNames().length.toLocaleString()
 #: src/components/ui/icon-picker.tsx
 msgid "Search {0} icons"
@@ -33911,6 +33924,11 @@ msgstr "Send anyway"
 msgid "Send as prompt and remove"
 msgstr "Send as prompt and remove"
 
+#. placeholder {0}: channel.label
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
+msgid "Send attachments once the {0} conversation is open."
+msgstr "Send attachments once the {0} conversation is open."
+
 #: src/components/account/system-diagnoses.tsx
 msgid "Send failed."
 msgstr "Send failed."
@@ -33944,10 +33962,9 @@ msgstr "Send securely"
 msgid "Send the agent's answer to the person"
 msgstr "Send the agent's answer to the person"
 
-#. placeholder {0}: channelOf(onChannel[0])
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
-msgid "Send the files once the {0} conversation is open."
-msgstr "Send the files once the {0} conversation is open."
+#~ msgid "Send the files once the {0} conversation is open."
+#~ msgstr "Send the files once the {0} conversation is open."
 
 #: src/components/conversation/MessageComposer.tsx
 msgid "Send the first message to start the conversation, then a live session can run"
@@ -36953,6 +36970,7 @@ msgstr "subject"
 #: src/components/automations/BusView.tsx
 #: src/components/automations/BusView.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Subject"
 msgstr "Subject"
@@ -38756,8 +38774,8 @@ msgid "These installers are for 64-bit Intel/AMD (x86_64) Linux."
 msgstr "These installers are for 64-bit Intel/AMD (x86_64) Linux."
 
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
-msgid "These people are on different channels: start one conversation per channel."
-msgstr "These people are on different channels: start one conversation per channel."
+#~ msgid "These people are on different channels: start one conversation per channel."
+#~ msgstr "These people are on different channels: start one conversation per channel."
 
 #: src/components/automations/AutomationPage.tsx
 msgid "These react to what a coding agent is doing — before a tool runs, when a turn ends — and decide in code. Each is a folder with a record.json and a trigger.py."
@@ -40062,6 +40080,7 @@ msgstr "to"
 #: src/components/assets/PushContextFolderDialog.tsx
 #: src/components/conversation/FlowMessageBubble.tsx
 #: src/components/llm-endpoints/AliasesEditor.tsx
+#: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/components/share-to-conversation/ShareToConversationDialog.tsx
 msgid "To"
 msgstr "To"

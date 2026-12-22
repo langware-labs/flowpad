@@ -197,6 +197,8 @@ _ALL = "all:"
 #: ``(base url, team, user id) -> "@handle"``. Bounded; the oldest entries go.
 _NAMES: dict[tuple[str, str, str], str] = {}
 _NAMES_CAP = 2000
+#: The direct message with a member, by (API, workspace, member): its id never changes, and a source lives one send.
+_DIRECT: dict[tuple[str, str, str], str] = {}
 
 
 class SlackMessageData(MessageData):
@@ -845,12 +847,26 @@ class SlackSource(MessageSource):
             raise ValueError("address exactly one of a conversation or recipients")
         if data.conversation is not None:
             channel, thread = self._where(data.conversation)
-            return await self._deliver(channel, thread, data, data.conversation)
+            if channel[:1] not in ("U", "W"):
+                return await self._deliver(channel, thread, data, data.conversation)
+            # Addressed to a person (their member id): the conversation is the direct message with them.
+            channel = await self._direct_message(channel)
+            return await self._deliver(channel, thread, data, self.origin(thread, channel) if thread else self.channel_origin(channel))
         if len(data.recipients) != 1:
             raise Unsupported("a Slack direct message has exactly one recipient")
-        opened = await self._call("conversations.open", verb="POST", users=data.recipients[0].origin.key)
-        channel = str((opened.get("channel") or {}).get("id") or "")
+        channel = await self._direct_message(data.recipients[0].origin.key)
         return await self._deliver(channel, None, data, self.channel_origin(channel))
+
+    async def _direct_message(self, member: str) -> str:
+        """The channel id of the direct message with ``member``, opened when there is none."""
+        key = (self.base_url, self.binding.account_key, member)
+        if key not in _DIRECT:
+            opened = await self._call("conversations.open", verb="POST", users=member)
+            channel = str((opened.get("channel") or {}).get("id") or "")
+            if not channel:
+                return ""
+            _DIRECT[key] = channel
+        return _DIRECT[key]
 
     async def reply(self, origin: CloudOrigin, data: MessageData) -> MessageItem:
         self._require_open()

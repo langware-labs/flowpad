@@ -75,7 +75,9 @@ class ChannelCapabilitiesSpec(DataSpec):
     threads: Threads
     #: One thread can be read alone (``fetch(narrow={"conversation": ...})``).
     thread_read: bool
-    #: A message to somebody with no conversation yet: a send may open one.
+    #: A person with no conversation yet can be written to by their address: a send may open one. ``False`` when a
+    #: send needs a place that exists (a ticket, a pull request, a team's channel) or reaches only our own account.
+    #: What New conversation offers (``DataDriver.starts_with``).
     send_new: bool
     #: A person can be answered on one message (``reply(origin)`` reaches them).
     reply: bool

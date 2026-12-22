@@ -6,9 +6,20 @@ import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { Input } from '@src/components/ui/input';
 import { Separator } from '@src/components/ui/separator';
 import { Bot, UsersRound, X, type LucideIcon } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { SourceChip, useChannelAttribution } from '@src/components/conversation/channel-attribution';
-import { EMAIL_RE, filterContacts, isChannelOnly, participantFromContact, participantFromProfile, useContacts } from './use-contacts';
+import {
+  EMAIL_RE,
+  filterContacts,
+  isChannelOnly,
+  participantFromContact,
+  participantFromProfile,
+  participantOn,
+  participantsOn,
+  contactsOn,
+  useContacts,
+  type ContactChannel,
+} from './use-contacts';
 import { filterGroups, mergeGroupMembers, useContactsGroups } from './use-contacts-groups';
 import { useRecentContacts } from './use-recent-contacts';
 import { filterTeams, useTeamSuggestions, type TeamSuggestion } from './use-team-suggestions';
@@ -45,10 +56,15 @@ interface ContactPickerProps {
   /** Who is already in, outside `value` (e.g. a roster): shown, but not offered to pick again. */
   taken?: (participant: ConversationParticipant) => boolean;
   /** A contact known only on a channel (a WhatsApp number, …). ``pick``: each of their profiles is a row that
-   *  adds them as a chip on that channel — only where a conversation can still be started ON that channel (a
-   *  new conversation) or nothing is sent (a contacts group). ``disabled`` (default): shown, not pickable, with
-   *  the reason — an existing conversation is bound to its own channel. */
+   *  adds them as a chip on that channel — only where nothing is sent (a contacts group). ``disabled`` (default):
+   *  shown, not pickable, with the reason — an existing conversation is bound to its own channel. */
   channelContacts?: 'pick' | 'disabled';
+  /** The channel the message goes out on: only the people it reaches are listed, as it addresses them. `null` is
+   *  Flowpad itself. Left out: everybody, per `channelContacts`. A channel's conversation starts with ONE person:
+   *  on one, no more can be picked, and no group, team or deployment is offered. */
+  on?: ContactChannel | null;
+  /** Controls beside the input (the channel, the address book). They stay on its line while the list is open. */
+  trailing?: ReactNode;
 }
 
 /**
@@ -64,16 +80,18 @@ export function ContactPicker({
   value,
   onChange,
   excludeUserId,
-  max,
+  max: maxPicked,
   disabled,
   enabled = true,
   placeholder = 'Search by name or email — Enter to add',
   testId = 'contact-input',
-  includeGroups = true,
+  includeGroups: withGroups = true,
   includeTeams = false,
   includeDeployments = false,
   taken,
   channelContacts = 'disabled',
+  on,
+  trailing,
 }: ContactPickerProps) {
   const [filterText, setFilterText] = useState('');
   const typedEmail = filterText.trim();
@@ -85,12 +103,15 @@ export function ContactPicker({
   const PersonIcon = iconForType(User.type);
   const { attributionForChannel } = useChannelAttribution();
 
-  const { contacts } = useContacts(excludeUserId, enabled);
+  const { contacts: everyone } = useContacts(excludeUserId, enabled);
+  const contacts = useMemo(() => contactsOn(everyone, on), [everyone, on]);
+  const max = on ? 1 : maxPicked;
+  const includeGroups = withGroups && !on;
   const recent = useRecentContacts(contacts, enabled);
   const { groups } = useContactsGroups(enabled && includeGroups);
-  const { teams } = useTeamSuggestions(enabled && includeTeams);
+  const { teams } = useTeamSuggestions(enabled && includeTeams && !on);
   const TeamIcon = iconForType(Team.type);
-  const { deployments } = useDeploymentSuggestions(enabled && includeDeployments);
+  const { deployments } = useDeploymentSuggestions(enabled && includeDeployments && !on);
 
   const filteredContacts = useMemo(() => filterContacts(contacts, filterText), [contacts, filterText]);
   const filteredGroups = useMemo(
@@ -108,34 +129,32 @@ export function ContactPicker({
     return (!!key && value.some((p) => participantKey(p) === key)) || !!taken?.(participant);
   };
 
-  const addContact = (u: User) => {
-    const participant = participantFromContact(u);
-    if ((!participant.user_id && !participant.email) || alreadyAdded(participant) || isFull) return;
+  const add = (participant: ConversationParticipant | null | undefined) => {
+    if (!participant || alreadyAdded(participant) || isFull) return;
     onChange([...value, participant]);
     setFilterText('');
     setListOpen(false);
   };
+  const addContact = (u: User) => add(participantOn(u, on));
 
-  const addProfile = (participant: ConversationParticipant) => {
-    if (channelContacts !== 'pick' || alreadyAdded(participant) || isFull) return;
-    onChange([...value, participant]);
-    setFilterText('');
-    setListOpen(false);
+  // Somebody typed as an email, on the channel in hand; null when it is no email, or the channel takes none.
+  const typedPerson = (text: string): ConversationParticipant | null => {
+    const email = normalizeEmail(text) || '';
+    if (!EMAIL_RE.test(email) || (on && !on.byEmail)) return null;
+    return on ? { name: email, channel: on.channel, address: email } : { email, name: null };
   };
 
-  const addFreeFormEmail = () => {
-    const v = normalizeEmail(filterText) || '';
-    if (!v || !EMAIL_RE.test(v) || alreadyAdded({ email: v }) || isFull) return;
-    onChange([...value, { email: v, name: null }]);
-    setFilterText('');
-    setListOpen(false);
-  };
+  const addFreeFormEmail = () => add(typedPerson(filterText));
+
+  // A group may hold people known only on a channel: a Flowpad conversation cannot take them.
+  const membersOf = (group: ContactsGroup) =>
+    (group.contacts ?? []).filter((p) => on === undefined || !p.channel || p.email || p.user_id);
 
   // Bulk-add a group's members (deduped, self excluded); the group itself is
   // never a chip.
   const addGroup = (group: ContactsGroup) => {
     if (isFull) return;
-    const next = mergeGroupMembers(value, group.contacts ?? [], excludeUserId);
+    const next = mergeGroupMembers(value, membersOf(group), excludeUserId);
     const capped = typeof max === 'number' ? next.slice(0, max) : next;
     if (capped.length === value.length) return;
     onChange(capped);
@@ -144,23 +163,12 @@ export function ContactPicker({
   };
 
   // A team is ONE chip: it joins as one principal, and the people on it follow it.
-  const addTeam = (team: TeamSuggestion) => {
-    const participant = teamAsParticipant(team);
-    if (alreadyAdded(participant) || isFull) return;
-    onChange([...value, participant]);
-    setFilterText('');
-    setListOpen(false);
-  };
+  const addTeam = (team: TeamSuggestion) => add(teamAsParticipant(team));
 
-  const addDeployment = (deployment: DeploymentSuggestion) => {
-    const participant = deploymentParticipant(deployment);
-    if (alreadyAdded(participant) || isFull) return;
-    onChange([...value, participant]);
-    setFilterText('');
-    setListOpen(false);
-  };
+  const addDeployment = (deployment: DeploymentSuggestion) => add(deploymentParticipant(deployment));
 
   const trimmed = filterText.trim();
+  const typed = typedPerson(trimmed);
   const showList = !isFull && (trimmed.length > 0 || listOpen);
   const listSource = trimmed.length > 0 ? filteredContacts : contacts;
   // The open, unfiltered list starts with the people last talked to, then a line, then everyone else.
@@ -183,39 +191,40 @@ export function ContactPicker({
   // A channel-only contact: one row per profile, each wearing its channel's icon, so it is plain which
   // channel the pick goes over.
   const profileRows = (u: User) =>
-    u.profiles.map((profile) => {
-      const participant = participantFromProfile(u, profile);
-      const label = attributionForChannel(profile.channel)?.label ?? profile.channel;
-      const blocked = channelContacts !== 'pick';
+    (on ? participantsOn(u, on) : u.profiles.map((p) => participantFromProfile(u, p))).map((participant) => {
+      const channel = String(participant.channel);
+      const address = String(participant.address);
+      const label = attributionForChannel(channel)?.label ?? channel;
+      const blocked = channelContacts !== 'pick' && !on;
       return (
-        <div key={`${u.id}:${profile.channel}:${profile.address}`} className="flex items-center hover:bg-muted">
+        <div key={`${u.id}:${channel}:${address}`} className="flex items-center hover:bg-muted">
           <button
             type="button"
             className="flex min-w-0 flex-1 items-center justify-between gap-2 px-2 py-1.5 text-start text-sm disabled:opacity-50"
-            onClick={() => addProfile(participant)}
+            onClick={() => add(participant)}
             disabled={blocked || alreadyAdded(participant) || disabled}
             title={blocked ? t`Reachable on ${label} only: start a new conversation to write to them` : undefined}
-            data-testid={`contact-profile-option-${u.id}-${profile.channel}`}
+            data-testid={`contact-profile-option-${u.id}-${channel}`}
           >
             <span className="flex min-w-0 items-center gap-1.5">
-              <SourceChip attribution={attributionForChannel(profile.channel)} iconOnly />
+              <SourceChip attribution={attributionForChannel(channel)} iconOnly />
               <span className="truncate">{personName(u)}</span>
             </span>
             <span className="truncate text-xs text-muted-foreground">
-              {blocked ? <Trans>{label} only</Trans> : profile.address}
+              {blocked ? <Trans>{label} only</Trans> : address}
             </span>
           </button>
           <OpenButton
             Icon={PersonIcon}
             title={t`View contact details`}
             onClick={() => setDetailFor(u)}
-            testId={`contact-open-${u.id}-${profile.channel}`}
+            testId={`contact-open-${u.id}-${channel}`}
           />
         </div>
       );
     });
 
-  const contactRow = (u: User) => isChannelOnly(u) ? profileRows(u) : (
+  const contactRow = (u: User) => on || isChannelOnly(u) ? profileRows(u) : (
     <div key={u.id} className="flex items-center hover:bg-muted">
       <button
         type="button"
@@ -241,60 +250,74 @@ export function ContactPicker({
     </div>
   );
 
+  const chips = value.length > 0 && (
+    <div className="flex flex-wrap gap-1.5">
+      {value.map((p) => (
+        <span
+          key={participantKey(p)}
+          className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs"
+          data-testid={`contact-chip-${participantKey(p)}`}
+        >
+          <ChipIcon participant={p} />
+          {personName(p)}
+          <button
+            type="button"
+            className="rounded-full p-0.5 hover:bg-muted-foreground/20"
+            onClick={() => removeParticipant(p)}
+            aria-label={`Remove ${personName(p)}`}
+            disabled={disabled}
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </span>
+      ))}
+    </div>
+  );
+  const input = !isFull && (
+    <Input
+      placeholder={placeholder}
+      value={filterText}
+      onChange={(e) => setFilterText(e.target.value)}
+      onDoubleClick={() => setListOpen(true)}
+      onBlur={() => {
+        // Moving on from a complete email adds it, as Enter would: the person typed who they
+        // meant and went to the next field. A partial name is left for the list.
+        addFreeFormEmail();
+        setTimeout(() => setListOpen(false), 150);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          setListOpen(false);
+          return;
+        }
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        if (filteredContacts.length === 1) {
+          addContact(filteredContacts[0]);
+        } else {
+          addFreeFormEmail();
+        }
+      }}
+      disabled={disabled}
+      data-testid={testId}
+    />
+  );
+
   return (
     <div className="flex flex-col gap-1.5">
-      {value.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {value.map((p) => (
-            <span
-              key={participantKey(p)}
-              className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs"
-              data-testid={`contact-chip-${participantKey(p)}`}
-            >
-              <ChipIcon participant={p} />
-              {personName(p)}
-              <button
-                type="button"
-                className="rounded-full p-0.5 hover:bg-muted-foreground/20"
-                onClick={() => removeParticipant(p)}
-                aria-label={`Remove ${personName(p)}`}
-                disabled={disabled}
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
-
-      {!isFull && (
-        <Input
-          placeholder={placeholder}
-          value={filterText}
-          onChange={(e) => setFilterText(e.target.value)}
-          onDoubleClick={() => setListOpen(true)}
-          onBlur={() => {
-            // Moving on from a complete email adds it, as Enter would: the person typed who they
-            // meant and went to the next field. A partial name is left for the list.
-            if (EMAIL_RE.test(filterText.trim())) addFreeFormEmail();
-            setTimeout(() => setListOpen(false), 150);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              setListOpen(false);
-              return;
-            }
-            if (e.key !== 'Enter') return;
-            e.preventDefault();
-            if (filteredContacts.length === 1) {
-              addContact(filteredContacts[0]);
-            } else if (EMAIL_RE.test(filterText.trim())) {
-              addFreeFormEmail();
-            }
-          }}
-          disabled={disabled}
-          data-testid={testId}
-        />
+      {trailing ? (
+        <>
+          {!isFull && chips}
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">{isFull ? chips : input}</div>
+            {trailing}
+          </div>
+        </>
+      ) : (
+        <>
+          {chips}
+          {input}
+        </>
       )}
 
       {showList &&
@@ -311,7 +334,7 @@ export function ContactPicker({
               type="button"
               className="flex w-full items-center justify-between gap-2 px-2 py-1.5 text-start text-sm hover:bg-muted disabled:opacity-50"
               onClick={() => addGroup(g)}
-              disabled={disabled}
+              disabled={disabled || !membersOf(g).length}
               data-testid={`contact-group-option-${g.id}`}
             >
               <span className="flex min-w-0 items-center gap-1.5">
@@ -324,7 +347,7 @@ export function ContactPicker({
                 )}
               </span>
               <span className="shrink-0 text-xs text-muted-foreground">
-                <Plural value={(g.contacts ?? []).length} one="# member" other="# members" />
+                <Plural value={membersOf(g).length} one="# member" other="# members" />
               </span>
             </button>
           ))}
@@ -381,11 +404,17 @@ export function ContactPicker({
         </div>
       )}
 
+      {on && showList && !typed && filteredContacts.length === 0 && (
+        <p className="px-2 py-1.5 text-xs text-muted-foreground" data-testid="contact-none-on-channel">
+          <Trans>No {on.label} contacts found.</Trans>
+        </p>
+      )}
+
       {!isFull &&
         filterText.trim() &&
         filteredContacts.length === 0 &&
-        EMAIL_RE.test(filterText.trim()) &&
-        !alreadyAdded({ email: filterText.trim() }) && (
+        typed &&
+        !alreadyAdded(typed) && (
           <button
             type="button"
             className="rounded-md border border-dashed border-border px-2 py-1.5 text-start text-sm text-muted-foreground hover:bg-muted disabled:opacity-50"

@@ -91,7 +91,7 @@ class HelpdeskSource(HubConversationSource):
         history=History.BOTH,
         threads=Threads.CONVERSATION,
         thread_read=False,
-        send_new=True,
+        send_new=False,
         reply=True,
         send_into_thread=True,
         recipients_max=1,

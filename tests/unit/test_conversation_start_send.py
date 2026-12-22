@@ -11,7 +11,7 @@ from tests.unit._stream_inbox_matrix import double_for, make_cell
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30), pytest.mark.usefixtures("fresh_user_scope")]  # do not increase timeout without approval
 
 
-@pytest.mark.parametrize("provider", ("whatsapp", "gmail"))
+@pytest.mark.parametrize("provider", ("whatsapp", "gmail", "slack"))
 async def test_a_conversation_we_start_is_addressed_and_continued(provider, monkeypatch):
     with double_for(provider) as double:
         cell = await make_cell("user", provider, double, monkeypatch)
@@ -56,3 +56,36 @@ async def test_somebody_known_only_on_a_channel_gets_a_conversation_from_its_fir
         finally:
             await cell.source.delete()
             await cell.agent.delete()
+
+
+async def test_a_channel_with_two_accounts_writes_from_the_named_one(monkeypatch):
+    """Without a name two accounts are refused; ``source_id`` says which, and an email carries its subject."""
+    from flow_sdk.builtin.conversation import Conversation
+
+    with double_for("gmail") as double, double_for("gmail") as other:
+        mine = await make_cell("user", "gmail", double, monkeypatch)
+        twin = await make_cell("agent", "gmail", other, monkeypatch)
+        try:
+            channel = mine.source.channel
+            with pytest.raises(ValueError, match="several accounts"):
+                await Conversation.start_with_person(channel, double.sender, "Hi")
+            conversation = await Conversation.start_with_person(
+                channel, double.sender, "Hi", source_id=str(mine.source.id), subject="Lunch")
+            assert str(conversation.channel_source_id) == str(mine.source.id)
+            assert conversation.title == "Lunch"
+            assert len(double.sent()) == 1 and not other.sent()
+        finally:
+            for cell in (mine, twin):
+                await cell.source.delete()
+                await cell.agent.delete()
+
+
+@pytest.mark.parametrize("provider, reaches", [
+    ("gmail", "email"), ("outlook", "email"), ("slack", "address"), ("whatsapp", "address"), ("agent", "address"),
+    ("helpdesk", ""), ("github_pr", ""), ("teams", ""), ("flow_whatsapp", ""), ("voice_phone", ""), ("rss", ""),
+])
+async def test_a_driver_says_who_it_can_write_to_first(provider, reaches):
+    """What New conversation offers: a channel that needs a ticket, a PR or a team channel writes to nobody first."""
+    from flow_sdk.builtin.data_driver import DataDriver
+
+    assert (await DataDriver.get(provider)).starts_with == reaches

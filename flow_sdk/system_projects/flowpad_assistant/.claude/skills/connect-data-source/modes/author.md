@@ -174,6 +174,8 @@ class WikiChatSource(MessageChannel):
     )
 ```
 
+`send_new=True` only when a person with no conversation yet can be written to by address: it puts the channel in New
+conversation. A send that needs a ticket, a channel or a thread that already exists is `False`.
 Say `False` / `NONE` for what the provider lacks; never set `replies`, `quotes`, `files`,
 `reactions_per_actor`, `pages_backward` or `identity_config_key` yourself — the value sets them.
 One provider with two kinds of stream is two drivers (the shipped `jira` reads issues as records;

@@ -66,7 +66,35 @@ export function isChannelOnly(u: User): boolean {
   return !p.email && !p.user_id && (u.profiles ?? []).length > 0;
 }
 
+/** A channel people are looked up on: its name, and whether it reaches anybody by their email (a mailbox). */
+export interface ContactChannel {
+  channel: string;
+  byEmail: boolean;
+  label: string;
+}
+
+/** The contact as `on` reaches them, once per address; empty when it cannot. `null` is Flowpad itself. */
+export function participantsOn(u: User, on: ContactChannel | null): ConversationParticipant[] {
+  if (!on) {
+    const p = participantFromContact(u);
+    return p.email || p.user_id ? [p] : [];
+  }
+  const known = (u.profiles ?? []).filter((p) => p.channel === on.channel);
+  const email = on.byEmail && !known.length ? normalizeEmail(u.email) : null;
+  return (email ? [{ channel: on.channel, address: email }] : known).map((p) => participantFromProfile(u, p));
+}
+
+/** The contacts `on` reaches; everybody when no channel is asked about. */
+export function contactsOn(contacts: User[], on: ContactChannel | null | undefined): User[] {
+  return on === undefined ? contacts : contacts.filter((u) => participantsOn(u, on).length > 0);
+}
+
+/** The one participant picking the contact adds; nobody when `on` (Flowpad when left out) cannot reach them. */
+export function participantOn(u: User, on: ContactChannel | null | undefined): ConversationParticipant | undefined {
+  return participantsOn(u, on ?? null)[0];
+}
+
 /** A contact on one of their channel profiles: the person that channel addresses. */
 export function participantFromProfile(u: User, profile: IContactProfile): ConversationParticipant {
-  return { name: u.name ?? profile.name ?? null, email: null, user_id: null, channel: profile.channel, address: profile.address };
+  return { name: u.name || profile.name || profile.address, email: null, user_id: null, channel: profile.channel, address: profile.address };
 }

@@ -28,7 +28,7 @@ class FlowTelegramSource(FlowChannel):
         history=History.NONE,
         threads=Threads.QUOTE,
         thread_read=False,
-        send_new=True,
+        send_new=False,
         reply=True,
         send_into_thread=False,
         recipients_max=1,

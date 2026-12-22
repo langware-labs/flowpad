@@ -167,6 +167,9 @@ export interface IDataDriver extends IEntity {
   answers_entries?: boolean;
   /** A message source that answers on its channel: it sends and replies. */
   sends?: boolean;
+  /** Who a source of this driver can open a conversation with: anybody with an `email` (a mailbox); somebody by the
+   *  `address` the channel knows them by (a contact's profile on it); empty: nobody, it only answers. */
+  starts_with?: '' | 'address' | 'email';
   /** A source of this driver can be a data store: a dataset's rows can live in it (an object store). */
   holds_rows?: boolean;
   /** A source of this driver is a system of record: it holds the truth of the fields mapped to it. */

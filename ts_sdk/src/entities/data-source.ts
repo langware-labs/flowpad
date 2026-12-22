@@ -273,6 +273,11 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
     return this.isActive && this.health === 'config_error';
   }
 
+  /** Set up and not broken: a message can go out through it now. Mirrors `DataSource.usable`. */
+  get usable(): boolean {
+    return this.health !== 'config_error' && !this.needsSetup && !this.isPaused;
+  }
+
   /** Running, but a file changed both locally and remotely, so write-back wrote neither and waits for a person
    *  to make them agree (`error_detail` names the files). Not broken: the source keeps polling. */
   get isHeld(): boolean {

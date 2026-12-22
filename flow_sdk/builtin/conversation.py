@@ -712,15 +712,18 @@ class Conversation(ProjectedFields, Entity):
 
     @classmethod
     async def start_with_person(
-        cls, channel: str, address: str, text: str, *, project_id: Optional[str] = None
+        cls, channel: str, address: str, text: str, *, project_id: Optional[str] = None, source_id: str = "", subject: str = ""
     ) -> "Conversation":
-        """Open a conversation with somebody known only on ``channel``: write ``text`` to ``address`` through the
-        channel's one sending source (``DataSource.start``, the path a room's first message takes) and answer the
-        conversation it landed in, placed in ``project_id``. A channel with several accounts is refused, as
-        ``flow channels send`` refuses it: a message must not go out from an account the person did not mean."""
+        """Open a conversation with somebody on ``channel``: write ``text`` to ``address`` through the channel's
+        sending source (``DataSource.start``, the path a room's first message takes) and answer the conversation it
+        landed in, placed in ``project_id``. ``source_id`` names the account to write from; without it a channel with
+        several is refused, as ``flow channels send`` refuses it: a message must not go out from an account the
+        person did not mean. ``subject`` is an email's."""
         from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
 
         rows = await DataSource.get_all({"channel": channel}) or []
+        if source_id:
+            rows = [s for s in rows if str(s.id) == source_id]
         senders = [s for s in rows if s.usable]
         if not rows:
             raise ValueError(f"no {channel} channel is set up here")
@@ -728,7 +731,7 @@ class Conversation(ProjectedFields, Entity):
             raise ValueError(f"{channel} has several accounts: write from the one you mean, in its own conversation list")
         if not senders:
             raise ValueError(f"the {channel} channel cannot send now: fix it first")
-        conversation = await senders[0].start(to=address, body=text)
+        conversation = await senders[0].start(to=address, body=text, subject=subject)
         if project_id and conversation.project_id != project_id:
             conversation.project_id = project_id
             await conversation.save()

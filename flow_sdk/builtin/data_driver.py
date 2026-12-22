@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from functools import cache
 from pathlib import Path
-from typing import ClassVar, Optional
+from typing import ClassVar, Literal, Optional
 
 from pydantic import PrivateAttr, computed_field
 
@@ -303,6 +303,16 @@ class DataDriver(DriverRuntime, Entity):
         """
         driver = self._loaded()
         return bool(driver is not None and driver.can_send)
+
+    @computed_field
+    @property
+    def starts_with(self) -> Literal["", "address", "email"]:
+        """Who a source of this driver can write to first, as its channel class says (``MessageChannel.starts_with``)."""
+        from flow_sdk.sources.families import channel_class  # noqa: PLC0415
+
+        driver = self._loaded()
+        cls = channel_class(driver.cls) if driver is not None else None
+        return cls.starts_with() if cls is not None else ""
 
     @computed_field
     @property

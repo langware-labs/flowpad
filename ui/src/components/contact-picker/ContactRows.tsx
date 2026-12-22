@@ -1,14 +1,13 @@
 import type { ReactNode } from 'react';
 import { BookUser, IdCard } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { User, participantKey } from '@sdk';
+import { User } from '@sdk';
 import { Button } from '@src/components/ui/button';
 import { Checkbox } from '@src/components/ui/checkbox';
 import { DialogTitle } from '@src/components/ui/dialog';
 import { SourceChip, useChannelAttribution } from '@src/components/conversation/channel-attribution';
 import { TrustedCheck } from '@src/components/conversation/trust-marks';
 import { AddProfileRow } from './AddProfileRow';
-import { participantFromContact } from './use-contacts';
 import { personName } from '@src/components/conversation/participant-display';
 
 /** The Contacts dialog title, with "+ Add contact": the only way a person gets into the address book. */
@@ -63,7 +62,7 @@ interface ContactRowsProps {
   /** Opens the contact's details. */
   onOpen: (u: User) => void;
   /** Given: each row gets a checkbox (the picker). Left out: rows only open (the manager). */
-  selection?: { keys: Set<string>; onToggle: (u: User) => void };
+  selection?: { isPicked: (u: User) => boolean; onToggle: (u: User) => void };
   /** Given while "+ Add contact" is open: closes its inline row. */
   onAddClose?: () => void;
   /** Chips after a contact's address: the projects it is attached to. */
@@ -88,7 +87,7 @@ export function ContactRows({ contacts, testId, onOpen, selection, onAddClose, c
       >
         {selection && (
           <Checkbox
-            checked={selection.keys.has(participantKey(participantFromContact(u)))}
+            checked={selection.isPicked(u)}
             onCheckedChange={() => selection.onToggle(u)}
           />
         )}

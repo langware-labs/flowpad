@@ -20,7 +20,7 @@ read path). The family is the payload shape and the destination; what a source c
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from typing import Any, ClassVar, Mapping, Optional
+from typing import Any, ClassVar, Literal, Mapping, Optional
 
 from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgentSide
@@ -228,6 +228,12 @@ class MessageChannel(RecordSource):
     def outbound_spec(cls) -> Optional[type]:
         """The message spec that knows who a reply on this channel is addressed to; ``None`` means email's."""
         return None
+
+    @classmethod
+    def starts_with(cls) -> Literal["", "address", "email"]:
+        """Who a source of this kind can write to first, opening a conversation: somebody by the ``address`` the
+        channel knows them by; anybody with an ``email`` (a mailbox); ``""``: nobody."""
+        return "address" if cls.capabilities.send_new else ""
 
     @classmethod
     def open_inbound_for(cls, config: Mapping[str, Any]) -> bool:

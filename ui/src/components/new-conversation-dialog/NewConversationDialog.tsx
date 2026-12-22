@@ -12,6 +12,8 @@ import { AutofillInput } from '@src/components/ui/autofill-input';
 import { Button } from '@src/components/ui/button';
 import { AddressBookButton } from '@src/components/contact-picker/AddressBookButton';
 import { ContactPicker } from '@src/components/contact-picker/ContactPicker';
+import { ChannelButton } from './ChannelButton';
+import { useStartChannels, type StartChannel } from './start-channels';
 import { FileAttachmentPicker, useFileStateAttach } from '@src/components/conversation/FileAttachmentPicker';
 import { AttachMenu, AssetRefChips } from '@src/components/conversation/AttachMenu';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
@@ -68,7 +70,11 @@ export function NewConversationDialog({
   // A room picked from the address book: the room IS the conversation, so it stands in for the participants.
   const [room, setRoom] = useState<IChatRoom | null>(null);
   const [projectId, setProjectId] = useState<string>('');
-  const { attributionForChannel } = useChannelAttribution();
+  const { attributionForChannel, attributionForConversation } = useChannelAttribution();
+  // What the conversation is held on: Flowpad (null), or one of the user's own channel accounts. It decides who
+  // To lists, and what the first message goes out through.
+  const [channel, setChannel] = useState<StartChannel | null>(null);
+  const channels = useStartChannels(open && !given && !isHubOnly(), attributionForConversation);
   const destination = useMemo<ConversationDestination | null>(
     () =>
       given ??
@@ -93,13 +99,7 @@ export function NewConversationDialog({
   const [projectOpen, setProjectOpen] = useState(false);
   const selectedProject = projects.find((p) => p.id === projectId);
   const [participants, setParticipants] = useState<ConversationParticipant[]>([]);
-  // Somebody picked on a channel profile (a WhatsApp number): the conversation is held ON that channel.
-  const onChannel = participants.filter(
-    (p): p is ConversationParticipant & { channel: string; address: string } =>
-      typeof p.channel === 'string' && !!p.channel && typeof p.address === 'string' && !p.email && !p.user_id,
-  );
-  const channelPerson = onChannel.length === 1 && participants.length === 1 ? onChannel[0] : null;
-  const error = destination || channelPerson ? destError : (sendError ?? taskError);
+  const error = destination || channel ? destError : (sendError ?? taskError);
   const [initialMessage, setInitialMessage] = useState('');
   const [title, setTitle] = useState('');
   const [files, setFiles] = useState<File[]>([]);
@@ -123,6 +123,7 @@ export function NewConversationDialog({
     if (open && !wasOpenRef.current) {
       setParticipants(initialParticipants ?? []);
       setRoom(null);
+      setChannel(null);
       setInitialMessage('');
       setTitle('');
       setFiles([]);
@@ -162,23 +163,34 @@ export function NewConversationDialog({
   const participantTitle = useAutoTitle(open, participants, projectName);
   const autofillTitle = destination?.title ?? participantTitle;
 
-  // Why the picked people cannot share one conversation, when they cannot: one reason, shown under the picker.
-  const channelOf = (p: { channel: string }) => attributionForChannel(p.channel)?.label ?? p.channel;
-  const channelBlock = !onChannel.length
-    ? null
-    : new Set(onChannel.map((p) => p.channel)).size > 1
-      ? t`These people are on different channels: start one conversation per channel.`
-      : onChannel.length < participants.length
-        ? t`${channelOf(onChannel[0])} contacts cannot join a Flowpad conversation: start a separate conversation with them.`
-        : onChannel.length > 1
-          ? t`A ${channelOf(onChannel[0])} conversation starts with one person.`
-          : files.length > 0
-            ? t`Send the files once the ${channelOf(onChannel[0])} conversation is open.`
-            : null;
+  // Another channel lists other people. Somebody picked by their email stays, where the new channel takes one.
+  const pickChannel = (next: StartChannel | null) => {
+    if (next?.source.id === channel?.source.id) return;
+    const moved = (p: ConversationParticipant): ConversationParticipant[] => {
+      const email = p.email || (channel?.byEmail ? String(p.address) : null);
+      if (!email || (next && !next.byEmail)) return [];
+      return [next ? { name: p.name, channel: next.channel, address: email } : { name: p.name, email }];
+    };
+    setParticipants(participants.flatMap(moved));
+    setRoom(null);
+    setDestError(null);
+    setChannel(next);
+  };
 
-  const canCreate = destination || channelPerson
-    ? !busy && !channelBlock && initialMessage.trim().length > 0
-    : !busy && !channelBlock && (isRemote || !!projectId) && participants.length > 0;
+  // A first message on a channel is text only: whatever is attached waits for the conversation.
+  const attached = files.length > 0 || assetRefs.length > 0 || callPrompt !== null;
+  // Why the message cannot go out on the channel as it stands: one reason, shown under To.
+  const channelBlock = !channel
+    ? null
+    : participants.length > 1 && !room
+      ? t`A ${channel.label} conversation starts with one person.`
+      : attached
+        ? t`Send attachments once the ${channel.label} conversation is open.`
+        : null;
+
+  const canCreate = destination || channel
+    ? !busy && !channelBlock && initialMessage.trim().length > 0 && (!!destination || participants.length === 1)
+    : !busy && (isRemote || !!projectId) && participants.length > 0;
 
   // One click, one conversation: the task create + assign runs before `send` marks the dialog busy, and a
   // slow hub left Create clickable for seconds — every extra click made another task ("… (2)").
@@ -206,10 +218,14 @@ export function NewConversationDialog({
       }
       return;
     }
-    if (channelPerson) {
+    if (channel) {
       setDestError(null);
       try {
-        const conversation = await startWithPerson(channelPerson, initialMessage.trim(), projectId || null);
+        const person = { channel: channel.channel, address: String(participants[0].address) };
+        const conversation = await startWithPerson(person, initialMessage.trim(), projectId || null, {
+          sourceId: channel.source.id,
+          subject: channel.byEmail ? title.trim() : '',
+        });
         navigation.openDockOnThisPage(DockPointer.forConversation(conversation.id));
         onClose();
       } catch (e) {
@@ -263,6 +279,11 @@ export function NewConversationDialog({
     onClose();
   };
 
+  // With no channel of their own there is nothing to choose.
+  const channelButton = channels.length > 0 && (
+    <ChannelButton value={channel} channels={channels} onChange={pickChannel} disabled={busy} />
+  );
+
   return (
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-md" data-testid="new-conversation-dialog">
@@ -313,47 +334,124 @@ export function NewConversationDialog({
             </div>
           )}
 
-          {/* Title — pre-filled from participants + date. Click to select and
-              replace. After any keystroke the autofill is suppressed until the
-              dialog reopens. */}
+          {/* To — who it is with, on the channel picked beside it. */}
           <div className="flex flex-col gap-1.5">
             <label className="text-[11px] uppercase tracking-widest text-muted-foreground">
-              {destination?.titleLabel ?? <Trans>Title</Trans>}
+              <Trans>To</Trans>
             </label>
-            <AutofillInput
-              autofill={autofillTitle}
-              value={title}
-              onChange={setTitle}
-              data-testid="conversation-title-input"
-            />
-            {destination?.titleSuggestions && destination.titleSuggestions.length > 0 && (
-              <div
-                className="rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
-                data-testid="conversation-title-suggestions"
-              >
-                {destination.titleSuggestions.map((s) => (
-                  <button
-                    key={s.name}
-                    type="button"
-                    className={cn(
-                      'flex w-full items-center justify-between rounded-sm px-2 py-1.5 text-xs hover:bg-accent',
-                      (title.trim() || autofillTitle).toLowerCase() === s.name.toLowerCase() &&
-                        'bg-accent text-accent-foreground',
-                    )}
-                    onClick={() => setTitle(s.name)}
-                  >
-                    <span className="font-medium text-foreground">{s.name}</span>
-                    <span className="text-muted-foreground">{s.meta}</span>
-                  </button>
-                ))}
+            {destination ? (
+              <div className="flex items-center gap-2">
+                <div
+                  className="flex flex-1 flex-wrap items-center gap-1 rounded-md border border-input px-2 py-1.5"
+                  data-testid="participant-input"
+                >
+                  {room ? (
+                    <>
+                      <SourceChip attribution={attributionForChannel(room.channel)} room={room.name || room.address} />
+                      <button
+                        type="button"
+                        className="text-muted-foreground hover:text-foreground"
+                        onClick={() => setRoom(null)}
+                        aria-label={t`Remove`}
+                        data-testid="conversation-room-remove"
+                      >
+                        <X className="size-3" />
+                      </button>
+                      <span className="text-xs text-muted-foreground">
+                        <Trans>A room is the conversation: nobody else to add</Trans>
+                      </span>
+                    </>
+                  ) : (
+                    <span
+                      className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] leading-4 text-foreground"
+                      data-testid="conversation-destination"
+                    >
+                      {destination.label}
+                    </span>
+                  )}
+                  {destination.note && <span className="text-xs text-muted-foreground">{destination.note}</span>}
+                </div>
+                {channelButton}
               </div>
+            ) : (
+              <ContactPicker
+                value={participants}
+                onChange={setParticipants}
+                excludeUserId={cloudUser?.id ?? ctx.user?.id}
+                enabled={open}
+                includeTeams
+                includeDeployments
+                on={channel}
+                placeholder={channel ? t`Search ${channel.label} contacts` : undefined}
+                testId="participant-input"
+                trailing={
+                  <>
+                    {channelButton}
+                    <AddressBookButton
+                      value={participants}
+                      onChange={setParticipants}
+                      excludeUserId={cloudUser?.id ?? ctx.user?.id}
+                      enabled={open}
+                      disabled={busy}
+                      projectId={projectId || null}
+                      onPickRoom={setRoom}
+                      on={channel}
+                    />
+                  </>
+                }
+              />
             )}
-            {destination?.titleHint && (
-              <p className="text-xs text-muted-foreground" data-testid="conversation-title-hint">
-                {destination.titleHint(title.trim() || autofillTitle)}
+            {channelBlock && (
+              <p className="text-xs text-muted-foreground" data-testid="channel-pick-reason">
+                {channelBlock}
               </p>
             )}
           </div>
+
+          {/* Title — pre-filled from participants + date. Click to select and
+              replace. After any keystroke the autofill is suppressed until the
+              dialog reopens. On a channel only an email has one: its subject, which
+              the receiver reads, so nothing is pre-filled. */}
+          {(!channel || channel.byEmail) && (
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[11px] uppercase tracking-widest text-muted-foreground">
+                {destination?.titleLabel ?? (channel ? <Trans>Subject</Trans> : <Trans>Title</Trans>)}
+              </label>
+              <AutofillInput
+                autofill={channel ? '' : autofillTitle}
+                value={title}
+                onChange={setTitle}
+                data-testid="conversation-title-input"
+              />
+              {destination?.titleSuggestions && destination.titleSuggestions.length > 0 && (
+                <div
+                  className="rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+                  data-testid="conversation-title-suggestions"
+                >
+                  {destination.titleSuggestions.map((s) => (
+                    <button
+                      key={s.name}
+                      type="button"
+                      className={cn(
+                        'flex w-full items-center justify-between rounded-sm px-2 py-1.5 text-xs hover:bg-accent',
+                        (title.trim() || autofillTitle).toLowerCase() === s.name.toLowerCase() &&
+                          'bg-accent text-accent-foreground',
+                      )}
+                      onClick={() => setTitle(s.name)}
+                    >
+                      <span className="font-medium text-foreground">{s.name}</span>
+                      <span className="text-muted-foreground">{s.meta}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {destination?.titleHint && (
+                <p className="text-xs text-muted-foreground" data-testid="conversation-title-hint">
+                  {destination.titleHint(title.trim() || autofillTitle)}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Project — required for project-local conversations, optional for
               cross-user bundle conversations (stamped on the local Conversation
@@ -406,74 +504,6 @@ export function NewConversationDialog({
             </div>
           )}
 
-          {/* Participants */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[11px] uppercase tracking-widest text-muted-foreground">
-              <Trans>Participants</Trans>
-            </label>
-            {destination ? (
-              <div
-                className="flex flex-wrap items-center gap-1 rounded-md border border-input px-2 py-1.5"
-                data-testid="participant-input"
-              >
-                {room ? (
-                  <>
-                    <SourceChip attribution={attributionForChannel(room.channel)} room={room.name || room.address} />
-                    <button
-                      type="button"
-                      className="text-muted-foreground hover:text-foreground"
-                      onClick={() => setRoom(null)}
-                      aria-label={t`Remove`}
-                      data-testid="conversation-room-remove"
-                    >
-                      <X className="size-3" />
-                    </button>
-                    <span className="text-xs text-muted-foreground">
-                      <Trans>A room is the conversation: nobody else to add</Trans>
-                    </span>
-                  </>
-                ) : (
-                  <span
-                    className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] leading-4 text-foreground"
-                    data-testid="conversation-destination"
-                  >
-                    {destination.label}
-                  </span>
-                )}
-                {destination.note && <span className="text-xs text-muted-foreground">{destination.note}</span>}
-              </div>
-            ) : (
-              <div className="flex items-end gap-2">
-                <div className="flex-1">
-                  <ContactPicker
-                    value={participants}
-                    onChange={setParticipants}
-                    excludeUserId={cloudUser?.id ?? ctx.user?.id}
-                    enabled={open}
-                    includeTeams
-                    includeDeployments
-                    channelContacts="pick"
-                    testId="participant-input"
-                  />
-                </div>
-                <AddressBookButton
-                  value={participants}
-                  onChange={setParticipants}
-                  excludeUserId={cloudUser?.id ?? ctx.user?.id}
-                  enabled={open}
-                  disabled={busy}
-                  projectId={projectId || null}
-                  onPickRoom={setRoom}
-                />
-              </div>
-            )}
-            {!destination && channelBlock && (
-              <p className="text-xs text-muted-foreground" data-testid="channel-pick-reason">
-                {channelBlock}
-              </p>
-            )}
-          </div>
-
           {/* Initial message — required: a conversation always starts with one. */}
           <div className="flex flex-col gap-1.5">
             <label className="text-[11px] uppercase tracking-widest text-muted-foreground">
@@ -490,14 +520,14 @@ export function NewConversationDialog({
           </div>
 
           {/* Attachments — dropzone for file drag/drop + small menu for File/Asset. A message body only
-              the desktop packs, so the hub page offers none. */}
-          {(!isHubOnly() || destination) && (
+              the desktop packs, so the hub page offers none; on a channel, only what is already attached shows. */}
+          {(!isHubOnly() || destination) && (!channel || attached) && (
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between">
                 <label className="text-[11px] uppercase tracking-widest text-muted-foreground">
                   <Trans>Attachments</Trans>
                 </label>
-                {!destination && (
+                {!destination && !channel && (
                   <div className="flex items-center gap-2">
                     <label
                       className={cn('inline-flex items-center gap-1.5 text-xs text-foreground', !owner && 'opacity-50')}
