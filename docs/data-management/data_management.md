@@ -14,7 +14,7 @@ tags:
 - data_management.setup
 description: Where the Flow SDK keeps each kind of data, in what shape, and what is
   the same for every scope and worker.
-version: 11
+version: 12
 ---
 # Data management
 
@@ -25,6 +25,8 @@ Captured from the code and the docs as they are today (`langit capture`). A blue
 ```statements
 tag: data_management.truth
 statements:
+  - text: New statement
+    basis: stated
   - text: "There are 3 layers of data: System of record, Disk records, local db index"
     basis: stated
   - text: System of record is outside of flowpad and considered the source of truth
@@ -56,8 +58,6 @@ statements:
     about:
       - flow_sdk/project_device_state.py
       - flow_sdk/builtin/trigger.py
-  - text: New statement
-    basis: stated
 ```
 
 ```statements
