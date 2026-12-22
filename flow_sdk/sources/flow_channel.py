@@ -100,7 +100,6 @@ class AppHub:
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
         from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
         from flow_sdk.schema.data_spec.hub_failure_spec import HubFailureKind  # noqa: PLC0415
-
         from flow_sdk.sources.http import error_for_status  # noqa: PLC0415
 
         try:
