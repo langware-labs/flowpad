@@ -14,7 +14,7 @@ tags:
 - data_management.setup
 description: Where the Flow SDK keeps each kind of data, in what shape, and what is
   the same for every scope and worker.
-version: 9
+version: 10
 ---
 # Data management
 
@@ -29,7 +29,7 @@ statements:
     basis: stated
   - text: System of record is outside of flowpad and considered the source of truth
     basis: stated
-  - text: New statement
+  - text: Disk records can be local
     basis: stated
   - text: Disk is the source of truth; the database is an index that can be deleted and rebuilt from disk without data loss.
     basis: proposed
