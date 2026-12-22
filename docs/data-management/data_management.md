@@ -14,7 +14,7 @@ tags:
 - data_management.setup
 description: Where the Flow SDK keeps each kind of data, in what shape, and what is
   the same for every scope and worker.
-version: 4
+version: 5
 ---
 # Data management
 
@@ -52,6 +52,8 @@ statements:
     about:
       - flow_sdk/project_device_state.py
       - flow_sdk/builtin/trigger.py
+  - text: New statement
+    basis: stated
 ```
 
 ```statements
