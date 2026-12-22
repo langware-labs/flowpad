@@ -14,7 +14,7 @@ tags:
 - data_management.setup
 description: Where the Flow SDK keeps each kind of data, in what shape, and what is
   the same for every scope and worker.
-version: 6
+version: 7
 ---
 # Data management
 
@@ -27,7 +27,7 @@ tag: data_management.truth
 statements:
   - text: "There are 3 layers of data: System of record, Disk records, local db index"
     basis: stated
-  - text: New statement
+  - text: System of record is outside of flowpad and considered the source of truth
     basis: stated
   - text: Disk is the source of truth; the database is an index that can be deleted and rebuilt from disk without data loss.
     basis: proposed
