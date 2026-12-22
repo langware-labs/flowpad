@@ -1,3 +1,4 @@
+import { CopyButton } from '@src/components/ui/copy-button';
 import type { ComputeNode, ConversationParticipant } from '@sdk';
 import {
   AlertDialog,
@@ -8,7 +9,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@src/components/ui/alert-dialog';
-import { Button } from '@src/components/ui/button';
+import { Button, buttonVariants } from '@src/components/ui/button';
 import { Checkbox } from '@src/components/ui/checkbox';
 import {
   Dialog,
@@ -22,7 +23,7 @@ import { ContactPicker } from '@src/components/contact-picker/ContactPicker';
 import { AddressBookButton } from '@src/components/contact-picker/AddressBookButton';
 import { isLaunched } from '@src/hooks/use-sandboxes';
 import { notify } from '@src/notifications';
-import { Check, Copy, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
@@ -95,7 +96,6 @@ export function ShareSandboxDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [failures, setFailures] = useState<{ email: string; message: string }[]>([]);
-  const [copied, setCopied] = useState(false);
   // The unlaunched-share confirm. Held as its own flag rather than derived, so
   // "share anyway" can go through on the second click without the condition that
   // raised it having to change.
@@ -106,21 +106,6 @@ export function ShareSandboxDialog({
   // field the hub refuses `open/system` on, so this cannot disagree with the
   // answer the recipient will get.
   const neverLaunched = !!sandbox && !isLaunched(sandbox);
-
-  const handleCopy = useCallback(async () => {
-    if (!shareLink) return;
-    try {
-      await navigator.clipboard.writeText(shareLink);
-      setCopied(true);
-      // Revert the affordance rather than leaving a permanent tick, which would
-      // read as "this link is copied" state rather than "that click worked".
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Clipboard access can be refused (permissions, insecure context). The
-      // input is selectable, so the user still has the link -- silently doing
-      // nothing is better than an error toast over a copy button.
-    }
-  }, [shareLink]);
 
   // Reset on open so a second share never inherits the first one's state —
   // especially `transfer`, where a stale tick would give away a different box.
@@ -275,15 +260,12 @@ export function ShareSandboxDialog({
                 data-testid="share-sandbox-link"
                 className="min-w-0 flex-1 rounded-md border border-border bg-muted/40 px-2 py-1 font-mono text-xs text-muted-foreground"
               />
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => void handleCopy()}
-                aria-label={t`Copy link`}
-                data-testid="share-sandbox-copy"
-              >
-                {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              </Button>
+              <CopyButton
+                value={shareLink}
+                className={buttonVariants({ variant: 'ghost', size: 'sm' })}
+                title={t`Copy link`}
+                testId="share-sandbox-copy"
+              />
             </div>
           </div>
         )}

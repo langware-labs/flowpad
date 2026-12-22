@@ -931,7 +931,6 @@ function CopyContentButton({ body }: { body: string }) {
       title={t`Copy content to clipboard`}
       testId="markdown-editor-copy-content"
       label={<Trans>Copy</Trans>}
-      copiedLabel={<Trans>Copied</Trans>}
       className="rounded px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
     />
   );

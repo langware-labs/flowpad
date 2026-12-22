@@ -1,7 +1,8 @@
-import { AgenticProcess, SessionStatus, TypeId, copyToClipboard, isWorking } from '@sdk';
+import { CopyButton } from '@src/components/ui/copy-button';
+import { AgenticProcess, SessionStatus, TypeId, isWorking } from '@sdk';
 import { useMemo, type ComponentType } from 'react';
 import { cn, RAIL_DIM_WHEN_CLOSED } from '@src/lib/utils';
-import { Copy, List, Loader2, MessageSquare, Star, Trash2 } from 'lucide-react';
+import { List, Loader2, MessageSquare, Star, Trash2 } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
 import { WorkerIcon, pickHistoryTitle } from '@src/components/entity-execution-panel/history-row';
 import { formatTimeAgoShort } from '@src/utils/format-time-ago';
@@ -67,20 +68,15 @@ function ChatStatusCard({
         <mark.icon className={cn('h-3 w-3', mark.cls)} />
         {mark.label}
         {process?.session_id && (
-          <button
-            type="button"
-            data-testid="chat-history-row-copy-details"
+          <CopyButton
+            value={() => sessionDetailsText(process)}
+            testId="chat-history-row-copy-details"
             className="ml-auto rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+            iconClassName="h-3.5 w-3.5"
             title={t`Copy session details`}
-            aria-label={t`Copy session details`}
-            onClick={(e) => {
-              // The card is rendered inside the row: the click must not open the chat.
-              e.stopPropagation();
-              void copyToClipboard(sessionDetailsText(process));
-            }}
-          >
-            <Copy className="h-3.5 w-3.5" />
-          </button>
+            // The card is rendered inside the row: the click must not open the chat.
+            stopPropagation
+          />
         )}
       </div>
       {detail && <div className="whitespace-pre-wrap break-words">{detail}</div>}

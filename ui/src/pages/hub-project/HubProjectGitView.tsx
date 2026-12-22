@@ -84,7 +84,6 @@ function CloneCard({ cloneUrl, folder }: { cloneUrl: string; folder: string }) {
           value={command}
           className="inline-flex h-7 items-center gap-1 rounded-md border border-border px-2.5 text-xs font-semibold hover:bg-accent"
           label={<Trans>Copy</Trans>}
-          copiedLabel={<Trans>Copied</Trans>}
         />
       </div>
       <MutedRow>

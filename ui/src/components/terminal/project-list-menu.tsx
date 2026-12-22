@@ -103,7 +103,6 @@ function ProjectPathActions({
         title={t`Copy project path`}
         testId={`project-copy-path-${projectId}`}
         iconClassName="h-3.5 w-3.5"
-        copiedIconClassName="text-green-500"
         className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       />
     </>

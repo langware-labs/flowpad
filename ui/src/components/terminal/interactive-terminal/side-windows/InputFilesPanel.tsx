@@ -2,9 +2,7 @@ import { type TypeId, isImagePath } from '@sdk';
 import { fsStore } from '@sdk';
 import { openExternalFromComputeNode } from '@sdk/entities/compute-node';
 import {
-  Check,
   ClipboardPaste,
-  Copy,
   ExternalLink,
   File,
   FolderSearch,
@@ -14,8 +12,8 @@ import {
 } from 'lucide-react';
 import React, { useState, useEffect } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Button } from '@src/components/ui/button';
-import { useCopied } from '@src/components/ui/copy-button';
+import { Button, buttonVariants } from '@src/components/ui/button';
+import { CopyButton } from '@src/components/ui/copy-button';
 import { Dialog, DialogContent } from '@src/components/ui/dialog';
 import { useFS } from '@src/hooks/useFS';
 import { cn } from '@src/lib/utils';
@@ -60,13 +58,16 @@ const RowAction: React.FC<RowActionProps> = ({ label, title = label, icon: Icon,
 
 const CopyPathAction: React.FC<{ name: string; path: string }> = ({ name, path }) => {
   const { t } = useLingui();
-  const { copied, copy } = useCopied();
   return (
-    <RowAction
-      label={t`Copy path of ${name}`}
+    <CopyButton
+      value={path}
+      className={cn(
+        buttonVariants({ variant: 'ghost', size: 'icon' }),
+        'h-6 w-6 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100',
+      )}
+      aria-label={t`Copy path of ${name}`}
       title={t`Copy path: ${path}`}
-      icon={copied ? Check : Copy}
-      onClick={() => void copy(path)}
+      stopPropagation
     />
   );
 };

@@ -1,10 +1,12 @@
+import { CopyButton } from '@src/components/ui/copy-button';
+import { cn } from '@src/lib/utils';
 import { i18n } from '@lingui/core';
 import { t } from '@lingui/core/macro';
 import { cloudManager, HubConnectionStatus, HubLoginStatus, User } from '@sdk';
 import { useCloudStatus, useContext } from '@sdk/react/hooks';
 import { Badge } from '@src/components/ui/badge';
-import { Button } from '@src/components/ui/button';
-import { Check, Copy, Loader2 } from 'lucide-react';
+import { Button, buttonVariants } from '@src/components/ui/button';
+import { Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { notify } from '@src/notifications';
 import { OrganizationChip } from './organization-chip';
@@ -43,8 +45,6 @@ function computeButton(
 
 export function UserInfo({ user }: UserInfoProps) {
   const { t } = useLingui();
-  const [copied, setCopied] = useState(false);
-  const [copiedEmail, setCopiedEmail] = useState(false);
   const [busy, setBusy] = useState(false);
   const { version } = useContext();
   const { login, connection, cloudUrl, connectionControlsAvailable } = useCloudStatus();
@@ -98,27 +98,6 @@ export function UserInfo({ user }: UserInfoProps) {
     }
   };
 
-  const handleCopyUserId = async () => {
-    try {
-      await navigator.clipboard.writeText(user.id);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error('Failed to copy:', err);
-    }
-  };
-
-  const handleCopyEmail = async () => {
-    if (!user.email) return;
-    try {
-      await navigator.clipboard.writeText(user.email);
-      setCopiedEmail(true);
-      setTimeout(() => setCopiedEmail(false), 2000);
-    } catch (err) {
-      console.error('Failed to copy:', err);
-    }
-  };
-
   return (
     <div className="flex flex-col gap-4 p-4">
       <div className="flex flex-col gap-1">
@@ -135,16 +114,11 @@ export function UserInfo({ user }: UserInfoProps) {
         <div className="flex items-center gap-2">
           <div className="min-w-0 break-all text-base">{user.email || t`N/A`}</div>
           {user.email && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-6 w-6 flex-shrink-0"
-              onClick={() => {
-                void handleCopyEmail();
-              }}
-            >
-              {copiedEmail ? <Check className="h-3 w-3 text-green-500" /> : <Copy className="h-3 w-3" />}
-            </Button>
+            <CopyButton
+              value={user.email}
+              title={t`Copy email`}
+              className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'h-6 w-6 shrink-0')}
+            />
           )}
         </div>
       </div>
@@ -155,16 +129,11 @@ export function UserInfo({ user }: UserInfoProps) {
         </label>
         <div className="flex items-center gap-2">
           <div className="font-mono text-sm text-muted-foreground">{user.id}</div>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-6 w-6"
-            onClick={() => {
-              void handleCopyUserId();
-            }}
-          >
-            {copied ? <Check className="h-3 w-3 text-green-500" /> : <Copy className="h-3 w-3" />}
-          </Button>
+          <CopyButton
+            value={user.id}
+            title={t`Copy user ID`}
+            className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'h-6 w-6 shrink-0')}
+          />
         </div>
       </div>
 

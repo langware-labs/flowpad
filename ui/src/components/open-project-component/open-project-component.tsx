@@ -121,7 +121,6 @@ function ProjectDetailsPopover({
               value={project.cwd}
               title={t`Copy project path`}
               iconClassName="h-3.5 w-3.5"
-              copiedIconClassName="text-green-500"
               className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             />
           )}

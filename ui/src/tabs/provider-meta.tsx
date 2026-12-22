@@ -106,7 +106,6 @@ export const WorkdirLine: React.FC<{ workdir: string; className?: string }> = ({
         testId="tab-workdir-copy"
         stopPropagation
         className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-        copiedIconClassName="text-emerald-500"
       />
     </div>
   );
