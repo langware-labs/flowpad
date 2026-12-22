@@ -188,6 +188,37 @@ def _checkout_for(origin: Any, cached: Optional[str]) -> Optional[Path]:
     return None
 
 
+def _clone_slot(origin: Any) -> tuple[Path, bool]:
+    """Where a clone of ``origin`` belongs, and whether it is already there with no project
+    registered on it yet — which :func:`_checkout_for` cannot see."""
+    target = origin.next_clone_target()
+    return target, target.exists() and origin.matches_checkout(target, require_branch=True)
+
+
+def local_folder(dep: FlowDependency, base: Path) -> Optional[Path]:
+    """Where ``dep``, declared in the ``flow.json`` under ``base``, already is on this computer, or
+    ``None``. Reads disk only: nothing is fetched or linked and no database is asked, so an entry
+    named by id (``hub:``, a TypeId) is ``None``."""
+    source = dep.parsed
+    if source.kind == "file":
+        found: Optional[Path] = expand_file_target(source.target, base=base)
+    elif source.kind == "git":
+        from flow_sdk.fs_store.origin.git_origin import GitOrigin  # noqa: PLC0415
+
+        origin = GitOrigin.from_url(source.target, branch=source.branch, rel_path=dep.path)
+        if origin is None:
+            return None
+        found = _checkout_for(origin, None)
+        if found is None:
+            target, here = _clone_slot(origin)
+            found = target if here else None
+    else:
+        return None
+    if found is not None and dep.path != ".":
+        found = safe_join(found, dep.path)
+    return found if found is not None and found.is_dir() else None
+
+
 async def _git(dep: FlowDependency, url: str, branch: str, *, fetch: bool, update: bool, cloned: bool) -> _Found:
     import asyncio  # noqa: PLC0415
 
@@ -208,8 +239,8 @@ async def _git(dep: FlowDependency, url: str, branch: str, *, fetch: bool, updat
     made = False
     pull_error = None
     if repo is None:
-        target = await asyncio.to_thread(origin.next_clone_target)
-        if target.exists() and await asyncio.to_thread(origin.matches_checkout, target, require_branch=True):
+        target, here = await asyncio.to_thread(_clone_slot, origin)
+        if here:
             # Already here: the hub delivered it with the project (a deployed machine never clones a
             # dependency itself), or an earlier clone that no project registered yet. Adopting it
             # needs no network, so a status read finds it too.

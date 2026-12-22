@@ -199,9 +199,22 @@ of one doc take turns. `drop` is refused while another block depends on the one 
 first time. Folders the indexer ignores (`node_modules`, dot folders, anything `.gitignore` names)
 are not read.
 
-A dependency on another project (`--acme--.orders.created`) is looked up in that project's lw. Where
-that project lives is known to a running Flowpad; on the command line pass
-`--package acme=<its folder>`.
+A dependency on another project (`--acme--.orders.created`) is looked up in that project's lw: its
+`docs` folder, or the whole project when it has none. `acme` is the `ns` in that project's manifest. Where
+the project is comes from `--package acme=<its folder>`, else from this project's `flow.json`
+dependencies, else from a running Flowpad. Nothing is downloaded. What `check` says:
+
+| The other project | Result |
+|---|---|
+| is here and has the tag | OK |
+| is here and does not have the tag | a problem |
+| is in `flow.json` but not on this computer | a "not checked" note; the check still passes |
+| is not in `flow.json` and not known | a problem: add it to `flow.json` |
+
+Name the `flow.json` dependency after the namespace (`acme`, or `my-kb` for `my_kb`): when the project
+is not on the computer, its name is all there is to recognize it by. `flow tag show` also prints the
+blocks it depends on in other projects. To link to another project's page, see
+[llm_wiki.md](llm_wiki.md#another-projects-page).
 
 `tests/unit/test_lw.py` runs the check on this repo's docs.
 

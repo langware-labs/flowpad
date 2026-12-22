@@ -42,7 +42,7 @@ and needs no running Flowpad.
 - A statement has **no id** and **no requirements**. A dependency names a **tag**: a block's or a doc's.
 - A statement with no `issues` **passes**: nothing in the code today violates it. Each issue is one sentence saying what violates it.
 - `about` lists the files a statement is about: `"flow_sdk/utils/machine_id.py"` or `"flow_sdk/utils/machine_id.py:29"`, relative to the project root.
-- A tag of **another project** is written with its namespace: `--<package>--.<tag>`. Tags of this project are written bare.
+- A tag of **another project** is written with its namespace: `--<package>--.<tag>`, and that project must be in this project's `flow.json` dependencies. Tags of this project are written bare.
 - Requirements are the `requirements` list of the statements block they implement. There is no requirements block.
 - `basis: stated` = the owner said it (green). `basis: proven` = a test or a proven root cause shows it.
   `basis: proposed` = offered for the owner to accept (blue): it becomes `stated` when the owner accepts it,

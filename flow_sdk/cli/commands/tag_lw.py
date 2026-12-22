@@ -26,7 +26,7 @@ from typing_extensions import Annotated
 _Root = Annotated[Optional[Path], typer.Option("--root", help="The docs folder to read (default: the project's docs).")]
 _Packages = Annotated[
     Optional[List[str]],
-    typer.Option("--package", help="Where another project lives, as <namespace>=<path>, for --<namespace>-- dependencies."),
+    typer.Option("--package", help="Where another project lives, as <namespace>=<path>, when flow.json does not say it."),
 ]
 
 
@@ -58,11 +58,11 @@ def list_docs(root: _Root = None) -> None:
 
 def check_docs(root: _Root = None, package: _Packages = None) -> None:
     """Validate every block and every dependency."""
-    from flow_sdk.lw.collection import check  # noqa: PLC0415
+    from flow_sdk.lw.collection import check, unchecked  # noqa: PLC0415
 
     collection = _load(root, package)
     problems = check(collection)
-    for problem in problems:
+    for problem in problems + unchecked(collection):
         typer.echo(str(problem))
     typer.echo(f"{'FAIL' if problems else 'OK'}: {len(collection.blocks)} blocks, {len(problems)} problems")
     raise typer.Exit(1 if problems else 0)
@@ -101,11 +101,26 @@ def show(tag: str, root: _Root = None) -> None:
         extra: list = []
         for block in own:
             extra += [b for b in related(collection, block.tag, dependents)[1:] if b.tag not in shown and b not in extra]
+        if not dependents:
+            extra += [b for b in _foreign(collection, own + extra) if b not in own + extra]
         sections.append((label, extra))
     for label, blocks in sections:
         for block in blocks:
             typer.echo(f"# {label}{short(block.path)}:{block.line}")
             typer.echo(render_block(block.spec) + "\n")
+
+
+def _foreign(collection, blocks: list) -> list:
+    """The blocks these depend on in other projects."""
+    from flow_sdk.tags.grammar import split_namespace  # noqa: PLC0415
+
+    found = []
+    for ns, bare in (split_namespace(dep) for block in blocks for dep in block.depends_on):
+        other = collection.package(ns) if ns else None
+        block = other.by_tag().get(bare) if other else None
+        if block and block not in found:
+            found.append(block)
+    return found
 
 
 def put_block(
