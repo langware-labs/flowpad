@@ -47,6 +47,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
 from flow_sdk._compat import StrEnum
+from flow_sdk.utils.process_tree import wait_procs
 from flow_sdk.builtin.agentic_process.cli_drivers.auth_probe import (
     DeviceLoginSpec,
     WorkerAuthResult,
@@ -169,7 +170,7 @@ async def _wait_for_asyncio_process_tree(
     remaining = max(0.0, deadline - asyncio.get_running_loop().time())
     if descendants:
         _, descendants = await asyncio.to_thread(
-            psutil.wait_procs,
+            wait_procs,
             descendants,
             remaining,
         )
@@ -233,7 +234,7 @@ async def _kill_asyncio_process_tree(
     survivors: list[psutil.Process] = []
     if descendants:
         _, survivors = await asyncio.to_thread(
-            psutil.wait_procs,
+            wait_procs,
             descendants,
             _FORCE_KILL_WAIT_SECONDS,
         )
@@ -250,7 +251,7 @@ async def _kill_asyncio_process_tree(
         if late_targets:
             _signal_processes(late_targets, force=True)
             _, late_survivors = await asyncio.to_thread(
-                psutil.wait_procs,
+                wait_procs,
                 late_targets,
                 _FORCE_KILL_WAIT_SECONDS,
             )

@@ -34,6 +34,7 @@ from flow_sdk.fs_store.fs_record import FSRecord
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
+from flow_sdk.utils.process_tree import wait_procs
 from flow_sdk.utils.serialization import now_epoch_ms
 
 if TYPE_CHECKING:
@@ -842,14 +843,14 @@ class Shell(Entity):
                 pass
 
         # wait_procs is blocking; offload so we don't stall the event loop.
-        gone, alive = await asyncio.to_thread(psutil.wait_procs, victims, 3.0)
+        gone, alive = await asyncio.to_thread(wait_procs, victims, 3.0)
         if alive:
             for p in alive:
                 try:
                     p.kill()
                 except (psutil.NoSuchProcess, psutil.AccessDenied):
                     pass
-            await asyncio.to_thread(psutil.wait_procs, alive, 2.0)
+            await asyncio.to_thread(wait_procs, alive, 2.0)
 
     # ── I/O ───────────────────────────────────────────────────────────────────
 

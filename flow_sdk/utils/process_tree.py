@@ -16,10 +16,17 @@ copy is a second chance to lose that.
 
 from __future__ import annotations
 
+import errno
 import os
 import signal
+import time
+from collections.abc import Iterable
+from typing import TYPE_CHECKING
 
 from flow_sdk import toplog
+
+if TYPE_CHECKING:
+    import psutil
 
 #: POSIX-only; on Windows the command is spawned and killed as a lone child.
 CAN_KILLPG = hasattr(os, "killpg")
@@ -41,3 +48,58 @@ def kill_process_tree(proc) -> None:
         proc.kill()
     except ProcessLookupError:
         pass
+
+
+def wait_procs(
+    procs: Iterable[psutil.Process],
+    timeout: float | None = None,
+) -> tuple[list[psutil.Process], list[psutil.Process]]:
+    """``psutil.wait_procs`` that tolerates Linux ``pidfd_open`` ``EINVAL`` mid-reap.
+
+    On Linux >= 5.3, ``psutil.wait_procs`` calls ``os.pidfd_open(pid, 0)`` for
+    non-child processes. When a process is concurrently reaped by its own parent
+    (in ``release_task()`` after ``detach_pid(TGID)`` and before ``free_pid()``,
+    or after a process-group leader is reaped while a descendant still holds its
+    PGID), ``pidfd_open`` returns ``EINVAL`` instead of ``ESRCH`` and ``psutil``
+    7.2.2 re-raises it unhandled.
+
+    On ``OSError(errno.EINVAL)``, any remaining process with ``not is_running()``
+    is moved to ``gone`` and waiting continues on the remaining live processes
+    within the same original deadline. If every remaining process is still
+    running, ``EINVAL`` is re-raised.
+    """
+    import psutil
+
+    if timeout is not None and timeout < 0:
+        raise ValueError("timeout must be a positive integer")
+
+    remaining = list(dict.fromkeys(procs))
+    if not remaining:
+        return [], []
+
+    deadline = None if timeout is None else time.monotonic() + timeout
+    gone: list[psutil.Process] = []
+
+    while remaining:
+        slice_timeout = None if deadline is None else max(0.0, deadline - time.monotonic())
+        try:
+            batch_gone, alive = psutil.wait_procs(remaining, timeout=slice_timeout)
+            return gone + batch_gone, alive
+        except OSError as exc:
+            if exc.errno != errno.EINVAL:
+                raise
+            still: list[psutil.Process] = []
+            for proc in remaining:
+                if not proc.is_running():
+                    if not hasattr(proc, "returncode"):
+                        proc.returncode = None
+                    gone.append(proc)
+                else:
+                    still.append(proc)
+            if len(still) == len(remaining):
+                raise
+            remaining = still
+            if deadline is not None and time.monotonic() >= deadline:
+                return gone, remaining
+
+    return gone, []
