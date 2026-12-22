@@ -10,10 +10,14 @@ and codex paths flow through the same shape.
 
 from __future__ import annotations
 
+import asyncio
+import inspect
+import json
 import logging
 from pathlib import Path
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 
 from flow_sdk.flowpad_types.vendors import VENDOR_KEYS
@@ -105,6 +109,48 @@ def _stamp_workflow_child_paths(transcript: AgentTranscriptFile, journal: Path) 
         logger.exception("transcripts: workflow child-path stamp failed for %s", journal)
 
 
+def _assembled_entries(transcript: AgentTranscriptFile, path: Path) -> list[dict]:
+    """The response's ``entries``, with sub-agents nested. Reads files and grows with the session: run it in a thread."""
+    _assemble_subagents(transcript)
+    _stamp_workflow_child_paths(transcript, path)
+    return [entry.to_dict() for entry in transcript.entries]
+
+
+def _to_json(content: dict) -> bytes:
+    """``content`` in the bytes ``JSONResponse`` writes."""
+    text = json.dumps(content, ensure_ascii=False, allow_nan=False, separators=(",", ":"), default=jsonable_encoder)
+    return text.encode("utf-8")
+
+
+def _encode_entry(entry: dict) -> bytes:
+    """One entry, already plain JSON values, without FastAPI's Python walk over every value."""
+    encoded = _to_json(entry)
+    if b'"_sa' in encoded:  # the walk drops ``_sa*`` keys: keep the response the same
+        encoded = _to_json(jsonable_encoder(entry))
+    return encoded
+
+
+def _encode_transcript(result: ApiSuccessResponse) -> bytes:
+    """The response body FastAPI would build from ``result``, encoded one entry at a time.
+
+    FastAPI walks the whole payload twice in Python, then encodes it in one C call that
+    holds the GIL throughout. Entry by entry, the event loop gets its turn in between.
+    ``entries`` is the last field of the envelope, so the last ``[]`` is its place.
+    """
+    envelope = result.model_copy(update={"data": {**result.data, "entries": []}})
+    head, _, tail = _to_json(envelope.model_dump()).rpartition(b"[]")
+    return b"".join((head, b"[", b",".join([_encode_entry(e) for e in result.data["entries"]]), b"]", tail))
+
+
+async def _transcript_response(result: ApiSuccessResponse | JSONResponse) -> Response:
+    """``result`` as the HTTP response, encoded off the event loop; an error response passes through."""
+    response = result
+    if isinstance(result, ApiSuccessResponse):
+        body = await asyncio.to_thread(_encode_transcript, result)
+        response = Response(content=body, media_type="application/json")
+    return response
+
+
 def _build_header(transcript: AgentTranscriptFile) -> dict:
     """Pull session_meta-style fields onto the response header.
 
@@ -162,7 +208,6 @@ async def _post_agent_trace_feed_entry(trace_entity) -> str | None:
         return None
 
 
-@router.get("/api/v1/transcripts/{worker_type}")
 async def get_transcript(worker_type: str, path: str = ""):
     """Return parsed entries for a transcript JSONL.
 
@@ -184,21 +229,25 @@ async def get_transcript(worker_type: str, path: str = ""):
         return _error(404, "NOT_FOUND", f"Transcript not found: {path!r}")
 
     try:
-        transcript = AgentTranscriptFile(worker_type, p)
+        transcript = await asyncio.to_thread(AgentTranscriptFile, worker_type, p)
     except Exception as exc:  # noqa: BLE001 — surface the parser failure verbatim
         logger.exception("transcripts: parse failed for %s", path)
         return _error(500, "PARSE_FAILED", str(exc))
 
-    _assemble_subagents(transcript)
-    _stamp_workflow_child_paths(transcript, p)
+    entries = await asyncio.to_thread(_assembled_entries, transcript, p)
     return ApiSuccessResponse(data={
         "worker_type": worker_type,
         "session_id": transcript.session_id,
         "path": str(transcript.path),
         "received": await _is_received(worker_type, transcript.session_id),
         "header": await _header_with_name(worker_type, transcript),
-        "entries": [entry.to_dict() for entry in transcript.entries],
+        "entries": entries,
     })
+
+
+@router.get("/api/v1/transcripts/{worker_type}", name="get_transcript", description=inspect.getdoc(get_transcript))
+async def _get_transcript_route(worker_type: str, path: str = "") -> Response:
+    return await _transcript_response(await get_transcript(worker_type, path))
 
 
 @router.get("/api/v1/workers/{worker_type}/{session_id}/trace-skeleton")
@@ -281,7 +330,6 @@ async def create_agent_trace(worker_type: str, session_id: str, request: Request
     })
 
 
-@router.get("/api/v1/workers/{worker_type}/{session_id}/transcript")
 async def get_worker_session_transcript(worker_type: str, session_id: str):
     """Return parsed entries for a worker's session, resolved by session id.
 
@@ -306,18 +354,26 @@ async def get_worker_session_transcript(worker_type: str, session_id: str):
         return _error(400, "INVALID_ARG", str(exc))
 
     try:
-        transcript = AgentTranscriptFile(worker_type, path)
+        transcript = await asyncio.to_thread(AgentTranscriptFile, worker_type, path)
     except Exception as exc:  # noqa: BLE001
         logger.exception("transcripts: parse failed for %s", path)
         return _error(500, "PARSE_FAILED", str(exc))
 
-    _assemble_subagents(transcript)
-    _stamp_workflow_child_paths(transcript, path)
+    entries = await asyncio.to_thread(_assembled_entries, transcript, path)
     return ApiSuccessResponse(data={
         "worker_type": worker_type,
         "session_id": transcript.session_id,
         "path": str(transcript.path),
         "received": await _is_received(worker_type, transcript.session_id),
         "header": await _header_with_name(worker_type, transcript),
-        "entries": [entry.to_dict() for entry in transcript.entries],
+        "entries": entries,
     })
+
+
+@router.get(
+    "/api/v1/workers/{worker_type}/{session_id}/transcript",
+    name="get_worker_session_transcript",
+    description=inspect.getdoc(get_worker_session_transcript),
+)
+async def _get_worker_session_transcript_route(worker_type: str, session_id: str) -> Response:
+    return await _transcript_response(await get_worker_session_transcript(worker_type, session_id))
