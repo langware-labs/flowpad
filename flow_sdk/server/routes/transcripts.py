@@ -12,16 +12,15 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-import json
 import logging
 from pathlib import Path
 
 from fastapi import APIRouter, Request, Response
-from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 
 from flow_sdk.flowpad_types.vendors import VENDOR_KEYS
 from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
+from flow_sdk.server.routes.graph import ApiJSONResponse
 from flow_sdk.transcript_analyzer.assembly import assemble_tree
 from flow_sdk.transcript_analyzer.entries import AgentSpawnEntry, MetaEntry
 from flow_sdk.transcript_analyzer.resolver import (
@@ -116,20 +115,6 @@ def _assembled_entries(transcript: AgentTranscriptFile, path: Path) -> list[dict
     return [entry.to_dict() for entry in transcript.entries]
 
 
-def _to_json(content: dict) -> bytes:
-    """``content`` in the bytes ``JSONResponse`` writes."""
-    text = json.dumps(content, ensure_ascii=False, allow_nan=False, separators=(",", ":"), default=jsonable_encoder)
-    return text.encode("utf-8")
-
-
-def _encode_entry(entry: dict) -> bytes:
-    """One entry, already plain JSON values, without FastAPI's Python walk over every value."""
-    encoded = _to_json(entry)
-    if b'"_sa' in encoded:  # the walk drops ``_sa*`` keys: keep the response the same
-        encoded = _to_json(jsonable_encoder(entry))
-    return encoded
-
-
 def _encode_transcript(result: ApiSuccessResponse) -> bytes:
     """The response body FastAPI would build from ``result``, encoded one entry at a time.
 
@@ -138,8 +123,9 @@ def _encode_transcript(result: ApiSuccessResponse) -> bytes:
     ``entries`` is the last field of the envelope, so the last ``[]`` is its place.
     """
     envelope = result.model_copy(update={"data": {**result.data, "entries": []}})
-    head, _, tail = _to_json(envelope.model_dump()).rpartition(b"[]")
-    return b"".join((head, b"[", b",".join([_encode_entry(e) for e in result.data["entries"]]), b"]", tail))
+    head, _, tail = ApiJSONResponse.encode_text(envelope).rpartition("[]")
+    entries = ",".join([ApiJSONResponse.encode_text(entry) for entry in result.data["entries"]])
+    return f"{head}[{entries}]{tail}".encode("utf-8")
 
 
 async def _transcript_response(result: ApiSuccessResponse | JSONResponse) -> Response:

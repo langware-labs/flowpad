@@ -431,32 +431,8 @@ async def fill_self_cls_param_if_needed(args, first_param, request_info):
         args[first_param.name] = get_entity_model_from_registry(request_info.direct_resource_type)
 
 
-def _response_json(content: object) -> str:
-    """``content`` as JSON text: the text ``jsonable_encoder`` then ``json.dumps`` gives, without the walk.
-
-    ``jsonable_encoder`` makes several Python calls for every field, on the event loop, and most
-    payloads are already plain JSON: a git status of 64,317 files held the Q box's loop 3.5 s
-    (FLOWPAD-2438). ``json.dumps`` walks them in C and calls the encoder only for a value it cannot
-    write itself (a model, a date). Two things only the full walk handles, so they still take it: a
-    key that is not a JSON key (a UUID), and a ``_sa*`` key, which the encoder leaves out.
-    """
-    if isinstance(content, ApiResponse):
-        envelope = content.model_copy(update={"data": None}).model_dump()
-        envelope["data"] = content.data
-        content = envelope
-    dumps = partial(json.dumps, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-    try:
-        text = dumps(content, default=jsonable_encoder)
-        needs_walk = '{"_sa' in text or ',"_sa' in text
-    except TypeError:
-        needs_walk = True
-    if needs_walk:
-        text = dumps(jsonable_encoder(content))
-    return text
-
-
 class ApiJSONResponse(JSONResponse):
-    """An ``ApiResponse`` (or plain content) as JSON, encoded by ``_response_json``.
+    """An ``ApiResponse`` (or plain content) as JSON, encoded by ``encode_text``.
 
     It still answers when stored text holds half an emoji (a lone surrogate).
 
@@ -465,8 +441,32 @@ class ApiJSONResponse(JSONResponse):
     with each lone surrogate replaced by U+FFFD.
     """
 
+    @staticmethod
+    def encode_text(content: object) -> str:
+        """``content`` as JSON text: the text ``jsonable_encoder`` then ``json.dumps`` gives, without the walk.
+
+        ``jsonable_encoder`` makes several Python calls for every field, on the event loop, and most
+        payloads are already plain JSON: a git status of 64,317 files held the Q box's loop 3.5 s
+        (FLOWPAD-2438). ``json.dumps`` walks them in C and calls the encoder only for a value it cannot
+        write itself (a model, a date). Two things only the full walk handles, so they still take it: a
+        key that is not a JSON key (a UUID), and a ``_sa*`` key, which the encoder leaves out.
+        """
+        if isinstance(content, ApiResponse):
+            envelope = content.model_copy(update={"data": None}).model_dump()
+            envelope["data"] = content.data
+            content = envelope
+        dumps = partial(json.dumps, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        try:
+            text = dumps(content, default=jsonable_encoder)
+            needs_walk = '{"_sa' in text or ',"_sa' in text
+        except TypeError:
+            needs_walk = True
+        if needs_walk:
+            text = dumps(jsonable_encoder(content))
+        return text
+
     def render(self, content) -> bytes:
-        text = _response_json(content)
+        text = self.encode_text(content)
         try:
             return text.encode("utf-8")
         except UnicodeEncodeError:
@@ -480,7 +480,7 @@ def _rendered_once(result: ApiResponse, sub_response: Response) -> JSONResponse:
 
     A handler that returns a model hands FastAPI a model, and FastAPI walks it twice with
     ``jsonable_encoder``: in ``ApiResponse.model_dump``, then again over the result.
-    Returning a ``Response`` makes FastAPI skip both; ``_response_json`` encodes it. Same bytes.
+    Returning a ``Response`` makes FastAPI skip both; ``ApiJSONResponse`` encodes it. Same bytes.
 
     It matters because the desktop backend answers every request on one event loop: all
     serialization is on the critical path of every other request in flight. Measured with
