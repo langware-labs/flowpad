@@ -11,7 +11,7 @@ import asyncio
 import inspect
 import logging
 import time
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from enum import Enum
@@ -22,6 +22,7 @@ from flow_sdk.fs_store.asset_occurrences import (
     StoredOccurrenceMap,
     resolve_asset_collisions,
     stored_asset_occurrences,
+    stored_row_paths,
 )
 from flow_sdk.fs_store.fs_record import FSRecord
 from flow_sdk.fs_store.fs_ref import FSRef
@@ -379,8 +380,8 @@ def _scope_filter_keeps(
 class OwnerPreload:
     """What the store already knows about a set of types, read ONCE before a
     walk touches a path: the live row ids per type (skip-fresh's row check),
-    each id's stored path and scope (dedup / freshness), the stored
-    occurrences the collision resolver re-validates, and the path→owner index
+    each id's stored path and scope (dedup / freshness), the rows
+    ``stored_occurrences`` reads for the collision resolver, and the path→owner index
     that keeps a source whose capsule was wiped on its OWN row instead of
     minting a fork. Every consumer of the index pipeline — the walk and the
     resource-browser scan alike — starts from this one preload."""
@@ -388,8 +389,22 @@ class OwnerPreload:
     ids: dict[str, set[str]] = field(default_factory=dict)
     paths: dict[str, dict[str, str]] = field(default_factory=dict)
     scopes: dict[str, dict[str, tuple[str | None, str | None]]] = field(default_factory=dict)
-    occurrences: StoredOccurrenceMap = field(default_factory=StoredOccurrenceMap)
+    rows: dict[str, dict[str, Sequence[object]]] = field(default_factory=dict)
     owners: PathOwnerIndex = field(default_factory=lambda: PathOwnerIndex({}))
+
+    def stored_occurrences(
+        self, wanted: "Callable[[str, str, Sequence[object]], bool] | None" = None
+    ) -> StoredOccurrenceMap:
+        """The stored occurrences of the rows ``wanted(type, id, row)`` keeps (None: every row).
+        Building one resolves its path on disk, so narrow first, and run it off the loop."""
+        out = StoredOccurrenceMap()
+        for type_name, rows in self.rows.items():
+            kept = rows if wanted is None else {rid: row for rid, row in rows.items() if wanted(type_name, rid, row)}
+            occurrences = stored_asset_occurrences(type_name, kept)
+            out.update(occurrences)
+            if isinstance(occurrences, StoredOccurrenceMap):
+                out.synthetic_keys.update(occurrences.synthetic_keys)
+        return out
 
 
 
@@ -407,9 +422,7 @@ async def preload_owners(driver: Any, type_names: "Collection[Any]") -> OwnerPre
             preload.ids[str(rt)] = set(rows.keys())
             preload.paths[str(rt)] = {rid: src[0] for rid, src in rows.items() if src and src[0]}
             preload.scopes[str(rt)] = {rid: (src[1], src[2]) for rid, src in rows.items()}
-            type_occurrences = stored_asset_occurrences(str(rt), rows)
-            preload.occurrences.update(type_occurrences)
-            preload.occurrences.synthetic_keys.update(getattr(type_occurrences, "synthetic_keys", ()))
+            preload.rows[str(rt)] = rows
     except Exception:
         logging.warning(
             "[FSIndexer] could not preload DB ids for skip-fresh row check; "
@@ -883,7 +896,6 @@ class FSIndexer:
         preload = await preload_owners(driver, per_type_totals)
         existing_db_ids = preload.ids
         existing_db_paths = preload.paths
-        stored_occurrences = preload.occurrences
         path_owners = preload.owners
         parent_typeids: dict[tuple[str, str], str | None] = {}   # ref_typeid memo for this run
 
@@ -1038,7 +1050,8 @@ class FSIndexer:
         # is still pruned). Everything else belongs to some other root's run.
         # An unscoped run keeps the full view: it is the sweep that prunes what
         # no root reaches any more.
-        resolver_occurrences = stored_occurrences
+        # Built in a thread, from the kept rows only: each stored path is resolved on disk.
+        in_this_run: Callable[[str, str, Sequence[object]], bool] | None = None
         if opts.roots is not None or opts.scope_filter is not None:
             walk_roots = list(opts.roots) if opts.roots is not None else self._roots
             walk_prefixes = tuple(
@@ -1048,16 +1061,16 @@ class FSIndexer:
                 (str(ref.record_type), ref_id) for ref, _info, ref_id, _probe, _fresh, _canon in all_probed if ref_id
             }
 
-            def _under_walk(path: str) -> bool:
-                return any(path == prefix[:-1] or path.startswith(prefix) for prefix in walk_prefixes)
+            def _walked_or_under_walk(type_name: str, entity_id: str, row: Sequence[object]) -> bool:
+                return (type_name, entity_id) in walked_keys or any(
+                    path == prefix[:-1] or path.startswith(prefix)
+                    for path in stored_row_paths(row)
+                    for prefix in walk_prefixes
+                )
 
-            resolver_occurrences = StoredOccurrenceMap()
-            for key, occurrences in stored_occurrences.items():
-                if key in walked_keys or any(_under_walk(occurrence.path) for occurrence in occurrences):
-                    resolver_occurrences[key] = occurrences
-            resolver_occurrences.synthetic_keys.update(
-                key for key in stored_occurrences.synthetic_keys if key in resolver_occurrences
-            )
+            in_this_run = _walked_or_under_walk
+
+        resolver_occurrences = await asyncio.to_thread(preload.stored_occurrences, in_this_run)
 
         def _live_identity(candidate):
             ref, _info, ref_id, _probe, _fresh, canon_path = candidate
@@ -1074,8 +1087,8 @@ class FSIndexer:
             (item.type_name, item.entity_id, item.primary_path)
             for item in collision_decisions
             if item.primary_path is not None
-            and stored_occurrences.get((item.type_name, item.entity_id))
-            and stored_occurrences[(item.type_name, item.entity_id)][0].path != item.primary_path
+            and resolver_occurrences.get((item.type_name, item.entity_id))
+            and resolver_occurrences[(item.type_name, item.entity_id)][0].path != item.primary_path
         }
         for item in collision_decisions:
             if not item.duplicate_paths:

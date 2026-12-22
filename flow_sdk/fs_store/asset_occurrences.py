@@ -163,6 +163,21 @@ def stored_asset_occurrences(
     return stored
 
 
+def stored_row_paths(row: Sequence[object]) -> list[str]:
+    """The canonical paths a DB source row names, without building its occurrences.
+
+    A stored occurrence's path was made canonical when it was written, so only a legacy
+    row's ``asset_ref`` is resolved here.
+    """
+    values = row[3] if len(row) > 3 else None
+    paths: list[str] = []
+    if isinstance(values, Sequence) and not isinstance(values, (str, bytes)):
+        paths = [str(value.get("path") or "") for value in values if isinstance(value, Mapping)]
+    elif row and row[0]:
+        paths = [canonical_posix_path(str(row[0]))]
+    return paths
+
+
 async def resolved_collision(type_name: str, entity_id: str, incumbent: Any, candidates: list[Any]) -> Any:
     """The indexer's collision decision for one id across resolved ``candidates``
     and ``incumbent``'s stored occurrences (none when there is no row yet).
