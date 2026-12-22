@@ -15,7 +15,7 @@
 # uses 5000 (macOS AirPlay).
 #
 # Usage:
-#   scripts/instance_ctl.sh launch <name> [--email E] [--password P] [--hub URL]
+#   scripts/instance_ctl.sh launch <name> [--email E] [--password P] [--hub URL] [--no-signup] [--no-signup]
 #   scripts/instance_ctl.sh kill   <name> [--keep-env | --purge]
 #   scripts/instance_ctl.sh status [<name>]
 #   scripts/instance_ctl.sh list
@@ -260,12 +260,13 @@ cmd_launch() {
   local name="${1:-}"; shift || true
   [ -n "$name" ] || die "launch needs an instance name, e.g. 'launch dev-1'"
 
-  local email="" password="" hub="$HUB_URL_DEFAULT"
+  local email="" password="" hub="$HUB_URL_DEFAULT" own_signin=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --email)    email="$2"; shift 2;;
       --password) password="$2"; shift 2;;
       --hub)      hub="$2"; shift 2;;
+      --no-signup) own_signin=1; shift;;
       *) die "unknown flag: $1";;
     esac
   done
@@ -325,6 +326,12 @@ cmd_launch() {
   log "env file   : $ef"
 
   # ---- 1. create the hub user (idempotent: 'Email already exists' is fine) ----
+  if [ "$own_signin" = 1 ]; then
+    # A hub where the person signs in themselves (staging): no test user is created there, and no
+    # password login is tried -- the instance opens signed out and they sign in on its page.
+    log "no sign-up on $hub: sign in on the instance's own page"
+    email=""; password=""
+  else
   log "creating hub user on $hub ..."
   local signup
   signup="$(curl -s -m 8 -X POST "$hub/api/v1/signup" \
@@ -336,6 +343,7 @@ cmd_launch() {
     log "hub user created"
   else
     warn "signup response was unexpected (continuing): ${signup:0:160}"
+  fi
   fi
 
   # ---- 2. write the single per-instance env file (vite + backend both read it) ----
@@ -427,7 +435,9 @@ EOF
     fi
     sleep 1
   done
-  if [ "$up" = 1 ]; then
+  if [ "$up" = 1 ] && [ "$own_signin" = 1 ]; then
+    log "backend is up — signed out; sign in at http://localhost:$fe_port"
+  elif [ "$up" = 1 ]; then
     log "backend is up — triggering cloud login"
     # No body: the backend logs in with FLOWPAD_CLOUD_USER_EMAIL/PASSWORD from the env file above
     # (env mode). A body is the browser-mode {browser, profile} choice -- credentials there are a 422.
