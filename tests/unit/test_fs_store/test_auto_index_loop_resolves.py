@@ -32,14 +32,14 @@ def _records_root(tmp_records_root):
 
 @pytest.fixture
 def loop_resolves(monkeypatch) -> collections.Counter:
-    """Every ``Path.resolve`` made on the event loop's thread from now on, under ``"loop"``."""
+    """How often each path was resolved on the event loop's thread, from now on."""
     loop_thread = threading.get_ident()
     original = Path.resolve
     resolves: collections.Counter = collections.Counter()
 
     def counting(self, *args, **kwargs):
         if threading.get_ident() == loop_thread:
-            resolves["loop"] += 1
+            resolves[str(self)] += 1
         return original(self, *args, **kwargs)
 
     monkeypatch.setattr(Path, "resolve", counting)
@@ -59,8 +59,12 @@ async def _indexed_project(node: ComputeNode, mount: Path) -> Project:
     return project
 
 
-async def test_an_auto_index_resolves_no_path_on_the_loop_per_file_or_stored_row(tmp_path, loop_resolves):
-    project = await _indexed_project(await ComputeNode.get_local(), tmp_path / "selected")
+async def test_an_auto_index_resolves_no_path_on_the_loop_per_file_or_stored_row(tmp_path_factory, loop_resolves):
+    # Not under ``tmp_path``: that is the records root here, and no project may own files in it.
+    outer = tmp_path_factory.mktemp("projects")
+    # A project around the selected one: each file's owner is then looked up by its path.
+    await Project(name=f"outer-{outer.name}", system=True, fs_storage_mount_path=str(outer)).save()
+    project = await _indexed_project(await ComputeNode.get_local(), outer / "selected")
     get_auto_scan_indexer()  # built once per process, resolving its default roots
     before = auto_index_marker(str(project.id))
     loop_resolves.clear()
@@ -68,5 +72,7 @@ async def test_an_auto_index_resolves_no_path_on_the_loop_per_file_or_stored_row
     await maybe_auto_index(str(project.id), created=False)
 
     assert auto_index_marker(str(project.id)) != before, "the auto-index did not run"
-    print(f"loop resolves: {loop_resolves['loop']} for {DOCS} docs")
-    assert loop_resolves["loop"] < DOCS
+    # Files only: the run also resolves the folder of every project row, and other tests leave theirs.
+    of_docs = [path for path in loop_resolves.elements() if path.endswith(".md")]
+    print(f"loop resolves of docs: {len(of_docs)} for {DOCS} docs")
+    assert of_docs == []

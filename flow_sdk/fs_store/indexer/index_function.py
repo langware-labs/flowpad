@@ -1167,7 +1167,7 @@ class FSIndexer:
                     # content — not as the user's.
                     try:
                         ref_pid = deepest_project_id_for_path(
-                            canonical_posix_path(str(ref._path)),
+                            canon_path,
                             project_mounts,
                             default=ref_pid,
                         )
