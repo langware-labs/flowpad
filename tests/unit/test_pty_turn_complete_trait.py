@@ -51,8 +51,9 @@ def test_another_vendors_marker_does_not(worker_type, foreign):
     assert _complete(worker_type, _entry(foreign)) is False
 
 
-def test_opencode_omits_the_trait_and_never_completes_on_a_marker():
-    """It has no terminal row — inactivity is its only end condition."""
+def test_opencode_completes_only_on_a_stopped_turns_marker():
+    """A finished turn has no terminal row — inactivity is its only end condition."""
+    assert _complete("opencode", _entry("flowpad.interrupted")) is True
     for subtype in ("turn_duration", "assistant.turn_end", "event_msg.task_complete"):
         assert _complete("opencode", _entry(subtype)) is False
 

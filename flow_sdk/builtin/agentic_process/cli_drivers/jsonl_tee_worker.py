@@ -27,7 +27,6 @@ from pathlib import Path
 from typing import Any, AsyncIterator, ClassVar
 
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (
-    worker_spawned,
     STREAM_JSON_LINE_LIMIT_BYTES,
     AgenticContext,
     AgenticWorker,
@@ -35,11 +34,13 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import 
     stamp_cli_run_id,
     terminate_asyncio_process_tree,
     wait_for_asyncio_process_or_kill_tree,
+    worker_spawned,
 )
 from flow_sdk.builtin.agentic_process.cli_drivers.transcript_durability_gate import (
     TranscriptDurabilityGate,
     stream_event,
 )
+from flow_sdk.builtin.process_lifecycle import is_recoverable_worker_interruption
 from flow_sdk.external_apis.llm.llm_drivers.flow_data import FlowData
 
 logger = logging.getLogger(__name__)
@@ -104,20 +105,22 @@ class JsonlTeeStreamWorker(AgenticWorker):
         return event.get("type") in self.terminal_types
 
     def _terminal_synthetic_event(self) -> dict[str, Any] | None:
-        """The turn end the vendor did not print: interrupted, or a non-zero exit."""
-        if self._interrupted:
+        """The turn end the vendor did not print: interrupted (a Stop, or a kill from outside), or a non-zero exit."""
+        returncode = self._proc.returncode if self._proc else None
+        if self._interrupted or is_recoverable_worker_interruption(returncode):
             return {
                 "type": "flowpad.interrupted",
                 self.session_key: self._session_id,
+                "exitCode": returncode,
                 "message": f"{self.vendor} turn interrupted",
             }
-        if self._proc and self._proc.returncode not in (0, None):
+        if returncode not in (0, None):
             stderr = self._stderr_text()
             return {
                 "type": "flowpad.error",
                 self.session_key: self._session_id,
-                "exitCode": self._proc.returncode,
-                "message": stderr or f"{self.vendor} exited with code {self._proc.returncode}",
+                "exitCode": returncode,
+                "message": stderr or f"{self.vendor} exited with code {returncode}",
                 "stderr": stderr,
             }
         return None

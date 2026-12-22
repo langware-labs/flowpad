@@ -451,8 +451,18 @@ def register_prompt_worker(process_id: str, worker: Any) -> None:
     _PROMPT_ADMISSIONS.pop(process_id, None)
 
 
-#: The pollers of terminal turns a prompt stream waits on; open until the turn ends.
-_PTY_PROMPT_TURNS: set[asyncio.Task] = set()
+#: The poller of the terminal turn a prompt stream waits on, by process id; open until the turn ends.
+_PTY_PROMPT_TURNS: dict[str, asyncio.Task] = {}
+
+
+async def _end_pty_prompt_turn(process_id: str) -> bool:
+    """Its worker is gone: close the turn's stream and release its prompt lock, which would read as a turn
+    in flight. True when there was one; ending it may have moved the saved status."""
+    if (task := _PTY_PROMPT_TURNS.get(process_id)) is None:
+        return False
+    task.cancel()
+    await asyncio.wait([task])
+    return True
 
 
 def stop_prompt_workers() -> int:
@@ -460,7 +470,7 @@ def stop_prompt_workers() -> int:
     down as interrupted, and the prompt stream it fed closes — so a server stop does not wait for a
     turn to finish. A terminal turn's poller is cancelled, which closes its stream; the boot reconcile
     writes that turn down. Signals and thread-safe scheduling only: safe from a signal handler."""
-    for task in list(_PTY_PROMPT_TURNS):
+    for task in list(_PTY_PROMPT_TURNS.values()):
         task.get_loop().call_soon_threadsafe(task.cancel)
     stopped = 0
     for process_id in list(_PROMPT_WORKERS):
@@ -1165,7 +1175,10 @@ class AgenticProcess(Entity):
             return await self.transition(self._asked_event(), notify=False)
         if not ended and is_turn_busy(self, raw):
             return await self.transition(StatusEvent.TURN_STARTED, notify=False)
-        if raw in (WorkerStatus.COMPLETE, WorkerStatus.BACKGROUND_WORK):
+        # IDLE: a vendor whose record has no "finished" line (Copilot) is back at its prompt. Only a turn
+        # known to run ends on it; a resumed session at its prompt reads the same.
+        at_prompt = raw is WorkerStatus.IDLE and ss.is_working(self.status)
+        if at_prompt or raw in (WorkerStatus.COMPLETE, WorkerStatus.BACKGROUND_WORK):
             return await self.transition(
                 StatusEvent.TURN_ENDED,
                 notify=False,
@@ -2135,7 +2148,7 @@ class AgenticProcess(Entity):
         # reattach phase (stopping that would kill a healthy worker on an
         # unrelated error, e.g. a transient save failure).
         launch_shell = None
-        # Set when a fresh spawn consumes a queued prompt as its launch arg
+        # Set when a fresh spawn consumes a queued prompt as its first turn
         # (see the pop below). Defined OUTSIDE the try so the except handlers'
         # ``_requeue_undelivered(launched_head)`` can't NameError (masking
         # the real failure) when the exception fires before the pop section.
@@ -2353,6 +2366,10 @@ class AgenticProcess(Entity):
                                 entry_id=launched_head.get("id"),
                                 prompt=str(instruction)[:200],
                             )
+            # A CLI that ignores a launch prompt gets it typed instead, once its composer is ready.
+            typed_prompt: str | None = None
+            if getattr(self.driver, "pty_launch_drops_prompt", False):
+                typed_prompt, instruction = instruction, None
 
             if self.shell_mode:
                 # Legacy path — zsh intermediary
@@ -2461,8 +2478,12 @@ class AgenticProcess(Entity):
             self.restart_changes = []
             await self.save()
 
-            # The worker is live with the queued prompt as its launch arg; the
-            # head is already off the queue. Record the completed injection and
+            if typed_prompt is not None:
+                self._note_transcript_size_at_prompt()
+                self._schedule_gated_pty_delivery(typed_prompt)
+
+            # The worker is live and has (or is about to be typed) the queued prompt;
+            # the head is already off the queue. Record the completed injection and
             # push the drained queue state to the UI.
             if launched_head is not None:
                 self.queue.log("injected", "launch", entry_id=launched_head.get("id"))
@@ -5226,13 +5247,13 @@ class AgenticProcess(Entity):
                 record_turn_abort(self._record_dir(), session_id=self.session_id)
             return ApiSuccessResponse(data={"cancelled": True, "transport": "cli"})
         if self.pty_mode and self.shell_id:
-            # The interrupt key is a VENDOR trait, not a constant: opencode quits
+            # The interrupt keys are a VENDOR trait, not a constant: opencode quits
             # on Ctrl-C, so sending it here destroyed the session instead of
             # stopping the turn. Default stays Ctrl-C for every vendor that
-            # doesn't declare otherwise.
-            interrupt = getattr(self.driver, "pty_interrupt_sequence", b"\x03")
+            # doesn't declare otherwise. Each key press is its own write.
             try:
-                await self.send(interrupt)
+                for key in getattr(self.driver, "pty_interrupt_sequence", (b"\x03",)):
+                    await self.send(key)
             except ValueError:
                 # No shell actually linked — fall through to the no-turn reply.
                 pass
@@ -5374,8 +5395,9 @@ class AgenticProcess(Entity):
         WHICH row means "the turn ended" is a vendor fact, so each driver
         declares it as :meth:`pty_turn_complete` — the same optional-trait
         shape as ``is_transcript_user_turn``. A driver that omits it never
-        completes on a marker (opencode), and inactivity remains the fallback
-        for every vendor whose marker is absent or incomplete.
+        completes on a marker, and inactivity remains the fallback for every
+        vendor whose marker is absent or incomplete (opencode marks only a
+        stopped turn).
         """
         from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (  # noqa: PLC0415
             get_driver,
@@ -5893,8 +5915,14 @@ class AgenticProcess(Entity):
                     logger.debug("prompt-pty: post-turn notify_updated failed", exc_info=True)
 
         turn_task = asyncio.create_task(_run_turn())
-        _PTY_PROMPT_TURNS.add(turn_task)  # a server stop ends these streams (``stop_prompt_workers``)
-        turn_task.add_done_callback(_PTY_PROMPT_TURNS.discard)
+        # A server stop (``stop_prompt_workers``) and the worker's exit (``_end_pty_prompt_turn``) end it.
+        _PTY_PROMPT_TURNS[str(self.id)] = turn_task
+
+        def _forget_turn(task: asyncio.Task) -> None:
+            if _PTY_PROMPT_TURNS.get(str(self.id)) is task:
+                del _PTY_PROMPT_TURNS[str(self.id)]
+
+        turn_task.add_done_callback(_forget_turn)
 
         async def _stream_body():
             try:
@@ -10001,6 +10029,9 @@ class AgenticProcess(Entity):
             async def _update_state():
                 try:
                     proc = await AgenticProcess.get_by_id(agentic_process_id)
+                    # A failed start is told by the turn that asked for it, so that one is left alone.
+                    if proc and proc.status != ss.STARTING and await _end_pty_prompt_turn(str(agentic_process_id)):
+                        proc = await AgenticProcess.get_by_id(agentic_process_id)
                     if not proc:
                         return
                     if not proc.shell_id:
@@ -10036,9 +10067,9 @@ class AgenticProcess(Entity):
                         await worker_identity.end(proc)
                         await proc.transition(StatusEvent.TURN_INTERRUPTED)
                         logger.info(
-                            "AgenticProcess %s: worker interrupted by signal %s; %s, left for recovery",
+                            "AgenticProcess %s: worker interrupted (exit code %s); %s, left for recovery",
                             agentic_process_id,
-                            -exit_code,
+                            exit_code,
                             proc.status,
                         )
                         return
@@ -10060,7 +10091,9 @@ class AgenticProcess(Entity):
                             proc.start_failure,
                         )
                     elif proc.status == ss.STARTING or (
-                        ss.worker_up(proc.status) and worker_lifetime < INSTANT_EXIT_WINDOW_SECONDS
+                        ss.worker_up(proc.status)
+                        and worker_lifetime < INSTANT_EXIT_WINDOW_SECONDS
+                        and not (exit_code == 0 and ss.is_working(proc.status))  # it took a turn: ``/exit``, not a failed start
                     ):
                         # Failed start — either the worker died before the spawn
                         # completed, or it exited within the instant-exit window.

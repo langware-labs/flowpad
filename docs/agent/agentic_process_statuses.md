@@ -276,3 +276,13 @@ action. A session that works again leaves the list by its new status, looked at 
 | `signed_out` | an authentication code, HTTP 401, or a "not logged in" sentence |
 | `timeout` | no output for too long; decided by `follow_worker`, not by the CLI's words |
 | none | anything else: plain `error.turn` |
+
+**How a cut turn reads.** The same for every worker:
+
+| what cut it | status |
+|---|---|
+| Stop, or the CLI's own interrupt key | `ready.interrupted` |
+| the worker was killed from outside (exit `-N` or `128+N`), or Flowpad quit | `ready.interrupted` |
+| the session was exited or its tab closed; `/exit` typed; a terminal CLI that answers SIGTERM with exit 0 (Copilot, OpenCode) | `closed` |
+
+A CLI's own abort line does not say who cut the turn: Codex and Copilot write the same one for a Stop and for a kill.

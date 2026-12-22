@@ -144,28 +144,64 @@ async def test_boot_ends_a_chat_worker_that_outlived_the_backend(initialize_test
             worker.kill()
 
 
-@pytest.mark.asyncio
-async def test_a_killed_terminal_worker_ends_its_turn_and_its_tools(initialize_test_db, monkeypatch) -> None:
+async def _pty_exits(monkeypatch, proc, exit_code: int) -> None:
+    """The terminal reports its worker's exit; returns once the row is written."""
     from flow_sdk.builtin.agentic_process import agentic_process as ap
 
+    coros = []
+    monkeypatch.setattr(ap.asyncio, "run_coroutine_threadsafe", lambda coro, loop: coros.append(coro))
+    proc._make_pty_exit_callback()(exit_code)
+    await coros[0]
+
+
+@pytest.mark.asyncio
+async def test_a_killed_terminal_worker_ends_its_turn_and_its_tools(initialize_test_db, monkeypatch) -> None:
     proc = AgenticProcess(id=str(uuid.uuid4()), pty_mode=True, visible=True, shell_id=str(uuid.uuid4()))
     worker, tool = _spawn_worker(proc.id)
     set_status(proc, ss.WORKING)
     await proc.save(notify=False)
     await worker_identity.record(proc, worker.pid)
     worker_identity.note_descendants()  # the recovery watchdog's tick, while the worker lives
-    coros = []
-    monkeypatch.setattr(ap.asyncio, "run_coroutine_threadsafe", lambda coro, loop: coros.append(coro))
 
     os.kill(worker.pid, signal.SIGKILL)
     worker.wait()
-    proc._make_pty_exit_callback()(-signal.SIGKILL)
-    await coros[0]
+    await _pty_exits(monkeypatch, proc, -signal.SIGKILL)
 
     psutil.wait_procs([psutil.Process(tool)], timeout=2) if not _gone(tool) else None
     assert _gone(tool)
     stored = await AgenticProcess.get_by_id(proc.id)
     assert (stored.status, stored.worker_proc) == (ss.READY_INTERRUPTED, None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "before,exit_code,after",
+    [
+        (ss.WORKING, 143, ss.READY_INTERRUPTED),  # Claude answers a kill from outside with 128+15
+        (ss.WORKING, 0, ss.CLOSED),  # ``/exit`` typed in the first seconds of a session
+        (ss.WORKING, 1, ss.ERROR_CRASHED),
+        (ss.READY, 0, ss.ERROR_CRASHED),  # gone before it took any turn: a failed start
+    ],
+)
+async def test_how_a_terminal_worker_that_exits_leaves_its_session(
+    initialize_test_db, monkeypatch, before, exit_code, after
+) -> None:
+    """A prompt stream still waiting on the turn holds its lock; the exit must end it, or the session
+    reads ``working`` again with no worker."""
+    import asyncio
+
+    from flow_sdk.builtin.agentic_process import agentic_process as ap
+
+    proc = AgenticProcess(id=str(uuid.uuid4()), pty_mode=True, visible=True, shell_id=str(uuid.uuid4()))
+    set_status(proc, before)
+    await proc.save(notify=False)
+    turn = asyncio.create_task(asyncio.Event().wait())
+    monkeypatch.setitem(ap._PTY_PROMPT_TURNS, proc.id, turn)
+
+    await _pty_exits(monkeypatch, proc, exit_code)
+
+    assert turn.cancelled()
+    assert (await AgenticProcess.get_by_id(proc.id)).status == after
 
 
 @pytest.mark.asyncio

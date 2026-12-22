@@ -133,3 +133,51 @@ async def test_a_working_launch_argument_is_kept(pattern):
 
     assert starts == [MESSAGE]
     assert shell.submitted == [] and sent == []
+
+
+@pytest.mark.parametrize("queued", [True, False], ids=["queue-head", "start-argument"])
+@pytest.mark.parametrize("worker_type,typed", [("copilot", True), ("claude_code", False)])
+async def test_a_launch_prompt_is_typed_for_a_vendor_that_drops_it(monkeypatch, tmp_path, worker_type, typed, queued):
+    """createProcess seeds the queue and the start takes its head; a workflow node hands it to the start."""
+    from flow_sdk.api.api_types.identifier import mint_uuid
+    from flow_sdk.builtin.agentic_process import agentic_process as ap
+    from flow_sdk.builtin.agentic_process.cli_drivers import api_auth, cli_worker_base_driver
+
+    argv: list[str] = []
+    delivered: list[str] = []
+
+    async def no_op(*_args, **_kwargs):
+        return None
+
+    class _Shell:
+        id, pty_pid, worker_pid, compute_node = mint_uuid(), "pty", 123, None
+
+        async def start_pty(self, *, spawn_args, **_):
+            argv.extend(spawn_args)
+            return False
+
+        async def worker_alive(self):
+            return True
+
+        def model_dump(self, **_):
+            return {"id": self.id}
+
+    async def get_shell(_self):
+        return _Shell()
+
+    for name in ("get_project", "save", "notify_updated", "reap_if_orphaned"):
+        monkeypatch.setattr(AgenticProcess, name, no_op)
+    monkeypatch.setattr(AgenticProcess, "_get_or_create_shell", get_shell)
+    monkeypatch.setattr(AgenticProcess, "_schedule_gated_pty_delivery", lambda _self, text: delivered.append(text))
+    monkeypatch.setattr(api_auth, "apply_api_model_to_options", no_op)
+    monkeypatch.setattr(ap, "apply_worker_secret_env", no_op)
+    monkeypatch.setattr(cli_worker_base_driver, "worker_path_env", lambda _worker: {"PATH": "/bin"})
+    monkeypatch.setattr(cli_worker_base_driver, "worker_bin_folder", lambda _worker: None)
+
+    proc = AgenticProcess(id=mint_uuid(), worker_type=worker_type, workdir=str(tmp_path), load_flowpad_assistant=False)
+    if queued:
+        proc.queue.enqueue(MESSAGE, source="ui")
+    await proc._perform_open(None if queued else MESSAGE, visible=True)
+
+    assert delivered == ([MESSAGE] if typed else [])
+    assert any(MESSAGE in arg for arg in argv) is not typed

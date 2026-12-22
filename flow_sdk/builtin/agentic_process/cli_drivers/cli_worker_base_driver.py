@@ -1848,14 +1848,10 @@ class WorkerDriver(Protocol):
     supports_process_mcp: bool
     process_hooks_use_assets: bool
     preassign_interactive_session_id: bool
-    # The byte sequence that INTERRUPTS an in-flight turn in this vendor's
-    # interactive TUI, leaving the session alive. Ctrl-C for claude/codex/copilot;
-    # opencode QUITS on a single Ctrl-C (measured on 1.18.16: the process exits
-    # and prints its ``opencode -s <id>`` resume hint), so cancelling a turn there
-    # destroyed the whole session instead of stopping generation. Escape is
-    # opencode's interrupt. Read via ``getattr`` with a Ctrl-C default, so a
-    # vendor that does not declare it keeps the historical behaviour.
-    pty_interrupt_sequence: bytes
+    # The key presses that INTERRUPT an in-flight turn in this vendor's interactive
+    # TUI and leave the session alive, each sent as its own write. Read via
+    # ``getattr``: a vendor that does not declare it gets one Ctrl-C.
+    pty_interrupt_sequence: tuple[bytes, ...]
     # True iff this vendor's interactive TUI submits a pasted prompt that ends
     # in ``\r`` (claude). False for TUIs that treat the trailing ``\r`` as
     # literal text and need a discrete Enter after the paste settles (copilot,

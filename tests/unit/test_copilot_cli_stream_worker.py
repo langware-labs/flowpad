@@ -106,6 +106,19 @@ async def test_nonzero_exit_writes_synthetic_error(tmp_path: Path, monkeypatch: 
     assert '"type":"flowpad.error"' in transcript.read_text(encoding="utf-8")
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ending", ["kill -TERM $$", "kill -KILL $$", "exit 143"])
+async def test_a_kill_from_outside_is_an_interruption_not_an_error(tmp_path, monkeypatch, ending):
+    transcript = tmp_path / "copilot.jsonl"
+    worker = CopilotCLIStreamWorker(transcript_path=transcript)
+    patch_build_spawn(monkeypatch, CopilotCLIStreamWorker, ["bash", "-c", ending], stdin="")
+
+    out = await _collect(worker, AgenticContext(workdir=str(tmp_path)))
+
+    assert not any(fd.attributes["element-type"] == FlowElementType.ERROR for fd in out)
+    assert '"type":"flowpad.interrupted"' in transcript.read_text(encoding="utf-8")
+
+
 def _stderr_child(*statements: str) -> list[str]:
     """A child that runs ``statements`` (writing to ``sys.stderr``) and exits 1."""
     return [sys.executable, "-c", "import sys\n" + "\n".join(statements) + "\nsys.stderr.flush()\nsys.exit(1)"]
