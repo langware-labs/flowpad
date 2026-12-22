@@ -109,6 +109,8 @@ class Mcp(Entity):
     args: list[str] = APIField(default_factory=list)
     env: dict[str, str] = APIField(default_factory=dict)
     url: str = APIField(default="")
+    headers: dict[str, str] = APIField(default_factory=dict, description="Remote headers; ${VAR} stays a reference.")
+    credential: str = APIField(default="", description="The credential whose vars this server's ${VAR}s name.")
     entrypoint: str = APIField(
         default="",
         description="Bundled server: path to the code file, relative to this asset's folder.",
@@ -135,6 +137,8 @@ class Mcp(Entity):
             args=list(self.args or []),
             env=dict(self.env or {}),
             url=self.url or "",
+            headers=dict(self.headers or {}),
+            credential=self.credential or "",
             entrypoint=self.entrypoint or "",
         ), self.folder)
 
@@ -173,6 +177,7 @@ class Mcp(Entity):
             ensure_asset_scaffold(self.folder, self.typeid, McpSpec(
                 name=self.name or "mcp", transport=self.transport, command=self.command,
                 args=list(self.args or []), env=dict(self.env or {}), url=self.url,
+                headers=dict(self.headers or {}), credential=self.credential or "",
                 entrypoint=self.entrypoint,
             ))
         return result

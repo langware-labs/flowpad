@@ -1160,6 +1160,69 @@ class Project(SetupSkippable, Entity):
         }
         return answer
 
+    async def mcp_server_rows(self) -> list[dict]:
+        """This project's MCP servers with their credential state — names only, never a value (a listing reads
+        no vault value either)."""
+        from flow_sdk.builtin.mcp_credentials import linked_servers, resolve_mcp_env  # noqa: PLC0415
+
+        entries, declared = await linked_servers(self)
+        _env, states = await resolve_mcp_env(self, [e.spec for e in entries], declared, read_vault=False)
+        return [
+            {
+                "name": e.spec.name,
+                "transport": e.spec.transport,
+                "target": e.spec.url if e.spec.is_remote else " ".join([e.spec.command, *e.spec.args]).strip(),
+                "credential": e.spec.credential,
+                "state": states[e.spec.name],
+                "source": e.source,
+                "source_file": e.source_file,
+            }
+            for e in entries
+        ]
+
+    @action.get(action_name="mcp-servers")
+    async def mcp_servers_action(self) -> "ApiResponse":
+        """`GET /project/<id>/mcp-servers` — the project's MCP servers: name, transport, url/command,
+        credential, state (ok / needs_credential / vault_sealed / unlinked). Never a value."""
+        return ApiSuccessResponse(data={"servers": await self.mcp_server_rows()})
+
+    @action.post(action_name="mcp-check")
+    async def mcp_check_action(self, name: str = "") -> "ApiResponse":
+        """`POST /project/<id>/mcp-check {name}` — resolve the server's credential, then one MCP
+        initialize + tools/list. The values fill an in-memory copy for the probe only."""
+        from flow_sdk.builtin.mcp import probe_mcp  # noqa: PLC0415
+        from flow_sdk.builtin.mcp_credentials import (  # noqa: PLC0415
+            STATE_NEEDS_CREDENTIAL,
+            STATE_UNKNOWN,
+            apply_credential_env,
+            expand_refs,
+            linked_servers,
+            server_state,
+        )
+        from flow_sdk.core.entity.entity_env.env_utils import mask_confidential_value  # noqa: PLC0415
+
+        entries, _declared = await linked_servers(self)
+        spec = next((e.spec for e in entries if e.spec.name == name), None)
+        if spec is None:
+            detail = f"no MCP server {name!r} in this project"
+            return ApiSuccessResponse(data={"ok": False, "name": name, "state": STATE_UNKNOWN, "detail": detail})
+        # The env a spawn would get (``apply_credential_env``): this backend's environment, the declared
+        # values set-defaulted, the server's credential vars assigned vault first.
+        env = dict(os.environ)
+        states = await apply_credential_env(env, self, specs=[spec])
+        state = states.get(spec.name) or server_state(spec, env)
+        base = {"name": spec.name, "credential": spec.credential, "state": state}
+        if state == STATE_NEEDS_CREDENTIAL:
+            missing = ", ".join(sorted(v for v in spec.referenced_vars if not env.get(v)))
+            detail = f"credential {spec.credential!r} has no value for {missing}"
+            return ApiSuccessResponse(data={**base, "ok": False, "tools": [], "detail": detail})
+        result = await probe_mcp(expand_refs(spec, env))
+        detail = str(result.get("detail") or "")
+        for var in spec.referenced_vars:  # an error that echoes a header must not print the key
+            if (value := env.get(var)) and len(value) >= 4:
+                detail = detail.replace(value, mask_confidential_value(value))
+        return ApiSuccessResponse(data={**base, **result, "detail": detail})
+
     @action.get(action_name="home-page")
     async def home_page_action(self) -> "ApiResponse":
         """`GET /project/<id>/home-page` — ``open_home_page``, for the loaders' redirect.

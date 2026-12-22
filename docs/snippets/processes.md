@@ -192,8 +192,15 @@ class McpSpec(DataSpec):                 # flow_sdk/schema/data_spec/mcp_spec.py
     args: list[str] = []
     env: dict[str, str] = {}
     url: str = ""
+    headers: dict[str, str] = {}         # remote headers; ${VAR} stays a reference
+    credential: str = ""                 # credential whose vars the ${VAR}s name (derived for .mcp.json)
     entrypoint: str = ""                 # bundled server: path relative to the asset folder
 ```
+
+At launch the server's credential is resolved (vault first) into the process
+ENV and the CLI expands `${VAR}`; no value is ever written to a config file. A
+variable that cannot be read leaves the server `needs_credential`
+(`flow mcp list`, `flow mcp check <name>`).
 
 Frozen, `extra="forbid"`: a misspelled key raises. `McpSpec.from_record(row)`
 projects an indexed `MCP_SERVER` row (a vendor config file the indexer found)

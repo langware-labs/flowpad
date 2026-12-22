@@ -717,7 +717,7 @@ async def apply_worker_secret_env(env: dict[str, str], process: "AgenticProcess"
     This must only be called on spawn-time env dicts. It must not mutate
     AgentOptions.env_vars because those are persisted and rendered.
     """
-    from flow_sdk.builtin.credential_resolver import resolve_attached_secrets  # noqa: PLC0415
+    from flow_sdk.builtin.mcp_credentials import apply_credential_env  # noqa: PLC0415
 
     process.__dict__["_spawn_api_auth"] = None  # Failed/not-yet-bound, never reuse an older launch.
     process.resolved_llm_endpoint_typeid = None
@@ -727,10 +727,10 @@ async def apply_worker_secret_env(env: dict[str, str], process: "AgenticProcess"
     # Node attachment gates the worker too, not only the connector's commands.
     # None = nothing curated on this node, i.e. every declared variable. With no
     # project, only user-scope credentials apply. Values come from where the process's
-    # Deployment keeps them, else this computer.
-    for env_var, value in (await resolve_attached_secrets(project, process=process)).items():
-        # setdefault, not assignment: an explicitly-set env var wins.
-        env.setdefault(env_var, value.get_secret_value())
+    # Deployment keeps them, else this computer. An explicitly-set env var wins —
+    # except one an MCP server's ``${VAR}`` names: its credential (vault first) is
+    # the authority there. The CLI expands ``${VAR}``; no config file gets a value.
+    await apply_credential_env(env, project, process=process)
     if phone := await _agent_phone(process):
         env.setdefault(AGENT_PHONE_ENV, phone)
 
