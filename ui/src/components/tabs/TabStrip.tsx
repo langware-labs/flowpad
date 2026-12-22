@@ -65,7 +65,7 @@ import { useCloseFreeze } from '@src/components/tabs/use-close-freeze';
 import { consumeTabHighlight, TAB_HIGHLIGHT_MS, useTabHighlights } from '@src/tabs/tab-highlight';
 import { ExternalLink, Maximize2, Plus, Star, X, type LucideIcon } from 'lucide-react';
 import { StickyNoteShape } from '@src/components/notes/StickyNoteShape';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { useProjectName } from '@src/hooks/use-project-name';
 import { toplog } from '@sdk';
@@ -92,21 +92,22 @@ export const TAB_LINE_HEIGHT_CLASS = 'h-[35px]';
 function TabChipTooltip({
   trigger,
   opensOnClick,
-  holdOpen = false,
+  hidden = false,
   children,
 }: {
   trigger: React.ReactNode;
   opensOnClick: () => boolean;
-  /** Keeps the card up while something opened from it (the icon picker) is open. */
-  holdOpen?: boolean;
+  /** The icon picker is open: no card shows, and none comes back by itself when it closes. */
+  hidden?: boolean;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   useCloseOnIframeFocus(open, close);
+  useLayoutEffect(() => setOpen(false), [hidden]);
 
   return (
-    <Tooltip open={open || holdOpen} onOpenChange={setOpen}>
+    <Tooltip open={open && !hidden} onOpenChange={setOpen}>
       <TooltipTrigger
         asChild
         onClick={(e) => {
@@ -295,17 +296,16 @@ export const TabStrip: React.FC<TabStripProps> = ({
   const marksFor = useMemo(() => notesByTarget(marks), [marks]);
   const [notesView, setNotesView] = useState<TabNotesView | null>(null);
   const notesItem = notesView ? items.find((i) => i.key === notesView.key) : undefined;
-  // The chip whose card has its icon picker open, and the card button it hangs off. ONE popover for the
-  // strip: the card is rendered twice (Radix keeps a hidden copy for screen readers), and two popovers
-  // each dismiss the other.
-  // `from`: the card's icon opens it beside the card; the selected chip's own icon opens it under the chip.
-  const [iconPicker, setIconPicker] = useState<{ key: string; anchor: HTMLElement; from: 'card' | 'chip' } | null>(
-    null,
-  );
-  const iconPickerItem = iconPicker ? items.find((i) => i.key === iconPicker.key) : undefined;
+  // The chip whose icon picker is open. ONE popover for the strip, under the chip: it takes the place of
+  // the hover card, whether the card's icon or the selected chip's own icon opened it.
+  const [iconPickerKey, setIconPickerKey] = useState<string | null>(null);
+  const iconPickerItem = iconPickerKey ? items.find((i) => i.key === iconPickerKey) : undefined;
   const iconPickerTarget = iconPickerItem?.notes;
   const iconPickerMark = iconPickerTarget ? marksFor.get(iconPickerTarget.typeId.toString())?.[0] : undefined;
-  const iconPickerAnchor = useMemo(() => ({ current: iconPicker?.anchor ?? null }), [iconPicker]);
+  const iconPickerAnchor = useMemo(
+    () => ({ current: (iconPickerKey && tabRefs.current[iconPickerKey]) || null }),
+    [iconPickerKey],
+  );
 
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
@@ -674,7 +674,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
             // The selected tab has nothing to select: a click on its icon changes the icon.
             if (!isActive || isDisabled || !noteTarget || justDraggedRef.current) return;
             e.stopPropagation();
-            setIconPicker({ key, anchor: e.currentTarget, from: 'chip' });
+            setIconPickerKey(key);
           }}
         >
           {chipIcon}
@@ -790,7 +790,7 @@ export const TabStrip: React.FC<TabStripProps> = ({
           <TabChipTooltip
             trigger={<ContextMenuTrigger asChild>{tabContent}</ContextMenuTrigger>}
             opensOnClick={() => isActive && !isDisabled && !isEditing && !justDraggedRef.current}
-            holdOpen={iconPicker?.key === key && iconPicker.from === 'card'}
+            hidden={!!iconPickerTarget}
           >
             {(displayTitle || tipBody) && (
               <TooltipContent side="bottom" className="p-0">
@@ -803,14 +803,11 @@ export const TabStrip: React.FC<TabStripProps> = ({
                           title={t`Change icon`}
                           aria-label={t`Change icon`}
                           data-testid={`tab-change-icon-${key}`}
-                          data-state={iconPicker?.key === key ? 'open' : 'closed'}
-                          className="flex shrink-0 items-center rounded p-0.5 hover:bg-muted data-[state=open]:bg-muted"
+                          className="flex shrink-0 items-center rounded p-0.5 hover:bg-muted"
                           onPointerDown={(e) => e.stopPropagation()}
                           onClick={(e) => {
                             e.stopPropagation();
-                            // Beside the card, not over it.
-                            const card = e.currentTarget.closest<HTMLElement>('[data-radix-popper-content-wrapper]');
-                            setIconPicker({ key, anchor: card ?? e.currentTarget, from: 'card' });
+                            setIconPickerKey(key);
                           }}
                         >
                           {ownIcon ? <TabOwnIcon value={ownIcon} className="h-4 w-4" /> : chipIcon}
@@ -953,11 +950,11 @@ export const TabStrip: React.FC<TabStripProps> = ({
     // on to the next chip shows its tip at once.
     <TooltipProvider delayDuration={600}>
       {onDragOut && <DragOutOverlay ref={showDragOut} />}
-      {iconPicker && iconPickerTarget && (
-        <Popover open onOpenChange={(o) => !o && setIconPicker(null)}>
+      {iconPickerTarget && (
+        <Popover open onOpenChange={(o) => !o && setIconPickerKey(null)}>
           <PopoverAnchor virtualRef={iconPickerAnchor as React.RefObject<HTMLElement>} />
           <PopoverContent
-            side={iconPicker.from === 'card' ? 'right' : 'bottom'}
+            side="bottom"
             align="start"
             sideOffset={8}
             className="w-auto p-0"

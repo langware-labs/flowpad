@@ -1,4 +1,4 @@
-/** A click on the selected tab's own icon opens the icon change; on another tab it only selects it. */
+/** The icon change: opened from the selected tab's own icon or from the hover card, which it replaces. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { MemoryRouter } from 'react-router';
@@ -32,5 +32,23 @@ describe('tab icon', () => {
     fireEvent.click(screen.getByTestId('tab-chip-icon-here'));
     screen.getByTestId('tab-icon-picker');
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('closes the hover card when the icon change opens from it', () => {
+    render(
+      <MemoryRouter>
+        <TabStrip
+          items={[{ ...tab('here', '3a6b1c5e-2f7a-4b8c-9d0e-1f2a3b4c5d6e'), testId: 'chip' }]}
+          activeKey="here"
+          onSelect={() => {}}
+          onClose={() => {}}
+        />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByTestId('chip'));
+    fireEvent.click(screen.getAllByTestId('tab-change-icon-here')[0]);
+
+    screen.getByTestId('tab-icon-picker');
+    expect(screen.queryAllByTestId('tab-change-icon-here')).toHaveLength(0);
   });
 });
