@@ -438,6 +438,20 @@ async def test_stop_preview_is_bound_to_the_runtime_that_was_shown(tmp_path) -> 
     assert (await Tab.get_one({"id": tab.id})).visible
 
 
+@pytest.mark.parametrize(
+    ("status", "working"),
+    [("working", True), ("ready.background", True), ("ready", False), ("waiting.question", False)],
+)
+async def test_close_preview_reports_work_from_the_session_status(tmp_path, status: str, working: bool) -> None:
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+
+    proc = AgenticProcess(workdir=str(tmp_path), status=status, pty_mode=True)
+    await proc.save()
+    tab = await ensure_tab(f"shell|agentic_process-{proc.id}", target_type=proc.type, target_id=proc.id)
+    (row,) = (await _http_close_preview(Tab, [tab.id])).data["running"]
+    assert row["working"] is working
+
+
 async def test_http_close_returns_before_teardown() -> None:
     probe, tab, gate = await _blocking_probe_tab("bg/a")
     try:

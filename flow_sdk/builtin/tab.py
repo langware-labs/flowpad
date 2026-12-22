@@ -2403,6 +2403,19 @@ class TabRuntime(DataSpec):
     tab_id: str
     name: str
     generation: str
+    #: Real work is happening now, so closing asks first. False: alive but idle.
+    working: bool
+
+
+async def _has_active_work(target: Entity) -> bool:
+    """An agent session by its saved status; a plain terminal by the command it is running."""
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+    from flow_sdk.builtin.agentic_process.session_status import has_active_work
+    from flow_sdk.builtin.shell import Shell
+
+    if isinstance(target, AgenticProcess):
+        return has_active_work(target.status)
+    return isinstance(target, Shell) and await target.running() is not None
 
 
 async def _runtime_generation(tab: Tab, target: Entity) -> str | None:
@@ -2460,7 +2473,8 @@ async def _hide_group(tabs: list[Tab]) -> None:
     await _forget_folded_children(ids)
 
 
-async def _running_targets(tabs: list[Tab]) -> list[TabRuntime]:
+async def _running_targets(tabs: list[Tab]) -> list[tuple[Tab, Entity, str]]:
+    """The tabs whose runtime is alive, each with its target and generation."""
     from flow_sdk.fs_store.schema_registry import SchemaRegistry
 
     running = []
@@ -2471,14 +2485,20 @@ async def _running_targets(tabs: list[Tab]) -> list[TabRuntime]:
         target = await tab._target_entity()
         generation = await _runtime_generation(tab, target) if target else None
         if generation:
-            running.append(TabRuntime(tab_id=tab.id, name=tab.name or target.name or target.type, generation=generation))
+            running.append((tab, target, generation))
     return running
 
 
 async def _http_close_preview(cls, tab_ids: list[str]):
     from flow_sdk.responses.response import ApiSuccessResponse
 
-    running = await _running_targets(await _closing_tabs(tab_ids))
+    running = [
+        TabRuntime(
+            tab_id=tab.id, name=tab.name or target.name or target.type, generation=generation,
+            working=await _has_active_work(target),
+        )
+        for tab, target, generation in await _running_targets(await _closing_tabs(tab_ids))
+    ]
     return ApiSuccessResponse(data={"running": [entry.model_dump() for entry in running]})
 
 
@@ -2531,7 +2551,7 @@ async def _http_close_many(
     async with Tab._db.write_transaction():
         closing = await _closing_tabs(tab_ids)
         if confirmed:
-            current = {r.tab_id: r.generation for r in await _running_targets(closing)}
+            current = {tab.id: generation for tab, _, generation in await _running_targets(closing)}
             if any(key not in current or current[key] != value for key, value in confirmed.items()):
                 return ApiFailResponse(message="The running sessions changed. Review them again.", status_code=409)
         await _hide_group(closing)

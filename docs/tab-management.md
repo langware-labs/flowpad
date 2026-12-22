@@ -63,8 +63,10 @@ and, on a child's URL, lights the host's chip.
   accepted as a child (backend: `_pointer_is_adoptable_child` refuses a host view).
 - **Closing a host** hides its children in the same operation and keeps their
   membership for reopen. This also applies when Close All lists children individually.
-  A running agent or terminal prompts once for the group. Cancel leaves everything
-  in place. Keeping work running hides the group. Stopping requires confirmation
+  Work in progress prompts once for the group: a session whose status is `working`
+  or `ready.background`, or a terminal running a command. An idle one closes without
+  a question. Cancel leaves everything in place. Hide closes the tabs and keeps the
+  work running. Terminate requires confirmation
   for the specific running targets and rechecks their identities.
 - **Vibe is the first host:** `ViewType.VIBE`, `/dock/vibe/agentic_process-<id>`. Its
   `tabHash` folds onto `shell|agentic_process-<id>`, so a process is one row whether

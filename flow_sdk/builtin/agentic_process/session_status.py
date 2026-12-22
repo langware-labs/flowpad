@@ -99,6 +99,11 @@ def is_working(status: str | None) -> bool:
     return status == WORKING
 
 
+def has_active_work(status: str | None) -> bool:
+    """Work is running now: a turn, or the background work a finished turn left behind."""
+    return is_working(status) or status == READY_BACKGROUND
+
+
 def needs_you(status: str | None) -> bool:
     """The session waits for its person (before the ``dismissed`` flag is applied)."""
     return family(status) in ("waiting", "error") or status in _UNREVIEWED

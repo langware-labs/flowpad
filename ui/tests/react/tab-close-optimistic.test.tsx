@@ -108,7 +108,9 @@ afterEach(async () => {
 describe('optimistic tab close', () => {
   it('asks before leaving a live terminal and cancels without navigation or teardown', async () => {
     const { tabA } = await setupStrip();
-    vi.spyOn(Tab, 'previewClose').mockResolvedValue([{ tab_id: tabA.id, generation: 'current', name: 'Build' }]);
+    vi.spyOn(Tab, 'previewClose').mockResolvedValue([
+      { tab_id: tabA.id, generation: 'current', name: 'Build', working: true },
+    ]);
     const close = vi.spyOn(Tab, 'closeById').mockResolvedValue([]);
     const { findByText, getByText } = render(
       <>
@@ -123,9 +125,29 @@ describe('optimistic tab close', () => {
     expect(close).not.toHaveBeenCalled();
   });
 
+  it('closes an idle session without asking', async () => {
+    const { tabA } = await setupStrip();
+    vi.spyOn(Tab, 'previewClose').mockResolvedValue([
+      { tab_id: tabA.id, generation: 'current', name: 'Build', working: false },
+    ]);
+    const close = vi.spyOn(Tab, 'closeById').mockResolvedValue([]);
+    vi.spyOn(Tab, 'listAll').mockResolvedValue([]);
+    const { queryByTestId } = render(
+      <>
+        <UnifiedTabStrip />
+        <CloseRunningTabsDialog />
+      </>,
+    );
+    fireEvent.keyDown(window, { key: 'w', ctrlKey: true, altKey: true, metaKey: true });
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(queryByTestId('close-running-tabs')).toBeNull();
+  });
+
   it('keeps the current workspace when a confirmed generation is stale', async () => {
     const { tabA, tabB } = await setupStrip();
-    vi.spyOn(Tab, 'previewClose').mockResolvedValue([{ tab_id: tabA.id, generation: 'old', name: 'Build' }]);
+    vi.spyOn(Tab, 'previewClose').mockResolvedValue([
+      { tab_id: tabA.id, generation: 'old', name: 'Build', working: true },
+    ]);
     const close = vi.spyOn(Tab, 'closeById').mockRejectedValue(new Error('stale generation'));
     vi.spyOn(Tab, 'listAll').mockResolvedValue([new Tab(tabA as never), new Tab(tabB as never)]);
     const { findByText, getByText } = render(
@@ -135,7 +157,7 @@ describe('optimistic tab close', () => {
       </>,
     );
     fireEvent.keyDown(window, { key: 'w', ctrlKey: true, altKey: true, metaKey: true });
-    fireEvent.click(await findByText('Stop and close'));
+    fireEvent.click(await findByText('Terminate'));
     await findByText("Couldn't close the tabs");
     fireEvent.click(await findByText('Cancel'));
     expect(close).toHaveBeenCalledWith(tabA.id, { [tabA.id]: 'old' });

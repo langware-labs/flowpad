@@ -81,6 +81,23 @@ msgstr " (you)"
 msgid " or "
 msgstr " or "
 
+#: src/tabs/close-running-tabs.tsx
+msgid "Close the tab and let the work continue in the background"
+msgstr "Close the tab and let the work continue in the background"
+
+#: src/tabs/close-running-tabs.tsx
+msgid "Keep the tab open"
+msgstr "Keep the tab open"
+
+#: src/tabs/close-running-tabs.tsx
+msgid "Stop the work and close the tab"
+msgstr "Stop the work and close the tab"
+
+#. placeholder {0}: prompt.running.length
+#: src/tabs/close-running-tabs.tsx
+msgid "{0, plural, one {This tab still has background work} other {These tabs still have background work}}"
+msgstr "{0, plural, one {This tab still has background work} other {These tabs still have background work}}"
+
 #: src/components/assets/editor/revisions/RevisionDiffModal.tsx
 msgid "— {label} vs current"
 msgstr "— {label} vs current"
@@ -18028,6 +18045,7 @@ msgstr "Hidden from your stream inbox"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/footer/BrowserChip.tsx
+#: src/tabs/close-running-tabs.tsx
 msgid "Hide"
 msgstr "Hide"
 
@@ -19831,10 +19849,6 @@ msgstr "Keep mine"
 msgid "Keep off"
 msgstr "Keep off"
 
-#: src/tabs/close-running-tabs.tsx
-msgid "Keep running"
-msgstr "Keep running"
-
 #: src/components/assets/editor/revisions/MarkdownReviewDiff.tsx
 msgid "Keep text"
 msgstr "Keep text"
@@ -19858,10 +19872,6 @@ msgstr "Keep the reminder with these changes"
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Keep the values in"
 msgstr "Keep the values in"
-
-#: src/tabs/close-running-tabs.tsx
-msgid "Keep these sessions running?"
-msgstr "Keep these sessions running?"
 
 #: src/components/assets/confirm-project-delete.ts
 msgid "Keeping chat history can make this project reappear when projects are scanned."
@@ -36614,10 +36624,6 @@ msgstr "Still working — waiting on the cloud. This can take a minute."
 msgid "Stop"
 msgstr "Stop"
 
-#: src/tabs/close-running-tabs.tsx
-msgid "Stop and close"
-msgstr "Stop and close"
-
 #: src/components/entity-execution-panel/BackgroundWorkChip.tsx
 msgid "Stop background work"
 msgstr "Stop background work"
@@ -36692,10 +36698,6 @@ msgstr "Stopped while fetching page {0} · nothing saved"
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "Stopped while waiting · nothing saved"
 msgstr "Stopped while waiting · nothing saved"
-
-#: src/tabs/close-running-tabs.tsx
-msgid "Stopping a session interrupts its work. You can close its tab and keep it running."
-msgstr "Stopping a session interrupts its work. You can close its tab and keep it running."
 
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Storage"
@@ -37455,6 +37457,7 @@ msgid "Terminal Sessions"
 msgstr "Terminal Sessions"
 
 #: src/components/footer/ActivityDetailsModal.tsx
+#: src/tabs/close-running-tabs.tsx
 msgid "Terminate"
 msgstr "Terminate"
 

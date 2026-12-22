@@ -81,6 +81,23 @@ msgstr " (أنتم)"
 msgid " or "
 msgstr " أو "
 
+#: src/tabs/close-running-tabs.tsx
+msgid "Close the tab and let the work continue in the background"
+msgstr "إغلاق علامة التبويب مع استمرار العمل في الخلفية"
+
+#: src/tabs/close-running-tabs.tsx
+msgid "Keep the tab open"
+msgstr "إبقاء علامة التبويب مفتوحة"
+
+#: src/tabs/close-running-tabs.tsx
+msgid "Stop the work and close the tab"
+msgstr "إيقاف العمل وإغلاق علامة التبويب"
+
+#. placeholder {0}: prompt.running.length
+#: src/tabs/close-running-tabs.tsx
+msgid "{0, plural, one {This tab still has background work} other {These tabs still have background work}}"
+msgstr "{0, plural, one {لا يزال في علامة التبويب هذه عمل في الخلفية} other {لا يزال في علامات التبويب هذه عمل في الخلفية}}"
+
 #: src/components/assets/editor/revisions/RevisionDiffModal.tsx
 msgid "— {label} vs current"
 msgstr "— {label} مقابل الحالي"
@@ -18028,6 +18045,7 @@ msgstr "مخفي من صندوق التدفق الوارد الخاص بكم"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/footer/BrowserChip.tsx
+#: src/tabs/close-running-tabs.tsx
 msgid "Hide"
 msgstr "إخفاء"
 
@@ -19831,10 +19849,6 @@ msgstr "الإبقاء على ما لدي"
 msgid "Keep off"
 msgstr "إبقاؤه معطّلًا"
 
-#: src/tabs/close-running-tabs.tsx
-msgid "Keep running"
-msgstr "متابعة التشغيل"
-
 #: src/components/assets/editor/revisions/MarkdownReviewDiff.tsx
 msgid "Keep text"
 msgstr "الاحتفاظ بالنص"
@@ -19858,10 +19872,6 @@ msgstr ""
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Keep the values in"
 msgstr ""
-
-#: src/tabs/close-running-tabs.tsx
-msgid "Keep these sessions running?"
-msgstr "هل نُبقي هذه الجلسات قيد التشغيل؟"
 
 #: src/components/assets/confirm-project-delete.ts
 msgid "Keeping chat history can make this project reappear when projects are scanned."
@@ -36614,10 +36624,6 @@ msgstr "لا يزال العمل جارياً — في انتظار السحاب
 msgid "Stop"
 msgstr "إيقاف"
 
-#: src/tabs/close-running-tabs.tsx
-msgid "Stop and close"
-msgstr "إيقاف وإغلاق"
-
 #: src/components/entity-execution-panel/BackgroundWorkChip.tsx
 msgid "Stop background work"
 msgstr "إيقاف العمل في الخلفية"
@@ -36692,10 +36698,6 @@ msgstr ""
 #: src/components/stream-inbox-view/RefreshStatus.tsx
 msgid "Stopped while waiting · nothing saved"
 msgstr ""
-
-#: src/tabs/close-running-tabs.tsx
-msgid "Stopping a session interrupts its work. You can close its tab and keep it running."
-msgstr "يؤدي إيقاف الجلسة إلى مقاطعة العمل فيها. يمكن إغلاق علامة التبويب مع إبقاء الجلسة قيد التشغيل."
 
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Storage"
@@ -37455,6 +37457,7 @@ msgid "Terminal Sessions"
 msgstr "جلسات الطرفية"
 
 #: src/components/footer/ActivityDetailsModal.tsx
+#: src/tabs/close-running-tabs.tsx
 msgid "Terminate"
 msgstr "إيقاف"
 

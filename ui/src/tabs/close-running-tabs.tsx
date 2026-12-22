@@ -1,4 +1,5 @@
-import { Trans } from '@lingui/react/macro';
+import { Plural, Trans } from '@lingui/react/macro';
+import type { ReactElement, ReactNode } from 'react';
 import { Tab, tabManager, ViewType, type TabRuntime } from '@sdk';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { cleanupTab, closeTabWithLifecycle, closeTabsWithLifecycle } from './tab-content-lifecycle';
@@ -13,6 +14,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@src/components/ui/alert-dialog';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 
 type Choice = 'hide' | 'stop' | 'cancel';
 interface ClosePrompt {
@@ -43,7 +45,8 @@ export async function closeFromUI(
         tab.target_type === 'shell' ||
         tab.dockPointer?.viewType === ViewType.VIBE,
     );
-    const running = mayRun ? await Tab.previewClose(ids) : [];
+    // An idle session closes without a question; only work in progress asks.
+    const running = mayRun ? (await Tab.previewClose(ids)).filter((row) => row.working) : [];
     if (!stillOpen() || useClosePrompt.getState().prompt) return;
     const choice = running.length
       ? await new Promise<Choice>((resolve) => useClosePrompt.setState({ prompt: { running, resolve } }))
@@ -76,6 +79,18 @@ export async function closeFromUI(
   }
 }
 
+function WithTooltip({ text, children }: { text: ReactNode; children: ReactElement }) {
+  return (
+    <Tooltip>
+      {/* The dialog focuses Cancel when it opens; after a mouse click that must not pop its tooltip. */}
+      <TooltipTrigger asChild onFocus={(e) => !e.currentTarget.matches(':focus-visible') && e.preventDefault()}>
+        {children}
+      </TooltipTrigger>
+      <TooltipContent>{text}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 export function CloseRunningTabsDialog() {
   const prompt = useClosePrompt((s) => s.prompt);
   if (!prompt) return null;
@@ -89,42 +104,55 @@ export function CloseRunningTabsDialog() {
       <AlertDialogContent data-testid="close-running-tabs">
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {failed ? <Trans>Couldn't close the tabs</Trans> : <Trans>Keep these sessions running?</Trans>}
+            {failed ? (
+              <Trans>Couldn't close the tabs</Trans>
+            ) : (
+              <Plural
+                value={prompt.running.length}
+                one="This tab still has background work"
+                other="These tabs still have background work"
+              />
+            )}
           </AlertDialogTitle>
-          <AlertDialogDescription>
+          <AlertDialogDescription asChild={!failed}>
             {failed ? (
               <Trans>Review the current sessions and try again.</Trans>
             ) : (
-              <Trans>Stopping a session interrupts its work. You can close its tab and keep it running.</Trans>
+              <ul className="max-h-48 overflow-auto">
+                {prompt.running.map((row) => (
+                  <li className="break-words" key={row.tab_id}>
+                    {row.name}
+                  </li>
+                ))}
+              </ul>
             )}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {!failed && (
-          <ul className="max-h-48 overflow-auto text-sm">
-            {prompt.running.map((row) => (
-              <li className="break-words" key={row.tab_id}>
-                {row.name}
-              </li>
-            ))}
-          </ul>
-        )}
         <AlertDialogFooter>
-          <AlertDialogCancel>
-            <Trans>Cancel</Trans>
-          </AlertDialogCancel>
-          {!failed && (
-            <>
-              <AlertDialogAction
-                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                onClick={() => choose('stop')}
-              >
-                <Trans>Stop and close</Trans>
-              </AlertDialogAction>
-              <AlertDialogAction onClick={() => choose('hide')}>
-                <Trans>Keep running</Trans>
-              </AlertDialogAction>
-            </>
-          )}
+          <TooltipProvider delayDuration={300}>
+            <WithTooltip text={<Trans>Keep the tab open</Trans>}>
+              <AlertDialogCancel>
+                <Trans>Cancel</Trans>
+              </AlertDialogCancel>
+            </WithTooltip>
+            {!failed && (
+              <>
+                <WithTooltip text={<Trans>Stop the work and close the tab</Trans>}>
+                  <AlertDialogAction
+                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    onClick={() => choose('stop')}
+                  >
+                    <Trans>Terminate</Trans>
+                  </AlertDialogAction>
+                </WithTooltip>
+                <WithTooltip text={<Trans>Close the tab and let the work continue in the background</Trans>}>
+                  <AlertDialogAction onClick={() => choose('hide')}>
+                    <Trans>Hide</Trans>
+                  </AlertDialogAction>
+                </WithTooltip>
+              </>
+            )}
+          </TooltipProvider>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

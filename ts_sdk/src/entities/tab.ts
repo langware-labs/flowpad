@@ -214,6 +214,8 @@ export interface TabRuntime {
   tab_id: string;
   name: string;
   generation: string;
+  /** Real work is happening now; false means alive but idle. */
+  working: boolean;
 }
 
 export type ConfirmedStops = Record<string, string>;
