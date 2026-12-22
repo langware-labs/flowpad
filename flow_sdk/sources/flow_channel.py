@@ -101,12 +101,17 @@ class AppHub:
         from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
         from flow_sdk.schema.data_spec.hub_failure_spec import HubFailureKind  # noqa: PLC0415
 
+        from flow_sdk.sources.http import error_for_status  # noqa: PLC0415
+
         try:
             return await HubProxy.call("POST", CLAIM_ENTITY, claim_id, action, payload=payload)
         except HubError as exc:
             if exc.kind is HubFailureKind.NOT_CONFIGURED:
                 raise Rejected("no hub is configured for this machine") from exc
-            raise
+            if exc.status_code:
+                # The hub's answer, in its own words ("Telegram refused: chat not found"): a refusal, not a crash.
+                raise error_for_status(exc.status_code, reason=exc.reason) from exc
+            raise SourceUnavailable(f"the hub did not answer: {exc.reason}") from exc
 
 
 class FlowChannelConfig(SourceConfig):
