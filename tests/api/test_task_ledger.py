@@ -115,6 +115,9 @@ async def test_open_tasks_are_a_principals_unfinished_ones_by_conversation():
     assert mine.id in ids and done.id not in ids and other.id not in ids
 
 
+FINISHED_TASKS = 15
+
+
 def _count_built_entities(monkeypatch) -> collections.Counter:
     """Every entity the database driver builds from now on, by type: the cost a read pays per row."""
     driver = get_db_driver()
@@ -142,7 +145,7 @@ async def test_open_tasks_builds_only_the_unfinished_tasks(monkeypatch):
     Counted, not timed: the tasks built equal the tasks returned, however many have finished."""
     still_open = await _task(title="open")
     finished = []
-    for i in range(15):
+    for i in range(FINISHED_TASKS):
         task = await _task(title=f"finished-{i}")
         finished.append((await ledger.record(task, TaskEvent.CANCELED, author=CREATOR, text="not needed")).id)
 

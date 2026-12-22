@@ -163,13 +163,17 @@ def stored_asset_occurrences(
     return stored
 
 
+#: Where a DB source row (asset_ref, scope, project, occurrences) holds its stored occurrences.
+ROW_OCCURRENCES = 3
+
+
 def stored_row_paths(row: Sequence[object]) -> list[str]:
     """The canonical paths a DB source row names, without building its occurrences.
 
     A stored occurrence's path was made canonical when it was written, so only a legacy
     row's ``asset_ref`` is resolved here.
     """
-    values = row[3] if len(row) > 3 else None
+    values = row[ROW_OCCURRENCES] if len(row) > ROW_OCCURRENCES else None
     paths: list[str] = []
     if isinstance(values, Sequence) and not isinstance(values, (str, bytes)):
         paths = [str(value.get("path") or "") for value in values if isinstance(value, Mapping)]

@@ -209,6 +209,10 @@ async def test_asking_about_a_message_whose_turn_failed_says_so_at_once(worker, 
         await agent.delete()
 
 
+SHORT_DEADLINE_SECONDS = 0.3
+OTHER_SESSIONS = 30
+
+
 # flowpad:capsule tag
 # version: 1
 # data:
@@ -227,7 +231,7 @@ async def test_the_failed_turn_check_builds_only_the_sessions_holding_the_turn(
     from flow_sdk.builtin.agent_serve import DONE, FAILED, TURNS, turn_key
     from flow_sdk.db import get_db_driver
 
-    monkeypatch.setattr(route, "REPLY_DEADLINE_SECONDS", 0.3)
+    monkeypatch.setattr(route, "REPLY_DEADLINE_SECONDS", SHORT_DEADLINE_SECONDS)
     agent = Agent(name=f"failed-turn-reads-{time.monotonic_ns()}", worker_type="claude")
     await agent.save()
     try:
@@ -242,8 +246,7 @@ async def test_the_failed_turn_check_builds_only_the_sessions_holding_the_turn(
             deployment_id=deployment.id,
             context_data={TURNS: {turn_key(item): {"status": FAILED, "text": ""}}},
         ).save()
-        others = 30
-        for i in range(others):
+        for i in range(OTHER_SESSIONS):
             await AgenticProcess(
                 name=f"other-{i}",
                 deployment_id=deployment.id,
@@ -266,7 +269,7 @@ async def test_the_failed_turn_check_builds_only_the_sessions_holding_the_turn(
 
         assert again.status_code == 422, again.text
         assert again.json()["data"]["type"] == "turn_failed"
-        assert built[AgenticProcess.get_type()] < others
+        assert built[AgenticProcess.get_type()] < OTHER_SESSIONS
     finally:
         await agent.delete()
 

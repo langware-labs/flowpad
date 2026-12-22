@@ -15,6 +15,10 @@ import pytest
 
 pytestmark = pytest.mark.asyncio
 
+TIMEOUT_SECONDS = 60  # do not increase timeout without approval
+SHORT = 2
+LONG = 20
+
 
 async def _thread_of(size: int):
     """A source with ``size`` placed messages in one thread: (source, thread_id)."""
@@ -23,10 +27,10 @@ async def _thread_of(size: int):
     from flow_sdk.stream_inbox.projection import project_source_item
 
     source = DataSource(
-        name=f"reads {uuid.uuid4().hex[:8]}",
+        name=f"reads {uuid.uuid4().hex}",
         provider="telegram",
         channel="telegram",
-        account_key=f"@bot-{uuid.uuid4().hex[:8]}",
+        account_key=f"@bot-{uuid.uuid4().hex}",
     )
     await source.save()
     thread_id = None
@@ -35,7 +39,7 @@ async def _thread_of(size: int):
             kind="content.message.chat",
             provider="telegram",
             data_source_id=str(source.id),
-            external_id=f"1/{uuid.uuid4().hex[:8]}",
+            external_id=f"1/{uuid.uuid4().hex}",
             thread_key="1",
             name=f"m{i}",
             body=f"hello {i}",
@@ -98,15 +102,15 @@ async def _sweep_builds(monkeypatch, size: int) -> int:
     return seen["n"]
 
 
-@pytest.mark.timeout(60)  # do not increase timeout without approval
+@pytest.mark.timeout(TIMEOUT_SECONDS)
 async def test_a_thread_recount_builds_no_message_however_long_the_thread(monkeypatch):
-    short = await _recount_builds(monkeypatch, 2)
-    long = await _recount_builds(monkeypatch, 20)
+    short = await _recount_builds(monkeypatch, SHORT)
+    long = await _recount_builds(monkeypatch, LONG)
     assert long == short == 0
 
 
-@pytest.mark.timeout(60)  # do not increase timeout without approval
+@pytest.mark.timeout(TIMEOUT_SECONDS)
 async def test_a_source_sweep_builds_no_message_however_many_are_placed(monkeypatch):
-    short = await _sweep_builds(monkeypatch, 2)
-    long = await _sweep_builds(monkeypatch, 20)
+    short = await _sweep_builds(monkeypatch, SHORT)
+    long = await _sweep_builds(monkeypatch, LONG)
     assert long == short == 0

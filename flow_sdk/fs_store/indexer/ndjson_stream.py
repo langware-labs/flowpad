@@ -121,10 +121,8 @@ def fsref_from_candidate(c: dict[str, Any]) -> FSRef:
         rt = None
     # type_id is not on the wire: no walker or root in the indexer tree ever sets
     # a non-default one, so FSRef's own default is the only value it can take.
-    # The path is a producer's ``FSRef.path``, already resolved: resolving every
-    # candidate again here held the server's loop for seconds on a big scan.
     return FSRef(
-        ResolvedPath(c["path"]),
+        ResolvedPath(c["path"]),  # the producer's ``FSRef.path``: never resolved again on the loop
         record_type=rt,
         scope=c.get("scope") or None,
         project_id=c.get("project_id") or None,

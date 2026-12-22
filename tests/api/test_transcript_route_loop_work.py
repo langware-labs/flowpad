@@ -24,7 +24,11 @@ from flow_sdk.responses.response import ApiSuccessResponse
 from flow_sdk.transcript_analyzer.entry import TranscriptEntry
 from flow_sdk.transcript_analyzer.transcript import AgentTranscriptFile
 
-pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(60)]  # do not increase timeout without approval
+TIMEOUT_SECONDS = 60  # do not increase timeout without approval
+SHORT = 2
+LONG = 200
+
+pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(TIMEOUT_SECONDS)]
 
 _COUNTED: dict[CodeType, str] = {
     AgentTranscriptFile._feed_line.__code__: "lines parsed",
@@ -84,10 +88,10 @@ async def _loop_work(client, url: str, path: Path) -> Counter:
 )
 async def test_a_transcript_read_does_no_per_line_work_on_the_event_loop(bootstrapped_client, url):
     works = []
-    for lines in (2, 200):
+    for lines in (SHORT, LONG):
         path = _write_session(lines)
         works.append(await _loop_work(bootstrapped_client, url.format(path=path), path))
     short, long = works
-    print(f"loop work: 2 lines {dict(short)}, 200 lines {dict(long)}")
+    print(f"loop work: {SHORT} lines {dict(short)}, {LONG} lines {dict(long)}")
     assert long["lines parsed"] == long["entries serialized"] == 0, dict(long)
     assert long["values encoded"] == short["values encoded"], (dict(short), dict(long))

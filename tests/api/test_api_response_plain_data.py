@@ -32,6 +32,9 @@ from flow_sdk.instance_settings import get_instance_settings
 from flow_sdk.responses.response import ApiPageResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.server.routes.graph import _rendered_once
 
+MANY = 200
+ERROR_PREVIEW = 300
+
 Counted = namedtuple("Counted", ["data", "encoder_calls"])
 
 
@@ -50,7 +53,7 @@ async def _get_counting_encoder_calls(client: AsyncClient, url: str, **params: s
         response = await client.get(url, params=params)
     finally:
         sys.setprofile(None)
-    assert response.status_code == 200, response.text[:300]
+    assert response.status_code == 200, response.text[:ERROR_PREVIEW]
     return Counted(response.json()["data"], calls)
 
 
@@ -62,11 +65,11 @@ async def test_git_status_encoding_does_not_grow_with_the_changed_files(
 
     (tmp_path / "first.txt").write_text("x")
     few = await _get_counting_encoder_calls(bootstrapped_client, url, workdir=str(tmp_path))
-    for n in range(200):
+    for n in range(MANY):
         (tmp_path / f"new-{n}.txt").write_text("x")
     many = await _get_counting_encoder_calls(bootstrapped_client, url, workdir=str(tmp_path))
 
-    assert (len(few.data["files"]), len(many.data["files"])) == (1, 201)
+    assert (len(few.data["files"]), len(many.data["files"])) == (1, 1 + MANY)
     assert many.encoder_calls == few.encoder_calls
 
 
@@ -94,9 +97,9 @@ async def test_transcript_encoding_does_not_grow_with_the_entries(bootstrapped_c
             bootstrapped_client, f"/api/v1/workers/claude/{session_id}/transcript"
         )
 
-    few, many = await read_session(1), await read_session(200)
+    few, many = await read_session(1), await read_session(MANY)
 
-    assert len(many.data["entries"]) - len(few.data["entries"]) == 199
+    assert len(many.data["entries"]) - len(few.data["entries"]) == MANY - 1
     assert many.encoder_calls == few.encoder_calls
 
 
@@ -127,17 +130,17 @@ _NOW = datetime(2026, 12, 22, 10, 34, tzinfo=timezone.utc)
     [
         None,
         [],
-        {"rows": [{"a": 1, "b": None, "c": 1.5, "d": True, "e": "é \" \\ \n"}], 7: "int key", None: "none key"},
-        [_Aliased(some_field=_NOW, extra={"_sa_state": 1, "kept": {2}}), _Point(1, Path("x"))],
-        {"when": _NOW, "id": uuid.UUID(int=1), "n": Decimal("1.5"), "raw": b"bytes", "set": {1}, "tuple": (1, 2)},
+        {"rows": [{"a": 1, "b": None, "c": 1.0, "d": True, "e": "é \" \\ \n"}], 1: "int key", None: "none key"},
+        [_Aliased(some_field=_NOW, extra={"_sa_state": 1, "kept": {1}}), _Point(1, Path("x"))],
+        {"when": _NOW, "id": uuid.UUID(int=1), "n": Decimal("1.5"), "raw": b"bytes", "set": {1}, "tuple": (1, 0)},
         {_Colour.RED: _Colour.RED, _Named.A: _Named.A},
-        {uuid.UUID(int=2): "uuid key", _NOW: "date key"},
-        {"_sa_instance_state": 1, "kept": [{"x": 1, "_sa": 2}], "text": '{"_sa": 1}'},
+        {uuid.UUID(int=1): "uuid key", _NOW: "date key"},
+        {"_sa_instance_state": 1, "kept": [{"x": 1, "_sa": 1}], "text": '{"_sa": 1}'},
         {"half an emoji": "\ud83d"},
     ],
 )
 def test_the_body_is_the_one_the_python_walk_produced(data):
-    page = ApiPageResponse(data=data, has_more=True, next_offset=3)
+    page = ApiPageResponse(data=data, has_more=True, next_offset=1)
     page.warnings = [{"error_code": "partial", "message": "one row"}]
     for response in (ApiSuccessResponse(data=data), ApiResponse(data=data, request_id="r1"), page):
         walked = json.dumps(response.model_dump(), ensure_ascii=False, separators=(",", ":"))

@@ -1050,7 +1050,6 @@ class FSIndexer:
         # is still pruned). Everything else belongs to some other root's run.
         # An unscoped run keeps the full view: it is the sweep that prunes what
         # no root reaches any more.
-        # Built in a thread, from the kept rows only: each stored path is resolved on disk.
         in_this_run: Callable[[str, str, Sequence[object]], bool] | None = None
         if opts.roots is not None or opts.scope_filter is not None:
             walk_roots = list(opts.roots) if opts.roots is not None else self._roots
@@ -1070,6 +1069,7 @@ class FSIndexer:
 
             in_this_run = _walked_or_under_walk
 
+        # In a thread, from the kept rows only: each stored path is resolved on disk.
         resolver_occurrences = await asyncio.to_thread(preload.stored_occurrences, in_this_run)
 
         def _live_identity(candidate):

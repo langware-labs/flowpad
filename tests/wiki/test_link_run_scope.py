@@ -134,6 +134,9 @@ async def test_an_index_run_reads_the_same_whether_a_doc_has_one_link_or_many(re
     assert many == one
 
 
+OWNED_DOCS = 20
+
+
 def _count_built_entities(monkeypatch) -> collections.Counter:
     """Every entity the database driver builds from now on, by type: the cost a read pays per row."""
     driver = get_db_driver()
@@ -160,7 +163,7 @@ async def test_an_index_run_reads_a_projects_names_without_building_its_assets(r
     owns held the loop 49 s on the Q box (240,800 rows, FLOWPAD-2438). Counted, not timed: no owned asset
     is built, however many the project has, and each is still found by its name."""
     project = await seed_wiki_project(tmp_path)
-    docs = [await seed_doc(project, tmp_path, f"asset-{i}") for i in range(20)]
+    docs = [await seed_doc(project, tmp_path, f"asset-{i}") for i in range(OWNED_DOCS)]
 
     built = _count_built_entities(monkeypatch)
     names = await _load_names(project)
