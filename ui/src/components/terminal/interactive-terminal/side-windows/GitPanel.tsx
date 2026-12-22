@@ -535,6 +535,24 @@ export const GitPanel: React.FC<GitPanelProps> = ({ computeNodeId, workdir, onPu
     };
   }, [fetchStatus, revision]);
 
+  const handleSetUpstream = async () => {
+    if (!data?.branch) return;
+    setSettingUpstream(true);
+    setUpstreamError(null);
+    try {
+      const result = await git.setUpstream(data.branch);
+      if (result.error) setUpstreamError(result.error);
+      else {
+        onPushed?.();
+        await fetchStatus();
+      }
+    } catch (error) {
+      setUpstreamError(String(error));
+    } finally {
+      setSettingUpstream(false);
+    }
+  };
+
   const handleGitInit = useCallback(async () => {
     if (!workdir) return;
     setIniting(true);
@@ -729,22 +747,7 @@ export const GitPanel: React.FC<GitPanelProps> = ({ computeNodeId, workdir, onPu
                           className="h-5 px-1 text-xs"
                           data-testid="git-panel-set-upstream"
                           disabled={settingUpstream}
-                          onClick={async () => {
-                            setSettingUpstream(true);
-                            setUpstreamError(null);
-                            try {
-                              const result = await git.setUpstream(data.branch!);
-                              if (result.error) setUpstreamError(result.error);
-                              else {
-                                await fetchStatus();
-                                onPushed?.();
-                              }
-                            } catch (error) {
-                              setUpstreamError(String(error));
-                            } finally {
-                              setSettingUpstream(false);
-                            }
-                          }}
+                          onClick={() => void handleSetUpstream()}
                         >
                           <Trans>Set it</Trans>
                         </Button>

@@ -36,15 +36,16 @@ vi.mock('@src/tabs/project-entry', () => ({
 }));
 
 let buckets: TabProjectBucket[] = [];
-const closeGlobal = vi.fn(() => {
+const closeGlobal = vi.fn(async (beforeClose?: () => Promise<void>) => {
+  await beforeClose?.();
   calls.push('closeGlobal');
-  return Promise.resolve();
 });
 vi.mock('@src/tabs/use-tab-manager', () => ({
   useTabProjectBuckets: () => ({ buckets, globalTabCount: 2, closeGlobal }),
 }));
 
-/** A bucket whose `closeAll` records the order it ran in, against `calls`. */
+/** A bucket whose `closeAll` records the order it ran in, against `calls`. Like `closeFromUI`
+ *  when nothing is stopped, it runs the caller's `beforeClose`, then closes. */
 const calls: string[] = [];
 function bucket(projectId: string, state: TabProjectBucket['state'] = 'live'): TabProjectBucket {
   return {
@@ -56,7 +57,8 @@ function bucket(projectId: string, state: TabProjectBucket['state'] = 'live'): T
     state,
     tabCount: 2,
     recover: () => Promise.resolve(null),
-    closeAll: async () => {
+    closeAll: async (beforeClose) => {
+      await beforeClose?.();
       calls.push(`closeAll:${projectId}`);
     },
   };
