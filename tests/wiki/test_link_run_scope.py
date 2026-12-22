@@ -148,6 +148,13 @@ def _count_built_entities(monkeypatch) -> collections.Counter:
     return built
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.loop_entity_builds.rules: FAILING? read this tag's rules first;
+#       never build an entity per row in _load_names
+# flowpad:endcapsule tag
 async def test_an_index_run_reads_a_projects_names_without_building_its_assets(records_root, tmp_path, monkeypatch):
     """The names links resolve to are read as stored fields: building an entity for every asset a project
     owns held the loop 49 s on the Q box (240,800 rows, FLOWPAD-2438). Counted, not timed: no owned asset

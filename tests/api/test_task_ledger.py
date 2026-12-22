@@ -129,6 +129,13 @@ def _count_built_entities(monkeypatch) -> collections.Counter:
     return built
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.loop_entity_builds.rules: FAILING? read this tag's rules first;
+#       leave finished tasks out in SQL
+# flowpad:endcapsule tag
 async def test_open_tasks_builds_only_the_unfinished_tasks(monkeypatch):
     """Finished tasks stay in the database: building every delegated task and dropping the finished ones
     in Python froze the loop ~3 s on each 60 s stall check (2,643 of 2,699 on the Q box, FLOWPAD-2438).

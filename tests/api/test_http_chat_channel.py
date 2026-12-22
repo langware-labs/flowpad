@@ -209,6 +209,13 @@ async def test_asking_about_a_message_whose_turn_failed_says_so_at_once(worker, 
         await agent.delete()
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.loop_entity_builds.rules: FAILING? read this tag's rules first;
+#       find the turn's session in SQL
+# flowpad:endcapsule tag
 async def test_the_failed_turn_check_builds_only_the_sessions_holding_the_turn(
     worker, user, bootstrapped_client, monkeypatch
 ):
