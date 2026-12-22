@@ -205,7 +205,8 @@ async def _turn_failed(endpoint, item) -> bool:
     key = turn_key(item)
     if parent.startswith("deployment-") and key:
         placement = ExpressionNode(op=QueryOp.EQ, operands=["deployment_id", TypeId(parent).id])
-        holds_turn = ExpressionNode(op=QueryOp.LIKE, operands=["context_data", key])
+        stored_key = json.dumps(key)[1:-1]  # the row's JSON text escapes quotes, backslashes and non-ASCII
+        holds_turn = ExpressionNode(op=QueryOp.LIKE, operands=["context_data", stored_key])
         processes = await AgenticProcess.get_all(
             QueryFilter(match=ExpressionNode(op=QueryOp.AND, operands=[placement, holds_turn]))
         )
