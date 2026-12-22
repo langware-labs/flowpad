@@ -16,6 +16,7 @@ import { Button, buttonVariants } from '@src/components/ui/button';
 import { CopyButton } from '@src/components/ui/copy-button';
 import { Dialog, DialogContent } from '@src/components/ui/dialog';
 import { useFS } from '@src/hooks/useFS';
+import { useFileDrop } from '@src/components/conversation/file-drop';
 import { cn } from '@src/lib/utils';
 
 interface InputFilesPanelProps {
@@ -88,7 +89,6 @@ export const InputFilesPanel: React.FC<InputFilesPanelProps> = ({
   const fsRef = React.useRef(fs);
   fsRef.current = fs;
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
-  const [isDragOver, setIsDragOver] = useState(false);
   const [deletingPath, setDeletingPath] = useState<string | null>(null);
 
   const browseResult = fs?.browse(inputDirAbsPath);
@@ -108,28 +108,12 @@ export const InputFilesPanel: React.FC<InputFilesPanelProps> = ({
     fs.invalidate(inputDirAbsPath, 'browse');
   };
 
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragOver(true);
-  };
-
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.stopPropagation();
-    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-      setIsDragOver(false);
-    }
-  };
-
-  const handleDrop = async (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragOver(false);
-    const files = Array.from(e.dataTransfer.files);
-    if (!files.length) return;
+  const uploadDropped = async (files: File[]) => {
     const uploads = await fsStore.getState().uploadFiles(computeNodeTypeId, inputDirAbsPath, files);
     await Promise.all(uploads.map((u) => u.waitForCompletion()));
   };
+  // Its own box: a file dropped here goes to the folder, not into the chat beside it.
+  const { dragging, dropProps } = useFileDrop((files) => void uploadDropped(files), { enabled: true, ownBox: true });
 
   const handleDelete = async (path: string) => {
     if (!fs) return;
@@ -143,12 +127,8 @@ export const InputFilesPanel: React.FC<InputFilesPanelProps> = ({
 
   return (
     <div
-      className={`flex flex-1 flex-col overflow-hidden transition-colors ${isDragOver ? 'bg-muted/40 ring-1 ring-inset ring-primary/40' : ''}`}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={(e) => {
-        void handleDrop(e);
-      }}
+      className={`flex flex-1 flex-col overflow-hidden transition-colors ${dragging ? 'bg-muted/40 ring-1 ring-inset ring-primary/40' : ''}`}
+      {...dropProps}
     >
       <div className="flex items-center justify-between border-b px-3 py-2">
         <span className="text-sm font-medium">

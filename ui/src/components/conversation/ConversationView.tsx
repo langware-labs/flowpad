@@ -91,6 +91,7 @@ import { attachmentFileName, messageSummary } from './ChannelMessageExtras';
 import { SessionEventLine } from './SessionEventLine';
 import { SessionCard } from './SessionCard';
 import { PromptRequestAnswerContext } from './attachment-actions';
+import { FileDropZone } from './file-drop';
 import { LatestScroll } from './LatestScroll';
 import { answeredMessageId, MessageComposer } from './MessageComposer';
 import { ConversationActions, ConversationEndedLine } from './ConversationActions';
@@ -1900,12 +1901,14 @@ export function ConversationView({
     );
   }
   return (
-    <LatestScroll className="relative px-4 pt-3" after={<div className="shrink-0 px-4 py-2">{composer}</div>}>
-      <div className="space-y-3">
-        {controls}
-        {feed}
-        {notices}
-      </div>
-    </LatestScroll>
+    <FileDropZone className="flex min-h-0 flex-1 flex-col">
+      <LatestScroll className="relative px-4 pt-3" after={<div className="shrink-0 px-4 py-2">{composer}</div>}>
+        <div className="space-y-3">
+          {controls}
+          {feed}
+          {notices}
+        </div>
+      </LatestScroll>
+    </FileDropZone>
   );
 }

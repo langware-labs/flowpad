@@ -55,6 +55,7 @@ import { PaneView } from './PaneView';
 import { ProcessToolbar } from './ProcessToolbar';
 import { ChatComposerBar } from './ChatComposerBar';
 import { type CompactExecutionInputHandle } from '@src/components/entity-execution-panel/CompactExecutionInput';
+import { FileDropZone } from '@src/components/conversation/file-drop';
 import { ChatPlanModeProvider } from './chat-plan-mode-context';
 import { FrozenWhenHidden } from './FrozenWhenHidden';
 
@@ -1613,13 +1614,13 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
     requestAnimationFrame(() => terminalRef.current?.focus());
   }, []);
 
-  // Simple-chat composer image paste — same upload + Files-tab-open behaviour as
+  // Simple-chat composer image paste and file drop — same upload + Files-tab-open behaviour as
   // the PTY paste/drop handlers, but returns the reference line(s) so the chat
   // composer can splice them into the next prompt (instead of sending to a PTY).
-  const handleChatPasteImages = useCallback(
+  const handleChatAttachFiles = useCallback(
     async (incoming: File[], { initialCaption }: { initialCaption?: string } = {}): Promise<string[]> => {
       if (!inputDirInfo || !incoming.length) return [];
-      // Offer markup before the pasted image(s) are attached. Cancel aborts.
+      // Offer markup before any image is attached. Cancel aborts.
       const { files, caption } = await annotateImageFiles(incoming, { initialCaption });
       if (!files.length) return [];
       const uploads = await fsStore.getState().uploadFiles(inputDirInfo.computeNodeTypeId, inputDirInfo.absPath, files);
@@ -1722,7 +1723,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
 
   return (
     <ChatPlanModeProvider process={process}>
-      <div className={`relative flex h-full flex-col ${className}`} onDragOver={(e) => e.preventDefault()}>
+      <FileDropZone className={`relative flex h-full flex-col ${className}`}>
         {/* Top bar — ProcessToolbar (Claude pane) or PaneBar (Shell pane) */}
         {process && activePane === 'claude' && !bare && (
           <FrozenWhenHidden active={active}>
@@ -1971,13 +1972,13 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
               onSendPrompt={handleSendQuickPrompt}
               composer={
                 showSimpleChat && process ? (
-                  <ChatComposerBar process={process} onPasteImages={handleChatPasteImages} composerRef={composerRef} />
+                  <ChatComposerBar process={process} onAttachFiles={handleChatAttachFiles} composerRef={composerRef} />
                 ) : undefined
               }
             />
           </FrozenWhenHidden>
         )}
-      </div>
+      </FileDropZone>
     </ChatPlanModeProvider>
   );
 };

@@ -21,9 +21,11 @@ import { ContentReviewDialog } from '@src/components/conversation/asset-review/C
 import {
   AttachFilesButton,
   PickedFileList,
-  useAnnotatedImagePaste,
+  useAnnotatedAttach,
+  useImagePaste,
   usePickedFiles,
 } from '@src/components/conversation/FileAttachmentPicker';
+import { useFileDrop } from '@src/components/conversation/file-drop';
 import { HelpdeskLoadDialog } from '@src/components/helpdesk/HelpdeskLoadDialog';
 import { Button } from '@src/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
@@ -113,8 +115,10 @@ export function AskForHelpDialog({
   const [error, setError] = useState<string | null>(null);
   // One request per dialog: a resubmit after a lost answer is the SAME request, never a second.
   const conversationId = useRef<string>(crypto.randomUUID());
-  const picker = usePickedFiles({ enabled: true, disabled: busy });
-  const handlePaste = useAnnotatedImagePaste(picker.addFiles, { enabled: !busy, setText });
+  const picker = usePickedFiles();
+  const attach = useAnnotatedAttach(picker.addFiles, setText);
+  const drop = useFileDrop(attach, { enabled: !busy, ownBox: true });
+  const handlePaste = useImagePaste(attach, { enabled: !busy });
 
   const { addFiles } = picker;
   useEffect(() => {
@@ -252,9 +256,9 @@ export function AskForHelpDialog({
     <>
       <Dialog open={open && !showDesk} onOpenChange={(next) => (!busy || next) && onOpenChange(next)}>
         <DialogContent
-          className={cn('max-w-lg', picker.dragging && 'border-primary ring-1 ring-primary')}
+          className={cn('max-w-lg', drop.dragging && 'border-primary ring-1 ring-primary')}
           data-testid="ask-for-help-dialog"
-          {...picker.dragProps}
+          {...drop.dropProps}
           onEscapeKeyDown={holdWhileBusy}
           onInteractOutside={holdWhileBusy}
         >

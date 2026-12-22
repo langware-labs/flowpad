@@ -10,6 +10,7 @@ import {
   type AgenticContext,
 } from '@sdk';
 import { annotateImageFiles } from '@src/components/image-annotator/annotate-files';
+import { FileDropZone } from '@src/components/conversation/file-drop';
 import { appendUploadedFileRefs, uploadFilesToProcessInputDir } from '@src/utils/upload-to-input-dir';
 import { useEntity } from '@sdk/react/hooks';
 import { AutoScrollContainer, AutoScrollContainerHandle } from '@src/components/AutoScrollContainer';
@@ -176,13 +177,13 @@ interface EntityExecutionPanelProps {
   /** Placeholder for the composer textbox. Defaults to "Ask about this doc…". */
   placeholder?: string;
   /**
-   * Opt-in composer file attachments (a "+" picker, drag-and-drop, chips).
+   * Opt-in composer file attachments (a "+" picker and chips).
    * Picked files upload into the process input dir at send time and ride
    * along on the prompt as path-reference lines — the same convention as
    * image paste. Off by default so other panel surfaces are unchanged.
    */
   allowAttachments?: boolean;
-  /** Whether pasted images may upload into the process input directory. */
+  /** Whether pasted images and dropped files may upload into the process input directory. */
   allowImagePaste?: boolean;
   /** Show the process Asset Manager control. */
   showAssetManager?: boolean;
@@ -484,12 +485,12 @@ export function EntityExecutionPanel({
   // to flowDataStream; our local hook subscribes to its 'data' event.
   const items = useAgenticProcessStream(activeProcess);
 
-  // Image paste — upload pasted screenshots to the process's input dir and return
+  // Image paste and file drop — upload to the process's input dir and return
   // one reference line per file (inserted at the caret, ridden along on the next
   // send). Same behaviour as the interactive terminal's chat composer. The input
-  // dir is resolved lazily on paste (not on mount) so this shared chat surface
+  // dir is resolved lazily on use (not on mount) so this shared chat surface
   // doesn't fire a per-mount GET for a rarely-used feature.
-  const handlePasteImages = useCallback(
+  const handleAttachFiles = useCallback(
     async (incoming: File[], { initialCaption }: { initialCaption?: string } = {}): Promise<string[]> => {
       const procId = activeProcess?.id;
       if (!procId || !incoming.length) return [];
@@ -944,7 +945,10 @@ export function EntityExecutionPanel({
     ) : null;
 
   return (
-    <div className={cn('flex h-full min-h-0 flex-col bg-background', className)} data-testid="entity-execution-panel">
+    <FileDropZone
+      className={cn('flex h-full min-h-0 flex-col bg-background', className)}
+      data-testid="entity-execution-panel"
+    >
       {headerLabel && (
         <div
           className="flex-shrink-0 border-b px-2 py-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
@@ -1087,8 +1091,8 @@ export function EntityExecutionPanel({
         statusSlot={statusSlot}
         placeholder={placeholder}
         // Before the first send there is no process to upload into: with
-        // attachments on, a pasted image becomes a chip sent with the text.
-        onPasteImages={allowImagePaste && (activeProcess || !allowAttachments) ? handlePasteImages : undefined}
+        // attachments on, a pasted or dropped file becomes a chip sent with the text.
+        onAttachFiles={allowImagePaste && (activeProcess || !allowAttachments) ? handleAttachFiles : undefined}
         allowAttachments={allowAttachments}
         leadingSlot={
           <div className="flex items-center gap-2">
@@ -1130,7 +1134,7 @@ export function EntityExecutionPanel({
           void performDelete();
         }}
       />
-    </div>
+    </FileDropZone>
   );
 }
 

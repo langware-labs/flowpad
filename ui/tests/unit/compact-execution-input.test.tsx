@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useInputHistory } from '@src/hooks/use-input-history';
 import { CompactExecutionInput } from '@src/components/entity-execution-panel/CompactExecutionInput';
 import { resetComposerDrafts, writeDraft } from '@src/components/entity-execution-panel/composer-drafts';
+import { FileDropZone } from '@src/components/conversation/file-drop';
 import { QueueChip } from '@src/components/entity-execution-panel/QueueChip';
 import type { AgenticProcess } from '@sdk';
 import { useEffect } from 'react';
@@ -21,7 +22,7 @@ function Harness({
   allowAttachments = false,
   saveDraft,
   draftScope,
-  onPasteImages,
+  onAttachFiles,
 }: {
   running?: boolean;
   onStop?: () => void;
@@ -30,7 +31,7 @@ function Harness({
   allowAttachments?: boolean;
   saveDraft?: boolean;
   draftScope?: string;
-  onPasteImages?: (files: File[], options?: { initialCaption?: string }) => Promise<string[]>;
+  onAttachFiles?: (files: File[], options?: { initialCaption?: string }) => Promise<string[]>;
 }) {
   const history = useInputHistory();
   useEffect(() => {
@@ -46,7 +47,7 @@ function Harness({
       allowAttachments={allowAttachments}
       saveDraft={saveDraft}
       draftScope={draftScope}
-      onPasteImages={onPasteImages}
+      onAttachFiles={onAttachFiles}
     />
   );
 }
@@ -332,7 +333,7 @@ describe('CompactExecutionInput drafts across view modes', () => {
   });
 });
 
-describe('CompactExecutionInput image paste with no owner hook', () => {
+describe('CompactExecutionInput attaching files', () => {
   afterEach(cleanup);
 
   const pasteImage = (text = '') => {
@@ -380,13 +381,38 @@ describe('CompactExecutionInput image paste with no owner hook', () => {
   });
 
   it('an owner hook gets the clipboard text as the initial caption and its lines are spliced in', async () => {
-    const onPasteImages = vi.fn(() => Promise.resolve(['File a.png is available here: /in/a.png', 'my caption']));
-    render(<Harness onPasteImages={onPasteImages} />);
+    const onAttachFiles = vi.fn(() => Promise.resolve(['File a.png is available here: /in/a.png', 'my caption']));
+    render(<Harness onAttachFiles={onAttachFiles} />);
     pasteImage('from the clipboard');
-    expect(onPasteImages).toHaveBeenCalledWith(expect.any(Array), { initialCaption: 'from the clipboard' });
+    expect(onAttachFiles).toHaveBeenCalledWith(expect.any(Array), { initialCaption: 'from the clipboard' });
     await waitFor(() =>
       expect((input() as HTMLTextAreaElement).value).toBe('File a.png is available here: /in/a.png\nmy caption'),
     );
+  });
+
+  it('a file dropped anywhere on the chat takes the same route as a pasted image', async () => {
+    const onAttachFiles = vi.fn(() => Promise.resolve(['File a.pdf is available here: /in/a.pdf']));
+    render(
+      <FileDropZone>
+        <p>an earlier message</p>
+        <Harness onAttachFiles={onAttachFiles} />
+      </FileDropZone>,
+    );
+    fireEvent.change(input(), { target: { value: 'read this' } });
+    const pdf = new File(['pdf'], 'a.pdf', { type: 'application/pdf' });
+    fireEvent.drop(screen.getByText('an earlier message'), { dataTransfer: { types: ['Files'], files: [pdf] } });
+    expect(onAttachFiles).toHaveBeenCalledWith([pdf], undefined);
+    await waitFor(() =>
+      expect((input() as HTMLTextAreaElement).value).toBe('read this\nFile a.pdf is available here: /in/a.pdf'),
+    );
+  });
+
+  it('a dropped image goes through the annotator and becomes a chip', async () => {
+    render(<Harness allowAttachments />);
+    const png = new File(['png'], 'dropped.png', { type: 'image/png' });
+    fireEvent.drop(input(), { dataTransfer: { types: ['Files'], files: [png] } });
+    expect(await screen.findByText('dropped.png')).toBeTruthy();
+    expect(vi.mocked(annotateImageFiles)).toHaveBeenLastCalledWith([png], undefined);
   });
 
   it('without attachments an image paste is left to the browser', () => {

@@ -35,6 +35,7 @@ import { SecureSendDialog } from './SecureSendDialog';
 import { MAX_FILE_SIZE_LABEL } from './constants';
 import { AssetRefChips, useAssetRefSelection } from './AttachMenu';
 import { mergePickedFiles } from './FileAttachmentPicker';
+import { useFileDrop } from './file-drop';
 import { EmojiPicker } from './EmojiPicker';
 import { buildSessionStartExtras, type SessionHost } from './session-start';
 import { useLocalUser } from './useLocalUser';
@@ -268,7 +269,6 @@ export function MessageComposer({
   const [sending, setSending] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   // `@name`: the people picked from the list (what the send carries, while their `@Name` stays in the text), the
@@ -665,18 +665,15 @@ export function MessageComposer({
   const refusesFiles = !!channel && !channelAcceptsFiles;
   const refuseFiles = () => setError(t`This channel doesn't take files — it was not added. Send text instead.`);
 
-  const onDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    if (!isDisabled && canAttach) setDragging(true);
-  };
-  const onDragLeave = () => setDragging(false);
-  const onDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setDragging(false);
-    if (isDisabled || !canAttach || e.dataTransfer.files.length === 0) return;
-    if (refusesFiles) refuseFiles();
-    else void addFiles(e.dataTransfer.files);
-  };
+  // A file dropped anywhere on the conversation is attached here. A draft is a second box in the
+  // same conversation, so it takes only what is dropped on itself.
+  const { dragging, dropProps } = useFileDrop(
+    (dropped) => {
+      if (refusesFiles) refuseFiles();
+      else void addFiles(dropped);
+    },
+    { enabled: !isDisabled && canAttach, ownBox: isDraftMode },
+  );
 
   const handlePaste = async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     if (isDisabled || !canAttach) return;
@@ -913,9 +910,7 @@ export function MessageComposer({
           </div>
 
           <div
-            onDragOver={onDragOver}
-            onDragLeave={onDragLeave}
-            onDrop={onDrop}
+            {...dropProps}
             className={cn(
               'flex flex-col gap-1.5 rounded-md border border-border bg-background px-2 py-1.5 transition-colors focus-within:border-primary/50',
               dragging && 'border-primary bg-primary/5',
@@ -1025,9 +1020,7 @@ export function MessageComposer({
         </ul>
       )}
       <div
-        onDragOver={onDragOver}
-        onDragLeave={onDragLeave}
-        onDrop={onDrop}
+        {...dropProps}
         data-variant={variant}
         className={cn(
           'mb-[var(--sab)] flex flex-col gap-1.5 rounded-md border px-2 py-1.5 transition-colors',

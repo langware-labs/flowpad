@@ -21,11 +21,11 @@ interface ChatComposerBarProps {
   /** The interactive tab's live PTY AgenticProcess. */
   process: AgenticProcess;
   /**
-   * Handle images pasted into the composer — upload to the process input dir
-   * and open the Files side tab, returning a reference line per image. Supplied
-   * by InteractiveTerminal so chat paste reuses the exact PTY paste behaviour.
+   * Handle images pasted and files dropped into the chat — upload to the process
+   * input dir and open the Files side tab, returning a reference line per file.
+   * Supplied by InteractiveTerminal so chat paste reuses the exact PTY paste behaviour.
    */
-  onPasteImages?: (files: File[]) => Promise<string[] | void> | string[] | void;
+  onAttachFiles?: (files: File[]) => Promise<string[] | void> | string[] | void;
   /** Forwarded to the composer so the owner can insert text at its caret. */
   composerRef?: Ref<CompactExecutionInputHandle>;
 }
@@ -38,7 +38,7 @@ interface ChatComposerBarProps {
  * queue, and interrupts the in-flight turn via `interruptTurn()`. Status + busy
  * come from the gold entity, reflected live.
  */
-export function ChatComposerBar({ process, onPasteImages, composerRef }: ChatComposerBarProps) {
+export function ChatComposerBar({ process, onAttachFiles, composerRef }: ChatComposerBarProps) {
   const { t } = useLingui();
   const plan = useChatPlanMode();
 
@@ -91,7 +91,7 @@ export function ChatComposerBar({ process, onPasteImages, composerRef }: ChatCom
       onSend={handleSend}
       running={busy}
       onStop={handleStop}
-      onPasteImages={onPasteImages}
+      onAttachFiles={onAttachFiles}
       handleRef={composerRef}
       animateEnqueue
       draftScope={process.id}

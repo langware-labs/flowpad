@@ -3,6 +3,7 @@ import { Paperclip, Plus, X, File } from 'lucide-react';
 import { cn } from '@src/lib/utils';
 import { imageFilesFromClipboardData, isImageFile } from '@src/utils/clipboard-image';
 import { annotateImageFiles } from '@src/components/image-annotator/annotate-files';
+import { useFileDrop } from './file-drop';
 import { MAX_FILE_SIZE_BYTES, MAX_FILE_SIZE_LABEL } from './constants';
 
 interface FileAttachmentPickerProps {
@@ -108,15 +109,12 @@ export function rejectedFilesNotice(rejectedNames: string[]): string | null {
 
 /**
  * The stateful half of the shared attach semantics: a size-guarded, deduped
- * picked-file selection plus drag-and-drop wiring. Composers render their own
- * trigger (`AttachFilesButton`) and chip list (`PickedFileList`) around it.
- * When `enabled` is false the hook is inert: `dragProps` is undefined and no
- * files can be added.
+ * picked-file selection. Composers render their own trigger (`AttachFilesButton`)
+ * and chip list (`PickedFileList`) around it, and take drops through `useFileDrop`.
  */
-export function usePickedFiles({ enabled, disabled }: { enabled: boolean; disabled?: boolean }) {
+export function usePickedFiles() {
   const inputId = useId();
   const [picked, setPicked] = useState<{ files: File[]; rejected: string | null }>({ files: [], rejected: null });
-  const [dragging, setDragging] = useState(false);
 
   // One functional update over one state object — successive adds (e.g. a drop
   // landing while a paste's annotator resolves) merge into the latest
@@ -134,26 +132,9 @@ export function usePickedFiles({ enabled, disabled }: { enabled: boolean; disabl
 
   const clear = useCallback(() => {
     setPicked({ files: [], rejected: null });
-    setDragging(false);
   }, []);
 
-  const dragProps =
-    enabled && !disabled
-      ? {
-          onDragOver: (e: React.DragEvent) => {
-            e.preventDefault();
-            setDragging(true);
-          },
-          onDragLeave: () => setDragging(false),
-          onDrop: (e: React.DragEvent) => {
-            e.preventDefault();
-            setDragging(false);
-            addFiles(e.dataTransfer.files);
-          },
-        }
-      : undefined;
-
-  return { inputId, files: picked.files, rejected: picked.rejected, dragging, addFiles, removeAt, clear, dragProps };
+  return { inputId, files: picked.files, rejected: picked.rejected, addFiles, removeAt, clear };
 }
 
 /** `text` added to a composer's `prev` value on a line of its own. */
@@ -163,17 +144,36 @@ function appendLine(prev: string, text: string): string {
 }
 
 /**
- * The one image-paste path for composers that hold files until send: pasted
- * images go through the annotator (a cancelled image is dropped) and the
- * survivors become picked-file chips. Text that came on the clipboard with the
- * image prefills the annotator's caption, and the caption the user confirms is
- * appended, on its own line, to the composer's text through `setText` (a state
- * setter). Returns a paste handler that claims the event only when the
- * clipboard carries images; text pastes fall through.
+ * The one attach path, pasted or dropped, for composers that hold files until
+ * send: images go through the annotator (a cancelled image is dropped), and what
+ * is left becomes picked-file chips. `initialCaption` prefills the annotator's
+ * caption, and the caption the user confirms is appended, on its own line, to the
+ * composer's text through `setText` (a state setter).
  */
-export function useAnnotatedImagePaste(
+export function useAnnotatedAttach(
   addFiles: (files: File[]) => void,
-  { enabled, setText }: { enabled: boolean; setText?: (update: (prev: string) => string) => void },
+  setText?: (update: (prev: string) => string) => void,
+): (incoming: File[], options?: { initialCaption?: string }) => void {
+  return useCallback(
+    (incoming, options) => {
+      void annotateImageFiles(incoming, options).then(({ files, caption }) => {
+        if (!files.length) return;
+        addFiles(files);
+        if (caption) setText?.((prev) => appendLine(prev, caption));
+      });
+    },
+    [addFiles, setText],
+  );
+}
+
+/**
+ * The paste half of a composer's attach path: clipboard images go to `attach`,
+ * with any text that came along as the initial caption. The handler claims the
+ * event only when the clipboard carries images; text pastes fall through.
+ */
+export function useImagePaste(
+  attach: (files: File[], options: { initialCaption?: string }) => void,
+  { enabled }: { enabled: boolean },
 ): (e: React.ClipboardEvent) => boolean {
   return useCallback(
     (e: React.ClipboardEvent) => {
@@ -181,15 +181,10 @@ export function useAnnotatedImagePaste(
       const images = imageFilesFromClipboardData(e.clipboardData, new Date(), { prefix: 'screenshot' });
       if (!images.length) return false;
       e.preventDefault();
-      const initialCaption = e.clipboardData.getData('text/plain');
-      void annotateImageFiles(images, { initialCaption }).then(({ files, caption }) => {
-        if (!files.length) return;
-        addFiles(files);
-        if (caption) setText?.((prev) => appendLine(prev, caption));
-      });
+      attach(images, { initialCaption: e.clipboardData.getData('text/plain') });
       return true;
     },
-    [addFiles, enabled, setText],
+    [attach, enabled],
   );
 }
 
@@ -197,17 +192,17 @@ export function useAnnotatedImagePaste(
  * For a dialog that keeps its own `files` state (rendered by a controlled
  * `FileAttachmentPicker`): `addFiles` merges picked files in through
  * `mergePickedFiles`, and `handlePaste` routes clipboard images through the
- * annotator into the same list (see `useAnnotatedImagePaste`).
+ * annotator into the same list (see `useAnnotatedAttach`).
  */
 export function useFileStateAttach(
   setFiles: React.Dispatch<React.SetStateAction<File[]>>,
-  paste: Parameters<typeof useAnnotatedImagePaste>[1],
+  { enabled, setText }: { enabled: boolean; setText?: (update: (prev: string) => string) => void },
 ) {
   const addFiles = useCallback(
     (picked: FileList | File[] | null) => setFiles((prev) => mergePickedFiles(prev, picked).files),
     [setFiles],
   );
-  const handlePaste = useAnnotatedImagePaste(addFiles, paste);
+  const handlePaste = useImagePaste(useAnnotatedAttach(addFiles, setText), { enabled });
   return { addFiles, handlePaste };
 }
 
@@ -289,10 +284,9 @@ export function PickedFileList({
 
 export function FileAttachmentPicker({ files, onChange, disabled }: FileAttachmentPickerProps) {
   const inputId = useId();
-  const [dragging, setDragging] = useState(false);
   const [rejected, setRejected] = useState<string | null>(null);
 
-  const addFiles = (incoming: FileList | null) => {
+  const addFiles = (incoming: FileList | File[] | null) => {
     if (!incoming) return;
     const merged = mergePickedFiles(files, incoming);
     setRejected(rejectedFilesNotice(merged.rejectedNames));
@@ -303,18 +297,7 @@ export function FileAttachmentPicker({ files, onChange, disabled }: FileAttachme
     onChange(files.filter((_, i) => i !== index));
   };
 
-  const onDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    if (!disabled) setDragging(true);
-  };
-
-  const onDragLeave = () => setDragging(false);
-
-  const onDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setDragging(false);
-    if (!disabled) addFiles(e.dataTransfer.files);
-  };
+  const { dragging, dropProps } = useFileDrop(addFiles, { enabled: !disabled, ownBox: true });
 
   return (
     <div className="space-y-1.5">
@@ -324,9 +307,7 @@ export function FileAttachmentPicker({ files, onChange, disabled }: FileAttachme
           doesn't propagate down to inputRef.current.click(). */}
       <label
         htmlFor={inputId}
-        onDragOver={onDragOver}
-        onDragLeave={onDragLeave}
-        onDrop={onDrop}
+        {...dropProps}
         className={cn(
           'flex cursor-pointer items-center gap-2 rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground transition-colors',
           dragging

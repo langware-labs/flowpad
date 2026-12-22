@@ -14332,6 +14332,7 @@ msgstr "المشغّلات"
 #: src/components/conversation/MessageComposer.tsx
 #: src/components/conversation/MessageComposer.tsx
 #: src/components/drag-drop-overlay.tsx
+#: src/components/entity-execution-panel/CompactExecutionInput.tsx
 msgid "Drop files here"
 msgstr "إفلات الملفات هنا"
 
