@@ -275,7 +275,7 @@ async function reconcileProcessScope(processId: string, requestPath: string, car
  * from the visible tab list, so resolve their saved surface from the process itself. */
 export async function resolveWorkspaceDock(dock: DockPointer): Promise<DockPointer> {
   const host = dock.hostProcessId;
-  if (!host || !DockPointer.isAgenticProcessPointer(host) || isHubOnly()) return dock;
+  if (!host || !DockPointer.isAgenticProcessPointer(host) || !dataContext.caps.terminals) return dock;
   const id = DockPointer.extractAgenticProcessId(host);
   await tabManager.snapshotOrRefresh();
   const tab = tabManager.sessionTab(id);
