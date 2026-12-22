@@ -6,9 +6,10 @@
  * comments, key order and quoting of everything else survive.
  */
 
-import { isScalar, isSeq, parseDocument, Scalar } from 'yaml';
+import { isScalar, isSeq, parseDocument } from 'yaml';
 
 import type { LwBasis } from './lw-schema';
+import { setText, textNode } from './yaml-text';
 
 /** What a statements card can change in its block. */
 export type LwEdit =
@@ -39,7 +40,7 @@ export function applyLwEdit(source: string, edit: LwEdit): string {
   if (edit.kind === 'add') {
     // A statement added on the card is the owner's: `stated`.
     const items = statements.items;
-    items.splice(edit.at ?? items.length, 0, doc.createNode({ text: edit.text, basis: 'stated' }));
+    items.splice(edit.at ?? items.length, 0, doc.createNode({ text: textNode(edit.text), basis: 'stated' }));
   } else if (edit.kind === 'move') {
     const items = statements.items;
     const { from, to } = edit;
@@ -57,12 +58,7 @@ export function applyLwEdit(source: string, edit: LwEdit): string {
   } else {
     const node = statements.getIn([edit.statement, 'text'], true);
     if (!isScalar(node) || typeof node.value !== 'string') return source;
-    const wasBlock = node.type === Scalar.BLOCK_LITERAL || node.type === Scalar.BLOCK_FOLDED;
-    node.value = edit.text;
-    // Several lines are written as they were typed, one under the other (`|-`), not folded into a
-    // quoted string; a sentence back on one line leaves the block form again.
-    if (edit.text.includes('\n')) node.type = Scalar.BLOCK_LITERAL;
-    else if (wasBlock) node.type = Scalar.PLAIN;
+    setText(node, edit.text);
   }
   // `lineWidth: 0`: a sentence is written on one line, exactly as typed, never folded.
   return doc.toString({ flowCollectionPadding: false, lineWidth: 0 });

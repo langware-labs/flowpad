@@ -52,8 +52,14 @@ export interface FenceRenderContext {
    * markdown serializer emits the newline before the closing fence), so a
    * renderer built on a real serializer — `yaml`'s `toString()` always
    * terminates with one — can hand its output over as-is.
+   *
+   * `from` is the source the card made the edit on. A card can be older than its
+   * block: the file was just rewritten on disk, or the YAML on the Code tab does not
+   * parse and the last good card is still on screen. Then nothing is written, the
+   * card is drawn again, and the answer is `false`: writing would put the old block
+   * back over the newer text.
    */
-  commit(nextSource: string): void;
+  commit(nextSource: string, from: string): boolean;
   /**
    * Put keyboard focus back in the document. For an edit made with a control
    * that then disappears (a delete button): without it focus is left nowhere,

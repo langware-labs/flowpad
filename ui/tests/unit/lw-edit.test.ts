@@ -1,4 +1,6 @@
 // An edit made on a statements card, written into the block's YAML (docs/lw.md).
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse as parseYaml } from 'yaml';
 import { applyCardEdit } from '@src/components/milkdown-editor/plugins/fence-render/renderers/card-edit';
@@ -13,6 +15,24 @@ statements:
     about: ["flow_sdk/core/compute/hub_node.py:158"]
   - text: A machine has one id.
 `;
+
+const TEXTS = (
+  JSON.parse(readFileSync(resolve(__dirname, '../../../tests/fixtures/lw_text_contract.json'), 'utf-8')) as {
+    cases: { text: string; app: string; flow?: string }[];
+  }
+).cases;
+
+describe('text both readers of a block agree on', () => {
+  it.each(TEXTS)('$text', ({ text, app, flow }) => {
+    expect(applyLwEdit('statements:\n  - text: x\n', { kind: 'text', statement: 0, text })).toBe(app);
+    for (const written of [app, flow]) if (written) expect(parseYaml(written).statements[0].text).toBe(text);
+  });
+
+  it('drops what cannot be seen and keeps one kind of line end', () => {
+    const next = applyLwEdit(BLOCK, { kind: 'text', statement: 1, text: 'A\u0000 machine\u0007\r\nhas\ud800 one id.' });
+    expect(parseYaml(next).statements[1].text).toBe('A machine\nhas one id.');
+  });
+});
 
 describe('editing a statement on its card', () => {
   it('changes that sentence and leaves the rest of the block as it was, comments included', () => {

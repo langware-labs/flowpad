@@ -415,6 +415,17 @@ function parse(kind: LwBlockKind, source: string): LwBlock {
   return lastParse.block;
 }
 
+/** `source` after `change`, or `source` itself when the result would not be a block: an edit never breaks one. */
+function edited(kind: LwBlockKind, source: string, change: LwEdit): string {
+  try {
+    const next = applyLwEdit(source, change);
+    parse(kind, next);
+    return next;
+  } catch {
+    return source;
+  }
+}
+
 /**
  * Draw the card for `source`, and redraw it against the new source after an
  * edit of its own: the host skips the re-render its own commit would trigger
@@ -425,9 +436,12 @@ function parse(kind: LwBlockKind, source: string): LwBlock {
  */
 function draw(kind: LwBlockKind, source: string, host: HTMLElement, ctx: FenceRenderContext): void {
   const edit = (change: LwEdit) => {
-    const next = applyLwEdit(source, change);
+    const next = edited(kind, source, change);
     if (next === source) return;
-    ctx.commit(next);
+    if (!ctx.commit(next, source)) {
+      draw(kind, source, host, ctx);
+      return;
+    }
     draw(kind, next, host, ctx);
     // The delete button is gone with its row: hand focus to the document, so undo reaches the edit.
     if (change.kind === 'delete') ctx.focusDocument?.();

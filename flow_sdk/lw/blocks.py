@@ -120,6 +120,19 @@ class _Indented(yaml.SafeDumper):
         return super().increase_indent(flow, False)
 
 
+#: Text the app (YAML 1.2) reads as a number and PyYAML (YAML 1.1) would leave unquoted: ``1e3``, ``0o17``.
+_APP_NUMBER = re.compile(r"[-+]?(\.\d+|\d+(\.\d*)?)([eE][-+]?\d+)?|0o[0-7]+")
+
+
+def _represent_text(dumper: yaml.SafeDumper, value: str) -> yaml.Node:
+    """Text, quoted when the app would misread it. TS twin: ``fence-render/renderers/yaml-text.ts``;
+    both are held to ``tests/fixtures/lw_text_contract.json``."""
+    return dumper.represent_scalar("tag:yaml.org,2002:str", value, style="'" if _APP_NUMBER.fullmatch(value) else None)
+
+
+_Indented.add_representer(str, _represent_text)
+
+
 def render_block(spec: Any) -> str:
     """The block's text as it is stored, fence included. Field order is fixed; a field left at
     its default is not written."""

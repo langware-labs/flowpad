@@ -505,7 +505,15 @@ class FenceRenderNodeView implements NodeView {
   }
 
   /** An edit the card made, and has already drawn. */
-  private commit = (rawSource: string): void => this.write(rawSource, true);
+  private commit = (rawSource: string, from: string): boolean => {
+    if (!this.view.editable) return false;
+    if (from.replace(/\n+$/, '') !== this.node.textContent) {
+      this.scheduleRender(0);
+      return false;
+    }
+    this.write(rawSource, true);
+    return true;
+  };
 
   /**
    * Replace the fence's source text from inside the render pane.

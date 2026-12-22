@@ -154,8 +154,8 @@ export async function renderCardBlock(code: string, host: HTMLElement, ctx: Fenc
   const write: Write = (name, value) => {
     const next = applyCardEdit(current, name, value);
     if (next.trimEnd() === current.trimEnd()) return;
+    if (!ctx.commit(next, current)) return;
     current = next;
-    ctx.commit(next);
     void cardForm(next, ctx.host.documentProjectRoot()).then(
       (answer) => current === next && paintProblems(card, answer.problems),
       () => {},

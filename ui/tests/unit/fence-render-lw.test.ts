@@ -47,7 +47,10 @@ function render(
       documentProjectRoot: () => ('root' in overrides ? overrides.root! : '/repo'),
       projectRootById: () => null,
     },
-    commit: overrides.commit ?? (() => {}),
+    commit: (next) => {
+      overrides.commit?.(next);
+      return true;
+    },
     view: overrides.view,
   });
   return host;
@@ -233,6 +236,15 @@ statements:
     expect(host.querySelector('[data-testid^="lw-statement-delete-"]')).toBeNull();
   });
 
+  it('refuses an edit that would leave the block unreadable', () => {
+    const commit = vi.fn();
+    const anchored = 'tag: a\nstatements:\n  - text: &words One.\n  - text: *words\n';
+    const host = render('statements', anchored, { editable: true, commit });
+    host.querySelector<HTMLButtonElement>('[data-testid="lw-statement-delete-0"]')!.click();
+    expect(commit).not.toHaveBeenCalled();
+    expect(texts(host, 'lw-statement')).toHaveLength(2);
+  });
+
   it('offers neither in a read-only doc', () => {
     const host = render('statements', STATEMENTS);
     expect(host.querySelector('[data-testid="lw-statement-add"]')).toBeNull();
@@ -303,7 +315,7 @@ describe('a test-debug card', () => {
       editable: false,
       // No project root: the card draws what the block says and asks no index.
       host: { openFile: () => {}, previewFile, documentProjectRoot: () => null, projectRootById: () => null },
-      commit: () => {},
+      commit: () => true,
     });
     return host;
   };

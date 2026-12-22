@@ -1,0 +1,84 @@
+{
+ "about": "Text that a YAML 1.1 reader (flow, PyYAML) and a YAML 1.2 reader (the app) tell apart. `app` is what a card edit writes, `flow` what `flow tag put` writes; each side writes its own exactly and reads the other's back as `text`. Read by tests/unit/test_lw.py and ui/tests/unit/lw-edit.test.ts.",
+ "cases": [
+  {
+   "text": "Yes",
+   "app": "statements:\n  - text: \"Yes\"\n",
+   "flow": "tag: t\nstatements:\n  - text: 'Yes'"
+  },
+  {
+   "text": "off",
+   "app": "statements:\n  - text: \"off\"\n",
+   "flow": "tag: t\nstatements:\n  - text: 'off'"
+  },
+  {
+   "text": "2026-01-01",
+   "app": "statements:\n  - text: \"2026-01-01\"\n",
+   "flow": "tag: t\nstatements:\n  - text: '2026-01-01'"
+  },
+  {
+   "text": "1:30",
+   "app": "statements:\n  - text: \"1:30\"\n",
+   "flow": "tag: t\nstatements:\n  - text: '1:30'"
+  },
+  {
+   "text": "1_000",
+   "app": "statements:\n  - text: \"1_000\"\n",
+   "flow": "tag: t\nstatements:\n  - text: '1_000'"
+  },
+  {
+   "text": "=",
+   "app": "statements:\n  - text: \"=\"\n",
+   "flow": "tag: t\nstatements:\n  - text: '='"
+  },
+  {
+   "text": "1e3",
+   "app": "statements:\n  - text: \"1e3\"\n",
+   "flow": "tag: t\nstatements:\n  - text: '1e3'"
+  },
+  {
+   "text": "0o17",
+   "app": "statements:\n  - text: \"0o17\"\n",
+   "flow": "tag: t\nstatements:\n  - text: '0o17'"
+  },
+  {
+   "text": "a\tb",
+   "app": "statements:\n  - text: \"a\\tb\"\n",
+   "flow": "tag: t\nstatements:\n  - text: \"a\\tb\""
+  },
+  {
+   "text": "a b",
+   "app": "statements:\n  - text: \"a b\"\n"
+  },
+  {
+   "text": "a: b #c",
+   "app": "statements:\n  - text: \"a: b #c\"\n",
+   "flow": "tag: t\nstatements:\n  - text: 'a: b #c'"
+  },
+  {
+   "text": "before\n```\nafter",
+   "app": "statements:\n  - text: |-\n      before\n      ```\n      after\n",
+   "flow": "tag: t\nstatements:\n  - text: 'before\n\n      ```\n\n      after'"
+  },
+  {
+   "text": "---\nfoo",
+   "app": "statements:\n  - text: |-\n      ---\n      foo\n",
+   "flow": "tag: t\nstatements:\n  - text: '---\n\n      foo'"
+  },
+  {
+   "text": "  in\nx",
+   "app": "statements:\n  - text: |2-\n        in\n      x\n",
+   "flow": "tag: t\nstatements:\n  - text: '  in\n\n      x'"
+  },
+  {
+   "text": "שלום: 👩‍👩‍👧",
+   "app": "statements:\n  - text: \"שלום: 👩‍👩‍👧\"\n",
+   "flow": "tag: t\nstatements:\n  - text: 'שלום: 👩‍👩‍👧'"
+  },
+  {
+   "text": "C:\\x \"q\"",
+   "app": "statements:\n  - text: C:\\x \"q\"\n",
+   "flow": "tag: t\nstatements:\n  - text: C:\\x \"q\""
+  }
+ ]
+}

@@ -79,6 +79,13 @@ ProseMirror's own editable check, so nothing else stops a user editing a
 read-only document (the vibe display, any `view`-mode asset). `commit` refuses
 the write too, as defence in depth.
 
+`commit(next, from)` also takes the source the edit was made on. A card can be older than its block
+(the file was just rewritten on disk, or the YAML in the Code pane does not parse and the last good
+card is still shown); then nothing is written, the card is drawn again and `commit` answers `false`.
+Text a card writes goes through `renderers/yaml-text.ts`, which quotes what `flow` (YAML 1.1) would
+read as a boolean, a date or a number; `tests/fixtures/lw_text_contract.json` pins that both sides
+read the same text.
+
 ## The renderers
 
 **`mermaid`** draws diagrams, lazily importing a heavy dependency and

@@ -4,12 +4,13 @@ import json
 import threading
 from pathlib import Path
 
+import yaml
 from typer.testing import CliRunner
 
 from flow_sdk.assets.project_manifest import ensure_namespace
 from flow_sdk.cli.commands.tag_cmd import tag_app
 from flow_sdk.lw import collection as lw
-from flow_sdk.lw.blocks import parse_blocks, render_block, validate
+from flow_sdk.lw.blocks import parse_blocks, render_block, scan_fences, validate
 from flow_sdk.schema.data_spec.lw_spec import split_about
 
 REPO = Path(__file__).resolve().parents[2]
@@ -283,6 +284,15 @@ def test_block_validity_agrees_with_the_app(tmp_path):
         spec, problems = validate(case["kind"], case["body"])
         assert (spec is not None) == case["ok"], (case["name"], problems)
         assert bool(problems) != case["ok"], case["name"]
+
+
+def test_block_text_reads_the_same_in_the_app():
+    """The shared fixture, also read by ui/tests/unit/lw-edit.test.ts."""
+    for case in json.loads((REPO / "tests/fixtures/lw_text_contract.json").read_text(encoding="utf-8"))["cases"]:
+        assert yaml.safe_load(case["app"])["statements"][0]["text"] == case["text"], case
+        if "flow" in case:
+            spec, _ = validate("statements", {"tag": "t", "statements": [{"text": case["text"]}]})
+            assert scan_fences(render_block(spec), ("statements",))[0].body == case["flow"], case
 
 
 _BODY = "tag: t\nstatements:\n  - text: x\n"

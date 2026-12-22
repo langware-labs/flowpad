@@ -11,6 +11,7 @@ import { NO_HOST_SERVICES, type FenceHostServices } from '@src/components/milkdo
 import {
   clearFenceRenderers,
   registerFenceRenderer,
+  type FenceRenderContext,
 } from '@src/components/milkdown-editor/plugins/fence-render/registry';
 import { Schema, type Node as PMNode } from '@milkdown/prose/model';
 import { EditorState, TextSelection } from '@milkdown/prose/state';
@@ -282,7 +283,7 @@ describe('fence NodeView with a renderer', () => {
         tabLabel: 'Preview',
         render: (code, host, ctx) => {
           host.textContent = `rendered:${code}`;
-          if (code !== next) ctx.commit(next);
+          if (code !== next) ctx.commit(next, code);
         },
       });
     }
@@ -373,9 +374,9 @@ describe('fence NodeView with a renderer', () => {
      * write. Without this the field would be torn down mid-edit.
      */
     it('does not re-render the block in response to its own commit', async () => {
-      const render = vi.fn((code: string, host: HTMLElement, ctx: { commit: (s: string) => void }) => {
+      const render = vi.fn((code: string, host: HTMLElement, ctx: FenceRenderContext) => {
         host.textContent = `rendered:${code}`;
-        if (code === 'before') ctx.commit('after');
+        if (code === 'before') ctx.commit('after', code);
       });
       registerFenceRenderer({ language: 'stub', tabLabel: 'Preview', render });
 
@@ -483,6 +484,24 @@ describe('a renderer with extra views and a tag', () => {
     expect(render.mock.calls.at(-1)![0]).toBe('docs.new');
   });
 
+  it('refuses a write made from text the block no longer holds, and draws the card again', async () => {
+    let edit: FenceRenderContext['commit'] = () => false;
+    const render = vi.fn((_code: string, _host: HTMLElement, ctx: FenceRenderContext) => void (edit = ctx.commit));
+    registerFenceRenderer({ language: 'stub', tabLabel: 'Stub', render });
+    const v = mount(para('x'), fence('stub', 'old'));
+    await settle();
+    // The file was rewritten on disk; the card on screen is still the old one.
+    const at = v.state.doc.child(0).nodeSize + 1;
+    v.dispatch(v.state.tr.insertText('newer', at, at + 3));
+
+    expect(edit('old, edited', 'old')).toBe(false);
+    expect(v.state.doc.lastChild!.textContent).toBe('newer');
+    await settle();
+    expect(render.mock.calls.at(-1)![0]).toBe('newer');
+    expect(edit('newer, edited\n', 'newer\n')).toBe(true);
+    expect(v.state.doc.lastChild!.textContent).toBe('newer, edited');
+  });
+
   const order = (v: EditorView) => {
     const out: string[] = [];
     v.state.doc.forEach((n) => out.push(n.type.name));
@@ -534,8 +553,8 @@ describe('a renderer with extra views and a tag', () => {
     registerFenceRenderer({
       language: 'stub',
       tabLabel: 'Stub',
-      render: (_code, _host, ctx) => {
-        commit = (next) => ctx.commit(next);
+      render: (code, _host, ctx) => {
+        commit = (next) => void ctx.commit(next, code);
       },
       chrome: (code) => ({ views: code.split(' ').map((id) => ({ id, label: id })) }),
     });
