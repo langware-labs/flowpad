@@ -16,7 +16,9 @@ import asyncio
 import gc
 import json
 import os
+import time
 import tracemalloc
+import types
 import uuid
 from pathlib import Path
 from typing import Any
@@ -239,8 +241,9 @@ async def test_catch_up_walk_retains_nothing_for_unowned_sessions(walk_registry)
 
 @pytest.fixture
 def fine_clock(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A listing is reused at once, so a test does not wait for its folder to settle."""
-    monkeypatch.setattr(catch_up_mod, "_COARSE_MTIME_NS", 0, raising=False)
+    """A filesystem with a fine clock. Not a perfect one: Linux stamps a folder from its tick clock (up to 10 ms),
+    so a folder changed in the tick a pass started keeps the stamp that pass saw."""
+    monkeypatch.setattr(catch_up_mod, "_COARSE_MTIME_NS", 20_000_000, raising=False)
 
 
 @pytest.fixture
@@ -265,6 +268,9 @@ async def test_a_pass_with_no_change_lists_no_folder(walk_registry, fine_clock, 
     for i in range(5):
         _write_session(settings.claude_projects_dir / f"p{i}" / f"{uuid.uuid4()}.jsonl", str(uuid.uuid4()), turns=1)
         (settings.claude_projects_dir / f"p{i}" / "memory").mkdir()
+    # A minute later: every folder has settled.
+    later = time.time_ns() + 60_000_000_000
+    monkeypatch.setattr(catch_up_mod, "time", types.SimpleNamespace(time_ns=lambda: later))
     await catch_up_mod.full_scan()
 
     listed: list[str] = []

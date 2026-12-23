@@ -10465,6 +10465,7 @@ msgid "Could not change the allocation"
 msgstr "לא ניתן לשנות את ההקצאה"
 
 #: src/components/data-sources/ChannelBrowserLine.tsx
+#: src/components/footer/BrowserChip.tsx
 msgid "Could not change the browser"
 msgstr ""
 

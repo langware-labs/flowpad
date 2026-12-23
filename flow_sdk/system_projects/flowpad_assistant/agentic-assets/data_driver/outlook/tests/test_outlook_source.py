@@ -263,21 +263,26 @@ async def test_mail_deleted_or_archived_in_outlook_leaves_the_inbox_here(graph, 
     monkeypatch.setattr(DataDriver.loaded("outlook"), "credentials_for", _token("t"))
     source = make_data_source("outlook", config={"address": ME})
     await source.save()
-    now = datetime(2026, 11, 5, tzinfo=timezone.utc)
-    await sync_source(source, now=now)
-    # The projector is an event subscriber of the running app; a test places what was read itself.
-    for item in await SourceItem.get_all({"data_source_id": str(source.id)}):
-        await project_source_item(item, source=source, notify=False, announce=False)
+    # Its delta link names this test's server: a source left behind would be adopted, link and all, by the next
+    # test that connects the same mailbox.
+    try:
+        now = datetime(2026, 11, 5, tzinfo=timezone.utc)
+        await sync_source(source, now=now)
+        # The projector is an event subscriber of the running app; a test places what was read itself.
+        for item in await SourceItem.get_all({"data_source_id": str(source.id)}):
+            await project_source_item(item, source=source, notify=False, announce=False)
 
-    graph.move(1, "deleteditems")
-    graph.move(2, "archive")
-    report = await sync_source(await DataSource.get_one({"id": source.id}), now=now)
-    await drain_detached()  # the stream inbox recounts in a task of its own
+        graph.move(1, "deleteditems")
+        graph.move(2, "archive")
+        report = await sync_source(await DataSource.get_one({"id": source.id}), now=now)
+        await drain_detached()  # the stream inbox recounts in a task of its own
 
-    held = {item.external_id: item for item in await SourceItem.get_all({"data_source_id": str(source.id)})}
-    assert report.removed == 1 and sorted(held) == ["<m2@x.test>", "<m3@x.test>"]
-    archived = {}
-    for key, item in held.items():
-        message = await FlowMessage.get_one({"source_item_id": str(item.id)})
-        archived[key] = (await Conversation.get_one({"id": str(message.conversation_id)})).is_archived()
-    assert archived == {"<m2@x.test>": True, "<m3@x.test>": False}
+        held = {item.external_id: item for item in await SourceItem.get_all({"data_source_id": str(source.id)})}
+        assert report.removed == 1 and sorted(held) == ["<m2@x.test>", "<m3@x.test>"]
+        archived = {}
+        for key, item in held.items():
+            message = await FlowMessage.get_one({"source_item_id": str(item.id)})
+            archived[key] = (await Conversation.get_one({"id": str(message.conversation_id)})).is_archived()
+        assert archived == {"<m2@x.test>": True, "<m3@x.test>": False}
+    finally:
+        await source.delete()
