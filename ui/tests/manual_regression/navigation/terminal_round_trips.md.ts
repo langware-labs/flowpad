@@ -25,6 +25,7 @@ import {
   MOCK_MARKER,
   navigateTo,
   nothingToDisplaySightings,
+  switchSessionMode,
   toplogOn,
   type World,
 } from './_world';
@@ -84,7 +85,7 @@ test('a terminal survives every trip away and back', async ({ page }) => {
   await pinTerminalNode(page, world.processId);
   const firstVisitRequests = reruns.length;
 
-  const places: { name: string; address: string; path: string }[] = [
+  const places: { name: string; address: string; path: string; mode?: 'vibe' }[] = [
     {
       name: 'the report a terminal link opens (the 2026-09-27 repro)',
       address: `project/${world.projectId}/editor/markdown/vfs/compute_node-%40local${world.reportPath}`,
@@ -101,13 +102,16 @@ test('a terminal survives every trip away and back', async ({ page }) => {
       name: 'the same session in Vibe',
       address: `${processAddress}?viewMode=vibe`,
       path: `/vibe/agentic_process-${world.processId}`,
+      mode: 'vibe',
     },
     { name: 'the desktop', address: 'desktop', path: '/desktop' },
   ];
 
   for (const place of places) {
     await test.step(`→ ${place.name} → back`, async () => {
+      if (place.mode) await switchSessionMode(world.processId, place.mode);
       await navigateTo(page, place.address, place.path);
+      if (place.mode) await switchSessionMode(world.processId, 'advanced');
       await navigateTo(page, `${processAddress}?viewMode=advanced`, processPath);
 
       expect(await nothingToDisplaySightings(page), `"nothing to display" during ${place.name}`).toEqual([]);
