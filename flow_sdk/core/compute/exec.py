@@ -79,22 +79,12 @@ def flow_env() -> dict[str, str]:
     unset ``FLOW_INSTANCE`` means. PATH is left alone: a check such as "is python3 on PATH" must
     see the machine's PATH, not this install's.
 
-    Under the ``test`` instance, ``TestInstanceSettings`` defaults its sandbox to
-    ``<tempdir>/flowpad-test-<pid>`` when ``FLOWPAD_TEST_SANDBOX`` is unset. Exporting the parent's
-    sandbox alongside ``FLOW_INSTANCE=test`` keeps spawned children on the same ``.flow`` tree
-    instead of minting an isolated ``flowpad-test-<child_pid>`` directory.
+    What it takes to reach the same instance is the settings' own answer (``child_env``).
     """
     from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
-    from flow_sdk.instance_settings.test_settings import (  # noqa: PLC0415
-        ENV_FLOWPAD_TEST_SANDBOX,
-        TestInstanceSettings,
-    )
 
-    settings = get_instance_settings()
     script = Path(sys.executable).parent / ("flow.exe" if sys.platform == "win32" else "flow")
-    env = {"FLOW_INSTANCE": settings.instance_name, "FLOWPAD_PYTHON": sys.executable}
-    if isinstance(settings, TestInstanceSettings):
-        env[ENV_FLOWPAD_TEST_SANDBOX] = str(settings.user_home)
+    env = {**get_instance_settings().child_env(), "FLOWPAD_PYTHON": sys.executable}
     if script.exists():
         env["FLOWPAD_FLOW"] = str(script)
     return env

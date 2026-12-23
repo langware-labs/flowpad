@@ -11,6 +11,8 @@ import sys
 from flow_sdk.core.compute.exec import flow_env
 from flow_sdk.fs_store.operations.markdown_index import file_summaries_dir
 from flow_sdk.instance_settings import reset_instance_settings
+from flow_sdk.instance_settings.base_settings import BaseInstanceSettings
+from flow_sdk.instance_settings.test_settings import TestInstanceSettings
 
 
 def test_a_spawned_child_resolves_the_parents_file_summaries_dir(monkeypatch):
@@ -27,3 +29,15 @@ def test_a_spawned_child_resolves_the_parents_file_summaries_dir(monkeypatch):
     child = subprocess.check_output([sys.executable, "-c", code], env=env, text=True)
 
     assert child.strip().splitlines()[-1] == str(file_summaries_dir("an-entity"))
+
+
+def test_each_settings_says_what_a_child_inherits(monkeypatch, tmp_path):
+    monkeypatch.setenv("FLOW_HOME", str(tmp_path / ".flow"))
+    monkeypatch.setenv("FLOWPAD_TEST_SANDBOX", str(tmp_path / "sandbox"))
+
+    assert BaseInstanceSettings.from_env("prod").child_env() == {"FLOW_INSTANCE": "prod"}
+    sandboxed = TestInstanceSettings.from_env()
+    assert sandboxed.child_env() == {
+        "FLOW_INSTANCE": "test",
+        "FLOWPAD_TEST_SANDBOX": str(sandboxed.user_home),
+    }
