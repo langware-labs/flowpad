@@ -297,3 +297,19 @@ async def test_two_runs_of_one_channel_at_once_share_its_one_tab(managed, site):
     got = await asyncio.gather(*(browser_tabs.acquire("canary:chrome_debug-default", owner, f"{site}/chat") for _ in range(3)))
     assert len({t.target for t in got}) == len(await BrowserTab.owned_by(owner)) == 1
     assert _hosts(managed).count(browser_tabs.host_of(site)) == 1
+
+
+def _profiles(folder, last_used):
+    (folder / "Local State").write_text('{"profile": {"last_used": "%s"}}' % last_used)
+    return str(folder)
+
+
+def test_bringing_the_window_forward_never_asks_which_profile(tmp_path):
+    # A launch that names no profile makes a browser holding two show "Who's using Chrome?".
+    folder = _profiles(tmp_path, "Profile 1")
+    exe = "/Applications/Some Browser.app/Contents/MacOS/Some Browser"
+
+    assert agent_browser._front_launch(exe, folder, "", "mac", has_page=True) == []  # raised by pid, not launched
+    for os_name, has_page in (("mac", False), ("linux", True), ("windows", True)):
+        assert "--profile-directory=Profile 1" in agent_browser._front_launch(exe, folder, "", os_name, has_page=has_page)
+    assert agent_browser._front_launch(exe, str(tmp_path / "none"), "", "linux", has_page=True)[-1] == "--profile-directory=Default"

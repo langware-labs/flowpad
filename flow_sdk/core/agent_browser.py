@@ -119,12 +119,37 @@ def _window_process(port: int) -> Optional[tuple[str, str, int]]:
     return None
 
 
+def _last_profile(folder: str) -> str:
+    """The profile the browser on ``folder`` used last, as its own ``Local State`` names it; ``Default``
+    when it names none."""
+    try:
+        state = json.loads((Path(folder) / "Local State").read_text(encoding="utf-8"))
+        return str(state["profile"]["last_used"] or "Default")
+    except (OSError, ValueError, KeyError, TypeError):
+        return "Default"
+
+
+def _front_launch(exe: str, folder: str, url: str, os_name: str, *, has_page: bool) -> list[str]:
+    """The launch that brings the browser on ``folder`` to the front, as a command line; empty when none
+    is needed. It always names the profile used last: a launch naming none makes a browser that holds
+    several profiles show its profile picker. macOS raises the running process itself
+    (``_bring_to_front``), so there a window that already has a page is not launched again."""
+    from flow_sdk.core.browser_profiles import os_argv  # noqa: PLC0415
+
+    if os_name == "mac" and has_page and not url:
+        return []
+    # macOS opens the app bundle, not the program inside it.
+    app = next((parent for parent in Path(exe).parents if parent.suffix == ".app"), None) if os_name == "mac" else None
+    args = [f"--user-data-dir={folder}", f"--profile-directory={_last_profile(folder)}", *([url] if url else [])]
+    return os_argv(str(app or exe), args, os_name)  # type: ignore[arg-type]
+
+
 def _bring_to_front(port: int, url: str = "") -> None:
     """Put the window on ``port`` in front of the person, the same way on every OS: launch its
-    browser again on the same profile folder. The browser hands that launch to the window already
-    running on it, which opens a window and comes to the front — what a person gets
-    double-clicking the app. Raises ``AgentBrowserError``."""
-    from flow_sdk.core.browser_profiles import current_os, os_argv  # noqa: PLC0415
+    browser again on the same profile folder (``_front_launch``). The browser hands that launch to
+    the window already running on it, which opens a window and comes to the front — what a person
+    gets double-clicking the app. Raises ``AgentBrowserError``."""
+    from flow_sdk.core.browser_profiles import current_os  # noqa: PLC0415
     from flow_sdk.server.launch import start_detached_process  # noqa: PLC0415
 
     found = _window_process(port)
@@ -136,9 +161,8 @@ def _bring_to_front(port: int, url: str = "") -> None:
     if url and open_page(port, url):
         url = ""
     os_name = current_os()
-    # macOS opens the app bundle, not the program inside it.
-    app = next((parent for parent in Path(exe).parents if parent.suffix == ".app"), None) if os_name == "mac" else None
-    start_detached_process(os_argv(str(app or exe), [f"--user-data-dir={folder}", *([url] if url else [])], os_name))
+    if launch := _front_launch(exe, folder, url, os_name, has_page=bool(_pages(port))):
+        start_detached_process(launch)
     if os_name == "mac":
         # macOS hands that launch to the running window without activating it: raise that very
         # process (never the app by name — the person's own Chrome may be the same app).
