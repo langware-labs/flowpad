@@ -56,7 +56,7 @@ _task: asyncio.Task | None = None
 async def fast_scan() -> int:
     """Route every live session's transcript that is ahead of its cursor. Returns how many were routed."""
     from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415 -- cycle
-    from flow_sdk.request_context.foreground import yield_to_foreground  # noqa: PLC0415
+    from flow_sdk.foreground import yield_to_foreground  # noqa: PLC0415
 
     await yield_to_foreground()
     started = time.monotonic()
@@ -89,7 +89,7 @@ async def fast_scan() -> int:
 
 
 async def _loop() -> None:
-    from flow_sdk.request_context.foreground import mark_background_task  # noqa: PLC0415
+    from flow_sdk.foreground import mark_background_task  # noqa: PLC0415
 
     mark_background_task()
     while True:

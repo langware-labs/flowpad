@@ -1761,7 +1761,7 @@ class AgenticProcess(Entity):
         which a TUI repaints on resume and resize, so nothing after the composer is read: a quoted
         "401" in the history is not a refusal. Detection only reports; it never stops the worker."""
         from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import strip_pty_controls
-        from flow_sdk.request_context.foreground import mark_background_task, yield_to_foreground
+        from flow_sdk.foreground import mark_background_task, yield_to_foreground
 
         mark_background_task()
         await yield_to_foreground()
@@ -1817,7 +1817,7 @@ class AgenticProcess(Entity):
             proc.launch_failure = None
             # The prompt left the screen: the worker is at its composer.
             proc.apply_status(StatusEvent.LAUNCH_CLEARED, worker_alive=True)
-        from flow_sdk.request_context.foreground import yield_to_foreground
+        from flow_sdk.foreground import yield_to_foreground
 
         await yield_to_foreground()
         await proc.save()
@@ -8920,7 +8920,7 @@ class AgenticProcess(Entity):
         locale = None
         project = resolved_project if (resolved_project and resolved_project.id == self.project_id) else None
         if self.project_id and project is None:
-            from flow_sdk.request_context.foreground import get_scoped_read_cache  # noqa: PLC0415
+            from flow_sdk.foreground import get_scoped_read_cache  # noqa: PLC0415
 
             _cache = get_scoped_read_cache()
             if _cache is not None:
@@ -8942,7 +8942,7 @@ class AgenticProcess(Entity):
         # (``resolve_worker_language``) instead of fetching the project again.
         object.__setattr__(self, "_project_locale", locale)
         if project is not None:
-            from flow_sdk.request_context.foreground import get_scoped_read_cache  # noqa: PLC0415
+            from flow_sdk.foreground import get_scoped_read_cache  # noqa: PLC0415
 
             _cache = get_scoped_read_cache()
             if _cache is not None:
@@ -9970,7 +9970,7 @@ class AgenticProcess(Entity):
             shell_kwargs["id"] = shell_id
         shell = Shell(**shell_kwargs)
         if not shell_id:
-            from flow_sdk.request_context.foreground import get_scoped_read_cache
+            from flow_sdk.foreground import get_scoped_read_cache
 
             if defer_save:
                 shell.__dict__["_pending_attach_cn"] = cn

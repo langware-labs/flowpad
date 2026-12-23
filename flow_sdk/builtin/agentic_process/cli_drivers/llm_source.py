@@ -379,7 +379,7 @@ async def _inventory(worker_type: str) -> tuple[list[Candidate], Any]:
         fetch_hub_llm_endpoints,
         get_hub_llm_endpoint,
     )
-    from flow_sdk.request_context.foreground import get_scoped_read_cache
+    from flow_sdk.foreground import get_scoped_read_cache
 
     _cache = get_scoped_read_cache()
     _canon_kind = worker_capability_kind(worker_type)
@@ -401,7 +401,9 @@ async def _inventory(worker_type: str) -> tuple[list[Candidate], Any]:
     bound = get_hub_llm_endpoint()
     endpoints = await fetch_hub_llm_endpoints(cached_only=True)
     # One SQLite read for both api_key rows and the harness device row instead of two full scans.
-    all_local_endpoints = await LLMEndpoint.get_all()
+    all_local_endpoints = await LLMEndpoint.get_all(
+        {"match": {"op": "$IN", "operands": ["kind", [LLMEndpointKind.API_KEY.value, LLMEndpointKind.DEVICE.value]]}}
+    )
     rows = {
         ep.secret_name: ep
         for ep in all_local_endpoints
@@ -506,7 +508,7 @@ async def resolve_constraint(scope: LLMScope) -> Constraint | None:
         )
 
     from flow_sdk.builtin.project import Project
-    from flow_sdk.request_context.foreground import get_scoped_read_cache
+    from flow_sdk.foreground import get_scoped_read_cache
 
     project = None
     if scope.project_id:
@@ -920,7 +922,7 @@ async def check_unchecked_login(worker_type: str) -> None:
     )
     from flow_sdk.builtin.capability import Capability  # noqa: PLC0415
     from flow_sdk.core.status import LoginState, harness_install, login_state  # noqa: PLC0415
-    from flow_sdk.request_context.foreground import get_scoped_read_cache  # noqa: PLC0415
+    from flow_sdk.foreground import get_scoped_read_cache  # noqa: PLC0415
 
     _cache = get_scoped_read_cache()
     _canon_kind = worker_capability_kind(worker_type)

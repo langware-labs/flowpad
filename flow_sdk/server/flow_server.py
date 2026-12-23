@@ -102,7 +102,7 @@ class FlowServer:
         app = FastAPI(lifespan=self._build_lifespan())
 
         # 4. Middleware (added in reverse execution order)
-        from flow_sdk.request_context.foreground import ForegroundPriorityMiddleware
+        from flow_sdk.foreground import ForegroundPriorityMiddleware
 
         from .middleware.acting_agent_middleware import ActingAgentMiddleware
         from .middleware.caller_middleware import CallerMiddleware

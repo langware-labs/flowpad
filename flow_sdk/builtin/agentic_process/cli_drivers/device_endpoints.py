@@ -113,7 +113,7 @@ async def device_endpoint_rows() -> list:
 async def device_tiers(worker_type: str) -> dict[str, str]:
     """The sizes and custom names the user set on *worker_type*'s device login; ``{}`` when none."""
     from flow_sdk.builtin.llm_endpoint import LLMEndpoint  # noqa: PLC0415
-    from flow_sdk.request_context.foreground import get_scoped_read_cache  # noqa: PLC0415
+    from flow_sdk.foreground import get_scoped_read_cache  # noqa: PLC0415
 
     cache = get_scoped_read_cache()
     cache_key = ("device_tiers", worker_type)

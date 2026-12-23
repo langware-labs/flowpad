@@ -415,7 +415,7 @@ async def start_recovery_task(interval_seconds: int = 5) -> None:
         return
 
     async def _loop() -> None:
-        from flow_sdk.request_context.foreground import mark_background_task, yield_to_foreground  # noqa: PLC0415
+        from flow_sdk.foreground import mark_background_task, yield_to_foreground  # noqa: PLC0415
 
         mark_background_task()
         logger.info("pty-recovery: watchdog started (interval %ss)", interval_seconds)

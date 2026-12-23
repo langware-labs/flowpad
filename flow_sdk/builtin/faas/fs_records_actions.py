@@ -1274,7 +1274,7 @@ class FsRecordsActionsMixin:
         won: another waiter may take the slot first.
         """
         from flow_sdk.core.network.resource_tracker import broadcast_progress  # noqa: PLC0415
-        from flow_sdk.request_context.foreground import suspend_foreground_priority  # noqa: PLC0415
+        from flow_sdk.foreground import suspend_foreground_priority  # noqa: PLC0415
 
         activity = None
         while True:

@@ -40,7 +40,7 @@ _PREFS_CACHE: dict[str, tuple[int, int, dict[str, Any]]] = {}
 
 def _load_prefs_dict() -> dict[str, Any] | None:
     from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
-    from flow_sdk.request_context.foreground import get_scoped_read_cache  # noqa: PLC0415
+    from flow_sdk.foreground import get_scoped_read_cache  # noqa: PLC0415
 
     path = get_instance_settings().instance_dir / "preferences.json"
     path_key = str(path)

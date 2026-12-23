@@ -429,6 +429,8 @@ def _require_tag(name: str) -> str:
 
 
 class Entity(DBEntity):
+    #: The text this object last wrote to FTS5. Private, so it is never part of what makes two rows equal.
+    _last_fts_key: tuple[str | None, ...] | None = None
     env_vars: SerializeAsAny[EntityEnvVars[EnvVar] | None] = Field(default=None)
     # Auth projection for the requesting caller — computed per request, never
     # another machine's business. EntityField (not APIField) keeps it off the API
@@ -1567,10 +1569,10 @@ class Entity(DBEntity):
         if not entry.has_content:
             return False
         fts_key = (entry.entity_type, entry.name, entry.title, entry.description, entry.content)
-        if self.__dict__.get("_last_fts_key") == fts_key:
+        if self._last_fts_key == fts_key:
             return False
         await self._fts_write(entry)
-        self.__dict__["_last_fts_key"] = fts_key
+        self._last_fts_key = fts_key
         return True
 
     async def on_activated(self) -> None:

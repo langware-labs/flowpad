@@ -61,7 +61,7 @@ async def credentials_in_scope(project: Optional["Project"]) -> CredentialPairs:
     from flow_sdk.builtin.asset_placement import root_for_scope  # noqa: PLC0415
     from flow_sdk.builtin.credential import Credential  # noqa: PLC0415
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
-    from flow_sdk.request_context.foreground import get_scoped_read_cache  # noqa: PLC0415
+    from flow_sdk.foreground import get_scoped_read_cache  # noqa: PLC0415
 
     _cache = get_scoped_read_cache()
     _cache_key = ("credentials_in_scope", str(getattr(project, "id", "") or ""))
@@ -285,7 +285,7 @@ async def resolve_attached_secrets(
     A variable the deployment points at a vault (``secrets.active.VAULT_REFS_VAR``,
     the deploy's vault choice) is read from that vault and wins over a stored value.
     """
-    from flow_sdk.request_context.foreground import get_scoped_read_cache  # noqa: PLC0415
+    from flow_sdk.foreground import get_scoped_read_cache  # noqa: PLC0415
     from flow_sdk.secrets.active import read_deployment_refs  # noqa: PLC0415
 
     _cache = get_scoped_read_cache() if placement is None else None

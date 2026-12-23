@@ -156,7 +156,7 @@ async def _resolve(records: list[dict], remaining: dict[Path, None]) -> None:
     if not records:
         return
     from flow_sdk.flowpad_types.vendors import vendor_by  # noqa: PLC0415
-    from flow_sdk.request_context.foreground import yield_to_foreground  # noqa: PLC0415
+    from flow_sdk.foreground import yield_to_foreground  # noqa: PLC0415
     from flow_sdk.transcript_streamer import transcript_streamer_registry as registry  # noqa: PLC0415
 
     parsed = [r for r in records if "error" not in r]

@@ -351,7 +351,7 @@ async def _mirror_to_rows(discovered: dict[str, CapabilityValue]) -> None:
     """
     from flow_sdk.builtin.capability import Capability
     from flow_sdk.core.capabilities.registry import get_capability_registry
-    from flow_sdk.request_context.foreground import yield_to_foreground
+    from flow_sdk.foreground import yield_to_foreground
 
     registry = get_capability_registry()
     for kind, value in discovered.items():

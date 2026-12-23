@@ -216,7 +216,7 @@ async def test_start_pty_reloads_process_inside_open_lock_and_applies_session_ov
     expected = ApiSuccessResponse(data={"shell_id": "fresh-shell"})
     calls = []
 
-    async def fake_perform_open(self, instruction, visible, retry=False):
+    async def fake_perform_open(self, instruction, visible, retry=False, **_kwargs):
         calls.append((self, instruction, visible, retry, self.session_id))
         return expected
 
@@ -262,7 +262,7 @@ async def test_start_pty_saves_unsaved_process_before_locked_reload():
     from flow_sdk.responses.response import ApiSuccessResponse
     expected = ApiSuccessResponse(data={"id": "proc-unsaved-open"})
 
-    async def fake_perform_open(self, instruction, visible, retry=False):
+    async def fake_perform_open(self, instruction, visible, retry=False, **_kwargs):
         return expected
 
     with patch.object(AgenticProcess, "get_by_id", new_callable=AsyncMock, side_effect=[None, fresh]) as get_by_id, \

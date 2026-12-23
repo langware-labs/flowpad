@@ -38,7 +38,7 @@ from flow_sdk.fs_store.indexer.roots import resolve_project_id_for_cwd
 from flow_sdk.schema.data_spec.activity_spec import MAX_ERROR_SAMPLE
 from flow_sdk.fs_store.path_owners import PathOwnerIndex
 from flow_sdk.fs_store.record_types import RecordType
-from flow_sdk.request_context.foreground import (
+from flow_sdk.foreground import (
     is_foreground_request,
     should_yield_to_foreground,
     yield_to_foreground,

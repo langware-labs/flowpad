@@ -1347,7 +1347,7 @@ async def _index_system_project_markdowns(projects: list[Project]) -> None:
         root = Path(mount)
         base = root / "docs"
         if base.is_dir():
-            from flow_sdk.request_context.foreground import yield_to_foreground  # noqa: PLC0415
+            from flow_sdk.foreground import yield_to_foreground  # noqa: PLC0415
 
             for md_path in base.rglob("*.md"):
                 await yield_to_foreground()
@@ -1400,7 +1400,7 @@ async def _index_system_project_markdowns(projects: list[Project]) -> None:
 
     if fts_entries:
         try:
-            from flow_sdk.request_context.foreground import yield_to_foreground  # noqa: PLC0415
+            from flow_sdk.foreground import yield_to_foreground  # noqa: PLC0415
 
             driver = get_db_driver()
             if hasattr(driver, "fts_upsert"):
@@ -1425,7 +1425,7 @@ async def index_system_content() -> None:
     threshold. Every step is idempotent; each is best-effort so one failure
     doesn't abort the rest.
     """
-    from flow_sdk.request_context.foreground import mark_background_task, yield_to_foreground  # noqa: PLC0415
+    from flow_sdk.foreground import mark_background_task, yield_to_foreground  # noqa: PLC0415
 
     mark_background_task()
     try:

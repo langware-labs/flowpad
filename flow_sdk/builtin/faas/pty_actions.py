@@ -546,7 +546,7 @@ class PtyActionsMixin:
                 from flow_sdk.core.entity.entity_model import Entity
 
                 if _re.match(rf"^{UUID_PATTERN}$", str(record.id), _re.I):
-                    from flow_sdk.request_context.foreground import get_scoped_read_cache
+                    from flow_sdk.foreground import get_scoped_read_cache
 
                     _rcache = get_scoped_read_cache()
                     existing_shell = _rcache.get(("shell_by_id", str(record.id))) if _rcache is not None else None

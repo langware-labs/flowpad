@@ -98,7 +98,7 @@ async def test_held_reads_true_and_never_mints():
 # ── P6: the three per-process registries in agentic_process ─────────────────
 
 
-async def _fake_perform_open(self, instruction, visible, retry=False):
+async def _fake_perform_open(self, instruction, visible, retry=False, **_kwargs):
     # The stand-in ``tests/unit/test_agentic_open_concurrency.py`` uses; the lock
     # around it (``start_pty``) is the real code.
     from flow_sdk.builtin.agentic_process import session_status as ss

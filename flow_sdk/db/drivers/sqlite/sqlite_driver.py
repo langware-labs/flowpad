@@ -594,7 +594,7 @@ class SQLiteDBDriver(DBDriver):
                 self._max_json_int_cache[(cached_type, field_name)] = val
 
     def _get_write_lock(self):
-        from flow_sdk.request_context.foreground import PriorityAsyncLock  # noqa: PLC0415
+        from flow_sdk.foreground import PriorityAsyncLock  # noqa: PLC0415
 
         loop = asyncio.get_running_loop()
         lock = self._write_locks.get(loop)
@@ -1680,7 +1680,7 @@ class SQLiteDBDriver(DBDriver):
         return next_val
 
     def _scoped_cache_put(self, row: "EntitySchema | _CachedEntityRow") -> None:
-        from flow_sdk.request_context.foreground import get_scoped_read_cache  # noqa: PLC0415
+        from flow_sdk.foreground import get_scoped_read_cache  # noqa: PLC0415
 
         cache = get_scoped_read_cache()
         if cache is None:
@@ -1696,7 +1696,7 @@ class SQLiteDBDriver(DBDriver):
             cache[("sqlite_row_by_uname", driver_key, snap.type, snap.uname)] = snap
 
     def _scoped_cache_evict(self, *entity_ids: str) -> None:
-        from flow_sdk.request_context.foreground import get_scoped_read_cache  # noqa: PLC0415
+        from flow_sdk.foreground import get_scoped_read_cache  # noqa: PLC0415
 
         cache = get_scoped_read_cache()
         if cache is None:
@@ -1708,7 +1708,7 @@ class SQLiteDBDriver(DBDriver):
                 cache.pop(("sqlite_row_by_uname", driver_key, prev.type, prev.uname), None)
 
     def _scoped_cache_clear_driver(self) -> None:
-        from flow_sdk.request_context.foreground import get_scoped_read_cache  # noqa: PLC0415
+        from flow_sdk.foreground import get_scoped_read_cache  # noqa: PLC0415
 
         cache = get_scoped_read_cache()
         if cache is None:
@@ -1719,7 +1719,7 @@ class SQLiteDBDriver(DBDriver):
 
     async def save(self, entity: DBBaseRecord, owner: TypeId | None = None) -> DBBaseRecord:
         """Save entity (create or update)."""
-        from flow_sdk.request_context.foreground import get_scoped_read_cache  # noqa: PLC0415
+        from flow_sdk.foreground import get_scoped_read_cache  # noqa: PLC0415
 
         async with self._session_ctx() as session:
             if PROVEN_NEW_ROW.get() == str(entity.id):
@@ -2362,7 +2362,7 @@ class SQLiteDBDriver(DBDriver):
 
     async def get_by_prop(self, property_key: str, property_value: str, entity_type: str) -> Optional[DBBaseRecord]:
         """Get entity by property value."""
-        from flow_sdk.request_context.foreground import get_scoped_read_cache  # noqa: PLC0415
+        from flow_sdk.foreground import get_scoped_read_cache  # noqa: PLC0415
 
         et = entity_type.lower()
         cache = get_scoped_read_cache()

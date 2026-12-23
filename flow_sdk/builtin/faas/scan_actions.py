@@ -509,7 +509,7 @@ class ScanActionsMixin:
         from flow_sdk.builtin.agentic_process.cli_drivers import factory
         from flow_sdk.builtin.agentic_process.cli_drivers.claude import ClaudeAgentOptions
         from flow_sdk.flowpad_types.enums import ProcessKind, WorkerType
-        from flow_sdk.request_context.foreground import (
+        from flow_sdk.foreground import (
             clear_scoped_read_cache,
             get_scoped_read_cache,
             scoped_read_cache,
@@ -998,7 +998,7 @@ class ScanActionsMixin:
             # claim a session_id without ever writing a JSONL, leaving the
             # next ``/prompt`` to land on a stale session and emit nothing.
             if visible:
-                from flow_sdk.request_context.foreground import get_scoped_read_cache
+                from flow_sdk.foreground import get_scoped_read_cache
 
                 _pending_cache = get_scoped_read_cache() if _defer_initial_save else None
                 _pending_key = ("pending_new_entity", process.get_type().lower(), str(process.id))

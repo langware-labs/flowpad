@@ -14,7 +14,7 @@ from flow_sdk.builtin.faas.compute_node import ComputeNode
 from flow_sdk.db.drivers.db_driver import DBConfig
 from flow_sdk.db.drivers.sqlite.sqlite_driver import SQLiteDBDriver
 from flow_sdk.preferences import _PREFS_CACHE, read_instance_pref
-from flow_sdk.request_context.foreground import (
+from flow_sdk.foreground import (
     PriorityAsyncLock,
     clear_scoped_read_cache,
     foreground_request,

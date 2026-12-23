@@ -667,7 +667,7 @@ async def _process_project(process: "AgenticProcess"):
 
 async def _process_project_cached(process: "AgenticProcess"):
     """Reuse the project ``get_project()`` just fetched when it still matches ``process.project_id``."""
-    from flow_sdk.request_context.foreground import get_scoped_read_cache  # noqa: PLC0415
+    from flow_sdk.foreground import get_scoped_read_cache  # noqa: PLC0415
 
     project_id = getattr(process, "project_id", None)
     cached = getattr(process, "__dict__", {}).get("_project_entity")

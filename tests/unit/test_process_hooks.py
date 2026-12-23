@@ -539,7 +539,7 @@ async def test_each_worker_launch_entry_prepares_once_with_runtime_parity(
 
     shell = Shell()
 
-    async def get_shell(_self):
+    async def get_shell(_self, **_kwargs):
         return shell
 
     monkeypatch.setattr(AgenticProcess, "_get_or_create_shell", get_shell)

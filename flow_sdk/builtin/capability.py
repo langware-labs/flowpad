@@ -239,7 +239,7 @@ class Capability(Entity):
     async def get_by_kind(
         cls, kind: str, scope_type: str | None = None, scope_id: str | None = None
     ) -> "Capability | None":
-        from flow_sdk.request_context.foreground import get_scoped_read_cache  # noqa: PLC0415
+        from flow_sdk.foreground import get_scoped_read_cache  # noqa: PLC0415
 
         cache = get_scoped_read_cache()
         cache_key = ("capability_by_kind", kind, scope_type, scope_id)

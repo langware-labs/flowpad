@@ -49,9 +49,8 @@ async def fts_driver(tmp_path):
     from flow_sdk.schema.entity_factory import type_registry
 
     cfg = DBConfig()
-    driver = SQLiteDBDriver.__new__(SQLiteDBDriver)
+    driver = SQLiteDBDriver(cfg)
     driver.registry = type_registry
-    driver.config = cfg
     driver.session_factory = session_factory
     driver.engine = engine
 
