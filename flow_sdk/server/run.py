@@ -36,8 +36,9 @@ if sys.platform == "win32":
 # Boot progress before the heavy imports, not after them. stderr is the server
 # log, and the monitor / desktop gate extend their wait for a slow boot only
 # while that log grows — an import phase that logs nothing would look hung.
-from flow_sdk import boot_progress
+from flow_sdk import boot_progress, log_writer
 
+log_writer.install()  # before anything takes hold of sys.stderr
 boot_progress.start(sys.stderr)
 
 import uvicorn
@@ -267,6 +268,7 @@ def _stop_turns_on_exit() -> None:
 
         note_shutdown()  # first: what ends from here on was cut by the app closing
         stop_prompt_workers()
+        log_writer.finish()  # uvicorn ends the process by raising the signal again, which skips atexit
         original(self, sig, frame)
 
     uvicorn.Server.handle_exit = handle_exit
