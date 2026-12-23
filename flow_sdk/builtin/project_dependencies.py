@@ -461,11 +461,13 @@ def _own_identities(root: Path, project_id: Optional[str] = None) -> set[str]:
         from flow_sdk.fs_store.origin.git_origin import GitOrigin  # noqa: PLC0415
         from flow_sdk.utils.git import find_project_root, git_remote_url  # noqa: PLC0415
 
-        # The key is the repo's origin alone: one ``git remote`` read, not ``for_asset_path``'s
+        # The key is the repo's origin and the project's place in it (a project in a subfolder is not
+        # the repo around it, which it may depend on): one ``git remote`` read, not ``for_asset_path``'s
         # branch, HEAD and per-asset commit reads (27-40 ms -> 8-11 ms a call, same key).
         repo = find_project_root(str(root))
         url = git_remote_url(repo) if repo else None
-        own = GitOrigin.from_url(url, rel_path=".") if url else None
+        rel = Path(root).resolve().relative_to(repo).as_posix() if repo else "."
+        own = GitOrigin.from_url(url, rel_path=rel) if url else None
         if own is not None:
             out.add(f"git:{own.key()}")
     except Exception:  # noqa: BLE001
@@ -834,12 +836,14 @@ async def _resolve(
         identity = _identity(dep, base)
         if identity in seen:
             # Transitively a repeat is the normal shape of a graph (a diamond, a cycle).
-            # Declared twice in THIS project's own file it is a mistake worth naming.
+            # Declared twice in THIS project's own file it is a mistake worth naming. The project
+            # naming itself is a no-op: it is already here, with nothing to link.
             if via is None:
                 first = declared_by.get(identity)
-                states.append(state("invalid", reason=(
-                    f"the same source as {first!r}" if first else "this is the project itself"
-                )))
+                states.append(
+                    state("invalid", reason=f"the same source as {first!r}") if first
+                    else state("ready", reason="this is the project itself")
+                )
             continue
         seen.add(identity)
         declared_by[identity] = dep.name if via is None else f"{via}/{dep.name}"
