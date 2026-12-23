@@ -325,11 +325,12 @@ async def hand_over(
             await HubProxy.call("PUT", BuiltinEntityType.TASK, task.id, payload=stamps, strict=True)
     except HubError:
         if not was_remote and task.remote:
-            # The invite failed after the create stored ``stamps``: restore the prior ones (nobody else has
-            # access yet) and announce the latched ``remote=True`` so the UI stops showing a local task.
+            # The invite failed after the create stored ``stamps``: restore the prior ones (the hub grants
+            # the role before it emails, so the assignee may already hold access) and announce the latched
+            # ``remote=True`` so the UI stops showing a local task.
             try:
-                await HubProxy.call("PUT", BuiltinEntityType.TASK, task.id, payload=prior_stamps)
-            except Exception as revert_err:  # noqa: BLE001
+                await HubProxy.call("PUT", BuiltinEntityType.TASK, task.id, payload=prior_stamps, strict=True)
+            except HubError as revert_err:
                 logger.warning("[task-assign] could not revert hub stamps after refused invite: %s", revert_err)
             await task.notify_updated()
         raise

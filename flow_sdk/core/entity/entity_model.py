@@ -2454,6 +2454,7 @@ class Entity(DBEntity):
             if e.status_code != 409:
                 raise
             await self.confirm_hub_row_is_ours()
+            await self._apply_to_existing_hub_row(with_create or {})
 
         # ``remote`` is opt-in per subclass. Flip it when present so callers
         # can branch on it. Subclasses without the field stay unchanged.
@@ -2469,6 +2470,10 @@ class Entity(DBEntity):
         if recursive:
             await self._share_children()
         return self
+
+    async def _apply_to_existing_hub_row(self, with_create: dict) -> None:
+        """A create answered 409 applied none of its body: a type whose ``with_create`` keys must
+        still reach the row writes them here. No-op here."""
 
     def _adopt_hub_created(self, created: dict) -> None:
         """Take what the hub stamped on the row it just created (its create answer). No-op here."""

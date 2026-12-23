@@ -163,6 +163,14 @@ class Task(ProjectedFields, Entity):
             await task_changes.record(saved, before)
         return saved
 
+    async def _apply_to_existing_hub_row(self, with_create: dict) -> None:
+        """A first share whose reply was lost is answered 409 on the retry: write the assignee stamps the
+        create body carried onto the row, before anyone is invited to it. Raises ``HubError``."""
+        from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+
+        if with_create:
+            await HubProxy.call("PUT", self.get_type(), str(self.id), payload=with_create, strict=True)
+
     # ── the task's links: context edges, nothing else (docs/collab/task-model.md) ──
     #: The private entry naming the session that asked for the task — where its news is answered.
     REPORTER_SESSION: ClassVar[str] = "reporter_session"
