@@ -6,8 +6,8 @@
     python3 -I build_list.py set    <items.json> <n> <status> [--where TEXT] [--note TEXT] [--shot FILE]
     python3 -I build_list.py report <items.json>
 
-`make` turns the mock row into one item per thing owed -- in the tree's walk order, per screen: the screen itself,
-its state, each change, each decision, each action that goes somewhere. It refuses a mock that is not `approved`,
+`make` turns the mock row into one item per thing owed -- per screen, as the walk first reaches it: the screen itself,
+its state, each change, each decision, each button that opens something. It refuses a mock that is not `approved`,
 a tree with problems, and a comment nobody answered. A rejected change is not an item. With `--existing` (a
 re-approval after a redraw) an item whose mock content did not change keeps its status; a changed or new one
 starts again at `todo`. It prints the rows (the summary goes to stderr): pipe them into
@@ -51,19 +51,19 @@ def _sig(*parts) -> str:
 
 
 def sections(html: str) -> dict:
-    """Each screen's own HTML (`<section data-step="id">` up to the next one), so a redrawn screen changes its sig.
+    """Each screen's own HTML (`<section data-screen="id">` up to the next one), so a redrawn screen changes its sig.
     The last screen ends at the page's last `</section>`: what follows is the journey bar, not a drawing."""
-    marks = [(m.start(), m.group(1)) for m in re.finditer(r"<section\b[^>]*\bdata-step=\"([^\"]+)\"", html)]
+    marks = [(m.start(), m.group(1)) for m in re.finditer(r"<section\b[^>]*\bdata-screen=\"([^\"]+)\"", html)]
     ends = [start for start, _ in marks[1:]] + [html.rfind("</section>") + len("</section>")]
     return {sid: html[start:end] for (start, sid), end in zip(marks, ends)}
 
 
-def _votes(comments: list) -> dict:
-    """(step, change) -> the reviewer's latest verdict on that change. `comments` are feedback values."""
+def _votes(comments: list, screen_of: dict) -> dict:
+    """(screen, change) -> the reviewer's latest verdict on that change, whichever node of the screen it was given on."""
     latest: dict = {}
     for f in sorted(comments, key=lambda f: f.get("created") or ""):
         if f.get("change"):
-            latest[(f.get("step"), f["change"])] = f
+            latest[(screen_of.get(f.get("node")), f["change"])] = f
     return latest
 
 
@@ -76,7 +76,7 @@ def unanswered(comments: list) -> list:
         text = (f.get("text") or "").strip()
         plain_vote = f.get("change") and (PLAIN_VERDICT.match(text) or text == (f.get("choice") or None))
         if f.get("status") != "addressed" and not plain_vote:
-            out.append(f"{f.get('step')}: {text[:80]}")
+            out.append(f"{f.get('node')}: {text[:80]}")
     return out
 
 
@@ -95,46 +95,47 @@ def make(row: dict, feedback: list, html: str = "", existing: list | None = None
     if waiting:
         raise Refused(f"{len(waiting)} comment(s) are not addressed -- answer them on the mock first:\n  - " + "\n  - ".join(waiting))
 
-    votes, html_of = _votes(comments), sections(html)
+    screens, nodes = {s["id"]: s for s in compiled["screens"]}, compiled["nodes"]
+    votes, html_of = _votes(comments, {n["id"]: n["screen"] for n in nodes}), sections(html)
     answers = {f["decision"]: f for f in comments if f.get("decision")}
-    by_id = {n["id"]: n for n in compiled["screens"]}
     items, not_built = [], []
 
-    def add(kind, n, ref_id, title, *content):
-        items.append({"kind": kind, "step": n["id"], "ref": ref_id, "title": title, "sig": _sig(kind, n["id"], ref_id, title, *content)})
+    def add(at, kind, ref_id, text, *content):   # the numbers in the label stay out of the sig: a node added elsewhere moves them, not the item
+        sid, label = at
+        items.append({"kind": kind, "screen": sid, "ref": ref_id, "title": f"{label}: {text}", "sig": _sig(kind, sid, ref_id, text, *content)})
 
-    for n in compiled["screens"]:
-        label = f"Screen {n['num']} \"{n['title']}\""
-        add("screen", n, None, f"{label}: the same place in the product, the same layout, controls and words as the mock",
-            n.get("scenario"), n.get("note"), n.get("tag"), n.get("persona"), n.get("device"), html_of.get(n["id"]))
-        if n["state"]:
-            add("state", n, None, f"{label}: reached for real with " + ", ".join(f"{k}={v}" for k, v in n["state"].items()))
-        for c in n.get("changes") or []:
-            vote = votes.get((n["id"], c["id"])) or {}
+    for sid in dict.fromkeys(n["screen"] for n in nodes):   # as the walk first reaches them
+        s, shown = screens[sid], [n for n in nodes if n["screen"] == sid]
+        at = sid, f"Screen {', '.join(n['num'] for n in shown)} \"{s['title']}\""
+
+        add(at, "screen", None, "the same place in the product, the same layout, controls and words as the mock",
+            s["title"], s.get("scenario"), s.get("note"), s.get("tag"), s.get("persona"), s.get("device"), html_of.get(sid))
+        states = dict.fromkeys(", ".join(f"{k}={v}" for k, v in n["state"].items()) for n in shown if n["state"])
+        if states:
+            add(at, "state", None, "reached for real with " + "; and with ".join(states))
+        for c in s.get("changes") or []:
+            vote = votes.get((sid, c["id"])) or {}
             if vote.get("vote") == "no":
-                not_built.append(f"{n['num']} {c['id']} \"{c.get('title')}\": rejected")
+                not_built.append(f"{s['title']} {c['id']} \"{c.get('title')}\": rejected")
                 continue
             picked = f" -- option picked: {vote['choice']}" if vote.get("choice") else ""
-            add("change", n, c["id"], f"{label}: change {c['id']} \"{c.get('title')}\"{picked}", c, vote.get("choice"))
-        for d in n.get("decisions") or []:
+            add(at, "change", c["id"], f"change {c['id']} \"{c.get('title')}\"{picked}", c, vote.get("choice"))
+        for d in s.get("decisions") or []:
             answer = (answers.get(d["id"]) or {}).get("text")
             says = f"answered: {answer}" if answer else f"not answered -- build what the mock shows ({d.get('shown') or 'as drawn'})"
-            add("decision", n, d["id"], f"{label}: decision {d['id']} \"{d.get('question')}\" {says}", d, answer)
-        for a in n.get("actions") or []:
-            to = by_id.get(a.get("to"))
-            if not to:
-                continue
-            control = "the journey continues" if a.get("id") == tree.BAR_NEXT else f"\"{a.get('label')}\""
-            kind = "" if a.get("kind") == "main" else f" [{a.get('kind')}{': ' + a['when'] if a.get('when') else ''}]"
-            add("action", n, a.get("id"), f"{label}: {control} goes to {to['num']} \"{to['title']}\"{kind}", a)
+            add(at, "decision", d["id"], f"decision {d['id']} \"{d.get('question')}\" {says}", d, answer)
+        for b in s.get("buttons") or []:
+            if b.get("opens"):
+                when = next((nodes[k + 1]["when"] for k, n in enumerate(nodes[:-1]) if n["screen"] == sid and n["highlight"] == b["id"] and nodes[k + 1]["when"]), None)
+                add(at, "button", b["id"], f"\"{b.get('label')}\" opens \"{screens[b['opens']]['title']}\"" + (f" ({when})" if when else ""), b)
 
     kept = {}
     for old in existing or []:
         i = tree.mock_input(old)
-        kept[(i.get("kind"), i.get("step"), i.get("ref"))] = i
+        kept[(i.get("kind"), i.get("screen"), i.get("ref"))] = i
     rows = []
     for k, item in enumerate(items, start=1):
-        old = kept.get((item["kind"], item["step"], item["ref"])) or {}
+        old = kept.get((item["kind"], item["screen"], item["ref"])) or {}
         # Where it lives rarely moves with a redraw, so it is always kept; the proof is kept only for unchanged content.
         keep = ("where", "status", "note", "shot") if old.get("sig") == item["sig"] else ("where",)
         carried = {f: old[f] for f in keep if old.get(f) is not None}
@@ -180,9 +181,9 @@ def set_item(rows: list, n: int, status: str, where: str | None = None, note: st
         raise Refused(f"no item {n}")
     if status not in STATUSES:
         raise Refused(f"status {status!r} is not one of {list(STATUSES)}")
-    steps = list(dict.fromkeys(i["step"] for i in items))
+    screens = list(dict.fromkeys(i["screen"] for i in items))
     if status in ("built", "matches"):
-        behind = [i for i in items if steps.index(i["step"]) < steps.index(item["step"]) and _open(i)]
+        behind = [i for i in items if screens.index(i["screen"]) < screens.index(item["screen"]) and _open(i)]
         if behind:
             raise Refused(f"item {behind[0]['n']} ({behind[0]['title']}) is on an earlier screen and still "
                           f"{behind[0].get('status')} -- finish that screen first")

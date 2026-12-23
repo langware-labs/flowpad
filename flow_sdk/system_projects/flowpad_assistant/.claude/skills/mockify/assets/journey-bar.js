@@ -8,12 +8,11 @@
     set(k, v) { try { sessionStorage.setItem('mockify:' + k, JSON.stringify(v)); } catch { /* no storage here */ } },
   };
   const docStyle = document.createElement('style');
-  // Hints mark the mock's OWN controls, so they live in the page: a soft accent glow on the control that
-  // leads to the expected next screen, a faint dashed ring on any other control that moves the journey.
-  // box-shadow, not outline: a screen's own outlines (an open decision) stay as they are.
-  docStyle.textContent = `[data-step][hidden]{display:none!important}
-    .mk-next{box-shadow:0 0 0 3px color-mix(in srgb,var(--mk-hint,#8b5cf6) 45%,transparent),0 0 14px 2px color-mix(in srgb,var(--mk-hint,#8b5cf6) 35%,transparent)!important;border-radius:6px;animation:mk-glow 2.4s ease-in-out 3}
-    .mk-path{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--mk-hint,#8b5cf6) 35%,transparent)!important;border-radius:6px}
+  // The hint marks the mock's OWN control, so it lives in the page: a soft accent glow on the one button the node lights.
+  // box-shadow, not outline: a screen's own outlines (an open decision) stay as they are. The inner line is there for a
+  // control that fills a clipping box (a row in a card): whatever is drawn outside it is cut off.
+  docStyle.textContent = `[data-screen][hidden]{display:none!important}
+    .mk-next{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--mk-hint,#8b5cf6) 80%,transparent),0 0 0 3px color-mix(in srgb,var(--mk-hint,#8b5cf6) 45%,transparent),0 0 14px 2px color-mix(in srgb,var(--mk-hint,#8b5cf6) 35%,transparent)!important;border-radius:6px;animation:mk-glow 2.4s ease-in-out 3}
     @keyframes mk-glow{50%{box-shadow:0 0 0 3px color-mix(in srgb,var(--mk-hint,#8b5cf6) 20%,transparent)}}
     @media (prefers-reduced-motion:reduce){.mk-next{animation:none}}
     [data-dead]{opacity:.55;cursor:not-allowed!important}
@@ -24,7 +23,7 @@
     html.mk-picking,html.mk-picking *{cursor:crosshair!important}
     [data-change].mk-off{display:none!important}
     [data-change].mk-anchor{display:inline-block;width:1px;min-height:1em;vertical-align:middle}
-    [data-step] [data-change].mk-was{outline:2px solid #cf222e!important;outline-offset:3px!important;background-color:rgba(207,34,46,.09)!important;border-radius:4px}
+    [data-screen] [data-change].mk-was{outline:2px solid #cf222e!important;outline-offset:3px!important;background-color:rgba(207,34,46,.09)!important;border-radius:4px}
     .mk-roomy{margin-top:30px!important;margin-bottom:12px!important}
     .mk-pin.mk-quiet{opacity:0;pointer-events:none}
     .mk-off-chip{position:fixed;left:50%;transform:translateX(-50%);pointer-events:auto;cursor:pointer;background:#1F6FEB;color:#fff;font:700 12.5px system-ui,sans-serif;padding:6px 14px;border-radius:999px;box-shadow:0 4px 14px rgba(31,111,235,.45)}
@@ -66,24 +65,24 @@
   document.head.append(docStyle);
   if ((store.get('view') || 'diff') !== 'diff') document.documentElement.classList.add('mk-clean');
 
-  // ── changes on today (v3): every screen is the product today; a step's `changes` are pinned on it ──
+  // ── changes on today (v3): every screen is the product today; a screen's `changes` are pinned on it ──
   // In the screen: the today element carries data-change="<id>"; its suggested version is a
   // <template data-change-after="<id>"> next to it (empty = the element goes). mode 'screen' changes open `to`.
-  const rev = {};                       // "<step>:<change>" → revealed
+  const rev = {};                       // "<screen>:<change>" → revealed
   // diff (default): today in red AND the suggestion in green, side by side · today: the screen as it is · after: only the suggestion
   let view = store.get('view') || 'diff';
   const allMode = true;   // every change of an existing screen is shown; `view` says how
-  const pinMoved = store.get('pinMoved') || {};   // "<step>:<change>" → {dx, dy}: where the reviewer dragged a pin                  // Today | All is global: All reveals every change on every screen
+  const pinMoved = store.get('pinMoved') || {};   // "<screen>:<change>" → {dx, dy}: where the reviewer dragged a pin                  // Today | All is global: All reveals every change on every screen
   const chPins = document.createElement('div');
   chPins.className = 'mk-pins'; chPins.setAttribute('data-mockify', '');
   document.body.append(chPins);
   // a NEW screen (tag "new") is all new: it carries no change annotation. The tag never decides the walk.
   const changesOf = (st) => (st && st.tag !== 'new' && st.changes) || [];
   const isNew = (st) => !!st && st.tag === 'new';
-  const secOf = (st) => st && document.querySelector(`[data-step="${CSS.escape(st.id)}"]`);
+  const secOf = (st) => st && document.querySelector(`[data-screen="${CSS.escape(st.screen)}"]`);
   function setRev(st, c, on) {
     const sec = secOf(st); if (!sec || c.mode === 'screen') return;
-    rev[st.id + ':' + c.id] = on;
+    rev[st.screen + ':' + c.id] = on;
     const q = CSS.escape(c.id);
     sec.querySelectorAll(`[data-mk-after="${q}"]`).forEach((e) => e.remove());
     const els = [...sec.querySelectorAll(`[data-change="${q}"]`)];
@@ -103,7 +102,7 @@
       if (view === 'diff') kids.forEach(roomy);
     });
   }
-  const isRev = (st, c) => !!rev[st.id + ':' + c.id];
+  const isRev = (st, c) => !!rev[st.screen + ':' + c.id];
   // where a pin sits: the revealed version, else the today element, else a column at the left
   function pinAt(sec, c, k) {
     const q = CSS.escape(c.id);
@@ -118,16 +117,17 @@
     return { x: Math.max(16, Math.min(innerWidth - 16, cx)), y: Math.max(16, Math.min(innerHeight - 70, cy)) };
   }
 
-  // The mock tree (assets/mock-tree.js, compiled by scripts/tree.py): the screens in DFS order. Next, Back, Restart,
-  // the hash, a data-next click and the screens list all move through window.mock -- the bar only paints.
+  // The walk (assets/mock-tree.js, compiled by scripts/tree.py): nodes in order, each showing a screen with one button
+  // lit. window.mock holds the ONE position. The bar paints it and passes clicks and keys on; it never moves by itself.
   const mock = window.mock;
   if (!mock) { console.error('mockify: no window.mock -- build the page with build_mock.py (it inlines mock-tree.js and MOCKIFY.tree)'); return; }
-  const J = mock.screens;          // {id, app, title, tag, num, depth, via_kind, when, state, actions[], changes[], decisions[], note?, expect?[]}
-  let cur = 0;
+  const J = mock.nodes.map((n) => ({ ...mock.screenOf(n), ...n }));   // a node with its screen's fields: id is the node's, `screen` the screen's
+  const SCREENS = mock.screens.map((s) => ({ ...s, screen: s.id }));
+  const here = () => J[mock.index];
   const data = { sdk: null, mock: null, mocksDs: null, fbDs: null, rows: [], error: '' };
   const openRows = () => data.rows.filter((r) => r.input.status === 'open');
   const sentRows = () => data.rows.filter((r) => r.input.status !== 'open');
-  const stepRows = () => data.rows.filter((r) => r.input.step === J[cur]?.id);
+  const nodeRows = () => data.rows.filter((r) => r.input.node === here()?.id);
   // Approval: the mock is the contract from then on. A verdict with nothing to say (Approved / Yes / the option
   // picked) asks nothing of the builder; every other comment that is not `addressed` blocks approving.
   const isApproved = () => data.mock?.input.status === 'approved';
@@ -143,30 +143,34 @@
   // Any new comment or verdict on an approved mock reopens it: what was approved is no longer the whole story.
   const reopenIfApproved = () => (isApproved() ? setApproval(false) : undefined);
 
-  const isBranch = (s) => s.via_kind === 'branch' || s.via_kind === 'alt';
-  const find = (id) => mock.indexOf(id);   // -1 when there is no such screen
+  const isSide = (s) => s.depth > 0;
+  const find = (id) => mock.indexOf(id);   // -1 when there is no such node
+  const openScreen = (id) => mock.go(mock.firstOf(id)?.id);   // a change card names a screen: the first node that shows it
   const show = (id) => {
-    document.querySelectorAll('[data-step]').forEach((el) => { el.hidden = el.dataset.step !== id; });
-    window.mockifyFit?.();   // build_mock's fit: the shown screen fills the frame
+    document.querySelectorAll('[data-screen]').forEach((el) => { el.hidden = el.dataset.screen !== id; });
+    markHints();
+    window.mockifyFit?.();   // build_mock's fit: the shown screen fills the frame, with the lit button inside it
+    const r = lit?.getBoundingClientRect();
+    if (r && (r.top < 0 || r.bottom > innerHeight)) lit.scrollIntoView({ block: 'center', inline: 'nearest' });
   };
-  // Paint the screen the tree is on. Every move goes through window.mock; this is its one listener.
+  // Paint the node the walk is on. Every move goes through window.mock; this is its one listener.
   const paint = (record = true) => {
-    if (!J.length) return;
-    cur = mock.index;
-    const id = J[cur].id;
+    if (!J.length) return render();
+    const id = here().id;
+    tip?.remove();
     if (open.startsWith('change:')) { open = ''; panel.hidden = true; }   // a change belongs to its screen
     if (typeof hoverEl !== 'undefined' && mini) { mini = null; hoverEl.hidden = true; }
     if (record && location.hash.slice(1) !== id) history.pushState(null, '', location.href.split('#')[0] + '#' + id);   // absolute: a <base> on another origin makes a bare '#id' cross-origin, and pushState throws
-    show(id);
+    show(here().screen);
     if (typeof nextIx !== 'undefined') nextIx = 0;
-    if (allMode) changesOf(J[cur]).forEach((c) => { if (!isRev(J[cur], c)) setRev(J[cur], c, true); });
+    if (allMode) changesOf(here()).forEach((c) => { if (!isRev(here(), c)) setRev(here(), c, true); });
     render();
     contrast();
   };
 
   // ── the host: a shadow root, so the mock's CSS and the bar's never touch ──
   const host = document.createElement('div');
-  host.setAttribute('data-mockify', '');
+  host.setAttribute('data-mockify', 'bar');
   const place = (x, y) => {
     const w = host.offsetWidth || 300, h = host.offsetHeight || 40;
     x = Math.max(0, Math.min(innerWidth - w, x));
@@ -221,7 +225,7 @@
     .badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--mk-accent); color: var(--mk-accent-fg); font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
     .execute { height: 32px; padding: 0 14px; font-weight: 700; border-radius: 999px; background: var(--mk-accent); color: var(--mk-accent-fg); }
     .execute:disabled { opacity: .45; cursor: default; }
-    .ptools { display: flex; gap: 4px; margin: -2px 28px 8px 0; padding-bottom: 8px; border-bottom: 1px solid color-mix(in srgb, var(--mk-muted) 35%, transparent); }
+    .ptools { display: flex; flex-wrap: wrap; gap: 4px; margin: -2px 28px 8px 0; padding-bottom: 8px; border-bottom: 1px solid color-mix(in srgb, var(--mk-muted) 35%, transparent); }
     .pupdated { font-size: 11px; color: var(--mk-muted); margin: -4px 2px 8px; }
     .ptools .tb.on { border-color: var(--mk-accent); color: var(--mk-accent); }
     [hidden] { display: none !important; }
@@ -257,7 +261,6 @@
       .nav, .nav .lbl { display: inline-flex; font-size: 16px; font-weight: 700; }
       .panel, .panel.wide { left: 0 !important; right: 0 !important; width: auto; max-height: 60vh; }
       .panel.up, .panel.down { top: auto !important; bottom: calc(100% + 6px) !important; }
-      .ptools { flex-wrap: wrap; }
     }
     @media (max-width: 360px) { .exec-lbl { display: none; } }
     .panel { position: absolute; left: 0; width: min(420px, calc(100vw - 16px)); max-height: 70vh; overflow: auto; background: var(--mk-bg); color: var(--mk-fg);
@@ -274,10 +277,10 @@
     .panel .close:hover { background: var(--mk-soft); color: var(--mk-fg); }
     .panel h4:first-of-type { padding-right: 28px; }
     .panel h4 { margin: 4px 2px 8px; font-weight: 700; font-size: 11px; color: var(--mk-muted); text-transform: uppercase; letter-spacing: .06em; }
-    .row { display: flex; gap: 8px; width: 100%; padding: 6px 8px; border-radius: 8px; align-items: baseline; }
+    .row { display: flex; gap: 8px; width: 100%; padding: 6px 8px; border-radius: 8px; align-items: baseline; white-space: normal; text-align: start; }
     .row:hover { background: var(--mk-soft); } .row.on { background: var(--mk-soft); font-weight: 700; }
     .row .num { color: var(--mk-muted); min-width: 1.6em; margin-right: 4px; flex: none; font-variant-numeric: tabular-nums; }
-    .row.br { padding-left: 30px; } .row small { color: var(--mk-muted); margin-left: auto; padding-left: 12px; }
+    .row .press { color: var(--mk-muted); } .row small { color: var(--mk-muted); margin-left: auto; padding-left: 12px; flex: none; }
     .note { color: var(--mk-muted); margin: 0 2px 10px; white-space: pre-wrap; }
     textarea { all: unset; box-sizing: border-box; display: block; width: 100%; min-height: 76px; padding: 8px 10px; border: 1.5px solid var(--mk-muted); border-radius: 8px; white-space: pre-wrap; color: var(--mk-fg); }
     textarea:focus { border-color: var(--mk-accent); }
@@ -313,42 +316,28 @@
   const bar = $('.bar'), panel = $('.panel');
   bar.classList.toggle('guide', GUIDE);
 
-  // ── next-step hints: which controls on this screen move the journey, and which one goes onward ──
-  // A control names where it leads with data-next="<step id>"; the one leading onward glows, the rest ring.
+  // ── the highlight: the ONE button this node lights, the way to the next node ──
+  // A control says which of the screen's buttons it is with data-button="<button id>". No lit button → the bar's Next glows.
   let hints = store.get('hints') !== false;
-  let marked = [], hintKey = '';
-  const warned = new Set();
-  function markHints(force = false) {
-    const key = `${cur}|${hints}|${J.length}`;
-    if (!force && key === hintKey) return;
-    hintKey = key;
-    marked.forEach((el) => el.classList.remove('mk-next', 'mk-path'));
-    marked = [];
-    $('.next').classList.remove('hint');
-    if (!hints || !J.length) return;
-    const screen = document.querySelector(`[data-step="${CSS.escape(J[cur].id)}"]`) || document.body;
-    const onward = mock.canNext ? J[cur + 1].id : null;   // where Next goes: the next screen of the walk
-    screen.querySelectorAll('[data-next]').forEach((el) => {
-      if (el.closest('[hidden], [data-mockify]')) return;
-      const to = el.dataset.next;
-      if (find(to) < 0) { if (!warned.has(to)) { warned.add(to); console.warn(`mockify: data-next="${to}" names no step`); } return; }
-      el.classList.add(to === onward ? 'mk-next' : 'mk-path');
-      marked.push(el);
-    });
-    if (onward && !marked.some((el) => el.classList.contains('mk-next'))) $('.next').classList.add('hint');
+  let lit = null;
+  function markHints() {
+    const n = here(), sec = hints && n?.highlight ? secOf(n) : null;
+    const el = sec ? [...sec.querySelectorAll(`[data-button="${CSS.escape(n.highlight)}"]`)].find((e) => e.getClientRects().length) || null : null;
+    if (el !== lit) { lit?.classList.remove('mk-next'); el?.classList.add('mk-next'); lit = el; }
+    $('.next').classList.toggle('hint', hints && mock.canNext && !el);
   }
   // ── guide: the instruction sits beside the control to press, and a step that may not apply can be passed ──
   const skipTo = (i) => (J[i]?.skip ? J.slice(i + 1).find((x) => !x.skip) || null : null);
-  $('.skip').onclick = () => { const past = skipTo(cur); if (past) mock.go(past.id); };
+  $('.skip').onclick = () => { const past = skipTo(mock.index); if (past) mock.go(past.id); };
   const callout = Object.assign(document.createElement('div'), { className: 'mk-callout', hidden: true });
   callout.setAttribute('data-mockify', '');
   if (GUIDE) document.body.append(callout);
   function drawCallout() {
     if (!GUIDE) return;
-    const el = marked.find((e) => e.classList.contains('mk-next')), s = J[cur];
+    const el = lit, s = here();
     callout.hidden = !el || !s?.do || bar.classList.contains('min');
     if (callout.hidden) return;
-    callout.innerHTML = `<b>${cur + 1}</b>${esc(s.do)}`;
+    callout.innerHTML = `<b>${mock.index + 1}</b>${esc(s.do)}`;
     const r = el.getBoundingClientRect(), w = callout.offsetWidth, h = callout.offsetHeight, gap = 10;
     // beside the control, on the side that has room; a control as wide as the screen gets it just above
     const side = r.right + gap + w <= innerWidth - 8 ? r.right + gap : r.left - gap - w >= 8 ? r.left - gap - w : null;
@@ -356,7 +345,7 @@
     const y = side === null ? (r.top - h - gap >= 8 ? r.top - h - gap : r.bottom + gap) : r.top + r.height / 2 - h / 2;
     callout.style.left = `${x}px`; callout.style.top = `${Math.max(8, y)}px`;
   }
-  // data-next works on its own: a click on such a control moves the journey (no onclick needed).
+  // A click on a data-button control is passed to the walk, which knows where that button leads.
   // Any other control on a screen is not part of the mock: say so where it was clicked, never a silent no-op.
   // Every app script is stripped, so nothing on a screen is live: anything that LOOKS clickable is inert.
   const inert = (t, screen) => {
@@ -379,20 +368,21 @@
   };
   document.addEventListener('click', (e) => {
     if (e.target.closest('[data-mockify]') || picking) return;
-    const el = e.target.closest('[data-next]');
-    if (el) { e.preventDefault(); window.mockifyGo(el.dataset.next); return; }
-    const screen = e.target.closest('[data-step]');
+    const screen = e.target.closest('[data-screen]');
+    if (screen && e.detail > 1) { e.preventDefault(); return; }   // the second press of a double click was meant for the screen before
+    const el = e.target.closest('[data-button]');
+    if (el) { e.preventDefault(); if (!mock.click(el.dataset.button)) deadTip(el); return; }
     const dead = screen && !e.target.closest('[data-live]') && inert(e.target, screen);
     if (dead) { e.preventDefault(); deadTip(dead); }
   });
   let open = '';
   let panelKey = '';   // what the open panel last drew: re-drawn only when this changes
-  const panelState = () => open.startsWith('change:') ? `c|${open}|${cur}|${data.rows.length}` : open === 'feedback'
-    ? `f|${cur}|${!!data.fbDs}|${stepRows().map((r) => r.key + r.version).join()}`
-    : open === 'save' ? `v|${data.mock?.version}` : open === 'approve' ? `a|${data.mock?.version}|${data.rows.map((r) => r.key + r.version).join()}` : open === 'send' ? `s|${data.rows.map((r) => r.key + r.version).join()}` : `${open}|${cur}|${J.length}`;
+  const panelState = () => open.startsWith('change:') ? `c|${open}|${mock.index}|${data.rows.length}` : open === 'feedback'
+    ? `f|${mock.index}|${!!data.fbDs}|${nodeRows().map((r) => r.key + r.version).join()}`
+    : open === 'save' ? `v|${data.mock?.version}` : open === 'approve' ? `a|${data.mock?.version}|${data.rows.map((r) => r.key + r.version).join()}` : open === 'send' ? `s|${data.rows.map((r) => r.key + r.version).join()}` : `${open}|${mock.index}|${J.length}`;
   const setPanel = (p) => { open = p; renderPanel(); };
   const NO_DRAFT = { text: '', decision: '', image: '', anchor: null, shot: '' };
-  const cdraft = {};   // "<step>:<change>" → { vote, choice, text } being written
+  const cdraft = {};   // "<screen>:<change>" → { vote, choice, text } being written
   let draft = { ...NO_DRAFT };
   const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -426,7 +416,7 @@
   const multiApp = () => new Set(J.map((s) => s.app)).size > 1;
   function crumbs() {
     const out = [];
-    J.forEach((s, i) => { if (isBranch(s)) return; const last = out[out.length - 1]; if (!last || last.app !== s.app) out.push({ app: s.app, from: i }); });
+    J.forEach((s, i) => { if (isSide(s)) return; const last = out[out.length - 1]; if (!last || last.app !== s.app) out.push({ app: s.app, from: i }); });
     return out;
   }
   // Whose screen this is, and on what: every screen says it; a switch between people is flashed.
@@ -441,16 +431,16 @@
   function guideWhere(s) {
     // the reader's bar: what to do here, how far along, and the way past a step that may not apply
     $('.step').textContent = s.do || s.title;
-    $('.n').innerHTML = `<span class="count">${cur + 1} of ${J.length}</span>`;
-    const past = skipTo(cur);
+    $('.n').innerHTML = `<span class="count">${mock.index + 1} of ${J.length}</span>`;
+    const past = skipTo(mock.index);
     $('.skip').hidden = !past;
     if (past) $('.skip').textContent = `${s.skip} Skip to ${find(past.id) + 1}`;
   }
   function reviewWhere(s) {
-    $('.step').innerHTML = `<span class="stag ${isNew(s) ? 'new' : 'ex'}">${isNew(s) ? 'NEW' : 'EXISTING'}</span>` + esc((isBranch(s) ? '↳ ' : '') + s.title);
+    $('.step').innerHTML = `<span class="stag ${isNew(s) ? 'new' : 'ex'}">${isNew(s) ? 'NEW' : 'EXISTING'}</span>` + esc(s.title);
     const multi = multiApp();
     let on = -1; const cs = crumbs();
-    cs.forEach((c, k) => { if (c.from <= cur && (!isBranch(s) || c.app === s.app)) on = k; });
+    cs.forEach((c, k) => { if (c.from <= mock.index && (!isSide(s) || c.app === s.app)) on = k; });
     const trail = cs.map((c, k) => (k === on ? `<span class="on">${esc(c.app)}</span>` : esc(c.app))).join(' ▸ ');
     const w = whoOf(s), switched = lastWho !== null && w.id !== lastWho;
     lastWho = w.id;
@@ -458,13 +448,13 @@
       : `<span class="who${switched ? ' switch' : ''}" title="${esc([w.label, w.device].filter(Boolean).join(' · '))} — whose screen this is, on what">${esc([w.label, w.device].filter(Boolean).join(' · '))}</span>`;
     if (switched) setTimeout(() => $('.who')?.classList.remove('switch'), 1400);
     $('.n').innerHTML = who + (multi ? `<span class="trail">${trail}</span><span class="count">·</span>` : '')
-      + `<span class="count">${J.some(isBranch) ? `${s.num} · ` : ''}${cur + 1} of ${J.length}</span>`
+      + `<span class="count">${J.some(isSide) ? `${s.num} · ` : ''}${mock.index + 1} of ${J.length}</span>`
       + (isApproved() ? `<span class="count" title="Approved ${esc((data.mock.input.approved_at || '').slice(0, 10))} — the mock is the contract">· ✓ approved</span>` : '');
   }
   function render() {
-    if (allMode && J[cur]) changesOf(J[cur]).forEach((c) => { if (!isRev(J[cur], c)) setRev(J[cur], c, true); });
+    if (allMode && here()) changesOf(here()).forEach((c) => { if (!isRev(here(), c)) setRev(here(), c, true); });
     if (!J.length) { $('.step').textContent = data.error || 'Loading the mock…'; $('.n').textContent = ''; return; }
-    const s = J[cur];
+    const s = here();
     if (GUIDE) guideWhere(s); else reviewWhere(s);
     $('.back').disabled = !mock.canBack;
     $('.next').disabled = !mock.canNext;
@@ -478,11 +468,11 @@
     drawCallout();
   }
   function latestVote(st, c) {
-    const r = data.rows.filter((x) => x.input.step === st.id && x.input.change === c.id).sort((a, b) => (a.input.created < b.input.created ? 1 : -1))[0];
+    const r = data.rows.filter((x) => J[find(x.input.node)]?.screen === st.screen && x.input.change === c.id).sort((a, b) => (a.input.created < b.input.created ? 1 : -1))[0];
     return r ? r.input : null;
   }
   function drawChanges() {
-    const st = J[cur], cs = changesOf(st), sec = secOf(st);
+    const st = here(), cs = changesOf(st), sec = secOf(st);
     $('.chg').hidden = !cs.length;   // the diff switch belongs to a screen that has changes (a NEW screen has none)
     {
       const nRev = cs.filter((c) => c.mode !== 'screen' && isRev(st, c)).length, nPlace = cs.filter((c) => c.mode !== 'screen').length;
@@ -537,7 +527,7 @@
         const d0 = chPins.childElementCount;
         label(now || was, 'new scr', `+${n} ↗`, `Change ${n} · opens a NEW screen — ${c.title}`, c, k, v);
         const d = chPins.children[d0];
-        if (d && c.to) d.ondblclick = (e) => { e.stopPropagation(); closeMini(); window.mockifyGo(c.to); };
+        if (d && c.to) d.ondblclick = (e) => { e.stopPropagation(); closeMini(); openScreen(c.to); };
         return;
       }
       if (was) label(was, 'old', `−${n}`, `Change ${n} · ${count(wasAll)} ${now ? 'replaced' : 'removed'} — ${c.title}`, c, k, v);
@@ -564,7 +554,7 @@
     clearTimeout(hideT);
     if (mini && mini.c === c.id && !hoverEl.hidden) return;
     const v = latestVote(st, c) || {};
-    mini = { st: st.id, c: c.id, vote: v.vote || 'yes', choice: v.choice || '', text: v.text && !/^(Yes|No|Approved|Rejected)$/.test(v.text) ? v.text : '', dirty: false };
+    mini = { c: c.id, vote: v.vote || 'yes', choice: v.choice || '', text: v.text && !/^(Yes|No|Approved|Rejected)$/.test(v.text) ? v.text : '', dirty: false };
     const where = c.mode === 'screen' ? '<button class="mk-open" style="background:none;border:0;color:#7ee787;font:700 12px system-ui;cursor:pointer;padding:0">Open the new screen ↗</button>' : 'Red is today, green the suggestion';
     hoverEl.innerHTML = `<button class="mk-x" title="Close">✕</button><b>${k + 1} · ${esc(c.title)}</b>`
       + `<div class="mk-tags">${c.type ? `<span>${esc(c.type)}</span>` : ''}${(c.mode === 'screen' ? 'new screen' : 'in place') !== c.type ? `<span>${c.mode === 'screen' ? 'new screen' : 'in place'}</span>` : ''}</div>`
@@ -574,7 +564,7 @@
       + `<textarea placeholder="Comment (optional)"></textarea><div class="mk-row"><span class="mk-hint">${where}</span><button class="mk-sv"${!data.fbDs || !data.mock ? ' disabled title="Feedback is off here"' : ''}>Save</button></div>`;
     hoverEl.querySelector('textarea').value = mini.text;
     const opener = hoverEl.querySelector('.mk-open');
-    if (opener) opener.onclick = (e) => { e.stopPropagation(); closeMini(); window.mockifyGo(c.to); };
+    if (opener) opener.onclick = (e) => { e.stopPropagation(); closeMini(); openScreen(c.to); };
     const paint = () => { hoverEl.querySelector('.mk-ok').classList.toggle('on', mini.vote === 'yes'); hoverEl.querySelector('.mk-rj').classList.toggle('on', mini.vote === 'no');
       hoverEl.querySelectorAll('.mk-op button').forEach((b) => b.classList.toggle('on', b.dataset.o === mini.choice)); };
     paint();
@@ -591,10 +581,10 @@
       const o = t.closest('[data-o]'); if (o) { mini.choice = mini.choice === o.dataset.o ? '' : o.dataset.o; mini.dirty = true; paint(); return; }
       if (t.closest('.mk-sv')) {
         mini.text = hoverEl.querySelector('textarea').value.trim();
-        const input = { mock: data.mock.ref, step: st.id, change: c.id, vote: mini.vote, text: mini.text || (mini.vote === 'yes' ? 'Approved' : 'Rejected'), status: 'open', created: new Date().toISOString() };
+        const input = { mock: data.mock.ref, node: here().id, change: c.id, vote: mini.vote, text: mini.text || (mini.vote === 'yes' ? 'Approved' : 'Rejected'), status: 'open', created: new Date().toISOString() };
         if (mini.choice) input.choice = mini.choice;
         t.disabled = true;
-        try { await data.fbDs.append([{ key: `${CFG.key}-${st.id}-${c.id}-${Date.now().toString(36)}`, input }]); await Promise.all([reopenIfApproved(), refresh()]); closeMini(); }
+        try { await data.fbDs.append([{ key: `${CFG.key}-${here().id}-${c.id}-${Date.now().toString(36)}`, input }]); await Promise.all([reopenIfApproved(), refresh()]); closeMini(); }
         catch (err) { t.disabled = false; hoverEl.insertAdjacentHTML('beforeend', `<p style="color:#ff8a80">Not saved: ${esc(err?.message || err)}</p>`); }
       }
     };
@@ -616,10 +606,10 @@
   document.addEventListener('mouseover', (e) => {
     const t = e.target; if (!(t instanceof Element) || t.closest('[data-mockify]')) return;
     const el = t.closest('[data-mk-after],[data-change]');
-    const sec = J[cur] && secOf(J[cur]);
+    const sec = here() && secOf(here());
     if (!el || !sec || !sec.contains(el)) { if (hot) coolSoon(); return; }
     const id = el.getAttribute('data-mk-after') || el.getAttribute('data-change');
-    if (changesOf(J[cur]).some((c) => c.id === id)) setHot(id);
+    if (changesOf(here()).some((c) => c.id === id)) setHot(id);
   });
   let pinQueued = false;
   const pinsSoon = () => { if (pinQueued) return; pinQueued = true; requestAnimationFrame(() => { pinQueued = false; drawChanges(); drawCallout(); }); };
@@ -650,21 +640,20 @@
     placePanel();
     if (open === 'steps') {
       const multi = multiApp();
-      const delta = (s) => { const up = J[find(s.parent)]; return Object.entries(s.state || {}).filter(([k, v]) => !up || up.state?.[k] !== v).map(([k, v]) => `${k}=${v}`).join(' '); };
+      const delta = (s, i) => Object.entries(s.state || {}).filter(([k, v]) => J[i - 1].state?.[k] !== v).map(([k, v]) => `${k}=${v}`).join(' ');
       panel.innerHTML = head() + '<h4>Screens</h4>' + J.map((s, i) => {
-        const sets = i ? delta(s) : '';
-        const label = (isBranch(s) ? '↳ ' : '') + esc(isBranch(s) && s.when ? `${s.when} — ${s.title}` : s.title)
+        const sets = i ? delta(s, i) : '', press = (s.buttons || []).find((b) => b.id === s.highlight);
+        const label = esc((s.when ? `${s.when} — ` : '') + s.title) + (press ? ` <span class="press">→ ${esc(press.label || press.id)}</span>` : '')
           + (isNew(s) ? ' <span class="stag new" style="margin:0 0 0 4px">NEW</span>' : '') + (sets ? ` <small style="opacity:.7">${esc(sets)}</small>` : '');
-        const num = s.num;
-        return `<button class="row${isBranch(s) ? ' br' : ''}${i === cur ? ' on' : ''}" data-i="${i}" style="padding-left:${8 + 14 * (s.depth || 0)}px"><span class="num">${num}</span>${label}${(() => { const t = [multi && s.app, whoOf(s).name].filter(Boolean).join(' · '); return t ? `<small>${esc(t)}</small>` : ''; })()}</button>`;
-      }).join('') + `<button class="row hints-toggle" style="margin-top:6px">${hints ? '☑' : '☐'} Highlight the next step on each screen</button>`;
+        return `<button class="row${i === mock.index ? ' on' : ''}" data-i="${i}" style="padding-left:${8 + 14 * s.depth}px"><span class="num">${s.num}</span><span>${label}</span>${(() => { const t = [multi && s.app, whoOf(s).name].filter(Boolean).join(' · '); return t ? `<small>${esc(t)}</small>` : ''; })()}</button>`;
+      }).join('') + `<button class="row hints-toggle" style="margin-top:6px">${hints ? '☑' : '☐'} Highlight the button to press on each screen</button>`;
       return;
     }
     if (open.startsWith('change:')) {
       panel.classList.remove('wide');
-      const st = J[cur], cs = changesOf(st), k = cs.findIndex((c) => c.id === open.slice(7)), c = cs[k];
+      const st = here(), cs = changesOf(st), k = cs.findIndex((c) => c.id === open.slice(7)), c = cs[k];
       if (!c) { open = ''; panel.hidden = true; return; }
-      const v = latestVote(st, c) || {}, d = cdraft[st.id + ':' + c.id] || (cdraft[st.id + ':' + c.id] = { vote: v.vote || '', choice: v.choice || '', text: v.vote ? '' : '' });
+      const v = latestVote(st, c) || {}, d = cdraft[st.screen + ':' + c.id] || (cdraft[st.screen + ':' + c.id] = { vote: v.vote || '', choice: v.choice || '', text: v.vote ? '' : '' });
       const scr = c.mode === 'screen', on = isRev(st, c);
       panel.innerHTML = head() + `<h4>Change ${k + 1} of ${cs.length}</h4><div style="font-weight:700;margin:0 2px 6px">${esc(c.title)}</div>`
         + `<div class="chips">${c.type ? `<span class="chip">${esc(c.type)}</span>` : ''}<span class="chip">${scr ? 'new screen' : 'in place'}</span></div>`
@@ -682,14 +671,14 @@
       panel.classList.add('wide');
       const session = data.mock?.input.session || '';
       if (session && target.id !== session) sessionOf().then(() => open === 'approve' && renderPanel());
-      const all = J.flatMap((st) => changesOf(st).map((c) => [st, c]));
+      const all = SCREENS.flatMap((st) => changesOf(st).map((c) => [st, c]));
       const rejected = all.filter(([st, c]) => latestVote(st, c)?.vote === 'no').length, waiting = waitingRows();
       const when = (data.mock?.input.approved_at || '').slice(0, 16).replace('T', ' ');
       panel.innerHTML = head() + `<h4>Approve this mock</h4>`
         + (isApproved()
           ? `<div class="msg">✓ Approved ${esc(when)}. It is the contract: what gets built is these screens, checked one by one. A new comment or verdict reopens it.</div>`
           : `<div class="note">Approving makes the mock the contract. ${esc(target.name || 'The session')} then gets the build list — one item per screen, change, decision and action — builds them in order and proves each one beside its screen.</div>`
-            + `<pre class="md">${J.length} screen(s)\n${all.length - rejected} change(s) to build${rejected ? `\n${rejected} change(s) rejected — not built` : ''}</pre>`
+            + `<pre class="md">${SCREENS.length} screen(s)\n${all.length - rejected} change(s) to build${rejected ? `\n${rejected} change(s) rejected — not built` : ''}</pre>`
             + (waiting.length ? `<div class="msg">${waiting.length} comment(s) are not answered yet — the mock cannot be approved over them. ${openRows().length ? 'Send them with ▶ Execute first.' : 'The session has them.'}</div>` : '')
             + `<div class="toolbar" style="margin-top:8px"><button class="send approve-now"${!waiting.length && session && data.mock ? '' : ' disabled'}>${session ? 'Approve ✓' : 'No session to build it'}</button></div>`);
       return;
@@ -731,7 +720,7 @@
     }
     panel.classList.remove('wide');
     // feedback
-    const s = J[cur] || {};
+    const s = here() || {};
     const decisions = s.decisions || [];
     let html = head() + `<h4>Feedback · ${esc(s.title || '')}</h4>`
       + (isApproved() ? `<div class="msg" style="margin:0 0 8px">This mock is approved. Saving a comment here reopens it for review.</div>` : '');
@@ -759,9 +748,9 @@
       + `<div class="actions"><button class="attach">📎 ${draft.image ? 'Replace image' : 'Attach image'}</button>`
       + (draft.image ? '<button class="ico clear-img" title="Remove the image">✕</button>' : '')
       + `<button class="save">Save</button></div><input class="file" type="file" accept="image/*" hidden>`;
-    const here = stepRows();
-    if (here.length) {
-      html += `<h4 style="margin-top:14px">Saved on this screen (${here.length})</h4>` + here.map((r) => {
+    const saved = nodeRows();
+    if (saved.length) {
+      html += `<h4 style="margin-top:14px">Saved here (${saved.length})</h4>` + saved.map((r) => {
         const i = r.input;
         return `<div class="item" data-key="${esc(r.key)}"><div class="meta">${i.anchor ? `<b>📍 ${esc(i.anchor.label)}</b>` : ''}${i.decision ? `<b>${esc(i.decision)}</b>` : ''}<span>${esc(i.status)}</span><span>${esc((i.created || '').slice(11, 16))}</span>`
           + (i.status === 'open' ? `<button class="del" data-key="${esc(r.key)}" data-v="${esc(r.version || '')}" title="Delete">✕</button>` : '') + `</div>`
@@ -811,12 +800,12 @@
     snapshot(el).then((png) => { if (png && draft.anchor) { draft.shot = png; renderPanel(); } });
   }, true);
 
-  // A selector that finds the element again: from the nearest id or the screen's [data-step] section down.
+  // A selector that finds the element again: from the nearest id or the screen's [data-screen] section down.
   function cssPath(el) {
     const parts = [];
     for (let e = el; e && e.nodeType === 1 && e !== document.body; e = e.parentElement) {
       if (e.id && document.querySelectorAll(`#${CSS.escape(e.id)}`).length === 1) { parts.unshift(`#${CSS.escape(e.id)}`); break; }
-      if (e.dataset.step) { parts.unshift(`[data-step="${CSS.escape(e.dataset.step)}"]`); break; }
+      if (e.dataset.screen) { parts.unshift(`[data-screen="${CSS.escape(e.dataset.screen)}"]`); break; }
       let n = 1;
       for (let sib = e.previousElementSibling; sib; sib = sib.previousElementSibling) if (sib.tagName === e.tagName) n++;
       parts.unshift(`${e.tagName.toLowerCase()}:nth-of-type(${n})`);
@@ -848,7 +837,7 @@
       src.forEach((node, k) => {
         const cs = getComputedStyle(node);
         dst[k].setAttribute('style', Array.from(cs, (prop) => `${prop}:${cs.getPropertyValue(prop)}`).join(';'));
-        dst[k].classList?.remove('mk-pick', 'mk-next', 'mk-path');
+        dst[k].classList?.remove('mk-pick', 'mk-next');
       });
       let bg = 'transparent';
       for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (lum(c) !== null) { bg = c; break; } }
@@ -882,7 +871,7 @@
   function drawPins() {
     const layer = pinRoot.querySelector('.layer');
     layer.replaceChildren();
-    stepRows().filter((r) => r.input.anchor).forEach((r, k) => {
+    nodeRows().filter((r) => r.input.anchor).forEach((r, k) => {
       const a = r.input.anchor;
       let x = a.x, y = a.y;
       try {
@@ -907,14 +896,14 @@
     } catch { /* no element: the comment still opens */ }
   }
 
-  // ── data: the mock row and its feedback rows, through the Flowpad SDK ──
+  // ── data: the mock row and its feedback rows, through the Flowpad SDK. It fills the bar; it never moves the walk ──
   async function boot() {
-    if (GUIDE) return finishBoot();   // one file, opened anywhere: nothing to read, nothing to save
+    if (GUIDE) return;   // one file, opened anywhere: nothing to read, nothing to save
     let sdk;
     try { sdk = await import('/sdk/flowpad-sdk.js'); } catch { sdk = null; }
     if (!sdk || !CFG.key) {
       data.error = CFG.key ? 'Feedback needs this mock served by Flowpad (`flow app serve`).' : 'No MOCKIFY.key on this page — feedback is off.';
-      return finishBoot();
+      return render();
     }
     try {
       await sdk.initSdk();
@@ -945,7 +934,7 @@
       data.error = `Feedback is off: ${err?.message || err}`;
       data.fbDs = null;
     }
-    finishBoot();
+    render();
   }
   // Overlapping calls (a write, then the change event it causes) collapse into one run plus at most one more.
   const coalesced = (fn) => {
@@ -976,15 +965,11 @@
     data.rows = (await data.fbDs.query({ match: { 'input.mock': data.mock.ref }, order_by: { 'input.created': 'asc' } })).rows;
     render();
   });
-  function finishBoot() {
-    if (!mock.go(location.hash.slice(1), 'hash')) paint(false);   // a deep link, else the root
-  }
-
   async function saveFeedback() {
-    const s = J[cur];
+    const s = here();
     const text = draft.text.trim();
     if (!text && !draft.image) return;
-    const input = { mock: data.mock.ref, step: s.id, text: text || '(image)', status: 'open', created: new Date().toISOString() };
+    const input = { mock: data.mock.ref, node: s.id, text: text || '(image)', status: 'open', created: new Date().toISOString() };
     if (draft.decision) input.decision = draft.decision;
     if (draft.image) input.screenshot = draft.image;
     if (draft.anchor) input.anchor = draft.anchor;
@@ -1009,16 +994,16 @@
   function feedbackMarkdown(rows) {
     const m = data.mock, base = data.fbDs?.asset_ref || '';
     const fileOf = (r, field) => (base ? `${base}/rows/${r.key}/input/${field}.${extOf(r.input[field])}` : `${field} on row ${r.key}`);
-    const byStep = {};
-    rows.forEach((r) => (byStep[r.input.step] ||= []).push(r));
-    const steps = J.filter((s) => byStep[s.id]);
+    const byNode = {};
+    rows.forEach((r) => (byNode[r.input.node] ||= []).push(r));
+    const nodes = J.filter((s) => byNode[s.id]);
     const out = [`# Feedback on mock "${m?.input.title || CFG.key}" (\`${CFG.key}\`)`, '',
-      `${rows.length} comment(s) on ${steps.length} screen(s).`,
-      ...(J.some((x) => changesOf(x).length) ? [`Proposed changes: ${J.reduce((n, x) => n + changesOf(x).length, 0)}. A change with no row below is APPROVED (the default); act on every REJECTED one and every comment.`] : []),
+      `${rows.length} comment(s) on ${new Set(nodes.map((s) => s.screen)).size} screen(s).`,
+      ...(SCREENS.some((x) => changesOf(x).length) ? [`Proposed changes: ${SCREENS.reduce((n, x) => n + changesOf(x).length, 0)}. A change with no row below is APPROVED (the default); act on every REJECTED one and every comment.`] : []),
       ...(m?.input.folder || CFG.folder ? [`Mock folder: \`${m?.input.folder || CFG.folder}\``] : []), ''];
-    steps.forEach((s) => {
-      out.push(`## ${find(s.id) + 1}. ${s.title} — \`${s.id}\` (${[s.app, whoOf(s).label.slice(3)].filter(Boolean).join(' · ')})`, '');
-      byStep[s.id].forEach((r) => {
+    nodes.forEach((s) => {
+      out.push(`## ${s.num} ${s.title} — node \`${s.id}\`, screen \`${s.screen}\`${s.highlight ? `, button \`${s.highlight}\`` : ''} (${[s.app, whoOf(s).label.slice(3)].filter(Boolean).join(' · ')})`, '');
+      byNode[s.id].forEach((r) => {
         const i = r.input;
         const ch = i.change && changesOf(s).find((c) => c.id === i.change);
         const where = [ch && `**change ${changesOf(s).indexOf(ch) + 1} · ${ch.title}**${i.vote ? ` — **${i.vote.toUpperCase()}**` : ''}${i.choice ? ` (picked: ${i.choice})` : ''}`,
@@ -1048,7 +1033,7 @@
   // points at it — the app's own attachment convention ("File <name> is available here: <path>"). A
   // multi-line prompt typed into a terminal session lands in its input box and is never submitted.
   const noteFor = (rows, name, path) => {
-    const screens = new Set(rows.map((r) => r.input.step)).size;
+    const screens = new Set(rows.map((r) => J[find(r.input.node)]?.screen)).size;
     return `Mock feedback on "${data.mock?.input.title || CFG.key}" (${CFG.key}): ${rows.length} comment(s) on ${screens} screen(s). `
       + `File ${name} is available here: ${path} — read it and follow the mockify skill, "Reading feedback".`;
   };
@@ -1089,22 +1074,22 @@
   $('.restart').onclick = () => { setPanel(''); mock.reset(); };
   $('.steps').onclick = () => setPanel(open === 'steps' ? '' : 'steps');
   // the counter walks the screen's changes: each click scrolls to the next one and flashes it
-  $('.cnt').onclick = () => { const st = J[cur], sec = secOf(st), cs = changesOf(st); if (!sec || !cs.length) return;
+  $('.cnt').onclick = () => { const st = here(), sec = secOf(st), cs = changesOf(st); if (!sec || !cs.length) return;
     nextIx = nextIx % cs.length; flashTo(changeEl(sec, cs[nextIx])); nextIx++; };
-  const setView = (v) => { view = v; store.set('view', v); document.documentElement.classList.toggle('mk-clean', v !== 'diff'); J.forEach((st) => changesOf(st).forEach((c) => setRev(st, c, true))); render(); };
+  const setView = (v) => { view = v; store.set('view', v); document.documentElement.classList.toggle('mk-clean', v !== 'diff'); SCREENS.forEach((st) => changesOf(st).forEach((c) => setRev(st, c, true))); render(); };
   $('.sw-d').onclick = () => setView('diff');
   $('.sw-t').onclick = () => setView('today');
   $('.sw-a').onclick = () => setView('after');
   async function saveChange(st, c) {
-    const d = cdraft[st.id + ':' + c.id] || {};
+    const d = cdraft[st.screen + ':' + c.id] || {};
     d.text = ($('.ctext')?.value || '').trim();
     if (!d.vote && !d.text && !d.choice) return;
-    const input = { mock: data.mock.ref, step: st.id, change: c.id, text: d.text || (d.vote === 'yes' ? 'Yes' : d.vote === 'no' ? 'No' : d.choice || ''),
+    const input = { mock: data.mock.ref, node: here().id, change: c.id, text: d.text || (d.vote === 'yes' ? 'Yes' : d.vote === 'no' ? 'No' : d.choice || ''),
       status: 'open', created: new Date().toISOString() };
     if (d.vote) input.vote = d.vote;
     if (d.choice) input.choice = d.choice;
     $('.csave').disabled = true;
-    try { await data.fbDs.append([{ key: `${CFG.key}-${st.id}-${c.id}-${Date.now().toString(36)}`, input }]); delete cdraft[st.id + ':' + c.id]; await Promise.all([reopenIfApproved(), refresh()]); renderPanel(); }
+    try { await data.fbDs.append([{ key: `${CFG.key}-${here().id}-${c.id}-${Date.now().toString(36)}`, input }]); delete cdraft[st.screen + ':' + c.id]; await Promise.all([reopenIfApproved(), refresh()]); renderPanel(); }
     catch (err) { panel.insertAdjacentHTML('beforeend', `<div class="msg">Not saved: ${esc(err?.message || err)}</div>`); $('.csave').disabled = false; }
   }
   $('.execute').onclick = submitAll;
@@ -1119,14 +1104,14 @@
   panel.addEventListener('click', (e) => {
     const t = e.target;
     if (t.closest('.close')) { setPanel(''); return; }
-    const crow = t.closest('.crow'); if (crow) { const st = J[cur], k = changesOf(st).findIndex((c) => c.id === crow.dataset.c); setPanel(''); openMini(st, changesOf(st)[k], k); shownAt = Date.now() + 2500; return; }
+    const crow = t.closest('.crow'); if (crow) { const st = here(), k = changesOf(st).findIndex((c) => c.id === crow.dataset.c); setPanel(''); openMini(st, changesOf(st)[k], k); shownAt = Date.now() + 2500; return; }
     if (open.startsWith('change:')) {
-      const st = J[cur], cs = changesOf(st), k = cs.findIndex((c) => c.id === open.slice(7)), c = cs[k], key = st.id + ':' + (c && c.id);
+      const st = here(), cs = changesOf(st), k = cs.findIndex((c) => c.id === open.slice(7)), c = cs[k], key = st.screen + ':' + (c && c.id);
       if (c) {
         const d = cdraft[key] || (cdraft[key] = {});
         if (t.closest('.ctext')) return;
         d.text = $('.ctext')?.value || d.text;
-        if (t.closest('.reveal')) { if (c.mode === 'screen') { setPanel(''); window.mockifyGo(c.to); } else { setRev(st, c, !isRev(st, c)); renderPanel(); drawChanges(); } return; }
+        if (t.closest('.reveal')) { if (c.mode === 'screen') { setPanel(''); openScreen(c.to); } else { setRev(st, c, !isRev(st, c)); renderPanel(); drawChanges(); } return; }
         const vb = t.closest('[data-vote]'); if (vb) { d.vote = d.vote === vb.dataset.vote ? '' : vb.dataset.vote; renderPanel(); return; }
         const ob = t.closest('.opt'); if (ob) { d.choice = d.choice === ob.dataset.o ? '' : ob.dataset.o; renderPanel(); return; }
         if (t.closest('.cprev')) { setPanel('change:' + cs[(k - 1 + cs.length) % cs.length].id); return; }
@@ -1175,7 +1160,7 @@
       if (folder && node) new data.sdk.FSRef(folder, node).open().catch((err) => panel.insertAdjacentHTML('beforeend', `<div class="msg">Could not open the folder: ${esc(err?.message || err)}</div>`));
       return;
     }
-    if (t.closest('.hints-toggle')) { hints = !hints; store.set('hints', hints); markHints(true); renderPanel(); return; }
+    if (t.closest('.hints-toggle')) { hints = !hints; store.set('hints', hints); markHints(); renderPanel(); return; }
     const row = t.closest('[data-i]');
     if (row) { setPanel(''); mock.go(J[+row.dataset.i]?.id); return; }
     const chip = t.closest('[data-dec]');
@@ -1222,12 +1207,12 @@
     if (e.key === 'ArrowLeft' && !$('.back').disabled) $('.back').click();
   });
   mock.onChange((_m, how) => paint(how !== 'hash'));   // a move the address bar made is not pushed back onto it
-  const fromHash = () => { const id = location.hash.slice(1); if (id !== J[cur]?.id) mock.go(id, 'hash'); };   // an unknown id moves nothing
+  const fromHash = () => { const id = location.hash.slice(1) || J[0]?.id; if (id !== here()?.id) mock.go(id, 'hash'); };   // the address bar; an unknown id moves nothing
   addEventListener('hashchange', fromHash);
   addEventListener('popstate', fromHash);
 
-  window.mockifyGo = (id) => { if (!mock.go(id)) console.warn(`mockify: no screen "${id}" in the mock tree`); };
-  render();
+  window.mockifyGo = (id) => { if (!mock.go(id)) console.warn(`mockify: no node "${id}" in the mock tree`); };
+  if (!mock.go(location.hash.slice(1), 'hash')) paint(false);   // where the address says, else the first node: placed once, before anything loads
   boot();
   addEventListener('load', contrast);
 })();

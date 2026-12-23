@@ -3,7 +3,7 @@
   "fields": {
     "id": {
       "shape": "string",
-      "description": "c1, c2… unique on its step; the screen marks the today element data-change=\"c1\" and holds the suggested version in <template data-change-after=\"c1\">."
+      "description": "c1, c2… unique on its screen; the screen marks the today element data-change=\"c1\" and holds the suggested version in <template data-change-after=\"c1\">."
     },
     "title": {
       "shape": "string",
@@ -15,11 +15,11 @@
     },
     "mode": {
       "shape": "?string",
-      "description": "'place' (default): revealed in place on this screen. 'screen': opens the step named by `to`."
+      "description": "'place' (default): revealed in place on this screen. 'screen': opens the screen named by `to`."
     },
     "to": {
       "shape": "?string",
-      "description": "For mode 'screen': the step id of the suggested screen."
+      "description": "For mode 'screen': the id of the suggested screen."
     },
     "note": {
       "shape": "?string",

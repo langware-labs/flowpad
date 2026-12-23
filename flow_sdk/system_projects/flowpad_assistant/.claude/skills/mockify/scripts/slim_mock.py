@@ -22,7 +22,8 @@ PRUNE = r"""() => {
   const extra = document.createElement('div'); extra.hidden = true;
   document.querySelectorAll('template').forEach((t) => extra.append(t.content.cloneNode(true)));
   document.body.append(extra);
-  const used = (sel) => { try {
+  const used = (sel) => { if (/\.mk-/.test(sel)) return true;   // mockify's own classes come and go as the page is used (html.mk-phone)
+    try {
       const bare = sel.replace(/(?<!\\)::?[a-z-]+(\([^)]*\))?/gi, (m) => /^:(is|where|not|has)\(/i.test(m) ? m : '');
       return !bare.trim() || !!document.querySelector(bare);
     } catch { return true; } };

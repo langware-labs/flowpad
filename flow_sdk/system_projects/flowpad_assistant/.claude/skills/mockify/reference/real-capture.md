@@ -21,12 +21,12 @@ the person's words).
 folder (`~/.env.local`, `~/agentic-assets/`): a command that falls back to it — `flow credentials set` on a name
 the instance's project does not declare — writes into the person's own files. Create the record in a project
 the instance owns (`~/.flow/instances/<name>/workspace/…`), pass that project explicitly, and check where each
-write landed before the next step.
+write landed before you go on.
 
 ## 2. Drive it to EVERY screen of the journey, in a real browser
 
 Chrome tools (or the `real-browser` skill), in **your own tab** — others may share the browser. Reach the real
-state of each step whose `source` is `capture` (a dialog open, a menu dropped, a toast showing) (e.g. add a test source to get its genuine "Setup required" strip). **Write
+state of each screen whose `source` is `capture` (a dialog open, a menu dropped, a toast showing) (e.g. add a test source to get its genuine "Setup required" strip). **Write
 down what the real app does on the way** (a dialog that never opens, a "completed" that is not): the user
 wants that feedback too. After every reload take a NEW screenshot (or `find` a ref) before clicking — a
 stale screenshot after the layout and webfont settle is the usual reason a click "does nothing".
@@ -36,7 +36,7 @@ stale screenshot after the layout and webfont settle is the usual reason a click
 - **A state that needs the person's own content** (their names, their records): seed look-alike data in
   your dev run, or edit the text in the capture. Never copy their real data to get it.
 - **A deep state** (a menu inside a dialog inside a page): reach it by URL / route when the app has one,
-  else click through; a state the dev run cannot reach is a `built` step (§5).
+  else click through; a state the dev run cannot reach is a `built` screen (§5).
 - **Part of the screen is a cross-origin `<iframe>`**: the shell capture does NOT contain it. Open the iframe's `src` in its own tab, inline its
   linked stylesheets (`fetch` each `link[rel=stylesheet]`), capture it, save it as `app.html` in the mock,
   and in the states script move the iframe into the display's content slot with `src="app.html"`.
@@ -75,16 +75,16 @@ window.__info = () => fetch('http://127.0.0.1:PORT/info.json', { method: 'POST',
   fonts: [...document.fonts].filter((f) => f.status === 'loaded').map((f) => `${f.family} ${f.weight}`),
   viewport: { w: innerWidth, h: innerHeight },
 }) });
-await __info(); await __cap('home.html');   // then drive to the next step and __cap('<step id>.html'), every step
+await __info(); await __cap('home.html');   // then drive to the next screen and __cap('<screen id>.html'), every screen
 ```
 
-One capture per step, named by its step id. A step you skip has no screen, and the build stops on it.
+One capture per screen, named by its id, however often the walk shows it. The build stops on a screen with none.
 
 `info.json` tells you what the `<html>` carries and where the font comes from — both change the look and
 neither is in the body (a theme class, a `data-*` attribute, inline CSS variables, a webfont `<link>` —
 pass that link to `build_mock.py --head`). Missing any of these is the difference between "close" and "the same".
 
-### A phone step (`device: iphone | android`)
+### A phone screen (`device: iphone | android`)
 
 Capture it in a real mobile context, not a narrowed desktop window: the page's own media queries, `dvh`,
 touch styles and mobile UA branches only answer a real one. Headless Playwright, your own browser:
@@ -98,11 +98,11 @@ html = await page.evaluate("() => '<!--styles-->\\n' + [...document.querySelecto
                            " + '\\n<!--body-->\\n' + document.body.innerHTML")
 ```
 
-Write it to `capture/<step id>.html` and put `"device": "iphone"` in `info.json` next to the viewport. A
+Write it to `capture/<screen id>.html` and put `"device": "iphone"` in `info.json` next to the viewport. A
 page built from web components (Lit, Shoelace) keeps its form in shadow roots, which `innerHTML` does not
 carry: inline each `shadowRoot.innerHTML` and its `adoptedStyleSheets` (`:host` → a class) into the capture,
 and redraw a nested custom control (`<sl-input>`) as a plain element. A third-party client (Gmail, iOS Mail)
-does not run here: its chrome is a `built` step. `build_mock.py` frames the step itself (bezel, status bar,
+does not run here: its chrome is a `built` screen. `build_mock.py` frames it (bezel, status bar,
 home indicator, `env(safe-area-inset-*)`) — never wrap a capture in a frame of your own.
 
 ## 4. Assets
@@ -120,7 +120,7 @@ The builder strips the app's own `<script>` tags from captures so its theme swit
 - Build new markup with `document.createElement` for table parts: a `<td>`/`<tr>` written into a `<div>`'s
   innerHTML is dropped by the parser and leaves loose text outside the row.
 
-- **Start from the nearest capture**, copy it to `capture/<step id>.html`, and edit that file per the step's
+- **Start from the nearest capture**, copy it to `capture/<screen id>.html`, and edit that file per the screen's
   scenario — the whole screen stays (top bar, rail, status bar), only the discussed part changes.
 - **Clone, don't draw.** A new tile = a real tile cloned with icon and label swapped; a new strip = the
   captured strip with its text changed; new rows = a real row cloned.
@@ -128,8 +128,8 @@ The builder strips the app's own `<script>` tags from captures so its theme swit
   `previousElementSibling`) from a capture where it is open; a capture also holds hidden dialogs.
 - **New UI uses the component's own classes**, copied from its source file. Check them — the CSS is minified
   and escapes `. / : [`, so grep lies: `python3 -I <skill>/scripts/check_classes.py app.css "mt-0.5 …"`.
-- Say "built from source, not compared live" for such a step in your reply.
-- **Mark the way forward** (`data-next`) on the planned controls in each capture file.
+- Say "built from source, not compared live" for such a screen in your reply.
+- **Name the planned buttons** (`data-button="<button id>"`) on their controls in each capture file.
 - A tiny per-screen tweak (one label) may go in `--states`: `window.mockStates = {<id>: (screen, need) => {
   need('[data-testid=x]').textContent = '…'; }}`. `need` throws when the element is missing and the screen
   shows a red banner — never a silently unchanged screen. Anything bigger is its own edited capture.
@@ -138,7 +138,7 @@ Assemble. Keep the command in `<mock-dir>/build.sh` — you will rerun it:
 
 ```bash
 python3 -I <skill>/scripts/build_mock.py <mock-dir> --row row.json --key <mock slug> --project <mock project id> \
-  --step home=capture/home.html --step pick=capture/pick.html --step denied=capture/denied.html \
+  --screen home=capture/home.html --screen pick=capture/pick.html --screen denied=capture/denied.html \
   --origin http://localhost:<app port> --html-attrs '<htmlAttrs from info.json>' --width <viewport.w from info.json> \
   --head '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=…">'
 ```
@@ -155,7 +155,7 @@ it in (under its app path, e.g. `assets/x.png`) and rebuild.
 The mock folder is a Flowpad web app (`build_mock.py` writes its `webapp.json`): `flow app serve` it, as
 SKILL.md Phase 3 says — the journey bar needs the SDK to read the mock row and save feedback. Open it next to the
 live app; check font,
-spacing, colours, icons, every step. For a quick look before it is served, a bare static server still
+spacing, colours, icons, every screen. For a quick look before it is served, a bare static server still
 navigates (feedback off):
 
 ```bash
@@ -165,11 +165,11 @@ python3 -m http.server "$PORT" --bind 127.0.0.1 --directory <mock-dir> &   # kee
 | symptom | cause |
 |---|---|
 | right layout, wrong font / square checkboxes | `<html>` attributes or the webfont not copied (`info.json`) |
-| validator: "same screen as …" | that step has no capture of its own — capture it (or edit a copy per its scenario) |
+| validator: "same screen as …" | that screen has no capture of its own — capture it (or edit a copy per its scenario). The same look with another button to press is not a screen: it is another node |
 | change not visible after rebuild | the browser cached the page — load `?v=<n>#<id>` |
-| a click shows "Not part of this mock" | the control has no `data-next` — add it if the plan says it moves on |
+| a click shows "Not part of this mock" | the control has no `data-button`, or its button has no `opens` — add it if the plan says it moves on |
 | a click "does nothing" | stale screenshot — re-screenshot after each reload, or click a `find` ref |
-| a dialog step is blank | overlay taken from a clone, or the wrong `[role=dialog]` |
+| a dialog screen is blank | overlay taken from a clone, or the wrong `[role=dialog]` |
 | empty band under the screen (dead space) in the display | the zoomed app's 100vh shell (`#root`, `.h-screen`) — build_mock's fit stretches it; rebuild, never hand-set heights |
 | a red banner on a screen | a `--states` tweak's `need(...)` missed — fix the selector or edit the capture |
 | a section lost its header row | you replaced the parent; remove only the rows |

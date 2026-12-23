@@ -27,7 +27,7 @@ SCHEMA_SRC = SKILL / "schema" / "agentic-assets" / "data_schema" / "mockify"
 DATASETS = {
     "mocks": ("Mocks", "One row per clickable journey mock (mockify); key = the mock's slug.", "mockify.mock"),
     "mock-feedback": ("Mock feedback",
-                      "One row per comment a reviewer left on a mock screen (mockify); key = <mock>-<step>-<id>.",
+                      "One row per comment a reviewer left on a mock screen (mockify); key = <mock>-<node>-<id>.",
                       "mockify.feedback"),
     "mock-build": ("Mock build list",
                    "One row per thing an approved mock owes the product (mockify); key = <mock>-<nnn>.",
@@ -79,7 +79,7 @@ def install(root: Path, force: bool = False) -> dict:
     datasets = root / "agentic-assets" / "dataset"
     return {
         "ns": ns, "wrote": wrote,
-        "kinds": {k: f"--{ns}--.mockify.{k}" for k in ("mock", "step", "decision", "anchor", "feedback", "build_item")},
+        "kinds": {k: f"--{ns}--.mockify.{k}" for k in ("mock", "screen", "node", "decision", "anchor", "feedback", "build_item")},
         "next": [
             f'flow schema apply "{root / "agentic-assets" / "data_schema"}"',
             f'flow record index "{datasets / "mocks"}" --types dataset',

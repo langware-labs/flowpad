@@ -1,4 +1,4 @@
-/* mockify device frame: a phone step's screen at its own width, 1:1, in a bezel.
+/* mockify device frame: a phone screen at its own width, 1:1, in a bezel.
    <div class="mk-device" data-device="iphone" data-camera="island|dot" style="--mk-w:…">…</div>
    The sizes are assets/devices.json (build_mock.py writes them on the frame); the defaults below are an iPhone.
    The screen is a size container: real-mode captures have their width media queries rewritten to

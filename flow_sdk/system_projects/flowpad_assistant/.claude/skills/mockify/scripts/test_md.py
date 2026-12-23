@@ -5,11 +5,12 @@
 Reads the mock row (a value, a row with `input`, or `DM ds-rows` output) -- one that passed validate_mock.py,
 which checks a test mock is the current UI -- and writes `<repo>/<test_md>` in the format of
 ui/tests/manual_regression/*.md: `test N:` blocks of bullets.
-  test 1      the main path (steps with no branch_of)
-  test 2..N   one per branch: the path to the step it branches from, then the branch
-Per step on a path: `url` -> `- navigate to {APP_URL}<url>`; each `expect` -> `- validate …`; the control
-that leads to the next step -> `- click "<label>" — <does>`; a branch reached with no control -> `- when <when>`.
-An existing file needs --replace, which keeps its id. Prints {ok, written, tests, steps_without_expect}.
+  test 1      the main path (the nodes with no parent)
+  test 2..N   one per side path: the way to the node it leaves from, then the path
+Nodes in a row that show one screen are one stop. Per stop: `url` -> `- navigate to {APP_URL}<url>`; each `expect` ->
+`- validate …`; the button that opens the next stop -> `- click "<label>" — <does>`; a stop no button opens ->
+`- when <when>`.
+An existing file needs --replace, which keeps its id. Prints {ok, written, tests, screens_without_expect}.
 """
 
 import pathlib
@@ -17,42 +18,47 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))   # -I leaves the script's folder off the path
 from mock_project import fail, out  # noqa: E402
-from tree import as_journey, load_row  # noqa: E402
+from tree import compile_tree, load_row  # noqa: E402
 
 
-def paths(journey: list[dict]) -> list[tuple[str, list[dict]]]:
-    """(title, steps) per test: the main path first, then one per branch."""
-    by_id = {s["id"]: s for s in journey}
-    main = [s for s in journey if not s.get("branch_of")]
+def paths(nodes: list[dict]) -> list[tuple[dict, list[dict]]]:
+    """(the first node, the nodes) per test: the main path, then every side path from the start of the walk."""
+    kids: dict = {}
+    for n in nodes:
+        kids.setdefault(n["parent"], []).append(n)
+    by_id = {n["id"]: n for n in nodes}
 
-    def path_to(step: dict) -> list[dict]:
-        parent = step.get("branch_of")
-        return path_to(by_id[parent]) + [step] if parent else main[: main.index(step) + 1]
+    def way_to(node: dict) -> list[dict]:
+        before = kids[node["parent"]][: kids[node["parent"]].index(node) + 1]
+        return (way_to(by_id[node["parent"]]) if node["parent"] else []) + before
 
-    tests = [("main path", main)]
-    for step in journey:
-        if step.get("branch_of"):
-            steps = path_to(step) + ([by_id[step["next"]]] if step.get("next") in by_id else [])
-            tests.append((step.get("when") or step["title"], steps))
+    tests = [(nodes[0], kids[None])]
+    for n in nodes:
+        if side := kids.get(n["id"]):
+            last = nodes.index(side[-1])   # where its last button goes back to belongs to the test
+            back = nodes[last + 1: last + 2] if side[-1]["highlight"] else []
+            tests.append((side[0], way_to(n) + side + back))
     return tests
 
 
-def bullets(steps: list[dict]) -> list[str]:
+def bullets(nodes: list[dict], screens: dict) -> list[str]:
+    stops = [n for n, after in zip(nodes, [*nodes[1:], None]) if not after or after["screen"] != n["screen"]]
     out: list[str] = []
-    for i, step in enumerate(steps):
-        if step.get("url"):
-            out.append(f"- navigate to {{APP_URL}}{step['url']}")
-        out += [f"- validate {e}" for e in step.get("expect") or []]
-        if i + 1 == len(steps):
+    for n, after in zip(stops, [*stops[1:], None]):
+        s = screens[n["screen"]]
+        if s.get("url"):
+            out.append(f"- navigate to {{APP_URL}}{s['url']}")
+        out += [f"- validate {e}" for e in s.get("expect") or []]
+        if not after:
             break
-        nxt = steps[i + 1]
-        control = next((c for c in step.get("controls") or [] if c.get("next") == nxt["id"]), None)
-        if control:
-            out.append(f'- click "{control["label"]}" — {control["does"]}')
-        elif nxt.get("branch_of") == step["id"] and nxt.get("when"):
-            out.append(f"- when {nxt['when']}")
+        opens = [b for b in s.get("buttons") or [] if b.get("opens") == after["screen"]]
+        button = next((b for b in opens if b["id"] == n["highlight"]), opens[0] if opens else None)
+        if button:
+            out.append(f'- click "{button["label"]}"' + (f" — {button['does']}" if button.get("does") else ""))
+        elif after["when"]:
+            out.append(f"- when {after['when']}")
         else:
-            out.append(f"- go on to {nxt['title']}")
+            out.append(f"- go on to {screens[after['screen']]['title']}")
     return out
 
 
@@ -72,21 +78,22 @@ def main() -> None:
     if exists and not replace:
         fail(f"{mock['test_md']} exists; pass --replace to overwrite it")
 
-    journey = as_journey(mock)   # the mock tree's screens, in DFS order
-    tests = paths(journey)
+    compiled = compile_tree(mock)
+    screens = {s["id"]: s for s in compiled["screens"]}
+    tests = paths(compiled["nodes"])
     lines: list[str] = []
-    for n, (title, steps) in enumerate(tests, 1):
-        lines.append(f"test {n}: {mock['title']} — {title}")
+    for n, (first, nodes) in enumerate(tests, 1):
+        lines.append(f"test {n}: {mock['title']} — {'main path' if n == 1 else first['when'] or screens[first['screen']]['title']}")
         if mock.get("setup"):
             lines.append(f"- setup: {mock['setup']}")
-        lines += bullets(steps) + [""]
+        lines += bullets(nodes, screens) + [""]
 
     from flow_sdk.api.api_types.identifier import mint_uuid
     from flow_sdk.assets.document import write_document
     target.parent.mkdir(parents=True, exist_ok=True)
     # an existing file keeps its id: write_document never replaces an identity
     write_document(target, body="\n".join(lines), fields=None if exists else {"id": mint_uuid()})
-    out(written=str(target), tests=len(tests), steps_without_expect=[s["id"] for s in journey if not s.get("expect")])
+    out(written=str(target), tests=len(tests), screens_without_expect=[s for s in screens if not screens[s].get("expect")])
 
 
 if __name__ == "__main__":
