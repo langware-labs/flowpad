@@ -2554,6 +2554,20 @@ async def _hide_group(tabs: list[Tab]) -> None:
     await _forget_folded_children(ids)
 
 
+async def _dismiss_closed_sessions(tabs: list[Tab]) -> None:
+    """Closing its tab is the person's "done with this": the session leaves "Needs you" until its
+    status next changes. A confirmed stop is not listed here: ending the session takes it off."""
+    for tab in tabs:
+        if tab.target_type != EntityType.AGENTIC_PROCESS:
+            continue
+        try:
+            target = await tab._target_entity()
+            if target is not None and target.needs_you:
+                await target.http_dismiss()
+        except Exception:  # the tab is already closed; a failed dismiss must not fail the close
+            logger.warning("Could not dismiss the session of closed tab %s", tab.id, exc_info=True)
+
+
 async def _running_targets(tabs: list[Tab]) -> list[tuple[Tab, Entity, str]]:
     """The tabs whose runtime is alive, each with its target and generation."""
     from flow_sdk.fs_store.schema_registry import SchemaRegistry
@@ -2642,6 +2656,7 @@ async def _http_close_many(
                 if confirmed and tab.id in confirmed:
                     _schedule_teardown(tab, confirmed[tab.id])
             await broadcast_tabs_changed()
+            await _dismiss_closed_sessions([tab for tab in closing if not (confirmed and tab.id in confirmed)])
 
         if closing:
             await Tab._db.after_commit(publish)

@@ -7859,6 +7859,10 @@ msgstr "تغيير الآن ↵"
 msgid "Change request"
 msgstr "طلب تغيير"
 
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+msgid "Change state"
+msgstr "تغيير الحالة"
+
 #: src/components/conversation/task-it.tsx
 msgid "Change status"
 msgstr "تغيير الحالة"

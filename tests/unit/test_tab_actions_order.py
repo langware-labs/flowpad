@@ -452,6 +452,31 @@ async def test_close_preview_reports_work_from_the_session_status(tmp_path, stat
     assert row["working"] is working
 
 
+@pytest.mark.parametrize("action", ["close", "close_many"])
+async def test_closing_the_tab_takes_its_session_off_needs_you_until_the_next_turn(tmp_path, action: str) -> None:
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.agentic_process.session_status import StatusEvent
+
+    from ._graph_client import call_local
+
+    proc = AgenticProcess(workdir=str(tmp_path), pty_mode=False, visible=True)
+    await proc.save()
+    await proc.transition(StatusEvent.TURN_STARTED)
+    await proc.transition(StatusEvent.TURN_ENDED)
+    tab = await ensure_tab(f"shell|agentic_process-{proc.id}", target_type=proc.type, target_id=proc.id)
+    assert (await AgenticProcess.get_by_id(proc.id)).needs_you is True
+
+    path, body = (f"tab/{tab.id}/close", {}) if action == "close" else ("tab/close_many", {"tab_ids": [tab.id]})
+    result = await call_local("POST", path, json=body)
+    assert result.status_code == 200, result.text
+    stored = await AgenticProcess.get_by_id(proc.id)
+    assert (stored.status, stored.needs_you) == ("ready.done", False)
+
+    await stored.transition(StatusEvent.TURN_STARTED)
+    await stored.transition(StatusEvent.TURN_ENDED)
+    assert (await AgenticProcess.get_by_id(proc.id)).needs_you is True
+
+
 async def test_http_close_returns_before_teardown() -> None:
     probe, tab, gate = await _blocking_probe_tab("bg/a")
     try:

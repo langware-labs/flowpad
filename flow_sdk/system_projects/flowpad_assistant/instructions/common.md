@@ -33,7 +33,7 @@ CronCreate or ScheduleWakeup, which all end with the session.
   still needs handling or is closed; if closed, turn every trigger for it off>" --every 24h --for
   <horizon>`. A reply wakes this session (started if stopped) with that prompt and the reply; it
   fires once and stops after 3 days (`--wait` changes it). Never poll for an answer.
-- **An event nothing can call back on** (a deploy, a CI run, a file appearing, a release; "check
+- **An event nothing can call back on and requested by user** (a deploy, a CI run, a file appearing, a release; "check
   tomorrow", "tell me when X is out"): `flow process schedule "<prompt>" --every <pace> --for
   <how long>` (or `--times N`), paced to how fast it really changes — seconds for a local file,
   5–10m for CI, about 1h for a release. Once at a time: `--at <ISO>` / `--in 2h`. A repeat runs,
