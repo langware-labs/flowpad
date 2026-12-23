@@ -100,7 +100,7 @@ const single = {
             await ctx.act('/api/v1/task-status', { status: ROUTE_STATUS[v.status], task_id: v.task });
             status.replaceChildren(`Status back to ${STATUS[v.status] || v.status}. A message sent and a new owner stay.`);
           } }, 'Undo') : null;
-        status.replaceChildren(h('span', { 'data-testid': 'task-recap-done' }, `Done: ${did.join(' · ')}`), undo);
+        status.replaceChildren(h('span', { 'data-testid': 'task-recap-done' }, `Done: ${did.join(' · ')}`), ...(undo ? [undo] : []));
       } catch (e) {
         status.className = 'tr-status tr-failed';
         status.replaceChildren(`Could not update: ${e?.message ?? e}`);
@@ -124,7 +124,7 @@ const single = {
           edit),
         card, slot);
     });
-    root.append(summary, buttons.length ? h('div', { class: 'tr-actions' }, ...buttons) : null, status);
+    root.append(summary, ...(buttons.length ? [h('div', { class: 'tr-actions' }, ...buttons)] : []), status);
     el.append(root);
     return {};
   },

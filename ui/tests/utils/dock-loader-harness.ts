@@ -93,6 +93,9 @@ export function blockingRequests(log: readonly RecordedRequest[]): RecordedReque
 }
 
 interface FakeTabRow {
+  parent_tab_id?: string | null;
+  session_mode?: string;
+  vibe_mode?: 'on' | 'off' | 'auto';
   id: string;
   pointer: string;
   target_type: string | null;
@@ -119,6 +122,9 @@ export function fakeTabStore(): Responder & { rows: FakeTabRow[] } {
           id: crypto.randomUUID(),
           pointer,
           target_type: body.target_type ?? null,
+          parent_tab_id: body.parent_tab_id ?? null,
+          session_mode: body.session_mode,
+          vibe_mode: body.session_mode === 'vibe' ? 'on' : 'auto',
           target_id: body.target_id ?? null,
           project_id: body.project_id ?? null,
           name: body.name ?? null,

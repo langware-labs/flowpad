@@ -76,3 +76,18 @@ def test_landing_closes_when_delivered_and_confirms_when_not():
     assert "slack connected" in confirming and "as me" in confirming
     assert landing_page(AuthFlowResult(status=AuthFlowStatus.ERROR, provider="x"), False).status_code == 400
     assert landing_page(None, delivered=True).status_code == 404
+
+
+async def test_a_successful_sign_in_tells_who_waits_on_that_connection(monkeypatch):
+    heard = []
+
+    async def listener(provider, group):
+        heard.append((provider, group))
+
+    monkeypatch.setattr(flows, "_connected", [listener])
+    ok = flows.start_flow(AuthFlowKind.HUB_CODE, "google", group="gmail")
+    await flows.finish_flow(ok.flow_id, AuthFlowResult(status=AuthFlowStatus.SUCCESS, provider="google"))
+    no = flows.start_flow(AuthFlowKind.HUB_CODE, "google")
+    await flows.finish_flow(no.flow_id, AuthFlowResult(status=AuthFlowStatus.CANCELLED, provider="google"))
+    await asyncio.gather(*flows._running)
+    assert heard == [("google", "gmail")]

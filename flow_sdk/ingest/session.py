@@ -183,7 +183,7 @@ class MergedSession:
 
         source = self.source_of(item)
         envelope = envelope_of(item, data_source_id=str(source.id), provider=str(source.provider))
-        return await source.send(source.reply_spec(envelope, body=body, files=files))
+        return await source.send(await source.copying(envelope, source.reply_spec(envelope, body=body, files=files)))
 
 
 def _when(item: Any):

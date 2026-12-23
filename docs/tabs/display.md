@@ -201,8 +201,8 @@ A process is shown at one of two addresses: `/dock/shell/agentic_process-<id>`
 (chat / terminal, mode in `?viewMode`) or the **Vibe host tab**
 `/dock/vibe/agentic_process-<id>`, whose address implies Vibe. They are ONE `Tab`
 identity: the Vibe dock's `tabHash` folds onto `shell|agentic_process-<id>`, and
-`ensure_tab` re-points the stored pointer between the two (that flip is not a
-target change, so the label is not refreshed). `DockPointer.withViewMode` is the one
+the revision-checked `transition` action switches the saved layout. A visit keeps
+the current layout and label. `DockPointer.withViewMode` is the one
 place that maps between them — the view toggle, every opener and the loader
 redirects all go through it — and an old `?viewMode=vibe` process URL canonicalizes
 to the Vibe dock in one redirect (`canonicalVibeHostPath`). Vibe is a HOST tab type:

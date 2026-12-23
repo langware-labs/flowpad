@@ -1,38 +1,46 @@
 import { useMemo, useState } from 'react';
-import { Trans, useLingui } from '@lingui/react/macro';
+import { PersonCard, ContactName } from '@src/components/contacts/ContactName';
+import { canOpenContact, type PersonRef } from '@src/components/contacts/person';
+import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { ChevronDown, Sparkles } from 'lucide-react';
-import { type ComputeCall, dataContext, PageId, type Task, taskAssignee, taskReporter } from '@sdk';
+import { AgenticProcess, dataContext, PageId, type Task, taskAssignee, taskReporter, type TaskSavedRecap } from '@sdk';
 import { setTaskStatus } from '@src/components/conversation/task-it';
 import { statusLabel } from '@src/components/task-bar/constants';
 import { useTaskPeople } from '@src/components/task-bar/task-people';
+import { PICKABLE_STATUSES } from '@src/components/task-bar/task-utils';
 import { Button } from '@src/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@src/components/ui/dropdown-menu';
 import { SegmentedControl } from '@src/components/ui/segmented-control';
 import { KindValue } from '@src/components/value-viewer/KindValue';
 import { useContacts } from '@src/components/contact-picker/use-contacts';
-import { splitHelpRows, useMyVibeTasks, type VibeTaskRow } from '@src/hooks/use-my-vibe-tasks';
+import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator';
+import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { useMyVibeTasks, type VibeTaskRow, waitsOn } from '@src/hooks/use-my-vibe-tasks';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { formatTimeAgo } from '@src/utils/format-time-ago';
 import { ViewType } from '@src/types/ViewType';
-import { recapOf, startTaskRecap } from './task-recap-call';
+import { needsRecap, type RecapReason, type RecapState, recapState } from './recap-state';
+import { useRecapCalls } from './use-recap-calls';
 
 /**
  * My tasks — the help button's two lists at full size (`/dock/<page>/my-tasks[/open]`): what waits on me,
  * and what waits on someone else. One row per task: who opened it, its owner and its status (each a list
- * to change it), its age, and ✦ Recap. A recap is the `task-recap` block's `task.recap` value, shown and
- * acted on by that kind's viewer (`<KindValue kind="task.recap">`) — the same value anywhere it appears.
+ * to change it), the session working on it, its age, and its last recap (`Task.recap`), kept by the backend and shown by the `task.recap`
+ * kind's viewer. A recap the task has moved past says what moved and offers no actions; only a click recaps again.
  */
 
-/** The statuses a person picks here. */
-export const PICKABLE_STATUSES = ['to_do', 'in_progress', 'waiting_reply', 'done', 'canceled'] as const;
-
-type RecapState = { starting: true } | { error: string } | { call: ComputeCall };
-
-function ageOf(task: Task): string {
-  const created = task.created_date ? new Date(task.created_date).getTime() : NaN;
-  if (Number.isNaN(created)) return '';
-  const hours = Math.max(0, Math.floor((Date.now() - created) / 3_600_000));
+/** How long ago `when` was: `3h`, `2d`. */
+function ageOf(when: Date | string | null | undefined): string {
+  const then = when ? new Date(when).getTime() : NaN;
+  if (Number.isNaN(then)) return '';
+  const hours = Math.max(0, Math.floor((Date.now() - then) / 3_600_000));
   return hours < 48 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
+}
+
+/** The session working on a task: the one I started for it, else the one in its context. */
+export function taskSessionId(task: Task): string | null {
+  return task.my_process_id || task.firstContextOfType(AgenticProcess.type)?.id || null;
 }
 
 export function MyTasksView({ pointer }: { pointer?: string | null }) {
@@ -46,24 +54,37 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
   const canRecap = dataContext.caps.terminals;
   const page = currentDock?.page ?? PageId.DESK;
 
-  const { needs, tracked } = useMemo(() => {
-    const mine = splitHelpRows(rows, incoming, []);
-    const theirs = splitHelpRows(rows, incoming, [], false);
-    return { needs: [...mine.incoming, ...mine.outgoing, ...local], tracked: [...theirs.incoming, ...theirs.outgoing] };
-  }, [rows, incoming, local]);
+  // The same selector the button counts with: one number on both.
+  const { needs, tracked } = useMemo(() => waitsOn({ rows, incoming, local }), [rows, incoming, local]);
   const book = useMemo(() => contacts.map((c) => ({ email: c.email, user_id: c.user_id, name: c.name })), [contacts]);
   const shown = tab === 'open' ? tracked : needs;
 
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [recaps, setRecaps] = useState<Record<string, RecapState>>({});
-  const [failed, setFailed] = useState<Record<string, string>>({});
+  const sessionIds = useMemo(() => shown.map((row) => taskSessionId(row.task)).filter((id): id is string => !!id), [shown]);
+  const sessions = useEntityBatch<AgenticProcess>(AgenticProcess.type, sessionIds);
+  const sessionOf = (task: Task) => sessions.find((s) => s.id === taskSessionId(task));
+  const SessionIcon = iconForType(AgenticProcess.type);
 
-  const recap = (ids: string[]) => {
-    setRecaps((r) => ({ ...r, ...Object.fromEntries(ids.map((id) => [id, { starting: true } as const])) }));
-    for (const id of ids) {
-      startTaskRecap(id, (call) => setRecaps((r) => ({ ...r, [id]: { call } }))).catch(
-        (err: unknown) => setRecaps((r) => ({ ...r, [id]: { error: err instanceof Error ? err.message : String(err) } })),
-      );
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [contactCard, setContactCard] = useState<PersonRef | null>(null);
+  const [failed, setFailed] = useState<Record<string, string>>({});
+  /** Asked for here, until the task names the run. */
+  const [starting, setStarting] = useState<Set<string>>(new Set());
+  const calls = useRecapCalls(useMemo(() => shown.map((row) => row.task), [shown]));
+  const stateOf = ({ task, messages }: VibeTaskRow): RecapState =>
+    starting.has(task.id) ? { state: 'updating' } : recapState(task, messages, calls[task.recap_call ?? '']);
+  const needed = shown.filter((row) => needsRecap(stateOf(row)));
+  const picked = shown.filter((row) => selected.has(row.task.id));
+
+  const recap = (rows: VibeTaskRow[]) => {
+    const ids = rows.map((row) => row.task.id);
+    setStarting((s) => new Set([...s, ...ids]));
+    setFailed((f) => Object.fromEntries(Object.entries(f).filter(([id]) => !ids.includes(id))));
+    setSelected(new Set());
+    for (const { task } of rows) {
+      task
+        .startRecap()
+        .catch((err: unknown) => setFailed((f) => ({ ...f, [task.id]: err instanceof Error ? err.message : String(err) })))
+        .finally(() => setStarting((s) => new Set([...s].filter((id) => id !== task.id))));
     }
   };
 
@@ -126,12 +147,12 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
           <Button
             variant="outline"
             size="sm"
-            disabled={selected.size === 0}
-            onClick={() => recap([...selected])}
+            disabled={!picked.length && !needed.length}
+            onClick={() => recap(picked.length ? picked : needed)}
             data-testid="my-tasks-recap-selected"
           >
             <Sparkles className="me-1 h-3.5 w-3.5" />
-            <Trans>Recap selected ({selected.size})</Trans>
+            {picked.length ? <Trans>Recap selected ({picked.length})</Trans> : <Trans>Update recaps ({needed.length})</Trans>}
           </Button>
         )}
       </div>
@@ -154,6 +175,7 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
                   />
                 </th>
                 <th className="py-2 font-normal"><Trans>Task</Trans></th>
+                <th className="py-2 font-normal"><Trans>Session</Trans></th>
                 <th className="py-2 font-normal"><Trans>Opened by</Trans></th>
                 <th className="py-2 font-normal"><Trans>Owner</Trans></th>
                 <th className="py-2 font-normal"><Trans>Status</Trans></th>
@@ -164,8 +186,9 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
             <tbody>
               {shown.map((row) => {
                 const { task } = row;
-                const state = recaps[task.id];
+                const state = stateOf(row);
                 const owner = owners(task);
+                const session = sessionOf(task);
                 return [
                   <tr key={task.id} className="border-b" data-testid={`my-tasks-row-${task.id}`}>
                     <td className="py-2">
@@ -176,7 +199,27 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
                         {task.title || t`Untitled request`}
                       </button>
                     </td>
-                    <td className="py-2">{people.name(taskReporter(task)) || task.sender_name || '—'}</td>
+                    <td className="max-w-56 py-2 pe-3">
+                      {session ? (
+                        <button
+                          type="button"
+                          className="flex max-w-full items-center gap-1 text-start text-muted-foreground hover:text-foreground hover:underline"
+                          title={t`Open session`}
+                          onClick={() => navigation.openDock(DockPointer.forSession(session.id))}
+                          data-testid={`my-tasks-session-${task.id}`}
+                        >
+                          <SessionIcon className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{session.name?.trim() || t`Session`}</span>
+                        </button>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </td>
+                    <td className="py-2">
+                      <ContactName contact={people.person(taskReporter(task))}>
+                        {people.name(taskReporter(task)) || task.sender_name || '—'}
+                      </ContactName>
+                    </td>
                     <td className="py-2">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -186,6 +229,11 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
                           </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="start" className="max-h-80 overflow-auto">
+                          {canOpenContact(people.person(taskAssignee(task)), people.me) && (
+                            <DropdownMenuItem onSelect={() => setContactCard(people.person(taskAssignee(task)))} data-testid="open-contact">
+                              <Trans>Open contact</Trans>
+                            </DropdownMenuItem>
+                          )}
                           <DropdownMenuLabel className="text-xs text-muted-foreground"><Trans>On this task</Trans></DropdownMenuLabel>
                           {owner.onTask.map((p) => (
                             <DropdownMenuItem key={p.email || p.user_id} onSelect={() => void change(row, { assignee: p.email || p.user_id })}>
@@ -219,28 +267,23 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </td>
-                    <td className="py-2 text-muted-foreground">{ageOf(task)}</td>
+                    <td className="py-2 text-muted-foreground">{ageOf(task.created_date)}</td>
                     <td className="py-2 text-end">
-                      {canRecap && (
-                        <Button variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={() => recap([task.id])} data-testid={`my-tasks-recap-${task.id}`}>
-                          <Sparkles className="me-1 h-3 w-3" />
-                          <Trans>Recap</Trans>
-                        </Button>
-                      )}
+                      <RecapEnd state={state} onRecap={canRecap ? () => recap([row]) : null} testId={`my-tasks-recap-${task.id}`} />
                     </td>
                   </tr>,
-                  (state || failed[task.id]) && (
+                  (task.recap || state.state === 'updating' || state.state === 'failed' || failed[task.id]) && (
                     <tr key={`${task.id}-recap`}>
                       <td />
-                      <td colSpan={6} className="pb-3 pt-1">
-                        {failed[task.id] ? (
-                          <Failure text={failed[task.id]} />
-                        ) : state && 'error' in state ? (
-                          <Failure text={state.error} />
-                        ) : state && 'call' in state ? (
-                          <Recap taskId={task.id} call={state.call} />
+                      <td colSpan={7} className="pb-3 pt-1">
+                        {task.recap ? (
+                          <Recap taskId={task.id} saved={task.recap} state={state} error={failed[task.id]} />
+                        ) : state.state === 'updating' ? (
+                          <div className="text-xs text-muted-foreground">
+                            <Trans>Writing the recap…</Trans>
+                          </div>
                         ) : (
-                          <Writing />
+                          <Failure error={failed[task.id]} state={state} />
                         )}
                       </td>
                     </tr>
@@ -251,6 +294,7 @@ export function MyTasksView({ pointer }: { pointer?: string | null }) {
           </table>
         )}
       </div>
+      {contactCard && <PersonCard person={contactCard} onClose={() => setContactCard(null)} />}
     </div>
   );
 }
@@ -272,27 +316,69 @@ function NewOwnerItem({ onPick }: { onPick: (email: string) => void }) {
   );
 }
 
-function Writing() {
+/** Why a recap was not updated: `error` when it could not start; a run that failed says so, its own words on hover. */
+function Failure({ error, state }: { error?: string; state: RecapState }) {
+  const run = state.state === 'failed' ? state.error : undefined;
   return (
-    <div className="text-xs text-muted-foreground">
-      <Trans>Writing the recap…</Trans>
+    <div className="rounded-md border border-destructive/60 bg-destructive/10 px-3 py-2 text-xs" title={error ? undefined : run}>
+      {error ?? <Trans>Could not update the recap: the agent did not finish.</Trans>}
     </div>
   );
 }
 
-function Failure({ text }: { text: string }) {
-  return <div className="rounded-md border border-destructive/60 bg-destructive/10 px-3 py-2 text-xs">{text}</div>;
+/** The end of a row: the button where a recap is worth making, else why there is none. */
+function RecapEnd({ state, onRecap, testId }: { state: RecapState; onRecap: (() => void) | null; testId: string }) {
+  if (state.state === 'updating' || state.state === 'current') {
+    return (
+      <span className="text-xs text-muted-foreground" data-testid={`${testId}-state`}>
+        {state.state === 'updating' ? <Trans>Updating…</Trans> : <Trans>Up to date</Trans>}
+      </span>
+    );
+  }
+  if (!onRecap || state.state === 'checking') return null;
+  return (
+    <Button variant="outline" size="sm" className="h-6 px-2 text-xs" onClick={onRecap} data-testid={testId}>
+      <Sparkles className="me-1 h-3 w-3" />
+      <Trans>Recap</Trans>
+    </Button>
+  );
 }
 
-/** One task's recap call: writing while the agent works, then its `task.recap` through the kind's viewer. */
-function Recap({ taskId, call }: { taskId: string; call: ComputeCall }) {
-  const got = recapOf(call);
-  if (!got) return <Writing />;
-  if ('error' in got) return <Failure text={got.error} />;
-  if ((got.value as { task?: string }).task !== taskId) return <Failure text={`The recap is of another task, not ${taskId}.`} />;
+function Reason({ reason }: { reason: RecapReason }) {
+  if (reason.what === 'messages') return <Plural value={reason.count} one="# new message since" other="# new messages since" />;
+  if (reason.what === 'status') return <Trans>status changed since</Trans>;
+  if (reason.what === 'owner') return <Trans>owner changed since</Trans>;
+  return <Trans>title changed since</Trans>;
+}
+
+/** A task's kept recap: its age, what moved since, the recap itself, and why updating it failed. */
+function Recap({ taskId, saved, state, error }: { taskId: string; saved: TaskSavedRecap; state: RecapState; error?: string }) {
+  const ago = formatTimeAgo(saved.at);
+  const reason = state.state === 'stale' || state.state === 'failed' ? state.reason : undefined;
+  const actionable = state.state === 'current' || state.state === 'checking' || (state.state === 'failed' && !reason);
+  // One value per recap: the viewer mounts again when it changes.
+  const value = useMemo(() => (actionable ? saved.recap : { ...saved.recap, actions: [] }), [saved.recap, actionable]);
   return (
     <div className="rounded-md border bg-muted/40 px-3 py-2" data-testid={`my-tasks-recapped-${taskId}`}>
-      <KindValue kind="task.recap" value={got.value} testId={`my-tasks-recap-value-${taskId}`} />
+      <div className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+        <span>
+          <Trans>Recapped {ago}</Trans>
+        </span>
+        {reason && (
+          <>
+            <span>·</span>
+            <span className="text-amber-600 dark:text-amber-400">
+              <Reason reason={reason} />
+            </span>
+          </>
+        )}
+      </div>
+      <KindValue kind="task.recap" value={value} testId={`my-tasks-recap-value-${taskId}`} />
+      {(error || state.state === 'failed') && (
+        <div className="mt-2">
+          <Failure error={error} state={state} />
+        </div>
+      )}
     </div>
   );
 }

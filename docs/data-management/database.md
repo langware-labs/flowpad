@@ -20,19 +20,30 @@ per-method `commit()` instead of one transaction per request, and
 ## TL;DR
 
 - **WAL mode + production pragmas** on every aiosqlite connection,
-  installed via a `connect` event listener in
-  `flow_sdk/db/drivers/sqlite/connection.py:install_pragmas_and_immediate`.
+  applied in the call that opens it (`_connect`, wired by
+  `flow_sdk/db/drivers/sqlite/connection.py:install_pragmas_and_immediate`).
+- **A statement is one hop to the connection's thread** (`_OneHopCursor`):
+  execute, fetch and close together. Each hop costs two turns of the event
+  loop, and a writer spends them holding the write lock.
+  Both reach into aiosqlite 0.22; another version goes through SQLAlchemy's own
+  connection, with the same pragmas.
 - **`BEGIN IMMEDIATE` on every transaction**, installed via a `begin`
   event listener in the same `install_pragmas_and_immediate`. This is
   live in production (see "BEGIN IMMEDIATE" below).
-- **Pooled connections by default** — `AsyncAdaptedQueuePool(pool_size=2,
-  max_overflow=8)` (`DBConfig.pooled=True`, `db_driver.py:78`). `NullPool`
+- **Pooled connections by default** — `SQLitePool(pool_size=2,
+  max_overflow=8)` (`DBConfig.pooled=True`, `db_driver.py:78`), an
+  `AsyncAdaptedQueuePool` that gives a returned connection to the checkout
+  that waits longest and, when one times out, logs who holds each connection
+  ("db pool exhausted for …"). `NullPool`
   is the opt-out (`pooled=False`), used by the test conftest; see "Pooling"
   below for why the original NullPool choice was reversed.
 - **Reads never take the writer lock**: SELECT-only driver methods use
   `_session_ctx(write=False)`, which draws from a reader session factory
   (`FLOW_WRITER_OPT=False` execution option) whose `begin` listener emits
   no `BEGIN` at all — a WAL snapshot read, not `BEGIN IMMEDIATE`.
+- **A patch of one row is one statement, not a transaction**:
+  `update_existing_data_fields` (and `compare_and_set_data_field`) runs a
+  single `UPDATE` in autocommit — see "One-statement writes" below.
 - **Driver methods share a single session via `_session_ctx()`**: a
   contextvar-backed helper in `SQLiteDBDriver` that yields a request
   session if one exists, an outer standalone session if nested in the
@@ -78,7 +89,7 @@ pools by default (`sqlite_driver.py:382`):
 
 ```python
 if self.config.pooled:   # DBConfig.pooled defaults to True
-    engine = create_async_engine(url, echo=False, poolclass=AsyncAdaptedQueuePool,
+    engine = create_async_engine(url, echo=False, poolclass=SQLitePool,
                                  pool_size=2, max_overflow=8)
 else:
     engine = create_async_engine(url, echo=False, poolclass=NullPool)
@@ -88,10 +99,15 @@ Reason 1 still holds for the test scaffolding, which is why
 `tests/pytest_plugin.py` (the fixtures the repo-root `conftest.py` loads) builds its driver with `DBConfig(database=..., pooled=False)`
 and records that as a known gap, not a preference. Reader sessions are an
 `execution_options()` copy of the same engine, so they share the pool and
-the pragma listeners.
+the pragmas.
 
 All the writer-lock-friendly behavior comes from the pragmas + `BEGIN
 IMMEDIATE`, not from the pool.
+
+Two connections stay open, ten work under load. SQLAlchemy's own pool closes
+every returned connection that does not fit among the idle two, also while
+checkouts wait, so two serve a whole burst. `SQLitePool` gives it to the first
+in line.
 
 ## The pragmas, and why each one
 
@@ -105,14 +121,15 @@ PRAGMA mmap_size=268435456       # 256 MB memory-mapped I/O for reads
 PRAGMA foreign_keys=OFF          # FKs enforced at app level, not by SQLite DDL
 ```
 
-These are set **on every new aiosqlite connection** by a
-`@event.listens_for(engine.sync_engine, "connect")` listener. WAL mode is
-sticky at the file level; the rest are per-connection so the listener is
-the right place. `foreign_keys` is set explicitly to `OFF` because the
-schema doesn't declare FK constraints in its SQL DDL (FKs are enforced at
-the app level); the sync `open_sqlite` path applies the identical pragma
-set (`_SYNC_PRAGMAS` in `connection.py`) so a process touching the same
-file through both paths never mixes WAL with rollback-journal.
+These are set **on every new aiosqlite connection** by `_connect`, in the
+same hop to its thread that opens the file: a burst of readers opens an
+overflow connection each, and every hop counts against the pool. WAL mode is
+sticky at the file level; the rest are per-connection. `foreign_keys` is set
+explicitly to `OFF` because the schema doesn't declare FK constraints in its
+SQL DDL (FKs are enforced at the app level); the sync `open_sqlite` path
+applies the same set (`_SYNC_PRAGMAS` in `connection.py`) so a process
+touching the same file through both paths never mixes WAL with
+rollback-journal.
 
 `busy_timeout=15000` is the single most important pragma for "database is
 locked". Without it, SQLite returns `SQLITE_BUSY` immediately when a
@@ -165,6 +182,18 @@ loop, leaving the WAL writer lock held by an orphan worker thread) no
 longer blocks it — the part that stayed unwired is the per-request
 transaction binding in the middleware, not the `begin`-listener itself
 (see next section).
+
+### One-statement writes
+
+A transaction holds the writer lock across every hop between the connection's
+thread and the event loop, so a late loop multiplies it: a whole-row `save()`
+that changed one key once kept every other writer out for 12 s. A fact that a
+hook or the engine notes on a row others write too goes through
+`Entity.save_fields` (`update_existing_data_fields` in the driver) instead:
+SQLite takes the lock, patches the named fields (or one key of a dict field,
+`"context_data.<key>"`) and lets go inside that one statement. It never
+upserts, and what the caller's copy holds in its other fields is not written.
+Inside a caller's transaction it joins it.
 
 ## Per-request transaction (scaffolded but disabled)
 

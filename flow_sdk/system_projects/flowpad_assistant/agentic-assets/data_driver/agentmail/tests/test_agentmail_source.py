@@ -46,8 +46,23 @@ WITH_FILES = {**MSG, "message_id": "<files@x>", "in_reply_to": "<question@x>", "
 BLOBS = {"att-map": MAP, "att-log": LOG}
 
 
+def listing(messages, params) -> dict:
+    """One page of an inbox as AgentMail lists it: newest ``timestamp`` (the mail's Date) first, the
+    id deciding a tie, and a token that names the page's LAST message -- so a page goes on below that
+    message whatever arrived meanwhile -- given only while more lie below."""
+    rows = sorted(messages, key=lambda m: (m["timestamp"], m["message_id"]), reverse=True)
+    if params.get("page_token"):
+        last = json.loads(base64.urlsafe_b64decode(params["page_token"]))
+        rows = [m for m in rows if (m["timestamp"], m["message_id"]) < (last["timestamp"], last["message_id"])]
+    page = rows[: int(params.get("limit") or 25)]
+    if len(rows) == len(page):
+        return {"messages": page}
+    last = {"timestamp": page[-1]["timestamp"], "message_id": page[-1]["message_id"]}
+    return {"messages": page, "next_page_token": base64.urlsafe_b64encode(json.dumps(last).encode()).decode()}
+
+
 class _AgentMail:
-    """An inbox: a listing (paged by token), a send route, a reply route. Records what it was asked."""
+    """An inbox: a listing, a send route, a reply route. Records what it was asked."""
 
     def __init__(self, messages=None):
         self.messages, self.requests, self.bodies, self.sent, self.downloads = list(messages or []), [], [], 0, []
@@ -83,10 +98,7 @@ class _AgentMail:
             sent = {**MSG, "message_id": f"<sent-{self.sent}@x>", "thread_id": thread, "timestamp": f"2026-08-03T00:00:0{self.sent}.000Z"}
             self.messages.append(sent)
             return self._json(200, {"message_id": sent["message_id"], "thread_id": thread})
-        start, limit = int(params.get("page_token") or 0), int(params.get("limit") or 25)
-        page = self.messages[start:start + limit]
-        more = start + limit < len(self.messages)
-        return self._json(200, {"messages": page, **({"next_page_token": str(start + limit)} if more else {})})
+        return self._json(200, listing(self.messages, params))
 
     @staticmethod
     def _json(status, payload):
@@ -196,7 +208,41 @@ class TestCursor:
         mail.messages = [MSG, {**MSG, "message_id": "<old@x>", "timestamp": "2026-08-01T00:00:00.000Z"}]
         result = await DataDriver.loaded("agentmail").traverse(_row(mail), _view(cursor=AgentMailSource.resume_after("2026-08-02T00:00:00.000Z")))
         assert [i.external_id for i in result.items] == ["<abc@email.amazonses.com>"]
-        assert result.cursor == AgentMailSource.resume_after(MSG["timestamp"])
+        assert result.cursor == AgentMailSource.resume_after(MSG["timestamp"], [MSG["message_id"]])
+
+    async def test_mail_that_arrives_late_with_an_older_date_is_read_once(self, mail):
+        """The listing is ordered by the mail's Date; a mail received after newer-dated ones were read
+        appears below them, and is still new."""
+        def letter(second, received):
+            return {**MSG, "message_id": f"<r{second}@x>", "timestamp": f"2026-08-02T08:00:{second}.000Z", "created_at": f"2026-08-02T08:01:{received}Z"}
+
+        driver = DataDriver.loaded("agentmail")
+        mail.messages = [letter(22, "51.651"), letter(23, "51.085")]
+        first = await driver.traverse(_row(mail), _view())
+        mail.messages.append(letter(21, "52.959"))
+        late = await driver.traverse(_row(mail), _view(first))
+        assert sorted(i.external_id for i in first.items) == ["<r22@x>", "<r23@x>"]
+        assert [i.external_id for i in late.items] == ["<r21@x>"]
+        assert (await driver.traverse(_row(mail), _view(late))).unchanged is True
+
+    async def test_a_burst_past_a_page_is_read_once_across_passes_and_so_is_mail_after_it(self, mail):
+        def letter(n):
+            return {**MSG, "message_id": f"<b{n:02d}@x>", "timestamp": f"2026-08-02T09:00:{n // 2:02d}.000Z",
+                    "created_at": f"2026-08-02T09:01:{n // 2:02d}.{n % 2 * 500:03d}Z"}
+
+        async def until_quiet(prior):
+            read = []
+            while not (prior := await driver.traverse(_row(mail), _view(prior))).unchanged:
+                read += [i.external_id for i in prior.items]
+            return read, prior
+
+        driver, mail.messages = DataDriver.loaded("agentmail"), []
+        empty = await driver.traverse(_row(mail), _view())
+        mail.messages = [letter(n) for n in range(30)]
+        burst, quiet = await until_quiet(empty)
+        mail.messages += [letter(n) for n in (40, 41, 42)]
+        replies, _ = await until_quiet(quiet)
+        assert sorted(burst) == [f"<b{n:02d}@x>" for n in range(30)] and sorted(replies) == ["<b40@x>", "<b41@x>", "<b42@x>"]
 
     async def test_nothing_new_is_reported_unchanged(self, mail):
         mail.messages = []
@@ -328,3 +374,4 @@ class TestReadingBackwards:
             after = await source.fetch(None)
         assert [i.origin.key for i in before.items] == [i.origin.key for i in after.items]
         assert before.resume_cursor == after.resume_cursor
+

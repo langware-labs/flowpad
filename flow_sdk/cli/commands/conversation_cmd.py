@@ -66,6 +66,7 @@ from flow_sdk.cli.commands._common import (
 )
 from flow_sdk.schema.data_spec.channel_spec import ChannelTransport
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import TicketVerdict
+from flow_sdk.schema.data_spec.task_spec import TASK_OUTCOMES
 
 conversation_app = typer.Typer(
     name="conversation",
@@ -312,6 +313,15 @@ def _render_transcript(data: dict) -> str:
             f"{t.get('message_count', 0)} messages · {t.get('channel')} · thread {t['id']}"
             for t in threads
         )
+    tasks = data.get("open_tasks") or []
+    if tasks:
+        # Where an agent learns the conversation has work open, and the id every task change names.
+        lines.append("Open tasks (a message moves one only with --task-id and --outcome / --hand-to):")
+        lines.extend(
+            f"  ☐ {t.get('title') or '(untitled)'} · {t.get('status')} · acts next: {t.get('acts_next') or 'nobody'} "
+            f"· task {t.get('id')}"
+            for t in tasks
+        )
     scope = "in this thread" if data.get("thread_id") else "oldest first"
     lines += [f"Messages: showing {shown} of {total}, {scope}", ""]
     previous: dict = {}
@@ -433,6 +443,8 @@ def _emit_send_result(conversation_id: str, data: dict) -> None:
             **({"invited": data["invited"]} if data.get("invited") else {}),
             **({"waiting": data["waiting"]} if data.get("waiting") else {}),
             **({"task_id": data["task_id"]} if data.get("task_id") else {}),
+            # The conversation's open tasks as they are after this message: what it left open, and on whom.
+            "open_tasks": data.get("open_tasks") or [],
         }
     )
 
@@ -477,6 +489,14 @@ _TASK_HELP = (
 _TASK_OWNER_HELP = (
     "Who gets the --task when several people are in the conversation: the name, email or user id of one of them."
 )
+_TASK_ID_HELP = "The task this message is about, by its id: needed by --outcome and --hand-to. Never picked for you."
+_OUTCOME_HELP = "What this message does to the task (--task-id). " + " ".join(
+    f"{name}: {meaning}." for name, (_, meaning) in TASK_OUTCOMES.items()
+) + " Without it the message changes no task."
+_HAND_TO_HELP = (
+    "Give the task (--task-id) to a person in this conversation: their name, email or user id. "
+    "They become responsible for it and it is open for them."
+)
 _TASK_TITLE_TRIES = 20  # the app's own limit ("Create task" in the New conversation dialog)
 
 
@@ -491,7 +511,7 @@ def _task_title(task: Optional[str], task_owner: Optional[str]) -> Optional[str]
     return task.strip()
 
 
-def _task_owner(people: list[dict], task_owner: Optional[str]) -> dict:
+def _task_owner(people: list[dict], task_owner: Optional[str], flag: str = "--task") -> dict:
     """The one person the task goes to: the only person there, else the one ``--task-owner`` names.
     A person is known by their hub user id or their email — a conversation's members often carry no email."""
     from flow_sdk.cli.commands.contacts_cmd import match  # noqa: PLC0415
@@ -503,14 +523,16 @@ def _task_owner(people: list[dict], task_owner: Optional[str]) -> dict:
         return owners[0]
     if not owners:
         who = f"{task_owner!r} is not" if task_owner else "nobody else is"
-        _fail(EXIT_INVALID_ARG, "INVALID_ARG", f"--task needs a person to own it: {who} in this conversation")
+        _fail(EXIT_INVALID_ARG, "INVALID_ARG", f"{flag} needs a person to own it: {who} in this conversation")
     names = ", ".join(f"{p.get('name') or ''} <{p.get('email') or p['user_id']}>".strip() for p in owners)
-    _fail(EXIT_INVALID_ARG, "AMBIGUOUS", f"--task needs one owner; pass --task-owner with one of: {names}")
+    _fail(EXIT_INVALID_ARG, "AMBIGUOUS", f"{flag} needs one owner; name one of: {names}")
 
 
-def _open_task(port: int, title: str, description: str, owner: dict) -> str:
-    """Create the task and hand it to ``owner``; its id. The app's "Create task" calls, in its order:
-    the task under the working directory's project (a taken title becomes "title (2)"), then ``assign-task``."""
+def _open_task(port: int, title: str, description: str, owner: dict, conversation_id: str) -> str:
+    """Create the task in ``conversation_id`` and hand it to ``owner``; its id. The app's "Create task" calls,
+    in its order: the task under the working directory's project (a taken title becomes "title (2)"), then
+    ``assign-task``. The task names its conversation from its first write, as "Task it" does: one linked
+    only after the send is listed by the Tasks channel in between, and gets a second thread there."""
     from flow_sdk.cli.commands._common import project_for_path  # noqa: PLC0415
     from flow_sdk.fs_store.path_utils import is_valid_project_folder  # noqa: PLC0415
 
@@ -518,7 +540,8 @@ def _open_task(port: int, title: str, description: str, owner: dict) -> str:
     project_id = project_for_path(port, cwd, create=False) if is_valid_project_folder(cwd) else None
     url = _graph_url(port, f"project/{project_id}/task" if project_id else "task")
     for n in range(1, _TASK_TITLE_TRIES + 1):
-        body = {"type": "task", "title": title if n == 1 else f"{title} ({n})", "description": description}
+        body = {"type": "task", "title": title if n == 1 else f"{title} ({n})", "description": description,
+                "shared_context_entities": [f"conversation-{conversation_id}"]}
         try:
             resp = _local_post(url, json=body, timeout=30)
         except requests.exceptions.RequestException as e:
@@ -656,12 +679,19 @@ def send_message(
     ] = False,
     task: Annotated[Optional[str], typer.Option("--task", help=_TASK_HELP)] = None,
     task_owner: Annotated[Optional[str], typer.Option("--task-owner", help=_TASK_OWNER_HELP)] = None,
+    task_id: Annotated[Optional[str], typer.Option("--task-id", help=_TASK_ID_HELP)] = None,
+    outcome: Annotated[Optional[str], typer.Option("--outcome", help=_OUTCOME_HELP)] = None,
+    hand_to: Annotated[Optional[str], typer.Option("--hand-to", help=_HAND_TO_HELP)] = None,
     force: Annotated[bool, typer.Option("--force", help=_OUTSIDE_TICKET_HELP)] = False,
 ) -> None:
     cid = _conversation_id(conversation_id)
     if not (message or "").strip():
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", "message is required")
     task_title = _task_title(task, task_owner)
+    if (outcome or hand_to) and not task_id:
+        _fail(EXIT_INVALID_ARG, "INVALID_ARG", "--outcome and --hand-to need --task-id: the task is never picked for you")
+    if task_id and (task_title or private):
+        _fail(EXIT_INVALID_ARG, "INVALID_ARG", "--task-id does not go with --task or --private")
     if task_title and private:
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", "--task cannot ride a --private message: nobody would receive it")
     if task_title and not _signed_in():
@@ -671,6 +701,12 @@ def send_message(
         _refuse_outside_ticket(port, cid, force)
         _refuse_local_only(port, cid)
     body: dict = {"text": message, **_origin_session()}
+    if task_id:
+        # The backend checks it whole before anything is written, and answers the task as it is afterwards.
+        body.update({"task_id": task_id.strip(), "outcome": (outcome or "").strip()})
+        if hand_to:
+            owner = _task_owner_in(port, cid, hand_to, "--hand-to")
+            body["hand_to"] = {k: owner[k] for k in ("user_id", "email", "name") if owner.get(k)}
     if private:
         body["private"] = True
     if reply_to:
@@ -719,7 +755,7 @@ def send_message(
         body["follow"] = True
     attached = _read_files(file or [])
     # Last before the send: everything above can still refuse, and a refused send must leave no task.
-    task_id = _open_task(port, task_title, message, _task_owner_in(port, cid, task_owner)) if task_title else None
+    task_id = _open_task(port, task_title, message, _task_owner_in(port, cid, task_owner), cid) if task_title else None
     body.update(_task_chip(task_id))
     data = _post_json(
         _add_message_url(port, cid),
@@ -808,12 +844,12 @@ def _refuse_outside_ticket(port: int, conversation_id: str, force: bool) -> None
     )
 
 
-def _task_owner_in(port: int, conversation_id: str, task_owner: Optional[str]) -> dict:
-    """Who ``send --task`` gives the task to: a person in the conversation other than you."""
+def _task_owner_in(port: int, conversation_id: str, task_owner: Optional[str], flag: str = "--task") -> dict:
+    """Who ``send --task`` / ``--hand-to`` gives the task to: a person in the conversation other than you."""
     conversation = _conversation_row(port, conversation_id)
     me = _me(port)
     return _task_owner(
-        [m for m in conversation.get("members") or [] if not (me and m.get("user_id") == me)], task_owner
+        [m for m in conversation.get("members") or [] if not (me and m.get("user_id") == me)], task_owner, flag
     )
 
 
@@ -1048,7 +1084,7 @@ def new_conversation(
         first["attachment"] = [form_att]
     first.update(reply_fields)
     # The task goes to its owner before the opening message, which carries it.
-    task_id = _open_task(port, task_title, message, owner) if owner else None
+    task_id = _open_task(port, task_title, message, owner, cid) if owner else None
     first.update(_task_chip(task_id))
     data = _post_json(_add_message_url(port, cid), first)
     data["invited"] = invitees
@@ -1146,13 +1182,24 @@ _TICKET_VERDICTS = {TicketVerdict.CLOSED: "close", TicketVerdict.SOLVED: "mark_s
 
 
 def _ticket_verdict(ticket_id: str, verdict: TicketVerdict) -> None:
-    """The hub's own ``close`` / ``mark_solved``: the answer is the ticket's row, folded into the copy kept here."""
+    """The hub's own ``close`` / ``mark_solved``, on a help-desk ticket only. The answer carries the status of the
+    row the hub returned: what the ticket is now, not what was asked for."""
+    from flow_sdk.builtin.conversation import ConversationKind  # noqa: PLC0415
+
     cid = _conversation_id(ticket_id)
     port = _discover_port()
+    if _conversation_row(port, cid).get("kind") != ConversationKind.HELPDESK:
+        # A chat's task is not a ticket: the hub would settle the chat and leave the task open (2026-12-21).
+        _fail(
+            EXIT_ACTION_FAILED,
+            "NOT_A_TICKET",
+            f"nothing changed: conversation {cid} is not a help-desk ticket. A task in it is closed by its id: "
+            "`flow task status done <task id>`.",
+        )
     if not _signed_in():
         _fail(EXIT_ACTION_FAILED, "AUTH_REQUIRED", _SIGN_IN_FIRST)
-    _post_json(_graph_url(port, f"conversation/{cid}/{_TICKET_VERDICTS[verdict]}"), {}, hub=True)
-    _ok({"ticket_id": cid, "verdict": verdict.value})
+    row = _post_json(_graph_url(port, f"conversation/{cid}/{_TICKET_VERDICTS[verdict]}"), {}, hub=True)
+    _ok({"ticket_id": cid, "verdict": verdict.value, "status": (row or {}).get("status")})
 
 
 @conversation_app.command("close", help="Close a help-desk ticket: the customer confirmed they got what they wanted.")
@@ -1287,13 +1334,31 @@ def reply_on_channel(
         Optional[list[str]],
         typer.Option("--file", help="A file to send; repeat for several. The channel refuses what it cannot take."),
     ] = None,
+    wait: Annotated[
+        bool,
+        typer.Option("--wait", help="Wait until the channel answered: says sent / drafted, or exits with its refusal."),
+    ] = False,
 ) -> None:
+    cid = _conversation_id(conversation_id)
+    if not ((text or "").strip() or (file or [])):
+        _fail(EXIT_INVALID_ARG, "INVALID_ARG", "text (or --file) is required")
+    data = post_channel_reply(cid, text, file or [], reply_to=reply_to, wait=wait)
+    _ok({"conversation_id": cid, **data})
+
+
+def post_channel_reply(
+    conversation_id: str, text: str, file_paths: list[str], *, reply_to: Optional[str] = None, wait: bool = False
+) -> dict:
+    """Send TEXT (and any FILE_PATHS) out on a conversation's OWN channel, through the file-capable
+    reply route (``outbound.send_to`` → ``outgoing_files``, quoting, the channel's capability check).
+    Returns the reply's data envelope; exits via ``_fail`` on a missing file or a channel refusal.
+    Shared by ``conversation reply`` and ``channels send`` so both reflect onto the one send path.
+    ``wait`` holds the call until the channel answered: the data then carries ``status`` (sent /
+    drafted), and a send that did not go out exits via ``_fail`` with the channel's own words."""
     from flow_sdk.cli.commands._common import local_request  # noqa: PLC0415
 
     cid = _conversation_id(conversation_id)
-    paths = [os.path.abspath(os.path.expanduser(p)) for p in (file or [])]
-    if not ((text or "").strip() or paths):
-        _fail(EXIT_INVALID_ARG, "INVALID_ARG", "text (or --file) is required")
+    paths = [os.path.abspath(os.path.expanduser(p)) for p in file_paths]
     missing = [p for p in paths if not os.path.isfile(p)]
     if missing:
         _fail(EXIT_INVALID_ARG, "INVALID_ARG", f"no such file: {missing[0]}")
@@ -1301,13 +1366,14 @@ def reply_on_channel(
         "text": text,
         "files": paths,
         **({"reply_to_id": reply_to.strip()} if reply_to else {}),
+        **({"wait": True} if wait else {}),
         **_origin_session(),
     }
     url = f"http://127.0.0.1:{_discover_port()}/api/v1/conversations/{cid}/reply"
-    body = local_request("POST", url, json=payload, timeout=30).json()
+    body = local_request("POST", url, json=payload, timeout=300 if wait else 30).json()
     if body.get("status") != "SUCCESS":
         _fail(7, "REFUSED", str(body.get("message") or body))
-    _ok({"conversation_id": cid, **(body.get("data") or {})})
+    return body.get("data") or {}
 
 
 @conversation_app.command(

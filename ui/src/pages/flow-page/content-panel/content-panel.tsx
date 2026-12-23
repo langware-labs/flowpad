@@ -211,6 +211,9 @@ const GraphWorkflowsView = lazy(() =>
 const AutomationsView = lazy(() =>
   import('@src/components/automations/AutomationsView').then((m) => ({ default: m.AutomationsView })),
 );
+const CalendarView = lazy(() =>
+  import('@src/components/calendar-view/CalendarView').then((m) => ({ default: m.CalendarView })),
+);
 const AssetListView = lazy(() =>
   import('@src/components/asset-counters/AssetListView').then((m) => ({ default: m.AssetListView })),
 );
@@ -495,7 +498,9 @@ function ContentPanelBody({
       case ViewType.VIBE:
         // A slot of the terminal pool: unmounting it (any view change) moves the
         // terminal back to the pool, it never tears the runtime down.
-        return <TabbedTerminal className="h-full" />;
+        // `session-window`: the full-size session, which shrinks into the Vibe pane
+        // (index.css). Not in an embedded panel: the pane beside it is the session.
+        return <TabbedTerminal className={minimalChrome ? 'h-full' : 'session-window h-full'} />;
       case ViewType.EDITOR:
         return <CodeEditor activePath={editorActivePath} />;
       case ViewType.WEB_APP:
@@ -591,6 +596,12 @@ function ContentPanelBody({
         return <MachineOverview />;
       case ViewType.EXPLORER:
         return <ExplorerView onFileSelect={handleExplorerFileSelect} />;
+      case ViewType.CALENDAR:
+        return (
+          <Suspense fallback={<ScreenLoading />}>
+            <CalendarView />
+          </Suspense>
+        );
       // The retired events / triggers / signals / cron ids are rewritten to this
       // before render (retired-views.ts).
       case ViewType.AUTOMATIONS:

@@ -19,7 +19,9 @@ from pathlib import Path
 from typing import Any, ClassVar, Optional
 
 from flow_sdk.external_apis.voice import speech
+from flow_sdk.sources.capabilities import Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.config import Sharing, SourceConfig, config_field
+from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.values.call import CallEvent, IncomingCall
 from flow_sdk.sources.values.items import FileData, MessageItem
 from flow_sdk.sources.voice import VoiceChannel
@@ -42,7 +44,31 @@ class VoiceFileSource(VoiceChannel):
 
     Config = VoiceFileConfig
     provider = "voice_file"
-    identity_config_key: ClassVar[str] = "folder"
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset(),
+        history=History.NONE,
+        threads=Threads.CONVERSATION,
+        thread_read=False,
+        send_new=False,  # a first message on a line would be a call
+        reply=False,
+        send_into_thread=True,
+        recipients_max=1,
+        people=People.NONE,
+        files_in=False,
+        files_out=FileSupport(),
+        reactions_in=False,
+        reactions_out=False,
+        reactions_per_actor=0,
+        read_marking=False,
+        edits=Seen.NEVER,
+        deletes=Seen.NEVER,
+        echoes_sends=False,
+        permalink=Link.NONE,
+        verify=False,
+        picker=False,
+        calls=Calls.CLIP,
+        account_key="folder",
+    )
     #: The clips are this machine's own: there is no stranger to keep out.
     open_inbound: ClassVar[bool] = True
 

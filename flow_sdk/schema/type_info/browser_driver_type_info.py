@@ -1,7 +1,7 @@
 """Type metadata for BROWSER_DRIVER — one way a session drives a browser.
 
 A REPO folder asset, ``agentic-assets/browser_driver/<name>/``: ``browser_driver.json`` (the
-``BrowserDriverSpec``) and ``instructions.md``. The row is the index; a session's choice is
+``BrowserDriverSpec``). The row is the index; a session's choice is
 resolved by ``browser_choice`` against the SHIPPED folders (``flow_sdk/core/browser_drivers.py``).
 
 Identity is derived from the manifest's ``name`` (a shipped folder's path is the install's).

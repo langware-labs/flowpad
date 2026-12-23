@@ -572,6 +572,32 @@ class PromptProcessActionHandler(TriggerActionHandler):
         return await process.deliver_when_idle(text, source=CALLBACK_SOURCE, trigger=trigger)
 
 
+class RemindProcessActionHandler(TriggerActionHandler):
+    """Handler for REMIND_PROCESS — a person's reminder on a session: it is back on "Needs you", and the
+    prompt they wrote (optional) is sent as their own words, not as a trigger's callback text."""
+
+    async def execute(
+        self,
+        trigger: Any,
+        action: Optional["TriggerAction"] = None,
+        changes: Optional[list["ChangeEvent"]] = None,
+    ) -> Any:
+        from flow_sdk.schema.data_spec.returned_value_spec import PromptResult  # noqa: PLC0415
+
+        process = await trigger.target_process()
+        if process is None:
+            return PromptResult.not_found("The session this reminder was set on no longer exists.")
+        await process.set_remind_due(True)
+        prompt = str(getattr(action, "prompt", "") or "").strip()
+        if not prompt:
+            return PromptResult.satisfied("Back on Needs you.", executor=str(process.typeid), value_present=False)
+        return await process.deliver_when_idle(prompt, source=REMINDER_SOURCE)
+
+
+#: The ``source`` of a prompt a person's reminder sent.
+REMINDER_SOURCE = "reminder"
+
+
 _ACTION_HANDLERS: dict[ActionType, TriggerActionHandler] = {
     ActionType.NOP: NopActionHandler(),
     ActionType.NOTIFY_ENTITY: NotifyEntityActionHandler(),
@@ -579,6 +605,7 @@ _ACTION_HANDLERS: dict[ActionType, TriggerActionHandler] = {
     ActionType.CALLBACK: CallbackActionHandler(),
     ActionType.RUN_AGENT: RunAgentActionHandler(),
     ActionType.PROMPT_PROCESS: PromptProcessActionHandler(),
+    ActionType.REMIND_PROCESS: RemindProcessActionHandler(),
 }
 
 

@@ -1,32 +1,15 @@
 import { useMemo } from 'react';
 import {
   ConversationParticipant,
-  isDeploymentParticipant,
+  type IContactProfile,
   normalizeEmail,
   QueryRequest,
   User,
 } from '@sdk';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
-import { isTeamParticipant } from './use-team-suggestions';
 
 /** Shared email shape check, used by every recipient-entry surface. */
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/**
- * Stable identity key for a participant. user_id wins (cross-machine stable),
- * then email, then name as a last resort. The single canonical keying — used by
- * ContactPicker / AddressBookButton (dedup + selected-state) AND
- * useConversationsForContacts (subset match), so the picker and the matcher
- * always agree on "the same person".
- *
- * A picked TEAM (`kind: 'team'`, see `use-team-suggestions`) is keyed by its
- * typeid (`team-<id>`) — never by its name, which a person may share. So is a
- * picked deployment (`deployment-<id>`).
- */
-export function participantKey(p: ConversationParticipant): string {
-  if (isTeamParticipant(p) || isDeploymentParticipant(p)) return String(p.typeid).trim().toLowerCase();
-  return (p.user_id || p.email || p.name || '').trim().toLowerCase();
-}
 
 /**
  * Build a ConversationParticipant from a contact User. Carry the contact's
@@ -58,7 +41,8 @@ export function useContacts(
   const usersRequest = useMemo(() => new QueryRequest({ type: User.type }), []);
   const { data: allUsers = [], refetch } = useEntitiesQuery<User>(usersRequest, { enabled });
   const contacts = useMemo(
-    () => allUsers.filter((u) => !excludeUserId || u.id !== excludeUserId),
+    // The excluded user is named by their hub id or by their row's own id: callers hold either.
+    () => allUsers.filter((u) => !excludeUserId || (u.id !== excludeUserId && u.user_id !== excludeUserId)),
     [allUsers, excludeUserId],
   );
   return { contacts, refetch };
@@ -68,5 +52,59 @@ export function useContacts(
 export function filterContacts(contacts: User[], query: string): User[] {
   const q = query.trim().toLowerCase();
   if (!q) return contacts;
-  return contacts.filter((u) => (u.name ?? '').toLowerCase().includes(q) || (u.email ?? '').toLowerCase().includes(q));
+  return contacts.filter(
+    (u) =>
+      (u.name ?? '').toLowerCase().includes(q) ||
+      (u.email ?? '').toLowerCase().includes(q) ||
+      (u.profiles ?? []).some((p) => p.address.toLowerCase().includes(q) || (p.name ?? '').toLowerCase().includes(q)),
+  );
+}
+
+/** A contact known only by channel profiles: no email and no hub id, so only a channel reaches them. */
+export function isChannelOnly(u: User): boolean {
+  const p = participantFromContact(u);
+  return !p.email && !p.user_id && (u.profiles ?? []).length > 0;
+}
+
+/** A channel people are looked up on: its name, and whether it reaches anybody by their email (a mailbox). */
+export interface ContactChannel {
+  channel: string;
+  byEmail: boolean;
+  label: string;
+}
+
+/** The contact as `on` reaches them, once per address; empty when it cannot. `null` is Flowpad itself. */
+export function participantsOn(u: User, on: ContactChannel | null): ConversationParticipant[] {
+  if (!on) {
+    const p = participantFromContact(u);
+    return p.email || p.user_id ? [p] : [];
+  }
+  const known = (u.profiles ?? []).filter((p) => p.channel === on.channel);
+  const email = on.byEmail && !known.length ? normalizeEmail(u.email) : null;
+  return (email ? [{ channel: on.channel, address: email }] : known).map((p) => participantFromProfile(u, p));
+}
+
+/** The contacts `on` reaches; everybody when no channel is asked about. */
+export function contactsOn(contacts: User[], on: ContactChannel | null | undefined): User[] {
+  return on === undefined ? contacts : contacts.filter((u) => participantsOn(u, on).length > 0);
+}
+
+/** The one participant picking the contact adds; nobody when `on` (Flowpad when left out) cannot reach them. */
+export function participantOn(u: User, on: ContactChannel | null | undefined): ConversationParticipant | undefined {
+  return participantsOn(u, on ?? null)[0];
+}
+
+/** Somebody known by their email, as `on` takes them; null where nobody is reached by email. `null` is Flowpad itself. */
+export function participantByEmail(
+  email: string,
+  name: string | null | undefined,
+  on: ContactChannel | null | undefined,
+): ConversationParticipant | null {
+  if (!on) return { email, name: name ?? null };
+  return on.byEmail ? participantFromProfile({ name }, { channel: on.channel, address: email }) : null;
+}
+
+/** A contact on one of their channel profiles: the person that channel addresses. */
+export function participantFromProfile(u: { name?: string | null }, profile: IContactProfile): ConversationParticipant {
+  return { name: u.name || profile.name || profile.address, email: null, user_id: null, channel: profile.channel, address: profile.address };
 }

@@ -17,6 +17,7 @@ import { getGitStatus, type GitStatus } from '@src/lib/git-status-cache';
 import { openExternal } from '@src/lib/open-external';
 import { LOCAL_COMPUTE_NODE } from '@src/navigation/asset-doc-types';
 import { ProcessTabCard } from '@src/tabs/provider-meta';
+import { EntityCardRows } from './EntityCardRows';
 import { entityCardPath, entityCardRows, text, type EntityFields } from './entity-card-rows';
 
 /**
@@ -52,22 +53,7 @@ export function EntityCardBody({
         {[labelForType(type), locationLabel].filter(Boolean).join(' · ')}
       </p>
       {blurb && <p className="line-clamp-2 text-xs text-foreground/90">{blurb}</p>}
-      {rows.length > 0 && (
-        <div className="space-y-0.5">
-          {rows.map((row, i) => (
-            <div key={i} className="flex items-baseline gap-2 text-[11px]">
-              <span className="w-20 shrink-0 truncate text-muted-foreground">{row.label}</span>
-              {row.copy ? (
-                <CopyPathButton path={row.value} testId="entity-card-copy" className="min-w-0 flex-1 py-0" />
-              ) : (
-                <span className="min-w-0 truncate text-foreground" title={row.value}>
-                  {row.value}
-                </span>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
+      {rows.length > 0 && <EntityCardRows rows={rows} />}
       {path && <CopyPathButton path={path} testId="entity-card-path" className="w-full" />}
       {/* A project's checkout is on this machine only when the project is. */}
       {type === Project.type && path && !remote && <ProjectGitLine workdir={path} />}

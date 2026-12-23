@@ -243,3 +243,46 @@ async def test_refs_under_record_mode_are_a_config_error_not_a_silent_drop(tmp_p
     refreshed = await _reread(src)
     assert refreshed.manifest == {} and refreshed.high_water is None, "the position advanced past dropped files"
     assert (refreshed.health, refreshed.error_code) == (SourceHealth.CONFIG_ERROR.value, "reflect_mode")
+
+
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_a_refused_sign_in_sends_the_source_to_setup_with_what_to_reconnect():
+    """Not an error to retry: back to setup, holding the connection, its group and the scopes it lacks."""
+    from flow_sdk.ingest.sync import _record_failure
+    from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
+    from flow_sdk.sources.errors import SignInRefused
+
+    src = await _source(config={"feed_url": "https://example.test/feed"})
+    refused = SignInRefused(
+        "Gmail refused the sign-in", connection=ConnectionRef(provider="google", group="gmail"),
+        missing_scopes=("gmail.modify",),
+    )
+    await _record_failure(src, refused, NOW)
+
+    row = await _reread(src)
+    (need,) = row.setup_needs
+    assert row.status == "setup" and row.error_code == "access_denied"
+    assert (need.kind, need.name, need.group, need.scopes, need.state) == (
+        "connection", "google", "gmail", ["gmail.modify"], "refused"
+    )
+
+
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_a_source_waiting_on_a_sign_in_checks_again_once_that_group_connects(monkeypatch):
+    from flow_sdk.builtin import data_source
+    from flow_sdk.ingest.sync import _record_failure
+    from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
+    from flow_sdk.sources.errors import SignInRefused
+
+    src = await _source(config={"feed_url": "https://example.test/feed"})
+    await _record_failure(src, SignInRefused(connection=ConnectionRef(provider="google", group="gmail")), NOW)
+    checked = []
+
+    async def verify(self):
+        checked.append(str(self.id))
+
+    monkeypatch.setattr(DataSource, "verify", verify)
+    await data_source.resume_waiting("google", "calendar")
+    assert str(src.id) not in checked, "another group's sign-in is not the one it waits on"
+    await data_source.resume_waiting("google", "gmail")
+    assert str(src.id) in checked

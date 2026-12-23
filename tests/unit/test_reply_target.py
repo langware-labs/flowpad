@@ -90,7 +90,7 @@ def wire(monkeypatch):
 
     monkeypatch.setattr(
         "flow_sdk.builtin.data_driver.DataDriver.loaded",
-        lambda _p: SimpleNamespace(sends=state["sends"], outbound_spec=lambda _source: state["spec"]),
+        lambda _p: SimpleNamespace(cls=None, sends=state["sends"], outbound_spec=lambda _source: state["spec"]),
     )
     return state
 

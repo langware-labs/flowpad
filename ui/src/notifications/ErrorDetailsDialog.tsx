@@ -94,8 +94,6 @@ function ErrorDetailsContent({ data }: { data: NotificationData }) {
         <CopyButton
           value={() => detailText(data, sections)}
           label={t`Copy all`}
-          copiedLabel={t`Copied`}
-          iconClassName="h-4 w-4"
           className={buttonVariants({ variant: 'outline' })}
         />
         <Button

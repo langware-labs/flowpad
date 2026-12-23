@@ -119,6 +119,20 @@ describe('appDockAddress', () => {
   });
 });
 
+describe('the tab of an app shown by what serves it', () => {
+  it('keeps the mount when it is saved, so reopening the tab still names the app', () => {
+    // Saved without it, the tab reopened at the proxy alone: "no running dev server" for a server that answers.
+    const shown = endpointDock({ route: 'port-5173', runtime: 'dev' });
+    const reopened = DockPointer.fromJSON(shown.toJSON()!);
+    expect(appDockAddress(reopened)).toMatchObject({ endpointId: ENDPOINT, route: 'port-5173' });
+    expect(reopened?.tabHash).toBe(shown.tabHash);
+  });
+
+  it('is one tab per mount: two servers of one placement share the proxy, not the tab', () => {
+    expect(endpointDock({ route: 'port-5173' }).tabHash).not.toBe(endpointDock({ route: 'port-5174' }).tabHash);
+  });
+});
+
 describe('appDockAddress on another view', () => {
   it('is null for the app editor, which names the same micro_app', () => {
     const editor = new DockPointer(ViewType.ASSETS, `editor/app/typeid/micro_app-${MICRO_APP}`);

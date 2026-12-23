@@ -129,7 +129,6 @@ function CopyButton({ value }: { value: string }) {
     <UiCopyButton
       value={value}
       stopPropagation
-      copiedIconClassName="text-green-500"
       className="flex-shrink-0 text-muted-foreground hover:text-foreground"
     />
   );
@@ -420,7 +419,6 @@ function WorkdirTooltip({ workdir }: { workdir: string }) {
           value={workdir}
           icon={FolderOpen}
           stopPropagation
-          copiedIconClassName="text-green-500"
           className="flex-shrink-0 text-muted-foreground hover:text-foreground"
         />
       </TooltipTrigger>

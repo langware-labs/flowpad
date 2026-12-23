@@ -189,3 +189,10 @@ In the app: the room is a chip on the Stream Inbox row and on the conversation's
 it to the project); the project's home has a **People** tab (`/dock/project/<id>/project-people`) with members
 beside stakeholders; New conversation offers a room that has no conversation yet and opens it with the first
 message (`Conversation.start_in_room`). The hub shows none of this.
+
+**New conversation picks the channel first.** The icon beside **To** is what the conversation is held on: Flowpad, or
+one of the user's own accounts whose driver can write to somebody first (`DataDriver.starts_with`: `email` for a
+mailbox, `address` for a channel that knows people by its own address, empty for one that only answers). To and the
+address book then list only the people that channel reaches (`participantsOn`): on Flowpad whoever has an email or a
+hub id, on a mailbox whoever has an email, elsewhere whoever has a profile there. It starts with one person and text
+only, from the picked account (`Conversation.start_with_person(..., source_id=, subject=)`).

@@ -584,6 +584,11 @@ export function RemoteControlPanel({ control, className }: { control: RemoteCont
               <Smartphone className="size-4 shrink-0 text-muted-foreground" aria-hidden />
               <span className="min-w-0 flex-1 truncate text-foreground">
                 {device.label}
+                {device.kind && device.kind !== device.label && (
+                  <span className="ms-1.5 text-muted-foreground" data-testid="remote-control-device-kind">
+                    {device.kind} ·
+                  </span>
+                )}
                 <AddedAgo at={device.added_at} />
               </span>
               <Button

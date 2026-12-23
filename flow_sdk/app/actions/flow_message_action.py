@@ -765,10 +765,10 @@ async def handle_conversation_archive_all(
     """Stamp ``archived_at = now()`` on every Conversation that isn't
     already archived.
 
-    Cheap on repeat clicks because conversations with a non-null
-    ``archived_at`` are skipped — no SQLite write, no WS broadcast for
-    rows that are already in the target state. Returns the count of rows
-    that were freshly archived.
+    Cheap on repeat clicks because archived conversations are skipped — no
+    SQLite write, no WS broadcast for rows that are already in the target
+    state. One that a newer message brought back is archived again. Returns
+    the count of rows that were freshly archived.
     """
     convs = await Conversation.get_all({})
     if allowed_conversation_ids is not None:
@@ -776,7 +776,7 @@ async def handle_conversation_archive_all(
     now = datetime.now(UTC)
     archived = 0
     for conv in convs or []:
-        if conv.archived_at is not None:
+        if conv.is_archived():
             continue
         conv.archived_at = now
         await conv.save(someone_typeid)
@@ -1037,6 +1037,7 @@ async def _self_heal_gone_invitation(inv_id: str, *, context: str) -> ApiFailRes
             await orphan.retire("revoked")
     except Exception as del_e:  # noqa: BLE001
         logger.warning("[%s] orphan local delete failed inv=%s: %s", context, inv_id[:8], del_e)
+    stream_inbox.touch(context)
     return ApiFailResponse(
         message="Invitation no longer valid",
         status_code=410,
@@ -1073,7 +1074,7 @@ async def handle_conversation_delete_archived(
     convs = await Conversation.get_all({})
     if allowed_conversation_ids is not None:
         convs = [conv for conv in convs if conv.id in allowed_conversation_ids]
-    targets = [c for c in (convs or []) if c.archived_at is not None]
+    targets = [c for c in (convs or []) if c.is_archived()]
     cloud_user_id = await _current_cloud_user_id()
 
     # Pre-check: if any target needs the hub but the hub isn't reachable,
@@ -1125,6 +1126,8 @@ async def handle_conversation_delete_archived(
         except Exception as e:  # noqa: BLE001
             failed.append({"id": conv.id, "reason": str(e)})
 
+    if deleted:
+        stream_inbox.touch("conversation-delete-archived")
     return ApiSuccessResponse(
         data={
             "deleted": deleted,
@@ -1216,6 +1219,7 @@ async def handle_conversation_delete(
 
     hub_ws_bridge.suppress_conversation_materialization(conversation_id)
     await _hard_delete_local_conversation(conv)
+    stream_inbox.touch("conversation-delete")
     return ApiSuccessResponse(data={"id": conversation_id, "mode": mode})
 
 
@@ -1359,6 +1363,7 @@ async def handle_remove_message(flow_message_id: str) -> ApiResponse:
             await prune_message_pointer(rec, fm_id, notify=True)
         except Exception as e:  # noqa: BLE001
             logger.warning("[remove-message] pointer prune failed fm=%s conv=%s: %s", fm_id, conv_id, e)
+    stream_inbox.touch("remove-message")
 
     return ApiSuccessResponse(data={"flow_message_id": fm_id, "conversation_id": conv_id})
 
@@ -1442,6 +1447,7 @@ async def handle_invitation_decline(
                 await _hard_delete_local_conversation(conv)
         except Exception as e:  # noqa: BLE001
             logger.warning("[invitation-decline] local conv cleanup failed: %s", e)
+    stream_inbox.touch("invitation-decline")
 
     return ApiSuccessResponse(data={"id": invitation_id})
 
@@ -2302,6 +2308,8 @@ async def handle_stream_inbox_fetch(someone_typeid: str) -> ApiResponse:
             logger.warning("[stream-inbox-fetch] failed to process fm=%s: %s", (raw.get("id") or "?"), e)
 
     _save_last_fetch(fetch_started)
+    if created_ids:
+        stream_inbox.touch("stream-inbox-fetch")
     return ApiSuccessResponse(data={"created": len(created_ids), "ids": created_ids})
 
 
@@ -3158,6 +3166,7 @@ async def _drain_conversation_message_fetches(pending: dict[str, Optional[dateti
     # conversations deep: in hub order, the one that just got a message waited
     # behind every stale one before it (~470 deep: >10s on a local hub).
     await asyncio.gather(*[_one(c) for c in _newest_first(pending)], return_exceptions=True)
+    stream_inbox.touch("conversation-messages")   # the list's own touch comes before these arrive
 
 
 def _newest_first(pending: dict[str, Optional[datetime]]) -> list[str]:
@@ -4360,6 +4369,10 @@ async def conversation_transcript() -> ApiResponse:
             since=since,
             thread_id=thread_id,
         )
+        from flow_sdk.app.actions.help_task_status import open_tasks  # noqa: PLC0415
+
+        # Reading a conversation shows its open tasks: a reader that sends nothing still sees the work open in it.
+        data["open_tasks"] = await open_tasks(str(conv.id))
         return ApiSuccessResponse(data=data)
     except Exception as e:
         logger.error("[flow_message_action] conversation-transcript error: %s", e, exc_info=True)
@@ -4402,6 +4415,40 @@ async def conversation_message_read() -> ApiResponse:
     except Exception as e:
         logger.error("[flow_message_action] conversation-message-read error: %s", e, exc_info=True)
         return ApiFailResponse(message=f"Failed: {e}")
+
+
+@action.post(action_name="conversation-for-thread", types=None)
+async def conversation_for_thread() -> ApiResponse:
+    """POST /api/v1/graph/conversation-for-thread ``{data_source_id, thread_key}`` -> ``{conversation_id}``.
+
+    The EXISTING conversation a channel thread was ingested into, so ``flow channels send`` can
+    reflect onto the conversation reply path (files, quoting, capability checks) rather than its own
+    poorer send. ``{data_source_id, thread_key, channel}`` is the thread's natural key, resolved
+    through ``MessageThread.find_existing`` (the one identity lookup, on its declared index). 404
+    when the thread has no conversation on this machine yet (a recipient never heard from): the
+    caller falls back to the source ``send``, the one path that addresses a cold recipient. Local
+    read only."""
+    from flow_sdk.builtin.message_thread import MessageThread  # noqa: PLC0415
+
+    request_info = get_current_request_info()
+    if not request_info or not request_info.someone_typeid:
+        return ApiFailResponse(message="Authentication required")
+    body = await request_info.get_post_data() or {}
+    source_id = str(body.get("data_source_id") or "").strip()
+    thread_key = str(body.get("thread_key") or "").strip()
+    channel = str(body.get("channel") or "").strip()
+    if not (source_id and thread_key and channel):
+        return ApiFailResponse(message="data_source_id, thread_key and channel are required")
+    # The source pins one account and owner, so the key resolves without an owner; a pathological
+    # two-owner match (find_existing raises) is treated as "no conversation" — the caller falls back.
+    try:
+        thread = await MessageThread.find_existing(channel, thread_key, None, source_id)
+    except ValueError:
+        thread = None
+    cid = str(thread.conversation_id or "") if thread is not None else ""
+    if not cid:
+        return ApiFailResponse(message="no conversation for this thread on this machine", status_code=404)
+    return ApiSuccessResponse(data={"conversation_id": cid})
 
 
 async def handle_conversation_sync(someone_typeid: str) -> ApiResponse:

@@ -16,6 +16,14 @@ export enum MdSyncState {
   ERROR = 'error',
 }
 
+/** Why a source is listed as not synced: syncmd's `UnconfiguredKind`. */
+export enum MdSyncUnsyncedKind {
+  /** It has files syncmd can sync, or delete. */
+  UNSYNCED_COPY = 'unsynced_copy',
+  /** Only the tool's own folder, with nothing syncmd knows in it. */
+  NO_TARGET = 'no_target',
+}
+
 /** One group of equivalent files a sync would bring together. */
 export interface MdSyncStale {
   name: string;
@@ -24,11 +32,14 @@ export interface MdSyncStale {
   source: string;
   /** The files a sync writes. */
   targets: string[];
+  /** The first changed lines: `-` the first target's, `+` the source's. */
+  preview: string[];
 }
 
 /** A source with files in the repo that is not synced. */
 export interface MdSyncUnsynced {
   source: string;
+  kind: MdSyncUnsyncedKind;
   paths: string[];
 }
 
@@ -37,6 +48,8 @@ export interface MdSyncStatus {
   version: string;
   stale: MdSyncStale[];
   unsynced: MdSyncUnsynced[];
+  /** The sources the repository syncs now (`claude`, `agents`, …). */
+  active: string[];
   /** On the answer to a sync: how many files it wrote. */
   written?: number | null;
   /** `unavailable` / `outdated`: the command that installs or updates syncmd. */
@@ -44,32 +57,50 @@ export interface MdSyncStatus {
   detail: string;
 }
 
+/** One git repository of the list: the open project's, or a package's it uses. */
+export interface MdSyncProject {
+  name: string;
+  /** The repository's folder: what a sync names. */
+  root: string;
+  /** A package of the open project, not the project itself. */
+  package: boolean;
+  status: MdSyncStatus;
+}
+
 export class MdSyncService {
   constructor(private readonly node: { type: string; id: string }) {}
 
-  private async call(subpath: string, projectId: string, body?: Record<string, unknown>): Promise<MdSyncStatus | null> {
+  private async call<T>(subpath: string, projectId: string, body?: Record<string, unknown>): Promise<T | null> {
     // The hub has no project folder of this machine to look at.
     if (isHubOnly()) return null;
     const action = new ActionInfo('md_sync', this.node.type, this.node.id, body ? 'POST' : 'GET');
     action.subpath = subpath;
     if (body) action.bodyParameters = { project_id: projectId, ...body };
     else action.queryParameters = { project_id: projectId };
-    return (await dataManager.callAction<unknown, MdSyncStatus>(action)) ?? null;
+    return (await dataManager.callAction<unknown, T>(action)) ?? null;
   }
 
-  /** What a sync of the project would do. Writes nothing. */
-  status(projectId: string): Promise<MdSyncStatus | null> {
-    return this.call('status', projectId);
+  /** What a sync would do in the project (always first) and in each package it uses. Writes nothing. */
+  async status(projectId: string): Promise<MdSyncProject[] | null> {
+    return (await this.call<{ projects: MdSyncProject[] }>('status', projectId))?.projects ?? null;
   }
 
-  /** Bring the stale files together; answers the status as it is now, with `written`. */
-  sync(projectId: string): Promise<MdSyncStatus | null> {
-    return this.call('sync', projectId, {});
+  /**
+   * Bring the stale files of the repository at `root` together — only group `group`'s when one is named;
+   * answers its status as it is now, with `written`.
+   */
+  sync(projectId: string, root: string, group?: string): Promise<MdSyncStatus | null> {
+    return this.call('sync', projectId, group ? { root, group } : { root });
   }
 
-  /** Start syncing source `name` (saved in the project's syncmd.toml). */
-  addSource(projectId: string, name: string): Promise<MdSyncStatus | null> {
-    return this.call('source/add', projectId, { name });
+  /** Start syncing source `name` in the repository at `root` (saved in its syncmd.toml). */
+  addSource(projectId: string, root: string, name: string): Promise<MdSyncStatus | null> {
+    return this.call('source/add', projectId, { root, name });
+  }
+
+  /** Delete the files of source `name` from the repository at `root`. */
+  deleteSource(projectId: string, root: string, name: string): Promise<MdSyncStatus | null> {
+    return this.call('source/delete', projectId, { root, name });
   }
 }
 

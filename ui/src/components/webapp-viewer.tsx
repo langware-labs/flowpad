@@ -3,7 +3,7 @@ import type { PersistentIframeHandle } from '@src/components/persistent-iframe';
 import { WebUrlDisplay } from '@src/components/web-url-display/WebUrlDisplay';
 import { WebappTerminalPanel } from '@src/components/webapp-viewer/webapp-terminal-panel';
 import { useAgentContext } from '@src/contexts/agent-context';
-import { Button } from '@src/components/ui/button';
+import { Button, buttonVariants } from '@src/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 import { DockPointer, useDockNavigation } from '@src/navigation';
 import { requestTabClose } from '@src/tabs/tab-close-request';
@@ -11,8 +11,9 @@ import { ViewType, WebappSubview } from '@sdk';
 import { useContext as useSdkContext } from '@sdk/react/hooks';
 import { hasElectronDisplayCapture } from '@src/components/display-toolbar/capture-region';
 import { useDisplayChromeSlot } from '@src/components/display-toolbar';
-import { Check, Copy, ExternalLink, ImagePlus, RefreshCw, Terminal } from 'lucide-react';
-import { useCopied } from '@src/components/ui/copy-button';
+import { ExternalLink, ImagePlus, RefreshCw, Terminal } from 'lucide-react';
+import { CopyButton } from '@src/components/ui/copy-button';
+import { cn } from '@src/lib/utils';
 import React, { useCallback, useRef } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react/macro';
@@ -72,11 +73,6 @@ export const WebappViewer: React.FC<WebappViewerProps> = ({ onAnnotate }) => {
   // The warning's "Open in browser" leaves nothing to look at here: close this tab.
   const tabHash = currentDock?.tabHash;
   const handleOpenedInBrowser = useCallback(() => void requestTabClose(tabHash), [tabHash]);
-
-  const { copied, copy } = useCopied();
-  const handleCopyUrl = useCallback(() => {
-    if (src) void copy(src);
-  }, [copy, src]);
 
   const hasWebApp = Boolean(src);
   const chromeSlot = useDisplayChromeSlot();
@@ -138,20 +134,16 @@ export const WebappViewer: React.FC<WebappViewerProps> = ({ onAnnotate }) => {
             </Tooltip>}
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7"
+                <CopyButton
+                  value={src ?? ''}
+                  className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'h-7 w-7')}
                   aria-label={t`Copy URL`}
-                  data-testid="webapp-viewer-copy-url"
-                  onClick={handleCopyUrl}
+                  testId="webapp-viewer-copy-url"
                   disabled={!hasWebApp}
-                >
-                  {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                </Button>
+                />
               </TooltipTrigger>
               <TooltipContent side="bottom" className="bg-popover text-popover-foreground">
-                <p>{copied ? <Trans>Copied</Trans> : <Trans>Copy URL</Trans>}</p>
+                <p><Trans>Copy URL</Trans></p>
               </TooltipContent>
             </Tooltip>
             <Tooltip>

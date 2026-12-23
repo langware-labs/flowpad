@@ -3,10 +3,10 @@ import { MessageSquare } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { isTaskAssignee, type Task, taskAssignee, TaskKind, taskReporter, type TaskViewer } from '@sdk';
 import { useTaskPeople } from '@src/components/task-bar/task-people';
-import { byNewestTask, isOpenTask, taskOwner } from '@src/components/task-bar/task-utils';
+import { byNewestTask, isDelegatedTask, isOpenTask, taskOwner } from '@src/components/task-bar/task-utils';
 import { cn } from '@src/lib/utils';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { TaskItIcon, TaskStatusChip } from './task-it';
+import { TaskItIcon, type TaskPeople, TaskStatusSwitch, useTaskAccess } from './task-it';
 
 /** Every task, once: open ones assigned to me first, then the other open ones, then the closed ones. */
 function orderConversationTasks(tasks: Task[], me: TaskViewer): Task[] {
@@ -15,8 +15,8 @@ function orderConversationTasks(tasks: Task[], me: TaskViewer): Task[] {
 }
 
 /**
- * Every task of one conversation — the drawer's Tasks tab and the header's Tasks dialog. A row opens its
- * task; "Message" selects the message it was made from.
+ * Every task of one conversation — the header's Tasks dialog. One flat card per task: its title opens
+ * it, its status switch sets it, "Show in conversation" selects the message it was made from.
  */
 export function ConversationTasksPanel({
   tasks,
@@ -25,14 +25,15 @@ export function ConversationTasksPanel({
 }: {
   tasks: Task[];
   /** Select a message in the conversation (the one a task was made from). */
-  onShowMessage?: (messageId: string) => void;
-  /** After a row opened its task (the dialog closes). */
-  onOpen?: () => void;
+  onShowMessage: (messageId: string) => void;
+  /** The title went to the task (the dialog closes). */
+  onOpen: () => void;
 }) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
   const { me, name } = useTaskPeople();
   const shown = useMemo(() => orderConversationTasks(tasks, me), [tasks, me]);
+  const menuPeople = useMemo(() => ({ me: me?.email, cloudUserId: me?.user_id }), [me]);
 
   if (shown.length === 0) {
     return (
@@ -52,42 +53,58 @@ export function ConversationTasksPanel({
         return (
           <li
             key={task.id}
-            className={cn(
-              'flex items-center gap-2 rounded-md px-2 py-2 hover:bg-muted/50',
-              !isOpenTask(task) && 'opacity-60',
-            )}
+            className={cn('flex flex-col gap-2 rounded-md bg-muted/40 p-2', !isOpenTask(task) && 'opacity-60')}
             data-testid="conversation-task-row"
           >
-            <button
-              type="button"
-              onClick={() => {
-                navigation.openDock(task.dockPointer);
-                onOpen?.();
-              }}
-              className="flex min-w-0 flex-1 items-center gap-2 text-start"
-              title={t`Open task`}
-            >
-              <TaskItIcon className="h-4 w-4 shrink-0 text-violet-500" />
+            <div className="flex items-start gap-2">
+              <TaskItIcon className="mt-0.5 h-4 w-4 shrink-0 text-violet-500" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium text-foreground">{task.title || t`Task`}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigation.openDock(task.dockPointer);
+                    onOpen();
+                  }}
+                  className="line-clamp-2 text-start text-sm font-medium text-foreground hover:underline"
+                  title={t`Open task`}
+                  data-testid="conversation-task-open"
+                >
+                  {task.title || t`Task`}
+                </button>
                 {people && <span className="block truncate text-xs text-muted-foreground">{people}</span>}
               </span>
-            </button>
-            {task.messageId && onShowMessage && (
-              <button
-                type="button"
-                onClick={() => onShowMessage(task.messageId!)}
-                className="shrink-0 text-muted-foreground hover:text-foreground"
-                title={t`Show the message it was made from`}
-                data-testid="conversation-task-message"
-              >
-                <MessageSquare className="h-3.5 w-3.5" />
-              </button>
-            )}
-            <TaskStatusChip status={task.status} />
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 ps-6">
+              <TaskStatus task={task} people={menuPeople} />
+              {task.messageId && (
+                <button
+                  type="button"
+                  onClick={() => onShowMessage(task.messageId!)}
+                  className="ms-auto inline-flex items-center gap-1 text-xs text-blue-400 hover:underline"
+                  data-testid="conversation-task-show-message"
+                >
+                  <MessageSquare className="h-3 w-3" aria-hidden />
+                  <Trans>Show in conversation</Trans>
+                </button>
+              )}
+            </div>
           </li>
         );
       })}
     </ul>
   );
+}
+
+/** The task's status as the one-click switch. A shared task asks the hub who may edit it, as `TaskMenus` does. */
+function TaskStatus({ task, people }: { task: Task; people: TaskPeople }) {
+  return task.remote && !isDelegatedTask(task) ? (
+    <SharedTaskStatus task={task} people={people} />
+  ) : (
+    <TaskStatusSwitch task={task} />
+  );
+}
+
+function SharedTaskStatus({ task, people }: { task: Task; people: TaskPeople }) {
+  const access = useTaskAccess(task, people);
+  return <TaskStatusSwitch task={task} readOnly={!access.canEdit} />;
 }

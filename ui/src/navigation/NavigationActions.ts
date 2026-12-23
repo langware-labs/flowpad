@@ -18,7 +18,6 @@ import {
   toplog,
   TypeId,
   VFSPath,
-  viewModeMemory,
   ViewType,
 } from '@sdk';
 import { NavigateFunction } from 'react-router';
@@ -57,15 +56,18 @@ import { isHostDock, vibeSessionIdForDock } from './tab-hosts';
 import { folderDockPointer } from './folder-pointer';
 import { dockForDisplayTarget } from './display-target-pointer';
 import { withHomePage } from '@src/project-home-page/home-page-state';
+import { makeVibeTab } from '@src/tabs/tab-content-lifecycle';
 import { placeDockInProject, presentDockTab } from './present-dock-tab';
 import { assetDocumentAtOwner } from './asset-document-owner';
 import { highlightTab } from '@src/tabs/tab-highlight';
+import { resumeDock } from '@src/tabs/project-entry';
 import { openExternal } from '@src/lib/open-external';
 import { browserProfileManager } from '@src/lib/browser-profiles';
 import { appLinkPath, bareWebUrl, isWebUrl, localWebUrl } from '@src/lib/link-kind';
 import { errorMessage } from '@src/lib/error-message';
 import type { LinkSource } from '@src/components/links/link-events';
 import { notify } from '@src/notifications/notify';
+import { askNotification } from '@src/notifications/ask';
 import { t } from '@lingui/core/macro';
 
 // Always returns a record (possibly empty) so consumers can read keys without
@@ -101,11 +103,7 @@ export type VibeTarget =
 
 export interface NavigationCommitOptions {
   replace?: boolean;
-  /**
-   * The user switched view mode (the footer toggle). Travels as history state so
-   * `useDockViewModeOverrideSync` can tell it from a redirect that merely adds a
-   * mode to a bare URL — only a switch saves the preference.
-   */
+  /** Mark an explicit switch for animation. History replay never writes the saved mode. */
   viewModeSwitch?: boolean;
   /**
    * Open as a TOP-LEVEL tab — the global strip's chips and "+": never carried into
@@ -223,6 +221,16 @@ function hostOfWorkspaceAnchor(dock: DockPointer): string | null {
   return (dock.viewMode ?? UNSTATED_VIEW_MODE) === ViewMode.Vibe ? (dock.pointer ?? null) : null;
 }
 
+function workspaceFailure(title: string, error: unknown): void {
+  void askNotification({
+    id: 'workspace-operation-failed',
+    location: 'center',
+    title,
+    message: errorMessage(error, t`Refresh the session and try again.`),
+    choices: [{ value: 'dismiss', label: t`Close` }],
+  });
+}
+
 /** A link that cannot be opened says why — the backend's sentence, not the HTTP status — once,
  *  as a toast that times out. It is about this click, so it never becomes a standing warning. */
 function notifyLinkError(error: unknown): void {
@@ -276,7 +284,7 @@ export class NavigationActions {
 
   /** The live browser URL as a pointer. Falls back to the root for a URL we
    *  cannot parse — the app is somewhere, and the root is the safe somewhere. */
-  private static currentBrowserDock(): DockPointer {
+  static currentBrowserDock(): DockPointer {
     try {
       return DockPointer.fromUrl(NavigationActions.getCurrentBrowserUrl());
     } catch {
@@ -296,7 +304,7 @@ export class NavigationActions {
   }
 
   /** State a mode-less target's mode. Only a session (and what it hosts) has
-   *  one: its own remembered mode, else the last mode the user selected — never
+   *  one: its saved mode, then the launch preference. Never
    *  the mode on screen, which belongs to the tab being LEFT. A hosted child
    *  shows in its host's mode (`liveMode`). Every other page states none. */
   private static withTargetViewMode(target: DockPointer, liveMode: () => ViewMode | null): DockPointer {
@@ -307,8 +315,9 @@ export class NavigationActions {
       return target.withViewMode(ViewMode.Vibe);
     }
     if (target.viewMode !== null) return target;
-    // Not in cache: opens bare and the shell loader states it from the entity.
-    const session = sessionIdForDock(target) ? viewModeMemory.targetFor(target.targetTypeId) : null;
+    const session = sessionIdForDock(target) && target.targetTypeId
+      ? dataManager.getByTypeIdFromCache<AgenticProcess>(target.targetTypeId)
+      : null;
     const mode = session ? sessionOpenViewMode(session) : target.hostProcessId ? liveMode() : null;
     return mode ? target.withViewMode(mode) : target;
   }
@@ -383,7 +392,7 @@ export class NavigationActions {
       void this.navigate(routerUrl, {
         ...(opts?.replace ? { replace: true } : {}),
         ...(opts?.viewModeSwitch ? { state: VIEW_MODE_SWITCH_STATE } : {}),
-        // Into or out of Vibe: the two screens cross-fade (`::view-transition-*` in index.css).
+        // Into or out of Vibe: the session window moves between layouts (`.session-window`, index.css).
         ...(opts?.viewModeSwitch && animatesModeSwitch(NavigationActions.currentBrowserDock().viewMode, target.viewMode)
           ? { viewTransition: true }
           : {}),
@@ -674,10 +683,7 @@ export class NavigationActions {
       dock = dock.withScopeFilter(projectId ? projectScope(projectId) : allScope());
     }
 
-    // A session entry STATES its mode: its own memory, else the last mode the
-    // user selected (see `withTargetViewMode`). Opening only DISPLAYS a mode;
-    // memory is minted by `VIEW_MODE_STORE`. Cache-only: a cold deep link has no
-    // entity to read here, and the shell loader states a session's mode instead.
+    // Warm visits use the cache. The shell loader resolves a cold deep link.
     dock = NavigationActions.withTargetViewMode(
       dock,
       () => NavigationActions.currentBrowserViewMode() ?? this.currentDock?.viewMode ?? null,
@@ -884,7 +890,7 @@ export class NavigationActions {
   async openLink(link: string, source: LinkSource | null, fromSession?: string | null): Promise<void> {
     try {
       const dock = await this.resolveLinkDock(link, source);
-      this.openFromSession(fromSession, dock);
+      await this.openFromSession(fromSession, dock);
       // Show the user which tab the click landed in. Moving to the plain openDock (80b37df5d) dropped
       // the highlight presentDockTab gave it; the key is the one the loader mints (a document rebased
       // onto its owner), and the strip glows the chip as soon as it exists.
@@ -1048,9 +1054,10 @@ export class NavigationActions {
    *  - `{ link, source, host }`: the link opens as a tab of `host`'s workspace.
    */
   async enterVibe(target: VibeTarget): Promise<void> {
-    if ('processId' in target) this.switchSessionSurface(target.processId, ViewMode.Vibe);
-    else if ('doc' in target) await this.enterVibeWithDoc(target.doc);
-    else await this.enterVibeWithLink(target.link, target.source, target.host);
+    if ('processId' in target) await this.switchSessionSurface(target.processId, ViewMode.Vibe);
+    else if ('doc' in target) {
+      await this.enterVibeWithDoc(target.doc).catch((error) => workspaceFailure(t`Could not move the document into Vibe`, error));
+    } else await this.enterVibeWithLink(target.link, target.source, target.host);
   }
 
   /**
@@ -1060,7 +1067,7 @@ export class NavigationActions {
    */
   exitVibe(processId: string): void {
     const headless = !!AgenticProcess.getByIdFromCache(processId)?.isHeadless;
-    this.switchSessionSurface(processId, runsAsViewMode(transportAsked(processId), headless));
+    void this.switchSessionSurface(processId, runsAsViewMode(transportAsked(processId), headless));
   }
 
   /** A plain terminal as a tab inside a Vibe — the Vibe of `host`, else the one on screen. */
@@ -1078,13 +1085,24 @@ export class NavigationActions {
    * tab is on Vibe `auto` the dock opens as its child, which makes the tab a Vibe tab (the
    * backend records `on`) — once; otherwise it opens wherever `openDock` puts it.
    */
-  openFromSession(processId: string | null | undefined, dock: DockPointer): void {
+  async openFromSession(processId: string | null | undefined, dock: DockPointer): Promise<void> {
     const auto =
       !!processId &&
       !dock.hostProcessId &&
       isAdoptableChildDock(dock) &&
       tabManager.sessionVibeMode(processId) === 'auto';
     if (!auto) return this.openDock(dock);
+    const tab = tabManager.sessionTab(processId);
+    if (tab) {
+      const from = NavigationActions.getCurrentBrowserUrl();
+      try {
+        await makeVibeTab(tab);
+      } catch {
+        if (NavigationActions.getCurrentBrowserUrl() === from) this.openDock(dock, undefined, { topLevel: true });
+        return;
+      }
+      if (NavigationActions.getCurrentBrowserUrl() !== from) return;
+    }
     this.openDock(hostedAssetDock(dock, ownerProjectId(DockPointer.forSession(processId)), processId));
   }
 
@@ -1105,22 +1123,34 @@ export class NavigationActions {
     return !!processId;
   }
 
-  /**
-   * Show a session on another SURFACE — Chat or Terminal (Vibe: `enterVibe` /
-   * `exitVibe`, which end here). Marked `viewModeSwitch`, so the mode is recorded:
-   * one tab, re-pointed; the transport follows (`useProcessSurface`).
-   */
-  switchSessionSurface(processId: string, mode: ViewMode): void {
+  /** Wait for the atomic workspace change. A late response must not steal another tab's focus. */
+  async switchSessionSurface(processId: string, mode: ViewMode): Promise<void> {
+    const from = NavigationActions.getCurrentBrowserUrl();
+    const tab = tabManager.sessionTab(processId);
+    if (tab && tab.session_mode !== mode) {
+      try {
+        await tabManager.transition(tab, mode, 'switch');
+      } catch (error) {
+        await AgenticProcess.getByIdFromCache(processId)?.reload().catch(() => undefined);
+        workspaceFailure(t`Could not change session mode`, error);
+        return;
+      }
+      if (NavigationActions.getCurrentBrowserUrl() !== from) return;
+    }
     this.openDock(DockPointer.forSession(processId).withViewMode(mode), undefined, { viewModeSwitch: true });
   }
 
   /**
    * Open `processId` as a Vibe tab placed RIGHT AFTER the tab on screen (or after
-   * its host, from a child) — the chat header's New / Recent. A session reopened
+   * its host, from a child) — the chat header's New. A session reopened
    * this way brings back the children that closed with it (backend reopen path).
    */
   async openVibeTabBeside(processId: string): Promise<void> {
-    this.openDock(await this.placeVibeTabBeside(processId), undefined, { topLevel: true });
+    try {
+      this.openDock(await this.placeVibeTabBeside(processId), undefined, { topLevel: true });
+    } catch (error) {
+      workspaceFailure(t`Could not open the chat`, error);
+    }
   }
 
   /** Mint (or reopen) `processId`'s Vibe tab right after the tab on screen — or
@@ -1174,20 +1204,34 @@ export class NavigationActions {
           sharedContextEntities: doc ? [doc] : undefined,
         })
       ).id;
-    await this.openDocInChat(asset, processId, projectId);
+    if (!(await this.openDocInChat(asset, processId, projectId))) return;
     // One document, one tab: the tab the doc was on moves in with it — unless it IS
     // the row now nested (a tab that came out of this same chat goes back in as itself).
     const nested = hostedAssetDock(asset, projectId, processId).tabHash;
     if (own && !own.parent_tab_id && own.dockPointer?.tabHash !== nested) {
-      void tabManager.close(own.id).catch(() => undefined);
+      await tabManager.close(own.id);
     }
   }
 
   /** `asset` beside the chat `processId` — the doc as a child of that chat's Vibe host
    *  tab. `enterVibe({ doc })` ends here; the chat's doc chip comes straight here. */
-  async openDocInChat(asset: DockPointer, processId: string, projectId: string | null): Promise<void> {
-    await this.placeVibeTabBeside(processId);
-    this.openDock(hostedAssetDock(asset, projectId, processId));
+  async openDocInChat(asset: DockPointer, processId: string, projectId: string | null): Promise<boolean> {
+    try {
+      if (!tabManager.sessionTab(processId)) await this.placeVibeTabBeside(processId);
+      const tab = tabManager.sessionTab(processId);
+      if (!tab) throw new Error(t`The session is no longer open.`);
+      if (tab.vibe_mode !== 'on') await tabManager.transition(tab, ViewMode.Vibe, 'switch');
+      const dock = hostedAssetDock(asset, projectId, processId);
+      await presentDockTab(dock, { projectId, parentTabId: tab.id });
+      if (tabManager.findByDockKey(dock.tabHash)?.parent_tab_id !== tab.id) {
+        throw new Error(t`The document was not attached. Its original tab remains open.`);
+      }
+      this.openDock(dock);
+      return true;
+    } catch (error) {
+      workspaceFailure(t`Could not open the document in this chat`, error);
+      return false;
+    }
   }
 
   async openShellProcess(
@@ -1200,12 +1244,11 @@ export class NavigationActions {
     if (!process) {
       return null;
     }
-    // ONE surface per process, whatever the mode: the shell dock. Vibe is a
-    // rendering mode of that same tab — `extraOptions.viewMode` rides the URL
-    // as `?viewMode=vibe` via the openDock options merge, never a second URL
-    // family (the display tab identity is gone; legacy /dock/display URLs
-    // redirect in canonicalProcessDockPath).
-    this.openDock(process.terminalDockPointer, extraOptions);
+    // Recent and live-session links resume the saved child without moving its host.
+    const tab = !options && tabManager.sessionTab(agenticProcessId);
+    const resumed = tab && resumeDock(tab, tabManager.getSnapshot());
+    if (resumed) this.openDock(resumed, undefined, { topLevel: true });
+    else this.openDock(process.terminalDockPointer, extraOptions);
     return process;
   }
 

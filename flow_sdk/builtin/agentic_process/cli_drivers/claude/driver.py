@@ -218,23 +218,6 @@ async def _fill_resolved_model_slug(process: "AgenticProcess", transcript: Path 
 
 
 
-#: Claude Code's own sentence for a failed turn -> the reason in ``error.turn.<reason>``. Newest wording first.
-_TURN_ERROR_SENTENCES = (
-    ("not logged in", "signed_out"),
-    ("please run /login", "signed_out"),
-    ("invalid api key", "signed_out"),
-    ("session limit", "limit"),
-    ("usage limit", "limit"),
-    ("rate limit", "limit"),
-    ("credit balance", "limit"),
-)
-
-
-def claude_turn_error_reason(detail: str) -> str:
-    """``""`` when the sentence names no known cause: the status is then plain ``error.turn``."""
-    text = (detail or "").lower()
-    return next((reason for needle, reason in _TURN_ERROR_SENTENCES if needle in text), "")
-
 class ClaudeDriver:
     """Vendor glue for Claude Code. Implements the ``WorkerDriver`` Protocol."""
 
@@ -744,10 +727,6 @@ class ClaudeDriver:
         from flow_sdk.transcript_analyzer.worker_status import tail_status_detail  # noqa: PLC0415
 
         return tail_status_detail(transcript_path)
-
-    def turn_error_reason(self, detail: str) -> str:
-        """Why a turn failed, from Claude Code's own sentence (``session_status.TURN_ERROR_REASONS``)."""
-        return claude_turn_error_reason(detail)
 
     def goal_met(self, transcript_path: Path) -> bool:
         """The session's ``/goal`` was judged met (newest goal check in the JSONL)."""

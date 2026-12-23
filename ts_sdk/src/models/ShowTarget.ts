@@ -23,6 +23,8 @@ export interface ShowPlacement {
   project_id: string | null;
   /** That tab is on Vibe `auto`: it becomes a Vibe tab now, and the target is presented inside it. */
   enter?: boolean;
+  /** Live only. Answer this request once tab placement completes. */
+  request_id?: string;
 }
 
 /**
@@ -35,6 +37,8 @@ export interface ShowTarget {
   kind?: 'entity' | 'vfs' | 'app' | 'shell' | string;
   /** entity: canonical `<type>-<id>` string. */
   typeid?: string;
+  /** The ranked web editor that opens this entity as its subject. */
+  editor_typeid?: string;
   type?: string;
   id?: string;
   /** entity (when shown by path) | vfs: the resolved absolute path. */

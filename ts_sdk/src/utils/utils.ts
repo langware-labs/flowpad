@@ -374,14 +374,17 @@ export const downloadFileFromUrl = (url: string) => {
   }, 0);
 };
 
-export const copyToClipboard = async (content: string) => {
+/** Whether the text reached the clipboard; a refusal has already been shown to the user. */
+export const copyToClipboard = async (content: string): Promise<boolean> => {
   try {
     await navigator.clipboard.writeText(content);
+    return true;
   } catch {
     // fallback or error handling
     // Import alert from the SDK alert module dynamically to avoid circular dependencies
     const { alert } = await import('../alert');
     alert('Copy Failed', 'Failed to copy to clipboard', 'danger');
+    return false;
   }
 };
 

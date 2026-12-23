@@ -13,6 +13,7 @@ import { APIEntity, dataManager, registerEntity } from '../APIEntity';
 import { IEntity, EntityMerge } from '../IEntity';
 import type { SetupStageState } from './data-driver';
 import type { ProjectSetupRun } from './project';
+import type { CalendarAnswer } from './source-item';
 import type { ChannelRouteClaim } from './inbound-webhook';
 import type { ReturnedValue } from '../models/ReturnedValue';
 
@@ -55,7 +56,6 @@ export interface IDataSource extends IEntity {
   account_identities?: string[];
   allowed_senders?: string[];
   open_to_all?: boolean;
-  required_capabilities?: string[];
   config?: Record<string, unknown>;
   status?: SourceStatus;
   setup_detail?: string;
@@ -186,7 +186,6 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
    *  every channel-bound agent, not only an allocated mailbox. */
   allowed_senders: string[] = [];
   open_to_all = false;
-  required_capabilities: string[] = [];
   config: Record<string, unknown> = {};
   status: SourceStatus = 'new';
   /** What is still missing, in the user's words — "Invite the Flowpad bot to
@@ -231,7 +230,6 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
     this.account_identities = entity.account_identities ?? this.account_identities;
     this.allowed_senders = entity.allowed_senders ?? this.allowed_senders;
     this.open_to_all = entity.open_to_all ?? this.open_to_all;
-    this.required_capabilities = entity.required_capabilities ?? this.required_capabilities;
     this.config = entity.config ?? this.config;
     this.status = entity.status ?? this.status;
     this.setup_detail = entity.setup_detail ?? this.setup_detail;
@@ -273,6 +271,11 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
    *  fixes the config. A PAUSED source carrying a stale error is not this. */
   get isParked(): boolean {
     return this.isActive && this.health === 'config_error';
+  }
+
+  /** Set up and not broken: a message can go out through it now. Mirrors `DataSource.usable`. */
+  get usable(): boolean {
+    return this.health !== 'config_error' && !this.needsSetup && !this.isPaused;
   }
 
   /** Running, but a file changed both locally and remotely, so write-back wrote neither and waits for a person
@@ -460,6 +463,11 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
     return this.post('update_item', { item_id: itemId, changes });
   }
 
+  /** Answer an invitation on this calendar, at its provider (as `updateItem`). 422 the provider refused it. */
+  async answerItem(itemId: string, answer: Exclude<CalendarAnswer, 'none'>): Promise<DataSourceWriteBack> {
+    return this.post('answer_item', { item_id: itemId, answer });
+  }
+
   /** Remove one record FROM THE OUTSIDE SYSTEM, through the driver (as `updateItem`). */
   async deleteItem(itemId: string): Promise<DataSourceWriteBack> {
     return this.post('delete_item', { item_id: itemId });
@@ -490,6 +498,12 @@ export class DataSource extends APIEntity<DataSource> implements IDataSource {
   /** Stop the running read, as its time limit would: nothing it read is saved; the next check reads again. */
   async stopRead(): Promise<{ stopped: boolean }> {
     return this.post('stop');
+  }
+
+  /** Tie the source to one of the person's signed-in accounts, by its address (`''`: the first). Kept on this
+   *  computer only. */
+  async setConnectionAccount(account: string): Promise<void> {
+    await this.post('set_connection_account', { account });
   }
 
   /** Stop polling, or resume it. A resumed source returns to where it stood and its driver re-checks
@@ -575,6 +589,11 @@ export interface SetupNeed {
   detail?: string;
   /** What the sign-in lets the source do, in the driver's own words. */
   why?: string;
+  /** A connection's scope group (`gmail`) and, after a refusal, the scopes its grant lacks. */
+  group?: string;
+  scopes?: string[];
+  /** `state: 'choose_account'`: the accounts signed in where the source reads (addresses) — it is tied to none. */
+  accounts?: string[];
 }
 
 /** What `DataSource.verify` answers — the same shape the stream inbox's attention bar shows in place. */

@@ -9,7 +9,7 @@
  */
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
-import type { BrowserStatus, DataSource, IBrowser } from '@sdk';
+import type { BrowserStatus, BrowserTab, DataSource, IBrowser } from '@sdk';
 import { choiceOf } from './source-form';
 
 export const DEFAULT_BROWSER = 'default';
@@ -39,6 +39,8 @@ export interface BrowserLine {
   text: string;
   /** The hover: the whole reason. */
   title: string;
+  /** The problem in a few words ("Not signed in"); "" when there is none. */
+  status: string;
 }
 
 const VERB: Record<BrowserProblem, BrowserVerb> = {
@@ -91,6 +93,34 @@ export function pinnedBrowser(source: DataSource, browsers: IBrowser[]): string 
 export const browserChoices = (status: BrowserStatus | null): IBrowser[] =>
   (status?.browsers ?? []).filter((b) => b.pickable && !b.hidden);
 
+/** The line's dot: green connected, grey not running, amber anything to fix. */
+export type BrowserDot = 'connected' | 'off' | 'warn';
+export const DOT_CLASS: Record<BrowserDot, string> = {
+  connected: 'bg-emerald-500',
+  off: 'bg-muted-foreground',
+  warn: 'bg-amber-500',
+};
+
+/** The line's one button: a working browser shows the channel's tab; a problem gets its own fix. */
+export type BrowserAction = 'show' | BrowserVerb;
+
+/** What the line under a channel shows: a dot, a word, and the one button (the approved channel-browser mock).
+ *  A working browser whose channel tab (`BrowserTab`) is not ready yet says why. */
+export function lineState(
+  line: BrowserLine,
+  channel: string,
+  tab: BrowserTab | null = null,
+): { dot: BrowserDot; word: string; action: BrowserAction } {
+  if (!line.problem && tab && tab.state !== 'ready')
+    return { dot: 'off', word: tab.detail || i18n._(msg`Opening the tab`), action: 'show' };
+  if (!line.problem) return { dot: 'connected', word: i18n._(msg`Connected`), action: 'show' };
+  if (line.problem === 'not_connected') return { dot: 'off', word: i18n._(msg`Not running`), action: 'open' };
+  if (line.problem === 'setup_required') return { dot: 'warn', word: i18n._(msg`Needs setup`), action: 'setup' };
+  if (line.problem === 'signed_out')
+    return { dot: 'warn', word: i18n._(msg`Signed out of ${channel}`), action: 'sign_in' };
+  return { dot: 'warn', word: line.status, action: line.verb };
+}
+
 export function browserLine(source: DataSource, status: BrowserStatus | null): BrowserLine | null {
   if (!status) return null;
   const pinned = pinnedBrowser(source, status.browsers);
@@ -142,5 +172,6 @@ export function browserLine(source: DataSource, status: BrowserStatus | null): B
     verb,
     text: problem ? `${words[problem]} · ${verbs[verb]}` : isDefault ? i18n._(msg`${name} · default`) : name,
     title: problem ? detail || words[problem] : working,
+    status: problem ? words[problem] : '',
   };
 }

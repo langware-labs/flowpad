@@ -340,3 +340,12 @@ async def load_asset(project: Any, asset: Any) -> LoadResult:
 
 
 __all__ = ["LoadTree", "app_load_state", "bring_up", "forget", "load_asset", "load_project", "load_state"]
+
+
+def _forget_on_source_moves() -> None:
+    from flow_sdk.builtin import data_source  # noqa: PLC0415
+
+    data_source.on_status_moved(lambda project_id: forget(project_id))  # looked up per call
+
+
+_forget_on_source_moves()

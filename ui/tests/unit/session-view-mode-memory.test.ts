@@ -1,17 +1,4 @@
-/**
- * Per-SESSION view-mode memory (`AgenticProcess.last_mode`) under the default
- * `VIEW_MODE_STORE` policy: memory is READ on every open, WRITTEN when the tab
- * is created and on a mode switch — never by merely opening a tab.
- *
- * Seams:
- *   - `NavigationActions.openDock` seeds a session dock's `?viewMode` from the
- *     session's own memory (read side, cache-only) — never from the mode on screen.
- *   - `tabManager.recordViewModeEvent` reports tab opens/creates — the default
- *     policy stores the create and ignores the open.
- *   - `setViewMode(mode, dock)` is the switch — it writes the preference, the
- *     session and the current project.
- */
-import { AgenticProcess, dataContext, dataManager, Tab, tabManager, ViewModeEvent, ViewType } from '@sdk';
+import { AgenticProcess, dataManager, ViewType } from '@sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DockPointer } from '@src/navigation/DockPointer';
@@ -137,46 +124,13 @@ describe('per-session view-mode memory (AgenticProcess.last_mode)', () => {
     });
   });
 
-  describe('a tab remembers the mode it is shown in (default policy)', () => {
-    it('TabCreate stamps the mode the session was opened in', () => {
-      const session = fakeSession(null);
-      cacheSession(session);
-      const tab = new Tab({ id: 'tab-1', pointer: SESSION_POINTER, target_type: AgenticProcess.type, target_id: SESSION_ID });
-
-      tabManager.recordViewModeEvent(tab, ViewModeEvent.TabCreate, ViewMode.Advanced);
-
-      expect(session.last_mode).toBe(ViewMode.Advanced);
-      expect(session.save).toHaveBeenCalledTimes(1);
-    });
-
-    it('TabOpen restates it: a session shown in another mode comes back in that mode', () => {
+  describe('setViewMode changes a preference only', () => {
+    it('leaves the current session untouched', () => {
       const session = fakeSession(ViewMode.Vibe);
       cacheSession(session);
-      const tab = new Tab({ id: 'tab-1', pointer: SESSION_POINTER, target_type: AgenticProcess.type, target_id: SESSION_ID });
-
-      tabManager.recordViewModeEvent(tab, ViewModeEvent.TabOpen, ViewMode.Advanced);
-
-      expect(session.last_mode).toBe(ViewMode.Advanced);
-      expect(session.save).toHaveBeenCalledTimes(1);
-
-      // Reopening in the mode it already has costs nothing.
-      tabManager.recordViewModeEvent(tab, ViewModeEvent.TabOpen, ViewMode.Advanced);
-      expect(session.save).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  describe('setViewMode is the switch', () => {
-    it('records the mode onto the session and the preference — never the project', () => {
-      const session = fakeSession(ViewMode.Vibe);
-      const project = { last_mode: null, save: vi.fn().mockResolvedValue(undefined) };
-      cacheSession(session);
-      // `project` is a MobX computed over `getContextEntity`, so stub the source it reads.
-      vi.spyOn(dataContext, 'getContextEntity').mockReturnValue(project as never);
-
-      setViewMode(ViewMode.Advanced, sessionDock());
-
-      expect(session.last_mode).toBe(ViewMode.Advanced);
-      expect(project.last_mode).toBeNull();
+      setViewMode(ViewMode.Advanced);
+      expect(session.last_mode).toBe(ViewMode.Vibe);
+      expect(session.save).not.toHaveBeenCalled();
       expect(getViewMode()).toBe(ViewMode.Advanced);
     });
   });

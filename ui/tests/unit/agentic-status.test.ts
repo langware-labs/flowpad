@@ -55,6 +55,8 @@ describe('sessionStatusLabel', () => {
   it.each([
     ['waiting.question', 'Question'],
     ['ready.done', 'Done'],
+    ['ready.interrupted', 'Interrupted'],
+    ['ready.interrupted.user', 'Stopped'],
     ['error.turn.limit', 'Limit reached'],
     ['error.turn.something_new', 'Turn failed'],
     ['error.some_launch_code', 'Error'],
@@ -66,6 +68,13 @@ describe('sessionStatusLabel', () => {
   it('a dismissed result reads Reviewed; a dismissed error keeps its words', () => {
     expect(sessionStatusLabel('ready.done', { dismissed: true })).toBe('Reviewed');
     expect(sessionStatusLabel('error.turn.limit', { dismissed: true })).toBe('Limit reached');
+  });
+});
+
+describe('turn_cut', () => {
+  it('changes only a closed session', () => {
+    expect(sessionStatusLabel('closed', { turn_cut: true })).toBe('Closed mid-turn');
+    expect(sessionStatusLabel('working', { turn_cut: true })).toBe('Working');
   });
 });
 

@@ -301,3 +301,17 @@ async def test_paginate_sees_a_rate_limited_page_and_adds_per_page_kwargs():
         with pytest.raises(SourceUnavailable):
             [i async for i in paginate(http, "/i", page_kwargs=lambda page, url: {"headers": {"x-page": str(page)}})]
     assert seen == ["0", "1"]
+
+
+def test_a_refused_token_names_the_sign_in_when_the_caller_knows_it():
+    from flow_sdk.schema.data_spec.connection_need_spec import ConnectionRef
+    from flow_sdk.sources import http as source_http
+    from flow_sdk.sources.errors import AccessDenied, SignInRefused
+
+    gmail = ConnectionRef(provider="google", group="gmail")
+    assert isinstance(source_http.error_for_status(401, connection=gmail), SignInRefused)
+    short = source_http.error_for_status(403, reason="Request had insufficient authentication scopes.", connection=gmail)
+    assert isinstance(short, SignInRefused) and short.connection == gmail
+    item = source_http.error_for_status(403, reason="The caller does not have permission", connection=gmail)
+    assert type(item) is AccessDenied, "one item refused is not the sign-in"
+    assert type(source_http.error_for_status(401)) is AccessDenied, "no connection named: as before"

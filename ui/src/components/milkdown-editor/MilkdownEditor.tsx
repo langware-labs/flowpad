@@ -4,6 +4,7 @@ import {
   rootCtx,
   defaultValueCtx,
   editorViewCtx,
+  serializerCtx,
   editorViewOptionsCtx,
   parserCtx,
   remarkStringifyOptionsCtx,
@@ -23,7 +24,7 @@ import {
 } from '@milkdown/preset-commonmark';
 import { gfm, insertTableCommand } from '@milkdown/preset-gfm';
 import { tableBlock } from '@milkdown/components/table-block';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { MarkdownFindBar, isFindShortcut } from './MarkdownFindBar';
 import { listener, listenerCtx } from '@milkdown/plugin-listener';
@@ -75,6 +76,7 @@ import './plugins/fence-render/fence-render.css';
 import { configureRefractor } from './plugins/prism-languages';
 import { fenceRenderPlugins, fenceHostServicesCtx, type FenceHostServices } from './plugins/fence-render';
 import { changeMarksKey, changeMarksPlugin, type ChangeMark } from './plugins/change-marks';
+import { TagSelector } from '@src/components/tags/TagSelector';
 import { docTagsKey, docTagsPlugin, type DocTags } from './plugins/doc-tags';
 import {
   commentSlot,
@@ -87,6 +89,7 @@ import {
 // `AssetsPage` imports its column modules, and it keeps `fence-render/` free of
 // any dependency on the renderers built on top of it.
 import './plugins/fence-render/renderers/mermaid';
+import { toDisplay, toSource } from './source-text';
 import { sourceBullet, tightLists } from './plugins/list-spread';
 import './plugins/fence-render/renderers/interface';
 import './plugins/fence-render/renderers/breadcrumb';
@@ -101,37 +104,6 @@ import {
   type BidiDir,
   type BidiAlign,
 } from './plugins/bidi';
-
-/**
- * Strip HTML comments from markdown content for display.
- * Comments like <!-- ... --> are hidden in WYSIWYG mode.
- */
-function stripHtmlComments(content: string): string {
-  return content.replace(/<!--[\s\S]*?-->/g, '');
-}
-
-// Round-trippable wikilink ↔ markdown-link transform. Milkdown's CommonMark
-// preset doesn't recognize `[[..]]`, so we rewrite it to the markdown URL
-// form on the way in (clickable), and reverse on the way out (preserves
-// `[[..]]` in the source file).
-const _WIKILINK_DISPLAY_RE = /(?<!\\)\[\[([^[\]\n|#^]+)(?:\|([^[\]\n]+))?\]\]/g;
-const _DOCK_WIKI_HREF_RE = /\[([^\]\n]+)\]\(\/dock\/assets\/wiki\/([^)\s#]+)\)/g;
-
-function wikilinksToMdLinks(md: string): string {
-  return md.replace(_WIKILINK_DISPLAY_RE, (_match, target: string, alias: string | undefined) => {
-    const t = target.trim();
-    const display = (alias ?? t).trim();
-    return `[${display}](/dock/assets/wiki/${encodeURIComponent(t)})`;
-  });
-}
-
-function mdLinksToWikilinks(md: string): string {
-  return md.replace(_DOCK_WIKI_HREF_RE, (_match, text: string, encoded: string) => {
-    const target = decodeURIComponent(encoded);
-    if (text === target) return `[[${target}]]`;
-    return `[[${target}|${text}]]`;
-  });
-}
 
 /**
  * Returns the 1-indexed start line of each top-level CommonMark block in the body.
@@ -252,6 +224,8 @@ interface MilkdownEditorProps {
   commentLayer?: CommentLayer;
   /** The file header's `tag` and `depends_on`, drawn as chips under the title. */
   docTags?: DocTags;
+  /** A block's tag was changed on its chip: the host keeps the file header's `tags` in step. Absent: a tag is only a label. */
+  onBlockTagChange?: (from: string, to: string) => void;
   /**
    * Optional outer ref that mirrors the internal editor instance. Lets host
    * components (e.g. the wiki toolbar) issue ProseMirror transactions like
@@ -1153,7 +1127,9 @@ function MilkdownEditorInner({
   changeMarks,
   commentLayer,
   docTags,
+  onPickTag,
 }: MilkdownEditorProps & {
+  onPickTag?: FenceHostServices['pickTag'];
   onActiveStateChange?: (s: ActiveState) => void;
   onSelectionRectChange?: (r: SelectionRect | null) => void;
   editorRef?: React.MutableRefObject<Editor | null>;
@@ -1208,7 +1184,7 @@ function MilkdownEditorInner({
 
   // Strip HTML comments + rewrite [[wikilinks]] → markdown-link form so
   // CommonMark renders them as clickable anchors. Reverse on save.
-  const displayContent = useMemo(() => wikilinksToMdLinks(stripHtmlComments(content)), [content]);
+  const displayContent = useMemo(() => toDisplay(content), [content]);
   const initialContentRef = useRef(displayContent);
   // Track the last markdown we emitted via onChange so we can tell user edits
   // apart from external content changes (e.g. file rewritten on disk).
@@ -1245,6 +1221,28 @@ function MilkdownEditorInner({
     initialContentRef.current = displayContent;
   }, [displayContent]);
 
+  // The editor's own spelling of the content it was given: a file may spell the same text differently.
+  const spelledRef = useRef<{ of: string; as: string } | null>(null);
+  const emitRef = useRef<(ctx: Ctx, markdown: string) => void>(() => {});
+  emitRef.current = (ctx, markdown) => {
+    // Not an edit: the `trailing` plugin appends an empty paragraph on mount, which
+    // serializes as one more newline. Emitting it made every opened document dirty, so
+    // the next save of any field rewrote (and git auto-committed) an untouched body.
+    const given = lastEmittedRef.current;
+    if (markdown.trimEnd() === given.trimEnd()) return;
+    // Nor is a difference in spelling alone (`* one` for `- one`): an unedited file is never rewritten.
+    if (spelledRef.current?.of !== given) {
+      const doc = ctx.get(parserCtx)(given);
+      spelledRef.current = { of: given, as: doc ? ctx.get(serializerCtx)(doc) : given };
+    }
+    if (markdown.trimEnd() === spelledRef.current.as.trimEnd()) return;
+    spelledRef.current = { of: markdown, as: markdown };
+    // Track Milkdown's emit verbatim for change detection vs displayContent (also
+    // markdown-link form). Reverse the transform only on the way out to onChange.
+    lastEmittedRef.current = markdown;
+    onChange?.(toSource(markdown));
+  };
+
   const { get } = useEditor(
     (root) => {
       const editor = Editor.make()
@@ -1265,6 +1263,8 @@ function MilkdownEditorInner({
             previewFile: (path, options) => hostServicesRef.current.previewFile(path, options),
             documentProjectRoot: () => hostServicesRef.current.documentProjectRoot(),
             projectRootById: (id) => hostServicesRef.current.projectRootById(id),
+            // Tags are a desktop feature: the hub has no tag names to list.
+            pickTag: dataContext.caps.localFiles ? onPickTag : undefined,
           });
           ctx.update(editorViewOptionsCtx, (prev) => ({
             ...prev,
@@ -1272,17 +1272,7 @@ function MilkdownEditorInner({
           }));
           const lctx = ctx.get(listenerCtx);
           if (onChange) {
-            lctx.markdownUpdated((_, markdown) => {
-              // Not an edit: the `trailing` plugin appends an empty paragraph on mount, which
-              // serializes as one more newline. Emitting it made every opened document dirty, so
-              // the next save of any field rewrote (and git auto-committed) an untouched body.
-              if (markdown.trimEnd() === lastEmittedRef.current.trimEnd()) return;
-              // Track Milkdown's emit verbatim for change detection vs
-              // displayContent (also markdown-link form). Reverse the
-              // transform only on the way out to onChange.
-              lastEmittedRef.current = markdown;
-              onChange(mdLinksToWikilinks(markdown));
-            });
+            lctx.markdownUpdated((ctx, markdown) => emitRef.current(ctx, markdown));
           }
           const notify = (ctx: Ctx) => {
             try {
@@ -1353,6 +1343,27 @@ function MilkdownEditorInner({
       setEditor(get() ?? null);
     }
   }, [get]);
+
+  // The listener reports an edit 200 ms late; an editor that closes sooner hands over its last
+  // one here. A layout effect: it runs while the editor is still alive and before its owner saves.
+  // Once, on close: `get` is new on every render, and handing over mid-life would make the content
+  // on its way back from the previous edit look like someone else's, and write it over this one.
+  const getRef = useRef(get);
+  getRef.current = get;
+  // Not `isReadOnly`: a switch to View makes the editor read-only just before it is replaced.
+  const wasEditable = useRef(false);
+  wasEditable.current ||= !isReadOnly;
+  useLayoutEffect(
+    () => () => {
+      if (!wasEditable.current) return;
+      try {
+        getRef.current()?.action((ctx) => emitRef.current(ctx, ctx.get(serializerCtx)(ctx.get(editorViewCtx).state.doc)));
+      } catch {
+        // closed before it was ready: there is nothing to hand over
+      }
+    },
+    [],
+  );
 
   // Hand the queued change requests to the change-marks plugin whenever they
   // change, and once the editor instance is ready.
@@ -1590,6 +1601,7 @@ export function MilkdownEditor({
   initialLine,
   direction,
   docTags,
+  onBlockTagChange,
   scrollKey,
 }: MilkdownEditorProps) {
   const isReadOnly = editorMode === 'view' || editorMode === 'review';
@@ -1597,6 +1609,7 @@ export function MilkdownEditor({
   const [selectionRect, setSelectionRect] = useState<SelectionRect | null>(null);
   const [linkPopup, setLinkPopup] = useState<LinkPopupState | null>(null);
   const [changeBox, setChangeBox] = useState<ChangeBoxState | null>(null);
+  const [tagPick, setTagPick] = useState<{ anchor: HTMLElement; tag: string; onPick: (tag: string) => void } | null>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const internalEditorRef = useRef<Editor | null>(null);
   const editorRef = externalEditorRef ?? internalEditorRef;
@@ -1910,6 +1923,11 @@ export function MilkdownEditor({
             changeMarks={changeMarks}
             commentLayer={commentLayer}
             docTags={docTags}
+            onPickTag={
+              onBlockTagChange &&
+              ((anchor, tag, onPick) =>
+                setTagPick((open) => (open?.anchor === anchor ? null : { anchor, tag, onPick })))
+            }
           />
         </div>
       </div>
@@ -1925,6 +1943,18 @@ export function MilkdownEditor({
         />
       )}
       {changeBox && !isReadOnly && <ChangeBox state={changeBox} onAdd={handleAddChange} onClose={closeChangeBox} />}
+      {tagPick && !isReadOnly && (
+        <TagSelector
+          anchor={tagPick.anchor}
+          tag={tagPick.tag}
+          onPick={(tag) => {
+            tagPick.onPick(tag);
+            onBlockTagChange?.(tagPick.tag, tag);
+            markEditIntent();
+          }}
+          onClose={() => setTagPick(null)}
+        />
+      )}
       {linkPopup && (
         <LinkPopup
           state={linkPopup}

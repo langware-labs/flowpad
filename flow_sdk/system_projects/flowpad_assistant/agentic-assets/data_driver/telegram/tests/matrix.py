@@ -38,6 +38,7 @@ class Double:
         self._sent: list[dict] = []
         self._reactions: list[dict] = []
         self._server = None
+        self._failing: Optional[int] = None
 
     def __enter__(self) -> "Double":
         self._server = local_http_server(self._respond)
@@ -100,6 +101,10 @@ class Double:
         self.bot.chats.add(chat_id)
         return {"external_id": str(message_id), "thread": chat_id}
 
+    def fail_next(self, status: int) -> None:
+        """The next ``getUpdates`` is answered ``status``, once, the way the Bot API words it."""
+        self._failing = status
+
     def react(self, target: str, emoji: str, sender: str) -> dict:
         """Chat ``sender``'s reaction on ``target`` (``<chat>/<id>``, or an id in the sender's chat),
         queued as a ``message_reaction`` update. ``""`` takes it back: Telegram reports the whole new set."""
@@ -134,6 +139,12 @@ class Double:
         return max(queued, acked - 1) + 1
 
     def _respond(self, path, headers):
+        if self._failing is not None and path.partition("?")[0].endswith("/getUpdates"):
+            status, self._failing = self._failing, None
+            refusal = {"ok": False, "error_code": status, "description": "Too Many Requests: retry after 30" if status == 429 else "Service Unavailable"}
+            if status == 429:
+                refusal["parameters"] = {"retry_after": 30}
+            return status, json.dumps(refusal).encode(), {"Content-Type": "application/json"}
         uploads = len(self.bot.uploads)
         status, body, response_headers = self.bot(path, headers)
         method = path.partition("?")[0].rsplit("/", 1)[-1]

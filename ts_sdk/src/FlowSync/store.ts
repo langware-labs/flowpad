@@ -694,6 +694,9 @@ export class DataManager<T extends Manageable> extends EventEmitter {
     // Bus wake-up BEFORE the branchy cache handling below: several branches
     // early-return (uncached update, in-flight buffer) and must still emit.
     emitEntityTag(typeId, op, data ?? null);
+    for (const watchedQuery of this.watchedQueries.getWatchCallbacksByType(typeId.type)) {
+      if (watchedQuery.pendingPromise) watchedQuery.missed.set(typeId.toString(), { typeId, op, data });
+    }
     // Handle delete operation by removing from all query results
     if (op === 'delete') {
       this.watchedQueries.removeEntityFromResults(typeId.type, typeId, this.refillPage);
@@ -825,6 +828,31 @@ export class DataManager<T extends Manageable> extends EventEmitter {
       }
     }
     this.resolvePendingRequests();
+  }
+
+  /**
+   * While its answer is on its way a live list has no rows to change, and the answer may be older than what
+   * changed meanwhile. Once it is in, a row that left goes, a created one joins, and for one that joined the list
+   * is asked for again. A scoped or paged list, or one with an edge only the server knows, is the server's to judge.
+   */
+  private applyMissed(watchedQuery: WatchedQuery<T>): void {
+    const { query, scope } = watchedQuery.request;
+    const missed = [...watchedQuery.missed.values()];
+    watchedQuery.missed.clear();
+    if (!missed.length || scope.length || query?.limit != null || query?.asksServer) return;
+    const rows = watchedQuery.results!;
+    let askAgain = false;
+    for (const { typeId, op, data } of missed) {
+      // By id: a change names its row by it, while a row with a uname has `@uname` in its typeId.
+      const index = rows.findIndex((row: any) => row.id === typeId.id);
+      const belongs = op !== 'delete' && (!query || query.validate(data));
+      if (belongs === (index !== -1)) continue;
+      if (!belongs) rows.splice(index, 1);
+      else if (op === 'create') rows.push(this.getByTypeIdFromCache<T>(typeId) ?? this.castAndDeepAssign<T>(data));
+      else askAgain = true;
+    }
+    WatchQueryMap.reorder(watchedQuery);
+    if (askAgain) void this._query(watchedQuery.request).then((answer) => watchedQuery.updateResults(answer));
   }
 
   private bufferPendingUpdate(ref: EntityRef<T>, data: IEntity): void {
@@ -2212,6 +2240,7 @@ export class DataManager<T extends Manageable> extends EventEmitter {
         watchedQuery.results = results;
         watchedQuery.setPage(results);
         watchedQuery.pendingPromise = undefined;
+        this.applyMissed(watchedQuery);
       }
       this.watchedQueries.releaseIfUnwatched(request);
       return results;
@@ -2220,6 +2249,7 @@ export class DataManager<T extends Manageable> extends EventEmitter {
       const watchedQuery = this.watchedQueries.getWatchedQuery(request);
       if (epoch === this.queryEpoch && watchedQuery?.pendingPromise === queryPromise) {
         watchedQuery.pendingPromise = undefined;
+        watchedQuery.missed.clear();
       }
       this.watchedQueries.releaseIfUnwatched(request);
       throw error;

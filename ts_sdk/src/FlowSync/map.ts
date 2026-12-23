@@ -261,8 +261,8 @@ export class WatchQueryMap<T> {
    *
    * Gated by the same `query.validate(data)` scope check the data-op path uses
    * elsewhere, so scope-filtered queries only gain rows they would actually
-   * match. Queries that have not been fetched yet (`results` undefined) are
-   * skipped — their initial fetch will already include the entity. Ids already
+   * match. Queries whose answer is on its way (`results` undefined) are
+   * skipped — the store goes over the change again once it is in. Ids already
    * present are not duplicated.
    */
   public insertEntityIntoResults(type: string, entityTypeId: TypeId, entity: T, data: any): void {

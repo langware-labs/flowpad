@@ -508,6 +508,7 @@ class ScanActionsMixin:
         from flow_sdk.builtin.agentic_process import AgenticProcess
         from flow_sdk.builtin.agentic_process.cli_drivers import factory
         from flow_sdk.builtin.agentic_process.cli_drivers.claude import ClaudeAgentOptions
+        from flow_sdk.core.entity.context_data_schemas import SessionRelation
         from flow_sdk.flowpad_types.enums import ProcessKind, WorkerType
 
         t0 = time.monotonic()
@@ -596,6 +597,9 @@ class ScanActionsMixin:
             # shared_context_entities before save — e.g. the anchor FlowMessage
             # a conversation session is started from.
             shared_context_entities_raw = context_data.pop("shared_context_entities", None) or []
+            # What an entry is for (its sidecar, by TypeId string). A later share-context would race the worker
+            # start, which saves the row it already holds.
+            shared_context_data = context_data.pop("shared_context_entity_data", None) or {}
 
             # Worker selection — accept ``worker_type`` from the AgenticContext
             # so the UI can launch alternate CLI tabs from the same opener flow
@@ -824,18 +828,29 @@ class ScanActionsMixin:
             # Stamp provenance links before save so they ride the same write.
             # Invalid / unparseable typeids are skipped — a bad provenance hint
             # must never block a launch.
+            tids = []
             if shared_context_entities_raw:
                 from flow_sdk.fs_store.type_id import TypeId as _TypeId
 
-                tids = []
                 for raw in shared_context_entities_raw:
                     try:
                         tids.append(raw if isinstance(raw, _TypeId) else _TypeId(str(raw)))
                     except Exception:
                         logging.debug(f"createProcess: skipping unparseable shared_context_entity {raw!r}")
-                if tids:
-                    process.add_shared_context_entities(*tids, via="user")  # what the launch was opened on
+                for tid in tids:  # what the launch was opened on
+                    process.add_shared_context_entities(tid, data=shared_context_data.get(str(tid)), via="user")
             await process.save(owner)
+            # A session it was forwarded from holds it back, so both headers list the other.
+            for tid in tids:
+                relation = (shared_context_data.get(str(tid)) or {}).get("relation")
+                if tid.type != process.type or relation != SessionRelation.FORWARDED_FROM:
+                    continue
+                try:
+                    source = await AgenticProcess.get_by_id(tid.id)
+                    if source is not None:
+                        await source.link_session(process, SessionRelation.FORWARDED, owner)
+                except Exception:
+                    logging.exception(f"createProcess: could not link {process.id} to the session it reviews")
             if launch_title:
                 try:
                     await process.rename(launch_title)

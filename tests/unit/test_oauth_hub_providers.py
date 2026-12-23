@@ -69,36 +69,23 @@ def test_union_adds_providers_the_local_registry_lacks():
     assert "notion" in {r.name for r in merged.values}
 
 
-def test_a_hub_row_named_by_an_alias_is_our_provider(monkeypatch):
-    """The hub publishes Google as `googledrive`; the desktop's sources bind to
-    `google`. The row is parsed as the hub sent it, and the union folds it onto
-    OUR row — our name, our credential entry (the one `_adopt_hub_credential`
-    stores into), the hub's grant and scopes — so the table shows one Google
-    that reads AVAILABLE after a connect. Out-bound, the hub is still asked by
-    its own name.
+def test_the_hub_row_for_google_is_our_provider_under_the_one_name(monkeypatch):
+    """The hub and the desktop both say `google`, with no alias. The union folds the hub's row onto OUR row —
+    our credential entry (the one `_adopt_hub_credential` stores into), the hub's grant and scopes — so the
+    table shows one Google that reads AVAILABLE after a connect, and the hub is asked by that same name.
     """
     from flow_sdk.core.oauth import hub_oauth
-    from flow_sdk.core.oauth.provider_registry import hub_provider_name, local_provider_name
 
-    # With a desktop client id the loopback flow would win and shadow the hub row.
-    monkeypatch.delenv("GOOGLE_CLIENT_ID", raising=False)
-    row = hp._row_from_hub(_hub_payload("googledrive")["data"]["values"][0])
-    assert row.name == "googledrive", "the parser reports what the hub said"
+    row = hp._row_from_hub(_hub_payload("google")["data"]["values"][0])
 
     merged = hp.union_providers(oauth_provider_rows(), EntityEnvVars(values=[row]))
-    names = [r.name for r in merged.values]
-    assert names.count("google") == 1
-    assert "googledrive" not in names
-    google = next(r for r in merged.values if r.name == "google")
+    (google,) = [r for r in merged.values if r.name == "google"]
     assert google.ref_name == "google_credentials"
     assert google.oauth_kind == row.oauth_kind
     assert google.oauth_scopes == row.oauth_scopes
 
-    assert hub_provider_name("google") == "googledrive"
-    assert local_provider_name("googledrive") == "google"
-    assert hub_provider_name("slack") == "slack"
-    assert local_provider_name("slack") == "slack"
-    assert hub_oauth.hub_credentials_name_for("google") == "GOOGLEDRIVE_OAUTH_USER_TOKEN"
+    assert hub_oauth.hub_credentials_name_for("google") == "GOOGLE_OAUTH_USER_TOKEN"
+    assert hub_oauth.hub_credentials_name_for("google", "gmail") == "GOOGLE_GMAIL_OAUTH_USER_TOKEN"
 
 
 @pytest.mark.asyncio
@@ -163,12 +150,12 @@ async def test_non_provider_rows_from_the_hub_are_ignored(monkeypatch):
 
 
 async def test_a_token_the_hub_holds_reads_as_connected(monkeypatch):
-    """Google is a local provider whose token lives on the hub (as ``googledrive``): ``credential_for``
+    """Google is a local provider whose token lives on the hub: ``credential_for``
     resolves it, so its row must not read as missing (the setup panel asked to connect Google)."""
     from flow_sdk.core.entity.entity_env.env_types import EnvStatusEnum
     from flow_sdk.core.oauth import get_oauth_providers_as_env_table
 
-    payload = _hub_payload("googledrive")
+    payload = _hub_payload("google")
     payload["data"]["values"][0]["var_status"] = "AVAILABLE"
 
     async def fake_get(method, entity_type, entity_id=None, action=None, sub_path=None, **kwargs):
@@ -181,4 +168,4 @@ async def test_a_token_the_hub_holds_reads_as_connected(monkeypatch):
     table = await get_oauth_providers_as_env_table(None)
     google = next(r for r in table.values if r.name == "google")
     assert google.var_status == EnvStatusEnum.AVAILABLE
-    assert hp.hub_held_providers() == {"googledrive"}
+    assert hp.hub_held_providers() == {"google"}

@@ -878,7 +878,11 @@ class GraphWorkflowManager:
             "flow_output": str(run.record_dir / "execution" / "output"),
         }
         try:
-            result = await run_function_subprocess(run.flow.folder, node, fe, run, folders)
+            from flow_sdk.builtin.credential_resolver import project_own_env
+
+            workflow = await _resolve_flow_entity(run.flow.flow_id)
+            secrets = await project_own_env(getattr(workflow, "project_id", ""))
+            result = await run_function_subprocess(run.flow.folder, node, fe, run, folders, secrets)
         except BaseException:
             self._finish_execution(run, rt)
             raise

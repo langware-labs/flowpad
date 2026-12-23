@@ -42,6 +42,14 @@ class LinkLookups:
 
         return await Project.get_by_id(project_id)
 
+    async def namespace_project(self, ns: str) -> "Project | None":
+        """The project on this computer whose manifest claims ``ns``."""
+        from flow_sdk.builtin.project import Project  # noqa: PLC0415
+        from flow_sdk.fs_store.operations.namespace_roots import root_for  # noqa: PLC0415
+
+        root = root_for(ns)
+        return await Project.find_by_cwd(str(root)) if root else None
+
     async def default_wiki(self, project: "Project") -> "Wiki":
         from .service import ensure_default_wiki  # noqa: PLC0415
 
@@ -105,6 +113,7 @@ class LinkScope(LinkLookups):
 
     def __init__(self) -> None:
         self.projects: dict[str, "Project | None"] = {}
+        self.namespaces: dict[str, "Project | None"] = {}
         self.wikis: dict[str, "Wiki"] = {}
         self.entries: dict[str, dict[str, list["WikiEntry"]]] = {}
         self.names: dict[str, _ProjectNames] = {}
@@ -120,6 +129,11 @@ class LinkScope(LinkLookups):
         if project_id not in self.projects:
             self.projects[project_id] = await super().project(project_id)
         return self.projects[project_id]
+
+    async def namespace_project(self, ns: str) -> "Project | None":
+        if ns not in self.namespaces:
+            self.namespaces[ns] = await super().namespace_project(ns)
+        return self.namespaces[ns]
 
     async def default_wiki(self, project: "Project") -> "Wiki":
         key = str(project.id)

@@ -6,6 +6,7 @@ Seed markdown records under a temp tree, sync to DB, then assert the
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from unittest.mock import patch
 
@@ -40,15 +41,12 @@ async def _isolate_record_state():
 async def _seed_md(tmp: Path, scan_roots: list[Path]) -> None:
     """Create + sync markdown records for each .md in `tmp` (recursively).
 
-    Scan roots are patched so vault_root attribution is deterministic.
+    Scan roots are named in ``FLOWPAD_DOC_DIRS`` so vault_root attribution is deterministic.
     """
     from flow_sdk.fs_store.fs_ref import FSRef as _FSRef
     from flow_sdk.fs_store.schema_registry import SchemaRegistry
 
-    with patch(
-        "flow_sdk.fs_store.operations.markdown_dirs.doc_search_dirs",
-        return_value=scan_roots,
-    ):
+    with patch.dict(os.environ, {"FLOWPAD_DOC_DIRS": ":".join(map(str, scan_roots))}):
         for md in sorted(tmp.rglob("*.md")):
             ref = _FSRef(md)
             rec = SchemaRegistry.get("markdown").from_disk_fn(ref, resolve_id(SchemaRegistry.get("markdown"), ref))[0]

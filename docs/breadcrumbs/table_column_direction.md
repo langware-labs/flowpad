@@ -1,8 +1,10 @@
 ---
-title: "A table's columns follow its own language"
+id: 92c27264-8d1f-43ae-92b3-1e271508e0e4
+title: A table's columns follow its own language
 tags:
 - breadcrumb.test.table_column_direction.rules
-description: "The table element carries its own direction; without one its columns follow the app language and an English table is mirrored in a Hebrew app."
+description: The table element carries its own direction; without one its columns
+  follow the app language and an English table is mirrored in a Hebrew app.
 ---
 # A table's columns follow its own language
 

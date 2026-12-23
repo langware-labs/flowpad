@@ -52,14 +52,14 @@ const live = vi.hoisted(() => ({
   ptyMode: false as boolean,
 }));
 
-const switchMode = vi.hoisted(() => vi.fn((_mode: string) => Promise.resolve()));
+const switchMode = vi.hoisted(() => vi.fn<(mode: string) => Promise<void>>().mockResolvedValue(undefined));
 const openDock = vi.hoisted(() => vi.fn());
 /** The navigation the switch reaches: `exitVibe` is the REAL decision (which tab a session leaves to). */
 const nav = vi.hoisted(() => ({
   openDock,
   switchSessionSurface: openDock,
   enterVibe: (target: { processId: string }) => Promise.resolve(openDock(target.processId, 'vibe')),
-  exitVibe: (_processId: string): void => undefined,
+  exitVibe: vi.fn<(processId: string) => void>(),
 }));
 
 vi.mock('@src/hooks/entity-hooks', () => ({ useEntity: () => ({ data: live.proc }) }));
@@ -111,8 +111,9 @@ import { AgenticProcess, instancePreferences, PrefKey } from '@sdk';
 import { NavigationActions } from '@src/navigation/NavigationActions';
 
 vi.spyOn(AgenticProcess, 'getByIdFromCache').mockImplementation(() => live.proc as never);
-nav.exitVibe = (processId) =>
-  NavigationActions.prototype.exitVibe.call({ switchSessionSurface: openDock } as never, processId);
+nav.exitVibe.mockImplementation((processId) =>
+  NavigationActions.prototype.exitVibe.call({ switchSessionSurface: openDock } as never, processId),
+);
 import {
   resetSurfaceReconcileState,
   useProcessSurface,
@@ -187,7 +188,7 @@ describe('the reconcile effect issues exactly the call the route accepts', () =>
     }
     // Allowed — and it must reach the route the fixture names.
     expect(switchMode).toHaveBeenCalledTimes(1);
-    const [mode] = switchMode.mock.calls[0] as unknown as [string];
+    const [mode] = switchMode.mock.calls[0];
     expect(mode).toBe(c.pty_mode ? 'cli' : 'interactive');
   });
 
@@ -340,18 +341,19 @@ describe('the session switch has two parts', () => {
     expect(openDock, 'a pick in a workspace is not a navigation').not.toHaveBeenCalled();
   });
 
-  it('a pick is what the next new chat opens in; entering Vibe is not a pick', () => {
+  it('session switches preserve the new-chat default in either direction', () => {
     idle(true);
     renderOnTab();
     fireEvent.click(part('chat'));
     fireEvent.click(part('vibe'));
-    expect(newSessionViewMode()).toBe(ViewMode.Standard);
+    expect(newSessionViewMode()).toBe(ViewMode.Advanced);
 
     cleanup();
+    instancePreferences.set(PrefKey.NEW_SESSION_MODE, ViewMode.Standard);
     idle(false);
     renderOnTab();
     fireEvent.click(part('terminal'));
-    expect(newSessionViewMode()).toBe(ViewMode.Advanced);
+    expect(newSessionViewMode()).toBe(ViewMode.Standard);
   });
 
   it('in a workspace: Vibe off goes to the tab of whichever is lit', async () => {

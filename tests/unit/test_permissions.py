@@ -18,6 +18,8 @@ pytestmark = pytest.mark.timeout(10)  # do not increase timeout without approval
 
 def test_the_ontology_walks_by_provider():
     assert permissions.kinds_under("permission.google") == [
+        "permission.google.calendar.read",
+        "permission.google.calendar.write",
         "permission.google.drive.read",
         "permission.google.drive.write",
         "permission.google.secret_manager.access",

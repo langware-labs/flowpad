@@ -12,13 +12,16 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from pydantic import ValidationError
 
 from flow_sdk.capsules.atomic import atomic_write, capsule_lock
 from flow_sdk.schema.data_spec.flow_json_spec import FLOW_JSON, AssetFlowJsonSpec, FlowDependency, FlowJsonSpec
 from flow_sdk.schema.data_spec.spec import validation_summary
+
+if TYPE_CHECKING:
+    from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 
 
 class FlowJsonError(ValueError):
@@ -89,6 +92,18 @@ def write_dependency(root: Path, dep: FlowDependency, spec: type[AssetFlowJsonSp
     if not spec.locations and not dep.is_ref:
         raise FlowJsonError(f"{dep.name!r}: an asset depends on an id (<type>-<uuid> or <kind>.id.<uuid>), not a location")
     return _update(root, lambda current: current.with_dependency(dep), spec)
+
+
+def write_need(root: Path, name: str, need: DependencySpec) -> None:
+    """Declare ``need`` (a connection, a Credential, a tool — no folder to fetch) in the project's file under
+    ``name``, or under ``<name>-need`` when that name is another entry's."""
+
+    def change(current):
+        taken = {**current.dependencies, **current.optional_dependencies}
+        key = name if name not in taken else f"{name}-need"
+        return current.model_copy(update={"dependencies": {**current.dependencies, key: need}})
+
+    _update(root, change)
 
 
 def drop_dependency(root: Path, name: str, spec: type[AssetFlowJsonSpec] = FlowJsonSpec):

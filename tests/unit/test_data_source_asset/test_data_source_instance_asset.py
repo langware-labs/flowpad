@@ -18,12 +18,13 @@ from flow_sdk.builtin.data_source import (
     RUNTIME_FIELDS,
     DataSource,
     SourceStatus,
-    prune_fileless_data_sources,
 )
+from flow_sdk.builtin.data_source_sweeps import prune_fileless_data_sources
 from flow_sdk.db.db_entity import DBEntity
 from flow_sdk.schema.data_spec.data_source_spec import DataSourceSpec
 from flow_sdk.sources.config import SourceConfig, config_field
 from flow_sdk.sources.families import MessageSource, RecordSource
+from flow_sdk.sources.testing.capabilities import no_capabilities
 from tests.fixtures.identity import index_path
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase timeout without approval
@@ -540,10 +541,12 @@ async def test_resume_returns_a_source_to_where_it_stood_and_asks_its_driver(sco
 # ── where a new source lands ────────────────────────────────────────────────
 class _Chat(MessageSource):
     provider = "asset-chat-test"
+    capabilities = no_capabilities(reply=True)
 
 
 class _MyTasks(MessageSource):
     provider = "asset-principal-test"
+    capabilities = no_capabilities(reply=True)
     principal_channel = True
 
 

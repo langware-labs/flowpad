@@ -1,8 +1,10 @@
 ---
-title: "A character split between two reads arrives whole"
+id: 880a9d3c-f052-4a3e-9dca-b47347b07864
+title: A character split between two reads arrives whole
 tags:
 - breadcrumb.test.split_character_output.rules
-description: "flow connect decodes command output incrementally, so a Hebrew letter or emoji cut by a read boundary is not replaced by broken marks."
+description: flow connect decodes command output incrementally, so a Hebrew letter
+  or emoji cut by a read boundary is not replaced by broken marks.
 ---
 # A character split between two reads arrives whole
 

@@ -53,11 +53,15 @@ describe('the first show of a session whose tab is on Vibe auto', () => {
       placement: { tab_id: 'tab-1', host: false, project_id: null, enter: true },
     });
 
-  it("on screen: one navigation to the item inside the session's Vibe", () => {
+  it("on screen: one navigation to the item inside the session's Vibe", async () => {
+    vi.spyOn(tabManager, 'sessionTab').mockReturnValue({ id: 'tab-1' } as Tab);
     screen.currentDock = DockPointer.forSession(PROCESS.id);
     vi.mocked(presentDockTab).mockClear();
     renderHook(() => useShowTargetListener());
+    screen.navigation.openDock.mockClear();
     enter('/tmp/report/a.html');
+    expect(screen.navigation.openDock).not.toHaveBeenCalled();
+    await Promise.resolve();
     const [dock] = screen.navigation.openDock.mock.calls.at(-1)!;
     expect(dock.hostProcessId).toBe(HOST);
     expect(presentDockTab).not.toHaveBeenCalledWith(

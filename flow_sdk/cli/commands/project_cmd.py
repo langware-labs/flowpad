@@ -153,6 +153,17 @@ def _state(req: "SetupRequirementSpec") -> str:
     return f"missing {names}" if names else "missing"
 
 
+def _connect_command(req: "SetupRequirementSpec") -> str:
+    """The exact command that connects a setup row's sign-in: its provider, group and scopes."""
+    need = req.requirement
+    provider = (need.name if need is not None else "") or req.provider or req.name
+    parts = ["flow connections connect", provider]
+    if need is not None and need.group:
+        parts.append(f"--group {need.group}")
+    parts += [f"--scope {scope}" for scope in (need.scopes if need is not None else [])]
+    return " ".join(parts)
+
+
 def _describe(req: "SetupRequirementSpec") -> dict[str, Any]:
     return {
         "kind": req.kind,
@@ -163,6 +174,7 @@ def _describe(req: "SetupRequirementSpec") -> dict[str, Any]:
         "missing": [v.env_var for v in req.missing],
         "ai_setup": bool(req.setup.strip()),
         "note": req.note,
+        **({"command": _connect_command(req)} if req.is_oauth else {}),
     }
 
 
@@ -173,6 +185,8 @@ def _print_plan(requirements: list["SetupRequirementSpec"]) -> None:
         typer.echo(f"  {label:<10} {req.name:<24} {_state(req)}{users}")
         if req.note:
             typer.echo(f"             {req.note}")
+        if req.is_oauth and not req.satisfied:
+            typer.echo(f"             {_connect_command(req)}")
 
 
 def _step_line(label: str, answer: Any, *, asked: bool = False) -> str:

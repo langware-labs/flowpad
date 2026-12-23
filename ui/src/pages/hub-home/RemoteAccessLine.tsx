@@ -25,6 +25,20 @@ export function useOpenRemoteControlConversation(): (nodeTypeId: string) => Prom
   };
 }
 
+/** Unlock the machine for `hours`, then open its conversation. */
+export function useUnlockAndOpen(
+  nodeTypeId: string | null,
+  access: RemoteAccess | null,
+): (hours: number) => Promise<void> {
+  const openConversation = useOpenRemoteControlConversation();
+  return async (hours) => {
+    if (!nodeTypeId || !access) return;
+    // Made before the machine opens: what the assistant says on opening is written into it.
+    await remoteAccess.conversation(nodeTypeId).catch((e) => console.error(e));
+    if (await access.unlock(hours)) await openConversation(nodeTypeId).catch((e) => console.error(e));
+  };
+}
+
 export interface RemoteAccessLineProps {
   /** The machine: a compute_node typeid. */
   nodeTypeId: string;
@@ -48,11 +62,7 @@ export function RemoteAccessLine({ nodeTypeId, machineName, whenOff = null, acce
   const { view, failure, busy } = access;
   const machine = displayMachineName(machineName);
 
-  const unlock = async (hours: number) => {
-    // Made before the machine opens: what the assistant says on opening is written into it.
-    await remoteAccess.conversation(nodeTypeId).catch((e) => console.error(e));
-    if (await access.unlock(hours)) await openConversation(nodeTypeId).catch((e) => console.error(e));
-  };
+  const unlock = useUnlockAndOpen(nodeTypeId, access);
 
   if (view.state === 'loading') return null;
   if (view.state === 'off') return <>{whenOff}</>;

@@ -221,8 +221,10 @@
     .badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--mk-accent); color: var(--mk-accent-fg); font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
     .execute { height: 32px; padding: 0 14px; font-weight: 700; border-radius: 999px; background: var(--mk-accent); color: var(--mk-accent-fg); }
     .execute:disabled { opacity: .45; cursor: default; }
-    .ptools { display: flex; gap: 4px; margin: -2px 28px 8px 0; padding-bottom: 8px; border-bottom: 1px solid color-mix(in srgb, var(--mk-muted) 35%, transparent); }
+    .ptools { display: flex; align-items: flex-start; gap: 4px; margin: -2px 0 8px; padding-bottom: 8px; border-bottom: 1px solid color-mix(in srgb, var(--mk-muted) 35%, transparent); }
     .pupdated { font-size: 11px; color: var(--mk-muted); margin: -4px 2px 8px; }
+    .ptabs { display: flex; flex-wrap: wrap; flex: 1; gap: 4px; }
+    .ptools .tb { padding: 0 9px; white-space: nowrap; }
     .ptools .tb.on { border-color: var(--mk-accent); color: var(--mk-accent); }
     [hidden] { display: none !important; }
     .chg { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px 0 10px; border: 1.5px solid #1F6FEB; border-radius: 999px; color: #1F6FEB; font-weight: 700; }
@@ -257,10 +259,9 @@
       .nav, .nav .lbl { display: inline-flex; font-size: 16px; font-weight: 700; }
       .panel, .panel.wide { left: 0 !important; right: 0 !important; width: auto; max-height: 60vh; }
       .panel.up, .panel.down { top: auto !important; bottom: calc(100% + 6px) !important; }
-      .ptools { flex-wrap: wrap; }
     }
     @media (max-width: 360px) { .exec-lbl { display: none; } }
-    .panel { position: absolute; left: 0; width: min(420px, calc(100vw - 16px)); max-height: 70vh; overflow: auto; background: var(--mk-bg); color: var(--mk-fg);
+    .panel { position: absolute; left: 0; width: min(460px, calc(100vw - 16px)); max-height: 70vh; overflow: auto; background: var(--mk-bg); color: var(--mk-fg);
       border: 1.5px solid var(--mk-edge); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.3); padding: 10px; }
     .panel.down { top: 50px; } .panel.up { bottom: 50px; }
     .panel.wide { width: min(680px, calc(100vw - 16px)); }
@@ -270,9 +271,8 @@
     .tb { height: 30px; padding: 0 12px; border: 1.5px solid var(--mk-muted); font-weight: 600; }
     .tb:hover { background: var(--mk-soft); }
     .toolbar .send { margin-left: auto; height: 32px; padding: 0 16px; font-weight: 700; background: var(--mk-accent); color: var(--mk-accent-fg); }
-    .panel .close { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 999px; color: var(--mk-muted); font-size: 14px; }
+    .panel .close { flex: none; width: 26px; height: 26px; margin-top: 2px; display: grid; place-items: center; border-radius: 999px; color: var(--mk-muted); font-size: 14px; }
     .panel .close:hover { background: var(--mk-soft); color: var(--mk-fg); }
-    .panel h4:first-of-type { padding-right: 28px; }
     .panel h4 { margin: 4px 2px 8px; font-weight: 700; font-size: 11px; color: var(--mk-muted); text-transform: uppercase; letter-spacing: .06em; }
     .row { display: flex; gap: 8px; width: 100%; padding: 6px 8px; border-radius: 8px; align-items: baseline; }
     .row:hover { background: var(--mk-soft); } .row.on { background: var(--mk-soft); font-weight: 700; }
@@ -628,12 +628,12 @@
   function placePanel() {
     const r = host.getBoundingClientRect();
     panel.className = 'panel ' + (r.top > innerHeight / 2 ? 'up' : 'down');
-    panel.style.cssText = r.left + 420 > innerWidth ? 'left:auto;right:0' : '';
+    panel.style.cssText = r.left + panel.offsetWidth > innerWidth ? 'left:auto;right:0' : '';
   }
   // Every panel opens with the same toolbar: the screen's feedback, the review of what is sent, approving, saving to the repo.
   const TOOLS = GUIDE ? [] : [['feedback', '💬 Feedback'], ['send', 'Review'], ['approve', '✓ Approve'], ['save', '💾 Save to repo']];
-  const head = () => '<button class="close" title="Close (Esc)" aria-label="Close">✕</button><div class="ptools">'
-    + TOOLS.map(([p, l]) => `<button class="tb ptool${open === p ? ' on' : ''}" data-panel="${p}">${l}</button>`).join('') + '</div>' + updatedLine();
+  const head = () => '<div class="ptools"><div class="ptabs">'
+    + TOOLS.map(([p, l]) => `<button class="tb ptool${open === p ? ' on' : ''}" data-panel="${p}">${l}</button>`).join('') + '</div><button class="close" title="Close (Esc)" aria-label="Close">✕</button></div>' + updatedLine();
   // When the mock page was last built: the file's own mtime (file://) or the server's Last-Modified.
   const BUILT = new Date(document.lastModified);
   const BUILT_STAMP = isNaN(BUILT) ? '' : BUILT.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });

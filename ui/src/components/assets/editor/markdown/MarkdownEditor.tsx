@@ -10,7 +10,7 @@ import {
   type RequestedChange,
 } from '@src/components/milkdown-editor/MilkdownEditor';
 import type { ChangeMark } from '@src/components/milkdown-editor/plugins/change-marks';
-import { docTagsOf } from '@src/components/milkdown-editor/plugins/doc-tags';
+import { docTagsOf, swapTag } from '@src/components/milkdown-editor/plugins/doc-tags';
 import { ReviewSurface } from '@src/components/assets/editor/markdown/ReviewSurface';
 import { Button } from '@src/components/ui/button';
 import { WikiToolbar } from '@src/components/wiki-toolbar';
@@ -779,6 +779,7 @@ function MarkdownEditorContent({
       scrollKey={sourcePath}
       direction={normalizeDirection(fields.direction)}
       docTags={docTags}
+      onBlockTagChange={(from, to) => setEditedField('tags', swapTag(typedFields.tags, from, to))}
       toolbarPortalTarget={mode === 'editor' ? editorToolbarTarget : undefined}
       toolbarRight={
         mode === 'editor' ? (
@@ -931,7 +932,6 @@ function CopyContentButton({ body }: { body: string }) {
       title={t`Copy content to clipboard`}
       testId="markdown-editor-copy-content"
       label={<Trans>Copy</Trans>}
-      copiedLabel={<Trans>Copied</Trans>}
       className="rounded px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
     />
   );

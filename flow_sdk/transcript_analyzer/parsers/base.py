@@ -19,6 +19,9 @@ class Parser(Protocol):
     # ``AgentTranscriptFile`` reads the whole file and calls ``feed`` once with
     # the parsed object. Defaults False — line-based workers are unaffected.
     whole_document: bool = False
+    # Whether a few hundred lines are enough to go on in the middle of a file. False
+    # for a parser whose lines can amend what any earlier line said.
+    resumable: bool = False
 
     def feed(self, raw: dict, line_index: int) -> list[TranscriptEntry]:
         """Translate one raw JSONL dict into zero or more entries.

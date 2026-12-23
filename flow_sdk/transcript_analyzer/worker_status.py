@@ -594,6 +594,8 @@ class StatusDetail(NamedTuple):
 
     text: str
     entry_id: str | None
+    #: The CLI's own code for the failure (``rate_limit``, ``cyber_policy``), when it wrote one.
+    code: str | None = None
 
 
 def tail_status_detail(path: "str | _Path") -> StatusDetail | None:
@@ -653,7 +655,9 @@ def tail_status_detail(path: "str | _Path") -> StatusDetail | None:
             continue
         text = text.strip()
         if text:
-            return StatusDetail(text=text, entry_id=entry.get("uuid") or None)
+            refused = (entry.get("message") or {}).get("stop_reason") == "refusal"
+            code = "refusal" if refused else entry.get("error")
+            return StatusDetail(text, entry.get("uuid") or None, code if isinstance(code, str) else None)
     return None
 
 

@@ -17,7 +17,7 @@ refuses a stale write (412) and two writers never both land.
 from __future__ import annotations
 
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from typing import Annotated, Any, AsyncGenerator, AsyncIterator, ClassVar, Mapping, Optional
+from typing import Annotated, Any, AsyncGenerator, AsyncIterator, ClassVar, Mapping, Optional, Union
 from urllib.parse import quote
 
 import httpx
@@ -26,7 +26,7 @@ from pydantic import AwareDatetime, StringConstraints
 from flow_sdk.sources import _paging, http
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import SourceBinding
-from flow_sdk.sources.config import SourceConfig
+from flow_sdk.sources.config import ChoiceEntry, SourceConfig, choice_id
 from flow_sdk.sources.errors import AccessDenied, Conflict, NotFound, Rejected, SourceError, SourceUnavailable, is_transient
 from flow_sdk.sources.families import ObjectSource
 from flow_sdk.sources.protocols import Verdict
@@ -62,7 +62,7 @@ class GcsConfig(SourceConfig):
 
     retired_list = ("prefixes", "prefix")
 
-    bucket: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    bucket: Union[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)], ChoiceEntry]
     project: str = ""
     #: What the source lists; empty for the whole bucket. A prefix is a query, never a directory.
     prefix: str = ""
@@ -327,7 +327,7 @@ class GcsSource(ObjectSource):
 
 
 def _bucket_name(config: dict) -> str:
-    return str((config or {}).get("bucket") or "").strip().removeprefix("gs://").strip("/")
+    return choice_id((config or {}).get("bucket")).removeprefix("gs://").strip("/")
 
 
 __all__ = ["GCS_API_BASE", "GCS_SCOPE", "GcsObjectData", "GcsSource"]

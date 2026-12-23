@@ -54,7 +54,7 @@ whenever the desk ships an agent.
 | `AskForHelpRequest` | `conversation_id` (client-minted, adopted only via `is_valid_entity_id`, kept by the dialog across resubmits — the idempotency key); `recipient: HelpRecipient`; `title`; `text`; `project_id \| None` (where the user was; for listing only); `context: list[TypeId]` (exactly what the caller names; no server-side inference); `files` (multipart on the action); `origin: HelpOrigin{vibe, footer, portal, portal_agent_chat, load_failure}` |
 | `HubFailure` | `kind: HubFailureKind{offline, not_configured, signed_out, rejected, server_error}`; `status: int \| None`; `code: str \| None` (hub `error_code` such as `target_not_found`, `unauthenticated`; local codes `local_source_missing`, `hub_too_old`); `message` (one sentence, never HTML) |
 | `DeliveryState` | `header: DeliveryStatus`, `body: BodyStatus \| None`, `failure: HubFailure \| None` |
-| `HelpRequestStatus` | `open \| resolved \| closed` — computed in ONE backend function. Person ask: the task's status decides. Desk ask: the conversation's status decides. |
+| `HelpRequestStatus` | `open \| resolved \| closed` — computed in ONE backend function. Both kinds: the task's status decides — a desk ask's task is the hub's (`desk_id` set, minted with the ticket, pulled by `catch_up_desk_tasks`). A desk ask not on the hub yet has no task: it waits on the desk and is listed, never counted as needing you. |
 | `HelpdeskTarget` | becomes a frozen `DataSpec` schema (it is a NamedTuple today) |
 
 **Enums and fields**
@@ -236,13 +236,20 @@ A help request and its diagnosis read as ONE card on the request's message (`Dia
 message itself is not drawn beside a request (it still arrives, so its notification is raised).
 
 ```
-Status       [Open]            Diagnosing · Open · Fixing · Fixed · Help requested · No problem found · Done
-Issue        the request in full, as the person wrote it
-Diagnosis    [Ready]           Not requested · On its way · Ready · Could not run
-Root cause   the diagnosis, one line (`DiagnosisSpec.title`); absent while there is none
-› Details    [▷ Open <the diagnosis worker's session>]
+Status         [Open]            Diagnosing · Open · Fixing · Fixed · Help requested · No problem found · Done
+Issue          the request in full, as the person wrote it
+Diagnosis      [Ready]           Not requested · On its way · Ready · Could not run
+Root cause     the diagnosis, one line (`DiagnosisSpec.title`); absent while there is none
+Suggested fix  `DiagnosisSpec.fix` ("What was done" once it is fixed)
+› Details      [▷ Open <the diagnosis worker's session>]
 [Fix] [Ask for help] [Done]
+Attached       Diagnosis · Session: <title> · Screen · Logs, then the person's own files
 ```
+
+- **Once someone is asked** (`help_requested`) the Status line goes: the task bar below says where it stands.
+- **Attached** is one row on the request's message. The files are named by `conversation/context-files.ts`, the
+  same names the review dialog and the task page use; a session says its title once its file is on this computer.
+- **The message carries no task chips**, and its Reply / Forward buttons appear on hover.
 
 - **The chip has one author:** `state` in `help-request-diagnosis` (`_state`).
 - **The Diagnosis line** is `availability` there (`_availability`): not requested and could not run mean none will
@@ -255,8 +262,40 @@ Root cause   the diagnosis, one line (`DiagnosisSpec.title`); absent while there
 - **Ask for help** is `help-request-report`: the request becomes a support conversation with the configured
   help desk (Flowpad support by default), whatever the cause.
 - **Done** archives the conversation and settles the warning or error it was started from.
-- **Details** holds the rest: what happened, the root cause, the fix, whose it is, the
+- **Details** holds the rest: what happened, the root cause, whose it is, the
   suspected bug, what else was noticed, the environment, and the context kept here (Share | Open).
+
+### The task bar: one line above the reply box (2026-12-21)
+
+`HelpRequestBar` (`ui/src/components/help/help-request.tsx`) stays as long as the conversation has a help task.
+A help request is a plain task there — no help-only buttons or forms:
+
+```
+Task · [New | In progress | Done] · owner · note                                              Claude
+```
+
+- **A change of the task is said in its conversation** (2026-12-21): a status, owner, title or description
+  changed by hand (the status control, the task editor, `flow task status`, `flow task edit`) is one line
+  there from whoever changed it, "<title> · Status: In progress" (`flow_sdk/builtin/task_changes.py`), so
+  everyone in the conversation reads it. A change a message itself made (an outcome, a hand-over) adds no
+  line: that message says it. A task's first owner adds none either: the message that carries the task does.
+- **The status is one click**; **Done** on a task someone else asked for asks more: the status
+  control asks for the closing line first — a usual one in one click, or one's own — sends it into the
+  conversation, then closes the task (`TaskDonePrompt`, `ui/src/components/conversation/task-it.tsx`). A send
+  that fails leaves the task as it was. The same holds for every shared task in a conversation, not help only;
+  the asker closing their own request is asked nothing.
+- **A message moves no task by who wrote it** (2026-12-21). The switch is New | In progress | Waiting for reply |
+  Done; **Waiting for reply** is offered when someone else asked for the task, and is one click like the rest.
+  An agent says it on its message: `flow conversation send --task-id <id> --outcome <word>` or `--hand-to`
+  (the words are `TASK_OUTCOMES`, `flow_sdk/schema/data_spec/task_spec.py`); the message carries a
+  `task_outcome` value; the sending machine moves that one task and pushes it to the hub, whose row the other
+  machine takes (`help_task_status.act_on`). Every send
+  answers `open_tasks`. `flow conversation close` / `solved` refuse a conversation that is not a ticket, and so does the hub's own
+  `close` / `reopen` action (400): a chat has nothing to settle.
+- **Claude** opens a session on the request's message, for the helper on their turn.
+- **The note** says who it waits for.
+- **The conversation's Tasks list** opens from the top bar only (`ConversationTasksButton`).
+- The check / question forms an older app sent (`help_result`, `help_answer`) are no longer read: they named no task.
 
 ### One backbone: minimal input → background → the conversation (2026-11-07)
 
@@ -335,7 +374,7 @@ The badge is how many things wait on me, and the "Asked of you" tab lists them. 
 
 | Waits on me | Leaves my list when |
 |---|---|
-| A request someone asked of me | I answer and it waits for them (`waiting_reply`), or it is done |
+| A request someone asked of me | I mark it Waiting for reply (`waiting_reply`), or it is done |
 | A request I asked that was handed back to me (`waiting_reply`), or a shared task I hold myself | I answer, reassign it, or it is done |
 | My own desk ticket with an unread reply | I read it, or it is closed |
 | A plain task of this machine only, assigned to me or to nobody | it gets another assignee, or it is done or archived |

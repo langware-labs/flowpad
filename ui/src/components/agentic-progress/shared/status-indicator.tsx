@@ -1,9 +1,9 @@
 import {
-  isSessionError,
-  isTurnError,
+  forStatus,
   sessionStatusLabel,
   statusFamily,
   type StatusBearingProcess,
+  type StatusFlags,
   WorkerStatus,
   WORKER_STATUS_LABEL,
 } from '@sdk';
@@ -44,7 +44,7 @@ const SKY = { color: 'text-sky-500', bgColor: 'bg-sky-100 dark:bg-sky-900/30' };
 const AMBER = { color: 'text-amber-500', bgColor: 'bg-amber-100 dark:bg-amber-900/30' };
 const BLUE = { color: 'text-blue-500', bgColor: 'bg-blue-100 dark:bg-blue-900/30' };
 
-/** Icon and colour per session status; a status not listed takes its family's. */
+/** Icon and colour per session status; a status not listed takes the one above it. */
 const SESSION_STATUS_LOOK: Record<string, Omit<StatusConfig, 'label'>> = {
   starting: { icon: Loader2, ...BLUE, animate: true },
   working: { icon: Loader2, ...GREEN, color: 'text-emerald-500', animate: true },
@@ -68,15 +68,12 @@ const REVIEWED_LOOK: Omit<StatusConfig, 'label'> = { icon: CircleCheck, ...GREEN
  * The look of a session status — THE one table every status mark resolves through (chat rows, the
  * composer, the "Needs you" menu, the transcript header). The backend owns the value; this owns how it reads.
  */
-export function sessionStatusConfig(status: string | null | undefined, opts: { dismissed?: boolean | null } = {}): StatusConfig {
+export function sessionStatusConfig(status: string | null | undefined, opts: StatusFlags = {}): StatusConfig {
   const s = status || 'closed';
   const reviewed = opts.dismissed && statusFamily(s) === 'ready' && s !== 'ready';
   const look = reviewed
     ? REVIEWED_LOOK
-    : (SESSION_STATUS_LOOK[s] ??
-      (isTurnError(s) || isSessionError(s) ? SESSION_STATUS_LOOK.error : undefined) ??
-      SESSION_STATUS_LOOK[statusFamily(s)] ??
-      SESSION_STATUS_LOOK.closed);
+    : (forStatus(SESSION_STATUS_LOOK, s) ?? SESSION_STATUS_LOOK.closed);
   return { ...look, label: sessionStatusLabel(s, opts) };
 }
 

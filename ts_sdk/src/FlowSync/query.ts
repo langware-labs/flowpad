@@ -536,6 +536,8 @@ export class WatchedQuery<T = any> {
   public readonly request: QueryRequest;
   public results?: T[];
   public pendingPromise?: Promise<T[]>;
+  /** The last change of every row that changed while the pending answer was on its way. */
+  public readonly missed = new Map<string, { typeId: TypeId; op: string; data: any }>();
   /** A paged answer's `has_more` — more rows past this page on the server. */
   public hasMore?: boolean;
   /** A paged answer's `next_offset` — where the next page starts. */

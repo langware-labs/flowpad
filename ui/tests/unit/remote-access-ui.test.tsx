@@ -69,6 +69,8 @@ import { UnlockRemoteControlSheet } from '@src/components/remote-control/UnlockR
 import { useRemoteAccess, type RemoteAccess, type RemoteAccessView } from '@src/components/remote-control/useRemoteAccess';
 import { DeviceSetupPage } from '@src/pages/hub-home/DeviceSetupPage';
 import { RemoteAccessLine } from '@src/pages/hub-home/RemoteAccessLine';
+import { PhoneMachineCard } from '@src/pages/hub-home/PhoneMachineCard';
+import { Laptop } from 'lucide-react';
 
 const NODE = 'compute_node-n1';
 const disconnected = { response: { status: 409, data: { reason: 'disconnected' } } };
@@ -284,6 +286,10 @@ describe('following the machine (useRemoteAccess)', () => {
     sdk.status.mockResolvedValue(machine({ device: 'pending' }));
     await act(() => result.current.refresh());
     expect(result.current.view.state).toBe('pending');
+    // The first phone: it waits for Approve while the machine still counts no device.
+    sdk.status.mockResolvedValue(machine({ devices_count: 0, device: 'pending' }));
+    await act(() => result.current.refresh());
+    expect(result.current.view.state).toBe('pending');
     // A machine another device opened is not open to a device that is not on its list.
     sdk.status.mockResolvedValue(machine({ device: 'unknown', open: true, open_until: '2099-01-01T00:00:00Z' }));
     await act(() => result.current.refresh());
@@ -364,19 +370,48 @@ describe('following the machine (useRemoteAccess)', () => {
   });
 });
 
+describe("the phone's machine card", () => {
+  const card = (a: RemoteAccess) =>
+    render(
+      <PhoneMachineCard name="Mac" Icon={Laptop} status="Running" dot="bg-green-500" nodeTypeId={NODE} onMore={vi.fn()} access={a} />,
+    );
+  const text = () => screen.getByTestId('remote-machine-card').textContent;
+
+  it('says what to do while the phone waits, offers Unlock when locked, and Continue and Lock when open', () => {
+    card(access({ state: 'pending' }, { code: '4F2A' }));
+    expect(text()).toBe('MacRunning · Waiting for approvalApprove this phone on Mac4F2AMac shows this code.');
+    cleanup();
+
+    card(access(LOCKED));
+    expect(text()).toBe('MacRunning · LockedUnlock');
+    fireEvent.click(screen.getByTestId('remote-access-unlock'));
+    expect(screen.getByTestId('unlock-remote-control-sheet')).toBeTruthy();
+    cleanup();
+
+    const open = access({ state: 'open', until: null });
+    card(open);
+    expect(text()).toBe('MacRunning · OpenContinueLock');
+    fireEvent.click(screen.getByTestId('remote-access-lock'));
+    expect(open.lock).toHaveBeenCalled();
+  });
+});
+
 describe('the page a scanned code opens', () => {
   const REQUEST = { id: 'r1', node: NODE };
   const page = (onDone = vi.fn()) => {
-    render(<DeviceSetupPage request={REQUEST} machineName="@MacBook-Pro-2" email="me@x.test" firstKey onDone={onDone} />);
+    render(
+      <DeviceSetupPage request={REQUEST} machineName="@MacBook-Pro-2" email="me@x.test" ownerName="Dana" firstKey onDone={onDone} />,
+    );
     return onDone;
   };
 
-  it('asks to let this phone control the machine, with the phone\'s name and its short code', async () => {
+  it("asks to add this phone to the machine, under a name that starts as the person's, with its short code", async () => {
     page();
     await waitFor(() => expect(screen.getByTestId('remote-control-device-code').getAttribute('aria-label')).toBe('4F2A'));
     expect(screen.getByTestId('device-setup-page').textContent).toBe(
-      'Let this phone control MacBook-Pro-2?iPhone · Safari4F2AThe machine will show this code.ContinueCancel',
+      'Add this phone to MacBook-Pro-2NameiPhone · Safari4F2AMacBook-Pro-2 shows this code.ContinueCancel',
     );
+    expect((screen.getByTestId('device-setup-name') as HTMLInputElement).value).toBe("Dana's phone");
   });
 
   it('Continue makes the passkey for this request, then offers the phone to the machine', async () => {
@@ -391,7 +426,7 @@ describe('the page a scanned code opens', () => {
     sdk.offerThisDevice.mockResolvedValue({ pending: true, code: '4F2A' });
     act(() => passkey.props!.onAdded({ id: 'k1' }));
     await waitFor(() => expect(sdk.offerThisDevice).toHaveBeenCalled());
-    expect(sdk.offerThisDevice).toHaveBeenCalledWith(NODE, 'r1', expect.objectContaining({ deviceId: 'dev-1' }));
+    expect(sdk.offerThisDevice).toHaveBeenCalledWith(NODE, 'r1', expect.objectContaining({ deviceId: 'dev-1' }), "Dana's phone");
     await waitFor(() => expect(onDone).toHaveBeenCalledWith(true));
   });
 

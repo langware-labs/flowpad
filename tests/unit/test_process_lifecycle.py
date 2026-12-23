@@ -429,7 +429,7 @@ async def test_clean_exit_during_backend_restart_stays_recoverable():
     from flow_sdk.builtin.agentic_process import agentic_process as ap_module
 
     process = _latchable_process()
-    with patch.object(ap_module, "backend_restart_requested", return_value=True):
+    with patch.object(ap_module.turn_cut, "backend_restart_requested", return_value=True):
         mock_save = await _fire_exit_callback(process, lifetime=0.9, exit_code=0)
 
     assert mock_save.await_count == 0

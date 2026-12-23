@@ -12,4 +12,5 @@ async def call(input, *, context) -> ReturnedValue:
     task = await Task.get_by_id(task_id) if task_id else None
     if task is None:
         return ReturnedValue.not_found(f"no task {task_id!r}")
+    await task.expand_blobs()  # the description
     return ReturnedValue.satisfied(value=await task_digest(task, me=local_email(), me_id=local_user_id()), ran=False)

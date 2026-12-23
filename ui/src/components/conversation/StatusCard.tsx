@@ -2,12 +2,15 @@ import type { ReactNode } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 
+/** A card line's label; a row beside the card that lines up with it wears it too. */
+export const CARD_LABEL = 'w-24 shrink-0 text-muted-foreground';
+
 /** The pieces of a status card on a message (a diagnosis, what an automation posted): a label and its
  *  value in a line, the Details toggle, and the folded rows it opens. */
 export function CardLine({ name, children }: { name: string; children: ReactNode }) {
   return (
     <div className="flex gap-3">
-      <span className="w-20 shrink-0 text-muted-foreground">{name}</span>
+      <span className={CARD_LABEL}>{name}</span>
       <span className="min-w-0 text-foreground">{children}</span>
     </div>
   );

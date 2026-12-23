@@ -113,11 +113,6 @@ logger = logging.getLogger(__name__)
 CANCEL_GRACE_SECONDS = 5.0
 
 
-def _killed_from_outside(returncode: int) -> bool:
-    """The CLI turns SIGTERM into the shell's 128+N (143); a signal it does not catch arrives as -N."""
-    return is_recoverable_worker_interruption(128 - returncode if returncode > 128 else returncode)
-
-
 # What a user sees in place of the CLI's raw auth 401. The raw text is always
 # logged first — see ``_humanize_auth_error``.
 _AUTH_ERROR_TEXT = (
@@ -711,7 +706,7 @@ class ClaudeCLIStreamWorker(AgenticWorker):
             proc is not None
             and proc.returncode not in (None, 0)
             and not ended
-            and not _killed_from_outside(proc.returncode)
+            and not is_recoverable_worker_interruption(proc.returncode)
         )
         # A 401 the CLI retried past (a token renewed mid-turn) is not a failure: the turn answered.
         if self._failure_taken or self._result_ok or not (self._auth_failure or crashed):

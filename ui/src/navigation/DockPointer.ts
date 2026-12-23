@@ -35,6 +35,7 @@ import {
 } from '@sdk';
 import { VIEW_SLOTS, ViewSlot, ViewType, VIEWER_REGISTRY } from '../types/ViewType';
 import { stateKey } from '@sdk/page-state';
+import { appDockAddress } from './app-dock';
 import { NavigationError, NavigationErrorType } from './NavigationError';
 import { buildDockUrl, isRootAddress, parseDockUrl, parseQueryParams, rootDockAddress } from './url-builder';
 import { isValidView } from './validators';
@@ -1795,6 +1796,21 @@ export class DockPointer implements IDockPointer {
     );
   }
 
+  /** The Calendar page: /dock/calendar[/<row id>][?view=day|upcoming|past][&date=YYYY-MM-DD][&show=<mark>,<mark>].
+   *  No `view` is the week. `date` names the day, or the week, the Day and Week views show (none = today). The row
+   *  (an entry, or a run of an automation) is open beside the view; `show` narrows it to the picked marks. */
+  static forCalendar(
+    entryId?: string | null,
+    opts?: { view?: 'week' | 'day' | 'upcoming' | 'past'; date?: string | null; show?: readonly string[] },
+    layout: Layout = Layout.DOCK,
+  ): DockPointer {
+    const options: Record<string, string> = {};
+    if (opts?.view && opts.view !== 'week') options.view = opts.view;
+    if (opts?.date) options.date = opts.date;
+    if (opts?.show?.length) options.show = [...opts.show].sort().join(',');
+    return new DockPointer(ViewType.CALENDAR, entryId || undefined, options, layout);
+  }
+
   /** The one address for an Agent's stream inbox surface. `channel` (a `channelKeyOf` key) opens it
    *  narrowed to that channel — a query option, like `forStreamInbox`'s; the path grammar is unchanged.
    *
@@ -2605,6 +2621,12 @@ export class DockPointer implements IDockPointer {
     if (VIEWER_REGISTRY[this.viewType]?.scopeKeyed) {
       return `${pagePrefix}${this.viewType}|${scopeFilterKey(this.scopeFilter ?? ALL_SCOPE_FILTER)}`;
     }
+    const app = this.appIdentity;
+    if (app) {
+      const route = app.route === undefined ? '' : `/${app.route}`;
+      const subject = app.subject ? `?subject=${encodeURIComponent(app.subject)}` : '';
+      return this.plainKey + route + subject;
+    }
     // The two pointer-REDUCING folds (Preferences drops the pointer entirely,
     // Conversation/Apps keep the host segment). Both emit `plainKey`'s own shape
     // over a reduced pointer, so they share one arm — see `foldedPointer`.
@@ -2634,6 +2656,16 @@ export class DockPointer implements IDockPointer {
     // First segment only: `<conversationId>/message/<id>` → `<conversationId>`.
     if (meta?.foldsSubPointer) return (this.pointer ?? '').split('/')[0];
     return null;
+  }
+
+  /** The app's mount and the record it edits are addresses. Runtime and other options are transient. */
+  private get appIdentity(): { route?: string; subject?: string } | null {
+    const app = appDockAddress(this);
+    if (!app) return null;
+    const { route, options } = app;
+    const { subject } = options;
+    if (route === null && !subject) return null;
+    return { route: route ?? undefined, subject: subject || undefined };
   }
 
   /** Identity for a dock that none of `tabHash`'s special arms claim: the page
@@ -2731,6 +2763,15 @@ export class DockPointer implements IDockPointer {
         viewType: this.viewType,
         pointer: this.pointer ?? '',
         options: this.options,
+        tabHash: this.tabHash,
+      });
+    }
+    const app = this.appIdentity;
+    if (app) {
+      return JSON.stringify({
+        viewType: this.viewType,
+        pointer: this.pointer,
+        options: app,
         tabHash: this.tabHash,
       });
     }
@@ -2892,6 +2933,9 @@ export class DockPointer implements IDockPointer {
     // A desk is a HUB project, usually not a row on this machine: its tab names no local entity (asking for
     // the project here would fail the tab on a desk this computer has never seen).
     if (this.viewType === ViewType.SUPPORT_DESK) return null;
+    // The Calendar is a page, not an entity: the id in its pointer is the entry that is open on it (a source
+    // item), and there is no entity type called 'calendar' to fetch it as.
+    if (this.viewType === ViewType.CALENDAR) return null;
     if (this.viewType === ViewType.HELPDESK) {
       const { projectId } = DockPointer.parseHelpdeskPointer(pointer);
       return projectId ? DockPointer.tryTypeId(Project.type, projectId) : null;

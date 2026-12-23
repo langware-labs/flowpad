@@ -11,6 +11,7 @@ import { ConversationStatus } from '@sdk/entities/conversation';
 import {
   chipsFor,
   conversationFacets,
+  conversationSenderId,
   deskChipLabel,
   isDeskTicket,
   ticketChip,
@@ -277,4 +278,11 @@ describe('deskChipLabel', () => {
     expect(deskChipLabel('Flowpad Support')).toBe('Flowpad help desk');
     expect(deskChipLabel('Flowpad help desk')).toBe('Flowpad help desk');
   });
+});
+
+it('uses the verified graph identity for its own ticket, never a same-id person', () => {
+  expect(conversationSenderId('g', { type: 'context_graph', id: 'g' })).toBe('context_graph-g');
+  expect(conversationSenderId('g', { type: 'user', id: 'g' })).toBe('g');
+  expect(conversationSenderId('u', { type: 'context_graph', id: 'g' })).toBe('u');
+  expect(conversationSenderId(undefined)).toBeNull();
 });

@@ -4,13 +4,13 @@ import { File, MessageSquare, UserRoundCheck } from 'lucide-react';
 import { attachmentDataString, type FlowMessage, HELP_REQUEST_FILE, type Task, taskReporter } from '@sdk';
 import { isImagePromptFileAttachment } from '@src/components/conversation/attachment-actions/prompt-attachment';
 import { isDownloadableFileAttachment } from '@src/components/conversation/attachment-url';
+import { fileLook } from '@src/components/conversation/context-files';
 import { DiagnosisAvailabilityLine, DiagnosisSummary } from '@src/components/conversation/DiagnosisSummary';
 import { EntityChip } from '@src/components/conversation/EntityChip';
 import { useTaskPeople } from '@src/components/task-bar/task-people';
 import { useFlowMessageAttachments } from '@src/components/conversation/useMessageAttachments';
 import { useHelpRequestDiagnosis } from '@src/components/conversation/use-help-request-diagnosis';
 import { Button } from '@src/components/ui/button';
-import { valueKindMeta } from '@src/components/value-viewer/useValueKind';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { formatDay } from '@src/utils/format-time-ago';
@@ -109,7 +109,7 @@ export function HelpTaskContextSection({ conversationId, fallback }: { conversat
         </span>
       </div>
       <div className="flex flex-col gap-1 px-6 py-3 text-sm">
-        <DiagnosisSummary state={state} fix />
+        <DiagnosisSummary state={state} />
       </div>
     </div>
   );
@@ -139,7 +139,7 @@ export function RequestFiles({ message, conversationId }: { message: FlowMessage
       <div className="flex flex-wrap items-center gap-1.5 px-6 py-3">
         {names.map((name) => {
           const kind = staged.find((row) => row.name === name)?.value_kind;
-          const value = kind ? valueKindMeta(kind) : null;
+          const value = fileLook(name, kind);
           return (
             <EntityChip
               key={name}

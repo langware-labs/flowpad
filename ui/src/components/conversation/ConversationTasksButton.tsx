@@ -9,11 +9,14 @@ import { TaskItIcon } from './task-it';
 export function ConversationTasksButton({
   tasks,
   title,
+  onShowMessage,
 }: {
   /** The conversation's tasks (`useConversationTasks`), as its host already holds them. */
   tasks: Task[];
   /** The conversation's title, under the dialog's. */
   title?: string | null;
+  /** Select a message in the conversation (the one a task was made from). */
+  onShowMessage: (messageId: string) => void;
 }) {
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
@@ -40,7 +43,14 @@ export function ConversationTasksButton({
             {title && <DialogDescription>{title}</DialogDescription>}
           </DialogHeader>
           <div className="-mx-2 max-h-[60vh] overflow-y-auto">
-            <ConversationTasksPanel tasks={tasks} onOpen={() => setOpen(false)} />
+            <ConversationTasksPanel
+              tasks={tasks}
+              onOpen={() => setOpen(false)}
+              onShowMessage={(id) => {
+                setOpen(false);
+                onShowMessage(id);
+              }}
+            />
           </div>
         </DialogContent>
       </Dialog>

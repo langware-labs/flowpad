@@ -124,7 +124,7 @@ export class RemoteAccessService {
    */
   deviceOffer(
     node: string,
-    offer: { request_id: string; device_id: string; public_key: JsonWebKey; label: string },
+    offer: { request_id: string; device_id: string; public_key: JsonWebKey; label: string; kind?: string },
   ): Promise<{ pending: boolean; code: string }> {
     return call(node, 'device_offer', offer);
   }
@@ -134,14 +134,21 @@ export class RemoteAccessService {
     return call(node, 'conversation');
   }
 
-  /** `deviceOffer` with this browser's own key and name. */
-  async offerThisDevice(node: string, requestId: string, key?: DeviceKey): Promise<{ pending: boolean; code: string }> {
+  /** `deviceOffer` with this browser's own key, under `name` (what the person called it) or what the browser says it is. */
+  async offerThisDevice(
+    node: string,
+    requestId: string,
+    key?: DeviceKey,
+    name?: string,
+  ): Promise<{ pending: boolean; code: string }> {
     const device = key ?? (await deviceKey());
+    const kind = deviceLabel();
     return this.deviceOffer(node, {
       request_id: requestId,
       device_id: device.deviceId,
       public_key: device.publicKey,
-      label: deviceLabel(),
+      label: name?.trim() || kind,
+      kind,
     });
   }
 

@@ -9,15 +9,8 @@
  *  - A picked team is one participant keyed `team-<id>`, never its members.
  */
 import { describe, expect, it } from 'vitest';
-import { TypeId } from '@sdk';
-import {
-  filterTeams,
-  isTeamParticipant,
-  knownTeams,
-  teamParticipant,
-  teamTypeIdOf,
-} from '@src/components/contact-picker/use-team-suggestions';
-import { participantKey } from '@src/components/contact-picker/use-contacts';
+import { contactFromParticipant, participantKey, teamTypeIdOf, TypeId } from '@sdk';
+import { filterTeams, knownTeams, teamParticipant } from '@src/components/contact-picker/use-team-suggestions';
 
 const UUID = (n: number) => `550e8400-e29b-41d4-a716-4466554400${String(n).padStart(2, '0')}`;
 const INITECH = { id: UUID(1), name: 'initech', remote: true };
@@ -49,13 +42,13 @@ describe('teamParticipant — one chip, never expanded', () => {
     expect(p.user_id ?? null).toBeNull();
     expect(p.email ?? null).toBeNull();
     expect(participantKey(p)).toBe(`team-${INITECH.id}`);
-    expect(isTeamParticipant(p)).toBe(true);
+    expect(contactFromParticipant(p)).toEqual({ kind: 'team', id: INITECH.id, name: 'initech' });
     expect(teamTypeIdOf(p)?.toString()).toBe(new TypeId('team', INITECH.id).toString());
   });
 
   it('does not collide with a person who has the team’s name', () => {
     const person = { name: 'initech', email: null };
-    expect(isTeamParticipant(person)).toBe(false);
+    expect(contactFromParticipant(person).kind).toBe('person');
     expect(participantKey(person)).not.toBe(participantKey(teamParticipant({ id: INITECH.id, name: 'initech' })));
   });
 });

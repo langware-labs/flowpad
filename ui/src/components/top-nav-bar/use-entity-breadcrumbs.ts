@@ -159,6 +159,7 @@ const HOME_CRUMB_LABEL = msg`Start`;
 const ORGANIZATION_CRUMB_LABEL = msg`Organization`;
 const GRAPH_CRUMB_LABEL = msg`Graph`;
 const STREAM_INBOX_CRUMB_LABEL = msg`Stream Inbox`;
+const CALENDAR_CRUMB_LABEL = msg`Calendar`;
 const DRIVERS_CRUMB_LABEL = msg`Drivers`;
 /** The agent-editor section a nested child was opened from — the middle segment of its address. */
 const CHILD_SECTION_CRUMB_LABELS = {
@@ -477,7 +478,9 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
     // without an agent scope) is NOT a project's, so no project leads it — `<user> › Stream Inbox`.
     const isUserStreamInbox = dock?.viewType === ViewType.STREAM_INBOX;
     const isUserConversation = dock?.viewType === ViewType.CONVERSATION && !dock.agentScopeId;
-    const isUserScoped = isUserStreamInbox || isUserConversation;
+    // The person's own too, and no project's.
+    const isUserCalendar = dock?.viewType === ViewType.CALENDAR;
+    const isUserScoped = isUserStreamInbox || isUserConversation || isUserCalendar;
     // This machine's, not a project's (`DataSourcesView`: `scope: []`).
     const isMachineScoped = dock?.viewType === ViewType.DATA_SOURCES;
 
@@ -588,6 +591,16 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
         pointer: null,
         kind: 'ancestor',
       });
+      if (isUserCalendar) {
+        out.push({
+          key: 'user-calendar',
+          label: i18n._(CALENDAR_CRUMB_LABEL),
+          Icon: viewIcon(new DockPointer(ViewType.CALENDAR)),
+          pointer: null,
+          kind: 'current',
+        });
+        return out;
+      }
       out.push({
         key: 'user-stream-inbox',
         label: i18n._(STREAM_INBOX_CRUMB_LABEL),

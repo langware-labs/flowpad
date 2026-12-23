@@ -229,15 +229,40 @@ Report the message id and what the recipient can now do with it (download, run t
 If `delivery_status` stays `created` or `body_status` stays `uploading`, report that honestly —
 do not mark the send verified.
 
-## A help request's task
+## A task in the conversation
 
-A help request ("Asked of you") has a task in its conversation. A plain reply moves nothing; a help
-form moves it (the check form → their turn; their answer → done or back to you). When your message
-changes whose turn it is without a form, set it right after the send:
+A conversation can hold tasks (a help request, a task made from a message). **A message changes a task only
+when its own command says so**: a plain reply, even "fixed", is a note and moves nothing, and closing the chat
+does not close its task. Say it in the send, for one task, by its id:
 
-- it closes the request: `flow task status done --conversation <conversation id>`
-- an ack, you are still on it: `flow task status in_progress --conversation <conversation id>`
-- waiting on them: `flow task status waiting --conversation <conversation id>`
+```bash
+flow conversation send <conversation> "<text>" --task-id <task id> --outcome <word>
+flow conversation send <conversation> "<text>" --task-id <task id> --hand-to <name | email | user id>
+```
+
+The outcome words:
+
+- `waiting`: you asked a question or said it is fixed: the person who asked for the task acts next
+- `open`: back to the person responsible for it
+- `in_progress`: the person responsible is working on it
+- `done`: finished: nobody acts next
+- `canceled`: no longer needed
+
+- `--hand-to` gives the task to a person in the conversation: they become responsible and it is open for them.
+  A task you made for yourself ("Task it") has nobody else on it, so it cannot `waiting`: hand it to the person
+  who must act, or finish it.
+- **Read the answer.** Every send answers `open_tasks`: the conversation's open tasks as they are now, each with
+  its `id`, `status`, `assignee` and `acts_next`; `flow conversation show` lists the same under "Open tasks".
+  That is where a task id comes from, and how you see what is still open. Before you say the work is finished,
+  no task of yours there is still open on you. `flow task list` is the agents' ledger: it never lists these.
+- A refusal (`nothing sent: …`) sent nothing and changed nothing: do what it says.
+- No message of your own to send: `flow task status <word> <task id>` sets the same thing; Flowpad says it
+  in the task's conversation in one line ("<title> · Status: In progress").
+- **Changing the task itself** (asked to "update the task"): `flow task edit <task id> --title "<new title>"`
+  and/or `--description "<markdown>"` (`--description -` reads stdin). It reaches the other person and is
+  said in the conversation ("<title> · Description updated"). **Never edit a shared task's `task.md` and
+  re-index it**: that change stays on this machine, tells nobody, and the next sync puts the old status back.
+- `flow conversation close` / `solved` are a help-desk ticket's: on any other conversation they refuse.
 
 ## Error map
 

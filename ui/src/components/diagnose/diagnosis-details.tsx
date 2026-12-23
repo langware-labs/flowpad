@@ -1,13 +1,13 @@
+import { CopyButton } from '@src/components/ui/copy-button';
 import { t } from '@lingui/core/macro';
 import { DiagnosisActionButtons } from '@src/components/diagnose/diagnosis-action-buttons';
 import { KindValue } from '@src/components/value-viewer/KindValue';
 import { useForwardDiagnosis } from '@src/components/diagnose/use-forward-diagnosis';
-import { copyToClipboard, FlowpadDiagnosis, TypeId, type FlowContextSpec } from '@sdk';
+import { FlowpadDiagnosis, TypeId, type FlowContextSpec } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
-import { notify } from '@src/notifications';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { Copy, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { Fragment, useCallback, useMemo } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 
@@ -126,12 +126,6 @@ export function DiagnosisDetails({
   const contextFields = diagnosisContextFields(context).filter((f) => f.value);
   const turns = context?.session?.turns ?? [];
 
-  const handleCopy = useCallback(async () => {
-    if (!diag) return;
-    await copyToClipboard(diagnosisToText(diag));
-    notify.success({ title: t`Diagnosis copied to clipboard` });
-  }, [diag, t]);
-
   // "Forward" — attach the diagnosis entity into the chosen conversation.
   const handleForward = useCallback(
     async (targetConversationId: string) => {
@@ -166,16 +160,13 @@ export function DiagnosisDetails({
   return (
     <div className={isPage ? 'space-y-8' : 'space-y-3'}>
       <div className="flex items-center justify-end">
-        <button
-          type="button"
-          onClick={() => void handleCopy()}
-          className="flex items-center gap-1.5 rounded-md border border-input bg-background px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+        <CopyButton
+          value={() => diagnosisToText(diag)}
+          className="gap-1.5 rounded-md border border-input bg-background px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+          iconClassName="h-3.5 w-3.5"
           title={t`Copy diagnosis to clipboard`}
-          aria-label={t`Copy diagnosis to clipboard`}
-        >
-          <Copy className="h-3.5 w-3.5" />
-          <Trans>Copy</Trans>
-        </button>
+          label={<Trans>Copy</Trans>}
+        />
       </div>
 
       <div className={isPage ? 'space-y-7' : 'space-y-3'}>

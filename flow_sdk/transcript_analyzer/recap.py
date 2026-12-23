@@ -68,7 +68,8 @@ def _open_todos(entries: list[TranscriptEntry]) -> str:
 
 
 def recap_digest(transcript: AgentTranscriptFile, *, max_chars: int = _DEFAULT_MAX_CHARS) -> str:
-    """What a recap needs of ``transcript``, in at most about ``max_chars``; ``""`` for an empty one.
+    """What a recap needs of ``transcript``, in at most about ``max_chars``; ``""`` for an empty one,
+    and for one that was taken up near its end and holds too little: then the whole one is needed.
 
     Always there when the session has them: the last thing the user asked, the todo
     items still open, the last plan. The rest of the budget is the most recent
@@ -79,7 +80,7 @@ def recap_digest(transcript: AgentTranscriptFile, *, max_chars: int = _DEFAULT_M
     prompts = transcript.prompts
     if prompts:
         sections.append(f"## Last user request\n{_head(prompts[-1].text or '')}")
-    todos = _open_todos(entries)
+    todos = _open_todos(transcript.known)
     if todos:
         sections.append(f"## Open todo items\n{_head(todos)}")
     plan = transcript.latest_plan
@@ -99,6 +100,9 @@ def recap_digest(transcript: AgentTranscriptFile, *, max_chars: int = _DEFAULT_M
             break
         recent.append(line)
         left -= len(line)
+    else:
+        if transcript.before.entries:
+            return ""
     if recent:
         sections.append("## Most recent activity (oldest first)\n" + "\n".join(reversed(recent)))
     return "\n\n".join(sections)

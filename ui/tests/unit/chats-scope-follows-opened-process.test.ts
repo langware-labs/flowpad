@@ -20,13 +20,12 @@
  * A) → the rejects-with-redirect expectation fails (red). After: redirect carries
  * scope B (green).
  */
-import { AgenticProcess, dataManager, instancePreferences, PrefKey } from '@sdk';
+import { AgenticProcess, connectionManager, dataManager, instancePreferences, PrefKey, tabManager } from '@sdk';
 import { ViewMode } from '@src/contexts/view-mode-context';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { projectScope } from '@src/lib/scope-filter';
-import { loadShellRoute } from '@src/routes/loaders/load-shell';
+import { loadShellRoute, resolveWorkspaceDock } from '@src/routes/loaders/load-shell';
 import * as loadProcessModule from '@src/routes/loaders/load-process';
-import { connectionManager } from '@sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // Two distinct, valid entity ids (UUID v4 — the dock-URL codec validates
@@ -45,15 +44,26 @@ describe('opening a chat scopes the side menu to the chat\'s project', () => {
   function arrange() {
     window.history.pushState({}, '', '/dock/shell');
     const process = new AgenticProcess({ id: PROCESS_ID, project_id: PROCESS_PROJECT_B });
-    vi.spyOn(connectionManager, 'waitForConnected').mockResolvedValue(undefined as any);
+    vi.spyOn(connectionManager, 'waitForConnected').mockResolvedValue(undefined);
     // The process loads successfully (entity + context already handled by loadProcess).
-    vi.spyOn(loadProcessModule, 'loadProcess').mockResolvedValue({ process, shell: null } as any);
+    vi.spyOn(loadProcessModule, 'loadProcess').mockResolvedValue({ process, shell: null });
     // reconcile reads the opened process out of the cache.
-    vi.spyOn(dataManager, 'getByTypeIdFromCache').mockImplementation((typeId: any) =>
-      typeId?.id === PROCESS_ID ? (process as any) : null,
+    vi.spyOn(dataManager, 'getByTypeIdFromCache').mockImplementation((typeId) =>
+      typeId?.id === PROCESS_ID ? process : null,
     );
     return process;
   }
+
+  it('a hidden session still determines whether a child history URL belongs in Vibe', async () => {
+    const process = arrange();
+    vi.spyOn(tabManager, 'snapshotOrRefresh').mockResolvedValue([]);
+    vi.spyOn(tabManager, 'sessionTab').mockReturnValue(null);
+    const child = DockPointer.forFile('/tmp/report.md').nestedInVibe(process.terminalDockPointer.pointer);
+    process.last_mode = ViewMode.Standard;
+    expect((await resolveWorkspaceDock(child)).hostProcessId).toBeFalsy();
+    process.last_mode = ViewMode.Vibe;
+    expect(await resolveWorkspaceDock(child)).toBe(child);
+  });
 
   it('redirects the URL scope to the opened process\'s project when it diverges from ambient', async () => {
     const process = arrange();
@@ -103,6 +113,18 @@ describe('opening a chat scopes the side menu to the chat\'s project', () => {
     expect(location).toContain('/dock/shell/');
     expect(DockPointer.fromUrl(location!).viewMode).toBe(expected);
     expect(DockPointer.fromUrl(location!).scopeFilter?.activeProjectId).toBe(PROCESS_PROJECT_B);
+  });
+
+  it('a stale Vibe history entry cannot undo an explicit exit', async () => {
+    const process = arrange();
+    process.last_mode = ViewMode.Advanced;
+    const location = await loadShellRoute(process.terminalDockPointer.pointer, '/dock/vibe', {
+      scope: projectScope(PROCESS_PROJECT_B),
+      viewMode: ViewMode.Vibe,
+    }).then(() => null, redirectLocation);
+
+    expect(DockPointer.fromUrl(location!).viewMode).toBe(ViewMode.Advanced);
+    expect(process.last_mode).toBe(ViewMode.Advanced);
   });
 
   it('still aligns the scope when the PTY runtime soft-fails (entity + project are known)', async () => {

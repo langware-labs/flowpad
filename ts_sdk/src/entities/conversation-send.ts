@@ -9,9 +9,9 @@ import {
   deleteConversation,
   deploymentTypeIdOf,
   DEPLOYMENT_MEMBER_ROLES,
-  isDeploymentParticipant,
 } from './conversation';
 import type { TypeId } from '../models/TypeId';
+import { teamTypeIdOf } from './contact-ref';
 import { FlowpadDiagnosis } from './flowpad-diagnosis';
 
 /**
@@ -185,7 +185,18 @@ export interface CreateAndSendResult {
  * or an @-email — i.e. could be a different machine — or is a deployment, which the hub adds.
  */
 export const hasRemoteParticipant = (ps: ConversationParticipant[]): boolean =>
-  ps.some((p) => !!p.user_id || (!!p.email && p.email.includes('@')) || isDeploymentParticipant(p));
+  ps.some((p) => !!p.user_id || (!!p.email && p.email.includes('@')) || principalOf(p) !== null);
+
+/** What a team gets in a conversation when no role was picked: what a person invited to it gets. */
+const TEAM_CONVERSATION_ROLES = ['reader', 'runner'];
+
+/** A picked team or deployment as the principal the hub grants, with its roles; null for a person. */
+function principalOf(p: ConversationParticipant): { typeid: TypeId; roles: string[] } | null {
+  const deployment = deploymentTypeIdOf(p);
+  if (deployment) return { typeid: deployment, roles: DEPLOYMENT_MEMBER_ROLES };
+  const team = teamTypeIdOf(p);
+  return team ? { typeid: team, roles: p.roles?.length ? p.roles : TEAM_CONVERSATION_ROLES } : null;
+}
 
 /**
  * Create-or-resume a conversation WITHOUT sending anything into it — the
@@ -217,12 +228,12 @@ export async function createConversationForShare(
     // participant has both: it is the path that also works for someone without
     // an account yet.
     const invitees: string[] = [];
-    // A deployment is no invitee: the hub adds it as a principal, with nothing to accept.
-    const deployments: TypeId[] = [];
+    // A deployment or a team is no invitee: the hub adds it as ONE principal, with nothing to accept.
+    const principals: { typeid: TypeId; roles: string[] }[] = [];
     for (const p of params.members) {
-      const deployment = deploymentTypeIdOf(p);
-      if (deployment) {
-        deployments.push(deployment);
+      const principal = principalOf(p);
+      if (principal) {
+        principals.push(principal);
         continue;
       }
       const email = normalizeEmail(p.email) || '';
@@ -233,7 +244,7 @@ export async function createConversationForShare(
       const userId = (p.user_id || '').trim();
       if (userId) invitees.push(userId);
     }
-    if (invitees.length === 0 && deployments.length === 0) {
+    if (invitees.length === 0 && principals.length === 0) {
       throw new Error('At least one recipient email or hub contact is required');
     }
 
@@ -262,7 +273,7 @@ export async function createConversationForShare(
     // the conversation with the first one, so the rest go out together after it.
     const admissions = [
       ...invitees.map((invitee) => () => conv.inviteMember(invitee)),
-      ...deployments.map((deployment) => () => conv.addGroupMember(deployment, DEPLOYMENT_MEMBER_ROLES)),
+      ...principals.map(({ typeid, roles }) => () => conv.addGroupMember(typeid, roles)),
     ];
     const [first, ...rest] = admissions;
     try {

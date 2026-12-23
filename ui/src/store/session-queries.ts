@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { AgenticProcess, QueryFilter, QueryRequest, SessionStatus, toplog } from '@sdk';
+import { AgenticProcess, ProcessKind, QueryFilter, QueryRequest, SessionStatus, toplog } from '@sdk';
+import { ExpressionNode } from '@sdk/FlowSync/query';
 import { useEntitiesQuery } from '@sdk/react/hooks';
 import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 
@@ -34,7 +35,15 @@ const RECENT = new QueryRequest({
   type: AgenticProcess.type,
   scope: [],
   name: 'sessions:recent',
-  query: new QueryFilter({ match: { visible: true }, limit: RECENT_SESSIONS, order_by: { updated_date: 'desc' } }),
+  // A chat can run headless (visible=false) and still be an open workspace.
+  query: new QueryFilter({
+    match: {
+      op: '$OR',
+      operands: [new ExpressionNode({ visible: true }), new ExpressionNode({ process_type: ProcessKind.Chat })],
+    },
+    limit: RECENT_SESSIONS,
+    order_by: { updated_date: 'desc' },
+  }),
 });
 
 /** The last sessions anyone touched, in every project, newest first — the "Needs you" menu's Recent section. */

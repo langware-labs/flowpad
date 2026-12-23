@@ -100,10 +100,6 @@ async def end(rule: Any, reason: EndReason) -> None:
     await rule.update()
     await disarm_trigger(str(rule.id))
     _drop_end_job(str(rule.id))
-    try:
-        await rule.leave_process()  # the session's chip shows only rules that still run
-    except Exception:  # noqa: BLE001 — an end never fails over a chip
-        logger.debug("unlink on end failed for %s", rule.id, exc_info=True)
     _emit_ended(rule, reason)
     for hook in _ON_END:
         try:

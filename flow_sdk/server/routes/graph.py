@@ -319,53 +319,16 @@ async def handle_request(
     return response
 
 
-_SELF_HEAL_INDEXERS: dict[str, Any] | None = None
-
-
-def _get_self_heal_indexers() -> dict[str, Any]:
-    """Per-type single-file indexers used by the 404 self-heal path. Built
-    lazily so import cost only lands when an actual self-heal happens.
-
-    Wires the seven file-backed types the FE sends ``hint_path`` for: plan
-    (the original RCA target), markdown, skill, claude_md, claude_memory,
-    claude_rules and command. A further type enrolls by adding its
-    single-file indexer to the map below.
-    """
-    global _SELF_HEAL_INDEXERS
-    if _SELF_HEAL_INDEXERS is not None:
-        return _SELF_HEAL_INDEXERS
-    out: dict[str, Any] = {}
-    try:
-        from flow_sdk.fs_store.transcript_indexer.handlers.single_file_indexers import (
-            _index_single_claude_md,
-            _index_single_claude_memory,
-            _index_single_claude_rules,
-            _index_single_command,
-            _index_single_markdown,
-            _index_single_plan,
-            _index_single_skill,
-        )
-
-        out["plan"] = _index_single_plan
-        out["markdown"] = _index_single_markdown
-        out["skill"] = _index_single_skill
-        out["claude_md"] = _index_single_claude_md
-        out["claude_memory"] = _index_single_claude_memory
-        out["claude_rules"] = _index_single_claude_rules
-        out["command"] = _index_single_command
-    except Exception:
-        pass
-    _SELF_HEAL_INDEXERS = out
-    return out
-
-
 async def _try_self_heal_missing_entity(
     request: Request,
     request_info,
 ) -> Any | None:
-    """If the GET 404'd and the caller passed ``?hint_path=<file>``, run a
-    single-file index for the target type and retry the lookup. Returns the
-    rehydrated entity on success, None otherwise.
+    """If the GET 404'd and the caller passed ``?hint_path=<file>``, index the
+    one asset at that path and retry the lookup. Returns the rehydrated entity
+    on success, None otherwise.
+
+    The path says what the asset is (``resolve_asset``), never the asked typeid:
+    a hint that leads to another type or id heals nothing.
 
     Per the no-auto-walk rule (feedback_no_auto_indexing.md), this only
     fires when the caller explicitly provided a path hint — chip clicks
@@ -377,17 +340,15 @@ async def _try_self_heal_missing_entity(
     hint_path = request.query_params.get("hint_path")
     if not hint_path:
         return None
-    indexers = _get_self_heal_indexers()
-    indexer = indexers.get(target_typeid.type)
-    if indexer is None:
-        return None
-    from pathlib import Path
+    from flow_sdk.fs_store.resolve import NotAnAsset, ensure_entity, resolve_asset  # noqa: PLC0415
 
-    p = Path(hint_path)
-    if not p.exists():
-        return None
     try:
-        await indexer(p)
+        resolved = await resolve_asset(hint_path, write=False, strict=True, placed_only=True)
+        if (resolved.type_name, resolved.id) != (target_typeid.type, target_typeid.id):
+            return None
+        await ensure_entity(resolved)
+    except NotAnAsset:
+        return None
     except Exception as exc:
         service_log.warn(f"self-heal index failed for {target_typeid} at {hint_path}: {exc}")
         return None

@@ -532,3 +532,29 @@ describe('InteractiveTerminal — a session opened from chat gets the RTL grid c
     expect(xtermSpies.open.lastContainer!.classList.contains('xterm-rtl-grid')).toBe(true);
   });
 });
+
+describe('InteractiveTerminal — a status that lands on screen', () => {
+  it('is reported as looked at, once per status, and never dismissed from here', () => {
+    const activate = vi.fn(() => Promise.resolve());
+    const dismiss = vi.fn();
+    const at = (status: string, active = true) => {
+      const process = Object.defineProperties({}, Object.getOwnPropertyDescriptors(mockProcess));
+      Object.assign(process, { status, needs_you: true, activate, dismiss });
+      return (
+        <MemoryRouter>
+          <InteractiveTerminal sessionId="shell-sess-1" active={active} process={process as AgenticProcess} className={`${status}${Math.random()}`} />
+        </MemoryRouter>
+      );
+    };
+    const { rerender } = render(at('error.turn', false));
+    expect(activate).not.toHaveBeenCalled(); // a hidden tab is not being looked at
+
+    rerender(at('error.turn'));
+    rerender(at('error.turn')); // another entity object, the same status
+    expect(activate).toHaveBeenCalledTimes(1);
+
+    rerender(at(SessionStatus.WAITING_QUESTION));
+    expect(activate).toHaveBeenCalledTimes(2);
+    expect(dismiss).not.toHaveBeenCalled();
+  });
+});

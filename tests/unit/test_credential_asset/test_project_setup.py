@@ -28,13 +28,13 @@ from flow_sdk.cli.commands import credentials_cmd, project_cmd
 from flow_sdk.core.setup import execute_setup
 from flow_sdk.core.setup.derive import ProjectTree
 from flow_sdk.schema.data_spec.compute_op_spec import SETUP_TIMEOUT, AskOriginSpec
+from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 from flow_sdk.schema.data_spec.project_setup_spec import (
     REQUIREMENT_GAP,
     REQUIREMENT_PACK,
     SetupRequirementSpec,
     SetupVarSpec,
 )
-from flow_sdk.schema.data_spec.requirement_spec import RequirementSpec
 from flow_sdk.schema.data_spec.returned_value_spec import CliResult
 from tests.unit.test_agent_tool_requirements import fake_tool
 from tests.unit.test_credential_asset._shipped import shipped_credential_folders
@@ -517,7 +517,7 @@ async def test_an_agents_missing_tool_is_a_setup_step_the_setup_installs(project
         id="ops",
         name="ops",
         asset_ref="",
-        requirements=[RequirementSpec(kind="tool", name="gcloud")],
+        dependencies={"gcloud": DependencySpec(kind="tool", match="gcloud")},
     )
 
     async def agents(_project):

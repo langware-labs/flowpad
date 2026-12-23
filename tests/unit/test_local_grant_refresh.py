@@ -12,7 +12,7 @@ pytestmark = pytest.mark.asyncio
 
 
 def _grant(**over):
-    return {"provider": "google", "access_token": "old", "refresh_token": "r1",
+    return {"provider": "microsoft", "access_token": "old", "refresh_token": "r1",
             "expires_at": int(time.time() * 1000) - 1000, **over}
 
 
@@ -26,36 +26,31 @@ def token_endpoint(monkeypatch):
 
     real = httpx.AsyncClient
     monkeypatch.setattr(httpx, "AsyncClient", lambda *_a, **_kw: real(transport=httpx.MockTransport(handler)))
-    monkeypatch.setenv("GOOGLE_CLIENT_ID", "cid")
-    monkeypatch.delenv("GOOGLE_CLIENT_SECRET", raising=False)
+    monkeypatch.setenv("MICROSOFT_CLIENT_ID", "cid")
     return asked
 
 
 async def test_an_expired_local_grant_is_handed_out_refreshed(token_endpoint):
-    fresh = await refresh_local_grant("google", _grant())
+    fresh = await refresh_local_grant("microsoft", _grant())
 
     assert fresh["access_token"] == "new" and fresh["refresh_token"] == "r1"
     assert fresh["expires_at"] > time.time() * 1000 + 3000_000
     assert fresh["scopes"] == ["https://mail.google.com/"]
     (form,) = token_endpoint
-    assert form == {"grant_type": "refresh_token", "refresh_token": "r1", "client_id": "cid"}, "no secret unless set"
-
-
-async def test_the_client_secret_rides_only_when_set(token_endpoint, monkeypatch):
-    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "shh")
-    await refresh_local_grant("google", _grant())
-    assert token_endpoint[0]["client_secret"] == "shh"
+    assert form == {"grant_type": "refresh_token", "refresh_token": "r1", "client_id": "cid"}
 
 
 async def test_a_grant_without_a_refresh_token_or_still_fresh_is_unchanged(token_endpoint):
     bare = _grant(refresh_token="")
-    assert await refresh_local_grant("google", bare) is bare
+    assert await refresh_local_grant("microsoft", bare) is bare
     live = _grant(expires_at=int(time.time() * 1000) + 3600_000)
-    assert await refresh_local_grant("google", live) is live
+    assert await refresh_local_grant("microsoft", live) is live
     assert token_endpoint == []
 
 
-async def test_credential_for_writes_the_refreshed_grant_back(token_endpoint, monkeypatch):
+@pytest.fixture
+def stored(token_endpoint, monkeypatch):
+    """This machine's local user holds an expired Microsoft grant."""
     from flow_sdk.builtin.user import User
     from flow_sdk.request_context import methods
 
@@ -78,6 +73,26 @@ async def test_credential_for_writes_the_refreshed_grant_back(token_endpoint, mo
     monkeypatch.setattr(methods, "set_user_credentials", write)
     monkeypatch.setattr(methods, "get_current_request_user_fresh", nobody)
     monkeypatch.setattr(User, "get_local", staticmethod(get_local))
+    return stored
 
-    assert await provider_registry.token_for("google", hub=False) == "new"
+
+async def test_credential_for_writes_the_refreshed_grant_back(stored):
+    assert await provider_registry.token_for("microsoft", hub=False) == "new"
     assert stored["value"]["access_token"] == "new"
+
+
+async def test_the_token_route_hands_out_the_refreshed_grant_too(stored, monkeypatch):
+    """``Connection.token()`` in the SDK reads through this route: it answered the expired token as it was stored."""
+    from types import SimpleNamespace
+
+    from flow_sdk.app.actions import oauth_action
+    from flow_sdk.core.connections import specs
+
+    async def listed():
+        return [SimpleNamespace(provider="microsoft", connected=True)]
+
+    monkeypatch.setattr(specs, "_list_connection_specs_local", listed)
+    monkeypatch.setattr(oauth_action, "_parse_oauth_info", lambda _info: ("microsoft", "token"))
+    monkeypatch.setattr(oauth_action, "get_current_request_info", lambda: SimpleNamespace(request=None))
+    answer = await oauth_action.oauth_main()
+    assert answer.data == {"status": "available", "token": "new"}
