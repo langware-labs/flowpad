@@ -179,6 +179,31 @@ class TestConcurrentPlacement:
         assert len(rows) == 1, f"one item must place one message, got {len(rows)}"
         assert {r[0] for r in results} == {str(rows[0].id)}, "both lanes must converge on the same id"
 
+    async def test_messages_of_one_thread_placed_at_once_keep_every_sender(self):
+        """Each placement adds its sender to the conversation. On copies of its own, the later save dropped the
+        other's, and a reply left that person out."""
+        import asyncio
+
+        from flow_sdk.builtin.conversation import Conversation
+        from flow_sdk.builtin.data_source import DataSource
+        from flow_sdk.stream_inbox.projection import conversation_of
+
+        uid = uuid.uuid4().hex[:8]
+        source = DataSource(name=f"race-{uid}", provider="agent", channel="gmail", account_key=f"{uid}@x.test",
+                            config={"connector": "gmail", "harness": "claude"})
+        await source.save()
+
+        async def place(who: str) -> str:
+            item = SourceItem(id=str(uuid.uuid4()), data_source_id=source.id, provider="agent", kind="content.message.email",
+                              external_id=f"<{who}-{uid}@x>", thread_key=f"race-{uid}", name="hi", body="hi",
+                              author_external_id=f"{who}@x.test", occurred_at="2026-09-17T10:00:00+00:00")
+            await item.save(notify=False)
+            return await conversation_of(item, source=source)
+
+        first = await place("ann")
+        assert set(await asyncio.gather(*(place(who) for who in ("ben", "cat", "dan")))) == {first}
+        assert sorted((await Conversation.get_by_id(first)).address) == [f"{w}@x.test" for w in ("ann", "ben", "cat", "dan")]
+
     @pytest.mark.asyncio
     @pytest.mark.timeout(30)  # do not increase timeout without approval
     async def test_two_concurrent_projections_announce_once(self, monkeypatch):

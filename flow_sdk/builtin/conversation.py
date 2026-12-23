@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, ClassVar, FrozenSet, List, NamedTuple, Optional
+from typing import TYPE_CHECKING, Any, AsyncIterator, ClassVar, FrozenSet, List, NamedTuple, Optional
 
 from pydantic import PrivateAttr, computed_field, field_validator, model_validator
 
@@ -1463,10 +1464,27 @@ class Conversation(ProjectedFields, Entity):
         """``message_refs`` newest-first, by the same timestamp order ``latest_message_ref`` uses."""
         return sorted(self.message_refs(), key=_ref_sort_key, reverse=True)
 
+    @classmethod
+    @asynccontextmanager
+    async def held(cls, conversation_id: str) -> "AsyncIterator[Optional[Conversation]]":
+        """The stored row, with every other save of it waiting until the block ends: change it and ``save`` it here.
+
+        A save writes the whole row, so a change made on a copy read earlier takes back what was written since:
+        two messages of one thread placed at once each added their sender, and the later save dropped the other's.
+        """
+        from flow_sdk.fs_store.fs_record import record_sync_guard  # noqa: PLC0415
+
+        async with record_sync_guard(cls.get_type(), conversation_id):
+            yield await cls.get_one({"id": conversation_id})
+
     async def set_archived(self, at: Optional[datetime], owner: Optional[TypeId | str] = None) -> None:
         """Archive as of ``at``, or bring back (None): the one writer of ``archived_at``."""
-        self._set_projection("archived_at", at, _PROJECTION_SENTINEL)
-        await self.save(owner)
+        async with type(self).held(str(self.id)) as stored:
+            if stored is not None:
+                stored._set_projection("archived_at", at, _PROJECTION_SENTINEL)
+                await stored.save(owner)
+        with self._projection_write():
+            self.archived_at = at
 
     def is_archived(self) -> bool:
         """Conversation-level archive with auto-revive (see ``archived_at``):

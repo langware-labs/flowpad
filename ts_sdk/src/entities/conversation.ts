@@ -285,7 +285,7 @@ export interface IConversation extends IEntity {
    *  ticket back enables it, `setAssistant` changes it. Null: nothing to switch (no assistant on the desk, not staff). */
   assistant_enabled?: boolean | null;
   /** Help desk ticket: since when its requester waits for an answer (ISO time); empty when they do not. */
-  waiting_since?: string | null;
+  waiting_since?: string;
   /** Unread for the local viewer, stamped by the backend (`stream_inbox.recompute_unread`).
    *  Render it; never recompute it. Absent on a hub runtime, which has no such projection. */
   is_unread?: boolean;
@@ -346,7 +346,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   picked_up_by?: string[] | null;
   staffed?: boolean | null;
   assistant_enabled?: boolean | null;
-  waiting_since?: string | null;
+  waiting_since?: string;
   is_unread?: boolean;
   unread_count?: number;
   archived?: boolean;
@@ -389,7 +389,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     this.picked_up_by = entity.picked_up_by ?? [];
     this.staffed = entity.staffed ?? false;
     this.assistant_enabled = entity.assistant_enabled ?? null;
-    this.waiting_since = entity.waiting_since || null;
+    this.waiting_since = entity.waiting_since ?? '';
     this.is_unread = entity.is_unread;
     this.unread_count = entity.unread_count;
     this.archived = entity.archived;

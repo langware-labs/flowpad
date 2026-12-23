@@ -516,6 +516,8 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {
                 "message_count",
                 "message_ids",
                 "attachment_count",
+                # Guarded like a projection: only `set_archived` may write it.
+                "archived_at",
                 # A projection like `message_count`: only `recompute_unread` may write it.
                 "is_unread",
                 "unread_count",
