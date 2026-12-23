@@ -167,6 +167,78 @@ class TaskManagerSource(MessageSource, CollectionSource):
         return tag.startswith("entity.") and str((data or {}).get("entity_type") or "") in WATCHED_TYPES
 
     @classmethod
+    async def select_sources(cls, rows: list[Any], events: list[tuple[str, dict[str, Any]]]) -> list[Any]:
+        """Return only the active Tasks channels whose principal is involved in ``events``.
+
+        Falls back to returning all ``rows`` when an event cannot be resolved (for example, a delete
+        whose row is already gone) so removals are never missed.
+        """
+        from flow_sdk.builtin.comment import Comment  # noqa: PLC0415
+        from flow_sdk.builtin.task import Task  # noqa: PLC0415
+        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+
+        task_ids: set[str] = set()
+        comment_ids: set[str] = set()
+        for tag, raw in events:
+            data = raw or {}
+            if tag.startswith("task."):
+                tid = str(data.get("task_id") or "")
+                if not tid:
+                    return rows
+                task_ids.add(tid)
+            elif tag.startswith("entity."):
+                etype = str(data.get("entity_type") or "")
+                eid = str(data.get("id") or "")
+                if tag == "entity.deleted" or not eid:
+                    return rows
+                if etype == "task":
+                    task_ids.add(eid)
+                elif etype == "comment":
+                    comment_ids.add(eid)
+                else:
+                    return rows
+            else:
+                return rows
+
+        former_emails: set[str] = set()
+        if comment_ids:
+            wanted_comments = sorted(comment_ids)
+            comments = await Comment.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", wanted_comments]))) or []
+            if len(comments) < len(wanted_comments):
+                return rows
+            for comment in comments:
+                parent = str(getattr(comment, "parent_type_id", "") or "")
+                if parent.startswith("task-"):
+                    task_ids.add(parent.removeprefix("task-"))
+                    cdata = getattr(comment, "data", None) or {}
+                    if cdata.get("change") == "assignee":
+                        former = _fold(cdata.get("from"))
+                        if former:
+                            former_emails.add(former)
+
+        if not task_ids:
+            return []
+
+        wanted_tasks = sorted(task_ids)
+        tasks = await Task.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", wanted_tasks]))) or []
+        if len(tasks) < len(wanted_tasks):
+            return rows
+
+        local_uid = local_user_id()
+        matched = []
+        for row in rows:
+            config = {**(getattr(row, "config", None) or {}), **cls.configure(row)}
+            principal = str(config.get("principal") or "").strip()
+            email = _fold(config.get("email")) or principal_email(principal)
+            uid = local_uid if ref_kind(principal)[0] == "user" else ""
+            if (email and email in former_emails) or any(
+                not lives_in_conversation(t) and involves(t, principal, email, uid)
+                for t in tasks
+            ):
+                matched.append(row)
+        return matched
+
+    @classmethod
     def configure(cls, row: Any) -> dict:
         """The local person's email: who this instance is logged in as, at the time the source opens —
         so a login (or a switch of account) needs no rewrite of the row."""

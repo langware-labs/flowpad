@@ -27,7 +27,18 @@ async def project(tmp_path):
 
     root = tmp_path / "proj"
     root.mkdir()
-    return await Project(id=mint_uuid(), name=f"cos-{mint_uuid()[:8]}", fs_storage_mount_path=str(root)).save()
+    proj = await Project(id=mint_uuid(), name=f"cos-{mint_uuid()[:8]}", fs_storage_mount_path=str(root)).save()
+    try:
+        yield proj
+    finally:
+        agents = await Agent.get_all({"project_id": proj.id}) or []
+        agent_ids = {str(a.typeid) for a in agents}
+        for source in await DataSource.get_all({"provider": "task_manager"}) or []:
+            if str(getattr(source, "owner", "") or "") in agent_ids:
+                await source.delete()
+        for agent in agents:
+            await agent.delete()
+        await proj.delete()
 
 
 async def _agent(project, vendor="claude", **fields):

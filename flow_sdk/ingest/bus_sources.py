@@ -20,8 +20,8 @@ logger = logging.getLogger(__name__)
 
 _UNSUBSCRIBE: list = []
 _INFLIGHT: set = set()
-# provider -> a delivery is queued or running (key present); another pass was asked for (value)
-_AGAIN: dict[str, bool] = {}
+# provider -> events queued for the running or pending delivery (key present while a drain is active)
+_PENDING: dict[str, list[tuple[str, dict[str, Any]]]] = {}
 
 
 def bus_fed_drivers() -> list:
@@ -71,15 +71,16 @@ def _handler_for(provider: str, wants=None):
         from flow_sdk.request_context.detached import add_detached_done_callback, create_detached_task  # noqa: PLC0415
 
         async def pull() -> None:
-            # One delivery per driver: an event that lands while one is queued or running asks it for one more
-            # pass. A write fires several events (comment, task, ledger tag) and each used to poll every source.
-            # Registered here, not when the delivery starts, so a burst landing at once is one delivery.
-            if provider in _AGAIN:
-                _AGAIN[provider] = True
+            # One delivery per driver: events landing while one is queued or running join its pending batch.
+            # A write fires several events (comment, task, ledger tag) and each used to poll every source.
+            # Registered here, not when the delivery starts, so a burst landing at once is one delivery while
+            # retaining every event so a driver's ``select_sources`` sees every affected participant.
+            if provider in _PENDING:
+                _PENDING[provider].append((event.tag, data))
                 return
-            _AGAIN[provider] = False
+            _PENDING[provider] = [(event.tag, data)]
             # Detached: its own session, never the writer's.
-            task = create_detached_task(_drain(provider, event.tag, data), name=f"bus-source:{provider}")
+            task = create_detached_task(_drain(provider), name=f"bus-source:{provider}")
             _INFLIGHT.add(task)
             add_detached_done_callback(task, _INFLIGHT.discard)
 
@@ -94,31 +95,48 @@ def _handler_for(provider: str, wants=None):
     return _on_event
 
 
-async def _drain(provider: str, tag: str, data: dict[str, Any]) -> None:
-    """Deliver, then once more while events arrived meanwhile (only the first event's tag is logged)."""
+async def _drain(provider: str) -> None:
+    """Deliver, then once more while events arrived meanwhile (retaining every event in each batch)."""
     try:
         while True:
-            _AGAIN[provider] = False  # a pass not yet started covers every event so far
-            await deliver(provider, tag, data)
-            if not _AGAIN[provider]:
+            batch = _PENDING[provider]
+            _PENDING[provider] = []
+            tag, data = batch[0]
+            await deliver(provider, tag, data, events=batch)
+            if not _PENDING[provider]:
                 return
     finally:
-        _AGAIN.pop(provider, None)
+        _PENDING.pop(provider, None)
 
 
-async def deliver(provider: str, tag: str, data: dict[str, Any]) -> int:
-    """One bus event (already one the driver ``wants``): poll every active source of ``provider`` now.
+async def deliver(
+    provider: str,
+    tag: str,
+    data: dict[str, Any],
+    *,
+    events: list[tuple[str, dict[str, Any]]] | None = None,
+) -> int:
+    """One bus event batch (already ones the driver ``wants``): poll affected active sources of ``provider`` now.
+    A driver may declare ``select_sources(rows, events)`` to narrow which active rows need polling.
     Returns how many sources were polled."""
     from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
     from flow_sdk.builtin.data_source import DataSource, SourceStatus  # noqa: PLC0415
     from flow_sdk.ingest.poller import poll_source  # noqa: PLC0415
 
-    if DataDriver.loaded(provider) is None:
+    driver = DataDriver.loaded(provider)
+    if driver is None:
         return 0
+    rows = [
+        row for row in await DataSource.get_all({"provider": provider}) or []
+        if str(getattr(row, "status", "") or "") == SourceStatus.ACTIVE.value
+    ]
+    if not rows:
+        return 0
+    selector = getattr(driver.cls, "select_sources", None)
+    if selector is not None:
+        rows = await selector(rows, events if events is not None else [(tag, data)])
     polled = 0
-    for row in await DataSource.get_all({"provider": provider}) or []:
-        if str(getattr(row, "status", "") or "") != SourceStatus.ACTIVE.value:
-            continue
+    for row in rows:
         try:
             await poll_source(row, follow_up=True)
             polled += 1
