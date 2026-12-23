@@ -40,6 +40,13 @@ _listings: dict[str, _Listing] = {}
 _COARSE_MTIME_NS = 2_000_000_000
 
 
+def _now_ns() -> int:
+    """Now, on the clock the kernel stamps folders with. Linux stamps from its tick clock, a few ms behind
+    ``time.time_ns()``: a folder changed in the tick a pass started would look older than the pass."""
+    coarse = getattr(time, "CLOCK_REALTIME_COARSE", None)
+    return time.time_ns() if coarse is None else time.clock_gettime_ns(coarse)
+
+
 def _list(folder: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """The subfolders and the transcripts in one folder. A linked folder is not followed."""
     with os.scandir(folder) as entries:
@@ -57,7 +64,7 @@ def _transcripts(roots: list[Path]) -> Iterator[tuple[str, os.stat_result]]:
     still has the entries it had. Listing is most of the cost of a pass that asks for all of them.
     """
     global _listings
-    started, folders = time.time_ns(), [str(root) for root in roots]
+    started, folders = _now_ns(), [str(root) for root in roots]
     kept: dict[str, _Listing] = {}
     while folders:
         folder = folders.pop()

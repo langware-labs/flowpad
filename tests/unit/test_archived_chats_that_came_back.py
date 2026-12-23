@@ -25,7 +25,8 @@ async def test_a_chat_that_a_new_message_brought_back_is_not_deleted(initialize_
     back, archived = await _chat(timedelta(days=1)), await _chat(-timedelta(days=1))
     assert (back.is_listed(), archived.is_listed()) == (True, False)
     answer = await handle_conversation_delete_archived(USER)
-    assert answer.data["deleted"] == [archived.id]
+    # The test DB is shared by the whole session: other tests' archived chats go too.
+    assert archived.id in answer.data["deleted"] and back.id not in answer.data["deleted"]
     assert await Conversation.get_by_id(back.id) is not None
 
 
