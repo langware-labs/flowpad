@@ -789,6 +789,11 @@ async def build_run_result(proc: "AgenticProcess") -> "PromptResult":
 
     executor = str(proc.typeid)
     if status_enum in (WorkerStatus.ERROR, WorkerStatus.INTERRUPTED):
+        # A refused spawn is not a turn that failed: nothing ran, and the latch holds why.
+        # ``cli_crashed`` is latched under the same phase for a worker that did start.
+        failure = proc.launch_failure or {}
+        if failure.get("phase") == "spawn" and failure.get("code") != "cli_crashed":
+            return PromptResult.not_yet(failure.get("detail") or "The agent could not start.", ran=False, executor=executor)
         # "The agent ended error." on its own names no cause — error_reason is the one
         # sentence (a model an endpoint's chain refused, a budget exceeded, an auth
         # failure) that actually explains why, when the transcript carries one.
