@@ -103,6 +103,10 @@ describe('NeedsYouMenu — Recent', () => {
 
     await userEvent.click(toggle);
     expect(screen.queryByTestId('needs-you-recent')).toBeNull();
+
+    await userEvent.click(toggle);
+    await userEvent.click(screen.getByTestId('needs-you-recent-close'));
+    expect(screen.queryByTestId('needs-you-recent')).toBeNull();
   });
 });
 
