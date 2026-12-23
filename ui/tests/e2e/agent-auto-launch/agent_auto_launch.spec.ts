@@ -113,6 +113,12 @@ test('opening the project auto-launches the selected agent once, with its intro 
 });
 
 test('opening the project again does not launch a second session', async ({ page }) => {
+  // Ensure the first auto-launch is already recorded for this project even if the
+  // preceding test failed (Playwright restarts the worker and re-runs beforeAll)
+  // or this test runs standalone. No-op when Test 1 already ran in this worker.
+  const seeded = await post(`${BE}/api/v1/agents/auto-launch`, { project_id: projectId });
+  expect(seeded?.status).toBe('SUCCESS');
+
   await page.goto(`/dock/project/${projectId}`);
   // The project view renders and the URL stays put: no redirect this time.
   await expect(page.getByText('Packages', { exact: true }).first()).toBeVisible();
