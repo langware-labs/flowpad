@@ -1032,7 +1032,7 @@ class Entity(DBEntity):
 
         ``asset_ref`` is globally unique (one entity per file path across all
         types), so the first hit is THE entity. Queries every file-backed type
-        (those declaring an ``asset_ref`` field) in parallel — the generic
+        (those declaring an ``asset_ref`` field) at once — the generic
         replacement for the per-type resolution loops the cross-link helpers
         used to carry.
 
@@ -1040,12 +1040,12 @@ class Entity(DBEntity):
         exact-match contract existing callers rely on): when the exact match
         misses, a file INSIDE a folder-backed asset resolves to its owning
         entity — the path's ancestor directories are matched (one
-        ``asset_ref IN (...)`` query per folder-shaped type) and the
+        ``asset_ref IN (...)`` query across the folder-shaped types) and the
         deepest hit wins, e.g. any file under ``.claude/skills/foo/`` resolves
         to the ``foo`` Skill. Exact match always wins over containment.
         Returns ``None`` when no entity owns the path.
 
-        ``strict`` raises :class:`AssetRefLookupError` when any candidate query
+        ``strict`` raises :class:`AssetRefLookupError` when the exact lookup
         ERRORED, instead of reporting the path as unowned. Pass it from every
         caller that WRITES on a miss (minting, deleting) — see ``fs_store/reindex.py``.
         Read-only callers can keep the lenient default.
