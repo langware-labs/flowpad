@@ -39,7 +39,9 @@ function toolPresent(tool: string): boolean {
 }
 
 function uninstall(tool: string): void {
-  const cmd = process.platform === 'darwin' ? `brew uninstall --force ${tool}` : `apt-get remove -y ${tool}`;
+  const sudo = `SUDO=; [ "$(id -u)" = 0 ] || SUDO='sudo -n';`;
+  const cmd =
+    process.platform === 'darwin' ? `brew uninstall --force ${tool}` : `${sudo} $SUDO apt-get remove -y ${tool}`;
   try {
     execSync(cmd, { stdio: 'ignore' });
   } catch {
