@@ -627,6 +627,7 @@ cmd_restart_backend() {
   local be_log="$dir/launcher-backend.log" new_pid
   new_pid=$(spawn_detached "$be_log" bash -c "
     set -a; source '$ef'; set +a
+    export FLOWPAD_COOKIE_GATE=\"\${FLOWPAD_COOKIE_GATE:-off}\"
     cd '$REPO_ROOT'
     exec uv run -m flow_sdk.server.run
   ")
