@@ -243,56 +243,45 @@ async def test_reconcile_leaves_a_scope_keyed_row_on_its_scope(world: World) -> 
     assert (await Tab.get_by_id(plain.id)).project_id == world.inner.id
 
 
-@pytest.mark.asyncio
-async def test_entity_save_reconciles_tabs_only_when_project_id_changes(world: World, monkeypatch) -> None:
-    """Entity.save() skips tab reconciliation when project_id did not change."""
+def _record_tab_queries(monkeypatch, *, fail_first: bool = False) -> list[str | None]:
+    """The project of every tab pass that got past the applied-project memo."""
     import flow_sdk.builtin.tab as tab_mod  # noqa: PLC0415
 
+    calls: list[str | None] = []
+    real_apply = tab_mod._apply_tab_project
+
+    async def _recording(target, project_id: str | None) -> int:
+        calls.append(project_id)
+        if fail_first and len(calls) == 1:
+            raise RuntimeError("database is locked")
+        return await real_apply(target, project_id)
+
+    monkeypatch.setattr(tab_mod, "_apply_tab_project", _recording)
+    return calls
+
+
+@pytest.mark.asyncio
+async def test_entity_save_queries_tabs_only_when_the_project_changes(world: World, monkeypatch) -> None:
     plain = await ensure_tab(
         _ptr("assets", f"editor/markdown/typeid/markdown-{world.doc_a.id}"),
         target_type="markdown", target_id=world.doc_a.id,
     )
-    assert plain.project_id == world.a.id
+    calls = _record_tab_queries(monkeypatch)
 
-    calls: list[tuple[str, str, str | None]] = []
-    real_reconcile = tab_mod.reconcile_tab_project
+    for name in ("renamed-doc", "renamed-doc-again"):
+        world.doc_a.name = name
+        await world.doc_a.save()
+    assert calls == [world.a.id]
 
-    async def _counting_reconcile(target_type: str, target_id: str, new_project_id: str | None) -> int:
-        calls.append((target_type, target_id, new_project_id))
-        return await real_reconcile(target_type, target_id, new_project_id)
-
-    monkeypatch.setattr(tab_mod, "reconcile_tab_project", _counting_reconcile)
-
-    # Non-project update: must not query or reconcile tabs.
-    world.doc_a.name = "renamed-doc"
-    await world.doc_a.save()
-    assert calls == []
-
-    # Project reassignment: must reconcile and move the plain tab.
     world.doc_a.project_id = world.inner.id
     await world.doc_a.save()
-    assert calls == [("markdown", world.doc_a.id, world.inner.id)]
+    assert calls == [world.a.id, world.inner.id]
     assert (await Tab.get_by_id(plain.id)).project_id == world.inner.id
-
-    # Subsequent non-project update: dirty flag was cleared after the previous save.
-    world.doc_a.name = "renamed-doc-again"
-    await world.doc_a.save()
-    assert len(calls) == 1
 
 
 @pytest.mark.asyncio
 async def test_a_failed_tab_reconcile_is_retried_on_the_next_save(world: World, monkeypatch) -> None:
-    import flow_sdk.builtin.tab as tab_mod  # noqa: PLC0415
-
-    calls: list[str | None] = []
-
-    async def _fails_once(target_type: str, target_id: str, new_project_id: str | None) -> int:
-        calls.append(new_project_id)
-        if len(calls) == 1:
-            raise RuntimeError("database is locked")
-        return 0
-
-    monkeypatch.setattr(tab_mod, "reconcile_tab_project", _fails_once)
+    calls = _record_tab_queries(monkeypatch, fail_first=True)
 
     world.doc_a.project_id = world.inner.id
     await world.doc_a.save()
@@ -305,22 +294,27 @@ async def test_a_failed_tab_reconcile_is_retried_on_the_next_save(world: World, 
 @pytest.mark.asyncio
 async def test_a_forced_project_rebind_moves_the_tabs(world: World, monkeypatch) -> None:
     """Project recovery writes past the binding freeze: the tabs must follow that write too."""
-    import flow_sdk.builtin.tab as tab_mod  # noqa: PLC0415
-
     process = AgenticProcess(project_id=world.a.id, pty_mode=False)
     await process.save()
-    calls: list[str | None] = []
-
-    async def _record(target_type: str, target_id: str, new_project_id: str | None) -> int:
-        calls.append(new_project_id)
-        return 0
-
-    monkeypatch.setattr(tab_mod, "reconcile_tab_project", _record)
+    calls = _record_tab_queries(monkeypatch)
 
     process._force_rebind_project_id(world.b.id)
     await process.save()
 
     assert calls == [world.b.id]
+
+
+@pytest.mark.asyncio
+async def test_the_applied_project_memo_stays_within_its_cap(world: World, monkeypatch) -> None:
+    import flow_sdk.builtin.tab as tab_mod  # noqa: PLC0415
+
+    target_ids = [world.a.id, world.b.id, world.inner.id]
+    monkeypatch.setattr(tab_mod, "_APPLIED_PROJECTS", tab_mod.OrderedDict())
+    monkeypatch.setattr(tab_mod, "_APPLIED_PROJECTS_CAP", len(target_ids) - 1)
+    for target_id in target_ids:
+        await reconcile_tab_project("markdown", target_id, None)
+
+    assert [target.id for target in tab_mod._APPLIED_PROJECTS] == target_ids[1:]
 
 
 @pytest.mark.asyncio

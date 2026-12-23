@@ -3032,8 +3032,6 @@ class AgenticProcess(Entity):
         the new Project entity is the canonical replacement). Also appends
         the matching Project TypeId to shared context.
         """
-        if self.project_id != project_id:
-            self._project_id_dirty = True  # the bypass skips ``DBEntity.__setattr__``; tabs must still follow
         object.__setattr__(self, "project_id", project_id)
         self.add_shared_context_entities(TypeId(type=BuiltinEntityType.PROJECT.value, id=project_id), via="static")
 

@@ -27,6 +27,7 @@ import contextlib
 import json as _json
 import logging
 import uuid
+from collections import OrderedDict, namedtuple
 from typing import Any, Callable, ClassVar, FrozenSet, Literal
 
 from flow_sdk.actions.action_registry import action as _action_registry
@@ -52,6 +53,12 @@ logger = logging.getLogger(__name__)
 # default could only mean the former, which is why a re-derived projectless tab
 # never cleared.
 _UNSET: object = object()
+
+_TabTarget = namedtuple("_TabTarget", "type id")
+#: The project each target's tabs were last brought to, so a save that changes none skips the tab query.
+#: Least recently used entries drop past the cap, so memory stays bounded however many entities are saved.
+_APPLIED_PROJECTS: "OrderedDict[_TabTarget, str | None]" = OrderedDict()
+_APPLIED_PROJECTS_CAP = 1024
 
 
 def _pointer_to_hash(pointer: str) -> str:
@@ -1666,10 +1673,25 @@ async def reconcile_tab_project(target_type: str, target_id: str, project_id: st
     conversation moved into a project — would otherwise leave the tab rendering
     its stale project color ("stays blue"). This is the project-change sibling of
     the orphan-close hook in ``Entity.delete``; it is driven generically from
-    ``Entity.save``.
+    ``Entity.save``, on every save: a project already applied returns at once.
     """
+    target = _TabTarget(target_type, str(target_id))
+    if _APPLIED_PROJECTS.get(target, _UNSET) == project_id:
+        _APPLIED_PROJECTS.move_to_end(target)
+        return 0
+    # Forgotten first and recorded only on success: a failure is retried by the next save.
+    _APPLIED_PROJECTS.pop(target, None)
+    changed = await _apply_tab_project(target, project_id)
+    _APPLIED_PROJECTS[target] = project_id
+    if len(_APPLIED_PROJECTS) > _APPLIED_PROJECTS_CAP:
+        _APPLIED_PROJECTS.popitem(last=False)
+    return changed
+
+
+async def _apply_tab_project(target: _TabTarget, project_id: str | None) -> int:
     changed = 0
-    tabs = await _tabs_for_target(target_type, target_id)
+    # Not ``_tabs_for_target``: a failed query must raise, or it would be recorded as applied.
+    tabs = await Tab.get_all({"target_type": target.type, "target_id": target.id})
     if not tabs:
         return 0
     from flow_sdk.fs_store.indexer.roots import load_project_mounts  # noqa: PLC0415
@@ -1680,11 +1702,11 @@ async def reconcile_tab_project(target_type: str, target_id: str, project_id: st
     for tab in tabs:
         # The one rule order: a scope-keyed / dependency-home / presenting row keeps
         # the project its pointer names; others follow the target's new project.
-        owner = project_id or await tab_owner_project(tab.pointer, target_type, target_id, target=None, mounts=mounts)
+        owner = project_id or await tab_owner_project(tab.pointer, target.type, target.id, target=None, mounts=mounts)
         resolved_project = await resolve_tab_project(
             tab.pointer,
-            target_type,
-            target_id,
+            target.type,
+            target.id,
             owner=owner,
             target_exists=True,
             opened_in=tab.project_id,
