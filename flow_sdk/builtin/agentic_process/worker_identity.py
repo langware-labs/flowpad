@@ -124,14 +124,6 @@ def running(of: str) -> bool:
     return False
 
 
-def try_read_start_time(pid: int) -> float | None:
-    """When the process *pid* started, or None when it is gone."""
-    try:
-        return psutil.Process(pid).create_time()
-    except psutil.Error:
-        return None
-
-
 def note_descendants() -> None:
     """Note what every live worker runs now (the recovery watchdog's tick): one read of the process table for all.
 
@@ -151,11 +143,16 @@ def note_descendants() -> None:
         while stack:
             parent = stack.pop()
             for child in children.get(parent, []):
-                started = try_read_start_time(child)
-                if started is None or started < started_at[parent]:
-                    continue  # gone, or older than its parent: Windows gave a dead parent's pid out again
-                if child not in seen:
-                    seen[child] = started
+                try:
+                    p = psutil.Process(child)
+                    started = p.create_time()
+                    if started < started_at[parent]:
+                        continue  # older than its parent: Windows gave a dead parent's pid out again
+                    if (child not in seen or seen[child] != started) and p.ppid() != parent:
+                        continue  # a stranger that got the pid after the table was read
+                except psutil.Error:
+                    continue
+                seen[child] = started
                 started_at[child] = started
                 stack.append(child)
         for pid in [pid for pid, started in seen.items() if _same(pid, started) is None]:
