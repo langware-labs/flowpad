@@ -2,7 +2,7 @@ import { hashKey } from '@tanstack/query-core';
 import { useCallback, useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { lazyAssets, LazyAsset, type AssetData, type AssetParams } from '../../lazy';
-import { useAfterPrimaryContent } from '../primary-content';
+import { useAfterNavigation, useAfterPrimaryContent } from '../primary-content';
 
 export interface UseLazyAssetOptions {
   enabled?: boolean;
@@ -24,6 +24,9 @@ export function useLazyAsset<A extends LazyAsset>(asset: A, params?: AssetParams
     refetchOnWindowFocus: false,
     retryOnMount: false,
   }, lazyAssets.client);
+  useAfterNavigation(() => {
+    if (enabled && options.priority === 'background' && result.isError) void result.refetch({ cancelRefetch: false });
+  });
   const key = hashKey(queryOptions.queryKey);
   // reload is an explicit demand even while background prefetch is gated.
   const reload = useCallback(() => lazyAssets.refresh(asset, params), [asset, key]); // eslint-disable-line react-hooks/exhaustive-deps

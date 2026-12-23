@@ -1,5 +1,5 @@
 import { ConnectionManager, dataManager, hubModeReady, StreamInboxManager, isHubOnly, TypeId } from '@sdk';
-import { useAfterPrimaryContent } from '@sdk/react/primary-content';
+import { useAfterNavigation, useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { useEffect, useRef, useState } from 'react';
 import { useEntity } from './entity-hooks/useEntity';
 
@@ -26,6 +26,12 @@ export function useStreamInboxManager(): { unread: number; unclassified: number 
   const { data, refetch } = useEntity<StreamInboxManager>(uuid ? new TypeId(StreamInboxManager.type, uuid) : null, { watch: true });
   const refetchRef = useRef(refetch);
   refetchRef.current = refetch;
+
+  // The count's row was not answered: asked for again on the next page.
+  const [attempt, setAttempt] = useState(0);
+  useAfterNavigation(() => {
+    if (!isHubOnly() && !uuid) setAttempt((n) => n + 1);
+  });
 
   useEffect(() => {
     if (!started) return;
@@ -59,7 +65,7 @@ export function useStreamInboxManager(): { unread: number; unclassified: number 
       cancelled = true;
       if (listening) cm.off('on_open', onOpen);
     };
-  }, [started]);
+  }, [started, attempt]);
 
   const manager = data as StreamInboxManager | null;
   return { unread: manager?.unread ?? 0, unclassified: manager?.unclassified ?? 0 };
