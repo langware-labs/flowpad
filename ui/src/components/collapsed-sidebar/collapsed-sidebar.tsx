@@ -251,7 +251,8 @@ export const CollapsedSidebar = React.memo(function CollapsedSidebar() {
           data-rail-item={item.id}
           {...(item.tag ? tagAttrs(item.tag, 'button') : {})}
           isActive={item.active}
-          onClick={item.open}
+          // Called through the entry: its `open` is replaced on every navigation without redrawing the rail.
+          onClick={() => item.open()}
           className={`relative w-full justify-center px-2 ${index === 0 ? TAB_LINE_HEIGHT_CLASS : ''}`}
         >
           <Icon className="h-5 w-5" />
