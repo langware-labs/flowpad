@@ -10,8 +10,10 @@ import asyncio
 import logging
 import os
 import re
+from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import TYPE_CHECKING, Literal, Mapping
+from pathlib import PurePosixPath
+from typing import TYPE_CHECKING, AsyncIterator, Iterable, Literal, Mapping
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict
@@ -564,23 +566,33 @@ class GitRepo:
         git_dir = found.stdout.strip()
         if not found.ok or not git_dir:
             return {}
-        scratch = f"{git_dir.rstrip('/')}/flowpad-status-{uuid4().hex}"
-        index_path, pathspec_path = f"{scratch}.index", f"{scratch}.paths"
-        # The paths travel in a file, not on the command line: a worktree of new
-        # files would overrun cmd.exe's 8191-char limit. Literal, so a file named
-        # ``*.md`` names itself and not every markdown file.
-        env = {"GIT_INDEX_FILE": index_path, "GIT_LITERAL_PATHSPECS": "1"}
+        index_path = f"{git_dir.rstrip('/')}/flowpad-status-{uuid4().hex}.index"
+        env = {"GIT_INDEX_FILE": index_path}
         try:
-            await self._folder.executor.write_bytes(pathspec_path, listed.stdout.encode())
-            await self._git("add", "-N", f"--pathspec-from-file={pathspec_path}", "--pathspec-file-nul", env=env)
+            async with self._pathspec_file([n for n in listed.stdout.split("\0") if n], git_dir) as pathspec:
+                await self._git("add", "-N", *pathspec, env=env)
             counted = await self._git("diff", "--numstat", env=env)
             return _parse_numstat(counted.stdout) if counted.ok else {}
         finally:
-            for path in (index_path, pathspec_path):
-                try:
-                    await self._folder.executor.remove(path)
-                except Exception:
-                    logger.debug("could not remove temporary git file %s", path, exc_info=True)
+            await self._remove_scratch(index_path)
+
+    async def _remove_scratch(self, path: str) -> None:
+        try:
+            await self._folder.executor.remove(path)
+        except Exception:
+            logger.debug("could not remove temporary git file %s", path, exc_info=True)
+
+    @asynccontextmanager
+    async def _pathspec_file(self, paths: list[str], git_dir: str = "") -> AsyncIterator[list[str]]:
+        """The arguments that hand git exactly ``paths``, in a file: a worktree of new files would overrun the
+        command line's limit. Literal, so a file named ``*.md`` names itself and not every markdown file."""
+        git_dir = git_dir or (await self._git("rev-parse", "--absolute-git-dir")).stdout.strip()
+        path = f"{git_dir.rstrip('/')}/flowpad-{uuid4().hex}.paths"
+        try:
+            await self._folder.executor.write_bytes(path, "\0".join(f":(literal){p}" for p in paths).encode())
+            yield [f"--pathspec-from-file={path}", "--pathspec-file-nul"]
+        finally:
+            await self._remove_scratch(path)
 
     async def _unborn_line_counts(self) -> dict[str, tuple[int | None, int | None]]:
         """A repo with no commits: every path, staged or not, is an addition.
@@ -872,8 +884,15 @@ class GitRepo:
         if not resolved.ok:
             raise ValueError(resolved.stderr.strip() or "Could not read commit")
         return (
-            "show", "--format=", "--root", "--diff-merges=first-parent",
-            "--no-ext-diff", "--no-textconv", "--relative", "-M", resolved.stdout.strip(),
+            "show",
+            "--format=",
+            "--root",
+            "--diff-merges=first-parent",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--relative",
+            "-M",
+            resolved.stdout.strip(),
         )
 
     async def _get_commit_status(self, revision: str, *, line_counts: bool) -> GitStatus:
@@ -913,9 +932,14 @@ class GitRepo:
                 display_path = f"{path} → {new_path}"
                 path = new_path
             added, removed = counts.get(path, (None, None))
-            files.append(GitStatusFile(
-                status=status[0], path=display_path, insertions=added, deletions=removed,
-            ))
+            files.append(
+                GitStatusFile(
+                    status=status[0],
+                    path=display_path,
+                    insertions=added,
+                    deletions=removed,
+                )
+            )
         return GitStatus(files=files)
 
     async def get_file_diff(self, file_path: str, status: str, *, revision: str | None = None) -> GitFileDiff:
@@ -1243,17 +1267,15 @@ class GitRepo:
             return GitRestoreResult(ok=False, message=_said(added) or "Stage failed")
         if (await self._git("diff", "--cached", "--quiet", *pathspec)).ok:
             return GitRestoreResult(ok=True, message="Nothing to commit")
-        error = await self._commit_staged(pathspec)
+        error = await self._commit_staged(len(await self._staged(*pathspec)), pathspec)
         return GitRestoreResult(ok=error is None, message=error or "Committed")
 
-    async def _commit_staged(self, pathspec: list[str], message: str | None = None) -> str | None:
-        """Commit what is staged under ``pathspec`` — with ``message``, or the
+    async def _commit_staged(self, count: int, pathspec: list[str], message: str | None = None) -> str | None:
+        """Commit the index, or only what ``pathspec`` names — with ``message``, or the
         friendly "Flowpad: save changes (n files)" one. Returns an error, or None."""
         if message is None:
-            names = (await self._git("diff", "--cached", "--name-only", *pathspec)).stdout
-            n = len([ln for ln in names.splitlines() if ln.strip()])
             stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
-            message = f"Flowpad: save changes ({n} file{'s' if n != 1 else ''}) — {stamp}"
+            message = f"Flowpad: save changes ({count} file{'s' if count != 1 else ''}) — {stamp}"
         made = await self._git("commit", "-m", message, *pathspec)
         return None if made.ok else (_said(made) or "Commit failed")
 
@@ -1296,8 +1318,12 @@ class GitRepo:
         the git dir first), never ``REBASE_HEAD``: that ref outlives a finished
         rebase, and would read a clean tree as stuck forever.
         """
-        probes = (("rebase-merge/onto", "rebase"), ("rebase-apply/onto", "rebase"), ("MERGE_HEAD", "merge"),
-                  ("CHERRY_PICK_HEAD", "cherry-pick"))
+        probes = (
+            ("rebase-merge/onto", "rebase"),
+            ("rebase-apply/onto", "rebase"),
+            ("MERGE_HEAD", "merge"),
+            ("CHERRY_PICK_HEAD", "cherry-pick"),
+        )
         found = await asyncio.gather(*(self._git("rev-parse", "-q", "--verify", ref) for ref, _ in probes))
         return next((op for (_, op), hit in zip(probes, found) if hit.ok), None)
 
@@ -1380,21 +1406,18 @@ class GitRepo:
     def _still_open(stuck: GitConflict) -> str:
         return f"An earlier sync is still waiting to be merged. Conflicted: {stuck.describe()}"
 
-    async def _present_paths(self, paths: list[str]) -> tuple[list[str], list[str]]:
-        """Split ``paths`` into those git can stage and those that are not there.
+    async def _names(self, verb: str, *args: str) -> list[str]:
+        # ``-z``: names verbatim; git quotes a non-ASCII one otherwise, and it would read as missing.
+        listed = await self._git(verb, "-z", *args)
+        return [name for name in listed.stdout.split("\0") if name] if listed.ok else []
 
-        Asked of git, not the filesystem, so it holds on any compute node: a
-        path is present when git lists it (or something under it) as tracked or
-        untracked — a tracked file deleted from disk still is, so its deletion
-        can be committed.
-        """
-        listed = await self._git("ls-files", "--cached", "--others", "--exclude-standard", "--", *paths)
-        known = [ln for ln in listed.stdout.splitlines() if ln.strip()] if listed.ok else []
-        present, missing = [], []
-        for path in paths:
-            prefix = path.rstrip("/") + "/"
-            (present if any(f == path or f.startswith(prefix) for f in known) else missing).append(path)
-        return present, missing
+    async def _staged(self, *flags: str) -> list[str]:
+        return await self._names("diff", "--cached", "--name-only", "--no-renames", *flags)
+
+    @staticmethod
+    def _under(names: Iterable[str]) -> set[str]:
+        """``names`` and every folder that holds one: what a caller may call them by."""
+        return {prefix for name in names for prefix in (name, *(str(p) for p in PurePosixPath(name).parents))}
 
     # ------------------------------------------------------------------
     # Greedy "non-tech" push: stage → commit → fetch + bring the remote in → push
@@ -1438,17 +1461,41 @@ class GitRepo:
         pathspec: list[str] = []
         if paths is None:
             await self._git("add", "-A")
+            ours = await self._staged()
         else:
-            present, missing = await self._present_paths(paths)
-            if not present:
-                return result("generic", f"none of the given paths exist in {self.work_dir}: {paths}")
+            # Asked of git, not the filesystem, so it holds on any compute node: a path is there when git lists it
+            # (or something under it) as tracked or untracked — a tracked file deleted from disk still is.
+            listed = self._under(await self._names("ls-files", "--cached", "--others", "--exclude-standard"))
+            # A deletion already staged is in neither list, and there is nothing left to add: it is only committed.
+            deleted = self._under(await self._staged("--relative", "--diff-filter=D"))
+            wanted = {path: path.rstrip("/") for path in paths}
+            to_add = [path for path, name in wanted.items() if name in listed]
+            missing = [path for path, name in wanted.items() if name not in listed and name not in deleted]
+            if len(missing) == len(wanted):
+                return result("generic", f"none of the given paths exist in {self.work_dir}: {_some(missing)}")
             if missing:
-                warning = f"not found, so not committed: {', '.join(missing)}"
-            pathspec = ["--", *present]
-            await self._git("add", *pathspec)
+                warning = f"not found, so not committed: {_some(missing)}"
+            if to_add:
+                async with self._pathspec_file(to_add) as added:
+                    staging = await self._git("add", *added)
+                if not staging.ok:
+                    return result("generic", _said(staging) or "Could not stage the changes")
+            named = set(wanted.values())
+            ours = [name for name in await self._staged("--relative") if named & self._under([name])]
+            # Someone else's staged work stays staged: only then are ours named to the commit. It reads a named path
+            # from disk, so a file taken out of git but kept on disk would come back: that one waits.
+            if ours and len(ours) < len(await self._staged()):
+                kept = [
+                    name
+                    for name in ours
+                    if name not in listed and await self._folder.executor.exists(f"{self.work_dir}/{name}")
+                ]
+                if kept:
+                    warning = f"still on disk, so its removal was not committed: {_some(kept)}"
+                pathspec = ours = [name for name in ours if name not in kept]
 
-        # 2. Anything staged — of OURS? `--quiet` exits 1 when there are staged diffs.
-        has_staged = not (await self._git("diff", "--cached", "--quiet", *pathspec)).ok
+        # 2. Anything staged — of OURS?
+        has_staged = bool(ours)
 
         # Upstream presence + how far ahead we already are.
         has_upstream = (await self._git("rev-parse", "--abbrev-ref", "@{u}")).ok
@@ -1469,7 +1516,11 @@ class GitRepo:
 
         # 4. Commit, with the caller's message or a friendly, non-technical one.
         if has_staged:
-            error = await self._commit_staged(pathspec, message)
+            if pathspec:
+                async with self._pathspec_file(pathspec) as only:
+                    error = await self._commit_staged(len(ours), only, message)
+            else:
+                error = await self._commit_staged(len(ours), [], message)
             if error:
                 return result("generic", error)
             committed = True
@@ -1490,13 +1541,15 @@ class GitRepo:
         branch = await self.get_branch() or "HEAD"
         stuck = await self._conflict_state()
         if stuck.open:
-            return GitPushResult(ok=False, kind="conflict", branch=branch, message=self._still_open(stuck),
-                                 conflicted=stuck.paths)
+            return GitPushResult(
+                ok=False, kind="conflict", branch=branch, message=self._still_open(stuck), conflicted=stuck.paths
+            )
         has_upstream = (await self._git("rev-parse", "--abbrev-ref", "@{u}")).ok
         kind, msg, conflicted = await self._sync_and_push(branch, has_upstream, scoped=True)
         sha = (await self._git("rev-parse", "HEAD")).stdout.strip() or None
-        return GitPushResult(ok=kind in ("pushed", "nothing"), kind=kind, branch=branch, message=msg,
-                             conflicted=conflicted, sha=sha)
+        return GitPushResult(
+            ok=kind in ("pushed", "nothing"), kind=kind, branch=branch, message=msg, conflicted=conflicted, sha=sha
+        )
 
     async def _bring_in(self, upstream: str) -> CliResult | None:
         """Bring ``upstream`` into HEAD; ``None`` when HEAD already holds it.
@@ -1634,7 +1687,12 @@ class GitRepo:
         if (await self._git("config", "user.email")).stdout.strip():
             return None
         name, email = dict(GIT_INIT_CONFIG)["user.name"], dict(GIT_INIT_CONFIG)["user.email"]
-        return {"GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": email, "GIT_COMMITTER_NAME": name, "GIT_COMMITTER_EMAIL": email}
+        return {
+            "GIT_AUTHOR_NAME": name,
+            "GIT_AUTHOR_EMAIL": email,
+            "GIT_COMMITTER_NAME": name,
+            "GIT_COMMITTER_EMAIL": email,
+        }
 
     async def cherry_pick(self, commits: list[str]) -> GitPullResult:
         """Apply ``commits`` (oldest first) onto the checked-out branch with
@@ -1708,7 +1766,9 @@ class GitRepo:
         if sub == "set-upstream":
             if method.upper() != "POST":
                 return ApiFailResponse(message="git-ops/set-upstream requires POST", status_code=405)
-            return ApiSuccessResponse(data=(await self.set_upstream(params.get("branch", ""))).model_dump(by_alias=True))
+            return ApiSuccessResponse(
+                data=(await self.set_upstream(params.get("branch", ""))).model_dump(by_alias=True)
+            )
         if sub == "push":
             if method.upper() != "POST":
                 return ApiFailResponse(message="git-ops/push requires POST", status_code=405)
@@ -1848,7 +1908,12 @@ def _listed(paths: list[str]) -> str:
     return ", ".join(paths) or "see git status"
 
 
+def _some(paths: list[str]) -> str:
+    """The first few of ``paths``, and how many more there are."""
+    return ", ".join(paths[:5]) + (f" and {len(paths) - 5} more" if len(paths) > 5 else "")
+
+
 def _said(result: CliResult) -> str:
     """What a failed git call said: stderr, else stdout (``commit`` reports
     "nothing to commit" there), stripped."""
-    return (result.stderr.strip() or result.stdout.strip())
+    return result.stderr.strip() or result.stdout.strip()

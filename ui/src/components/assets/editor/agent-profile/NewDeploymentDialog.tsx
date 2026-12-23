@@ -8,6 +8,7 @@ import {
   type CloudDeployProvider,
   type DeploymentSourceKind,
   type Project,
+  dataContext,
 } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -27,7 +28,7 @@ import { AgentModeFields, DEFAULT_AGENT_MODE, type AgentModeValue } from './Agen
 import type { ActivityProgressSpec } from '@sdk/activity';
 import { useWatch } from '@sdk/react/hooks';
 
-import { AgentDeployChecklist } from './AgentDeployChecklist';
+import { AgentDeployChecklist, LaunchCommits, type PendingWork } from './AgentDeployChecklist';
 import { DeployProgress } from './DeployProgress';
 import { DeploymentSecretsGate, DeploySecretsLine } from './DeploymentSecretsGate';
 import {
@@ -113,12 +114,14 @@ export function NewDeploymentDialog({
     [project.typeId],
   );
   const { data: agents = [] } = useEntitiesQuery<Agent>(agentsRequest, { enabled: open });
-  // `undefined`: not chosen yet — the preset, else the project's recommendation, once read.
+  // `undefined`: not chosen yet — the preset, else the project's recommendation, once read, else its only agent.
   const [mainChoice, setMainChoice] = useState<string | undefined>(
     presetMainAgentId ? `${Agent.type}-${presetMainAgentId}` : undefined,
   );
   const [recommended, setRecommended] = useState<string | null>(null);
-  const mainAgentId = mainChoice === undefined ? recommended : mainChoice === NO_AGENT ? null : mainChoice;
+  const onlyAgent = agents.length === 1 ? `${Agent.type}-${agents[0].id}` : null;
+  const mainAgentId =
+    mainChoice === undefined ? (recommended ?? onlyAgent) : mainChoice === NO_AGENT ? null : mainChoice;
   const mainAgent = agents.find((a) => `${Agent.type}-${a.id}` === mainAgentId) ?? null;
   const [sourceKind, setSourceKind] = useState<DeploymentSourceKind>('commit');
   const [sourceRef, setSourceRef] = useState('');
@@ -126,17 +129,24 @@ export function NewDeploymentDialog({
   const [step, setStep] = useState<DeployStep>(DeployStep.Machine);
   const [audience, setAudience] = useState<Audience>(Audience.Team);
   const [billing, setBilling] = useState<MachineBilling>('hourly');
-  const [size, setSize] = useState<ComputeNodeSize | null>(null);
+  const [size, setSize] = useState<ComputeNodeSize>(ComputeNodeSize.SMALL);
   const [launching, setLaunching] = useState(false);
   // Why the last Launch failed, shown beside Launch (a failure is not a notification).
   const [launchError, setLaunchError] = useState<string | null>(null);
   // A taken-on deploy keeps the dialog open: its steps (screen 15) until the machine is placed, or Hide.
-  const [ended, setEnded] = useState(false);
+  const [ended, setEnded] = useState<DeployEnd | null>(null);
   // Taken on: what the dialog shows from then on — the deploy's steps when it reports them, else that it started.
-  const [progress, setProgress] = useState<{ activity?: DeployActivity; deploymentId?: string } | null>(null);
+  // `attempt` tells a retry's steps from the failed run's.
+  const [progress, setProgress] = useState<{
+    activity?: DeployActivity;
+    deploymentId?: string;
+    attempt: number;
+  } | null>(null);
   // Tri-state from the checklist, mounted on both "Who uses it" and Settings: `null` (still checking) never
   // disables Launch.
   const [ready, setReady] = useState<boolean | null>(null);
+  // What Launch commits and pushes first, in a git checkout.
+  const [pending, setPending] = useState<PendingWork | null>(null);
   // Required credentials with no value in the project yet: Launch still goes ahead.
   const [secretsMissing, setSecretsMissing] = useState(0);
   const [environment, setEnvironment] = useState(DEFAULT_CLOUD_ENVIRONMENT);
@@ -195,9 +205,9 @@ export function NewDeploymentDialog({
   const { providers, isLoading: providersLoading } = useDeployProviders();
   const billings = BILLINGS.filter((b) => providers.includes(BILLING_PROVIDER[b]));
   const shownBilling = billings.includes(billing) ? billing : (billings[0] ?? billing);
-  const machine = size ? { provider: BILLING_PROVIDER[shownBilling], size } : null;
-  const cloud = step !== DeployStep.Machine && machine !== null;
-  const price = size ? MACHINE_SIZE_PRICE[shownBilling][size] : null;
+  const machine = { provider: BILLING_PROVIDER[shownBilling], size };
+  const cloud = step !== DeployStep.Machine;
+  const price = MACHINE_SIZE_PRICE[shownBilling][size];
 
   useEffect(() => {
     if (!cloud) return;
@@ -243,9 +253,8 @@ export function NewDeploymentDialog({
     setLaunching(true);
     setLaunchError(null);
     try {
-      if (!machine) return;
-      const moving = confirmed?.deploymentId ?? (movingId === refused?.deployment.id ? movingId : null);
-      if (!moving && mainAgent) {
+      const moving = confirmed?.deploymentId ?? (progress || movingId === refused?.deployment.id ? movingId : null);
+      if (!moving && !progress && mainAgent) {
         const move = await findDeploymentMove(project, mainAgent.id, { provider: machine.provider });
         if (move) return setAsking(move);
       }
@@ -257,9 +266,11 @@ export function NewDeploymentDialog({
         tokenAllocation,
         machineSize: machine.size,
         sourceKind,
-        sourceRef: sourceRef.trim() || (sourceKind === 'commit' ? headCommit || null : null),
+        // With a commit to make first, the HEAD read here is not the one that deploys: the backend names its own.
+        sourceRef: sourceRef.trim() || (sourceKind === 'commit' && !pending ? headCommit || null : null),
+        commitChanges: !!pending || undefined,
         mainAgentId,
-        deploymentId: moving ?? refused?.deployment.id,
+        deploymentId: moving ?? refused?.deployment.id ?? progress?.deploymentId,
         confirmMove: moving ? true : undefined,
         values: typedValues(needs, typed),
         references: referencedValues(rows, refs),
@@ -275,8 +286,16 @@ export function NewDeploymentDialog({
       });
       // Taken on: the machine is placed in the background, after this answer — the dialog says so (status is not
       // a notification), with its steps when the deploy reports them.
-      setProgress({ activity: data.activity ?? undefined, deploymentId: data.deployment?.id ?? data.deployment_id });
+      setEnded(null);
+      setProgress((last) => ({
+        activity: data.activity ?? undefined,
+        deploymentId: data.deployment?.id ?? data.deployment_id,
+        attempt: (last?.attempt ?? 0) + 1,
+      }));
     } catch (e) {
+      // A retry refused before it was taken on: its reason is said beside Launch, where it can be fixed.
+      setProgress(null);
+      setEnded(null);
       // The refusal names the planned placement and what it lacks; its fixes go there.
       const notReady = notReadyOf(e);
       if (notReady) {
@@ -338,7 +357,7 @@ export function NewDeploymentDialog({
         {text}
       </span>
     );
-  const launchNote = launching ? (
+  const missingNote = launching ? (
     <span className="me-auto text-xs text-muted-foreground" data-testid="new-deployment-starting">
       {/* A monthly machine is a full VM: creating and enrolling it takes longer than a sandbox. */}
       {shownBilling === 'monthly' ? (
@@ -374,8 +393,8 @@ export function NewDeploymentDialog({
       SetupTab.Values,
       'new-deployment-secrets-missing',
       secretsMissing === 1
-        ? t`1 credential missing — it can be set later on the Env tab.`
-        : t`${secretsMissing} credentials missing — they can be set later on the Env tab.`,
+        ? t`1 credential missing — it can be set later in the agent's Settings.`
+        : t`${secretsMissing} credentials missing — they can be set later in the agent's Settings.`,
       'text-muted-foreground',
     )
   ) : requiredLeft > 0 ? (
@@ -383,16 +402,31 @@ export function NewDeploymentDialog({
       SetupTab.Values,
       'new-deployment-values-missing',
       requiredLeft === 1
-        ? t`1 required value missing — it can be set later on the Env tab.`
-        : t`${requiredLeft} required values missing — they can be set later on the Env tab.`,
+        ? t`1 required value missing — it can be set later in the agent's Settings.`
+        : t`${requiredLeft} required values missing — they can be set later in the agent's Settings.`,
       'text-muted-foreground',
     )
   ) : null;
+  const launchNote = (
+    <div className="me-auto flex flex-col items-start gap-1">
+      {project.remote !== true && dataContext.caps.localFiles && ready !== false && !launching && (
+        <span className="text-xs text-muted-foreground" data-testid="new-deployment-links">
+          <Trans>Launch also links this project to Flowpad cloud.</Trans>
+        </span>
+      )}
+      {/* The Code tab says it itself, above the files. */}
+      {pending &&
+        !launching &&
+        (onAudience || setupTab !== SetupTab.Code) &&
+        fixLink(SetupTab.Code, 'new-deployment-commits', <LaunchCommits pending={pending} />, 'text-muted-foreground')}
+      {missingNote}
+    </div>
+  );
 
   const finish = () => {
     const id = progress?.deploymentId;
     setProgress(null);
-    setEnded(false);
+    setEnded(null);
     onOpenChange(false);
     void onLaunched(id);
   };
@@ -410,16 +444,27 @@ export function NewDeploymentDialog({
             <Trans>Launching {mainAgent?.displayName ?? project.name}…</Trans>
           </p>
           {progress.activity ? (
-            <DeployProgress activity={progress.activity} onEnded={() => setEnded(true)} />
+            <DeployProgress
+              key={progress.attempt}
+              activity={progress.activity}
+              onEnded={(completed) => setEnded(completed ? DeployEnd.Completed : DeployEnd.Failed)}
+            />
           ) : (
             <p className="text-xs text-muted-foreground" data-testid="new-deployment-background">
               <Trans>The deployment started and keeps running in the background.</Trans>
             </p>
           )}
           <DialogFooter className="border-t pt-3">
-            <Button variant="outline" onClick={finish} data-testid="new-deployment-hide">
+            <Button variant="outline" disabled={launching} onClick={finish} data-testid="new-deployment-hide">
               {ended || !progress.activity ? <Trans>Done</Trans> : <Trans>Hide</Trans>}
             </Button>
+            {ended === DeployEnd.Failed && (
+              // The same deploy, on the placement the failed one made, with the same choices.
+              <Button disabled={launching} onClick={() => void launch()} data-testid="new-deployment-retry">
+                {launching && <Loader2 className="me-1.5 h-4 w-4 animate-spin" />}
+                <Trans>Try again</Trans>
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -436,7 +481,7 @@ export function NewDeploymentDialog({
 
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="new-deployment-steps">
           <span className={cn(step === DeployStep.Machine && 'font-medium text-foreground')}>
-            {step === DeployStep.Setup && size ? (
+            {step === DeployStep.Setup ? (
               <Trans>
                 1 Machine · {t(machineSizeName[size])} · {price}
               </Trans>
@@ -484,7 +529,6 @@ export function NewDeploymentDialog({
                         className={segment(shownBilling === b)}
                         onClick={() => {
                           setBilling(b);
-                          setSize(null);
                           setRefused(null);
                         }}
                         data-testid={`new-deployment-billing-${b}`}
@@ -524,13 +568,7 @@ export function NewDeploymentDialog({
                   </div>
                 </div>
                 <div className="text-center" data-testid="new-deployment-price">
-                  {price ? (
-                    <span className="text-xl font-semibold">{price}</span>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">
-                      <Trans>Pick a size to see the price</Trans>
-                    </span>
-                  )}
+                  <span className="text-xl font-semibold">{price}</span>
                 </div>
                 <p className="text-xs text-muted-foreground">
                   {shownBilling === 'hourly' ? (
@@ -606,7 +644,7 @@ export function NewDeploymentDialog({
         ) : null}
         {/* Settings stay mounted from "Who uses it" on (hidden there): the checklist and the Secrets line report
             what Launch needs on whichever step the person is. */}
-        {step !== DeployStep.Machine && machine && (
+        {step !== DeployStep.Machine && (
           <div className={cn('flex flex-col gap-3', onAudience && 'hidden')} data-testid="new-deployment-details">
             <SetupTabs value={setupTab} onChange={setSetupTab} ready={ready} />
             <div
@@ -706,7 +744,7 @@ export function NewDeploymentDialog({
                   data-testid="new-deployment-source-ref"
                 />
               </div>
-              <AgentDeployChecklist project={project} agent={mainAgent} onReadinessChange={setReady} />
+              <AgentDeployChecklist agent={mainAgent} onReadinessChange={setReady} onPendingChange={setPending} />
             </div>
             <div
               className={cn('flex flex-col gap-3', setupTab !== SetupTab.Values && 'hidden')}
@@ -819,7 +857,11 @@ export function NewDeploymentDialog({
               {launchButton}
             </>
           ) : step === DeployStep.Machine ? (
-            <Button disabled={!size} onClick={() => setStep(DeployStep.Audience)} data-testid="new-deployment-next">
+            <Button
+              disabled={billings.length === 0}
+              onClick={() => setStep(DeployStep.Audience)}
+              data-testid="new-deployment-next"
+            >
               <Trans>Next</Trans>
               <ChevronRight className="ms-1.5 h-4 w-4" />
             </Button>
@@ -848,6 +890,12 @@ export function NewDeploymentDialog({
       />
     </Dialog>
   );
+}
+
+/** How a taken-on deploy ended. */
+enum DeployEnd {
+  Completed = 'completed',
+  Failed = 'failed',
 }
 
 type DeployActivity = Pick<ActivityProgressSpec, 'path' | 'subject_entity'>;

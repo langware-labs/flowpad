@@ -1,12 +1,15 @@
 import '@testing-library/jest-dom/vitest';
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Agent, AGENT_AVATAR_REF, FSRef, type AssetDocument, type DocumentPatch } from '@sdk';
 import { AgentProfileEditor } from '@src/components/assets/editor/agent-profile/AgentProfileEditor';
+import { TooltipProvider } from '@src/components/ui/tooltip';
 import { AvatarValue } from '@src/lib/avatar-value';
 
 const mocks = vi.hoisted(() => ({
@@ -45,9 +48,17 @@ vi.mock('@src/components/assets/editor/agent-profile/use-agent-mcp-sync', () => 
   useAgentMcpSync: () => undefined,
 }));
 
-vi.mock('@src/components/assets/editor/agent-profile/AgentVisibilitySection', () => ({
-  AgentVisibilitySection: () => null,
-}));
+vi.mock('@src/components/assets/editor/agent-profile/AgentBuildTab', () => ({ AgentBuildTab: () => null }));
+
+function Shell({ children }: { children: ReactNode }) {
+  return (
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <TooltipProvider>
+        <MemoryRouter>{children}</MemoryRouter>
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+}
 
 const AGENT_ID = 'ebed6648-ad32-4611-a63e-b12bb38b984b';
 const PNG_1X1 = Uint8Array.from(
@@ -57,8 +68,12 @@ const PNG_1X1 = Uint8Array.from(
 let document: AssetDocument;
 function updateDocument(patch: DocumentPatch): Promise<AssetDocument> {
   expect(patch.expected_revision).toBe(document.revision);
-  document = { ...document, fields: { ...document.fields, ...patch.set_fields },
-    body: patch.body ?? document.body, revision: `${document.revision}-saved` };
+  document = {
+    ...document,
+    fields: { ...document.fields, ...patch.set_fields },
+    body: patch.body ?? document.body,
+    revision: `${document.revision}-saved`,
+  };
   return Promise.resolve(document);
 }
 
@@ -106,34 +121,56 @@ async function chooseImage(file: File): Promise<void> {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  document = { body_ref: { path: '/workspace/agentic-assets/agent/q/agent.md', type_id: 'compute_node-@local', ref_type: 'file', read_only: false },
-    raw_text: '', body: 'Run QA.', fields: { name: 'Q', title: 'QA manager', enabled: true },
-    body_start_line: 6, revision: 'initial' };
+  document = {
+    body_ref: {
+      path: '/workspace/agentic-assets/agent/q/agent.md',
+      type_id: 'compute_node-@local',
+      ref_type: 'file',
+      read_only: false,
+    },
+    raw_text: '',
+    body: 'Run QA.',
+    fields: { name: 'Q', title: 'QA manager', enabled: true },
+    body_start_line: 6,
+    revision: 'initial',
+  };
   mocks.read.mockImplementation(() => Promise.resolve(document));
   mocks.write.mockImplementation(updateDocument);
 });
 
 describe('Agent profile avatar', () => {
   it('has no agent-wide switch or name box in the header: enabled is per place, the name is the folder', async () => {
-    render(<MemoryRouter><AgentProfileEditor agent={qAgent()} mainRef={agentMainRef()} /></MemoryRouter>);
+    render(
+      <Shell>
+        <AgentProfileEditor agent={qAgent()} mainRef={agentMainRef()} />
+      </Shell>,
+    );
 
     expect(await screen.findByRole('textbox', { name: 'Agent title' })).toBeInTheDocument();
     expect(screen.queryByText('Agent enabled')).toBeNull();
     expect(screen.queryByRole('switch', { name: 'Enable Agent' })).toBeNull();
     expect(screen.queryByRole('textbox', { name: 'Agent name' })).toBeNull();
-    expect(screen.getByTestId('agent-name')).toHaveTextContent('Q');
+    expect(screen.queryByTestId('agent-name')).toBeNull();
   });
 
   it('resolves a canonical bundle image through its asset FSRef and uses the TypeInfo fallback', async () => {
     const withImage = qAgent(AGENT_AVATAR_REF);
-    const first = render(<MemoryRouter><AgentProfileEditor agent={withImage} mainRef={agentMainRef()} /></MemoryRouter>);
+    const first = render(
+      <Shell>
+        <AgentProfileEditor agent={withImage} mainRef={agentMainRef()} />
+      </Shell>,
+    );
     // Accessible name follows Agent.getDisplayName() — title over name
     // ("assistant turns are signed by the Agent", 378e760f5).
     const image = await screen.findByRole('img', { name: 'QA manager avatar' });
     expect(image).toHaveAttribute('src', 'http://files.local/avatar.png');
     first.unmount();
 
-    render(<MemoryRouter><AgentProfileEditor agent={qAgent()} mainRef={agentMainRef()} /></MemoryRouter>);
+    render(
+      <Shell>
+        <AgentProfileEditor agent={qAgent()} mainRef={agentMainRef()} />
+      </Shell>,
+    );
     expect(await screen.findByTestId('registry-agent-icon')).toBeInTheDocument();
   });
 
@@ -155,7 +192,11 @@ describe('Agent profile avatar', () => {
     const agent = qAgent();
     const entitySave = vi.spyOn(agent, 'save');
 
-    render(<MemoryRouter><AgentProfileEditor agent={agent} mainRef={agentMainRef()} /></MemoryRouter>);
+    render(
+      <Shell>
+        <AgentProfileEditor agent={agent} mainRef={agentMainRef()} />
+      </Shell>,
+    );
     fireEvent.change(await screen.findByRole('textbox', { name: 'Agent title' }), {
       target: { value: 'Senior QA manager' },
     });
@@ -189,7 +230,11 @@ describe('Agent profile avatar', () => {
     });
     const agent = qAgent();
 
-    render(<MemoryRouter><AgentProfileEditor agent={agent} mainRef={agentMainRef()} /></MemoryRouter>);
+    render(
+      <Shell>
+        <AgentProfileEditor agent={agent} mainRef={agentMainRef()} />
+      </Shell>,
+    );
     await chooseImage(new File([PNG_1X1], 'portrait.png', { type: 'image/png' }));
 
     await waitFor(() => expect(mocks.write).toHaveBeenCalled());
@@ -204,7 +249,11 @@ describe('Agent profile avatar', () => {
     mocks.uploadFile.mockRejectedValue(new Error('disk unavailable'));
     const agent = qAgent('Star');
 
-    render(<MemoryRouter><AgentProfileEditor agent={agent} mainRef={agentMainRef()} /></MemoryRouter>);
+    render(
+      <Shell>
+        <AgentProfileEditor agent={agent} mainRef={agentMainRef()} />
+      </Shell>,
+    );
     await chooseImage(new File([PNG_1X1], 'portrait.png', { type: 'image/png' }));
 
     await waitFor(() => expect(mocks.notifyError).toHaveBeenCalled());
@@ -216,14 +265,18 @@ describe('Agent profile avatar', () => {
     const agent = qAgent('Star');
     const user = userEvent.setup();
 
-    render(<MemoryRouter><AgentProfileEditor agent={agent} mainRef={agentMainRef()} /></MemoryRouter>);
+    render(
+      <Shell>
+        <AgentProfileEditor agent={agent} mainRef={agentMainRef()} />
+      </Shell>,
+    );
     await user.click(await screen.findByRole('button', { name: 'Change avatar' }));
     await user.click(await screen.findByRole('tab', { name: 'Image' }));
     await user.click(screen.getByRole('button', { name: 'Remove avatar' }));
 
     await waitFor(() => expect(mocks.write).toHaveBeenCalled());
     expect(document.fields.avatar).toBeNull();
-    expect(mocks.write).toHaveBeenCalledWith({expected_revision: 'initial', set_fields: {avatar: null}});
+    expect(mocks.write).toHaveBeenCalledWith({ expected_revision: 'initial', set_fields: { avatar: null } });
   });
 
   it('preserves the stored avatar and shows the error when saving the reference fails', async () => {
@@ -231,7 +284,11 @@ describe('Agent profile avatar', () => {
     const agent = qAgent('Star');
     mocks.write.mockRejectedValue(new Error('save unavailable'));
 
-    render(<MemoryRouter><AgentProfileEditor agent={agent} mainRef={agentMainRef()} /></MemoryRouter>);
+    render(
+      <Shell>
+        <AgentProfileEditor agent={agent} mainRef={agentMainRef()} />
+      </Shell>,
+    );
     await chooseImage(new File([PNG_1X1], 'portrait.png', { type: 'image/png' }));
 
     await screen.findByText('save unavailable');

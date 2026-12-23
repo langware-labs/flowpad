@@ -142,7 +142,7 @@ The **names** are the project's Credential assets (`agentic-assets/credential/<n
 an agent requires them by name in `agent.json` `requirements`. The **values** live in one place: the project's
 secret store on the hub (the Project row's env vars, `project/<id>/env-var`, `builtin/project_secrets.py`) —
 write-only, read back as names; the owner and project admins write it. A deployment may override a value on top
-(its **Secrets**: Override here / Reset to project).
+(its **Settings**, under Credentials: Change / Reset to project).
 
 Every placement of the agent — deployments, private placements, invite and visitor boxes — gets the project's
 values for its required credentials plus its own overrides. On the machine, `credential_service.place_values` files
@@ -150,9 +150,9 @@ them under the project that declares them: the hub's project id when this machin
 main agent's project, else the one local project whose Credentials declare the names. A deployment on this
 machine's own node resolves as this computer (`Placement.of`). Processes read the values at spawn.
 
-The agent's **Env** tab (also on the hub page, which finds the project from the agent's hub repo) lists each required
-credential — Credential / Variables / Status / Placed — with Declare, a write-only Set and Use mine
-(`POST project/<id>/secrets_use_mine`); changing a placed value asks **Update all machines** or **Only new machines**
+The agent's **Settings**, under **Environment** (also on the hub page, which finds the project from the agent's hub
+repo), has a row for each required credential — set, and on how many of its machines — with Declare, a write-only Set
+value / Change and Use mine (`POST project/<id>/secrets_use_mine`); changing the value of an agent with machines asks **Update all machines** or **Only new machines**
 (`project/<id>/credentials-changed`). A required credential the project does not declare is a project setup issue.
 
 The agent knows its credentials by name only: `flow credentials list [--text]` (name, variables, available) and a
@@ -409,8 +409,8 @@ nothing.
 deployment's values).
 
 Credentials and variables are advisory too (`ADVISORY_KINDS`): a missing secret never refuses a deploy — the
-readiness step ends with `Secret <name> missing` and the machine gets the value once it is set (Env tab, "Update all
-machines"). The deploy dialog shows one **Secrets** line (✓ / ⚠ missing) with Launch anyway. Readiness still
+readiness step ends with `Secret <name> missing` and the machine gets the value once it is set (the agent's
+Settings > Environment, "Update all machines"). The deploy dialog shows one **Secrets** line (✓ / ⚠ missing) with Launch anyway. Readiness still
 **gates a cloud deploy** on the remaining blocking items: `agent_cloud_deploy.run_deployment_steps` publishes, plans the
 placement, and raises `NotReady` (HTTP 409, `code: not_ready`, with the readiness and the
 planned deployment) before any machine is paid for; the hub checks the same names again

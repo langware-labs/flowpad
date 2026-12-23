@@ -9,6 +9,7 @@ answers exactly, follow records the run writes, and cost no reads per link.
 
 from __future__ import annotations
 
+import collections
 from pathlib import Path
 
 import pytest
@@ -24,7 +25,7 @@ from flow_sdk.fs_store.fs_ref import FSRef
 from flow_sdk.fs_store.indexer import FSIndexer, IndexerOptions
 from flow_sdk.fs_store.indexer.walkers.generic import walker_for
 from flow_sdk.fs_store.record_types import RecordType
-from flow_sdk.wiki.run_scope import link_scope
+from flow_sdk.wiki.run_scope import LinkLookups, _load_names, link_scope
 from flow_sdk.wiki.service import bind, ensure_default_wiki
 from tests.wiki._seed import seed_doc, seed_wiki_project
 
@@ -131,3 +132,63 @@ async def test_an_index_run_reads_the_same_whether_a_doc_has_one_link_or_many(re
     resolved = {link.raw: link.target_id for s in sources for link in await wiki.outgoing("markdown", s.id)}
     assert all(resolved[f"asset-{i}"] for i in range(25))  # the run really resolved them
     assert many == one
+
+
+OWNED_DOCS = 20
+
+
+def _count_built_entities(monkeypatch) -> collections.Counter:
+    """Every entity the database driver builds from now on, by type: the cost a read pays per row."""
+    driver = get_db_driver()
+    original = driver._schema_to_entity
+    built: collections.Counter = collections.Counter()
+
+    def counting(schema, *args, **kwargs):
+        built[schema.type] += 1
+        return original(schema, *args, **kwargs)
+
+    monkeypatch.setattr(driver, "_schema_to_entity", counting)
+    return built
+
+
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.loop_entity_builds.rules: FAILING? read this tag's rules first;
+#       never build an entity per row in _load_names
+# flowpad:endcapsule tag
+async def test_an_index_run_reads_a_projects_names_without_building_its_assets(records_root, tmp_path, monkeypatch):
+    """The names links resolve to are read as stored fields: building an entity for every asset a project
+    owns held the loop 49 s on the Q box (240,800 rows, FLOWPAD-2438). Counted, not timed: no owned asset
+    is built, however many the project has, and each is still found by its name."""
+    project = await seed_wiki_project(tmp_path)
+    docs = [await seed_doc(project, tmp_path, f"asset-{i}") for i in range(OWNED_DOCS)]
+
+    built = _count_built_entities(monkeypatch)
+    names = await _load_names(project)
+
+    assert built[Docs.get_type()] == 0
+    assert all([str(t) for t in names.lookup(doc.name)] == [str(doc.typeid)] for doc in docs)
+
+
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.loop_entity_builds.rules: FAILING? read this tag's rules first;
+#       uname is a column, not in the row's JSON
+# flowpad:endcapsule tag
+async def test_an_index_run_finds_an_asset_by_its_uname_too(records_root, tmp_path):
+    """A link may name an asset by its uname, which is stored in a column, not in the row's JSON: an index
+    run resolves it as a single save does."""
+    project = await seed_wiki_project(tmp_path)
+    doc = await seed_doc(project, tmp_path, "shown-name")
+    doc.uname = "linked-uname"
+    await doc.save()
+
+    names = await _load_names(project)
+
+    for word in ("shown-name", "linked-uname"):
+        saved = await LinkLookups().project_assets(project, word)
+        assert [str(t) for t in names.lookup(word)] == [str(t) for t in saved] == [str(doc.typeid)], word

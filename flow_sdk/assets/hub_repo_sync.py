@@ -506,11 +506,24 @@ class GitSourceState:
         return None
 
 
+def paths_to_commit(checkout: Path) -> list[str]:
+    """Every changed and new path of ``checkout`` that may travel (``_project_file_is_publishable``), one by one
+    (blocking git): a new folder's files are named, so an ``.env`` inside it stays out, and a rename is its two
+    paths. A folder is named (``x/``) only when it is a git repository of its own."""
+    from flow_sdk.utils.git import _run_git  # noqa: PLC0415
+
+    # ``-z``: paths verbatim.
+    flags = ("--porcelain=v1", "-z", "--untracked-files=all", "--no-renames")
+    listed = _run_git(["git", "status", *flags], str(checkout))
+    entries = (listed.stdout if listed.returncode == 0 else "").split("\0")
+    return [entry[3:] for entry in entries if entry and _project_file_is_publishable(entry[3:].rstrip("/"))]
+
+
 def git_source_state(checkout: Path, *, remote: str | None = None) -> GitSourceState | None:
     """The checkout's state (blocking git; call off the loop), or ``None`` when ``checkout``
     is not the root of a git checkout with a commit — then the folder's files are copied.
     ``unpushed`` counts commits no remote holds, or only ``remote`` when it is named."""
-    from flow_sdk.utils.git import _run_git, _sync  # noqa: PLC0415
+    from flow_sdk.utils.git import _sync  # noqa: PLC0415
 
     if not (checkout / ".git").exists():
         return None
@@ -518,17 +531,8 @@ def git_source_state(checkout: Path, *, remote: str | None = None) -> GitSourceS
     head = _sync(root, "rev-parse", "--verify", "--quiet", "HEAD")
     if not head:
         return None
-    # ``-z``: paths verbatim; ``--untracked-files=normal``: a new folder is one entry, never walked file by file.
-    listed = _run_git(["git", "status", "--porcelain=v1", "-z", "--untracked-files=normal"], root)
-    entries, uncommitted, skip = (listed.stdout if listed.returncode == 0 else "").split("\0"), [], False
-    for entry in entries:
-        if skip or not entry:
-            skip = False
-            continue
-        code, path = entry[:2], entry[3:]
-        skip = code[0] in "RC"  # a rename/copy is followed by its source path
-        if _project_file_is_publishable(path.rstrip("/")):
-            uncommitted.append(path)
+    # The very list a commit takes: counted any other way, a folder holding only an ``.env`` blocks for good.
+    uncommitted = paths_to_commit(checkout)
     unpushed = None
     if _sync(root, "remote"):
         held = f"--remotes={remote}" if remote else "--remotes"

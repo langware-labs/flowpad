@@ -1,11 +1,12 @@
 /**
  * A deployment's funding, as the hub answers it: who pays (its own allocation, or its owner's default),
- * the size it runs and the model that is, and — when the next turn cannot be paid for — a red card and a
- * notification, never a silent empty state.
+ * the size it runs and the model that is, and — when the next turn cannot be paid for — the hub's reason in red,
+ * never a silent empty state and never a notification.
  */
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), open: vi.fn() }));
@@ -18,7 +19,10 @@ vi.mock('@src/components/llm-endpoints/llm-endpoints-pointer', async (importOrig
 // The editor seeds from the allocation's endpoint chain: answered at once, so Save is live.
 vi.mock('@src/components/llm-endpoints/use-llm-endpoints', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useLlmEndpointChain: () => ({ data: { entry: { id: 'llm_endpoint-55555555-5555-4555-8555-555555555555' }, hops: [], paths: [] }, error: null }),
+  useLlmEndpointChain: () => ({
+    data: { entry: { id: 'llm_endpoint-55555555-5555-4555-8555-555555555555' }, hops: [], paths: [] },
+    error: null,
+  }),
 }));
 vi.mock('@src/components/assets/editor/agent-profile/TokenAllocationField', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -31,6 +35,7 @@ import { Agent, Project, Deployment, type DeploymentFunding } from '@sdk';
 import {
   DeploymentFundingCard,
   FundedBy,
+  useFundingProblem,
 } from '@src/components/assets/editor/agent-profile/deployment/DeploymentFunding';
 
 const project = new Project({ id: '66666666-6666-4666-8666-666666666666', name: 'proj' } as never);
@@ -69,23 +74,29 @@ describe('deployment funding', () => {
   it('names the allocation and the model its size runs', async () => {
     wrap(<DeploymentFundingCard project={project} agent={agent} deployment={deployment(ALLOCATION)} />);
     expect(await screen.findByTestId('deployment-funding-source')).toHaveTextContent('Procurement (gcp_vm) tokens');
-    expect(screen.getByTestId('deployment-funding-model')).toHaveTextContent('lg → google/gemini-3.1-pro-preview');
+    expect(screen.getByTestId('deployment-funding-model')).toHaveTextContent('google/gemini-3.1-pro-preview');
     expect(screen.queryByTestId('deployment-funding-problem')).toBeNull();
+  });
+
+  it('a turn it cannot pay for says why, with no notification', async () => {
+    const refused = { ...ALLOCATION, exhausted: "model size 'lg': no endpoint on the chain declares a 'lg' model" };
+    wrap(<DeploymentFundingCard project={project} agent={agent} deployment={deployment(refused)} />);
+    expect(await screen.findByTestId('deployment-funding-problem')).toHaveTextContent("declares a 'lg' model");
     expect(h.error).not.toHaveBeenCalled();
   });
 
-  it('a turn it cannot pay for turns the card red and notifies once', async () => {
-    const refused = { ...ALLOCATION, exhausted: "model size 'lg': no endpoint on the chain declares a 'lg' model" };
-    const { rerender } = wrap(<DeploymentFundingCard project={project} agent={agent} deployment={deployment(refused)} />);
-    expect(await screen.findByTestId('deployment-funding-problem')).toHaveTextContent("declares a 'lg' model");
-    await waitFor(() => expect(h.error).toHaveBeenCalledTimes(1));
-    expect(h.error.mock.calls[0][0].message).toContain("'lg'");
-    rerender(
-      <QueryClientProvider client={new QueryClient()}>
-        <DeploymentFundingCard project={project} agent={agent} deployment={deployment(refused)} />
-      </QueryClientProvider>,
+  it('the page says a used-up budget in words, and any other refusal as the hub gave it', async () => {
+    const Banner = (refused: { exhausted: string; budget_used_up: boolean }) => {
+      const [row] = useState(() => deployment({ ...ALLOCATION, ...refused }));
+      return <p data-testid="banner">{useFundingProblem(row)?.text}</p>;
+    };
+    wrap(<Banner exhausted="limit 'cost_usd_total' on Procurement tokens" budget_used_up />);
+    await waitFor(() => expect(screen.getByTestId('banner')).toHaveTextContent(/^The budget is used up\./));
+    cleanup();
+    wrap(<Banner exhausted="no 'lg' model" budget_used_up={false} />);
+    await waitFor(() =>
+      expect(screen.getByTestId('banner')).toHaveTextContent("It cannot answer new messages: no 'lg' model"),
     );
-    expect(h.error).toHaveBeenCalledTimes(1);
   });
 
   it('changing the allocation names this deployment, so the hub never plans a new one', async () => {

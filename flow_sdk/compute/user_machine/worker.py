@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import codecs
 import functools
 import json
 import logging
@@ -456,11 +457,14 @@ class UserMachineWorker:
         async def relay(stream: asyncio.StreamReader | None, field: str) -> None:
             if stream is None:
                 return
+            # Incremental: a read may end in the middle of a character.
+            decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
             while True:
                 chunk = await stream.read(65536)
+                if text := decoder.decode(chunk, final=not chunk):
+                    await self._cmd_status(command_message_id, **{field: text})
                 if not chunk:
                     return
-                await self._cmd_status(command_message_id, **{field: chunk.decode("utf-8", errors="replace")})
 
         # None when the process's end was lost: the last frame then says it ENDED
         # with no code, rather than inventing -1 ("ran and exited -1").

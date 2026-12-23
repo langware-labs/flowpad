@@ -265,7 +265,18 @@ async def open_tasks(*, principal: str = "", conversation_id: str = "") -> list:
     from flow_sdk.builtin.task import Task  # noqa: PLC0415
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
-    delegated = QueryFilter(match=ExpressionNode(op=QueryOp.IS_NOT_NULL, operands=["owner"]))
+    # Finished tasks are left out in SQL: building every task ever delegated (2,699 on the Q box,
+    # 2,643 of them finished) froze the loop ~3 s on each 60 s stall check. Python re-checks below.
+    terminal = [s.value for s in TERMINAL_STATUSES]
+    unfinished = ExpressionNode(
+        op=QueryOp.OR,
+        operands=[
+            ExpressionNode(op=QueryOp.IS_NULL, operands=["status"]),
+            ExpressionNode(op=QueryOp.NIN, operands=["status", terminal]),
+        ],
+    )
+    owned = ExpressionNode(op=QueryOp.IS_NOT_NULL, operands=["owner"])
+    delegated = QueryFilter(match=ExpressionNode(op=QueryOp.AND, operands=[owned, unfinished]))
     rows = await Task.get_all(delegated)
     out = []
     for task in rows or []:

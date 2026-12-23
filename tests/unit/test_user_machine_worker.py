@@ -393,3 +393,37 @@ async def test_a_command_whose_end_is_lost_ends_with_no_exit_code(tmp_path):
         assert sent == [{"exit_code": None, "ended": True}]
     finally:
         await _stop(hub, worker, task)
+
+
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.split_character_output.rules: FAILING? read this tag's rules before
+#       decoding a chunk of output by itself
+# flowpad:endcapsule tag
+async def test_a_character_split_between_two_reads_arrives_whole(tmp_path):
+    """A read ends wherever the pipe does, also in the middle of a Hebrew letter."""
+    from types import SimpleNamespace
+
+    hub, worker, task = await _connected_worker(tmp_path)
+    sent: list[dict] = []
+
+    async def capture(command_message_id, **fields):
+        sent.append(fields)
+
+    async def ended():
+        return 0
+
+    raw = "שלום".encode()
+    chunks = [raw[:3], raw[3:], b""]
+
+    async def read(_):
+        return chunks.pop(0)
+
+    try:
+        worker._cmd_status = capture
+        await worker._pump("c-split", SimpleNamespace(stdout=SimpleNamespace(read=read), stderr=None, wait=ended))
+        assert "".join(frame.get("stdout", "") for frame in sent) == "שלום"
+    finally:
+        await _stop(hub, worker, task)

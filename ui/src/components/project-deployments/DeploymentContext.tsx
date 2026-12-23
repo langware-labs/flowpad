@@ -1,10 +1,7 @@
-import { Trans, useLingui } from '@lingui/react/macro';
+import { useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
 import type { Agent, Deployment, Project } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
-
-import { DockPointer } from '@src/navigation/DockPointer';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
 
 /**
  * "commit 1a2b3c4d · version 3", "tag v1.2 · 1a2b3c4d" — what a deployment follows, and the commit and version
@@ -25,57 +22,17 @@ export function useSourceLabel(): (deployment: Deployment) => string {
 }
 
 /** The conversation that tells how this deployment's upgrades went; null when the viewer started none. */
-function useUpgradeConversation(deployment: Deployment, agent: Agent | null): string | null {
+export function useUpgradeConversation(deployment: Deployment | null, agent: Agent | null): string | null {
   const { data } = useQuery({
-    queryKey: ['deployment-upgrades', deployment.id, deployment.source_version, deployment.pending_upgrade?.send_id],
+    queryKey: ['deployment-upgrades', deployment?.id, deployment?.source_version, deployment?.pending_upgrade?.send_id],
     queryFn: async () => {
       const operations = (await agent?.itOperations()) ?? [];
-      return operations.find((o) => o.op_id === `upgrade-${deployment.id}`)?.conversation_id ?? null;
+      return operations.find((o) => o.op_id === `upgrade-${deployment?.id}`)?.conversation_id ?? null;
     },
-    enabled: !!agent && !deployment.isLocal,
+    enabled: !!agent && !!deployment && !deployment.isLocal,
     retry: false,
   });
   return data ?? null;
-}
-
-/** The source line on a deployment's page: what it follows, what runs, and the way to its upgrades' conversation. */
-export function DeploymentSource({ deployment, agent }: { deployment: Deployment; agent: Agent | null }) {
-  const { navigation } = useDockNavigation();
-  const label = useSourceLabel()(deployment);
-  const upgrades = useUpgradeConversation(deployment, agent);
-  return (
-    <p className="py-2 text-xs text-muted-foreground" data-testid="deployment-source">
-      <Trans>Source</Trans>: <span className="font-mono">{label}</span>
-      {upgrades && (
-        <button
-          type="button"
-          className="ms-2 underline underline-offset-2 hover:text-foreground"
-          onClick={() => navigation.openDock(DockPointer.forConversation(upgrades))}
-          data-testid="deployment-upgrades-link"
-        >
-          <Trans>Upgrade history</Trans>
-        </button>
-      )}
-    </p>
-  );
-}
-
-/** What the deployment maps on its machine — each declared service (a web app's routes, the agent's chat). */
-export function DeploymentResources({ deployment }: { deployment: Deployment }) {
-  if (!deployment.exposes.length) return null;
-  return (
-    <ul className="flex flex-wrap gap-1.5 pb-2" data-testid="deployment-resources">
-      {deployment.exposes.map((declared) => (
-        <li
-          key={declared.name}
-          className="rounded-full border px-2 py-0.5 font-mono text-[11px] text-muted-foreground"
-          data-testid={`deployment-resource-${declared.name}`}
-        >
-          {declared.name} · {declared.subkind} · {declared.protocol.spec_kind}
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 /** One line of a deployment's whole context, for a row anywhere: project · main agent · source · apps. */

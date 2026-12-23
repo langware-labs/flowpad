@@ -1,5 +1,5 @@
 /**
- * The agent's credentials as the Env tab, the deploy dialog and a deployment's Secrets show them — names only.
+ * The agent's credentials as its Settings, the deploy dialog and a deployment's Settings show them — names only.
  *
  * Names are project Credentials the agent requires (`agent.json` → `requirements`, kind `credential`); values live
  * in the project's hub store (`project/<id>/env-var`, write-only), which answers only which names are set. A
@@ -67,9 +67,9 @@ export function secretRows(
   });
 }
 
-/** What the Env tab's badge counts: required credentials the project does not declare. */
-export function undeclaredCount(rows: SecretRow[]): number {
-  return rows.filter((r) => r.status === 'undeclared').length;
+/** What the Settings tab's badge counts: required credentials without a value, or not declared by the project. */
+export function needsAttention(rows: SecretRow[]): number {
+  return rows.filter((r) => r.status !== 'set').length;
 }
 
 /** Per credential, on how many of the deployments' machines every variable was last placed. */

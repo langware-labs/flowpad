@@ -24,8 +24,6 @@ interface SideFeed {
 interface TicketTimeline {
   /** The grid row (1-based) of each item, by `<side>:<key>`; an item not listed is not drawn yet. */
   rowOf: Map<string, number>;
-  /** Where the team wrote while the customer side was quiet: the row their run starts on, and how many notes. */
-  teamRuns: { row: number; count: number }[];
   /** Both sides have answered. The ticket's own messages do not wait for it: they are on this machine, while the
    *  team side asks the hub, and a slow hub left the whole page blank. Its notes take their rows when they come. */
   ready: boolean;
@@ -39,7 +37,7 @@ export const timelineKey = (side: TicketSide, key: string) => `${side}:${key}`;
  * loaded one: drawn, they would sit above messages that really came first.
  */
 export function ticketTimeline(customer: SideFeed, team: SideFeed): TicketTimeline {
-  if (customer.loaded === false) return { rowOf: new Map(), teamRuns: [], ready: false };
+  if (customer.loaded === false) return { rowOf: new Map(), ready: false };
   const oldest = (feed: SideFeed) => (feed.hasOlder && feed.items.length ? feed.items[0].sortAt : -Infinity);
   const cut = Math.max(oldest(customer), oldest(team));
   const all = [
@@ -51,18 +49,8 @@ export function ticketTimeline(customer: SideFeed, team: SideFeed): TicketTimeli
     .sort((a, b) => a.item.sortAt - b.item.sortAt);
 
   const rowOf = new Map<string, number>();
-  const teamRuns: { row: number; count: number }[] = [];
-  let previous: TicketSide | null = null;
-  all.forEach(({ side, item }, index) => {
-    const row = index + 1;
-    rowOf.set(timelineKey(side, item.key), row);
-    if (side === 'team') {
-      if (previous === 'team') teamRuns[teamRuns.length - 1].count += 1;
-      else teamRuns.push({ row, count: 1 });
-    }
-    previous = side;
-  });
-  return { rowOf, teamRuns, ready: team.loaded !== false };
+  all.forEach(({ side, item }, index) => rowOf.set(timelineKey(side, item.key), index + 1));
+  return { rowOf, ready: team.loaded !== false };
 }
 
 /** What a staffer did at one moment of a ticket. */
