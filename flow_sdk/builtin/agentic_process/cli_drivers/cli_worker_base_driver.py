@@ -665,18 +665,44 @@ async def _process_project(process: "AgenticProcess"):
     return project
 
 
+async def _process_project_cached(process: "AgenticProcess"):
+    """Reuse the project ``get_project()`` just fetched when it still matches ``process.project_id``."""
+    from flow_sdk.foreground import get_scoped_read_cache  # noqa: PLC0415
+
+    project_id = getattr(process, "project_id", None)
+    cached = getattr(process, "__dict__", {}).get("_project_entity")
+    if cached is not None and getattr(cached, "id", None) == project_id:
+        return cached
+    _cache = get_scoped_read_cache()
+    _cache_key = ("_process_project", str(getattr(process, "id", "") or ""), str(project_id or ""))
+    if _cache is not None and _cache_key in _cache:
+        return _cache[_cache_key]
+    resolved = await _process_project(process)
+    if _cache is not None:
+        _cache[_cache_key] = resolved
+    return resolved
+
+
 async def credentials_prompt_block(process: "AgenticProcess") -> str | None:
     """The "Credentials:" block a worker's system-prompt file carries: ``flow credentials list`` for the
     process's project — names, variables, available — and where the values are (this machine's environment).
     None when the project declares no credential. Never a value."""
     from flow_sdk.builtin.credential_listing import listing, prompt_block  # noqa: PLC0415
+    from flow_sdk.builtin.credential_resolver import credentials_in_scope  # noqa: PLC0415
     from flow_sdk.builtin.credential_status import credentials_status  # noqa: PLC0415
 
-    project = await _process_project(process)
+    project = await _process_project_cached(process)
     if project is None:
         return None
     try:
-        status = await credentials_status(project, str(getattr(process, "deployment_id", "") or ""), sign_ins=False)
+        pairs = await credentials_in_scope(project)
+        # ``listing(..., scope="project")`` emits only project-scoped credentials.
+        # Skip vault/git/deployment probing when the project declares none.
+        if not any(scope.scope == "project" for _, scope in pairs):
+            return None
+        status = await credentials_status(
+            project, str(getattr(process, "deployment_id", "") or ""), sign_ins=False, pairs=pairs
+        )
     except Exception:
         logger.exception("AgenticProcess %s: could not list the project's credentials", process.id)
         return None

@@ -290,6 +290,7 @@ class PtyActionsMixin:
         on_exit: Callable[[int | None], None] | None = None,
         spawn_args: list[str] | None = None,
         extra_env: dict[str, str] | None = None,
+        _caller_will_save_shell: bool = False,
     ) -> bool:
         """Start a PTY session for machine use with proper output routing.
 
@@ -365,6 +366,15 @@ class PtyActionsMixin:
         # `pty` toplog: last time a delayed-output line was logged (≤1/s).
         slow_output_logged_at = [0.0]
 
+        def _feed(queue: asyncio.Queue, item: bytes | tuple[int, bytes]) -> None:
+            try:
+                if queue.maxsize == 0:
+                    main_loop.call_soon_threadsafe(queue.put_nowait, item)
+                else:
+                    asyncio.run_coroutine_threadsafe(queue.put(item), main_loop)
+            except RuntimeError:
+                pass
+
         def on_pty_output(data: bytes):
             with output_lock:
                 if not session_state_holder:
@@ -386,14 +396,16 @@ class PtyActionsMixin:
                 ss = session_state_holder[0]
                 if ss.pty_stream_file:
                     ss.pty_stream_file.write(data, seq)
-                # Feed Pty.output() iterators
-                for _q in ss.output_queues:
-                    asyncio.run_coroutine_threadsafe(_q.put(data), main_loop)
+                # Feed Pty.output() iterators — unbounded queues use put_nowait via
+                # call_soon_threadsafe to avoid allocating a coroutine + Future + Task
+                # on the main loop for every PTY read chunk across dozens of live PTYs.
+                for _q in list(ss.output_queues):
+                    _feed(_q, data)
                 # Composer readiness subscribes before taking a disk snapshot.
                 # Carry seq so it can discard chunks already present in that
                 # snapshot without duplicating a split marker (A + A + B).
-                for _q in ss.sequenced_output_queues:
-                    asyncio.run_coroutine_threadsafe(_q.put((seq, data)), main_loop)
+                for _q in list(ss.sequenced_output_queues):
+                    _feed(_q, (seq, data))
 
             async def get_and_send():
                 if toplog.is_on("pty"):
@@ -418,7 +430,13 @@ class PtyActionsMixin:
                 elif not current_session:
                     logging.debug(f"[PTY] on_pty_output (machine): session {current_pty_key} not found in manager")
 
-            if not main_loop.is_closed():
+            # Avoid waking the asyncio event loop on every PTY chunk when no
+            # WebSocket client is attached to this session. Output is already
+            # persisted to ``pty_stream_file`` above, so a client that attaches
+            # later replays from disk without losing any bytes.
+            if not main_loop.is_closed() and (
+                not session_state_holder or session_state_holder[0].attached_connections
+            ):
                 asyncio.run_coroutine_threadsafe(get_and_send(), main_loop)
 
         # Create PTY via provider with proper output callback
@@ -479,6 +497,8 @@ class PtyActionsMixin:
                 pid = provider_session_data.get("pid") if isinstance(provider_session_data, dict) else None
                 if pid is not None:
                     patch["process_id"] = str(pid)
+                if existing_record.__dict__.get("status") != ShellStatus.RUNNING.value:
+                    patch["status"] = ShellStatus.RUNNING.value
                 if patch:
                     existing_record.save_metadata(patch)
                 record = existing_record
@@ -486,8 +506,9 @@ class PtyActionsMixin:
             # Create PtyStreamFile at the record's pty stream path. Initial
             # winsize goes in the framed header — replay interprets output at
             # the recorded sizes (resize frames are appended on every change).
+            stream_path = shell_pty_stream_path(record.id, record.__dict__.get("pty_pid"))
             pty_stream_file = PtyStreamFile(
-                path=shell_pty_stream_path(record.id, record.__dict__.get("pty_pid")),
+                path=stream_path,
                 cols=cols,
                 rows=rows,
             )
@@ -499,7 +520,7 @@ class PtyActionsMixin:
             # Off the loop: it parses every frame of the file, ~0.1 s for a long session's
             # 17 MB, and every other request waited behind each terminal open. Not a tail
             # read: files written before seqs were resumed are not monotonic.
-            persisted_max = await asyncio.to_thread(pty_stream_file.max_seq)
+            persisted_max = await asyncio.to_thread(pty_stream_file.max_seq) if stream_path.exists() else 0
             if persisted_max > session_state.seq:
                 session_state.seq = persisted_max
             # A previous process may have died fullscreen (alternate screen,
@@ -525,27 +546,52 @@ class PtyActionsMixin:
                 from flow_sdk.core.entity.entity_model import Entity
 
                 if _re.match(rf"^{UUID_PATTERN}$", str(record.id), _re.I):
-                    was_new = await Shell.get_one({"id": record.id}) is None
-                    shell = await Shell.from_record(record)
-                    if shell:
+                    from flow_sdk.foreground import get_scoped_read_cache
+
+                    _rcache = get_scoped_read_cache()
+                    existing_shell = _rcache.get(("shell_by_id", str(record.id))) if _rcache is not None else None
+                    if existing_shell is None:
+                        existing_shell = await Shell.get_by_id(record.id)
+                    cn_parts = str(self.typeid).split("-", 1)
+                    cn_id = cn_parts[1] if len(cn_parts) == 2 else str(self.typeid)
+                    if existing_shell is not None:
+                        shell = existing_shell
                         changed = False
-                        if was_new:
-                            shell.tab_order = await Shell.next_tab_order()
+                        pty_pid = record.__dict__.get("pty_pid") or shell_id
+                        if pty_pid and shell.pty_pid != pty_pid:
+                            shell.pty_pid = pty_pid
                             changed = True
-                        cn_parts = str(self.typeid).split("-", 1)
-                        cn_id = cn_parts[1] if len(cn_parts) == 2 else str(self.typeid)
-                        if cn_id and not shell.compute_node_id:
+                        needs_cn_bind = bool(cn_id and not shell.compute_node_id)
+                        if needs_cn_bind:
                             shell.compute_node_id = cn_id
                             changed = True
                         if shell.status != ShellStatus.RUNNING.value:
                             shell.status = ShellStatus.RUNNING.value
                             changed = True
-                        if changed:
+                        # ``create_pty()`` is called by ``Shell.start_pty()``, which
+                        # immediately stamps status=running, pty_pid=self.id, and
+                        # calls ``await self.save()`` right after we return. Skip the
+                        # redundant duplicate write unless we backfilled compute_node_id.
+                        if changed and (not _caller_will_save_shell or needs_cn_bind):
                             await shell.save()
+                    else:
+                        shell = await Shell.from_record(record)
+                        if shell:
+                            shell.tab_order = await Shell.next_tab_order()
+                            if cn_id and not shell.compute_node_id:
+                                shell.compute_node_id = cn_id
+                            if shell.status != ShellStatus.RUNNING.value:
+                                shell.status = ShellStatus.RUNNING.value
+                            await shell.save()
+                    if shell:
                         try:
-                            cn = await Entity.get_by_typeid(self.typeid)
-                            if cn:
-                                await cn.attach_child(shell.typeid)
+                            cn = self if isinstance(self, Entity) else await Entity.get_by_typeid(self.typeid)
+                            if (
+                                cn
+                                and shell.__dict__.get("_attached_to_compute_node_id") != str(cn.id)
+                                and shell.__dict__.get("_pending_attach_cn") is None
+                            ):
+                                await cn.attach_child(shell)
                         except Exception as _e_attach:
                             logging.debug(f"[PTY] attach shell to compute node failed: {_e_attach}")
             except Exception as e_shell:
@@ -602,6 +648,7 @@ class PtyActionsMixin:
             on_exit=on_exit,
             spawn_args=spawn_args,
             extra_env=extra_env,
+            _caller_will_save_shell=True,
         )
         if not success:
             raise RuntimeError(f"Failed to create PTY session for shell {shell_id}")

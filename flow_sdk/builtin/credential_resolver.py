@@ -61,6 +61,12 @@ async def credentials_in_scope(project: Optional["Project"]) -> CredentialPairs:
     from flow_sdk.builtin.asset_placement import root_for_scope  # noqa: PLC0415
     from flow_sdk.builtin.credential import Credential  # noqa: PLC0415
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+    from flow_sdk.foreground import get_scoped_read_cache  # noqa: PLC0415
+
+    _cache = get_scoped_read_cache()
+    _cache_key = ("credentials_in_scope", str(getattr(project, "id", "") or ""))
+    if _cache is not None and _cache_key in _cache:
+        return list(_cache[_cache_key])
 
     user = user_scope()
     # Credential folders are REPO assets, written under the REPO user root (the instance dir on
@@ -85,7 +91,10 @@ async def credentials_in_scope(project: Optional["Project"]) -> CredentialPairs:
             and _declared_under(spec, proj)
         ):
             projects.append((spec, proj))
-    return users + projects
+    result = users + projects
+    if _cache is not None:
+        _cache[_cache_key] = list(result)
+    return result
 
 
 def _declared_under(spec: "Credential", scope: CredentialScope) -> bool:
@@ -276,14 +285,29 @@ async def resolve_attached_secrets(
     A variable the deployment points at a vault (``secrets.active.VAULT_REFS_VAR``,
     the deploy's vault choice) is read from that vault and wins over a stored value.
     """
+    from flow_sdk.foreground import get_scoped_read_cache  # noqa: PLC0415
     from flow_sdk.secrets.active import read_deployment_refs  # noqa: PLC0415
+
+    _cache = get_scoped_read_cache() if placement is None else None
+    _cache_key = (
+        ("resolve_attached_secrets", str(getattr(project, "id", "") or ""), str(getattr(process, "deployment_id", "") or ""))
+        if _cache is not None
+        else None
+    )
+    if _cache is not None and _cache_key in _cache:
+        return dict(_cache[_cache_key])
 
     declared = await declared_vars(project)
     if not declared:
+        if _cache is not None:
+            _cache[_cache_key] = {}
         return {}
     only = await attached_env_vars_for(project)
     placement = placement or await placement_for(process)
     values = await resolve_project_secrets(project, only=only, declared=declared, placement=placement)
     allowed = None if only is None else set(only)
     names = [name for name in declared if allowed is None or name in allowed]
-    return {**values, **await read_deployment_refs(project, names, placement=placement, declared=declared)}
+    resolved = {**values, **await read_deployment_refs(project, names, placement=placement, declared=declared)}
+    if _cache is not None:
+        _cache[_cache_key] = dict(resolved)
+    return resolved

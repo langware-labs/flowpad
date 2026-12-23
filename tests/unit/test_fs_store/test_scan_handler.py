@@ -8,16 +8,17 @@ event emission, and scan_log writes.
 from __future__ import annotations
 
 import time
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from flow_sdk.builtin.faas.fs_records_actions import FsRecordsActionsMixin
 from flow_sdk.builtin.faas.in_process_activity import InProcessActivity
+from flow_sdk.fs_store import record_paths
 from flow_sdk.fs_store.fs_ref import FSRef
 from flow_sdk.fs_store.indexer import (
     PROGRESS_TEXT_COMPLETE,
-    FSIndexer,
     IndexProgressTable,
     TypeProgressRow,
     index_log,
@@ -188,6 +189,21 @@ async def test_scan_handler_emits_table_snapshots(captured_progress):
     assert final["current"] is None
 
 
+def _record_shadow_types_read(records_root: Path, monkeypatch, types: list[RecordType]) -> set[str]:
+    """One indexed record per type under *records_root*; returns the set filled with each type the diff reads."""
+    for record_type in types:
+        (records_root / str(record_type) / "gone-id").mkdir(parents=True)
+    read: set[str] = set()
+
+    def is_record_dir(path: Path) -> bool:
+        read.add(path.parent.name)
+        return True
+
+    monkeypatch.setattr(record_paths, "get_default_records_root", lambda: records_root)
+    monkeypatch.setattr(record_paths, "is_record_dir", is_record_dir)
+    return read
+
+
 @pytest.mark.asyncio
 async def test_typed_scan_projects_and_diffs_only_terminal_type(
     tmp_path,
@@ -245,20 +261,14 @@ async def test_typed_scan_projects_and_diffs_only_terminal_type(
     monkeypatch.setattr(handler, "_resolve_scoped_roots", scoped_roots)
     identity_types: list[RecordType] = []
 
-    def ref_id(ref):
+    def ref_id(ref, **_kwargs):
         identity_types.append(ref.record_type)
         return f"{ref.record_type}-id"
 
     monkeypatch.setattr(handler, "_ref_id", ref_id)
 
-    def discover(type_names):
-        captured["diff_types"] = set(type_names)
-        return {}
-
-    monkeypatch.setattr(
-        FSIndexer,
-        "_discover_records_dir_ids",
-        staticmethod(discover),
+    captured["diff_types"] = _record_shadow_types_read(
+        tmp_path / "records", monkeypatch, [RecordType.SKILL, RecordType.CLAUDE_SESSION]
     )
 
     def append_scan(**kwargs):
@@ -283,6 +293,7 @@ async def test_typed_scan_projects_and_diffs_only_terminal_type(
     assert identity_types == [RecordType.SKILL, RecordType.SKILL]
     assert response.data["type"] == "skill"
     assert response.data["count"] == 1
+    assert response.data["orphan"] == 1
     assert captured["scan_log"]["type_name"] == "skill"
     assert captured["activity_alive"] is True
     assert captured["terminal_seen_during_postprocess"] is False
@@ -299,22 +310,14 @@ def test_typed_non_indexable_scan_is_projected_but_not_diffed(
     handler = _Handler()
     identity_types: list[RecordType] = []
 
-    def project_identity(ref):
+    def project_identity(ref, **_kwargs):
         identity_types.append(ref.record_type)
         return None
 
     monkeypatch.setattr(handler, "_ref_id", project_identity)
     captured: dict[str, Any] = {}
 
-    def discover(type_names):
-        captured["diff_types"] = set(type_names)
-        return {}
-
-    monkeypatch.setattr(
-        FSIndexer,
-        "_discover_records_dir_ids",
-        staticmethod(discover),
-    )
+    captured["diff_types"] = _record_shadow_types_read(tmp_path / "records", monkeypatch, [RecordType.FOLDER])
     monkeypatch.setattr(index_log, "append_scan", lambda **kwargs: "now")
 
     response = handler._project_fs_records_scan(

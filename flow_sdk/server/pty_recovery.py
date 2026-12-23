@@ -415,10 +415,15 @@ async def start_recovery_task(interval_seconds: int = 5) -> None:
         return
 
     async def _loop() -> None:
+        from flow_sdk.foreground import mark_background_task, yield_to_foreground  # noqa: PLC0415
+
+        mark_background_task()
         logger.info("pty-recovery: watchdog started (interval %ss)", interval_seconds)
         while True:
             try:
+                await yield_to_foreground()
                 await run_pty_recovery()
+                await yield_to_foreground()
                 await asyncio.to_thread(worker_identity.note_descendants)
                 await asyncio.sleep(interval_seconds)
             except asyncio.CancelledError:

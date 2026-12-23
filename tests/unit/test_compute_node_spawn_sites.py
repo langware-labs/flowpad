@@ -92,6 +92,10 @@ async def test_scan_create_process_fresh_path_constructs_with_post_refactor_fiel
             self.type = "agentic_process"
             self.shell_id = None
 
+        @staticmethod
+        def get_type() -> str:
+            return "agentic_process"
+
         async def save(self, owner=None):
             captured["__saved_owner"] = owner
 

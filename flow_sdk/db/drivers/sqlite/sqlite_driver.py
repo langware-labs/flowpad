@@ -1,7 +1,9 @@
 """SQLAlchemy/SQLite database driver for FlowPad testing."""
 
+import asyncio
 import functools
 import json
+import weakref
 
 DEFAULT_BROWSE_LIMIT = 20
 import logging
@@ -18,6 +20,7 @@ from typing import (
     AsyncIterator,
     Awaitable,
     Callable,
+    ClassVar,
     Dict,
     List,
     Literal,
@@ -29,7 +32,7 @@ from typing import (
 
 from fastapi import HTTPException
 from pydantic import TypeAdapter
-from sqlalchemy import and_, asc, case, delete, desc, exists, func, literal_column, or_, select, text, true, update
+from sqlalchemy import Integer, and_, asc, case, delete, desc, exists, func, literal_column, or_, select, text, true, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
@@ -88,11 +91,30 @@ def _asset_ref_under_sql(roots, prefix: str, bindings: dict) -> str:
         )
     return " OR ".join(parts)
 
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True, slots=True)
+class _CachedEntityRow:
+    """Detached read-only snapshot of an ``EntitySchema`` row for ``scoped_read_cache``."""
+
+    id: str
+    type: str
+    namespace: str | None
+    key: str | None
+    uname: str | None
+    type_uname: str | None
+    created_by: str | None
+    created_date: datetime | None
+    updated_by: str | None
+    updated_date: datetime | None
+    created_through: str | None
+    updated_through: str | None
+    data: str | None
+
+
 class TransactionHandler:
     pass
-
-
-from dataclasses import dataclass
 
 from .connection import (
     Base,
@@ -496,6 +518,90 @@ class SQLiteDBDriver(DBDriver):
         # Callers passing explicit ``DBConfig(database=...)`` keep their
         # override across close/reopen cycles.
         self._database_was_lazy: bool = not bool(self.config.database)
+        # Per-event-loop in-process writer serializer: SQLite allows only one
+        # writer at a time anyway, and letting pooled connections race on C-level
+        # BEGIN IMMEDIATE triggers sqliteDefaultBusyCallback's 1..100ms sleep
+        # ladder. Serializing in Python wakes the next writer in <0.1ms on commit
+        # and prioritizes foreground HTTP requests ahead of background writers.
+        self._write_locks: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, Any] = weakref.WeakKeyDictionary()
+        # Per-driver high-water cache for monotonic integer JSON fields (e.g. Shell.tab_order).
+        self._max_json_int_cache: dict[tuple[str, str], int] = {}
+        # Per-driver write-invalidated read cache for tiny, hot config/singleton types.
+        self._hot_row_cache: dict[tuple[str, str, str], _CachedEntityRow] = {}
+        self._hot_list_cache: dict[tuple[str, str], tuple[tuple[_CachedEntityRow, ...], int]] = {}
+
+    _HOT_ROW_TYPES: ClassVar[frozenset[str]] = frozenset({"compute_node", "project", "capability", "llm_endpoint", "credential"})
+    _HOT_LIST_TYPES: ClassVar[frozenset[str]] = frozenset({"llm_endpoint", "credential"})
+
+    def _in_write_tx(self) -> bool:
+        try:
+            from flow_sdk.request_context.methods import get_current_transaction  # noqa: PLC0415
+
+            if get_current_transaction() is not None:
+                return True
+        except Exception:
+            pass
+        standalone = _standalone_session_var.get()
+        return standalone is not None and not standalone.info.get("flow_reader")
+
+    @staticmethod
+    def _to_cached_row(row: "EntitySchema | _CachedEntityRow") -> "_CachedEntityRow":
+        if isinstance(row, _CachedEntityRow):
+            return row
+        return _CachedEntityRow(
+            id=str(row.id),
+            type=str(row.type),
+            namespace=row.namespace,
+            key=row.key,
+            uname=row.uname,
+            type_uname=row.type_uname,
+            created_by=row.created_by,
+            created_date=row.created_date,
+            updated_by=row.updated_by,
+            updated_date=row.updated_date,
+            created_through=row.created_through,
+            updated_through=row.updated_through,
+            data=row.data,
+        )
+
+    def _invalidate_hot_caches(self, entity_type: str | None = None, *, clear_max_int: bool = False) -> None:
+        if entity_type is None:
+            self._hot_row_cache.clear()
+            self._hot_list_cache.clear()
+            if clear_max_int:
+                self._max_json_int_cache.clear()
+            return
+        et = entity_type.lower()
+        if et in self._HOT_ROW_TYPES:
+            for k in [k for k in self._hot_row_cache if k[0] == et]:
+                self._hot_row_cache.pop(k, None)
+        if et in self._HOT_LIST_TYPES:
+            for k in [k for k in self._hot_list_cache if k[0] == et]:
+                self._hot_list_cache.pop(k, None)
+        if clear_max_int:
+            for k in [k for k in self._max_json_int_cache if k[0] == et]:
+                self._max_json_int_cache.pop(k, None)
+
+    def _note_saved_int_fields(self, entity_type: str, data_dict: dict | None) -> None:
+        if not data_dict or not self._max_json_int_cache:
+            return
+        et = entity_type.lower()
+        for (cached_type, field_name), cur_max in list(self._max_json_int_cache.items()):
+            if cached_type != et:
+                continue
+            val = data_dict.get(field_name)
+            if isinstance(val, int) and not isinstance(val, bool) and val > cur_max:
+                self._max_json_int_cache[(cached_type, field_name)] = val
+
+    def _get_write_lock(self):
+        from flow_sdk.foreground import PriorityAsyncLock  # noqa: PLC0415
+
+        loop = asyncio.get_running_loop()
+        lock = self._write_locks.get(loop)
+        if lock is None:
+            lock = PriorityAsyncLock()
+            self._write_locks[loop] = lock
+        return lock
 
     # ==================== Connection Management ====================
 
@@ -528,7 +634,12 @@ class SQLiteDBDriver(DBDriver):
         # ``DBConfig.pooled=False`` opts out; see there for who needs that.
         if self.config.pooled:
             self.engine = create_async_engine(
-                url, echo=False, poolclass=AsyncAdaptedQueuePool, pool_size=2, max_overflow=8
+                url,
+                echo=False,
+                poolclass=AsyncAdaptedQueuePool,
+                pool_size=6,
+                max_overflow=8,
+                pool_reset_on_return=None,
             )
         else:
             self.engine = create_async_engine(url, echo=False, poolclass=NullPool)
@@ -724,6 +835,7 @@ class SQLiteDBDriver(DBDriver):
 
     async def close(self):
         """Close database connection and ensure worker threads stop."""
+        self._invalidate_hot_caches(None, clear_max_int=True)
         if self.engine:
             # Null both references synchronously BEFORE the await on dispose().
             # engine.dispose() yields the event loop; if another coroutine ran
@@ -1337,6 +1449,8 @@ class SQLiteDBDriver(DBDriver):
                 {**bindings, "context_type": CONTEXT_TYPE},
             )
             result = await session.execute(text(f"DELETE FROM entities WHERE {where_clause}"), bindings)
+            self._scoped_cache_clear_driver()
+            self._invalidate_hot_caches(type_name, clear_max_int=True)
             return result.rowcount or 0
 
     async def entity_metas_for_project(self, project_id: str) -> list[dict]:
@@ -1508,27 +1622,121 @@ class SQLiteDBDriver(DBDriver):
             session = factory()
             if not write:
                 session.info["flow_reader"] = True
-        async with session:
-            token = _standalone_session_var.set(session)
-            try:
-                yield session
-                await session.commit()
-            except Exception:
-                session.info.pop(_AFTER_COMMIT_KEY, None)
-                await session.rollback()
-                raise
-            finally:
-                _standalone_session_var.reset(token)
+        write_lock = self._get_write_lock() if write else nullcontext()
+        async with write_lock:
+            async with session:
+                token = _standalone_session_var.set(session)
+                try:
+                    yield session
+                    if write:
+                        await session.commit()
+                except Exception:
+                    session.info.pop(_AFTER_COMMIT_KEY, None)
+                    if write:
+                        await session.rollback()
+                    raise
+                finally:
+                    _standalone_session_var.reset(token)
         await _run_commit_callbacks(session)
 
     # ==================== Entity CRUD ====================
 
+    async def max_json_int_field(self, entity_type: str, field_name: str) -> int:
+        """Return ``MAX(CAST(json_extract(data, '$.<field>') AS INTEGER))`` (or 0) for ``entity_type``."""
+        if not field_name.replace("_", "").isalnum():
+            raise ValueError(f"Invalid field name: {field_name!r}")
+        et = entity_type.lower()
+        key = (et, field_name)
+        if key in self._max_json_int_cache and not self._in_write_tx():
+            return self._max_json_int_cache[key]
+        async with self._session_ctx(write=False) as session:
+            result = await session.execute(
+                select(
+                    func.coalesce(
+                        func.max(func.cast(func.json_extract(EntitySchema.data, f"$.{field_name}"), Integer)),
+                        0,
+                    )
+                ).where(EntitySchema.type == entity_type)
+            )
+            value = int(result.scalar_one_or_none() or 0)
+            if not self._in_write_tx():
+                self._max_json_int_cache[key] = max(self._max_json_int_cache.get(key, 0), value)
+            return value
+
+    async def allocate_json_int_field(self, entity_type: str, field_name: str) -> int:
+        """O(1) monotonic allocator for integer JSON fields (e.g. Shell.tab_order).
+
+        Seeds once from SQLite via ``max_json_int_field`` per driver instance and
+        increments in-memory so concurrent/rapid spawns avoid O(N) table scans
+        and never hand out duplicate slots.
+        """
+        et = entity_type.lower()
+        key = (et, field_name)
+        cur = self._max_json_int_cache.get(key)
+        if cur is None:
+            cur = await self.max_json_int_field(entity_type, field_name)
+        next_val = cur + 1
+        self._max_json_int_cache[key] = next_val
+        return next_val
+
+    def _scoped_cache_put(self, row: "EntitySchema | _CachedEntityRow") -> None:
+        from flow_sdk.foreground import get_scoped_read_cache  # noqa: PLC0415
+
+        cache = get_scoped_read_cache()
+        if cache is None:
+            return
+        snap = self._to_cached_row(row)
+        driver_key = id(self)
+        id_key = ("sqlite_row_by_id", driver_key, snap.id)
+        prev = cache.get(id_key)
+        if isinstance(prev, _CachedEntityRow) and prev.uname and (prev.uname != snap.uname or prev.type != snap.type):
+            cache.pop(("sqlite_row_by_uname", driver_key, prev.type, prev.uname), None)
+        cache[id_key] = snap
+        if snap.uname:
+            cache[("sqlite_row_by_uname", driver_key, snap.type, snap.uname)] = snap
+
+    def _scoped_cache_evict(self, *entity_ids: str) -> None:
+        from flow_sdk.foreground import get_scoped_read_cache  # noqa: PLC0415
+
+        cache = get_scoped_read_cache()
+        if cache is None:
+            return
+        driver_key = id(self)
+        for eid in entity_ids:
+            prev = cache.pop(("sqlite_row_by_id", driver_key, str(eid)), None)
+            if isinstance(prev, _CachedEntityRow) and prev.uname:
+                cache.pop(("sqlite_row_by_uname", driver_key, prev.type, prev.uname), None)
+
+    def _scoped_cache_clear_driver(self) -> None:
+        from flow_sdk.foreground import get_scoped_read_cache  # noqa: PLC0415
+
+        cache = get_scoped_read_cache()
+        if cache is None:
+            return
+        driver_key = id(self)
+        for k in [k for k in cache if isinstance(k, tuple) and len(k) >= 2 and k[1] == driver_key]:
+            cache.pop(k, None)
+
     async def save(self, entity: DBBaseRecord, owner: TypeId | None = None) -> DBBaseRecord:
         """Save entity (create or update)."""
+        from flow_sdk.foreground import get_scoped_read_cache  # noqa: PLC0415
+
         async with self._session_ctx() as session:
             if PROVEN_NEW_ROW.get() == str(entity.id):
                 entity._inserted = True
                 return await self._create_entity(entity, owner, session)
+            cache = get_scoped_read_cache()
+            cached = (
+                cache.get(("sqlite_row_by_id", id(self), str(entity.id)))
+                if cache is not None
+                else None
+            )
+            if isinstance(cached, _CachedEntityRow):
+                if not entity.created_by:
+                    entity.created_by = cached.created_by
+                if not entity.created_date:
+                    entity.created_date = cached.created_date
+                return await self._update_entity(entity, session, stored=cached.data)
             # Check if entity exists by ID
             result = await session.execute(select(EntitySchema).where(EntitySchema.id == entity.id))
             existing = result.scalar_one_or_none()
@@ -1586,6 +1794,11 @@ class SQLiteDBDriver(DBDriver):
             )
             setattr(current, field_name, value)
             current._dirty = False
+            self._scoped_cache_evict(entity_id)
+            et = getattr(current, "type", None) or current.get_type()
+            self._invalidate_hot_caches(et)
+            if field_name == "tab_order":
+                self._note_saved_int_fields(et, {"tab_order": value})
             return current, True
 
     async def stamp_tab_orders(self, orders: dict[str, int]) -> set[str]:
@@ -1634,6 +1847,8 @@ class SQLiteDBDriver(DBDriver):
                 )
                 .execution_options(synchronize_session=False)
             )
+            self._scoped_cache_evict(*todo)
+            self._invalidate_hot_caches(None, clear_max_int=True)
             return set(todo)
 
     async def stamp_last_active_at(self, entity_id: str, timestamp_ms: int) -> tuple[DBBaseRecord | None, bool]:
@@ -1730,6 +1945,10 @@ class SQLiteDBDriver(DBDriver):
 
             setattr(current, field_name, value)
             current._dirty = False
+            self._scoped_cache_evict(entity_id)
+            self._invalidate_hot_caches(entity_type)
+            if field_name == "tab_order":
+                self._note_saved_int_fields(entity_type, {"tab_order": value})
             return current, True
 
     async def compare_and_set_data_field(
@@ -1813,9 +2032,12 @@ class SQLiteDBDriver(DBDriver):
                 data=func.json_set(func.coalesce(EntitySchema.data, "{}"), *arguments),
             ))
             current._dirty = False
+            self._scoped_cache_evict(entity_id)
+            self._invalidate_hot_caches(entity_type)
+            self._note_saved_int_fields(entity_type, values)
             return current, True
 
-    async def _preserve_managed_data_fields(self, entity, session: AsyncSession) -> None:
+    async def _preserve_managed_data_fields(self, entity, session: AsyncSession, stored: Any = _UNSET) -> None:
         """A type's service-owned fields survive stale ordinary and bulk saves.
 
         Read under the SAME writer transaction as the following UPDATE. A
@@ -1832,8 +2054,11 @@ class SQLiteDBDriver(DBDriver):
         field_policy = getattr(entity, "preserved_fields_on_save", None)
         if field_policy is None:
             return
-        result = await session.execute(select(EntitySchema.data).where(EntitySchema.id == entity.id))
-        raw = result.scalar_one_or_none()
+        if stored is not _UNSET:
+            raw = stored
+        else:
+            result = await session.execute(select(EntitySchema.data).where(EntitySchema.id == entity.id))
+            raw = result.scalar_one_or_none()
         current_data = json.loads(raw) if isinstance(raw, str) else (raw or {})
         preserved = field_policy(current_data)
         if not preserved:
@@ -1896,9 +2121,14 @@ class SQLiteDBDriver(DBDriver):
             # For users without an explicit owner, create self-loop relationship
             await self._create_owner_relationship(entity, entity.typeid)
 
+        self._scoped_cache_put(schema)
+        self._invalidate_hot_caches(schema.type)
+        if self._max_json_int_cache and schema.data:
+            data = json.loads(schema.data) if isinstance(schema.data, str) else schema.data
+            self._note_saved_int_fields(schema.type, data)
         return entity
 
-    async def _update_entity(self, entity: DBBaseRecord, session: AsyncSession, stored: str | None = None) -> DBBaseRecord:
+    async def _update_entity(self, entity: DBBaseRecord, session: AsyncSession, stored: Any = _UNSET) -> DBBaseRecord:
         """Update an existing entity. Outer _session_ctx drives commit."""
         # A row only reaches here after ``save()`` has SELECTed it and confirmed
         # it exists, so a null ``created_by`` is NOT a create-on-existing
@@ -1911,13 +2141,15 @@ class SQLiteDBDriver(DBDriver):
         if not hasattr(entity, "created_by"):
             raise HTTPException(status_code=400, detail=f"Entity with ID {entity.id} already exists")
 
-        await self._preserve_managed_data_fields(entity, session)
+        await self._preserve_managed_data_fields(entity, session, stored=stored)
         self.apply_update_fields(entity)
 
         # Get data dict for dynamic fields
         data_dict = self._get_entity_data_dict(entity)
 
         entity_type = (entity.type or entity.get_type()).lower()
+        type_uname = self._compute_type_uname(entity_type, entity.uname)
+        data_json = json.dumps(data_dict, cls=SafeJSONEncoder) if data_dict else None
         try:
             await session.execute(
                 update(EntitySchema)
@@ -1927,17 +2159,36 @@ class SQLiteDBDriver(DBDriver):
                     namespace=entity.namespace,
                     key=entity.key,
                     uname=entity.uname,
-                    type_uname=self._compute_type_uname(entity_type, entity.uname),
+                    type_uname=type_uname,
                     created_by=entity.created_by,
                     created_date=entity.created_date,
                     updated_by=entity.updated_by,
                     updated_date=entity.updated_date,
                     created_through=entity.created_through,
                     updated_through=entity.updated_through,
-                    data=json.dumps(data_dict, cls=SafeJSONEncoder) if data_dict else None,
+                    data=data_json,
                 )
             )
-            await sync_context_rows(session, entity, stored, data_dict)
+            await sync_context_rows(session, entity, None if stored is _UNSET else stored, data_dict)
+            self._scoped_cache_put(
+                _CachedEntityRow(
+                    id=str(entity.id),
+                    type=entity_type,
+                    namespace=entity.namespace,
+                    key=entity.key,
+                    uname=entity.uname,
+                    type_uname=type_uname,
+                    created_by=entity.created_by,
+                    created_date=entity.created_date,
+                    updated_by=entity.updated_by,
+                    updated_date=entity.updated_date,
+                    created_through=entity.created_through,
+                    updated_through=entity.updated_through,
+                    data=data_json,
+                )
+            )
+            self._invalidate_hot_caches(entity_type)
+            self._note_saved_int_fields(entity_type, data_dict)
             return entity
         except Exception as e:
             logger.error(f"sqllite Error updating entity {entity.id}: {e}")
@@ -2031,6 +2282,8 @@ class SQLiteDBDriver(DBDriver):
                         .on_conflict_do_nothing(index_elements=["type_uname"])
                     )
                     await session.execute(stmt)
+        self._scoped_cache_evict(*by_id.keys())
+        self._invalidate_hot_caches(None, clear_max_int=True)
 
     async def create(self, entity: DBBaseRecord, owner: TypeId | None = None) -> DBBaseRecord:
         """Create new entity (explicit create)."""
@@ -2079,6 +2332,8 @@ class SQLiteDBDriver(DBDriver):
                 await session.execute(delete(EntitySchema).where(EntitySchema.id == entity_id))
                 deleted_ids.append(entity_id)
 
+        self._scoped_cache_evict(*deleted_ids)
+        self._invalidate_hot_caches(None, clear_max_int=True)
         return deleted_ids
 
     async def delete_by_id(self, eid: str, entity_type: str) -> bool:
@@ -2099,12 +2354,38 @@ class SQLiteDBDriver(DBDriver):
             # Delete entity and its FTS row together
             await self._fts_delete_batch(session, [eid], 500)
             await session.execute(delete(EntitySchema).where(EntitySchema.id == eid))
+            self._scoped_cache_evict(eid)
+            self._invalidate_hot_caches(entity_type, clear_max_int=True)
             return True
 
     # ==================== Entity Queries ====================
 
     async def get_by_prop(self, property_key: str, property_value: str, entity_type: str) -> Optional[DBBaseRecord]:
         """Get entity by property value."""
+        from flow_sdk.foreground import get_scoped_read_cache  # noqa: PLC0415
+
+        et = entity_type.lower()
+        cache = get_scoped_read_cache()
+        if cache is not None:
+            if property_key == "id":
+                pending = cache.get(("pending_new_entity", et, str(property_value)))
+                if pending is not None:
+                    return pending
+                cached = cache.get(("sqlite_row_by_id", id(self), str(property_value)))
+                if isinstance(cached, _CachedEntityRow):
+                    return self._schema_to_entity(cached) if cached.type == entity_type else None
+            elif property_key == "uname":
+                cached = cache.get(("sqlite_row_by_uname", id(self), entity_type, str(property_value)))
+                if isinstance(cached, _CachedEntityRow):
+                    return self._schema_to_entity(cached)
+
+        hot_eligible = et in self._HOT_ROW_TYPES and property_key in ("id", "uname") and not self._in_write_tx()
+        if hot_eligible:
+            hot = self._hot_row_cache.get((et, property_key, str(property_value)))
+            if hot is not None:
+                self._scoped_cache_put(hot)
+                return self._schema_to_entity(hot)
+
         async with self._session_ctx(write=False) as session:
             # Check if property is a direct column (excluding 'data' which is the JSON column)
             if property_key in EntitySchema.__table__.columns and property_key != "data":
@@ -2138,7 +2419,13 @@ class SQLiteDBDriver(DBDriver):
                         f"sample_ids_for_this_type={sample_ids}"
                     )
                 return None
-            return self._schema_to_entity(schema)
+            snap = self._to_cached_row(schema)
+            self._scoped_cache_put(snap)
+            if hot_eligible and not self._in_write_tx():
+                self._hot_row_cache[(et, "id", snap.id)] = snap
+                if snap.uname:
+                    self._hot_row_cache[(et, "uname", snap.uname)] = snap
+            return self._schema_to_entity(snap)
 
     async def get_by_id(self, eid: str, entity_type: str) -> Optional[DBBaseRecord]:
         """Get entity by ID."""
@@ -2228,8 +2515,29 @@ class SQLiteDBDriver(DBDriver):
             if entities_filter.limit:
                 query = query.limit(entities_filter.limit)
 
+        et_filter = (entities_filter.type or "").lower()
+        hot_list_key: tuple[str, str] | None = None
+        if (
+            fully_sql
+            and source_entity is None
+            and et_filter in self._HOT_LIST_TYPES
+            and not entities_filter.limit
+            and not entities_filter.offset
+            and not entities_filter.order_by
+            and not self._in_write_tx()
+        ):
+            hot_list_key = (et_filter, entities_filter.model_dump_json(exclude={"rows_read"}))
+            cached_list = self._hot_list_cache.get(hot_list_key)
+            if cached_list is not None:
+                snaps, cached_rows_read = cached_list
+                entities_filter.rows_read = cached_rows_read
+                return self._hydrate(snaps, "get_all")
+
         async with self._session_ctx(write=False) as session:
             schemas = (await session.execute(query)).scalars().all()
+            if hot_list_key is not None and not self._in_write_tx():
+                snaps = tuple(self._to_cached_row(s) for s in schemas)
+                self._hot_list_cache[hot_list_key] = (snaps, len(schemas))
             entities = self._hydrate(schemas, "get_all")
         # An unreadable row skipped by ``_hydrate`` still took its place in the SQL page, like a row the
         # hub hides from its reader: the offset counts it, and the caller is told how many rows were read.
@@ -3015,6 +3323,8 @@ class SQLiteDBDriver(DBDriver):
                     await session.execute(delete(EntitySchema).where(EntitySchema.id == schema.id))
 
             self.initialized_types.clear()
+            self._scoped_cache_clear_driver()
+            self._invalidate_hot_caches(None, clear_max_int=True)
 
             # Handle post-reset operations
             if reset_profile and reset_profile.create_builtin_instances:

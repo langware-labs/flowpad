@@ -586,12 +586,14 @@ class DBEntity(DBBaseRecord):
         is_final_role: bool = False,
         create: bool = True,
         invitation: TypeId | None = None,
+        proven_new: bool = False,
     ) -> RoleRelationship:
         # Get the from_typeid (the entity that the role is from)
         from_typeid = to_e.typeid if isinstance(to_e, DBEntity) else to_e
 
-        # Check if this exact role relationship already exists
-        existing_role = await self._get_direct_role(from_typeid, from_role, to_role)
+        # Check if this exact role relationship already exists (skipped when the
+        # caller just minted this child entity inside the current transaction).
+        existing_role = None if proven_new else await self._get_direct_role(from_typeid, from_role, to_role)
 
         if existing_role:
             # Check if all params match the existing relationship
@@ -1023,7 +1025,13 @@ class DBEntity(DBBaseRecord):
         self_tid = str(self.typeid)
         return any(str(r.from_typeid) == self_tid for r in rels if r.from_typeid)
 
-    async def attach_child(self, child: DBEntity | TypeId, role_params: Optional[dict] = None, notify: bool = True):
+    async def attach_child(
+        self,
+        child: DBEntity | TypeId,
+        role_params: Optional[dict] = None,
+        notify: bool = True,
+        proven_new_child: bool = False,
+    ):
         if role_params is None:
             role_params = {}
 
@@ -1037,11 +1045,15 @@ class DBEntity(DBBaseRecord):
 
         # Capture BEFORE grant_role, which dedups an existing edge and so can't
         # tell us afterwards whether this attach actually added anything.
-        is_new_edge = not await self._has_child_edge(child_entity)
+        is_new_edge = True if proven_new_child else not await self._has_child_edge(child_entity)
 
         # Delegate to grant_role on child with is_child=True in role_params
         # This creates relationship FROM self TO child (parent grants role to child)
-        result = await child_entity.grant_role(self, role_params={**role_params, "is_child": True})
+        result = await child_entity.grant_role(
+            self,
+            role_params={**role_params, "is_child": True},
+            proven_new=proven_new_child,
+        )
 
         # Announce the subtree change to watchers of the PARENT — the child's own
         # save() CREATE is addressed to the child and reaches a different

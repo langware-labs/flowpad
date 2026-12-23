@@ -509,8 +509,16 @@ class ScanActionsMixin:
         from flow_sdk.builtin.agentic_process.cli_drivers import factory
         from flow_sdk.builtin.agentic_process.cli_drivers.claude import ClaudeAgentOptions
         from flow_sdk.flowpad_types.enums import ProcessKind, WorkerType
+        from flow_sdk.foreground import (
+            clear_scoped_read_cache,
+            get_scoped_read_cache,
+            scoped_read_cache,
+        )
 
         t0 = time.monotonic()
+        _read_cache_cm = scoped_read_cache() if get_scoped_read_cache() is None else None
+        if _read_cache_cm is not None:
+            _read_cache_cm.__enter__()
         try:
             request_info = get_current_request_info()
             owner = request_info.someone_typeid if request_info else None
@@ -694,6 +702,7 @@ class ScanActionsMixin:
                 from flow_sdk.instance_settings.llm_endpoint import fetch_hub_llm_endpoints  # noqa: PLC0415
 
                 await fetch_hub_llm_endpoints()
+                clear_scoped_read_cache()
                 funding = await llm_picker_view(worker_type.value, LLMScope(project_id=project_id or ""))
             toplog.log(
                 "agentic_process.load",
@@ -765,6 +774,7 @@ class ScanActionsMixin:
             elif resume_session_id:
                 cli_opts.resume = True
 
+            resolved_project = None
             # Resolve project_id from workdir prefix-match when the caller didn't
             # supply one. Otherwise AgenticProcess.get_project() falls back to
             # DB ancestry which returns the user's canonical project — not the
@@ -772,15 +782,47 @@ class ScanActionsMixin:
             if workdir and not project_id:
                 try:
                     from flow_sdk.builtin.project import Project
+                    from flow_sdk.fs_store.path_utils import canonical_posix_path, is_indexable_project_folder
 
                     projects = await Project.get_all()
                     best, best_len = None, 0
+                    local_proj = None
                     for p in projects:
+                        if getattr(p, "uname", None) == "local":
+                            local_proj = p
                         mp = getattr(p, "fs_storage_mount_path", None)
                         if mp and workdir.startswith(str(mp)) and len(str(mp)) > best_len:
                             best, best_len = p, len(str(mp))
                     if best:
                         project_id = best.id
+                        resolved_project = best
+                    elif (
+                        visible
+                        and local_proj is not None
+                        and process_type != ProcessKind.ANALYSIS
+                        and not is_indexable_project_folder(workdir)
+                    ):
+                        canon_workdir = canonical_posix_path(workdir)
+                        exact = next(
+                            (
+                                p
+                                for p in projects
+                                if getattr(p, "fs_storage_mount_path", None)
+                                and canonical_posix_path(str(p.fs_storage_mount_path)) == canon_workdir
+                            ),
+                            None,
+                        )
+                        if exact is not None:
+                            project_id = exact.id
+                            resolved_project = exact
+                        else:
+                            # Non-indexable workdir (e.g. a temp folder) with no matching
+                            # project: ``get_project()`` will skip minting and fall back
+                            # straight to ``@local``. Bind it up front from the list we
+                            # already fetched, avoiding an ancestor lookup, a ``@local``
+                            # lookup, and a post-save ``project_id`` mutation + tab reconcile.
+                            project_id = local_proj.id
+                            resolved_project = local_proj
                 except Exception:
                     pass
 
@@ -793,8 +835,27 @@ class ScanActionsMixin:
                     from flow_sdk.builtin.project import Project
 
                     proj = await Project.get_by_id(project_id)
-                    if proj is not None and proj.fs_storage_mount_path:
-                        workdir = str(proj.fs_storage_mount_path)
+                    if proj is not None:
+                        resolved_project = proj
+                        if proj.fs_storage_mount_path:
+                            workdir = str(proj.fs_storage_mount_path)
+                except Exception:
+                    pass
+
+            # When auto-starting (visible=True) with no project or workdir,
+            # ``start_pty`` → ``get_project()`` immediately binds ``@local``.
+            # Resolving it up front avoids a graph-ancestor lookup + a
+            # post-save ``project_id`` mutation (and tab-reconcile query).
+            if visible and not project_id and not workdir and process_type != ProcessKind.ANALYSIS:
+                try:
+                    from flow_sdk.builtin.project import Project
+
+                    local_proj = await Project.get_by_uname("local")
+                    if local_proj is not None:
+                        project_id = local_proj.id
+                        resolved_project = local_proj
+                        if local_proj.fs_storage_mount_path:
+                            workdir = str(local_proj.fs_storage_mount_path)
                 except Exception:
                     pass
 
@@ -819,6 +880,8 @@ class ScanActionsMixin:
                 process_type=process_type,
                 load_flowpad_assistant=load_flowpad_assistant,
             )
+            if resolved_project is not None:
+                process._project_entity = resolved_project
             if resume_session_id and not fork_session:
                 process.session_id = resume_session_id
             # Stamp provenance links before save so they ride the same write.
@@ -835,7 +898,25 @@ class ScanActionsMixin:
                         logging.debug(f"createProcess: skipping unparseable shared_context_entity {raw!r}")
                 if tids:
                     process.add_shared_context_entities(*tids, via="user")  # what the launch was opened on
-            await process.save(owner)
+            # Fresh visible launches without auxiliary pre-start writes defer the
+            # initial AgenticProcess save so ``start_pty`` commits Shell +
+            # ComputeNode child edge + AgenticProcess together in ONE SQLite write
+            # transaction instead of three separate transactions and four disk writes.
+            _defer_initial_save = bool(
+                visible
+                and not launch_title
+                and process_type != ProcessKind.ANALYSIS
+                and not (result_data and isinstance(result_data, dict))
+                and not (launch_prompt and str(launch_prompt).strip())
+            )
+            if not _defer_initial_save:
+                from flow_sdk.core.entity.entity_model import _VERIFIED_ABSENT
+
+                _absent_token = _VERIFIED_ABSENT.set({str(process.id)})
+                try:
+                    await process.save(owner)
+                finally:
+                    _VERIFIED_ABSENT.reset(_absent_token)
             if launch_title:
                 try:
                     await process.rename(launch_title)
@@ -917,15 +998,35 @@ class ScanActionsMixin:
             # claim a session_id without ever writing a JSONL, leaving the
             # next ``/prompt`` to land on a stale session and emit nothing.
             if visible:
+                from flow_sdk.foreground import get_scoped_read_cache
+
+                _pending_cache = get_scoped_read_cache() if _defer_initial_save else None
+                _pending_key = ("pending_new_entity", process.get_type().lower(), str(process.id))
+                if _pending_cache is not None:
+                    _pending_cache[_pending_key] = process
                 try:
-                    start_resp = await process.start_pty(visible=visible, terminal_theme=terminal_theme)
+                    start_resp = await process.start_pty(
+                        visible=visible,
+                        terminal_theme=terminal_theme,
+                        _already_fresh=True,
+                        _initial_save_owner=owner if _defer_initial_save else None,
+                        _defer_initial_save=_defer_initial_save,
+                    )
                 except Exception as start_err:
+                    if _defer_initial_save and not process.exist_in_db:
+                        try:
+                            await process.save(owner)
+                        except Exception:
+                            pass
                     logging.exception(f"ComputeNode {self.id} createProcess start error for {process.id}: {start_err}")
                     return _start_failure_response(
                         start_err,
                         worker_type.value,
                         ApiFailResponse(message=f"Process {process.id} created but failed to start: {start_err}"),
                     )
+                finally:
+                    if _pending_cache is not None:
+                        _pending_cache.pop(_pending_key, None)
 
                 if isinstance(start_resp, ApiFailResponse):
                     # ``_perform_open`` returns its failure with no status_code
@@ -960,6 +1061,9 @@ class ScanActionsMixin:
                 "agentic_process.load", "createProcess failed ms=%.0f error=%s", (time.monotonic() - t0) * 1000, e
             )
             return ApiFailResponse(message=str(e))
+        finally:
+            if _read_cache_cm is not None:
+                _read_cache_cm.__exit__(None, None, None)
 
     async def _scan_upsert_session_process(self) -> ApiResponse:
         """Thin POST wrapper — reads body params and delegates to the shared impl.

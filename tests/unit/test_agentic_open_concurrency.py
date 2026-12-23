@@ -38,7 +38,7 @@ async def test_concurrent_opens_spawn_exactly_one_worker():
     in_flight = 0
     overlapped = False
 
-    async def fake_perform_open(self, instruction, visible, retry=False):
+    async def fake_perform_open(self, instruction, visible, retry=False, **_kwargs):
         nonlocal in_flight, overlapped
         in_flight += 1
         try:
