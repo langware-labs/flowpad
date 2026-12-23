@@ -1277,8 +1277,13 @@ async def _sessions_in(statuses) -> list:
 async def consume_prompt(fm: "FlowMessage", someone_typeid: str) -> None:
     """Mark one inbound prompt as handled, so no drain picks it up again —
     the single writer of ``prompt_auto_handled``."""
+    prev = getattr(fm, "prompt_auto_handled", False)
     fm.prompt_auto_handled = True
-    await fm.save(someone_typeid)
+    try:
+        await fm.save(someone_typeid)
+    except BaseException:
+        fm.prompt_auto_handled = prev
+        raise
 
 
 async def release_prompt(fm: "FlowMessage", someone_typeid: str) -> None:
@@ -1527,6 +1532,10 @@ async def redrive_session_prompts(
             fm = queued[0]
             ran.add(fm.id)
             await run_session_turn(session, fm, conv, someone_typeid=someone_typeid, _locked=True)
+            if not getattr(fm, "prompt_auto_handled", False):
+                # Do not leap over an unconsumed head-of-line prompt to run later
+                # turns out of order; let the next drain pick up from here in FIFO order.
+                return
 
 
 # ── the inbound gate (receive hook) ─────────────────────────────────────────

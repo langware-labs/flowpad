@@ -255,3 +255,51 @@ async def test_messages_added_one_by_one_project_what_a_full_rebuild_does():
 
     assert advanced == (rebuilt.message_ids, rebuilt.message_count, rebuilt.attachment_count, rebuilt.updated_date)
     assert rebuilt.message_count == 5
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_concurrent_materialize_stays_on_fast_path_without_full_reprojection(monkeypatch):
+    """Burst arrivals on one conversation serialize under conversation_row_lock so
+    advance_projection stays on its O(1) fast path instead of triggering an N^2
+    project_pointers_to_entity storm."""
+    import asyncio
+    import json
+    import uuid
+
+    from flow_sdk.fs_store.operations import conversation as conv_ops
+
+    rebuilds = 0
+    orig_project = conv_ops.project_pointers_to_entity
+
+    async def _counting_project(*args, **kwargs):
+        nonlocal rebuilds
+        rebuilds += 1
+        return await orig_project(*args, **kwargs)
+
+    monkeypatch.setattr(conv_ops, "project_pointers_to_entity", _counting_project)
+
+    conv_id = str(uuid.uuid4())
+    await Conversation(id=conv_id, title="burst", remote=True, initiated_by="u").save()
+    ids = [str(uuid.uuid4()) for _ in range(5)]
+
+    await asyncio.gather(
+        *(
+            materialize_flow_message(
+                {"id": fid, "text": f"m{i}", "sender_id": "u", "sent_at": "2026-12-03T10:00:00+00:00"},
+                conv_id,
+                someone_typeid=None,
+                notify=False,
+                remote=True,
+            )
+            for i, fid in enumerate(ids)
+        )
+    )
+
+    conv = await Conversation.get_one({"id": conv_id})
+    assert conv is not None
+    stored_ids = {TypeId(p["typeid"]).id for p in json.loads(conv.message_ids or "[]")}
+    assert stored_ids == set(ids)
+    assert conv.message_count == len(ids)
+    assert rebuilds == 0, f"expected 0 full re-projections, got {rebuilds}"
+

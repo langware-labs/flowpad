@@ -273,6 +273,10 @@ class HubWsBridge:
         # an UPDATE handled before it lands finds no row. It waits for the
         # persist instead of being dropped (see the UPDATE branch).
         self._inbound_persists: dict[str, asyncio.Task] = {}
+        # Latest in-flight inbound CREATE persist per conversation, so burst
+        # arrivals for one conversation persist in arrival order instead of
+        # colliding inside materialize_flow_message / advance_projection.
+        self._conv_persist_tail: dict[str, asyncio.Task] = {}
         # Tasks mid-flight in a multi-step local action (e.g. assign_task): hold off
         # hub echo materialization so an intermediate create/update frame never
         # broadcasts a half-handed-over row to the UI before the action saves.
@@ -707,7 +711,17 @@ class HubWsBridge:
             # conversation view never re-rendered: inbound messages were
             # persisted (pointer appended) yet silently failed to appear until
             # a full reload. Correctness wins — emit both through materialize.
+            prev_conv_task = self._conv_persist_tail.get(conversation_id)
+            running_loop = asyncio.get_running_loop()
+            if prev_conv_task is not None and (prev_conv_task.done() or prev_conv_task.get_loop() is not running_loop):
+                prev_conv_task = None
+
             async def _persist_inbound() -> None:
+                if prev_conv_task is not None and not prev_conv_task.done():
+                    try:
+                        await prev_conv_task
+                    except BaseException:
+                        pass
                 try:
                     if self.conversation_materialization_suppressed(conversation_id):
                         logger.info(
@@ -859,9 +873,11 @@ class HubWsBridge:
 
             persist = asyncio.create_task(_persist_inbound())
             self._inbound_persists[fm_id] = persist
+            self._conv_persist_tail[conversation_id] = persist
             persist.add_done_callback(
-                lambda t, _id=fm_id: (
-                    self._inbound_persists.pop(_id, None) if self._inbound_persists.get(_id) is t else None
+                lambda t, _id=fm_id, _cid=conversation_id: (
+                    self._inbound_persists.pop(_id, None) if self._inbound_persists.get(_id) is t else None,
+                    self._conv_persist_tail.pop(_cid, None) if self._conv_persist_tail.get(_cid) is t else None,
                 )
             )
 

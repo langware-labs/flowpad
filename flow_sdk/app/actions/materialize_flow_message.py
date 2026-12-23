@@ -429,26 +429,27 @@ async def materialize_flow_message(
     # most one ``child_created``. notify rides the caller's flag: a live arrival
     # announces, a bulk catch-up pass does not.
     announce_child = False
-    try:
-        if fm.parent_type_id != str(conv.typeid):
-            fm.parent_type_id = str(conv.typeid)
-            with remote_reflection() if getattr(fm, "remote", False) else nullcontext():
-                await fm.save(someone_typeid, notify=False)
-        # Attach silently; announce only after the projection below carries this
-        # message. A client reacts to ``child_created`` by re-reading the
-        # conversation, so announcing at attach time hands it the pre-arrival
-        # ``message_ids`` and the silent projection write never corrects it.
-        announce_child = notify and not await conv._has_child_edge(fm)
-        await conv.attach_child(fm, notify=False)
-    except Exception as e:  # noqa: BLE001
-        logger.warning("[materialize_flow_message] child edge conv=%s failed: %s", conv.id, e)
+    async with conversation_row_lock(conv.id):
+        try:
+            if fm.parent_type_id != str(conv.typeid):
+                fm.parent_type_id = str(conv.typeid)
+                with remote_reflection() if getattr(fm, "remote", False) else nullcontext():
+                    await fm.save(someone_typeid, notify=False)
+            # Attach silently; announce only after the projection below carries this
+            # message. A client reacts to ``child_created`` by re-reading the
+            # conversation, so announcing at attach time hands it the pre-arrival
+            # ``message_ids`` and the silent projection write never corrects it.
+            announce_child = notify and not await conv._has_child_edge(fm)
+            await conv.attach_child(fm, notify=False)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("[materialize_flow_message] child edge conv=%s failed: %s", conv.id, e)
 
-    ts = bundle_ts or datetime.now(UTC).isoformat()
-    existing_ids = {p.id for p in message_pointers(rec)}
-    if fm.id not in existing_ids:
-        append_message_pointer(rec, fm.id, ts)
-        await rec.sync_to_db(notify=False)
-        await advance_projection(rec, fm, notify=False)
+        ts = bundle_ts or datetime.now(UTC).isoformat()
+        existing_ids = {p.id for p in message_pointers(rec)}
+        if fm.id not in existing_ids:
+            append_message_pointer(rec, fm.id, ts)
+            await rec.sync_to_db(notify=False)
+            await advance_projection(rec, fm, notify=False)
 
     if announce_child:
         try:
