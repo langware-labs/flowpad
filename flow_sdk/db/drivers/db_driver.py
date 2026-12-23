@@ -433,9 +433,11 @@ class DBDriver(Generic[RecordType]):
         store; no entity is built. For a scan that needs one field of many rows."""
         raise NotImplementedError("field_values is not implemented")
 
-    async def get_all_rows(self, entity_type: str, fields: Sequence[str] | None = None) -> list[dict]:
-        """Every row of ``entity_type`` as its stored fields (plus ``id`` and ``updated_date``),
-        without building an entity per row. For read paths that scan a whole type and need a
+    async def get_all_rows(
+        self, entity_type: str, fields: Sequence[str] | None = None, ids: Sequence[str] | None = None
+    ) -> list[dict]:
+        """Every row of ``entity_type``, or the ones named by ``ids``, as its stored fields (plus ``id`` and
+        ``updated_date``), without building an entity per row. For read paths that scan a whole type and need a
         few fields: building the entities is what costs (Pydantic, FsRef resolution).
         ``fields`` names the only stored fields to read; a field a row lacks reads as None."""
         raise NotImplementedError("get_all_rows is not implemented")

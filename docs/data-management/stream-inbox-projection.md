@@ -175,6 +175,14 @@ backfill announces nothing (storm caps in `IngestMode`). Both funnel into
 and [data-sources.md](data-sources.md#the-pipeline) for the ingest side of the
 fence.
 
+A sweep that places nothing touches no count, so it has to know what is placed.
+An item is placed when a message references it — or, for a desk message two
+owners read (one row, which references the first owner's item), when its own
+owner has a thread on the key (`_placed_beside`). A sweep projects such an item
+once more per change of its message, silently: when no arrival projected it, or
+the conversation was deleted and came back, the conversation does not know yet
+who wrote it.
+
 Both lanes are armed by `start_stream_inbox_projection`, which `flow_sdk.stream_inbox.start_stream_inbox`
 calls at server startup **before** subscribing the agent runner — the runner
 keys off the projection's own announcement, so the order is a contract.
@@ -217,12 +225,17 @@ half.
   count over the LOCAL USER's stream inbox only (owner is the user, or unowned) — an
   Agent's mail stays in the Agent's stream inbox. `touch(reason)` is the
   fire-and-forget recompute every mutation site (including this projection) calls;
-  `recompute_unread` is the awaited form. The projection's item lane (`_on_item`)
+  `recompute_unread` is the awaited form. A change of what the rule reads that does
+  not touch leaves the count wrong until something else does: no sweep repairs it.
+  The projection's item lane (`_on_item`)
   does not touch once per item: an ingest page arrives as a burst of concurrent
   item events, and the burst (per event loop, `_ItemBurst`) touches once when it
   drains, or at its 3 s TTL (`_ITEM_BURST_TTL_S`) if it is still running then, so
   a 120-item page costs one whole-table recount instead of 120. Never deltas — every recompute starts
-  from the canonical rows. A hub runtime has no such projection yet
+  from the canonical rows, read as stored fields and not as entities (`_rows.py`): an
+  entity per conversation and message, built on the event loop, stops the server for
+  as long as it takes. A field the rule newly reads is named in that row's `fields`,
+  with whatever loading the entity changes in it. A hub runtime has no such projection yet
   (`docs/hub-rest-consolidation.md` §1 in the hub checkout), so hub rows carry no
   `is_unread` and the facet falls back to the latest message there.
 * **Scope is a query, not a walk.** A stream inbox lists

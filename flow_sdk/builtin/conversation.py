@@ -414,11 +414,13 @@ class Conversation(ProjectedFields, Entity):
     @classmethod
     async def drop_hub_deleted(cls, row_id: str) -> None:
         """The hub deleted the conversation: drop the local row with its messages."""
+        from flow_sdk import stream_inbox  # noqa: PLC0415
         from flow_sdk.app.actions.flow_message_action import _hard_delete_local_conversation  # noqa: PLC0415
 
         existing = await cls.get_one({"id": row_id})
         if existing is not None:
             await _hard_delete_local_conversation(existing)
+            stream_inbox.touch("conversation-delete")
 
     @field_validator("members", mode="before")
     @classmethod

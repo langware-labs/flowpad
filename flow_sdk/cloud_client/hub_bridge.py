@@ -1104,6 +1104,7 @@ class HubWsBridge:
                     await prune_message_pointer(rec, fm_id, notify=True)
                 except Exception:
                     logger.exception("hub_bridge: pointer prune failed fm=%s conv=%s", fm_id, conv_id)
+            stream_inbox.touch("message-deleted")
             return
 
     async def _handle_conversation_op(self, op: str, conv_id: str, data: dict) -> None:

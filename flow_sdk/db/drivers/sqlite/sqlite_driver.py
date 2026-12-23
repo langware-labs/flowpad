@@ -3321,15 +3321,23 @@ class SQLiteDBDriver(DBDriver):
         async with self._session_ctx(write=False) as session:
             return [value for (value,) in (await session.execute(query)).all() if value is not None]
 
-    async def get_all_rows(self, entity_type: str, fields: Sequence[str] | None = None) -> list[dict]:
+    async def get_all_rows(
+        self, entity_type: str, fields: Sequence[str] | None = None, ids: Sequence[str] | None = None
+    ) -> list[dict]:
         """Every row of a type as its stored JSON plus ``id`` / ``updated_date``; no entity is built.
-        ``fields`` reads only those (scalar) fields, extracted by SQLite instead of parsing each row's JSON.
+        ``fields`` reads only those fields, extracted by SQLite instead of parsing each row's JSON (an object
+        or a list comes as JSON text). ``ids`` reads only those rows, by primary key.
 
         Building is the cost of a whole-type read: 1,382 processes take ~370 ms to hydrate and
         ~30 ms to read this way (perf hunt 2026-11-07, worker-history on every project switch).
         """
         columns = [EntitySchema.data] if fields is None else [literal_column(json_path_sql(f)) for f in fields]
-        query = select(EntitySchema.id, EntitySchema.updated_date, *columns).where(EntitySchema.type == entity_type)
+        query = select(EntitySchema.id, EntitySchema.updated_date, *columns)
+        if ids is None:
+            query = query.where(EntitySchema.type == entity_type)
+        else:
+            # ``+type``: SQLite would pick the type index and scan every row of the type for the ids.
+            query = query.where(literal_column("+type") == entity_type, EntitySchema.id.in_(list(ids)))
         async with self._session_ctx(write=False) as session:
             raw = (await session.execute(query)).all()
         rows: list[dict] = []

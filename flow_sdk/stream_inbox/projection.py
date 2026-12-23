@@ -1111,6 +1111,51 @@ async def recompute_thread_projection(thread_id: str, *, thread=None, notify: bo
     await thread.save(notify=notify)
 
 
+#: Item beside another owner's message (``_placed_beside``) → that message's last change when a sweep of this
+#: process projected the item.
+_swept_beside: dict[str, datetime] = {}
+
+
+async def _placed_beside(items, source) -> dict[str, datetime]:
+    """The *items* that are placed although no message references them, each with its message's last change.
+
+    One hub message read for two owners has ONE row, which stays where its first owner placed it
+    (``_anothers``). The other owner's item is placed once that owner has a thread of its own, and nothing
+    on the row says so: without this, every sweep re-projects the item and reports it as new.
+    """
+    from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
+    from flow_sdk.builtin.message_thread import MessageThread  # noqa: PLC0415
+    from flow_sdk.db import get_db_driver  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryOp  # noqa: PLC0415
+
+    hinted = [(str(i.id), str(i.message_id), thread_key_for(i, i.name or "")) for i in items if i.message_id]
+    if not hinted:
+        return {}
+    owner = str(await owner_of(source) or "")
+    rows = await FlowMessage.get_all_rows(["thread_id"], [message for _, message, _ in hinted])
+    messages = {row["id"]: row for row in rows if row["thread_id"]}
+    threads = await MessageThread.get_all_rows(["owner"], sorted({row["thread_id"] for row in messages.values()}))
+    anothers = {row["id"] for row in threads if (row["owner"] or "") != owner}
+    beside = [
+        (item, messages[message]["updated_date"], key)
+        for item, message, key in hinted
+        if message in messages and messages[message]["thread_id"] in anothers
+    ]
+    if not beside:
+        return {}
+    match = ExpressionNode(
+        op=QueryOp.AND,
+        operands=[
+            ExpressionNode(op=QueryOp.EQ, operands=["channel", channel_of(source)]),
+            ExpressionNode(op=QueryOp.EQ, operands=["owner", owner]),
+            ExpressionNode(op=QueryOp.EQ, operands=["data_source_id", str(source.id)]),
+            ExpressionNode(op=QueryOp.IN, operands=["thread_key", sorted({key for *_, key in beside})]),
+        ],
+    )
+    own = await get_db_driver().field_values([MessageThread.get_type()], "thread_key", match)
+    return {item: changed for item, changed, key in beside if key in own}
+
+
 async def reconcile_source(data_source_id: str, *, limit: int = RECONCILE_BATCH) -> int:
     """Project every SourceItem of one source that has no message yet.
 
@@ -1156,13 +1201,15 @@ async def reconcile_source(data_source_id: str, *, limit: int = RECONCILE_BATCH)
     unstamped = {
         str(m.source_item_id) for m in existing if getattr(m, "sent_at", None) is None and str(m.source_item_id or "")
     }
+    beside = await _placed_beside([i for i in items if str(i.id) not in placed], source)
+    placed.update(beside)
+    # Such an item is projected once more per change of its message: the conversation does not know who wrote it when
+    # no arrival projected it (the server was down, or the page was a storm), or when it was deleted and came back.
+    again = {item for item, changed in beside.items() if _swept_beside.get(item) != changed}
     missing = [i for i in items if str(i.id) not in placed]
-    heal = [i for i in items if str(i.id) in unstamped and i.occurred_at]
+    heal = [i for i in items if (str(i.id) in unstamped and i.occurred_at) or str(i.id) in again]
     if not missing and not heal:
         return 0
-    # Oldest first, so conversation pointers land in message order even though
-    # a provider hands them back newest-first.
-    missing.sort(key=lambda i: i.occurred_at or "")
 
     # Announce per item only when this sweep is not itself a storm. The cap is
     # the real condition — NOT "is this the first sync". A mailbox's first poll
@@ -1190,10 +1237,11 @@ async def reconcile_source(data_source_id: str, *, limit: int = RECONCILE_BATCH)
     # nothing "arrived", a stamp converged. Recounts are deferred either way:
     # per-item recounting reloads the whole thread each time, quadratic in
     # thread depth over a backfill.
-    for item, unplaced, announce_it in (
-        *((i, True, announce) for i in missing),
-        *((i, False, False) for i in heal),
-    ):
+    legs = [*((i, True, announce) for i in missing), *((i, False, False) for i in heal)]
+    # Oldest first over both, so conversation pointers land in message order even though
+    # a provider hands them back newest-first, and a thread is named by its first message.
+    legs.sort(key=lambda leg: leg[0].occurred_at or "")
+    for item, unplaced, announce_it in legs:
         try:
             result = await project_source_item(
                 item,
@@ -1205,6 +1253,8 @@ async def reconcile_source(data_source_id: str, *, limit: int = RECONCILE_BATCH)
             if result:
                 projected += unplaced
                 touched.add(result[1])
+                if str(item.id) in again:
+                    _swept_beside[str(item.id)] = beside[str(item.id)]
         except Exception:  # noqa: BLE001 — one bad record must not stall the sweep
             logger.exception("[stream-inbox] reconcile failed for source_item %s", item.id)
     for thread_id in touched:

@@ -61,6 +61,7 @@ async def restamp(conversation_ids) -> None:
     """Stamp what the senders' verdicts make of these conversations, from one read of their messages:
     ``untrusted_count``, the senders a message is held from, and ``blocked``, whether everything received
     came from contacts the user blocked."""
+    from flow_sdk import stream_inbox  # noqa: PLC0415
     from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
     from flow_sdk.builtin.user import User  # noqa: PLC0415
     from flow_sdk.core.entity.projected_fields import PROJECTION_SENTINEL  # noqa: PLC0415
@@ -75,6 +76,7 @@ async def restamp(conversation_ids) -> None:
             received[str(message.conversation_id)].append(message)
     refused = await _blocked_keys([m for messages in received.values() for m in messages])
     contacts: dict[str, object] = {}
+    moved = False
     for conversation_id, messages in received.items():
         wrote = {_sender_key(m) for m in messages}
         untrusted = {_sender_key(m) for m in messages if held(m)} - refused
@@ -83,10 +85,13 @@ async def restamp(conversation_ids) -> None:
         if conversation is None or (int(conversation.untrusted_count or 0), bool(conversation.blocked),
                                     conversation.sender_contact) == stamp:
             continue
+        moved = moved or bool(conversation.blocked) != stamp[1]
         conversation._set_projection("untrusted_count", stamp[0], PROJECTION_SENTINEL)
         conversation._set_projection("blocked", stamp[1], PROJECTION_SENTINEL)
         conversation._set_projection("sender_contact", stamp[2], PROJECTION_SENTINEL)
         await conversation.save(None, notify=True)
+    if moved:
+        stream_inbox.touch("senders-judged")
 
 
 async def _sender_contact(messages: list, contacts: dict):

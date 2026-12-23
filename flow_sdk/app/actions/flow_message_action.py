@@ -1037,6 +1037,7 @@ async def _self_heal_gone_invitation(inv_id: str, *, context: str) -> ApiFailRes
             await orphan.retire("revoked")
     except Exception as del_e:  # noqa: BLE001
         logger.warning("[%s] orphan local delete failed inv=%s: %s", context, inv_id[:8], del_e)
+    stream_inbox.touch(context)
     return ApiFailResponse(
         message="Invitation no longer valid",
         status_code=410,
@@ -1125,6 +1126,8 @@ async def handle_conversation_delete_archived(
         except Exception as e:  # noqa: BLE001
             failed.append({"id": conv.id, "reason": str(e)})
 
+    if deleted:
+        stream_inbox.touch("conversation-delete-archived")
     return ApiSuccessResponse(
         data={
             "deleted": deleted,
@@ -1216,6 +1219,7 @@ async def handle_conversation_delete(
 
     hub_ws_bridge.suppress_conversation_materialization(conversation_id)
     await _hard_delete_local_conversation(conv)
+    stream_inbox.touch("conversation-delete")
     return ApiSuccessResponse(data={"id": conversation_id, "mode": mode})
 
 
@@ -1359,6 +1363,7 @@ async def handle_remove_message(flow_message_id: str) -> ApiResponse:
             await prune_message_pointer(rec, fm_id, notify=True)
         except Exception as e:  # noqa: BLE001
             logger.warning("[remove-message] pointer prune failed fm=%s conv=%s: %s", fm_id, conv_id, e)
+    stream_inbox.touch("remove-message")
 
     return ApiSuccessResponse(data={"flow_message_id": fm_id, "conversation_id": conv_id})
 
@@ -1442,6 +1447,7 @@ async def handle_invitation_decline(
                 await _hard_delete_local_conversation(conv)
         except Exception as e:  # noqa: BLE001
             logger.warning("[invitation-decline] local conv cleanup failed: %s", e)
+    stream_inbox.touch("invitation-decline")
 
     return ApiSuccessResponse(data={"id": invitation_id})
 
@@ -2302,6 +2308,8 @@ async def handle_stream_inbox_fetch(someone_typeid: str) -> ApiResponse:
             logger.warning("[stream-inbox-fetch] failed to process fm=%s: %s", (raw.get("id") or "?"), e)
 
     _save_last_fetch(fetch_started)
+    if created_ids:
+        stream_inbox.touch("stream-inbox-fetch")
     return ApiSuccessResponse(data={"created": len(created_ids), "ids": created_ids})
 
 
@@ -3158,6 +3166,7 @@ async def _drain_conversation_message_fetches(pending: dict[str, Optional[dateti
     # conversations deep: in hub order, the one that just got a message waited
     # behind every stale one before it (~470 deep: >10s on a local hub).
     await asyncio.gather(*[_one(c) for c in _newest_first(pending)], return_exceptions=True)
+    stream_inbox.touch("conversation-messages")   # the list's own touch comes before these arrive
 
 
 def _newest_first(pending: dict[str, Optional[datetime]]) -> list[str]:

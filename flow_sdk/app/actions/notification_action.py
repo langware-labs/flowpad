@@ -28,7 +28,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
-from flow_sdk import toplog
+from flow_sdk import stream_inbox, toplog
 from flow_sdk.actions.action_registry import action
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.user import User
@@ -822,6 +822,7 @@ async def _finalize_message_dispatch(
         fm_id=fm.id,
         someone_typeid=someone_typeid,
     )
+    stream_inbox.touch("message-sent")
     # Create the hub-side header (graph-linked to the parent Conversation so
     # delivery receipts work). The body bundle uploads in a background task.
     if is_remote_send:
@@ -939,6 +940,7 @@ async def _try_send_reply_via_hub(
             # row mirrors a hub counterpart.
             remote=True,
         )
+        stream_inbox.touch("message-sent")
     except Exception as e:
         logger.warning("[append_conversation] hub-side reply materialize failed: %s", e, exc_info=True)
         # Hub got the message; local UI will pick it up on the next refetch.
@@ -1547,8 +1549,6 @@ async def handle_add_message(
         # Local-only draft: skip jsonl append and hub push.
         # The UI surfaces the draft via an entity query on (conversation_id, delivery_status=draft).
         if private:
-            from flow_sdk import stream_inbox  # noqa: PLC0415
-
             stream_inbox.touch("private-message")
         return ApiSuccessResponse(data=_fm_response_fields(reply_fm, conv))
 
