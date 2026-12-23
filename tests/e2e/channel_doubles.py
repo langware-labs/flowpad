@@ -97,8 +97,12 @@ class Doubles:
                 self.run(self.unplant(kind, key))
             except Exception as exc:  # noqa: BLE001 — teardown
                 print(json.dumps({"warning": f"cleanup of {kind} {key} failed: {exc}"}), flush=True)
-        for double in self.doubles.values():
-            self.run(self.call(double.close)) if hasattr(double, "close") else double.__exit__(None, None, None)
+        for provider, double in list(self.doubles.items()):
+            try:
+                self.run(self.call(double.close)) if hasattr(double, "close") else double.__exit__(None, None, None)
+            except Exception as exc:  # noqa: BLE001 — teardown
+                print(json.dumps({"warning": f"close of {provider} double failed: {exc}"}), flush=True)
+        self.doubles.clear()
         self.run(self.http.aclose())
 
     # ── credentials, by the manifest's auth shape ───────────────────────────
@@ -289,8 +293,8 @@ def main() -> None:
     args = parser.parse_args()
     doubles = Doubles(args.backend, Path(tempfile.mkdtemp(prefix="channel-doubles-")), [c for c in args.channels.split(",") if c], plant=not args.no_plant,
                       own_credentials=args.own_credentials)
-    doubles.start()
     try:
+        doubles.start()
         serve(doubles)
     finally:
         doubles.stop()

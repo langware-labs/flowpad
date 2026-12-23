@@ -93,7 +93,7 @@ describe('the active workspace in the URL', () => {
   it('rides every navigation from inside a workspace', () => {
     window.history.pushState({}, '', `/dock/assets/list/all?${WORKSPACE_PARAM}=${CLIENT.id}`);
     const navigate = vi.fn();
-    const navigation = new NavigationActions(navigate, null);
+    const navigation = new NavigationActions(navigate);
     navigation.openDock(DockPointer.forHome());
     expect(String(navigate.mock.calls.at(-1)?.[0])).toContain(`${WORKSPACE_PARAM}=${CLIENT.id}`);
   });
@@ -101,7 +101,7 @@ describe('the active workspace in the URL', () => {
   it('openWorkspace switches it, and the default workspace clears it', () => {
     window.history.pushState({}, '', `/dock/assets/list/all?${WORKSPACE_PARAM}=${CLIENT.id}`);
     const navigate = vi.fn();
-    const navigation = new NavigationActions(navigate, null);
+    const navigation = new NavigationActions(navigate);
 
     navigation.openWorkspace(WIN.id!);
     expect(String(navigate.mock.calls.at(-1)?.[0])).toContain(`${WORKSPACE_PARAM}=${WIN.id}`);

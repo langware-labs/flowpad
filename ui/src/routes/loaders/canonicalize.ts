@@ -1,3 +1,4 @@
+import { canonicalMarkdownDockPath } from '@src/navigation/dead-route-redirects';
 import { canonicalProcessDockPath, canonicalVibeHostPath } from '@src/navigation/process-dock-canonicalization';
 import { canonicalWorkspaceDisplayPath } from '@src/navigation/workspace-display-canonicalization';
 import { canonicalRetiredViewDockPath } from '@src/navigation/retired-views-dock-canonicalization';
@@ -25,6 +26,7 @@ const CANONICALIZERS: readonly Canonicalizer[] = [
   canonicalWorkspaceDisplayPath,
   canonicalWorldViewDockPath,
   canonicalRetiredViewDockPath,
+  canonicalMarkdownDockPath,
 ];
 
 export function canonicalizeDockUrl(pathname: string, search: string): string | null {

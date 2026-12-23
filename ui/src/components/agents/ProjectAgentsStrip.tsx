@@ -4,7 +4,7 @@ import { AgentAvatar } from '@src/components/agents/AgentAvatar';
 import { AgentIntroCard } from '@src/components/agents/AgentIntroCard';
 import { useAgentLauncher } from '@src/components/agents/use-agent-launcher';
 import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
-import { DesktopTile, TileSection } from '@src/components/quick-create/QuickCreatePanel';
+import { DesktopTile, TileSection } from '@src/components/quick-create/QuickCreateTiles';
 import { MAX_HOME_AGENTS, useProjectAgents } from '@src/hooks/use-project-agents';
 import { cn } from '@src/lib/utils';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';

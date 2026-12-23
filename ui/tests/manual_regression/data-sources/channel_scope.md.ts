@@ -161,8 +161,9 @@ test('1. a message channel is saved for Me, though a project is open', async ({ 
 });
 
 test('2. picked for the Project, it is saved in the project folder', async ({ page }) => {
-  // A channel already added is not offered twice: the one saved for Me goes first.
-  await graph('delete', `/data_source/${(await sourceNamed(NAMES.mine)).id}`);
+  // A channel already added is not offered twice: remove the one from test 1 if it ran.
+  const mine = (await graph<Row[]>('get', '/data_source')).find((r) => r.name === NAMES.mine);
+  if (mine) await graph('delete', `/data_source/${mine.id}`);
   const dialog = await channelForm(page, NAMES.projects);
   await dialog.getByTestId('ds-scope').getByRole('button', { name: 'Project' }).click();
   await expect(dialog.getByTestId('ds-scope')).toHaveAttribute('data-scope', 'project');

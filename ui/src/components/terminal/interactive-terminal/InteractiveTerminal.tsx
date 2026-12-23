@@ -205,11 +205,12 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   autoFocusRef.current = autoFocus;
 
   const { t } = useLingui();
-  const { agenticProcessTypeId, agenticProcess: contextProcess } = useContext();
-  // Prop takes precedence (e.g. WorkflowsPage passes an explicit process).
-  // For TabbedTerminal, no prop is passed — fall back to the context process
-  // set by the loader, which is always authoritative for the active tab.
-  const suppliedProcess = propProcess ?? contextProcess ?? undefined;
+  const { agenticProcessTypeId } = useContext();
+  // Use only the explicitly supplied process prop — never fall back to global
+  // dataContext.agenticProcess. TerminalPanel passes `process={undefined}` for
+  // plain-shell tabs kept mounted in TerminalPool, and falling back to global
+  // context causes those panels to mount a rogue SimpleChatPane when loadProcess
+  // writes CurrentProcessTypeId before React Router commits the new URL.
   // Lifecycle reconciliation lives in the always-mounted TerminalPanel, but
   // this memoized renderer still needs its own entity subscription. Process
   // instances mutate in place, so a parent re-render with the same process id
@@ -217,8 +218,8 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   // what updates every render-driving field (transport, shell, status, plan,
   // start failure, and transcript metadata) without moving lifecycle ownership
   // back under the startup gate.
-  const { data: subscribedProcess } = useEntity<AgenticProcess>(suppliedProcess?.typeId ?? null);
-  const process = subscribedProcess ?? suppliedProcess;
+  const { data: subscribedProcess } = useEntity<AgenticProcess>(propProcess?.typeId ?? null);
+  const process = subscribedProcess ?? propProcess;
   // A status that lands while the person is looking at this session is reported as looked at, the
   // same call opening it makes. What that takes off "Needs you" is the backend's to decide.
   useEffect(() => {

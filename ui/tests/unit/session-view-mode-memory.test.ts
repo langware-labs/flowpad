@@ -47,7 +47,7 @@ describe('per-session view-mode memory (AgenticProcess.last_mode)', () => {
       sitOnSomewhereIn(ViewMode.Advanced);
       const navigate = vi.fn();
 
-      new NavigationActions(navigate, null).openDock(sessionDock());
+      new NavigationActions(navigate).openDock(sessionDock());
 
       // Remembered Vibe opens the session as its Vibe host tab.
       expect(lastUrl(navigate)).toContain('/dock/vibe/agentic_process-');
@@ -61,7 +61,7 @@ describe('per-session view-mode memory (AgenticProcess.last_mode)', () => {
       sitOnSomewhereIn(here);
       const navigate = vi.fn();
 
-      new NavigationActions(navigate, null).openDock(sessionDock());
+      new NavigationActions(navigate).openDock(sessionDock());
 
       expect(lastUrl(navigate)).toContain('/dock/shell/agentic_process-');
       expect(lastUrl(navigate)).toContain(`viewMode=${ViewMode.Standard}`);
@@ -72,7 +72,7 @@ describe('per-session view-mode memory (AgenticProcess.last_mode)', () => {
       sitOnSomewhereIn(ViewMode.Vibe);
       const navigate = vi.fn();
 
-      new NavigationActions(navigate, null).openDock(sessionDock());
+      new NavigationActions(navigate).openDock(sessionDock());
 
       expect(lastUrl(navigate)).toContain('/dock/shell/agentic_process-');
       expect(lastUrl(navigate)).not.toContain('viewMode=');
@@ -84,7 +84,7 @@ describe('per-session view-mode memory (AgenticProcess.last_mode)', () => {
       sitOnSomewhereIn(ViewMode.Advanced);
       const navigate = vi.fn();
 
-      new NavigationActions(navigate, null).openDock(sessionDock());
+      new NavigationActions(navigate).openDock(sessionDock());
 
       expect(lastUrl(navigate)).toContain(`viewMode=${ViewMode.Standard}`);
       expect(lastUrl(navigate)).not.toContain('bogus-mode');
@@ -95,7 +95,7 @@ describe('per-session view-mode memory (AgenticProcess.last_mode)', () => {
       sitOnSomewhereIn(ViewMode.Vibe);
       const navigate = vi.fn();
 
-      new NavigationActions(navigate, sessionDock()).openDock(sessionDock().withViewMode(ViewMode.Advanced));
+      new NavigationActions(navigate).openDock(sessionDock().withViewMode(ViewMode.Advanced));
 
       expect(lastUrl(navigate)).toContain(`viewMode=${ViewMode.Advanced}`);
     });
@@ -108,7 +108,7 @@ describe('per-session view-mode memory (AgenticProcess.last_mode)', () => {
       sitOnSomewhereIn(ViewMode.Advanced);
       const navigate = vi.fn();
 
-      new NavigationActions(navigate, null).openDock(new DockPointer(ViewType.PROJECT, PROJECT_ID));
+      new NavigationActions(navigate).openDock(new DockPointer(ViewType.PROJECT, PROJECT_ID));
 
       expect(lastUrl(navigate)).not.toContain('viewMode');
     });
@@ -118,7 +118,7 @@ describe('per-session view-mode memory (AgenticProcess.last_mode)', () => {
       sitOnSomewhereIn(ViewMode.Advanced);
       const navigate = vi.fn();
 
-      new NavigationActions(navigate, null).openDock(new DockPointer(ViewType.TASKS, 'all'));
+      new NavigationActions(navigate).openDock(new DockPointer(ViewType.TASKS, 'all'));
 
       expect(lastUrl(navigate)).not.toContain('viewMode');
     });

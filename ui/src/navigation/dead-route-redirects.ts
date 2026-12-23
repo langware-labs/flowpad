@@ -26,7 +26,7 @@ export function skillsRedirectTarget(): string {
 /**
  * `/dock/markdown/<id>` → the canonical asset-editor URL for that markdown
  * entity (`/dock/assets/editor/markdown/typeid/markdown-<id>`), or `null` when
- * `<id>` can't form a valid markdown TypeId (the caller renders NotFound).
+ * `<id>` can't form a valid markdown TypeId (the URL is then left as it is).
  *
  * `<id>` may arrive bare (`<uuid>`) or as a full `markdown-<uuid>` TypeId.
  */
@@ -40,4 +40,11 @@ export function markdownRedirectTarget(id: string | undefined): string | null {
   }
   if (typeId.type !== 'markdown') return null;
   return DockPointer.forAssetEditorByTypeId('markdown', typeId).toUrl();
+}
+
+/** The URL half of the markdown redirect, for `canonicalizeDockUrl`. */
+export function canonicalMarkdownDockPath(pathname: string, search: string): string | null {
+  const id = /^\/dock\/markdown\/([^/]+)\/?$/.exec(pathname)?.[1];
+  const target = id ? markdownRedirectTarget(decodeURIComponent(id)) : null;
+  return target && `${target}${search}`;
 }

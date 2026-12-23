@@ -54,7 +54,9 @@ HUB_ALLOWED_MODEL = "test-hub-member-model"
 def _install_command(tool: str) -> str:
     if platform.system() == "Darwin":
         return f"brew install {tool}"
-    return f"apt-get update && apt-get install -y {tool}"
+    # A non-root runner installs through passwordless sudo, like the shipped git-on-path op.
+    sudo = """SUDO=; [ "$(id -u)" = 0 ] || SUDO='sudo -n'; """
+    return f"{sudo}$SUDO apt-get update && $SUDO apt-get install -y {tool}"
 
 
 # The provider the box binding names; its dialect's sizes are what the hub serves for an endpoint
@@ -90,6 +92,7 @@ def _fake_hub_config(scenario: str) -> tuple[str, dict, str]:
                     "allowed_model": HUB_ALLOWED_MODEL,
                     "rejected_model": sm_default,
                     "install_command": _install_command("figlet"),
+                    "tiers": _binding_tiers(),
                     "chain_hops": [
                         {"effective_filters": {"models_allow": []}},  # the leaf: unrestricted
                         {"effective_filters": {"models_allow": [HUB_ALLOWED_MODEL]}},  # the parent that narrows it
@@ -105,6 +108,7 @@ def _fake_hub_config(scenario: str) -> tuple[str, dict, str]:
                 GLOBAL_ENDPOINT_ID: {
                     "allowed_model": sm_default,
                     "install_command": _install_command("sl"),
+                    "tiers": _binding_tiers(),
                     "chain_hops": [{"effective_filters": {"models_allow": []}}],
                 }
             },

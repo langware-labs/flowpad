@@ -15,7 +15,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   PrimaryContentProvider,
   PrimaryContentRegion,
-  usePrimaryContentReady,
+  useAfterPrimaryContent,
 } from '@sdk/react/primary-content';
 
 const mocks = vi.hoisted(() => ({
@@ -83,7 +83,7 @@ const { ExcalidrawChartView, loadExcalidrawLib } = await import(
 const { preloadDockModules } = await import('@src/routes/loaders/preload-dock-modules');
 
 function ReadinessProbe() {
-  const ready = usePrimaryContentReady();
+  const ready = useAfterPrimaryContent();
   return <span data-testid="primary-ready">{String(ready)}</span>;
 }
 
@@ -99,7 +99,7 @@ afterEach(() => {
 describe('chart reload hydration', () => {
   it('ChartLoading holds PrimaryContentProvider until unmounted', async () => {
     const { rerender } = render(
-      <PrimaryContentProvider navigationKey="chart-loading-test">
+      <PrimaryContentProvider>
         <ReadinessProbe />
         <PrimaryContentRegion>
           <ChartLoading />
@@ -113,7 +113,7 @@ describe('chart reload hydration', () => {
     expect(screen.getByTestId('primary-ready').textContent).toBe('false');
 
     rerender(
-      <PrimaryContentProvider navigationKey="chart-loading-test">
+      <PrimaryContentProvider>
         <ReadinessProbe />
         <PrimaryContentRegion>
           <div data-testid="chart-ready-body" />
@@ -150,7 +150,7 @@ describe('chart reload hydration', () => {
 
     render(
       <MemoryRouter>
-        <PrimaryContentProvider navigationKey="excalidraw-hydration-test">
+        <PrimaryContentProvider>
           <ReadinessProbe />
           <PrimaryContentRegion>
             <ExcalidrawChartView fsRef={fsRef} chart={chart} />

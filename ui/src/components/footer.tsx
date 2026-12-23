@@ -14,13 +14,20 @@ import { VersionPopover } from '@src/components/version-popover';
 import { HubReleaseLabel } from '@src/components/version-popover/hub-release-label';
 import { AdvancedOnly } from '@src/components/view-mode';
 import { WarningsPopover } from '@src/components/warnings-popover';
-import { dataContext, SubAgent, TypeId } from '@sdk';
+import { ContextEventType, dataContext, SubAgent, TypeId } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
-import { useMemo } from 'react';
+import { memo, useMemo, useSyncExternalStore } from 'react';
 import { useParams } from 'react-router';
-import { useContext } from '@sdk/react/hooks';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { useColorPalette } from '../hooks/useColorPalette';
+
+const subscribeVersion = (cb: () => void) => {
+  dataContext.on(ContextEventType.CONTEXT_CHANGED, cb);
+  return () => {
+    dataContext.off(ContextEventType.CONTEXT_CHANGED, cb);
+  };
+};
+const getVersion = () => dataContext.version;
 
 interface FooterProps {
   className?: string;
@@ -39,12 +46,16 @@ const FOOTER_COLLAPSE_STYLE = /* css */ `
   @container foot (max-width: 960px) { .cq-powered { display: none !important; } }
 `;
 
-export function Footer({ className = '' }: FooterProps) {
-  const { version } = useContext();
+const FooterAgentPalette = memo(function FooterAgentPalette() {
   const { agentId } = useParams();
   const agentTypeId = useMemo(() => (agentId ? new TypeId(SubAgent.type, agentId) : null), [agentId]);
   const { data: agent } = useEntity<SubAgent>(agentTypeId);
   useColorPalette(agent?.site_config);
+  return null;
+});
+
+export const Footer = memo(function Footer({ className = '' }: FooterProps) {
+  const version = useSyncExternalStore(subscribeVersion, getVersion, getVersion);
 
   return (
     <footer
@@ -55,6 +66,7 @@ export function Footer({ className = '' }: FooterProps) {
       style={{ containerType: 'inline-size', containerName: 'foot' }}
       className={`relative z-10 w-full overflow-hidden border-t bg-background/95 px-3 py-1 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:px-6 ${className}`}
     >
+      <FooterAgentPalette />
       <style>{FOOTER_COLLAPSE_STYLE}</style>
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:flex-nowrap sm:justify-between">
         {/* Warnings icon on the left. No mode selector: a mode belongs to a
@@ -116,4 +128,4 @@ export function Footer({ className = '' }: FooterProps) {
       </div>
     </footer>
   );
-}
+});

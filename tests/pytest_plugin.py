@@ -446,12 +446,15 @@ async def _end_the_loop_like_asyncio_run():
     waits out ``busy_timeout`` into "database is locked". ``asyncio.run`` cancels and drains pending
     tasks before closing; this does the same, on the test's own loop. ``_drop_leftover_bus_tasks``
     covers what this cannot see: tasks left on OTHER loops (a session loop, a sync test's own).
+
+    Repeated until none are pending: cancelling a task can start another one from its done-callback
+    (``register_prompt_task`` starts the turn's follow-up there), and one look would miss it.
     """
     yield
-    pending = asyncio.all_tasks() - {asyncio.current_task()}
-    for task in pending:
-        task.cancel()
-    await asyncio.gather(*pending, return_exceptions=True)
+    while pending := asyncio.all_tasks() - {asyncio.current_task()}:
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
     # The pool's queue binds to the loop that first awaits it, and bare ``asyncio`` tests use their own loop:
     # dispose before this one closes, so the next test gets an unbound pool (~1 ms/test).
     if _test_db_driver is not None and _test_db_driver.engine is not None and _test_db_driver.config.pooled:

@@ -65,7 +65,7 @@ describe('closeDock from root-level dock URLs', () => {
   const closeFrom = (path: string): string => {
     window.history.pushState({}, '', path);
     const navigate = vi.fn();
-    new NavigationActions(navigate, DockPointer.fromUrl(path)).openDock(null);
+    new NavigationActions(navigate).openDock(null);
     return String(navigate.mock.calls[0][0]);
   };
 

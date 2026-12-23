@@ -3,7 +3,7 @@ import { OpenProjectComponent } from '@src/components/open-project-component/ope
 import { normalizePath, useProjectOpener } from '@src/components/open-project-component/use-open-project';
 import { NewProjectDialog, NewProjectFromGitDialog, useGitCloneDialogSubmit } from '@src/components/project-selector';
 import { notify } from '@src/notifications';
-import { DesktopTile } from '@src/components/quick-create/QuickCreatePanel';
+import { DesktopTile } from '@src/components/quick-create/QuickCreateTiles';
 import { useProjects } from '@src/hooks/use-projects';
 import { FolderOpen, FolderPlus, FolderSearch, GitBranch, Loader2 } from 'lucide-react';
 import { useState, type ComponentType } from 'react';

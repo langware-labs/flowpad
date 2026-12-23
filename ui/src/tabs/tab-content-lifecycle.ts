@@ -292,11 +292,9 @@ export async function setupTab(dock: DockPointer, options: SetupTabOptions = {})
     opened.tabId &&
     options.parentTabId === undefined
   ) {
-    tabManager.lifecycle.set(key, TabLifecycleState.Opening, { tabId: opened.tabId });
     void tabManager.activate(opened.tabId).catch(() => {});
     try {
       await adapter.setupTab(dock);
-      tabManager.lifecycle.set(key, TabLifecycleState.Opened, { tabId: opened.tabId });
       return { tab: null };
     } catch (error) {
       toplog.log('tab_switch', `error ${sinceTabSwitch()} sink=tab_open_failed dock=${dockLabel(dock)} err:`, error);
@@ -316,8 +314,9 @@ export async function setupTab(dock: DockPointer, options: SetupTabOptions = {})
   const inFlight = setupInFlight.get(key);
   if (inFlight) return inFlight;
 
+  const alreadyOpened = opened?.state === TabLifecycleState.Opened;
   const promise = (async (): Promise<TabSetupResult> => {
-    tabManager.lifecycle.set(key, TabLifecycleState.Opening);
+    if (!alreadyOpened) tabManager.lifecycle.set(key, TabLifecycleState.Opening);
     let tab: Tab | null = null;
     let tabs: readonly Tab[] = [];
     try {
@@ -330,7 +329,7 @@ export async function setupTab(dock: DockPointer, options: SetupTabOptions = {})
         await adapter.setupTab(dock);
         throw new Error('Tab could not be materialized for this URL.');
       }
-      tabManager.lifecycle.set(key, TabLifecycleState.Opening, { tabId: tab.id });
+      if (!alreadyOpened) tabManager.lifecycle.set(key, TabLifecycleState.Opening, { tabId: tab.id });
       // Stamp recency on EVERY tab landing, not just terminals: `last_active_at`
       // is what scope-entry (project switching) reads as "the last tab open in
       // this project", so browse/content tabs (project, assets, plan, …) must
@@ -339,7 +338,9 @@ export async function setupTab(dock: DockPointer, options: SetupTabOptions = {})
       void tabManager.activate(tab.id).catch(() => {});
       options.onMaterialized?.(tabs);
       await adapter.setupTab(dock);
-      tabManager.lifecycle.set(key, TabLifecycleState.Opened, { tabId: tab.id });
+      if (!alreadyOpened || opened?.tabId !== tab.id) {
+        tabManager.lifecycle.set(key, TabLifecycleState.Opened, { tabId: tab.id });
+      }
       return { tab, tabs };
     } catch (error) {
       if (isRedirectResponse(error)) {

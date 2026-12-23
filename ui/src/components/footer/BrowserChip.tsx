@@ -7,7 +7,7 @@ import { SegmentedControl } from '@src/components/ui/segmented-control';
 import { Switch } from '@src/components/ui/switch';
 import { useProjectLocation } from '@src/hooks/use-project-location';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useCurrentDock, useNavigationActions } from '@src/navigation/useDockNavigation';
 import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
 import { lucideByName } from '@src/lib/lucide-by-name';
@@ -15,7 +15,7 @@ import { formatDay, formatTimeAgo } from '@src/utils/format-time-ago';
 import { InlineRenameInput } from '@src/components/browseable-tree/InlineRenameInput';
 import { useInlineRename } from '@src/components/browseable-tree/use-inline-rename';
 import { Check, Circle, CircleAlert, CircleCheck, CircleDashed, EyeOff, Globe, MoreHorizontal, Pencil, TriangleAlert } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 
 const POLL_MS = 5000;
 /** A browser call this recent counts as "in use". */
@@ -31,13 +31,8 @@ export function chipState(s: BrowserStatus, now: number): ChipState {
   return Number.isFinite(at) && now - at < LIVE_MS ? 'live' : 'idle';
 }
 
-function useBrowserStatus() {
+function useBrowserStatus(processId: string | undefined) {
   const { project } = useProjectLocation();
-  const { currentDock } = useDockNavigation();
-  const processId =
-    currentDock && DockPointer.isSessionView(currentDock.viewType) && DockPointer.isAgenticProcessPointer(currentDock.pointer)
-      ? DockPointer.extractAgenticProcessId(currentDock.pointer!)
-      : undefined;
   const started = useAfterPrimaryContent();
   const [status, setStatus] = useState<BrowserStatus | null>(null);
   const refresh = useCallback(async () => {
@@ -387,9 +382,18 @@ export function BrowserRow({
  *  unless the person orders another for one session. Clicking a row selects it; inside a session
  *  it is also that session's own, from its next launch. */
 export function BrowserChip() {
+  const currentDock = useCurrentDock();
+  const processId =
+    currentDock && DockPointer.isSessionView(currentDock.viewType) && DockPointer.isAgenticProcessPointer(currentDock.pointer)
+      ? DockPointer.extractAgenticProcessId(currentDock.pointer!)
+      : undefined;
+  return <BrowserChipBody processId={processId} />;
+}
+
+const BrowserChipBody = memo(function BrowserChipBody({ processId }: { processId: string | undefined }) {
   const { t } = useLingui();
-  const { project, processId, status, refresh } = useBrowserStatus();
-  const { navigation } = useDockNavigation();
+  const { project, status, refresh } = useBrowserStatus(processId);
+  const navigation = useNavigationActions();
   const [open, setOpen] = useState(false);
   // "All" also lists the browsers the person hid, so one can be shown again.
   const [list, setList] = useState<'active' | 'all'>('active');
@@ -552,4 +556,4 @@ export function BrowserChip() {
       </PopoverContent>
     </Popover>
   );
-}
+});

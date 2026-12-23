@@ -118,7 +118,7 @@ vi.mock('@src/components/status/use-status-record', async (importOriginal) => ({
 vi.mock('@src/notifications', () => ({ notify: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
 vi.mock('@sdk/react/hooks', () => ({
   useEntity: () => ({ data: null }),
-  usePrimaryContentReady: () => false,
+  useAfterPrimaryContent: () => false,
   useCloudStatus: () => ({ cloudUrl: '' }),
 }));
 vi.mock('@sdk', async (importOriginal) => {

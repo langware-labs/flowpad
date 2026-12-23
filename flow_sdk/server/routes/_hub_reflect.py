@@ -184,6 +184,7 @@ def is_git_backed_remote_fs(entity: Entity | None, action_name: str | None) -> b
 
 
 _HUB_ONLY_OFFLINE = "{type} exists only on Flowpad Cloud; you're offline or signed out."
+_HUB_NOT_ASKED = "This was not read from Flowpad Cloud: you're signed out, or it is only on this computer."
 
 # The most rows of a hub list answer folded into local copies per call.
 _MIRROR_LIST_CAP = 500
@@ -359,15 +360,19 @@ async def route_to_hub(request: Request, target: Entity | None = None) -> Respon
     The hub's status, headers and body come back verbatim. A JSON answer about rows this box
     keeps is folded into them afterwards (``mirror_answer``); that never changes the answer.
     Nothing came back: a read falls back to the local copy, everything else fails loudly.
+    ``Hub-Reflect: only`` asks for the hub's answer or a failure: a read never falls back to
+    the local copy, which the caller could not tell from the hub's.
     """
     from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
 
-    hub_reflect = (request.headers.get("hub-reflect") or "").lower() in ("true", "1", "yes")
+    asked = (request.headers.get("hub-reflect") or "").lower()
+    hub_only = asked == "only"
+    hub_reflect = hub_only or asked in ("true", "1", "yes")
     route, gp, entity = await decide(request.method, request.url.path, hub_reflect, target)
-    if route is Route.LOCAL:
+    if route is Route.LOCAL and not hub_only:
         return None
-    if route is Route.UNAVAILABLE:
-        detail = _HUB_ONLY_OFFLINE.format(type=gp.type if gp else "This")
+    if route is not Route.PROXY:
+        detail = _HUB_NOT_ASKED if route is Route.LOCAL else _HUB_ONLY_OFFLINE.format(type=gp.type if gp else "This")
         return JSONResponse({"status": "FAIL", "message": detail, "data": None}, status_code=409)
 
     if gp.action == "fs" and entity is not None and request.method.upper() == "GET" and gp.rest[1:2] == ["document"]:
@@ -381,7 +386,8 @@ async def route_to_hub(request: Request, target: Entity | None = None) -> Respon
     try:
         resp = await HubProxy.open(request, content=content)
     except HubError as e:
-        if e.status_code == 0 and request.method.upper() in ("GET", "HEAD") and gp.type is not None:
+        reads_local_copy = request.method.upper() in ("GET", "HEAD") and gp.type is not None and not hub_only
+        if e.status_code == 0 and reads_local_copy:
             logger.warning("[hub-proxy] %s %s: hub unreachable, answering from the local copy", request.method, gp)
             return None
         return HubProxy.failure(e)

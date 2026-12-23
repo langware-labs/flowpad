@@ -68,7 +68,7 @@ describe('useAssetTypes — anyMode', () => {
   it('demand-loads /assets/types and /assets/stats even while primary content is pending', async () => {
     const get = vi.spyOn(apiClient, 'get').mockImplementation(() => new Promise(() => {}) as never);
     const wrapper = ({ children }: { children: React.ReactNode }) => (
-      <PrimaryContentProvider navigationKey="assets-pending">
+      <PrimaryContentProvider>
         <PrimaryContentRegion>{children}</PrimaryContentRegion>
       </PrimaryContentProvider>
     );

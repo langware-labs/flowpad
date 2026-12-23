@@ -14,9 +14,8 @@ const BE = `http://localhost:${process.env.SS_BE_PORT || '6002'}`;
 const PROMPT =
   'Start two subagents in parallel and wait for both. Do not do the work yourself. ' +
   'Subagent "Count files": begin every message with COUNT:, list the files in the current folder and say how many there are. ' +
-  'Subagent "Spell word": begin every message with SPELL:, do these steps one at a time and before each step say in one ' +
-  'short sentence what you are about to do: 1) use a shell command to print the word PINEAPPLE, 2) use a shell command ' +
-  'to count its letters, 3) report the word and its length. ' +
+  'Subagent "Spell word": begin every message with SPELL:, before running the command say in one short sentence what you ' +
+  'are about to do: 1) use a shell command to print the word PINEAPPLE and its letter count, 2) report the word and its length. ' +
   'When both are done, reply with one line starting with FINISHED: and both answers. Never write COUNT: or SPELL: yourself.';
 
 let projectId = '';
