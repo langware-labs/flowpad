@@ -118,20 +118,29 @@ async function fetchLegalIndex(fetchFn, url = LEGAL_INDEX_URL, timeoutMs = 3000)
 }
 
 /**
- * Shows the EULA page in `win` and resolves true on "I Agree" and false on "Decline" or when the window is
- * closed. After an agreement the window goes back to the splash. `loadEula(query)` / `loadSplash()` load the pages.
+ * Shows the EULA page in `win` and resolves true on "I Agree" and false on "Decline", when the window is closed,
+ * or when the page cannot be loaded (nobody could answer: the app quits instead of waiting forever). Only the
+ * window's own page can answer. After an agreement the window goes back to the splash (a failure there does not
+ * undo the agreement). `loadEula(query)` / `loadSplash()` load the pages.
  */
 async function showEulaWindow({ ipcMain, win, loadEula, loadSplash }, current) {
   const agreed = await new Promise((resolve) => {
-    const onClosed = () => resolve(false);
-    ipcMain.once('eula-decision', (_event, decision) => {
+    const finish = (answer) => {
+      ipcMain.removeListener('eula-decision', onDecision);
       win.removeListener('closed', onClosed);
-      resolve(decision === true);
-    });
+      resolve(answer);
+    };
+    const onClosed = () => finish(false);
+    const onDecision = (event, decision) => {
+      if (event && event.sender !== win.webContents) return; // a message from any other page is not an answer
+      finish(decision === true);
+    };
+    ipcMain.on('eula-decision', onDecision);
     win.once('closed', onClosed);
-    loadEula({ eula: current.eula.last_updated, privacy: current.privacy.last_updated });
+    Promise.resolve(loadEula({ eula: current.eula.last_updated, privacy: current.privacy.last_updated }))
+      .catch(() => finish(false));
   });
-  if (agreed) await loadSplash();
+  if (agreed) await Promise.resolve(loadSplash()).catch(() => {});
   return agreed;
 }
 

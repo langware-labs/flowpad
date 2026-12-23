@@ -1186,7 +1186,14 @@ async function ensureEulaAccepted() {
         return showEulaWindow({
           ipcMain,
           win: mainWindow,
-          loadEula: (query) => { eulaGatePage = { query }; return mainWindow.loadFile(path.join(__dirname, 'eula.html'), { query }).then(dropHistory).catch((err) => log.warn(`[eula] load failed: ${err.message}`)); },
+          loadEula: (query) => {
+            eulaGatePage = { query };
+            return mainWindow.loadFile(path.join(__dirname, 'eula.html'), { query }).then(dropHistory).catch((err) => {
+              log.error(`[eula] the EULA page did not load: ${err.message}`);
+              dialog.showErrorBox('Flowpad', 'The license agreement could not be shown. Please reinstall Flowpad.');
+              throw err; // the gate answers "declined": the app quits, it never waits on a page that is not there
+            });
+          },
           loadSplash: () => mainWindow.loadFile(path.join(__dirname, 'loading.html')).then(dropHistory),
         }, current);
       },

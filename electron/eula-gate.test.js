@@ -107,20 +107,33 @@ function rig({ fetched = LIVE, state, known, answer = true } = {}) {
     const ipcMain = new EventEmitter();
     const win = new EventEmitter();
     const calls = [];
+    win.webContents = {};
     const deps = { ipcMain, win, loadEula: (q) => calls.push(['eula', q]), loadSplash: async () => calls.push(['splash']) };
     return { ipcMain, win, calls, run: () => showEulaWindow(deps, { eula: entry('a', 's', 'Oct 5, 2026'), privacy: entry('b', 's', 'Nov 24, 2026') }) };
   }
   let w = winRig();
   let p = w.run();
   eq(w.calls, [['eula', { eula: 'Oct 5, 2026', privacy: 'Nov 24, 2026' }]], 'window: the page gets the dates');
-  w.ipcMain.emit('eula-decision', {}, true);
+  w.ipcMain.emit('eula-decision', { sender: w.win.webContents }, true);
   eq([await p, w.calls[1], w.win.listenerCount('closed')], [true, ['splash'], 0], 'window: agree returns to the splash');
-  w = winRig(); p = w.run(); w.ipcMain.emit('eula-decision', {}, false);
+  w = winRig(); p = w.run(); w.ipcMain.emit('eula-decision', { sender: w.win.webContents }, false);
   eq([await p, w.calls.length], [false, 1], 'window: decline, no splash');
   w = winRig(); p = w.run(); w.win.emit('closed');
   eq([await p, w.calls.length], [false, 1], 'window: closing it declines');
-  w = winRig(); p = w.run(); w.ipcMain.emit('eula-decision', {}, 'yes');
+  w = winRig(); p = w.run(); w.ipcMain.emit('eula-decision', { sender: w.win.webContents }, 'yes');
   eq(await p, false, 'window: only a real true agrees');
+
+  // Only the window's own page can answer; a failed page load declines; a failed splash does not undo the agreement.
+  w = winRig(); p = w.run(); w.ipcMain.emit('eula-decision', { sender: {} }, true);
+  w.win.emit('closed');
+  eq([await p, w.calls.length], [false, 1], 'window: a message from another page is not an answer');
+  eq(w.ipcMain.listenerCount('eula-decision'), 0, 'window: the listener is removed when it ends');
+  w = winRig();
+  p = showEulaWindow({ ipcMain: w.ipcMain, win: w.win, loadEula: async () => { throw new Error('ERR_FILE_NOT_FOUND'); }, loadSplash: async () => w.calls.push(['splash']) }, { eula: entry('a'), privacy: entry('b') });
+  eq([await p, w.calls.length], [false, 0], 'window: the EULA page did not load → declined, not a hang');
+  w = winRig(); p = showEulaWindow({ ipcMain: w.ipcMain, win: w.win, loadEula: () => {}, loadSplash: async () => { throw new Error('boom'); } }, { eula: entry('a'), privacy: entry('b') });
+  w.ipcMain.emit('eula-decision', { sender: w.win.webContents }, true);
+  eq(await p, true, 'window: a failed splash load after agreeing still agrees');
 
   console.log(`eula-gate.test.js: ${passed} assertions passed`);
 })().catch((err) => { console.error(err); process.exit(1); });
