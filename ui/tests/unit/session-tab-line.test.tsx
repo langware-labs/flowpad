@@ -102,13 +102,14 @@ describe("a session's browser tab line", () => {
     );
   });
 
-  it("is ready on its tab's site, Show tab shows that very tab, and it can be removed", async () => {
+  it('is ready, its site is a link that shows that very tab, and it can be removed', async () => {
     status = { selected: 'canary:debug', browsers: [debug] } as BrowserStatus;
     tab = { state: 'ready', target: 'T1', site: 'docs.google.com', url: 'https://docs.google.com/' } as BrowserTab;
     const p = session('bt1');
     line(p);
-    await waitFor(() => expect(screen.getByTestId('session-tab-status').textContent).toBe('docs.google.com · Ready'));
-    fireEvent.click(screen.getByTestId('session-tab-action'));
+    await waitFor(() => expect(screen.getByTestId('session-tab-status').textContent).toBe('docs.google.com·Ready'));
+    expect(screen.queryByTestId('session-tab-action')).toBeNull(); // the link is the one way to show it
+    fireEvent.click(screen.getByTestId('session-tab-link'));
     expect(openBrowser).toHaveBeenLastCalledWith('canary:debug', false, 'https://docs.google.com/', true, 'T1');
     fireEvent.click(screen.getByTestId('session-tab-name'));
     fireEvent.click(screen.getAllByTestId('session-tab-option').at(-1)!);
@@ -141,8 +142,8 @@ describe("a session's browser tab line", () => {
     status = { selected: 'canary:debug', browsers: [{ ...debug, error }] } as BrowserStatus;
     tab = { state: 'ready', target: 'T1', site: 'docs.google.com', url: 'https://docs.google.com/' } as BrowserTab;
     line(session('bt1'));
-    await waitFor(() => expect(screen.getByTestId('session-tab-status').textContent).toBe(`Warning · ${error}`));
+    await waitFor(() => expect(screen.getByTestId('session-tab-status').textContent).toContain(`Warning · ${error}`));
     expect(screen.getByTestId('session-tab').dataset.dot).toBe('warn');
-    expect(screen.getByTestId('session-tab-action').textContent).toBe('Show tab');
+    expect(screen.getByTestId('session-tab-link').textContent).toBe('docs.google.com');
   });
 });

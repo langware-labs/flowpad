@@ -13,8 +13,14 @@ export interface BrowserLineOption {
   pick: () => void;
 }
 
+export interface BrowserLineAction {
+  label: string;
+  title?: string;
+  run: () => void;
+}
+
 /** One browser line — the browser's name (a click opens the list), its status as a dot and a word, and the
- *  one button its state calls for — as a channel's row and a session's tab card both show it. One design:
+ *  one link or button its state calls for — as a channel's row and a session's tab card both show it. One design:
  *  `ChannelBrowserLine` and `SessionTabLine` only decide the words. */
 export function BrowserLineView({
   testId,
@@ -24,7 +30,9 @@ export function BrowserLineView({
   dot,
   word,
   onName,
+  link,
   button,
+  busy,
   options,
   action,
 }: {
@@ -36,7 +44,11 @@ export function BrowserLineView({
   dot: BrowserDot;
   word: string;
   onName: () => void;
-  button?: { label: string; run: () => void; busy?: boolean };
+  /** The tab's site, before the word: a click shows that tab. */
+  link?: BrowserLineAction;
+  button?: BrowserLineAction;
+  /** The link or button is at work: no second click. */
+  busy?: boolean;
   /** The list under the line, when it is open. */
   options?: BrowserLineOption[] | null;
   /** What the button does, for tests and styles (`show`, `open`, …). */
@@ -60,6 +72,21 @@ export function BrowserLineView({
             data-testid={`${testId}-status`}
           >
             <span className={cn('inline-block size-1.5 shrink-0 rounded-full', DOT_CLASS[dot])} />
+            {link && (
+              <>
+                <button
+                  type="button"
+                  onClick={link.run}
+                  disabled={busy}
+                  title={link.title}
+                  className="max-w-[75%] shrink-0 truncate underline underline-offset-2 hover:text-foreground disabled:opacity-60"
+                  data-testid={`${testId}-link`}
+                >
+                  {link.label}
+                </button>
+                <span aria-hidden="true">·</span>
+              </>
+            )}
             <span className="truncate">{word}</span>
           </span>
         </span>
@@ -67,7 +94,7 @@ export function BrowserLineView({
           <button
             type="button"
             onClick={button.run}
-            disabled={button.busy}
+            disabled={busy}
             className="shrink-0 rounded-md border border-border px-2 py-0.5 text-[11px] hover:bg-accent disabled:opacity-60"
             data-testid={`${testId}-action`}
           >

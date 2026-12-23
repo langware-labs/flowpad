@@ -89,7 +89,8 @@ export function ChannelBrowserLine({
       word={word}
       action={action}
       onName={() => setListing((v) => !v)}
-      button={{ ...button, busy }}
+      button={button}
+      busy={busy}
       options={listing ? choices.map((c) => ({ ...c, pick: () => pick(c.id) })) : null}
     />
   );

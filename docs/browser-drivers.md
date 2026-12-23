@@ -161,7 +161,8 @@ session's browser and its tabs, each with who holds it (`GET …/agentic_process
 - A tab that is released, or closed in the browser itself (a browser restart closes them all), leaves the session with
   no tab: its tools answer that the tab is closed, and its card shows `No tab`. A deleted session closes the tabs it held.
 - The session's tab card shows it (`SessionTabLine`, the same `BrowserLineView` as a channel's line): the
-  browser, `No tab` / `Opening the tab` / `<site> · Ready` / `Not running`, and one button.
+  browser, `No tab` / `<site> · Opening the tab` / `<site> · Ready` / `Not running`. The site is a link that shows
+  the tab; a button (Add tab, Open) is there only when there is no tab to show.
 
 A session's browser server starts Flowpad's own browser when it finds it down. Each of these servers is a process of
 its own, so one of them starts it (`start.lock` in the driver's folder) and the others use that window.

@@ -3,13 +3,18 @@ import { useLingui } from '@lingui/react/macro';
 import type { AgenticProcess, SessionBrowserTabs } from '@sdk';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
-import { BrowserLineView, type BrowserLineOption } from '@src/components/data-sources/BrowserLineView';
+import {
+  BrowserLineView,
+  type BrowserLineAction,
+  type BrowserLineOption,
+} from '@src/components/data-sources/BrowserLineView';
 import type { BrowserDot } from '@src/components/data-sources/channel-browser';
 import { useBrowserTabById, useChannelBrowsers } from '@src/components/data-sources/use-channel-browser';
 
 /** The browser tab a session works in, as one line of its tab card: the browser's name (a click lists its
- *  tabs: New tab, the open ones — another owner's greyed —, Remove), the tab's status, and one button.
- *  Nothing here brings the browser forward except Show tab. */
+ *  tabs: New tab, the open ones — another owner's greyed —, Remove), the tab's site as a link that shows
+ *  it, its status, and a button only when there is no tab to show (Add tab, Open).
+ *  Nothing here brings the browser forward except that link. */
 export function SessionTabLine({ process, bare = false }: { process: AgenticProcess; bare?: boolean }) {
   const { t } = useLingui();
   const { status, project, refresh } = useChannelBrowsers(process.id);
@@ -56,7 +61,8 @@ export function SessionTabLine({ process, bare = false }: { process: AgenticProc
 
   let dot: BrowserDot = 'off';
   let word = t`No tab`;
-  let button = { label: t`Add tab`, run: toggle };
+  let link: BrowserLineAction | undefined;
+  let button: BrowserLineAction = { label: t`Add tab`, run: toggle };
   if (stopped) {
     dot = failing ? 'warn' : 'off';
     word = failing ? (row.error ? t`Failing · ${row.error}` : t`Failing`) : t`Not running`;
@@ -68,8 +74,8 @@ export function SessionTabLine({ process, bare = false }: { process: AgenticProc
     const site = tab.site || (tabs?.tabs.find((p) => p.target === tab.target)?.host ?? '');
     const ready = tab.state === 'ready';
     dot = ready ? 'connected' : 'off';
-    word = !ready ? tab.detail || t`Opening the tab` : site ? t`${site} · Ready` : t`Ready`;
-    button = { label: t`Show tab`, run: show };
+    word = ready ? t`Ready` : tab.detail || t`Opening the tab`;
+    link = { label: site || t`New tab`, title: t`Show tab`, run: show };
   }
   if (!stopped && !failing && row.error) {
     dot = 'warn';
@@ -105,7 +111,9 @@ export function SessionTabLine({ process, bare = false }: { process: AgenticProc
         dot={dot}
         word={word}
         onName={toggle}
-        button={{ ...button, busy }}
+        link={link}
+        button={link ? undefined : button}
+        busy={busy}
         options={listing ? options : null}
       />
     </div>
