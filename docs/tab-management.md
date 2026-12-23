@@ -38,15 +38,22 @@ lookup), `visible` (membership — non-null so a close broadcasts), `name` (labe
 `icon_key` + `worktree` (CREATE-only display primitives so a chip draws without
 fetching its backing entity), `tab_order`, `last_active_at`, `project_id`.
 
-**Identity is the canonical pointer hash; exact serialized-pointer reconciliation
-runs first.** `ensure_tab(pointer, …)` queries `get_all({"pointer": pointer})`,
-reuses the canonical `id == tab_id_for(pointer)` row, and soft-hides any
-foreign-id strays sharing that pointer. Scope-keyed docks may carry presentation
+**Identity is the canonical pointer hash.** `ensure_tab(pointer, …)` reuses the
+canonical `id == tab_id_for(pointer)` row, and soft-hides any foreign-id strays
+sharing that exact serialized pointer. Scope-keyed docks may carry presentation
 metadata that does not change the hash; when their exact JSON differs,
-`ensure_tab` falls back to the canonical id and updates the stored variant rather
-than inserting a second row. (Before natural-key reconciliation, a row minted
-under the old client-side scheme carried a random uuid4 id that an id-only lookup
-missed → a _second_ canonical row was minted → two visible chips for one pointer.)
+`ensure_tab` updates the stored variant rather than inserting a second row. (A row
+minted under the old client-side scheme carries a random uuid4 id: without the
+stray pass it stays a second visible chip for one pointer.)
+
+**It reads first and holds the database's writer only to place the tab.** The
+target, its project, its name (from the provider's files) and the dead tabs are
+read without the writer. `_place_tab` then takes it, re-reads the rows it decides
+on (the tab, its host, its session, the strip) and writes. Every other write of the
+app waits for that transaction, so no file read and no wait belongs in it, nor a
+`save()` of another tab, which waits for that tab's guard: `_patch_child` writes its
+fields. A tab that is open and needs no change is answered without the writer
+(documents always take it: their aliases fold).
 
 ## Host tabs (nested tabs, one level deep)
 

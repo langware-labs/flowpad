@@ -889,7 +889,7 @@ dev = [
 requires-dist = [
     { name = "aiofiles" },
     { name = "aiohttp" },
-    { name = "aiosqlite" },
+    { name = "aiosqlite", specifier = "~=0.22.1" },
     { name = "anthropic" },
     { name = "appdirs" },
     { name = "apscheduler", specifier = "~=3.10" },

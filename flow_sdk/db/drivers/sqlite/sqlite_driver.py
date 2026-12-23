@@ -98,6 +98,7 @@ from .connection import (
     Base,
     EntitySchema,
     RelationshipSchema,
+    SQLitePool,
     UTCDateTime,
     get_database_path,
     get_database_url,
@@ -510,7 +511,7 @@ class SQLiteDBDriver(DBDriver):
                 self.reader_session_factory = self._make_reader_session_factory()
             return
         from sqlalchemy.ext.asyncio import create_async_engine
-        from sqlalchemy.pool import AsyncAdaptedQueuePool, NullPool
+        from sqlalchemy.pool import NullPool
 
         # Lazy per-instance resolution — see ``__init__`` for rationale.
         if not self.config.database:
@@ -524,9 +525,7 @@ class SQLiteDBDriver(DBDriver):
         # DB call in the app, against ~0.02ms for the write itself.
         # ``DBConfig.pooled=False`` opts out; see there for who needs that.
         if self.config.pooled:
-            self.engine = create_async_engine(
-                url, echo=False, poolclass=AsyncAdaptedQueuePool, pool_size=2, max_overflow=8
-            )
+            self.engine = create_async_engine(url, echo=False, poolclass=SQLitePool, pool_size=2, max_overflow=8)
         else:
             self.engine = create_async_engine(url, echo=False, poolclass=NullPool)
         install_pragmas_and_immediate(self.engine)
