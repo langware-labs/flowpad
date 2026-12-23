@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import os
 import stat
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -211,6 +212,118 @@ def scan_declared(info: TypeInfo, root: Path, root_type: str) -> AssetScanResult
     return result
 
 
+@dataclass(frozen=True)
+class FamilyScan:
+    """One ``agentic-assets/<family>/`` folder being read."""
+
+    family: Path
+    info: TypeInfo
+    parent: Path
+    included: bool
+    #: The family's path holds no link, so an entry that is none either needs no ``resolve``.
+    is_resolved: bool
+    result: AssetScanResult
+    #: Reads the assets nested under an asset folder.
+    walk_into: Callable[[Path], None]
+
+
+def _report_retired_document(scan: FamilyScan, folder: Path, retired: str) -> None:
+    info = scan.info
+    scan.result.issues.append(AssetScanIssue(
+        path=folder,
+        message=f"{retired} is a retired {info.type_name} document; run {info.retired_migration}",
+        type_name=info.type_name, retired=retired))
+
+
+def _add_candidate(scan: FamilyScan, candidate: AssetCandidate, listed: Path | os.DirEntry) -> None:
+    if scan.is_resolved and not _is_link(listed) and candidate.path == Path(listed):
+        candidate = replace(candidate, is_resolved=True)
+    scan.result.candidates.append(candidate)
+    if candidate.layout.kind is LayoutKind.FOLDER:
+        scan.walk_into(candidate.path)
+
+
+def _may_hold_assets(entry: os.DirEntry, is_link: bool) -> bool:
+    """Whether the folder *entry* can have an ``agentic-assets/`` of its own, so a leaf is not asked.
+
+    POSIX link count 2 means no subdirectories. Filesystems without subdir link counts report 0 or 1 and
+    fall through. A symlinked agentic-assets/ adds no link, so it is asked for by name."""
+    may_hold = True
+    if os.name == "posix" and not is_link:
+        try:
+            may_hold = (
+                entry.stat(follow_symlinks=False).st_nlink != LEAF_DIR_LINK_COUNT
+                or os.path.islink(os.path.join(entry.path, AGENTIC_ASSETS_DIR))
+            )
+        except OSError:
+            may_hold = True
+    return may_hold
+
+
+def _scan_listed_folder(scan: FamilyScan, shape: Folder, entry: os.DirEntry) -> None:
+    info = scan.info
+    layout = shape.locate_entry(entry, lambda document: _has_document(document, info, scan.result))
+    if layout.kind is LayoutKind.NONE:
+        retired = next((name for name in info.retired_mains
+                        if _has_document(os.path.join(entry.path, name), info, scan.result)), None)
+        if retired is not None:
+            _report_retired_document(scan, Path(entry.path), retired)
+        return
+    is_link = _is_link(entry)
+    scan.result.candidates.append(AssetCandidate(layout.root, info.type_name, layout, scan.parent, scan.included,
+                                                 is_resolved=scan.is_resolved and not is_link))
+    if _may_hold_assets(entry, is_link):
+        scan.walk_into(layout.root)
+
+
+def _scan_listed_family(scan: FamilyScan, shape: Folder) -> None:
+    """The fast path for a family of folders with a main document: one ``os.scandir`` answers what each
+    entry is, so a subfolder costs no stat beyond its document's."""
+    try:
+        with os.scandir(scan.family) as listing:
+            entries = sorted(listing, key=lambda e: e.name)
+    except OSError as error:
+        scan.result.issues.append(AssetScanIssue(path=scan.family, message=str(error), type_name=scan.info.type_name))
+        return
+    main_lower = shape.main.lower()
+    for entry in entries:
+        try:
+            is_subfolder = entry.is_dir() and entry.name.lower() != main_lower
+        except OSError:
+            continue
+        if is_subfolder:
+            _scan_listed_folder(scan, shape, entry)
+            continue
+        candidate = classify_candidate(Path(entry.path), scan.info, parent=scan.parent, included=scan.included)
+        if candidate is not None:
+            _add_candidate(scan, candidate, entry)
+
+
+def _scan_family(scan: FamilyScan) -> None:
+    """Any other family: each entry is asked through its type's own layout."""
+    info = scan.info
+    try:
+        entries = [scan.family] if info.singleton else sorted(scan.family.iterdir())
+    except OSError as error:
+        scan.result.issues.append(AssetScanIssue(path=scan.family, message=str(error), type_name=info.type_name))
+        return
+    for entry in entries:
+        candidate = classify_candidate(entry, info, parent=scan.parent, included=scan.included)
+        if candidate is None:
+            retired = next((name for name in info.retired_mains if (entry / name).is_file()), None)
+            if retired is not None and entry.is_dir():
+                _report_retired_document(scan, entry, retired)
+            continue
+        ported = next(((name, how) for name, how in info.retired_files if (candidate.path / name).is_file()), None)
+        if ported is not None:
+            scan.result.issues.append(AssetScanIssue(
+                path=candidate.path,
+                message=f"{ported[0]} belongs to a retired {info.type_name} runtime — {ported[1]}",
+                type_name=info.type_name, retired=ported[0]))
+            continue
+        _add_candidate(scan, candidate, entry)
+
+
 def scan_repo_tree(root: Path, infos: dict[str, TypeInfo], *, types: set[str] | None = None) -> AssetScanResult:
     result = AssetScanResult()
     renamed = {old: info for info in infos.values() for old in info.retired_families}
@@ -243,96 +356,18 @@ def scan_repo_tree(root: Path, infos: dict[str, TypeInfo], *, types: set[str] | 
                 continue
             if info is None or not family.is_dir():
                 continue
-            family_resolved = dir_resolved and not _is_link(family)
-            included = types is None or info.type_name in types
+            family_scan = FamilyScan(
+                family, info, parent,
+                included=types is None or info.type_name in types,
+                is_resolved=dir_resolved and not _is_link(family),
+                result=result,
+                walk_into=lambda nested: scan(nested, nested, ancestry),
+            )
             shape = info.shape
             if not info.singleton and isinstance(shape, Folder) and shape.main and not info.retired_files:
-                main = shape.main
-                main_lower = main.lower()
-                try:
-                    with os.scandir(family) as it:
-                        dir_entries = sorted(it, key=lambda e: e.name)
-                except OSError as error:
-                    result.issues.append(AssetScanIssue(path=family, message=str(error), type_name=info.type_name))
-                    continue
-                for dir_entry in dir_entries:
-                    entry_is_dir = False
-                    try:
-                        entry_is_dir = dir_entry.is_dir()
-                    except OSError:
-                        continue
-                    if entry_is_dir and dir_entry.name.lower() != main_lower:
-                        if _has_document(os.path.join(dir_entry.path, main), info, result):
-                            entry_path = Path(dir_entry.path)
-                            is_link = _is_link(dir_entry)
-                            entry_resolved = family_resolved and not is_link
-                            layout = Layout(LayoutKind.FOLDER, entry_path, entry_path / main)
-                            result.candidates.append(
-                                AssetCandidate(entry_path, info.type_name, layout, parent, included,
-                                               is_resolved=entry_resolved)
-                            )
-                            # POSIX link count 2 means no subdirectories, so no nested agentic-assets/.
-                            # Filesystems without subdir link counts report 0 or 1 and fall through.
-                            # A symlinked agentic-assets/ adds no link, so it is asked for by name.
-                            can_have_subdirs = True
-                            if os.name == "posix" and not is_link:
-                                try:
-                                    can_have_subdirs = (
-                                        dir_entry.stat(follow_symlinks=False).st_nlink != LEAF_DIR_LINK_COUNT
-                                        or os.path.islink(os.path.join(dir_entry.path, AGENTIC_ASSETS_DIR))
-                                    )
-                                except OSError:
-                                    can_have_subdirs = True
-                            if can_have_subdirs:
-                                scan(entry_path, entry_path, ancestry)
-                            continue
-                        if info.retired_mains:
-                            retired = next((name for name in info.retired_mains
-                                            if _has_document(os.path.join(dir_entry.path, name), info, result)),
-                                           None)
-                            if retired is not None:
-                                result.issues.append(AssetScanIssue(
-                                    path=Path(dir_entry.path),
-                                    message=f"{retired} is a retired {info.type_name} document; run {info.retired_migration}",
-                                    type_name=info.type_name, retired=retired))
-                        continue
-                    entry = Path(dir_entry.path)
-                    candidate = classify_candidate(entry, info, parent=parent, included=included)
-                    if candidate is None:
-                        continue
-                    if family_resolved and not _is_link(dir_entry) and candidate.path == entry:
-                        candidate = replace(candidate, is_resolved=True)
-                    result.candidates.append(candidate)
-                    if candidate.layout.kind is LayoutKind.FOLDER:
-                        scan(candidate.path, candidate.path, ancestry)
-                continue
-            try:
-                entries = [family] if info.singleton else sorted(family.iterdir())
-            except OSError as error:
-                result.issues.append(AssetScanIssue(path=family, message=str(error), type_name=info.type_name))
-                continue
-            for entry in entries:
-                candidate = classify_candidate(entry, info, parent=parent, included=included)
-                if candidate is None:
-                    retired = next((name for name in info.retired_mains if (entry / name).is_file()), None)
-                    if retired is not None and entry.is_dir():
-                        result.issues.append(AssetScanIssue(
-                            path=entry,
-                            message=f"{retired} is a retired {info.type_name} document; run {info.retired_migration}",
-                            type_name=info.type_name, retired=retired))
-                    continue
-                ported = next(((name, how) for name, how in info.retired_files if (candidate.path / name).is_file()), None)
-                if ported is not None:
-                    result.issues.append(AssetScanIssue(
-                        path=candidate.path,
-                        message=f"{ported[0]} belongs to a retired {info.type_name} runtime — {ported[1]}",
-                        type_name=info.type_name, retired=ported[0]))
-                    continue
-                if family_resolved and not _is_link(entry) and candidate.path == entry:
-                    candidate = replace(candidate, is_resolved=True)
-                result.candidates.append(candidate)
-                if candidate.layout.kind is LayoutKind.FOLDER:
-                    scan(candidate.path, candidate.path, ancestry)
+                _scan_listed_family(family_scan, shape)
+            else:
+                _scan_family(family_scan)
     # A root that IS the assets folder, or one family folder in it, is read from its
     # container: `<container>/agentic-assets/<family>/<entry>` is the only shape there is.
     # What it finds still hangs under the root the caller named (``traversal_parent``).

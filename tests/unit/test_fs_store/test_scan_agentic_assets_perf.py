@@ -143,6 +143,25 @@ def test_scan_reports_a_folder_it_may_not_read(tmp_path: Path, monkeypatch):
     assert [(issue.path.name, issue.type_name) for issue in result.issues] == [("locked", "qa_test_execution")]
 
 
+def test_scan_reports_a_family_it_may_not_list(tmp_path: Path, monkeypatch):
+    project = tmp_path / "proj"
+    family = project / "agentic-assets" / "qa_test_execution"
+    _seed_qa_execution(family, "unlisted")
+    real_scandir = os.scandir
+
+    def refuse(path="."):
+        if Path(path).name == family.name:
+            raise PermissionError("Access is denied")
+        return real_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", refuse)
+
+    result = scan_repo_tree(project.resolve(), SchemaRegistry.repo_family_to_info())
+
+    assert result.candidates == []
+    assert [(issue.path.name, issue.type_name) for issue in result.issues] == [(family.name, "qa_test_execution")]
+
+
 @pytest.mark.skipif(os.name != "posix", reason="the link-count shortcut is POSIX-only")
 def test_scan_finds_a_symlinked_agentic_assets_in_a_leaf_asset(tmp_path: Path):
     """A symlink adds nothing to the folder's link count, so the leaf shortcut must still look for it."""
