@@ -2,12 +2,14 @@
 """Build the Flow UI and copy to dist/ for production serving."""
 
 import argparse
+import hashlib
 import os
 import re
 import platform
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).parent
@@ -31,10 +33,77 @@ def clean_dist():
     print(f"Cleaned {dist}")
 
 
-def install_ui_deps():
-    """Run `npm install` in ui/."""
+# ── Build cache ─────────────────────────────────────────────────────────────
+#: Outside the checkout, so a fresh clone or worktree reuses it too. Entries are keyed by content.
+CACHE_DIR = Path(os.environ.get("FLOWPAD_BUILD_CACHE") or Path.home() / ".cache" / "flowpad-build")
+_CACHE_KEEP = 3
+#: Everything the two vite builds read, and the directories under them that are only output.
+_BUILD_INPUTS = (UI_DIR, SDK_DIR, REPO_ROOT / "flow_sdk" / "server" / "icons")
+_BUILD_INPUT_FILES = (REPO_ROOT / "flow_sdk" / "_version.py", REPO_ROOT / "build_ui.py")
+_OUTPUT_DIRS = {"node_modules", "dist", "sdk-dist", ".swc", ".vite", "_results", "test-results"}
+_BUILD_ENV_PREFIXES = ("VITE_", "MICRO_APP_", "AUTH_PROVIDER", "NODE_ENV")
+
+
+def build_key() -> str:
+    """A hash of every input of the vite builds: sources, env files, env vars and the node version."""
+    files = [*_BUILD_INPUT_FILES, *REPO_ROOT.glob(".env*")]
+    for top in _BUILD_INPUTS:
+        for root, dirs, names in os.walk(top):
+            dirs[:] = [d for d in dirs if d not in _OUTPUT_DIRS]
+            files += [Path(root) / name for name in names]
+    digest = hashlib.sha256()
+    for path in sorted(files):
+        digest.update(f"{path.relative_to(REPO_ROOT).as_posix()}\0".encode())
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    env = sorted((k, v) for k, v in os.environ.items() if k.startswith(_BUILD_ENV_PREFIXES))
+    node = subprocess.run(["node", "-v"], capture_output=True, text=True, check=True).stdout.strip()
+    digest.update(repr((env, node)).encode())
+    return digest.hexdigest()
+
+
+def cached_build(name: str, out_dir: Path, build_step, use_cache: bool) -> None:
+    """Run *build_step* into *out_dir*, or restore the output of an identical earlier build."""
+    if not use_cache:
+        build_step()
+        return
+    key = build_key()
+    entry = CACHE_DIR / name / key
+    if entry.is_dir():
+        print(f"{name}: inputs unchanged, restoring from {entry}")
+        if out_dir.exists():
+            shutil.rmtree(out_dir)
+        shutil.copytree(entry, out_dir)
+        os.utime(entry)
+        return
+    build_step()
+    # `lingui extract` rewrites the catalogs during the build, so store under the tree as it is now too.
+    for k in {key, build_key()}:
+        target = CACHE_DIR / name / k
+        partial = target.with_name(f"{k}.partial")
+        shutil.rmtree(partial, ignore_errors=True)
+        shutil.copytree(out_dir, partial)
+        shutil.rmtree(target, ignore_errors=True)
+        partial.rename(target)
+    for old in sorted((CACHE_DIR / name).iterdir(), key=lambda d: d.stat().st_mtime)[:-_CACHE_KEEP]:
+        shutil.rmtree(old, ignore_errors=True)
+
+
+def install_ui_deps(use_cache: bool = True):
+    """Run `npm install` in ui/, unless node_modules already matches package.json and the lockfile."""
+    stamp = UI_DIR / "node_modules" / ".flowpad-install-stamp"
+
+    def current() -> str:
+        digest = hashlib.sha256()
+        for name in ("package.json", "package-lock.json"):
+            digest.update((UI_DIR / name).read_bytes())
+        return digest.hexdigest()
+
+    if use_cache and stamp.is_file() and stamp.read_text() == current():
+        print("UI dependencies unchanged, skipping npm install")
+        return
     print("Installing UI dependencies...")
     subprocess.run(["npm", "install"], cwd=UI_DIR, check=True, shell=_IS_WINDOWS)
+    stamp.write_text(current())
 
 
 def build_ui():
@@ -95,7 +164,8 @@ def build_skill_uis():
     if not pkg_files:
         print("No skill UI projects found.")
         return
-    for pkg in pkg_files:
+
+    def build_one(pkg: Path) -> None:
         ui_dir = pkg.parent
         skill_name = ui_dir.parent.name
         print(f"Building skill UI: {skill_name} ({ui_dir.relative_to(REPO_ROOT)})")
@@ -103,6 +173,9 @@ def build_skill_uis():
         # when a skill's package.json gains/loses a dependency between builds.
         subprocess.run(["npm", "install"], cwd=ui_dir, check=True, shell=_IS_WINDOWS)
         subprocess.run(["npm", "run", "build"], cwd=ui_dir, check=True, shell=_IS_WINDOWS)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(build_one, pkg_files))
 
 
 #: Anything the ES bundle imports that is not a path. A served app loads this file
@@ -142,7 +215,7 @@ def assert_no_bare_specifiers(bundle: Path) -> None:
 
 
 def build_sdk():
-    """Build the ts_sdk library and place it at ``server/static/sdk/``.
+    """Build the ts_sdk library into ``ui/sdk-dist``.
 
     ``app.py`` has always mounted ``/sdk`` from that directory, but nothing ever
     populated it, so the mount was dead and apps had no way to import the SDK
@@ -153,9 +226,6 @@ def build_sdk():
     Serving the SDK rather than having each app bundle its own copy is what
     keeps a served app in step with the backend that serves it.
     """
-    if not (SDK_DIR / "src" / "index.ts").exists():
-        print(f"No ts_sdk at {SDK_DIR}; skipping SDK build.")
-        return
     print("Building ts_sdk library...")
     # Built with ui's toolchain (see ui/vite.sdk.config.ts): ts_sdk declares no
     # build script and no devDependencies of its own.
@@ -172,6 +242,11 @@ def build_sdk():
         print(f"ERROR: SDK build output not found at {src}", file=sys.stderr)
         sys.exit(1)
     assert_no_bare_specifiers(src / "flowpad-sdk.js")
+
+
+def copy_sdk_to_dist():
+    """Place ``ui/sdk-dist`` and the token stylesheet at ``server/static/sdk/``."""
+    src = UI_DIR / "sdk-dist"
     dest = get_dist_dir() / "sdk"
     dest.mkdir(parents=True, exist_ok=True)
     for item in src.iterdir():
@@ -327,17 +402,25 @@ def build_tokens_css(dest: Path | None = None) -> Path:
     return out
 
 
-def build():
-    """Full pipeline: clean → install → build skill UIs → build main UI → copy."""
+def build(use_cache: bool = True):
+    """Full pipeline: clean → install → build the skill UIs, main UI and SDK in parallel → copy."""
     clean_dist()
-    install_ui_deps()
-    build_skill_uis()
-    build_ui()
+    install_ui_deps(use_cache)
+    has_sdk = (SDK_DIR / "src" / "index.ts").exists()
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        jobs = [
+            pool.submit(build_skill_uis),
+            pool.submit(cached_build, "ui", UI_DIR / "dist", build_ui, use_cache),
+        ]
+        if has_sdk:
+            jobs.append(pool.submit(cached_build, "sdk", UI_DIR / "sdk-dist", build_sdk, use_cache))
+        for job in jobs:
+            job.result()
     copy_to_dist()
-    # After copy_to_dist: clean_dist() wipes server/static wholesale, and
-    # copy_to_dist writes into it, so the SDK has to land last or it would be
-    # deleted by the very next build step.
-    build_sdk()
+    if has_sdk:
+        copy_sdk_to_dist()
+    else:
+        print(f"No ts_sdk at {SDK_DIR}; skipping SDK build.")
     print("Build complete.")
 
 
@@ -349,5 +432,6 @@ if __name__ == "__main__":
         action="store_true",
         help="Regenerate /sdk/flowpad.css from the app's tokens and stop. Needs no npm.",
     )
+    parser.add_argument("--no-cache", action="store_true", help="Reinstall and rebuild everything.")
     args = parser.parse_args()
-    build_tokens_css() if args.tokens_only else build()
+    build_tokens_css() if args.tokens_only else build(use_cache=not args.no_cache)
