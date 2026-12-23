@@ -163,7 +163,7 @@ class Task(ProjectedFields, Entity):
             await task_changes.record(saved, before)
         return saved
 
-    async def _apply_to_existing_hub_row(self, with_create: dict) -> None:
+    async def _after_hub_create_conflict(self, with_create: dict) -> None:
         """A first share whose reply was lost is answered 409 on the retry: write the assignee stamps the
         create body carried onto the row, before anyone is invited to it. Raises ``HubError``."""
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
