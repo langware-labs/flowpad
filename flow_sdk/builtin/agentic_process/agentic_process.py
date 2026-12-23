@@ -600,6 +600,12 @@ _SERVER_STARTED_AT = datetime.now(timezone.utc)
 _LAST_TRANSCRIPT_LOOK: dict[str, datetime] = {}
 
 
+def works_on_transcript(process_id: str) -> bool:
+    """True while the process holds transcript entries it has not been through yet."""
+    task = _DEBOUNCE_TASKS.get(process_id)
+    return bool(_PENDING_ENTRIES.get(process_id)) or (task is not None and not task.done())
+
+
 def _release_process_transcript_state(process: "AgenticProcess") -> None:
     """Free ALL per-process transcript state when the process goes away.
 
@@ -3325,7 +3331,7 @@ class AgenticProcess(Entity):
         # no later flush edge rescans them. Catch the copy up to the file first.
         if self._transcript_streamer() is not None:
             try:
-                await self._caught_up_transcript()
+                await self._caught_up_transcript(whole=False)
             except Exception:
                 logger.debug("%s: transcript catch-up before reindex failed", log_prefix, exc_info=True)
         self._schedule_turn_end_reindex("headless")
@@ -6452,7 +6458,7 @@ class AgenticProcess(Entity):
 
         descriptor = self.transcript
         await self._persist_transcript_session_id(descriptor)
-        transcript = await self._caught_up_transcript()
+        transcript = await self._caught_up_transcript(whole=sub_path is not TranscriptSubpath.PLAN)
 
         if sub_path is TranscriptSubpath.PLAN:
             return await self._transcript_plan(transcript)
@@ -6615,19 +6621,7 @@ class AgenticProcess(Entity):
         never persisted ``plan_path`` and the ribbon's Open-Plan chip only appeared
         after a reload (FLOWPAD-1972).
         """
-        from flow_sdk.transcript_analyzer.entries.meta import MetaEntry  # noqa: PLC0415
-
-        if transcript is None:
-            return ""
-        for e in reversed(transcript.entries):
-            if not isinstance(e, MetaEntry) or e.meta_kind != "attachment":
-                continue
-            att = (e.payload or {}).get("attachment") or {}
-            if att.get("type") == "plan_mode":
-                path = str(att.get("planFilePath") or "")
-                if path:
-                    return path
-        return ""
+        return transcript.announced_plan_path if transcript is not None else ""
 
     def _transcript_header(self, transcript: "AgentTranscriptFile") -> dict[str, Any]:
         meta = transcript._session_meta_payload()
@@ -6650,7 +6644,7 @@ class AgenticProcess(Entity):
         """
         descriptor = self.transcript
         await self._persist_transcript_session_id(descriptor)
-        return await self._transcript_plan(await self._caught_up_transcript())
+        return await self._transcript_plan(await self._caught_up_transcript(whole=False))
 
     # ── State ─────────────────────────────────────────────────────────────────
 
@@ -9434,7 +9428,9 @@ class AgenticProcess(Entity):
         runs inside the dispatch of that very delta, so it is never staler
         than a re-read. Keyed by PATH, so what comes back is this process's
         own file by construction; no streamer (a restored process before its
-        first delta) falls back to the parse.
+        first delta) falls back to the parse. A streamer that went on after a
+        restart holds only the last lines and landmarks; a reader of the whole
+        conversation asks :meth:`_caught_up_transcript`.
         """
         if self.transcript_path is None:
             return None
@@ -9468,8 +9464,9 @@ class AgenticProcess(Entity):
         transcript = await asyncio.to_thread(self._load_transcript)
         return fn(transcript) if transcript is not None else None
 
-    async def _caught_up_transcript(self) -> "AgentTranscriptFile | None":
-        """``_current_transcript``, first catching the streamer up to the file on disk.
+    async def _caught_up_transcript(self, *, whole: bool = True) -> "AgentTranscriptFile | None":
+        """The conversation, first catching the streamer up to the file on disk. Without ``whole``,
+        ``_current_transcript``: enough for a reader of its last lines or its last plan.
 
         The streamer's copy only advances when the file watcher reports a change. A
         codex PTY rollout was seen whose streamer stopped at the header (2 entries)
@@ -9489,7 +9486,7 @@ class AgenticProcess(Entity):
                 from flow_sdk.transcript_streamer.registry import transcript_streamer_registry  # noqa: PLC0415
 
                 await transcript_streamer_registry.notify_change(Path(path))
-            return streamer.transcript
+            return await streamer.whole() if whole else streamer.transcript
         if path is None:
             return None
         # No streamer (a restored session before its first delta): parse the whole file off the loop.
@@ -9518,14 +9515,16 @@ class AgenticProcess(Entity):
             entries = list(tf.entries)
         except Exception:
             return []
+        # Counted from the session's first entry, which a resumed transcript does not hold.
         wm = _REINDEX_WATERMARKS.get(str(self.id), 0)
-        _REINDEX_WATERMARKS[str(self.id)] = len(entries)
-        # entries[wm:] clamps to [] when wm > len (a truncated/rotated transcript)
+        _REINDEX_WATERMARKS[str(self.id)] = tf.before.entries + len(entries)
+        # The slice clamps to [] when wm > len (a truncated/rotated transcript)
         # — safer than re-scanning all, which would re-reindex the whole history.
         t_scan = time.monotonic()
-        touched = list(_iter_touched_paths(entries[wm:]))
+        tail = entries[max(wm - tf.before.entries, 0):]
+        touched = list(_iter_touched_paths(tail))
         # Read by the turn-end caller: a shell command may have removed files no entry names.
-        _TAIL_RAN_SHELL[str(self.id)] = _ran_shell_command(entries[wm:])
+        _TAIL_RAN_SHELL[str(self.id)] = _ran_shell_command(tail)
         scan_ms = (time.monotonic() - t_scan) * 1000
         # Whole-transcript parse on the event loop at every turn end — a known
         # source of terminal-wide stalls. ``bytes`` is what the parse is linear
@@ -9904,13 +9903,16 @@ class AgenticProcess(Entity):
                 ProcessStatusReport,
             )
 
+            # What a resumed transcript no longer holds is in the last report.
+            last_focus = (self.status_report or {}).get("focused_asset")
             report = await self._read_transcript(
                 lambda transcript: ProcessStatusReport.from_transcript(
                     transcript,
                     worker_status=(current.value if current is not None else ""),
                     process_status=self.status,
                     busy=current_busy,
-                    focused_asset=self._derive_focused_asset(transcript),
+                    focused_asset=self._derive_focused_asset(transcript)
+                    or (last_focus if transcript.before.entries else None),
                 )
             )
             if report is None:

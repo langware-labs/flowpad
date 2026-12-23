@@ -5,9 +5,14 @@ from __future__ import annotations
 import copy
 import json
 import logging
+import zlib
+from collections import deque
 from pathlib import Path
 from typing import TYPE_CHECKING, Iterator
 
+from .checkpoint import TranscriptCheckpoint
+from .counters import ProcessCounters
+from .derivation.handlers.tool_maps import TODO_UPDATE, semantic_key
 from .derivation.registry import _derive_from
 from .derive import derive_entries
 from .entries import (
@@ -15,6 +20,7 @@ from .entries import (
     FileReadEntry,
     MetaEntry,
     ShellCommandEntry,
+    TodoUpdateEntry,
     ToolResultEntry,
     ToolUseEntry,
     UsageEntry,
@@ -28,6 +34,12 @@ from .parsers import get_parser_class
 # entry. Keeps payloads bounded over the wire — the full output is still
 # available on the original ToolResultEntry when the catch-all path is used.
 _FOLD_PREVIEW_MAX_CHARS = 4000
+
+# A resumed transcript starts 200 to 250 lines before the place it goes on from (five marks, one every
+# 50 lines): enough to rebuild what is still open there. In real transcripts two rows of one Claude
+# message are at most 17 lines apart (740 files), two Codex token counts at most 41 (299 files).
+_MARK_EVERY_LINES = 50
+_MARKS = 5
 
 # The kinds a ``ToolResultEntry`` folds INTO (one row per agent operation).
 # Catch-all ``ToolUseEntry`` results stay standalone — see
@@ -52,6 +64,36 @@ if TYPE_CHECKING:
     from .pricing.base import ModelPricing
 
 logger = logging.getLogger(__name__)
+
+
+def _is_prompt(entry: TranscriptEntry) -> bool:
+    """A prompt of the main conversation, as :attr:`AgentTranscriptFile.prompts` lists them."""
+    if not isinstance(entry, UserMessageEntry) or entry.is_sidechain:
+        return False
+    text = (entry.text or "").strip()
+    return bool(text) and text not in _SYNTHETIC_USER_TEXTS
+
+
+def _announced_plan(entry: TranscriptEntry) -> str:
+    """The plan file a ``plan_mode`` attachment names, or ``""``."""
+    if not isinstance(entry, MetaEntry) or entry.meta_kind != "attachment":
+        return ""
+    att = (entry.payload or {}).get("attachment") or {}
+    return str(att.get("planFilePath") or "") if att.get("type") == "plan_mode" else ""
+
+
+def _landmark(entry: TranscriptEntry) -> str:
+    """The kind of *entry*, when a later reader looks for the last one of its kind; else ``""``."""
+    if isinstance(entry, ToolUseEntry):
+        if entry.tool_name == "ExitPlanMode":
+            return "plan"
+        # Most workers' todo lists are derived from a generic tool call, after the parse.
+        return "todos" if semantic_key(entry.worker, entry.tool_name) == TODO_UPDATE else ""
+    if isinstance(entry, TodoUpdateEntry):
+        return "todos"
+    if _is_prompt(entry):
+        return "prompt"
+    return "plan_file" if _announced_plan(entry) else ""
 
 
 def _apply_tool_result(target: TranscriptEntry, result: ToolResultEntry) -> None:
@@ -285,6 +327,12 @@ class AgentTranscriptFile:
     the previous call. The retained un-folded buffer keeps folding correct
     across delta boundaries. See ``TranscriptStreamer`` for the runtime
     that consumes this.
+
+    With ``resume`` the file is taken up where an earlier reader's ``checkpoint()``
+    stood: only its last lines before that place are read again, and
+    ``parse_delta()`` returns what follows it. Of the unread part ``before`` says what
+    it adds up to, and ``landmarks`` holds its last prompt, todo list and plan. Both are
+    empty for a transcript read from its first line.
     """
 
     def __init__(
@@ -292,6 +340,7 @@ class AgentTranscriptFile:
         worker_type: str,
         path: Path | str,
         *,
+        resume: TranscriptCheckpoint | None = None,
         session_id: str = "",
         transcript_format: TranscriptFormat | str | None = None,
     ) -> None:
@@ -308,6 +357,13 @@ class AgentTranscriptFile:
         self._byte_offset: int = 0
         # Monotonic line counter passed to parser.feed(raw, idx).
         self._line_idx: int = 0
+        # Checksum of the consumed bytes, and the places a resumed read can start from.
+        self._crc: int = 0
+        self._marks: deque[tuple[int, int, int]] = deque([(0, 0, 0)], maxlen=_MARKS)
+        self.before = TranscriptCheckpoint()
+        self.landmarks: list[TranscriptEntry] = []
+        # Where the last line of each kind of landmark stands: byte offset, line counter.
+        self._landmark_at: dict[str, tuple[int, int]] = {}
         # Pre-fold retained list, kept pristine: a fold can reach back across
         # a delta boundary (a second row of an assistant message, a tool
         # result for an earlier call), and the entry it lands on is never
@@ -324,6 +380,13 @@ class AgentTranscriptFile:
         self.entries: list[TranscriptEntry] = []
 
         # Initial read.
+        if resume is not None and resume.offset:
+            try:
+                self._resume(resume)
+            except Exception as why:  # a saved place must never keep the file from being read
+                logger.warning("transcript_analyzer: %s is read from its start: %r", self.path, why)
+                self._parser.session_id = ""
+                self._reset_state()
         self._read_and_fold()
 
     @property
@@ -331,11 +394,54 @@ class AgentTranscriptFile:
         """Session id, resolved from whichever line first carries one."""
         return self._parser.session_id
 
+    # ── checkpoints ──────────────────────────────────────────────────────────
+
+    def checkpoint(self) -> TranscriptCheckpoint:
+        """Where this transcript stands now, for a later reader to resume from."""
+        start, start_line, start_crc = self._marks[0]
+        return TranscriptCheckpoint(
+            offset=self._byte_offset,
+            crc=self._crc,
+            start=start,
+            start_line=start_line,
+            start_crc=start_crc,
+            session_id=self.session_id,
+            entries=self.before.entries + len(self.entries),
+            counters=ProcessCounters.from_transcript(self),
+            landmarks=self._landmark_at,
+        )
+
+    def _resume(self, at: TranscriptCheckpoint) -> None:
+        """Read the landmarks, then the lines from ``at.start`` to ``at.offset``; what those
+        yield counts as emitted. Raises when the file is no longer the one *at* was taken from.
+        """
+        self._parser.session_id = at.session_id
+        for offset, line in sorted(set(at.landmarks.values())):
+            if offset < at.start:
+                self._byte_offset, self._line_idx = offset, line
+                self._read_and_fold(until=offset + 1)
+        landmarks = self.entries
+        self._reset_state()
+        self.landmarks, self._landmark_at = landmarks, dict(at.landmarks)
+        self._marks[0] = (at.start, at.start_line, at.start_crc)
+        self._byte_offset, self._line_idx, self._crc = self._marks[0]
+        self._read_and_fold(until=at.offset)
+        if (self._byte_offset, self._crc) != (at.offset, at.crc):
+            raise ValueError("not the file the checkpoint was taken from")
+        self._last_emitted = len(self.entries)
+        held = ProcessCounters.from_transcript(self)
+        self.before = at.model_copy(update={
+            "offset": at.start,
+            "entries": at.entries - len(self.entries),
+            "counters": ProcessCounters(**{name: total - getattr(held, name) for name, total in at.counters}),
+        })
+
     # ── parsing ──────────────────────────────────────────────────────────────
 
-    def _read_and_fold(self) -> list[TranscriptEntry]:
+    def _read_and_fold(self, *, until: int | None = None) -> list[TranscriptEntry]:
         """Read new bytes from ``_byte_offset`` to last newline, feed parser,
         append to ``_unfolded``, fold the new tail in, set ``self.entries``.
+        With ``until``, only the lines that begin before that byte.
 
         Trailing incomplete line (no final ``\\n``) is buffered until the next
         call. Truncate/rewrite resets state and re-parses from offset 0.
@@ -366,15 +472,21 @@ class AgentTranscriptFile:
         # parsed entries. Binary iteration splits on b"\n" only, which is
         # exactly the boundary the partial-line rule needs.
         consumed = False
+        resumable = getattr(self._parser, "resumable", False)
         try:
             with self.path.open("rb") as f:
                 f.seek(self._byte_offset)
                 for raw_bytes in f:
+                    if until is not None and self._byte_offset >= until:
+                        break
                     if not raw_bytes.endswith(b"\n"):
                         # Partial-line buffering: a trailing line with no
                         # final newline is deferred until the next call.
                         break
+                    if resumable and self._line_idx - self._marks[-1][1] >= _MARK_EVERY_LINES:
+                        self._marks.append((self._byte_offset, self._line_idx, self._crc))
                     self._byte_offset += len(raw_bytes)
+                    self._crc = zlib.crc32(raw_bytes, self._crc)
                     consumed = True
                     self._feed_line(raw_bytes)
         except OSError as exc:
@@ -401,6 +513,7 @@ class AgentTranscriptFile:
         A multi-byte UTF-8 sequence never contains ``0x0A``, so decoding per
         physical line yields the same text as decoding the whole delta.
         """
+        place = (self._byte_offset - len(raw_bytes), self._line_idx)
         for raw_line in raw_bytes.decode("utf-8", errors="replace").splitlines():
             line = raw_line.strip()
             if not line:
@@ -414,7 +527,10 @@ class AgentTranscriptFile:
                 )
                 self._line_idx += 1
                 continue
-            self._unfolded.extend(self._parser.feed(raw, self._line_idx))
+            for entry in self._parser.feed(raw, self._line_idx):
+                self._unfolded.append(entry)
+                if kind := _landmark(entry):
+                    self._landmark_at[kind] = place
             self._line_idx += 1
 
     def _refold(self) -> list[TranscriptEntry]:
@@ -500,6 +616,11 @@ class AgentTranscriptFile:
         self._parser = parser_cls(session_id=session_id)
         self._byte_offset = 0
         self._line_idx = 0
+        self._crc = 0
+        self._marks = deque([(0, 0, 0)], maxlen=_MARKS)
+        self.before = TranscriptCheckpoint()
+        self.landmarks = []
+        self._landmark_at = {}
         self._unfolded = []
         self._fold = None
         self._folded_upto = None
@@ -679,6 +800,11 @@ class AgentTranscriptFile:
         return None
 
     @property
+    def known(self) -> list[TranscriptEntry]:
+        """``entries``, and before them the ``landmarks``: where the last prompt or plan is looked for."""
+        return [*self.landmarks, *self.entries]
+
+    @property
     def prompts(self) -> list[UserMessageEntry]:
         """User-typed prompts in chronological order.
 
@@ -688,17 +814,7 @@ class AgentTranscriptFile:
         commands and Flowpad-injected prompts are kept — they're
         user-equivalent actions.
         """
-        out: list[UserMessageEntry] = []
-        for e in self.entries:
-            if not isinstance(e, UserMessageEntry):
-                continue
-            if e.is_sidechain:
-                continue
-            text = (e.text or "").strip()
-            if not text or text in _SYNTHETIC_USER_TEXTS:
-                continue
-            out.append(e)
-        return out
+        return [e for e in self.known if _is_prompt(e)]
 
     # ── cost / usage ─────────────────────────────────────────────────────────
 
@@ -791,12 +907,17 @@ class AgentTranscriptFile:
         Used by ``AgenticProcess._transcript_plan`` to drive the UI's
         "Open last plan" button uniformly across workers.
         """
-        for entry in reversed(self.entries):
+        for entry in reversed(self.known):
             if not isinstance(entry, ToolUseEntry):
                 continue
             if entry.tool_name == "ExitPlanMode":
                 return entry
         return None
+
+    @property
+    def announced_plan_path(self) -> str:
+        """The plan file the newest ``plan_mode`` attachment names, or ``""``."""
+        return next(filter(None, map(_announced_plan, reversed(self.known))), "")
 
     def to_flow_data(self) -> list["FlowData"]:
         """Concatenated ``FlowData`` stream from every entry."""

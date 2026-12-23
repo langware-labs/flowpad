@@ -92,7 +92,7 @@ Four mechanisms keep the full scan near-free:
   parsing and records that stat after. A file that grows mid-parse re-delivers
   on the next notification. Subscribers are idempotent — over-delivery is
   safe, under-delivery is not. Flushes are dirty-gated, atomic (tmp+rename),
-  and ride the 60s idle sweeper plus end-of-walk.
+  and ride the 60s idle sweeper plus end-of-walk and shutdown.
 - **Release after dispatch** (`registry.catch_up`): the walk keeps a parsed
   streamer only when the subscriber claimed the session (an `AgenticProcess`
   owns it). The cursor row is what records "consumed"; an unclaimed streamer
@@ -119,6 +119,19 @@ Four mechanisms keep the full scan near-free:
   CPU (the child takes the ~95%), status p95 38 ms / max 95 ms, the walk
   takes 55 s, and the server's footprint peaks at 220 MB instead of 991 MB.
   Same cursor rows either way.
+
+A session a process owns goes on where it stood. Its cursor row also holds a
+`TranscriptCheckpoint` (`transcript_analyzer/checkpoint.py`): the place in the
+file, what the file adds up to there, and where its last prompt, todo list and
+plan stand. A streamer that is built again, after a restart or an idle hour,
+reads those and the last 200-odd lines before that place (a message still open
+in several rows, a call without its result) and delivers only what follows. The
+last lines carry a checksum: a file that was rewritten is read and delivered
+whole. A checkpoint is saved only once the owner has worked through everything
+it was given, so a crash repeats the lines after the last save and never skips
+one. A reader that needs more of the conversation (all prompts, the full
+transcript) asks `TranscriptStreamer.whole()`. Rows of deleted transcripts are
+dropped once per server run, a minute after its start.
 
 History: before these fixes the walk parsed all 3,054 JSONLs synchronously on
 the event loop every boot — one measured boot froze the entire loop for 68

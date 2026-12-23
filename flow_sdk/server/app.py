@@ -942,6 +942,7 @@ async def _shutdown_extras():
         from flow_sdk.builtin.agentic_process import recap_trigger
 
         await recap_trigger.stop()
+        await transcript_streamer_registry.flush_cursors()
     except Exception:
         pass
 

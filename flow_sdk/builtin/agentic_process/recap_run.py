@@ -57,7 +57,10 @@ async def _digest(process: "AgenticProcess") -> str:
     except (OSError, AttributeError, TypeError):
         behind = False
     if not behind:
-        return await process._read_transcript(recap_digest) or ""
+        digest = await process._read_transcript(recap_digest)
+        if not digest and streamer is not None:
+            digest = recap_digest(await streamer.whole())
+        return digest or ""
     transcript = await asyncio.to_thread(process._load_transcript)
     return recap_digest(transcript) if transcript is not None else ""
 
