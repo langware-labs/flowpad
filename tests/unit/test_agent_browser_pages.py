@@ -152,7 +152,7 @@ async def test_a_session_gets_a_tab_switches_it_drops_it_and_closes_its_own_on_d
     channel_tab = await browser_tabs.acquire(browser.id, "data_source-22222222-2222-4222-8222-222222222222", f"{site}/chat")
     process = AgenticProcess(name="tab test")
     await process.save()
-    monkeypatch.setattr(AgenticProcess, "session_browser", lambda self: _value(browser.id))
+    monkeypatch.setattr(AgenticProcess, "session_browser", lambda self, **_: _value(browser.id))
 
     first = await browser.create_tab(f"{site}/one")
     assert first.owner == "" and first.target in {p["id"] for p in ab._pages(port)}
@@ -201,7 +201,7 @@ async def test_a_session_and_its_tab_never_disagree(managed, site, monkeypatch):
     from flow_sdk.core import browser_tabs
 
     here, elsewhere, port = "canary:chrome_debug-default", "chrome:agent-default", managed
-    monkeypatch.setattr(AgenticProcess, "session_browser", lambda self: _value((self.context_data or {}).get("browser", "")))
+    monkeypatch.setattr(AgenticProcess, "session_browser", lambda self, **_: _value((self.context_data or {}).get("browser", "")))
 
     def held(p):
         return p.browser_tab, browser_tabs.tab_file(p).read_text()
