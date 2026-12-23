@@ -28,6 +28,7 @@ import type { IMessageReaction } from '@sdk/entities/flow-message';
 import type { WorkerType } from './conversation-session-constants';
 import { personName } from '@src/components/conversation/participant-display';
 import { MessageTags } from '@src/components/tags/MessageTags';
+import { AutomateMessageButton, AutomateSessionChip } from './AutomateMessage';
 
 interface MessageBubbleProps {
   message: ConversationMessage;
@@ -61,8 +62,11 @@ interface MessageBubbleProps {
   /** "Task it": make this message a task (a ⋮ menu item) — or, once it is one (`task`), open it
    *  from the chips under the body, which also show its status and owner. */
   taskIt?: { onClick: () => void; task?: Task | null; people?: TaskPeople };
-  /** The door to a rule on messages like this one: a ⋮ item. */
-  onAutomate?: () => void;
+  /** "Automate messages like this": the Vibe icon beside the tags and the ⋮ item open one card (`onOpen`), which
+   *  starts a session with the person's words (`onSubmit`). */
+  automate?: { onOpen: () => void; onSubmit: (request: string) => Promise<unknown> };
+  /** The session building an automation from this message. */
+  automateSession?: AgenticProcess | null;
   /** The session an automation started on this message: ⚡ + who, a link to it. */
   automation?: {
     name: string;
@@ -115,6 +119,8 @@ interface MessageBubbleProps {
   /** The conversation's last message keeps Reply / Forward under it; an earlier one (`false`) shows them at the
    *  row's end on hover or when selected, and draws a line under itself. */
   latest?: boolean;
+  /** Show Reply / Forward on hover even on the last message (a help request: its task bar holds the next step). */
+  hoverOnly?: boolean;
 }
 
 /**
@@ -347,7 +353,8 @@ export function MessageBubble({
   extraItems,
   messageSession,
   taskIt,
-  onAutomate,
+  automate,
+  automateSession,
   automation,
   onImplementPlan,
   onOpenPlanSession,
@@ -364,6 +371,7 @@ export function MessageBubble({
   mentionsViewer = false,
   mentionedNames = NO_NAMES,
   latest = true,
+  hoverOnly = false,
 }: MessageBubbleProps) {
   const { t } = useLingui();
   const [editing, setEditing] = useState(false);
@@ -466,7 +474,7 @@ export function MessageBubble({
         {canLaunch && (
           <QuickWorkerButton
             onLaunch={canLaunch}
-            labeled
+            variant="forward"
             className={LABELED_ACTION_CLASS}
             testId={`message-quick-worker-${flowMessageId}`}
           />
@@ -474,10 +482,11 @@ export function MessageBubble({
       </>
     ) : null;
   // An earlier message: the same buttons at the row's end, shown on hover, on focus, or once it is selected (a tap).
-  const belowActions = latest ? actionButtons : null;
-  const reveal = !latest && actionButtons && isSelected ? 'opacity-100' : 'opacity-0';
+  const below = latest && !hoverOnly;
+  const belowActions = below ? actionButtons : null;
+  const reveal = !below && actionButtons && isSelected ? 'opacity-100' : 'opacity-0';
   const hoverActions =
-    !latest && actionButtons ? (
+    !below && actionButtons ? (
       <span
         className={`flex items-center gap-1.5 self-center ${
           continuation ? '' : `ms-auto transition-opacity focus-within:opacity-100 group-hover:opacity-100 ${reveal}`
@@ -551,6 +560,9 @@ export function MessageBubble({
           )}
           {showReceipt && <DeliveryReceipt status={flowMessage?.delivery_status} message={flowMessage ?? undefined} />}
           {!editing && flowMessage && !extraItems && <MessageTags message={flowMessage} />}
+          {!editing && !extraItems && flowMessageId && automate && (
+            <AutomateMessageButton messageId={flowMessageId} onAutomate={automate.onSubmit} />
+          )}
           {!editing && (
             <span className="self-center">
               <MessageActionsMenu
@@ -563,7 +575,7 @@ export function MessageBubble({
                 onLaunchWorker={onLaunchWorker}
                 extraItems={extraItems}
                 onTaskIt={taskIt && !taskIt.task ? taskIt.onClick : undefined}
-                onAutomate={onAutomate}
+                onAutomate={extraItems ? undefined : automate?.onOpen}
                 onEditName={!isBot && onEditName ? startEdit : undefined}
                 onDelete={onDeleteMessage ? () => setConfirmingDelete(true) : undefined}
                 deleteLocalCopyOnly={deleteLocalCopyOnly}
@@ -621,6 +633,11 @@ export function MessageBubble({
                 testIdPrefix={`message-${flowMessageId}`}
               />
             )}
+          </div>
+        )}
+        {automateSession && !editing && (
+          <div className="mt-1.5 flex">
+            <AutomateSessionChip session={automateSession} />
           </div>
         )}
         {automation && !editing && (

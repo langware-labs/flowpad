@@ -41,7 +41,7 @@ export interface OpenNewChatOptions {
  * preference.
  *
  * The view mode decides all three of the below: the caller's, else the Chat |
- * Terminal the user last picked on a session (`newSessionViewMode`).
+ * Terminal default for new chats (`newSessionViewMode`).
  *
  *   - TRANSPORT: only the terminal surface runs an interactive PTY; vibe and
  *     chat are headless print-mode.
@@ -69,8 +69,7 @@ export async function openNewChat(
     console.error('[openNewChat] No compute node');
     return null;
   }
-  // An opener that names no surface opens the one last picked on a session's
-  // Chat | Terminal switch. The home prompt and Vibe's New/Recent pass Vibe explicitly.
+  // Session switches leave the default for new chats untouched.
   const mode = options.mode ?? newSessionViewMode();
   const ptyMode = viewModePtyMode(mode);
   const project = dataContext.project;

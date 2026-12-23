@@ -112,17 +112,13 @@ signature element. Unstyled or default-looking output is a failed answer.
   in that language.
 - Icons: inline SVG (e.g. copied from lucide.dev). No icon package.
 
-## Before you show it — prove it works
+## Before you say it is ready — prove it works
 
 Run the **`web-tester`** skill on the running app (URL from `flow app ports`): no console errors,
 no failed requests, and a screenshot that matches what was asked. A 200 from the server is not
-proof — the page can still throw. Fix what it finds, then show:
+proof — the page can still throw. Fix what it finds.
 
-```bash
-flow show webapp --port <port>
-```
-
-Exactly once (exit 0 = shown).
+The app is already shown: `flow app open` in step 3 did that. Do not show it again.
 
 ## When this is the wrong skill
 

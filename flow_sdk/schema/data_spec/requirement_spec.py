@@ -57,6 +57,8 @@ class RequirementSpec(DataSpec):
     vars: list[str] = Field(default_factory=list)
     #: A connection's raw scopes.
     scopes: list[str] = Field(default_factory=list)
+    #: A connection's scope group at its provider (Google's ``calendar``); empty — the default.
+    group: str = ""
     #: The resource a permission is needed on (a bucket, a channel).
     on: str = ""
     why: str = ""
@@ -115,8 +117,13 @@ class ReadinessItemSpec(DataSpec):
 
     @property
     def blocks(self) -> bool:
-        """Missing, and of a kind a deployment cannot start without (not an ``ADVISORY_KINDS`` one)."""
-        return self.status == STATUS_MISSING and self.requirement.kind not in ADVISORY_KINDS
+        """Missing, needed (not marked optional) and of a kind a deployment cannot start without (not an
+        ``ADVISORY_KINDS`` one). An optional need is suggested, never a reason to refuse a deploy."""
+        return (
+            self.status == STATUS_MISSING
+            and not self.requirement.optional
+            and self.requirement.kind not in ADVISORY_KINDS
+        )
 
 
 class ReadinessSpec(DataSpec):

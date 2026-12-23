@@ -15,6 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from flow_sdk.builtin.agent_mailbox_driver import AgentMailboxError
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.cloud_client.hub_proxy import HubProxy
 from flow_sdk.cloud_client.shared.errors import HubError
@@ -32,6 +33,7 @@ from flow_sdk.sources.values.items import FileKind, MessageData
 
 CloudEmailSource = asset_module("cloud_email").CloudEmailSource
 AppMailbox = asset_module("cloud_email", "transport").AppMailbox
+mailbox_refusal = asset_module("cloud_email", "transport").mailbox_refusal
 
 pytestmark = pytest.mark.timeout(30)  # do not increase timeout without approval
 
@@ -56,16 +58,22 @@ class _Mailbox:
 
     def __init__(self, messages=None, *, fail_hydration=False):
         self.messages, self.calls, self.fail_hydration, self.sent = list(messages or []), [], fail_hydration, 0
+        #: The statuses the hub answers the next listings with, one each.
+        self.failures: list[int] = []
 
     async def list_messages(self, agent_id, **filters):
         self.calls.append(("list", agent_id, filters))
+        if self.failures:
+            raise mailbox_refusal(AgentMailboxError(self.failures.pop(0), "the service failed"))
         after, before = filters.get("after"), filters.get("before")
         rows = sorted(
             (m for m in self.messages
              if (not after or _at(m["timestamp"]) > _at(after)) and (not before or _at(m["timestamp"]) < _at(before))),
             key=lambda m: m["timestamp"], reverse=filters.get("ascending") != "true",
         )
-        return {"messages": rows[: int(filters.get("limit") or 25)], "count": len(rows)}
+        start, limit = int(filters.get("page_token") or 0), int(filters.get("limit") or 25)
+        more = {"next_page_token": str(start + limit)} if start + limit < len(rows) else {}
+        return {"messages": rows[start:start + limit], "count": len(rows), **more}
 
     async def get_message(self, agent_id, message_id):
         self.calls.append(("get", agent_id, message_id))

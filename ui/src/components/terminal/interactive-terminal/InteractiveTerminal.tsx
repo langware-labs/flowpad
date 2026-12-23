@@ -14,8 +14,6 @@ import {
   fsStore,
   hasWorker,
   isEnded,
-  SessionStatus,
-  statusFamily,
   PrefKey,
   Shell,
   shellQuote,
@@ -57,6 +55,7 @@ import { PaneView } from './PaneView';
 import { ProcessToolbar } from './ProcessToolbar';
 import { ChatComposerBar } from './ChatComposerBar';
 import { type CompactExecutionInputHandle } from '@src/components/entity-execution-panel/CompactExecutionInput';
+import { FileDropZone } from '@src/components/conversation/file-drop';
 import { ChatPlanModeProvider } from './chat-plan-mode-context';
 import { FrozenWhenHidden } from './FrozenWhenHidden';
 
@@ -136,6 +135,16 @@ import { retireXterm } from './retire-xterm';
 import { workerCliVendor } from './process-cli-presentation';
 import { isTextInputTarget } from '@src/utils/isTextInputTarget';
 
+/**
+ * Stamp the RTL/bidi contract for the CLI in this session and the machine its PTY runs on — the
+ * OS its compute node reports (see applyRtlGridContract).
+ */
+function applySessionRtlContract(container: HTMLElement, process: AgenticProcess | null | undefined): void {
+  const nodeId = process?.compute_node_id;
+  const node = [dataContext.sandboxComputeNode, dataContext.computeNode].find((n) => nodeId && n?.id === nodeId);
+  applyRtlGridContract(container, workerCliVendor(process?.worker_type), node?.runtime?.os_type);
+}
+
 // Focus the terminal WITHOUT yanking focus from a text field the user is editing
 // OUTSIDE it (e.g. the tab-strip rename input — an automatic blur auto-commits
 // and cancels the rename). Only the AUTOMATIC focus paths (init, activate) use
@@ -212,12 +221,12 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   // back under the startup gate.
   const { data: subscribedProcess } = useEntity<AgenticProcess>(suppliedProcess?.typeId ?? null);
   const process = subscribedProcess ?? suppliedProcess;
-  // A result that lands while the person is looking at this session is seen: it never enters
-  // the "Needs you" menu. Only an outcome, never a question or an error — those still need an act.
-  const reviewable = statusFamily(process?.status) === 'ready' && process?.status !== SessionStatus.READY;
+  // A status that lands while the person is looking at this session is reported as looked at, the
+  // same call opening it makes. What that takes off "Needs you" is the backend's to decide.
   useEffect(() => {
-    if (active && reviewable && process?.needs_you && document.visibilityState === 'visible') void process.dismiss();
-  }, [active, reviewable, process, process?.needs_you]);
+    if (active && process?.needs_you && document.visibilityState === 'visible') void process.activate().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one look per status, not per new entity object
+  }, [active, process?.id, process?.status, process?.needs_you]);
   const { navigation, currentDock } = useDockNavigation();
   const { resolvedTheme } = useTheme();
   // Which pane shows is decided in `useSessionPane`. Embedded terminals (chat side
@@ -485,7 +494,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
         // The caption rides as a note after the file line — bracketed, so a
         // multi-line note is typed into the prompt, never submitted line by line.
         if (caption) await shellRef.current?.sendInput(bracketedPaste(`User note: ${caption}`));
-        openSideTab(SideTabId.Files);
+        if (!bare) openSideTab(SideTabId.Files);
         // Opening the Files drawer (and the annotate dialog before it) drops
         // focus to <body> — hand it back to the terminal so typing continues.
         requestAnimationFrame(() => terminalRef.current?.focus());
@@ -493,7 +502,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
         // clipboard read failed — fall through to default xterm behavior
       }
     };
-  }, [inputDirInfo, openSideTab]);
+  }, [inputDirInfo, openSideTab, bare]);
 
   // Scroll metrics from pty-sync library (firstVisibleRow, cellHeight, etc.)
   const metrics = useScrollSync(terminalRef.current, ptySyncSnapshot.adapter, []);
@@ -964,7 +973,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
         // (`!isHeadless`), so a chat⇄terminal round trip mounts a fresh div
         // while worker_type never changes — leaving it bare, and every
         // pre-reversed Hebrew row reordered a second time by the browser.
-        applyRtlGridContract(container, workerCliVendor(process?.worker_type));
+        applySessionRtlContract(container, process);
         terminalRef.current = term;
         fitAddonRef.current = fit;
         container.addEventListener('paste', onDomPaste, true);
@@ -1082,14 +1091,14 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
   }, [sessionId, isHeadless]);
 
   // Which RTL/bidi contract a terminal follows depends on the CLI running in
-  // it, and worker_type arrives with the subscribed process — i.e. after
+  // it and on the machine it runs on; both arrive with the subscribed process — i.e. after
   // term.open() has already run. Deciding in its own layout effect re-applies
   // the contract the moment the vendor resolves, so a codex session never
   // paints a frame under Claude Code's contract (and back, if it ever swaps).
   useLayoutEffect(() => {
     const container = xtermContainerRef.current;
-    if (container) applyRtlGridContract(container, workerCliVendor(process?.worker_type));
-  }, [process?.worker_type]);
+    if (container) applySessionRtlContract(container, process);
+  }, [process?.worker_type, process?.compute_node_id]);
 
   // Intercept Cmd+F / Ctrl+F at the native DOM level so we can call preventDefault()
   // before the browser opens its own find bar. xterm's attachCustomKeyEventHandler
@@ -1588,10 +1597,10 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
         const fullPath = `${inputDirInfo.absPath}/${file.name}`;
         await shellRef.current?.sendInput(`\nFile ${file.name} is available here: ${shellQuote(fullPath)}\n`);
       }
-      openSideTab(SideTabId.Files);
+      if (!bare) openSideTab(SideTabId.Files);
       requestAnimationFrame(() => terminalRef.current?.focus());
     },
-    [inputDirInfo, openSideTab],
+    [inputDirInfo, openSideTab, bare],
   );
 
   // "Paste path" from the Files tab: into the chat composer at its caret when
@@ -1607,25 +1616,20 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
     requestAnimationFrame(() => terminalRef.current?.focus());
   }, []);
 
-  // Simple-chat composer image paste — same upload + Files-tab-open behaviour as
+  // Simple-chat composer image paste and file drop — same upload + Files-tab-open behaviour as
   // the PTY paste/drop handlers, but returns the reference line(s) so the chat
   // composer can splice them into the next prompt (instead of sending to a PTY).
-  const handleChatPasteImages = useCallback(
-    async (incoming: File[], { initialCaption }: { initialCaption?: string } = {}): Promise<string[]> => {
-      if (!inputDirInfo || !incoming.length) return [];
-      // Offer markup before the pasted image(s) are attached. Cancel aborts.
-      const { files, caption } = await annotateImageFiles(incoming, { initialCaption });
-      if (!files.length) return [];
+  const handleChatAttachFiles = useCallback(
+    async (files: File[]): Promise<string[]> => {
+      if (!inputDirInfo) return [];
       const uploads = await fsStore.getState().uploadFiles(inputDirInfo.computeNodeTypeId, inputDirInfo.absPath, files);
       await Promise.all(uploads.map((u) => u.waitForCompletion()));
-      openSideTab(SideTabId.Files);
-      const refs = files.map(
+      if (!bare) openSideTab(SideTabId.Files);
+      return files.map(
         (file) => `File ${file.name} is available here: ${shellQuote(`${inputDirInfo.absPath}/${file.name}`)}`,
       );
-      // The caption is the user's own prompt text — it follows the refs as-is.
-      return caption ? [...refs, caption] : refs;
     },
-    [inputDirInfo, openSideTab],
+    [inputDirInfo, openSideTab, bare],
   );
 
   // Compute synthetic shell-pane active state for the ribbon
@@ -1716,7 +1720,7 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
 
   return (
     <ChatPlanModeProvider process={process}>
-      <div className={`relative flex h-full flex-col ${className}`} onDragOver={(e) => e.preventDefault()}>
+      <FileDropZone className={`relative flex h-full flex-col ${className}`}>
         {/* Top bar — ProcessToolbar (Claude pane) or PaneBar (Shell pane) */}
         {process && activePane === 'claude' && !bare && (
           <FrozenWhenHidden active={active}>
@@ -1965,13 +1969,17 @@ const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
               onSendPrompt={handleSendQuickPrompt}
               composer={
                 showSimpleChat && process ? (
-                  <ChatComposerBar process={process} onPasteImages={handleChatPasteImages} composerRef={composerRef} />
+                  <ChatComposerBar
+                    process={process}
+                    onAttachFiles={inputDirInfo ? handleChatAttachFiles : undefined}
+                    composerRef={composerRef}
+                  />
                 ) : undefined
               }
             />
           </FrozenWhenHidden>
         )}
-      </div>
+      </FileDropZone>
     </ChatPlanModeProvider>
   );
 };

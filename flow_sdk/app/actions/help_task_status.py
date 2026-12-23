@@ -1,16 +1,16 @@
-"""A person's task follows whose turn it is in its conversation (its context edge to it).
+"""A person's task moves only when somebody says so.
 
-Every person task (a help request or a plain one; never a delegated ledger task) moves on the LATEST message
-of its conversation:
+A person task (a help request or a plain one; never a delegated ledger task) changes status by an OUTCOME
+word (``TASK_OUTCOMES``), named for that one task by its id:
 
-* a form says it outright — the helper's check form (field ``help_result``) or question form
-  (``help_answer``) → ``waiting_reply``; the answer: Works → ``done``, Still happening or an answer → ``to_do``;
-* else whose message it is: the assignee's → ``waiting_reply`` (the other side's turn); anyone else's clears
-  ``waiting_reply`` back to ``to_do`` (the assignee's turn) and leaves ``in_progress`` as it is.
+* with a message — ``flow conversation send --task-id <id> --outcome <word>``: the message carries a
+  ``task_outcome`` value (``task_outcome_spec``). The machine that sends it moves the task and pushes a hub
+  task, whose row every other machine takes from the hub; a copy the hub does not hold is moved by the
+  message itself when it arrives (``act_on``);
+* without one — ``flow task status <word> <id>`` (``set_status``).
 
-The sender's machine moves it and pushes a hub task (``act_on(sent_here=True)``); the receiving machine moves its own
-copy (``act_on(sent_here=False)``), which is what moves a task that lives on this machine only. An older message (a
-catch-up, a copy of the data) never moves it. Close is ``set_status(done)``. Finished tasks never move.
+A message that carries no outcome changes no task, whoever wrote it. A finished task is not moved by a
+message, and an outcome older than one already carried for the same task moves nothing.
 """
 
 from __future__ import annotations
@@ -19,9 +19,11 @@ import logging
 from datetime import datetime, timezone
 from typing import Optional
 
+from flow_sdk.builtin import task_changes
 from flow_sdk.builtin.task import Task
-from flow_sdk.builtin.user import User, normalize_email
-from flow_sdk.schema.data_spec.task_spec import TERMINAL_STATUSES, TaskKind, TaskStatus
+from flow_sdk.builtin.user import User, normalize_email, person_name, recipient_user_id
+from flow_sdk.schema.data_spec.task_outcome_spec import outcome_in
+from flow_sdk.schema.data_spec.task_spec import TASK_OUTCOMES, TERMINAL_STATUSES, TaskStatus
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +73,7 @@ async def _adopt_hub_row(task):
     return adopted
 
 
-async def _save_and_push(task, fields: list[str], mine: set[str]) -> None:
+async def _save_and_push(task) -> None:
     """Save; on a hub task the other side sees the change too (assignee and reporter may both move it).
 
     A task with someone else on it is a hub task even when this copy is not marked ``remote``: one that
@@ -80,140 +82,219 @@ async def _save_and_push(task, fields: list[str], mine: set[str]) -> None:
     if not task.remote:
         task = await _adopt_hub_row(task)
     await task.save()
+    await _push(task, ["status", "completed_at"])
+
+
+async def _push(task, fields: list[str]) -> None:
+    """Push ``fields`` of a saved task to the hub when the hub holds it (see ``_save_and_push``)."""
     emails = {normalize_email(task.reporter), normalize_email(task.assignee)}
     people = (emails | {(i or "").lower() for i in (task.reporter_id, task.assignee_id)}) - {None, ""}
-    if task.remote or people - mine:
+    if task.remote or people - await _my_identities():
         from flow_sdk.app.actions.task_assign_action import push_hub_fields  # noqa: PLC0415 — heavy module
 
         await push_hub_fields(task, fields)
 
 
-CHECK_FIELD = "help_result"
-INFO_FIELD = "help_answer"
-WORKS = "Works"
+class HelpTaskStatusError(ValueError):
+    """An outcome that cannot be applied, with the reason to show."""
 
 
-def status_for(*, form: Optional[dict] = None, answers: Optional[dict] = None) -> Optional[str]:
-    """The status a message's action moves its help task to, or None when it carries no action."""
-    if form:
-        fields = {f.get("id") for f in form.get("fields") or [] if isinstance(f, dict)}
-        if fields & {CHECK_FIELD, INFO_FIELD}:
-            return TaskStatus.WAITING_REPLY.value
-    values = (answers or {}).get("values") or {}
-    if CHECK_FIELD in values:
-        return TaskStatus.DONE.value if values[CHECK_FIELD] == WORKS else TaskStatus.TO_DO.value
-    if INFO_FIELD in values:
-        return TaskStatus.TO_DO.value
-    return None
+def acts_next(task) -> tuple[Optional[str], Optional[str]]:
+    """``(user id, email)`` of who acts on ``task`` now: nobody once it is finished, the person who asked
+    while it waits for a reply, else the person responsible. Derived, never stored."""
+    status = TaskStatus(task.status or TaskStatus.TO_DO.value)
+    if status in TERMINAL_STATUSES:
+        return None, None
+    if status == TaskStatus.WAITING_REPLY:
+        return task.reporter_id, task.reporter
+    return task.assignee_id, task.assignee
 
 
-def turn_for(task, *, by_assignee: bool, form_status: Optional[str]) -> Optional[str]:
-    """The status a message moves ``task`` to, or None when it stays."""
-    if form_status:
-        return form_status
-    if by_assignee and task.status in (TaskStatus.TO_DO.value, TaskStatus.IN_PROGRESS.value, None, ""):
-        return TaskStatus.WAITING_REPLY.value
-    if not by_assignee and task.status == TaskStatus.WAITING_REPLY.value:
-        return TaskStatus.TO_DO.value
-    return None
+async def _who(user_id: Optional[str], email: Optional[str], known: dict) -> Optional[str]:
+    """A person as an answer names them (``person_name``, the one naming rule). ``known`` keeps each person
+    looked up once per answer: the same two people are on every task of a conversation."""
+    if not (user_id or email):
+        return None
+    key = (user_id, email)
+    if key not in known:
+        row = await User.get_by_identity(user_id=user_id, email=email)
+        known[key] = person_name(row.name if row else None, email or (row.email if row else None), user_id)
+    return known[key]
 
 
-def _form_status(fm) -> Optional[str]:
-    from flow_sdk.builtin.flow_message import carried_value  # noqa: PLC0415
-    from flow_sdk.schema.data_spec.message_form_spec import FORM_ANSWERS_TYPE, MESSAGE_FORM_TYPE  # noqa: PLC0415
+async def summary(task, known: Optional[dict] = None) -> dict:
+    """A task as every answer about it shows it: what it is now, whose it is and who acts next."""
+    known = {} if known is None else known
+    return {
+        "id": task.id,
+        "title": task.title,
+        "status": str(task.status or TaskStatus.TO_DO.value),
+        "assignee": await _who(task.assignee_id, task.assignee, known),
+        "reporter": await _who(task.reporter_id, task.reporter, known),
+        "acts_next": await _who(*acts_next(task), known),
+        "conversation_id": task.conversation_id,
+    }
 
-    form = carried_value(fm.attachment, MESSAGE_FORM_TYPE)
-    answers = carried_value(fm.attachment, FORM_ANSWERS_TYPE)
-    return status_for(form=form[1] if form else None, answers=answers[1] if answers else None)
+
+def transition(task, outcome: str, *, by_message: bool = False) -> str:
+    """The status ``outcome`` gives ``task``, or the refusal. Changes nothing. ``by_message``: said on a
+    message, which never moves a finished task (reopening one is done by hand, ``flow task status``)."""
+    if outcome not in TASK_OUTCOMES:
+        raise HelpTaskStatusError(f"no status {outcome!r} (one of {', '.join(TASK_OUTCOMES)})")
+    if getattr(task, "owner", None):
+        raise HelpTaskStatusError(f"task {task.id} is a delegated task: use flow task done / fail / cancel / ask")
+    if by_message and TaskStatus(task.status or TaskStatus.TO_DO.value) in TERMINAL_STATUSES:
+        raise HelpTaskStatusError(
+            f"nothing sent: task {task.id} is already {task.status}. Reopen it first: flow task status open {task.id}"
+        )
+    status = TASK_OUTCOMES[outcome][0]
+    if status == TaskStatus.WAITING_REPLY and (not (task.reporter_id or task.reporter) or task.self_assigned):
+        raise HelpTaskStatusError(
+            f"nothing changed: nobody else is on task {task.id}, so it cannot wait for a reply. "
+            "Hand it to the person (--hand-to) or finish it (done)"
+        )
+    return status.value
 
 
-async def _is_latest(fm, conversation_id: str) -> bool:
-    """No message of the conversation is newer than ``fm``: a catch-up of an older one moves nothing."""
+async def _apply(task, status: str, *, push: bool) -> None:
+    if task.status == status:
+        return
+    task.status = status
+    task.completed_at = datetime.now(timezone.utc) if status == TaskStatus.DONE.value else None
+    if push:
+        await _save_and_push(task)
+    else:
+        await task.save()
+
+
+async def _task_of(task_id: str, conversation_id: str = ""):
+    """The task ``task_id``, or the refusal; with ``conversation_id``, it must be that conversation's."""
+    task = await Task.get_by_id(task_id) if task_id else None
+    if task is None:
+        raise HelpTaskStatusError(f"no task {task_id or '(no id)'}")
+    if conversation_id and task.conversation_id != conversation_id:
+        raise HelpTaskStatusError(f"nothing sent: task {task.id} is not a task of conversation {conversation_id}")
+    return task
+
+
+async def hand_task_over(task, hand_to: dict, someone_typeid) -> None:
+    """Make the person ``hand_to`` names (``user_id`` / ``email`` / ``name``) the task's assignee, on the hub
+    first: its refusal (``HubError``) leaves the task as it was."""
+    from flow_sdk.app.actions.task_assign_action import hand_over  # noqa: PLC0415 — heavy module
+
+    with task_changes.said_by_message():  # the hand-over message says it
+        await hand_over(
+            task,
+            user_id=recipient_user_id(hand_to.get("user_id")),
+            email=normalize_email(hand_to.get("email")),
+            name=str(hand_to.get("name") or "").strip(),
+            someone_typeid=someone_typeid,
+        )
+
+
+async def carried_outcome(conversation_id: str, task_id: str, outcome: str, hand_to: bool) -> tuple:
+    """``(task, attachment)`` for a send that names what it does to a task, or the refusal. Changes nothing:
+    the sender's door calls it before the message is written."""
+    from flow_sdk.schema.data_spec.task_outcome_spec import TaskOutcome, outcome_attachment  # noqa: PLC0415
+
+    if not task_id:
+        raise HelpTaskStatusError(f"nothing sent: {await _name_the_task(conversation_id)}")
+    task = await _task_of(task_id, conversation_id)
+    if hand_to:
+        if outcome not in ("", "open"):
+            raise HelpTaskStatusError(f"nothing sent: a task handed over starts open for that person, not {outcome}")
+        outcome = "open"
+    if not outcome:
+        raise HelpTaskStatusError(f"nothing sent: say what the message does to task {task.id} (outcome)")
+    transition(task, outcome, by_message=True)
+    return task, outcome_attachment(TaskOutcome(task_id=str(task.id), outcome=outcome))
+
+
+async def _superseded(fm, task_id: str) -> bool:
+    """A newer message of the conversation already carried an outcome for this task: a catch-up of an
+    older one moves nothing."""
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
 
     mine = fm.occurred_at
-    return mine is None or not any(
-        (w := m.occurred_at) is not None and w > mine for m in await FlowMessage.sent_in(conversation_id)
-    )
-
-
-def _by_assignee(task, fm, mine: set[str], *, sent_here: bool) -> bool:
-    """Is ``fm`` the assignee's message? Mine when I sent it or it carries one of my ids."""
-    sender = (fm.sender_id or "").lower()
-    if sent_here or sender in mine:
-        return any(task.is_assignee(i, i) for i in mine)
-    return task.is_assignee(fm.sender_id, None)
+    if mine is None:
+        return False
+    for other in await FlowMessage.sent_in(fm.conversation_id):
+        carried = outcome_in(other.attachment)
+        if carried and carried.task_id == task_id and (when := other.occurred_at) is not None and when > mine:
+            return True
+    return False
 
 
 async def act_on(fm, *, sent_here: bool) -> None:
-    """Move the person tasks of ``fm``'s conversation by whose turn it now is. ``sent_here``: this machine
-    sent it, so a hub task is pushed; an arrival only moves this machine's copy (the sender pushed the
-    hub's). Never raises: a message stands whatever happens to its task."""
+    """Move the task ``fm`` names, by the outcome it carries. ``sent_here``: this machine sent it, so a hub
+    task is pushed; an arrival only moves this machine's copy (the sender pushed the hub's). A message
+    with no outcome moves nothing. Never raises: a message stands whatever happens to its task (the
+    sender's door refused a bad outcome before the message was written, ``carried_outcome``)."""
     try:
-        conv_id = (fm.conversation_id or "").strip()
-        tasks = await _person_tasks(conv_id) if conv_id else []
-        if not tasks or not await _is_latest(fm, conv_id):
+        carried = outcome_in(fm.attachment)
+        if carried is None:
             return
-        form_status = _form_status(fm)
-        mine = await _my_identities()
-        for task in tasks:
-            status = turn_for(
-                task, by_assignee=_by_assignee(task, fm, mine, sent_here=sent_here), form_status=form_status
-            )
-            if status is None or task.status == status:
-                continue
-            task.status = status
-            task.completed_at = datetime.now(timezone.utc) if status == TaskStatus.DONE.value else None
-            if sent_here:
-                await _save_and_push(task, ["status", "completed_at"], mine)
-            else:
-                await task.save()
-            logger.info("[task-turn] %s → %s (message %s)", task.id, status, fm.id)
+        task = await _task_of(carried.task_id, (fm.conversation_id or "").strip())
+        if not sent_here and task.remote:
+            # A task the hub holds has one row: the sender pushed its change there, and the hub's row is
+            # what this machine takes. Applying the message here too let two people who acted at the same
+            # moment each end on the other's word, for good (two-instance run, 2026-12-21).
+            return
+        if await _superseded(fm, task.id):
+            return
+        with task_changes.said_by_message():  # the message that moved it is what the conversation reads
+            await _apply(task, transition(task, carried.outcome, by_message=True), push=sent_here)
+        logger.info("[task-outcome] %s → %s (message %s)", task.id, task.status, fm.id)
     except Exception as e:  # noqa: BLE001
-        logger.warning("[task-turn] message %s: its task not moved: %s", getattr(fm, "id", "?"), e)
+        logger.warning("[task-outcome] message %s: its task not moved: %s", getattr(fm, "id", "?"), e)
 
 
-#: What a person (or their agent) may set by hand with ``flow task status`` → the stored status.
-SETTABLE = {
-    "waiting": TaskStatus.WAITING_REPLY.value,
-    "open": TaskStatus.TO_DO.value,
-    "in_progress": TaskStatus.IN_PROGRESS.value,
-    "done": TaskStatus.DONE.value,
-    "canceled": TaskStatus.CANCELED.value,
-}
+async def open_tasks(conversation_id: str) -> list[dict]:
+    """The conversation's open person tasks, as an answer lists them."""
+    known: dict = {}
+    return [await summary(t, known) for t in await _person_tasks(conversation_id)]
 
 
-class HelpTaskStatusError(ValueError):
-    """A ``flow task status`` request that cannot be applied, with the reason to show."""
+async def _name_the_task(conversation_id: str) -> str:
+    """What a caller that named no task is told: a conversation can hold several, and one is never picked for it."""
+    named = "; ".join(f"{t.id} {t.title!r} ({t.status})" for t in await _person_tasks(conversation_id))
+    return f"name the task by its id. Open tasks of conversation {conversation_id}: {named or 'none'}"
 
 
 async def set_status(*, status: str, task_id: str = "", conversation_id: str = ""):
-    """Set a person task's status by hand (``flow task status``): by id, or the help task of a conversation.
+    """Set a person task's status by hand (``flow task status``), by its id. A conversation alone names no
+    task: the refusal lists that conversation's open ones.
 
     A delegated task (the ledger's: it has an ``owner``) is refused — its lifecycle is the ledger's verbs.
     The change is pushed to the hub, like an action's.
     """
-    value = SETTABLE.get(status)
-    if value is None:
-        raise HelpTaskStatusError(f"no status {status!r} (one of {', '.join(SETTABLE)})")
-    if task_id:
-        task = await Task.get_by_id(task_id)
-    elif conversation_id:
-        # Its help task first; else any task of it (`flow conversation send --task` opens a standard one).
-        task = next(
-            iter(
-                await Task.of_conversation(conversation_id, kind=TaskKind.VIBE.value)
-                or await Task.of_conversation(conversation_id)
-            ),
-            None,
-        )
-    else:
-        raise HelpTaskStatusError("name the task (task id) or its conversation (--conversation)")
-    if task is None:
-        raise HelpTaskStatusError(f"no task for {task_id or 'conversation ' + conversation_id}")
-    if getattr(task, "owner", None):
-        raise HelpTaskStatusError(f"task {task.id} is a delegated task: use flow task done / fail / cancel / ask")
-    task.status = value
-    task.completed_at = datetime.now(timezone.utc) if value == TaskStatus.DONE.value else None
-    await _save_and_push(task, ["status", "completed_at"], await _my_identities())
+    if not task_id:
+        if not conversation_id:
+            raise HelpTaskStatusError("name the task by its id")
+        raise HelpTaskStatusError(f"nothing changed: {await _name_the_task(conversation_id)}")
+    task = await _task_of(task_id)
+    await _apply(task, transition(task, status), push=True)
+    return task
+
+
+async def edit(*, task_id: str, title: Optional[str] = None, description: Optional[str] = None):
+    """Change a person task's title or description by hand (``flow task edit``), as its editor does: saved
+    (its history, and a line in its conversation), then pushed to the hub so the other side has it. A
+    delegated task (it has an ``owner``) is refused — its brief is the ledger's."""
+    task = await _task_of(task_id)
+    if task.owner:
+        raise HelpTaskStatusError(f"task {task.id} is a delegated task: add to its brief with flow task reply")
+    if not task.remote:
+        task = await _adopt_hub_row(task)
+    await task.expand_blobs()  # the description is a blob, read to compare it with the new one
+    wanted = {"title": (title or "").strip() or None, "description": description}
+    changed = [f for f, value in wanted.items() if value is not None and value != getattr(task, f)]
+    if not changed:
+        raise HelpTaskStatusError("nothing changed: give a new --title or --description")
+    prior = task_changes.snapshot(task, read=True)
+    for field in changed:
+        setattr(task, field, wanted[field])
+    with task_changes.measured_from(prior):  # the row was just read: the save need not read it again
+        await task.save()
+    await _push(task, changed)
     return task

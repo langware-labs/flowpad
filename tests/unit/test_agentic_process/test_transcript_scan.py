@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import types
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -28,6 +29,7 @@ from flow_sdk.instance_settings import get_instance_settings
 from flow_sdk.transcript_streamer import catch_up
 from flow_sdk.transcript_streamer.cursors import TranscriptCursorStore
 from flow_sdk.transcript_streamer.registry import transcript_streamer_registry
+from tests.unit.conftest import write_claude_transcript
 from tests.utils.session_status import live_worker, set_status
 
 # do not increase timeout without approval
@@ -49,6 +51,16 @@ def _append(path: Path, session_id: str, *entries: dict) -> None:
 def cursors(tmp_path, monkeypatch):
     """The cursor store the server attaches at boot: what "ahead of its cursor" is measured against."""
     monkeypatch.setattr(transcript_streamer_registry, "_cursors", TranscriptCursorStore(tmp_path / "cursors.json"))
+
+
+@pytest.fixture()
+def worker_file():
+    """Claude's own file naming a worker's session, keyed by pid. Every worker here is this process:
+    one left behind says that each later test's sessions moved too."""
+    path = get_instance_settings().claude_home / "sessions" / f"{os.getpid()}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    yield path
+    path.unlink(missing_ok=True)
 
 
 async def _terminal_session_showing_its_plan() -> tuple[AgenticProcess, Path]:
@@ -109,7 +121,7 @@ async def test_a_plan_approved_in_the_terminal_leaves_needs_you_without_a_file_e
     await _settle(ap)
 
 
-async def _worker_moved_to(ap: AgenticProcess, old_path: Path) -> str:
+async def _worker_moved_to(ap: AgenticProcess, old_path: Path, worker_file: Path) -> str:
     """Claude moved the session's worker (this test process stands in for it) to a new session id:
     a copy of the transcript under the new id, and the worker's own file naming it."""
     new_id = str(uuid.uuid4())
@@ -119,19 +131,17 @@ async def _worker_moved_to(ap: AgenticProcess, old_path: Path) -> str:
     await shell.save(notify=False)
     ap.shell_id = shell.id
     await ap.save(notify=False)
-    sessions = get_instance_settings().claude_home / "sessions"
-    sessions.mkdir(parents=True, exist_ok=True)
-    (sessions / f"{os.getpid()}.json").write_text(json.dumps({"sessionId": new_id}))
+    worker_file.write_text(json.dumps({"sessionId": new_id}))
     return new_id
 
 
-async def test_a_session_claude_moved_to_a_new_id_is_followed(initialize_test_db, cursors):
+async def test_a_session_claude_moved_to_a_new_id_is_followed(initialize_test_db, cursors, worker_file):
     """Prod 2026-12-09: after a sign-in to another account, ``--resume`` copied each session under a
     new id. The process stayed on the old id, showed a transcript that had stopped, and its next
     resume copied the session again."""
     ap, path = await _terminal_session_showing_its_plan()
     old_id = ap.session_id
-    new_id = await _worker_moved_to(ap, path)
+    new_id = await _worker_moved_to(ap, path, worker_file)
 
     await transcript_scan.fast_scan()
 
@@ -141,16 +151,67 @@ async def test_a_session_claude_moved_to_a_new_id_is_followed(initialize_test_db
     await _settle(ap)
 
 
-async def test_a_moved_session_another_process_owns_is_not_taken(initialize_test_db, cursors):
+async def test_a_moved_session_another_process_owns_is_not_taken(initialize_test_db, cursors, worker_file):
     ap, path = await _terminal_session_showing_its_plan()
     old_id = ap.session_id
-    new_id = await _worker_moved_to(ap, path)
+    new_id = await _worker_moved_to(ap, path, worker_file)
     await AgenticProcess(id=str(uuid.uuid4()), session_id=new_id, worker_type=WorkerType.CLAUDE_CODE).save(notify=False)
 
     await transcript_scan.fast_scan()
 
     assert (await AgenticProcess.get_by_id(ap.id)).session_id == old_id
     await _settle(ap)
+
+
+@types.coroutine
+def _counted(coro, turns: list):
+    """Runs ``coro``; ``turns`` gets one entry each time it gives the event loop back."""
+    steps = coro.__await__()
+    while True:
+        try:
+            waits_for = next(steps)
+        except StopIteration as done:
+            return done.value
+        turns.append(waits_for)
+        yield waits_for
+
+
+async def test_a_pass_costs_the_same_however_many_sessions_have_no_file(
+    worker_session_stores, initialize_test_db, cursors, monkeypatch
+):
+    """Prod 2026-12-22: 26 of 92 sessions had no transcript any more. Each cost a look over 3,078
+    project folders every 5 s, and each of the 92 came back to the event loop about seven times, so
+    a loop that ran late made one pass last 20 s and every status trail by as much."""
+    projects, rollouts = worker_session_stores.claude_repo.parent, worker_session_stores.settings.codex_sessions_dir
+    rollouts.mkdir(parents=True, exist_ok=True)
+    walks: list = []
+    scandir, rglob = os.scandir, Path.rglob
+    monkeypatch.setattr(os, "scandir", lambda path=".": walks.append(path) or scandir(path))
+    monkeypatch.setattr(Path, "rglob", lambda path, pattern: walks.append((path, "rglob")) or rglob(path, pattern))
+
+    gone: list[AgenticProcess] = []
+
+    async def turns_with(more: int) -> int:
+        for worker in [WorkerType.CODEX, WorkerType.CLAUDE_CODE] * more:
+            shell = Shell(id=str(uuid.uuid4()), worker_pid=os.getpid())
+            await shell.save(notify=False)
+            gone.append(AgenticProcess(id=str(uuid.uuid4()), session_id=str(uuid.uuid4()), worker_type=worker,
+                                       workdir="/repo", pty_mode=True, status=ss.READY, shell_id=shell.id))
+            await gone[-1].save(notify=False)
+        walks.clear()
+        turns: list = []
+        assert await _counted(transcript_scan.fast_scan(), turns) == 0
+        return len(turns)
+
+    few, many = await turns_with(1), await turns_with(9)
+    assert (walks.count(projects), walks.count((rollouts, "rglob"))) == (1, 1), "each store is walked once per pass"
+    assert many < few + 9, f"18 more sessions, {many - few} more returns to the event loop"
+
+    # A walk is over with its pass: a file that appears later, where no workdir says, is seen by the next one.
+    (projects / "-elsewhere").mkdir()
+    write_claude_transcript(projects / "-elsewhere", gone[-1].session_id)
+    assert await transcript_scan.fast_scan() == 1
+    await _settle(gone[-1])
 
 
 async def test_one_full_scan_at_a_time(initialize_test_db, cursors):

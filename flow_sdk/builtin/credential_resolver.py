@@ -75,6 +75,8 @@ async def credentials_in_scope(project: Optional["Project"]) -> CredentialPairs:
     users: CredentialPairs = []
     projects: CredentialPairs = []
     for spec in await Credential.get_all(QueryFilter(match=match)):
+        if spec.is_oauth:
+            continue  # a sign-in kept as a Credential, from before: its file is refused, its row never read
         name = spec_scope_name(spec)
         if name == SCOPE_USER and _declared_under(spec, user_assets):
             users.append((spec, user))
@@ -265,11 +267,32 @@ async def attached_env_vars_for(project: Optional["Project"]) -> Optional[list[s
     return node.attached_env_vars(str(project.id))
 
 
+async def project_own_env(project_id: Any) -> dict[str, str]:
+    """What a process the project itself runs (a web app, a compute op, a wizard's step) is started with: the
+    values of the project's OWN Credentials, as environment. Never a person's (the user scope): those are for
+    the person's sessions. A value that cannot be read is left out, as for any spawn."""
+    from flow_sdk.builtin.project import Project  # noqa: PLC0415
+
+    project = await Project.get_by_id(str(project_id)) if project_id else None
+    if project is None:
+        return {}
+    # Declared once and narrowed here, so no store of the person's is opened.
+    own = {name: var for name, var in (await declared_vars(project)).items() if var.scope.scope == SCOPE_PROJECT}
+    if not own:
+        return {}
+    values = await resolve_attached_secrets(project, declared=own)
+    return {name: value.get_secret_value() for name, value in values.items()}
+
+
 async def resolve_attached_secrets(
-    project: Optional["Project"], *, process: Any = None, placement: Optional[Placement] = None
+    project: Optional["Project"],
+    *,
+    process: Any = None,
+    placement: Optional[Placement] = None,
+    declared: Optional[dict[str, DeclaredVar]] = None,
 ) -> dict[str, SecretStr]:
     """The declared values the local node lets ``project``'s processes see, at ``placement`` — else
-    where ``process``'s deployment (default: this computer) keeps them.
+    where ``process``'s deployment (default: this computer) keeps them. ``declared``: only these, already read.
 
     The one entry point for spawns (worker, terminal, node command). Nothing
     declared — the common case — returns before the node and placement lookups.
@@ -278,7 +301,8 @@ async def resolve_attached_secrets(
     """
     from flow_sdk.secrets.active import read_deployment_refs  # noqa: PLC0415
 
-    declared = await declared_vars(project)
+    if declared is None:
+        declared = await declared_vars(project)
     if not declared:
         return {}
     only = await attached_env_vars_for(project)

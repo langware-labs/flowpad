@@ -29,6 +29,7 @@ from flow_sdk.schema.data_spec.credential_contract import (
     vault_name,
 )
 from flow_sdk.schema.data_spec.credential_status_spec import (
+    CredentialMethodSpec,
     CredentialsStatusSpec,
     CredentialStatusRowSpec,
     CredentialVarStatusSpec,
@@ -221,62 +222,34 @@ def _vault_whys(project: Optional["Project"]):
     return why
 
 
-def _grant_key(provider: str, scopes, group: str = "") -> tuple[str, tuple[str, ...], str]:
+def _grant_key(provider: str, scopes, group: str = "") -> "GrantKey":
     return str(provider or "").lower(), tuple(scopes or ()), str(group or "")
 
 
-async def oauth_states(specs: list["Credential"]) -> dict[tuple[str, tuple[str, ...], str], tuple[str, list[str]]]:
-    """``{(provider, scopes, group): (state, missing scopes)}`` for every grant ``specs`` ask for — an oauth credential's,
-    and an ``oauth`` way of an env credential's ONE_OF group — read from the ONE truth about grants (the
-    connection list, ``core/connections/specs``), and the SDK's own scope check for what a held grant covers,
-    checked on the grant already in hand. Never a store read: a grant is no variable."""
-    from flow_sdk.connections import MissingScopes, _from_spec  # noqa: PLC0415
-    from flow_sdk.core.connections.specs import _list_connection_specs_local, match_provider  # noqa: PLC0415
-    from flow_sdk.schema.data_spec.connection_spec import ConnectionState  # noqa: PLC0415
+GrantKey = tuple[str, tuple[str, ...], str]
 
-    wanted = list(dict.fromkeys(
-        [_grant_key(spec.provider, spec.scopes) for spec in specs if spec.is_oauth]
-        + [_grant_key(var.provider, var.scopes, var.group) for spec in specs if not spec.is_oauth
-           for var in (spec.vars or {}).values() if var.is_oauth]
-    ))
+
+async def oauth_states(specs: list["Credential"]) -> dict[GrantKey, tuple[str, list[str]]]:
+    """:func:`grant_states` for every connection a sign-in method of ``specs`` names."""
+    return await grant_states(
+        [_grant_key(var.provider, var.scopes, var.group) for spec in specs for var in (spec.vars or {}).values() if var.is_oauth]
+    )
+
+
+async def grant_states(keys: list[GrantKey]) -> dict[GrantKey, tuple[str, list[str]]]:
+    """``{(provider, scopes, group): (state, missing scopes)}`` for every grant asked for — read from the ONE
+    truth about grants (the connection list, ``core/connections/specs``), and the SDK's own scope check for
+    what a held grant covers, by group (``coverage``). Never a store read: a grant is no variable."""
+    from flow_sdk.core.connections.specs import _list_connection_specs_local, coverage  # noqa: PLC0415
+
+    wanted = list(dict.fromkeys(keys))
     if not wanted:
         return {}
     try:
         grants = await _list_connection_specs_local()
     except Exception:  # noqa: BLE001 — no answer about grants reads as not connected, never an error page
         grants = []
-    out: dict[tuple[str, tuple[str, ...], str], tuple[str, list[str]]] = {}
-    for key in wanted:
-        provider, scopes, group = key
-        if group:
-            out[key] = await _group_state(provider, list(scopes), group)
-            continue
-        grant = match_provider(grants, provider)
-        if grant is None or grant.state is ConnectionState.DISCONNECTED:
-            out[key] = ("missing", [])
-        elif grant.state is ConnectionState.NEEDS_REAUTH:
-            out[key] = ("needs_reauth", [])
-        else:
-            try:
-                await _from_spec(grant).validate_scopes(list(scopes))
-                out[key] = ("connected", [])
-            except MissingScopes as e:
-                out[key] = ("partial", list(e.missing))
-    return out
-
-
-async def _group_state(provider: str, scopes: list[str], group: str) -> tuple[str, list[str]]:
-    """A scope group's grant (Gmail beside Drive) has its own token: held, and what it lacks of ``scopes``."""
-    from flow_sdk.core.oauth.provider_registry import group_credentials, missing_granted, token_for  # noqa: PLC0415
-
-    try:
-        name = await group_credentials(provider, group)
-        if not name or not await token_for(provider, name=name):
-            return "missing", []
-        missing = await missing_granted(provider, scopes, name=name)
-    except Exception:  # noqa: BLE001 — no answer about a grant reads as not connected, never an error page
-        return "missing", []
-    return ("partial", missing) if missing else ("connected", [])
+    return {key: coverage(grants, key[0], key[1], key[2]) for key in wanted}
 
 
 def _requirement(var, must_here: bool) -> CredentialRequirement:
@@ -294,17 +267,35 @@ class _Draft:
     vars: list[CredentialVarStatusSpec]
     required: set[str]
     fields: dict
+    grants: dict
 
     def settle(self) -> CredentialStatusRowSpec:
+        signin = None
+        if self.spec.signin_methods:
+            from flow_sdk.schema.data_spec.credential_spec import satisfied_method  # noqa: PLC0415
+
+            held = {v.env_var for v in self.vars if v.present}
+            signin = satisfied_method(self.spec, held, self._covered, self.spec.chosen)
+            met = signin.met
+        else:
+            met = group_held(self.vars, self.spec.chosen)
         has_group = any(v.is_one_of for v in self.vars)
         needed = self.required or (set() if has_group else {v.env_var for v in self.vars})
-        if all(v.present for v in self.vars if v.env_var in needed) and group_held(self.vars, self.spec.chosen):
+        state = self._state(met, needed)
+        return CredentialStatusRowSpec(**self.fields, state=state, vars=self.vars, signin=signin, methods=_methods(self.spec))
+
+    def _covered(self, need) -> bool:
+        key = _grant_key(need.provider, need.scopes, need.group)
+        return self.grants.get(key, ("missing", []))[0] == "connected"
+
+    def _state(self, met: bool, needed: set[str]) -> str:
+        if all(v.present for v in self.vars if v.env_var in needed) and met:
             state = "connected"
         elif any(v.present for v in self.vars):
             state = "partial"
         else:
             state = "missing"
-        return CredentialStatusRowSpec(**self.fields, state=state, vars=self.vars)
+        return state
 
 
 async def credentials_status(
@@ -340,13 +331,6 @@ async def credentials_status(
             setup_skipped=spec.setup_skipped, asset_ref=str(spec.asset_ref or ""),
             derived=spec.derived,
         )
-        if spec.is_oauth:
-            state, missing_scopes = grants.get(_grant_key(spec.provider, spec.scopes), ("missing", []))
-            rows.append(CredentialStatusRowSpec(
-                **common, value_store="connection", kind="oauth", provider=str(spec.provider or ""),
-                scopes=list(spec.scopes or []), missing_scopes=missing_scopes, state=state,
-            ))
-            continue
         keys = env_keys.get(scope.key, set())
         var_rows: list[CredentialVarStatusSpec] = []
         required = set(placement.required(spec))
@@ -399,7 +383,7 @@ async def credentials_status(
                 **shown, placeholder=var.placeholder, pattern=var.pattern, secret=var.secret, store=store,
                 present=present, found_in=found_in, warning=warning, shadowed_by=shadowed_by, secret_ref=var.secret_ref,
             ))
-        rows.append(_Draft(spec, var_rows, required, dict(
+        rows.append(_Draft(spec, var_rows, required, grants=grants, fields=dict(
             **common,
             setup_wiki=getattr(spec, "setup_wiki", "") or "",
             setup=getattr(spec, "setup", "") or "",
@@ -450,3 +434,16 @@ def _secret_vault_names(project) -> list[str]:
     from flow_sdk.builtin.credential_store import vaults_of  # noqa: PLC0415
 
     return sorted(vaults_of(project))
+
+
+def _methods(spec: "Credential") -> list[CredentialMethodSpec]:
+    """The Credential's sign-in methods as cards, the recommended one first."""
+    methods = getattr(spec, "signin_methods", None) or {}
+    order = sorted(methods, key=lambda name: name != spec.recommended)
+    return [
+        CredentialMethodSpec(
+            name=name, label=methods[name].label or name, hint=methods[name].hint, vars=list(methods[name].vars),
+            connection=methods[name].connection, recommended=name == spec.recommended,
+        )
+        for name in order
+    ]

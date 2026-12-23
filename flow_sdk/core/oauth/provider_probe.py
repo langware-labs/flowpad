@@ -178,14 +178,29 @@ async def run_probe(provider: str, token: str, url: Optional[str] = None) -> Pro
     )
 
 
-async def connection_answer(provider: str, url: Optional[str] = None) -> dict[str, Any]:
+async def connection_answer(
+    provider: str, url: Optional[str] = None, *, group: str = "", account: str = ""
+) -> dict[str, Any]:
     """Whether ``provider``'s sign-in works for what runs HERE: the token the poller will use (``token_for`` —
     the request's user, else this machine's local user, else the hub), probed for real. ``{"ok": False, "code":
     "missing_token"}`` when there is none. One answer for a source's Verify and its setup step, so the two can
-    never disagree; a background run with no request user asks the same chain the poll does."""
-    from flow_sdk.core.oauth.provider_registry import token_for  # noqa: PLC0415
+    never disagree; a background run with no request user asks the same chain the poll does.
 
-    token = await token_for(provider)
+    ``group``: a scope group of the provider (Google's ``calendar``) has a token and scopes of its own, so ITS
+    token is read, and the hub — which holds the group and knows the call its scopes allow — tests it; the
+    provider's own probe would ask for what the group was never granted. The default group is the provider's own."""
+    from flow_sdk.core.oauth.hub_oauth import hub_test_provider  # noqa: PLC0415
+    from flow_sdk.core.oauth.provider_registry import group_credentials, token_for  # noqa: PLC0415
+
+    name = await group_credentials(provider, group, account)
+    token = await token_for(provider, group=group, account=account)
     if not token:
         return ProbeResult(ok=False, detail="No token stored for this provider", code="missing_token").as_data()
+    if name and not url:
+        answer = await hub_test_provider(provider, group, account)
+        # No answer (the hub is unreachable) says nothing about the sign-in: the source's own check reads with it next.
+        if isinstance(answer, dict) and "ok" in answer:
+            return answer
+        detail = f"Could not reach {provider}'s verification service"
+        return ProbeResult(ok=None, detail=detail, code="verification_unreachable").as_data()
     return (await run_probe(provider, token, url)).as_data()

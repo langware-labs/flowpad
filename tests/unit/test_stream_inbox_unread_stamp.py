@@ -7,18 +7,32 @@ local user's badge.
 from __future__ import annotations
 
 import uuid
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from flow_sdk.app.actions.flow_message_action import (
+    _drain_conversation_message_fetches,
+    handle_conversation_delete,
+    handle_remove_message,
+)
+from flow_sdk.app.actions.notification_action import handle_add_message
 from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.data_source import DataSource
 from flow_sdk.builtin.flow_message import FlowMessage
 from flow_sdk.builtin.source_item import SourceItem
+from flow_sdk.builtin.stream_inbox_manager import StreamInboxManager
+from flow_sdk.builtin.user import User
+from flow_sdk.cloud_client.hub_bridge import hub_ws_bridge
+from flow_sdk.cloud_client.hub_proxy import HubProxy
+from flow_sdk.db.drivers.sqlite.sqlite_driver import SQLiteDBDriver
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.schema.types import EntityType
+from flow_sdk.server.routes.bootstrap import get_or_create_local_user
 from flow_sdk.stream_inbox import recompute_unread
 from flow_sdk.stream_inbox.projection import project_source_item
+from tests.unit._detached_tasks import drain_detached
 
 pytestmark = pytest.mark.timeout(30)  # do not increase timeout without approval
 
@@ -28,7 +42,7 @@ def _records_root(tmp_path, monkeypatch):
     monkeypatch.setattr("flow_sdk.fs_store.record_paths.get_default_records_data_root", lambda: tmp_path)
 
 
-async def _received(owner=None) -> tuple[str, str]:
+async def _received(owner=None, sender="stranger@vendor.test") -> tuple[str, str]:
     """One received, unread message projected into ``owner``'s stream inbox → (fm id, conversation id)."""
     source = DataSource(
         provider="agent", channel="gmail", name=f"mail {uuid.uuid4().hex[:8]}", owner=owner,
@@ -38,7 +52,7 @@ async def _received(owner=None) -> tuple[str, str]:
     item = SourceItem(
         id=str(uuid.uuid4()), data_source_id=source.id, provider="agent", kind="content.message.email",
         external_id=f"<{uuid.uuid4().hex[:8]}@x>", name=f"hello {uuid.uuid4().hex[:6]}",
-        body="hi", author_external_id="stranger@vendor.test", occurred_at="2026-09-17T10:00:00+00:00",
+        body="hi", author_external_id=sender, occurred_at="2026-09-17T10:00:00+00:00",
     )
     await item.save(notify=False)
     fm_id, thread_id = await project_source_item(item, source=source, notify=False, announce=False)
@@ -111,3 +125,71 @@ async def test_archive_is_stamped_and_a_newer_message_revives_it():
     await conv.save(notify=False)
     await recompute_unread("test")
     assert (await Conversation.get_by_id(conv_id)).archived is False, "activity newer than the archive revives it"
+
+
+@pytest.mark.asyncio
+async def test_a_recount_builds_no_entity_for_a_row_it_does_not_stamp(monkeypatch):
+    """One changed message must not cost an entity per conversation and message, all built on the event loop."""
+    for _ in range(3):
+        await _received()
+    await recompute_unread("test")
+    built: list[str] = []
+    build = SQLiteDBDriver._schema_to_entity
+    counted = lambda self, row: built.append(row.type) or build(self, row)  # noqa: E731
+    monkeypatch.setattr(SQLiteDBDriver, "_schema_to_entity", counted)
+
+    fm_id, conv_id = await _received()
+    built.clear()
+    await recompute_unread("test")
+
+    assert (await Conversation.get_by_id(conv_id)).is_unread is True
+    assert built.count("conversation") <= 3, "the one it stamps: read, saved, read back here"
+    assert "flow_message" not in built
+
+
+async def _answer(conv_id, fm_id):
+    me = (await get_or_create_local_user()).typeid
+    assert (await handle_add_message({"conversation_id": conv_id, "message": "answered"}, me)).data["id"]
+
+
+async def _block_the_sender(conv_id, fm_id):
+    assert await User.block_senders([((await FlowMessage.get_by_id(fm_id)).sender, None)])
+
+
+async def _remove_the_message(conv_id, fm_id):
+    await handle_remove_message(fm_id)
+
+
+async def _delete_the_conversation(conv_id, fm_id):
+    await handle_conversation_delete(conv_id, "local", "user-x")
+
+
+async def _hub_deletes_the_message(conv_id, fm_id):
+    await hub_ws_bridge._handle_flow_message_op("delete", fm_id, {}, conv_id)
+
+
+async def _hub_deletes_the_conversation(conv_id, fm_id):
+    await Conversation.drop_hub_deleted(conv_id)
+
+
+async def _hub_no_longer_lists_the_message(conv_id, fm_id):
+    fm = await FlowMessage.get_by_id(fm_id)
+    fm.remote, fm.delivery_status = True, "sent"
+    await fm.save(notify=False)
+    with patch.object(HubProxy, "call", new=AsyncMock(return_value=[])):
+        await _drain_conversation_message_fetches({conv_id: None}, "user-x")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", [
+    _answer, _block_the_sender, _remove_the_message, _delete_the_conversation,
+    _hub_deletes_the_message, _hub_deletes_the_conversation, _hub_no_longer_lists_the_message,
+], ids=lambda change: change.__name__.strip("_"))
+async def test_a_change_of_what_the_rule_reads_is_counted_at_once(change):
+    """Each asks for its own recount: nothing repairs the count later."""
+    fm_id, conv_id = await _received(sender=f"{uuid.uuid4().hex}@vendor.test")
+    counted = (await recompute_unread("test")).unread
+
+    await change(conv_id, fm_id)
+    await drain_detached()
+    assert (await StreamInboxManager.get_local()).unread == counted - 1

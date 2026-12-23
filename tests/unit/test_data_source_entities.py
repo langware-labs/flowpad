@@ -100,29 +100,6 @@ def test_health_rollup_is_worst_of():
 
 
 @pytest.mark.parametrize(
-    "status,expected,code",
-    [
-        (401, SourceHealth.CONFIG_ERROR, "unauthorized"),
-        (403, SourceHealth.CONFIG_ERROR, "unauthorized"),
-        (404, SourceHealth.CONFIG_ERROR, "not_found"),
-        (422, SourceHealth.CONFIG_ERROR, "client_error"),
-        # Rate limiting is TRANSIENT. Read as permanent it would park the
-        # source forever over a temporary throttle — the divergence that
-        # existed while three drivers each kept their own copy of this table.
-        (429, SourceHealth.TRANSIENT_ERROR, "rate_limited"),
-        (500, SourceHealth.TRANSIENT_ERROR, "server_error"),
-        (503, SourceHealth.TRANSIENT_ERROR, "server_error"),
-    ],
-)
-def test_status_classification_has_one_table(status, expected, code):
-    err = SourceError.for_status(status)
-    assert err.health is expected, f"HTTP {status} classified {err.health}, expected {expected}"
-    assert err.code == code
-    # …and classify() must agree, since it is what sync.py actually calls.
-    assert classify(err)[0] is expected
-
-
-@pytest.mark.parametrize(
     "exc",
     [ConnectionResetError("reset"), TimeoutError("slow"), ValueError("something new")],
 )

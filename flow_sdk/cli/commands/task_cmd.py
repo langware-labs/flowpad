@@ -11,12 +11,14 @@ ledger's reason (exit 7).
 
 from __future__ import annotations
 
+import sys
 from typing import Optional
 
 import typer
 from typing_extensions import Annotated
 
 from flow_sdk.cli.commands._common import current_process_typeid, discover_port, fail, local_request, ok
+from flow_sdk.schema.data_spec.task_spec import TASK_OUTCOMES
 
 task_app = typer.Typer(
     name="task",
@@ -26,6 +28,7 @@ task_app = typer.Typer(
 )
 
 EXIT_REFUSED = 7
+_OUTCOMES = " | ".join(TASK_OUTCOMES)
 
 
 def _call(method: str, path: str, *, payload: Optional[dict] = None, params: Optional[dict] = None) -> dict:
@@ -121,17 +124,38 @@ def cancel(task_id: str, reason: Annotated[str, typer.Argument(help="Why.")] = "
 
 @task_app.command(
     "status",
-    help="A person's task (a help request): waiting | open | in_progress | done | canceled. "
-    "A plain reply moves nothing (only a help form does): set it when your message changes whose turn it is.",
+    help="A person's task (a help request, a task made from a message), by its id, with no message sent: "
+    f"{_OUTCOMES}. To say it in the task's conversation too, use `flow conversation send --task-id --outcome`. "
+    "Nothing else moves a task: not a plain message, not closing its chat.",
 )
 def status(
-    value: Annotated[str, typer.Argument(help="waiting | open | in_progress | done | canceled")],
-    task_id: Annotated[str, typer.Argument(help="Task id (or give --conversation).")] = "",
-    conversation: Annotated[str, typer.Option("--conversation", help="The help task asked in this conversation.")] = "",
+    value: Annotated[str, typer.Argument(help=_OUTCOMES)],
+    task_id: Annotated[str, typer.Argument(help="Task id.")] = "",
+    conversation: Annotated[
+        str, typer.Option("--conversation", help="List this conversation's tasks with their ids; changes nothing.")
+    ] = "",
 ) -> None:
     ok({"task": _call("POST", "task-status", payload={
         "status": value, "task_id": task_id, "conversation_id": conversation,
     })})
+
+
+@task_app.command(
+    "edit",
+    help="Change a person task's title or description, by its id, as its editor does: the change reaches the "
+    "other person and is said in the task's conversation. Never edit a shared task's task.md instead: that "
+    "change stays on this machine and the next sync undoes it.",
+)
+def edit(
+    task_id: Annotated[str, typer.Argument(help="Task id.")],
+    title: Annotated[Optional[str], typer.Option("--title", help="The new title.")] = None,
+    description: Annotated[
+        Optional[str], typer.Option("--description", help="The new description (markdown); `-` reads stdin.")
+    ] = None,
+) -> None:
+    if description == "-":
+        description = sys.stdin.read()
+    ok({"task": _call("POST", "task-edit", payload={"task_id": task_id, "title": title, "description": description})})
 
 
 @task_app.command("keep", help="Keep a delegated task in its project (a task.md folder, in git). Not for a task's own run.")

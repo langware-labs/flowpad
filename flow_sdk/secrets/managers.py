@@ -108,8 +108,8 @@ def read_manifest(folder: Path) -> SecretManagerSpec:
 
 def _load_store(folder: Path, name: str) -> type[SecretStore]:
     """Import the folder's ``store.py`` in its own content-addressed package; its class must register as ``name``."""
-    from flow_sdk.ingest.driver_registry import content_hash  # noqa: PLC0415 — same hashing as data drivers
     from flow_sdk.secrets.store import _TYPES  # noqa: PLC0415
+    from flow_sdk.utils.hashing import folder_code_hash as content_hash  # noqa: PLC0415 — same hashing as data drivers
 
     if not (folder / STORE_FILE).is_file():
         raise SecretManagerLoadError(f"{folder} has no {STORE_FILE}")

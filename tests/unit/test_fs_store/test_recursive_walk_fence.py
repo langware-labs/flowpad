@@ -38,7 +38,6 @@ ALLOWED: dict[str, str] = {
         "pull-back mirrors ONE asset folder from its hub checkout: every file of the checkout in, and the "
         "target's own files out, skipping what ignored_under keeps (the person's git-ignored files)"
     ),
-    "flow_sdk/fs_store/operations/markdown_dirs.py": "prunes with is_ignored on every level",
     "flow_sdk/schema/data_spec/layout.py": "row_version walks ONE example folder (a dataset row's own files)",
     "flow_sdk/core/compute_op/python.py": "hashes ONE Python compute op's own folder (its .py files) to key its module",
     "flow_sdk/system_projects/flowpad_assistant/.claude/skills/mockify/scripts/mock_project.py": (
@@ -57,6 +56,9 @@ ALLOWED: dict[str, str] = {
     "flow_sdk/system_projects/flowpad_assistant/.claude/skills/flowmap/scripts/trace.py": (
         "walks a transcript's spawn tree in memory (entry.walk()), never the filesystem"
     ),
+    "flow_sdk/system_projects/flowpad_assistant/.claude/skills/attack-surface-map/scripts/inventory.py": (
+        "lists the repo's own *.py through git ls-files; rglob is only the fallback for a folder with no git"
+    ),
     "flow_sdk/system_projects/flowpad_assistant/.claude/skills/cred-scan/scripts/cred_scan.py": (
         "prunes dependency/build/cache dirs and nested repos on every level; must read the "
         "gitignored .env files (keys only), so gitignore_walk cannot serve it"
@@ -70,7 +72,6 @@ ALLOWED: dict[str, str] = {
     "flow_sdk/app/actions/message_attachment_action.py": "walks one attachment entry dir",
     "flow_sdk/actions/fs/fs_actions.py": "copies one asset root",
     "flow_sdk/server/routes/artifacts.py": "lists one artifact dir",
-    "flow_sdk/transcript_streamer/catch_up.py": "claude transcript jsonl under ~/.claude",
     "flow_sdk/server/routes/bootstrap.py": "bundled docs under the package",
     "flow_sdk/graph_workflow_manager/manager.py": "one workflow run's output dir",
     "flow_sdk/fs_store/operations/record_retention.py": "one record's execution/output dir, for its newest mtime",

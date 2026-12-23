@@ -8,9 +8,12 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, unquote
 
-from flow_sdk.ingest.testing import local_http_server
+from pydantic import SecretStr
 
-from .test_agentmail_source import INBOX, MSG, _AgentMail
+from flow_sdk.ingest.testing import local_http_server
+from flow_sdk.sources.credentials import AuthShape, ResolvedSecrets
+
+from .test_agentmail_source import INBOX, MSG, _AgentMail, listing
 
 
 @contextmanager
@@ -31,6 +34,11 @@ def _now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
+def _dated(stamp: str) -> str:
+    """A mail's Date as AgentMail reports it: whole seconds, so a burst shares its ``timestamp``."""
+    return stamp[:19] + ".000Z"
+
+
 class _Inbox:
     """One AgentMail inbox over loopback: listed by page token, written to by send and reply, with
     what WE sent kept in the listing as ours (``from`` is the inbox), as AgentMail does."""
@@ -40,6 +48,8 @@ class _Inbox:
         #: attachment_id → bytes, behind a signed URL on this same server.
         self.blobs: dict[str, bytes] = {}
         self.base = ""
+        #: The statuses the next listings answer, one each, before the inbox is read again.
+        self.failures: list[int] = []
 
     def __call__(self, path, headers):
         route, _, query = path.partition("?")
@@ -60,7 +70,7 @@ class _Inbox:
             if answered and parent is None:
                 return self._json(404, {"error": "no such message"})
             thread = parent["thread_id"] if parent else f"t-{uuid.uuid4().hex[:8]}"
-            sent = {"message_id": f"<out-{uuid.uuid4().hex[:8]}@agentmail.to>", "thread_id": thread, "timestamp": _now(),
+            sent = {"message_id": f"<out-{uuid.uuid4().hex[:8]}@agentmail.to>", "thread_id": thread, "timestamp": _dated(_now()), "created_at": _now(),
                     "from": self.inbox, "to": list(body.get("to") or ([parent["from"]] if parent else [])),
                     "subject": body.get("subject") or (parent or {}).get("subject") or "", "preview": body.get("text") or ""}
             self.messages.append(sent)
@@ -68,12 +78,9 @@ class _Inbox:
             self.outbox.append({"to": ",".join(sent["to"]), "text": body.get("text"), "thread": thread,
                                 "external_id": sent["message_id"], **({"files": files} if files else {})})
             return self._json(200, {"message_id": sent["message_id"], "thread_id": thread})
-        # Newest first, as AgentMail lists an inbox: a pass reads the first page down to what it has
-        # seen, so an oldest-first listing hid every new message once the inbox outgrew one page.
-        start, limit = int(params.get("page_token") or 0), int(params.get("limit") or 25)
-        page = sorted(self.messages, key=lambda m: m["timestamp"], reverse=True)[start:start + limit]
-        more = start + limit < len(self.messages)
-        return self._json(200, {"messages": page, **({"next_page_token": str(start + limit)} if more else {})})
+        if self.failures:
+            return self._json(self.failures.pop(0), {"error": "the service failed"})
+        return self._json(200, listing(self.messages, params))
 
     @staticmethod
     def _json(status: int, reply: dict):
@@ -108,8 +115,17 @@ class Double:
             self._server.__exit__(*exc)
             self._server = None
 
-    def deliver(self, text: str, *, sender: str, thread=None, files=()) -> dict:
-        """An inbound message; ``files`` (``{name, media_type, bytes}``) are listed as its attachments."""
+    async def credentials(self, _row) -> ResolvedSecrets:
+        """The in-process stand-in for ``DataDriver.credentials_for``: the key, as the machine secret holds it."""
+        return ResolvedSecrets(shape=AuthShape.SECRETS, values={k: SecretStr(v) for k, v in self.secrets.items()})
+
+    def fail_next(self, status: int) -> None:
+        """The next listing answers ``status``, once."""
+        self.inbox.failures.append(status)
+
+    def deliver(self, text: str, *, sender: str, thread=None, files=(), dated=None) -> dict:
+        """An inbound message, arriving now; ``files`` (``{name, media_type, bytes}``) are listed as its
+        attachments. ``dated`` is the mail's own Date when it is older than its arrival."""
         message_id = f"<in-{uuid.uuid4().hex[:8]}@example.com>"
         thread_id = thread or f"t-{uuid.uuid4().hex[:8]}"
         attachments = []
@@ -118,7 +134,7 @@ class Double:
             self.inbox.blobs[attachment_id] = f["bytes"]
             attachments.append({"attachment_id": attachment_id, "filename": f["name"], "content_type": f["media_type"],
                                 "size": len(f["bytes"]), "content_disposition": "attachment"})
-        self.inbox.messages.append({"message_id": message_id, "thread_id": thread_id, "timestamp": _now(), "from": sender,
+        self.inbox.messages.append({"message_id": message_id, "thread_id": thread_id, "timestamp": _dated(dated or _now()), "created_at": _now(), "from": sender,
                                     "to": [self.inbox_address], "subject": "Hello", "preview": text,
                                     **({"attachments": attachments} if attachments else {})})
         return {"external_id": message_id, "thread": thread_id}

@@ -654,7 +654,10 @@ async def register_dev_endpoint(project, *, port: int, name: Optional[str] = Non
     if deployment is None:
         raise ValueError("this machine has no compute node to place a dev server on")
     served = [p for p in await deployment_routes(str(deployment.typeid)) if p.backend.type == "proxy"]
-    existing = next((p for p in served if p.backend.port == port and not p.remote), None)
+    on_port = [p for p in served if p.backend.port == port and not p.remote]
+    # An app can hold two routes on its port (its artifact's and its webapp asset's): the artifact's
+    # is the one `flow app open` shows, so it is the one a show by port answers with.
+    existing = next((p for p in on_port if p.artifact_id), None) or next(iter(on_port), None)
     wanted = mount_name(name or "") or f"port-{port}"
     owned = existing is not None and bool(existing.webapp_id or existing.artifact_id)
     if owned and await _held_by_a_stranger(existing, port):

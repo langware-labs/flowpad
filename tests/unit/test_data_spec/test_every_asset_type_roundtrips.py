@@ -86,7 +86,7 @@ VALID: dict[str, dict] = {
     # a permission's key is a `permission.*` dot path and its mechanism a closed set;
     # a webhook's URL is one of the credential's variables
     "data_driver": {
-        "auth": {"credential": "hooked", "vars": {"webhook_url": "HOOKED_WEBHOOK_URL"}},
+        "dependencies": {"hooked": {"credential": "hooked", "vars": {"webhook_url": "HOOKED_WEBHOOK_URL"}}},
         "webhook": {"url_var": "webhook_url"},
         "reflect": ["record"],
         "manifest_schema": 1,
@@ -115,7 +115,9 @@ VALID: dict[str, dict] = {
     # `lm_provider` is a closed set, and an lm_provider credential is one key
     "credential": {"lm_provider": "anthropic", "manifest_schema": 2,
                    # an env credential (it funds an LLM); an oauth one's fields round-trip in test_oauth_credential
-                   "kind": "env", "provider": "", "scopes": [], "optional_scopes": [], "ways": {}},
+                   "kind": "env", "provider": "", "scopes": [], "optional_scopes": [], "ways": {},
+                   # an lm_provider credential is one key: no sign-in methods (round trips in test_credential_spec_methods)
+                   "signin_methods": {}, "recommended": ""},
 }
 
 #: Fields the disk deliberately does not give back, and why. Each entry is a

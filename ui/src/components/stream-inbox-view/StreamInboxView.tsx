@@ -38,6 +38,7 @@ import {
   Invitation,
   QueryRequest,
   TypeId,
+  User,
   answerInvitation,
   archiveAllConversations,
   archiveConversation,
@@ -121,6 +122,7 @@ import { OpenTasksButton } from './OpenTasksButton';
 import { useContext } from '@src/hooks/useContext';
 import { useStreamInboxManager } from '@src/hooks/useStreamInboxManager';
 import {
+  conversationSenderId,
   conversationFacets,
   actionsFor,
   compareConversationsByRecency,
@@ -130,7 +132,9 @@ import {
 import { authoredBy, senderOf, SenderKind } from '@sdk/models/MessageSender';
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { CategoryChips, COMPACT } from '@src/components/conversation/CategoryChips';
-import { TrustChip } from '@src/components/conversation/trust-marks';
+import { MatchQuestion, MatchingMark, TrustChip } from '@src/components/conversation/trust-marks';
+import { PeopleMenu } from '@src/components/contacts/PeopleMenu';
+import { ContactName } from '@src/components/contacts/ContactName';
 import { ConversationMarkChips } from '@src/components/conversation/ChannelMessageExtras';
 import { InvitesChannelChip, MembershipInvitations } from './MembershipInvitations';
 import { InviteStateChip } from '@src/components/conversation/InviteCard';
@@ -192,6 +196,16 @@ function formatGmailTime(iso?: string | Date | null): string {
     return DAY_FMT.format(d);
   }
   return DATE_FMT.format(d);
+}
+
+/** Remember the channel pick on this machine; storage that is unavailable keeps it for this visit only. */
+function storeChannels(key: string | null, keys: string[]): void {
+  if (!key) return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(keys));
+  } catch {
+    // Storage is unavailable.
+  }
 }
 
 // ── Conversation list row (Gmail thread row) ────────────────────────────────
@@ -571,6 +585,9 @@ export const ConversationListRow = memo(function ConversationListRow({
   ]);
 
   const senderLabel = participantNames.join(', ');
+  // One sender from another channel: the row names their contact, where trust and the matcher live.
+  const sender = participantNames.length === 1 && conv.sender_contact?.display_name ? conv.sender_contact : null;
+  const convTypeId = useMemo(() => (conv.id ? new TypeId(Conversation.type, conv.id) : null), [conv.id]);
   // The last word came from an agent (a scheduled brief, an answer): its icon marks the row.
   const agentSpoke = !!latestMessage && senderOf(latestMessage)?.kind === SenderKind.Agent;
   const AgentIcon = iconForType('agent');
@@ -712,7 +729,38 @@ export const ConversationListRow = memo(function ConversationListRow({
             data-testid="stream-inbox-row-agent"
           />
         )}
-        <span className="min-w-0 flex-1 truncate">{senderLabel}</span>
+        {sender ? (
+          // The sender's name opens their contact card; it is not opening the row.
+          <ContactName
+            contact={{ name: sender.display_name, user_id: sender.id }}
+            testId="stream-inbox-row-sender-name"
+          />
+        ) : convId && !isInvitationRow ? (
+          // The people of the thread: the names open the list of them, an entry opens that person's card.
+          <PeopleMenu conversation={conv} typeId={convTypeId} className="flex-1">
+            {senderLabel}
+          </PeopleMenu>
+        ) : (
+          <span className="min-w-0 flex-1 truncate">{senderLabel}</span>
+        )}
+        {/* Trust, the matcher at work and its question sit on the name; none of them opens the row. */}
+        {!!conv.untrusted_count && (
+          <span className="shrink-0" onClick={(e) => e.stopPropagation()}>
+            <TrustChip
+              count={conv.untrusted_count}
+              className="ms-1 align-middle"
+              onTrust={() => conv.trustSenders()}
+              onBlock={() => conv.blockSenders()}
+            />
+          </span>
+        )}
+        {sender?.matching && <MatchingMark />}
+        {sender?.candidates?.[0] && (
+          <span className="inline-flex shrink-0" onClick={(e) => e.stopPropagation()}>
+            <MatchQuestion candidate={sender.candidates[0]} onAnswer={(accept) => User.answerMatch(sender.id, accept)} />
+          </span>
+        )}
+        {sender && <span className="flex-1" />}
         {!isInvitationRow && count > 1 && (
           <span className="ms-1 shrink-0 font-normal text-muted-foreground">({count})</span>
         )}
@@ -727,17 +775,6 @@ export const ConversationListRow = memo(function ConversationListRow({
             the kind chip — that is for the requester's side, where no source
             exists — and still wears its state chip (waiting / picked / closed). */}
         <CategoryChips facets={attribution ? { ...facets, kind: 'direct' } : facets} className="me-1" />
-        {!!conv.untrusted_count && (
-          // Pressing Trust or Block is not opening the row.
-          <span onClick={(e) => e.stopPropagation()}>
-            <TrustChip
-              count={conv.untrusted_count}
-              className="me-2 align-middle"
-              onTrust={() => conv.trustSenders()}
-              onBlock={() => conv.blockSenders()}
-            />
-          </span>
-        )}
         {teamNoteCount !== null && (
           <span
             className="me-1 inline-flex items-center rounded border border-amber-500/40 bg-amber-500/10 px-1 text-[10px] font-semibold text-amber-600 dark:text-amber-400"
@@ -1012,13 +1049,7 @@ export function StreamInboxView({
   );
   const setChannelFilter = useCallback(
     (next: Set<string>) => {
-      if (!initialChannel && channelStoreKey) {
-        try {
-          window.localStorage.setItem(channelStoreKey, JSON.stringify([...next]));
-        } catch {
-          // Storage is unavailable: the pick holds for this visit only.
-        }
-      }
+      if (!initialChannel) storeChannels(channelStoreKey, [...next]);
       // "Every channel" is written out (`channel=all`) whenever the URL alone would not say it: with a default
       // channel, or with a remembered pick — dropping an absent param leaves the URL unchanged, so the
       // remembered pick would keep showing.
@@ -1094,21 +1125,24 @@ export function StreamInboxView({
     [fromWidth, commitFromWidth],
   );
   const columnFilterActive = isColumnFilterActive(columnFilter);
-  // The rail's Stream Inbox icon: back to every message, no filter of any kind. Only the user's own
-  // stream listens; a fresh mount already starts unfiltered.
+  // The rail's Stream Inbox icon: back to every message, no filter of any kind — the channel pick this
+  // machine remembers included. Only the user's own stream listens.
   useUiActionRequest(embedded || agentId || sourceId ? [] : ['stream-inbox.reset'], () => {
+    storeChannels(channelStoreKey, []);
     if (
       currentDock &&
       (currentDock.streamInboxView !== 'all' ||
         currentDock.streamInboxSearch ||
         currentDock.pageBefore ||
         currentDock.streamInboxChannels !== null ||
+        channelFilter.size > 0 ||
         columnFilterActive)
     )
       navigation.openDock(
         currentDock
           .withStreamInboxFilters({ view: 'all', search: '' })
-          .withStreamInboxChannels([])
+          // A pick that was only remembered leaves no param to drop, so "every channel" is written out.
+          .withStreamInboxChannels([], channelFilter.size > 0 && rawChannels === undefined)
           .withStreamInboxColumns(NO_COLUMN_FILTER),
       );
     setColumnInput(NO_COLUMN_FILTER);
@@ -1119,8 +1153,8 @@ export function StreamInboxView({
       setColumnInput((cur) => ({ ...cur, [key]: value })),
     [setColumnInput],
   );
-  const cloudUserId = cloudUser?.id ?? null;
-  const { connection } = useCloudStatus();
+  const { connection, login } = useCloudStatus();
+  const cloudUserId = conversationSenderId(cloudUser?.id, login.user);
   const hubReachable = connection.status === 'connected' || connection.status === 'verified';
 
   // Bulk-delete + per-row-delete dialog state.
@@ -1827,6 +1861,7 @@ export function StreamInboxView({
             specFor={specFor}
             selected={channelFilter}
             onSelectedChange={setChannelFilter}
+            delivered={withConversations}
             className="shrink-0"
             leading={leadingMarks}
           />

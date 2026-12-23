@@ -105,6 +105,7 @@ def _iso_timestamp(value: Any) -> str:
 
 class OpenCodeParser:
     worker_type = "opencode"
+    resumable = True
 
     def __init__(self, session_id: str = "") -> None:
         self.session_id = session_id

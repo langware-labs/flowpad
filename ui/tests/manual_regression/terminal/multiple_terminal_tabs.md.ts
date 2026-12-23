@@ -15,7 +15,7 @@ test.describe('Multiple Terminal Tabs', () => {
     await page.waitForTimeout(1_000);
 
     // Step 2: count initial terminal tabs (narrowed to tab-shell| so non-tab
-    // chrome like tab-favorite-star / tab-strip-lead-pad is excluded).
+    // chrome like tab-strip-lead-pad is excluded).
     const tabSelector = '[data-testid^="tab-shell|"]';
     const initialTabCount = await page.locator(tabSelector).count();
     expect(initialTabCount).toBeGreaterThan(0);

@@ -270,7 +270,7 @@ describe('source row on the card', () => {
           'documentProjectRoot' in overrides ? overrides.documentProjectRoot! : '/repo',
         projectRootById: () => null,
       },
-      commit: () => {},
+      commit: () => true,
     });
     return el;
   }
@@ -326,7 +326,7 @@ describe('source row on the card', () => {
         documentProjectRoot: () => '/repo',
         projectRootById: () => null,
       },
-      commit: () => {},
+      commit: () => true,
     });
     expect(el.querySelector('[data-testid="interface-source"]')).toBeNull();
   });

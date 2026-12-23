@@ -284,13 +284,13 @@ export function QuickWorkerButton({
   onLaunch,
   testId,
   className,
-  labeled = false,
+  variant = 'icon',
 }: {
   onLaunch: (worker: WorkerType) => void;
   testId?: string;
   className?: string;
-  /** "Forward to worker": the worker icon with a forward badge, and the words. */
-  labeled?: boolean;
+  /** `forward`: the worker icon with a forward badge and "Forward to worker". `name`: its icon and its name. */
+  variant?: 'icon' | 'forward' | 'name';
 }) {
   const { t } = useLingui();
   const { rememberWorker } = useLastWorkerType();
@@ -308,9 +308,14 @@ export function QuickWorkerButton({
       title={label}
       aria-label={label}
       data-testid={testId}
-      className={cn(labeled ? null : MESSAGE_ROW_ICON_BUTTON_CLASS, className)}
+      className={cn(variant === 'icon' && MESSAGE_ROW_ICON_BUTTON_CLASS, className)}
     >
-      {labeled ? (
+      {variant === 'name' ? (
+        <>
+          <Icon className={cn('size-3.5', iconClassName)} />
+          {workerLabel(worker)}
+        </>
+      ) : variant === 'forward' ? (
         <>
           <span className="relative inline-flex">
             <Icon className={cn('size-3.5', iconClassName)} />

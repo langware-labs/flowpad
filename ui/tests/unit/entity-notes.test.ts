@@ -8,6 +8,10 @@ import {
   quickPromptsFor,
   reorderQuickPrompt,
   sortQuickPrompts,
+  clearTabColor,
+  setTabIcon,
+  tabMarkColor,
+  tabMarkIcon,
 } from '@src/hooks/use-entity-notes';
 import { DEFAULT_NOTE_COLOR, NOTE_COLOR_TOKENS, NOTE_PALETTE, noteColor } from '@src/components/notes/note-palette';
 import { buildNotePrompt, noteWorkerContext } from '@src/components/notes/useNoteWorker';
@@ -124,5 +128,32 @@ describe('quickPromptsFor', () => {
     await reorderQuickPrompt([a, b, c], 'c', { beforeId: 'b' });
     expect([a, b, c].map((n) => n.data?.order)).toEqual([1, 3, 2]);
     expect(a.save).not.toHaveBeenCalled();
+  });
+});
+
+describe('tab icon on the tab mark', () => {
+  function mark(data: Record<string, unknown>): Annotation {
+    const m = newNote(target, '', 'pink', { data: { tab_color: true, ...data } });
+    m.save = vi.fn(async () => m) as never;
+    m.delete = vi.fn(async () => undefined) as never;
+    return m;
+  }
+
+  it('sets the icon and its colour beside the tab colour, and Reset clears only the icon', async () => {
+    const m = mark({});
+    await setTabIcon(target, { icon: 'Rocket', icon_color: 'orange' }, m);
+    expect(tabMarkIcon(m)).toEqual({ icon: 'Rocket', icon_color: 'orange' });
+    expect(tabMarkColor(m)).toBe('pink');
+    await setTabIcon(target, null, m);
+    expect(tabMarkIcon(m)).toBeNull();
+    expect(m.delete).not.toHaveBeenCalled();
+  });
+
+  it('an icon-only mark keeps its icon when the tab colour is cleared, and goes once both are gone', async () => {
+    const m = mark({ color: null, icon: 'Rocket', icon_color: null });
+    await clearTabColor(m);
+    expect(m.delete).not.toHaveBeenCalled();
+    await setTabIcon(target, null, m);
+    expect(m.delete).toHaveBeenCalled();
   });
 });

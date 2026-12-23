@@ -1,8 +1,11 @@
 ---
+id: 9a49fc04-0ce7-4665-80f9-335e77a6afd4
 title: A shell command clicked twice runs once; clicked again later it runs again
 tags:
 - breadcrumb.test.shell_command_dedup.rules
-description: run_shell_command drops a repeat that arrives within 1 s, while the first is being typed, or while the same command waits in the queue; any later click is a real re-run.
+description: run_shell_command drops a repeat that arrives within 1 s, while the first
+  is being typed, or while the same command waits in the queue; any later click is
+  a real re-run.
 ---
 # A shell command clicked twice runs once; clicked again later it runs again
 

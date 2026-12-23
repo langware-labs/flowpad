@@ -114,6 +114,25 @@ export class FSRef {
     await fsManager.writeFile(this.typeId, this.path, content);
   }
 
+  /**
+   * Binary counterpart of {@link write}: replace this file's bytes. `write` posts
+   * its content as JSON text, which cannot carry a binary file (a .xlsx); this
+   * rides the multipart upload into the parent folder under the file's own name,
+   * which the storage driver writes atomically over the existing file.
+   */
+  async writeBlob(content: Blob): Promise<void> {
+    if (this.readOnly) throw new Error(`Cannot write read-only FSRef: ${this.path}`);
+    const slash = this.path.lastIndexOf('/');
+    const name = this.path.slice(slash + 1);
+    const folder = slash > 0 ? this.path.slice(0, slash) : '/';
+    const { fsManager } = await import('../services/fsService');
+    await fsManager.uploadFile(
+      this.typeId,
+      folder,
+      new File([content], name, { type: content.type || 'application/octet-stream' }),
+    );
+  }
+
   /** Ask the backend to scaffold a missing asset document at this exact path. */
   async ensureDocument(assetTypeId: TypeId, spec: Record<string, import('./AssetDocument').DocumentValue>): Promise<void> {
     if (this.readOnly) throw new Error(`Cannot write read-only FSRef: ${this.path}`);

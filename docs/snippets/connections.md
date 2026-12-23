@@ -58,6 +58,20 @@ slack	oauth	connected	Slack
 Each row is `provider`, `kind`, `state`, `display_name`, tab-separated. The list
 is what this box holds, so an unconnected provider appears only after it connects.
 
+A provider that serves several services signs in per **group**, and may hold several
+**accounts**; a row is then `provider:group`, with the account's address at the end:
+
+```console
+$ flow connections connect google --group gmail
+$ flow connections connect google --group gmail --add-account
+$ flow connections test google --group gmail --scope https://mail.google.com/
+$ flow connections disconnect google --group gmail --account me@example.com
+```
+
+`--scope` (repeatable) asks for more than the group's own scopes; a held sign-in that already
+carries them runs no new consent. In Python, `Connection.get("google", "gmail")` is that
+group's row, and its `connect()`, `test()` and `disconnect()` act on that group.
+
 Use `--json` for a machine-readable list or error. Browser instructions and
 progress use stderr; credentials, tokens and callback state are never printed.
 

@@ -11,13 +11,13 @@ import pytest
 
 from flow_sdk.builtin.agent import Agent
 from flow_sdk.builtin.agent_cloud_deploy import funding_warnings
-from flow_sdk.builtin.credential_service import CredentialError, delete_credential, save_credential, use_mine
+from flow_sdk.builtin.credential_service import CredentialError, delete_credential, save_credential
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.deployment import Deployment
-from flow_sdk.builtin.readiness import readiness
+from flow_sdk.builtin.readiness import readiness, use_mine
 from flow_sdk.ingest.driver_registry import asset_module
 from flow_sdk.ingest.testing import make_data_source
-from flow_sdk.schema.data_spec.requirement_spec import RequirementSpec
+from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 from flow_sdk.secrets import SecretStore
 from tests.utils import fake_hub_store
 from tests.utils.deploy_run import deploy_ended, plan_for
@@ -34,7 +34,7 @@ def hub(monkeypatch):
 
 async def _agent(project) -> Agent:
     agent = Agent(name="cloud-agent", project_id=str(project.id),
-                  requirements=[RequirementSpec(kind="credential", name="stripe", vars=["STRIPE_KEY"])])
+                  dependencies={"stripe": DependencySpec(credential="stripe", vars={"STRIPE_KEY": "STRIPE_KEY"})})
     await agent.save()
     return agent
 
@@ -120,7 +120,7 @@ async def test_an_oauth_need_on_a_cloud_deployment_needs_the_owners_authorizatio
     from tests.utils.connection_rows import fake_connections
 
     agent = Agent(name="cloud-slack", project_id=str(project.id),
-                  requirements=[RequirementSpec(kind="connection", name="slack")])
+                  dependencies={"slack": DependencySpec(connection={"provider": "slack"})})
     await agent.save()
     fake_connections(monkeypatch, {"slack": ConnectionSpec(provider="slack", display_name="Slack", connected=True)})
     deployment = await plan_for(agent, "production", provider="e2b")

@@ -10,14 +10,29 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from flow_sdk.builtin.agentic_process.cli_drivers.transcript_tail_status import tail_status
+from flow_sdk.builtin.agentic_process.cli_drivers.transcript_tail_status import tail_error_detail, tail_status
 from flow_sdk.core.capabilities.models import CapabilityKind
-from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
+from flow_sdk.transcript_analyzer.worker_status import StatusDetail, WorkerStatus
 
 
 def opencode_tail_status(path: str | Path) -> WorkerStatus:
     """OpenCode's classifier over the shared JSONL tail scanner."""
     return tail_status(path, _classify, capability_kind=CapabilityKind.OPENCODE_CLI.value)
+
+
+def opencode_error_detail(path: str | Path) -> StatusDetail | None:
+    """What the CLI said about the turn that failed."""
+    return tail_error_detail(path, "flowpad.user_prompt", _said)
+
+
+def _said(raw: dict[str, Any]) -> tuple[str, str | None] | None:
+    """OpenCode's own error line: ``{"error": {"data": {"message", "statusCode"}}}``."""
+    if raw.get("type") != "error":
+        return None
+    error = raw.get("error") if isinstance(raw.get("error"), dict) else {}
+    data = error.get("data") if isinstance(error.get("data"), dict) else {}
+    code = data.get("statusCode")
+    return str(data.get("message") or ""), str(code) if code else None
 
 
 def _classify(raw: dict[str, Any]) -> tuple[WorkerStatus | None, bool]:

@@ -62,7 +62,7 @@ def test_a_session_asking_whoami_has_its_browser_checked_and_recorded(client, mo
 
     monkeypatch.setattr(AgenticProcess, "get_by_id", classmethod(by_id))
     monkeypatch.setattr(bc, "resolve_for", launch)
-    monkeypatch.setattr(bd, "report_error", lambda browser, message: reported.append((browser, message)))
+    monkeypatch.setattr(bd, "report_error", lambda browser, message, checked=False: reported.append((browser, message)))
     ask = lambda c, process="s-1": c.get("/api/v1/browser-setup/whoami", params={"process": process}).json()["data"]  # noqa: E731
 
     never = ask(client)

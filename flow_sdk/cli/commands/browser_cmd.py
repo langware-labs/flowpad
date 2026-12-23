@@ -9,6 +9,8 @@ The list an agent reads here is the one a person sees: both come from the projec
     flow browser select <browser>           the user's order for this session (applies at its next launch)
     flow browser setup [<browser>]          open a browser so the user can set it up (name it)
     flow browser error <browser> <message>  report a failing browser; then stop and ask the user
+    flow browser control [on|off]           browser control on this computer: off, sessions get no browser
+    flow browser front                      bring this session's browser, on its tab, in front of the user
     flow browser verify                     the page that tells which browser a tab is really in
     flow browser window <change>            Flowpad's internal browser window: start | status | front | stop
 
@@ -102,7 +104,7 @@ def list_browsers(process: ProcessOpt = None) -> None:
     ok({"browsers": [b for b in _status(process).get("browsers") or [] if not b.get("hidden")]})
 
 
-@browser_app.command("show", help="Print the browser this session has as JSON: its id and driver, who decided it (user, launch, selected) or why it has none, and its last call.")
+@browser_app.command("show", help="Print the browser this session has as JSON: its id and driver, who decided it (user, launch, tab, selected) or why it has none, and its last call.")
 def show_browser(process: ProcessOpt = None) -> None:
     status = _status(process)
     mine = status.get("session") or {}
@@ -113,6 +115,7 @@ def show_browser(process: ProcessOpt = None) -> None:
         "reason": mine.get("reason") or "",
         "asked": mine.get("asked") or "",
         "selected": status.get("selected") or "",
+        "control": status.get("control", True),
         "browser": next((b for b in status.get("browsers") or [] if b.get("id") == mine.get("browser")), None),
         "last_use": status.get("last_use"),
     })
@@ -126,6 +129,24 @@ def select_browser(browser: BrowserArg, process: ProcessOpt = None) -> None:
 @browser_app.command("use", help="Select the browser this computer's sessions use (from `flow browser list`); \"\" selects none. Sessions that already launched keep theirs.")
 def use_browser(browser: BrowserArg, process: ProcessOpt = None) -> None:
     _do(process, "set-browser", {"browser": browser})
+
+
+@browser_app.command("control", help="Browser control on this computer: on | off; with no argument, print it. Off: a session nobody gave a browser gets none and is told nothing about browsers. Sessions that already launched keep theirs.")
+def control_browser(
+    change: Annotated[str, typer.Argument(help="on | off; empty prints what it is now.")] = "",
+    process: ProcessOpt = None,
+) -> None:
+    if not change:
+        ok({"control": _status(process).get("control", True)})
+        return
+    if change not in ("on", "off"):
+        fail(EXIT_INVALID_ARG, "REFUSED", "on or off")
+    _do(process, "browser-control", {"on": change == "on"})
+
+
+@browser_app.command("front", help="Bring this session's browser in front of the user, on the session's tab when it has one. Use it to hand the user a page you opened (a sign-in).")
+def front_browser(process: ProcessOpt = None) -> None:
+    _do(process, "browser-open", {"front": True}, needs_session=True)
 
 
 @browser_app.command("setup", help="Open a browser on its setup page so the user can name it; naming the first one selects it. With no id: the browser used last that is not set up yet.")

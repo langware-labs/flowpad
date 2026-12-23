@@ -179,6 +179,23 @@ export function isHelpdeskKind(kind?: ConversationKind | string | null): boolean
   return kind === ConversationKind.HELPDESK;
 }
 
+/** The Flowpad user a sender may be (the `contact.sender_candidate` value). */
+export interface ISenderCandidate {
+  id: string;
+  display_name: string;
+  email: string;
+  reasons: string[];
+}
+
+/** A conversation's sender as its row shows them (the `contact.sender` value). */
+export interface ISenderContact {
+  id: string;
+  display_name: string;
+  matching: boolean;
+  /** The Flowpad user they may be: one, or none. */
+  candidates: ISenderCandidate[];
+}
+
 export interface IConversation extends IEntity {
   /** How this conversation is interpreted. Defaults to ``direct``; the hub sets
    *  ``helpdesk`` for guest-opened support tickets. */
@@ -224,6 +241,8 @@ export interface IConversation extends IEntity {
   untrusted_count?: number;
   /** Everything it received came from contacts the user blocked: the StreamInbox does not list it. */
   blocked?: boolean;
+  /** Who wrote it from another channel: their contact, the matcher at work on them, the Flowpad user they may be. */
+  sender_contact?: ISenderContact | null;
   /** When the conversation's first message was sent or received. */
   started_at?: string | Date | null;
   /** When it ended: a call hung up, or a thread retired by its channel's timeout. */
@@ -305,6 +324,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
   room?: IChatRoom | null;
   untrusted_count?: number;
   blocked?: boolean;
+  sender_contact?: ISenderContact | null;
   started_at?: string | Date | null;
   ended_at?: string | Date | null;
   marks: IMessageMark[];
@@ -347,6 +367,7 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     this.room = entity.room ?? null;
     this.untrusted_count = entity.untrusted_count ?? 0;
     this.blocked = entity.blocked ?? false;
+    this.sender_contact = entity.sender_contact ?? null;
     this.started_at = entity.started_at ?? null;
     this.ended_at = entity.ended_at ?? null;
     this.marks = entity.marks ?? [];
@@ -445,6 +466,33 @@ export class Conversation extends APIEntity<Conversation> implements IConversati
     const info = new ActionInfo('act', Conversation.type, this.id, 'POST');
     info.bodyParameters = { action, text };
     return dataManager.callAction<unknown, { ok: boolean; item_id?: string | null }>(info);
+  }
+
+  /** Change who the conversation is with, the way its channel does (`channel_spec.people`): on email an
+   *  added person is copied from the next reply on. A refusal throws with the channel's own words. */
+  async changePeople(change: {
+    add?: { address: string; name?: string | null }[];
+    remove?: string[];
+  }): Promise<{ participants: IContactProfile[] } | undefined> {
+    if (!this.id) throw new Error('changePeople requires this.id');
+    const info = new ActionInfo('people', Conversation.type, this.id, 'POST');
+    info.bodyParameters = change;
+    return dataManager.callAction<unknown, { participants: IContactProfile[] }>(info);
+  }
+
+  /** Its people are whoever a message is addressed to (email): a reply goes to one and copies the rest. */
+  get copiesPeople(): boolean {
+    return this.isChannel && this.channel_spec?.people === 'recipients';
+  }
+
+  /** Who a reply sent now goes to, on a channel whose people are a message's recipients (email): the
+   *  address it is written to and the ones it copies. `replyToId` is the message being answered, else the
+   *  newest. `to` is empty where no reply can go out. */
+  async replyPeople(replyToId?: string | null): Promise<{ to: string; cc: string[] }> {
+    if (!this.id) throw new Error('replyPeople requires this.id');
+    const info = new ActionInfo('reply_people', Conversation.type, this.id, 'POST');
+    info.bodyParameters = { reply_to: replyToId };
+    return dataManager.callAction<unknown, { to: string; cc: string[] }>(info);
   }
 
   /** When the newest message was sent — the time a list row shows and sorts by. The hub's row names

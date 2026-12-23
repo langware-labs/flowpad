@@ -48,6 +48,7 @@ const jobsChild = row('jobs-file', DockPointer.forFile('/tmp/a.md').withHost(`ag
 
 function closeWith(tabs: TabRow[]) {
   tabManager.adoptGlobal(tabs);
+  vi.spyOn(Tab, 'previewClose').mockResolvedValue([]);
   const closeTab = vi.spyOn(Tab, 'closeById').mockResolvedValue([]);
   vi.spyOn(Tab, 'listAll').mockResolvedValue([]);
   render(<SessionAnchor process={new AgenticProcess({ id: JOBS, project_id: PROJECT })} workspace />);
@@ -68,15 +69,15 @@ describe('closing a vibe-only session', () => {
     const closeTab = closeWith([row('other', DockPointer.forSession(OTHER), OTHER), jobs, jobsChild]);
 
     expect(h.goHome).not.toHaveBeenCalled();
-    expect(h.openDock).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(h.openDock).toHaveBeenCalledTimes(1));
     expect(h.openDock.mock.calls[0][0].pointer).toBe(DockPointer.forSession(OTHER).pointer);
     await vi.waitFor(() => expect(closeTab.mock.calls.map(([id]) => id)).toEqual(['jobs']));
   });
 
-  it('lands on the project home when it was the last tab', () => {
+  it('lands on the project home when it was the last tab', async () => {
     closeWith([jobs, jobsChild]);
 
     expect(h.openDock).not.toHaveBeenCalled();
-    expect(h.goHome).toHaveBeenCalledWith({ homePage: true });
+    await vi.waitFor(() => expect(h.goHome).toHaveBeenCalledWith({ homePage: true }));
   });
 });

@@ -86,9 +86,7 @@ class RequestTransactionMiddleware:
                     if target_entity is None:
                         # 404 self-heal: when the caller passes ?hint_path=...
                         # (chip click for a context entry whose row isn't in
-                        # the DB yet), run the per-type single-file indexer
-                        # and retry. See flow_sdk/server/routes/graph.py
-                        # _try_self_heal_missing_entity for the registry.
+                        # the DB yet), index that one file and retry.
                         from flow_sdk.server.routes.graph import (  # noqa: PLC0415
                             _try_self_heal_missing_entity,
                         )

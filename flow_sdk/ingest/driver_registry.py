@@ -19,7 +19,6 @@ per-record sync, which imports under the import lock.
 """
 from __future__ import annotations
 
-import hashlib
 import inspect
 import json
 import logging
@@ -35,7 +34,9 @@ from flow_sdk.assets.python_module import load_package_module
 from flow_sdk.schema.data_spec._namespace import loading as loading_ns
 from flow_sdk.schema.data_spec.data_driver_spec import SOURCE_FILE, DataDriverSpec, ReflectMode
 from flow_sdk.sources.base import Family, Source
+from flow_sdk.sources.families import MessageChannel, capability_problems
 from flow_sdk.sources.protocols import Messaging
+from flow_sdk.utils.hashing import folder_code_hash
 
 if TYPE_CHECKING:  # pragma: no cover
     from flow_sdk.builtin.data_driver import DataDriver
@@ -67,11 +68,7 @@ def read_manifest(folder: Path) -> DataDriverSpec:
 
 def content_hash(folder: Path) -> str:
     """The folder's code, hashed: every top-level module, by name and bytes."""
-    digest = hashlib.sha256()
-    for path in sorted(folder.glob("*.py")):
-        digest.update(path.name.encode())
-        digest.update(path.read_bytes())
-    return digest.hexdigest()
+    return folder_code_hash(folder)
 
 
 def load_module(folder: Path, module: str = "source", *, digest: str = "") -> ModuleType:
@@ -156,8 +153,12 @@ def check_family(cls: type[Source], manifest: DataDriverSpec) -> None:
             f"{cls.__name__} extends Source directly: extend ObjectSource (files), RecordSource (records) "
             "or MessageSource (messages) from flow_sdk.sources"
         )
-    if family is Family.MESSAGE and not (issubclass(cls, Messaging) and callable(getattr(cls, "message_for", None))):
-        raise DriverLoadError(f"{cls.__name__} is a MessageSource: it must send and reply (Messaging) and define message_for")
+    if family is Family.MESSAGE and not (issubclass(cls, Messaging) and cls.message_for is not MessageChannel.message_for):
+        raise DriverLoadError(f"{cls.__name__} is a message channel: it must send and reply (Messaging) and define message_for")
+    if family is Family.MESSAGE:
+        problems = capability_problems(cls)
+        if problems:
+            raise DriverLoadError("; ".join(problems))
     modes = set(manifest.reflect)
     if family is Family.OBJECT and ReflectMode.RECORD.value in modes:
         raise DriverLoadError(f"{manifest.name}: a file source (ObjectSource) cannot offer reflect `record`; name its filesystem modes")

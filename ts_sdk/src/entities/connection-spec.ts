@@ -46,6 +46,9 @@ export interface ConnectionSpec {
   /** The id WITHIN its kind: a provider name, a credential definition's name,
    *  `flowpad`, or a worker type. */
   provider: string;
+  /** The provider's scope group (Google's `gmail`), each with its own sign-in. The provider's first row is its
+   *  default group; a row per further group follows it. Optional: an older backend omits it. */
+  group?: string;
   display_name: string;
   kind: ConnectionKind;
   state: ConnectionState;
@@ -55,6 +58,9 @@ export interface ConnectionSpec {
    *  side that knows why, and rewriting it here is how a status starts lying. */
   detail: string;
   identity: string;
+  /** WHICH of the person's accounts at the provider this row is (`identity` is the same account as a person
+   *  reads it): each has its own sign-in. Empty: the only account. Optional: an older backend omits it. */
+  account_key?: string;
   /** WHAT KIND of account this is, in the vendor's own words — "Anthropic
    *  account · Max", "GitHub account". Empty when the provider does not say;
    *  render nothing rather than a guess about someone's billing. */

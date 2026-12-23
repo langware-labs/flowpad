@@ -1,0 +1,337 @@
+import { Trans, useLingui } from '@lingui/react/macro';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { useTheme } from 'next-themes';
+import type { FSRef } from '@sdk';
+import { useFileWatch } from '@sdk/react/hooks';
+import { useLocale } from '@src/contexts/locale-context';
+import { useAuth } from '@src/hooks/useAuth';
+import { errorMessage } from '@src/lib/error-message';
+import { DocxCommentsPanel } from './DocxCommentsPanel';
+import type { CommentAction, DocxReview, DocxThread, TextPoint, TextRange } from './docx-comments';
+import type { Editor } from './docx-runtime';
+
+type Runtime = typeof import('./docx-runtime');
+
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+/** Quiet time after an edit before the comments are read again. */
+const REVIEW_READ_MS = 400;
+const NO_RANGES: readonly TextRange[] = [];
+
+export interface DocxFileEditorHandle {
+  /** Write the document back into the .docx file. Resolves once the file is stored. */
+  save(): Promise<void>;
+}
+
+interface DocxFileEditorProps {
+  fsRef: FSRef;
+  /** Moves when the file changed on disk. */
+  reloadKey: string | number | undefined;
+  readOnly: boolean;
+  commentsOpen: boolean;
+  onCommentsOpenChange: (open: boolean) => void;
+  onDirtyChange?: (dirty: boolean) => void;
+  onUserEdit?: () => void;
+  /** The comments as last read from the document; null until the first read. */
+  review: DocxReview | null;
+  onReview: (review: DocxReview) => void;
+  onSaveError?: (message: string | null) => void;
+}
+
+interface Draft {
+  from: TextPoint;
+  to: TextPoint;
+  quote: string;
+}
+
+const messageOf = (err: unknown) => errorMessage(err, String(err));
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/**
+ * The .docx editor: the document as Word lays it out, editable, saved back into the file.
+ *
+ * Works as the .xlsx editor does: saving is explicit (Save, Cmd/Ctrl-S); the file is re-read
+ * when it changes on disk unless there are unsaved edits, and the echo of our own save changes
+ * nothing on screen. A comment is part of the document, so it is an edit like any other: it can
+ * be undone, and reaches the file on Save (see `docx-comments.ts`).
+ */
+export const DocxFileEditor = forwardRef<DocxFileEditorHandle, DocxFileEditorProps>(
+  function DocxFileEditor(props, ref) {
+    const { fsRef, reloadKey, readOnly, commentsOpen, review } = props;
+    const { t } = useLingui();
+    const locale = useLocale();
+    const dark = useTheme().resolvedTheme === 'dark';
+    const { currentUser } = useAuth();
+    const author = currentUser?.name || currentUser?.email || t`Me`;
+
+    const callbacks = useRef(props);
+    callbacks.current = props;
+
+    const [runtime, setRuntime] = useState<{
+      module: Runtime;
+      labels: Awaited<ReturnType<Runtime['loadLabels']>>;
+    } | null>(null);
+    const [bytes, setBytes] = useState<Uint8Array | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [activeId, setActiveId] = useState<string | null>(null);
+    const [draft, setDraft] = useState<Draft | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [commentError, setCommentError] = useState<string | null>(null);
+
+    const containerRef = useRef<HTMLDivElement | null>(null);
+    const editorRef = useRef<Editor | null>(null);
+    /** The file's bytes as we last read or wrote them. */
+    const stored = useRef<Uint8Array | null>(null);
+    /** Counts edits, so a save knows whether another one arrived while it was writing. */
+    const edits = useRef(0);
+    const dirtyRef = useRef(false);
+    const saving = useRef<Promise<void> | null>(null);
+    const reviewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+    const setDirty = useCallback((dirty: boolean) => {
+      if (dirtyRef.current === dirty) return;
+      dirtyRef.current = dirty;
+      callbacks.current.onDirtyChange?.(dirty);
+    }, []);
+
+    useEffect(() => {
+      let cancelled = false;
+      void import('./docx-runtime')
+        .then(async (module) => ({ module, labels: await module.loadLabels(locale) }))
+        .then((loaded) => !cancelled && setRuntime(loaded))
+        .catch((err: unknown) => !cancelled && setError(messageOf(err)));
+      return () => {
+        cancelled = true;
+      };
+    }, [locale]);
+
+    const path = fsRef.path;
+    // An agent, or Word itself, writes the file without telling the app: watch it on disk.
+    const [diskChange, setDiskChange] = useState(0);
+    useFileWatch(fsRef.watchId, path, () => setDiskChange((n) => n + 1));
+    useEffect(() => {
+      // Unsaved edits win over a change on disk; the next save writes over it.
+      if (dirtyRef.current) return;
+      let cancelled = false;
+      fsRef
+        .readBlob()
+        .then((blob) => blob.arrayBuffer())
+        .then((buffer) => {
+          const next = new Uint8Array(buffer);
+          if (cancelled || dirtyRef.current || (stored.current && sameBytes(stored.current, next))) return;
+          stored.current = next;
+          setError(null);
+          setDraft(null);
+          setBytes(next);
+        })
+        .catch((err: unknown) => !cancelled && setError(messageOf(err)));
+      return () => {
+        cancelled = true;
+      };
+      // path + the two change signals are stable (see useFSRefContent's path-keying rationale).
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [path, reloadKey, diskChange]);
+
+    const readComments = useCallback(async () => {
+      const editor = editorRef.current;
+      if (!editor || !runtime) return;
+      const at = edits.current;
+      try {
+        // Exporting is slow the first time: with nothing edited, the file's own bytes say the same.
+        const current = (!dirtyRef.current && stored.current) || (await editor.save());
+        const next = await runtime.module.readReview(current, editor.getParagraphs());
+        // An edit in the meantime has scheduled a newer read.
+        if (editorRef.current !== editor || edits.current !== at) return;
+        callbacks.current.onReview(next);
+      } catch (err) {
+        setCommentError(messageOf(err));
+      }
+    }, [runtime]);
+
+    const onEditor = useCallback(
+      (editor: Editor | null) => {
+        editorRef.current = editor;
+        if (editor) void readComments();
+      },
+      [readComments],
+    );
+    useEffect(() => () => clearTimeout(reviewTimer.current), []);
+
+    const onEdit = useCallback(() => {
+      edits.current += 1;
+      setDirty(true);
+      callbacks.current.onUserEdit?.();
+      clearTimeout(reviewTimer.current);
+      reviewTimer.current = setTimeout(() => void readComments(), REVIEW_READ_MS);
+    }, [readComments, setDirty]);
+
+    const onOpenFailure = useCallback(() => setError(t`This is not a Word document this editor can read`), [t]);
+
+    const save = useCallback(async () => {
+      // One write at a time; a second press waits for the first and saves what came after it.
+      await saving.current;
+      const editor = editorRef.current;
+      if (!editor || callbacks.current.readOnly) return;
+      const write = async () => {
+        try {
+          // The editor reports a keystroke a moment after it: export first, then ask whether anything changed.
+          const saved = new Uint8Array(await editor.save());
+          if (!dirtyRef.current) return;
+          const at = edits.current;
+          await callbacks.current.fsRef.writeBlob(new Blob([saved], { type: DOCX_MIME }));
+          stored.current = saved;
+          callbacks.current.onSaveError?.(null);
+          if (edits.current === at) setDirty(false);
+        } catch (err) {
+          callbacks.current.onSaveError?.(messageOf(err));
+        }
+      };
+      saving.current = write();
+      await saving.current;
+      saving.current = null;
+    }, [setDirty]);
+
+    useImperativeHandle(ref, () => ({ save }), [save]);
+
+    useEffect(() => {
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 's') return;
+        // An editor in a background tab must not answer.
+        if (!containerRef.current || containerRef.current.offsetParent === null) return;
+        e.preventDefault();
+        e.stopPropagation();
+        void save();
+      };
+      window.addEventListener('keydown', onKeyDown, true);
+      return () => window.removeEventListener('keydown', onKeyDown, true);
+    }, [save]);
+
+    // ---- comments
+
+    const act = useCallback(
+      async (action: CommentAction): Promise<boolean> => {
+        const editor = editorRef.current;
+        if (!editor || !runtime) return false;
+        setBusy(true);
+        setCommentError(null);
+        try {
+          const current = await editor.save();
+          const expected = editor.getDocumentHandle();
+          const docx = await runtime.module.applyCommentAction(current, action, editor.getParagraphs());
+          const { replaceDocument: outcome } = editor.exec({ type: 'replaceDocument', docx, expected });
+          if (outcome?.ok) return true;
+          setCommentError(
+            outcome?.code === 'staleDocument'
+              ? t`The document changed while the comment was being saved. Try again.`
+              : t`The comment could not be written into this document.`,
+          );
+        } catch (err) {
+          setCommentError(messageOf(err));
+        } finally {
+          setBusy(false);
+        }
+        return false;
+      },
+      [runtime, t],
+    );
+
+    const startDraft = useCallback(() => {
+      const editor = editorRef.current;
+      const range = editor?.getSelectionRange();
+      if (!editor || !range) return;
+      const { anchor, head } = range;
+      const text = editor.getParagraphs().find((p) => p.blockId === anchor.blockId)?.text ?? '';
+      const [a, b] = [anchor.offset, head.blockId === anchor.blockId ? head.offset : text.length];
+      setDraft({ from: anchor, to: head, quote: text.slice(Math.min(a, b), Math.max(a, b)) });
+      setCommentError(null);
+      callbacks.current.onCommentsOpenChange(true);
+    }, []);
+
+    const threads = useMemo(() => review?.threads ?? [], [review]);
+
+    const select = useCallback((thread: DocxThread) => {
+      setActiveId(thread.id);
+      const [range] = thread.ranges;
+      if (range) editorRef.current?.selectMatch(range);
+    }, []);
+
+    // Clicking commented text in the document opens its thread.
+    const onDocumentClick = useCallback(() => {
+      const head = editorRef.current?.getSelectionRange()?.head;
+      if (!head) return;
+      const hit = threads.find((thread) =>
+        thread.ranges.some(
+          (r) => r.blockId === head.blockId && head.offset >= r.start && head.offset <= r.start + r.length,
+        ),
+      );
+      setActiveId(hit?.id ?? null);
+      if (hit) callbacks.current.onCommentsOpenChange(true);
+    }, [threads]);
+
+    const marks = useMemo(() => threads.filter((th) => !th.resolved).flatMap((th) => th.ranges), [threads]);
+    const activeMarks = useMemo(
+      () => (commentsOpen && threads.find((th) => th.id === activeId)?.ranges) || NO_RANGES,
+      [threads, activeId, commentsOpen],
+    );
+
+    const Surface = runtime?.module.DocxSurface;
+    return (
+      <div ref={containerRef} className="relative flex h-full w-full" data-testid="docx-editor">
+        <div className="min-w-0 flex-1" onClick={onDocumentClick}>
+          {Surface && bytes && (
+            <Surface
+              bytes={bytes}
+              readOnly={readOnly}
+              dark={dark}
+              locale={locale}
+              labels={runtime.labels}
+              marks={marks}
+              activeMarks={activeMarks}
+              onEditor={onEditor}
+              onEdit={onEdit}
+              onOpenFailure={onOpenFailure}
+              onComment={startDraft}
+            />
+          )}
+        </div>
+        {commentsOpen && bytes && (
+          <DocxCommentsPanel
+            threads={threads}
+            activeId={activeId}
+            readOnly={readOnly}
+            busy={busy}
+            error={commentError}
+            draftQuote={draft?.quote ?? null}
+            onSelect={select}
+            onAdd={(text) =>
+              draft ? act({ kind: 'add', from: draft.from, to: draft.to, text, author }) : Promise.resolve(false)
+            }
+            onCancelDraft={() => setDraft(null)}
+            onReply={(thread, text) => act({ kind: 'reply', threadId: thread.id, text, author })}
+            onResolve={(thread, resolved) => void act({ kind: 'resolve', threadId: thread.id, resolved })}
+            onDelete={(thread) => void act({ kind: 'delete', threadId: thread.id })}
+          />
+        )}
+        {error ? (
+          <div className="absolute inset-0 flex items-center justify-center bg-background p-6">
+            <div
+              role="alert"
+              className="rounded-md border border-destructive bg-destructive/10 px-4 py-3 text-sm"
+              data-testid="docx-error"
+            >
+              <Trans>Could not open this document: {error}</Trans>
+            </div>
+          </div>
+        ) : !Surface || !bytes ? (
+          <div className="absolute inset-0 flex items-center justify-center bg-background text-sm text-muted-foreground">
+            <Trans>Loading…</Trans>
+          </div>
+        ) : null}
+      </div>
+    );
+  },
+);

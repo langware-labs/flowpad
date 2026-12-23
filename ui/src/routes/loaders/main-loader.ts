@@ -32,7 +32,7 @@ import { markPerfT0, perfLog, perfTime } from './_perf';
 import { canonicalizeDockUrl } from './canonicalize';
 import { assetDocumentById } from './load-asset';
 import { adoptScopeProject, loadDockPointer } from './load-dock-pointer';
-import { processRouteCarry, resolveShellRoute } from './load-shell';
+import { processRouteCarry, resolveShellRoute, resolveWorkspaceDock } from './load-shell';
 import { preloadDockModules } from './preload-dock-modules';
 import { runLoadRedirects } from './load-redirects';
 import { getDockLoadError } from './dock-load-error-store';
@@ -276,8 +276,10 @@ async function loadAgentAppBody(args: LoaderArgs) {
       // the project-filtered strip hides ("no selected tab", 2026-11-01).
       // A document addressed by path takes its record's id address first, so both
       // identity rewrites leave in ONE redirect (I2).
-      const documentById = await assetDocumentById(dockForSetup);
-      const ownedDocument = (await assetDocumentAtOwner(documentById ?? dockForSetup)) ?? documentById;
+      const destination = dockForSetup.hostProcessId ? await resolveWorkspaceDock(dockForSetup) : dockForSetup;
+      const documentById = await assetDocumentById(destination);
+      const ownedDocument = (await assetDocumentAtOwner(documentById ?? destination)) ?? documentById
+        ?? (destination !== dockForSetup ? destination : null);
       // eslint-disable-next-line @typescript-eslint/only-throw-error
       if (ownedDocument) throw redirect(ownedDocument.toUrl(requestUrl.pathname));
       if (DockPointer.isSessionView(dockForSetup.viewType)) {

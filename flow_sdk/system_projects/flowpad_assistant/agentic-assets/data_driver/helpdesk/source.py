@@ -34,8 +34,10 @@ from pydantic import StringConstraints
 from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode
 from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgentSide
 from flow_sdk.sources.binding import SourceBinding
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.config import ChoiceEntry, SourceConfig
 from flow_sdk.sources.errors import Rejected
+from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.hub_conversations import (
     HubConversationSource,
     HubMessageData,
@@ -84,7 +86,31 @@ class HelpdeskSource(HubConversationSource):
     data_cls = HelpdeskMessageData
     #: Strangers are the point: an empty allowlist admits every requester.
     open_inbound = True
-    identity_config_key = "desk_project_id"
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.POLL, Arrival.BUS}),
+        history=History.BOTH,
+        threads=Threads.CONVERSATION,
+        thread_read=False,
+        send_new=False,
+        reply=True,
+        send_into_thread=True,
+        recipients_max=1,
+        people=People.NONE,
+        files_in=False,
+        files_out=FileSupport(),
+        reactions_in=False,
+        reactions_out=False,
+        reactions_per_actor=0,
+        read_marking=False,
+        edits=Seen.POLL,
+        deletes=Seen.NEVER,
+        echoes_sends=True,
+        permalink=Link.NONE,
+        verify=False,
+        picker=True,
+        calls=Calls.NONE,
+        account_key="desk_project_id",
+    )
     #: Every thread here is a help-desk ticket.
     conversation_kind = "helpdesk"
     #: A desk's agent answers while it is alone with the ticket; once a person picks it up it goes quiet.

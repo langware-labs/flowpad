@@ -32,12 +32,14 @@ def backend_restart_requested() -> bool:
 
 
 def is_recoverable_worker_interruption(exit_code: int | None) -> bool:
-    """Whether a signal exit is an external termination rather than a crash."""
-    return (
-        exit_code is not None
-        and exit_code < 0
-        and -exit_code in _RECOVERABLE_WORKER_SIGNALS
-    )
+    """Whether a signal exit is an external termination rather than a crash.
+
+    A signal the CLI does not catch arrives as -N; one it catches and exits on, as the shell's 128+N
+    (Claude and Copilot answer SIGTERM with 143).
+    """
+    if exit_code is None:
+        return False
+    return (exit_code - 128 if exit_code > 128 else -exit_code) in _RECOVERABLE_WORKER_SIGNALS
 
 
 def clear_backend_restart_request() -> None:

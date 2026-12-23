@@ -503,7 +503,7 @@ async def test_an_install_that_crashes_still_tells_the_hub_it_failed(monkeypatch
     async def hub(*args, payload, strict):
         told.append((args[-1], payload))
 
-    monkeypatch.setattr("flow_sdk.builtin.readiness.prepare_tools", crash)
+    monkeypatch.setattr("flow_sdk.builtin.project_setup.prepare_tools", crash)
     monkeypatch.setattr("flow_sdk.cloud_client.hub_proxy.HubProxy.call", hub)
 
     await agent_places._install_and_tell(object(), "dep-1", "claude")

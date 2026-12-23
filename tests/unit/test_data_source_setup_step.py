@@ -16,6 +16,7 @@ from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.data_source import DataSource
 from flow_sdk.cloud_client.hub_proxy import HubProxy
+from flow_sdk.dependencies.declared import dependencies_of_auth
 from flow_sdk.schema.data_spec.returned_value_spec import ExitCode, ReturnedValue
 from flow_sdk.schema.data_spec.webhook_spec import DriverWebhookSpec
 from flow_sdk.sources.setup_steps import SetupShown, SourceUpdateSpec, setup_step
@@ -28,7 +29,6 @@ def stub(request, monkeypatch):
     from pydantic import create_model
 
     from flow_sdk.ingest.driver_runtime import DRIVERS
-    from flow_sdk.schema.data_spec.data_driver_spec import AuthSpec
     from flow_sdk.sources.config import SourceConfig
     from flow_sdk.sources.families import RecordSource
 
@@ -69,7 +69,9 @@ def stub(request, monkeypatch):
     driver = DataDriver.for_class(
         _Stub,
         kind="datasource.test.stub",
-        auth=AuthSpec(credential="stubcred", vars={"secret": "STUB_SECRET", "webhook_url": "STUB_WEBHOOK_URL"}),
+        dependencies=dependencies_of_auth(
+            {"credential": "stubcred", "vars": {"secret": "STUB_SECRET", "webhook_url": "STUB_WEBHOOK_URL"}}
+        ),
         webhook=DriverWebhookSpec(url_var="webhook_url", methods=["GET", "POST"]),
         config={"app_id": {"type": "text"}, "verify_token": {"type": "text"}},
     )

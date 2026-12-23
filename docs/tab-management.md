@@ -38,15 +38,22 @@ lookup), `visible` (membership — non-null so a close broadcasts), `name` (labe
 `icon_key` + `worktree` (CREATE-only display primitives so a chip draws without
 fetching its backing entity), `tab_order`, `last_active_at`, `project_id`.
 
-**Identity is the canonical pointer hash; exact serialized-pointer reconciliation
-runs first.** `ensure_tab(pointer, …)` queries `get_all({"pointer": pointer})`,
-reuses the canonical `id == tab_id_for(pointer)` row, and soft-hides any
-foreign-id strays sharing that pointer. Scope-keyed docks may carry presentation
+**Identity is the canonical pointer hash.** `ensure_tab(pointer, …)` reuses the
+canonical `id == tab_id_for(pointer)` row, and soft-hides any foreign-id strays
+sharing that exact serialized pointer. Scope-keyed docks may carry presentation
 metadata that does not change the hash; when their exact JSON differs,
-`ensure_tab` falls back to the canonical id and updates the stored variant rather
-than inserting a second row. (Before natural-key reconciliation, a row minted
-under the old client-side scheme carried a random uuid4 id that an id-only lookup
-missed → a _second_ canonical row was minted → two visible chips for one pointer.)
+`ensure_tab` updates the stored variant rather than inserting a second row. (A row
+minted under the old client-side scheme carries a random uuid4 id: without the
+stray pass it stays a second visible chip for one pointer.)
+
+**It reads first and holds the database's writer only to place the tab.** The
+target, its project, its name (from the provider's files) and the dead tabs are
+read without the writer. `_place_tab` then takes it, re-reads the rows it decides
+on (the tab, its host, its session, the strip) and writes. Every other write of the
+app waits for that transaction, so no file read and no wait belongs in it, nor a
+`save()` of another tab, which waits for that tab's guard: `_patch_child` writes its
+fields. A tab that is open and needs no change is answered without the writer
+(documents always take it: their aliases fold).
 
 ## Host tabs (nested tabs, one level deep)
 
@@ -61,9 +68,14 @@ and, on a child's URL, lights the host's chip.
   `ui/tests/unit/tab-host-children.test.ts`).
 - **Depth 1:** a host is a workspace ANCHOR (`isWorkspaceAnchorDock`) and is never
   accepted as a child (backend: `_pointer_is_adoptable_child` refuses a host view).
-- **Closing a host closes its children** — `Tab.close`, the `close` action and
-  `close_many` hide the children in the same `tabs_changed` broadcast and tear them
-  down. The edge is kept, so a child reopened inside the host regroups under it.
+- **Closing a host** hides its children in the same operation and keeps their
+  membership for reopen. This also applies when Close All lists children individually.
+  Work in progress prompts once for the group: a session whose status is `working`
+  or `ready.background`, or a terminal running a command. An idle one closes without
+  a question. Cancel leaves everything in place. Hide closes the tabs and keeps the
+  work running. Closing a session's tab also dismisses it from "Needs you" until its
+  status next changes. Terminate requires confirmation
+  for the specific running targets and rechecks their identities.
 - **Vibe is the first host:** `ViewType.VIBE`, `/dock/vibe/agentic_process-<id>`. Its
   `tabHash` folds onto `shell|agentic_process-<id>`, so a process is one row whether
   it is shown as a chat, a terminal or a Vibe workspace; the stored pointer is
@@ -84,14 +96,18 @@ and, on a child's URL, lights the host's chip.
   (`NavigationActions.openVibeTabBeside`).
 - **Leaving Vibe carries children out, entering takes them back:** re-pointing a
   host to a non-host presentation (`exitVibe`) makes its nested tabs top-level
-  tabs right after it; one whose document already has a top-level tab closes into
-  it. A carried-out tab keeps its row and is that document's own tab while out;
-  re-pointing the session to its host presentation (`enterVibe`) nests the ones
-  still open again. See [Vibe Mode → Entering and leaving](modes/vibe_mode.md#entering-and-leaving-vibe).
+  tabs right after it. A document already on the strip keeps a single top-level
+  tab and a recoverable association with its workspace. Re-entering restores the
+  documents that are still open. History navigation never performs this move.
+- **Dragging one child out:** a nested chip dropped on the global strip becomes its
+  content's own top-level tab in that gap, and is opened (`tab-drag-out.tsx` →
+  `tabManager.moveOut` → the `move_out` action). It is a separate row from the nested
+  one, which hides without a teardown, so re-entering Vibe does not take it back;
+  content that already had a top-level tab moves that tab.
 - **Surface switch:** every session has one Terminal | Chat switch,
   `SessionRunsAsSwitch` (in the bottom ribbon; in the composer of Vibe's chat), and the one Vibe switch
   (`VibeSwitch`: enter / exit) in its session bar. The strip's
-  agent openers open the one last picked on it (`newSessionViewMode`); "New Vibe"
+  agent openers use the separate new-session preference (`newSessionViewMode`). "New Vibe"
   opens the Vibe home.
 - **Closing a project's last tab** lands where Home does (`goHome({ homePage:
   true })`): the project's home agent, else the tabless home. A session launched
@@ -106,8 +122,16 @@ Collection-level: `list?project=<id>` (the exact project scope;
 `project=` is the separate Global scope, via `filter_for_project`), `list_all` (every visible tab, all
 projects — the global source the client store reads), `new_tab` (loader-driven
 get-or-create + global-order placement), `order` (drag-reorder commit).
-By-id: `close` (soft `visible=false` + per-`target_type` teardown via
-`teardown_for_tab`), `rename` (reflects explicit user input onto the target;
+By-id, `move_out`: a nested tab dropped on the global strip (above).
+The session's `transition` action accepts a mode, intent (`switch` or `auto`) and
+`expected_revision`. A stale request is rejected. A switch updates the saved mode,
+pointer and affected membership as one transaction. A normal visit keeps them intact.
+
+Use `close_preview` for running targets. Both `close` and `close_many` default to
+hiding the tabs. Only an explicit stop with confirmed runtime identities dispatches
+teardown. The CLI's explicit self-close is scoped to its calling session.
+
+Other by-id actions include `rename` (reflects explicit user input onto the target;
 worker processes update their canonical name and linked tabs atomically), and
 `set_name` (sets an ordinary tab label; worker process tabs instead reconcile the
 canonical process name and ignore the supplied automatic label). Worker

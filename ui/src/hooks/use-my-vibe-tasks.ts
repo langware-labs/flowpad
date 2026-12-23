@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import {
   Conversation,
-  ConversationStatus,
   ExpressionNode,
   isSelfAssigned,
   isTaskAssignee,
@@ -13,9 +12,8 @@ import {
   TaskKind,
   type TaskViewer,
 } from '@sdk';
-import { useAuth, useEntitiesQuery } from '@sdk/react/hooks';
+import { useEntitiesQuery } from '@sdk/react/hooks';
 import { useAfterPrimaryContent } from '@sdk/react/primary-content';
-import { ticketStaff, ticketState } from '@src/components/conversation/conversation-category';
 import { useEntityBatch } from '@src/components/entity-batch/EntityBatchHydrator';
 import { allOf } from '@src/components/stream-inbox-view/channel-owner';
 import {
@@ -35,6 +33,8 @@ export interface VibeTaskRow {
   conversationId: string | null;
   /** Messages waiting in that conversation — the backend's `Conversation.unread_count`. */
   unread: number;
+  /** How many messages that conversation has; undefined while it is not loaded, null when there is none. */
+  messages?: number | null;
 }
 
 /**
@@ -73,61 +73,58 @@ export function myLocalTasks(tasks: Task[], me: TaskViewer): Task[] {
     .sort(byNewestTask);
 }
 
-/**
- * Of the open desk tickets, the ones that wait on me as staff: one nobody picked up yet, or one I picked up.
- * A ticket I opened myself, one another staffer picked up, a closed or an archived one does not.
- */
-export function staffTicketsOnMe(tickets: Conversation[], cloudUserId: string | null): Conversation[] {
-  return tickets.filter((ticket) => {
-    if (ticket.archived || (!!cloudUserId && ticket.initiated_by === cloudUserId)) return false;
-    const inputs = {
-      status: ticket.status,
-      initiatedBy: ticket.initiated_by,
-      members: ticket.members,
-      pickedUpBy: ticket.picked_up_by,
-      staffed: ticket.staffed,
-    };
-    const state = ticketState(inputs);
-    if (state === 'waiting') return true;
-    return state === 'picked' && !!cloudUserId && ticketStaff(inputs).some((member) => member.user_id === cloudUserId);
-  });
-}
-
 /** Each open task with its conversation's waiting messages, and the total — what the button shows. */
 export function vibeTaskRows(
   open: Task[],
-  conversations: Pick<Conversation, 'id' | 'unread_count'>[],
+  conversations: Pick<Conversation, 'id' | 'unread_count' | 'message_count'>[],
 ): { rows: VibeTaskRow[]; unread: number } {
   const unreadById = new Map(conversations.map((c) => [c.id, c.unread_count ?? 0]));
+  const countById = new Map(conversations.map((c) => [c.id, c.message_count]));
   const rows = open.map((task) => {
     const conversationId = task.conversationId;
-    return { task, conversationId, unread: conversationId ? (unreadById.get(conversationId) ?? 0) : 0 };
+    return {
+      task,
+      conversationId,
+      unread: conversationId ? (unreadById.get(conversationId) ?? 0) : 0,
+      messages: conversationId ? countById.get(conversationId) : null,
+    };
   });
   return { rows, unread: rows.reduce((sum, row) => sum + row.unread, 0) };
 }
 
-/** A help task whose last word was the person it is assigned to: it waits for the other side. */
+/** A person's task that waits for the person who asked: picked on its status, or an agent's named outcome. */
 export function isWaitingForReply(task: Pick<Task, 'status'>): boolean {
   return task.status === TaskStatus.WAITING_REPLY;
 }
 
 /**
- * Which open requests wait on ME — what the button counts and the "Needs you" tab lists:
- * - asked of me, unless I replied and it waits for them (`waiting_reply`);
- * - asked by me, when the helper asked me to check the fix or asked a question (`waiting_reply`);
- * - a desk ticket of mine with an unread reply.
+ * Which open requests wait on ME — the "Needs you" tab, and the number on the button:
+ * - asked of me (a person's request, or a desk ticket I picked up), unless I answered and it waits for them;
+ * - asked by me (of a person or a desk), when the other side answered (`waiting_reply`) or I hold it myself;
+ * - my own task of this machine, always.
  * With `onMe` false, the rest: what waits on the other side, the "Open tasks" tab. A request is in exactly one.
+ * A desk ticket nobody picked up has no assignee: it waits on the desk, not on any one of its staff.
  */
-export function splitHelpRows<T extends { unread: number }>(
+export function splitHelpRows(
   rows: VibeTaskRow[],
   incoming: VibeTaskRow[],
-  tickets: T[],
   onMe = true,
-): { incoming: VibeTaskRow[]; outgoing: VibeTaskRow[]; tickets: T[] } {
+): { incoming: VibeTaskRow[]; outgoing: VibeTaskRow[] } {
   return {
     incoming: incoming.filter((row) => needsMe(row, 'incoming') === onMe),
     outgoing: rows.filter((row) => needsMe(row, 'outgoing') === onMe),
-    tickets: tickets.filter((row) => row.unread > 0 === onMe),
+  };
+}
+
+/** The two tabs, as every surface counts and lists them: the button, its popover and My tasks. */
+export function waitsOn({ rows, incoming, local }: Pick<MyVibeTasks, 'rows' | 'incoming' | 'local'>) {
+  const me = splitHelpRows(rows, incoming);
+  const them = splitHelpRows(rows, incoming, false);
+  return {
+    me,
+    them,
+    needs: [...me.incoming, ...me.outgoing, ...local],
+    tracked: [...them.incoming, ...them.outgoing],
   };
 }
 
@@ -143,38 +140,34 @@ export function needsMe(row: VibeTaskRow, direction: HelpDirection): boolean {
   return isWaitingForReply(row.task) || isSelfAssigned(row.task);
 }
 
+/**
+ * The tasks still to do, `isOpenTask` as the server reads it: not in the Done bucket (`archived` is a status
+ * older rows carry). Closed tasks are not asked for: they pile up, and every row brings its whole text along.
+ */
+const openTasks = (name: string, ...clauses: ExpressionNode[]) =>
+  new QueryRequest({
+    type: Task.type,
+    name,
+    query: new QueryFilter({
+      match: allOf([
+        ...clauses,
+        new ExpressionNode({
+          op: '$NIN',
+          operands: ['status', [...ALL_TASK_STATUSES.filter((s) => statusFamily(s) === TaskStatus.DONE), 'archived']],
+        }),
+      ]),
+    }),
+  });
+const ofKind = (kind: TaskKind) => new ExpressionNode({ op: '$EQ', operands: ['kind', kind] });
+
 // Every project and none: a request does not follow the project on screen.
-export const VIBE_HELP_TASKS = new QueryRequest({ type: Task.type, name: 'vibeHelpTasks', query: { kind: TaskKind.VIBE } });
+/** Every task still to do, of any kind. */
+export const OPEN_TASKS = openTasks('openTasks');
+export const VIBE_HELP_TASKS = openTasks('vibeHelpTasks', ofKind(TaskKind.VIBE));
 /** Every plain task still to do. One two people hold ({@link isSharedPlainTask}) waits on one of them like
  *  a help request does; any other waits on me when it is mine ({@link myLocalTasks}). */
-export const OPEN_PLAIN_TASKS = new QueryRequest({
-  type: Task.type,
-  name: 'openPlainTasks',
-  query: new QueryFilter({
-    match: allOf([
-      new ExpressionNode({ op: '$EQ', operands: ['kind', TaskKind.STANDARD] }),
-      // Not in the Done bucket, as `isOpenTask` reads it; `archived` is a status older rows carry.
-      new ExpressionNode({
-        op: '$NIN',
-        operands: ['status', [...ALL_TASK_STATUSES.filter((s) => statusFamily(s) === TaskStatus.DONE), 'archived']],
-      }),
-    ]),
-  }),
-});
-/** The open tickets a help-desk source delivered here: the ones this login staffs. */
-export const OPEN_DESK_TICKETS = new QueryRequest({
-  type: Conversation.type,
-  name: 'openDeskTickets',
-  query: new QueryFilter({
-    match: allOf([
-      new ExpressionNode({ op: '$EQ', operands: ['channel', 'helpdesk'] }),
-      new ExpressionNode({ op: '$NE', operands: ['status', ConversationStatus.CLOSED] }),
-    ]),
-  }),
-});
-
+export const OPEN_PLAIN_TASKS = openTasks('openPlainTasks', ofKind(TaskKind.STANDARD));
 const NO_TASKS: Task[] = [];
-const NO_TICKETS: Conversation[] = [];
 
 /** The tasks the button reads, by how each waits: `open` I asked, `asked` asked of me (both shared),
  *  `local` my own. */
@@ -187,30 +180,27 @@ export function pendingTaskGroups(help: Task[], plain: Task[], me: TaskViewer) {
   };
 }
 
-/**
- * The "Ask for help" button's state: every open help task I opened or was asked, every plain task I share
- * with someone, my own tasks of this machine and the desk tickets waiting on me as staff, in any project
- * or none, each task with its conversation's unread count. Live: a new reply, a read, an assignment, a
- * pickup or a close repaints it.
- */
-export function useMyVibeTasks(): {
+export interface MyVibeTasks {
   rows: VibeTaskRow[];
   incoming: VibeTaskRow[];
   /** My own tasks of this machine only: all of them wait on me. */
   local: VibeTaskRow[];
-  /** Desk tickets waiting on me as staff. */
-  staffTickets: Conversation[];
   unread: number;
-} {
+}
+
+/**
+ * The "Ask for help" button's state: every open help task I opened or was asked, every plain task I share
+ * with someone (a desk ticket is one: the hub's task for it), and my own tasks of this machine, in any project
+ * or none, each task with its conversation's unread count. Live: a new reply, a read, an assignment, a
+ * pickup or a close repaints it.
+ */
+export function useMyVibeTasks(): MyVibeTasks {
   const started = useAfterPrimaryContent();
   const { data: help = NO_TASKS } = useEntitiesQuery<Task>(VIBE_HELP_TASKS, { enabled: started });
   const { data: plain = NO_TASKS } = useEntitiesQuery<Task>(OPEN_PLAIN_TASKS, { enabled: started });
-  const { data: tickets = NO_TICKETS } = useEntitiesQuery<Conversation>(OPEN_DESK_TICKETS, { enabled: started });
   const me = useTaskViewer();
-  const cloudUserId = useAuth().cloudUser?.id ?? null;
 
   const { open, asked, local } = useMemo(() => pendingTaskGroups(help, plain, me), [help, plain, me]);
-  const staffTickets = useMemo(() => staffTicketsOnMe(tickets, cloudUserId), [tickets, cloudUserId]);
   const conversationIds = useMemo(
     () => [...open, ...asked, ...local].map((task) => task.conversationId).filter((id): id is string => !!id),
     [open, asked, local],
@@ -225,8 +215,7 @@ export function useMyVibeTasks(): {
       rows: mine.rows,
       incoming: theirs.rows,
       local: own.rows,
-      staffTickets,
       unread: mine.unread + theirs.unread + own.unread,
     };
-  }, [open, asked, local, staffTickets, conversations]);
+  }, [open, asked, local, conversations]);
 }

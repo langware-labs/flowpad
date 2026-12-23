@@ -23,6 +23,7 @@ async with await source.open() as live:              # a DataSource: its driver 
     reply = await s.reply(origin, MessageData(...))   # Messaging
     await s.react(origin, "👍"); await s.unreact(origin)   # Reacting
     await s.mark_read(origin, True)                   # ReadMarking — only while s.writes_read_state()
+    entry = await s.answer_entry(origin, CalendarAnswer.ACCEPTED)   # EntryAnswering — a calendar invitation
     await s.notify(DataSourceEvent(...))              # every source; one on_change handler per session
 ```
 
@@ -34,14 +35,16 @@ message — a change of state reported as `SET`, `ADD` or `REMOVE`, never a mess
 message; the state at fetch time rides the message itself as `MessageData.read`, `None` when the provider
 does not say), `DataPage`,
 the `DataQuery` family, `DataSourceEvent`. A source class extends one
-**family** — `ObjectSource` (files), `RecordSource` (records) or `MessageSource` (a record source of
-messages) — which is declared, because it is what the items ARE and where the application lands them;
+**family** — `ObjectSource` (files), `RecordSource` (records), `CalendarSource` (a record source of calendar
+entries) or `MessageSource` (a record source of messages) — which is declared, because it is what the items
+ARE and where the application lands them;
 the conformance kit checks the listed items match it. A family also carries the facts only its kind has,
 declared on the class: a `MessageSource` says which files `send` takes (`files: FileSupport` — kinds,
 sizes, files per provider message, captions), whether a reply `quotes` the message it answers, and how many
 reactions one person keeps on a message (`reactions_per_actor`). Capabilities are protocols discovered by
-`isinstance` (`Readable`, `Listable`, `Mutable`, `Openable`, `ByteStore`, `Messaging`, `Drafting`, `Reacting`, `ReadMarking`),
-never declared. Failures are one `SourceError` family (`AccessDenied`, `SourceUnavailable`,
+`isinstance` (`Readable`, `Listable`, `Mutable`, `Openable`, `ByteStore`, `Messaging`, `Drafting`, `Reacting`,
+`ReadMarking`, `InviteAnswering`, `EntryAnswering`), never declared. Failures are one `SourceError` family
+(`AccessDenied`, `SourceUnavailable`,
 `NotFound`, `Unsupported`, `InvalidCursor`, `Rejected`, `OutcomeUnknown`), each also subclassing the
 closest built-in. A source class is the same object whether it ships in `flow_sdk`, is authored as an
 asset and runs in a source host, or is reached over REST from a worker — the conformance kit
@@ -110,4 +113,5 @@ carries the mailbox's change counter), and `mark_read_in_gmail` on the source fo
   computes it from the row's config. Together with `key` they make the origin triple.
 
 Related: [data-sources.md](data-sources.md) (the runtime in detail), [data-source-asset.md](data-source-asset.md)
-(a source type as a folder asset), [items_origins.md](items_origins.md) (origins).
+(a source type as a folder asset), [items_origins.md](items_origins.md) (origins),
+[data-source-layers.md](data-source-layers.md) (the layers around both).

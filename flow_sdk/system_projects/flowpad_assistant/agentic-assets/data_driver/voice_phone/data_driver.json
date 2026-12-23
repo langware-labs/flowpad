@@ -9,13 +9,41 @@
   "description": "A phone number the agent answers and calls from. Twilio carries the line to OpenAI Realtime over SIP; the agent answers as itself and every sentence lands in the conversation. OpenAI and Twilio must be able to reach this instance.",
   "kind": "datasource.api.voice.phone",
   "calls": "dial",
-  "auth": {
-    "env": [
-      "OPENAI_API_KEY",
-      "OPENAI_WEBHOOK_SECRET",
-      "TWILIO_ACCOUNT_SID",
-      "TWILIO_AUTH_TOKEN"
-    ]
+  "dependencies": {
+    "voice_phone-env": {
+      "credential": {
+        "name": "voice_phone-env",
+        "title": "voice_phone-env",
+        "schema": 2,
+        "vars": {
+          "OPENAI_API_KEY": {},
+          "OPENAI_WEBHOOK_SECRET": {},
+          "TWILIO_ACCOUNT_SID": {},
+          "TWILIO_AUTH_TOKEN": {}
+        }
+      },
+      "vars": {
+        "OPENAI_API_KEY": "OPENAI_API_KEY",
+        "OPENAI_WEBHOOK_SECRET": "OPENAI_WEBHOOK_SECRET",
+        "TWILIO_ACCOUNT_SID": "TWILIO_ACCOUNT_SID",
+        "TWILIO_AUTH_TOKEN": "TWILIO_AUTH_TOKEN"
+      }
+    },
+    "voice_phone-keys": {
+      "credential": {
+        "name": "voice_phone-keys",
+        "title": "voice_phone-keys",
+        "schema": 2,
+        "vars": {
+          "OPENAI_API_KEY": {},
+          "TWILIO_AUTH_TOKEN": {}
+        }
+      },
+      "permissions": [
+        "permission.openai.realtime",
+        "permission.twilio.voice"
+      ]
+    }
   },
   "permissions": {
     "permission.openai.realtime": {

@@ -1,0 +1,14 @@
+{
+  "type": "agent",
+  "id": "52aa15ac-dfe3-4251-90e5-57742fdb49b0",
+  "name": "contact_match",
+  "description": "Reads a just-trusted sender's profile and what they wrote, and answers which Flowpad user in the address book they are — or nobody.",
+  "avatar": "🔗",
+  "worker_type": "claude",
+  "model": "sm",
+  "permission_mode": "bypassPermissions",
+  "cli_options": {
+    "ignore_user_mcp_servers": true
+  },
+  "enabled": true
+}

@@ -86,12 +86,10 @@ def _group_members(group: ContactsGroup, owner_email: str | None) -> tuple[list[
     members: list[str] = []
     failed: list[dict] = []
     seen: set[str] = set()
-    for entry in group.contacts or []:
-        if not isinstance(entry, dict):
-            continue
-        email = normalize_email(entry.get("email"))
+    for member in group.member_refs:
+        email = normalize_email(member.email)
         if not email:
-            label = entry.get("name") or entry.get("user_id") or "<unnamed contact>"
+            label = member.name or member.user_id or "<unnamed contact>"
             failed.append({"email": None, "error": f"contact '{label}' has no email"})
             continue
         if email == owner_email or email in seen:

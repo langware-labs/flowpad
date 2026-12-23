@@ -89,6 +89,7 @@ const worldRows: Row[] = [
   },
   // An app is brought up by its own lifecycle record, in the VIEW (useAppLifecycle) — never in the loader.
   { name: 'app: a webapp asset', url: `/dock/app/micro_app-${WEBAPP}` },
+  { name: "app: a webapp asset of ANOTHER project (enters that project)", url: `/dock/app/micro_app-${Q_WEBAPP}` },
   { name: 'app: a route of an audience proxy', url: `/dock/app/service_endpoint-${PROXY}?route=sales` },
   { name: 'project: the project page', url: `/dock/project/${P}` },
   { name: 'project: the project setup page (Project Home ☰ → Project setup)', url: `/dock/project/${P}/project-setup` },

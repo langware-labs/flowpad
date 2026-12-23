@@ -47,14 +47,14 @@ def _proc(**kwargs) -> AgenticProcess:
     "status, visible, pty_mode, expected",
     [
         # Orphaned headless workers (pty_mode=False) are stamped STOPPED …
-        (ss.WORKING, False, False, ss.READY_INTERRUPTED),
-        (ss.STARTING, False, False, ss.READY_INTERRUPTED),
+        (ss.WORKING, False, False, ss.interrupted("app_closed")),
+        (ss.STARTING, False, False, ss.interrupted("app_closed")),
         # … PTY-transport workers belong to run_pty_recovery — left untouched.
         # (visible PTY, and the hidden-live PTY that pre-fix was wrongly killed)
         (ss.READY, True, True, ss.READY),
         (ss.READY, False, True, ss.READY),
         # … except what the restart cut: a terminal turn in flight reads interrupted.
-        (ss.WORKING, True, True, ss.READY_INTERRUPTED),
+        (ss.WORKING, True, True, ss.interrupted("app_closed")),
         # Already-terminal headless row is idempotent.
         (ss.CLOSED, False, False, ss.CLOSED),
     ],

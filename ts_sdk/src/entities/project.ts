@@ -241,6 +241,8 @@ export interface ProjectSetupRequirement {
   /** pack: `env` (values to provide) or `oauth` (a provider's grant to connect). */
   credential_kind?: 'env' | 'oauth';
   provider?: string;
+  /** oauth: the provider's scope group (empty: its default group). */
+  group?: string;
   scopes?: string[];
   vars: ProjectSetupVar[];
   used_by: string[];
@@ -533,23 +535,29 @@ export interface SessionBrowserLaunch {
   name: string;
   /** The driver that reaches it; "" with no browser. */
   kind: string;
-  /** Who decided: the person's order for the session, its launch, or this computer's selected browser. */
-  source: 'user' | 'launch' | 'selected' | 'none';
+  /** Who decided: the person's order for the session, its launch, a tab it was given, or this computer's
+   *  selected browser. */
+  source: 'user' | 'launch' | 'tab' | 'selected' | 'none';
   /** The session's worker, by vendor key. */
   worker: string;
   /** With no browser, the one that was asked for; "" when none was. */
   asked: SessionBrowser;
   /** With no browser, why. */
-  reason: '' | 'nothing_selected' | 'not_on_this_computer' | 'setup_required' | 'worker_cannot_use';
+  reason: '' | 'nothing_selected' | 'not_on_this_computer' | 'setup_required' | 'worker_cannot_use' | 'control_off';
 }
 
 export interface BrowserStatus {
   /** The browser selected on this computer, for every project; "" when none is. */
   selected: SessionBrowser;
+  /** Browser control on this computer. Off: the selected browser is given to no session, and a session is
+   *  told nothing about browsers unless it was given one by name. Absent (an older backend) = on. */
+  control?: boolean;
   /** For a session: the browser it launches with; else what a new session here would get. */
   session: SessionBrowserLaunch;
   /** One per browser profile on this machine: the menu's rows, and what `flow browser list` prints. */
   browsers: IBrowser[];
+  /** The pages open in each of Flowpad's own browsers, by browser id; a person's own profile is not listed. */
+  tabs?: Record<string, { host: string; title: string }[]>;
   last_use: { family: string; tool: string; url: string; at: string | null; failed: boolean } | null;
 }
 
@@ -1304,16 +1312,22 @@ export class Project extends APIEntity<Project> {
     return this.post<{ browser: SessionBrowser }>('set-browser', { browser });
   }
 
+  /** Turn browser control on or off on this computer; sessions that already launched keep theirs. */
+  async setBrowserControl(on: boolean): Promise<{ control: boolean }> {
+    return this.post<{ control: boolean }>('browser-control', { on });
+  }
+
   /** The person's order for one session (a browser's id; "" gives the choice back to the
    *  selected browser); it applies at the session's next launch. */
   async selectBrowser(processId: string, browser: SessionBrowser): Promise<{ browser: SessionBrowser }> {
     return this.post<{ browser: SessionBrowser }>('select-browser', { process_id: processId, browser });
   }
 
-  /** Bring a browser's window up — on `url` when given (a channel's sign-in page); with `setup`, on its
-   *  setup page (names it, marks it with its id). */
-  async openBrowser(browser: string, setup = false, url = '') {
-    return this.post<{ browser: string; opened: boolean; url?: string }>('browser-open', { browser, setup, url });
+  /** Bring a browser's window up — on `url` when given (the page already open on that site is shown, not
+   *  opened again); with `setup`, on its setup page (names it, marks it with its id). `front: false` starts
+   *  Flowpad's own browser without taking focus. `tab`: the `BrowserTab` target to show (a channel's own tab). */
+  async openBrowser(browser: string, setup = false, url = '', front = true, tab = '') {
+    return this.post<{ browser: string; opened: boolean; url?: string }>('browser-open', { browser, setup, url, front, tab });
   }
 
   /** What a person calls a browser on this computer; "" goes back to its profile's name. */

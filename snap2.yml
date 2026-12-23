@@ -1,0 +1,151 @@
+- generic [ref=e2]:
+  - region "Notifications alt+T"
+  - generic [ref=e4]:
+    - generic [ref=e6]:
+      - generic [ref=e7]:
+        - button "Back" [disabled]
+      - generic [ref=e8]:
+        - button "Forward" [disabled]
+      - button "Reload" [ref=e10] [cursor=pointer]
+      - button "Home" [ref=e12] [cursor=pointer]
+      - button "Ask someone for help" [ref=e13] [cursor=pointer]
+      - button "Files" [ref=e16] [cursor=pointer]
+      - button "Open project list" [ref=e18] [cursor=pointer]:
+        - generic [ref=e25]: Local Browser
+      - generic [ref=e28]:
+        - navigation "breadcrumb" [ref=e29]:
+          - list [ref=e30]:
+            - listitem [ref=e31]:
+              - link "tcard-3" [disabled] [ref=e32]
+            - listitem [aria-hidden] [ref=e37]
+            - listitem [ref=e40]:
+              - generic "Stream Inbox" [ref=e41] [cursor=pointer]
+            - listitem [aria-hidden] [ref=e46]
+            - listitem [ref=e49]:
+              - link "Browser setup fails with 403" [disabled] [ref=e50]
+        - generic [ref=e53]: What do you want to do?
+        - button "Search" [ref=e54] [cursor=pointer]
+      - generic [ref=e58]:
+        - button "Share" [ref=e59] [cursor=pointer]
+        - generic [ref=e66]:
+          - button "Add to favorites" [ref=e67] [cursor=pointer]
+          - generic: "1"
+        - button "More" [ref=e70] [cursor=pointer]
+    - generic [ref=e71]:
+      - generic [ref=e73]:
+        - list [ref=e76]:
+          - listitem [ref=e77]:
+            - button [ref=e78] [cursor=pointer]
+          - listitem [ref=e81]:
+            - button "1" [ref=e82] [cursor=pointer]
+          - listitem [ref=e86]:
+            - button [ref=e87] [cursor=pointer]
+          - listitem [ref=e90]:
+            - button [ref=e91] [cursor=pointer]
+          - listitem [ref=e94]:
+            - button [ref=e95] [cursor=pointer]
+        - generic [ref=e98]:
+          - button [ref=e99] [cursor=pointer]:
+            - img "Flowpad Assistant" [ref=e100]
+          - button "Toggle theme" [ref=e101] [cursor=pointer]
+          - generic [ref=e104]:
+            - generic [ref=e105]:
+              - heading "Chat Settings" [level=2] [ref=e106]
+              - button [ref=e107] [cursor=pointer]
+            - generic [ref=e110]:
+              - generic [ref=e111]: Rules
+              - textbox "Rules" [ref=e112]:
+                - /placeholder: Enter chat rules...
+            - button "Save Changes" [ref=e114] [cursor=pointer]
+          - generic [ref=e115]: T3
+      - generic [ref=e120]:
+        - generic [ref=e123]:
+          - generic [ref=e125] [cursor=pointer]:
+            - img "conversation tab" [ref=e128]
+            - generic [ref=e130]: Browser setup fails with 403
+            - button "Close tab" [ref=e132]
+          - button "Open new tab menu" [ref=e139] [cursor=pointer]
+        - generic [ref=e145]:
+          - generic [ref=e146]:
+            - generic [ref=e147]:
+              - button "Back to stream inbox" [ref=e148] [cursor=pointer]
+              - generic "Browser setup fails with 403" [ref=e151]
+            - button "Set project" [ref=e153] [cursor=pointer]
+            - generic [ref=e157]:
+              - generic [ref=e158]:
+                - button "Start Claude" [ref=e159] [cursor=pointer]
+                - button "Show other workers" [ref=e161] [cursor=pointer]
+              - generic [ref=e164]:
+                - button "Invite members" [ref=e165] [cursor=pointer]: Invite
+                - button "2 members" [ref=e169] [cursor=pointer]:
+                  - generic [ref=e170]: T3
+                  - generic [ref=e172]: P8
+          - generic [ref=e174]:
+            - generic [ref=e175]: "Participants:"
+            - generic [ref=e176]:
+              - generic [ref=e177]: tcard-3
+              - generic [ref=e178]: <tcard-3@local.test>
+              - generic [ref=e179]: you
+            - generic [ref=e180]:
+              - button "perm-8" [ref=e181] [cursor=pointer]
+              - generic [ref=e182]: <perm-8@local.test>
+              - generic [ref=e183]:
+                - 'generic "Not trusted: automations are blocked" [ref=e184]': untrusted
+                - button "Trust" [ref=e185] [cursor=pointer]
+          - generic [ref=e187]:
+            - generic [ref=e188]:
+              - generic [ref=e189]:
+                - generic [ref=e192]:
+                  - button "Refresh (pulls from hub)" [ref=e194] [cursor=pointer]
+                  - generic [ref=e201] [cursor=pointer]:
+                    - generic [ref=e202]: T
+                    - generic [ref=e203]:
+                      - generic [ref=e204]:
+                        - button "Add to favorites" [ref=e206]
+                        - generic [ref=e209]: tcard-3
+                        - generic [ref=e210]:
+                          - text: 11:10 AM
+                          - generic [ref=e211]: · just now
+                        - generic "Delivered" [ref=e212]
+                        - button "Edit message tags" [ref=e217]
+                        - button "Message actions" [ref=e223]
+                      - paragraph [ref=e229]:
+                        - text: Browser setup fails with 403. I clicked Set up on the
+                        - link "langware.ai" [ref=e230]
+                        - text: row, typed a name and pressed Save. The page says "This page was opened without permission to use Flowpad. Open it again from Flowpad".
+                      - generic [ref=e231]:
+                        - button "Reply" [ref=e232]
+                        - button "Forward" [ref=e236]
+                        - button "Chat about this message with Claude" [ref=e240]:
+                          - generic [ref=e247]: Forward to worker
+                - generic [ref=e249]:
+                  - generic [ref=e251]:
+                    - generic [ref=e252]:
+                      - button "More actions" [ref=e253] [cursor=pointer]
+                      - button "Insert emoji" [ref=e255] [cursor=pointer]
+                      - generic [ref=e259]:
+                        - button "Start a live session on perm-8's machine" [ref=e261] [cursor=pointer]
+                        - button "Attach a prompt — runs once on perm-8's machine after they approve it" [ref=e266] [cursor=pointer]
+                    - textbox "Reply to sender…" [ref=e270]
+                    - button "Task it — make this message a task" [ref=e272] [cursor=pointer]
+                    - button "Send" [disabled] [ref=e276]
+                  - button "Choose File" [ref=e280]
+              - button "Expand drawer" [ref=e283] [cursor=pointer]
+            - generic [ref=e289]:
+              - button [ref=e291] [cursor=pointer]
+              - button [ref=e294] [cursor=pointer]
+        - contentinfo [ref=e296]:
+          - generic [ref=e297]:
+            - button "Select Project" [ref=e299] [cursor=pointer]
+            - generic [ref=e303]:
+              - button "Agent funding" [ref=e304] [cursor=pointer]:
+                - generic [ref=e310]: Plan
+              - button "Flowpad version" [ref=e311] [cursor=pointer]:
+                - generic [ref=e312]: v0.2.301
+              - generic [ref=e313]:
+                - generic [ref=e314]: Powered by
+                - link [ref=e315] [cursor=pointer]:
+                  - /url: https://flowpad.ai/
+                  - img "Flowpad.ai Logo" [ref=e316]
+              - button "Change language" [ref=e317] [cursor=pointer]:
+                - generic [ref=e319]: en

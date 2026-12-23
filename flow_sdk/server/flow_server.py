@@ -102,6 +102,8 @@ class FlowServer:
         app = FastAPI(lifespan=self._build_lifespan())
 
         # 4. Middleware (added in reverse execution order)
+        from flow_sdk.instances.unused import ClientMiddleware
+
         from .middleware.acting_agent_middleware import ActingAgentMiddleware
         from .middleware.caller_middleware import CallerMiddleware
         from .middleware.catch_all_exception_middleware import CatchAllExceptionMiddleware
@@ -129,6 +131,8 @@ class FlowServer:
         # RequestTransactionMiddleware opens a transaction or resolves a user.
         # On for every local install (the local token) and every hub-armed box; off only with FLOWPAD_COOKIE_GATE=off.
         app.add_middleware(CookieGateMiddleware)
+        # Who is connected, for as long as they are: an unused side instance ends itself.
+        app.add_middleware(ClientMiddleware)
         # Outermost of all: the `http` toplog tag times every request that reaches
         # the app, including the ones an inner layer rejects or answers itself.
         app.add_middleware(HttpTimingMiddleware)
@@ -209,6 +213,9 @@ class FlowServer:
             from .loop_stall_watchdog import start as start_loop_stall_watchdog
 
             start_loop_stall_watchdog()  # a stall is a WARNING in the log; to toplog too while the `loop_stall` tag is on
+            from . import heap_freeze
+
+            heap_freeze.start()
             boot_progress.set_phase("db")
             await init_db()
 
@@ -257,6 +264,7 @@ class FlowServer:
             for hook in shutdown_hooks:
                 await hook()
 
+            heap_freeze.stop()
             await close_db()
 
         return lifespan

@@ -1,0 +1,10 @@
+.docx-chrome {
+  padding: 2px 8px 6px;
+  border-bottom: 1px solid hsl(var(--border));
+}
+.docx-comment-mark {
+  background: rgb(250 204 21 / 0.3);
+}
+.docx-comment-mark-active {
+  background: rgb(250 204 21 / 0.65);
+}

@@ -41,6 +41,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
+from flow_sdk.sources.families import channel_class
 from flow_sdk.stream_inbox._locks import loop_lock, new_registry
 
 logger = logging.getLogger(__name__)
@@ -99,9 +100,10 @@ async def ensure_driver_sources(reason: str) -> int:
     # frame lands), and two runs would both find no source and both create it.
     async with loop_lock(_ENSURING):
         for name, driver in DRIVERS.items():
-            ensure = getattr(getattr(driver, "cls", None), "ensure_sources", None)
-            if ensure is None:
+            channel = channel_class(driver.cls)
+            if channel is None:
                 continue
+            ensure = channel.ensure_sources
             try:
                 made += await ensure()
             except Exception:  # noqa: BLE001

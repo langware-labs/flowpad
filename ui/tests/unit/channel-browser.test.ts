@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { BrowserStatus, DataSource, IBrowser } from '@sdk';
-import { browserChoices, browserLine } from '@src/components/data-sources/channel-browser';
+import type { BrowserStatus, BrowserTab, DataSource, IBrowser } from '@sdk';
+import { browserChoices, browserLine, lineState } from '@src/components/data-sources/channel-browser';
 
 const browser = (id: string, over: Partial<IBrowser> = {}): IBrowser =>
   ({ id, name: id.split(':')[1], driver: 'chrome_debug', owner: 'user', state: 'connected', pickable: true, hidden: false, ...over }) as IBrowser;
@@ -29,5 +29,30 @@ describe('the browser a channel reads through', () => {
     expect(browserLine(parked, live)).toMatchObject({ problem: 'signed_out', verb: 'sign_in' });
     expect(browserLine(source('default', { isParked: true, error_code: 'account_changed' }), live)?.problem).toBe('account_changed');
     expect(browserChoices(live).map((b) => b.id)).toEqual(['canary:Debug']);
+  });
+
+  it('gives the line under a channel a dot, a word and one button per state', () => {
+    const live = status([
+      browser('canary:Debug'),
+      browser('chrome:Flow', { owner: 'flowpad', state: 'stopped' as IBrowser['state'] }),
+      browser('canary:New', { pickable: false }),
+    ]);
+    const state = (s: DataSource) => lineState(browserLine(s, live)!, 'WhatsApp');
+    expect(state(source('canary:Debug'))).toEqual({ dot: 'connected', word: 'Connected', action: 'show' });
+    expect(state(source('chrome:Flow'))).toEqual({ dot: 'off', word: 'Not running', action: 'open' });
+    expect(state(source('canary:New'))).toEqual({ dot: 'warn', word: 'Needs setup', action: 'setup' });
+    expect(state(source('default', { isParked: true, error_code: 'browser_signed_out' }))).toEqual({
+      dot: 'warn',
+      word: 'Signed out of WhatsApp',
+      action: 'sign_in',
+    });
+    expect(state(source('chrome:Gone'))).toMatchObject({ dot: 'warn', action: 'pick' });
+    // A working browser whose channel tab is still opening says so, from the tab's own row.
+    const opening = { state: 'init', detail: 'Loading WhatsApp' } as BrowserTab;
+    expect(lineState(browserLine(source('canary:Debug'), live)!, 'WhatsApp', opening)).toEqual({
+      dot: 'off',
+      word: 'Loading WhatsApp',
+      action: 'show',
+    });
   });
 });

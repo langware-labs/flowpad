@@ -69,9 +69,28 @@ describe('NeedsYouMenu — recap', () => {
     await userEvent.click(within(first).getByRole('button', { name: 'Restart session' }));
     expect(restart).toHaveBeenCalled();
   });
+
+  it('a refused turn is rephrased in the reply box, never sent again as it is', async () => {
+    render(<NeedsYouMenu sessions={[session({ status: 'error.turn.refused' })]} onDone={() => {}} />);
+    const item = screen.getByTestId('needs-you-item');
+    expect(item).toHaveTextContent('Refused');
+    expect(within(item).queryByRole('button', { name: 'Retry' })).toBeNull();
+
+    await userEvent.click(within(item).getByRole('button', { name: 'Rephrase' }));
+    expect(within(item).getByTestId('needs-you-reply-input')).toBeInTheDocument();
+  });
 });
 
 describe('NeedsYouMenu — Recent', () => {
+  it('a Chats click opens Recent and moves keyboard focus even when hover opened the menu first', () => {
+    recentRows.value = [session({ name: 'my project chat' })];
+    const view = render(<NeedsYouMenu sessions={[]} onDone={() => {}} />);
+    view.rerender(<NeedsYouMenu sessions={[]} onDone={() => {}} browse />);
+    expect(screen.getByTestId('needs-you-recent-toggle')).toHaveFocus();
+    expect(screen.getByTestId('needs-you-recent-item')).toHaveTextContent('my project chat');
+  });
+
+
   it('toggles the recent sessions on top of the list, in the order the query returns them', async () => {
     recentRows.value = [session({ name: 'newest' }), session({ name: 'older' })];
     render(<NeedsYouMenu sessions={[session({ name: 'waiting' })]} onDone={() => {}} />);
@@ -92,7 +111,7 @@ describe('NeedsYouMenu — Recent', () => {
 
 describe('NeedsYouMenu — inline reply', () => {
   it('the pencil swaps the actions line for a reply box that sends the text and dismisses the item', async () => {
-    const interrupted = session({ status: SessionStatus.READY_INTERRUPTED, recap: RECAP });
+    const interrupted = session({ status: 'ready.interrupted.process_closed', recap: RECAP });
     const calls: string[] = [];
     interrupted.dismiss = vi.fn(() => Promise.resolve(void calls.push('dismiss')));
     interrupted.promptOrEnqueue = vi.fn((text: string) => Promise.resolve(void calls.push(text))) as never;
@@ -122,5 +141,53 @@ describe('NeedsYouMenu — inline reply', () => {
     await userEvent.click(within(item).getByRole('button', { name: 'Back' }));
     expect(within(item).queryByPlaceholderText('Reply…')).toBeNull();
     expect(within(item).getByRole('button', { name: 'Continue' })).toBeInTheDocument();
+  });
+});
+
+describe('NeedsYouMenu — Remind me', () => {
+  it('Dismiss sits beside a clock that turns the summary and actions into the reminder form', async () => {
+    const done = session({ recap: RECAP });
+    const remind = vi.fn(() => Promise.resolve({ trigger_id: 't', at: '', prompt: '' }));
+    done.remind = remind as never;
+
+    render(<NeedsYouMenu sessions={[done]} onDone={() => {}} />);
+    const item = screen.getByTestId('needs-you-item');
+    expect(within(item).getByTestId('needs-you-dismiss')).toHaveTextContent('Dismiss');
+
+    await userEvent.click(within(item).getByTestId('needs-you-remind'));
+    expect(within(item).queryByTestId('recap-summary')).toBeNull();
+    expect(within(item).queryByRole('button', { name: 'Commit the fix' })).toBeNull();
+
+    await userEvent.click(within(item).getByTestId('remind-choice-3h'));
+    await userEvent.type(within(item).getByTestId('remind-prompt'), 'Is CI green?');
+    await userEvent.click(within(item).getByTestId('remind-set'));
+    const [at, prompt] = remind.mock.calls[0] as unknown as [string, string];
+    expect(new Date(at).getTime() - Date.now()).toBeGreaterThan(2.9 * 3_600_000);
+    expect(prompt).toBe('Is CI green?');
+  });
+
+  it('a reminder that just fired comes first', () => {
+    const question = session({ name: 'Asks', status: SessionStatus.WAITING_QUESTION });
+    const fired = session({ name: 'Reminded', remind_due: true, updated_date: new Date().toISOString() });
+    render(<NeedsYouMenu sessions={[question, fired]} onDone={() => {}} />);
+    expect(screen.getAllByTestId('needs-you-item')[0]).toHaveTextContent('Reminded');
+  });
+
+  it('a waiting reminder shows its time on the clock, which opens it filled in to save or remove', async () => {
+    const at = new Date(Date.now() + 86_400_000).toISOString();
+    const back = session({ recap: RECAP, reminder_at: at });
+    back.reminder = vi.fn(() => Promise.resolve({ trigger_id: 't', at, prompt: 'Is CI green?' })) as never;
+    const cancel = vi.fn(() => Promise.resolve());
+    back.cancelReminder = cancel;
+
+    render(<NeedsYouMenu sessions={[back]} onDone={() => {}} />);
+    const item = screen.getByTestId('needs-you-item');
+    expect(within(item).queryByTestId('needs-you-remind')).toBeNull();
+    await userEvent.click(within(item).getByTestId('needs-you-remind-set'));
+    expect(await within(item).findByDisplayValue('Is CI green?')).toBeInTheDocument();
+    expect(within(item).getByTestId('remind-save')).toHaveTextContent('Save');
+
+    await userEvent.click(within(item).getByTestId('remind-remove'));
+    expect(cancel).toHaveBeenCalled();
   });
 });

@@ -10,8 +10,11 @@ browser's local time; it becomes UTC here, not in a model's head.
     python page_batch.py --source <data_source_id> --provider <p> --kind <k> [--account <a>] [--media <dir>] --in observed.json --out batch.json
 
 ``observed.json`` is a list of ``{conversation, sender, date: "YYYY-MM-DD", time: "11:55 PM" | "23:55", text}``
-in page order, with optional ``mine`` (the signed-in account wrote it), ``sender_id``,
-``permalink`` and ``files`` — media the worker saved from the page, by path. With ``--media`` each
+in page order, with optional ``mine`` (the signed-in account wrote it), ``sender_id``, ``title`` (what
+the page calls the conversation: a chat's contact -- who our own messages there were written to, kept as
+their recipient, so a chat is found by its contact's name whoever wrote in it),
+``permalink``, ``reactions`` — ``[{emoji, mine}]`` under the message, each one batch row of kind
+``content.message.reaction`` naming the message by ``reply_to_external_id`` — and ``files`` — media the worker saved from the page, by path. With ``--media`` each
 file is moved into that folder under a name built from the message's identity, so the same media
 read twice is one file. ``--account`` is what the source knows its own account by: a ``mine`` message is
 authored by it, so the application reads our own words as ours. Prints ``{external_ids, high_water}``.
@@ -28,6 +31,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 _CLOCKS = ("%I:%M %p", "%H:%M")
+REACTION_KIND = "content.message.reaction"  # envelope_lift.REACTION_KIND: this script runs without the SDK
 NO_TEXT = "[attachment]"
 _BLANK_RUN = re.compile(r"\n\s*\n+")
 
@@ -54,14 +58,33 @@ def items(observed: list[dict], *, source: str, provider: str, kind: str, accoun
         key = (conversation, sender, at, " ".join(text.split()))
         seen[key] += 1
         digest = hashlib.sha256("\x1f".join((*key, str(seen[key]))).encode()).hexdigest()[:20]
-        out.append({
+        message = {
             "data_source_id": source, "provider": provider, "kind": kind,
             "external_id": f"{conversation}:{digest}", "name": "", "body": text, "occurred_at": at,
             "author_display": sender, "author_external_id": account if account and row.get("mine") else str(row.get("sender_id") or sender),
             "thread_key": conversation, "permalink": row.get("permalink") or None,
+            "recipients": [_addressed(title, conversation)] if (title := str(row.get("title") or "").strip()) and row.get("mine") else [],
             "files": [home for n, path in enumerate(row.get("files") or ()) if (home := _keep(Path(path), media, f"{digest}-{n}"))],
-        })
+        }
+        out.append(message)
+        reactor = str(row.get("sender_id") or conversation)
+        for reaction in row.get("reactions") or ():
+            if not (emoji := str(reaction.get("emoji") or "").strip()):
+                continue
+            mine = bool(reaction.get("mine"))
+            by = (account or "Me") if mine else reactor
+            out.append({
+                "data_source_id": source, "provider": provider, "kind": REACTION_KIND,
+                "external_id": f"{message['external_id']}:reaction:{by}", "name": "", "body": emoji, "occurred_at": at,
+                "author_display": "Me" if mine else str(row.get("title") or sender), "author_external_id": by,
+                "thread_key": conversation, "reply_to_external_id": message["external_id"],
+            })
     return out
+
+
+def _addressed(name: str, address: str) -> str:
+    """``name <address>`` with the name in its own letters: a search finds a Hebrew name, never its encoding."""
+    return '"{}" <{}>'.format(name.replace("\\", "\\\\").replace('"', '\\"'), address)
 
 
 def _body(text: str) -> str:
@@ -92,7 +115,7 @@ def main() -> None:
     args = vars(parser.parse_args())
     batch = items(json.loads(Path(args["in"]).read_text(encoding="utf-8")), source=args["source"], provider=args["provider"], kind=args["kind"], account=args["account"], media=args["media"])
     Path(args["out"]).write_text(json.dumps(batch, ensure_ascii=False), encoding="utf-8")
-    print(json.dumps({"external_ids": [i["external_id"] for i in batch], "high_water": max((i["occurred_at"] for i in batch), default=None)}))  # noqa: T201 — the script's answer to the worker
+    print(json.dumps({"external_ids": [i["external_id"] for i in batch if i["kind"] != REACTION_KIND], "high_water": max((i["occurred_at"] for i in batch), default=None)}))  # noqa: T201 — the script's answer to the worker
 
 
 if __name__ == "__main__":

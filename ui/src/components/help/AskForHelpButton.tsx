@@ -1,6 +1,6 @@
 import { lazy, type ReactNode, Suspense, useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ArrowDownLeft, ArrowUpRight, LifeBuoy, ListTodo, type LucideIcon, Maximize2, Plus } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ListTodo, type LucideIcon, Maximize2, Plus } from 'lucide-react';
 import { Conversation, type HelpOrigin, PageId, settleTicket, taskAssignee, taskReporter, TypeId } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 import { ConversationHeaderSession } from '@src/components/conversation/ConversationHeaderSession';
@@ -12,15 +12,13 @@ import { useTaskPeople } from '@src/components/task-bar/task-people';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import {
   type HelpDirection,
-  isWaitingForReply,
-  splitHelpRows,
   useMyVibeTasks,
   type VibeTaskRow,
+  waitsOn,
 } from '@src/hooks/use-my-vibe-tasks';
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { HelpAsk } from './help-request';
 import { HelpRequestList, useHelpRequests } from './MyHelpRequests';
 import { useUiActionRequest } from '@src/navigation/ui-actions';
 import { isHubOnly } from '@src/navigation/hub-runtime';
@@ -56,25 +54,22 @@ export function AskForHelpButton({
 }) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
-  const { rows, incoming, local, staffTickets, unread } = useMyVibeTasks();
+  const { rows, incoming, local, unread } = useMyVibeTasks();
   const people = useTaskPeople();
   const [listOpen, setListOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   // Bumped after a ticket is closed from the list, so the list is read again.
   const [closedCount, setClosedCount] = useState(0);
   const requests = useHelpRequests(`${listOpen}:${dialogOpen}:${closedCount}`);
-  const tickets = requests.filter((row) => row.kind === 'desk' && row.status === 'open');
-  // My own tasks and the desk tickets I staff always wait on me.
-  const mineCount = local.length + staffTickets.length;
-  const total = rows.length + incoming.length + tickets.length + mineCount;
-  const hasList = total > 0;
+  // A desk request not on the hub yet has no task: it is listed (it may still be sending) and waits on the desk.
+  const tasked = new Set([...rows, ...incoming].map((row) => row.conversationId));
+  const tickets = requests.filter((row) => row.kind === 'desk' && row.status === 'open' && !tasked.has(row.conversation_id));
   // A request either waits on me ("Needs you", what the badge counts) or on the other side ("Open tasks"):
-  // the two tabs never share a row.
-  const waitingOnMe = splitHelpRows(rows, incoming, tickets);
-  const waitingOnOthers = splitHelpRows(rows, incoming, tickets, false);
-  const needsMeCount =
-    waitingOnMe.incoming.length + waitingOnMe.outgoing.length + waitingOnMe.tickets.length + mineCount;
-  const othersCount = total - needsMeCount;
+  // the two tabs never share a row. My tasks counts with the same selector.
+  const tabs = waitsOn({ rows, incoming, local });
+  const needsMeCount = tabs.needs.length;
+  const othersCount = tabs.tracked.length + tickets.length;
+  const hasList = needsMeCount + othersCount > 0;
   const [tab, setTab] = useState<'needs-me' | 'open'>('needs-me');
   // "ask someone for help" (smart navigation): the same dialog the button opens.
   useUiActionRequest(['ask-for-help-dialog'], () => setDialogOpen(true));
@@ -135,16 +130,14 @@ export function AskForHelpButton({
       <span className="min-w-0 flex-1">
         <span className="block truncate">{row.task.title || t`Untitled request`}</span>
         <span className="block truncate text-xs text-foreground/75">{subtitle(row, direction)}</span>
-        {direction === 'outgoing' && row.conversationId && isWaitingForReply(row.task) && (
-          <HelpAsk conversationId={row.conversationId} task={row.task} />
-        )}
       </span>
       {row.conversationId && <TaskContextWorker conversationId={row.conversationId} task={row.task} />}
       <NavBadge count={row.unread} className="static shrink-0" testId={`vibe-help-task-unread-${row.task.id}`} />
     </div>
   );
 
-  const shown = tab === 'open' ? waitingOnOthers : waitingOnMe;
+  const shown = tab === 'open' ? tabs.them : tabs.me;
+  const shownTickets = tab === 'open' ? tickets : [];
 
   return (
     <>
@@ -152,6 +145,23 @@ export function AskForHelpButton({
         <Popover open={listOpen} onOpenChange={setListOpen}>
           <PopoverTrigger asChild>{button}</PopoverTrigger>
           <PopoverContent align="end" className="max-h-[70vh] w-80 overflow-y-auto p-1" data-testid="vibe-help-tasks">
+            {/* First and pinned: a long list never hides it. */}
+            <div className="sticky -top-1 z-10 -mx-1 -mt-1 mb-1">
+              <div className="border-b bg-popover p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setListOpen(false);
+                    setDialogOpen(true);
+                  }}
+                  className="flex h-8 w-full items-center justify-center gap-2 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                  data-testid="vibe-help-new"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <Trans>New request</Trans>
+                </button>
+              </div>
+            </div>
             <div className="mb-1 flex gap-1 border-b pb-1">
               <SegmentedControl
                 options={[
@@ -170,7 +180,7 @@ export function AskForHelpButton({
                   setListOpen(false);
                   navigation.openPage(isHubOnly() ? PageId.HUB : PageId.DESK, ViewType.MY_TASKS, tab === 'open' ? 'open' : undefined);
                 }}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground"
                 data-testid="vibe-help-expand"
               >
                 <Maximize2 className="h-3.5 w-3.5" />
@@ -194,14 +204,14 @@ export function AskForHelpButton({
                 {shown.incoming.map((row) => taskRow(row, 'incoming'))}
               </>
             )}
-            {shown.outgoing.length + shown.tickets.length > 0 && (
+            {shown.outgoing.length + shownTickets.length > 0 && (
               <>
                 <SectionHeader icon={ArrowUpRight}>
                   <Trans>You asked</Trans>
                 </SectionHeader>
                 {shown.outgoing.map((row) => taskRow(row, 'outgoing'))}
                 <HelpRequestList
-                  rows={shown.tickets}
+                  rows={shownTickets}
                   onOpen={(row) => {
                     setListOpen(false);
                     navigation.openDock(DockPointer.forConversation(row.conversation_id));
@@ -222,45 +232,6 @@ export function AskForHelpButton({
                 {local.map((row) => taskRow(row, 'local'))}
               </>
             )}
-            {tab === 'needs-me' && staffTickets.length > 0 && (
-              <>
-                <SectionHeader icon={LifeBuoy}>
-                  <Trans>Desk tickets</Trans>
-                </SectionHeader>
-                {staffTickets.map((ticket) => (
-                  <button
-                    key={ticket.id}
-                    type="button"
-                    onClick={() => {
-                      setListOpen(false);
-                      navigation.openDock(DockPointer.forConversation(ticket.id));
-                    }}
-                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-start text-sm hover:bg-accent"
-                    data-testid={`vibe-help-staff-ticket-${ticket.id}`}
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate">{ticket.title || t`Untitled request`}</span>
-                      <span className="block truncate text-xs text-foreground/75">
-                        {ticket.picked_up_by?.length ? t`Picked up by you` : t`Waiting for pickup`}
-                      </span>
-                    </span>
-                  </button>
-                ))}
-              </>
-            )}
-            <div className="my-1 border-t" />
-            <button
-              type="button"
-              onClick={() => {
-                setListOpen(false);
-                setDialogOpen(true);
-              }}
-              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-accent"
-              data-testid="vibe-help-new"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <Trans>New request</Trans>
-            </button>
           </PopoverContent>
         </Popover>
       ) : (

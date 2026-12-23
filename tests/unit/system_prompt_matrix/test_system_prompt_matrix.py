@@ -59,7 +59,7 @@ MARKERS: dict[L, str] = {
     L.AGENTS: "<<agents-block>>",  # resolved per row: persona header or catalogue header
     L.AUTO_OPEN: "# Opened for you at session start",
     L.LANGUAGE: "# Language\nAlways respond in Hebrew.",
-    L.BROWSER: "# Your browser",
+    L.BROWSER: "# Browser control",
     L.CREDENTIALS: "Credentials:\n",
     L.SECRET_MANAGER: "1Password — vault `team`",
     L.SUBJECT: "The user opened this chat from the file `/w/docs/report/index.html`.",
@@ -79,8 +79,9 @@ def shipped_layers(tmp_path, monkeypatch):
     root.mkdir()
     (root / "common.md").write_text(f"---\nid: {uuid.uuid4()}\n---\n{MARKERS[L.COMMON]}\n", encoding="utf-8")
     (root / "common_ui.md").write_text(MARKERS[L.COMMON_UI] + "\n", encoding="utf-8")
-    for name in ("browser", "browser_none"):  # a session with a browser, and one with none
-        (root / f"{name}.md").write_text(MARKERS[L.BROWSER] + "\n", encoding="utf-8")
+    # The one browser file: a session with a browser, and one with none.
+    browser = "".join(f"<!-- part: {part} -->\n{MARKERS[L.BROWSER]}\n" for part in ("browser", "none"))
+    (root / "browser_control.md").write_text(browser, encoding="utf-8")
     monkeypatch.setattr(system_prompt, "SHIPPED_INSTRUCTIONS_DIR", root)
     return root
 
@@ -522,7 +523,8 @@ async def test_the_shipped_layers_load_from_the_wheel_path(monkeypatch):
     common_ui = system_prompt.shipped_layer("common_ui")
     assert common and not common.startswith("---")
     assert common_ui and "**Language:**" in common_ui and "flow show" in common_ui
-    assert all(system_prompt.shipped_layer(name).startswith(MARKERS[L.BROWSER]) for name in ("browser", "browser_none"))
+    parts = system_prompt._browser_parts()
+    assert all(parts[name].startswith(MARKERS[L.BROWSER]) for name in ("browser", "none")) and parts["tab_managed"] and parts["tab_own"]
 
 
 async def test_session_adopted_from_the_app_is_an_app_launch(tmp_path, monkeypatch, tmp_records_root):

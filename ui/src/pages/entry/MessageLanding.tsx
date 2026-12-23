@@ -9,7 +9,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@src/components/ui/avatar';
 import { Button } from '@src/components/ui/button';
 import { isMobile } from '@src/hooks/use-mobile';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { useCopied } from '@src/components/ui/copy-button';
+import { CopyButton } from '@src/components/ui/copy-button';
 import { inboundParams } from '@src/navigation/inbound-link';
 import { bounceToLoginOnce } from './login-bounce';
 import claudeMark from '../../../../flow_sdk/server/icons/brands/assets/claude.svg';
@@ -81,7 +81,6 @@ const AGENT_MARKS: [string, string][] = [
 const MessageLanding: React.FC = () => {
   const { t } = useLingui();
   const { messageId } = useParams<{ messageId: string }>();
-  const { copied: planCopied, copy: copyPlan } = useCopied(2000);
   const hasApiKey = useMemo(() => inboundParams().has('flowpad-api-key'), []);
   const loginKey = messageId ? `login-attempt-msg-${messageId}` : null;
 
@@ -283,9 +282,7 @@ const MessageLanding: React.FC = () => {
               <span className="nl-plan-label">
                 <Trans>Plan</Trans>
               </span>
-              <button className="nl-copy-btn" onClick={() => void copyPlan(specContent)}>
-                <span className="nl-copy-label">{planCopied ? <Trans>Copied!</Trans> : <Trans>Copy</Trans>}</span>
-              </button>
+              <CopyButton value={specContent} icon={null} label={<Trans>Copy</Trans>} className="nl-copy-btn" />
             </div>
             <pre className="nl-plan-content">{specContent}</pre>
           </div>

@@ -44,6 +44,7 @@ export default {
         brand: {
           DEFAULT: 'hsl(var(--brand))',
           foreground: 'hsl(var(--brand-foreground))',
+          text: 'hsl(var(--brand-text))',
         },
         secondary: {
           DEFAULT: 'hsl(var(--secondary))',

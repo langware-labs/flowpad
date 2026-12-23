@@ -254,3 +254,53 @@ suggestions. Four parts, each usable alone:
 A suggestion is a fast prompt: `label` is the button, `description` is the message sent
 to the session when it is clicked. In the menu a click dismisses the item and sends it.
 `flow process recap` (and the `recapit` skill) run the same `write_recap` on demand.
+
+## 9. What cut a turn
+
+`ready.interrupted.<cause>` says why a turn did not finish. The cause is noted where it happens
+(`builtin/agentic_process/turn_cut.py`), because nothing left behind tells it: a killed Codex writes the same
+abort line as a stopped one, and a Copilot or opencode terminal ended from outside exits with 0, like `/exit`.
+
+| what cut it | saved status |
+|---|---|
+| Stop, or Esc / Ctrl-C in the terminal when the turn ended by it | `ready.interrupted.user` |
+| Flowpad quit or restarted; the next start finds the session mid-turn | `ready.interrupted.app_closed` |
+| the worker was ended from outside | `ready.interrupted.process_closed` |
+| Exit, a tab close, or a quit typed in the terminal | `closed`, with `turn_cut: true` |
+
+A terminal worker that lives on without its turn was stopped by its person. One that is gone is judged by its
+exit callback: exit code 0 is a quit only when a key was typed just before. A plain `ready.interrupted` has no
+known cause: a row older than the causes, or a live worker that went silent. Test with `is_interrupted`, never
+by equality.
+
+## 10. Looking at a session, and why a turn failed
+
+Both rules are the backend's, and the same for every worker.
+
+**Looking clears a completed goal, and nothing else.** Opening a session, or having it on screen when its
+status changes, is one call: `activate`. `session_status.seen_by_looking` decides what that takes off
+"Needs you": only `ready.goal`, where nothing is left to do. A finished result, an interrupted or failed
+turn, a question, a plan and a session that is down all wait for an act: a prompt, a dismiss or a menu
+action. A session that works again leaves the list by its new status, looked at or not.
+
+**Why a turn failed** is the last part of `error.turn.<reason>`. A driver only hands over what its CLI wrote
+(`status_detail`: the sentence, its entry id and, when there is one, the CLI's code);
+`builtin/agentic_process/turn_error.py` reads it. A code outranks the sentence.
+
+| reason | from |
+|---|---|
+| `refused` | Claude `stop_reason: refusal`, Codex `cyber_policy`. The menu offers Rephrase, not Retry |
+| `limit` | `rate_limit`, `usage_limit_exceeded`, HTTP 429, or a sentence naming a limit |
+| `signed_out` | an authentication code, HTTP 401, or a "not logged in" sentence |
+| `timeout` | no output for too long; decided by `follow_worker`, not by the CLI's words |
+| none | anything else: plain `error.turn` |
+
+**How a cut turn reads.** The same for every worker:
+
+| what cut it | status |
+|---|---|
+| Stop, or the CLI's own interrupt key | `ready.interrupted` |
+| the worker was killed from outside (exit `-N` or `128+N`), or Flowpad quit | `ready.interrupted` |
+| the session was exited or its tab closed; `/exit` typed; a terminal CLI that answers SIGTERM with exit 0 (Copilot, OpenCode) | `closed` |
+
+A CLI's own abort line does not say who cut the turn: Codex and Copilot write the same one for a Stop and for a kill.

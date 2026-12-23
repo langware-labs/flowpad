@@ -15,6 +15,8 @@ id: 44d26316-873d-49f6-95c2-e61d74dee7e6
 > `DataSource.config` is coerced by the definition's field types on every save
 > (`lines`/`csv` → list, `number` → number), so a value sent as the person typed
 > it never reaches a driver in the wrong shape.
+>
+> The layers this is built in, and the order of the coming changes: [data-source-layers.md](data-source-layers.md).
 
 The filesystem indexer walks local roots. A **data source** walks something
 else — a feed, a mailbox, a channel, a repository — and lands what it finds in
@@ -65,7 +67,9 @@ not move, and a late result is never placed (placing is on the cycle's own path)
 none. `limits.concurrent_reads` caps a driver's reads at once; a read waiting for a slot is `queued`
 and its clock starts at the slot (the agent driver: 120s, 2 at a time). Sends follow the same rule
 with `send_seconds` / `concurrent_sends`; one past its limit raises `OutcomeUnknown` — *"the message
-may or may not have been sent"*. The engine writes one line per read, quiet ones too:
+may or may not have been sent"*. A driver whose reads and sends share one thing only one can use at a
+time names it (`Source.takes_turns_on(config)`), and the engine runs those one at a time: a browser
+channel keeps one tab per channel, which its readers and senders reuse and leave open. The engine writes one line per read, quiet ones too:
 `[ingest] read gmail/Gmail trigger=pull 1.62s done created=0 unchanged=3`. The last run per source
 stays in memory (`read_status`), never in the database: a quiet read stays at zero writes.
 
@@ -142,12 +146,13 @@ what its items ARE — and the loader refuses a class that extends `Source` dire
 |---|---|---|---|
 | `ObjectSource` | files (`FileItem`) | reflected onto disk, indexed as assets; a page of changes is a `SourceChange` | folder, gcs, gdrive, git |
 | `RecordSource` | records (`RecordData`: `FeedItemData`, a provider's `IssueData`) | `SourceItem` rows, updated in place when their digest moves | rss, hackernews |
+| `CalendarSource` (a `RecordSource`) | calendar entries (`CalendarEntryData`) | `SourceItem` rows of kind `content.calendar.entry`, shown on the Calendar page; the whole window (`past_days` / `future_days`) is listed each pass, so what is gone is removed. The person's own unless the class says `supports_projects` | google_calendar |
 | `MessageSource` (a `RecordSource`) | messages (`MessageData`) in conversations | `SourceItem`s, projected into the stream inbox; answered through the source | the other 15 |
 
 The family is declared (it is the payload shape and the destination); the class then implements
-the access protocols it can honour the access protocols it can honour
+the access protocols it can honour
 (`Listable`, `Readable`, `Messaging`, `Verifiable`, `Choosing`,
-`Identified`, `StableHandle`) — a capability is discovered by `isinstance`, never
+`Identified`, `StableHandle`, `EntryAnswering`) — a capability is discovered by `isinstance`, never
 declared. A source class may also offer `ensure_sources()` (a classmethod): on start and login
 `ensure_driver_sources` calls it so the driver makes the sources this login should have (the
 help desk makes one per desk the user staffs). A source answers *what is there* and *what
@@ -157,8 +162,8 @@ another asset.
 
 The loader (`flow_sdk/ingest/driver_registry.py`: `load_driver`, `asset_module`) builds each folder into a **source
 type** (`DataDriver`, `flow_sdk/builtin/data_driver.py`) from the manifest and the class. What
-differs between sources, the source says itself: the credential shape is the manifest's
-`auth` (one resolver, `flow_sdk/ingest/credentials.py`); `build` constructs it over an
+differs between sources, the source says itself: what it signs in with is declared in the
+[manifest](data-source-asset.md#auth) (one resolver, `flow_sdk/ingest/credentials.py`); `build` constructs it over an
 application transport; `message_for` reads a send's arguments; `query` names the one stream it reads; `local_tree_key` / `origin_id_for` place and name reflected files;
 `permalink` addresses its channel's UI; `webhook_challenge` / `webhook_account` /
 `events_from_webhook` take provider delivery through the generic route,
@@ -211,6 +216,7 @@ application reads, so the engine asks the type rather than probing.
 | `durable_cursor` | `False` | Whether `ChangePage.resume_cursor` is persisted and resumed |
 | `pages_per_pass` | `None` | Page chain cap per traversal |
 | `lists_everything` | `False` | A pass read start to end lists the whole collection: a stored record it no longer lists is removed (record sources) — an empty listing too, so `_scan` must raise on an outage rather than list nothing |
+| `supports_projects` | `True` | A source of it may be saved in a project; `False` (a calendar) keeps it its person's, whoever creates it and from where |
 | `page_size` | `50` | Rows per page; a traversal is ONE `_scan` paged from a kept snapshot, so set it to the provider's own page (≤ `MAX_PAGE_SIZE`, 1000) |
 | `attention_poll_seconds` | `None` | Sub-tick cadence while watched (see *Attention*). Telegram declares 5 |
 | `stamps_identity` | `True` | `ObjectSource` only: whether this source's files are ours to write an identity into |
@@ -227,6 +233,15 @@ and a targeted reply lookup (`find_reply`, Gmail's In-Reply-To scan) come from t
 protocols the class implements. The registry is a `KindRegistry` keyed on `provider`; a
 miss answers `None`, and `sync_source` records that as the `unknown_provider` config
 error rather than crashing the poller.
+
+### Writing to the outside system
+
+`DataSource.create_item` / `update_item` / `delete_item` change one record in the outside system (a `Mutable`
+driver); `answer_item` sets only the person's own Yes / No / Maybe on a calendar entry (an `EntryAnswering` driver).
+A read-only source refuses all four before any provider I/O. The record the provider answers is stored at once
+through `ingest_items`; a deleted one is removed here too. Over REST a failure is 404 (no such record), 403 (a
+read-only source, or the provider denied access), 400 (bad input, or a driver that cannot) or 422 (the provider
+refused it or did not answer, in its own words).
 
 Callers send through `DataSource.send(MessageSpec)`, which validates the common
 message shape before delegating to the driver's `send()` hook. Its files are checked
@@ -261,9 +276,10 @@ up. A Slack source whose bot was never invited is neither disabled nor broken;
 it is `setup`, and that state has to be representable.
 
 One behavioural rule: **`config_error` stops polling, `transient_error`
-never does.** `SourceError.for_status` is the one status→health table — a 429
-read as permanent would park a source forever over a rate limit. Anything a
-driver raises that is not a `SourceError` classifies as transient: guessing
+never does.** Two tables decide it: `error_for_status` (`flow_sdk/sources/http.py`) turns an
+HTTP status into the contract's error — a 429 read as permanent would park a source
+forever over a rate limit — and `classify` (`flow_sdk/ingest/health.py`) turns that error
+into a health. Anything else a driver raises classifies as transient: guessing
 "permanent" on an error never seen before would silently stop a working source.
 
 A source reads one stream, so its health IS that stream's: a `config_error`
@@ -282,6 +298,8 @@ deliberately, so the poller reaches `sync_source` and the card can show
 runs two layers in order — the channel's OAuth probe (the same one the
 Connections "Test" button uses), then the source's own `Verdict` — and
 moves the source to `ACTIVE` (due on the next tick) only when both pass.
+A source in a project is set up as a node of that project's setup tree. One in no project has a run of its own when
+its driver signs in (`start_source_setup`, `flow_sdk/builtin/project_setup.py`); any other is only verified.
 A `Verdict` that is not ready because the provider turned the credential itself
 down says so (`refused=True`, or the driver raises `AccessDenied`): the source is
 stamped `access_denied`, and its setup asks for that credential again instead of
@@ -470,7 +488,7 @@ can overlap (see *Known gaps*).
    their comments, as messages, would be a separate driver).
 6. On an `ObjectSource` whose bytes are not yours to write, set `stamps_identity = False` and
    give the class an `origin_id_for` classmethod.
-7. Write the manifest beside it, `data_driver.json` — `kind`, `auth`, `config`,
+7. Write the manifest beside it, `data_driver.json` — `kind`, what it signs in with, `config`,
    `reflect`, and `ns` if the driver is not shipped by us. The create form is generated
    from its `config` block; nothing in `ui/` is edited, and nothing is registered
    anywhere else.

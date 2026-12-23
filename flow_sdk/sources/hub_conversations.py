@@ -265,8 +265,6 @@ class HubConversationSource(MessageSource):
 
     durable_cursor = True
     pages_per_pass = 1
-    #: A ``before`` narrow reads one page of older messages, filtered here over the pool.
-    pages_backward = True
     #: Chat-grade while watched.
     attention_poll_seconds = 5
     #: What the cursor's token starts with: a cursor of another driver is not this one's.

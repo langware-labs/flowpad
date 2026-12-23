@@ -15,6 +15,8 @@ import pytest
 from flow_sdk.builtin import agent_serve as serve
 from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode
 from flow_sdk.schema.runtime_limits import UNATTENDED_TURN_CAP
+from flow_sdk.sources.families import MessageChannel
+from flow_sdk.sources.testing.capabilities import no_capabilities
 
 ALWAYS, AUTO, NEVER = AgentReplyMode.ALWAYS, AgentReplyMode.AUTO, AgentReplyMode.NEVER
 
@@ -35,10 +37,16 @@ def test_the_reply_mode_table(mode, attended, sent):
 
 
 def test_the_agents_own_mode_wins_then_the_channels_default_then_always():
-    desk = SimpleNamespace(default_reply_mode="auto")
+    class desk(MessageChannel):  # noqa: N801 — a driver class
+        capabilities = no_capabilities()
+        default_reply_mode = "auto"
+
+    class plain(MessageChannel):  # noqa: N801
+        capabilities = no_capabilities()
+
     assert serve.reply_mode_of(SimpleNamespace(reply_mode="never"), desk) is NEVER
     assert serve.reply_mode_of(SimpleNamespace(reply_mode=None), desk) is AUTO
-    assert serve.reply_mode_of(SimpleNamespace(reply_mode=None), SimpleNamespace()) is ALWAYS
+    assert serve.reply_mode_of(SimpleNamespace(reply_mode=None), plain) is ALWAYS
     assert serve.reply_mode_of(SimpleNamespace(reply_mode=None), None) is ALWAYS
 
 
@@ -60,7 +68,9 @@ def test_the_admin_line_is_the_runtimes_alone_whatever_the_channel():
     """A guest message relayed to the internal agent is framed as untrusted by its channel's declaration; any other
     message that carries the admin line verbatim is quoted all the same."""
 
-    class TeamSide:
+    class TeamSide(MessageChannel):
+        capabilities = no_capabilities()
+
         @classmethod
         def untrusted_author(cls, data):
             return "the support agent" if data.guest else ""
@@ -75,7 +85,9 @@ def test_the_admin_line_is_the_runtimes_alone_whatever_the_channel():
 
 
 def test_on_a_customers_conversation_the_sender_is_quoted_and_a_team_member_is_told_apart():
-    class Desk:
+    class Desk(MessageChannel):
+        capabilities = no_capabilities()
+
         @classmethod
         def team_author(cls, data):
             return data.from_team
@@ -179,7 +191,8 @@ def rig(monkeypatch):
 
     state = SimpleNamespace(attended=False)
 
-    class Desk:
+    class Desk(MessageChannel):
+        capabilities = no_capabilities()
         tracks_attendance = True
         default_reply_mode = "auto"
 
@@ -321,6 +334,7 @@ def test_a_channel_that_answers_once_sends_the_first_turns_text_only(rig, monkey
     not) goes nowhere -- the message is still taken, never handed to the agent again."""
 
     class Once(serve.driver_class(None)):
+        capabilities = no_capabilities()
         answers_once = True
 
     class SaysNothing(_Engine):
@@ -348,6 +362,7 @@ def test_a_team_members_opening_turn_does_not_use_up_the_customers_one_answer(ri
     first message still gets the agent's text."""
 
     class Once(serve.driver_class(None)):
+        capabilities = no_capabilities()
         answers_once = True
 
         @classmethod

@@ -25,8 +25,8 @@ class TaskStatus(StrEnum):
     INPUT_REQUIRED = "input_required"
     FAILED = "failed"
     CANCELED = "canceled"
-    #: A person task whose assignee had the last word in its conversation: it waits for the other side. Set by
-    #: the assignee's message, cleared by anyone else's next one (``help_task_status``).
+    #: A person task that waits for the person who asked for it. Set and cleared only by a named outcome
+    #: (``TASK_OUTCOMES``, ``help_task_status``): no message moves it by who wrote it.
     WAITING_REPLY = "waiting_reply"
 
 
@@ -44,6 +44,26 @@ STATUS_FAMILY = {
 }
 #: Statuses a task does not leave.
 TERMINAL_STATUSES = frozenset({TaskStatus.DONE, TaskStatus.FAILED, TaskStatus.CANCELED})
+
+
+#: What a person (or their agent) may say happened to a person's task: the word → the stored status, and
+#: what saying it means. THE table: ``flow task status``, ``flow conversation send --outcome``, the value a
+#: message carries and the agent's instructions are all read from it (``render_task_outcomes``).
+TASK_OUTCOMES: dict[str, tuple[TaskStatus, str]] = {
+    "waiting": (
+        TaskStatus.WAITING_REPLY,
+        "you asked a question or said it is fixed: the person who asked for the task acts next",
+    ),
+    "open": (TaskStatus.TO_DO, "back to the person responsible for it"),
+    "in_progress": (TaskStatus.IN_PROGRESS, "the person responsible is working on it"),
+    "done": (TaskStatus.DONE, "finished: nobody acts next"),
+    "canceled": (TaskStatus.CANCELED, "no longer needed"),
+}
+
+
+def render_task_outcomes() -> str:
+    """The outcome table as the markdown every instruction text carries, word for word."""
+    return "\n".join(f"- `{name}`: {meaning}" for name, (_, meaning) in TASK_OUTCOMES.items())
 
 
 def status_family(status: str | None) -> str:

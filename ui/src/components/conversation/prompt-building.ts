@@ -112,7 +112,21 @@ export function buildMessageStartPrompt(conversationTypeId: TypeId, messageTypeI
     `${conversationTypeId.toUrlString()} — that message is what this session is about.\n\n` +
     `Read it first, in full with its attachments: \`flow conversation message ${messageTypeId.toUrlString()}\`. ` +
     `For background only, read what led up to it with \`${conversationReadCommand(conversationTypeId)}\`. ` +
-    'Then say in a few lines what the message asks for and what you need to act on it.'
+    'Then say in a few lines what the message asks for and what you need to act on it.\n\n' +
+    'A task in this conversation moves only when a message says so. `flow conversation show` lists its ' +
+    '"Open tasks" and every `flow conversation send` answers `open_tasks`; before you say you are finished, each ' +
+    'task there that this work was about is done, or handed to the person who must act: `--task-id <id>` with ' +
+    '`--outcome` or `--hand-to` on the message that tells them.'
+  );
+}
+
+/** The instruction behind "Automate messages like this": the auto-stream-inbox skill, the message, the person's words. */
+export function buildAutomateMessagePrompt(conversationTypeId: TypeId, messageTypeId: TypeId, request: string): string {
+  return (
+    `Use the auto-stream-inbox skill to automate messages like ${messageTypeId.toUrlString()} in the Flowpad conversation ` +
+    `${conversationTypeId.toUrlString()}.\n\n` +
+    `What the user wants done with messages like it:\n${request.trim()}\n\n` +
+    `Read the message with \`flow conversation message ${messageTypeId.toUrlString()}\`.`
   );
 }
 

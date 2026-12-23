@@ -12,9 +12,11 @@ import pytest
 from pydantic import ValidationError
 
 from flow_sdk.builtin.agent import Agent
-from flow_sdk.builtin.credential_service import drop_folder, place_values, save_credential, use_mine
+from flow_sdk.builtin.credential_service import drop_folder, place_values, save_credential
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.data_source import DataSource, SourceStatus
+from flow_sdk.builtin.readiness import use_mine
+from flow_sdk.dependencies.declared import dependencies_of_auth
 from flow_sdk.ingest.driver_runtime import DRIVERS
 from flow_sdk.ingest.testing import make_data_source
 from flow_sdk.schema.data_spec.data_driver_spec import CURRENT_SCHEMA, AuthSpec, DataDriverSpec
@@ -43,12 +45,12 @@ def drivers():
         _Pushed: DataDriverSpec(
             name=_Pushed.provider,
             schema=CURRENT_SCHEMA,
-            auth=AuthSpec(credential="pushed", vars=VARS),
+            dependencies=dependencies_of_auth(AuthSpec(credential="pushed", vars=VARS)),
             webhook=DriverWebhookSpec(url_var="webhook_url", required_headers=["x-sig"]),
         ),
         _Polled: DataDriverSpec(
-            name=_Polled.provider, schema=CURRENT_SCHEMA, auth=AuthSpec(credential="polled", vars={"key": "POLLED_KEY"})
-        ),
+            name=_Polled.provider, schema=CURRENT_SCHEMA, dependencies=dependencies_of_auth(AuthSpec(credential="polled", vars={"key": "POLLED_KEY"})
+        )),
     }
     for cls, manifest in manifests.items():
         DataDriver.register(DataDriver.for_class(cls, manifest=manifest))
@@ -79,7 +81,7 @@ async def test_a_webhook_url_must_be_one_of_the_drivers_credential_variables():
         DataDriverSpec(
             name="hook-bad",
             schema=CURRENT_SCHEMA,
-            auth=AuthSpec(credential="bad", vars={"key": "BAD_KEY"}),
+            dependencies=dependencies_of_auth(AuthSpec(credential="bad", vars={"key": "BAD_KEY"})),
             webhook=DriverWebhookSpec(url_var="webhook_url"),
         )
 

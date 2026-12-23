@@ -57,7 +57,9 @@ DEVICE_UNKNOWN = "unknown"
 DEVICE_LABEL_MAX = 80
 #: Devices waiting to be approved at once; an older offer gives way to a new one.
 MAX_PENDING_DEVICES = 8
-DEVICE_FIELDS = ("device_id", "public_key", "label", "code", "state", "added_at", "expires_at", "request_id")
+#: ``label`` is the name the person gave the device ("Dana's phone"); ``kind`` is what the browser says it is
+#: ("Android · Chrome").
+DEVICE_FIELDS = ("device_id", "public_key", "label", "kind", "code", "state", "added_at", "expires_at", "request_id")
 
 #: What a key record keeps of the hub's row. ``public_key`` and ``algorithm`` are what a signature is checked with.
 #: A record also keeps ``sign_count``: the counter of the last passkey answer this machine verified.
@@ -511,6 +513,7 @@ def offer_device(
     device_id: Any,
     public_key: Any,
     label: Any = None,
+    kind: Any = None,
     *,
     now: datetime | None = None,
     path: Path | None = None,
@@ -530,7 +533,7 @@ def offer_device(
     if not isinstance(device_id, str) or not device_id or device_keys.device_id_of(jwk) != device_id:
         raise DeviceOfferRefused("device_id is not this key's")
     code = device_keys.code_of(jwk)
-    label = " ".join(str(label or "").split())[:DEVICE_LABEL_MAX] or None
+    label, kind = (" ".join(str(text or "").split())[:DEVICE_LABEL_MAX] or None for text in (label, kind))
 
     def change(state: dict) -> dict:
         expires_at = state["device_requests"].get(request_id) if isinstance(request_id, str) else None
@@ -549,6 +552,7 @@ def offer_device(
             "device_id": device_id,
             "public_key": jwk,
             "label": label,
+            "kind": kind,
             "code": code,
             "state": DEVICE_PENDING,
             "added_at": None,
@@ -728,6 +732,7 @@ def status_view(state: dict, *, reason: Optional[str], hostname: str | None = No
         {
             "device_id": device.get("device_id"),
             "label": device.get("label"),
+            "kind": device.get("kind"),
             "code": device.get("code"),
             "state": device.get("state"),
             "added_at": device.get("added_at"),

@@ -53,6 +53,7 @@ import {
   type WorkerType,
 } from './agentic-types';
 import {
+  isInterrupted,
   SessionStatus,
   acceptsPrompt,
   hasWorker,
@@ -328,6 +329,15 @@ export interface SessionRecapSuggestion {
 }
 
 /** A `session.recap` value: one status line and at most three suggestions. */
+/** A person's waiting reminder on a session ("Remind me" in the "Needs you" menu). */
+export interface SessionReminder {
+  trigger_id: string;
+  /** When it fires, ISO. */
+  at: string;
+  /** Sent into the session as the person's words when it fires; empty for none. */
+  prompt: string;
+}
+
 export interface SessionRecap {
   summary: string;
   suggestions?: SessionRecapSuggestion[];
@@ -354,10 +364,31 @@ export interface SpawnedSubagentState {
   has_output: boolean;
 }
 
+/** One open tab of a session's browser, as `browser-tabs` lists it. */
+export interface SessionBrowserTab {
+  target: string;
+  title: string;
+  url: string;
+  host: string;
+  /** Who holds it (a TypeId); '' = nobody. */
+  owner: string;
+  /** This session holds it. */
+  mine: boolean;
+  /** What a person calls another holder ("WhatsApp Web"); '' when it is this session's or nobody's. */
+  owner_name: string;
+}
+
+export interface SessionBrowserTabs {
+  browser: string;
+  tabs: SessionBrowserTab[];
+}
+
 export interface IAgenticProcess extends IEntity {
   instruction_content?: string;
   asset_ref?: string;
   workdir?: string | null;
+  /** The browser tab this session works in (a `BrowserTab` id); null when none was given. */
+  browser_tab?: string | null;
   context_data?: Record<string, unknown>;
   /** The `Deployment` this run was launched through (`Deployment.launch`);
    *  null for a process not spawned from an Agent. */
@@ -372,6 +403,10 @@ export interface IAgenticProcess extends IEntity {
   readonly dismissed?: boolean;
   /** Listed in the "Needs you" menu (backend-stored beside ``status``). */
   readonly needs_you?: boolean;
+  /** ``closed`` with its last turn unfinished (an exit, a tab close, a typed quit). */
+  readonly turn_cut?: boolean;
+  /** When the person's waiting reminder fires (ISO), or null. */
+  readonly reminder_at?: string | null;
   /** Where the session stands and what could come next, while it needs its person. */
   readonly recap?: SessionRecap | null;
   /** ``status === working`` — kept on the wire for older readers. */
@@ -442,9 +477,7 @@ export interface IAgenticProcess extends IEntity {
   /** Compatibility projection: false when the backend naming state protects this name. */
   auto_rename?: boolean;
   readonly naming_state?: SessionNameState | null;
-  /** Last view mode this session was viewed in (`vibe|standard|advanced|dev`).
-   *  Per-session memory: opening the session applies it. Written only through
-   *  `viewModeMemory` under `VIEW_MODE_STORE` (default: on a mode switch). */
+  /** Backend-owned presentation. Ordinary entity saves never change it. */
   last_mode?: string | null;
   /**
    * Derived: true when the worker is ready for a new user prompt.
@@ -742,6 +775,8 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     enableAssistant?: boolean;
     /** String TypeIds stamped onto the process's `shared_context_entities`. */
     sharedContextEntities?: string[];
+    /** What an entry is for: its sidecar data, by TypeId string. Stamped with it, before the worker starts. */
+    sharedContextEntityData?: Record<string, Record<string, unknown>>;
     /** Discriminator stamped on the new process (e.g. ProcessKind.Conversation). */
     processType?: ProcessKind;
     /** Attachment key stamped onto `target_typeid_str` — entity-scoped
@@ -769,6 +804,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
         ...(opts.workerType ? { workerType: opts.workerType } : {}),
         ...(opts.enableAssistant ? { loadFlowpadAssistant: true } : {}),
         ...(opts.sharedContextEntities?.length ? { sharedContextEntities: opts.sharedContextEntities } : {}),
+        ...(opts.sharedContextEntityData ? { sharedContextEntityData: opts.sharedContextEntityData } : {}),
         ...(opts.processType ? { processType: opts.processType } : {}),
         ...(opts.target ? { targetVfsPath: opts.target } : {}),
         ...headlessOutput(ptyMode),
@@ -1144,16 +1180,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   auto_rename: boolean = true;
   readonly naming_state: SessionNameState | null;
 
-  /**
-   * The view mode this session was last seen in — per-SESSION mode memory.
-   *
-   * Mode used to be one global preference (plus a per-project `last_mode`), so
-   * switching to Terminal repainted every open session, not the one in hand.
-   * The mode is a property of the session you are looking at: opening a session
-   * applies this. Null until the policy mints it — written only through
-   * `viewModeMemory` (`ts_sdk/src/tabs/view-mode-memory.ts`) under
-   * `VIEW_MODE_STORE`, whose default is: on a mode switch, never on an open.
-   */
+  /** Backend-owned session presentation, updated atomically with the tab on a switch. */
   last_mode: string | null = null;
 
   /** Backend-owned lifecycle status. */
@@ -1218,6 +1245,14 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   dismissed?: boolean;
   /** Listed in the "Needs you" menu (stored beside ``status`` by the backend). */
   needs_you?: boolean;
+  /** ``closed`` with its last turn unfinished. */
+  turn_cut?: boolean;
+  /** When the person's waiting reminder fires (ISO), or null: "Remind me" in the "Needs you" menu. */
+  reminder_at?: string | null;
+  /** The person's reminder fired: on top of "Needs you" until they dismiss or open it. */
+  remind_due?: boolean;
+  /** The session runs on the hub (a deployed agent's): actions here relay there; "Remind me" is not offered. */
+  hub_route?: boolean;
   /** Where the session stands and what could come next (a `session.recap` value), while it needs its person. */
   recap?: SessionRecap | null;
 
@@ -1337,6 +1372,30 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
 
   /** Process-local worker hook intent, persisted by the backend. */
   process_hook_events: HookEventType[] = [];
+
+  /** The browser tab this session works in (a `BrowserTab` id); null when none was given. */
+  browser_tab: string | null = null;
+
+  /** Give this session a tab: an open one (`target`, its id in the browser), a held row (`tab`), a new one
+   *  (`newUrl`, '' = blank) — or none at all (no argument). Its browser tools move there on their next call. */
+  async useTab(choice: { tab?: string; target?: string; newUrl?: string } = {}): Promise<string | null> {
+    const body =
+      choice.newUrl !== undefined
+        ? { new: choice.newUrl }
+        : choice.target
+          ? { target: choice.target }
+          : choice.tab
+            ? { tab: choice.tab }
+            : {};
+    const { browser_tab } = await this.post<{ browser_tab: string | null }>('use-tab', body);
+    this.browser_tab = browser_tab;
+    return browser_tab;
+  }
+
+  /** The session's browser and its open tabs, each with who holds it: what the tab card lists. */
+  async browserTabs(): Promise<SessionBrowserTabs> {
+    return this.get<SessionBrowserTabs>('browser-tabs');
+  }
 
   async setHook(event: HookEventType): Promise<boolean> {
     const response = await this.post<{ changed: boolean }>('set-hook', { event });
@@ -1861,6 +1920,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     this.resolved_llm_endpoint_typeid = entity.resolved_llm_endpoint_typeid ?? null;
     this.process_type = entity.process_type ?? null;
     this.shell_id = entity.shell_id;
+    this.browser_tab = entity.browser_tab ?? null;
     this.visible = entity.visible;
     // Default true so an entity that predates the field (or any caller that
     // doesn't set it) behaves exactly as today (PTY). Only an explicit `false`
@@ -1899,6 +1959,9 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     if ('recap' in wire) this.recap = wire.recap ?? null;
     if ('pending_user_input' in wire) this.pending_user_input = wire.pending_user_input ?? null;
     if ('worker_status_detail' in wire) this.worker_status_detail = wire.worker_status_detail ?? null;
+    if ('reminder_at' in wire) this.reminder_at = wire.reminder_at ?? null;
+    if ('remind_due' in wire) this.remind_due = wire.remind_due ?? false;
+    if ('hub_route' in wire) this.hub_route = wire.hub_route ?? false;
   }
 
   // NOTE: project_id projection moved server-side. The base Python
@@ -2018,12 +2081,7 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
     if (isSessionError(this.status)) return new Error('Process failed');
     if (this.status === 'error.turn.timeout') return new Error('Process timed out');
     if (statusFamily(this.status) === 'error') return new Error('Process error');
-    switch (this.status) {
-      case SessionStatus.READY_INTERRUPTED:
-        return new Error('Process was terminated');
-      default:
-        return null;
-    }
+    return isInterrupted(this.status) ? new Error('Process was terminated') : null;
   }
 
   /** Start a headless turn without trusting a terminal status from its predecessor. */
@@ -3019,6 +3077,22 @@ export class AgenticProcess extends APIEntity<AgenticProcess> {
   /** The person reviewed this session: it leaves the "Needs you" menu; its status is unchanged. */
   async dismiss(): Promise<void> {
     await this.post('dismiss');
+  }
+
+  /** "Remind me": off the "Needs you" menu now, back at `at` (ISO), with `prompt` (optional) sent first. Replaces the waiting one. */
+  async remind(at: string, prompt?: string): Promise<SessionReminder> {
+    return this.post<SessionReminder>('remind', { at, ...(prompt ? { prompt } : {}) });
+  }
+
+  /** The person's waiting reminder on this session, or null. */
+  async reminder(): Promise<SessionReminder | null> {
+    const actionInfo = new ActionInfo('reminder', AgenticProcess.type, this.id, 'GET');
+    return (await dataManager.callAction<void, SessionReminder | null>(actionInfo)) ?? null;
+  }
+
+  /** Remove the person's waiting reminder. */
+  async cancelReminder(): Promise<void> {
+    await this.post('remind-cancel');
   }
 
   async cancelPrompt(): Promise<void> {

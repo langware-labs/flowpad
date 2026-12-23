@@ -1,6 +1,7 @@
+import { useCopied } from '@src/components/ui/copy-button';
 import { t } from '@lingui/core/macro';
 import { Check, Copy, X } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { isImagePath } from '@sdk';
 import { withStateKey } from '@sdk/page-state';
@@ -75,7 +76,7 @@ const FRAME_BUTTON =
  * with a transform or overflow clip (a terminal pane, a chat bubble) can't trap it.
  */
 export function MediaLightbox({ url, name, onClose }: MediaLightboxProps) {
-  const [copied, setCopied] = useState(false);
+  const { copied, flash } = useCopied();
   const isVideo = isVideoPath(name);
 
   useEffect(() => {
@@ -96,12 +97,11 @@ export function MediaLightbox({ url, name, onClose }: MediaLightboxProps) {
       // ClipboardItem takes the Promise<Blob>, so write() runs inside the click
       // gesture while the PNG is still being produced.
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': imageAsPng(url) })]);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
+      flash();
     } catch {
       notify.error({ title: t`Clipboard not updated`, message: t`The image could not be copied to the clipboard.` });
     }
-  }, [url]);
+  }, [url, flash]);
 
   return createPortal(
     <div
@@ -130,7 +130,7 @@ export function MediaLightbox({ url, name, onClose }: MediaLightboxProps) {
               data-testid="media-lightbox-copy"
               className={FRAME_BUTTON}
             >
-              {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied ? <Check className="h-3.5 w-3.5 text-green-500" /> : <Copy className="h-3.5 w-3.5" />}
               {copied ? t`Copied` : t`Copy`}
             </button>
           )}

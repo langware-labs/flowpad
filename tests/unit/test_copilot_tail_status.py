@@ -69,3 +69,38 @@ async def test_native_pty_bookkeeping_preserves_turn_status(tmp_path, monkeypatc
     response = await process.get_status()
     assert response.data["worker_status"] == status
     assert response.data["busy"] is busy
+
+
+def _tool(event: str, call_id: str) -> dict:
+    return {"type": f"tool.execution_{event}", "data": {"toolCallId": call_id}}
+
+
+_PROMPT = [{"type": "user.message", "data": {"content": "hi"}}, {"type": "assistant.turn_start", "data": {}}]
+_ASKS_A_TOOL = {"type": "assistant.message", "data": {"content": "", "toolRequests": [{"toolCallId": "a"}]}}
+_ABORT, _END, _SHUTDOWN = {"type": "abort", "data": {}}, {"type": "assistant.turn_end"}, {"type": "session.shutdown"}
+
+
+@pytest.mark.parametrize("tail,status", [
+    ([_ASKS_A_TOOL, _tool("start", "a"), _ABORT, _END], WorkerStatus.INTERRUPTED),
+    ([_ASKS_A_TOOL, _tool("start", "a"), _ABORT, _END, _SHUTDOWN], WorkerStatus.INTERRUPTED),
+    ([_ASKS_A_TOOL, _tool("start", "a"), _END, _SHUTDOWN], WorkerStatus.INTERRUPTED),
+    ([_END, _SHUTDOWN], WorkerStatus.INTERRUPTED),
+    ([_END, {"type": "session.error", "data": {}}, _SHUTDOWN], WorkerStatus.ERROR),
+    ([_ASKS_A_TOOL, _tool("start", "a"), _tool("complete", "a"), _END, _SHUTDOWN], WorkerStatus.INTERRUPTED),
+    # Every step closes with turn_end: after a tool returned, the next step follows.
+    ([_ASKS_A_TOOL, _tool("start", "a"), _tool("complete", "a"), _END], WorkerStatus.THINKING),
+    ([{"type": "assistant.message", "data": {"content": "hello"}}, _END, _SHUTDOWN], WorkerStatus.COMPLETE),
+    ([{"type": "result", "exitCode": 143}], WorkerStatus.INTERRUPTED),
+], ids=["stop", "killed-chat", "killed-terminal", "stopped-while-thinking", "failed", "killed-between-steps",
+        "between-steps", "finished", "killed-result"])
+def test_a_cut_turn_is_told_from_a_finished_one(tmp_path, tail, status):
+    path = tmp_path / "events.jsonl"
+    path.write_text("\n".join(json.dumps(e) for e in [*_PROMPT, *tail]) + "\n")
+    assert copilot_tail_status(path) == status
+
+
+@pytest.mark.parametrize("before,after", [("working", "ready.done"), ("ready", "ready"), ("starting", "starting")])
+async def test_a_terminal_back_at_its_prompt_ends_only_a_running_turn(before, after):
+    process = AgenticProcess(id=mint_uuid(), worker_type=WorkerType.COPILOT, status=before, pty_mode=True)
+    await process.follow_worker(WorkerStatus.IDLE)
+    assert process.status == after

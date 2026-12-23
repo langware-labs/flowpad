@@ -14,7 +14,8 @@ A project's lw is its statement docs: plain markdown docs holding fenced YAML bl
     ```
 
 * A **statement** is architecture: one sentence that is true by design. ``issues`` are the
-  violations found in today's code; none means it passes. It has no id.
+  violations found in today's code; none means it passes. ``exceptions`` are the cases its owner
+  allows. It has no id.
 * A **requirement** is implementation: one sentence of what must be built. Requirements are a
   list of the statements block they implement.
 * A ``test_debug`` block is what tagit writes in a rules doc: the tests the rules are bound to
@@ -72,6 +73,15 @@ def split_about(value: str) -> tuple[str, Optional[int]]:
     return (found.group(1), int(found.group(2))) if found else (value, None)
 
 
+def _files(value: list[str]) -> list[str]:
+    for item in value:
+        path, line = split_about(item)
+        _inside_the_project(path)
+        if line == 0:
+            raise ValueError("a line starts at 1")
+    return value
+
+
 class LwSiteSpec(DataSpec):
     """A test the rules are bound to, relative to the project root."""
 
@@ -82,6 +92,22 @@ class LwSiteSpec(DataSpec):
     note: Optional[str] = None
 
     _rel_path = field_validator("rel_path")(classmethod(lambda cls, v: _inside_the_project(v)))
+
+
+class ExceptionSpec(DataSpec):
+    """A case the statement's owner allows although it breaks the statement. Not an issue: nothing is to be fixed."""
+
+    spec_kind: ClassVar[str] = "lw.exception"
+
+    #: What is allowed, and when.
+    text: str
+    why: Optional[str] = None
+    #: The files it is about, as a statement's ``about``.
+    about: list[str] = []
+
+    _text = field_validator("text")(classmethod(lambda cls, v: _sentence(v)))
+    _why = field_validator("why")(classmethod(lambda cls, v: v if v is None else _sentence(v)))
+    _about = field_validator("about")(classmethod(lambda cls, v: _files(v)))
 
 
 class StatementSpec(DataSpec):
@@ -96,6 +122,8 @@ class StatementSpec(DataSpec):
     issues: list[str] = []
     #: The files the statement is about: ``path`` or ``path:line``, from the project root.
     about: list[str] = []
+    #: The cases its owner allows. A statement with exceptions still passes.
+    exceptions: list[ExceptionSpec] = []
 
     @model_validator(mode="before")
     @classmethod
@@ -109,16 +137,7 @@ class StatementSpec(DataSpec):
 
     _text = field_validator("text")(classmethod(lambda cls, v: _sentence(v)))
     _issues = field_validator("issues")(classmethod(lambda cls, v: [_sentence(i) for i in v]))
-
-    @field_validator("about")
-    @classmethod
-    def _about(cls, value: list[str]) -> list[str]:
-        for item in value:
-            path, line = split_about(item)
-            _inside_the_project(path)
-            if line == 0:
-                raise ValueError("a line starts at 1")
-        return value
+    _about = field_validator("about")(classmethod(lambda cls, v: _files(v)))
 
 
 class RequirementSpec(DataSpec):

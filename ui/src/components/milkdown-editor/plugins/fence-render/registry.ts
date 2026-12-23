@@ -52,14 +52,25 @@ export interface FenceRenderContext {
    * markdown serializer emits the newline before the closing fence), so a
    * renderer built on a real serializer — `yaml`'s `toString()` always
    * terminates with one — can hand its output over as-is.
+   *
+   * `from` is the source the card made the edit on. A card can be older than its
+   * block: the file was just rewritten on disk, or the YAML on the Code tab does not
+   * parse and the last good card is still on screen. Then nothing is written, the
+   * card is drawn again, and the answer is `false`: writing would put the old block
+   * back over the newer text.
    */
-  commit(nextSource: string): void;
+  commit(nextSource: string, from: string): boolean;
   /**
    * Put keyboard focus back in the document. For an edit made with a control
    * that then disappears (a delete button): without it focus is left nowhere,
    * and undo, which the document owns, does not reach the edit.
    */
   focusDocument?(): void;
+  /**
+   * What the renderer wants to find again the next time this block is drawn: what is
+   * open, what is half-typed. Lives as long as the block's view; never written to the document.
+   */
+  memory?: Map<string, unknown>;
   /**
    * Which of the renderer's extra views to draw (a `FenceView.id` from its
    * `chrome`), or `undefined` for the main one.
@@ -112,6 +123,8 @@ export interface FenceRenderer {
    * the row the last good render left.
    */
   chrome?(code: string): FenceChrome;
+  /** The source with the block's tag changed to `tag`. Absent: the tag chip is only a label. */
+  retag?(code: string, tag: string): string;
 }
 
 const RENDERERS = new Map<string, FenceRenderer>();

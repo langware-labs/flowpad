@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from flow_sdk.builtin import project_setup, readiness, webapp_setup
+from flow_sdk.builtin import project_setup, source_requirements, webapp_setup
 from flow_sdk.builtin.asset_setup import AssetSetup
 from flow_sdk.builtin.wizard import Wizard
 from flow_sdk.core.setup import derive, setup_tree
@@ -119,7 +119,7 @@ def project(tmp_path, monkeypatch):
     monkeypatch.setattr(op_runner, "_source_step", source_step)
     monkeypatch.setattr(project_setup, "collect_requirements", collect)
     monkeypatch.setattr(project_setup, "project_sources", sources_of)
-    monkeypatch.setattr(readiness, "driver_of", driver_of)
+    monkeypatch.setattr(source_requirements, "driver_of", driver_of)
     monkeypatch.setattr(Wizard, "by_name", by_name)
     monkeypatch.setattr(AssetSetup, "get_all", all_setups)
     monkeypatch.setattr(ProjectTree, "_webapps", webapps)
@@ -371,7 +371,7 @@ async def test_a_stage_that_provides_the_credential_is_not_preceded_by_it(projec
 
     monkeypatch.setattr(project_setup, "collect_requirements", collect)
     monkeypatch.setattr(project_setup, "project_sources", sources_of)
-    monkeypatch.setattr(readiness, "driver_of", driver_of)
+    monkeypatch.setattr(source_requirements, "driver_of", driver_of)
     monkeypatch.setattr(Wizard, "by_name", by_name)
     tree = await ProjectTree(project).load()
     node = tree.nodes

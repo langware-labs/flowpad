@@ -43,8 +43,8 @@ class AssetEditor(StrEnum):
     CHART = "chart"
     DECK_TEMPLATE = "deck_template"
     DECK = "deck"
-    SPREADSHEET = "spreadsheet"  # CSV (editable) / XLSX (read-only) grid
-    DOCUMENT_FILE = "document_file"  # .docx / .txt read-only preview
+    SPREADSHEET = "spreadsheet"  # CSV grid / XLSX workbook editor
+    DOCUMENT_FILE = "document_file"  # .docx editor / .txt view
     AGENT_TRACE = "agent_trace"
     DYNAMIC_WORKFLOW = "dynamic_workflow"
     USAGE_REPORT = "usage_report"
@@ -74,7 +74,7 @@ class AssetEditor(StrEnum):
     VIDEO = "video"
     AUDIO = "audio"
     PDF = "pdf"
-    DOCX = "docx"  # a .docx, rendered read-only to HTML by mammoth
+    DOCX = "docx"  # any .docx by path, in the Word editor
     ARCHIVE = "archive"  # a .zip, browsed as the folder it extracts to (a temp copy)
     ICS = "ics"  # an iCalendar file (a meeting invite), shown as its events
     VALUE = "value"  # a .value.json: one DataSpec value, shown by its kind's viewer

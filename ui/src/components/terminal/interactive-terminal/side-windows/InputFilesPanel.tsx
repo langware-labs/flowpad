@@ -1,10 +1,7 @@
 import { type TypeId, isImagePath } from '@sdk';
-import { fsStore } from '@sdk';
 import { openExternalFromComputeNode } from '@sdk/entities/compute-node';
 import {
-  Check,
   ClipboardPaste,
-  Copy,
   ExternalLink,
   File,
   FolderSearch,
@@ -14,11 +11,13 @@ import {
 } from 'lucide-react';
 import React, { useState, useEffect } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Button } from '@src/components/ui/button';
-import { useCopied } from '@src/components/ui/copy-button';
+import { Button, buttonVariants } from '@src/components/ui/button';
+import { CopyButton } from '@src/components/ui/copy-button';
 import { Dialog, DialogContent } from '@src/components/ui/dialog';
 import { useFS } from '@src/hooks/useFS';
+import { useFileDrop } from '@src/components/conversation/file-drop';
 import { cn } from '@src/lib/utils';
+import { uploadFilesToDir } from '@src/utils/upload-to-input-dir';
 
 interface InputFilesPanelProps {
   computeNodeTypeId: TypeId;
@@ -60,13 +59,16 @@ const RowAction: React.FC<RowActionProps> = ({ label, title = label, icon: Icon,
 
 const CopyPathAction: React.FC<{ name: string; path: string }> = ({ name, path }) => {
   const { t } = useLingui();
-  const { copied, copy } = useCopied();
   return (
-    <RowAction
-      label={t`Copy path of ${name}`}
+    <CopyButton
+      value={path}
+      className={cn(
+        buttonVariants({ variant: 'ghost', size: 'icon' }),
+        'h-6 w-6 shrink-0 opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100',
+      )}
+      aria-label={t`Copy path of ${name}`}
       title={t`Copy path: ${path}`}
-      icon={copied ? Check : Copy}
-      onClick={() => void copy(path)}
+      stopPropagation
     />
   );
 };
@@ -87,7 +89,6 @@ export const InputFilesPanel: React.FC<InputFilesPanelProps> = ({
   const fsRef = React.useRef(fs);
   fsRef.current = fs;
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
-  const [isDragOver, setIsDragOver] = useState(false);
   const [deletingPath, setDeletingPath] = useState<string | null>(null);
 
   const browseResult = fs?.browse(inputDirAbsPath);
@@ -107,28 +108,12 @@ export const InputFilesPanel: React.FC<InputFilesPanelProps> = ({
     fs.invalidate(inputDirAbsPath, 'browse');
   };
 
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragOver(true);
-  };
-
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.stopPropagation();
-    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-      setIsDragOver(false);
-    }
-  };
-
-  const handleDrop = async (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragOver(false);
-    const files = Array.from(e.dataTransfer.files);
-    if (!files.length) return;
-    const uploads = await fsStore.getState().uploadFiles(computeNodeTypeId, inputDirAbsPath, files);
-    await Promise.all(uploads.map((u) => u.waitForCompletion()));
-  };
+  // Its own box: a file dropped here goes to the folder, not into the chat beside it.
+  const dir = { abs_path: inputDirAbsPath, compute_node_id: computeNodeTypeId.toString() };
+  const { dragging, dropProps } = useFileDrop((files) => void uploadFilesToDir(dir, files), {
+    enabled: true,
+    ownBox: true,
+  });
 
   const handleDelete = async (path: string) => {
     if (!fs) return;
@@ -142,12 +127,8 @@ export const InputFilesPanel: React.FC<InputFilesPanelProps> = ({
 
   return (
     <div
-      className={`flex flex-1 flex-col overflow-hidden transition-colors ${isDragOver ? 'bg-muted/40 ring-1 ring-inset ring-primary/40' : ''}`}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={(e) => {
-        void handleDrop(e);
-      }}
+      className={`flex flex-1 flex-col overflow-hidden transition-colors ${dragging ? 'bg-muted/40 ring-1 ring-inset ring-primary/40' : ''}`}
+      {...dropProps}
     >
       <div className="flex items-center justify-between border-b px-3 py-2">
         <span className="text-sm font-medium">

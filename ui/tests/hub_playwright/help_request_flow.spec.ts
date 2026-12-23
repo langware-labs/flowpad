@@ -57,24 +57,9 @@ async function ask(title: string): Promise<{ conv: string; task: string }> {
   return { conv, task };
 }
 
-const formAtt = (formId: string, check: boolean, q = '') => ({
-  attachment_type: 'type_id',
-  data: `message_form-${formId}`,
-  prompt_preview: JSON.stringify({
-    form_id: formId,
-    title: q || 'Does it work now?',
-    fields: [
-      check
-        ? { id: 'help_result', label: 'Does it work now?', type: 'buttons', options: ['Works', 'Still happening'] }
-        : { id: 'help_answer', label: q, type: 'long_text' },
-    ],
-  }),
-});
-
-async function send(inst: InstanceConfig, conv: string, text: string, attachment?: object) {
+async function send(inst: InstanceConfig, conv: string, text: string) {
   const form = new FormData();
   form.append('message', text);
-  if (attachment) form.append('attachment', JSON.stringify([attachment]));
   await fetch(`${inst.backendUrl}/api/v1/graph/conversation/${conv}/add_message`, { method: 'POST', body: form });
 }
 
@@ -91,7 +76,7 @@ test.describe.configure({ mode: 'serial' });
 /** One page per person for the whole file: a cold load of the dev bundle alone takes most of a test's
  *  budget, so after the first load a test moves in the app (router URL change), as a person clicking would. */
 const pages = new Map<string, Page>();
-const NAMES = ['printer', 'vpn', 'mail', 'chat', 'editor'] as const;
+const NAMES = ['printer', 'chat', 'editor'] as const;
 const requests: Record<string, { conv: string; task: string }> = {};
 let shared: Browser | null = null;
 
@@ -122,16 +107,6 @@ async function gotoConversation(page: Page, conv: string) {
   await openConversationFromStrip(page, conv);
 }
 
-/** The asker's 🙋 row for this request (the popover lists every request waiting on her). */
-async function askedRow(page: Page, task: string) {
-  await page.keyboard.press('Escape');
-  const button = page.getByTestId('vibe-assign-task');
-  // Before its list loads the button opens "Ask for help": click once a request waits on her.
-  await expect(button).not.toHaveAttribute('data-needs-me', '0');
-  await button.click();
-  return page.getByTestId(`vibe-help-task-${task}`);
-}
-
 test.beforeAll(async ({ browser }) => {
   await assertPreconditions();
   shared = browser;
@@ -146,59 +121,30 @@ for (const name of NAMES) {
   });
 }
 
-test('Fixed → Works: the helper acts, the asker confirms from 🙋, both see it done', async () => {
+test('Done asks the helper for a closing line; the asker reads it and both see it done', async () => {
   const { conv, task } = requests['printer'];
   const bob = await person(BOB);
   await gotoConversation(bob, conv);
-  // Next step: one obvious action for the helper. What is expected: "Your turn".
   await expect(bob.getByTestId('help-turn-chip')).toHaveAttribute('data-turn', 'mine');
-  await expect(bob.getByTestId('help-request-bar')).toContainText('Alice asked you for help');
-  await noStatusPosts(bob);
+  // A plain task's row: no help-only buttons.
+  await expect(bob.getByTestId('help-fixed')).toHaveCount(0);
+  await expect(bob.getByTestId('help-need-info')).toHaveCount(0);
   await shot(bob, '1-bob-your-turn');
 
-  await bob.getByTestId('help-fixed').click();
-  await expect(bob.getByTestId('help-turn-chip')).toHaveAttribute('data-turn', 'theirs');
-  await expect(bob.getByTestId('help-turn-chip')).toContainText('Waiting for Alice');
-  await expect(bob.getByTestId('help-request-bar')).toHaveCount(0); // nothing waits on bob now
-  await shot(bob, '2-bob-waiting');
-
-  // The asker: 🙋 says what is asked of her, and the answer is one click there.
-  const alice = await person(ALICE);
-  const row = await askedRow(alice, task);
-  await expect(row.getByTestId('help-ask-check')).toContainText('asks you to check the fix');
-  await shot(alice, '3-alice-popover');
-  await row.getByTestId('help-answer-works').click();
+  await bob.getByTestId('task-status-done').click();
+  await expect(bob.getByTestId('task-done-prompt')).toContainText('how it ended');
+  expect(await statusOf(BOB, task)).toBe('to_do');
+  await shot(bob, '2-bob-done-prompt');
+  await bob.getByTestId('task-done-line').first().click();
   await expect(bob.getByTestId('help-turn-chip')).toHaveAttribute('data-turn', 'done');
   await noStatusPosts(bob);
-  await shot(bob, '4-bob-done');
-  expect(await statusOf(BOB, task)).toBe('done');
-});
+  await shot(bob, '3-bob-done');
 
-test('Still happening gives the turn back to the helper', async () => {
-  const { conv, task } = requests['vpn'];
-  await send(BOB, conv, 'Fixed — please check', formAtt(crypto.randomUUID(), true));
-  await until(async () => (await statusOf(ALICE, task)) === 'waiting_reply', 'alice sees waiting_reply');
+  await until(async () => (await statusOf(ALICE, task)) === 'done', 'alice sees it done');
   const alice = await person(ALICE);
-  await (await askedRow(alice, task)).getByTestId('help-answer-still').click();
-  await until(async () => (await statusOf(BOB, task)) === 'to_do', 'bob has it back');
-  const bob = await person(BOB);
-  await gotoConversation(bob, conv);
-  await expect(bob.getByTestId('help-turn-chip')).toHaveAttribute('data-turn', 'mine');
-  await expect(bob.getByTestId('help-request-bar')).toBeVisible();
-  await shot(bob, '5-bob-back-to-him');
-});
-
-test('Need info: the question is what the asker sees in 🙋', async () => {
-  const { conv, task } = requests['mail'];
-  const bob = await person(BOB);
-  await gotoConversation(bob, conv);
-  await bob.getByTestId('help-need-info').click();
-  await bob.getByTestId('help-need-info-input').fill('Which mailbox?');
-  await bob.getByTestId('help-need-info-ask').click();
-  await expect(bob.getByTestId('help-turn-chip')).toHaveAttribute('data-turn', 'theirs');
-  const alice = await person(ALICE);
-  await expect((await askedRow(alice, task)).getByTestId('help-ask-info')).toContainText('Which mailbox?');
-  await shot(alice, '6-alice-question');
+  await gotoConversation(alice, conv);
+  await expect(alice.locator('[data-testid^="message-bubble-"]', { hasText: 'Fixed — please check' })).toBeVisible();
+  await shot(alice, '4-alice-reads-the-line');
 });
 
 test('chat alone moves nothing and lights no badge', async () => {

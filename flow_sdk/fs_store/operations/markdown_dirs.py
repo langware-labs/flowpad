@@ -1,142 +1,55 @@
-"""Doc directory discovery — shared by markdown indexer and asset routes.
-
-Lifted from the old ``markdown_record.py`` so consumers can resolve the
-doc-search dirs without instantiating any Record subclass.
+"""Doc folders: which one owns a file, and the document files under a root — shared by
+the markdown indexer and the asset routes.
 """
 from __future__ import annotations
 
-import functools
 import os
-import stat
-import time
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from flow_sdk.assets.scanning import is_in_doc_dir
 from flow_sdk.fs_store.gitignore import _WALK_IGNORED
 from flow_sdk.instance_settings import get_instance_settings
 
-_DOCS_WALK_MAX_DEPTH = 3
 
+def owning_doc_dir(target: Path) -> Path | None:
+    """The docs folder that owns the resolved path ``target``, or None.
 
-def _find_docs_subdirs(root: Path) -> list[Path]:
-    """All directories named 'docs' under root, capped at _DOCS_WALK_MAX_DEPTH.
-
-    Pruned at the LAST level that can match, not one past it: ``os.walk`` lists
-    a directory before yielding it, so clearing ``dirnames`` only once inside a
-    too-deep directory still lists every one of them. On a Flowpad instance
-    dir (a Claude project whenever a session ran there) that is each
-    ``records/<type>/<id>`` home — 77,815 listings and 5s for the 234 that can
-    hold a ``docs`` dir. The first markdown indexed pays it while its batch
-    holds the SQLite writer lock, so every other writer waited it out.
+    Tried in this order: the user's and the assistant's docs, a ``docs`` folder at most two levels
+    inside a Claude project, the same inside the server's cwd, a folder in ``FLOWPAD_DOC_DIRS``;
+    within a kind the outermost wins. Runs once per indexed file on the event loop, so it looks at
+    the file's own ancestors only: listing the docs folders of every project takes seconds.
     """
-    found: list[Path] = []
-    root_depth = len(root.parts)
-    try:
-        for dirpath, dirnames, _ in os.walk(root, topdown=True):
-            p = Path(dirpath)
-            if p.name == "docs":
-                found.append(p)
-            if len(p.parts) - root_depth >= _DOCS_WALK_MAX_DEPTH - 1:
-                dirnames.clear()
-                continue
-            dirnames[:] = [d for d in dirnames if d not in _WALK_IGNORED]
-    except PermissionError:
-        pass
-    return found
+    from flow_sdk.config import flowpad_assistant_project_root  # noqa: PLC0415
+
+    lineage = [*reversed(target.parents), target]
+
+    def named(folders: Iterable[Path]) -> Path | None:
+        return next((folder for folder in (f.resolve() for f in folders) if folder in lineage), None)
+
+    def inside(is_root: Callable[[Path], bool]) -> Path | None:
+        for docs in (folder for folder in lineage if folder == folder.parent / "docs"):
+            above = docs.parent
+            if is_root(docs) or is_root(above) or (above.name not in _WALK_IGNORED and is_root(above.parent)):
+                return docs
+        return None
+
+    return (
+        named([get_instance_settings().user_docs_dir, flowpad_assistant_project_root() / "docs"])
+        or inside(_is_claude_project)
+        or inside(lambda folder: folder == Path.cwd())
+        or named(Path(extra.strip()) for extra in os.environ.get("FLOWPAD_DOC_DIRS", "").split(":") if extra.strip())
+    )
 
 
-# A directory's mtime is only as fine as its filesystem's clock (1s on HFS+, 2s on
-# FAT). One changed inside that window may change again without its mtime moving,
-# so a listing taken that soon after a change is never reused.
-_COARSE_MTIME_NS = 2_000_000_000
+def _is_claude_project(folder: Path) -> bool:
+    """Whether Claude has run in ``folder`` and scans take it (not a temp or protected one)."""
+    from flow_sdk.assets.types.claude_project_path import encode_claude_project_dir  # noqa: PLC0415
+    from flow_sdk.fs_store.path_utils import is_indexable_project_folder  # noqa: PLC0415
 
-# ``(stamp, names)`` of the last Claude projects listing — see ``_claude_project_names``.
-_project_names: tuple[tuple, tuple[str, ...]] | None = None
-
-
-def _claude_project_names(proj_dir: Path) -> tuple[str, ...]:
-    """Sorted entry names of the Claude projects dir, re-listed only when it changed.
-
-    ``doc_search_dirs`` is asked once per indexed markdown file, and its
-    fingerprint used to LIST this directory every time: 412 entries per file,
-    82,400 for a 200-file index run. Adding, removing or renaming an entry moves
-    the directory's own mtime, so one ``stat`` answers "is the last listing still
-    right" — the names, and so the fingerprint, are exactly what a fresh listing
-    would give. Nothing is kept on a clock: every call stats.
-    """
-    global _project_names
-    try:
-        st = os.stat(proj_dir)
-        if not stat.S_ISDIR(st.st_mode):
-            return ()
-        stamp = (str(proj_dir), st.st_dev, st.st_ino, st.st_mtime_ns)
-        cached = _project_names
-        if cached is not None and cached[0] == stamp:
-            return cached[1]
-        names = tuple(sorted(os.listdir(proj_dir)))
-    except OSError:
-        return ()
-    if time.time_ns() - st.st_mtime_ns > _COARSE_MTIME_NS:
-        _project_names = (stamp, names)
-    return names
-
-
-def _fingerprint() -> tuple:
-    try:
-        projects = _claude_project_names(get_instance_settings().claude_projects_dir)
-    except OSError:
-        projects = ()
-    return (os.getcwd(), os.environ.get("FLOWPAD_DOC_DIRS", ""), projects)
-
-
-@functools.lru_cache(maxsize=4)
-def _doc_search_dirs_cached(_fp: tuple) -> tuple[Path, ...]:
-    dirs: list[Path] = []
-    seen: set[Path] = set()
-
-    def _add(p: Path) -> None:
-        try:
-            rp = p.resolve()
-        except OSError:
-            return
-        if rp in seen or not rp.is_dir():
-            return
-        seen.add(rp)
-        dirs.append(rp)
-
-    _add(get_instance_settings().user_docs_dir)
-
-    try:
-        from flow_sdk.config import flowpad_assistant_project_root
-        _add(flowpad_assistant_project_root() / "docs")
-    except Exception:
-        pass
-
-    try:
-        from flow_sdk.fs_store.indexer.functions._claude_projects import iter_claude_project_paths
-        for real in iter_claude_project_paths():
-            for d in _find_docs_subdirs(real):
-                _add(d)
-            _add(real / "docs")
-            _add(real / ".claude" / "docs")
-    except Exception:
-        pass
-
-    _add(Path(os.getcwd()) / "docs")
-    _add(Path(os.getcwd()) / ".claude" / "docs")
-    for d in _find_docs_subdirs(Path(os.getcwd())):
-        _add(d)
-
-    for extra in os.environ.get("FLOWPAD_DOC_DIRS", "").split(":"):
-        if extra.strip():
-            _add(Path(extra.strip()))
-
-    return tuple(dirs)
-
-
-def doc_search_dirs() -> tuple[Path, ...]:
-    """Return resolved doc search directories. Memoised on an input fingerprint."""
-    return _doc_search_dirs_cached(_fingerprint())
+    sessions = get_instance_settings().claude_projects_dir / encode_claude_project_dir(folder)
+    # Not Path.is_dir: that one raises on a name too long for the file system.
+    return os.path.isdir(sessions) and is_indexable_project_folder(folder)
 
 
 # The Documents tree lists markdown and the read-only document files

@@ -21,6 +21,8 @@ WorkerUnavailableReason = Literal["quota_exhausted", "rate_limited", "budget_use
 _QUOTA_EXHAUSTED_MARKERS = (
     "weekly limit",
     "usage limit",
+    "session limit",
+    "credit balance",
     "credit limit",
     "credits limit",
     "out of credits",

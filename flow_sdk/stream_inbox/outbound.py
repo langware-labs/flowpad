@@ -20,6 +20,8 @@ import logging
 from dataclasses import dataclass, replace
 from typing import Any
 
+from flow_sdk.sources.families import channel_class
+
 logger = logging.getLogger(__name__)
 
 #: How far back to look for the message that names the channel. Every message
@@ -180,7 +182,7 @@ async def _started_target(conversation_id: str, newest) -> ReplyTarget:
         # A channel whose threads are addressed by themselves (a task's thread is the task) answers its
         # own message on the thread — never safe for a channel that writes to people: an email reply to
         # our own message would mail ourselves.
-        if getattr(getattr(driver, "cls", None), "addressed_by_thread", False) and item is not None:
+        if (channel := channel_class(driver.cls if driver is not None else None)) and channel.addressed_by_thread and item is not None:
             return _reply_target(source, item, newest.origin.kind)
         raise ChannelSendUnavailable("no one else has written in this thread yet")
     return ReplyTarget(
@@ -234,9 +236,10 @@ def _reply_target(source, item, channel: str) -> ReplyTarget:
 
 
 async def quoting(target: ReplyTarget, reply_to) -> ReplyTarget:
-    """*target* answering one chosen message (a FlowMessage, or its id) instead of the newest. Only
-    the reference changes: WHO the reply goes to and on which thread stays the target's — quoting our
-    own message on email must still mail the other person."""
+    """*target* answering one chosen message (a FlowMessage, or its id) instead of the newest. The thread
+    stays the target's, and so does WHO it goes to — except where people are a message's recipients
+    (email): there the reply is mailed to whoever the chosen message is with (``_mailed_to``), so ``to``
+    says so and the Cc line is everybody else."""
     from flow_sdk.stream_inbox.reactions import source_item_of  # noqa: PLC0415
 
     item = await source_item_of(reply_to)
@@ -244,7 +247,21 @@ async def quoting(target: ReplyTarget, reply_to) -> ReplyTarget:
         raise ChannelSendUnavailable("the message to reply to did not come through this channel")
     if str(item.data_source_id) != str(target.source.id):
         raise ChannelSendUnavailable("the message to reply to is on another channel")
-    return replace(target, in_reply_to=item.external_id)
+    return replace(target, in_reply_to=item.external_id, to=_mailed_to(target, item) or target.to)
+
+
+def _mailed_to(target: ReplyTarget, item) -> str:
+    """Whom a mail answering ``item`` goes to: its author, or whom we wrote it to when it is ours.
+    Empty on a channel whose people are not its recipients."""
+    from email.utils import getaddresses  # noqa: PLC0415
+
+    from flow_sdk.stream_inbox.conversation_people import copies_people  # noqa: PLC0415
+
+    if not copies_people(target.driver):
+        return ""
+    if item.is_ours(target.source):
+        return next((address for _name, address in getaddresses(list(item.recipients or [])) if address), "")
+    return str(item.author_external_id or "").strip()
 
 
 def outgoing_files(target: ReplyTarget, files) -> tuple:
@@ -270,8 +287,11 @@ async def dispatch_channel_reply(
     reply_to=None,
     files=(),
     agent=None,
+    wait: bool = False,
 ):
-    """Accept a reply and start it. Returns once DISPATCHED. ``item`` is the message this answers;
+    """Accept a reply and start it. Returns once DISPATCHED — or, with ``wait``, once the channel has
+    answered: the outcome (``status``: sent / drafted) or its refusal, for a caller that reports what
+    happened and has nobody watching the conversation (the CLI). ``item`` is the message this answers;
     without it the reply answers the newest message someone else wrote. ``source`` is ``item``'s
     already-loaded row, when the caller holds one.
 
@@ -300,20 +320,32 @@ async def dispatch_channel_reply(
         if not await may_speak(agent, target.source, target.thread_key):
             return ApiFailResponse(message=REPLY_MODE_REFUSAL, status_code=409)
     quote = bool(reply_to) or item is not None
+    accepted = {"accepted": True, "channel": target.channel, "to": target.to}
+    send = _run_send(conversation_id, target, text, files=outgoing, quote=quote)
+    if wait:
+        status, why = await send
+        if why:
+            return ApiFailResponse(message=why, status_code=422)
+        return ApiSuccessResponse(data={**accepted, "status": status})
 
     task = asyncio.create_task(
-        _run_send(conversation_id, target, text, files=outgoing, quote=quote),
+        send,
         name=f"channel_send_{conversation_id[:8]}",
     )
     _INFLIGHT.add(task)
     task.add_done_callback(_INFLIGHT.discard)
 
-    return ApiSuccessResponse(data={"accepted": True, "channel": target.channel, "to": target.to})
+    return ApiSuccessResponse(data=accepted)
 
 
 async def send_to(conversation_id: str, target: ReplyTarget, text: str, *, files: tuple = (), quote: bool = True):
     """*text* (and *files*, the contract's local files) into the conversation, where *target* says —
     the one outbound send. Answers the ``SendOutcome``."""
+    from flow_sdk.stream_inbox.conversation_people import copied  # noqa: PLC0415
+
+    # A reply goes to the one it answers; the conversation's other people are copied where the channel's
+    # people are its recipients (email) -- which is how somebody added here receives it.
+    cc = await copied(target.driver, conversation_id, target.to)
     return await target.driver.send(
         target.source,
         thread_key=target.thread_key,
@@ -324,14 +356,16 @@ async def send_to(conversation_id: str, target: ReplyTarget, text: str, *, files
         in_reply_to=target.in_reply_to,
         files=files,
         quote=quote,
+        **({"cc": ", ".join(cc)} if cc else {}),
     )
 
 
 async def _run_send(
     conversation_id: str, target: ReplyTarget, text: str, *, files: tuple = (), quote: bool = True
-) -> None:
-    """The background half. Never raises — a failed reply must not take down
-    the request that started it, and the worker's own record is the trail."""
+) -> tuple[str, str]:
+    """The send itself: ``(status, "")`` when the channel took it, ``("", why)`` when it did not.
+    Never raises — a failed reply must not take down the request that started it, and the worker's
+    own record is the trail."""
     from flow_sdk.builtin.agentic_process.launch_health import LaunchError  # noqa: PLC0415
     from flow_sdk.stream_inbox.stream_inbox_on_tag import emit_reply_failed  # noqa: PLC0415
 
@@ -345,10 +379,13 @@ async def _run_send(
             outcome.external_id or "?",
             outcome.artifact_id or "-",
         )
+        return outcome.status.value, ""
     except LaunchError as exc:
         logger.error("[channel-send] %s → %s failed: %s", target.channel, target.to, exc.as_dict())
-        emit_reply_failed(target.source, conversation_id, str(exc))
+        why = str(exc)
     except Exception as exc:  # noqa: BLE001
         logger.exception("[channel-send] %s → %s failed", target.channel, target.to)
         # A refusal carries the far end's own words (``HubError.reason``: "WhatsApp refused: …").
-        emit_reply_failed(target.source, conversation_id, str(getattr(exc, "reason", "") or exc))
+        why = str(getattr(exc, "reason", "") or exc)
+    emit_reply_failed(target.source, conversation_id, why)
+    return "", why or "the channel did not take the message"

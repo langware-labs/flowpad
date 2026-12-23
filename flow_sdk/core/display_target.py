@@ -55,11 +55,12 @@ class DisplayTargetNotFound(LookupError):
 
 
 def runs_a_page(target: dict) -> bool:
-    """Whether showing *target* runs a page's script — an app, or an HTML file. Such a target is opened with a
-    state key (`navigate.with_state_key`); anything else (a doc, an entity, a screen) is not."""
+    """Web editors, apps and HTML files run a page with the showing session's state key."""
     path = str(target.get("path") or "").lower()
     kind = target.get("kind")
-    return kind == DisplayTargetKind.APP or (kind == DisplayTargetKind.VFS and path.endswith((".html", ".htm")))
+    return bool(target.get("editor_typeid")) or kind == DisplayTargetKind.APP or (
+        kind == DisplayTargetKind.VFS and path.endswith((".html", ".htm"))
+    )
 
 
 async def resolve_display_target(
@@ -118,6 +119,13 @@ async def resolve_display_target(
             return await _asset_app_payload(entity)
         if entity.get_type() == "service_endpoint":
             return endpoint_target(entity)
+        if entity.get_type() == "artifact":
+            from flow_sdk.builtin.webapp_placement import artifact_routes  # noqa: PLC0415
+
+            if await artifact_routes(str(entity.id)):
+                # A served artifact is RUN, the same as `flow show app <id>`: as an entity it has no
+                # editor (no_editor), and its bare URL would load with no page key.
+                return await _app_payload(str(entity.id))
         if entity.get_type() == "project":
             # A project has no document editor: it opens on its own page, the
             # one its "Open project home" button and its tab land on.
@@ -126,14 +134,14 @@ async def resolve_display_target(
             # A session has no document editor either: it opens as its live
             # session tab, the one its row in the sessions list lands on.
             return await dock_target(f"shell/agentic_process-{entity.id}")
-        return _entity_payload(entity)
+        return await _entity_payload(entity)
 
     if path:
         resolved = canonical_posix_path(os.path.abspath(os.path.expanduser(path)))
         for lookup in _asset_lookup_paths(resolved):
             entity = await Entity.get_by_asset_ref(lookup)
             if entity is not None and getattr(entity, "id", None):
-                return {**_entity_payload(entity), "path": resolved}
+                return {**await _entity_payload(entity), "path": resolved}
         from flow_sdk.fs_store.schema_registry import SchemaRegistry as _SR  # noqa: PLC0415
 
         if discover and _SR.type_for(resolved, placed_only=True):
@@ -149,8 +157,7 @@ async def resolve_display_target(
             except NotAnAsset:
                 rec = None
             if rec is not None and getattr(rec, "id", None):
-                name = getattr(rec, "name", None) or getattr(rec, "title", None) or None
-                return {**entity_target(str(rec.type), str(rec.id), name=name), "path": resolved}
+                return {**await _entity_payload(rec), "path": resolved}
         target = {"kind": DisplayTargetKind.VFS, "path": resolved}
         if os.path.isdir(resolved):
             target["is_dir"] = True  # else it opens as an empty file with its PARENT listed
@@ -184,6 +191,27 @@ def endpoint_target(endpoint, *, name: str | None = None) -> dict:
     if mount is not None:
         payload["route"] = mount
     return payload
+
+
+async def placed_target(placed) -> dict:
+    """The display target for a route shown by its port.
+
+    A route an app owns is shown as that APP (its artifact, else its webapp asset), so the show
+    lands on the tab the app already has; a bare server is shown as the route itself.
+    """
+    from flow_sdk.builtin.faas.micro_app import WebApp  # noqa: PLC0415
+
+    if placed.artifact_id:
+        try:
+            return await _app_payload(placed.artifact_id)
+        except DisplayTargetNotFound:
+            pass  # the route outlived its artifact: the server is still what is on the port
+    micro_app = await WebApp.get_by_id(placed.webapp_id) if placed.webapp_id else None
+    if micro_app is not None:
+        # The server already answers on this port: named as the asset, with nothing brought up.
+        named = endpoint_target(placed, name=micro_app.title or micro_app.name)
+        return {**named, "typeid": str(micro_app.typeid), "micro_app_id": micro_app.id}
+    return endpoint_target(placed)
 
 
 async def _app_payload(artifact_id: str) -> dict:
@@ -443,12 +471,20 @@ def shell_target(shell: Entity) -> dict:
     }
 
 
-def _entity_payload(entity: Entity) -> dict:
-    return entity_target(
-        entity.get_type(),
-        entity.id,
-        name=getattr(entity, "name", None) or getattr(entity, "title", None) or None,
+async def _entity_payload(entity) -> dict:
+    """Use the same ranked editor as a click on the subject, unless it has a native editor."""
+    from flow_sdk.builtin.faas.editors import editors_for  # noqa: PLC0415
+    from flow_sdk.core.asset_editor import editor_for_type  # noqa: PLC0415
+
+    target = entity_target(
+        str(entity.type), str(entity.id), name=getattr(entity, "name", None) or getattr(entity, "title", None) or None,
     )
+    if not editor_for_type(target["type"]):
+        # Discovery may have returned a filesystem record rather than the indexed entity.
+        subject = entity if isinstance(entity, Entity) else await Entity.get_by_typeid(target["typeid"])
+        if subject and (editors := await editors_for(subject)):
+            target["editor_typeid"] = editors[0]["typeid"]
+    return target
 
 
 def dock_url(target: dict, *, port: int, host: str = "localhost") -> str | None:

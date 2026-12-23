@@ -164,6 +164,15 @@ class User(Entity):
     #: The user blocked this contact: never trusted, and a conversation only blocked contacts wrote in is
     #: not listed. PRIVATE and set only by the user (``set_blocked``).
     blocked: bool = APIField(default=False, sharing=Sharing.PRIVATE)
+    #: The Flowpad user this contact may be (``contacts.match``), until the user answers: Match or Not them.
+    match_candidate: str | None = APIField(None, sharing=Sharing.PRIVATE)
+    match_reasons: list[str] = APIField(default_factory=list, sharing=Sharing.PRIVATE)
+    #: The matcher's call at work for this contact.
+    match_call: str | None = APIField(None, sharing=Sharing.PRIVATE)
+    #: Contacts the user said this one is not ("Not them"): never suggested again.
+    match_refused: list[str] = APIField(default_factory=list, sharing=Sharing.PRIVATE)
+    #: When each profile was linked onto this contact by a match, by ``channel:address``: the card's "New".
+    linked_at: dict[str, datetime] = APIField(default_factory=dict, sharing=Sharing.PRIVATE)
     salt_: str | None = EntityField(default=None, sharing=Sharing.PRIVATE)
     hashed_password_: str | None = EntityField(default=None, sharing=Sharing.PRIVATE)
     _unique: ClassVar[list[str]] = ["email"]
@@ -427,8 +436,18 @@ class User(Entity):
     @classmethod
     async def trust_senders(cls, senders: list[tuple]) -> list["User"]:
         """The user trusts whoever wrote under each (sender, name): each becomes a trusted contact (added
-        when new), and everything held from them runs. Answers the contacts; a sender naming nobody is skipped."""
-        return await cls._judge(await cls._contacts_for(senders), trusted=True, blocked=False)
+        when new), and everything held from them runs. Answers the contacts; a sender naming nobody is skipped.
+        A contact who is no Flowpad user starts the matcher (``contacts.match``): who in the book they are."""
+        from flow_sdk.contacts.match import start_match  # noqa: PLC0415
+
+        contacts = await cls._judge(await cls._contacts_for(senders), trusted=True, blocked=False)
+        for contact in contacts:
+            if not contact.user_id:
+                try:
+                    await start_match(contact)
+                except LookupError as exc:  # no matcher block on this Flowpad: trust stands without it
+                    logging.info("contact match not started: %s", exc)
+        return contacts
 
     @classmethod
     async def block_senders(cls, senders: list[tuple]) -> list["User"]:

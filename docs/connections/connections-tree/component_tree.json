@@ -30,7 +30,7 @@
    ],
    "status": "broken",
    "where": [
-    "flow_sdk/core/oauth/provider_registry.py:777"
+    "flow_sdk/core/oauth/provider_registry.py:779"
    ],
    "note": "hub flowpad/plugins/googledrive/config.py SCOPE_GROUPS; Drive is the implicit default group (provider_registry.py group_credentials_name:777)"
   },
@@ -97,7 +97,7 @@
    ],
    "status": "broken",
    "where": [
-    "flow_sdk/core/oauth/provider_registry.py:310",
+    "flow_sdk/core/oauth/provider_registry.py:312",
     "flow_sdk/core/oauth/hub_providers.py:199"
    ],
    "note": "Hub plugin googledrive + desktop LocalOAuthProvider (provider_registry.py). Named for Drive; union_providers drops oauth_groups"
@@ -118,7 +118,7 @@
    ],
    "status": "broken",
    "where": [
-    "flow_sdk/schema/data_spec/credential_spec.py:192"
+    "flow_sdk/schema/data_spec/credential_spec.py:279"
    ],
    "note": "credential.json; declared by credential_service (save, credential_named(declare), declare_oauth). kind oauth has no group"
   },
@@ -138,9 +138,9 @@
    ],
    "status": "broken",
    "where": [
-    "flow_sdk/schema/data_spec/data_driver_spec.py:108",
-    "flow_sdk/builtin/readiness.py:94",
-    "flow_sdk/builtin/data_source.py:2744"
+    "flow_sdk/schema/data_spec/data_driver_spec.py:123",
+    "flow_sdk/builtin/readiness.py:106",
+    "flow_sdk/builtin/data_source.py:2958"
    ],
    "note": "data_driver_spec.py AuthSpec. Two paths to need a connection: A (gdrive, gcs, github_pr, outlook, teams) and C (gmail, slack), read by different code"
   },
@@ -171,14 +171,14 @@
    ],
    "status": "duplicate",
    "where": [
-    "flow_sdk/core/oauth/provider_registry.py:1101",
-    "flow_sdk/builtin/project_setup.py:956",
+    "flow_sdk/core/oauth/provider_registry.py:1103",
+    "flow_sdk/builtin/project_setup.py:1336",
     "flow_sdk/core/connections/specs.py:85",
     "flow_sdk/connections.py:189",
     "flow_sdk/builtin/credential_status.py:261",
     "flow_sdk/builtin/credential_status.py:276"
    ],
-   "note": "Checked five ways, two without the group: project_setup.py:956, core/connections/specs.py:78; unknown grant = covers in one rule, requested scopes in the other"
+   "note": "Checked five ways; the connections list (core/connections/specs.py:78) does it without the group; unknown grant = covers in one rule, requested scopes in the other"
   },
   {
    "id": "scopes_needed",
@@ -194,11 +194,11 @@
    ],
    "status": "duplicate",
    "where": [
-    "flow_sdk/builtin/data_source.py:517",
-    "flow_sdk/builtin/readiness.py:79",
+    "flow_sdk/builtin/data_source.py:537",
+    "flow_sdk/builtin/readiness.py:87",
     "flow_sdk/core/oauth/wanted_scopes.py:62"
    ],
-   "note": "Computed three ways (data_source.py:516, readiness.py:90, wanted_scopes.py:62)"
+   "note": "Computed in three places, all from declared_dependencies (data_source.py:537, readiness.py:87, wanted_scopes.py:62)"
   },
   {
    "id": "connection",
@@ -231,9 +231,9 @@
    ],
    "status": "broken",
    "where": [
-    "flow_sdk/ingest/credentials.py:62"
+    "flow_sdk/ingest/credentials.py:68"
    ],
-   "note": "ingest/credentials.py:62 — C works only if the credential is declared in scope; a Me Gmail has none → 'Add an app password'"
+   "note": "ingest/credentials.py:68 — C works only if the credential is declared in scope; a Me Gmail has none → 'Add an app password'"
   },
   {
    "id": "data_source",
@@ -252,8 +252,8 @@
    ],
    "status": "broken",
    "where": [
-    "flow_sdk/builtin/data_source.py:1374",
-    "flow_sdk/builtin/data_source.py:1935"
+    "flow_sdk/builtin/data_source.py:1446",
+    "flow_sdk/builtin/data_source.py:2134"
    ],
    "note": "data_source.py: _declare_connections only with a project and path A; setup_action refuses a Me source"
   },
@@ -270,7 +270,7 @@
    ],
    "status": "broken",
    "where": [
-    "flow_sdk/builtin/project_setup.py:371"
+    "flow_sdk/builtin/project_setup.py:506"
    ],
    "note": "No flow.json field; is_derived treats every oauth credential as derived, so an authored one is never suggested alone"
   },
@@ -290,12 +290,12 @@
    ],
    "status": "broken",
    "where": [
-    "flow_sdk/builtin/project_setup.py:216",
-    "flow_sdk/core/setup/derive.py:429",
-    "flow_sdk/core/setup/derive.py:142",
-    "flow_sdk/builtin/project_setup.py:561"
+    "flow_sdk/builtin/project_setup.py:234",
+    "flow_sdk/core/setup/derive.py:536",
+    "flow_sdk/core/setup/derive.py:153",
+    "flow_sdk/builtin/project_setup.py:769"
    ],
-   "note": "project_setup.py keys by provider; derive.py:429; optional requirements dropped; connect step has no group"
+   "note": "project_setup.py keys by provider; derive.py:536; optional requirements dropped; connect step has no group"
   },
   {
    "id": "screens",

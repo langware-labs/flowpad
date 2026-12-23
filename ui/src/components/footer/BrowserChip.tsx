@@ -4,15 +4,17 @@ import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@src/components/ui/dropdown-menu';
 import { SegmentedControl } from '@src/components/ui/segmented-control';
+import { Switch } from '@src/components/ui/switch';
 import { useProjectLocation } from '@src/hooks/use-project-location';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useCurrentDock, useNavigationActions } from '@src/navigation/useDockNavigation';
+import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
 import { lucideByName } from '@src/lib/lucide-by-name';
-import { formatDay } from '@src/utils/format-time-ago';
+import { formatDay, formatTimeAgo } from '@src/utils/format-time-ago';
 import { InlineRenameInput } from '@src/components/browseable-tree/InlineRenameInput';
 import { useInlineRename } from '@src/components/browseable-tree/use-inline-rename';
-import { Check, Circle, CircleAlert, CircleCheck, CircleDashed, EyeOff, Globe, MoreHorizontal, Pencil } from 'lucide-react';
+import { Check, Circle, CircleAlert, CircleCheck, CircleDashed, EyeOff, Globe, MoreHorizontal, Pencil, TriangleAlert } from 'lucide-react';
 import { memo, useCallback, useEffect, useState } from 'react';
 
 const POLL_MS = 5000;
@@ -152,6 +154,8 @@ function StateIcon({ browser, testId }: { browser: IBrowser; testId: string }) {
   );
   if (browser.hidden) return mark(EyeOff, t`hidden`);
   if (browser.state === 'failing') return <ErrorChip message={browser.error} />;
+  // Running, but a session reported a page failing in it: a warning, its reason on hover.
+  if (browser.state === 'connected' && browser.error) return mark(TriangleAlert, browser.error, 'text-amber-600');
   if (browser.state === 'connected') return mark(CircleCheck, t`connected`, 'text-green-600 dark:text-green-400');
   if (browser.state === 'ready') return mark(Circle, t`ready`);
   return mark(CircleDashed, browser.needs === 'name' ? t`setup required` : browser.needs === 'extension' ? t`no extension` : t`not installed`);
@@ -165,6 +169,8 @@ function NoBrowser({ session }: { session: SessionBrowserLaunch }) {
       return <Trans>{name} cannot be used by this session's worker. Select a browser it can use.</Trans>;
     case 'setup_required':
       return <Trans>{name} is not set up yet.</Trans>;
+    case 'control_off':
+      return <Trans>Browser control is off. Sessions get no browser and no browser instructions.</Trans>;
     case 'not_on_this_computer':
       return <Trans>{name} is not on this computer. Select another browser.</Trans>;
     default:
@@ -206,7 +212,7 @@ function ErrorChip({ message = '' }: { message?: string }) {
 
 export const smallBtn = 'rounded px-2 py-0.5 text-[11px] border hover:bg-accent';
 const iconBtn = 'shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground';
-const primaryBtn = 'rounded px-2 py-0.5 text-[11px] bg-primary text-primary-foreground';
+export const primaryBtn = 'rounded px-2 py-0.5 text-[11px] bg-primary text-primary-foreground';
 
 /** One browser's row: a profile of the person's, or one of Flowpad's own. Its name is the person's
  *  to edit; the id it names never changes. */
@@ -240,7 +246,8 @@ export function BrowserRow({
   const rename = useInlineRename(browser.name, onRename);
   const Glyph = lucideByName(browser.icon);
   const testId = `browser-row-${browser.id}`;
-  const used = formatDay(browser.last_used);
+  const used = formatTimeAgo(browser.last_used);
+  const usedDay = formatDay(browser.last_used);
   const checks = browser.checks ?? [];
   const action = browser.action;
   return (
@@ -298,7 +305,11 @@ export function BrowserRow({
                 <Trans>this session</Trans>
               </span>
             )}
-            {used && <Trans>used {used}</Trans>}
+            {used && (
+              <span title={usedDay ?? undefined}>
+                <Trans>used {used}</Trans>
+              </span>
+            )}
           </span>
         )
       }
@@ -386,45 +397,58 @@ const BrowserChipBody = memo(function BrowserChipBody({ processId }: { processId
   const [open, setOpen] = useState(false);
   // "All" also lists the browsers the person hid, so one can be shown again.
   const [list, setList] = useState<'active' | 'all'>('active');
-  // Why the last Open / Set up did not open a window, shown until the next one.
+  // Why the last Open / Set up / choice did not happen, shown until the next one.
   const [failure, setFailure] = useState('');
   if (!project || !status) return null;
 
   const state = chipState(status, Date.now());
+  // Browser control is off and nothing gave this session a browser by name: the disabled icon.
+  const disabled = status.session.reason === 'control_off';
+  const control = status.control !== false;
   const browsers = status.browsers ?? [];
   const { session, selected } = status;
   const inUse = browsers.find((b) => b.id === (session.browser || selected));
-  // The person's choice: this computer's selected browser, and the open session's own with it.
-  const pick = async (browser: SessionBrowser) => {
-    await project.setBrowser(browser);
-    if (processId) await project.selectBrowser(processId, browser);
-    await refresh();
-  };
-  const openSetup = async (browser: string) => {
+  const attempt = async (title: string, work: () => Promise<unknown>) => {
     setFailure('');
     try {
+      await work();
+    } catch (error) {
+      setFailure(errorMessage(error, title));
+    }
+  };
+  const change = async (work: () => Promise<unknown>) => {
+    await attempt(t`Could not change the browser`, work);
+    await refresh();
+  };
+  // The person's choice: this computer's selected browser, and the open session's own with it (refused, with
+  // the reason, while that session holds a tab in another one).
+  const pick = (browser: SessionBrowser) =>
+    change(async () => {
+      await project.setBrowser(browser);
+      if (processId) await project.selectBrowser(processId, browser);
+    });
+  const openSetup = (browser: string) =>
+    attempt(t`Could not open the browser`, async () => {
       // A browser set up in a Flowpad tab answers with its setup page.
       const { url } = await project.openBrowser(browser, true);
       if (url) {
         setOpen(false);
         navigation.openDock(DockPointer.forWebUrl(url));
       }
-    } catch (error) {
-      setFailure(error instanceof Error ? error.message : String(error));
-    }
-  };
-  const label = inUse?.name ?? t`No browser`;
+    });
+  const label = disabled ? t`Browser control is off` : (inUse?.name ?? t`No browser`);
   // No matching browser (or one without an icon): still a browser glyph, never the generic document.
   const Icon = inUse?.icon ? lucideByName(inUse.icon) : Globe;
   // The open session has another browser than the selected one: its launch named it, or the
   // person ordered it, or it launched before the selection changed.
   const apart = Boolean(processId && session.browser && session.browser !== selected);
-  const why =
-    session.source === 'launch'
-      ? t`its launch names it`
-      : session.source === 'user'
-        ? t`you chose it for this session`
-        : t`it launched with it`;
+  const why = {
+    user: t`you chose it for this session`,
+    launch: t`its launch names it`,
+    tab: t`it was given a tab there`,
+    selected: t`it launched with it`,
+    none: '',
+  }[session.source];
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -443,7 +467,9 @@ const BrowserChipBody = memo(function BrowserChipBody({ processId }: { processId
           )}
         >
           <span className="relative inline-flex">
-            <Icon className="h-3 w-3" />
+            <Icon className={cn('h-3 w-3', disabled && 'opacity-50')} />
+            {/* Off: the same glyph, struck through. */}
+            {disabled && <span data-testid="footer-browser-off" className="absolute inset-x-[-2px] top-1/2 h-px -rotate-45 bg-current" />}
             {state !== 'idle' && (
               <span
                 className={cn('absolute -end-1 -top-0.5 h-1.5 w-1.5 rounded-full', state === 'live' ? 'bg-green-500' : 'bg-red-500')}
@@ -466,6 +492,16 @@ const BrowserChipBody = memo(function BrowserChipBody({ processId }: { processId
             onChange={setList}
             testId="browser-list"
           />
+          <label className="ms-auto flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            <Trans>Browser control</Trans>
+            <Switch
+              className="h-4 w-7 [&>span]:h-3 [&>span]:w-3 [&>span]:data-[state=checked]:translate-x-3"
+              checked={control}
+              data-testid="browser-control"
+              aria-label={t`Browser control`}
+              onCheckedChange={(on) => void change(() => project.setBrowserControl(on))}
+            />
+          </label>
         </div>
         {failure && (
           <div className="border-t border-red-500/60 bg-red-500/10 px-3 py-1.5 text-[11px]" role="alert" data-testid="browser-open-failed">
@@ -485,7 +521,12 @@ const BrowserChipBody = memo(function BrowserChipBody({ processId }: { processId
               </Trans>
             </span>
             {selected && (
-              <button type="button" className={smallBtn} data-testid="browser-unselect" onClick={() => void project.selectBrowser(processId!, '').then(refresh)}>
+              <button
+                type="button"
+                className={smallBtn}
+                data-testid="browser-unselect"
+                onClick={() => void change(() => project.selectBrowser(processId!, ''))}
+              >
                 <Trans>Use the selected browser</Trans>
               </button>
             )}
@@ -504,12 +545,12 @@ const BrowserChipBody = memo(function BrowserChipBody({ processId }: { processId
                 await project.renameBrowser(b.id, name);
                 await refresh();
               }}
-              onHide={(hidden) => void project.hideBrowser(b.id, hidden).then(refresh)}
+              onHide={(hidden) => void change(() => project.hideBrowser(b.id, hidden))}
               // The setup page opens inside that browser: it names it there and marks it with its id;
               // the list's own poll picks up the name.
               onOpen={() => void openSetup(b.id)}
               onSetUp={() => void openSetup(b.id)}
-              onReset={() => void project.resetBrowser(b.id).then(refresh)}
+              onReset={() => void change(() => project.resetBrowser(b.id))}
             />
           ))}
       </PopoverContent>

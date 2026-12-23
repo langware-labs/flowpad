@@ -11,6 +11,7 @@ from flow_sdk.builtin.project import Project
 from flow_sdk.builtin.wiki import Wiki, WikiEntry
 from flow_sdk.core.entity.entity_model import Entity
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
+from flow_sdk.tags.grammar import split_namespace
 
 from .parser import canonicalize_word
 
@@ -180,10 +181,18 @@ async def _implicit_project_assets(project: Project, canonical: str) -> list[Typ
 
 
 async def resolve(wiki: Wiki, word: str) -> dict[str, Any]:
+    """What ``word`` names in ``wiki``. ``--<ns>--.<word>`` is looked up in the default Wiki of the
+    project that owns ``ns`` instead (``docs/llm_wiki.md``, "Another project's page")."""
     from .run_scope import lookups  # noqa: PLC0415
 
     lk = lookups()
     canonical = canonicalize_word(word)
+    ns, bare = split_namespace(canonical)
+    if ns:
+        owner = await lk.namespace_project(ns)
+        if owner is None or not bare:
+            return _result("missing")
+        wiki, canonical = await lk.default_wiki(owner), bare
     entries = await lk.entries_for(wiki, canonical)
     if entries:
         targets = await _existing_targets(entries)

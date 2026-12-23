@@ -7,10 +7,13 @@ description: >-
   docs, check it against the code today (pass or a list of issues), cross-check
   it with the statements it depends on, and update the `requirements` that
   follow. Statements are the architecture, requirements the implementation.
+  `langit capture <topic>` starts from what is already built: it writes the rules
+  the code and docs already follow as proposed statements, in dependency order,
+  and takes the owner through them one after the other.
   `langit check` validates every block, `langit show <tag>` reads one with what
   it depends on and what depends on it. Ends by bringing the docs index up to date. Triggers on "statement: ...", "S1: ...",
   "let's close the principles one by one", "record this as a statement",
-  "langit", or "check the statements".
+  "capture what we already have as statements", "langit", or "check the statements".
 tags: ''
 eval: 'false'
 version: 1
@@ -20,7 +23,7 @@ version: 1
 
 The owner states the design one sentence at a time. You record each statement,
 check it, and keep everything that depends on it true. You never add a statement
-of your own.
+of your own, except as a proposal the owner asked for (`langit capture`).
 
 The project's statement docs are its **lw** (langware): a collection organised into a dependency
 tree by tags, like software packages. Everything is read and written with the statement commands of `flow tag`, run from
@@ -31,15 +34,17 @@ and needs no running Flowpad.
 
 | Thing | What it is | Fields |
 |---|---|---|
-| **Statement** | Architecture: what is true by design | `text`, `basis` (`stated`, `proven` or `proposed`), `issues` (optional), `about` (optional) |
+| **Statement** | Architecture: what is true by design | `text`, `basis` (`stated`, `proven` or `proposed`), `issues` (optional), `about` (optional), `exceptions` (optional) |
+| **Exception** | A case the owner allows although it breaks the statement | `text`, `why` (optional), `about` (optional) |
 | **Requirement** | Implementation: what must be built | `text` |
 | **Block** | A fenced YAML `statements` block | `tag`, `depends_on` (tags), `statements`, `requirements` (optional) |
 | **Doc** | A plain doc anywhere in the project's docs, holding several blocks | frontmatter `tags`, `depends_on` (optional) |
 
 - A statement has **no id** and **no requirements**. A dependency names a **tag**: a block's or a doc's.
 - A statement with no `issues` **passes**: nothing in the code today violates it. Each issue is one sentence saying what violates it.
+- `exceptions` are granted by the owner only. A case an exception covers is not an issue and needs no requirement. When a violation looks intended, ask in the chat whether it is an exception; never write one the owner did not say, in capture either.
 - `about` lists the files a statement is about: `"flow_sdk/utils/machine_id.py"` or `"flow_sdk/utils/machine_id.py:29"`, relative to the project root.
-- A tag of **another project** is written with its namespace: `--<package>--.<tag>`. Tags of this project are written bare.
+- A tag of **another project** is written with its namespace: `--<package>--.<tag>`, and that project must be in this project's `flow.json` dependencies. Tags of this project are written bare.
 - Requirements are the `requirements` list of the statements block they implement. There is no requirements block.
 - `basis: stated` = the owner said it (green). `basis: proven` = a test or a proven root cause shows it.
   `basis: proposed` = offered for the owner to accept (blue): it becomes `stated` when the owner accepts it,
@@ -65,6 +70,7 @@ requirements:
 | Invocation | What it does |
 |---|---|
 | `langit <topic>`, or the owner asks to record a statement | Start or continue a statements doc (below) |
+| `langit capture <topic>` | Write what is already built as `proposed` statements, then review them with the owner one after the other (Capture, below) |
 | `langit check` | `flow tag check`; report its output |
 | `langit show <tag>` | `flow tag show <tag>`: the block (or, for a doc tag, every block of the doc), then the blocks it depends on, then the blocks that depend on it |
 | `langit tree <tag>` | `flow tag tree <tag>`: the dependency tree under a tag; for a doc tag, the doc's blocks and theirs |
@@ -114,7 +120,7 @@ flow tag put --doc <path to the doc> \
   --json '{"depends_on": ["<tag>"], "statements": [{"text": "…", "basis": "stated", "issues": ["…"]}], "requirements": [{"text": "…"}]}'
 ```
 
-`--json` carries the **whole block** (every statement in it, old and new), not only the new one; a statement or a requirement you leave out is gone. `put` checks the doc before it writes: a refused put prints the reason and writes nothing; fix the block and run it again. Write a block before the blocks that depend on it.
+`--json` carries the **whole block** (every statement in it, old and new), not only the new one; a statement, a requirement or an exception you leave out is gone. `put` prints each exception it removed (`REMOVED an exception of …`): if the owner did not ask for that, put it back at once. `put` checks the doc before it writes: a refused put prints the reason and writes nothing; fix the block and run it again. Write a block before the blocks that depend on it.
 
 To delete a whole block: `flow tag drop --doc <path> --tag <block tag>`. It is refused while another block depends on it; change or remove that one first.
 
@@ -127,17 +133,47 @@ To delete a whole block: `flow tag drop --doc <path> --tag <block tag>`. It is r
 - **To decide:** only when step 3 found a statement whose reason is gone; one line each.
 - **Not done:** only when a step could not run (a command that failed or is not available).
 
+## Capture: start from what already exists
+
+`langit capture <topic>` is for a design that is built but was never stated. You write the rules the code and the docs already follow as `proposed` statements, in dependency order, and the owner then decides each one. It is the owner's ask for proposals and the approval to write them as `proposed`, and only that: capture adds proposed statements, and changes or removes nothing that is already in the doc.
+
+A doc that still has proposed statements is a capture in progress: go straight to the review (step 5). Capture more only when the owner asks.
+
+1. **Read the sources.** What the owner names (files, a doc, the findings of this session); otherwise the code and the docs of the topic. Start with the rules that are already written down (a `CLAUDE.md`, the topic's docs), and read the code they are about. Find or create the doc as in Starting, and read what is already stated.
+2. **Write each rule as one statement.** One sentence saying what is true by design today, with `about` naming where you saw it.
+   - A rule, not an inventory: one statement for "rows live in the instance, never in git", not one per folder.
+   - What exists, not what you would choose: never a fix, a plan or a new design.
+   - A finding is not a statement. "X is stored in two places" is an issue of the statement that says where X is stored.
+   - Most of the code follows a rule and some does not: the rule is the statement, and each place that breaks it is an issue.
+   - The code does one job in two ways and neither is the rule: write both, and name the pair under "To decide".
+   - The code follows no rule at all for a subject: write nothing, and name the subject under "No rule today".
+   - Leave out what is already stated. A rule that contradicts a `stated` statement is not written either: name it under "To decide" (the code disagrees with what the owner stated).
+3. **Order them.** Group the statements in blocks by subject, `<doc tag>.<subject>`. A block depends on the blocks whose statements it builds on: what a thing is, before where it lives, before who may change it. Inside a block the most basic statement is first.
+4. **Check and write.** Check every statement against today (step 2 of "For every statement the owner gives"); that is what gives it its issues. Then put the blocks, a block before the blocks that depend on it, every new statement with `basis: proposed`. Write no requirements: a proposed statement is not decided, so nothing follows from it yet. Run `flow tag check`, then answer:
+   - **Captured:** the doc, and each block in order with its number of statements.
+   - **Today:** how many pass, how many have issues.
+   - **To decide:** each pair that contradicts, one line.
+   - **No rule today:** each subject with no rule and what the code does instead, one line.
+   - **Not checked:** what you could not read.
+5. **Review, one after the other.** In the order of step 3, show the next proposed statement: its number out of the total, its text, its issues, and the requirements that would follow from them. Show one, and wait. The owner's answer is one of:
+   - **Yes:** it becomes `stated`, and its issues become requirements (step 4 of "For every statement the owner gives").
+   - **Other words:** that is a statement the owner gave. Take it through the four steps; it replaces the proposed one.
+   - **No:** put its block without it. When it was the block's last statement, drop the block, after taking its tag out of the blocks that depend on it; name those blocks under "To decide".
+   - **Later:** leave it `proposed` and go on.
+
+   An answer for several at once ("1 to 5 yes", "the whole block") is the owner's to give; do not ask for one. After each answer say in one line what was written, then show the next. When none is left, go to Closing.
+
 ## Rules
 
 - A typed record in a doc (a device, a brand, a provider) is a `card` block, not a statement: `id`, `kind` (a `data_schema` kind) and its fields, checked with `flow cards check` (`docs/glossary.md`, card / index table).
 - **Only the owner's statements go in a `statements` block as `stated`.** Your findings are issues and requirements.
-  A statement of your own goes in only when the owner asks for proposals, as `basis: proposed`; never mark
-  your own statement `stated`.
+  A statement of your own goes in only when the owner asks for proposals (`langit capture`, or in words),
+  as `basis: proposed`; never mark your own statement `stated`.
 - **No edit to a statements doc without the owner's explicit approval of that edit.** Adding, rewording,
   moving or deleting a statement, an issue or a requirement — yours or a reword the owner asked for — is
   first shown in the chat as the exact text, and written only after the owner says yes to it. "Make it
   clear" or "fix it" asks for a new wording to show, not for a write. A proposal approved for discussion is
-  not approved for the doc.
+  not approved for the doc. The one exception is `langit capture`: it writes `proposed` statements, and nothing else, without showing them first.
 - **Record every statement the owner gave.** Before writing, re-read the conversation for statements already
   given (numbered lists, corrections, constraints such as "do not touch X") and record each one — a statement
   left in the chat is lost.
@@ -155,4 +191,4 @@ When the owner says the statements are closed, or the session's changes to the d
 3. When the project has a `docit` skill, run it:
    - docs were **edited**: `docit <the doc paths you changed>`;
    - a doc was **added**: also `docit index`. It reports whether the docs index is stale and writes nothing. Rebuilding the index (`docit index full`) costs model calls and touches other folders, so it is the owner's call: report that it is needed, do not run it unasked.
-4. Report: the doc, the blocks and their tags, how many statements pass and how many have issues, the requirements list, every "To decide" item the owner has not answered, and what the docs step reported (or that it could not run).
+4. Report: the doc, the blocks and their tags, how many statements pass and how many have issues, how many are still `proposed`, the requirements list, every "To decide" item the owner has not answered, and what the docs step reported (or that it could not run).

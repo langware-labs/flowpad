@@ -6,7 +6,7 @@ import { t } from '@lingui/core/macro';
  *   it was stated or proven. What violates the statements today is the block's
  *   Issues tab, the files they are about its References tab, and what must be
  *   built its Requirements tab; each exists only when the block has any, and
- *   carries a counter.
+ *   carries a counter. A statement's exceptions open under it (`lw-exceptions.ts`).
  * - `test_debug` (what tagit writes in a rules doc): the tag, when the rules
  *   were proven, what they depend on and the tests they are bound to, then the
  *   rules as statements.
@@ -26,15 +26,19 @@ import { t } from '@lingui/core/macro';
  * `test_debug` card also asks the tag index where its bound tests are now.
  */
 
-import { Plus, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 
 import { registerFenceRenderer, type FenceChrome, type FenceRenderContext, type FenceRenderer } from '../registry';
 import { ensureBreadcrumbContext, peekBreadcrumbContext } from './breadcrumb-context';
 import { formatSiteLabel } from './breadcrumb-schema';
-import { editable, el, iconMarkup } from './dom';
+import { applyCardEdit } from './card-edit';
+import { ADD_ICON, addButton, editable, el, iconButton, iconMarkup, keepAs, ownDirection } from './dom';
 import { applyLwEdit, type LwEdit } from './lw-edit';
+import { addExceptions, followEdit, syncPanels, type Panel } from './lw-exceptions';
 import {
+  LW_BASES,
   parseLwBlock,
+  type LwBasis,
   type LwBlock,
   type LwBlockKind,
   type LwFileRef,
@@ -42,10 +46,9 @@ import {
   type LwStatement,
   splitAbout,
 } from './lw-schema';
-import { chipRow, siteChip } from './site-chip';
+import { chipRow, fileNameChip, siteChip } from './site-chip';
 import { resolveRelPath } from './source-location';
 
-const ADD_ICON = iconMarkup(Plus);
 const DELETE_ICON = iconMarkup(Trash2);
 
 function section(label: string, body: HTMLElement): HTMLElement {
@@ -75,10 +78,22 @@ function fileChips(statement: LwStatement, root: string | null, ctx: FenceRender
   return chips;
 }
 
-function basisBadge(statement: LwStatement): HTMLElement | null {
+/** A statement's basis. With `pick` (an editable card) the badge is a dropdown that changes it. */
+function basisBadge(statement: LwStatement, pick?: (basis: LwBasis) => void): HTMLElement | null {
   if (!statement.basis) return null;
-  const word = { stated: t`stated`, proven: t`proven`, proposed: t`proposed` }[statement.basis];
-  const badge = el('span', 'lw-card-badge', word);
+  const words = { stated: t`stated`, proven: t`proven`, proposed: t`proposed` };
+  if (pick) {
+    const select = el('select', 'lw-card-badge');
+    select.setAttribute('data-testid', 'lw-basis');
+    select.setAttribute('aria-label', t`Change state`);
+    select.title = t`Change state`;
+    select.dataset.basis = statement.basis;
+    LW_BASES.forEach((basis) => select.appendChild(new Option(words[basis], basis)));
+    select.value = statement.basis;
+    select.addEventListener('change', () => pick(select.value as LwBasis));
+    return select;
+  }
+  const badge = el('span', 'lw-card-badge', words[statement.basis]);
   badge.dataset.basis = statement.basis;
   return badge;
 }
@@ -102,12 +117,7 @@ function issueText(issue: string, root: string | null, ctx: FenceRenderContext):
   const text = el('span', 'lw-card-issue-text');
   let at = 0;
   for (const found of issue.matchAll(LOCATION)) {
-    const file = splitAbout(found[0]);
-    text.append(issue.slice(at, found.index));
-    const name = file.relPath.split('/').at(-1)!;
-    const chip = siteChip('lw-location', formatSiteLabel({ ...file, relPath: name }), resolveRelPath(file.relPath, root, file.line), ctx);
-    chip.title = found[0];
-    text.appendChild(chip);
+    text.append(issue.slice(at, found.index), fileNameChip('lw-location', found[0], root, ctx));
     at = found.index + found[0].length;
   }
   text.append(issue.slice(at));
@@ -240,28 +250,43 @@ function dragByNumber(node: HTMLElement, index: number, edit: (change: LwEdit) =
   });
 }
 
+/** The line between two statements, shown on hover: a click adds one there. */
+function insertLine(index: number, edit: (change: LwEdit) => void): HTMLElement {
+  return iconButton('lw-card-insert', `lw-statement-insert-${index}`, t`Add statement here`, ADD_ICON, () =>
+    edit({ kind: 'add', text: t`New statement`, at: index }),
+  );
+}
+
 /**
  * The Statements view: each sentence and its basis. In an editable host a
- * sentence is click-to-edit, each statement can be deleted (while more than one
- * is left) or dragged to a new place, and a row at the end adds one.
+ * sentence is click-to-edit, its basis is picked on its badge, each statement can be deleted (while more than one
+ * is left) or dragged to a new place, and one is added between two others or from the row at the end.
  */
-function statementsView(block: LwBlock, ctx: FenceRenderContext, edit: (change: LwEdit) => void): HTMLElement {
+function statementsView(block: LwBlock, root: string | null, ctx: FenceRenderContext, panels: Panel[], edit: (change: LwEdit) => void): HTMLElement {
   const deletable = ctx.editable && block.statements.length > 1;
+  const withExceptions = ctx.editable || hasExceptions(block);
   const rows = block.statements.map((statement, index) => {
     const node = row(
       'lw-statement',
-      editable(
-        'lw-card-text',
-        statement.text,
-        `lw-statement-text-${index}`,
-        ctx.editable,
-        (text) => edit({ kind: 'text', statement: index, text }),
-        { multiline: true },
+      ownDirection(
+        keepAs(
+          editable(
+            'lw-card-text',
+            statement.text,
+            `lw-statement-text-${index}`,
+            ctx.editable,
+            (text) => edit({ kind: 'text', statement: index, text }),
+            { multiline: true },
+          ),
+          sentenceKey(statement.text),
+        ),
       ),
-      [basisBadge(statement)],
+      [basisBadge(statement, ctx.editable ? (basis) => edit({ kind: 'basis', statement: index, basis }) : undefined)],
       [],
       index + 1,
     );
+    if (withExceptions) addExceptions(node, statement, index, { ctx, root, panels, editable: ctx.editable, edit });
+    if (ctx.editable && index > 0) node.appendChild(insertLine(index, edit));
     if (deletable) {
       dragByNumber(node, index, edit);
       const remove = el('button', 'lw-card-delete');
@@ -275,22 +300,26 @@ function statementsView(block: LwBlock, ctx: FenceRenderContext, edit: (change: 
     }
     return node;
   });
-  if (ctx.editable) {
-    const add = el('button', 'lw-card-add');
-    add.type = 'button';
-    add.setAttribute('data-testid', 'lw-statement-add');
-    add.innerHTML = ADD_ICON;
-    add.appendChild(el('span', '', t`Add statement`));
-    add.addEventListener('click', () => edit({ kind: 'add', text: t`New statement` }));
-    rows.push(add);
-  }
+  if (ctx.editable) rows.push(addButton('lw-statement-add', t`Add statement`, () => edit({ kind: 'add', text: t`New statement` })));
   return rowsSection(t`Statements`, rows);
 }
 
+const hasExceptions = (block: LwBlock) => block.statements.some((statement) => statement.exceptions.length > 0);
+
+/** Which statements have their exceptions open, and what is half-typed there: kept for as long as the block is on screen. */
+function openPanels(ctx: FenceRenderContext): Panel[] {
+  const kept = ctx.memory?.get('exceptions') as Panel[] | undefined;
+  if (kept) return kept;
+  const panels: Panel[] = [];
+  ctx.memory?.set('exceptions', panels);
+  return panels;
+}
+
 /** The rules of a `test_debug` card: each sentence with pass or its issues, and its files, in one list. */
-function rulesSection(block: LwBlock, root: string | null, ctx: FenceRenderContext): HTMLElement {
-  const rows = block.statements.map((statement) =>
-    row(
+function rulesSection(block: LwBlock, root: string | null, ctx: FenceRenderContext, panels: Panel[]): HTMLElement {
+  const withExceptions = hasExceptions(block);
+  const rows = block.statements.map((statement, index) => {
+    const node = row(
       'lw-statement',
       el('span', 'lw-card-text', statement.text),
       [basisBadge(statement), verdictBadge(statement.issues.length)],
@@ -298,14 +327,18 @@ function rulesSection(block: LwBlock, root: string | null, ctx: FenceRenderConte
         ...statement.issues.map((issue) => issueLine(issue, true)),
         ...(statement.about.length ? [fileChips(statement, root, ctx)] : []),
       ],
-    ),
-  );
+    );
+    // The rules are written by `tagit`: their exceptions are read here, not changed.
+    if (withExceptions) addExceptions(node, statement, index, { ctx, root, panels, editable: false, edit: () => {} });
+    return node;
+  });
   return rowsSection(t`Statements`, rows);
 }
 
 function buildCard(
   block: LwBlock,
   ctx: FenceRenderContext,
+  panels: Panel[],
   edit: (change: LwEdit) => void,
 ): HTMLElement {
   const root = ctx.host.documentProjectRoot();
@@ -317,12 +350,12 @@ function buildCard(
   else if (ctx.view === VIEW.requirements) card.appendChild(requirementsView(block));
   else {
     if (block.dependsOn.length) card.appendChild(dependsOn(t`Depends on`, block.dependsOn));
-    card.appendChild(statementsView(block, ctx, edit));
+    card.appendChild(statementsView(block, root, ctx, panels, edit));
   }
   return card;
 }
 
-function buildTestDebug(block: LwBlock, sites: LwSite[], root: string | null, ctx: FenceRenderContext): HTMLElement {
+function buildTestDebug(block: LwBlock, sites: LwSite[], root: string | null, ctx: FenceRenderContext, panels: Panel[]): HTMLElement {
   const wrap = el('div', 'test-debug');
   wrap.setAttribute('data-testid', 'lw-test_debug-card');
 
@@ -350,7 +383,7 @@ function buildTestDebug(block: LwBlock, sites: LwSite[], root: string | null, ct
   wrap.appendChild(card);
 
   const rules = el('div', 'lw-card');
-  rules.appendChild(rulesSection(block, root, ctx));
+  rules.appendChild(rulesSection(block, root, ctx, panels));
   wrap.appendChild(rules);
   return wrap;
 }
@@ -364,9 +397,11 @@ function buildTestDebug(block: LwBlock, sites: LwSite[], root: string | null, ct
 export function renderTestDebugCard(code: string, host: HTMLElement, ctx: FenceRenderContext): void {
   const block = parseLwBlock('test_debug', code);
   const root = ctx.host.documentProjectRoot();
+  const panels = openPanels(ctx);
   const paint = () => {
+    syncPanels(panels, block);
     const live = root ? peekBreadcrumbContext(block.tag, root)?.sites : undefined;
-    host.replaceChildren(buildTestDebug(block, live?.length ? live : block.sites, root, ctx));
+    host.replaceChildren(buildTestDebug(block, live?.length ? live : block.sites, root, ctx, panels));
   };
   if (root) {
     ensureBreadcrumbContext(block.tag, root, () => {
@@ -387,6 +422,20 @@ function parse(kind: LwBlockKind, source: string): LwBlock {
   return lastParse.block;
 }
 
+/** `source` after `change`, or `source` itself when the result would not be a block: an edit never breaks one. */
+function edited(kind: LwBlockKind, source: string, change: LwEdit): string {
+  try {
+    const next = applyLwEdit(source, change);
+    parse(kind, next);
+    return next;
+  } catch {
+    return source;
+  }
+}
+
+/** A statement has no id: its sentence is what a redraw finds it by. */
+const sentenceKey = (text: string) => `sentence:${text}`;
+
 /**
  * Draw the card for `source`, and redraw it against the new source after an
  * edit of its own: the host skips the re-render its own commit would trigger
@@ -395,28 +444,48 @@ function parse(kind: LwBlockKind, source: string): LwBlock {
  * Throws on a block that does not match its schema; the NodeView turns that
  * into an inline chip and keeps whatever was rendered last.
  */
-function draw(kind: LwBlockKind, source: string, host: HTMLElement, ctx: FenceRenderContext): void {
+function draw(kind: LwBlockKind, source: string, host: HTMLElement, ctx: FenceRenderContext, panels: Panel[]): void {
+  const block = parse(kind, source);
+  syncPanels(panels, block);
   const edit = (change: LwEdit) => {
-    const next = applyLwEdit(source, change);
+    const next = edited(kind, source, change);
     if (next === source) return;
-    ctx.commit(next);
-    draw(kind, next, host, ctx);
+    if (!ctx.commit(next, source)) {
+      draw(kind, source, host, ctx, panels);
+      return;
+    }
+    followEdit(panels, change, block);
+    if (change.kind === 'text') {
+      // The card already shows it. Drawing it anew would take away the button whose press ended the typing, and lose the click.
+      const statement = block.statements[change.statement];
+      statement.text = parse(kind, next).statements[change.statement].text;
+      source = next;
+      const field = host.querySelector<HTMLElement>(`[data-testid="lw-statement-text-${change.statement}"]`);
+      if (field) keepAs(field, sentenceKey(statement.text)).textContent = statement.text;
+      return;
+    }
+    draw(kind, next, host, ctx, panels);
     // The delete button is gone with its row: hand focus to the document, so undo reaches the edit.
-    if (change.kind === 'delete') ctx.focusDocument?.();
+    if (change.kind === 'delete' || change.kind === 'exception-delete') ctx.focusDocument?.();
+    if (change.kind === 'exception') host.querySelector<HTMLElement>(`[data-testid="lw-exceptions-${change.statement}"]`)?.focus();
+    // The badge was redrawn: keep the keyboard on it.
+    if (change.kind === 'basis') {
+      host.querySelectorAll('[data-testid="lw-statement"]')[change.statement]?.querySelector('select')?.focus();
+    }
     if (change.kind === 'add') {
       // The new statement is there to be typed over: put the caret in it, all of it selected.
       const fields = host.querySelectorAll<HTMLElement>('[data-testid^="lw-statement-text-"]');
-      const field = fields[fields.length - 1];
+      const field = fields[change.at ?? fields.length - 1];
       field?.focus();
       if (field) field.ownerDocument.getSelection()?.selectAllChildren(field);
     }
   };
-  host.replaceChildren(buildCard(parse(kind, source), ctx, edit));
+  host.replaceChildren(buildCard(block, ctx, panels, edit));
 }
 
 /** @internal exported for tests, which need the card without a NodeView. */
 export function renderLwCard(kind: LwBlockKind, code: string, host: HTMLElement, ctx: FenceRenderContext): void {
-  draw(kind, code, host, ctx);
+  draw(kind, code, host, ctx, openPanels(ctx));
 }
 
 /**
@@ -447,6 +516,7 @@ const RENDERERS: FenceRenderer[] = [
     layout: 'block',
     render: (code, host, ctx) => renderLwCard('statements', code, host, ctx),
     chrome: (code) => lwChrome('statements', code),
+    retag: (code, tag) => applyCardEdit(code, 'tag', tag),
   },
   { language: 'test_debug', tabLabel: 'Test debug', layout: 'block', render: renderTestDebugCard },
 ];

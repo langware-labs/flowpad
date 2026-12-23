@@ -1220,6 +1220,7 @@ class CodexParser:
     """Backwards-compatible Codex parser that auto-detects the JSONL shape."""
 
     worker_type = "codex"
+    resumable = True
 
     def __init__(self, session_id: str = "") -> None:
         self.session_id = session_id

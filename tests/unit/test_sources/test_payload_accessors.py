@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 import pytest
-from pydantic import BaseModel
+from pydantic import AwareDatetime, BaseModel
 
 from flow_sdk.ingest.driver_registry import load_driver_value_kinds
 from flow_sdk.ingest.envelope_lift import envelope_of, kind_of
@@ -27,7 +27,8 @@ WHEN = datetime(2026, 10, 20, 9, 30, tzinfo=timezone.utc)
 def _old(data: Any) -> dict:
     """The accessors as ``envelope_of`` computed them before they existed."""
     person = getattr(data, "sender", None) or getattr(data, "author", None)
-    when = getattr(data, "sent_at", None) or getattr(data, "published_at", None)
+    # a calendar entry (newer than this oracle) is dated by its start
+    when = getattr(data, "sent_at", None) or getattr(data, "published_at", None) or getattr(data, "start", None)
     conversation = getattr(data, "conversation", None)
     in_reply_to = getattr(data, "in_reply_to", None)
     return {
@@ -91,7 +92,7 @@ def _value(annotation: Any, name: str, full: bool) -> Any:
         return True
     if annotation is int:
         return 3
-    if annotation is datetime:
+    if annotation is datetime or annotation is AwareDatetime:
         return WHEN
     if isinstance(annotation, type) and issubclass(annotation, enum.Enum):
         return next(iter(annotation))

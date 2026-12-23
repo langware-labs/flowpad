@@ -891,10 +891,26 @@ class HubWsBridge:
                 return
             existing = await FlowMessage.get_one({"id": fm_id})
             if existing is None:
-                # Update before create — race or out-of-order delivery. Best
-                # effort: upsert via materialize without conversation context
-                # so the row exists for the UI to read.
-                logger.debug("hub_bridge: update for unknown flow_message %s — skipping", fm_id)
+                # A graph requester can act directly on the hub. Its own replies and
+                # lifecycle events arrive as a full UPDATE, with no preceding local send.
+                from flow_sdk.cli.app_config import graph_principal
+
+                graph = graph_principal()
+                parent = parent_conv_id or data.get("conversation_id")
+                if (
+                    graph
+                    and data.get("sender_id") == graph["typeid"]
+                    and data.get("id") == fm_id
+                    and "text" in data
+                    and parent
+                    and not self.conversation_materialization_suppressed(parent)
+                    and await _conversation_allows_inbound_materialization(parent)
+                ):
+                    from flow_sdk.app.actions.materialize_flow_message import materialize_flow_message
+
+                    await materialize_flow_message(
+                        data, conversation_id=parent, someone_typeid=graph["typeid"], remote=True
+                    )
                 return
             local_user = await User.get_local()
             someone_typeid = local_user.typeid if local_user else None
@@ -1088,6 +1104,7 @@ class HubWsBridge:
                     await prune_message_pointer(rec, fm_id, notify=True)
                 except Exception:
                     logger.exception("hub_bridge: pointer prune failed fm=%s conv=%s", fm_id, conv_id)
+            stream_inbox.touch("message-deleted")
             return
 
     async def _handle_conversation_op(self, op: str, conv_id: str, data: dict) -> None:
@@ -1113,6 +1130,14 @@ class HubWsBridge:
                 await Conversation.mirror_from_hub({**data, "id": conv_id}, someone_typeid)
             except Exception:
                 logger.exception("hub_bridge: conversation mirror failed conv=%s", conv_id)
+        if data.get("kind") == "helpdesk":
+            # A ticket is a task on the hub: its pickup, turn and close move with the ticket's conversation.
+            from flow_sdk.app.actions.task_receive import pull_ticket_task  # noqa: PLC0415
+
+            try:
+                await pull_ticket_task(conv_id, someone_typeid)
+            except Exception:
+                logger.exception("hub_bridge: desk task pull failed conv=%s", conv_id)
 
     async def _handle_llm_endpoint_op(self, op: str, eid: str, data: dict) -> None:
         """A budget this user holds a role on changed on the hub.

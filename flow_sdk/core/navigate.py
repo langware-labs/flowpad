@@ -12,7 +12,7 @@ a ``NavigateResult``. Three stages, each with its own failure:
 3. **Probe** — is the target usable? Only what the backend can honestly judge:
    reachability and framing of a web page, the health of a service endpoint, the
    existence of a file. Each probe keeps its own budget (``HTTP_PROBE_TIMEOUT_S``);
-   nothing here waits for the browser to acknowledge.
+   session shows confirm tab placement independently of page rendering.
 
 A target is delivered even when the probe says it is not usable yet, so the
 person sees the tab and its state while a repair (a ``navigate`` op's agent rung)
@@ -22,6 +22,7 @@ the display reload.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import logging
@@ -279,6 +280,14 @@ def pick_connection(connection_id: Optional[str]) -> tuple[str, Any] | NavigateR
     return active
 
 
+def _confirms_shows(connection_id: str) -> bool:
+    """Whether the app runs in that tab and answers a show; the SDK alone would leave it waiting."""
+    from flow_sdk.server.routes.websocket import get_connection_infos  # noqa: PLC0415
+
+    info = get_connection_infos().get(connection_id)
+    return info is not None and info.confirms_shows
+
+
 async def _send_to_tab(connection: tuple[str, Any], target: dict[str, Any]) -> None:
     """One ``ui_command`` for a resolved display target — the listener's three forms."""
     from flow_sdk.core.display_target import DisplayTargetKind  # noqa: PLC0415
@@ -304,7 +313,7 @@ async def _send_to_tab(connection: tuple[str, Any], target: dict[str, Any]) -> N
 def where_shown(placement: dict[str, Any]) -> str:
     """Where a show landed, in words for the agent — a show never switches the person's view,
     so "delivered" alone does not say they can see it."""
-    if placement.get("host"):
+    if placement.get("host") or placement.get("enter"):
         return "Shown in the session's Display pane."
     where = "Opened as a tab beside the session's tab" if placement.get("tab_id") else "Opened as a new tab"
     return where + "; the person's view was not switched — tell them where to find it."
@@ -343,24 +352,48 @@ async def deliver(
     """Hand a resolved target to a session's display or a browser tab. ``OK`` when
     delivered, else why not; the target's health is ``probe_target``'s question."""
     opened = with_state_key(target, process)
-    if process is not None:
-        placement = await process.on_show(opened)
-        return NavigateResult.satisfied(where_shown(placement), pointer=pointer, delivered=True)
     connection = pick_connection(connection_id)
     if isinstance(connection, NavigateResult):
+        if process is not None:
+            await process.on_show(opened)  # retain display history, even offline
         return connection.model_copy(update={"pointer": pointer})
+    if process is not None and not _confirms_shows(connection[0]):
+        placement = await process.on_show(opened)
+        return NavigateResult.satisfied(where_shown(placement), pointer=pointer, delivered=True)
+    if process is not None:
+        from flow_sdk.notifications.tab_script import tab_request  # noqa: PLC0415
+
+        with tab_request(connection[0]) as (request_id, waiter):
+            placement = await process.on_show(opened, request_id=request_id, receiver=connection[0])
+            try:
+                # Fail before the CLI's five-second request deadline, including on older UIs.
+                answer = await asyncio.wait_for(waiter, 2)
+            except asyncio.TimeoutError:
+                return NavigateResult.not_yet(
+                    "Flowpad did not confirm the tab. Check the open window and its version.",
+                    verdict="unconfirmed", pointer=pointer, timed_out=True,
+                )
+        if answer is None:
+            return NavigateResult.not_yet(
+                "The Flowpad tab closed before confirming the show.", verdict="no_browser", pointer=pointer,
+            )
+        if not answer["ok"]:
+            return NavigateResult.not_yet(answer["error"], verdict="show_failed", pointer=pointer)
+        return NavigateResult.satisfied(where_shown(placement), pointer=pointer, delivered=True)
     await _send_to_tab(connection, opened)
     return NavigateResult.satisfied(pointer=pointer, connection_id=connection[0], delivered=True)
 
 
 def _verdict(delivered: NavigateResult, probed: tuple[ExitCode, Optional[str], str]) -> NavigateResult:
-    """A delivery and a probe, as one answer: a failed delivery wins, then the probe."""
-    if delivered.exit_code is not ExitCode.OK:
-        return delivered
+    """Preserve a concrete probe failure even when no window was available to show it."""
     code, verdict, detail = probed
+    if not delivered.ok and (code is ExitCode.OK or delivered.verdict != "no_browser"):
+        return delivered
     # Where it went (a show's placement) and what the probe found are both worth saying.
     said = " ".join(part for part in (delivered.detail, detail) if part)
-    return delivered.model_copy(update={"exit_code": code, "verdict": verdict, "detail": said})
+    # The probe ran on the target whether or not a window was open: a repair that fixes the target is
+    # worth running without one (``ran`` False would stop the op's repair ladder).
+    return delivered.model_copy(update={"exit_code": code, "verdict": verdict, "detail": said, "ran": True})
 
 
 # ── the call ──────────────────────────────────────────────────────────────────
@@ -408,7 +441,21 @@ async def probe_display_target(target: dict[str, Any]) -> tuple[ExitCode, Option
         return await _probe_endpoint(str(target["typeid"]).split("-", 1)[1], target.get("route"))
     if kind == DisplayTargetKind.DOCK:
         return await probe_target(str(target.get("view_type") or ""), str(target.get("pointer") or ""), None)
-    return ExitCode.OK, None, ""  # an entity: resolving it was the check
+    return await _probe_entity_file(target)
+
+
+async def _probe_entity_file(target: dict[str, Any]) -> tuple[ExitCode, Optional[str], str]:
+    """An entity target: its row resolved, but a row can outlive its file, and there is nothing to show then."""
+    from flow_sdk.core.entity.entity_model import Entity  # noqa: PLC0415
+
+    file = target.get("path")
+    if not file and target.get("typeid"):
+        entity = await Entity.get_by_typeid(target["typeid"])
+        if getattr(entity, "owns_asset_ref", True):  # an Artifact only references the asset it points at
+            file = getattr(entity, "asset_ref", None)
+    if file and Path(str(file)).is_absolute():
+        return await probe_target("", "", Path(str(file)))
+    return ExitCode.OK, None, ""
 
 
 async def show_target(
@@ -427,5 +474,13 @@ async def show_target(
     if probed[0] is ExitCode.NOT_FOUND:
         # Nothing there is not worth a screen: answered before delivery, whoever is watching.
         return NavigateResult.not_found(probed[2], verdict=probed[1], pointer=pointer, value=target)
+    if process is not None and target.get("kind") == "entity":
+        from flow_sdk.core.asset_editor import editor_for_type  # noqa: PLC0415
+
+        if not (target.get("editor_typeid") or target.get("path") or editor_for_type(target["type"])):
+            return NavigateResult.not_found(
+                f"No editor is registered for {target['typeid']} and it has no file to open.",
+                verdict="no_editor", value=target,
+            )
     delivered = await deliver(pointer, target, process=process, connection_id=connection_id)
     return _verdict(delivered, probed).model_copy(update={"value": target})

@@ -11,6 +11,7 @@
  * `toDOM`, so every other fence behaves exactly as it did before.
  */
 
+import { closeHistory } from '@milkdown/prose/history';
 import { DOMSerializer, type Node as PMNode } from '@milkdown/prose/model';
 import type { Decoration, EditorView, NodeView, NodeViewConstructor, ViewMutationRecord } from '@milkdown/prose/view';
 import { fenceModeFromDecorations, setFenceMode, type FenceMode } from './fence-mode';
@@ -18,7 +19,7 @@ import { NO_HOST_SERVICES, type FenceHostServices } from './host-services';
 import { getFenceRenderer, type FenceChrome, type FenceRenderer, type FenceTheme } from './registry';
 import { ArrowDown, ArrowUp, GripVertical, Trash2 } from 'lucide-react';
 import { t } from '@lingui/core/macro';
-import { el, iconMarkup, tagChipMarkup } from './renderers/dom';
+import { keepFocus, el, iconButton, iconMarkup, tagChipMarkup } from './renderers/dom';
 
 /** Debounce for re-rendering while the user types in the source pane. */
 const RENDER_DEBOUNCE_MS = 150;
@@ -93,16 +94,8 @@ const ICONS = {
   remove: iconMarkup(Trash2),
 };
 
-function actionButton(testId: string, label: string, markup: string, onClick: () => void): HTMLButtonElement {
-  const button = el('button', 'fence-render-action');
-  button.type = 'button';
-  button.dataset.testid = testId;
-  button.setAttribute('aria-label', label);
-  button.title = label;
-  button.innerHTML = markup;
-  button.addEventListener('click', onClick);
-  return button;
-}
+const actionButton = (testId: string, label: string, markup: string, onClick: () => void) =>
+  iconButton('fence-render-action', testId, label, markup, onClick);
 
 /** The nearest ancestor that scrolls vertically, or the page's own scroller. */
 function scrollParent(node: HTMLElement): Element | null {
@@ -197,6 +190,8 @@ class FenceRenderNodeView implements NodeView {
   private mode: FenceMode;
   /** The extra view on screen, or null for the main one. Only meaningful in `render` mode. */
   private activeView: string | null = null;
+  /** The renderer's own state across renders (`FenceRenderContext.memory`). */
+  private readonly memory = new Map<string, unknown>();
   private unwatch: (() => void)[] = [];
   private renderTimer: ReturnType<typeof setTimeout> | null = null;
   /**
@@ -328,7 +323,8 @@ class FenceRenderNodeView implements NodeView {
 
   /** Redraw the extra tabs and the tag chip when the block's chrome changed. */
   private syncChrome(chrome: FenceChrome): void {
-    const key = JSON.stringify(chrome);
+    const pickTag = this.view.editable && this.renderer.retag ? this.getHost().pickTag : undefined;
+    const key = JSON.stringify([chrome, !!pickTag]);
     if (key === this.chromeKey) return;
     this.chromeKey = key;
 
@@ -351,7 +347,15 @@ class FenceRenderNodeView implements NodeView {
     this.tagChip = null;
     if (chrome.tag) {
       // The app's own tag chip, as markup: a NodeView has no React tree to mount it in.
-      this.tagChip = document.createElement('span');
+      const { tag } = chrome;
+      const chip = document.createElement(pickTag ? 'button' : 'span');
+      if (pickTag) {
+        chip.setAttribute('type', 'button');
+        chip.setAttribute('aria-haspopup', 'dialog');
+        chip.setAttribute('aria-label', t`Change tag ${tag}`);
+        chip.addEventListener('click', () => pickTag(chip, tag, this.retag));
+      }
+      this.tagChip = chip;
       this.tagChip.className = 'fence-render-tag';
       this.tagChip.setAttribute('data-testid', 'fence-render-tag');
       this.tagChip.innerHTML = tagChipMarkup(chrome.tag, 'lg');
@@ -360,6 +364,15 @@ class FenceRenderNodeView implements NodeView {
     }
     this.markTabs();
   }
+
+  /** Write the tag picked for the block. The card did not make this edit, so unlike its own it is drawn again. */
+  private retag = (tag: string): void => {
+    const next = this.renderer.retag?.(this.node.textContent, tag);
+    if (next == null) return;
+    this.write(next, false);
+    // Now, not after the typing delay: until then the card holds the old source, and an edit on it would write the old tag back.
+    this.scheduleRender(0);
+  };
 
   /** The row's own buttons: move up, move down, delete — delete asks first, in place. */
   private drawActions(confirming = false): void {
@@ -486,16 +499,27 @@ class FenceRenderNodeView implements NodeView {
     if (at) this.view.dispatch(this.view.state.tr.delete(at.pos, at.pos + at.node.nodeSize));
   }
 
+  /** An edit the card made, and has already drawn. */
+  private commit = (rawSource: string, from: string): boolean => {
+    if (!this.view.editable) return false;
+    if (from.replace(/\n+$/, '') !== this.node.textContent) {
+      this.scheduleRender(0);
+      return false;
+    }
+    this.write(rawSource, true);
+    return true;
+  };
+
   /**
    * Replace the fence's source text from inside the render pane.
    *
-   * Marks the new text as already-rendered *before* dispatching: the resulting
+   * `drawn` marks the new text as already-rendered *before* dispatching: the resulting
    * `update()` then finds nothing to do and skips the re-render, so interactive
    * DOM (and the user's focus in it) survives the commit. Without that guard,
    * every keystroke in an inline field would tear down the field it was typed
    * into.
    */
-  private commit = (rawSource: string): void => {
+  private write(rawSource: string, drawn: boolean): void {
     // Defence in depth: a renderer is expected to hide its controls when the
     // host is read-only, but the render pane is outside ProseMirror's own
     // editable check, so refuse the write here too.
@@ -514,11 +538,13 @@ class FenceRenderNodeView implements NodeView {
     const node = state.doc.nodeAt(pos);
     if (!node || node.type !== this.node.type) return;
 
-    // Record the full signature, not just the source: a commit during the very
-    // first render would otherwise leave the theme/editable halves unset, and
-    // that mismatch alone would trigger a redundant re-render.
-    this.renderedSignature = this.signature(nextSource);
-    this.lastRenderFailed = false;
+    if (drawn) {
+      // Record the full signature, not just the source: a commit during the very
+      // first render would otherwise leave the theme/editable halves unset, and
+      // that mismatch alone would trigger a redundant re-render.
+      this.renderedSignature = this.signature(nextSource);
+      this.lastRenderFailed = false;
+    }
     // Invalidate any render still in flight. A renderer may commit from inside
     // its own `render()` call; without this, that render would resume after the
     // await and overwrite `renderedCode` with the pre-commit text, defeating the
@@ -530,7 +556,8 @@ class FenceRenderNodeView implements NodeView {
     const tr = nextSource
       ? state.tr.replaceWith(from, to, this.view.state.schema.text(nextSource))
       : state.tr.delete(from, to);
-    this.view.dispatch(tr);
+    // Each edit is its own undo step; two quick ones would otherwise be undone together.
+    this.view.dispatch(closeHistory(tr));
 
     // The card redraws itself after its own edit, but the tab row is ours: an
     // edit may change a counter or take a view away (a deleted statement's issues).
@@ -540,7 +567,7 @@ class FenceRenderNodeView implements NodeView {
     } catch {
       // not a valid block: the row stays as the last good render left it
     }
-  };
+  }
 
   private applyMode(): void {
     const showCode = this.mode === 'code';
@@ -607,10 +634,11 @@ class FenceRenderNodeView implements NodeView {
         host: this.getHost(),
         commit: this.commit,
         focusDocument: () => this.view.focus(),
+        memory: this.memory,
         view: this.activeView ?? undefined,
       });
       if (token !== this.renderToken) return; // superseded by a newer render
-      this.preview.replaceChildren(host);
+      keepFocus(this.preview, () => this.preview.replaceChildren(host));
       if (chrome) this.syncChrome(chrome);
       this.clearError();
       this.renderedSignature = signature;
@@ -653,7 +681,8 @@ class FenceRenderNodeView implements NodeView {
       this.mode = nextMode;
       this.applyMode();
     }
-    if (textChanged) this.scheduleRender();
+    // The delay is for typing on the Code tab. A card on screen is drawn at once: until then it is outdated, and an edit on it is refused.
+    if (textChanged) this.scheduleRender(this.mode === 'code' ? RENDER_DEBOUNCE_MS : 0);
     return true;
   }
 
