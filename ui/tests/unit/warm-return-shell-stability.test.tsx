@@ -12,10 +12,11 @@ import '@testing-library/jest-dom/vitest';
 import React from 'react';
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { matchRoutes } from 'react-router';
+import { createMemoryRouter, matchRoutes, Outlet, RouterProvider, useLocation, useSearchParams } from 'react-router';
 import { router } from '@src/router';
 import PersistentIframe from '@src/components/persistent-iframe';
 import {
+  PrimaryContentNavigation,
   PrimaryContentProvider,
   PrimaryContentRegion,
   useAfterPrimaryContent,
@@ -50,8 +51,7 @@ describe('warm return shell stability (S2 dev-ok)', () => {
     expect(container.className).not.toMatch(/transition-\[opacity/);
   });
 
-  it('keeps readiness latched: later primary reads do not re-render latched consumers', () => {
-    vi.useFakeTimers();
+  it('keeps readiness latched: navigating to a page that loads does not re-render latched consumers', async () => {
     let renders = 0;
     const seen: boolean[] = [];
 
@@ -61,35 +61,39 @@ describe('warm return shell stability (S2 dev-ok)', () => {
       useLazyAsset(LazyAsset.Status, undefined, { enabled: false, priority: 'background' });
       return null;
     });
-    function Primary({ pending }: { pending: boolean }) {
-      usePrimaryContentPending(pending);
+    // As the app tells it (`App`).
+    const Navigation = () => <PrimaryContentNavigation navigationKey={useLocation().key} />;
+    // A page whose address says whether it is still reading.
+    function Page() {
+      usePrimaryContentPending(useSearchParams()[0].has('loading'));
       return null;
     }
-    const tree = (pending: boolean) => (
+    const shell = (
       <PrimaryContentProvider>
+        <Navigation />
         <ChromeConsumer />
         <PrimaryContentRegion>
-          <Primary pending={pending} />
+          <Outlet />
         </PrimaryContentRegion>
       </PrimaryContentProvider>
     );
+    const app = createMemoryRouter([
+      { element: shell, children: [{ path: '/', element: <Page /> }, { path: '/dock', element: <Page /> }] },
+    ]);
+    const painted = () =>
+      act(async () => {
+        for (let i = 0; i < 4; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+      });
 
-    const { rerender } = render(tree(false));
-    act(() => {
-      vi.advanceTimersByTime(100);
-    });
+    render(<RouterProvider router={app} />);
+    await painted();
     expect(seen.at(-1)).toBe(true);
     const rendersAfterInitialLatch = renders;
 
-    // The next view starts loading, then finishes.
-    rerender(tree(true));
-    act(() => {
-      vi.advanceTimersByTime(100);
-    });
-    rerender(tree(false));
-    act(() => {
-      vi.advanceTimersByTime(100);
-    });
+    for (const to of ['/dock?loading', '/dock', '/']) {
+      await act(() => app.navigate(to));
+      await painted();
+    }
 
     expect(renders).toBe(rendersAfterInitialLatch);
   });

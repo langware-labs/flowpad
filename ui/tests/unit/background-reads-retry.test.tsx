@@ -102,19 +102,3 @@ it('runs the SDK start-up again after a navigation (it is a no-op once it has su
   await act(() => router.navigate('/next'));
   await waitFor(() => expect(init).toHaveBeenCalledTimes(2));
 });
-
-it('re-renders nothing that is already started', async () => {
-  let renders = 0;
-  const seen: boolean[] = [];
-  const Chrome = memo(function Chrome() {
-    renders += 1;
-    seen.push(useAfterPrimaryContent());
-    return null;
-  });
-  const { router } = app(Chrome);
-  await waitFor(() => expect(seen.at(-1)).toBe(true));
-  const before = renders;
-  await act(() => router.navigate('/next'));
-  await frames();
-  expect(renders).toBe(before);
-});

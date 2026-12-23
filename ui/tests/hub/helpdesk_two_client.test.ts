@@ -23,9 +23,9 @@
  * Requires the explicit SHARE_INST_1/SHARE_INST_2 pair and cycle hub. Test 1
  * exercises guest authorization hardening against the deployment's canonical
  * desk (`/health/version`). Test 2 creates a staff-owned desk for the run and
- * deletes it in `afterAll`, so the staff happy-path runs unconditionally without
- * requiring `HELPDESK_STAFF_EMAILS` at hub boot; missing staff authorization on
- * the desk queue still fails loudly.
+ * deletes it in `afterAll`, so the staff happy-path does not need
+ * `HELPDESK_STAFF_EMAILS` at hub boot. The canonical queue's own case does: without
+ * the staff instance's email there it fails, it is never skipped.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -173,12 +173,10 @@ describe('help desk — authorization', () => {
     expect(denied).toContain(listResp.status);
   });
 
-  // The canonical queue is readable only by staff the hub was started with.
-  it('a ticket that names no desk reaches the canonical staff queue', async (context) => {
-    if (!(process.env.HELPDESK_STAFF_EMAILS ?? '').includes(staff.email)) {
-      context.skip();
-      return;
-    }
+  // The canonical queue is readable only by staff the hub was started with (HELPDESK_STAFF_EMAILS): a hub started
+  // without this instance's email fails here, on the first read.
+  it('a ticket that names no desk reaches the canonical staff queue', async () => {
+    await staff.sdk.listHelpdeskTickets();
     const { conversation_id: convId } = await openTicket(`canonical desk ${Date.now()}`);
     const queued = await pollUntil(
       async () => (await staff.sdk.listHelpdeskTickets()).tickets.find((t) => t.conversation_id === convId) ?? null,

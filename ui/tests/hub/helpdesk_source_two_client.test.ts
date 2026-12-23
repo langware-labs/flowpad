@@ -17,9 +17,8 @@
  *   4. The staff source ingests its own reply onto the hub's message id: one
  *      row per message, no twin beside the hub mirror.
  *
- * The customer desk is created by staff for this run and deleted after, so those
- * cases do not depend on HELPDESK_STAFF_EMAILS. The 'default Flowpad desk' case
- * runs only when the hub advertises one and staff is a member (HELPDESK_STAFF_EMAILS).
+ * The desk is created by staff for this run and deleted after, so nothing here
+ * depends on HELPDESK_STAFF_EMAILS or the deployment's canonical desk.
  */
 // The state chips' labels go through Lingui: activate the source locale, as main.tsx does.
 import '@src/i18n-init';
@@ -86,19 +85,8 @@ beforeAll(async () => {
 
   // Staff's own desk for this run.
   ({ deskId, dispose: disposeDesk } = await createDesk(staffToken, DISPLAY_NAME));
-  // The deployment's own desk — its case runs only when this hub advertises one
-  // and staff is a member of it (HELPDESK_STAFF_EMAILS); the pool route is members-only.
-  const candidateDefaultDesk = await hubDefaultDeskId();
-  if (candidateDefaultDesk) {
-    try {
-      await hubJson(staffToken, `/graph/project/${candidateDefaultDesk}/helpdesk_conversations`);
-      defaultDeskId = candidateDefaultDesk;
-    } catch (err) {
-      const listed = (process.env.HELPDESK_STAFF_EMAILS ?? '').includes(staff.email);
-      if (listed || !(err instanceof Error && /→ 40[13]:/.test(err.message))) throw err;
-      defaultDeskId = null;
-    }
-  }
+  // The deployment's own desk — its case runs only when this hub advertises one.
+  defaultDeskId = await hubDefaultDeskId();
 }, 30_000);
 
 afterAll(() => disposeDesk());
