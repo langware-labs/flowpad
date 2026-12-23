@@ -16,6 +16,7 @@
  * The arguments are the ones React-Router passes for a search-only navigation, where its
  * default answer is `true`.
  */
+import { matchRoutes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
 // Ambient only: `createBrowserRouter` starts the first navigation (every loader, a network
@@ -49,7 +50,9 @@ describe('the root route', () => {
   });
 
   it('still runs the dock loader on the same navigation', () => {
-    const dock = root!.children?.find((r) => r.path === 'dock');
+    const dock = matchRoutes(router.routes, '/dock/shell/agentic_process-a')
+      ?.map((m) => m.route)
+      .find((r) => r.path === 'dock');
     expect(dock?.shouldRevalidate, 'the dock loader must re-run on a dock URL change').toBeTypeOf('function');
     const answer = dock!.shouldRevalidate!({
       currentUrl: new URL('http://x/dock/shell/agentic_process-a?viewMode=standard'),

@@ -184,7 +184,27 @@ export const router = createBrowserRouter(
     >
       {/* Root and /main routes use DeveloperLayout */}
 
-      <Route index element={<FlowPage />} loader={loadHomePage} />
+      {/* Shared shell for Home (`/`) and Dock (`/dock/:viewType/*`): one AgentLayout
+          and one FlowPage mount, so navigating between Home and any dock tab never
+          unmounts TopNavBar / RuntimeChip or drops open popover state mid-transition. */}
+      <Route element={<AgentLayout />} errorElement={<ErrorScreen />}>
+        <Route element={<FlowPage />}>
+          <Route index element={null} loader={loadHomePage} />
+          <Route path="dock" loader={loadAgentApp} shouldRevalidate={shouldRevalidateDock}>
+            <Route path=":viewType" element={null} />
+            <Route path=":viewType/*" element={null} />
+          </Route>
+        </Route>
+        {/* Static /dock redirect leaves sit outside FlowPage (which renders no Outlet)
+            so redirects and /dock/markdown/<invalid>'s NotFound render directly. */}
+        <Route path="dock" loader={loadAgentApp} shouldRevalidate={shouldRevalidateDock}>
+          <Route index element={<Navigate to="/" replace />} />
+          {/* Dead/legacy slugs → canonical asset routes. Static segments outrank
+              the `:viewType` dynamic match. */}
+          <Route path="skills" element={<SkillsRedirect />} />
+          <Route path="markdown/:id" element={<MarkdownRedirect />} />
+        </Route>
+      </Route>
       {/* Legacy hub-console deep links → the hub page's dock URLs, so old
           bookmarks/links keep working after the console is retired. (On a
           desk-only server these targets get bounced back to /dock/home by the
@@ -251,22 +271,6 @@ export const router = createBrowserRouter(
           </HubOnly>
         }
       />
-      {/* Root dock routes - use default agent from bootstrap */}
-      <Route
-        path="dock"
-        element={<AgentLayout />}
-        loader={loadAgentApp}
-        shouldRevalidate={shouldRevalidateDock}
-        errorElement={<ErrorScreen />}
-      >
-        <Route index element={<Navigate to="/" replace />} />
-        {/* Dead/legacy slugs → canonical asset routes. Static segments outrank
-            the `:viewType` dynamic match, so these must stay above it. */}
-        <Route path="skills" element={<SkillsRedirect />} />
-        <Route path="markdown/:id" element={<MarkdownRedirect />} />
-        <Route path=":viewType" element={<FlowPage />} />
-        <Route path=":viewType/*" element={<FlowPage />} />
-      </Route>
       {/* win/ focus-window routes (tab-management.md Part 3 §7): mirror the
           dock routes — same loaders — but render the chrome-less FocusLayout
           so the routed view content is the entire window. */}
