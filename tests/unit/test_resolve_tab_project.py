@@ -281,6 +281,49 @@ async def test_entity_save_reconciles_tabs_only_when_project_id_changes(world: W
 
 
 @pytest.mark.asyncio
+async def test_a_failed_tab_reconcile_is_retried_on_the_next_save(world: World, monkeypatch) -> None:
+    import flow_sdk.builtin.tab as tab_mod  # noqa: PLC0415
+
+    calls: list[str | None] = []
+
+    async def _fails_once(target_type: str, target_id: str, new_project_id: str | None) -> int:
+        calls.append(new_project_id)
+        if len(calls) == 1:
+            raise RuntimeError("database is locked")
+        return 0
+
+    monkeypatch.setattr(tab_mod, "reconcile_tab_project", _fails_once)
+
+    world.doc_a.project_id = world.inner.id
+    await world.doc_a.save()
+    world.doc_a.name = "saved-again"
+    await world.doc_a.save()
+
+    assert calls == [world.inner.id, world.inner.id]
+
+
+@pytest.mark.asyncio
+async def test_a_forced_project_rebind_moves_the_tabs(world: World, monkeypatch) -> None:
+    """Project recovery writes past the binding freeze: the tabs must follow that write too."""
+    import flow_sdk.builtin.tab as tab_mod  # noqa: PLC0415
+
+    process = AgenticProcess(project_id=world.a.id, pty_mode=False)
+    await process.save()
+    calls: list[str | None] = []
+
+    async def _record(target_type: str, target_id: str, new_project_id: str | None) -> int:
+        calls.append(new_project_id)
+        return 0
+
+    monkeypatch.setattr(tab_mod, "reconcile_tab_project", _record)
+
+    process._force_rebind_project_id(world.b.id)
+    await process.save()
+
+    assert calls == [world.b.id]
+
+
+@pytest.mark.asyncio
 async def test_a_shown_app_opens_in_the_showing_sessions_project(world: World) -> None:
     """`flow show` of an app from another project, session not in Vibe: the UI asks
     for the session's project (placement.project_id). The tab must land in that

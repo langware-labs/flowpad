@@ -2454,7 +2454,7 @@ class Entity(DBEntity):
             if e.status_code != 409:
                 raise
             await self.confirm_hub_row_is_ours()
-            await self._after_hub_create_conflict(with_create or {})
+            await self._apply_to_existing_hub_row(with_create or {})
 
         # ``remote`` is opt-in per subclass. Flip it when present so callers
         # can branch on it. Subclasses without the field stay unchanged.
@@ -2471,7 +2471,7 @@ class Entity(DBEntity):
             await self._share_children()
         return self
 
-    async def _after_hub_create_conflict(self, with_create: dict) -> None:
+    async def _apply_to_existing_hub_row(self, with_create: dict) -> None:
         """A create answered 409 applied none of its body: a type whose ``with_create`` keys must
         still reach the row writes them here. No-op here."""
 
@@ -3221,6 +3221,7 @@ class Entity(DBEntity):
 
                     await reconcile_tab_project(self.type, str(self.id), getattr(self, "project_id", None))
                 except Exception as tab_exc:
+                    self._project_id_dirty = True  # the next save tries again
                     import logging
 
                     logging.getLogger(__name__).warning(
