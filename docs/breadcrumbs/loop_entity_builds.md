@@ -99,5 +99,5 @@ The four paths these tests guard:
 - **The failed-turn test answers 504 instead of 422**: the `LIKE` match missed the turn record. If only the `non-ascii`, `quote` or `backslash` case fails, the key is searched unescaped. Otherwise check that `context_data` still keeps the turns under `TURNS` in the row's JSON, and that `turn_key` is built the same way on both sides (`agent_serve.turn_key`).
 - **The wiki read-count test fails after a "faster" name load**: a per-name lookup was added. Keep one load per project per run.
 - **Field-only reads miss data** (the uname test fails with an empty list): the field is a real column, read as a JSON field. Go through `_stored_field`, never `json_path_sql` directly.
-- **An inbox count is not 0**: `get_all` came back in the recount or the sweep. Read the ids with `field_values`.
+- **A StreamInbox count is not 0**: `get_all` came back in the recount or the sweep. Read the ids with `field_values`.
 
