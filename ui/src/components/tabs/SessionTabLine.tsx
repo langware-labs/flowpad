@@ -11,12 +11,17 @@ import { useBrowserTabById, useChannelBrowsers } from '@src/components/data-sour
  *  Nothing here brings the browser forward except Show tab. */
 export function SessionTabLine({ process, bare = false }: { process: AgenticProcess; bare?: boolean }) {
   const { t } = useLingui();
-  const { status, project, refresh } = useChannelBrowsers();
+  const { status, project, refresh } = useChannelBrowsers(process.id);
   const [tabs, setTabs] = useState<SessionBrowserTabs | null>(null);
   const [listing, setListing] = useState(false);
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => void process.browserTabs().then(setTabs, () => setTabs(null)), [process]);
-  useEffect(load, [load]);
+  // Read again when the session's tab changes (from anywhere).
+  useEffect(load, [load, process.browser_tab]);
+  const toggle = () => {
+    if (!listing) load(); // the list shows the tabs open now
+    setListing(!listing);
+  };
 
   const browser = tabs?.browser ?? '';
   const tab = useBrowserTabById(process.browser_tab);
@@ -50,7 +55,7 @@ export function SessionTabLine({ process, bare = false }: { process: AgenticProc
 
   let dot: BrowserDot = 'off';
   let word = t`No tab`;
-  let button = { label: t`Add tab`, run: () => setListing((v) => !v) };
+  let button = { label: t`Add tab`, run: toggle };
   if (stopped) {
     dot = failing ? 'warn' : 'off';
     word = failing ? (row.error ? t`Failing · ${row.error}` : t`Failing`) : t`Not running`;
@@ -98,7 +103,7 @@ export function SessionTabLine({ process, bare = false }: { process: AgenticProc
         name={row.name}
         dot={dot}
         word={word}
-        onName={() => setListing((v) => !v)}
+        onName={toggle}
         button={{ ...button, busy }}
         options={listing ? options : null}
       />

@@ -190,3 +190,61 @@ async def test_two_sessions_taking_one_free_tab_at_once_one_gets_it(managed, sit
     owners = ["agentic_process-33333333-3333-4333-8333-333333333333", "agentic_process-44444444-4444-4444-8444-444444444444"]
     got = await asyncio.gather(*(browser_tabs.claim(tab.id, o) for o in owners), return_exceptions=True)
     assert sorted(type(g).__name__ for g in got) == ["BrowserTab", "ValueError"]
+
+
+@pytest.mark.long  # ~1s: starts a real browser
+async def test_a_session_and_its_tab_never_disagree(managed, site, monkeypatch):
+    """A tab given at creation is taken; one in another browser, closed, or for a session with no browser is
+    refused; a tab released or closed by hand leaves the session with none; an HTTP delete closes its tabs."""
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+    from flow_sdk.builtin.browser_tab import BrowserTab
+    from flow_sdk.core import browser_tabs
+
+    here, elsewhere, port = "canary:chrome_debug-default", "chrome:agent-default", managed
+    monkeypatch.setattr(AgenticProcess, "session_browser", lambda self: _value((self.context_data or {}).get("browser", "")))
+
+    def held(p):
+        return p.browser_tab, browser_tabs.tab_file(p).read_text()
+
+    given = await browser_tabs.create(here, f"{site}/given")
+    process = AgenticProcess(name="given", browser_tab=given.id)
+    await process.save()
+    assert held(process) == (given.id, given.target)
+    assert (await BrowserTab.get_by_id(given.id)).owner == f"agentic_process-{process.id}"
+    assert process.context_data["browser"] == here  # it had no browser of its own: it works in the tab's
+
+    other = await browser_tabs.create(elsewhere, f"{site}/other")
+    with pytest.raises(ValueError, match="not in this session's browser"):
+        await process.use_tab(other)
+    with pytest.raises(ValueError, match="no browser"):
+        await AgenticProcess(name="none").use_tab(new=f"{site}/none")
+    with pytest.raises(ValueError, match="not open"):
+        await browser_tabs.row_for(here, "NO-SUCH-TAB")
+    assert held(process) == (given.id, given.target)  # a refusal changes nothing
+
+    await given.release()
+    process = await AgenticProcess.get_by_id(process.id)
+    assert held(process) == (None, "")
+
+    by_hand = await process.use_tab(new=f"{site}/hand")
+    assert browser_tabs._close(port, by_hand.target)
+    await process._browser_tabs_action()
+    assert held(await AgenticProcess.get_by_id(process.id)) == (None, "")
+    assert await BrowserTab.get_by_id(by_hand.id) is None
+
+    last = await process.use_tab(new=f"{site}/last")
+    await AgenticProcess.delete_by_id(process.id)
+    assert last.target not in {p["id"] for p in agent_browser._pages(port)}
+
+
+@pytest.mark.long  # ~1s: starts a real browser
+async def test_two_runs_of_one_channel_at_once_share_its_one_tab(managed, site):
+    import asyncio
+
+    from flow_sdk.builtin.browser_tab import BrowserTab
+    from flow_sdk.core import browser_tabs
+
+    owner = "data_source-55555555-5555-4555-8555-555555555555"
+    got = await asyncio.gather(*(browser_tabs.acquire("canary:chrome_debug-default", owner, f"{site}/chat") for _ in range(3)))
+    assert len({t.target for t in got}) == len(await BrowserTab.owned_by(owner)) == 1
+    assert _hosts(managed).count(browser_tabs.host_of(site)) == 1

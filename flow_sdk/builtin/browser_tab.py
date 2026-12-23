@@ -50,5 +50,5 @@ class BrowserTab(Entity):
         """``POST /browser_tab/<id>/release`` — close the tab and forget it (``terminating``, then gone)."""
         from flow_sdk.core import browser_tabs  # noqa: PLC0415
 
-        await browser_tabs.terminate(self)
+        await browser_tabs.let_go(self)
         return ApiSuccessResponse(data={"released": self.id})

@@ -9,7 +9,9 @@ const POLL_MS = 5000;
 /** One request for every row that asks at once: a list of channels asks once, not once per row. */
 let shared: { project: Project; at: number; pending: Promise<BrowserStatus | null> } | null = null;
 
-function statusOf(project: Project, fresh: boolean): Promise<BrowserStatus | null> {
+function statusOf(project: Project, fresh: boolean, session: string): Promise<BrowserStatus | null> {
+  // A session's answer also holds the browser only it was given (one no list shows): its own, never shared.
+  if (session) return project.browserStatus(session).catch(() => null);
   const now = Date.now();
   if (!fresh && shared && shared.project === project && now - shared.at < POLL_MS) return shared.pending;
   const pending = project.browserStatus().catch(() => null);
@@ -18,19 +20,24 @@ function statusOf(project: Project, fresh: boolean): Promise<BrowserStatus | nul
 }
 
 /** This computer's browsers and the one selected on it, live — the footer chip's poll (`BrowserChip`), without
- *  a session: a channel reads through the computer's choice, not the open tab's. `refresh` asks again now. */
-export function useChannelBrowsers(): { status: BrowserStatus | null; project: Project | null; refresh: () => void } {
+ *  a session: a channel reads through the computer's choice, not the open tab's. `session` (a process id): the browser
+ *  that session has is in the answer too, listed or not. `refresh` asks again now. */
+export function useChannelBrowsers(session = ''): {
+  status: BrowserStatus | null;
+  project: Project | null;
+  refresh: () => void;
+} {
   const { project } = useProjectLocation();
   const [status, setStatus] = useState<BrowserStatus | null>(null);
   const load = useCallback(
     (fresh = false) => {
       if (project)
-        void statusOf(project, fresh).then((next) =>
+        void statusOf(project, fresh, session).then((next) =>
           // The same answer again keeps the old object: a poll that finds nothing new re-renders nothing.
           setStatus((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next)),
         );
     },
-    [project],
+    [project, session],
   );
   useEffect(() => {
     load();

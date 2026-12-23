@@ -5,6 +5,8 @@ import io
 import json
 import re
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -509,10 +511,17 @@ def test_agent_browser_first_call_starts_it_once(monkeypatch, tmp_path):
     assert [m.get("id") for m in spawned[0].sent] == ["proxy-init", None, 3, 4]
 
 
+def _window_with(monkeypatch, tabs):
+    """The driver's window is up, with these tabs open (read on every call)."""
+    monkeypatch.setattr(ab, "status", lambda **_: ab.AgentBrowserStatus(up=True, port=1234))
+    monkeypatch.setattr(ab, "_listed", lambda port: [{"id": t} for t in tabs])
+
+
 def test_a_run_with_its_own_tab_cannot_open_select_or_close_tabs(monkeypatch, tmp_path):
     """Selecting a tab raises the browser over the person's work; a run that has its tab never needs to."""
     (tmp_path / "tab").write_text("T1")
     monkeypatch.setenv(ab.TAB_FILE_ENV, str(tmp_path / "tab"))
+    _window_with(monkeypatch, ["T1"])
     ensure = lambda **_: ab.AgentBrowserStatus(up=True, port=1234)  # noqa: E731
     select = {**_CALL, "id": 3, "params": {"name": "browser_tabs", "arguments": {"action": "select", "index": 1}}}
     listing = {**_CALL, "id": 4, "params": {"name": "browser_tabs", "arguments": {"action": "list"}}}
@@ -526,13 +535,16 @@ def test_a_session_moves_to_its_new_tab_on_the_next_call_and_has_none_once_remov
     tab.write_text("T1")
     monkeypatch.setenv(ab.TAB_FILE_ENV, str(tab))
     ensure = lambda **_: ab.AgentBrowserStatus(up=True, port=1234)  # noqa: E731
+    open_tabs = ["T1", "T2"]
+    _window_with(monkeypatch, open_tabs)
     lines = [_INIT, {**_CALL, "id": 3}, {**_CALL, "id": 4}, lambda: tab.write_text("T2"), {**_CALL, "id": 5},
-             lambda: tab.write_text(""), {**_CALL, "id": 6}]
+             lambda: open_tabs.remove("T2"), {**_CALL, "id": 7}, lambda: tab.write_text(""), {**_CALL, "id": 6}]
     replies, spawned = _serve(monkeypatch, tmp_path, lines, ensure)
     assert [c.target for c in spawned] == ["T1", "T2"]  # one browser attach per tab, not per call
     assert [m.get("id") for m in spawned[0].sent][-2:] == [3, 4] and spawned[0].killed
     assert [m.get("id") for m in spawned[1].sent][-1] == 5
-    assert replies[-1]["id"] == 6 and replies[-1]["result"]["isError"]
+    said = {r["id"]: r["result"]["content"][0]["text"] for r in replies if r["id"] in (6, 7)}
+    assert said == {7: ab.TAB_GONE, 6: ab.NO_TAB}  # closed in the browser itself; then taken away
 
 
 def test_a_session_never_given_a_tab_sees_the_whole_browser(monkeypatch, tmp_path):
@@ -565,3 +577,15 @@ def test_a_browser_that_relaunched_itself_is_still_up(tmp_path, monkeypatch):
 
     assert ab.status(driver="agent") == ab.AgentBrowserStatus(up=True, pid=222, port=5555, browser="chrome")
     assert json.loads((tmp_path / "state.json").read_text())["pid"] == 222
+
+
+def test_sessions_that_find_the_browser_down_at_once_start_one(tmp_path, monkeypatch):
+    """Each session's browser server starts the window itself: a second one on the same profile never answers."""
+    up, started = ab.AgentBrowserStatus(up=True, port=5555), []
+    all_saw_it_down = threading.Barrier(4)  # asked for the folder: each found it down, none holds the lock yet
+    monkeypatch.setattr(ab, "_driver_dir", lambda *a: (all_saw_it_down.wait(), tmp_path)[1])
+    monkeypatch.setattr(ab, "status", lambda *a: up if started else ab.AgentBrowserStatus())
+    monkeypatch.setattr(ab, "_start", lambda instance, driver: started.append(driver) or up)
+    with ThreadPoolExecutor(4) as pool:
+        assert list(pool.map(lambda _: ab.ensure_running(), range(4))) == [up] * 4
+    assert started == ["agent"]

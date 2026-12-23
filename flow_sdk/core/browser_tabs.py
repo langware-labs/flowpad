@@ -99,7 +99,22 @@ async def _others_targets(row: Any) -> set[str]:
     return {r.target for r in rows if r.owner != row.owner and r.target}
 
 
+#: One change at a time, by key: a browser (who holds which of its tabs), a tab (its claim), a session (its tab).
+_locks = new_registry()
+
+
+def one_at_a_time(key: str) -> asyncio.Lock:
+    return keyed_loop_lock(_locks, key)
+
+
 async def acquire(browser: str, owner: str, url: str, *, name: str = "") -> Any:
+    """:func:`_acquire`, one at a time per browser: two runs of a channel at once (a read and a reply) get its
+    one tab, and two channels never adopt the same free one."""
+    async with one_at_a_time(browser):
+        return await _acquire(browser, owner, url, name=name)
+
+
+async def _acquire(browser: str, owner: str, url: str, *, name: str = "") -> Any:
     """The owner's tab in ``browser`` on ``url``'s site, made ready: its own tab when it is still there,
     else a tab already on the site that no one else holds (adopted), else a new one opened in the
     background. The owner's other tabs on the site are closed — they are the dead ones a site that allows
@@ -168,16 +183,12 @@ def tabs_of(browser: str) -> list[dict]:
              "host": host_of(str(p.get("url") or ""))} for p in agent_browser._pages(port)]
 
 
-#: One claim at a time per tab: two sessions taking the same free tab at once must not both get it.
-_claims = new_registry()
-
-
 async def claim(tab_id: str, owner: str) -> Any:
     """``owner`` takes the tab ``tab_id``: its row, now held by ``owner``. Raises ``ValueError`` when there is
     no such tab or another owner holds it — read again under the tab's lock, so of two claims at once one wins."""
     from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
 
-    async with keyed_loop_lock(_claims, tab_id):
+    async with one_at_a_time(tab_id):
         row = await BrowserTab.get_by_id(tab_id)
         if row is None:
             raise ValueError(f"no browser tab {tab_id}")
@@ -191,10 +202,12 @@ async def claim(tab_id: str, owner: str) -> Any:
 
 async def row_for(browser: str, target: str) -> Any:
     """The row of the open tab ``target`` in ``browser``: its own, else a new one held by nobody — once, however
-    many ask at the same time."""
+    many ask at the same time. Raises ``ValueError`` when the browser has no such tab."""
     from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
 
-    async with keyed_loop_lock(_claims, f"{browser}/{target}"):
+    async with one_at_a_time(browser):
+        if all(t["target"] != target for t in await asyncio.to_thread(tabs_of, browser)):
+            raise ValueError("that tab is not open any more")
         held = await BrowserTab.get_all({"browser": browser, "target": target}) or []
         if held:
             return held[0]
@@ -219,6 +232,19 @@ async def terminate(row: Any) -> None:
         if port:
             await asyncio.to_thread(_close, port, row.target)
     await row.delete()
+
+
+async def let_go(row: Any) -> None:
+    """The tab is over while its owner goes on (released, or closed by hand): a session that works in it has no
+    tab from now on, then :func:`terminate`."""
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
+    from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
+
+    row = await BrowserTab.get_by_id(row.id) or row  # who holds it now, not when the caller read it
+    owner = await BrowserTab.get_by_typeid(row.owner) if row.owner else None
+    if isinstance(owner, AgenticProcess) and owner.browser_tab == row.id:
+        await owner.use_tab(None)
+    await terminate(row)
 
 
 def target_of(browser: str, url: str, owner_target: str = "") -> Optional[str]:

@@ -167,14 +167,31 @@ def show_window(
     return current
 
 
-def _pages(port: int) -> list[dict]:
-    """The window's pages, as its debugging port lists them; empty when it cannot be asked."""
+def _listed(port: int) -> Optional[list[dict]]:
+    """The window's pages, as its debugging port lists them; None when it cannot be asked."""
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=1) as resp:  # noqa: S310 -- our own port
             tabs = json.loads(resp.read())
     except (OSError, ValueError):
-        return []
+        return None
     return [t for t in tabs if isinstance(t, dict) and t.get("type") == "page"]
+
+
+def _pages(port: int) -> list[dict]:
+    """:func:`_listed`, empty when the window cannot be asked."""
+    return _listed(port) or []
+
+
+def _missing(port: Optional[int], targets: set[str]) -> set[str]:
+    """Those of ``targets`` the window on ``port`` answers it does not have: closed, or the browser restarted. A
+    window that is not running or cannot be asked says nothing about its tabs: none."""
+    pages = _listed(port) if port else None
+    return set() if pages is None else targets - {str(t.get("id")) for t in pages}
+
+
+def gone(driver: str, targets: set[str]) -> set[str]:
+    """:func:`_missing`, for the driver's window."""
+    return _missing(status(driver=driver).port, targets) if targets else set()
 
 
 def _host(url: str) -> str:
@@ -253,12 +270,7 @@ def open_urls(instance: str | None = None) -> set[str]:
     port = status(instance).port
     if not port:
         return set()
-    try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=1) as resp:
-            tabs = json.loads(resp.read())
-    except (OSError, ValueError):
-        return set()
-    return {str(tab.get("url") or "").split("#")[0] for tab in tabs if isinstance(tab, dict) and tab.get("type") == "page"}
+    return {str(tab.get("url") or "").split("#")[0] for tab in _pages(port)}
 
 
 def find_browser() -> Optional[str]:
@@ -311,9 +323,22 @@ def executable_for(driver: str = browser_drivers.INTERNAL) -> Optional[str]:
 
 def ensure_running(instance: str | None = None, driver: str = browser_drivers.INTERNAL) -> AgentBrowserStatus:
     """Start the driver's window, or reuse the one running. Raises ``AgentBrowserError``."""
+    from filelock import FileLock  # noqa: PLC0415
+
     current = status(instance, driver)
     if current.up:
         return current
+    base = _driver_dir(instance, driver)
+    base.mkdir(parents=True, exist_ok=True)
+    # Every session's browser server is a process of its own: one of them starts the window, the others that
+    # asked meanwhile find it up (a second browser on the same profile never answers).
+    with FileLock(str(base / "start.lock")):
+        current = status(instance, driver)
+        return current if current.up else _start(instance, driver)
+
+
+def _start(instance: str | None, driver: str) -> AgentBrowserStatus:
+    """A new window for the driver, up and recorded. One at a time: :func:`ensure_running` holds the lock."""
     exe = executable_for(driver)
     if not exe:
         spec = browser_drivers.get(driver)
@@ -472,6 +497,7 @@ def _start_playwright(init: dict, out, driver: str = browser_drivers.INTERNAL, t
 
 TAB_REFUSED = "This run has its own tab, already open and current: use it. Do not open, select or close tabs."
 NO_TAB = "This session has no browser tab now. The person gives it one from the session's tab card."
+TAB_GONE = "This session's browser tab is closed. The person gives it another one from the session's tab card."
 
 
 def _tab_change(msg: dict, tab: Optional[str]) -> bool:
@@ -479,6 +505,15 @@ def _tab_change(msg: dict, tab: Optional[str]) -> bool:
     params = msg.get("params") or {}
     action = (params.get("arguments") or {}).get("action")
     return tab is not None and str(params.get("name", "")).endswith("browser_tabs") and action in ("new", "select", "close")
+
+
+def _refusal(driver: str, tab: str) -> str:
+    """Why a run whose tab is ``tab`` cannot use the browser now; "" when it can. A tab lives in a running
+    window: with none, starting one here could not bring it back."""
+    if not tab:
+        return NO_TAB
+    port = status(driver=driver).port
+    return TAB_GONE if not port or _missing(port, {tab}) else ""
 
 
 def serve(inp, out, driver: str = browser_drivers.INTERNAL) -> None:
@@ -499,13 +534,14 @@ def serve(inp, out, driver: str = browser_drivers.INTERNAL) -> None:
             continue
         if tab is not None:
             # The run's tab is read on every call: a switch (or a removal) takes effect on the next one.
-            if not tab:
-                _reply(out, msg.get("id"), {"isError": True, "content": [{"type": "text", "text": NO_TAB}]})
-                continue
-            if child is not None and tab != on_tab:
+            refused = _refusal(driver, tab)
+            if child is not None and (refused or tab != on_tab):
                 child.stdin.close()
                 child.kill()
                 child = None
+            if refused:
+                _reply(out, msg.get("id"), {"isError": True, "content": [{"type": "text", "text": refused}]})
+                continue
             on_tab = tab
         if child is not None:
             child.stdin.write(line)

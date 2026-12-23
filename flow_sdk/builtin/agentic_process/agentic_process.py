@@ -1283,32 +1283,61 @@ class AgenticProcess(Entity):
         await self.notify_updated()
 
     async def session_browser(self) -> str:
-        """The browser this session works in: its own (launch, setting), else the one selected on this computer."""
-        from flow_sdk.builtin.agentic_process.browser_choice import resolve_for, selected_browser  # noqa: PLC0415
+        """The browser this session works in, by the one rule its launch follows (``browser_choice.decide``); "" when
+        it has none — a browser it cannot use is never replaced by another one."""
+        from flow_sdk.builtin.agentic_process.browser_choice import resolve_for  # noqa: PLC0415
 
-        try:
-            got = (await resolve_for(self)).browser
-        except Exception:  # noqa: BLE001 -- a session that cannot be resolved still has the computer's browser
-            got = ""
-        return got or selected_browser()
+        return (await resolve_for(self)).browser
 
     async def use_tab(self, tab: "str | Any | None" = None, *, new: str | None = None) -> "Any | None":
         """Give this session ``tab`` (a ``BrowserTab`` or its id), a new tab (``new``: its URL, "" = blank), or
         none (``None``). Its browser tools move there on their next call; nothing comes to the front. The old
-        tab stays open. Raises ``ValueError`` for a tab another owner holds."""
+        tab stays open. Raises ``ValueError`` for a tab that is closed, held by another owner, or in another
+        browser than the session's, and for a new tab when the session has no browser."""
         from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
         from flow_sdk.core import browser_tabs  # noqa: PLC0415
 
-        me = f"{self.type}-{self.id}"
-        row = None
-        if new is not None:
-            row = await browser_tabs.create(await self.session_browser(), new, owner=me)
-        elif tab is not None:
-            row = await browser_tabs.claim(tab.id if isinstance(tab, BrowserTab) else str(tab), me)
-        self.browser_tab = row.id if row else None
-        await self.save()
-        await asyncio.to_thread(browser_tabs.hand_to, self, row.target if row else "")
+        me = str(self.typeid)
+        async with browser_tabs.one_at_a_time(me):  # the row and the tab file always name the same tab
+            row = None
+            if new is not None:
+                if not (browser := await self.session_browser()):
+                    raise ValueError("this session has no browser")
+                row = await browser_tabs.create(browser, new, owner=me)
+            elif tab is not None:
+                row = await self._take_tab(tab.id if isinstance(tab, BrowserTab) else str(tab))
+            self.browser_tab = row.id if row else None
+            await asyncio.to_thread(browser_tabs.hand_to, self, row.target if row else "")
+            await self.save()
+            return row
+
+    async def _take_tab(self, tab_id: str) -> "Any":
+        """This session holds the tab ``tab_id`` (``browser_tabs.claim``). A session with no browser of its own yet
+        works in the tab's from now on; one that has another browser is refused."""
+        from flow_sdk.builtin.agentic_process.browser_choice import keep_choice  # noqa: PLC0415
+        from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
+        from flow_sdk.core import agent_browser, browser_tabs  # noqa: PLC0415
+
+        row = await BrowserTab.get_by_id(tab_id)
+        if row is None:
+            raise ValueError(f"no browser tab {tab_id}")
+        elsewhere = row.browser != await self.session_browser()
+        if elsewhere and (self.context_data or {}).get("browser"):
+            raise ValueError(f"that tab is in {row.browser}, not in this session's browser")
+        if await asyncio.to_thread(agent_browser.gone, row.driver, {row.target}):
+            raise ValueError("that tab is not open any more")
+        row = await browser_tabs.claim(tab_id, str(self.typeid))
+        if elsewhere:
+            keep_choice(self, row.browser, "launch")
         return row
+
+    async def _take_given_tab(self) -> None:
+        """A session created with ``browser_tab=…`` takes that tab on its first save, as ``use_tab`` would."""
+        from flow_sdk.core import browser_tabs  # noqa: PLC0415
+
+        if self.browser_tab and not self.exist_in_db and not self.hub_route:
+            row = await self._take_tab(self.browser_tab)
+            await asyncio.to_thread(browser_tabs.hand_to, self, row.target)
 
     @action.post(action_name="use-tab")
     async def _use_tab_action(self) -> ApiSuccessResponse | ApiFailResponse:
@@ -1336,11 +1365,14 @@ class AgenticProcess(Entity):
         """GET /graph/agentic_process/<id>/browser-tabs — the session's browser and its open tabs, each with who
         holds it: what the tab card lists."""
         from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
-        from flow_sdk.core import browser_tabs  # noqa: PLC0415
+        from flow_sdk.core import agent_browser, browser_drivers, browser_tabs  # noqa: PLC0415
 
         browser = await self.session_browser()
         held = {t.target: t for t in await BrowserTab.get_all({"browser": browser}) or [] if t.target}
-        me = f"{self.type}-{self.id}"
+        me = str(self.typeid)
+        mine = {target for target, row in held.items() if row.owner == me}
+        for target in await asyncio.to_thread(agent_browser.gone, browser_drivers.driver_of(browser), mine):
+            await browser_tabs.let_go(held[target])  # closed in the browser itself
         tabs = []
         for page in await asyncio.to_thread(browser_tabs.tabs_of, browser):
             row = held.get(page["target"])
@@ -7489,6 +7521,7 @@ class AgenticProcess(Entity):
         successful ``start_pty()`` also clears it by re-capturing the hash.
         """
         await self._preserve_latest_display_pin()
+        await self._take_given_tab()
         if (
             not self.hub_route  # a route row's hash belongs to the worker's own tier
             and not self._is_in_start_lifecycle()
@@ -7794,10 +7827,9 @@ class AgenticProcess(Entity):
     @classmethod
     async def delete_by_id(cls, eid: str):
         """The HTTP delete route comes here and bypasses the instance ``delete()``."""
-        from flow_sdk.builtin.trigger import callback_ids  # noqa: PLC0415
-
         row = await cls.get_by_id(eid)
-        if row is not None and callback_ids(row):
+        if row is not None:
+            await row._release_own_tabs()
             await row._drop_callbacks()
         return await super().delete_by_id(eid)
 
@@ -7806,7 +7838,7 @@ class AgenticProcess(Entity):
         from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
         from flow_sdk.core import browser_tabs  # noqa: PLC0415
 
-        for tab in await BrowserTab.owned_by(f"{self.type}-{self.id}"):
+        for tab in await BrowserTab.owned_by(str(self.typeid)):
             try:
                 await browser_tabs.terminate(tab)
             except Exception:  # noqa: BLE001 -- a tab that cannot be closed must not keep the session alive

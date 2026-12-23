@@ -118,13 +118,14 @@ Its life is `open` → `init` → `ready` → `terminating`, and one module move
   a tab already on the channel's site (`ConnectorProfile.page`) that no other owner holds, else opens one
   in the background (`Target.createTarget`, `background: true`). Other tabs of that site no one holds are
   closed — on a site that allows one tab (WhatsApp Web) they are dead anyway.
-- **During the run** its session's browser tools see that tab only: the launch sets
-  `FLOWPAD_BROWSER_TAB` on the driver's MCP server, and `agent_browser` attaches Playwright MCP through
+- **During the run** its session's browser tools see that tab only: the run hands the tab to its session
+  (the session's tab file, below), and `agent_browser` attaches Playwright MCP through
   `one_tab_cdp`, which hides every other page. The tab is current from the first call, so the run never
   selects a tab — selecting one calls `bringToFront` and raises the window over the person's work — and
   `browser_tabs` new / select / close are refused.
 - **Show tab** on the channel's line shows that tab (`target`), and the line reads the row's `state`.
-- One run at a time per tab: `takes_turns_on` is `<browser> tab on <site>`.
+- One run at a time per tab: `takes_turns_on` is `<browser> tab on <site>`. Runs that ask at once (a read and a reply)
+  still get the one tab: `acquire` answers one at a time per browser.
 - **Terminating** closes the tab and deletes the row. A tab that died between runs is re-found or opened
   again on the next run.
 - A browser of the person's own (the extension driver) cannot be reached from here: its row only records
@@ -150,9 +151,17 @@ session's browser and its tabs, each with who holds it (`GET …/agentic_process
   session's browser server gets (`FLOWPAD_BROWSER_TAB_FILE`). The server reads it before each tool call: a new
   tab re-attaches Playwright MCP through `one_tab_cdp` on the next call; an empty file answers "no tab"; no file
   (a session never given a tab) keeps the whole browser, as before. A channel's run writes the same file.
-- A tab another owner holds (a channel's) is refused. A deleted session closes the tabs it held.
+- `AgenticProcess(browser_tab=tab.id)` takes the tab on the session's first save, as `use_tab` would. A session with
+  no browser of its own then works in the tab's browser.
+- Refused: a tab another owner holds (a channel's), a tab in another browser than the session's, a tab that is not
+  open any more, and a new tab for a session that has no browser (one it cannot use is never replaced by another).
+- A tab that is released, or closed in the browser itself (a browser restart closes them all), leaves the session with
+  no tab: its tools answer that the tab is closed, and its card shows `No tab`. A deleted session closes the tabs it held.
 - The session's tab card shows it (`SessionTabLine`, the same `BrowserLineView` as a channel's line): the
   browser, `No tab` / `Opening the tab` / `<site> · Ready` / `Not running`, and one button.
+
+A session's browser server starts Flowpad's own browser when it finds it down. Each of these servers is a process of
+its own, so one of them starts it (`start.lock` in the driver's folder) and the others use that window.
 
 ## Browsers and their state
 

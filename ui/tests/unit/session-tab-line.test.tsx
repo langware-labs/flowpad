@@ -8,7 +8,12 @@ const openBrowser = vi.fn(() => Promise.resolve({ url: '' }));
 let status: BrowserStatus;
 let tab: BrowserTab | null = null;
 vi.mock('@src/components/data-sources/use-channel-browser', () => ({
-  useChannelBrowsers: () => ({ status, project: { openBrowser }, refresh: vi.fn() }),
+  // Only asked for this session is its own browser in the answer (one no list shows is, too).
+  useChannelBrowsers: (session = '') => ({
+    status: session === 'p1' ? status : null,
+    project: { openBrowser },
+    refresh: vi.fn(),
+  }),
   useBrowserTabById: (id: string | null) => (id ? tab : null),
 }));
 
@@ -67,6 +72,7 @@ describe("a session's browser tab line", () => {
     line(p);
     await waitFor(() => expect(screen.getByTestId('session-tab-status').textContent).toBe('No tab'));
     fireEvent.click(screen.getByTestId('session-tab-action'));
+    expect(p.browserTabs).toHaveBeenCalledTimes(2); // opening the list reads the tabs open now
     const options = screen.getAllByTestId('session-tab-option');
     expect(options.map((o) => o.textContent)).toEqual([
       'New tab',
