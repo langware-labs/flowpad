@@ -15869,6 +15869,7 @@ msgstr "קובץ…"
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
 #: src/components/terminal/interactive-terminal/side-windows/SideWindowTypes.ts
 #: src/components/top-nav-bar/TopNavBar.tsx
+#: src/components/top-nav-bar/TopNavBar.tsx
 #: src/types/ViewType.ts
 msgid "Files"
 msgstr "קבצים"
@@ -17720,6 +17721,7 @@ msgstr "מכיל"
 #: src/components/explorer-view/useExplorerModel.tsx
 #: src/components/project-home/HomeCustomizationCard.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
+#: src/components/top-nav-bar/TopNavBar.tsx
 #: src/components/top-nav-bar/TopNavBar.tsx
 #: src/navigation/asset-doc-types.ts
 #: src/types/ViewType.ts
