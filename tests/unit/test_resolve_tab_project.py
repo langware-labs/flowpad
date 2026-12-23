@@ -294,3 +294,16 @@ async def test_uname_addressed_project_tab_resolves_to_uuid_and_survives_reap(tm
     listed = await _build_tab_list(tab.project_id)
     assert tab.id in {t.id for t in listed}
 
+
+
+@pytest.mark.asyncio
+async def test_the_flowpad_assistant_ref_resolves_to_the_project_id(tmp_path: Path) -> None:
+    proj = await Project.get_by_uname("flowpad_assistant")
+    if proj is None:
+        proj = Project(name="flowpad_assistant", uname="flowpad_assistant", fs_storage_mount_path=str(tmp_path))
+        await proj.save()
+    ref = "@flowpad_assistant"
+
+    loaded = await Entity.load_by_type("project", ref)
+    assert loaded is not None and loaded.id == proj.id
+    assert await _resolve(_ptr("project", ref), None, None, opened_in=None) == proj.id

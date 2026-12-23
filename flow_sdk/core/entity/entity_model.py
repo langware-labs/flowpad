@@ -60,7 +60,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 import flow_sdk.service_log as service_log
 from flow_sdk.api.api_types.api_field import APIField, EntityField, Persist, Sharing
-from flow_sdk.api.api_types.identifier import adopt_entity_id, is_valid_entity_id, mint_uuid
+from flow_sdk.api.api_types.identifier import adopt_entity_id, is_valid_entity_id, mint_uuid, parse_named_id
 from flow_sdk.config import StorageProvider
 from flow_sdk.core.entity.projected_fields import derived_field_names
 from flow_sdk.db import DBEntity
@@ -74,6 +74,7 @@ from flow_sdk.fs_store.asset_occurrences import AssetOccurrence, asset_occurrenc
 from flow_sdk.fs_store.exceptions import AssetRefLookupError
 from flow_sdk.fs_store.origin.field import OriginField
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
+from flow_sdk.fs_store.type_id import is_named_id
 from flow_sdk.schema.data_spec.context_relation_spec import CONTEXT_VIA_KEY, ContextVia
 from flow_sdk.tags.grammar import tag_is_within, to_tag, to_tags
 
@@ -3788,8 +3789,8 @@ class Entity(DBEntity):
             if model is None:
                 return None
             raw_id = str(entity_id)
-            if raw_id.startswith("@") and len(raw_id) > 1:
-                return await model.get_by_uname(raw_id[1:])
+            if is_named_id(raw_id):
+                return await model.get_by_uname(parse_named_id(raw_id))
             return await model.get_by_id(raw_id)
         except Exception:
             import logging  # noqa: PLC0415

@@ -5,7 +5,7 @@ import { IDockPointer } from '../models/DockPointer';
 import { editorForType } from '../models/asset-editor';
 import { dataContext } from '../FlowSync/context';
 import { ViewType } from '../utils/ui/view-types';
-import { isValidEntityId, TypeId } from '../models/TypeId';
+import { isValidEntityId, isValidUName, TypeId } from '../models/TypeId';
 import { EntityTypes } from '../schema/types';
 import { parseScopeFilterKey, pinnedProjectId } from '../utils/scope-filter';
 import { isHubOnly } from '../utils/hub-runtime';
@@ -302,7 +302,7 @@ async function aliasedProjectId(typeId: TypeId): Promise<string | null> {
  *  by shape alone while that list isn't loaded. Resolves `@uname` refs via getByTypeId. */
 async function namedProject(id: string | null | undefined): Promise<string | null> {
   if (id === null || id === undefined || id === '') return null;
-  if (id.startsWith('@') && id.length > 1) return aliasedProjectId(new TypeId(EntityTypes.Project, id));
+  if (isValidUName(id)) return aliasedProjectId(new TypeId(EntityTypes.Project, id));
   if (!isValidEntityId(id)) return null;
   const live = await cachedProjectIds();
   return !live || live.has(id) ? id : null;
@@ -315,7 +315,7 @@ async function resolvedProjectTargetId(
 ): Promise<string | null> {
   if (targetTypeId?.type !== EntityTypes.Project) return null;
   if (target?.id !== null && target?.id !== undefined && target.id !== '') return target.id;
-  if (targetTypeId.id.startsWith('@') && targetTypeId.id.length > 1) return aliasedProjectId(targetTypeId);
+  if (isValidUName(targetTypeId.id)) return aliasedProjectId(targetTypeId);
   return targetTypeId.id;
 }
 

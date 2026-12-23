@@ -31,7 +31,7 @@ from typing import Any, Callable, ClassVar, FrozenSet, Literal
 
 from flow_sdk.actions.action_registry import action as _action_registry
 from flow_sdk.api.api_types.api_field import APIField, NoDBAPIField, Persist
-from flow_sdk.api.api_types.identifier import is_valid_uuid, mint_uuid
+from flow_sdk.api.api_types.identifier import is_valid_uuid, mint_uuid, parse_named_id
 from flow_sdk.api.api_types.vfs_path import VFSPath
 from flow_sdk.builtin.tab_order import (
     compute_insert_new,
@@ -41,6 +41,7 @@ from flow_sdk.builtin.tab_order import (
 from flow_sdk.core import Entity
 from flow_sdk.core.dock_address import VIEW_META, PageId, ViewType, parse_view_type
 from flow_sdk.core.entity.projected_fields import ProjectedFields
+from flow_sdk.fs_store.type_id import is_named_id
 from flow_sdk.schema.data_spec.spec import DataSpec
 from flow_sdk.schema.types import EntityType
 
@@ -934,8 +935,8 @@ async def _load_target_entity(target_type: str | None, target_id: str | None):
     if entity_cls is None:
         return None
     raw_id = str(target_id)
-    if raw_id.startswith("@") and len(raw_id) > 1:
-        return await entity_cls.get_by_uname(raw_id[1:])
+    if is_named_id(raw_id):
+        return await entity_cls.get_by_uname(parse_named_id(raw_id))
     return await entity_cls.get_one({"id": raw_id})
 
 
@@ -1034,7 +1035,7 @@ async def ensure_tab_created(
     # rest — not only on the read path — is what keeps ``_reap_orphans`` and
     # ``reconcile_tab_project``, which read the PERSISTED value, honest.
     target = await Entity.load_by_type(target_type, target_id)
-    if target is not None and target_id and str(target_id).startswith("@"):
+    if target is not None and is_named_id(target_id):
         target_id = str(target.id)
     resolved_project = await resolve_tab_project(
         pointer,
@@ -1867,7 +1868,7 @@ async def _project_from_pointer(pointer: str | None, existing: "set[str] | None"
                 data = None
             if isinstance(data, dict) and data.get("viewType") == "project":
                 raw = str(data.get("pointer") or "").split("/", 1)[0].strip()
-                if raw.startswith("@") and len(raw) > 1:
+                if is_named_id(raw):
                     return await _project_id_of_uname(raw)
         return None
     from flow_sdk.api.api_types.identifier import is_valid_entity_id  # noqa: PLC0415
@@ -2028,7 +2029,7 @@ async def tab_owner_project(
         raw = str(target_id)
         if target is not _UNSET and target is not None and getattr(target, "id", None):
             return str(target.id)
-        if raw.startswith("@") and len(raw) > 1:
+        if is_named_id(raw):
             return await _project_id_of_uname(raw)
         return raw
     if target is _UNSET:
@@ -2104,7 +2105,7 @@ async def resolve_tab_project(
         if owner:
             return owner
         raw = str(target_id)
-        if raw.startswith("@") and len(raw) > 1:
+        if is_named_id(raw):
             return await _project_id_of_uname(raw)
         return raw
     presenting = await _project_from_pointer(pointer, existing_projects)
