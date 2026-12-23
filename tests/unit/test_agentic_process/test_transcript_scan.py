@@ -53,6 +53,16 @@ def cursors(tmp_path, monkeypatch):
     monkeypatch.setattr(transcript_streamer_registry, "_cursors", TranscriptCursorStore(tmp_path / "cursors.json"))
 
 
+@pytest.fixture()
+def worker_file():
+    """Claude's own file naming a worker's session, keyed by pid. Every worker here is this process:
+    one left behind says that each later test's sessions moved too."""
+    path = get_instance_settings().claude_home / "sessions" / f"{os.getpid()}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    yield path
+    path.unlink(missing_ok=True)
+
+
 async def _terminal_session_showing_its_plan() -> tuple[AgenticProcess, Path]:
     """A terminal session whose worker presented a plan: the hook recorded it, the status waits."""
     session_id = str(uuid.uuid4())
@@ -111,7 +121,7 @@ async def test_a_plan_approved_in_the_terminal_leaves_needs_you_without_a_file_e
     await _settle(ap)
 
 
-async def _worker_moved_to(ap: AgenticProcess, old_path: Path) -> str:
+async def _worker_moved_to(ap: AgenticProcess, old_path: Path, worker_file: Path) -> str:
     """Claude moved the session's worker (this test process stands in for it) to a new session id:
     a copy of the transcript under the new id, and the worker's own file naming it."""
     new_id = str(uuid.uuid4())
@@ -121,19 +131,17 @@ async def _worker_moved_to(ap: AgenticProcess, old_path: Path) -> str:
     await shell.save(notify=False)
     ap.shell_id = shell.id
     await ap.save(notify=False)
-    sessions = get_instance_settings().claude_home / "sessions"
-    sessions.mkdir(parents=True, exist_ok=True)
-    (sessions / f"{os.getpid()}.json").write_text(json.dumps({"sessionId": new_id}))
+    worker_file.write_text(json.dumps({"sessionId": new_id}))
     return new_id
 
 
-async def test_a_session_claude_moved_to_a_new_id_is_followed(initialize_test_db, cursors):
+async def test_a_session_claude_moved_to_a_new_id_is_followed(initialize_test_db, cursors, worker_file):
     """Prod 2026-12-09: after a sign-in to another account, ``--resume`` copied each session under a
     new id. The process stayed on the old id, showed a transcript that had stopped, and its next
     resume copied the session again."""
     ap, path = await _terminal_session_showing_its_plan()
     old_id = ap.session_id
-    new_id = await _worker_moved_to(ap, path)
+    new_id = await _worker_moved_to(ap, path, worker_file)
 
     await transcript_scan.fast_scan()
 
@@ -143,10 +151,10 @@ async def test_a_session_claude_moved_to_a_new_id_is_followed(initialize_test_db
     await _settle(ap)
 
 
-async def test_a_moved_session_another_process_owns_is_not_taken(initialize_test_db, cursors):
+async def test_a_moved_session_another_process_owns_is_not_taken(initialize_test_db, cursors, worker_file):
     ap, path = await _terminal_session_showing_its_plan()
     old_id = ap.session_id
-    new_id = await _worker_moved_to(ap, path)
+    new_id = await _worker_moved_to(ap, path, worker_file)
     await AgenticProcess(id=str(uuid.uuid4()), session_id=new_id, worker_type=WorkerType.CLAUDE_CODE).save(notify=False)
 
     await transcript_scan.fast_scan()
