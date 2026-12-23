@@ -50,7 +50,7 @@ def build_key() -> str:
     for top in _BUILD_INPUTS:
         for root, dirs, names in os.walk(top):
             dirs[:] = [d for d in dirs if d not in _OUTPUT_DIRS]
-            files += [Path(root) / name for name in names]
+            files += [p for p in (Path(root) / n for n in names if n not in _OUTPUT_DIRS) if p.is_file()]
     digest = hashlib.sha256()
     for path in sorted(files):
         digest.update(f"{path.relative_to(REPO_ROOT).as_posix()}\0".encode())
