@@ -1582,7 +1582,7 @@ class FsRecordsActionsMixin:
             try:
                 try:
                     resolved = direct_folder or await resolve_asset(_p, write=True, type_name=filter_type)
-                    found = await index_one(resolved)
+                    found = await index_one(resolved, notify=True)
                 except NotAnAsset as reason:
                     logging.debug("[fs-records] index %s: %s", filter_type, reason)
                     found = None
