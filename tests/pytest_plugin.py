@@ -590,15 +590,11 @@ async def initialize_test_db(tmp_path_factory):
     tmp_dir = tmp_path_factory.mktemp("db")
     db_path = str(tmp_dir / "test.db")
 
-    # pooled=False, and this is a KNOWN GAP, not a preference: production pools
-    # (DBConfig.pooled defaults True). The suite cannot yet run pooled because
-    # the asset-descriptor / path-map layer caches across tests — with pooling
-    # the stale entry is served instead of being re-read, so a freshly-seeded
-    # entity resolves to a previous test's row (test_path_to_typeid_map,
-    # test_agentic_process_get_assets). The DB itself is correct; the cache is
-    # not. Until that isolation bug is fixed the suite validates the unpooled
-    # path only.
-    config = DBConfig(database=db_path, pooled=False)
+    # Pool connections just like production (DBConfig.pooled defaults True).
+    # NullPool spawned a fresh aiosqlite OS thread + 6 PRAGMAs per session (~9.6x
+    # slower under contention) and hid WAL-mode bugs that only occur when pooled
+    # connections stay open (e.g. raw shutil.copy2 backups missing WAL frames).
+    config = DBConfig(database=db_path, pooled=True)
     driver = SQLiteDBDriver(config)
     _driver_instances["sqlite"] = driver
     _test_db_driver = driver

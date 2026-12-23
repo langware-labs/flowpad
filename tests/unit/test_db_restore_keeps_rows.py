@@ -35,3 +35,21 @@ async def test_restore_keeps_the_record_backed_rows_it_restores(monkeypatch, tmp
     await system_tools.restore(backup)
 
     assert await Project.get_one({"name": "restore-probe"}) is not None
+
+
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.pooled_test_sqlite_backup.rules: FAILING? tests must run pooled
+#       SQLite like production and backup_db must use SQLite online backup (WAL-safe)
+#       — read this tag's rules before touching pytest_plugin or system_tools
+# flowpad:endcapsule tag
+@pytest.mark.asyncio
+async def test_session_db_uses_pooled_connections():
+    """The test suite runs pooled SQLite connections like production, never NullPool (which spawns an OS thread per session)."""
+    from sqlalchemy.pool import NullPool
+
+    driver = get_db_driver()
+    assert driver.config.pooled is True
+    assert not isinstance(driver.engine.pool, NullPool)

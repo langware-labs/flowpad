@@ -11,6 +11,7 @@ import logging
 import os
 import platform
 import shutil
+import sqlite3
 import subprocess
 from collections.abc import Callable
 from datetime import datetime
@@ -240,6 +241,26 @@ def prune_old_archives(keep: int | None = None, folder: Path | None = None) -> i
     return _prune_snapshots("archive_", shutil.rmtree, "archive", keep, folder)
 
 
+def _sqlite_backup(src: Path, dst: Path) -> None:
+    """Snapshot a live WAL-mode SQLite DB using SQLite's online backup API.
+
+    Raw file copy (``shutil.copy2``) misses frames still in ``<db>-wal`` while pooled
+    connections remain open; ``Connection.backup`` produces a consistent snapshot
+    that includes committed WAL contents.
+    """
+    from flow_sdk.db.drivers.sqlite.connection import open_sqlite  # noqa: PLC0415
+
+    src_conn = open_sqlite(src)
+    try:
+        dst_conn = sqlite3.connect(str(dst))
+        try:
+            src_conn.backup(dst_conn)
+        finally:
+            dst_conn.close()
+    finally:
+        src_conn.close()
+
+
 async def backup_db() -> BackupResult:
     """Backup the SQLite database to the backups folder.
 
@@ -253,7 +274,7 @@ async def backup_db() -> BackupResult:
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     backup_path = get_backup_folder() / f"flowpad_db_{timestamp}"
-    shutil.copy2(db_path, backup_path)
+    _sqlite_backup(db_path, backup_path)
     logger.info(f"Database backed up to: {backup_path}")
 
     prune_old_backups(folder=backup_path.parent)
@@ -628,10 +649,10 @@ async def archive() -> ArchiveResult:
     archive_dir = get_backup_folder() / f"archive_{timestamp}"
     archive_dir.mkdir(parents=True, exist_ok=True)
 
-    # Copy DB
+    # Copy DB (online backup so WAL frames from open pooled connections are included)
     db_path = get_db_path()
     if db_path.exists():
-        shutil.copy2(db_path, archive_dir / "flowpad_db")
+        _sqlite_backup(db_path, archive_dir / "flowpad_db")
 
     # Copy records root
     records_root = get_default_records_root()
