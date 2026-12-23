@@ -1,5 +1,5 @@
 import { APIEntity, dataManager, registerEntity, type AnyEntity } from '../APIEntity';
-import { IEntity, EntityMerge } from '../IEntity';
+import type { IEntity } from '../IEntity';
 import { ActionInfo } from '../models';
 import { IDockPointer } from '../models/DockPointer';
 import { editorForType } from '../models/asset-editor';
@@ -242,12 +242,6 @@ export interface TabRow extends ITab {
   target_remote?: boolean;
 }
 
-// `implements ITab` only checks the class; it contributes no members, so every
-// field declared solely on ITab read as "does not exist". deepAssign populates
-// them from the wire — this merge makes them part of the class type.
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
-export interface Tab extends EntityMerge<ITab> {}
-
 /** The fields `resolveTabProject` reads off a dock's resolved target entity. */
 export type TabProjectTarget = {
   id?: string | null;
@@ -419,6 +413,17 @@ export class Tab extends APIEntity<Tab> implements ITab {
   is_disabled: boolean = false;
   target_remote?: boolean;
   target_project_id?: string | null;
+  // `implements ITab` adds no members: these are the wire fields APIEntity does not declare,
+  // which deepAssign fills. `declare` types them without emitting a property.
+  declare created_at?: string | null;
+  declare modified_at?: string;
+  declare vfs_record?: string;
+  declare vfs_orphan?: boolean;
+  declare shared_context_entities?: string[];
+  declare private_context_entities?: string[];
+  declare shared_context_entity_data?: Record<string, Record<string, unknown>>;
+  declare private_context_entity_data?: Record<string, Record<string, unknown>>;
+  declare tabbed?: boolean;
 
   /** A list started before a switch can arrive after its acknowledgement. */
   protected onEntityUpdate(data: Partial<ITab>): void {

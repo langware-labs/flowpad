@@ -56,6 +56,7 @@ from pydantic import (
     field_validator,
     model_serializer,
 )
+from sqlalchemy.exc import SQLAlchemyError
 
 import flow_sdk.service_log as service_log
 from flow_sdk.api.api_types.api_field import APIField, EntityField, Persist, Sharing
@@ -106,6 +107,8 @@ def _one_write():
 _SUPPRESS_STORE: "ContextVar[bool]" = ContextVar("_suppress_store", default=False)
 #: ``from_record``'s "no prior row" marker (a fresh create has no tab to reconcile).
 _NO_PRIOR_PROJECT = object()
+#: How a DB read fails: the statement or lock, the file, a closed driver, a bad value.
+DB_READ_ERRORS = (SQLAlchemyError, OSError, RuntimeError, ValueError)
 
 # When set, the DB driver treats the write as a PURE REFLECTION of a hub-origin
 # row: ``apply_create_fields`` / ``apply_update_fields`` preserve ``created_by``,
@@ -1109,7 +1112,7 @@ class Entity(DBEntity):
             hits = await cls._db.get_all_across_types(candidate_types, match)
         except NotImplementedError:
             hits = None
-        except Exception:
+        except DB_READ_ERRORS:
             logging.getLogger(__name__).warning(
                 "%s lookup failed across %d types on %s", field, len(candidate_types), value
             )
@@ -1179,11 +1182,11 @@ class Entity(DBEntity):
             async def _hits(ecls: type) -> "list[Entity]":
                 try:
                     return await ecls.get_all(QueryFilter(type=ecls.get_type(), match=match))
-                except Exception:
+                except DB_READ_ERRORS:
                     return []
 
             all_hits = [e for hits in await asyncio.gather(*[_hits(t) for t in folder_types]) for e in hits]
-        except Exception:
+        except DB_READ_ERRORS:
             logging.getLogger(__name__).warning(
                 "containing-folder asset_ref lookup failed across %d types on %s",
                 len(folder_type_names),

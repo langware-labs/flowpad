@@ -15,6 +15,9 @@ import time
 import uuid
 from typing import TYPE_CHECKING, Callable
 
+from fastapi import HTTPException
+from sqlalchemy.exc import SQLAlchemyError
+
 from flow_sdk import toplog
 from flow_sdk.api.messages import PtyOutputMessage, PtySessionStatusMessage, ResponseMessage
 from flow_sdk.core.network.connection import Connection
@@ -107,17 +110,15 @@ async def _evict_detached_sessions(items: list[tuple], compute_provider: object)
 
     for evict_key, session in items:
         _, _, evict_shell_id = evict_key
-        try:
-            await pty_registry.teardown_session(evict_key, session, compute_provider=compute_provider)
-        except Exception as exc:
-            logging.warning(f"[PTY] Background cap-evict teardown failed for {evict_key}: {exc}")
+        # Best-effort inside: it logs its own record, stream-file and provider failures.
+        await pty_registry.teardown_session(evict_key, session, compute_provider=compute_provider)
         try:
             entity = await ShellEntity.get_by_id(evict_shell_id)
             if entity:
                 entity.status = "closed"
                 await entity.save()
-        except Exception:
-            pass
+        except (SQLAlchemyError, OSError, RuntimeError, ValueError, HTTPException) as exc:
+            logging.warning(f"[PTY] Cap-evicted shell {evict_shell_id} was not marked closed: {exc}")
 
 
 class PtyActionsMixin:

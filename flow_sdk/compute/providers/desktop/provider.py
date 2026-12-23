@@ -17,7 +17,7 @@ import time
 import uuid
 from io import BytesIO
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, AsyncIterator, Callable, Literal
+from typing import TYPE_CHECKING, Any, AsyncIterator, Callable, Literal, Protocol
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.faas.pty_session import Pty as PtySession
@@ -408,7 +408,15 @@ def get_set_env_cmd(name: str, value: str | None) -> str:
         )
 
 
-async def _terminate_pty(process: Any, reap_lock: threading.Lock) -> None:
+class TerminablePty(Protocol):
+    """The part of ``ptyprocess``/``winpty``'s ``PtyProcess`` that termination uses."""
+
+    def isalive(self) -> bool: ...
+
+    def terminate(self, force: bool = False) -> bool: ...
+
+
+async def _terminate_pty(process: TerminablePty, reap_lock: threading.Lock) -> None:
     """Force-terminate a live PTY in a thread: terminate(force=True) sleeps between HUP/INT/KILL (~0.4s).
 
     ``reap_lock`` keeps it apart from the reader thread's ``close()``: both sleep, then ``waitpid`` the same child,
