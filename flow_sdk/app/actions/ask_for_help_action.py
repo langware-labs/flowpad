@@ -1376,7 +1376,13 @@ async def _open_person_ask(conv: Conversation, opening: FlowMessage) -> None:
     members = conv.members or []
     emails = [m["email"] for m in members if m.get("email")]
     user_ids = [m["user_id"] for m in members if m.get("user_id") and not m.get("email")]
-    await conv.share(recipients=emails or None, recipient_user_ids=user_ids or None, deliver_messages=False)
+    # The invitation email is the only one this person gets, so it carries the ask itself.
+    await conv.share(
+        recipients=emails or None,
+        recipient_user_ids=user_ids or None,
+        deliver_messages=False,
+        invitation={"message": opening.text} if opening.text else None,
+    )
 
 
 async def _my_email() -> Optional[str]:

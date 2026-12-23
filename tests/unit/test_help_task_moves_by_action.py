@@ -461,3 +461,5 @@ async def test_person_ask_withholds_duplicate_task_invite_email(records_root, mo
     assert payload is not None and payload.get("notify_by_email") is False
     assert payload.get("recipient_email") == "bob@local.test"
     assert len(conv_shares) == 1 and conv_shares[0]["recipients"] == ["bob@local.test"]
+    assert conv_shares[0].get("notify_by_email", True) is True, "the conversation share still emails"
+    assert conv_shares[0]["invitation"] == {"message": "printer jammed"}, "and the email says what was asked"
