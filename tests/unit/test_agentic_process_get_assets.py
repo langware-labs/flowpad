@@ -284,6 +284,93 @@ async def test_concurrent_scans_of_one_folder_set_share_a_single_walk(tmp_path):
     assert later is not first and later.assets == first.assets
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.asset_scan_one_at_a_time.rules: FAILING? two catalog scans ran at
+#       once - read this tag's rules before touching scan_catalog or _scan_worker
+# flowpad:endcapsule tag
+@pytest.mark.asyncio
+async def test_scans_of_different_types_run_one_at_a_time(tmp_path, monkeypatch):
+    # Different type sets are different scans (no sharing), started together the way the
+    # asset navigator starts them. They must queue: several at once starve the event loop.
+    import asyncio
+    import threading
+
+    from flow_sdk.assets import catalog
+    skill(tmp_path / 'project')
+    sources = [(str(tmp_path / 'project'), AssetSource.PROJECT_DIR)]
+    folders = catalog.folders_for_sources(sources, 'project-id')
+    real_scan = catalog.catalog_from_folders
+    guard = threading.Lock()
+    all_started = threading.Event()
+    running: list[int] = []
+    peaks: list[int] = []
+
+    def watched_scan(*args):
+        # The real scan, with a count of how many are inside it at once. It holds its place
+        # until every scan has been asked for, so scans allowed to overlap do overlap here.
+        with guard:
+            running.append(1)
+            peaks.append(len(running))
+        try:
+            all_started.wait()
+            return real_scan(*args)
+        finally:
+            with guard:
+                running.pop()
+
+    monkeypatch.setattr(catalog, 'catalog_from_folders', watched_scan)
+    wanted = [['skill'], ['skill', 'subagent'], ['skill', 'markdown'], ['skill', 'spec']]
+    scans = [asyncio.ensure_future(catalog.scan_catalog(folders, sources, types)) for types in wanted]
+    # The loop runs callbacks in order: this one comes after the four scans were handed to their
+    # worker, and (were they on the loop's default pool) queues behind them there.
+    loop = asyncio.get_running_loop()
+    loop.call_soon(loop.run_in_executor, None, all_started.set)
+    results = await asyncio.gather(*scans)
+    assert [len(result.assets) for result in results] == [1, 1, 1, 1]
+    assert peaks == [1, 1, 1, 1]
+
+
+@pytest.mark.asyncio
+async def test_queued_scan_nobody_waits_for_never_runs(tmp_path, monkeypatch):
+    # The navigator re-asks on navigation and the old requests are cancelled. A scan still
+    # queued then must not run, or abandoned scans pile up in front of the fresh one.
+    import asyncio
+    import threading
+
+    from flow_sdk.assets import catalog
+    skill(tmp_path / 'project')
+    sources = [(str(tmp_path / 'project'), AssetSource.PROJECT_DIR)]
+    folders = catalog.folders_for_sources(sources, 'project-id')
+    real_scan = catalog.catalog_from_folders
+    first_started = threading.Event()
+    release = threading.Event()
+    scanned: list[list[str]] = []
+
+    def watched_scan(scan_folders, scan_sources, types):
+        scanned.append(types)
+        first_started.set()
+        release.wait()
+        return real_scan(scan_folders, scan_sources, types)
+
+    monkeypatch.setattr(catalog, 'catalog_from_folders', watched_scan)
+    loop = asyncio.get_running_loop()
+    running = asyncio.ensure_future(catalog.scan_catalog(folders, sources, ['skill']))
+    queued = asyncio.ensure_future(catalog.scan_catalog(folders, sources, ['skill', 'subagent']))
+    # Both were asked for before this wait is handed to a thread: one runs, one is queued.
+    await loop.run_in_executor(None, first_started.wait)
+    queued.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await queued
+    release.set()
+    assert len((await running).assets) == 1
+    # The worker has one thread: once this runs, anything queued before it has run too.
+    await loop.run_in_executor(catalog._scan_worker, release.is_set)
+    assert scanned == [['skill']]
+
+
 @pytest.mark.asyncio
 async def test_live_worker_snapshot_scan_of_a_checkout_prunes_ignored_trees(home, tmp_path):
     # The live-worker branch: inventory_process_view freezes the launched

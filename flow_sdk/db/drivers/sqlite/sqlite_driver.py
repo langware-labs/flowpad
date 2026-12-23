@@ -58,6 +58,7 @@ from flow_sdk.flowpad_types.enums import RelationshipDirection
 from flow_sdk.fs_store.type_id import TypeId
 
 if TYPE_CHECKING:
+    from sqlalchemy import ColumnElement
     from flow_sdk.server.search_filters import ScopeFilter
 
 
@@ -3309,10 +3310,13 @@ class SQLiteDBDriver(DBDriver):
             return dt.replace(tzinfo=UTC)
         return dt
 
+    def _stored_field(self, field: str) -> "ColumnElement[object]":
+        """Where a row stores ``field``: its own column, or the ``data`` JSON."""
+        return getattr(EntitySchema, field) if field in self._COLUMN_FIELDS else literal_column(json_path_sql(field))
+
     async def field_values(self, entity_types: Sequence[str], field: str, match=None) -> list:
         """See the base. ``match`` must run in SQL: a Python post-filter would need the entities after all."""
-        column = getattr(EntitySchema, field) if field in self._COLUMN_FIELDS else literal_column(json_path_sql(field))
-        query = select(column).where(EntitySchema.type.in_(list(entity_types))).distinct()
+        query = select(self._stored_field(field)).where(EntitySchema.type.in_(list(entity_types))).distinct()
         if match is not None:
             cond, complete = self._expr_to_sql(match, [0])
             if cond is None or not complete:
@@ -3323,12 +3327,12 @@ class SQLiteDBDriver(DBDriver):
 
     async def get_all_rows(self, entity_type: str, fields: Sequence[str] | None = None) -> list[dict]:
         """Every row of a type as its stored JSON plus ``id`` / ``updated_date``; no entity is built.
-        ``fields`` reads only those (scalar) fields, extracted by SQLite instead of parsing each row's JSON.
+        ``fields`` reads only those (scalar) fields, read by SQLite instead of parsing each row's JSON.
 
         Building is the cost of a whole-type read: 1,382 processes take ~370 ms to hydrate and
         ~30 ms to read this way (perf hunt 2026-11-07, worker-history on every project switch).
         """
-        columns = [EntitySchema.data] if fields is None else [literal_column(json_path_sql(f)) for f in fields]
+        columns = [EntitySchema.data] if fields is None else [self._stored_field(f) for f in fields]
         query = select(EntitySchema.id, EntitySchema.updated_date, *columns).where(EntitySchema.type == entity_type)
         async with self._session_ctx(write=False) as session:
             raw = (await session.execute(query)).all()

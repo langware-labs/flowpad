@@ -10,6 +10,7 @@ process, a conversation that is its caller's own, and a request nobody answers y
 from __future__ import annotations
 
 import asyncio
+import collections
 import contextlib
 import time
 
@@ -204,6 +205,77 @@ async def test_asking_about_a_message_whose_turn_failed_says_so_at_once(worker, 
 
         assert again.status_code == 422, again.text
         assert again.json()["data"]["type"] == "turn_failed"
+    finally:
+        await agent.delete()
+
+
+SHORT_DEADLINE_SECONDS = 0.3
+OTHER_SESSIONS = 30
+
+
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.loop_entity_builds.rules: FAILING? read this tag's rules first;
+#       find the turn's session in SQL
+# flowpad:endcapsule tag
+@pytest.mark.parametrize(
+    "message_id",
+    ["wamid.BROKEN-READS", "הודעה-1", 'say "hi"', "back\\slash"],
+    ids=["plain", "non-ascii", "quote", "backslash"],
+)
+async def test_the_failed_turn_check_builds_only_the_sessions_holding_the_turn(
+    worker, user, bootstrapped_client, monkeypatch, message_id
+):
+    """While a caller waits, the failed-turn check runs on every look (once a second). SQL finds the sessions
+    whose turn records name the asked message's turn -- not every session the deployment ever had: on the
+    Q box that was 787 sessions built per look, 94 s of loop stalls (FLOWPAD-2438).
+    Counted, not timed: the sessions built do not grow with the deployment's other sessions.
+    The turn is found whatever characters the caller's message id holds: the row stores it JSON-escaped."""
+    import flow_sdk.server.routes.service_channel as route
+    from flow_sdk.builtin.agent_serve import DONE, FAILED, TURNS, turn_key
+    from flow_sdk.db import get_db_driver
+
+    monkeypatch.setattr(route, "REPLY_DEADLINE_SECONDS", SHORT_DEADLINE_SECONDS)
+    agent = Agent(name=f"failed-turn-reads-{time.monotonic_ns()}", worker_type="claude")
+    await agent.save()
+    try:
+        deployment = await agent.run_locally()
+        chat = await ServiceEndpoint.find_existing(str(deployment.typeid), "chat")
+        ask = {"text": "do the thing", "message_id": message_id}
+        first = await bootstrapped_client.post(f"/api/v1/graph/agent/{agent.id}/ask", json=ask)
+        assert first.status_code == 504, first.text
+        (item,) = await SourceItem.get_all({"data_source_id": chat.backend.data_source_id})
+        await AgenticProcess(
+            name="session",
+            deployment_id=deployment.id,
+            context_data={TURNS: {turn_key(item): {"status": FAILED, "text": ""}}},
+        ).save()
+        for i in range(OTHER_SESSIONS):
+            await AgenticProcess(
+                name=f"other-{i}",
+                deployment_id=deployment.id,
+                context_data={TURNS: {f"another-turn-{i}": {"status": DONE, "text": "answered"}}},
+            ).save()
+
+        driver = get_db_driver()
+        original = driver._schema_to_entity
+        built = collections.Counter()
+
+        def counting(schema, *args, **kwargs):
+            built[schema.type] += 1
+            return original(schema, *args, **kwargs)
+
+        monkeypatch.setattr(driver, "_schema_to_entity", counting)
+        again = await bootstrapped_client.post(
+            f"/api/v1/graph/agent/{agent.id}/ask",
+            json={**ask, "conversation_id": first.json()["data"]["conversation_id"]},
+        )
+
+        assert again.status_code == 422, again.text
+        assert again.json()["data"]["type"] == "turn_failed"
+        assert built[AgenticProcess.get_type()] < OTHER_SESSIONS
     finally:
         await agent.delete()
 
