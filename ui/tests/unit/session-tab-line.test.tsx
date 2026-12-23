@@ -17,6 +17,9 @@ vi.mock('@src/components/data-sources/use-channel-browser', () => ({
   useBrowserTabById: (id: string | null) => (id ? tab : null),
 }));
 
+const notifyError = vi.fn();
+vi.mock('@src/notifications', () => ({ notify: { error: (...args: unknown[]) => notifyError(...args) } }));
+
 const { SessionTabLine } = await import('@src/components/tabs/SessionTabLine');
 
 const debug = {
@@ -82,6 +85,21 @@ describe("a session's browser tab line", () => {
     expect((options[2] as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(options[1]);
     expect(p.useTab).toHaveBeenCalledWith({ target: 'T1' });
+  });
+
+  it("says the backend's reason when a tab is refused", async () => {
+    status = { selected: 'canary:debug', browsers: [debug] } as BrowserStatus;
+    tab = null;
+    const p = session(null);
+    const refusal = { response: { data: { message: 'that tab is not open any more' } } };
+    p.useTab.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 500'), refusal));
+    line(p);
+    await waitFor(() => expect(screen.getByTestId('session-tab-status').textContent).toBe('No tab'));
+    fireEvent.click(screen.getByTestId('session-tab-action'));
+    fireEvent.click(screen.getAllByTestId('session-tab-option')[1]);
+    await waitFor(() =>
+      expect(notifyError).toHaveBeenCalledWith(expect.objectContaining({ message: 'that tab is not open any more' })),
+    );
   });
 
   it("is ready on its tab's site, Show tab shows that very tab, and it can be removed", async () => {

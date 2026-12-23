@@ -238,6 +238,50 @@ async def test_a_session_and_its_tab_never_disagree(managed, site, monkeypatch):
 
 
 @pytest.mark.long  # ~1s: starts a real browser
+@pytest.mark.parametrize("opened", [False, True])
+async def test_a_session_with_a_tab_stays_in_its_browser_when_the_selected_one_changes(managed, site, monkeypatch, opened):
+    """A new tab or an open one, given before any launch: the computer's selection no longer moves the session. Nor
+    does an order for it, until it has no tab or its tab was closed in the browser itself."""
+    from flow_sdk.builtin.agentic_process import browser_choice as bc
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+    from flow_sdk.builtin.project import Project
+    from flow_sdk.core import browser_tabs
+    from flow_sdk.schema.data_spec.browser_driver_spec import BrowserSpec
+
+    here, other = "canary:chrome_debug-default", "chrome:Profile 2"
+    machine = [BrowserSpec(app="canary", profile="chrome_debug-default", name="Chrome debug", driver="chrome_debug"),
+               BrowserSpec(app="chrome", profile="Profile 2", name="Work", driver="extension")]
+    selected = [here]
+    monkeypatch.setattr(bc, "machine_view", lambda **_: machine)
+    monkeypatch.setattr(bc, "selected_browser", lambda: selected[0])
+    monkeypatch.setattr(bc, "known_browser", lambda name, **_: name)
+
+    process = AgenticProcess(name="tab", worker_type="claude_code_cli")
+    await process.save()
+    if opened:
+        tab = await process.use_tab(await browser_tabs.create(here, f"{site}/tab"))
+    else:
+        tab = await process.use_tab(new=f"{site}/tab")
+
+    selected[0] = other
+    process = await AgenticProcess.get_by_id(process.id)
+    assert await process.session_browser() == here
+
+    for order in ("", other):
+        refused = await Project(name="p").select_browser_action(process.id, order)
+        assert "holds a tab in Chrome debug" in refused.message
+    assert await (await AgenticProcess.get_by_id(process.id)).session_browser() == here
+
+    if opened:
+        await process.use_tab(None)
+    else:
+        assert browser_tabs._close(managed, tab.target)
+    await Project(name="p").select_browser_action(process.id, other)
+    process = await AgenticProcess.get_by_id(process.id)
+    assert (await process.session_browser(), process.browser_tab) == (other, None)
+
+
+@pytest.mark.long  # ~1s: starts a real browser
 async def test_two_runs_of_one_channel_at_once_share_its_one_tab(managed, site):
     import asyncio
 

@@ -535,8 +535,9 @@ export interface SessionBrowserLaunch {
   name: string;
   /** The driver that reaches it; "" with no browser. */
   kind: string;
-  /** Who decided: the person's order for the session, its launch, or this computer's selected browser. */
-  source: 'user' | 'launch' | 'selected' | 'none';
+  /** Who decided: the person's order for the session, its launch, a tab it was given, or this computer's
+   *  selected browser. */
+  source: 'user' | 'launch' | 'tab' | 'selected' | 'none';
   /** The session's worker, by vendor key. */
   worker: string;
   /** With no browser, the one that was asked for; "" when none was. */

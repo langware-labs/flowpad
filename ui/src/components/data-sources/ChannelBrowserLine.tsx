@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import type { DataSource } from '@sdk';
+import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
@@ -41,7 +42,7 @@ export function ChannelBrowserLine({
     try {
       await work();
     } catch (error) {
-      notify.error({ title, message: error instanceof Error ? error.message : String(error) });
+      notify.error({ title, message: errorMessage(error, title) });
     } finally {
       setBusy(false);
     }

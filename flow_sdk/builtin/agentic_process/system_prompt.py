@@ -182,6 +182,7 @@ async def compose_layers(
 _BROWSER_WHY = {
     "user": "the user chose it for this session",
     "launch": "this launch names it",
+    "tab": "this session was given a tab there",
     "selected": "the browser selected on this computer",
 }
 #: Why a session has none (``BrowserLaunch.reason``), and the one thing to hand the user.

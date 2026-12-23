@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import type { AgenticProcess, SessionBrowserTabs } from '@sdk';
+import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 import { BrowserLineView, type BrowserLineOption } from '@src/components/data-sources/BrowserLineView';
 import type { BrowserDot } from '@src/components/data-sources/channel-browser';
@@ -38,7 +39,7 @@ export function SessionTabLine({ process, bare = false }: { process: AgenticProc
     setListing(false);
     void work()
       .catch((error: unknown) =>
-        notify.error({ title, message: error instanceof Error ? error.message : String(error) }),
+        notify.error({ title, message: errorMessage(error, title) }),
       )
       .finally(() => {
         setBusy(false);

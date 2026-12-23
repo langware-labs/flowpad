@@ -56,16 +56,17 @@ One rule, `browser_choice.decide`, read at every launch. A choice is a browser's
 |---|---|---|
 | `user` | the person ordered it for this session (`flow browser select`, a click in the menu inside a session) | `context_data["browser"]`, `browser_source: user` |
 | `launch` | the launch context named it: a message channel read through a page names its own | `context_data["browser"]`, `browser_source: launch` |
+| `tab` | the session was given a tab there before anything else named one ([A session's tab](#a-sessions-tab)) | `context_data["browser"]`, `browser_source: tab` |
 | `selected` | the one browser selected on this computer | `preferences.browser.selected` |
 | `none` | no browser | nothing |
 
 - The first launch pins what it decided on the session (`keep_choice`), so a later change of the
-  selected browser never moves a session to another browser.
+  selected browser never moves a session to another browser. A tab given before that pins its browser too.
 - **Nothing falls back to another browser.** A browser that is gone from this machine, is not set
   up, or that the session's worker cannot use gives `none` with a `reason` (`nothing_selected`,
   `not_on_this_computer`, `setup_required`, `worker_cannot_use`). Such a session gets no browser
   switch and no browser MCP server, and nothing is pinned, so its next launch decides again.
-- A browser no list shows may be named only by `user` or `launch`.
+- A browser no list shows may be named only by `user`, `launch` or `tab`.
 
 Stored values written before this rule are read, never migrated: the old kind form
 (`chrome.extension.name.Profile 2`) names the same browser (`browser_id_of`); a driver's name, or
@@ -151,8 +152,10 @@ session's browser and its tabs, each with who holds it (`GET …/agentic_process
   session's browser server gets (`FLOWPAD_BROWSER_TAB_FILE`). The server reads it before each tool call: a new
   tab re-attaches Playwright MCP through `one_tab_cdp` on the next call; an empty file answers "no tab"; no file
   (a session never given a tab) keeps the whole browser, as before. A channel's run writes the same file.
-- `AgenticProcess(browser_tab=tab.id)` takes the tab on the session's first save, as `use_tab` would. A session with
-  no browser of its own then works in the tab's browser.
+- `AgenticProcess(browser_tab=tab.id)` takes the tab on the session's first save, as `use_tab` would.
+- A session that holds a tab stays in that tab's browser, even when this computer's selected browser changes, and
+  `flow browser select` to another one is refused: remove the tab first. The session then still stays there until the
+  person orders another browser for it.
 - Refused: a tab another owner holds (a channel's), a tab in another browser than the session's, a tab that is not
   open any more, and a new tab for a session that has no browser (one it cannot use is never replaced by another).
 - A tab that is released, or closed in the browser itself (a browser restart closes them all), leaves the session with

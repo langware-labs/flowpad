@@ -1298,7 +1298,8 @@ class AgenticProcess(Entity):
     async def use_tab(self, tab: "str | Any | None" = None, *, new: str | None = None) -> "Any | None":
         """Give this session ``tab`` (a ``BrowserTab`` or its id), a new tab (``new``: its URL, "" = blank), or
         none (``None``). Its browser tools move there on their next call; nothing comes to the front. The old
-        tab stays open. Raises ``ValueError`` for a tab that is closed, held by another owner, or in another
+        tab stays open. The session stays in the tab's browser (``_stay_in``). Raises ``ValueError`` for a tab
+        that is closed, held by another owner, or in another
         browser than the session's, and for a new tab when the session has no browser."""
         from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
         from flow_sdk.core import browser_tabs  # noqa: PLC0415
@@ -1310,6 +1311,7 @@ class AgenticProcess(Entity):
                 if not (browser := await self.session_browser()):
                     raise ValueError("this session has no browser")
                 row = await browser_tabs.create(browser, new, owner=me)
+                self._stay_in(browser)
             elif tab is not None:
                 row = await self._take_tab(tab.id if isinstance(tab, BrowserTab) else str(tab))
             self.browser_tab = row.id if row else None
@@ -1317,24 +1319,51 @@ class AgenticProcess(Entity):
             await self.save()
             return row
 
-    async def _take_tab(self, tab_id: str) -> "Any":
-        """This session holds the tab ``tab_id`` (``browser_tabs.claim``). A session with no browser of its own yet
-        works in the tab's from now on; one that has another browser is refused."""
+    def _stay_in(self, browser: str) -> None:
+        """The session holds a tab in ``browser``: that is its own browser from now on, as a launch would pin it. A
+        later change of the selected browser does not move it. The caller saves."""
+        from flow_sdk.builtin.agentic_process.browser_choice import keep_choice, own_browser  # noqa: PLC0415
+
+        if own_browser(self) != browser:
+            keep_choice(self, browser, "tab")
+
+    async def choose_browser(self, browser: str) -> None:
+        """The person's order for this session: a browser's id, "" gives the choice back to the selected one. Read
+        at its next launch. Raises ``ValueError`` while the session holds a tab in another browser."""
+        from flow_sdk import browsers  # noqa: PLC0415
         from flow_sdk.builtin.agentic_process.browser_choice import keep_choice  # noqa: PLC0415
+        from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
+        from flow_sdk.core import agent_browser, browser_tabs  # noqa: PLC0415
+
+        async with browser_tabs.one_at_a_time(str(self.typeid)):
+            tab = await BrowserTab.get_by_id(self.browser_tab) if self.browser_tab else None
+            if tab is not None and tab.browser != browser:
+                if not await asyncio.to_thread(agent_browser.gone, tab.driver, {tab.target}):
+                    row = await asyncio.to_thread(browsers.get_browser, tab.browser)
+                    raise ValueError(f"This session holds a tab in {row.name if row else tab.browser}, so it stays "
+                                     "there. Remove its tab to change its browser.")
+                self.browser_tab = None  # closed in the browser itself: it holds nothing
+                await asyncio.to_thread(browser_tabs.hand_to, self, "")
+                await browser_tabs.terminate(tab)
+            keep_choice(self, browser, "user")
+            await self.save()
+
+    async def _take_tab(self, tab_id: str) -> "Any":
+        """This session holds the tab ``tab_id`` (``browser_tabs.claim``) and stays in its browser. One that has
+        another browser of its own is refused."""
+        from flow_sdk.builtin.agentic_process.browser_choice import own_browser  # noqa: PLC0415
         from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
         from flow_sdk.core import agent_browser, browser_tabs  # noqa: PLC0415
 
         row = await BrowserTab.get_by_id(tab_id)
         if row is None:
             raise ValueError(f"no browser tab {tab_id}")
-        elsewhere = row.browser != await self.session_browser()
-        if elsewhere and (self.context_data or {}).get("browser"):
+        if own_browser(self) and row.browser != await self.session_browser():
             raise ValueError(f"that tab is in {row.browser}, not in this session's browser")
         if await asyncio.to_thread(agent_browser.gone, row.driver, {row.target}):
             raise ValueError("that tab is not open any more")
         row = await browser_tabs.claim(tab_id, str(self.typeid))
-        if elsewhere:
-            keep_choice(self, row.browser, "launch")
+        self._stay_in(row.browser)
         return row
 
     async def _take_given_tab(self) -> None:

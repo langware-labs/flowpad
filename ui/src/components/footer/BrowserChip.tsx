@@ -7,6 +7,7 @@ import { SegmentedControl } from '@src/components/ui/segmented-control';
 import { useProjectLocation } from '@src/hooks/use-project-location';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
 import { lucideByName } from '@src/lib/lucide-by-name';
 import { formatDay, formatTimeAgo } from '@src/utils/format-time-ago';
@@ -389,7 +390,7 @@ export function BrowserChip() {
   const [open, setOpen] = useState(false);
   // "All" also lists the browsers the person hid, so one can be shown again.
   const [list, setList] = useState<'active' | 'all'>('active');
-  // Why the last Open / Set up did not open a window, shown until the next one.
+  // Why the last Open / Set up / choice did not happen, shown until the next one.
   const [failure, setFailure] = useState('');
   if (!project || !status) return null;
 
@@ -397,25 +398,34 @@ export function BrowserChip() {
   const browsers = status.browsers ?? [];
   const { session, selected } = status;
   const inUse = browsers.find((b) => b.id === (session.browser || selected));
-  // The person's choice: this computer's selected browser, and the open session's own with it.
-  const pick = async (browser: SessionBrowser) => {
-    await project.setBrowser(browser);
-    if (processId) await project.selectBrowser(processId, browser);
-    await refresh();
-  };
-  const openSetup = async (browser: string) => {
+  const attempt = async (title: string, work: () => Promise<unknown>) => {
     setFailure('');
     try {
+      await work();
+    } catch (error) {
+      setFailure(errorMessage(error, title));
+    }
+  };
+  // The person's choice: this computer's selected browser, and the open session's own with it.
+  // A session that holds a tab stays in that tab's browser: its refusal is said, the rest stands.
+  const order = async (browser: SessionBrowser) => {
+    if (processId)
+      await attempt(t`Could not change this session's browser`, () => project.selectBrowser(processId, browser));
+    await refresh();
+  };
+  const pick = async (browser: SessionBrowser) => {
+    await project.setBrowser(browser);
+    await order(browser);
+  };
+  const openSetup = (browser: string) =>
+    attempt(t`Could not open the browser`, async () => {
       // A browser set up in a Flowpad tab answers with its setup page.
       const { url } = await project.openBrowser(browser, true);
       if (url) {
         setOpen(false);
         navigation.openDock(DockPointer.forWebUrl(url));
       }
-    } catch (error) {
-      setFailure(error instanceof Error ? error.message : String(error));
-    }
-  };
+    });
   const label = inUse?.name ?? t`No browser`;
   // No matching browser (or one without an icon): still a browser glyph, never the generic document.
   const Icon = inUse?.icon ? lucideByName(inUse.icon) : Globe;
@@ -427,7 +437,9 @@ export function BrowserChip() {
       ? t`its launch names it`
       : session.source === 'user'
         ? t`you chose it for this session`
-        : t`it launched with it`;
+        : session.source === 'tab'
+          ? t`it was given a tab there`
+          : t`it launched with it`;
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -488,7 +500,7 @@ export function BrowserChip() {
               </Trans>
             </span>
             {selected && (
-              <button type="button" className={smallBtn} data-testid="browser-unselect" onClick={() => void project.selectBrowser(processId!, '').then(refresh)}>
+              <button type="button" className={smallBtn} data-testid="browser-unselect" onClick={() => void order('')}>
                 <Trans>Use the selected browser</Trans>
               </button>
             )}

@@ -5,11 +5,12 @@ A choice is a browser's id (``<app>:<profile>``), nothing else. Most specific fi
 ============  ================================================================================
 ``user``      the person ordered it for this session (``flow browser select``)
 ``launch``    the launch context named it: a message channel read through a page names its own
+``tab``       the session was given a tab there before anything else named one (``use_tab``)
 ``selected``  the ONE browser selected on this computer (the footer menu, ``flow browser use``)
 ``none``      no browser: the session gets no browser tools, and is told why (``reason``)
 ============  ================================================================================
 
-The first two are the session's own (``context_data["browser"]`` with ``browser_source``); the
+The first three are the session's own (``context_data["browser"]`` with ``browser_source``); the
 first launch pins what it decided there (:func:`keep_choice`), so a later change of the selected
 browser never moves a running session to another one.
 
@@ -41,7 +42,7 @@ PREF_SELECTED = "preferences.browser.selected"
 _PREF_OLD_PICKS = "preferences.browser.pick"
 
 #: The sources that name a browser on purpose: only they may name one no list shows.
-_NAMED = ("user", "launch")
+_NAMED = ("user", "launch", "tab")
 
 
 class BrowserLaunch(DataSpec):
@@ -54,7 +55,7 @@ class BrowserLaunch(DataSpec):
     name: str = ""
     #: The driver that reaches it; "" with no browser.
     kind: str = ""
-    #: Who decided: ``user`` | ``launch`` | ``selected`` | ``none``.
+    #: Who decided: ``user`` | ``launch`` | ``tab`` | ``selected`` | ``none``.
     source: str = "none"
     #: The session's worker, by vendor key — a driver reaches each worker its own way.
     worker: str = ""
@@ -160,6 +161,11 @@ def known_browser(name: object, *, unlisted: bool = False) -> str:
     if browser_drivers.needs_name(browser):
         raise ValueError(f"browser {browser!r} is not set up yet: the user sets it up in the footer's browser menu")
     return browser
+
+
+def own_browser(process: "AgenticProcess") -> str:
+    """The id of the browser kept on ``process`` (:func:`keep_choice`); "" when it has none of its own yet."""
+    return browser_id_of((process.context_data or {}).get("browser"))
 
 
 def keep_choice(process: "AgenticProcess", browser: str, source: str = "") -> bool:
