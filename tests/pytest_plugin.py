@@ -26,6 +26,10 @@ os.environ["AGENT_RUN_DEPLOYMENTS"] = "false"
 # The local cookie-gate token is created on the first request a backend serves; left on, the first
 # in-process request would arm every later API test. Gate tests opt back in (`local_gate` fixture).
 os.environ["FLOWPAD_COOKIE_GATE"] = "off"
+# Subprocess auto-index spawns a cold Python interpreter (~1.3-2.3s) whenever a test triggers
+# auto-index after any earlier test created the @local ComputeNode in the session DB. Pin tests to
+# the in-process thread scanner by default; subprocess_scan tests select ScanMode.SUBPROCESS directly.
+os.environ.setdefault("FLOWPAD_INDEX_SCAN_MODE", "thread")
 
 
 # -----------------------------------------------------------------------------
