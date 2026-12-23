@@ -38,7 +38,6 @@ ALLOWED: dict[str, str] = {
         "pull-back mirrors ONE asset folder from its hub checkout: every file of the checkout in, and the "
         "target's own files out, skipping what ignored_under keeps (the person's git-ignored files)"
     ),
-    "flow_sdk/fs_store/operations/markdown_dirs.py": "prunes with is_ignored on every level",
     "flow_sdk/schema/data_spec/layout.py": "row_version walks ONE example folder (a dataset row's own files)",
     "flow_sdk/core/compute_op/python.py": "hashes ONE Python compute op's own folder (its .py files) to key its module",
     "flow_sdk/system_projects/flowpad_assistant/.claude/skills/mockify/scripts/mock_project.py": (

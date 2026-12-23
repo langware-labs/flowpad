@@ -10,8 +10,10 @@ Called on: server startup, after a project pull, on-demand via API.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import os
 from pathlib import Path
 
 from flow_sdk import service_log
@@ -27,6 +29,23 @@ from flow_sdk.fs_store.indexer.functions._claude_projects import iter_claude_pro
 logger = logging.getLogger(__name__)
 
 
+def _incoming_manifests() -> list[tuple[Path, Path, Path]]:
+    """Every ``(manifest, task folder, project root)`` in the known projects. Blocking: it opens
+    a session of each."""
+    found: list[tuple[Path, Path, Path]] = []
+    for project_root in iter_claude_project_paths():
+        try:
+            task_dirs = sorted((project_root / "tasks").iterdir())
+        except OSError:  # none, or not readable
+            continue
+        for task_dir in task_dirs:
+            manifest_file = task_dir / "header.json"
+            # Not Path.exists: that one raises on a folder it may not enter.
+            if task_dir.name != "spec" and os.path.exists(manifest_file):
+                found.append((manifest_file, task_dir, project_root))
+    return found
+
+
 async def scan_incoming_notifications(local_user_id: str) -> list[str]:
     """Scan all known project roots for incoming task manifests.
 
@@ -35,21 +54,11 @@ async def scan_incoming_notifications(local_user_id: str) -> list[str]:
     """
     processed_ids: list[str] = []
 
-    for project_root in iter_claude_project_paths():
-        tasks_dir = project_root / "tasks"
-        if not tasks_dir.is_dir():
-            continue
-
-        for task_dir in sorted(tasks_dir.iterdir()):
-            if not task_dir.is_dir() or task_dir.name == "spec":
-                continue
-            manifest_file = task_dir / "header.json"
-            if not manifest_file.exists():
-                continue
-            try:
-                await _process_manifest(manifest_file, task_dir, project_root, local_user_id, processed_ids)
-            except Exception as e:
-                service_log.error(f"notification_scanner: error processing {manifest_file}: {e}")
+    for manifest_file, task_dir, project_root in await asyncio.to_thread(_incoming_manifests):
+        try:
+            await _process_manifest(manifest_file, task_dir, project_root, local_user_id, processed_ids)
+        except Exception as e:
+            service_log.error(f"notification_scanner: error processing {manifest_file}: {e}")
 
     return processed_ids
 
