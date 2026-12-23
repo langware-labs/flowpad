@@ -516,6 +516,30 @@ async def test_run_returns_a_failed_headless_turn_instead_of_raising(mock_driver
     assert answer.executor and answer.executor.startswith("agentic_process-")
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.headless_spawn_refusal.rules: FAILING? read this tag's rules before
+#       editing build_run_result or headless spawn-refusal handling
+# flowpad:endcapsule tag
+@pytest.mark.asyncio
+async def test_run_headless_spawn_refusal_reports_ran_false_and_cause(initialize_test_db, tmp_path):
+    """A headless turn whose worker never started (e.g. pinned to a missing LLM endpoint)
+    must answer ``NOT_YET`` with ``ran=False`` and the spawn failure reason in ``detail``."""
+    answer = await AgenticProcess.run(
+        "do it",
+        workdir=str(tmp_path),
+        worker_type="deepagents",
+        llm_endpoint_typeid="llm_endpoint-00000000-0000-4000-8000-000000000000",
+    )
+    assert isinstance(answer, PromptResult)
+    assert answer.exit_code is ExitCode.NOT_YET
+    assert answer.ran is False, f"worker never started, expected ran=False (got detail={answer.detail!r})"
+    assert "The agent ended error." not in answer.detail
+    assert answer.detail.strip()
+
+
 # ---------------------------------------------------------------------------
 # stream() raises NotImplementedError
 # ---------------------------------------------------------------------------

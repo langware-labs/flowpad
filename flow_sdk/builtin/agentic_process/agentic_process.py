@@ -789,6 +789,17 @@ async def build_run_result(proc: "AgenticProcess") -> "PromptResult":
 
     executor = str(proc.typeid)
     if status_enum in (WorkerStatus.ERROR, WorkerStatus.INTERRUPTED):
+        launch = proc.launch_failure if isinstance(proc.launch_failure, dict) else None
+        if launch and launch.get("phase") == "spawn":
+            # No subprocess started (e.g. unfunded harness, missing CLI, refused setup).
+            # Match pty_mode=True and send_turn(): NOT_YET with ran=False and the spawn cause.
+            reason = (launch.get("detail") or launch.get("evidence") or proc.start_failure or "").strip()
+            return PromptResult.not_yet(
+                reason or "The agent could not start.",
+                ran=False,
+                text=text,
+                executor=executor,
+            )
         # "The agent ended error." on its own names no cause — error_reason is the one
         # sentence (a model an endpoint's chain refused, a budget exceeded, an auth
         # failure) that actually explains why, when the transcript carries one.
