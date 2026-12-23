@@ -923,7 +923,13 @@ def user_binding(worker_type: str, auth: WorkerApiAuth) -> UserBinding:
         return UserBinding(fmt="block", path=spec.user_config_path, lines=lines, note=spec.user_config_note)
     # JSON, and which fragment depends on whether the harness is file-configured: opencode's
     # funding lives under its provider block, claude's in the ``env`` block it applies to itself.
-    merge = _opencode_config(auth, inline_key=True) if spec.pointer_env else {"env": _prompt_env(spec, auth)}
+    if spec.pointer_env:
+        merge = _opencode_config(auth, inline_key=True)
+    else:
+        # No older version wrote the spawn-only model variables box-wide, so ``clear`` must not name
+        # them: the value under such a key is the user's own.
+        spawn_only = set(spec.model_env_vars) - set(spec.prompt_model_env_vars)
+        merge = {"env": {k: v for k, v in _prompt_env(spec, auth).items() if k not in spawn_only}}
     return UserBinding(fmt="json", path=spec.user_config_path, merge=merge)
 
 

@@ -862,3 +862,20 @@ async def test_hub_endpoint_without_default_model_raises_model_unavailable(env, 
         await binding_for_candidate("codex", candidate, tier=None)
     assert exc_info.value.code == LaunchErrorCode.MODEL_UNAVAILABLE
 
+
+
+async def test_user_clear_keeps_the_users_own_claude_model_variables(env, monkeypatch) -> None:
+    """``flow llm user clear`` removes what older versions wrote box-wide, and they never wrote the
+    spawn-only model variables: the user's own values under those keys stay."""
+    from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import resolve_worker_api_auth, user_binding
+    from flow_sdk.cli.commands.llm_cmd import _prune
+
+    _bind_hub(monkeypatch)
+    await _set_harness_api("claude", provider="flowpad")
+    auth = await resolve_worker_api_auth(_fake_process("claude", model="sm"))
+
+    settings = {"env": {"ANTHROPIC_AUTH_TOKEN": "fp-hub-key", "ANTHROPIC_DEFAULT_OPUS_MODEL": "mine",
+                        "CLAUDE_CODE_SUBAGENT_MODEL": "mine"}}
+    _prune(settings, user_binding("claude", auth).merge)
+
+    assert settings == {"env": {"ANTHROPIC_DEFAULT_OPUS_MODEL": "mine", "CLAUDE_CODE_SUBAGENT_MODEL": "mine"}}
