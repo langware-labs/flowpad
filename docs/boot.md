@@ -52,7 +52,7 @@ still move filesystem walks and parsing off the event loop:
 |------|--------------|---------------------|
 | `capability-discovery` | env probe for claude/codex/chrome | subprocess |
 | `pty-recovery` | respawn visible sessions whose worker died | loop (cheap) + 5s watchdog |
-| `transcript-full-scan` | every transcript ahead of its cursor, once a minute | child process (see §3) |
+| `transcript-full-scan` | every transcript ahead of its cursor, once a minute | thread (see §3) |
 | `transcript-fast-scan` | follow live sessions' transcripts every 5 s | loop (stat per session) |
 | `system-content-index` | system projects + markdown docs + assistant assets | DB-bound, hash-gated (see §4) |
 
@@ -73,21 +73,20 @@ watcher looks the same as a silent session. Two scans end in
   under the Claude and Codex folders. One at a time; its first run also closes
   the "modified while down" gap.
 
-Four mechanisms keep the full scan near-free:
+What keeps the full scan near-free:
 
 - **Persisted cursors** (`flow_sdk/transcript_streamer/cursors.py`):
   `~/.flow/instances/<name>/transcript_cursors.json` maps each transcript path
   to the `(size, mtime_ns)` last fully consumed. The walk skips every file
-  whose stat matches (`registry.needs_catch_up`). Without this, a fresh
-  process re-parsed the user's entire CLI history (thousands of files) from
-  byte 0 on every boot. Measured: first boot parses everything once and
-  builds the file; subsequent boots parse only the actively-written handful
-  (2–4 of ~3,000).
+  whose stat matches (`registry.needs_catch_up`). Without this, every boot
+  went through the user's entire CLI history (thousands of files) again.
+  Measured: the first boot goes through everything once and builds the file;
+  subsequent boots only through the actively-written handful (2–4 of ~3,000).
 - **Off-loop parsing**: `TranscriptStreamer.notify_change` runs
   `parse_delta()` (and the eager first-parse in the streamer constructor) via
   `asyncio.to_thread`. The per-streamer lock is held across the thread hop so
-  delta state stays single-threaded. The walk's `rglob` + stat filtering also
-  run in a thread.
+  delta state stays single-threaded. The walk and the head reads also run in a
+  thread.
 - **Stat-before-parse cursor updates**: the registry stats the file *before*
   parsing and records that stat after. A file that grows mid-parse re-delivers
   on the next notification. Subscribers are idempotent — over-delivery is
@@ -100,25 +99,20 @@ Four mechanisms keep the full scan near-free:
   until the one-hour idle TTL. Measured on 120 synthetic sessions (88 MB on
   disk): 120 streamers / 211 MB retained after the walk before this, 0 / 0.1 MB
   after, same 198,000 entries dispatched, same 120 cursor rows.
-- **Parsing in a child process** (`transcript_streamer/catch_up.py` +
-  `catch_up_child.py`): the walk hands its pending list to
-  `python -m flow_sdk.transcript_streamer.catch_up_child` (stdin request,
-  NDJSON records back — the same protocol as the indexer's `scan_child`), which
-  parses one file at a time and streams back only the session id, the
-  `session_meta` fact, the vendor and the pre-parse stat. The parent resolves
-  owners with one `session_id IN (...)` query per 200 records; a file nobody
+- **Remembered folder listings** (`catch_up._transcripts`): adding, removing or
+  renaming an entry moves its folder's own times, so a folder is listed again
+  only after its stamp (device, inode, mtime, ctime) moved. Every file is still
+  `stat`-ed on every pass, because a file that grows leaves its folder as it
+  was. Measured on 7,600 folders / 11,500 files, nothing changed: 35 ms CPU per
+  pass, 345 ms when every folder was listed.
+- **The owner is read from the head** (`catch_up._whose`): a changed file is
+  read only as far as the line that names its session. One
+  `session_id IN (...)` query per 200 files finds the owners; a file nobody
   owns (and no id-less running process could adopt) only gets its cursor row
-  (`registry.mark_consumed`), the rest — rare — take `registry.catch_up`
-  in-process. The child never opens the instance DB. Fail-open: a child that
-  cannot spawn latches and the walk parses in-process; a stream that dies
-  part-way hands the unfinished files to the same loop. Shutdown cancels the
-  walk task, which kills the child. Measured on a fresh instance against the
-  real `~/.claude` + `~/.codex` (5,442 files, same tip): in-process, the
-  server sat at a median 83% CPU for 106 s and the `@local/status` call was
-  p95 477 ms / max 922 ms; through the child, the server's median is 1.3%
-  CPU (the child takes the ~95%), status p95 38 ms / max 95 ms, the walk
-  takes 55 s, and the server's footprint peaks at 220 MB instead of 991 MB.
-  Same cursor rows either way.
+  (`registry.mark_consumed`), the rest — rare — take `registry.catch_up`.
+  Measured on 11,504 real transcripts (12.1 GB): the session is known after
+  29 KB at most (median 201 bytes), so a fresh instance reads all heads in a few
+  seconds instead of parsing every file.
 
 A session a process owns goes on where it stood. Its cursor row also holds a
 `TranscriptCheckpoint` (`transcript_analyzer/checkpoint.py`): the place in the

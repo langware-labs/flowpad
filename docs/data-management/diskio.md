@@ -1169,13 +1169,6 @@ beside its existing `FLOWPAD_DISABLE_VENDORED_FLOW_RS=1` (`pytest_plugin.py:180`
 outside the conformance kit selects Rust or the two-stage mode by accident; the kit instantiates
 backends directly (§0 Conformance) and the parity test sets the mode explicitly.
 
-**A sibling, not a stage.** The transcript catch-up child
-(`transcript_streamer/catch_up_child.py`, spawned from `server/app.py:711` after the first
-bootstrap) is a second Python NDJSON producer under the same rules — never opens the instance DB
-(`:22`), one record per file, a mandatory terminal `{"result": …}` line (`:97`), fail-open with
-a latch (`catch_up.py:26-29`). It parses transcripts with the Python fold and is NOT a stage of
-this pipeline and not a piece of this proposal (§16 T1).
-
 **The stream**: `WalkEntry`, `ScanCandidate`, `ScanProblem` lines under the §0 envelope, in TreeWalker
 pre-order per root with each dir's folder-rooted candidates following its entry (so stage 2 can
 attach by `parent` without buffering), progress lines interleaved, one `StreamEnd` with
@@ -1299,16 +1292,15 @@ named; the code stays Python where it is. Function counts are the audit's.
 (`transcript_analyzer/transcript.py:336-395`, `_read_and_fold`: `stat` → `seek(_byte_offset)` →
 iterate `b"\n"` lines → `_feed_line` → `_refold`) is one file and one appended line per WS
 tick — no batch, no benchmark row — and its cost is `_refold` (`:420`; 0.44 s/line on an 83 MB
-session), which `00_goal.md` puts out of scope. The boot catch-up has already left the server
-process: `server/app.py:700-713` discovers pending JSONL files and hands them to
-`catch_up_child.py` (§13 "A sibling, not a stage"), a Python child whose per-file cost is the
-same parse + fold. A kernel delta reader would hand rows back as Python dicts for a Python
+session), which `00_goal.md` puts out of scope. The minute scan (`transcript_streamer/catch_up.py`)
+reads a changed file only as far as the line that names its session and parses the file only when a
+process owns it. A kernel delta reader would hand rows back as Python dicts for a Python
 parser — the cost class of `json.loads`, already C — so only the read loop is separable, and it
 is unmeasured. The head peeks (`claude_sessions/codex_sessions._iter_head_json`: one `open`,
 one line) and the tail readers (`worker_status._tail_status`, `tail_status_detail`,
-`transcript_tail_status`: seek-from-end) are Python and get no mode on any piece. The catch-up
-`_discover` `rglob("*.jsonl")` is a §1 walk with `file_exts=(".jsonl",)` the day `app.py` is
-pointed at the wrapper. **Re-enters** only if a benchmark of the I/O half alone, at the catch-up
+`transcript_tail_status`: seek-from-end) are Python and get no mode on any piece. The scan's own walk
+(`_transcripts`) lists a folder again only after it changed, so there is no recursive listing left to
+port. **Re-enters** only if a benchmark of the I/O half alone, at the catch-up
 batch shape (1,195 files), shows a gain independent of the fold.
 
 **T2 — Per-type readers and JSON mains (49 functions). Excluded as kernel work.** The

@@ -11,9 +11,9 @@ Eviction is two-tier:
     file and drops it again right after dispatch unless a subscriber claimed
     the session (an ``AgenticProcess`` owns it). The cursor store is what
     remembers "consumed"; a parsed copy nobody reads is released at once.
-    The walk itself parses in a child process (``catch_up.py``) and only
-    calls ``catch_up`` for the files a process may own; the rest get their
-    cursor row through ``mark_consumed`` and never build a streamer here.
+    The walk itself (``catch_up.py``) only calls ``catch_up`` for the files a
+    process may own; the rest get their cursor row through ``mark_consumed``
+    and never build a streamer here.
   - Everything else → background idle sweeper drops streamers whose
     ``last_activity`` is older than ``IDLE_TTL_SECONDS``. ``remove`` /
     ``remove_by_path`` are helpers; no lifecycle hook calls them today.
@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import time
 from pathlib import Path
 from typing import Any, Awaitable, Callable
@@ -90,25 +91,25 @@ class TranscriptStreamerRegistry:
         ``asyncio.to_thread`` from async code."""
         self._cursors = TranscriptCursorStore(path)
 
-    def needs_catch_up(self, jsonl_path: Path) -> bool:
+    def needs_catch_up(self, jsonl_path: Path | str, st: os.stat_result | None = None) -> bool:
         """True when the file may hold content not yet consumed (per the
-        persisted cursors). Pure sync (one ``stat``) — bulk callers run it
-        off-loop. Without a cursor store everything needs catch-up."""
+        persisted cursors). Pure sync (one ``stat``, none when the caller hands
+        in ``st``) — bulk callers run it off-loop. Without a cursor store
+        everything needs catch-up."""
         if self._cursors is None:
             return True
-        try:
-            st = Path(jsonl_path).stat()
-        except OSError:
-            return False
-        return not self._cursors.is_consumed(
-            Path(jsonl_path), size=st.st_size, mtime_ns=st.st_mtime_ns
-        )
+        if st is None:
+            try:
+                st = os.stat(jsonl_path)
+            except OSError:
+                return False
+        return not self._cursors.is_consumed(jsonl_path, size=st.st_size, mtime_ns=st.st_mtime_ns)
 
     def mark_consumed(self, jsonl_path: Path, *, size: int, mtime_ns: int) -> None:
-        """Record a file as fully consumed at the given pre-parse stat without
-        building a streamer — the catch-up child parsed it and nobody owns the
-        session, so the cursor row is all there is to keep. Same write
-        ``notify_change`` makes after a parse. No-op without a store."""
+        """Record a file as fully consumed at the given stat without building a
+        streamer — nobody owns the session, so the cursor row is all there is to
+        keep. Same write ``notify_change`` makes after a parse. No-op without a
+        store."""
         if self._cursors is not None:
             self._cursors.update(Path(jsonl_path), size=size, mtime_ns=mtime_ns)
 

@@ -343,6 +343,7 @@ class AgentTranscriptFile:
         resume: TranscriptCheckpoint | None = None,
         session_id: str = "",
         transcript_format: TranscriptFormat | str | None = None,
+        head_only: bool = False,
     ) -> None:
         self.worker_type = worker_type
         self.path = Path(path)
@@ -351,6 +352,8 @@ class AgentTranscriptFile:
         )
         parser_cls = get_parser_class(worker_type, self.transcript_format)
         self._parser = parser_cls(session_id=session_id)
+        # Read no further than the line that names the session: enough to ask whose file this is.
+        self._head_only = head_only
 
         # ── delta state ──
         # Bytes already consumed from the file.
@@ -489,6 +492,8 @@ class AgentTranscriptFile:
                     self._crc = zlib.crc32(raw_bytes, self._crc)
                     consumed = True
                     self._feed_line(raw_bytes)
+                    if self._head_only and self.session_id:
+                        break
         except OSError as exc:
             # Lines fed before the failure are already counted in
             # ``_byte_offset``; fall through so ``entries`` reflects them.
