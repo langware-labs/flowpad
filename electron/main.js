@@ -1186,7 +1186,7 @@ async function ensureEulaAccepted() {
         return showEulaWindow({
           ipcMain,
           win: mainWindow,
-          loadEula: (query) => mainWindow.loadFile(path.join(__dirname, 'eula.html'), { query }).then(dropHistory).catch((err) => log.warn(`[eula] load failed: ${err.message}`)),
+          loadEula: (query) => { eulaGatePage = { query }; return mainWindow.loadFile(path.join(__dirname, 'eula.html'), { query }).then(dropHistory).catch((err) => log.warn(`[eula] load failed: ${err.message}`)); },
           loadSplash: () => mainWindow.loadFile(path.join(__dirname, 'loading.html')).then(dropHistory),
         }, current);
       },
@@ -1482,8 +1482,10 @@ if (process.env.FLOWPAD_SKIP_QUIT_CONFIRM === '1') quitGate.allow('FLOWPAD_SKIP_
 
 // Deep link that arrived before the window was ready to navigate.
 let pendingDeepLink = null;
-// True while the EULA gate is open: a deep link must not replace the EULA screen, it waits for startApp.
-let eulaGateOpen = false;
+// True until the EULA gate has passed (it is closed in ensureEulaAccepted): a deep link must not replace the splash
+// or the EULA screen, it waits in pendingDeepLink for startApp. A crash reload also stays on the gate's page.
+let eulaGateOpen = true;
+let eulaGatePage = null; // { query } of the EULA page last shown
 
 function isStartupOnlyDeepLink(url) {
   try {
@@ -1860,6 +1862,14 @@ function cleanRestartWindow({ hung, url: hungUrl }) {
   rendererWatchdog.disarm();
   recoveringFromHang = true;
   const wc = mainWindow.webContents;
+  // While the EULA gate is open the clean start is the gate's own page, never the backend: a crash must not
+  // let the user past the gate, and the gate waits for an answer from that page.
+  const loadClean = () => {
+    if (!eulaGateOpen) return wc.loadURL(SAFE_START_URL);
+    return eulaGatePage
+      ? wc.loadFile(path.join(__dirname, 'eula.html'), { query: eulaGatePage.query })
+      : wc.loadFile(path.join(__dirname, 'loading.html'));
+  };
   wc.once('did-finish-load', () => {
     recoveringFromHang = false;
     try { wc.navigationHistory.clear(); } catch (err) { log.info(`[hang] could not clear history: ${err.message}`); }
@@ -1874,13 +1884,13 @@ function cleanRestartWindow({ hung, url: hungUrl }) {
       }).catch(() => {});
     }
   });
-  if (!hung) { wc.loadURL(SAFE_START_URL); return; }
+  if (!hung) { loadClean(); return; }
   // A hung renderer cannot run an unload, and a load issued while it is still alive is dropped: kill it,
   // and load once Electron reports it gone (a fresh renderer process serves the load).
   const loadWhenGone = () => {
     log.info('[hang] renderer gone — loading the clean start');
     // Out of the gone callback: a load issued inside it races the dead process's teardown.
-    setTimeout(() => wc.loadURL(SAFE_START_URL).then(
+    setTimeout(() => loadClean().then(
       () => log.info('[hang] clean start loaded'),
       (err) => log.error(`[hang] clean start load failed: ${err.message}`),
     ), 100);
@@ -1891,7 +1901,7 @@ function cleanRestartWindow({ hung, url: hungUrl }) {
   } catch (err) {
     wc.removeListener('render-process-gone', loadWhenGone);
     log.warn(`[hang] crash renderer failed: ${err.message} — loading the clean start in place`);
-    wc.loadURL(SAFE_START_URL);
+    loadClean();
   }
 }
 
