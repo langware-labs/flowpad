@@ -15,10 +15,10 @@ npx playwright test tests/playwright/trace-gutter.spec.ts -g "renders trace-gutt
 ```
 
 ## Env vars
-None are read; the URL is hard-coded.
+`trace-gutter.spec.ts` resolves the frontend origin from `APP_URL`, `VITE_PORT`, `FLOW_INSTANCE` (`launcher.json` / `.env.<name>.local`), or `.env.local` (falling back to `http://localhost:4097`). `markdown-comments.spec.ts` hard-codes `http://localhost:4098`.
 
 ## Pitfalls
-- Hard-coded ports 4097/4098: if your instance uses other ports, edit locally (do not commit) or proxy 4097.
+- `markdown-comments.spec.ts` hard-codes port 4098; `trace-gutter.spec.ts` defaults to 4097 when no `APP_URL`/`VITE_PORT`/`FLOW_INSTANCE` is set.
 - With no config the project list is Playwright's default; if Playwright reports "no browsers", install chromium as above.
 - Do not treat the permissive assertions as proof of a feature.
 
