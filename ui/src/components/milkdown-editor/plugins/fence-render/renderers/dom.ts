@@ -13,7 +13,7 @@
  * outside a React tree.
  */
 
-import type { LucideIcon } from 'lucide-react';
+import { Plus, type LucideIcon } from 'lucide-react';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -46,6 +46,31 @@ export function tagChipMarkup(name: string, size: 'sm' | 'lg' = 'sm'): string {
 /** Markup for a decorative lucide icon. Call at module scope — it is not cheap. */
 export function iconMarkup(icon: LucideIcon, size = 12): string {
   return renderToStaticMarkup(createElement(icon, { width: size, height: size, 'aria-hidden': true }));
+}
+
+/** A button that is only an icon; `label` is its tooltip and its name. */
+export function iconButton(className: string, testId: string, label: string, markup: string, onClick: () => void): HTMLButtonElement {
+  const button = el('button', className);
+  button.type = 'button';
+  button.setAttribute('data-testid', testId);
+  button.setAttribute('aria-label', label);
+  button.title = label;
+  button.innerHTML = markup;
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+export const ADD_ICON = iconMarkup(Plus);
+
+/** The row at the end of a list that adds one more. */
+export function addButton(testId: string, label: string, onClick: () => void): HTMLButtonElement {
+  const button = el('button', 'lw-card-add');
+  button.type = 'button';
+  button.setAttribute('data-testid', testId);
+  button.innerHTML = ADD_ICON;
+  button.appendChild(el('span', '', label));
+  button.addEventListener('click', onClick);
+  return button;
 }
 
 /**

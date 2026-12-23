@@ -35,16 +35,19 @@ function isConflict(error: unknown): boolean {
   return e?.response?.status === 409 || e?.status === 409 || e?.code === 'stale_document';
 }
 
+/** Send the draft's changes. The snapshot comes first: what is typed meanwhile stays unsaved in the draft. */
+async function sendDraft(target: DocumentRef, draft: DocumentDraft): Promise<void> {
+  const submitted = draft.snapshot();
+  draft.accept(await target.updateDocument(draft.patch()), submitted);
+}
+
 /** Saves still on their way from an editor that already closed, by file: the next one to open the file waits for them. */
 const leaving = new Map<string, Promise<unknown>>();
 
 function saveOnLeave(target: DocumentRef, draft: DocumentDraft, after: Promise<unknown> | null): void {
   const saved = (async () => {
     await after;
-    if (draft.dirty) {
-      const submitted = draft.snapshot();
-      draft.accept(await target.updateDocument(draft.patch()), submitted);
-    }
+    if (draft.dirty) await sendDraft(target, draft);
   })().catch((error: unknown) => console.error('[useMarkdownContent] The last edit was not saved:', error));
   leaving.set(target.path, saved);
   void saved.finally(() => { if (leaving.get(target.path) === saved) leaving.delete(target.path); });
@@ -163,11 +166,10 @@ export function useMarkdownContent(
     if (!current.dirty) return true;
     if (inFlight.current) { pendingSave.current = true; return false; }
     const token = epoch.current;
-    const submitted = current.snapshot();
     inFlight.current = true;
     setSaving(true);
     try {
-      const request = target.updateDocument(current.patch()).then((saved) => current.accept(saved, submitted));
+      const request = sendDraft(target, current);
       inFlightSave.current = request.catch(() => {});
       await request;
       if (token !== epoch.current) return false;

@@ -11,21 +11,18 @@ import { t } from '@lingui/core/macro';
  * and none of them may close a list or lose text.
  */
 
-import { Asterisk, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Asterisk, Pencil, Trash2 } from 'lucide-react';
 
 import type { FenceRenderContext } from '../registry';
-import { formatSiteLabel } from './breadcrumb-schema';
-import { el, iconMarkup, keepAs, ownDirection } from './dom';
+import { addButton, el, iconButton, iconMarkup, keepAs, ownDirection } from './dom';
 import type { LwEdit } from './lw-edit';
-import { isAbout, splitAbout, type LwBlock, type LwException, type LwStatement } from './lw-schema';
-import { siteChip } from './site-chip';
-import { resolveRelPath } from './source-location';
+import { isAbout, type LwBlock, type LwException, type LwStatement } from './lw-schema';
+import { fileNameChip } from './site-chip';
 import { cleanText } from './yaml-text';
 
 const EXCEPTION_ICON = iconMarkup(Asterisk, 14);
 const EDIT_ICON = iconMarkup(Pencil);
 const DELETE_ICON = iconMarkup(Trash2);
-const ADD_ICON = iconMarkup(Plus);
 
 /** An exception being written. `at` is its place in the list, or null for a new one. */
 interface Draft {
@@ -53,31 +50,25 @@ export interface Panel {
 
 let drafts = 0;
 
-const same = (a: LwException | undefined, b: LwException | null) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
+const same = (a: LwException | undefined, b: LwException) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Carry the panels over an edit made on this card, before it is drawn again. */
 export function followEdit(panels: Panel[], change: LwEdit, block: LwBlock): void {
-  const shift = (from: number, by: number) => panels.forEach((p) => p.index >= from && (p.index += by));
-  const drop = (index: number) => panels.splice(0, panels.length, ...panels.filter((p) => p.index !== index));
-  if (change.kind === 'add') shift(change.at ?? block.statements.length, 1);
-  else if (change.kind === 'delete') {
-    drop(change.statement);
-    shift(change.statement + 1, -1);
-  } else if (change.kind === 'move') {
-    const moved = panels.find((p) => p.index === change.from);
-    const rest = panels.filter((p) => p !== moved);
-    rest.forEach((p) => {
-      if (p.index > change.from) p.index -= 1;
-      if (p.index >= change.to) p.index += 1;
-    });
-    if (moved) moved.index = change.to;
-  } else {
+  // The statements' old places in their new order; -1 is a new one.
+  const order = block.statements.map((_, i) => i);
+  if (change.kind === 'add') order.splice(change.at ?? order.length, 0, -1);
+  else if (change.kind === 'delete') order.splice(change.statement, 1);
+  else if (change.kind === 'move') order.splice(change.to, 0, ...order.splice(change.from, 1));
+  else {
     const panel = panels.find((p) => p.index === change.statement);
     if (!panel) return;
     if (change.kind === 'text') panel.text = cleanText(change.text);
     else if (change.kind === 'exception') panel.drafts = panel.drafts.filter((d) => d.at !== change.at);
     else if (change.kind === 'exception-delete') panel.drafts.forEach((d) => d.at != null && d.at > change.at && (d.at -= 1));
+    return;
   }
+  panels.forEach((p) => (p.index = order.indexOf(p.index)));
+  panels.splice(0, panels.length, ...panels.filter((p) => p.index >= 0));
 }
 
 /** Find each panel's statement in `block`, which may have been changed by someone else. A draft is never dropped with it. */
@@ -200,13 +191,7 @@ export function addExceptions(row: HTMLElement, statement: LwStatement, index: n
     if (editable) {
       body.append(...formAt(null));
       if (!panel!.drafts.length) {
-        const add = el('button', 'lw-card-add');
-        add.type = 'button';
-        add.setAttribute('data-testid', `lw-exception-add-${index}`);
-        add.innerHTML = ADD_ICON;
-        add.appendChild(el('span', '', t`Add exception`));
-        add.addEventListener('click', () => write(null));
-        body.appendChild(add);
+        body.appendChild(addButton(`lw-exception-add-${index}`, t`Add exception`, () => write(null)));
       }
     }
     const next = el('div', `lw-exc-panel${opening ? ' is-opening' : ''}`);
@@ -223,17 +208,6 @@ export function addExceptions(row: HTMLElement, statement: LwStatement, index: n
     toggle.setAttribute('aria-expanded', 'true');
   };
 
-  const button = (testId: string, label: string, icon: string, onClick: () => void) => {
-    const node = el('button', 'lw-exc-btn');
-    node.type = 'button';
-    node.setAttribute('data-testid', testId);
-    node.setAttribute('aria-label', label);
-    node.title = label;
-    node.innerHTML = icon;
-    node.addEventListener('click', onClick);
-    return node;
-  };
-
   const item = (exception: LwException, at: number): HTMLElement => {
     const node = el('div', 'lw-exc-item');
     node.setAttribute('data-testid', 'lw-exception');
@@ -242,20 +216,14 @@ export function addExceptions(row: HTMLElement, statement: LwStatement, index: n
     if (exception.why) body.appendChild(ownDirection(el('div', 'lw-exc-why', exception.why)));
     if (exception.about.length) {
       const chips = el('div', 'lw-card-chips');
-      exception.about.forEach((where) => {
-        const file = splitAbout(where);
-        const name = file.relPath.split('/').at(-1)!;
-        const chip = siteChip('lw-exception-file', formatSiteLabel({ ...file, relPath: name }), resolveRelPath(file.relPath, root, file.line), ctx);
-        chip.title = where;
-        chips.appendChild(chip);
-      });
+      exception.about.forEach((where) => chips.appendChild(fileNameChip('lw-exception-file', where, root, ctx)));
       body.appendChild(chips);
     }
     node.appendChild(body);
     if (editable) {
       node.append(
-        button(`lw-exception-edit-${index}-${at}`, t`Edit exception`, EDIT_ICON, () => write(at)),
-        button(`lw-exception-delete-${index}-${at}`, t`Delete exception`, DELETE_ICON, () =>
+        iconButton('lw-exc-btn', `lw-exception-edit-${index}-${at}`, t`Edit exception`, EDIT_ICON, () => write(at)),
+        iconButton('lw-exc-btn', `lw-exception-delete-${index}-${at}`, t`Delete exception`, DELETE_ICON, () =>
           edit({ kind: 'exception-delete', statement: index, at }),
         ),
       );

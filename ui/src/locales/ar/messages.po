@@ -81,50 +81,6 @@ msgstr " (أنتم)"
 msgid " or "
 msgstr " أو "
 
-#: src/components/assets/editor/docx/DocxAssetEditor.tsx
-msgid "Could not open this document: {path}"
-msgstr "تعذر فتح هذا المستند: {path}"
-
-#: src/components/assets/editor/docx/DocxAssetEditor.tsx
-msgid "Deleted text is kept in the file but not shown here. Open it in Word to accept or reject the changes."
-msgstr "النص المحذوف محفوظ في الملف لكنه لا يظهر هنا. افتحه في Word لقبول التغييرات أو رفضها."
-
-#: src/components/assets/editor/docx/DocxAssetEditor.tsx
-msgid "Has tracked changes"
-msgstr "يحتوي على تغييرات متعقبة"
-
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
-msgid "No comments yet. Select text in the document to comment on it."
-msgstr "لا توجد تعليقات بعد. حدد نصًا في المستند للتعليق عليه."
-
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
-msgid "No comments."
-msgstr "لا توجد تعليقات."
-
-#: src/components/assets/editor/docx/docx-runtime.tsx
-msgid "Select text to comment on it"
-msgstr "حدد نصًا للتعليق عليه"
-
-#: src/components/assets/editor/docx/DocxFileEditor.tsx
-msgid "The comment could not be written into this document."
-msgstr "تعذرت كتابة التعليق في هذا المستند."
-
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
-msgid "The commented text was removed"
-msgstr "تمت إزالة النص الذي عُلّق عليه"
-
-#: src/components/assets/editor/docx/DocxFileEditor.tsx
-msgid "The document changed while the comment was being saved. Try again."
-msgstr "تغير المستند أثناء حفظ التعليق. حاول مرة أخرى."
-
-#: src/components/assets/editor/docx/DocxFileEditor.tsx
-msgid "This is not a Word document this editor can read"
-msgstr "هذا ليس مستند Word يمكن للمحرر قراءته"
-
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
-msgid "Write a comment"
-msgstr "اكتب تعليقًا"
-
 #: src/components/assets/editor/revisions/RevisionDiffModal.tsx
 msgid "— {label} vs current"
 msgstr "— {label} مقابل الحالي"
@@ -1560,6 +1516,10 @@ msgstr "{attention} بيانات اعتماد تحتاج إلى انتباه"
 msgid "{automations} automations run on these tags"
 msgstr ""
 
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "{bad} is not a file inside the project"
+msgstr "{bad} ليس ملفًا داخل المشروع"
+
 #: src/components/conversation/conversation-category.ts
 msgid "{base} help desk"
 msgstr "مكتب مساعدة {base}"
@@ -1660,6 +1620,10 @@ msgstr "{count} قنوات تحتاج إلى انتباه"
 #: src/components/home-tiles/HomeTiles.tsx
 msgid "{count} deployments"
 msgstr "{count} عمليات نشر"
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "{count} exceptions"
+msgstr "{count} استثناءات"
 
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 msgid "{count} issues"
@@ -2245,6 +2209,10 @@ msgstr "{option} س"
 msgid "{ownerName}'s phone"
 msgstr ""
 
+#: src/components/assets/editor/WikiResolveView.tsx
+msgid "{page} not found"
+msgstr "لم يتم العثور على {page}"
+
 #. placeholder {0}: value.links.length
 #. placeholder {1}: value.steps.length
 #: src/components/assets/editor/chart/ArchitectureChartView.tsx
@@ -2355,6 +2323,11 @@ msgstr "{runs} تشغيل · آخر تشغيل {last}"
 #: src/components/automations/automation-words.ts
 msgid "{s}s"
 msgstr "{s}ث"
+
+#. placeholder {0}: index + 1
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "{says}, statement {0}"
+msgstr "{says}، العبارة {0}"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "{secretsMissing} credentials missing — they can be set later in the agent's Settings."
@@ -3111,6 +3084,10 @@ msgstr "بيانات اعتماد واحدة ناقصة — يمكن ضبطها 
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "1 credential needs attention"
 msgstr "بيانات اعتماد واحدة تحتاج إلى انتباه"
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "1 exception"
+msgstr "استثناء واحد"
 
 #: src/components/status-bar/GitResolveButton.tsx
 msgid "1 file needs merging — let the assistant merge it"
@@ -4017,6 +3994,10 @@ msgstr "إضافة مفتاح وصول"
 msgid "Add an agent…"
 msgstr "إضافة وكيل…"
 
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "Add an exception"
+msgstr "إضافة استثناء"
+
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 msgid "Add an LLM endpoint you administer first (LLM Endpoints): users are funded from it."
 msgstr "يجب أولًا إضافة نقطة نهاية LLM بإدارتك (LLM Endpoints): فمنها يُموَّل المستخدمون."
@@ -4131,6 +4112,10 @@ msgstr "إضافة مصدر بيانات"
 #: src/components/wiki-toolbar/WikiToolbar.tsx
 msgid "Add entity link"
 msgstr "إضافة رابط الكيان"
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "Add exception"
+msgstr "إضافة استثناء"
 
 #: src/components/quick-create/QuickCreateModal.tsx
 #: src/components/quick-create/QuickCreateModal.tsx
@@ -4297,6 +4282,11 @@ msgstr "إضافة مصدر"
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 msgid "Add statement"
 msgstr "إضافة عبارة"
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+msgid "Add statement here"
+msgstr "إضافة عبارة هنا"
 
 #: src/components/assets/editor/wizard/WizardForm.tsx
 #: src/components/automations/ThenStepsEditor.tsx
@@ -7512,6 +7502,7 @@ msgstr "تعذّر التحديث الآن — يُعرض آخر قائمة تم
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/assets/editor/markdown/ReviewSurface.tsx
 #: src/components/assets/editor/task/GroupTaskDialog.tsx
 #: src/components/assets/editor/wizard/WizardViewer.tsx
@@ -7557,6 +7548,7 @@ msgstr "تعذّر التحديث الآن — يُعرض آخر قائمة تم
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 #: src/components/milkdown-editor/MilkdownEditor.tsx
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/components/notes/NoteViews.tsx
 #: src/components/oauth/GitHubDeviceFlowModal.tsx
@@ -7860,12 +7852,17 @@ msgid "Change request"
 msgstr "طلب تغيير"
 
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 msgid "Change state"
 msgstr "تغيير الحالة"
 
 #: src/components/conversation/task-it.tsx
 msgid "Change status"
 msgstr "تغيير الحالة"
+
+#: src/components/milkdown-editor/plugins/fence-render/node-view.ts
+msgid "Change tag {tag}"
+msgstr "تغيير الوسم {tag}"
 
 #: src/components/version-popover/version-popover.tsx
 msgid "Change the installed flow SDK version"
@@ -9367,6 +9364,9 @@ msgid "Commands excluded from sandboxing"
 msgstr "الأوامر المستثناة من الحماية الرملية"
 
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
+#: src/components/assets/editor/docx/docx-runtime.tsx
+#: src/components/assets/editor/docx/docx-runtime.tsx
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/assets/editor/markdown/ReviewSurface.tsx
 #: src/components/project-activity-strip/BookmarkColumn.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
@@ -9377,6 +9377,8 @@ msgstr "تعليق"
 
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
+#: src/components/assets/editor/docx/DocxAssetEditor.tsx
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/assets/editor/task/TaskComments.tsx
 msgid "Comments"
 msgstr "التعليقات"
@@ -11070,14 +11072,18 @@ msgstr "تعذّر فتح مجلد مساحة العمل"
 msgid "Could not open this calendar file: {error}"
 msgstr ""
 
-#. placeholder {0}: error ?? path
 #: src/components/docx-viewer/DocxViewer.tsx
-msgid "Could not open this document: {0}"
-msgstr "تعذّر فتح هذا المستند: {0}"
+#~ msgid "Could not open this document: {0}"
+#~ msgstr "تعذّر فتح هذا المستند: {0}"
 
 #: src/components/assets/editor/document-file/DocumentFileViewer.tsx
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
 msgid "Could not open this document: {error}"
 msgstr "تعذّر فتح هذا المستند: {error}"
+
+#: src/components/assets/editor/docx/DocxAssetEditor.tsx
+msgid "Could not open this document: {path}"
+msgstr "تعذر فتح هذا المستند: {path}"
 
 #: src/components/conversation/FlowMessageBubble.tsx
 msgid "Could not open this message"
@@ -11532,7 +11538,6 @@ msgstr "تعذّر إرسال طلب التثبيت"
 msgid "Could not send your answers"
 msgstr "تعذّر إرسال إجاباتكم"
 
-#: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "Could not send."
 msgstr "تعذّر الإرسال."
@@ -12847,6 +12852,8 @@ msgstr "حذف"
 #: src/components/assets/delete-asset-modal.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
 #: src/components/assets/editor/AssetEditorHeader.tsx
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/MessageRulePage.tsx
@@ -13052,6 +13059,10 @@ msgstr "حذف بيانات الاعتماد"
 msgid "Delete diagnosis"
 msgstr "حذف التشخيص"
 
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "Delete exception"
+msgstr "حذف الاستثناء"
+
 #: src/components/automations/AutomationPage.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Delete failed"
@@ -13254,6 +13265,10 @@ msgstr "تم حذف {ok}، وفشل {0}"
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Deleted 1 conversation"
 msgstr "تم حذف محادثة واحدة"
+
+#: src/components/assets/editor/docx/DocxAssetEditor.tsx
+msgid "Deleted text is kept in the file but not shown here. Open it in Word to accept or reject the changes."
+msgstr "النص المحذوف محفوظ في الملف لكنه لا يظهر هنا. افتحه في Word لقبول التغييرات أو رفضها."
 
 #: src/components/organization/tabs/GeneralTab.tsx
 msgid "Deletes every team and budget in this organization. You'll type its name to confirm."
@@ -14594,6 +14609,10 @@ msgstr "تعديل تسجيل دخول الجهاز"
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 msgid "Edit endpoint"
 msgstr "تعديل نقطة النهاية"
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "Edit exception"
+msgstr "تعديل الاستثناء"
 
 #: src/components/favorites/FavoriteStar.tsx
 msgid "Edit favorite"
@@ -16203,6 +16222,11 @@ msgstr "فشل."
 msgid "Failing"
 msgstr ""
 
+#. placeholder {0}: row.error
+#: src/components/tabs/SessionTabLine.tsx
+msgid "Failing · {0}"
+msgstr ""
+
 #: src/components/webapp-display/AppInfoPopover.tsx
 msgid "Failure"
 msgstr "الفشل"
@@ -16370,6 +16394,10 @@ msgstr "ملف…"
 #: src/types/ViewType.ts
 msgid "Files"
 msgstr "الملفات"
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "Files (optional)"
+msgstr "الملفات (اختياري)"
 
 #: src/components/settings-view/settings-utils.ts
 msgid "Files & Directories"
@@ -17987,6 +18015,10 @@ msgstr "يحتوي على ملفات"
 #: src/components/lens-viewer/LlmIndexersViewer.tsx
 msgid "has runs"
 msgstr "لديها تشغيلات"
+
+#: src/components/assets/editor/docx/DocxAssetEditor.tsx
+msgid "Has tracked changes"
+msgstr "يحتوي على تغييرات متعقبة"
 
 #: src/components/code-editor/DiffContent.tsx
 msgid "HEAD"
@@ -20025,6 +20057,10 @@ msgstr "المفتاح موجود في {manager}"
 msgid "Key not available"
 msgstr "المفتاح غير متاح"
 
+#: src/components/project-home/ProjectMcpServers.tsx
+msgid "Key ready"
+msgstr ""
+
 #: src/components/credentials/credential-test-verdict.ts
 msgid "Key refused by the provider"
 msgstr "رفض المزوّد المفتاح"
@@ -21260,6 +21296,7 @@ msgstr "جاري التحميل..."
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 #: src/components/assets/editor/document-file/DocumentFileViewer.tsx
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
 #: src/components/assets/editor/llm-endpoint/LlmEndpointAssetView.tsx
 #: src/components/assets/editor/ReportAssetShell.tsx
 #: src/components/assets/editor/spreadsheet/CsvGrid.tsx
@@ -21279,7 +21316,6 @@ msgstr "جاري التحميل..."
 #: src/components/conversation/ContactDialog.tsx
 #: src/components/conversation/ConversationView.tsx
 #: src/components/data-sources/ChoiceField.tsx
-#: src/components/docx-viewer/DocxViewer.tsx
 #: src/components/entity-actions/ContextMenuButton.tsx
 #: src/components/file-preview/FilePreviewSheet.tsx
 #: src/components/graph-context/GraphContextViewer.tsx
@@ -21959,6 +21995,7 @@ msgstr "تم إنشاء خادم MCP"
 
 #: src/components/agent-resources/AgentResourcesBody.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
+#: src/components/project-home/ProjectMcpServers.tsx
 #: src/components/top-nav-bar/use-entity-breadcrumbs.ts
 msgid "MCP servers"
 msgstr "خوادم MCP"
@@ -21985,6 +22022,7 @@ msgstr "خوادم MCP مفعلة بشكل صريح"
 msgid "MCP tools"
 msgstr "أدوات MCP"
 
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
 #: src/components/conversation/task-it.tsx
 #: src/components/conversation/task-it.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
@@ -22874,6 +22912,11 @@ msgstr "يحتاج إلى انتباه · {count}"
 msgid "Needs git"
 msgstr "يتطلب git"
 
+#: src/components/project-home/ProjectMcpServers.tsx
+#: src/components/project-home/ProjectMcpServers.tsx
+msgid "Needs key"
+msgstr ""
+
 #: src/components/nano-app/AppStatusChip.tsx
 msgid "Needs review"
 msgstr "بحاجة إلى مراجعة"
@@ -23262,6 +23305,7 @@ msgstr "مهارة جديدة"
 msgid "New source"
 msgstr "مصدر جديد"
 
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 msgid "New statement"
 msgstr "عبارة جديدة"
@@ -23738,6 +23782,14 @@ msgstr "لا توجد تعليقات حتى الآن."
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
 msgid "No comments yet. Select text and press the wand to ask for a change."
 msgstr "لا توجد تعليقات بعد. يمكن تحديد نص والضغط على العصا السحرية لطلب تغيير."
+
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+msgid "No comments yet. Select text in the document to comment on it."
+msgstr "لا توجد تعليقات بعد. حدد نصًا في المستند للتعليق عليه."
+
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+msgid "No comments."
+msgstr "لا توجد تعليقات."
 
 #: src/pages/hub-project/HubProjectGitView.tsx
 msgid "No commits yet."
@@ -26263,6 +26315,10 @@ msgstr "نقرة واحدة — رمز جديد لمستخدم واحد."
 #: src/components/automations/MessageRulePage.tsx
 msgid "One decision, nothing runs."
 msgstr "قرار واحد، ولا يُشغَّل شيء."
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "One file per line, from the project's folder"
+msgstr "ملف واحد في كل سطر، من مجلد المشروع"
 
 #: src/components/inbound/AddRuleDialog.tsx
 msgid "One group"
@@ -30084,6 +30140,7 @@ msgid "Read time limit (seconds)"
 msgstr ""
 
 #: src/components/assets/editor/document-file/DocumentFileViewer.tsx
+#: src/components/assets/editor/docx/DocxAssetEditor.tsx
 #: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
 msgid "Read-only"
 msgstr "للقراءة فقط"
@@ -31223,6 +31280,8 @@ msgstr "إعادة تسمية العامل"
 msgid "Renew key"
 msgstr "تجديد المفتاح"
 
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/conversation/IssueReplyLine.tsx
 #: src/components/conversation/TicketClosedBar.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
@@ -31343,6 +31402,8 @@ msgstr "يردّ تلقائيًا ما دام لم يتولَّ أحد من ال
 msgid "Replies:"
 msgstr "الردود:"
 
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/conversation/MessageBubble.tsx
 msgid "Reply"
 msgstr "رد"
@@ -31691,6 +31752,8 @@ msgid "Resize the From column"
 msgstr "تغيير حجم عمود «من»"
 
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/status-bar/GitResolveButton.tsx
 msgid "Resolve"
 msgstr "حل التعارضات"
@@ -32857,6 +32920,7 @@ msgstr "تمت ترقية البيئة المعزولة"
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
+#: src/components/assets/editor/docx/DocxAssetEditor.tsx
 #: src/components/assets/editor/dynamic-workflow/DynamicWorkflowAssetEditor.tsx
 #: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
 #: src/components/automations/AutomationPage.tsx
@@ -32877,6 +32941,7 @@ msgstr "تمت ترقية البيئة المعزولة"
 #: src/components/inbound/AddRuleDialog.tsx
 #: src/components/llm-endpoints/CredentialField.tsx
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
 #: src/components/notes/NoteViews.tsx
 #: src/components/organization/budgets/AdvancedEndpointDialog.tsx
 #: src/components/project-home/EditDependencyDialog.tsx
@@ -32947,6 +33012,7 @@ msgstr "حفظ التفاصيل"
 msgid "Save failed"
 msgstr "فشل الحفظ"
 
+#: src/components/assets/editor/docx/DocxAssetEditor.tsx
 #: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
 msgid "Save failed: {saveError}"
 msgstr "فشل الحفظ: {saveError}"
@@ -33869,6 +33935,10 @@ msgstr "يمكن تحديد نص والضغط على العصا السحرية �
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 msgid "Select text to add a link"
 msgstr "يُرجى تحديد النص لإضافة رابط"
+
+#: src/components/assets/editor/docx/docx-runtime.tsx
+msgid "Select text to comment on it"
+msgstr "حدد نصًا للتعليق عليه"
 
 #: src/components/hooks-view/HookEditor.tsx
 msgid "Select when this hook should run"
@@ -37811,6 +37881,12 @@ msgstr "المهارة \"{attachSkillName}\" غير مثبّتة."
 msgid "The \"{skillName}\" skill is not installed."
 msgstr "المهارة \"{skillName}\" غير مثبَّتة."
 
+#. placeholder {0}: s.credential
+#: src/components/project-home/ProjectMcpServers.tsx
+#: src/components/project-home/ProjectMcpServers.tsx
+msgid "The {0} credential has no value here yet"
+msgstr ""
+
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "The {0} is connected. Which profile it is on is not known."
 #~ msgstr ""
@@ -37958,6 +38034,10 @@ msgstr "ربما أُعيد تشغيل الخادم. اضغطوا لإعادة �
 msgid "The base URL and where the key goes are fixed once created."
 msgstr "عنوان الأساس وموضع المفتاح يثبتان بعد الإنشاء."
 
+#: src/components/terminal/interactive-terminal/TerminalBottomRibbon.tsx
+msgid "The browser tab this session works in"
+msgstr ""
+
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 msgid "The budget is used up. It cannot answer new messages."
 msgstr "نفدت الميزانية. لا يمكنه الرد على الرسائل الجديدة."
@@ -38014,6 +38094,14 @@ msgstr "سيتوقف الرمز عن العمل."
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "The codes stop working and their machines are deleted."
 msgstr "تتوقف الرموز عن العمل وتُحذف أجهزتها."
+
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
+msgid "The comment could not be written into this document."
+msgstr "تعذرت كتابة التعليق في هذا المستند."
+
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+msgid "The commented text was removed"
+msgstr "تمت إزالة النص الذي عُلّق عليه"
 
 #: src/components/connections-manager.tsx
 msgid "The credential could not be removed."
@@ -38082,6 +38170,10 @@ msgstr "تعذّر تشغيل التشخيص — يمكنك الإبلاغ عن�
 #: src/components/conversation/DiagnosisSummary.tsx
 #~ msgid "The diagnosis could not run."
 #~ msgstr "تعذّر تشغيل التشخيص."
+
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
+msgid "The document changed while the comment was being saved. Try again."
+msgstr "تغير المستند أثناء حفظ التعليق. حاول مرة أخرى."
 
 #: src/pages/discover-page/DiscoverDetailPage.tsx
 msgid "The document could not be put on the hub the last time it was published."
@@ -38448,6 +38540,10 @@ msgstr ""
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "The phone was not added."
 msgstr ""
+
+#: src/components/assets/editor/WikiResolveView.tsx
+msgid "The project {otherProject} has no page with this name, or it is not open in Flowpad on this computer."
+msgstr "لا توجد في المشروع {otherProject} صفحة بهذا الاسم، أو أنه غير مفتوح في Flowpad على هذا الكمبيوتر."
 
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 msgid "The project could not be installed."
@@ -39028,6 +39124,10 @@ msgstr ""
 msgid "This can take up to a minute if it was asleep."
 msgstr "قد يستغرق هذا حتى دقيقة واحدة إذا كانت في وضع السكون."
 
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "This changed elsewhere while you were typing. Save keeps your version."
+msgstr "تغيّر هذا في مكان آخر أثناء الكتابة. الحفظ يُبقي نسختك."
+
 #: src/components/conversation/MessageComposer.tsx
 msgid "This channel doesn't take files — it was not added. Send text instead."
 msgstr ""
@@ -39282,6 +39382,10 @@ msgstr "هذا مورد سحابي — سيتم إتلافه في السحابة
 #: src/pages/entry/OpenSandboxLanding.tsx
 msgid "This is its first start, so it takes a few minutes."
 msgstr "هذا هو أول تشغيل لها، لذا يستغرق عدة دقائق."
+
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
+msgid "This is not a Word document this editor can read"
+msgstr "هذا ليس مستند Word يمكن للمحرر قراءته"
 
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "This is the first key on your account. To check it is you, we emailed a 6-digit code to {email}."
@@ -40854,6 +40958,7 @@ msgstr "الوحدة"
 msgid "unknown"
 msgstr "غير معروفة"
 
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/conversation/TaskParticipantsLine.tsx
 msgid "Unknown"
 msgstr ""
@@ -41608,6 +41713,15 @@ msgstr "الاستخدامات"
 msgid "Uses a key"
 msgstr "يعتمد على مفتاح"
 
+#. placeholder {0}: s.credential
+#: src/components/project-home/ProjectMcpServers.tsx
+msgid "Uses the {0} credential"
+msgstr ""
+
+#: src/components/project-home/ProjectMcpServers.tsx
+msgid "Uses variables no project credential declares"
+msgstr ""
+
 #: src/components/llm-sources/LlmSourcesView.tsx
 #: src/components/terminal/openers/AskInstallOneOfDialog.tsx
 msgid "Using"
@@ -41757,6 +41871,10 @@ msgstr "الخزنة {vault} غير قابلة للقراءة بعد"
 #: src/components/credentials-view/SecretVaultPanel.tsx
 msgid "Vault {vault} is set up on this computer"
 msgstr "تم إعداد الخزنة {vault} على هذا الحاسوب"
+
+#: src/components/project-home/ProjectMcpServers.tsx
+msgid "Vault locked"
+msgstr ""
 
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Vault name"
@@ -42207,6 +42325,11 @@ msgstr "يريد تشغيل موجّهات على جهازكم"
 msgid "Warning"
 msgstr "تحذير"
 
+#. placeholder {0}: row.error
+#: src/components/tabs/SessionTabLine.tsx
+msgid "Warning · {0}"
+msgstr ""
+
 #: src/components/hooks/event-utils.tsx
 msgid "Warning: {warning}"
 msgstr "تحذير: {warning}"
@@ -42397,6 +42520,10 @@ msgstr "ما المقصود بالحزمة؟"
 #: src/components/assets/dependency-sources.tsx
 msgid "What is a required package?"
 msgstr "ما هي الحزمة المطلوبة؟"
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "What is allowed, and when"
+msgstr "ما المسموح به، ومتى"
 
 #: src/components/assets/dependency-sources.tsx
 msgid "What is an optional package?"
@@ -42818,6 +42945,10 @@ msgstr "لمن يعود"
 #~ msgid "Why"
 #~ msgstr ""
 
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "Why (optional)"
+msgstr "السبب (اختياري)"
+
 #: src/components/project-setup/ProjectSetupDialog.tsx
 msgid "Why is this needed?"
 msgstr "لماذا هذا مطلوب؟"
@@ -43093,10 +43224,15 @@ msgstr "لن يلتقط"
 msgid "Write & plan"
 msgstr "الكتابة والتخطيط"
 
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+msgid "Write a comment"
+msgstr "اكتب تعليقًا"
+
 #: src/components/notes/NoteViews.tsx
 msgid "Write a note…"
 msgstr "كتابة ملاحظة…"
 
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 msgid "Write a reply"

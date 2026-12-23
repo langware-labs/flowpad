@@ -2,7 +2,7 @@
  * What the editor shows of a file's markdown, and the way back.
  *
  * HTML comments are not shown. `[[wikilinks]]`, which CommonMark does not know, become
- * ordinary links (clickable) and are written back as `[[..]]`. Code is neither: a fenced
+ * ordinary links (clickable) and are written back as `[[..]]`. A fenced code
  * block reaches the editor and the file exactly as it is written.
  */
 

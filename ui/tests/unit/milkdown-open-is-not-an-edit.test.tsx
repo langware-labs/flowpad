@@ -43,11 +43,12 @@ describe('opening a document in the editor', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it('emits no change when closed unedited, however the file spells its markdown', async () => {
+  it.each([['closed at once', 0], ['left open', 300]])('emits no change when %s unedited, however the file spells its markdown', async (_, open) => {
     const onChange = vi.fn();
     const odd = '* one\n* two\n\n__bold__ and _it_\n\nSetext\n======\n\n| a|b |\n|-|-|\n| 1 | 2|\n';
     const { container, unmount } = render(<MemoryRouter><MilkdownEditor content={odd} onChange={onChange} editorMode="editor" /></MemoryRouter>);
     await waitFor(() => expect(container.querySelector('.ProseMirror')?.textContent).toContain('Setext'));
+    await new Promise((r) => setTimeout(r, open)); // the listener reports 200 ms late
     unmount();
     expect(onChange).not.toHaveBeenCalled();
   });

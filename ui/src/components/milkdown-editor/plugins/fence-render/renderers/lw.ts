@@ -26,13 +26,13 @@ import { t } from '@lingui/core/macro';
  * `test_debug` card also asks the tag index where its bound tests are now.
  */
 
-import { Plus, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 
 import { registerFenceRenderer, type FenceChrome, type FenceRenderContext, type FenceRenderer } from '../registry';
 import { ensureBreadcrumbContext, peekBreadcrumbContext } from './breadcrumb-context';
 import { formatSiteLabel } from './breadcrumb-schema';
 import { applyCardEdit } from './card-edit';
-import { editable, el, iconMarkup, keepAs, ownDirection } from './dom';
+import { ADD_ICON, addButton, editable, el, iconButton, iconMarkup, keepAs, ownDirection } from './dom';
 import { applyLwEdit, type LwEdit } from './lw-edit';
 import { addExceptions, followEdit, syncPanels, type Panel } from './lw-exceptions';
 import {
@@ -46,10 +46,9 @@ import {
   type LwStatement,
   splitAbout,
 } from './lw-schema';
-import { chipRow, siteChip } from './site-chip';
+import { chipRow, fileNameChip, siteChip } from './site-chip';
 import { resolveRelPath } from './source-location';
 
-const ADD_ICON = iconMarkup(Plus);
 const DELETE_ICON = iconMarkup(Trash2);
 
 function section(label: string, body: HTMLElement): HTMLElement {
@@ -118,12 +117,7 @@ function issueText(issue: string, root: string | null, ctx: FenceRenderContext):
   const text = el('span', 'lw-card-issue-text');
   let at = 0;
   for (const found of issue.matchAll(LOCATION)) {
-    const file = splitAbout(found[0]);
-    text.append(issue.slice(at, found.index));
-    const name = file.relPath.split('/').at(-1)!;
-    const chip = siteChip('lw-location', formatSiteLabel({ ...file, relPath: name }), resolveRelPath(file.relPath, root, file.line), ctx);
-    chip.title = found[0];
-    text.appendChild(chip);
+    text.append(issue.slice(at, found.index), fileNameChip('lw-location', found[0], root, ctx));
     at = found.index + found[0].length;
   }
   text.append(issue.slice(at));
@@ -258,14 +252,9 @@ function dragByNumber(node: HTMLElement, index: number, edit: (change: LwEdit) =
 
 /** The line between two statements, shown on hover: a click adds one there. */
 function insertLine(index: number, edit: (change: LwEdit) => void): HTMLElement {
-  const insert = el('button', 'lw-card-insert');
-  insert.type = 'button';
-  insert.setAttribute('data-testid', `lw-statement-insert-${index}`);
-  insert.setAttribute('aria-label', t`Add statement here`);
-  insert.title = t`Add statement here`;
-  insert.innerHTML = ADD_ICON;
-  insert.addEventListener('click', () => edit({ kind: 'add', text: t`New statement`, at: index }));
-  return insert;
+  return iconButton('lw-card-insert', `lw-statement-insert-${index}`, t`Add statement here`, ADD_ICON, () =>
+    edit({ kind: 'add', text: t`New statement`, at: index }),
+  );
 }
 
 /**
@@ -311,15 +300,7 @@ function statementsView(block: LwBlock, root: string | null, ctx: FenceRenderCon
     }
     return node;
   });
-  if (ctx.editable) {
-    const add = el('button', 'lw-card-add');
-    add.type = 'button';
-    add.setAttribute('data-testid', 'lw-statement-add');
-    add.innerHTML = ADD_ICON;
-    add.appendChild(el('span', '', t`Add statement`));
-    add.addEventListener('click', () => edit({ kind: 'add', text: t`New statement` }));
-    rows.push(add);
-  }
+  if (ctx.editable) rows.push(addButton('lw-statement-add', t`Add statement`, () => edit({ kind: 'add', text: t`New statement` })));
   return rowsSection(t`Statements`, rows);
 }
 
@@ -336,6 +317,7 @@ function openPanels(ctx: FenceRenderContext): Panel[] {
 
 /** The rules of a `test_debug` card: each sentence with pass or its issues, and its files, in one list. */
 function rulesSection(block: LwBlock, root: string | null, ctx: FenceRenderContext, panels: Panel[]): HTMLElement {
+  const withExceptions = hasExceptions(block);
   const rows = block.statements.map((statement, index) => {
     const node = row(
       'lw-statement',
@@ -347,7 +329,7 @@ function rulesSection(block: LwBlock, root: string | null, ctx: FenceRenderConte
       ],
     );
     // The rules are written by `tagit`: their exceptions are read here, not changed.
-    if (hasExceptions(block)) addExceptions(node, statement, index, { ctx, root, panels, editable: false, edit: () => {} });
+    if (withExceptions) addExceptions(node, statement, index, { ctx, root, panels, editable: false, edit: () => {} });
     return node;
   });
   return rowsSection(t`Statements`, rows);
@@ -451,6 +433,9 @@ function edited(kind: LwBlockKind, source: string, change: LwEdit): string {
   }
 }
 
+/** A statement has no id: its sentence is what a redraw finds it by. */
+const sentenceKey = (text: string) => `sentence:${text}`;
+
 /**
  * Draw the card for `source`, and redraw it against the new source after an
  * edit of its own: the host skips the re-render its own commit would trigger
@@ -459,9 +444,6 @@ function edited(kind: LwBlockKind, source: string, change: LwEdit): string {
  * Throws on a block that does not match its schema; the NodeView turns that
  * into an inline chip and keeps whatever was rendered last.
  */
-/** A statement has no id: its sentence is what a redraw finds it by. */
-const sentenceKey = (text: string) => `sentence:${text}`;
-
 function draw(kind: LwBlockKind, source: string, host: HTMLElement, ctx: FenceRenderContext, panels: Panel[]): void {
   const block = parse(kind, source);
   syncPanels(panels, block);

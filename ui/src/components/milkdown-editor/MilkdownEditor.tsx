@@ -1221,12 +1221,22 @@ function MilkdownEditorInner({
     initialContentRef.current = displayContent;
   }, [displayContent]);
 
-  const emitRef = useRef<(markdown: string) => void>(() => {});
-  emitRef.current = (markdown) => {
+  // The editor's own spelling of the content it was given: a file may spell the same text differently.
+  const spelledRef = useRef<{ of: string; as: string } | null>(null);
+  const emitRef = useRef<(ctx: Ctx, markdown: string) => void>(() => {});
+  emitRef.current = (ctx, markdown) => {
     // Not an edit: the `trailing` plugin appends an empty paragraph on mount, which
     // serializes as one more newline. Emitting it made every opened document dirty, so
     // the next save of any field rewrote (and git auto-committed) an untouched body.
-    if (markdown.trimEnd() === lastEmittedRef.current.trimEnd()) return;
+    const given = lastEmittedRef.current;
+    if (markdown.trimEnd() === given.trimEnd()) return;
+    // Nor is a difference in spelling alone (`* one` for `- one`): an unedited file is never rewritten.
+    if (spelledRef.current?.of !== given) {
+      const doc = ctx.get(parserCtx)(given);
+      spelledRef.current = { of: given, as: doc ? ctx.get(serializerCtx)(doc) : given };
+    }
+    if (markdown.trimEnd() === spelledRef.current.as.trimEnd()) return;
+    spelledRef.current = { of: markdown, as: markdown };
     // Track Milkdown's emit verbatim for change detection vs displayContent (also
     // markdown-link form). Reverse the transform only on the way out to onChange.
     lastEmittedRef.current = markdown;
@@ -1262,7 +1272,7 @@ function MilkdownEditorInner({
           }));
           const lctx = ctx.get(listenerCtx);
           if (onChange) {
-            lctx.markdownUpdated((_, markdown) => emitRef.current(markdown));
+            lctx.markdownUpdated((ctx, markdown) => emitRef.current(ctx, markdown));
           }
           const notify = (ctx: Ctx) => {
             try {
@@ -1347,15 +1357,7 @@ function MilkdownEditorInner({
     () => () => {
       if (!wasEditable.current) return;
       try {
-        getRef.current()?.action((ctx) => {
-          const write = ctx.get(serializerCtx);
-          const markdown = write(ctx.get(editorViewCtx).state.doc);
-          // The editor may spell markdown differently than the file does: only a difference from its own
-          // spelling of the same text is an edit. An unedited file is never rewritten.
-          const unedited = ctx.get(parserCtx)(lastEmittedRef.current);
-          if (unedited && write(unedited).trimEnd() === markdown.trimEnd()) return;
-          emitRef.current(markdown);
-        });
+        getRef.current()?.action((ctx) => emitRef.current(ctx, ctx.get(serializerCtx)(ctx.get(editorViewCtx).state.doc)));
       } catch {
         // closed before it was ready: there is nothing to hand over
       }

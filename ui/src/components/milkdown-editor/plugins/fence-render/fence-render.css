@@ -618,6 +618,8 @@
 
 /* Editor mode: delete a statement (shown on its row's hover), add one at the end. */
 .milkdown-editor-wrapper .lw-card-delete,
+.milkdown-editor-wrapper .lw-card-exc,
+.milkdown-editor-wrapper .lw-exc-btn,
 .milkdown-editor-wrapper .lw-card-add {
   display: inline-flex;
   align-items: center;
@@ -646,6 +648,9 @@
 }
 
 .milkdown-editor-wrapper .lw-card-delete:hover,
+.milkdown-editor-wrapper .lw-card-exc:hover,
+.milkdown-editor-wrapper .lw-card-exc[aria-expanded='true'],
+.milkdown-editor-wrapper .lw-exc-btn:hover,
 .milkdown-editor-wrapper .lw-card-add:hover {
   background-color: hsl(var(--muted));
   color: hsl(var(--foreground));
@@ -653,19 +658,13 @@
 
 /* A statement's exceptions: the icon beside its state (on hover only while it has none), the list under it. */
 .milkdown-editor-wrapper .lw-card-exc {
-  display: inline-flex;
   flex-shrink: 0;
-  align-items: center;
   gap: 0.0625rem;
   min-width: 2rem; /* one width with and without a count, so the states stay aligned */
   padding: 0.1875rem 0.25rem;
-  border-radius: 0.25rem;
-  background: transparent;
-  color: hsl(var(--muted-foreground));
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
-  cursor: pointer;
   opacity: 0;
 }
 
@@ -674,12 +673,6 @@
 .milkdown-editor-wrapper .lw-card-exc:focus-visible,
 .milkdown-editor-wrapper .lw-card-row:hover .lw-card-exc {
   opacity: 1;
-}
-
-.milkdown-editor-wrapper .lw-card-exc:hover,
-.milkdown-editor-wrapper .lw-card-exc[aria-expanded='true'] {
-  background: hsl(var(--muted));
-  color: hsl(var(--foreground));
 }
 
 .milkdown-editor-wrapper .lw-exc-panel {
@@ -692,18 +685,20 @@
   min-height: 0;
 }
 
-.milkdown-editor-wrapper .lw-exc-panel.is-opening {
-  animation: lw-exc-open 0.2s ease-out;
-}
+@media (prefers-reduced-motion: no-preference) {
+  .milkdown-editor-wrapper .lw-exc-panel.is-opening {
+    animation: lw-exc-open 0.2s ease-out;
+  }
 
-.milkdown-editor-wrapper .lw-exc-panel.is-closing {
-  animation: lw-exc-open 0.2s ease-in reverse forwards;
-}
+  .milkdown-editor-wrapper .lw-exc-panel.is-closing {
+    animation: lw-exc-open 0.2s ease-in reverse forwards;
+  }
 
-/* Clipped only while it moves: a field's focus ring is wider than the list. */
-.milkdown-editor-wrapper .lw-exc-panel.is-opening > div,
-.milkdown-editor-wrapper .lw-exc-panel.is-closing > div {
-  animation: lw-exc-clip 0.2s;
+  /* Clipped only while it moves: a field's focus ring is wider than the list. */
+  .milkdown-editor-wrapper .lw-exc-panel.is-opening > div,
+  .milkdown-editor-wrapper .lw-exc-panel.is-closing > div {
+    animation: lw-exc-clip 0.2s;
+  }
 }
 
 @keyframes lw-exc-open {
@@ -717,13 +712,6 @@
   from,
   to {
     overflow: hidden;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .milkdown-editor-wrapper .lw-exc-panel,
-  .milkdown-editor-wrapper .lw-exc-panel > div {
-    animation: none !important;
   }
 }
 
@@ -761,18 +749,8 @@
 }
 
 .milkdown-editor-wrapper .lw-exc-btn {
-  display: inline-flex;
   flex-shrink: 0;
   padding: 0.3125rem 0.25rem;
-  border-radius: 0.25rem;
-  background: transparent;
-  color: hsl(var(--muted-foreground));
-  cursor: pointer;
-}
-
-.milkdown-editor-wrapper .lw-exc-btn:hover {
-  background: hsl(var(--muted));
-  color: hsl(var(--foreground));
 }
 
 .milkdown-editor-wrapper .lw-exc-form {

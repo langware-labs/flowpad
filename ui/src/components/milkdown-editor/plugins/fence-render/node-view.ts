@@ -19,7 +19,7 @@ import { NO_HOST_SERVICES, type FenceHostServices } from './host-services';
 import { getFenceRenderer, type FenceChrome, type FenceRenderer, type FenceTheme } from './registry';
 import { ArrowDown, ArrowUp, GripVertical, Trash2 } from 'lucide-react';
 import { t } from '@lingui/core/macro';
-import { keepFocus, el, iconMarkup, tagChipMarkup } from './renderers/dom';
+import { keepFocus, el, iconButton, iconMarkup, tagChipMarkup } from './renderers/dom';
 
 /** Debounce for re-rendering while the user types in the source pane. */
 const RENDER_DEBOUNCE_MS = 150;
@@ -94,16 +94,8 @@ const ICONS = {
   remove: iconMarkup(Trash2),
 };
 
-function actionButton(testId: string, label: string, markup: string, onClick: () => void): HTMLButtonElement {
-  const button = el('button', 'fence-render-action');
-  button.type = 'button';
-  button.dataset.testid = testId;
-  button.setAttribute('aria-label', label);
-  button.title = label;
-  button.innerHTML = markup;
-  button.addEventListener('click', onClick);
-  return button;
-}
+const actionButton = (testId: string, label: string, markup: string, onClick: () => void) =>
+  iconButton('fence-render-action', testId, label, markup, onClick);
 
 /** The nearest ancestor that scrolls vertically, or the page's own scroller. */
 function scrollParent(node: HTMLElement): Element | null {

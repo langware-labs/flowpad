@@ -81,50 +81,6 @@ msgstr " (you)"
 msgid " or "
 msgstr " or "
 
-#: src/components/assets/editor/docx/DocxAssetEditor.tsx
-msgid "Could not open this document: {path}"
-msgstr "Could not open this document: {path}"
-
-#: src/components/assets/editor/docx/DocxAssetEditor.tsx
-msgid "Deleted text is kept in the file but not shown here. Open it in Word to accept or reject the changes."
-msgstr "Deleted text is kept in the file but not shown here. Open it in Word to accept or reject the changes."
-
-#: src/components/assets/editor/docx/DocxAssetEditor.tsx
-msgid "Has tracked changes"
-msgstr "Has tracked changes"
-
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
-msgid "No comments yet. Select text in the document to comment on it."
-msgstr "No comments yet. Select text in the document to comment on it."
-
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
-msgid "No comments."
-msgstr "No comments."
-
-#: src/components/assets/editor/docx/docx-runtime.tsx
-msgid "Select text to comment on it"
-msgstr "Select text to comment on it"
-
-#: src/components/assets/editor/docx/DocxFileEditor.tsx
-msgid "The comment could not be written into this document."
-msgstr "The comment could not be written into this document."
-
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
-msgid "The commented text was removed"
-msgstr "The commented text was removed"
-
-#: src/components/assets/editor/docx/DocxFileEditor.tsx
-msgid "The document changed while the comment was being saved. Try again."
-msgstr "The document changed while the comment was being saved. Try again."
-
-#: src/components/assets/editor/docx/DocxFileEditor.tsx
-msgid "This is not a Word document this editor can read"
-msgstr "This is not a Word document this editor can read"
-
-#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
-msgid "Write a comment"
-msgstr "Write a comment"
-
 #: src/components/assets/editor/revisions/RevisionDiffModal.tsx
 msgid "— {label} vs current"
 msgstr "— {label} vs current"
@@ -1560,6 +1516,10 @@ msgstr "{attention} credentials need attention"
 msgid "{automations} automations run on these tags"
 msgstr "{automations} automations run on these tags"
 
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "{bad} is not a file inside the project"
+msgstr "{bad} is not a file inside the project"
+
 #: src/components/conversation/conversation-category.ts
 msgid "{base} help desk"
 msgstr "{base} help desk"
@@ -1660,6 +1620,10 @@ msgstr "{count} channels need attention"
 #: src/components/home-tiles/HomeTiles.tsx
 msgid "{count} deployments"
 msgstr "{count} deployments"
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "{count} exceptions"
+msgstr "{count} exceptions"
 
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 msgid "{count} issues"
@@ -2245,6 +2209,10 @@ msgstr "{option} h"
 msgid "{ownerName}'s phone"
 msgstr "{ownerName}'s phone"
 
+#: src/components/assets/editor/WikiResolveView.tsx
+msgid "{page} not found"
+msgstr "{page} not found"
+
 #. placeholder {0}: value.links.length
 #. placeholder {1}: value.steps.length
 #: src/components/assets/editor/chart/ArchitectureChartView.tsx
@@ -2355,6 +2323,11 @@ msgstr "{runs} runs · last {last}"
 #: src/components/automations/automation-words.ts
 msgid "{s}s"
 msgstr "{s}s"
+
+#. placeholder {0}: index + 1
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "{says}, statement {0}"
+msgstr "{says}, statement {0}"
 
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 msgid "{secretsMissing} credentials missing — they can be set later in the agent's Settings."
@@ -3111,6 +3084,10 @@ msgstr "1 credential missing — it can be set later in the agent's Settings."
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "1 credential needs attention"
 msgstr "1 credential needs attention"
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "1 exception"
+msgstr "1 exception"
 
 #: src/components/status-bar/GitResolveButton.tsx
 msgid "1 file needs merging — let the assistant merge it"
@@ -4017,6 +3994,10 @@ msgstr "Add access key"
 msgid "Add an agent…"
 msgstr "Add an agent…"
 
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "Add an exception"
+msgstr "Add an exception"
+
 #: src/components/assets/editor/agent-profile/NewDeploymentWizard.tsx
 msgid "Add an LLM endpoint you administer first (LLM Endpoints): users are funded from it."
 msgstr "Add an LLM endpoint you administer first (LLM Endpoints): users are funded from it."
@@ -4131,6 +4112,10 @@ msgstr "Add data source"
 #: src/components/wiki-toolbar/WikiToolbar.tsx
 msgid "Add entity link"
 msgstr "Add entity link"
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "Add exception"
+msgstr "Add exception"
 
 #: src/components/quick-create/QuickCreateModal.tsx
 #: src/components/quick-create/QuickCreateModal.tsx
@@ -4297,6 +4282,11 @@ msgstr "Add source"
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 msgid "Add statement"
 msgstr "Add statement"
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+msgid "Add statement here"
+msgstr "Add statement here"
 
 #: src/components/assets/editor/wizard/WizardForm.tsx
 #: src/components/automations/ThenStepsEditor.tsx
@@ -7512,6 +7502,7 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestCreateDialog.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/assets/editor/markdown/ReviewSurface.tsx
 #: src/components/assets/editor/task/GroupTaskDialog.tsx
 #: src/components/assets/editor/wizard/WizardViewer.tsx
@@ -7557,6 +7548,7 @@ msgstr "Can't update right now — showing the last synced list."
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 #: src/components/milkdown-editor/MilkdownEditor.tsx
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/components/notes/NoteViews.tsx
 #: src/components/oauth/GitHubDeviceFlowModal.tsx
@@ -7860,12 +7852,17 @@ msgid "Change request"
 msgstr "Change request"
 
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 msgid "Change state"
 msgstr "Change state"
 
 #: src/components/conversation/task-it.tsx
 msgid "Change status"
 msgstr "Change status"
+
+#: src/components/milkdown-editor/plugins/fence-render/node-view.ts
+msgid "Change tag {tag}"
+msgstr "Change tag {tag}"
 
 #: src/components/version-popover/version-popover.tsx
 msgid "Change the installed flow SDK version"
@@ -9367,6 +9364,9 @@ msgid "Commands excluded from sandboxing"
 msgstr "Commands excluded from sandboxing"
 
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
+#: src/components/assets/editor/docx/docx-runtime.tsx
+#: src/components/assets/editor/docx/docx-runtime.tsx
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/assets/editor/markdown/ReviewSurface.tsx
 #: src/components/project-activity-strip/BookmarkColumn.tsx
 #: src/components/terminal/interactive-terminal/AnnotationGutter.tsx
@@ -9377,6 +9377,8 @@ msgstr "Comment"
 
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
+#: src/components/assets/editor/docx/DocxAssetEditor.tsx
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/assets/editor/task/TaskComments.tsx
 msgid "Comments"
 msgstr "Comments"
@@ -11070,14 +11072,18 @@ msgstr "Could not open the workspace folder"
 msgid "Could not open this calendar file: {error}"
 msgstr "Could not open this calendar file: {error}"
 
-#. placeholder {0}: error ?? path
 #: src/components/docx-viewer/DocxViewer.tsx
-msgid "Could not open this document: {0}"
-msgstr "Could not open this document: {0}"
+#~ msgid "Could not open this document: {0}"
+#~ msgstr "Could not open this document: {0}"
 
 #: src/components/assets/editor/document-file/DocumentFileViewer.tsx
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
 msgid "Could not open this document: {error}"
 msgstr "Could not open this document: {error}"
+
+#: src/components/assets/editor/docx/DocxAssetEditor.tsx
+msgid "Could not open this document: {path}"
+msgstr "Could not open this document: {path}"
 
 #: src/components/conversation/FlowMessageBubble.tsx
 msgid "Could not open this message"
@@ -11532,7 +11538,6 @@ msgstr "Could not send the install"
 msgid "Could not send your answers"
 msgstr "Could not send your answers"
 
-#: src/components/new-conversation-dialog/NewConversationDialog.tsx
 #: src/components/new-conversation-dialog/NewConversationDialog.tsx
 msgid "Could not send."
 msgstr "Could not send."
@@ -12847,6 +12852,8 @@ msgstr "delete"
 #: src/components/assets/delete-asset-modal.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceSecrets.tsx
 #: src/components/assets/editor/AssetEditorHeader.tsx
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/AutomationPage.tsx
 #: src/components/automations/MessageRulePage.tsx
@@ -13052,6 +13059,10 @@ msgstr "Delete credential"
 msgid "Delete diagnosis"
 msgstr "Delete diagnosis"
 
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "Delete exception"
+msgstr "Delete exception"
+
 #: src/components/automations/AutomationPage.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Delete failed"
@@ -13254,6 +13265,10 @@ msgstr "Deleted {ok}, {0} failed"
 #: src/components/stream-inbox-view/StreamInboxView.tsx
 msgid "Deleted 1 conversation"
 msgstr "Deleted 1 conversation"
+
+#: src/components/assets/editor/docx/DocxAssetEditor.tsx
+msgid "Deleted text is kept in the file but not shown here. Open it in Word to accept or reject the changes."
+msgstr "Deleted text is kept in the file but not shown here. Open it in Word to accept or reject the changes."
 
 #: src/components/organization/tabs/GeneralTab.tsx
 msgid "Deletes every team and budget in this organization. You'll type its name to confirm."
@@ -14594,6 +14609,10 @@ msgstr "Edit device login"
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
 msgid "Edit endpoint"
 msgstr "Edit endpoint"
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "Edit exception"
+msgstr "Edit exception"
 
 #: src/components/favorites/FavoriteStar.tsx
 msgid "Edit favorite"
@@ -16203,6 +16222,11 @@ msgstr "Failed."
 msgid "Failing"
 msgstr "Failing"
 
+#. placeholder {0}: row.error
+#: src/components/tabs/SessionTabLine.tsx
+msgid "Failing · {0}"
+msgstr "Failing · {0}"
+
 #: src/components/webapp-display/AppInfoPopover.tsx
 msgid "Failure"
 msgstr "Failure"
@@ -16370,6 +16394,10 @@ msgstr "File…"
 #: src/types/ViewType.ts
 msgid "Files"
 msgstr "Files"
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "Files (optional)"
+msgstr "Files (optional)"
 
 #: src/components/settings-view/settings-utils.ts
 msgid "Files & Directories"
@@ -17987,6 +18015,10 @@ msgstr "Has files"
 #: src/components/lens-viewer/LlmIndexersViewer.tsx
 msgid "has runs"
 msgstr "has runs"
+
+#: src/components/assets/editor/docx/DocxAssetEditor.tsx
+msgid "Has tracked changes"
+msgstr "Has tracked changes"
 
 #: src/components/code-editor/DiffContent.tsx
 msgid "HEAD"
@@ -20025,6 +20057,10 @@ msgstr "Key is in {manager}"
 msgid "Key not available"
 msgstr "Key not available"
 
+#: src/components/project-home/ProjectMcpServers.tsx
+msgid "Key ready"
+msgstr "Key ready"
+
 #: src/components/credentials/credential-test-verdict.ts
 msgid "Key refused by the provider"
 msgstr "Key refused by the provider"
@@ -21260,6 +21296,7 @@ msgstr "Loading..."
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestView.tsx
 #: src/components/assets/editor/document-file/DocumentFileViewer.tsx
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
 #: src/components/assets/editor/llm-endpoint/LlmEndpointAssetView.tsx
 #: src/components/assets/editor/ReportAssetShell.tsx
 #: src/components/assets/editor/spreadsheet/CsvGrid.tsx
@@ -21279,7 +21316,6 @@ msgstr "Loading..."
 #: src/components/conversation/ContactDialog.tsx
 #: src/components/conversation/ConversationView.tsx
 #: src/components/data-sources/ChoiceField.tsx
-#: src/components/docx-viewer/DocxViewer.tsx
 #: src/components/entity-actions/ContextMenuButton.tsx
 #: src/components/file-preview/FilePreviewSheet.tsx
 #: src/components/graph-context/GraphContextViewer.tsx
@@ -21959,6 +21995,7 @@ msgstr "MCP server created"
 
 #: src/components/agent-resources/AgentResourcesBody.tsx
 #: src/components/assets/editor/agent-profile/AgentPlaceConfig.tsx
+#: src/components/project-home/ProjectMcpServers.tsx
 #: src/components/top-nav-bar/use-entity-breadcrumbs.ts
 msgid "MCP servers"
 msgstr "MCP servers"
@@ -21985,6 +22022,7 @@ msgstr "MCP servers explicitly enabled"
 msgid "MCP tools"
 msgstr "MCP tools"
 
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
 #: src/components/conversation/task-it.tsx
 #: src/components/conversation/task-it.tsx
 #: src/components/data-sources/DataSourceDialog.tsx
@@ -22874,6 +22912,11 @@ msgstr "Needs attention · {count}"
 msgid "Needs git"
 msgstr "Needs git"
 
+#: src/components/project-home/ProjectMcpServers.tsx
+#: src/components/project-home/ProjectMcpServers.tsx
+msgid "Needs key"
+msgstr "Needs key"
+
 #: src/components/nano-app/AppStatusChip.tsx
 msgid "Needs review"
 msgstr "Needs review"
@@ -23262,6 +23305,7 @@ msgstr "New skill"
 msgid "New source"
 msgstr "New source"
 
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 msgid "New statement"
 msgstr "New statement"
@@ -23738,6 +23782,14 @@ msgstr "No comments yet."
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
 msgid "No comments yet. Select text and press the wand to ask for a change."
 msgstr "No comments yet. Select text and press the wand to ask for a change."
+
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+msgid "No comments yet. Select text in the document to comment on it."
+msgstr "No comments yet. Select text in the document to comment on it."
+
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+msgid "No comments."
+msgstr "No comments."
 
 #: src/pages/hub-project/HubProjectGitView.tsx
 msgid "No commits yet."
@@ -26263,6 +26315,10 @@ msgstr "One click — a new code for one user."
 #: src/components/automations/MessageRulePage.tsx
 msgid "One decision, nothing runs."
 msgstr "One decision, nothing runs."
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "One file per line, from the project's folder"
+msgstr "One file per line, from the project's folder"
 
 #: src/components/inbound/AddRuleDialog.tsx
 msgid "One group"
@@ -30084,6 +30140,7 @@ msgid "Read time limit (seconds)"
 msgstr "Read time limit (seconds)"
 
 #: src/components/assets/editor/document-file/DocumentFileViewer.tsx
+#: src/components/assets/editor/docx/DocxAssetEditor.tsx
 #: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
 msgid "Read-only"
 msgstr "Read-only"
@@ -31223,6 +31280,8 @@ msgstr "Rename worker"
 msgid "Renew key"
 msgstr "Renew key"
 
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/conversation/IssueReplyLine.tsx
 #: src/components/conversation/TicketClosedBar.tsx
 #: src/components/lens-viewer/ClaudeErrorsViewer.tsx
@@ -31343,6 +31402,8 @@ msgstr "Replies on its own while nobody on the team has picked the ticket up; on
 msgid "Replies:"
 msgstr "Replies:"
 
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/conversation/MessageBubble.tsx
 msgid "Reply"
 msgstr "Reply"
@@ -31691,6 +31752,8 @@ msgid "Resize the From column"
 msgstr "Resize the From column"
 
 #: src/components/assets/editor/doc-comments/useDocCommentsLayer.tsx
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/status-bar/GitResolveButton.tsx
 msgid "Resolve"
 msgstr "Resolve"
@@ -32857,6 +32920,7 @@ msgstr "Sandbox upgraded"
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 #: src/components/assets/editor/agent-profile/DeploymentSecretsGate.tsx
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
+#: src/components/assets/editor/docx/DocxAssetEditor.tsx
 #: src/components/assets/editor/dynamic-workflow/DynamicWorkflowAssetEditor.tsx
 #: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
 #: src/components/automations/AutomationPage.tsx
@@ -32877,6 +32941,7 @@ msgstr "Sandbox upgraded"
 #: src/components/inbound/AddRuleDialog.tsx
 #: src/components/llm-endpoints/CredentialField.tsx
 #: src/components/llm-endpoints/LlmEndpointDialog.tsx
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
 #: src/components/notes/NoteViews.tsx
 #: src/components/organization/budgets/AdvancedEndpointDialog.tsx
 #: src/components/project-home/EditDependencyDialog.tsx
@@ -32947,6 +33012,7 @@ msgstr "Save details"
 msgid "Save failed"
 msgstr "Save failed"
 
+#: src/components/assets/editor/docx/DocxAssetEditor.tsx
 #: src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor.tsx
 msgid "Save failed: {saveError}"
 msgstr "Save failed: {saveError}"
@@ -33869,6 +33935,10 @@ msgstr "Select text and press the wand to add a change. Nothing runs until Execu
 #: src/components/milkdown-editor/MilkdownEditor.tsx
 msgid "Select text to add a link"
 msgstr "Select text to add a link"
+
+#: src/components/assets/editor/docx/docx-runtime.tsx
+msgid "Select text to comment on it"
+msgstr "Select text to comment on it"
 
 #: src/components/hooks-view/HookEditor.tsx
 msgid "Select when this hook should run"
@@ -37811,6 +37881,12 @@ msgstr "The \"{attachSkillName}\" skill is not installed."
 msgid "The \"{skillName}\" skill is not installed."
 msgstr "The \"{skillName}\" skill is not installed."
 
+#. placeholder {0}: s.credential
+#: src/components/project-home/ProjectMcpServers.tsx
+#: src/components/project-home/ProjectMcpServers.tsx
+msgid "The {0} credential has no value here yet"
+msgstr "The {0} credential has no value here yet"
+
 #: src/components/footer/BrowserChip.tsx
 #~ msgid "The {0} is connected. Which profile it is on is not known."
 #~ msgstr "The {0} is connected. Which profile it is on is not known."
@@ -37958,6 +38034,10 @@ msgstr "The backend may have restarted. Click to reattach."
 msgid "The base URL and where the key goes are fixed once created."
 msgstr "The base URL and where the key goes are fixed once created."
 
+#: src/components/terminal/interactive-terminal/TerminalBottomRibbon.tsx
+msgid "The browser tab this session works in"
+msgstr "The browser tab this session works in"
+
 #: src/components/assets/editor/agent-profile/deployment/DeploymentFunding.tsx
 msgid "The budget is used up. It cannot answer new messages."
 msgstr "The budget is used up. It cannot answer new messages."
@@ -38014,6 +38094,14 @@ msgstr "The code stops working."
 #: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 msgid "The codes stop working and their machines are deleted."
 msgstr "The codes stop working and their machines are deleted."
+
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
+msgid "The comment could not be written into this document."
+msgstr "The comment could not be written into this document."
+
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+msgid "The commented text was removed"
+msgstr "The commented text was removed"
 
 #: src/components/connections-manager.tsx
 msgid "The credential could not be removed."
@@ -38082,6 +38170,10 @@ msgstr "The diagnosis could not run — you can report it from the conversation"
 #: src/components/conversation/DiagnosisSummary.tsx
 #~ msgid "The diagnosis could not run."
 #~ msgstr "The diagnosis could not run."
+
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
+msgid "The document changed while the comment was being saved. Try again."
+msgstr "The document changed while the comment was being saved. Try again."
 
 #: src/pages/discover-page/DiscoverDetailPage.tsx
 msgid "The document could not be put on the hub the last time it was published."
@@ -38448,6 +38540,10 @@ msgstr "The phone shows the same code."
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "The phone was not added."
 msgstr "The phone was not added."
+
+#: src/components/assets/editor/WikiResolveView.tsx
+msgid "The project {otherProject} has no page with this name, or it is not open in Flowpad on this computer."
+msgstr "The project {otherProject} has no page with this name, or it is not open in Flowpad on this computer."
 
 #: src/components/conversation/asset-review/ProjectInstallAction.tsx
 msgid "The project could not be installed."
@@ -39028,6 +39124,10 @@ msgstr "This calendar file has no events."
 msgid "This can take up to a minute if it was asleep."
 msgstr "This can take up to a minute if it was asleep."
 
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "This changed elsewhere while you were typing. Save keeps your version."
+msgstr "This changed elsewhere while you were typing. Save keeps your version."
+
 #: src/components/conversation/MessageComposer.tsx
 msgid "This channel doesn't take files — it was not added. Send text instead."
 msgstr "This channel doesn't take files — it was not added. Send text instead."
@@ -39282,6 +39382,10 @@ msgstr "This is a cloud resource — it will be destroyed in the cloud, not just
 #: src/pages/entry/OpenSandboxLanding.tsx
 msgid "This is its first start, so it takes a few minutes."
 msgstr "This is its first start, so it takes a few minutes."
+
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
+msgid "This is not a Word document this editor can read"
+msgstr "This is not a Word document this editor can read"
 
 #: src/pages/hub-home/AddAccessKeyDialog.tsx
 msgid "This is the first key on your account. To check it is you, we emailed a 6-digit code to {email}."
@@ -40854,6 +40958,7 @@ msgstr "Unit"
 msgid "unknown"
 msgstr "unknown"
 
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/conversation/TaskParticipantsLine.tsx
 msgid "Unknown"
 msgstr "Unknown"
@@ -41608,6 +41713,15 @@ msgstr "uses"
 msgid "Uses a key"
 msgstr "Uses a key"
 
+#. placeholder {0}: s.credential
+#: src/components/project-home/ProjectMcpServers.tsx
+msgid "Uses the {0} credential"
+msgstr "Uses the {0} credential"
+
+#: src/components/project-home/ProjectMcpServers.tsx
+msgid "Uses variables no project credential declares"
+msgstr "Uses variables no project credential declares"
+
 #: src/components/llm-sources/LlmSourcesView.tsx
 #: src/components/terminal/openers/AskInstallOneOfDialog.tsx
 msgid "Using"
@@ -41757,6 +41871,10 @@ msgstr "Vault {vault} is not readable yet"
 #: src/components/credentials-view/SecretVaultPanel.tsx
 msgid "Vault {vault} is set up on this computer"
 msgstr "Vault {vault} is set up on this computer"
+
+#: src/components/project-home/ProjectMcpServers.tsx
+msgid "Vault locked"
+msgstr "Vault locked"
 
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Vault name"
@@ -42207,6 +42325,11 @@ msgstr "wants to run prompts on your machine"
 msgid "Warning"
 msgstr "Warning"
 
+#. placeholder {0}: row.error
+#: src/components/tabs/SessionTabLine.tsx
+msgid "Warning · {0}"
+msgstr "Warning · {0}"
+
 #: src/components/hooks/event-utils.tsx
 msgid "Warning: {warning}"
 msgstr "Warning: {warning}"
@@ -42397,6 +42520,10 @@ msgstr "What is a package?"
 #: src/components/assets/dependency-sources.tsx
 msgid "What is a required package?"
 msgstr "What is a required package?"
+
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "What is allowed, and when"
+msgstr "What is allowed, and when"
 
 #: src/components/assets/dependency-sources.tsx
 msgid "What is an optional package?"
@@ -42818,6 +42945,10 @@ msgstr "Whose it is"
 #~ msgid "Why"
 #~ msgstr "Why"
 
+#: src/components/milkdown-editor/plugins/fence-render/renderers/lw-exceptions.ts
+msgid "Why (optional)"
+msgstr "Why (optional)"
+
 #: src/components/project-setup/ProjectSetupDialog.tsx
 msgid "Why is this needed?"
 msgstr "Why is this needed?"
@@ -43093,10 +43224,15 @@ msgstr "Would not"
 msgid "Write & plan"
 msgstr "Write & plan"
 
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
+msgid "Write a comment"
+msgstr "Write a comment"
+
 #: src/components/notes/NoteViews.tsx
 msgid "Write a note…"
 msgstr "Write a note…"
 
+#: src/components/assets/editor/docx/DocxCommentsPanel.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 msgid "Write a reply"
