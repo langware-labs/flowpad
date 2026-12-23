@@ -1,4 +1,4 @@
-import { Agent, Deployment, isHubOnly, WebApp, type Project, type QueryRequest } from '@sdk';
+import { Agent, Deployment, isHubOnly, WebApp, type APIEntity, type Project, type QueryRequest } from '@sdk';
 import { useAuth, useEntitiesQuery } from '@sdk/react/hooks';
 import { useQuery } from '@tanstack/react-query';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -150,7 +150,7 @@ const readHubDeployments = () => Deployment.listOnHub();
  * One of the hub's lists. On the hub it is its own live list. On a desktop it is read from the hub (`read`), apart
  * from this computer's rows: they are not the hub's, and stand in for it neither offline nor when it refuses.
  */
-function useHubRows<T extends Agent | Deployment>(own: QueryRequest, read: () => Promise<T[]>) {
+function useHubRows<T extends APIEntity<T>>(own: QueryRequest, read: () => Promise<T[]>) {
   // Gated like `useIssues`: signed out (or private), there is no hub to ask.
   const { available } = useMembershipAvailability();
   const { cloudUser } = useAuth();

@@ -307,7 +307,7 @@ export class Agent extends APIEntity<Agent> {
 
   /** The agents the caller reaches on the hub, read through a desktop (`listOnHub`). */
   static listOnHub(): Promise<Agent[]> {
-    return listOnHub(Agent.type, (row) => Agent.onHub(row));
+    return listOnHub(Agent.type, (row: Partial<Agent>) => Agent.onHub(row));
   }
 
   /** An agent this computer does not hold, read on the hub (`GET agent/<id>`); null when it has none. */

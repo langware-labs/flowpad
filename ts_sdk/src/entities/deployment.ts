@@ -661,7 +661,7 @@ export class Deployment extends APIEntity<Deployment> implements IDeployment {
 
   /** The deployments the caller reaches on the hub, read through a desktop (`listOnHub`). */
   static listOnHub(): Promise<Deployment[]> {
-    return listOnHub(Deployment.type, (data) => {
+    return listOnHub(Deployment.type, (data: IDeployment) => {
       const row = new Deployment(data);
       row.hubHeld = true;
       return row;
