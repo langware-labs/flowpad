@@ -765,10 +765,10 @@ async def handle_conversation_archive_all(
     """Stamp ``archived_at = now()`` on every Conversation that isn't
     already archived.
 
-    Cheap on repeat clicks because conversations with a non-null
-    ``archived_at`` are skipped — no SQLite write, no WS broadcast for
-    rows that are already in the target state. Returns the count of rows
-    that were freshly archived.
+    Cheap on repeat clicks because archived conversations are skipped — no
+    SQLite write, no WS broadcast for rows that are already in the target
+    state. One that a newer message brought back is archived again. Returns
+    the count of rows that were freshly archived.
     """
     convs = await Conversation.get_all({})
     if allowed_conversation_ids is not None:
@@ -776,7 +776,7 @@ async def handle_conversation_archive_all(
     now = datetime.now(UTC)
     archived = 0
     for conv in convs or []:
-        if conv.archived_at is not None:
+        if conv.is_archived():
             continue
         conv.archived_at = now
         await conv.save(someone_typeid)
@@ -1073,7 +1073,7 @@ async def handle_conversation_delete_archived(
     convs = await Conversation.get_all({})
     if allowed_conversation_ids is not None:
         convs = [conv for conv in convs if conv.id in allowed_conversation_ids]
-    targets = [c for c in (convs or []) if c.archived_at is not None]
+    targets = [c for c in (convs or []) if c.is_archived()]
     cloud_user_id = await _current_cloud_user_id()
 
     # Pre-check: if any target needs the hub but the hub isn't reachable,
