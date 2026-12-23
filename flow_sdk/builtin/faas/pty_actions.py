@@ -366,6 +366,15 @@ class PtyActionsMixin:
         # `pty` toplog: last time a delayed-output line was logged (≤1/s).
         slow_output_logged_at = [0.0]
 
+        def _feed(queue: asyncio.Queue, item: bytes | tuple[int, bytes]) -> None:
+            try:
+                if queue.maxsize == 0:
+                    main_loop.call_soon_threadsafe(queue.put_nowait, item)
+                else:
+                    asyncio.run_coroutine_threadsafe(queue.put(item), main_loop)
+            except RuntimeError:
+                pass
+
         def on_pty_output(data: bytes):
             with output_lock:
                 if not session_state_holder:
@@ -391,24 +400,12 @@ class PtyActionsMixin:
                 # call_soon_threadsafe to avoid allocating a coroutine + Future + Task
                 # on the main loop for every PTY read chunk across dozens of live PTYs.
                 for _q in list(ss.output_queues):
-                    try:
-                        if _q.maxsize == 0:
-                            main_loop.call_soon_threadsafe(_q.put_nowait, data)
-                        else:
-                            asyncio.run_coroutine_threadsafe(_q.put(data), main_loop)
-                    except RuntimeError:
-                        pass
+                    _feed(_q, data)
                 # Composer readiness subscribes before taking a disk snapshot.
                 # Carry seq so it can discard chunks already present in that
                 # snapshot without duplicating a split marker (A + A + B).
                 for _q in list(ss.sequenced_output_queues):
-                    try:
-                        if _q.maxsize == 0:
-                            main_loop.call_soon_threadsafe(_q.put_nowait, (seq, data))
-                        else:
-                            asyncio.run_coroutine_threadsafe(_q.put((seq, data)), main_loop)
-                    except RuntimeError:
-                        pass
+                    _feed(_q, (seq, data))
 
             async def get_and_send():
                 if toplog.is_on("pty"):
@@ -580,17 +577,12 @@ class PtyActionsMixin:
                     else:
                         shell = await Shell.from_record(record)
                         if shell:
-                            changed = False
                             shell.tab_order = await Shell.next_tab_order()
-                            changed = True
                             if cn_id and not shell.compute_node_id:
                                 shell.compute_node_id = cn_id
-                                changed = True
                             if shell.status != ShellStatus.RUNNING.value:
                                 shell.status = ShellStatus.RUNNING.value
-                                changed = True
-                            if changed:
-                                await shell.save()
+                            await shell.save()
                     if shell:
                         try:
                             cn = self if isinstance(self, Entity) else await Entity.get_by_typeid(self.typeid)

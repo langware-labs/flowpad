@@ -163,6 +163,8 @@ async def compose_layers(
     # Resolve the process's project once before fanning out so _credentials_layer
     # and _secret_manager_layer share the lookup (including negative hits when the
     # process has no project).
+    from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import _process_project_cached  # noqa: PLC0415
+
     await _process_project_cached(process)
     language_text, credentials_text, secret_manager_text = await asyncio.gather(
         _language_layer(process),
@@ -245,53 +247,17 @@ def subject_layer(target: str | None) -> str:
     )
 
 
-async def _process_project_cached(process: "AgenticProcess"):
-    """Reuse the project ``get_project()`` just fetched when it still matches ``process.project_id``."""
-    from flow_sdk.request_context.foreground import get_scoped_read_cache  # noqa: PLC0415
-
-    project_id = getattr(process, "project_id", None)
-    cached = getattr(process, "__dict__", {}).get("_project_entity")
-    if cached is not None and getattr(cached, "id", None) == project_id:
-        return cached
-    _cache = get_scoped_read_cache()
-    _cache_key = ("_process_project", str(getattr(process, "id", "") or ""), str(project_id or ""))
-    if _cache is not None and _cache_key in _cache:
-        return _cache[_cache_key]
-    from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import _process_project  # noqa: PLC0415
-
-    resolved = await _process_project(process)
-    if _cache is not None:
-        _cache[_cache_key] = resolved
-    return resolved
-
-
 async def _credentials_layer(process: "AgenticProcess") -> str:
     """The project's credentials by name (``flow credentials list``) — the values are in the worker's env."""
-    from flow_sdk.builtin.credential_listing import listing, prompt_block  # noqa: PLC0415
-    from flow_sdk.builtin.credential_resolver import credentials_in_scope  # noqa: PLC0415
-    from flow_sdk.builtin.credential_status import credentials_status  # noqa: PLC0415
+    from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import credentials_prompt_block  # noqa: PLC0415
 
-    project = await _process_project_cached(process)
-    if project is None:
-        return ""
-    try:
-        pairs = await credentials_in_scope(project)
-        # ``listing(..., scope="project")`` emits only project-scoped credentials.
-        # Skip vault/git/deployment probing when the project declares none.
-        if not any(scope.scope == "project" for _, scope in pairs):
-            return ""
-        status = await credentials_status(
-            project, str(getattr(process, "deployment_id", "") or ""), sign_ins=False, pairs=pairs
-        )
-    except Exception:
-        logger.exception("AgenticProcess %s: could not list the project's credentials", process.id)
-        return ""
-    return prompt_block(listing(status.model_dump(mode="json"), scope="project")) or ""
+    return await credentials_prompt_block(process) or ""
 
 
 async def _secret_manager_layer(process: "AgenticProcess") -> str:
     """The active vault's manager, speaking for itself (its ``instructions.md``, the vault's config filled
     in). Names and places only: composing a prompt never runs a manager, so it never raises an unlock."""
+    from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import _process_project_cached  # noqa: PLC0415
     from flow_sdk.secrets import managers  # noqa: PLC0415
     from flow_sdk.secrets.active import active_vault_of  # noqa: PLC0415
 

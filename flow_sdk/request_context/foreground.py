@@ -25,7 +25,7 @@ from __future__ import annotations
 import asyncio
 from collections import deque
 import weakref
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from typing import Iterator
 
@@ -265,10 +265,7 @@ class ForegroundPriorityMiddleware:
 
         use_read_cache = scope.get("path", "").endswith("/createProcess") and scope.get("method") == "POST"
         with foreground_request() as slot:
-            cm = scoped_read_cache() if use_read_cache else None
-            if cm is not None:
-                cm.__enter__()
-            try:
+            with scoped_read_cache() if use_read_cache else nullcontext():
                 is_streaming = False
 
                 async def priority_send(message: Message) -> None:
@@ -290,6 +287,3 @@ class ForegroundPriorityMiddleware:
                     await send(message)
 
                 await self.app(scope, receive, priority_send)
-            finally:
-                if cm is not None:
-                    cm.__exit__(None, None, None)

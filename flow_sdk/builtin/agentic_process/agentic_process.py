@@ -1771,7 +1771,6 @@ class AgenticProcess(Entity):
                 await yield_to_foreground()
                 if (verdict := screen.classify(text)) != shown:
                     if verdict in BLOCKING_CODES or shown in BLOCKING_CODES:
-                        await yield_to_foreground()
                         await self._apply_launch_screen(verdict, text, screen)
                     if verdict == "ready":
                         return
@@ -9934,12 +9933,7 @@ class AgenticProcess(Entity):
                 from flow_sdk.db.drivers.db_driver import get_db_driver  # noqa: PLC0415
 
                 db = get_db_driver()
-                if hasattr(db, "allocate_json_int_field"):
-                    self.tab_order = await db.allocate_json_int_field("shell", "tab_order")
-                elif hasattr(db, "max_json_int_field"):
-                    self.tab_order = (await db.max_json_int_field("shell", "tab_order")) + 1
-                else:
-                    self.tab_order = await Shell.next_tab_order()
+                self.tab_order = await db.allocate_json_int_field("shell", "tab_order")
         if isinstance(self.context_data, dict) and "_prev_tab_order" in self.context_data:
             self.context_data = {k: v for k, v in self.context_data.items() if k != "_prev_tab_order"}
         tab_order = self.tab_order

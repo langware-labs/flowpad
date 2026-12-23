@@ -292,6 +292,12 @@ def _load_libc_close_range():
 
 _LIBC_CLOSE_RANGE = _load_libc_close_range()
 
+
+def _fast_spawn_available() -> bool:
+    """True when a PTY may be spawned by ``_spawn_posix_pty_fast``: POSIX with ``close_range``,
+    and ``PtyProcess`` not replaced."""
+    return sys.platform != PLATFORM_WIN32 and _LIBC_CLOSE_RANGE is not None and PtyProcess is _ORIG_PTY_PROCESS
+
 _VFORK_PTY_WRAPPERS_UNSET = object()
 _VFORK_PTY_WRAPPERS: tuple[str, str] | None | object = _VFORK_PTY_WRAPPERS_UNSET
 _VFORK_PTY_PROBE_LOCK = threading.Lock()
@@ -1257,11 +1263,7 @@ class LocalComputeProvider(ComputeProvider):
                 # (covered by a real-PTY test in test_desktop_path_unicode.py).
                 logger.info(f"Spawning PTY (session={session_id}, cwd={pty_working_dir!r}, argv={final_spawn_args!r})")
                 try:
-                    if (
-                        sys.platform != PLATFORM_WIN32
-                        and _LIBC_CLOSE_RANGE is not None
-                        and PtyProcess is _ORIG_PTY_PROCESS
-                    ):
+                    if _fast_spawn_available():
                         return _spawn_posix_pty_fast(
                             final_spawn_args,
                             cwd=pty_working_dir,
@@ -1301,9 +1303,7 @@ class LocalComputeProvider(ComputeProvider):
                 # ThreadPoolExecutor wakeup hop that stalls 30–60ms under CPU
                 # contention from many concurrently booting PTY children.
                 _vfork_inline = (
-                    sys.platform != PLATFORM_WIN32
-                    and _LIBC_CLOSE_RANGE is not None
-                    and PtyProcess is _ORIG_PTY_PROCESS
+                    _fast_spawn_available()
                     and _VFORK_PTY_WRAPPERS is not _VFORK_PTY_WRAPPERS_UNSET
                     and _VFORK_PTY_WRAPPERS is not None
                 )

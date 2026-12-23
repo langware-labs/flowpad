@@ -1685,25 +1685,7 @@ class SQLiteDBDriver(DBDriver):
         cache = get_scoped_read_cache()
         if cache is None:
             return
-        snap = (
-            row
-            if isinstance(row, _CachedEntityRow)
-            else _CachedEntityRow(
-                id=str(row.id),
-                type=str(row.type),
-                namespace=row.namespace,
-                key=row.key,
-                uname=row.uname,
-                type_uname=row.type_uname,
-                created_by=row.created_by,
-                created_date=row.created_date,
-                updated_by=row.updated_by,
-                updated_date=row.updated_date,
-                created_through=row.created_through,
-                updated_through=row.updated_through,
-                data=row.data,
-            )
-        )
+        snap = self._to_cached_row(row)
         driver_key = id(self)
         id_key = ("sqlite_row_by_id", driver_key, snap.id)
         prev = cache.get(id_key)
@@ -1815,7 +1797,7 @@ class SQLiteDBDriver(DBDriver):
             self._scoped_cache_evict(entity_id)
             et = getattr(current, "type", None) or current.get_type()
             self._invalidate_hot_caches(et)
-            if field_name == "tab_order" and isinstance(value, int) and not isinstance(value, bool):
+            if field_name == "tab_order":
                 self._note_saved_int_fields(et, {"tab_order": value})
             return current, True
 
@@ -1965,7 +1947,7 @@ class SQLiteDBDriver(DBDriver):
             current._dirty = False
             self._scoped_cache_evict(entity_id)
             self._invalidate_hot_caches(entity_type)
-            if field_name == "tab_order" and isinstance(value, int) and not isinstance(value, bool):
+            if field_name == "tab_order":
                 self._note_saved_int_fields(entity_type, {"tab_order": value})
             return current, True
 
@@ -2142,10 +2124,8 @@ class SQLiteDBDriver(DBDriver):
         self._scoped_cache_put(schema)
         self._invalidate_hot_caches(schema.type)
         if self._max_json_int_cache and schema.data:
-            try:
-                self._note_saved_int_fields(schema.type, json.loads(schema.data) if isinstance(schema.data, str) else schema.data)
-            except Exception:
-                pass
+            data = json.loads(schema.data) if isinstance(schema.data, str) else schema.data
+            self._note_saved_int_fields(schema.type, data)
         return entity
 
     async def _update_entity(self, entity: DBBaseRecord, session: AsyncSession, stored: Any = _UNSET) -> DBBaseRecord:
