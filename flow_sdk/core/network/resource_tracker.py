@@ -25,6 +25,11 @@ logger = logging.getLogger(__name__)
 # reconnect gets a new socket and the client resets its accepted-sequence map.
 _DATA_OP_WIRE_SEQUENCE = count(1)
 
+# Row updates scheduled for a connection and not yet written to its socket. An event is
+# written directly, so it waits for these: a client told "this was shown" must already
+# hold the row that says so.
+_UNSENT_UPDATES: dict[str, set[asyncio.Task]] = {}
+
 
 def _extract_entity_parts(to_entity: Any) -> tuple[str | None, str | None, str | None]:
     """Normalize to_entity into (type, id, type-id string)."""
@@ -143,6 +148,19 @@ async def _send_payloads(ws, payloads: list[dict]):
             logger.warning("Failed to send entity notification: %s", e)
 
 
+def _schedule_update(loop: asyncio.AbstractEventLoop, conn_id: str, ws, payloads: list[dict]) -> None:
+    task = loop.create_task(_send_payloads(ws, payloads))
+    unsent = _UNSENT_UPDATES.setdefault(conn_id, set())
+    unsent.add(task)
+
+    def sent(done: asyncio.Task) -> None:
+        unsent.discard(done)
+        if not unsent and _UNSENT_UPDATES.get(conn_id) is unsent:
+            del _UNSENT_UPDATES[conn_id]
+
+    task.add_done_callback(sent)
+
+
 def _sync_handle_entity_op(op_message: Any):
     """
     Synchronous wrapper to handle entity operations and queue WebSocket notifications.
@@ -233,7 +251,7 @@ def _sync_handle_entity_op(op_message: Any):
 
             try:
                 logger.debug(f"[notify] Scheduling send to {conn_id}")
-                loop.create_task(_send_payloads(ws, payloads))
+                _schedule_update(loop, conn_id, ws, payloads)
                 sent_count += 1
             except Exception as e:
                 logger.error(f"Failed to notify {conn_id}: {e}")
@@ -297,6 +315,9 @@ async def send_flow_data_to_entity(entity_typeid, flow_data: dict, *, also: Iter
             ws = active_connections.get(conn_id)
             if ws:
                 try:
+                    unsent = _UNSENT_UPDATES.get(conn_id)
+                    if unsent:
+                        await asyncio.wait(set(unsent))
                     await ws.send_text(payload)
                     reached.add(conn_id)
                 except Exception as e:

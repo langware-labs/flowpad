@@ -1,5 +1,9 @@
 """The local WebSocket sees one ordered DataOp stream across all producers."""
 
+import json
+
+import pytest
+
 from flow_sdk.api import messages as current_messages
 from flow_sdk.api.api_types import messages as compatibility_messages
 from flow_sdk.fs_store.type_id import TypeId as CompatibilityTypeId
@@ -47,3 +51,34 @@ def test_cleared_entity_field_travels_as_null() -> None:
     wire = resource_tracker._prepare_data_op_message(op)
 
     assert "ended_at" in wire["data"] and wire["data"]["ended_at"] is None
+
+
+@pytest.mark.asyncio
+async def test_an_event_never_overtakes_the_row_update_saved_before_it(monkeypatch) -> None:
+    """``flow show`` saves the display history, then sends ``on_show``: a client that reads the
+    row on the event must find the entry there."""
+    from flow_sdk.app.actions import watch_registry
+    from flow_sdk.core.network import connections
+
+    class _Socket:
+        def __init__(self) -> None:
+            self.sent: list[str] = []
+
+        async def send_text(self, text: str) -> None:
+            self.sent.append(json.loads(text)["message_type"])
+
+    socket = _Socket()
+    monkeypatch.setattr(connections, "get_all_connections", lambda: {"tab-1": socket})
+    monkeypatch.setattr(watch_registry, "get_watched_by", lambda _key: {"tab-1"})
+    update = current_messages.DataOpMessage(
+        op=current_messages.OperationType.UPDATE,
+        to_entity=CurrentTypeId(type="task", id=ENTITY_ID),
+        data={"id": ENTITY_ID, "type": "task", "status": "to_do"},
+    )
+
+    await resource_tracker.handle_entity_op(update)
+    reached = await resource_tracker.send_flow_data_to_entity(f"task-{ENTITY_ID}", {"element_type": "entity_event"})
+
+    assert reached == {"tab-1"}
+    assert len(socket.sent) == 2 and socket.sent[-1] == "flow_data_msg"
+    assert resource_tracker._UNSENT_UPDATES == {}
