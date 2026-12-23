@@ -251,6 +251,12 @@ async def _conversation_allows_inbound_materialization(conversation_id: str) -> 
 class HubWsBridge:
     """Glue layer: hub WS frames ↔ local entity save path."""
 
+    # Coalesce auto-acks so rapid bursts (e.g. interactive ping-pong) send one
+    # batched ``flow_message/mark_delivered`` RPC instead of an unbatched RPC
+    # per inbound frame colliding with immediate outbound ``add_message`` calls.
+    _MARK_DELIVERED_COALESCE_S: float = 1.0
+    _MARK_DELIVERED_MAX_BATCH: int = 50
+
     def __init__(self, manager: HubWebSocketManager = hub_ws_manager):
         self.manager = manager
         self._installed = False
@@ -281,6 +287,11 @@ class HubWsBridge:
         # hub echo materialization so an intermediate create/update frame never
         # broadcasts a half-handed-over row to the UI before the action saves.
         self._suppressed_task_ids: dict[str, int] = {}
+        # Inbound message IDs queued for batched ``flow_message/mark_delivered``
+        # auto-ack: ``fm_id -> conversation_id`` (preserves arrival order).
+        self._pending_delivered: dict[str, str] = {}
+        self._delivered_flush_handle: Optional[asyncio.TimerHandle] = None
+        self._inflight_sends: int = 0
 
     def install(self) -> None:
         """Register inbound handlers on the manager. Idempotent."""
@@ -378,6 +389,7 @@ class HubWsBridge:
             self._hub_conv_ids.discard(conversation_id)
             if session_scoped:
                 self._session_deleted_conv_ids.add(conversation_id)
+            self._drop_pending_delivered_for_conversation(conversation_id)
 
     def conversation_materialization_suppressed(self, conversation_id: str) -> bool:
         return conversation_id in self._deleted_conv_ids
@@ -898,24 +910,15 @@ class HubWsBridge:
 
             # Auto-ack delivery only when this user chose to share message
             # status. The preference belongs to the reporting user, not to the
-            # message or conversation.
+            # message or conversation. Coalesce into one batched RPC instead of
+            # sending an unbatched frame per arrival that collides with replies.
             if (
                 message_status_sharing_enabled()
                 and local_user
                 and payload.get("sender_id")
                 and payload["sender_id"] != local_user.id
             ):
-                self.manager.send(
-                    {
-                        "message_type": "rest_api_msg",
-                        "message_id": str(uuid.uuid4()),
-                        "method": "POST",
-                        "scope": [],
-                        "direct_resource_type": "flow_message",
-                        "action": "mark_delivered",
-                        "body": {"flow_message_ids": [fm_id]},
-                    }
-                )
+                self._enqueue_delivered(fm_id, conversation_id)
             return
 
         if op == "update":
@@ -1417,6 +1420,66 @@ class HubWsBridge:
             timeout=timeout,
         )
 
+    def _cancel_delivered_flush(self) -> None:
+        if self._delivered_flush_handle is not None:
+            self._delivered_flush_handle.cancel()
+            self._delivered_flush_handle = None
+
+    def _drop_pending_delivered_for_conversation(self, conversation_id: str) -> None:
+        if not self._pending_delivered:
+            return
+        self._pending_delivered = {
+            mid: cid for mid, cid in self._pending_delivered.items() if cid != conversation_id
+        }
+        if not self._pending_delivered:
+            self._cancel_delivered_flush()
+
+    def _schedule_delivered_flush(self) -> None:
+        self._cancel_delivered_flush()
+        if not self._pending_delivered or self._inflight_sends > 0:
+            return
+        if self._MARK_DELIVERED_COALESCE_S <= 0:
+            self.flush_delivered()
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            self.flush_delivered()
+            return
+        self._delivered_flush_handle = loop.call_later(
+            self._MARK_DELIVERED_COALESCE_S, self.flush_delivered
+        )
+
+    def _enqueue_delivered(self, fm_id: str, conversation_id: str) -> None:
+        self._pending_delivered[fm_id] = conversation_id
+        if len(self._pending_delivered) >= self._MARK_DELIVERED_MAX_BATCH and self._inflight_sends == 0:
+            self.flush_delivered()
+            return
+        self._schedule_delivered_flush()
+
+    def flush_delivered(self) -> int:
+        """Send all queued delivery receipts in one batched ``mark_delivered`` RPC."""
+        self._cancel_delivered_flush()
+        if not self._pending_delivered or self._inflight_sends > 0:
+            return 0
+        if not message_status_sharing_enabled():
+            self._pending_delivered.clear()
+            return 0
+        ids = list(self._pending_delivered.keys())
+        self._pending_delivered.clear()
+        self.manager.send(
+            {
+                "message_type": "rest_api_msg",
+                "message_id": str(uuid.uuid4()),
+                "method": "POST",
+                "scope": [],
+                "direct_resource_type": "flow_message",
+                "action": "mark_delivered",
+                "body": {"flow_message_ids": ids},
+            }
+        )
+        return len(ids)
+
     async def add_message(
         self,
         *,
@@ -1431,17 +1494,24 @@ class HubWsBridge:
             body["id"] = flow_message_id
         if sender_name:
             body["sender_name"] = sender_name
-        return await self.manager.send_request(
-            {
-                "message_type": "rest_api_msg",
-                "method": "POST",
-                "scope": [],
-                "target_typeid": {"type": "conversation", "id": conversation_id},
-                "action": "add_message",
-                "body": body,
-            },
-            timeout=timeout,
-        )
+        self._inflight_sends += 1
+        self._cancel_delivered_flush()
+        try:
+            return await self.manager.send_request(
+                {
+                    "message_type": "rest_api_msg",
+                    "method": "POST",
+                    "scope": [],
+                    "target_typeid": {"type": "conversation", "id": conversation_id},
+                    "action": "add_message",
+                    "body": body,
+                },
+                timeout=timeout,
+            )
+        finally:
+            self._inflight_sends = max(0, self._inflight_sends - 1)
+            if self._pending_delivered and self._inflight_sends == 0:
+                self._schedule_delivered_flush()
 
     async def _fetch_conversation_id(self, fm_id: str) -> Optional[str]:
         """Walk the ownership chain via HTTP /flow_message/<id>/parents_path
@@ -1473,6 +1543,12 @@ class HubWsBridge:
                     ],
                 }
             }
+        # ``received`` supersedes ``delivered`` on the hub — drop any queued
+        # delivery acks for these IDs so we don't fire a redundant RPC after.
+        for message_id in flow_message_ids:
+            self._pending_delivered.pop(message_id, None)
+        if not self._pending_delivered:
+            self._cancel_delivered_flush()
         return await self.manager.send_request(
             {
                 "message_type": "rest_api_msg",
