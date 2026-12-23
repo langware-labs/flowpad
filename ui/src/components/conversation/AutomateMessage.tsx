@@ -7,7 +7,7 @@ import { useState, type KeyboardEvent } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { CircleAlert, Loader2 } from 'lucide-react';
 import type { AgenticProcess } from '@sdk';
-import { useMessagePanel } from '@src/components/tags/MessageTags';
+import { useMessagePanel } from '@src/components/tags/use-message-panel';
 import { Button } from '@src/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { Textarea } from '@src/components/ui/textarea';
@@ -20,16 +20,18 @@ import { CHIP_LAYOUT } from './EntityChip';
 
 const VibeIcon = MODE_ICONS.vibe;
 
-/** The icon and its card. `onAutomate` starts the session; the card stays open, text kept, when it fails. */
-export function AutomateMessageButton({
-  messageId,
+/** The card: what should happen with messages like this. `onAutomate` starts the session; the card stays open,
+ *  text kept, when it fails. */
+export function AutomateCard({
   onAutomate,
+  onClose,
+  onStarted = onClose,
 }: {
-  messageId: string;
   onAutomate: (request: string) => Promise<unknown>;
+  onClose: () => void;
+  onStarted?: () => void;
 }) {
   const { t } = useLingui();
-  const { isOpen, setOpen } = useMessagePanel(messageId);
   const [request, setRequest] = useState('');
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,8 +42,7 @@ export function AutomateMessageButton({
     setError(null);
     try {
       await onAutomate(request.trim());
-      setRequest('');
-      setOpen('automate', false);
+      onStarted();
     } catch (e) {
       setError(errorMessage(e, t`Could not start the session`));
     } finally {
@@ -54,6 +55,58 @@ export function AutomateMessageButton({
     void submit();
   };
 
+  return (
+    <>
+      <h3 className="mb-2 flex items-center gap-1.5 text-sm font-medium">
+        <VibeIcon className="size-3.5 text-violet-500" />
+        <Trans>Automate messages like this</Trans>
+      </h3>
+      <Textarea
+        autoFocus
+        rows={3}
+        value={request}
+        onChange={(e) => setRequest(e.target.value)}
+        onKeyDown={onKeyDown}
+        aria-label={t`What should happen with messages like this?`}
+        placeholder={t`What should happen with messages like this?`}
+        data-testid="message-automate-request"
+      />
+      {error && (
+        <p
+          role="alert"
+          className="mt-2 rounded border border-destructive bg-destructive/10 px-2 py-1 text-xs text-foreground"
+        >
+          {error}
+        </p>
+      )}
+      <div className="mt-2 flex justify-end gap-2">
+        <Button size="sm" variant="ghost" onClick={onClose}>
+          <Trans>Cancel</Trans>
+        </Button>
+        <Button
+          size="sm"
+          disabled={!request.trim() || starting}
+          onClick={() => void submit()}
+          data-testid="message-automate-submit"
+        >
+          {starting && <Loader2 className="size-3.5 animate-spin" />}
+          <Trans>Automate</Trans>
+        </Button>
+      </div>
+    </>
+  );
+}
+
+/** The icon beside a message's tags in its conversation, and its card. */
+export function AutomateMessageButton({
+  messageId,
+  onAutomate,
+}: {
+  messageId: string;
+  onAutomate: (request: string) => Promise<unknown>;
+}) {
+  const { t } = useLingui();
+  const { isOpen, setOpen } = useMessagePanel(messageId);
   return (
     <Popover open={isOpen('automate')} onOpenChange={(open) => setOpen('automate', open)}>
       <PopoverTrigger asChild>
@@ -68,42 +121,7 @@ export function AutomateMessageButton({
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-96 p-3" data-testid="message-automate-card">
-        <h3 className="mb-2 flex items-center gap-1.5 text-sm font-medium">
-          <VibeIcon className="size-3.5 text-violet-500" />
-          <Trans>Automate messages like this</Trans>
-        </h3>
-        <Textarea
-          autoFocus
-          rows={3}
-          value={request}
-          onChange={(e) => setRequest(e.target.value)}
-          onKeyDown={onKeyDown}
-          aria-label={t`What should happen with messages like this?`}
-          placeholder={t`What should happen with messages like this?`}
-          data-testid="message-automate-request"
-        />
-        {error && (
-          <p
-            role="alert"
-            className="mt-2 rounded border border-destructive bg-destructive/10 px-2 py-1 text-xs text-foreground"
-          >
-            {error}
-          </p>
-        )}
-        <div className="mt-2 flex justify-end gap-2">
-          <Button size="sm" variant="ghost" onClick={() => setOpen('automate', false)}>
-            <Trans>Cancel</Trans>
-          </Button>
-          <Button
-            size="sm"
-            disabled={!request.trim() || starting}
-            onClick={() => void submit()}
-            data-testid="message-automate-submit"
-          >
-            {starting && <Loader2 className="size-3.5 animate-spin" />}
-            <Trans>Automate</Trans>
-          </Button>
-        </div>
+        <AutomateCard onAutomate={onAutomate} onClose={() => setOpen('automate', false)} />
       </PopoverContent>
     </Popover>
   );

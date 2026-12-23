@@ -60,7 +60,7 @@ import { subscribeToEntityOps } from '@sdk/FlowSync/entity-ops';
 import { useCloudAuthed } from '@src/hooks/use-cloud-authed';
 import { useEntitiesQuery, useEntity } from '@src/hooks/entity-hooks';
 import { EntityBatchHydrator, useEntityBatchState } from '@src/components/entity-batch/EntityBatchHydrator';
-import { useConversationAutomationMarks } from '@src/hooks/conversation/useMessageAutomationSessions';
+import { automateState, useConversationAutomationMarks } from '@src/hooks/conversation/useMessageAutomationSessions';
 import { Button } from '@src/components/ui/button';
 import { cn } from '@src/lib/utils';
 import { DialogClose } from '@src/components/ui/dialog';
@@ -298,9 +298,11 @@ interface ConversationListRowProps extends StreamInboxGroupRow {
   teamNotes?: number | null;
   /** The newest session an automation started on a message of this conversation. */
   automationMark?: AgenticProcess;
+  /** The newest session asked to automate a message of this conversation. */
+  automateSession?: AgenticProcess;
   conv: Conversation;
   mobile?: boolean;
-  /** What the row shows of `conv` and `automationMark`, as one string (`rowRevision`). The store
+  /** What the row shows of `conv` and its two sessions, as one string (`rowRevision`). The store
    *  updates an entity IN PLACE, so its identity never says it changed — this does, and lets an
    *  unchanged row skip the list's re-renders (`memo`). */
   revision: string;
@@ -365,8 +367,8 @@ function teamNotes(team: Conversation | undefined): number | null {
 /** `ConversationListRow`'s `revision`: everything stored on the row's conversation, plus its
  *  automation mark's state. A field the row reads through a hook (its messages, the viewer)
  *  re-renders it on its own. */
-export function rowRevision(conv: Conversation, automationMark?: AgenticProcess): string {
-  return `${entityRevision(conv)}|${automationMark?.id ?? ''}:${automationMark?.status ?? ''}`;
+export function rowRevision(conv: Conversation, automationMark?: AgenticProcess, automate?: AgenticProcess): string {
+  return `${entityRevision(conv)}|${automationMark?.id ?? ''}:${automationMark?.status ?? ''}|${automate ? `${automate.id}:${automateState(automate)}` : ''}`;
 }
 
 /** Every own field of an entity (stored, projected and private alike), as JSON. One that cannot
@@ -416,6 +418,7 @@ export const ConversationListRow = memo(function ConversationListRow({
   agentId,
   onOpenConversation,
   automationMark,
+  automateSession,
   teamNotes: teamNoteCount = null,
 }: ConversationListRowProps) {
   const rowId = conv.id;
@@ -814,7 +817,7 @@ export const ConversationListRow = memo(function ConversationListRow({
                   <Trans>Runs</Trans>
                 </DialogClose>
               )}
-              {latestMessage && <MessageTags message={latestMessage} compact />}
+              {latestMessage && <MessageTags message={latestMessage} compact automate={automateSession} />}
             </MobileMessageActions>
           )}
         </div>
@@ -996,7 +999,7 @@ export const ConversationListRow = memo(function ConversationListRow({
           </>
         )}
       </span>
-      {latestMessage && <MessageTags message={latestMessage} compact />}
+      {latestMessage && <MessageTags message={latestMessage} compact automate={automateSession} />}
       <span className="shrink-0 text-xs text-muted-foreground transition-opacity group-hover:opacity-0 pointer-coarse:!opacity-100">
         {time}
         {ago && <span className="ms-1.5 text-muted-foreground/70 max-md:hidden">· {ago}</span>}
@@ -2488,7 +2491,7 @@ export function StreamInboxView({
                 {...group}
                 onToggleChildren={rowToggleChildren}
                 isFocused={false}
-                revision={`${rowRevision(conv, conv.id ? automationMarks.get(conv.id) : undefined)}|${notes}`}
+                revision={`${rowRevision(conv, automationMarks.runs.get(conv.id ?? ''), automationMarks.automate.get(conv.id ?? ''))}|${notes}`}
                 teamNotes={notes}
                 onArchive={rowArchive}
                 onUnarchive={rowUnarchive}
@@ -2507,7 +2510,8 @@ export function StreamInboxView({
                 refSetter={setRowRef}
                 agentId={agentId}
                 onOpenConversation={onOpenConversation}
-                automationMark={conv.id ? automationMarks.get(conv.id) : undefined}
+                automationMark={automationMarks.runs.get(conv.id ?? '')}
+                automateSession={automationMarks.automate.get(conv.id ?? '')}
               />
             );
           })}

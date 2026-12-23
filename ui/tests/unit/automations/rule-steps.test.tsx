@@ -18,7 +18,7 @@ function editor(steps: RuleStep[]) {
 }
 
 describe('the steps editor', () => {
-  it.each(['mark_read', 'run_script', 'run_agent', 'prompt'] as const)('adds a %s step at the end', (kind) => {
+  it.each(['mark_read', 'archive', 'run_script', 'run_agent', 'prompt'] as const)('adds a %s step at the end', (kind) => {
     const onChange = editor([{ kind: 'mark_read' }]);
     fireEvent.click(screen.getByTestId('rule-step-add'));
     fireEvent.click(screen.getByTestId(`rule-step-kind-${kind}`));

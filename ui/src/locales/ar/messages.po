@@ -687,6 +687,11 @@ msgstr "لدى {0} صلاحية الوصول بالفعل."
 msgid "{0} annotations on this row"
 msgstr "{0} تعليقات توضيحية على هذا الصف"
 
+#. placeholder {0}: runExisting.data
+#: src/components/automations/MessageRulePage.tsx
+msgid "{0} archived"
+msgstr "تمت أرشفة {0}"
+
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
 #~ msgid "{0} attachments"
 #~ msgstr "{0} مرفقات"
@@ -1516,6 +1521,10 @@ msgstr ""
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "{attention} credentials need attention"
 msgstr "{attention} بيانات اعتماد تحتاج إلى انتباه"
+
+#: src/components/tags/MessageTags.tsx
+msgid "{automationCount, plural, one {You have # automation} other {You have # automations}}"
+msgstr "{automationCount, plural, one {لديك أتمتة واحدة} two {لديك أتمتتان} few {لديك # أتمتات} many {لديك # أتمتة} other {لديك # أتمتة}}"
 
 #: src/components/tags/MessageTags.tsx
 msgid "{automations} automations run on these tags"
@@ -5915,6 +5924,10 @@ msgstr "أرشفة جميع المهام"
 msgid "Archive task"
 msgstr "أرشفة المهمة"
 
+#: src/components/automations/automation-words.ts
+msgid "archive the conversation"
+msgstr "أرشفة المحادثة"
+
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 msgid "Archive this run and start the record fresh. It stays approved to run."
 msgstr "أرشفة هذا التشغيل وبدء سجل جديد. يبقى معتمدًا للتشغيل."
@@ -6010,6 +6023,10 @@ msgstr "السؤال عن هذا"
 #: src/components/lens-viewer/shared/transcript-features/AnalysisControls.tsx
 msgid "Ask about this analysis…"
 msgstr "طرح سؤال حول هذا التحليل…"
+
+#: src/components/automations/AutomationHelper.tsx
+msgid "Ask about this automation, or say what to change"
+msgstr "اسأل عن هذه الأتمتة، أو اكتب ما يجب تغييره"
 
 #: src/components/helpdesk/HelpdeskAsk.tsx
 msgid "Ask anything — I can search the guides and walk you through them."
@@ -12211,6 +12228,10 @@ msgstr "إنشاء جديد"
 msgid "Create New"
 msgstr "إنشاء جديد"
 
+#: src/components/tags/MessageTags.tsx
+msgid "Create new automation"
+msgstr "إنشاء أتمتة جديدة"
+
 #: src/components/open-project-component/open-project-component.tsx
 msgid "Create New Project"
 msgstr "إنشاء مشروع جديد"
@@ -15397,6 +15418,10 @@ msgstr "كل قناة ترسل الرسائل وتستقبلها، وأين تص
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 msgid "Every command this wizard ran, and what it printed"
 msgstr "كل أمر شغّله هذا المعالج، وما طبعه"
+
+#: src/components/automations/MessageRulePage.tsx
+msgid "Every conversation in the inbox with a message tagged {tagWords}, or a tag under it, is archived."
+msgstr "تُؤرشف كل محادثة في صندوق الوارد فيها رسالة موسومة بـ {tagWords} أو بوسم تحته."
 
 #: src/components/automations/automation-words.ts
 #: src/components/automations/automation-words.ts
@@ -25046,8 +25071,8 @@ msgid "No tags — add one"
 msgstr "لا وسوم — إضافة وسم"
 
 #: src/components/tags/MessageTags.tsx
-msgid "No tags yet — tick one below"
-msgstr "لا وسوم بعد — يمكن تحديد وسم أدناه"
+msgid "No tags yet"
+msgstr "لا وسوم بعد"
 
 #: src/components/assistance-viewer/AssistanceViewer.tsx
 msgid "No Task Selected"
@@ -32581,10 +32606,6 @@ msgstr "وقت التشغيل"
 msgid "Run automation"
 msgstr "تشغيل الأتمتة"
 
-#: src/components/tags/MessageTags.tsx
-msgid "Run automations"
-msgstr ""
-
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Run Claude Code in a project directory to see it here."
 msgstr "يُرجى تشغيل Claude Code في مجلد المشروع لعرض البيانات هنا."
@@ -36666,10 +36687,6 @@ msgstr "البدء من جديد"
 msgid "Start room"
 msgstr "بدء الغرفة"
 
-#: src/components/tags/MessageTags.tsx
-msgid "Start the automations on the tags it adds"
-msgstr ""
-
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 msgid "Start the session again; its conversation is kept"
@@ -38354,6 +38371,10 @@ msgstr "تعذرت كتابة التعليق في هذا المستند."
 msgid "The commented text was removed"
 msgstr "تمت إزالة النص الذي عُلّق عليه"
 
+#: src/components/automations/ThenStepsEditor.tsx
+msgid "the conversation leaves the inbox"
+msgstr "تخرج المحادثة من صندوق الوارد"
+
 #: src/components/connections-manager.tsx
 msgid "The credential could not be removed."
 msgstr "تعذر حذف بيانات الاعتماد."
@@ -39770,6 +39791,10 @@ msgstr "وكيل صندوق البريد هذا لم يعد موجودًا"
 #: src/components/conversation/StagedMessageReview.tsx
 msgid "This message carries no assets."
 msgstr "هذه الرسالة لا تحمل أي أصول."
+
+#: src/components/tags/MessageTags.tsx
+msgid "This message is in no conversation"
+msgstr "هذه الرسالة ليست في أي محادثة"
 
 #: src/components/conversation/MessageComposer.tsx
 #~ msgid "This message is a prompt — {hostName} approves it, it runs once on their machine, you get its status"
@@ -42857,7 +42882,7 @@ msgstr "ما الذي يجب تغييره هنا؟"
 #: src/components/conversation/AutomateMessage.tsx
 #: src/components/conversation/AutomateMessage.tsx
 msgid "What should happen with messages like this?"
-msgstr ""
+msgstr "ماذا يجب أن يحدث مع رسائل كهذه؟"
 
 #: src/components/llm-setup/LlmSetupView.tsx
 #~ msgid "What should issue your LLM calls?"

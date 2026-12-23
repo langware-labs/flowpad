@@ -35,6 +35,10 @@ export interface AutomationsRoute {
   source?: string | null;
   message?: string | null;
   conversation?: string | null;
+  /** The page it was started from when that is a list (an inbox): Save goes back there. */
+  back?: string | null;
+  /** The chat of the helper on a new automation, so a reload finds it again (a saved one is found by its id). */
+  draft?: string | null;
   /** A starter the new automation is prefilled from (`automation-recipes.ts`). */
   recipe?: string | null;
   tab?: AutomationTab | null;
@@ -64,6 +68,8 @@ export function automationsOptions(route: AutomationsRoute): Record<string, stri
   if (route.source) out.source = route.source;
   if (route.message) out.message = route.message;
   if (route.conversation) out.conversation = route.conversation;
+  if (route.back) out.back = route.back;
+  if (route.draft) out.draft = route.draft;
   if (route.tab && route.tab !== 'setup') out.tab = route.tab;
   if (route.run) out.run = route.run;
   if (route.status) out.status = route.status;
@@ -96,6 +102,8 @@ export function parseAutomationsRoute(
     source: o.source || null,
     message: o.message || null,
     conversation: o.conversation || null,
+    back: o.back || null,
+    draft: o.draft || null,
     tab: o.tab === 'runs' ? 'runs' : null,
     run: o.run || null,
     status: oneOf(o.status, STATUSES),

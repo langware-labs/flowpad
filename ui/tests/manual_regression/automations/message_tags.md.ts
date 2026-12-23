@@ -5,12 +5,12 @@
  * Run on a disposable instance, never prod. The final test fails closed on
  * missing approved mock coverage, including skipped/unfinished scenario work.
  */
-import { spawn, type ChildProcess } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
-import { apiContext, apiOrigin, configuredFileEnv, REPO_ROOT } from '../_shared/api';
+import { apiContext, configuredFileEnv } from '../_shared/api';
 import { dismissSetupModal } from '../triggers/helpers';
 import { approvedMock, MessageTagsCoverage } from './message-tags-coverage';
+import { graphOf, telegramDouble, type Graph } from './telegram-double';
 
 const coverage = new MessageTagsCoverage();
 const prefix = 'qa.message-tags';
@@ -18,9 +18,8 @@ const tagNames = ['billing.refund', 'priority.today', 'message.action-required',
   .map((name) => `${prefix}.${name}`);
 let body = `Charged twice for November ${Date.now()}`;
 let api: APIRequestContext;
-let doubles: ChildProcess;
-let control = '';
-let sourceId = '';
+let graph: Graph;
+let telegram: Awaited<ReturnType<typeof telegramDouble>> | undefined;
 let conversationId = '';
 let messageId = '';
 let conversationURL = '';
@@ -33,13 +32,6 @@ type Message = { id: string; text: string; conversation_id?: string; tags: strin
   assignments: Record<string, { source: string; trigger_id?: string; run_id?: string }>;
   queue: Array<{ id: string; trigger_id: string; tag: string; status: string; run_id?: string }>;
 } };
-
-async function graph<T = Record<string, unknown>>(method: 'get' | 'post' | 'delete', route: string, data?: unknown): Promise<T> {
-  const response = await api[method](`/api/v1/graph/${route}`, data === undefined ? undefined : { data });
-  const result = await response.json();
-  expect(response.ok() && result.status === 'SUCCESS', `${method} ${route}: ${JSON.stringify(result)}`).toBe(true);
-  return result.data as T;
-}
 
 async function message(): Promise<Message> { return graph('get', `flow_message/${messageId}`); }
 async function openMessage(page: Page) {
@@ -61,6 +53,11 @@ async function picker(page: Page) {
   await tags(page).getByTestId('message-tags-menu').click();
   await expect(page.getByTestId('message-tags-picker')).toBeVisible();
 }
+/** The picker's Advanced part: add a tag, the tag list, Edit tags…, Done. */
+async function advancedPicker(page: Page) {
+  await picker(page);
+  await page.getByTestId('message-tags-advanced').click();
+}
 
 async function openTagGraphFromChip(page: Page, container: Locator, name: string) {
   await container.locator(`[data-message-tag="${name}"] button`).first().click();
@@ -76,6 +73,7 @@ test.use({ launchOptions: { args: ['--enable-unsafe-swiftshader'] } });
 test.beforeAll(async () => {
   expect(process.env.FLOW_INSTANCE, 'set a disposable FLOW_INSTANCE').toMatch(/^tags-rig-/);
   api = await apiContext();
+  graph = graphOf(api);
   if (process.env.MESSAGE_TAGS_EXISTING_MESSAGE) {
     messageId = process.env.MESSAGE_TAGS_EXISTING_MESSAGE;
     const existing = await graph<Message>('get', `flow_message/${messageId}`);
@@ -105,25 +103,7 @@ test.beforeAll(async () => {
     expect(await graph('get', `trigger/${rule.id}`), 'tag trigger configuration must round-trip before delivery')
       .toMatchObject({ message_tags: [tagNames[index === 2 ? 4 : index]] });
   }
-  doubles = spawn('uv', ['run', 'python', 'tests/e2e/channel_doubles.py', '--backend', apiOrigin(), '--channels', 'telegram'], {
-    cwd: REPO_ROOT, env: { ...process.env, ...configuredFileEnv(), FLOWPAD_SKIP_DOTENV: 'true' }, stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  control = await new Promise<string>((resolve, reject) => {
-    let buffer = '', errors = '';
-    doubles.stderr!.on('data', (chunk) => { errors += String(chunk); });
-    doubles.stdout!.on('data', (chunk) => {
-      buffer += String(chunk);
-      const line = buffer.split('\n').find((value) => value.includes('"control"'));
-      if (line) resolve(JSON.parse(line).control);
-    });
-    doubles.on('exit', (code) => reject(new Error(`channel fixture exited ${code}: ${errors}`)));
-  });
-  const channels = await (await api.get(`${control}/channels`)).json();
-  const entry = channels.telegram;
-  const source = await graph<{ id: string }>('post', 'data_source', { name: `Message tags acceptance stream_inbox ${Date.now()}`, provider: 'telegram',
-    config: entry.config, inbound_allowed_senders: [], ...entry.fields, ...(entry.secret_store ? { secret_store: entry.secret_store } : {}) });
-  sourceId = source.id;
-  await graph('post', `data_source/${sourceId}/verify`, {});
+  telegram = await telegramDouble(api, `Message tags acceptance stream_inbox ${Date.now()}`);
 });
 
 test.beforeEach(async ({ page }) => {
@@ -142,8 +122,7 @@ test.afterEach(async ({}, info) => {
   }
 });
 test.afterAll(async () => {
-  if (control) await api.post(`${control}/shutdown`);
-  if (doubles && doubles.exitCode === null) doubles.kill('SIGTERM');
+  await telegram?.stop();
   await api?.dispose();
 });
 /** The rules queued on a message — its queue without the classifier's own first entry (the one with no tag). */
@@ -151,16 +130,10 @@ const ruleQueue = (m: Message) => (m.message_processing?.queue ?? []).filter((en
 
 async function deliverAndRelease(page: Page, text: string) {
   await page.goto('/dock/stream_inbox');
-  expect((await api.post(`${control}/deliver`, { data: { channel: 'telegram', text, sender: String(Date.now()) } })).ok()).toBe(true);
-  await graph('post', `data_source/${sourceId}/sync`, {});
-  let arrived: Message | undefined;
-  await expect.poll(async () => {
-    arrived = (await graph<Message[]>('get', 'flow_message')).find((item) => item.text === text);
-    return arrived?.conversation_id;
-  }).toBeTruthy();
+  const [arrived] = await telegram!.deliver([{ sender: String(Date.now()), text }]);
   // A stranger's message is held until the person lets it run.
-  await graph('post', `flow_message/${arrived!.id}/run-once`, {});
-  return arrived!;
+  await graph('post', `flow_message/${arrived.id}/run-once`, {});
+  return arrived;
 }
 
 test('arrival classifies, updates mounted stream_inbox, and stays a single 36px row', async ({ page }, info) => {
@@ -331,7 +304,7 @@ test('manual reassignment uses the existing picker and does not rerun an automat
   await graph('post', `flow_message/${messageId}/set-tags`, { tags: tagNames.filter((name) => name !== tagNames[0]) });
   const before = ruleQueue(await message());
   await openMessage(page);
-  await picker(page);
+  await advancedPicker(page);
   await page.getByTestId('message-tags-picker').getByRole('combobox').fill(tagNames[0]);
   await page.getByTestId(`tag-suggestion-${tagNames[0]}`).click();
   await expect.poll(async () => (await message()).tags).toContain(tagNames[0]);
@@ -374,6 +347,7 @@ test('an unclassified arrival shows the crossed tag and allows manual correction
   const path = info.outputPath('unmatched-message.png');
   await page.screenshot({ path, animations: 'disabled' });
   await info.attach('unmatched-message', { path, contentType: 'image/png' });
+  await menu.getByTestId('message-tags-advanced').click();
   await menu.getByRole('combobox').fill(tagNames[1]);
   await page.getByTestId(`tag-suggestion-${tagNames[1]}`).click();
   await expect.poll(async () => (await graph<Message>('get', `flow_message/${id}`)).tags).toEqual([tagNames[1]]);
@@ -410,7 +384,7 @@ test('FIFO chaining is visible, cycles are suppressed, exact rule and run links 
 
 test('tag tree CRUD, rename aliases, color and Flowpad vocabulary settings', async ({ page }, info) => {
   await openMessage(page);
-  await picker(page);
+  await advancedPicker(page);
   await coverage.action('tag-picker', 'editor', async () => {
     await page.getByTestId('message-tags-manage').click();
     await expect(page.getByTestId('stream-inbox-tags-page')).toBeVisible();
@@ -516,7 +490,7 @@ test('stream_inbox details, picker controls and cancelled tag editors preserve U
   await page.reload();
   await expect(page.getByTestId('message-tags-picker')).toBeVisible();
   await openMessage(page);
-  await picker(page);
+  await advancedPicker(page);
   await coverage.action('tag-picker', 'close', async () => {
     await page.getByTestId('message-tags-close').click();
     await expect(page.getByTestId('message-tags-picker')).toHaveCount(0);
@@ -530,7 +504,7 @@ test('stream_inbox details, picker controls and cancelled tag editors preserve U
   await page.reload();
   await expect(page.getByTestId('message-automation-queue-panel')).toBeVisible();
   await page.getByTestId('message-queue-close').click();
-  await picker(page);
+  await advancedPicker(page);
   await coverage.action('tag-picker', 'new', async () => {
     await page.getByTestId('message-tags-manage').click();
     await page.getByTestId(`stream-inbox-tag-add-${prefix}`).click();
@@ -570,8 +544,8 @@ for (const [screen, index] of [['automation', 0], ['automation-test', 0], ['auto
         if (action.id === 'save') {
           const before = await graph('get', `trigger/${rules[index].id}`);
           await page.getByTestId('automation-save').click();
-          await expect(page.getByTestId('message-automation-queue-panel')).toBeVisible();
-          await expect(page).toHaveURL((url) => url.searchParams.get('message_tags') === `${messageId}:queue`);
+          await expect(page.getByTestId('message-tags-picker')).toBeVisible();
+          await expect(page).toHaveURL((url) => url.searchParams.get('message_tags') === `${messageId}:picker`);
           expect(await graph('get', `trigger/${rules[index].id}`)).toEqual(before);
         } else {
           const links = page.getByTestId(screen === 'automation-test' ? 'message-rule-preview-tags' : 'message-rule-origin-tags');

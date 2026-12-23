@@ -177,6 +177,8 @@ export function useAutomationWords(): AutomationWords {
           return t`run the built-in step ${name}`;
         case 'mark_read':
           return t`mark it as read`;
+        case 'archive':
+          return t`archive the conversation`;
         case 'nothing':
           return t`do nothing yet`;
         default:

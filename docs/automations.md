@@ -144,7 +144,31 @@ step, a script, a prompt, or a new skill a prompt uses — and saves the automat
 for it on this machine. The message is tagged before the rule is saved, so the rule does not run on it. With the
 classifier off a tag never reaches a new message, so the skill uses a condition alone. The session carries the
 message in its context with the role `automate` (stamped at `createProcess`, `shared_context_entity_data`), and the
-message's chip reads "ready" once the session is linked to a trigger.
+message's chip reads "ready" once the session is linked to a trigger. In the inbox the wand is in the tag's menu,
+beside **Create new automation**, and the row shows the session ("Automating…", "Automation needs you", failed) until
+the automation is made.
+
+### The helper on the automation page
+
+A message automation's page (`MessageRulePage`, new or saved) has a chat docked at the bottom
+(`ui/src/components/automations/AutomationHelper.tsx`, on `EntityExecutionPanel`'s `docked` layout). It explains the
+automation that is open, says why a run failed, and fills in the form. **It never saves: the person presses Save.**
+Not on a read-only automation, nor where local sessions cannot run (the hub).
+
+- **One chat per automation**, found by `context_key` = `automation:<trigger id>`. A new automation's chat has a key
+  of its own, in the URL (`draft`) from its first message; Save moves the chat to the saved automation.
+- **Page → helper**: the page writes the form as it is on screen as the session's display context
+  (`docs/interface/agentic-process.md`) before every message, and while the helper works. It names the automation,
+  the form with its unsaved edits, which fields those are, what is missing, on/off, the message it came from, and
+  what the last test answered.
+- **Helper → page**: `POST trigger/propose` `{process_id, form}` keeps a partial `AutomationForm`
+  (`automation.form`; an unknown field is refused) in the session's `context_data.automation_form`, each field with
+  the version that proposed it. The page puts those fields in its draft, once each, and leaves the others alone. It
+  survives a reload, and Save clears it (`form: null`). Nothing is created, changed or switched on by it.
+- **The skill's commands** (`auto_stream_inbox_ctl.py`: `form`, `run`, `decide`, `propose`) read and write exactly
+  this. In a session docked at a form, the ones that write an automation or a tag refuse in code.
+- **An automation nothing can read still opens.** Steps that cannot be read are one THEN part of kind `nothing` with
+  its `problem`, in the list and on the page, so the person and the helper can put them right.
 
 ## On, off and recommended
 
@@ -258,7 +282,8 @@ session id is one machine's, so no `trigger.json` can say it.
   (`classification-review.html`, posted by `classification.submit`): a long run never holds a window open —
   the window that started it only says the message is coming.
 - **A message rule answers in the message's conversation.** When a real run ends well, `report_run`
-  (called once, in `tag_triggers._run_tag_fire`) posts the last step's answer — an agent's reply, a
+  (called once, in `tag_triggers._run_tag_fire`) posts the answer of the last step that said something (a prompt
+  followed by Archive posts the prompt's) — an agent's reply, a
   script's output, its value as `card.value.json` — where the rule reports (`report_to`): `conversation`,
   the conversation of the message that fired it, as a **private message** the person shares or dismisses
   (the default whenever the run has a conversation), or `automations`, the rule's own conversation. A test

@@ -59,14 +59,17 @@ from flow_sdk.builtin.agentic_process.cli_drivers import (
     latch_turn_failure,
 )
 from flow_sdk.builtin.agentic_process.display_context import (
+    AUTOMATION_FORM_KEY,
     DISPLAY_CONTEXT_KEY,
     DISPLAY_KEYS,
+    SHOW_KEYS,
     DisplayContextTooLarge,
     NothingShown,
     describe_display_context,
     same_history_target,
     take_prompt_context,
     with_display_context,
+    with_proposed_form,
     without_stale_display_context,
 )
 from flow_sdk.builtin.agentic_process.launch_health import BLOCKING_CODES, SERVER_FIXES, LaunchError, launch_refusal
@@ -7490,32 +7493,39 @@ class AgenticProcess(Entity):
     def _is_in_start_lifecycle(self) -> bool:
         return bool(object.__getattribute__(self, "__dict__").get("_in_start_lifecycle", False))
 
-    def _set_display_authoritative(self, value: bool) -> None:
-        """Mark that THIS save carries ``on_show``'s freshly-computed display state.
+    def _set_display_authoritative(self, keys: tuple[str, ...]) -> None:
+        """Mark that THIS save carries a freshly-computed value for these display ``keys``.
 
         ``on_show`` is the sole authoritative writer of ``display_stack`` /
         ``last_shown`` (it unions + dedups against the freshest DB row). While
-        this flag is True the ``save()`` guard trusts the in-memory display
-        verbatim; every OTHER save mirrors the DB instead (see
+        a key is named here the ``save()`` guard trusts it in memory verbatim;
+        every OTHER key, and every other save, mirrors the DB instead (see
         ``_preserve_latest_display_pin``).
         """
-        object.__getattribute__(self, "__dict__")["_display_authoritative"] = bool(value)
+        object.__getattribute__(self, "__dict__")["_display_authoritative"] = keys
 
-    def _is_display_authoritative(self) -> bool:
-        return bool(object.__getattribute__(self, "__dict__").get("_display_authoritative", False))
+    def _authoritative_display_keys(self) -> tuple[str, ...]:
+        return object.__getattribute__(self, "__dict__").get("_display_authoritative", ())
 
-    async def _save_display_authoritative(self) -> None:
-        """Save with the in-memory display state trusted over the DB's.
+    async def _save_display_authoritative(self, keys: tuple[str, ...] = SHOW_KEYS) -> None:
+        """Save with the in-memory value of ``keys`` trusted over the DB's.
 
-        For the writers that own the display keys: ``on_show`` (stack, pin,
-        context binding), ``set-display-context`` and the prompt hook's
-        delivered mark.
+        For the writers that own them: ``on_show`` (stack, pin, context binding),
+        ``set-display-context`` and the prompt hook's delivered mark own what a show
+        owns; ``propose_form`` owns its own key, so neither can lose the other's write.
         """
-        self._set_display_authoritative(True)
+        self._set_display_authoritative(keys)
         try:
             await self.save()
         finally:
-            self._set_display_authoritative(False)
+            self._set_display_authoritative(())
+
+    async def propose_form(self, fields: dict | None) -> dict:
+        """Put ``fields`` in the automation form this session is docked at (``None``: drop what it proposed).
+        The page shows them unsaved; the person saves. ``NoFormOpen`` when no form is open beside it."""
+        self.context_data = with_proposed_form(self.context_data, fields)
+        await self._save_display_authoritative((AUTOMATION_FORM_KEY,))
+        return self.context_data[AUTOMATION_FORM_KEY]
 
     async def _preserve_latest_display_pin(self) -> None:
         """Keep the display state (``context_data.display_stack`` + ``last_shown``)
@@ -7523,7 +7533,7 @@ class AgenticProcess(Entity):
 
         ``on_show`` is the SOLE authoritative writer of the display state: it
         unions + dedups the new target against the freshest DB row, then saves
-        with ``_display_authoritative`` set, and this guard trusts that save
+        with its keys named authoritative, and this guard trusts those keys
         verbatim. EVERY OTHER save (status, session, transcript bookkeeping) must
         NOT write its own copy of the display: an object loaded before a later
         ``flow show`` still carries the pre-show stack in memory, and a naive
@@ -7534,8 +7544,7 @@ class AgenticProcess(Entity):
         such save — cheaper than a lost show, and shows are rare vs saves."""
         if not getattr(self, "exist_in_db", False):
             return
-        if self._is_display_authoritative():
-            return
+        mirrored = [k for k in DISPLAY_KEYS if k not in self._authoritative_display_keys()]
         current_context = self.context_data if isinstance(self.context_data, dict) else {}
         latest = await AgenticProcess.get_by_id(self.id)
         if latest is None or latest is self:
@@ -7544,8 +7553,8 @@ class AgenticProcess(Entity):
         # Drop any stale in-memory display, then re-attach the DB's authoritative
         # copy — so this save can neither clobber a newer show nor resurrect an
         # entry ``on_show`` already deduped away.
-        rebuilt = {k: v for k, v in current_context.items() if k not in DISPLAY_KEYS}
-        for k in DISPLAY_KEYS:
+        rebuilt = {k: v for k, v in current_context.items() if k not in mirrored}
+        for k in mirrored:
             if k in latest_context:
                 rebuilt[k] = latest_context[k]
         self.context_data = rebuilt

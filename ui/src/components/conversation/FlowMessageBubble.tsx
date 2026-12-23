@@ -118,7 +118,7 @@ import { FormAnswersCard } from './FormAnswersCard';
 import type { AnswersEntry, MessageForm } from './message-form';
 import type { ProcessCall, ReturnedValue } from '@sdk';
 import { messageDirection } from './message-direction';
-import { useMessagePanel } from '@src/components/tags/MessageTags';
+import { useMessagePanel } from '@src/components/tags/use-message-panel';
 import { useIsMobile } from '@src/hooks/use-mobile';
 
 /** How long a sender may delete their own message on a hub conversation — the backend's

@@ -632,7 +632,7 @@ export function StreamInboxTags() {
                       data-testid="stream-inbox-tag-try-apply"
                       onClick={() =>
                         void message!
-                          .applyClassification(landed, options.automations === '1')
+                          .applyClassification(landed)
                           .catch((e) => setError(errorMessage(e, t`Could not change tags`)))
                       }
                     >

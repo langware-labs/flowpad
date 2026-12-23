@@ -112,7 +112,7 @@ export interface MessageRule {
 export type ReportTo = 'conversation' | 'automations';
 
 /** What one step of a message rule does. `prompt` is `run_agent` on the shipped prompt worker. */
-export type RuleStepKind = 'mark_read' | 'run_script' | 'run_agent' | 'prompt';
+export type RuleStepKind = 'mark_read' | 'archive' | 'run_script' | 'run_agent' | 'prompt';
 export interface RuleStep {
   kind: RuleStepKind;
   /** `agent-<uuid>` (run_agent). */
@@ -120,9 +120,11 @@ export interface RuleStep {
   prompt?: string;
   script?: string;
 }
-/** The shipped agent a bare prompt runs on, and the shipped block that marks the message read. */
+/** The shipped agent a bare prompt runs on. */
 export const PROMPT_WORKER = 'prompt-runner';
-export const MARK_READ_OP = 'mark-message-read';
+/** The ready-made steps, each the shipped block it names (`READY_STEPS` in `automation_spec.py`). */
+export const READY_STEPS: Partial<Record<RuleStepKind, string>> = { mark_read: 'mark-message-read', archive: 'archive-conversation' };
+const readyKindOf = (ref: string) => (Object.keys(READY_STEPS) as RuleStepKind[]).find((kind) => READY_STEPS[kind] === ref);
 
 const agentOf = (step: RuleStep): string =>
   step.kind === 'prompt' ? PROMPT_WORKER : step.agent && !step.agent.startsWith('agent-') ? `agent-${step.agent}` : step.agent ?? '';
@@ -137,7 +139,8 @@ export function thenOfSteps(steps: RuleStep[]): TriggerThen {
   const ops: Record<string, Record<string, unknown>> = {};
   const sequence = steps.map((step, index) => {
     const id = `step-${index + 1}`;
-    if (step.kind === 'mark_read') return { id, ref: MARK_READ_OP };
+    const ready = READY_STEPS[step.kind];
+    if (ready) return { id, ref: ready };
     const script = (step.script ?? '').trim();
     ops[id] = step.kind === 'run_script'
       ? { subkind: 'cli', exe_data: { commands: { darwin: script, linux: script, win32: script } } }
@@ -159,7 +162,8 @@ export function stepsOfThen(then: TriggerThen | null | undefined): RuleStep[] {
     const ref = String(step.ref ?? '');
     const op = then.ops?.[ref];
     const data = (op?.exe_data ?? {}) as { agent?: string; prompt?: string; commands?: Record<string, string> };
-    if (ref === MARK_READ_OP) steps.push({ kind: 'mark_read' });
+    const ready = readyKindOf(ref);
+    if (ready) steps.push({ kind: ready });
     else if (op?.subkind === 'agent' && data.agent) steps.push(agentStep(data.agent, data.prompt ?? ''));
     else if (op?.subkind === 'cli' && data.commands) steps.push({ kind: 'run_script', script: Object.values(data.commands)[0] ?? '' });
     else return [];
@@ -518,7 +522,15 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
     return (await dataManager.callAction<undefined, AutomationRun>(action)) as AutomationRun;
   }
 
-  /** How many unread messages already carry this message rule's tag and never ran it ("Run on existing"). */
+  /** Drops what the helper beside this automation's form proposed — the person saved it. */
+  static async clearProposal(processId: string): Promise<void> {
+    const action = new ActionInfo('propose', Trigger.type, null, 'POST' as HttpMethod);
+    action.bodyParameters = { process_id: processId, form: null };
+    await dataManager.callAction(action);
+  }
+
+  /** How many messages already carry this message rule's tag and never ran it ("Run on existing"): the unread
+   *  ones, or for a rule that only archives the ones still in the inbox. */
   static async existingCount(triggerId: string): Promise<number> {
     const action = new ActionInfo('run-existing', Trigger.type, triggerId, 'GET' as HttpMethod);
     return ((await dataManager.callAction<undefined, { count: number }>(action)) as { count: number }).count;

@@ -9,9 +9,17 @@ from __future__ import annotations
 
 from typing import Any, ClassVar, Literal, Optional
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, field_validator
 
+from flow_sdk.schema.data_spec.compute_op_spec import OpSubkind
 from flow_sdk.schema.data_spec.spec import DataSpec
+from flow_sdk.schema.data_spec.trigger_spec import ThenSpec
+
+#: The shipped blocks a rule's "Mark as read" and "Archive" steps name.
+MARK_READ_OP = "mark-message-read"
+ARCHIVE_OP = "archive-conversation"
+#: Every ready-made step: the block it names → its kind and its words (`READY_STEPS` in `trigger.ts`).
+READY_STEPS = {MARK_READ_OP: ("mark_read", "Mark as read"), ARCHIVE_OP: ("archive", "Archive")}
 
 #: Plain-word kinds — what the screen says instead of hook / fsop / tag.
 AutomationKind = Literal["schedule", "event", "file", "agent_hook"]
@@ -171,7 +179,7 @@ class WhenPart(DataSpec):
 
 #: What a step does, in plain words.
 ThenKind = Literal["run_agent", "run_process", "run_script", "open_wizard", "builtin_step", "notify", "workflow",
-                   "mark_read", "nothing"]
+                   "mark_read", "archive", "nothing"]
 
 
 class ThenPart(DataSpec):
@@ -388,6 +396,35 @@ class AutomationCheck(DataSpec):
     then: list[ThenPart] = Field(default_factory=list)
     #: ISO times, for a schedule.
     next_runs: list[str] = Field(default_factory=list)
+
+
+class AutomationForm(DataSpec):
+    """The message automation page's form, or the part of it a helper proposes: a field not given is not touched.
+    On/off is not here -- turning an automation on is the person's."""
+
+    spec_kind: ClassVar[str] = "automation.form"
+
+    name: Optional[str] = None
+    message_tags: Optional[list[str]] = None
+    #: The sentence of the ``if``; "" takes the condition away.
+    condition: Optional[str] = None
+    #: ``data_source:<id>`` each; empty = any channel.
+    channels: Optional[list[str]] = None
+    then: Optional[ThenSpec] = None
+    report_to: Optional[Literal["conversation", "automations"]] = None
+
+    @field_validator("then")
+    @classmethod
+    def _steps_the_form_shows(cls, then: Optional[ThenSpec]) -> Optional[ThenSpec]:
+        if then is None:
+            return then
+        if then.ref:
+            raise ValueError("the form has no step for a wizard by name")
+        for step in then.steps:
+            op = then.ops.get(step.ref)
+            if step.ref not in READY_STEPS and (op is None or op.subkind not in (OpSubkind.AGENT, OpSubkind.CLI)):
+                raise ValueError(f"the form has no step for {step.ref!r}")
+        return then
 
 
 # ── The event bus, for experts ────────────────────────────────────────────────

@@ -595,12 +595,13 @@ async def _queueable(message, state, rules) -> tuple | None:
     no entry on it yet (never ran); else ``None``. The single test "Run" and "Run on existing" share."""
     if state is not None and state.classification == BLOCKED:
         return None   # held for its sender's approval
-    rule = next(iter(await scoped_rules(message, rules)), None)
+    rule = next(iter(rules), None)
     tag = matching_tag(rule, message.tags) if rule is not None else None
     queue = state.queue if state is not None else []
-    if tag and all(entry.trigger_id != str(rule.id) for entry in queue):
-        return rule, tag
-    return None
+    if not tag or any(entry.trigger_id == str(rule.id) for entry in queue):
+        return None
+    # Asked last: whether the rule is on this message's channel reads the message's source.
+    return (rule, tag) if await scoped_rules(message, rules) else None
 
 
 async def run_automation(message_id: str, trigger_id: str, *, rules=None):
@@ -624,25 +625,45 @@ async def run_automation(message_id: str, trigger_id: str, *, rules=None):
     return message
 
 
+async def _in_the_inbox(messages: list) -> list:
+    """Those whose conversation is not archived."""
+    from flow_sdk.builtin.conversation import Conversation
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
+
+    ids = sorted({str(m.conversation_id) for m in messages if m.conversation_id})
+    rows = await Conversation.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", ids]))) if ids else []
+    listed = {str(conv.id) for conv in rows if not conv.is_archived()}
+    return [m for m in messages if str(m.conversation_id) in listed]
+
+
 async def existing_targets(trigger_id: str, rules=None) -> list[str]:
-    """The unread messages already carrying one of the rule's tags (or a tag under it) that it never ran on:
-    what "Run on existing" runs it on. Empty for an unknown or disabled rule."""
+    """The messages already carrying one of the rule's tags (or a tag under it) that it never ran on: what
+    "Run on existing" runs it on. The unread ones -- or, for a rule that only archives, read or not, the ones
+    whose conversation is still in the inbox, one for each when archiving is all it does. Empty for an unknown
+    or disabled rule."""
+    from flow_sdk.automations.then import step_refs
     from flow_sdk.builtin.flow_message import FlowMessage
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
+    from flow_sdk.schema.data_spec.automation_spec import ARCHIVE_OP, MARK_READ_OP
 
     rules = [r for r in (await _rules() if rules is None else rules) if str(r.id) == trigger_id]
     if not rules:
         return []
-    seen: set[str] = set()
-    found: list[str] = []
+    refs = step_refs(rules[0].then)
+    # Marking read on the way to the archive counts as nothing: the rule still only puts conversations away.
+    archives = ARCHIVE_OP in refs and refs <= {ARCHIVE_OP, MARK_READ_OP}
+    tagged: dict[str, FlowMessage] = {}
     for root in rules[0].message_tags:
         # LIKE on the root's quoted prefix narrows the scan; _queueable decides (a tag under the root counts).
         for m in await FlowMessage.get_all(QueryFilter(match=ExpressionNode(
                 op=QueryOp.LIKE, operands=["tags", f'%"{root}%'])), hydrate=False):
-            if not m.is_read and str(m.id) not in seen and await _queueable(m, m.message_processing, rules):
-                seen.add(str(m.id))
-                found.append(str(m.id))
-    return found
+            if archives or not m.is_read:
+                tagged[str(m.id)] = m
+    waiting = await _in_the_inbox(list(tagged.values())) if archives else tagged.values()
+    found = [m for m in waiting if await _queueable(m, m.message_processing, rules)]
+    if refs == {ARCHIVE_OP}:
+        found = {str(m.conversation_id): m for m in found}.values()
+    return [str(m.id) for m in found]
 
 
 async def run_on_existing(trigger_id: str) -> int:

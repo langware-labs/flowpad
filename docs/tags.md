@@ -163,14 +163,20 @@ whatever the switch says, and again after a failure.
 **Dry runs.** `POST flow_message/<id>/classify` answers where a message would land and writes
 nothing; its answer carries `run`, the decision as it happened (a `decision.run`: every tag's
 probability, what was asked, the wire), which the `decision.run` viewer draws. The classification
-table (ticked Stream Inbox rows, the tag editor's message picker, or a message's tag menu → Classify) is
+table (ticked Stream Inbox rows, the tag editor's message picker, or a message's tag menu → Advanced → Classify) is
 one such call per message. `POST flow_message/<id>/apply-classification` with `{"tag": <name>}`
 makes an answer real on a person's request: the tag the classifier gave before goes, the new one
 takes its place, tags a person added stay — and no automation is queued for it (a queued one whose
 tag went is cancelled, as on any removal).
 
-**Automate messages like this.** The Vibe wand beside a received message's tags (and the same item in its ⋮
-menu) opens a card where the person says what should happen with such messages. It starts a background session
+**The tag menu is for automating.** A click on a message's tag, in the inbox or on the message, offers **Create new
+automation** and the wand, and "You have N automations" when its tags start any (the list opens in place). Adding a
+tag, the tag tree, Classify and Edit tags… are under **Advanced**, closed each time the menu opens. What is open is in
+the URL: `message_tags=<message id>:picker[:advanced|:automations|:automate]`. An automation page opened from a list
+carries that list as `back`, so Save returns to it with the menu open.
+
+**Automate messages like this.** The Vibe wand in that menu, beside a received message's tags, and in its ⋮
+menu, opens a card where the person says what should happen with such messages. It starts a background session
 on the `auto-stream-inbox` skill, which settles the tag, chooses a design and builds the automation
 (`docs/automations.md`, "Built from a message").
 
@@ -193,8 +199,9 @@ silently replayed. A person can run a failed or interrupted entry again
 back to queued with a new run id. Nothing else ever re-runs one.
 
 A message rule's `then` is one agent, one script, or a sequence (`steps` + `ops`). The
-rule page writes four step kinds: mark as read (the shipped block `mark-message-read`),
-run a script, run an agent with a prompt, and a bare prompt (run on the shipped
+rule page writes five step kinds: mark as read (the shipped block `mark-message-read`), archive (the shipped
+block `archive-conversation`: the message's conversation leaves the inbox in Flowpad, not at the mail provider; a new
+message brings it back), run a script, run an agent with a prompt, and a bare prompt (run on the shipped
 `prompt-runner` agent). An inline agent step is handed the message and stamped with the
 run, exactly as the one-agent form is.
 
@@ -227,7 +234,8 @@ The management actions are `GET tag/<id>/message-tag-impact`,
 The browser acceptance inventory is versioned in
 `ui/tests/manual_regression/automations/message-tags-manifest.json`; its coverage
 ledger fails when an approved screen or action has not been exercised.
-Run `bash scripts/test_message_tags_browser.sh` with a local test hub running.
+Run `bash scripts/test_message_tags_browser.sh` with a local test hub running
+(`MESSAGE_TAGS_SPECS=inbox_tag_automation` for the walk from a tag to an automation alone).
 It creates a fresh isolated instance, replaces only external model/executor
 boundaries, retains browser evidence and stops its own test processes.
 

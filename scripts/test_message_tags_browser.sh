@@ -5,6 +5,7 @@ set -euo pipefail
 if [ "${1:-}" = --help ]; then
   echo 'Usage: bash scripts/test_message_tags_browser.sh [Playwright arguments]'
   echo 'Requires: uv, npm dependencies, Playwright Chromium, and a local test hub.'
+  echo 'MESSAGE_TAGS_SPECS="inbox_tag_automation" runs only the named specs.'
   echo 'Creates a fresh isolated instance, retains evidence, stops only its own processes.'
   exit 0
 fi
@@ -19,7 +20,8 @@ export FLOW_INSTANCE="$instance"
 export FLOWPAD_INSTANCE_SKIP_GC=1
 export FLOWPAD_INSTANCE_BACKEND_MODULE=tests.e2e.mock_worker_backend
 export MOCK_MESSAGE_CLASSIFIER=1
-export MOCK_BEHAVIOR="${MOCK_BEHAVIOR-tests.utils.classifier_run_behavior:classifier_run}"
+export MOCK_BEHAVIOR="${MOCK_BEHAVIOR-tests.utils.automation_helper_behavior:agent}"
+export MOCK_REAL_LAUNCHES="$run_dir/real-launches.log"
 export MOCK_DECISION=1
 export MOCK_DECISION_MATCH=1
 export MOCK_MESSAGE_TAG_CONTROL_PORT
@@ -42,4 +44,4 @@ source "$repo/.env.$instance.local"
 set +a
 cd "$repo/ui"
 npx playwright test --config tests/manual_regression/automations/playwright.config.ts \
-  message_tags tag_classifier --output "$run_dir/playwright" "$@"
+  ${MESSAGE_TAGS_SPECS:-message_tags tag_classifier inbox_tag_automation} --output "$run_dir/playwright" "$@"

@@ -33,18 +33,23 @@ def _conversations(found) -> list[str]:
     return []
 
 
+async def run_ctl(turn, script: Path, *args: str, env: dict[str, str] | None = None) -> dict:
+    """One verb of a skill's script, run for real and recorded as the tool call an agent makes."""
+    run = await asyncio.create_subprocess_exec(sys.executable, str(script), *args, stdout=asyncio.subprocess.PIPE, env=env)
+    out = (await run.communicate())[0].decode()
+    turn._tool("Bash", {"command": " ".join((script.name, *args))}, out)
+    return json.loads(out)
+
+
 async def classifier_run(turn) -> str:
     receipt = _RECEIPT.search(turn.prompt)
     if receipt is None or "stream-inbox-classifier" not in turn.prompt:
         return f"Mock reply: {turn.prompt}"
 
     async def ctl(*args: str) -> dict:
-        run = await asyncio.create_subprocess_exec(sys.executable, str(CTL), *args, stdout=asyncio.subprocess.PIPE)
-        out = (await run.communicate())[0].decode()
-        turn._tool("Bash", {"command": "stream_inbox_ctl.py " + " ".join(args)}, out)
-        answer = json.loads(out)
+        answer = await run_ctl(turn, CTL, *args)
         if not answer.get("ok") or answer.get("fits") is False:
-            raise RuntimeError(f"stream_inbox_ctl {args[0]}: {out}")
+            raise RuntimeError(f"stream_inbox_ctl {args[0]}: {answer}")
         return answer
 
     ids = sorted({i for path in sorted(turn.input_dir.rglob("*.json")) for i in _conversations(json.loads(path.read_text()))})

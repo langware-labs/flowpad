@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 
 const { openDock, dock } = vi.hoisted(() => {
-  const dock = { options: {} as Record<string, string>, withOption: vi.fn((key: string, value: string) => ({ key, value })) };
+  const dock = { options: {} as Record<string, string>, withOption: vi.fn((key: string, value: string) => ({ key, value, toUrl: () => `/dock/stream_inbox?${key}=${value}` })) };
   return { openDock: vi.fn(), dock };
 });
 vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: { openDock }, currentDock: dock }) }));
@@ -22,7 +22,7 @@ const { rules } = vi.hoisted(() => ({ rules: [] as Array<{ id: string; enabled: 
 vi.mock('@src/hooks/automations/useAutomations', () => ({ useAutomations: () => ({ data: rules }) }));
 
 import { AutomationRunList, MessageTags, treeRows } from '@src/components/tags/MessageTags';
-import type { FlowMessage } from '@sdk';
+import { AgenticProcess, FlowMessage, TypeId } from '@sdk';
 
 const cell = (tags: string[]) => {
   render(<MessageTags message={{ id: 'm1', tags } as unknown as FlowMessage} compact />);
@@ -77,6 +77,74 @@ describe('MessageTags compact cell', () => {
     const message = { id: 'm1', conversation_id: 'c1', tags: ['stream_inbox.support.bug'], message_processing: { queue } };
     render(<MessageTags message={message as unknown as FlowMessage} compact />);
     expect(screen.getByTestId('stream-inbox-row-failed').getAttribute('title')).toBe('Bug → open a ticket failed');
+  });
+});
+
+describe('the quick menu', () => {
+  const rule = (id: string) => ({ id, enabled: true, when: { event: { message_tags: ['stream_inbox.support'] } } });
+  const open = (tags: string[], section = '') => {
+    cleanup();
+    dock.options = { message_tags: `m1:picker${section}` };
+    render(<MessageTags message={{ id: 'm1', conversation_id: 'c82a1115-2f20-42e0-aa2a-4658898b5873', tags } as unknown as FlowMessage} compact />);
+    return within(screen.getByTestId('message-tags-picker'));
+  };
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    rules.length = 0;
+    dock.options = {};
+  });
+
+  it('is for creating an automation, and says how many there are only when there are some', () => {
+    const none = open(['stream_inbox.support']);
+    expect(none.queryByTestId('message-tags-automations')).toBeNull();
+    fireEvent.click(none.getByTestId('message-tags-create-automation'));
+    expect(openDock.mock.calls[0][0].options).toMatchObject({ creating: 'message', tag: 'stream_inbox.support', message: 'm1' });
+    rules.push(rule('r1'));
+    expect(open(['stream_inbox.support']).getByTestId('message-tags-automations').textContent).toBe('You have 1 automation');
+    rules.push(rule('r2'), rule('r3'));
+    expect(open(['stream_inbox.support']).getByTestId('message-tags-automations').textContent).toBe('You have 3 automations');
+    const untagged = open([]);
+    expect(untagged.getByText('No tags yet')).toBeTruthy();
+    expect(untagged.queryByTestId('message-tags-automations')).toBeNull();
+  });
+
+  it('keeps everything about the tags under Advanced, closed every time it opens', () => {
+    const menu = open(['stream_inbox.support']);
+    expect(menu.queryByTestId('message-tags-tree')).toBeNull();
+    fireEvent.click(menu.getByTestId('message-tags-advanced'));
+    expect(dock.withOption).toHaveBeenLastCalledWith('message_tags', 'm1:picker:advanced');
+    expect(open(['stream_inbox.support'], ':advanced').getByTestId('message-tags-tree')).toBeTruthy();
+    // The tag opens the menu with no part of it open.
+    cleanup();
+    dock.options = {};
+    fireEvent.click(cell(['stream_inbox.support']));
+    expect(dock.withOption).toHaveBeenLastCalledWith('message_tags', 'm1:picker');
+  });
+
+  it('turns into the prompt card on the wand', () => {
+    fireEvent.click(open(['stream_inbox.support']).getByTestId('message-tags-automate'));
+    expect(dock.withOption).toHaveBeenLastCalledWith('message_tags', 'm1:picker:automate');
+    const card = open(['stream_inbox.support'], ':automate');
+    expect(card.getByTestId('message-automate-request')).toBeTruthy();
+    expect(card.queryByTestId('message-tags-create-automation')).toBeNull();
+  });
+
+  it('shows the session that automates the message beside its tag, until the automation is made', () => {
+    const asked = new TypeId(FlowMessage.type, 'f669e1a9-572c-4fd2-9fd8-292c7838c7e1');
+    const session = (status: string, made: TypeId[] = []) =>
+      ({
+        id: 'p1', status, worker_status: 'complete', sharedContextEntities: [asked, ...made],
+        getContextEntryData: (tid: TypeId) => (tid.type === FlowMessage.type ? { role: 'automate' } : undefined),
+      }) as unknown as AgenticProcess;
+    const chip = (automate: AgenticProcess, id: string = asked.id) => {
+      cleanup();
+      render(<MessageTags message={{ id, tags: ['stream_inbox.sales'] } as unknown as FlowMessage} compact automate={automate} />);
+      return screen.queryByTestId('message-automate-chip')?.getAttribute('data-status') ?? null;
+    };
+    expect(chip(session('working'))).toBe('working');
+    expect(chip(session('ready.done', [new TypeId('trigger', asked.id)]))).toBeNull();
+    expect(chip(session('working'), 'a-newer-message')).toBeNull();
   });
 });
 

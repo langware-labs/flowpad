@@ -687,6 +687,11 @@ msgstr "{0} already has access."
 msgid "{0} annotations on this row"
 msgstr "{0} annotations on this row"
 
+#. placeholder {0}: runExisting.data
+#: src/components/automations/MessageRulePage.tsx
+msgid "{0} archived"
+msgstr "{0} archived"
+
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
 #~ msgid "{0} attachments"
 #~ msgstr "{0} attachments"
@@ -1516,6 +1521,10 @@ msgstr "{asked} · ended"
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "{attention} credentials need attention"
 msgstr "{attention} credentials need attention"
+
+#: src/components/tags/MessageTags.tsx
+msgid "{automationCount, plural, one {You have # automation} other {You have # automations}}"
+msgstr "{automationCount, plural, one {You have # automation} other {You have # automations}}"
 
 #: src/components/tags/MessageTags.tsx
 msgid "{automations} automations run on these tags"
@@ -5915,6 +5924,10 @@ msgstr "Archive all todos"
 msgid "Archive task"
 msgstr "Archive task"
 
+#: src/components/automations/automation-words.ts
+msgid "archive the conversation"
+msgstr "archive the conversation"
+
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 msgid "Archive this run and start the record fresh. It stays approved to run."
 msgstr "Archive this run and start the record fresh. It stays approved to run."
@@ -6010,6 +6023,10 @@ msgstr "Ask about this"
 #: src/components/lens-viewer/shared/transcript-features/AnalysisControls.tsx
 msgid "Ask about this analysis…"
 msgstr "Ask about this analysis…"
+
+#: src/components/automations/AutomationHelper.tsx
+msgid "Ask about this automation, or say what to change"
+msgstr "Ask about this automation, or say what to change"
 
 #: src/components/helpdesk/HelpdeskAsk.tsx
 msgid "Ask anything — I can search the guides and walk you through them."
@@ -12211,6 +12228,10 @@ msgstr "Create new"
 msgid "Create New"
 msgstr "Create New"
 
+#: src/components/tags/MessageTags.tsx
+msgid "Create new automation"
+msgstr "Create new automation"
+
 #: src/components/open-project-component/open-project-component.tsx
 msgid "Create New Project"
 msgstr "Create New Project"
@@ -15397,6 +15418,10 @@ msgstr "Every channel that sends and receives messages, and where its messages a
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 msgid "Every command this wizard ran, and what it printed"
 msgstr "Every command this wizard ran, and what it printed"
+
+#: src/components/automations/MessageRulePage.tsx
+msgid "Every conversation in the inbox with a message tagged {tagWords}, or a tag under it, is archived."
+msgstr "Every conversation in the inbox with a message tagged {tagWords}, or a tag under it, is archived."
 
 #: src/components/automations/automation-words.ts
 #: src/components/automations/automation-words.ts
@@ -25046,8 +25071,8 @@ msgid "No tags — add one"
 msgstr "No tags — add one"
 
 #: src/components/tags/MessageTags.tsx
-msgid "No tags yet — tick one below"
-msgstr "No tags yet — tick one below"
+msgid "No tags yet"
+msgstr "No tags yet"
 
 #: src/components/assistance-viewer/AssistanceViewer.tsx
 msgid "No Task Selected"
@@ -32581,10 +32606,6 @@ msgstr "Run at"
 msgid "Run automation"
 msgstr "Run automation"
 
-#: src/components/tags/MessageTags.tsx
-msgid "Run automations"
-msgstr "Run automations"
-
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Run Claude Code in a project directory to see it here."
 msgstr "Run Claude Code in a project directory to see it here."
@@ -36666,10 +36687,6 @@ msgstr "Start over"
 msgid "Start room"
 msgstr "Start room"
 
-#: src/components/tags/MessageTags.tsx
-msgid "Start the automations on the tags it adds"
-msgstr "Start the automations on the tags it adds"
-
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 msgid "Start the session again; its conversation is kept"
@@ -38354,6 +38371,10 @@ msgstr "The comment could not be written into this document."
 msgid "The commented text was removed"
 msgstr "The commented text was removed"
 
+#: src/components/automations/ThenStepsEditor.tsx
+msgid "the conversation leaves the inbox"
+msgstr "the conversation leaves the inbox"
+
 #: src/components/connections-manager.tsx
 msgid "The credential could not be removed."
 msgstr "The credential could not be removed."
@@ -39770,6 +39791,10 @@ msgstr "This mailbox's agent is gone"
 #: src/components/conversation/StagedMessageReview.tsx
 msgid "This message carries no assets."
 msgstr "This message carries no assets."
+
+#: src/components/tags/MessageTags.tsx
+msgid "This message is in no conversation"
+msgstr "This message is in no conversation"
 
 #: src/components/conversation/MessageComposer.tsx
 #~ msgid "This message is a prompt — {hostName} approves it, it runs once on their machine, you get its status"

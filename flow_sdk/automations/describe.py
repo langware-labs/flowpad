@@ -15,6 +15,7 @@ from functools import lru_cache
 from typing import Any, Optional
 
 from flow_sdk.schema.data_spec.automation_spec import (
+    READY_STEPS,
     AutomationKind,
     EventWhen,
     FileWhen,
@@ -144,16 +145,22 @@ class _Names:
         self._cache[typeid] = found
         return found
 
+    async def agent(self, ref: Optional[str]) -> Optional[str]:
+        """An agent step's agent: by TypeId, or by the name a "Prompt" step is saved with (``prompt-runner``)."""
+        from flow_sdk.automations.then import agent_name  # noqa: PLC0415
 
-#: The shipped block a rule's "Mark as read" step names.
-MARK_READ_OP = "mark-message-read"
+        key = f"agent:{ref}"
+        if key not in self._cache:
+            self._cache[key] = await self.name(ref) or await agent_name(ref or "") or None
+        return self._cache[key]
+
 
 
 async def _describe_then_wizard(spec: Any, *, names: _Names, parent_type_id: str = "") -> list[ThenPart]:
     """A ``then`` wizard in words: the sugar's one agent or script, else the steps."""
     if spec.run_agent is not None:
         target = spec.run_agent.agent or parent_type_id or None
-        who = await names.name(target)
+        who = await names.agent(target)
         return [ThenPart(kind="run_agent", text=f"Run {who or 'an agent'}", target=target, target_name=who,
                          prompt=spec.run_agent.prompt)]
     if spec.run_script is not None:
@@ -168,12 +175,13 @@ async def _describe_then_wizard(spec: Any, *, names: _Names, parent_type_id: str
     parts: list[ThenPart] = []
     for step in spec.steps:
         op = ops.get(step.ref)
-        if step.ref == MARK_READ_OP:
-            parts.append(ThenPart(kind="mark_read", text="Mark as read"))
+        if step.ref in READY_STEPS:
+            kind, text = READY_STEPS[step.ref]
+            parts.append(ThenPart(kind=kind, text=text))
         elif op is not None and op.subkind is OpSubkind.AGENT:
-            who = await names.name(op.exe_data.agent) or op.exe_data.agent
-            parts.append(ThenPart(kind="run_agent", text=f"Run {who}", target=op.exe_data.agent, target_name=who,
-                                  prompt=op.exe_data.prompt))
+            who = await names.agent(op.exe_data.agent)
+            parts.append(ThenPart(kind="run_agent", text=f"Run {who or 'an agent'}", target=op.exe_data.agent,
+                                  target_name=who, prompt=op.exe_data.prompt))
         elif op is not None and op.subkind is OpSubkind.CLI:
             command = next(iter(op.exe_data.commands.values()), "")
             parts.append(ThenPart(kind="run_script", text=f"Run {command}", target_name=command))
@@ -188,7 +196,12 @@ async def describe_then(trigger: Any, *, names: Optional[_Names] = None,
     from flow_sdk.automations.then import then_of  # noqa: PLC0415
 
     names = names or _Names()
-    then = then_of(trigger)
+    try:
+        then = then_of(trigger)
+    except ValueError:
+        # One rule whose steps cannot be read is that rule's problem, never the whole list's.
+        return [ThenPart(kind="nothing", text="Do nothing yet",
+                         problem="The steps of this automation can't be read. Choose what it does again and save.")]
     if then is not None:
         parts = await _describe_then_wizard(then, names=names, parent_type_id=str(trigger.parent_type_id or ""))
     else:

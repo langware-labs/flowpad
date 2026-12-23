@@ -687,6 +687,11 @@ msgstr "ל-{0} כבר יש גישה."
 msgid "{0} annotations on this row"
 msgstr "{0} הערות בשורה זו"
 
+#. placeholder {0}: runExisting.data
+#: src/components/automations/MessageRulePage.tsx
+msgid "{0} archived"
+msgstr "{0} הועברו לארכיון"
+
 #: src/components/conversation/asset-review/AssetReviewDialog.tsx
 #~ msgid "{0} attachments"
 #~ msgstr "{0} קבצים מצורפים"
@@ -1516,6 +1521,10 @@ msgstr ""
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 msgid "{attention} credentials need attention"
 msgstr "{attention} פרטי גישה דורשים טיפול"
+
+#: src/components/tags/MessageTags.tsx
+msgid "{automationCount, plural, one {You have # automation} other {You have # automations}}"
+msgstr "{automationCount, plural, one {יש לכם אוטומציה אחת} other {יש לכם # אוטומציות}}"
 
 #: src/components/tags/MessageTags.tsx
 msgid "{automations} automations run on these tags"
@@ -5915,6 +5924,10 @@ msgstr "ארכבו את כל המשימות"
 msgid "Archive task"
 msgstr "ארכיבון משימה"
 
+#: src/components/automations/automation-words.ts
+msgid "archive the conversation"
+msgstr "להעביר את השיחה לארכיון"
+
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 msgid "Archive this run and start the record fresh. It stays approved to run."
 msgstr "העברת ההרצה הזו לארכיון והתחלת רשומה חדשה. האישור להרצה נשמר."
@@ -6010,6 +6023,10 @@ msgstr "שאלו על זה"
 #: src/components/lens-viewer/shared/transcript-features/AnalysisControls.tsx
 msgid "Ask about this analysis…"
 msgstr "שאלו על ניתוח זה…"
+
+#: src/components/automations/AutomationHelper.tsx
+msgid "Ask about this automation, or say what to change"
+msgstr "שאלו על האוטומציה הזו, או כתבו מה לשנות"
 
 #: src/components/helpdesk/HelpdeskAsk.tsx
 msgid "Ask anything — I can search the guides and walk you through them."
@@ -12211,6 +12228,10 @@ msgstr "צרו חדש"
 msgid "Create New"
 msgstr "צרו חדש"
 
+#: src/components/tags/MessageTags.tsx
+msgid "Create new automation"
+msgstr "יצירת אוטומציה חדשה"
+
 #: src/components/open-project-component/open-project-component.tsx
 msgid "Create New Project"
 msgstr "צרו פרויקט חדש"
@@ -15397,6 +15418,10 @@ msgstr "כל ערוץ ששולח ומקבל הודעות, ולאן ההודעו�
 #: src/components/assets/editor/wizard/WizardViewer.tsx
 msgid "Every command this wizard ran, and what it printed"
 msgstr "כל פקודה שהאשף הריץ, ומה שהיא הדפיסה"
+
+#: src/components/automations/MessageRulePage.tsx
+msgid "Every conversation in the inbox with a message tagged {tagWords}, or a tag under it, is archived."
+msgstr "כל שיחה בתיבת הדואר עם הודעה בתגית {tagWords}, או בתגית שמתחתיה, תועבר לארכיון."
 
 #: src/components/automations/automation-words.ts
 #: src/components/automations/automation-words.ts
@@ -25046,8 +25071,8 @@ msgid "No tags — add one"
 msgstr "אין תגיות — הוסיפו אחת"
 
 #: src/components/tags/MessageTags.tsx
-msgid "No tags yet — tick one below"
-msgstr "אין תגיות עדיין — סמנו אחת למטה"
+msgid "No tags yet"
+msgstr "אין תגיות עדיין"
 
 #: src/components/assistance-viewer/AssistanceViewer.tsx
 msgid "No Task Selected"
@@ -32581,10 +32606,6 @@ msgstr "מועד ההרצה"
 msgid "Run automation"
 msgstr "הריצו אוטומציה"
 
-#: src/components/tags/MessageTags.tsx
-msgid "Run automations"
-msgstr ""
-
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Run Claude Code in a project directory to see it here."
 msgstr "הפעילו את Claude Code בתיקייה של פרויקט כדי לראות זאת כאן."
@@ -36666,10 +36687,6 @@ msgstr "התחילו מחדש"
 msgid "Start room"
 msgstr "התחילו חדר"
 
-#: src/components/tags/MessageTags.tsx
-msgid "Start the automations on the tags it adds"
-msgstr ""
-
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 #: src/components/collapsed-sidebar/NeedsYouMenu.tsx
 msgid "Start the session again; its conversation is kept"
@@ -38354,6 +38371,10 @@ msgstr "לא ניתן לכתוב את התגובה במסמך הזה."
 msgid "The commented text was removed"
 msgstr "הטקסט שעליו הגיבו הוסר"
 
+#: src/components/automations/ThenStepsEditor.tsx
+msgid "the conversation leaves the inbox"
+msgstr "השיחה יוצאת מתיבת הדואר"
+
 #: src/components/connections-manager.tsx
 msgid "The credential could not be removed."
 msgstr "לא ניתן היה להסיר את האישור."
@@ -39770,6 +39791,10 @@ msgstr "הסוכן של תיבת הדואר הזו כבר לא קיים"
 #: src/components/conversation/StagedMessageReview.tsx
 msgid "This message carries no assets."
 msgstr "ההודעה הזו אינה מכילה נכסים."
+
+#: src/components/tags/MessageTags.tsx
+msgid "This message is in no conversation"
+msgstr "ההודעה הזו לא שייכת לאף שיחה"
 
 #: src/components/conversation/MessageComposer.tsx
 #~ msgid "This message is a prompt — {hostName} approves it, it runs once on their machine, you get its status"
@@ -42857,7 +42882,7 @@ msgstr "מה צריך להשתנות כאן?"
 #: src/components/conversation/AutomateMessage.tsx
 #: src/components/conversation/AutomateMessage.tsx
 msgid "What should happen with messages like this?"
-msgstr ""
+msgstr "מה צריך לקרות עם הודעות כאלה?"
 
 #: src/components/llm-setup/LlmSetupView.tsx
 #~ msgid "What should issue your LLM calls?"
