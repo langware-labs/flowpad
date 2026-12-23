@@ -321,6 +321,14 @@ CLAUDE_API_AUTH_SPEC = ApiAuthSpec(
                     "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_API_KEY", "CLAUDE_CODE_SKIP_VERTEX_AUTH",
                     "ANTHROPIC_VERTEX_PROJECT_ID", "CLOUD_ML_REGION"),
     default_provider=LMApiProvider.OPENROUTER,
+    model_env_vars=(
+        "ANTHROPIC_MODEL",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_OPUS_MODEL",
+        "ANTHROPIC_SMALL_FAST_MODEL",
+        "CLAUDE_CODE_SUBAGENT_MODEL",
+    ),
     prompt_model_env_vars=("ANTHROPIC_MODEL",),
     native_tiers=dict(CLAUDE_CLI_ALIASES),
     user_config_path=".claude/settings.json",
@@ -915,7 +923,13 @@ def user_binding(worker_type: str, auth: WorkerApiAuth) -> UserBinding:
         return UserBinding(fmt="block", path=spec.user_config_path, lines=lines, note=spec.user_config_note)
     # JSON, and which fragment depends on whether the harness is file-configured: opencode's
     # funding lives under its provider block, claude's in the ``env`` block it applies to itself.
-    merge = _opencode_config(auth, inline_key=True) if spec.pointer_env else {"env": _prompt_env(spec, auth)}
+    if spec.pointer_env:
+        merge = _opencode_config(auth, inline_key=True)
+    else:
+        # No older version wrote the spawn-only model variables box-wide, so ``clear`` must not name
+        # them: the value under such a key is the user's own.
+        spawn_only = set(spec.model_env_vars) - set(spec.prompt_model_env_vars)
+        merge = {"env": {k: v for k, v in _prompt_env(spec, auth).items() if k not in spawn_only}}
     return UserBinding(fmt="json", path=spec.user_config_path, merge=merge)
 
 

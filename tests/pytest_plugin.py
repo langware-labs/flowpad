@@ -26,6 +26,9 @@ os.environ["AGENT_RUN_DEPLOYMENTS"] = "false"
 # The local cookie-gate token is created on the first request a backend serves; left on, the first
 # in-process request would arm every later API test. Gate tests opt back in (`local_gate` fixture).
 os.environ["FLOWPAD_COOKIE_GATE"] = "off"
+# A cold subprocess auto-index costs ~1.3-2.3s per trigger once a test created the @local node, so
+# default to the thread scanner; subprocess_scan tests select ScanMode.SUBPROCESS directly.
+os.environ.setdefault("FLOWPAD_INDEX_SCAN_MODE", "thread")
 
 
 # -----------------------------------------------------------------------------
@@ -449,6 +452,13 @@ async def _end_the_loop_like_asyncio_run():
     for task in pending:
         task.cancel()
     await asyncio.gather(*pending, return_exceptions=True)
+    # The pool's queue binds to the loop that first awaits it, and bare ``asyncio`` tests use their own loop:
+    # dispose before this one closes, so the next test gets an unbound pool (~1 ms/test).
+    if _test_db_driver is not None and _test_db_driver.engine is not None and _test_db_driver.config.pooled:
+        try:
+            await _test_db_driver.engine.dispose()
+        except RuntimeError:
+            _test_db_driver.engine.sync_engine.dispose(close=False)
 
 
 @pytest.fixture(autouse=True)
@@ -586,15 +596,9 @@ async def initialize_test_db(tmp_path_factory):
     tmp_dir = tmp_path_factory.mktemp("db")
     db_path = str(tmp_dir / "test.db")
 
-    # pooled=False, and this is a KNOWN GAP, not a preference: production pools
-    # (DBConfig.pooled defaults True). The suite cannot yet run pooled because
-    # the asset-descriptor / path-map layer caches across tests — with pooling
-    # the stale entry is served instead of being re-read, so a freshly-seeded
-    # entity resolves to a previous test's row (test_path_to_typeid_map,
-    # test_agentic_process_get_assets). The DB itself is correct; the cache is
-    # not. Until that isolation bug is fixed the suite validates the unpooled
-    # path only.
-    config = DBConfig(database=db_path, pooled=False)
+    # Pooled like production: NullPool opened an aiosqlite thread and 7 PRAGMAs on every DB operation
+    # (~1,300+ connects per multi-turn API test), starving concurrent pytest workers.
+    config = DBConfig(database=db_path, pooled=True)
     driver = SQLiteDBDriver(config)
     _driver_instances["sqlite"] = driver
     _test_db_driver = driver

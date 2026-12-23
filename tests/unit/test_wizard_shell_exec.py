@@ -106,3 +106,30 @@ async def test_an_output_observer_that_raises_never_fails_the_command(tmp_path):
 
     result = await run_shell("echo hi", timeout_seconds=5, workdir=Path(tmp_path), platform="linux", on_output=boom)
     assert result.ok and "hi" in result.stdout
+
+
+def test_flow_env_pins_test_sandbox_only_for_test_instance(monkeypatch, tmp_path):
+    """TestInstanceSettings keys its sandbox off os.getpid() when FLOWPAD_TEST_SANDBOX is unset,
+    so flow_env() must propagate the parent's sandbox alongside FLOW_INSTANCE=test — and leave
+    non-test instances untouched."""
+    from flow_sdk.core.compute.exec import flow_env
+    from flow_sdk.instance_settings import get_instance_settings, reset_instance_settings
+
+    monkeypatch.setenv("FLOW_INSTANCE", "test")
+    monkeypatch.delenv("FLOWPAD_TEST_SANDBOX", raising=False)
+    reset_instance_settings()
+    try:
+        settings = get_instance_settings()
+        assert settings.instance_name == "test"
+        env = flow_env()
+        assert env["FLOW_INSTANCE"] == "test"
+        assert env["FLOWPAD_TEST_SANDBOX"] == str(settings.user_home)
+
+        monkeypatch.setenv("FLOW_INSTANCE", "prod")
+        monkeypatch.setenv("FLOW_HOME", str(tmp_path / ".flow"))
+        reset_instance_settings()
+        prod_env = flow_env()
+        assert prod_env["FLOW_INSTANCE"] == "prod"
+        assert "FLOWPAD_TEST_SANDBOX" not in prod_env
+    finally:
+        reset_instance_settings()

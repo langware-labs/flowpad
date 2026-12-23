@@ -642,7 +642,7 @@ async def archive() -> ArchiveResult:
     # Copy DB
     db_path = get_db_path()
     if db_path.exists():
-        shutil.copy2(db_path, archive_dir / "flowpad_db")
+        await asyncio.to_thread(_sqlite_backup, db_path, archive_dir / "flowpad_db")
 
     # Copy records root
     records_root = get_default_records_root()

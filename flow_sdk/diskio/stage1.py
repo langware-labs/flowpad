@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 from typing import Sequence
 
+from flow_sdk.config import is_running_install_path
 from flow_sdk.diskio.contract import (
     ScanCandidate,
     Scanner,
@@ -63,7 +64,7 @@ def scan_stage1(request: ScanRequest) -> list[Stage1Item]:
     """The verified stage-1 items for ``request``, from the selected backend."""
     scanner = kernel(Scanner)
     python = python_backend(Scanner)
-    if scanner is python:
+    if scanner is python or any(is_running_install_path(r.path) for r in request.roots):
         return _collect(python, request)
     try:
         return _collect(scanner, request)
@@ -80,10 +81,12 @@ def stage1_items(
     """One root's stage-1 items when a non-Python backend answers, else None.
 
     None means "walk in-process": Python is selected, or the selected backend is
-    unavailable here (no binary on this platform, another contract version). With no
+    unavailable here (no binary on this platform, another contract version), or the
+    root sits inside this running install's ``system_projects`` (whose ancestor
+    ``.flowignore`` boundary is enforced by Python's :class:`FlowIgnore`). With no
     ``specs`` the request is a pure tree walk under the same policy.
     """
-    if kernel(Scanner) is python_backend(Scanner):
+    if kernel(Scanner) is python_backend(Scanner) or is_running_install_path(root):
         return None
     from flow_sdk.diskio.python.tree_walker import walk_policy  # noqa: PLC0415
 

@@ -20,7 +20,8 @@ def repo_assets_fn(nodes: list[FSRef], opts: IndexerOptions) -> list[FSRef]:
             parents = {root: node}
             for candidate in result.candidates:
                 ref = FSRef(candidate.path, record_type=EntityType(candidate.type_name),
-                            parent=parents[candidate.traversal_parent], layout=candidate.layout)
+                            parent=parents[candidate.traversal_parent], layout=candidate.layout,
+                            resolved=candidate.is_resolved)
                 parents[candidate.path] = ref
                 if candidate.included:
                     out.append(ref)
