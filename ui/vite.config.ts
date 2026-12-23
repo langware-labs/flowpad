@@ -3,6 +3,7 @@ import { lingui } from '@lingui/vite-plugin';
 import path from 'path';
 import { defineConfig, loadEnv } from 'vite';
 import { SHARED_DEDUPE, sdkVersion, sharedAliases } from './vite.shared';
+import { deferReactRefreshHmrImport } from './vite-defer-react-refresh';
 import crypto from 'crypto';
 import type { Plugin } from 'vite';
 
@@ -109,6 +110,7 @@ export default defineConfig(({ mode }) => {
       // `import { messages } from './locales/<locale>/messages.po'` works in
       // dev and build without a separate `lingui compile` step in dev.
       lingui(),
+      deferReactRefreshHmrImport(),
       // Workaround for Chromium's 2 MiB Mojo DataPipe allocation on HTTP 304
       // responses under `--disable-dev-shm-usage`: when Vite answers hundreds of
       // cached dev module revalidations with `304 Not Modified` (no Content-Length),
