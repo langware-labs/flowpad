@@ -111,7 +111,8 @@ def _stage1_folders(node: FSRef, root_path: Path, opts: IndexerOptions) -> list[
     skip_current = False
     for item in items:
         if isinstance(item, WalkEntry):
-            if AGENTIC_ASSETS_DIR in Path(item.dir).parts:
+            # Below the root only: a project may itself sit inside an asset folder.
+            if AGENTIC_ASSETS_DIR in Path(item.dir).relative_to(root_path).parts:
                 skip_current = True
                 continue
             skip_current = False

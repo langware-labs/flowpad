@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+import stat
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -12,6 +13,32 @@ from flow_sdk.assets.placement import AGENTIC_ASSETS_DIR, mount_matches, scan_mo
 from flow_sdk.schema.data_spec import DataSpec
 
 logger = logging.getLogger(__name__)
+
+
+def _is_link(entry: Path | os.DirEntry) -> bool:
+    """A symlink or, on Windows, any other reparse point (a junction is not a symlink): a path through
+    one still has to be resolved."""
+    if entry.is_symlink():
+        return True
+    if os.name != "nt":
+        return False
+    try:
+        info = entry.stat(follow_symlinks=False) if isinstance(entry, os.DirEntry) else os.lstat(entry)
+    except OSError:
+        return True
+    return bool(info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def _has_document(path: str, info: TypeInfo, result: AssetScanResult) -> bool:
+    """Whether the file *path* is there. A folder that cannot be read is reported, not skipped in silence."""
+    try:
+        found = stat.S_ISREG(os.stat(path).st_mode)
+    except (FileNotFoundError, NotADirectoryError):
+        found = False
+    except OSError as error:
+        result.issues.append(AssetScanIssue(path=Path(path).parent, message=str(error), type_name=info.type_name))
+        found = False
+    return found
 
 if TYPE_CHECKING:
     from flow_sdk.assets.asset import Asset
@@ -196,7 +223,7 @@ def scan_repo_tree(root: Path, infos: dict[str, TypeInfo], *, types: set[str] | 
         if resolved in ancestors:
             return
         ancestry = ancestors | {resolved}
-        dir_resolved = (resolved == container) and not directory.is_symlink()
+        dir_resolved = (resolved == container) and not _is_link(directory)
         try:
             families = sorted(directory.iterdir())
         except OSError as error:
@@ -216,7 +243,7 @@ def scan_repo_tree(root: Path, infos: dict[str, TypeInfo], *, types: set[str] | 
                 continue
             if info is None or not family.is_dir():
                 continue
-            family_resolved = dir_resolved and not family.is_symlink()
+            family_resolved = dir_resolved and not _is_link(family)
             included = types is None or info.type_name in types
             shape = info.shape
             if not info.singleton and isinstance(shape, Folder) and shape.main and not info.retired_files:
@@ -235,10 +262,10 @@ def scan_repo_tree(root: Path, infos: dict[str, TypeInfo], *, types: set[str] | 
                     except OSError:
                         continue
                     if entry_is_dir and dir_entry.name.lower() != main_lower:
-                        if os.path.isfile(os.path.join(dir_entry.path, main)):
+                        if _has_document(os.path.join(dir_entry.path, main), info, result):
                             entry_path = Path(dir_entry.path)
-                            is_symlink = dir_entry.is_symlink()
-                            entry_resolved = family_resolved and not is_symlink
+                            is_link = _is_link(dir_entry)
+                            entry_resolved = family_resolved and not is_link
                             layout = Layout(LayoutKind.FOLDER, entry_path, entry_path / main)
                             result.candidates.append(
                                 AssetCandidate(entry_path, info.type_name, layout, parent, included,
@@ -246,10 +273,14 @@ def scan_repo_tree(root: Path, infos: dict[str, TypeInfo], *, types: set[str] | 
                             )
                             # POSIX link count 2 means no subdirectories, so no nested agentic-assets/.
                             # Filesystems without subdir link counts report 0 or 1 and fall through.
+                            # A symlinked agentic-assets/ adds no link, so it is asked for by name.
                             can_have_subdirs = True
-                            if os.name == "posix" and not is_symlink:
+                            if os.name == "posix" and not is_link:
                                 try:
-                                    can_have_subdirs = dir_entry.stat(follow_symlinks=False).st_nlink != LEAF_DIR_LINK_COUNT
+                                    can_have_subdirs = (
+                                        dir_entry.stat(follow_symlinks=False).st_nlink != LEAF_DIR_LINK_COUNT
+                                        or os.path.islink(os.path.join(dir_entry.path, AGENTIC_ASSETS_DIR))
+                                    )
                                 except OSError:
                                     can_have_subdirs = True
                             if can_have_subdirs:
@@ -257,7 +288,8 @@ def scan_repo_tree(root: Path, infos: dict[str, TypeInfo], *, types: set[str] | 
                             continue
                         if info.retired_mains:
                             retired = next((name for name in info.retired_mains
-                                            if os.path.isfile(os.path.join(dir_entry.path, name))), None)
+                                            if _has_document(os.path.join(dir_entry.path, name), info, result)),
+                                           None)
                             if retired is not None:
                                 result.issues.append(AssetScanIssue(
                                     path=Path(dir_entry.path),
@@ -268,7 +300,7 @@ def scan_repo_tree(root: Path, infos: dict[str, TypeInfo], *, types: set[str] | 
                     candidate = classify_candidate(entry, info, parent=parent, included=included)
                     if candidate is None:
                         continue
-                    if family_resolved and not dir_entry.is_symlink() and candidate.path == entry:
+                    if family_resolved and not _is_link(dir_entry) and candidate.path == entry:
                         candidate = replace(candidate, is_resolved=True)
                     result.candidates.append(candidate)
                     if candidate.layout.kind is LayoutKind.FOLDER:
@@ -296,7 +328,7 @@ def scan_repo_tree(root: Path, infos: dict[str, TypeInfo], *, types: set[str] | 
                         message=f"{ported[0]} belongs to a retired {info.type_name} runtime — {ported[1]}",
                         type_name=info.type_name, retired=ported[0]))
                     continue
-                if family_resolved and not entry.is_symlink() and candidate.path == entry:
+                if family_resolved and not _is_link(entry) and candidate.path == entry:
                     candidate = replace(candidate, is_resolved=True)
                 result.candidates.append(candidate)
                 if candidate.layout.kind is LayoutKind.FOLDER:

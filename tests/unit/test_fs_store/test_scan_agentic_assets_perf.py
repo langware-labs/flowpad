@@ -10,12 +10,15 @@ FOLDER walkers, multiplying scan wall-time past the rebuild-index UI wait cap.
 from __future__ import annotations
 
 import json
+import math
+import os
 import uuid
 from pathlib import Path
 
 import pytest
 
 import flow_sdk.fs_store.indexer.registrations  # noqa: F401
+from flow_sdk.assets.identity_carrier import JsonRoot
 from flow_sdk.assets.layout import LayoutKind
 from flow_sdk.assets.scanning import scan_repo_tree
 from flow_sdk.builtin.faas.fs_records_actions import FsRecordsActionsMixin
@@ -101,6 +104,112 @@ def test_scan_repo_tree_discovers_leaf_and_nested_repo_assets(tmp_path: Path):
     assert ("qa_test_execution", "nested-exec") in by_name
     assert by_name[("qa_test_execution", "leaf-exec")].layout.kind is LayoutKind.FOLDER
     assert by_name[("qa_test_execution", "leaf-exec")].is_resolved is True
+
+
+def _only_candidate(project: Path):
+    result = scan_repo_tree(project.resolve(), SchemaRegistry.repo_family_to_info())
+    return {c.path.name: c for c in result.candidates}
+
+
+@pytest.mark.skipif(os.name != "nt", reason="junctions are a Windows link")
+def test_scan_resolves_an_asset_reached_through_a_junction(tmp_path: Path):
+    """A junction is not ``is_symlink()``: an asset behind one must not be indexed under the link path."""
+    import _winapi
+
+    _seed_qa_execution(tmp_path / "elsewhere", "real")
+    family = tmp_path / "proj" / "agentic-assets" / "qa_test_execution"
+    family.mkdir(parents=True)
+    _winapi.CreateJunction(str(tmp_path / "elsewhere" / "real"), str(family / "linked"))
+
+    candidate = _only_candidate(tmp_path / "proj")["linked"]
+
+    assert candidate.is_resolved is False
+
+
+def test_scan_reports_a_folder_it_may_not_read(tmp_path: Path, monkeypatch):
+    project = tmp_path / "proj"
+    _seed_qa_execution(project / "agentic-assets" / "qa_test_execution", "locked")
+    real_stat = os.stat
+
+    def refuse(path, *args, **kwargs):
+        if str(path).endswith(os.path.join("locked", "qa_test_execution.json")):
+            raise PermissionError(13, "Access is denied", str(path))
+        return real_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "stat", refuse)
+
+    result = scan_repo_tree(project.resolve(), SchemaRegistry.repo_family_to_info())
+
+    assert [(issue.path.name, issue.type_name) for issue in result.issues] == [("locked", "qa_test_execution")]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="the link-count shortcut is POSIX-only")
+def test_scan_finds_a_symlinked_agentic_assets_in_a_leaf_asset(tmp_path: Path):
+    """A symlink adds nothing to the folder's link count, so the leaf shortcut must still look for it."""
+    project = tmp_path / "proj"
+    family = project / "agentic-assets" / "qa_test_execution"
+    _seed_qa_execution(family, "outer")
+    _seed_qa_execution(tmp_path / "shared" / "qa_test_execution", "inner")
+    (family / "outer" / "agentic-assets").symlink_to(tmp_path / "shared", target_is_directory=True)
+
+    assert "inner" in _only_candidate(project)
+
+
+def test_stage1_walk_of_a_project_inside_an_asset_folder_is_not_empty(tmp_path: Path, monkeypatch):
+    """``agentic-assets/`` is skipped below the walked root only, never because the root sits in one."""
+    from flow_sdk.diskio import stage1
+    from flow_sdk.schema.data_spec.diskio_spec import WalkEntry
+
+    root = (tmp_path / "agentic-assets" / "project" / "proj").resolve()
+    (root / "docs").mkdir(parents=True)
+    dirs = [root, root / "docs", root / "agentic-assets"]
+    monkeypatch.setattr(
+        stage1, "stage1_items", lambda *a, **k: [WalkEntry(dir=str(d), subdirs=(), files=()) for d in dirs]
+    )
+
+    refs = project_folder_walker_fn([FSRef(root, record_type=RecordType.REAL_PROJECT_CWD)], IndexerOptions())
+
+    assert [Path(ref.path) for ref in refs] == [root, root / "docs"]
+
+
+def test_json_root_reads_what_stdlib_json_accepts(tmp_path: Path):
+    entity_id = str(uuid.uuid4())
+    report = tmp_path / "report.json"
+    report.write_text(json.dumps({"id": entity_id, "score": math.nan}), encoding="utf-8")
+
+    assert JsonRoot().read(report).id == entity_id
+
+
+def test_projection_probes_no_record_for_an_unseen_asset(tmp_path: Path, tmp_records_root, monkeypatch):
+    """An asset with no shadow dir is new: no ``FSRecord`` probe, and the records root is read once."""
+    from flow_sdk.fs_store import fs_record
+    from flow_sdk.fs_store.indexer import FSIndexer
+
+    _seed_qa_execution(tmp_path / "proj" / "agentic-assets" / "qa_test_execution", "unseen")
+    refs = repo_assets_fn([FSRef(tmp_path / "proj", record_type=RecordType.REAL_PROJECT_CWD)], IndexerOptions())
+    probed: list[str] = []
+    discoveries: list[int] = []
+    discover = FSIndexer._discover_records_dir_ids
+
+    class _Probed(fs_record.FSRecord):
+        def __init__(self, *args, **kwargs):
+            probed.append(kwargs["id"])
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(fs_record, "FSRecord", _Probed)
+    monkeypatch.setattr(
+        FSIndexer, "_discover_records_dir_ids", lambda names: discoveries.append(1) or discover(names)
+    )
+
+    resp = _ScanHandler()._project_fs_records_scan(
+        nodes=refs, filter_type="", types_filter=None, trigger="manual",
+        walk_ms=1.0, started_at=0.0, scope_explicit=False,
+    )
+
+    by_type = {row["type"]: row for row in resp.data["types"]}
+    assert by_type["qa_test_execution"]["new"] == 1
+    assert probed == []
+    assert len(discoveries) == 1
 
 
 # flowpad:capsule tag

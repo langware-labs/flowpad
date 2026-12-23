@@ -33,7 +33,11 @@ from typing import Any, Callable, ClassVar, Protocol, runtime_checkable
 try:
     import orjson as _orjson
 
-    _json_loads = _orjson.loads
+    def _json_loads(raw: bytes) -> object:
+        try:
+            return _orjson.loads(raw)
+        except ValueError:
+            return json.loads(raw)  # NaN, Infinity and very large integers: valid to stdlib, not to orjson
 except ImportError:
     _json_loads = json.loads
 

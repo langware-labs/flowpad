@@ -773,7 +773,6 @@ class FsRecordsActionsMixin:
             indexable_names = (
                 terminal_names & all_indexable_names if terminal_names is not None else all_indexable_names
             )
-            disk_ids = FSIndexer._discover_records_dir_ids(indexable_names)
             records_root = get_default_records_root()
             shadow_dir_ids: dict[str, set[str]] = {}
             for type_name in indexable_names:
@@ -811,6 +810,9 @@ class FsRecordsActionsMixin:
                 if not record_id:
                     continue
                 seen_ids[type_name].add(record_id)
+                if record_id not in shadow_dir_ids.get(type_name, ()):
+                    diff[type_name]["new"] += 1  # no shadow dir: never indexed, so nothing to probe
+                    continue
                 probe = FSRecord(type=type_name, id=record_id, asset_ref=ref)
                 indexed_hash = probe.indexed_hash
                 if indexed_hash is None:
