@@ -99,7 +99,7 @@ export function mergeOrgMembers(
   return [...rows.values()].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
 }
 
-const GRID = 'grid grid-cols-[minmax(0,1fr)_minmax(0,12rem)_7rem_6rem_2rem] items-center gap-3 px-4';
+const GRID = 'org-columns grid grid-cols-[minmax(0,1fr)_minmax(0,12rem)_7rem_6rem_2rem] items-center gap-3 px-4';
 
 /** What the confirm dialog is about to do: leave one team, or leave the whole organization. */
 type Removal = { row: OrgMemberRow; teamId: string; teamName: string } | { row: OrgMemberRow; teamId: null };

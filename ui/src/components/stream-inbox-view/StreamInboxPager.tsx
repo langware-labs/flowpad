@@ -36,7 +36,11 @@ export function StreamInboxPager({
   rows,
   among,
   page,
+  mobile,
+  hasSources,
 }: {
+  mobile?: boolean;
+  hasSources?: boolean;
   scope: ConversationScope;
   view: StreamInboxViewMode;
   /** The conversation ids the list pages through instead of the view's rows: the starred ones, or a search's hits. */
@@ -64,11 +68,12 @@ export function StreamInboxPager({
   // An older page the store cannot fill asks the sources, once per page: one page each, older than
   // what is shown (or than the page's bound when nothing is). What arrives joins this live page.
   // Archived, Starred and a search's hits page the rows held here; the sources are never asked for more of them.
-  const storeOnly = view === 'archived' || !!among;
+  const hub = isHubOnly();
+  const storeOnly = view === 'archived' || !!among || (mobile && (!hasSources || hub));
   const short = page ? !page.has_older : rows.length < STREAM_INBOX_PAGE_SIZE;
   const askBefore = page ? page.source_before : oldest ?? before;
   // Asking the sources for more is the desktop's (its channels); the hub page pages its own rows.
-  const askKey = before && short && !storeOnly && askBefore && !isHubOnly() ? `${scopeKey(scope)}|${view}|${askBefore}` : null;
+  const askKey = before && short && !storeOnly && askBefore && !hub ? `${scopeKey(scope)}|${view}|${askBefore}` : null;
   const [asked, setAsked] = useState<{ key: string; status: 'loading' | 'more' | 'exhausted' } | null>(null);
   useEffect(() => {
     if (!askKey || !askBefore) return;
@@ -89,11 +94,18 @@ export function StreamInboxPager({
   // A store-only view's short page is its last one.
   const lastPage = storeOnly && short;
   const hasOlder = !!oldest && !lastPage && status !== 'exhausted' && status !== 'loading';
-  if (!currentDock || (!before && !oldest)) return null;
+  if (!currentDock || (!before && (!oldest || (mobile && lastPage)))) return null;
 
   const go = (next: string | null) => navigation.openDock(currentDock.withPageBefore(next));
   return (
-    <div className="flex items-center justify-center gap-2 py-3" data-testid="stream-inbox-pager">
+    <div
+      className={
+        mobile
+          ? 'flex flex-wrap items-center justify-center gap-2 py-3 [&_button]:min-h-11'
+          : 'flex items-center justify-center gap-2 py-3'
+      }
+      data-testid="stream-inbox-pager"
+    >
       {before && (
         <>
           <Button variant="ghost" size="sm" onClick={() => go(null)} data-testid="stream-inbox-page-now">

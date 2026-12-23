@@ -24,9 +24,10 @@ interface Props {
   source: DataSource | undefined;
   spec: DataDriver | undefined;
   onClose: () => void;
+  mobile?: boolean;
 }
 
-export function CalendarEntryPanel({ entry, source, spec, onClose }: Props) {
+export function CalendarEntryPanel({ entry, source, spec, onClose, mobile }: Props) {
   const { t } = useLingui();
   const answerOwn = useAnswerEvent();
   const { navigation } = useDockNavigation();
@@ -63,11 +64,16 @@ export function CalendarEntryPanel({ entry, source, spec, onClose }: Props) {
   const canAnswer = isInvitation(entry) && !!spec?.answers_entries && !!source && !source.read_only;
   const provider = spec?.sign_in_title || spec?.title;
   return (
-    <div data-testid="calendar-entry" data-entry={entry.id}>
+    <div className={mobile ? 'break-words [&_button]:min-h-11 [&_dd]:min-w-0' : undefined} data-testid="calendar-entry" data-entry={entry.id}>
+      {mobile && isInvitation(entry) && (
+        <span className="mb-2 inline-block rounded-full bg-primary/10 px-3 py-1 text-sm font-medium text-brand-text">
+          {data.my_answer === 'accepted' ? t`Going` : t`Invitation`}
+        </span>
+      )}
       <EventCard
         event={event}
         dir={dir}
-        corner={close}
+        corner={!mobile && close}
         rows={
           <div className="flex gap-3">
             <IconWithBadge Base={Base} Badge={Badge} className="mt-0.5 size-4 shrink-0" />
@@ -114,6 +120,7 @@ export function CalendarEntryPanel({ entry, source, spec, onClose }: Props) {
       {canAnswer && (
         <AnswerRow
           key={entry.id}
+          mobile={mobile}
           answer={PARTSTAT[data.my_answer ?? 'none']}
           onAnswer={async (value) => {
             // An answer to another Flowpad person's invitation also tells the conversation it came in.
@@ -122,6 +129,7 @@ export function CalendarEntryPanel({ entry, source, spec, onClose }: Props) {
           }}
         />
       )}
+      {mobile && <Button variant="outline" className="mt-4 w-full" onClick={onClose}><Trans>Back to calendar</Trans></Button>}
     </div>
   );
 }

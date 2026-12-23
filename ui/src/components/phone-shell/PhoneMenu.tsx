@@ -48,7 +48,7 @@ function PhoneMenuBody() {
         ]
       : [];
   const places = [...useNavBarPlaces(), ...machines, ...useRailEntries()];
-  const { items: tabItems, activeKey, select } = useStripTabs();
+  const tabs = useStripTabs();
   // Any navigation closes the menu: picking a place IS the answer to it. Not the mount itself.
   const { key } = useLocation();
   const openedAt = useRef(key);
@@ -72,34 +72,10 @@ function PhoneMenuBody() {
             <NavBadge count={badge ?? 0} className="static ms-auto" />
           </button>
         ))}
-        {tabItems.length > 0 && (
+        {tabs.items.length > 0 && (
           <div className="mt-3 border-t px-3 pb-1 pt-3 text-xs font-medium text-muted-foreground">{t`Open tabs`}</div>
         )}
-        {tabItems.map((item) => (
-          <div key={item.key} className="flex items-center">
-            <button
-              type="button"
-              data-testid="phone-menu-tab"
-              className={cn(ROW, 'min-w-0 flex-1', item.key === activeKey && 'bg-sidebar-accent font-medium')}
-              onClick={() => select(item.key)}
-            >
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center">{item.icon}</span>
-              <span className="min-w-0 truncate">{item.title}</span>
-            </button>
-            {item.closable !== false && (
-              // The strip owns closing — where to land afterwards — so this asks it, exactly as its X does.
-              <button
-                type="button"
-                className={TOUCH}
-                aria-label={t`Close ${item.title}`}
-                data-testid="phone-menu-tab-close"
-                onClick={() => requestTabClose(item.key)}
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
-        ))}
+        <PhoneTabs tabs={tabs} />
       </nav>
       <div className="flex shrink-0 flex-wrap items-center gap-1 border-t p-2">
         <UserDropdown />
@@ -112,6 +88,40 @@ function PhoneMenuBody() {
         </span>
       </div>
     </div>
+  );
+}
+
+export function PhoneTabs({ tabs }: { tabs: ReturnType<typeof useStripTabs> }) {
+  const { t } = useLingui();
+  const { items: tabItems, activeKey, select } = tabs;
+  return (
+    <>
+      {tabItems.map((item) => (
+        <div key={item.key} className="flex items-center">
+          <button
+            type="button"
+            data-testid="phone-menu-tab"
+            className={cn(ROW, 'min-w-0 flex-1', item.key === activeKey && 'bg-sidebar-accent font-medium')}
+            onClick={() => select(item.key)}
+          >
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center">{item.icon}</span>
+            <span className="min-w-0 truncate">{item.title}</span>
+          </button>
+          {item.closable !== false && (
+            // The strip owns closing — where to land afterwards — so this asks it, exactly as its X does.
+            <button
+              type="button"
+              className={TOUCH}
+              aria-label={t`Close ${item.title}`}
+              data-testid="phone-menu-tab-close"
+              onClick={() => requestTabClose(item.key)}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      ))}
+    </>
   );
 }
 

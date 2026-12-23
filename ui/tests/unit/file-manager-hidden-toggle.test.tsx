@@ -5,6 +5,7 @@
  * survives a remount. A host that cannot switch the filter gets no toggle.
  */
 import '@testing-library/jest-dom/vitest';
+import * as layout from '@src/hooks/use-mobile';
 import { cleanup, fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +13,7 @@ import { fsStore, instancePreferences, PrefKey, TypeId } from '@sdk';
 
 const TYPE_ID = new TypeId('compute_node', '@local');
 const ITEMS = [
+  { name: 'README.md', relativePath: 'README.md', is_dir: false, size: 12, last_modified: 0 },
   { name: '.git', relativePath: '.git', is_dir: true, size: 0, last_modified: 0 },
   { name: 'src', relativePath: 'src', is_dir: true, size: 0, last_modified: 0 },
 ];
@@ -51,6 +53,18 @@ afterEach(() => {
 /** The app mounts one TooltipProvider at its root; a row's tooltip needs it here too. */
 const render = (ui: ReactElement) => rtlRender(<TooltipProvider>{ui}</TooltipProvider>);
 describe('Files hidden-files toggle', () => {
+  it('opens files on a phone tap and preserves desktop selection on a single click', () => {
+    const mobile = vi.spyOn(layout, 'useMobileLayout').mockReturnValue(false);
+    const open = vi.fn();
+    const view = render(<ExplorerView onFileSelect={open} />);
+    fireEvent.click(screen.getByText('README.md'));
+    expect(open).not.toHaveBeenCalled();
+    mobile.mockReturnValue(true);
+    view.rerender(<TooltipProvider><ExplorerView onFileSelect={open} /></TooltipProvider>);
+    fireEvent.click(screen.getByText('README.md'));
+    expect(open).toHaveBeenCalledWith(expect.stringContaining('README.md'));
+  });
+
   it('hides dotfiles by default', () => {
     render(<ExplorerView onFileSelect={vi.fn()} />);
     expect(screen.getByText('src')).toBeInTheDocument();

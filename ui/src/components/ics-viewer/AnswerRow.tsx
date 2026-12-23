@@ -10,7 +10,9 @@ import { errorMessage } from '@src/lib/error-message';
 export function AnswerRow({
   answer,
   onAnswer,
+  mobile,
 }: {
+  mobile?: boolean;
   /** The answer given; anything else marks none. */
   answer: string;
   onAnswer: (answer: InviteAnswer) => Promise<void>;
@@ -19,7 +21,7 @@ export function AnswerRow({
   const [sending, setSending] = useState<InviteAnswer | null>(null);
   const [error, setError] = useState<string | null>(null);
   const answers: { value: InviteAnswer; label: string }[] = [
-    { value: 'accepted', label: t`Yes` },
+    { value: 'accepted', label: mobile ? t`Accept invitation` : t`Yes` },
     { value: 'declined', label: t`No` },
     { value: 'tentative', label: t`Maybe` },
   ];
@@ -36,22 +38,23 @@ export function AnswerRow({
   };
   return (
     <>
-      <div className="mt-2 flex items-center gap-2" role="group" aria-label={t`Your answer`}>
-        <span className="text-xs text-muted-foreground">
+      <div className={mobile ? 'mt-4 grid grid-cols-2 gap-2' : 'mt-2 flex items-center gap-2'} role="group" aria-label={t`Your answer`}>
+        {!mobile && <span className="text-xs text-muted-foreground">
           <Trans>Going?</Trans>
-        </span>
+        </span>}
         {answers.map(({ value, label }) => (
           <Button
             key={value}
             size="sm"
-            variant={answer === value ? 'default' : 'outline'}
+            className={mobile && value === 'accepted' ? 'col-span-2' : undefined}
+            variant={answer === value || (mobile && answer === 'needs-action' && value === 'accepted') ? 'default' : 'outline'}
             aria-pressed={answer === value}
-            disabled={sending !== null}
+            disabled={sending !== null || (mobile && answer === value)}
             onClick={() => void send(value)}
             data-testid={`calendar-invite-${value}`}
           >
             {sending === value ? <Loader2 className="animate-spin" /> : answer === value && <Check />}
-            {label}
+            {mobile && value === 'accepted' && answer === value ? t`Accepted` : label}
           </Button>
         ))}
       </div>

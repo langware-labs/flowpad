@@ -41,6 +41,7 @@ import { FlowpadConnectionRow } from './connections-manager/flowpad-connection-r
 import { HarnessConnectionRows } from './connections-manager/harness-connection-rows';
 import { methodForOAuthFlow, SignInMethodIcon } from './connections-manager/sign-in-method';
 import { STATE_VISUAL } from './connections-manager/connection-state-visual';
+import { useMobileLayout } from '@src/hooks/use-mobile';
 import { useConnections } from '@src/hooks/use-connections';
 import { useRefreshStatusOnArrival } from '@src/components/status/use-status-record';
 import { openLlmSources } from './llm-sources/llm-sources-pointer';
@@ -298,6 +299,7 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
   selectedTypeid,
 }) => {
   const { t } = useLingui();
+  const mobile = useMobileLayout();
   const { timestamps: connectionTimestamps, record, forget } = useConnectionTimestamps();
 
   // Handle OAuth authentication success (auth completed, auto-attached)
@@ -673,7 +675,7 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
     <div className={cn('flex min-h-0 flex-col', className)} data-testid="connections-manager">
       {/* Same cap as the table, so Add connection lines up with the table's
           right edge instead of floating at the far side of the dock. */}
-      <div className="mb-4 flex max-w-5xl items-center gap-3">
+      <div className={cn('mb-4 flex max-w-5xl items-center gap-3', mobile && 'flex-wrap')}>
         {header && (
           <h2 className="text-xl font-semibold">
             <Trans>Connections</Trans>
@@ -749,7 +751,19 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
         )}
         {/* Capped: the columns are all short, so a full-width dock strands the
             status and the button metres away from the provider they belong to. */}
-        <Table className="max-w-5xl">
+        <Table
+          className={cn(
+            'max-w-5xl',
+            // Keep all six cells and the same permission-aware actions. On a phone each
+            // provider takes its own block, with the sign-in icon alongside its name.
+            mobile && [
+              'block [&_thead]:sr-only [&_tbody]:block',
+              '[&_tbody_tr]:grid [&_tbody_tr]:grid-cols-[minmax(0,1fr)_auto] [&_tbody_tr]:py-2',
+              '[&_td]:min-w-0 [&_td]:px-1 [&_td]:py-1 [&_td:nth-child(n+3)]:col-span-2',
+              '[&_td_div.flex]:flex-wrap [&_td_button]:min-h-11 [&_td_button]:min-w-11',
+            ],
+          )}
+        >
           <TableHeader>
             <TableRow>
               <TableHead className="w-[180px]">

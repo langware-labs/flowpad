@@ -3,6 +3,7 @@
  * left, the open run on the right; filters ride the URL (`?status=failed`,
  * `?trigger=<id>`), so "1 automation failing → see what went wrong" is a link.
  */
+import { useMobileLayout } from '@src/hooks/use-mobile';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { RunStatus } from '@sdk';
 import { useState } from 'react';
@@ -18,6 +19,7 @@ import { RunsList } from './RunsList';
 const STATUSES: Array<RunStatus | null> = [null, 'failed', 'skipped', 'running', 'succeeded'];
 
 export function RunsView({ route }: { route: AutomationsRoute }) {
+  const mobile = useMobileLayout();
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
   const [hideTests, setHideTests] = useState(false);
@@ -49,12 +51,12 @@ export function RunsView({ route }: { route: AutomationsRoute }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="automations-runs">
-      <header className="flex flex-wrap items-center gap-2 border-b border-border px-6 py-3">
+      <header className={mobile && route.run ? 'hidden' : 'flex flex-wrap items-center gap-2 border-b border-border px-6 py-3'}>
         <h2 className="mr-2 text-lg font-semibold">
           <Trans>Runs</Trans>
         </h2>
         <select
-          className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+          className={mobile ? 'h-11 max-w-full rounded-lg border bg-background px-2 text-sm' : 'h-8 rounded-md border border-input bg-background px-2 text-xs'}
           value={route.trigger ?? ''}
           onChange={(e) => go({ trigger: e.target.value || null, run: null })}
           data-testid="runs-filter-automation"
@@ -94,7 +96,7 @@ export function RunsView({ route }: { route: AutomationsRoute }) {
         </label>
       </header>
       <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(18rem,2fr)_3fr]">
-        <div className="min-h-0 overflow-auto border-r border-border">
+        <div className="min-h-0 overflow-auto border-r border-border" hidden={mobile && !!route.run}>
           {error ? (
             <p className="m-4 rounded border border-red-500/60 bg-red-500/10 px-3 py-2 text-sm">
               {errorMessage(error, t`Could not load runs`)}
@@ -118,7 +120,7 @@ export function RunsView({ route }: { route: AutomationsRoute }) {
             />
           )}
         </div>
-        <div className="min-h-0 overflow-auto">
+        <div className="min-h-0 overflow-auto" hidden={mobile && !route.run}>
           {route.run ? (
             <RunDetail runId={route.run} fallback={selected} />
           ) : (

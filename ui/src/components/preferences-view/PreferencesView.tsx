@@ -1,3 +1,4 @@
+import { useMobileLayout } from '@src/hooks/use-mobile';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
   instancePreferences,
@@ -62,6 +63,7 @@ function PrefRows({ infos }: { infos: PrefInfo[] }) {
  * resolves to its tab now), and every click only navigates.
  */
 export function PreferencesView() {
+  const mobile = useMobileLayout();
   const { navigation, currentDock } = useDockNavigation();
   const { t } = useLingui();
   const [query, setQuery] = useState('');
@@ -86,8 +88,18 @@ export function PreferencesView() {
           </p>
         </header>
 
-        <div className="flex gap-8">
-          <nav className="flex w-48 shrink-0 flex-col gap-1" aria-label={t`Preference groups`}>
+        {mobile && (
+          <div className="mb-4 flex flex-col divide-y">
+            <button className="min-h-11 text-start font-medium" onClick={() => navigation.openPage(PageId.HUB, ViewType.NOTIFICATIONS)}>
+              {t`Notifications`}
+            </button>
+            <button className="min-h-11 text-start font-medium" onClick={() => navigation.openCredentials()}>
+              {t`Connections`}
+            </button>
+          </div>
+        )}
+        <div className={mobile ? 'flex flex-col gap-4' : 'flex gap-8'}>
+          <nav className={mobile ? 'flex flex-wrap gap-1' : 'flex w-48 shrink-0 flex-col gap-1'} aria-label={t`Preference groups`}>
             <Input
               className="mb-3"
               value={query}
@@ -107,7 +119,7 @@ export function PreferencesView() {
                     setQuery('');
                     navigation.openPreferences(`${g.id}/${g.tabs[0].id}`);
                   }}
-                  className={`w-full rounded-md px-3 py-1.5 text-start text-sm font-medium ${
+                  className={`${mobile ? 'min-h-11' : 'w-full'} rounded-md px-3 py-1.5 text-start text-sm font-medium ${
                     current ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/50'
                   }`}
                 >
