@@ -20,6 +20,13 @@ def _read_existing_frontmatter(path: Path) -> dict:
         return {}
 
 
+class ResolvedPath(str):
+    """A path another ``FSRef`` already resolved (a scan child's candidate line): ``FSRef`` keeps
+    it as it is, since resolving again costs a disk call per folder in the path."""
+
+    __slots__ = ()
+
+
 class FSRef:
     """Lightweight file/folder reference.
 
@@ -39,7 +46,7 @@ class FSRef:
         json_path: str | None = None,
         layout: "Layout | None" = None,
     ) -> None:
-        self._path = Path(path).resolve()
+        self._path = Path(path) if isinstance(path, ResolvedPath) else Path(path).resolve()
         self._read_only_flag: bool = read_only
         self._parent: "FSRef | None" = parent
         self._record_type: "RecordType | None" = record_type
