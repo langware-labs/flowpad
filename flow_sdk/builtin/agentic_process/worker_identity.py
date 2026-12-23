@@ -26,7 +26,9 @@ from typing import TYPE_CHECKING, NamedTuple
 import psutil
 
 from flow_sdk.instance_settings import ENV_FLOW_INSTANCE, get_instance_settings
+from flow_sdk.instances.liveness import BACKEND_MARKER
 from flow_sdk.instances.procs import terminate_tree
+from flow_sdk.utils.environment import WORKER_ENV
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process import AgenticProcess
@@ -97,6 +99,29 @@ def identify(pid: int, of: str | None = None) -> dict | None:
 def alive(ident: dict | None) -> bool:
     """The saved worker itself still runs (not a reused pid)."""
     return bool(ident) and _same(ident["pid"], ident["started_at"]) is not None
+
+
+def _is_backend(p: psutil.Process) -> bool:
+    try:
+        return BACKEND_MARKER in " ".join(p.cmdline())
+    except psutil.Error:
+        return False
+
+
+def running(of: str) -> bool:
+    """A worker of session *of* runs, whichever instance started it: a process with the session's marker, under a
+    backend without it. What a closed session left behind has the marker too, but no backend above it."""
+    def of_session(p: psutil.Process) -> bool:
+        env = _env(p)
+        return env.get(WORKER_ENV) == "1" and env.get(MARKER_ENV) == of
+
+    for p in psutil.process_iter():
+        try:
+            if of_session(p) and any(_is_backend(above) and not of_session(above) for above in p.parents()):
+                return True
+        except psutil.Error:
+            continue
+    return False
 
 
 def _get_parent_process_id(p: psutil.Process, start_of: dict[int, float]) -> int:

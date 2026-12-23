@@ -15,7 +15,7 @@
 # uses 5000 (macOS AirPlay).
 #
 # Usage:
-#   scripts/instance_ctl.sh launch <name> [--email E] [--password P] [--hub URL] [--no-signup] [--no-signup]
+#   scripts/instance_ctl.sh launch <name> [--email E] [--password P] [--hub URL] [--no-signup] [--keep]
 #   scripts/instance_ctl.sh kill   <name> [--keep-env | --purge]
 #   scripts/instance_ctl.sh status [<name>]
 #   scripts/instance_ctl.sh list
@@ -25,6 +25,10 @@
 # commands run against that instance target it: `FLOW_INSTANCE=<name> flow ...`
 # (reads ~/.flow/instances/<name>/server.json). Spawned agentic workers inherit
 # FLOW_INSTANCE from the backend automatically.
+#
+# An instance that a Flowpad session launches ends itself once that session is over and nobody used
+# it for hours (flow_sdk/instances/unused.py); its data stays, and `launch` brings it back. One that
+# a person launches, or any with --keep, runs until `kill`: use --keep for an instance you hand over.
 #
 set -euo pipefail
 
@@ -107,8 +111,10 @@ require_npm() { command -v npm >/dev/null 2>&1 || die "npm not found on PATH"; }
 # shell. With MINIHUB_RELOAD=False the backend is a single process (no uvicorn
 # reloader fork), so PID + port-based kill is enough — we don't need a process
 # group. Echoes the child PID.
+# What it starts is no worker of the session that launches it, nor is anyone in a terminal there.
 spawn_detached() {
   local logfile="$1"; shift
+  set -- env -u FLOWPAD_WORKER -u FLOWPAD_WORKER_OF "$@"
   if command -v setsid >/dev/null 2>&1; then
     setsid "$@" >"$logfile" 2>&1 < /dev/null &
   else
@@ -124,7 +130,8 @@ spawn_detached() {
 #   * it is not on the protected list (long-lived instances),
 #   * no live process carries FLOW_INSTANCE=<name> in its environment
 #     (ownership check — port checks lie once the 500X/600X band is recycled),
-#   * no file under its data dir was touched within the age window (1 day),
+#   * no file under its data dir was touched within the age window (1 day; 7 for
+#     one that ended itself: nobody said it was finished),
 #   * no git repo in its workspace has uncommitted changes (kept, and said so).
 # The instance dir holds everything: DB, records, its projects (workspace/),
 # workspaces/ and user-scope assets (home/). Pre-move instances also left
@@ -135,11 +142,11 @@ spawn_detached() {
 PROTECTED_INSTANCES="${PROTECTED_INSTANCES:-prod oss dev-1 dev-2}"
 
 cmd_gc() {
-  local yes=0 age_days=1
+  local yes=0 age_days=1 ended_days=7
   while [ $# -gt 0 ]; do
     case "$1" in
       --yes) yes=1; shift;;
-      --age) age_days="$2"; shift 2;;
+      --age) age_days="$2"; ended_days="$2"; shift 2;;
       *) die "unknown gc flag: $1";;
     esac
   done
@@ -160,7 +167,7 @@ cmd_gc() {
   # delete loop split it on spaces and `rm -rf`'d the FIRST word — the real
   # `prod` instance, database included. `launch` runs `cmd_gc --yes`, so it
   # happened with no prompt.
-  local candidates=() count=0 d name
+  local candidates=() count=0 d name days
   for d in "$root"/*/; do
     [ -d "$d" ] || continue
     name="$(basename "$d")"
@@ -172,7 +179,9 @@ cmd_gc() {
     esac
     in_list "$name" "$PROTECTED_INSTANCES" && continue
     [[ "$ps_env_dump" =~ (^|[[:space:]])FLOW_INSTANCE=$name([[:space:]]|$) ]] && continue
-    [ -n "$(find "$d" -type f -mtime "-$age_days" -print -quit 2>/dev/null)" ] && continue
+    days="$age_days"
+    grep -q '"ended_at": *"' "$(registry "$name")" 2>/dev/null && days="$ended_days"
+    [ -n "$(find "$d" -type f -mtime "-$days" -print -quit 2>/dev/null)" ] && continue
     if has_dirty_repo "$d/workspace" || has_dirty_repo "$(legacy_workspace "$name")"; then
       log "gc: keeping '$name' — a repo in its workspace has uncommitted changes"
       continue
@@ -260,13 +269,14 @@ cmd_launch() {
   local name="${1:-}"; shift || true
   [ -n "$name" ] || die "launch needs an instance name, e.g. 'launch dev-1'"
 
-  local email="" password="" hub="$HUB_URL_DEFAULT" own_signin=0
+  local email="" password="" hub="$HUB_URL_DEFAULT" own_signin=0 keep=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --email)    email="$2"; shift 2;;
       --password) password="$2"; shift 2;;
       --hub)      hub="$2"; shift 2;;
       --no-signup) own_signin=1; shift;;
+      --keep)     keep=1; shift;;
       *) die "unknown flag: $1";;
     esac
   done
@@ -297,6 +307,13 @@ cmd_launch() {
   # tab) must still reach it. Scanning from the name's preferred port again moved a relaunched
   # instance down to any lower port a sibling had freed in the meantime.
   local prev_fe="" prev_be=""
+  # The session whose end lets this instance end itself; "" = none, it runs until `kill`. An agent that
+  # relaunches such an instance does not take it over.
+  local owner=""
+  if [ "$keep" = 0 ] && [ "${FLOWPAD_WORKER:-}" = 1 ] && ! in_list "$name" "$PROTECTED_INSTANCES" \
+    && ! grep -q '"owner_session": *""' "$(registry "$name")" 2>/dev/null; then
+    owner="${FLOWPAD_WORKER_OF:-}"
+  fi
   if [ -f "$(registry "$name")" ]; then
     prev_fe="$(registry_port "$name" frontend)"
     prev_be="$(registry_port "$name" backend)"
@@ -414,6 +431,7 @@ EOF
   cat > "$(registry "$name")" <<EOF
 {
   "name": "$name",
+  "owner_session": "$owner",
   "frontend_port": $fe_port,
   "backend_port": $be_port,
   "hub_url": "$hub",
@@ -455,6 +473,7 @@ EOF
   echo "    Frontend : http://localhost:$fe_port"
   echo "    Backend  : http://localhost:$be_port  (instance=$name, user=$email)"
   echo "    Stop with: scripts/instance_ctl.sh kill $name"
+  [ -z "$owner" ] || echo "    Ends itself when this session is over and nobody used it for hours (launch --keep: never)"
 }
 
 # ---------------------------------------------------------------------------
@@ -664,7 +683,7 @@ main() {
     gc)     cmd_gc     "$@";;
     *) cat >&2 <<EOF
 usage:
-  scripts/instance_ctl.sh launch <name> [--email E] [--password P] [--hub URL]
+  scripts/instance_ctl.sh launch <name> [--email E] [--password P] [--hub URL] [--no-signup] [--keep]
   scripts/instance_ctl.sh kill   <name> [--keep-env | --purge]
   scripts/instance_ctl.sh restart-backend <name>
   scripts/instance_ctl.sh status [<name>]

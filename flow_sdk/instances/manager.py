@@ -229,7 +229,11 @@ def _resolve(
         )
 
     if state is InstanceState.STALE and rec.kind is not InstanceKind.HUB_UI:
-        warnings.append("no live owned processes — reap or relaunch")
+        warnings.append(
+            f"ended itself {rec.ended_at}, unused and its session over — launch brings it back"
+            if rec.ended_at
+            else "no live owned processes — reap or relaunch"
+        )
 
     return InstanceStatus(
         name=name,
