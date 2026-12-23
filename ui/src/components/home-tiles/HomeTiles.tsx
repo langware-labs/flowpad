@@ -1,4 +1,4 @@
-import { Agent, Deployment, isHubOnly, WebApp, type APIEntity, type Project, type QueryRequest } from '@sdk';
+import { Agent, dataContext, Deployment, WebApp, type APIEntity, type Project, type QueryRequest } from '@sdk';
 import { useAuth, useEntitiesQuery } from '@sdk/react/hooks';
 import { useQuery } from '@tanstack/react-query';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -154,7 +154,7 @@ function useHubRows<T extends APIEntity<T>>(own: QueryRequest, read: () => Promi
   // Gated like `useIssues`: signed out (or private), there is no hub to ask.
   const { available } = useMembershipAvailability();
   const { cloudUser } = useAuth();
-  const onHub = isHubOnly();
+  const onHub = !dataContext.caps.localFiles;
   const { data: live } = useEntitiesQuery<T>(own, { enabled: available && onHub });
   const reading = available && !onHub;
   const { data, isError, refetch } = useQuery({

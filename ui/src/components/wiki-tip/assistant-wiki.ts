@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { dataManager, FLOWPAD_ASSISTANT_PROJECT_UNAME, Project, TypeId } from '@sdk';
+import { dataContext, dataManager, FLOWPAD_ASSISTANT_PROJECT_UNAME, Project, TypeId } from '@sdk';
 import { useAfterNavigation, useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 
@@ -52,7 +52,7 @@ export function useAssistantWikiSpace(): string | undefined {
   const [space, setSpace] = useState<string | undefined>(undefined);
   const [attempt, setAttempt] = useState(0);
   useAfterNavigation(() => {
-    if (!isHubOnly() && !space) setAttempt((n) => n + 1);
+    if (dataContext.caps.localFiles && !space) setAttempt((n) => n + 1);
   });
   useEffect(() => {
     // The hub backend has no assistant project, so the lookup can only 404

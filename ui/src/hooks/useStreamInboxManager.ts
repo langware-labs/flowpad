@@ -1,4 +1,4 @@
-import { ConnectionManager, dataManager, hubModeReady, StreamInboxManager, isHubOnly, TypeId } from '@sdk';
+import { ConnectionManager, dataContext, dataManager, hubModeReady, StreamInboxManager, isHubOnly, TypeId } from '@sdk';
 import { useAfterNavigation, useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { useEffect, useRef, useState } from 'react';
 import { useEntity } from './entity-hooks/useEntity';
@@ -30,7 +30,7 @@ export function useStreamInboxManager(): { unread: number; unclassified: number 
   // The count's row was not answered: asked for again on the next page.
   const [attempt, setAttempt] = useState(0);
   useAfterNavigation(() => {
-    if (!isHubOnly() && !uuid) setAttempt((n) => n + 1);
+    if (dataContext.caps.localFiles && !uuid) setAttempt((n) => n + 1);
   });
 
   useEffect(() => {
