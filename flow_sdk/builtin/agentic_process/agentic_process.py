@@ -6868,12 +6868,15 @@ class AgenticProcess(Entity):
     #: Worker-section snapshot fields that describe the ACTIVE TRANSPORT, not
     #: user launch config. PTY⇄CLI switches intentionally change them without
     #: requiring a restart (codex: interactive TUI runs without ``--json`` /
-    #: ``--ephemeral``), so BOTH restart comparators — the ``_restart_snapshot``
-    #: hash behind ``restart_required`` and the ``_diff_snapshot_fields`` diff
-    #: behind ``restart-info`` — must ignore them, or a transport switch lights
+    #: ``--ephemeral``; claude: without ``--output-format`` / ``--verbose``),
+    #: so BOTH restart comparators — the ``_restart_snapshot`` hash behind
+    #: ``restart_required`` and the ``_diff_snapshot_fields`` diff behind
+    #: ``restart-info`` — must ignore them, or a transport switch lights
     #: a phantom restart glow (QA issue R03). Kept beside the snapshot builders
     #: so a new transport-derived field is added here, not inside a comparator.
-    TRANSPORT_DERIVED_WORKER_FIELDS: ClassVar[frozenset[str]] = frozenset({"ephemeral", "json_stream"})
+    TRANSPORT_DERIVED_WORKER_FIELDS: ClassVar[frozenset[str]] = frozenset(
+        {"ephemeral", "json_stream", "output_format", "verbose"}
+    )
 
     @classmethod
     def _comparable_restart_payload(cls, payload: dict[str, Any] | None) -> dict[str, Any]:
