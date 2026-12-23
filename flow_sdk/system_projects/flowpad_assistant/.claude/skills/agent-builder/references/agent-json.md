@@ -32,8 +32,10 @@ put the boundary in the prompt (and `permission_mode`) instead.
 | `description` | One line on the card: what the agent is for | yes | all |
 | `avatar` | An emoji or an image file name in the folder | yes | all |
 | `color` | Avatar background, a hex from the palette | yes | all |
-| `worker_type` | `claude`, `codex` or `copilot` — set it here; in the app it is changed per deployment (`references/screens.md` → *Change its worker*) | yes | all |
+| `worker_type` | `claude`, `codex` or `copilot` — set it here, or in the app under **Settings › Harness** (`references/screens.md` → *Change its worker*) | yes | all |
 | `model` | `sm` / `md` / `lg`, or a concrete model id | yes | all |
+| `provider` | Whose models it runs on: `anthropic`, `openai`, `openrouter` or `vertex`. The worker must be able to call it. Leave it out for whatever pays on that machine | yes | all |
+| `enforced` | Which of `worker_type`, `model` and `provider` whoever runs it cannot change (`["model"]`), a deployment included. A field left out of the list is a recommendation | yes | all |
 | `permission_mode` | Leave it out. A chat worker runs headless: anything but the default (`bypassPermissions`) denies every tool call, `flow show` included, because nobody can approve it | yes | all |
 | `effort` | Reasoning effort for the worker | yes | all |
 | `enabled` | `false` refuses every launch — a kill switch | yes | all |

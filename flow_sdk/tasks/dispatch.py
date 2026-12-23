@@ -186,18 +186,19 @@ async def _run_for(task, name: str, spec):
         "instructions": "\n\n".join(p for p in (prompt, ownership) if p),
         "launched_by_agent": getattr(agent, "name", "") or "",
     }
+    from flow_sdk.builtin.agent_run import create_agentic_process_from_agent, harness_context  # noqa: PLC0415
+
     if staff is not None:
         # The staff member is a Flowpad agent of the creator's project: it runs as itself — its worker,
         # options, system prompt and MCP servers — through no placement (``create_agentic_process_from_agent``).
-        from flow_sdk.builtin.agent_run import create_agentic_process_from_agent  # noqa: PLC0415
-
         process = await create_agentic_process_from_agent(staff, "", **run, context_data=context_data)
-    else:
+    else:  # it runs as the creator does: its worker, options, and what it enforces
+        options = agent.to_agent_options() if agent is not None else None
         process = AgenticProcess(
             **run,
             worker_type=worker_type_value(agent.worker_type) if agent is not None else None,
-            cli_config=agent.to_agent_options().to_json() if agent is not None else {},
-            context_data=context_data,
+            cli_config=options.to_json() if options is not None else {},
+            context_data={**context_data, **(harness_context(agent, options.model) if options is not None else {})},
         )
     # A task run never runs staff of its own, and always has the task-management skill.
     process.cli_config = {k: v for k, v in (process.cli_config or {}).items() if k != "agents_json"}

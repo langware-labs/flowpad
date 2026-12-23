@@ -622,7 +622,9 @@ def _matches_preference(endpoint, source: LLMSource, preferred: str) -> bool:
     return endpoint.kind == LLMEndpointKind.API_KEY and endpoint.provider == preferred
 
 
-def _apply_preference(candidates: list[Candidate], cap, worker_type: str) -> list[Candidate]:
+def _apply_preference(
+    candidates: list[Candidate], cap, worker_type: str, scope: LLMScope = LLMScope()
+) -> list[Candidate]:
     """Rung 3 -- the user's stated preference -- rendered ONTO the list, the same way
     ``_apply_constraint`` renders rungs 1 and 2.
 
@@ -647,9 +649,16 @@ def _apply_preference(candidates: list[Candidate], cap, worker_type: str) -> lis
     and the preference is not cleared -- it is a stored choice that becomes live again the
     moment the box signs in, and rewriting it on a transient sign-out would silently
     discard a decision the user made.
+
+    Nor is one that names a source the agent's enforced provider rules out: two rules that each
+    refuse the other's source would leave nothing to spend, and the agent's is the one that holds.
     """
     preferred = _preferred(cap)
     if not preferred:
+        return candidates
+    if scope.agent_provider_enforced and not any(
+        _matches_preference(*c, preferred) and payer_of(c.endpoint) == scope.agent_provider for c in candidates
+    ):
         return candidates
     if preferred == LMApiProvider.FLOWPAD.value and not _hub_spendable():
         return candidates
@@ -663,7 +672,7 @@ def _apply_preference(candidates: list[Candidate], cap, worker_type: str) -> lis
     ]
 
 
-def _payer(endpoint: "LLMEndpoint") -> str:
+def payer_of(endpoint: "LLMEndpoint") -> str:
     """Whose models an endpoint runs on: a login's vendor, a key's provider, a budget's real payer (the binding the
     hub pushed names it; else the listing row, which carries the root's)."""
     from flow_sdk.builtin.llm_endpoint import LLMEndpointKind  # noqa: PLC0415
@@ -691,7 +700,7 @@ def _apply_agent_provider(candidates: list[Candidate], scope: LLMScope) -> list[
         why = f"this agent runs only on {scope.agent_provider}"
         return [
             c
-            if _payer(c.endpoint) == scope.agent_provider
+            if payer_of(c.endpoint) == scope.agent_provider
             else Candidate(c.endpoint, c.source.ineligible(why, LLMSourceRefusal.PINNED_ELSEWHERE))
             for c in candidates
         ]
@@ -699,7 +708,7 @@ def _apply_agent_provider(candidates: list[Candidate], scope: LLMScope) -> list[
         return candidates
     return [
         Candidate(c.endpoint, c.source.model_copy(update={"rank": -1, "origin": LLMSourceOrigin.AGENT}))
-        if c.source.eligible and _payer(c.endpoint) == scope.agent_provider
+        if c.source.eligible and payer_of(c.endpoint) == scope.agent_provider
         else c
         for c in candidates
     ]
@@ -724,7 +733,7 @@ def _overlay(
     if constraint is not None:
         ranked = _apply_constraint(candidates, *constraint, _hub_has_token())
     else:
-        ranked = _apply_preference(candidates, cap, worker_type)
+        ranked = _apply_preference(candidates, cap, worker_type, scope)
     return sorted(_apply_agent_provider(ranked, scope), key=lambda c: c.source.rank)
 
 
@@ -814,10 +823,10 @@ async def llm_picker_view(worker_type: str, scope: LLMScope = LLMScope()) -> Pic
     spawn in the same scope gets — including a project pin, which the offer list cannot show
     because an offer is judged on its own credential alone.
     """
-    return await picker_view_for(worker_type, await resolve_constraint(scope))
+    return await picker_view_for(worker_type, await resolve_constraint(scope), scope)
 
 
-async def picker_view_for(worker_type: str, constraint: Constraint | None) -> PickerView:
+async def picker_view_for(worker_type: str, constraint: Constraint | None, scope: LLMScope = LLMScope()) -> PickerView:
     """:func:`llm_picker_view` for a constraint that has already been resolved.
 
     The batch form. ``resolve_constraint`` is a project lookup and does not depend on the harness, so
@@ -827,7 +836,7 @@ async def picker_view_for(worker_type: str, constraint: Constraint | None) -> Pi
     inventory, cap = await _inventory(worker_type)
     if not inventory:
         return PickerView([], None, "")
-    overlaid = _overlay(inventory, cap, worker_type, constraint)
+    overlaid = _overlay(inventory, cap, worker_type, constraint, scope)
     chosen = pick_llm_candidate(overlaid)
     code, named = ("", None) if chosen else _blocked(overlaid, worker_type)
     return PickerView(

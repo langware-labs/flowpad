@@ -25,6 +25,13 @@ import {
 
 const POLL_MS = 3000;
 
+const isLinked = async (source: DataSource) => (await source.step('connected')).exit_code === ExitCode.OK;
+
+/** The person left before the bot was seen linked. Asked once more: a link made since the last look is kept. */
+async function removeUnlinked(source: DataSource) {
+  if (!(await isLinked(source))) await source.delete();
+}
+
 /** What the bot's connect step shows a person (`SetupShown`). */
 interface Shown {
   link?: string;
@@ -56,15 +63,17 @@ export function AgentConnectDialog({
   // Made on Connect; removed again when the person leaves before it is linked.
   const source = useRef<DataSource | null>(null);
   const linked = useRef(false);
+  const left = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
-  useEffect(
-    () => () => {
-      if (!linked.current) void source.current?.delete().catch(() => undefined);
-    },
-    [],
-  );
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+      if (source.current && !linked.current) void removeUnlinked(source.current).catch(() => undefined);
+    };
+  }, []);
 
   const connect = async () => {
     // Opened in the click, sent on after the call: a window opened after an await is eaten by popup blockers.
@@ -81,6 +90,10 @@ export function AgentConnectDialog({
           owner: agent.typeId.toString(),
         });
         await made.save();
+        if (left.current) {
+          tab?.close();
+          return await made.delete();
+        }
         source.current = made;
       }
       const answer = await source.current.step('connect');
@@ -98,8 +111,7 @@ export function AgentConnectDialog({
   };
 
   const check = useCallback(async () => {
-    const answer = await source.current?.step('connected');
-    if (answer?.exit_code !== ExitCode.OK || linked.current) return;
+    if (!source.current || !(await isLinked(source.current)) || linked.current) return;
     linked.current = true;
     onCloseRef.current();
   }, []);
@@ -117,6 +129,7 @@ export function AgentConnectDialog({
         owner={agent.typeId}
         initial={own}
         variant="channel"
+        focus={option.field}
       />
     );
 

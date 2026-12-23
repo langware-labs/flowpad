@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { dataContext } from '@sdk';
 import { credentialsService, Project, type Agent } from '@sdk';
 
@@ -57,7 +57,14 @@ export function useAgentSecrets(agent: Agent | null): AgentSecrets {
   const [rows, setRows] = useState<SecretRow[] | null>(null);
   const [setNames, setSetNames] = useState<Set<string>>(new Set());
 
+  // Read by what is required NOW, and only the newest read is shown: a caller that just added one holds a `reload`
+  // from before it, whose answer would hide the added row.
+  const wanted = useRef({ project, required });
+  wanted.current = { project, required };
+  const reads = useRef(0);
   const reload = useCallback(async () => {
+    const { project, required } = wanted.current;
+    const read = ++reads.current;
     if (!project || required.length === 0) {
       setRows([]);
       return;
@@ -71,13 +78,14 @@ export function useAgentSecrets(agent: Agent | null): AgentSecrets {
             .then(projectCredentials)
             .catch(() => null),
     ]);
+    if (read !== reads.current) return;
     setSetNames(new Set(names));
     setRows(secretRows(required, declared, names));
-  }, [project, required]);
+  }, []);
 
   useEffect(() => {
     void reload();
-  }, [reload]);
+  }, [reload, project, required]);
 
   return { project, rows, setNames, reload };
 }

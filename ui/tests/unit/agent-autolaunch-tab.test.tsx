@@ -149,6 +149,27 @@ describe('AgentAutoLaunchTab', () => {
     expect(await rowMenu(rows[0])).toHaveTextContent('Resume');
   });
 
+  it('sharing that could not be read is said, never shown as off', async () => {
+    vi.spyOn(dataManager, 'callAction').mockRejectedValue(new Error('offline'));
+    render(tab());
+    expect(await screen.findByTestId('agent-autolaunch-unread')).toHaveTextContent('Try again');
+    expect(screen.queryByTestId('agent-autolaunch-allow')).toBeNull();
+  });
+
+  it('cannot be turned on before what visitors already hold is known: the grant is written whole', async () => {
+    llmEndpoints.current = [{ id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', enabled: true, isAllowedAction: () => true }];
+    let answer: (grant: unknown) => void = () => undefined;
+    vi.spyOn(dataManager, 'callAction').mockImplementation((info) =>
+      info.fullActionUrl.endsWith('/public_deployments')
+        ? Promise.resolve({ settings: null, codes: [], deployments: [] })
+        : new Promise((resolve) => (answer = resolve)),
+    );
+    render(tab());
+    expect(await screen.findByTestId('agent-autolaunch-allow')).toBeDisabled();
+    answer({ audience: 'visitor', roles: ['reader'] });
+    await waitFor(() => expect(screen.getByTestId('agent-autolaunch-allow')).toBeEnabled());
+  });
+
   it('an unused code has only Revoke to offer', async () => {
     render(tab());
     const unused = await screen.findByTestId('agent-invite-unused');

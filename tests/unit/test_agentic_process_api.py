@@ -213,6 +213,7 @@ async def test_fork_action_creates_sibling_with_fork_session_id():
         workdir="/project",
         worker_type=source.worker_type,
         cli_config=source.cli_config,
+        context_data={},
         project_id=None,
         visible=False,
         pty_mode=True,
@@ -246,6 +247,7 @@ async def test_fork_action_visible_false_by_default():
         workdir="/project",
         worker_type=source.worker_type,
         cli_config=source.cli_config,
+        context_data={},
         project_id=None,
         visible=False,
         pty_mode=True,
@@ -278,6 +280,7 @@ async def test_fork_action_visible_true_when_passed():
         workdir="/project",
         worker_type=source.worker_type,
         cli_config=source.cli_config,
+        context_data={},
         project_id=None,
         visible=True,
         pty_mode=True,
@@ -306,6 +309,7 @@ async def test_fork_action_propagates_project_id():
         workdir="/project",
         worker_type=source.worker_type,
         cli_config=source.cli_config,
+        context_data={},
         project_id="proj-xyz",
         visible=False,
         pty_mode=True,
@@ -492,11 +496,13 @@ async def test_run_returns_the_failed_turn_instead_of_raising():
     async def _noop(*_a, **_k):
         return _Ok(data={})
 
-    with patch.object(AgenticProcess, "start_pty", new_callable=AsyncMock, side_effect=_noop), \
-         patch.object(AgenticProcess, "exit", new_callable=AsyncMock, side_effect=_noop), \
-         patch.object(AgenticProcess, "send", new_callable=AsyncMock), \
-         patch.object(AgenticProcess, "wait", new_callable=AsyncMock), \
-         patch.object(AgenticProcess, "fetch_worker_status", return_value=WorkerStatus.ERROR):
+    with (
+        patch.object(AgenticProcess, "start_pty", new_callable=AsyncMock, side_effect=_noop),
+        patch.object(AgenticProcess, "exit", new_callable=AsyncMock, side_effect=_noop),
+        patch.object(AgenticProcess, "send", new_callable=AsyncMock),
+        patch.object(AgenticProcess, "wait", new_callable=AsyncMock),
+        patch.object(AgenticProcess, "fetch_worker_status", return_value=WorkerStatus.ERROR),
+    ):
         # The PTY path is the one the patches above stand in for. Without pty_mode=True, run() takes the
         # headless default and spawns a REAL worker none of these patches reach.
         answer = await AgenticProcess.run("do it", workdir="/tmp", pty_mode=True)

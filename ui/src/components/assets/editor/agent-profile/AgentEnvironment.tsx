@@ -21,6 +21,12 @@ import { SettingsLine } from '@src/components/settings/settings-card';
 import { type DeclaredCredential, placedOn, type Placed, projectCredentials, type SecretRow } from './project-secrets';
 import type { AgentSecrets } from './use-agent-secrets';
 
+/** What to do with a variable whose value the project already holds, for another of its agents. */
+enum HeldValue {
+  Use = 'use',
+  Replace = 'replace',
+}
+
 interface AgentEnvironmentProps {
   agent: Agent;
   /** `useAgentSecrets(agent)`, held by the editor so the Settings tab's badge counts before it is opened. */
@@ -41,18 +47,23 @@ export function AgentEnvironment({ agent, secrets, onRequire }: AgentEnvironment
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [typed, setTyped] = useState<Record<string, string>>({});
-  // After a value changed: which machines get it.
-  const [changed, setChanged] = useState<{ name: string; vars: string[] } | null>(null);
+  // After a value changed, or a variable was added: which machines get it. `machines`: 0 when that was not read.
+  const [changed, setChanged] = useState<Pick<MachinesDialogProps, 'name' | 'vars' | 'machines' | 'added'> | null>(
+    null,
+  );
 
-  const readPlaced = useCallback(async () => {
-    const cloud = (await agent.deployments()).filter((d) => !d.isLocal);
-    return placedOn(rows ?? [], await Promise.all(cloud.map((d) => d.secretsInventory())));
-  }, [agent, rows]);
+  const readPlaced = useCallback(
+    async (of: SecretRow[]) => {
+      const cloud = (await agent.deployments()).filter((d) => !d.isLocal);
+      return placedOn(of, await Promise.all(cloud.map((d) => d.secretsInventory())));
+    },
+    [agent],
+  );
 
   useEffect(() => {
     if (!rows || rows.length === 0) return;
     let alive = true;
-    void readPlaced()
+    void readPlaced(rows)
       .then((now) => alive && setPlaced(now))
       .catch(() => {});
     return () => {
@@ -61,11 +72,12 @@ export function AgentEnvironment({ agent, secrets, onRequire }: AgentEnvironment
   }, [readPlaced, rows]);
 
   /** Ask which machines get a new value. They are read again: the agent may have been deployed since this opened. */
-  const askWhichMachines = async (row: SecretRow, vars: string[]) => {
+  const askWhichMachines = async (row: SecretRow, vars: string[], added = false) => {
     // Unread is not "none": asking once too often is better than a machine left on the old value.
-    const now = await readPlaced().catch(() => null);
-    if (now) setPlaced(now);
-    if (!now || (now[row.name]?.of ?? 0) > 0) setChanged({ name: row.name, vars });
+    const now = await readPlaced([row]).catch(() => null);
+    if (now) setPlaced((all) => ({ ...all, ...now }));
+    const machines = now?.[row.name]?.of ?? 0;
+    if (!now || machines > 0) setChanged({ name: row.name, vars, machines, added });
   };
 
   const act = async (key: string, run: () => Promise<unknown>) => {
@@ -104,12 +116,13 @@ export function AgentEnvironment({ agent, secrets, onRequire }: AgentEnvironment
       if (values.length > 0) await askWhichMachines(row, values);
     });
 
-  /** A variable the agent did not have: its value in the project's store, its credential, then the agent's need. */
-  const add = async (name: string, value: string) => {
-    if (!project || !onRequire) return;
-    // The project may hold it already, for another of its agents.
-    const held = await project.secretNames();
-    await project.setSecret(name, value, held.includes(name));
+  /** A variable the agent did not have: its value in the project's store, its credential, then the agent's need.
+   *  False, with nothing written, when the project holds a value for it and the person has not said what to do. */
+  const add = async (name: string, value: string, asHeld?: HeldValue) => {
+    if (!project || !onRequire) return true;
+    const held = (await project.secretNames()).includes(name);
+    if (held && !asHeld) return false;
+    if (!held || asHeld === HeldValue.Replace) await project.setSecret(name, value, held);
     const declared = projectCredentials(await credentialsService.status(project.id));
     let credential = declared.find((c) => c.vars.includes(name));
     if (!credential) {
@@ -122,7 +135,8 @@ export function AgentEnvironment({ agent, secrets, onRequire }: AgentEnvironment
     }
     if (!(await onRequire(credential))) throw new Error(t`The agent could not be saved.`);
     await reload();
-    await askWhichMachines({ ...credential, status: 'set' }, [name]);
+    await askWhichMachines({ ...credential, status: 'set' }, [name], true);
+    return true;
   };
 
   const copyMine = (row: SecretRow) =>
@@ -244,15 +258,7 @@ export function AgentEnvironment({ agent, secrets, onRequire }: AgentEnvironment
           onAdd={onRequire && project ? add : undefined}
         />
       )}
-      {changed && project && (
-        <MachinesDialog
-          project={project}
-          name={changed.name}
-          vars={changed.vars}
-          machines={placed[changed.name]?.of ?? 0}
-          onClose={() => setChanged(null)}
-        />
-      )}
+      {changed && project && <MachinesDialog project={project} {...changed} onClose={() => setChanged(null)} />}
     </div>
   );
 }
@@ -263,11 +269,13 @@ interface MachinesDialogProps {
   vars: string[];
   /** How many the agent has; 0 when that could not be read. */
   machines: number;
+  /** The agent did not have this variable: its machines run without it, not on an old value. */
+  added?: boolean;
   onClose: () => void;
 }
 
 /** A value changed: re-place it on every machine (paused ones at their next start), or only on new ones. */
-export function MachinesDialog({ project, name, vars, machines, onClose }: MachinesDialogProps) {
+export function MachinesDialog({ project, name, vars, machines, added, onClose }: MachinesDialogProps) {
   const { t } = useLingui();
   const [busy, setBusy] = useState(false);
   const pick = async (scope: 'all' | 'new') => {
@@ -289,13 +297,17 @@ export function MachinesDialog({ project, name, vars, machines, onClose }: Machi
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent data-testid="agent-env-machines-dialog">
         <DialogHeader>
-          <DialogTitle>{t`New value for ${name}. Which machines get it?`}</DialogTitle>
+          <DialogTitle>
+            {added ? t`${name} was added. Which machines get it?` : t`New value for ${name}. Which machines get it?`}
+          </DialogTitle>
           <DialogDescription>
-            {machines === 0
-              ? t`Its machines may have the old value. Paused ones get it when they next start.`
-              : machines === 1
-                ? t`1 machine has the old value. A paused one gets it when it next starts.`
-                : t`${machines} machines have the old value. Paused ones get it when they next start.`}
+            {added
+              ? t`The machines it already runs on do not have it. Paused ones get it when they next start.`
+              : machines === 0
+                ? t`Its machines may have the old value. Paused ones get it when they next start.`
+                : machines === 1
+                  ? t`1 machine has the old value. A paused one gets it when it next starts.`
+                  : t`${machines} machines have the old value. Paused ones get it when they next start.`}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="gap-2">
@@ -329,7 +341,8 @@ function AddVariable({
   first: boolean;
   /** Variables listed already: changed on their own row. */
   taken: string[];
-  onAdd?: (name: string, value: string) => Promise<void>;
+  /** Answers false, with nothing written, when the project already holds a value for it. */
+  onAdd?: (name: string, value: string, asHeld?: HeldValue) => Promise<boolean>;
 }) {
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
@@ -337,13 +350,16 @@ function AddVariable({
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The name the project already holds a value for: the person says which value the agent gets.
+  const [held, setHeld] = useState<string | null>(null);
   const close = () => {
     setOpen(false);
     setName('');
     setValue('');
     setError(null);
+    setHeld(null);
   };
-  const save = async () => {
+  const save = async (asHeld?: HeldValue) => {
     const key = name.trim();
     if (!onAdd || busy || !key || !value) return;
     if (!VARIABLE_RE.test(key)) return setError(t`Letters, digits and _ only, not starting with a digit.`);
@@ -351,8 +367,8 @@ function AddVariable({
     setBusy(true);
     setError(null);
     try {
-      await onAdd(key, value);
-      close();
+      if (await onAdd(key, value, asHeld)) close();
+      else setHeld(key);
     } catch (e) {
       setError(errorMessage(e, t`It failed.`));
     } finally {
@@ -378,7 +394,10 @@ function AddVariable({
             placeholder={t`NAME`}
             aria-label={t`Name`}
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              setHeld(null);
+            }}
             data-testid="agent-env-add-name"
           />
           <Input
@@ -392,14 +411,42 @@ function AddVariable({
             onChange={(e) => setValue(e.target.value)}
             data-testid="agent-env-add-value"
           />
-          <Button size="sm" type="submit" disabled={busy || !name.trim() || !value} data-testid="agent-env-add-save">
-            {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            <Trans>Save</Trans>
-          </Button>
+          {!held && (
+            <Button size="sm" type="submit" disabled={busy || !name.trim() || !value} data-testid="agent-env-add-save">
+              {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              <Trans>Save</Trans>
+            </Button>
+          )}
           <Button size="sm" type="button" variant="ghost" onClick={close} data-testid="agent-env-add-cancel">
             <Trans>Cancel</Trans>
           </Button>
         </div>
+        {held && (
+          <div className="mt-2 flex flex-wrap items-center gap-2" role="alert" data-testid="agent-env-add-held">
+            <span className="text-xs">
+              <Trans>This project already has a value for {held}, and its other agents may use it.</Trans>
+            </span>
+            <Button
+              size="sm"
+              type="button"
+              disabled={busy}
+              onClick={() => void save(HeldValue.Use)}
+              data-testid="agent-env-add-use"
+            >
+              <Trans>Use the existing value</Trans>
+            </Button>
+            <Button
+              size="sm"
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => void save(HeldValue.Replace)}
+              data-testid="agent-env-add-replace"
+            >
+              <Trans>Replace it for all of them</Trans>
+            </Button>
+          </div>
+        )}
         {error && (
           <p className="mt-1.5 text-xs text-destructive" role="alert" data-testid="agent-env-add-error">
             {error}

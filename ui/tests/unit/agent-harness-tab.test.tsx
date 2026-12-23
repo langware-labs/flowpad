@@ -35,7 +35,7 @@ describe('AgentHarnessTab', () => {
   it('a picked size is only recommended; enforcing it is a second choice, and Default drops both', async () => {
     const picked = show({});
     expect(screen.queryByTestId('agent-harness-model-binding')).toBeNull();
-    await pick(HarnessField.Model, /Medium/);
+    await pick(HarnessField.Model, /Balanced/);
     expect(picked).toHaveBeenCalledWith({ model: 'md', enforced: undefined });
     cleanup();
     const bound = show({ model: 'md' });

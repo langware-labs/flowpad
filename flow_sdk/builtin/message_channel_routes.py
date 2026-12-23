@@ -17,14 +17,17 @@ _CLOUD_PLACE = ("node_typeid", "deployment_typeid")
 
 
 def _place_of(claim: dict, places: list[dict], instance: str) -> Optional[dict]:
-    """The route place ``claim`` delivers to (``this`` computer, or the cloud place whose node it targets), or None
+    """The route place ``claim`` delivers to (``this`` computer, or the cloud place it targets), or None
     when it is none of them (another computer, nowhere yet)."""
     if _routed(claim, instance) == "this":
         return next((p for p in places if p["key"] == "this"), None)
     target = claim.get("target") or {}
-    # A claim on a machine names its deployment too: the machine is what tells the places apart.
-    at = next((k for k in _CLOUD_PLACE if target.get(k)), None)
-    return next((p for p in places if at and p.get(at) == target[at]), None)
+    # Its deployment first, as the hub delivers it: that deployment's machine now. The machine it named may be gone.
+    placed = str(target.get("deployment_typeid") or "").removeprefix("deployment-")
+    node = target.get("node_typeid")
+    return next((p for p in places if placed and p["key"] == placed), None) or next(
+        (p for p in places if node and p.get("node_typeid") == node), None
+    )
 
 
 def answered_by(source) -> str:

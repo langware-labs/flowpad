@@ -21,8 +21,9 @@ id: d44ec01e-eea6-4122-902c-f00e16bc4d8d
 > reports on): the counts and the items must match, not only look plausible.
 > **5. Deploying, credentials, email and phone reach real people.** Do them only on
 > the user's explicit go, after saying who will be reachable.
-> **6. Private unless told otherwise.** Every agent and every deployment starts private:
-> **Only me**, answering on its `chat` and its channels only. Publish it, share it with a team,
+> **6. Private unless told otherwise.** Every agent and every deployment starts private: open
+> to its owner and whoever its project is shared with, answering on its `chat` and its
+> channels only. Publish it, share it with a team,
 > or open an `app` page, an `admin` page or any other port only when the user asked for that
 > one thing in their own words — never as a default, a convenience or a guess.
 
@@ -128,8 +129,9 @@ The user has seen the page offered, or said up front not to use it ("do it from 
    else. If it lists a cloud deployment, stop and ask: deploying again updates that one, it
    does not add a machine.
 2. Say what the defaults are: a Flowpad cloud machine (the agent's `machine_size`, else small), open to everyone the project is
-   shared with, reachable on the agent's channels. The command cannot narrow that to **Only me**:
-   say so, and deploy only on the user's yes to that — for **Only me**, the page is the way.
+   shared with, reachable on the agent's channels, all of them on the same machine (**Shared**). The
+   command cannot make it **Private** (a machine per person): say so, and deploy only on the user's
+   yes to that — for **Private**, the page is the way.
 3. Run `flow agent deploy <name>` with no other option. If it refuses, say why in plain
    words and what fixes it. Commit or push only if the user agrees.
 4. **Never ask for a secret, and never take one in the chat** — no "paste your token", no

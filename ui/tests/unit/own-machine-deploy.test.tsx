@@ -21,13 +21,15 @@ vi.mock('@src/components/assets/editor/agent-profile/TokenAllocationField', asyn
   ),
   useTokenAllocationProblem: () => '',
 }));
-vi.mock('@src/store/activity-store', () => ({ useActivitySpec: () => null }));
+const deployActivity = vi.hoisted(() => ({ spec: null as object | null }));
+vi.mock('@src/store/activity-store', () => ({ useActivitySpec: () => deployActivity.spec }));
 
 import { OwnMachineDeploy } from '@src/components/assets/editor/agent-profile/OwnMachineDeploy';
 
 afterEach(() => {
   cleanup();
   machines.list = [];
+  deployActivity.spec = null;
 });
 
 // flowpad:capsule tag
@@ -94,6 +96,28 @@ describe('Your own machine', () => {
     fireEvent.click(screen.getByTestId('own-machine-pick'));
     await waitFor(() => expect(deploy).toHaveBeenCalledTimes(1));
     expect(deploy.mock.calls[0][0]).toMatchObject({ nodeId: 'node-2', tokenAllocation: ALLOCATION });
+  });
+
+  it('a deploy that ended with something to say shows it before the dialog closes', async () => {
+    const project = new Project({ id: '44444444-4444-4444-8444-444444444444', name: 'p' } as never);
+    vi.spyOn(project, 'requirements').mockResolvedValue([]);
+    vi.spyOn(Deployment, 'forMainAgent').mockResolvedValue([]);
+    vi.spyOn(project, 'deploy').mockResolvedValue({ activity: {}, deployment_id: 'dep-1' } as never);
+    const agent = new Agent({ id: '13131313-1313-4131-8131-131313131313', name: 'brief' } as never);
+    const onDeployed = vi.fn();
+    const dialog = () => (
+      <OwnMachineDeploy agent={agent} project={project} open onClose={vi.fn()} onDeployed={onDeployed} />
+    );
+    const { rerender } = render(dialog());
+    fireEvent.click(screen.getByTestId('own-machine-enter-code'));
+    fireEvent.click(screen.getByText('approve'));
+    await screen.findByTestId('own-machine-deploying');
+    deployActivity.spec = { activity_id: 'a1', state: 'completed', message: 'Not answered: Slack.', children: [] };
+    rerender(dialog());
+    expect(await screen.findByTestId('own-machine-note')).toHaveTextContent('Not answered: Slack.');
+    expect(onDeployed).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('own-machine-done'));
+    expect(onDeployed).toHaveBeenCalledWith('dep-1');
   });
 
   it('a machine the hub would not remove says why in the dialog, not in a notification', async () => {

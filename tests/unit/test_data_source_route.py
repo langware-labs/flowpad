@@ -26,6 +26,8 @@ def hub(monkeypatch):
         return {"webhooks": state["claims"]}
 
     async def fake_call(method, entity_type, entity_id=None, action=None, *a, payload=None, **kw):
+        if method == "GET":
+            return await fake_try_call(method, entity_type, entity_id, action)
         assert method == "POST"
         state["posted"].append((entity_type, entity_id, action, payload))
         return {"id": entity_id, "target": payload["target"]}
@@ -169,12 +171,70 @@ async def test_a_published_agent_answers_the_channel_connected_before_it(hub, cl
         {"kind": "node", "node_typeid": "compute_node-gone"},
     ):
         hub["claims"] = [_claim(source, **unanswered)]
-        assert await source.answer_from(place)
+        assert await source.answer_from(place) is None
     assert hub["posted"] == [("webhook", "c-1", "set_target", {"target": target})] * 3
 
     hub["claims"] = [{**_claim(source), "target": target}]
-    assert not await source.answer_from("dep-1") and not await source.answer_from("dep-2")
+    kept = {p: await source.answer_from(p) for p in ("dep-1", "dep-2")}
+    assert kept.pop(place) is None and list(kept.values()) == [(await _place(source, place))["label"]]
     assert (await route_action(source)).data["current"] == place
     hub["claims"] = [_claim(source, kind="desktop", instance_id="another-computer")]
-    assert not await source.answer_from(place)
+    assert await source.answer_from(place) == "another computer"
+    hub["claims"] = [_claim(source, kind="desktop", instance_id="inst-1")]
+    assert await source.answer_from(place, answered_here=True) == "This computer"
     assert len(hub["posted"]) == 3
+
+
+async def _place(source: DataSource, key: str) -> dict:
+    return next(p for p in await source.route_places() if p["key"] == key)
+
+
+async def test_a_deployment_keeps_its_channel_after_it_got_a_new_machine(hub, cloud_agent):
+    """The hub delivers to the claim's deployment, on its machine now; the machine it named may be an old one."""
+    source = DataSource(provider="flow_telegram", name="tg", owner=f"agent-{cloud_agent}")
+    moved = {"kind": "node", "node_typeid": "compute_node-old", "deployment_typeid": "deployment-dep-1"}
+    hub["claims"] = [_claim(source, **moved)]
+
+    assert await source.answer_from("dep-2") == "production · e2b"
+    assert (await route_action(source)).data["current"] == "dep-1" and hub["posted"] == []
+
+
+async def test_a_channel_delivered_to_two_places_is_answered_by_either(hub, cloud_agent):
+    source = DataSource(provider="flow_telegram", name="tg", owner=f"agent-{cloud_agent}")
+    here = _claim(source, kind="desktop", instance_id="inst-1")
+    hub["claims"] = [here, {**_claim(source, kind="node", node_typeid="compute_node-n-9"), "id": "c-2", "proven_at": 9}]
+
+    assert await source.answer_from("dep-1") is None
+    assert await source.answer_from("dep-2") == "production · e2b"
+    assert hub["posted"] == []
+
+
+@pytest.mark.parametrize("serving", [True, False])
+async def test_publishing_moves_only_a_channel_nothing_answers_and_says_what_stayed(
+    hub, cloud_agent, monkeypatch, serving
+):
+    """A paused channel is left alone; one a deployment on this computer answers, its process up or not, stays."""
+    from flow_sdk.builtin import agent_cloud_deploy, agent_serve
+
+    typeid = f"agent-{cloud_agent}"
+    live, paused = (
+        DataSource(provider="flow_telegram", name=name, owner=typeid, status=status)
+        for name, status in (("live", "active"), ("paused", "disabled"))
+    )
+    hub["claims"] = [{**_claim(s, kind="desktop", instance_id="inst-1"), "id": f"c-{s.name}"} for s in (live, paused)]
+    restarting = SimpleNamespace(main_agent_id=typeid)
+    monkeypatch.setattr(agent_serve, "serving_deployments", lambda: _done([restarting] if serving else []))
+    monkeypatch.setattr(agent_serve, "running_deployments", lambda: _done([]))
+    agent = SimpleNamespace(id=cloud_agent, typeid=typeid, channels=lambda: _done([live, paused]))
+    ctx = SimpleNamespace(agent=agent, deployment=SimpleNamespace(id="dep-1"))
+
+    said = await agent_cloud_deploy._answer_channels(ctx)
+
+    assert [claim for _, claim, *_ in hub["posted"]] == ([] if serving else ["c-live"])
+    assert (said or "").startswith("Not answered by this deployment: live (This computer).") is serving
+
+    def refuse():
+        raise RuntimeError("the database is gone")
+
+    agent.channels = refuse
+    assert "Could not check its channels" in await agent_cloud_deploy._answer_channels(ctx)

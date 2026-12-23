@@ -1,0 +1,67 @@
+/** Connecting Flowpad's own bot: leaving the dialog removes a bot nobody linked, and keeps one that was. */
+import '@testing-library/jest-dom/vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Agent, DataSource, OnboardingChannel } from '@sdk';
+import { ExitCode } from '@sdk/models/ReturnedValue';
+import { AgentConnectDialog } from '@src/components/assets/editor/agent-profile/AgentConnectDialog';
+import { TooltipProvider } from '@src/components/ui/tooltip';
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+/** Opens the dialog and connects; `linked`: what the hub answers once asked whether the bot is linked. */
+function connect(linked: boolean) {
+  vi.spyOn(window, 'open').mockReturnValue(null);
+  const save = vi.spyOn(DataSource.prototype, 'save').mockResolvedValue(undefined as never);
+  const remove = vi.spyOn(DataSource.prototype, 'delete').mockResolvedValue(undefined as never);
+  const step = vi
+    .spyOn(DataSource.prototype, 'step')
+    .mockImplementation((name) =>
+      Promise.resolve(
+        name === 'connect'
+          ? { exit_code: ExitCode.OK, value: { shown: { code: 'AB12' } } }
+          : { exit_code: linked ? ExitCode.OK : ExitCode.NOT_YET },
+      ),
+    );
+  const { unmount } = render(
+    <TooltipProvider>
+      <AgentConnectDialog
+        agent={new Agent({ id: '33333333-3333-4333-8333-333333333333', name: 'crm' })}
+        channel={'telegram' as OnboardingChannel}
+        bot={{ name: 'flowpad_telegram', default_name: 'Flow bot' } as never}
+        own={{} as never}
+        onClose={vi.fn()}
+      />
+    </TooltipProvider>,
+  );
+  fireEvent.click(screen.getByTestId('agent-connect-go'));
+  return { save, remove, step, leave: unmount };
+}
+
+describe('Leaving before the bot was seen linked', () => {
+  it('asks once more, and keeps a bot linked since the last look', async () => {
+    const { remove, step, leave } = connect(true);
+    await screen.findByTestId('first-agent-code');
+    leave();
+    await waitFor(() => expect(step).toHaveBeenLastCalledWith('connected'));
+    await Promise.resolve();
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('removes one nobody linked', async () => {
+    const { remove, leave } = connect(false);
+    await screen.findByTestId('first-agent-code');
+    leave();
+    await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
+  });
+
+  it('removes one that was still being made', async () => {
+    const { save, remove, leave } = connect(false);
+    expect(save).toHaveBeenCalled();
+    leave();
+    await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
+  });
+});

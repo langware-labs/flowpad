@@ -102,7 +102,7 @@ export function useAttachedChannels(owner: TypeId | null | undefined) {
     () => (ownerKey ? messageChannelChoices(specs, forAgent) : NO_OFFERS),
     [specs, ownerKey, forAgent],
   );
-  const builtInOffered = useBuiltInEmailOffered(forAgent && offers.some((o) => o.spec.provisioned) ? owner : null);
+  const builtInOffered = useBuiltInEmailOffered(forAgent && choices.some((c) => c.spec.provisioned) ? owner : null);
   return { rows, specFor, offers, choices, builtInOffered, loading };
 }
 

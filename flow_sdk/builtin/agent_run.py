@@ -142,6 +142,22 @@ def definition_stamp(agent, overrides=None) -> str:
     return hashlib.sha256(json.dumps([document, declared], sort_keys=True, default=str).encode()).hexdigest()
 
 
+#: On a process's ``context_data``: what the agent it runs as recommends or enforces of the harness.
+HARNESS_CONTEXT = ("agent_model", "agent_provider", "agent_enforced")
+
+
+def harness_context(agent, model: "str | None") -> dict[str, Any]:
+    """``HARNESS_CONTEXT`` of a session that runs *agent* on *model*."""
+    said = (model, str(agent.provider) if agent.provider else None, sorted(agent.enforced_harness()))
+    return {k: v for k, v in zip(HARNESS_CONTEXT, said) if v}
+
+
+def held_harness(process) -> dict[str, Any]:
+    """``HARNESS_CONTEXT`` as *process* holds it, for a session that goes on from it (a fork)."""
+    held = process.context_data or {}
+    return {k: held[k] for k in HARNESS_CONTEXT if k in held}
+
+
 def place_overrides(agent, overrides) -> dict[str, Any]:
     """The *overrides* a launch of *agent* takes: those with a value, minus what the agent enforces."""
     enforced = agent.enforced_harness()
@@ -161,6 +177,7 @@ async def create_agentic_process_from_agent(agent, prompt: str = "", *, override
     from flow_sdk.builtin.agent import worker_type_value  # noqa: PLC0415
     from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
     from flow_sdk.builtin.agentic_process.agentic_process import selected_worker_type  # noqa: PLC0415
+    from flow_sdk.builtin.agentic_process.model_tiers import NATIVE_MODEL, is_model_tier  # noqa: PLC0415
     from flow_sdk.flowpad_types.enums import ProcessKind  # noqa: PLC0415
 
     stamp = definition_stamp(agent, overrides)
@@ -177,6 +194,12 @@ async def create_agentic_process_from_agent(agent, prompt: str = "", *, override
     enforced = agent.enforced_harness()
     if HarnessField.WORKER_TYPE in enforced:
         worker_override = None
+    own_worker = agent.worker_type or await selected_worker_type()
+    if worker_override and worker_type_value(worker_override) != worker_type_value(own_worker):
+        # A size is every worker's; a model named by hand is only the agent's own worker's.
+        portable = not agent.model or is_model_tier(agent.model) or agent.model == NATIVE_MODEL
+        if not portable and HarnessField.MODEL not in enforced:
+            agent = agent.model_copy(update={"model": None})
     # Transport, not identity: a chat surface streams JSON, a one-shot run
     # prints. Goes through the constructor (see ``to_agent_options``).
     opts = agent.to_agent_options(worker_type=worker_override, output_format=options.pop("output_format", None))
@@ -191,12 +214,7 @@ async def create_agentic_process_from_agent(agent, prompt: str = "", *, override
         context_data["instructions"] = "\n\n".join(p for p in (agent.system_prompt.strip(), existing) if p)
     context_data.setdefault("launched_by_agent", agent.name)
     context_data[DEFINITION] = stamp
-    if opts.model:
-        context_data["agent_model"] = opts.model
-    if agent.provider:
-        context_data["agent_provider"] = str(agent.provider)
-    if enforced:
-        context_data["agent_enforced"] = sorted(enforced)
+    context_data.update(harness_context(agent, opts.model))
     # The agent's own skills (``<agent>/skills/<name>/SKILL.md``) reach its session; a project skill of the
     # same name replaces one (``process_projection.link_mounted_skills``).
     if agent.asset_ref:
@@ -266,7 +284,7 @@ async def create_agentic_process_from_agent(agent, prompt: str = "", *, override
         # interactive worker pass pty_mode=True and start it themselves.
         pty_mode=options.pop("pty_mode", False),
         process_type=options.pop("process_type", ProcessKind.EXECUTION.value),
-        worker_type=worker_type_value(worker_override or agent.worker_type or await selected_worker_type()),
+        worker_type=worker_type_value(worker_override or own_worker),
         project_id=acting_project_id,
         load_flowpad_assistant=cos_options.get("load_flowpad_assistant", agent.load_flowpad_assistant),
         assistant_skills=cos_options.get("assistant_skills", agent.assistant_skills),

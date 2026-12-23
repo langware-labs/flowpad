@@ -2301,11 +2301,12 @@ def remove_source_folder(asset_ref: Optional[str]) -> None:
     remove_asset_files(EntityType.DATA_SOURCE.value, asset_ref)
 
 
-async def _hub_claims() -> list[dict]:
-    """Every hub webhook claim of the signed-in person (``webhook/mine``) — empty when the hub is unreachable."""
+async def _hub_claims(*, strict: bool = False) -> list[dict]:
+    """Every hub webhook claim of the signed-in person (``webhook/mine``) — empty when the hub is unreachable, or
+    raising its ``HubError`` when *strict*."""
     from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
 
-    mine = await HubProxy.try_call("GET", "webhook", None, "mine") or {}
+    mine = await (HubProxy.call if strict else HubProxy.try_call)("GET", "webhook", None, "mine") or {}
     rows = mine.get("webhooks") if isinstance(mine, dict) else None
     return [r for r in rows or [] if isinstance(r, dict)]
 

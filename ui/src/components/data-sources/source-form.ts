@@ -1,5 +1,12 @@
 import { t } from '@lingui/core/macro';
-import { FieldType, type ConfigSchemaProperty, type DataSourceChoice, type DataDriver, type DriverProfile, type SpecConfigField } from '@sdk';
+import {
+  FieldType,
+  type ConfigSchemaProperty,
+  type DataSourceChoice,
+  type DataDriver,
+  type DriverProfile,
+  type SpecConfigField,
+} from '@sdk';
 
 /**
  * The create form's logic, over a manifest the BACKEND supplies.
@@ -159,11 +166,7 @@ export function choiceOf(raw: unknown): DataSourceChoice | null {
 }
 
 /** A field's stored value as choices — one entry for a `text` field, many for `lines`. */
-export function pickedFrom(
-  key: string,
-  field: SpecConfigField,
-  config: Record<string, unknown>,
-): DataSourceChoice[] {
+export function pickedFrom(key: string, field: SpecConfigField, config: Record<string, unknown>): DataSourceChoice[] {
   if (!field.choices) return [];
   const raw = config?.[key];
   const entries = Array.isArray(raw) ? raw : raw === undefined || raw === null ? [] : [raw];
@@ -178,11 +181,7 @@ export function pickedFrom(
  * and restating `field.choices ? … : []` at each of them is four chances for one of them
  * to drift into honouring a stale pick on a field that no longer offers any.
  */
-export function pickedIn(
-  draft: SourceDraft,
-  key: string,
-  field: SpecConfigField,
-): DataSourceChoice[] {
+export function pickedIn(draft: SourceDraft, key: string, field: SpecConfigField): DataSourceChoice[] {
   return field.choices ? (draft.picked[key] ?? []) : [];
 }
 
@@ -191,10 +190,16 @@ const storedChoice = (c: DataSourceChoice): string | { id: string; name: string 
   c.name && c.name !== c.id ? { id: c.id, name: c.name } : c.id;
 
 const splitLines = (raw: string): string[] =>
-  raw.split('\n').map((s) => s.trim()).filter(Boolean);
+  raw
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
 
 const splitCsv = (raw: string): string[] =>
-  raw.split(',').map((s) => s.trim()).filter(Boolean);
+  raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
 
 /** Compiled patterns, keyed by the pattern itself. `validateDraft` re-runs on
  *  every keystroke, and a manifest's patterns are immutable, so compiling per
@@ -229,8 +234,7 @@ export function buildConfig(draft: SourceDraft, spec?: DataDriver): Record<strin
     // itself, never a list — `bucket` is a string in config and must stay one.
     const picked = pickedIn(draft, key, field);
     if (picked.length) {
-      config[key] =
-        field.type === FieldType.LINES ? picked.map(storedChoice) : storedChoice(picked[0]);
+      config[key] = field.type === FieldType.LINES ? picked.map(storedChoice) : storedChoice(picked[0]);
       continue;
     }
     const raw = (draft.fields[key] ?? '').trim();
@@ -292,7 +296,8 @@ export function validateDraft(
   if (!draft.name.trim()) problems.push('Name is required.');
   if (!spec) problems.push(t`Unknown provider ${draft.provider}.`);
 
-  for (const [key, field] of config ? specFields(spec) : []) {
+  for (const [key, field] of specFields(spec)) {
+    if (!config && !required.includes(key)) continue;
     if (key === 'allowed_senders' && draft.open_to_all) continue;
     const raw = (draft.fields[key] ?? '').trim();
     const label = field.label || key;

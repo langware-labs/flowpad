@@ -640,14 +640,31 @@ class Agent(Entity):
         return process
 
     async def resume(self, process: "AgenticProcess") -> None:
-        """Opening the agent again lands on its last chat: re-apply ``auto_open`` there, opening
-        only what is not open yet and never moving what the session shows. Runs nothing
-        (ops and wizards ran when the session started)."""
+        """Opening the agent again lands on its last chat: it goes on with the agent as defined now, and
+        ``auto_open`` is re-applied there, opening only what is not open yet and never moving what the
+        session shows. Runs nothing (ops and wizards ran when the session started)."""
+        await self._bring_up_to_date(process)
         try:
             plan = await self.auto_open_plan()
             await open_auto_tabs(process, await self.auto_open_tabs(plan.places), resume=True)
         except Exception:  # noqa: BLE001 -- a tab that cannot open never fails the resume
             logger.warning("auto_open on resume for agent %s failed", self.id, exc_info=True)
+
+    async def _bring_up_to_date(self, process: "AgenticProcess") -> None:
+        """Bring a chat with this agent on this computer to its definition now (``TurnEngine.follow_definition``).
+        A turn that is running keeps the one it started with: its end writes the row it holds."""
+        from flow_sdk.builtin.agent_serve import TurnEngine  # noqa: PLC0415
+        from flow_sdk.builtin.agentic_process.status_predicates import is_turn_busy  # noqa: PLC0415
+
+        placed = await Deployment.get_by_id(process.deployment_id) if process.deployment_id else None
+        placed = placed or await self.local_deployment()
+        if not placed.is_local or is_turn_busy(process):
+            return
+        dirs = list(process.additional_dirs or [])
+        if await TurnEngine(self, placed).follow_definition(process):
+            # The person's own chat: a folder they added to it stays.
+            process.additional_dirs = list(dict.fromkeys([*(process.additional_dirs or []), *dirs]))
+            await process.save()
 
     async def auto_open_plan(self) -> AutoOpenPlan:
         """``auto_open`` resolved: an op or a wizard is looked up in this agent's own
@@ -1606,7 +1623,7 @@ class Agent(Entity):
 
     @action.post(action_name="resume")
     async def resume_action(self):
-        """Re-apply this agent's ``auto_open`` to one of its sessions. ``POST /agent/<id>/resume``
+        """Go on with one of this agent's sessions (:meth:`resume`). ``POST /agent/<id>/resume``
         with body ``process_id`` — a session of THIS agent, else 404."""
         from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415

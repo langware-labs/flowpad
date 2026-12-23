@@ -954,6 +954,13 @@ msgstr "{0} is not signed in on this machine. <0>Open it</0>"
 msgid "{0} is now running FlowPad {1}."
 msgstr "{0} is now running FlowPad {1}."
 
+#. placeholder {0}: agent.displayName
+#. placeholder {0}: mainAgent?.displayName ?? project.name
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "{0} is published."
+msgstr "{0} is published."
+
 #. placeholder {0}: spec?.title
 #: src/components/data-sources/DataSourceDialog.tsx
 msgid "{0} is ready"
@@ -2159,6 +2166,10 @@ msgstr "{name} was added, but another desk answers first"
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "{name} was added, but its guides cannot be opened"
 msgstr "{name} was added, but its guides cannot be opened"
+
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "{name} was added. Which machines get it?"
+msgstr "{name} was added. Which machines get it?"
 
 #: src/components/task-receive/IncomingDeepLink.tsx
 msgid "{name} was shared with you"
@@ -11291,9 +11302,14 @@ msgstr "Could not read {what}: {message}"
 #~ msgid "Could not read classification settings"
 #~ msgstr "Could not read classification settings"
 
+#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 msgid "Could not read how this agent is shared."
 msgstr "Could not read how this agent is shared."
+
+#: src/components/assets/editor/agent-profile/AgentChannelsTab.tsx
+msgid "Could not read its channels. Reload the page to try again."
+msgstr "Could not read its channels. Reload the page to try again."
 
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Could not read remote control on this machine."
@@ -14256,6 +14272,7 @@ msgstr "done"
 
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 #: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
@@ -20386,7 +20403,6 @@ msgstr "lapsed"
 msgid "Lapsed"
 msgstr "Lapsed"
 
-#: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
 #: src/components/assets/editor/agent-profile/MachineSizeChips.tsx
 #: src/components/llm-endpoints/TiersEditor.tsx
 #: src/components/machine-overview/machine-overview.tsx
@@ -22228,7 +22244,6 @@ msgstr "Me"
 msgid "Meaning"
 msgstr "Meaning"
 
-#: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
 #: src/components/assets/editor/agent-profile/MachineSizeChips.tsx
 #: src/components/llm-endpoints/TiersEditor.tsx
 #: src/components/machine-overview/machine-overview.tsx
@@ -31639,6 +31654,10 @@ msgstr "Replace existing"
 msgid "Replace it"
 msgstr "Replace it"
 
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "Replace it for all of them"
+msgstr "Replace it for all of them"
+
 #: src/components/llm-endpoints/CredentialField.tsx
 msgid "Replace the stored key"
 msgstr "Replace the stored key"
@@ -36354,7 +36373,6 @@ msgstr "Slack"
 msgid "Slower. To wipe rows first, use Clear Index then Full."
 msgstr "Slower. To wipe rows first, use Clear Index then Full."
 
-#: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
 #: src/components/assets/editor/agent-profile/MachineSizeChips.tsx
 #: src/components/llm-endpoints/TiersEditor.tsx
 #: src/components/machine-overview/machine-overview.tsx
@@ -38827,6 +38845,10 @@ msgstr "The machine is off, or Flowpad is closed on it."
 #~ msgid "The machine will show this code."
 #~ msgstr "The machine will show this code."
 
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "The machines it already runs on do not have it. Paused ones get it when they next start."
+msgstr "The machines it already runs on do not have it. Paused ones get it when they next start."
+
 #: src/hooks/use-allocate-agent-mailbox.ts
 msgid "The mail plan has no free mailbox left. Remove a mailbox you no longer use, or ask whoever runs the hub to upgrade the plan."
 msgstr "The mail plan has no free mailbox left. Remove a mailbox you no longer use, or ask whoever runs the hub to upgrade the plan."
@@ -38855,6 +38877,10 @@ msgstr "The model declined this request: write it another way"
 #: src/components/inbound/InboundView.tsx
 msgid "The most specific rule wins: in a group the group, else the sender, else everything else"
 msgstr "The most specific rule wins: in a group the group, else the sender, else everything else"
+
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+msgid "The names were not saved. Press Done again to close without them."
+msgstr "The names were not saved. Press Done again to close without them."
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 msgid "The new budget takes over at once; the current one is closed. What was spent stays spent."
@@ -40064,6 +40090,10 @@ msgstr "this project"
 msgid "This project"
 msgstr "This project"
 
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "This project already has a value for {held}, and its other agents may use it."
+msgstr "This project already has a value for {held}, and its other agents may use it."
+
 #: src/components/task-receive/IncomingProjectDialog.tsx
 msgid "This project can only be opened from its share."
 msgstr "This project can only be opened from its share."
@@ -41065,6 +41095,7 @@ msgstr "Trusted"
 msgid "Try"
 msgstr "Try"
 
+#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/AgentPublished.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
@@ -41972,6 +42003,10 @@ msgstr "Use suggestion"
 #: src/components/project-home/HomeCustomizationCard.tsx
 msgid "Use the default home"
 msgstr "Use the default home"
+
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "Use the existing value"
+msgstr "Use the existing value"
 
 #: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
 #~ msgid "Use the key made at launch"

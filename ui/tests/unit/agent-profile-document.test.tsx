@@ -303,6 +303,22 @@ describe('Try it', () => {
     expect(screen.getByTestId('agent-run')).toBeDisabled();
     expect(screen.getByTestId('agent-run').title).toContain('instructions');
   });
+
+  it('saves what was just typed before the chat opens, and opens none when that is refused', async () => {
+    const f = fixture({}, { project_id: '44444444-4444-4444-8444-444444444444' });
+    const prompt = await openInstructions();
+    fireEvent.change(prompt, { target: { value: 'New prompt' } });
+    fireEvent.click(screen.getByTestId('agent-run'));
+    await waitFor(() => expect(launcher.launch).toHaveBeenCalledTimes(1));
+    expect(f.update).toHaveBeenCalledWith({ expected_revision: 'first', body: 'New prompt' });
+    expect(f.update.mock.invocationCallOrder[0]).toBeLessThan(launcher.launch.mock.invocationCallOrder[0]);
+
+    f.externalEdit();
+    fireEvent.change(prompt, { target: { value: 'Newer prompt' } });
+    fireEvent.click(screen.getByTestId('agent-run'));
+    await screen.findByText('File changed outside this editor. Your edits are preserved.');
+    expect(launcher.launch).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('A reader on the hub', () => {

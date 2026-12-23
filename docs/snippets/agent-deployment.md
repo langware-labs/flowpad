@@ -297,7 +297,7 @@ async with workflow("acme-support"):                          # names the durabl
 
 ## 7. Run it on this computer — a process per deployment
 
-The **This computer** switch on the project's Deployments page (or Try it on the agent's Build tab) is `run_locally()`: the project's ONE local deployment with the agent as main, as its own
+The **This computer** switch on the project's Deployments page is `run_locally()`: the project's ONE local deployment with the agent as main, as its own
 process. It answers every channel that names no place (and those that name it). Running it again —
 after a pause — starts the same deployment, never a second. It gets its `chat` endpoint — an HTTP
 message channel (`subkind` `agent`) — at launch.

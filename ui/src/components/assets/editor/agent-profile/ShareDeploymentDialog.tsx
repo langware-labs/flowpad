@@ -61,6 +61,8 @@ export function ShareDeploymentDialog({
   const [own, setOwn] = useState('');
   const [codes, setCodes] = useState<NewPublicInviteCode[]>([]);
   const [names, setNames] = useState<Record<string, string>>({});
+  // The names were refused: leaving again goes without them, so nobody is held on this screen.
+  const [unnamed, setUnnamed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Where the agent is shared from already: its one link opens one deployment.
@@ -143,6 +145,7 @@ export function ShareDeploymentDialog({
         await turnOn(linkOn ? 'link' : 'code');
         setCodes(await agent.addPublicCodes(asked, ownCodes.names, undefined, ownCodes.codes));
         setNames({});
+        setUnnamed(false);
         setOwn('');
         setStep(ShareStep.Ready);
       },
@@ -156,10 +159,13 @@ export function ShareDeploymentDialog({
   /** Leave the codes: the names typed beside them are kept first. */
   const leave = (then: () => void) => {
     if (busy) return;
-    if (step !== ShareStep.Ready) return then();
+    if (step !== ShareStep.Ready || unnamed) return then();
     void act(
       async () => {
-        await saveCodeNames(agent, codes, names);
+        await saveCodeNames(agent, codes, names).catch((e: unknown) => {
+          setUnnamed(true);
+          throw e;
+        });
         then();
       },
       t`Could not name the codes.`,
@@ -349,7 +355,10 @@ export function ShareDeploymentDialog({
                       placeholder={t`Name (optional)`}
                       aria-label={t`Name for ${c.code}`}
                       value={names[c.id] ?? c.name ?? ''}
-                      onChange={(e) => setNames((now) => ({ ...now, [c.id]: e.target.value }))}
+                      onChange={(e) => {
+                        setNames((now) => ({ ...now, [c.id]: e.target.value }));
+                        setUnnamed(false);
+                      }}
                       data-testid="share-code-name"
                     />
                     {/* A long address gives way; the code that tells the links apart never does. */}
@@ -388,7 +397,7 @@ export function ShareDeploymentDialog({
 
         {error && (
           <p className="text-xs text-destructive" role="alert" data-testid="share-error">
-            {error}{' '}
+            {error} {unnamed && <Trans>The names were not saved. Press Done again to close without them.</Trans>}
             {!state && (
               <button type="button" className="text-primary hover:underline" onClick={() => void read()}>
                 <Trans>Try again</Trans>

@@ -173,6 +173,8 @@ export function VibeChatPane({ process, workContext = null, newSessionPending = 
       } catch (error) {
         console.error('[Vibe] Failed to switch worker:', error);
         notify.error({ title: t`Could not start`, message: t`Failed to start the build session.` });
+        // An empty chat switches without asking: left pending, it would be tried again and again.
+        if (pending.empty) setPendingWorkerSwitch(null);
       } finally {
         setWorkerSwitchIntent(null);
       }

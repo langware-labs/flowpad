@@ -138,12 +138,12 @@ describe('a driver group', () => {
   });
 
   it('names a new source the way its card said — the one name the driver gives what it creates', async () => {
-    vi.spyOn(DataDriver.prototype, 'profile').mockImplementation(function (this: DataDriver) {
+    const profile = vi.spyOn(DataDriver.prototype, 'profile').mockImplementation(function (this: DataDriver) {
       return Promise.resolve(this.name === 'own' ? { available: true, default_name: "Eran's inbox" } : {});
     });
     open();
     fireEvent.click(screen.getByTestId('provider-group-Chat'));
-    await waitFor(() => expect(DataDriver.prototype.profile).toHaveBeenCalled());
+    await waitFor(() => expect(profile).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 0)); // the card's profile has landed
 
     fireEvent.click(screen.getByTestId('group-member-own'));
@@ -164,12 +164,38 @@ describe('a driver group', () => {
   });
 });
 
-
 it('offers no "Open to all" in the form', () => {
   hoisted.specs = [spec({ name: 'bot' })];
   const source = new DataSource({ name: 'Bot', provider: 'bot' });
-  render(<TooltipProvider><DataSourceDialog open editing={source} onOpenChange={vi.fn()} /></TooltipProvider>);
+  render(
+    <TooltipProvider>
+      <DataSourceDialog open editing={source} onOpenChange={vi.fn()} />
+    </TooltipProvider>,
+  );
   expect(screen.queryByLabelText('Open to all')).toBeNull();
+});
+
+it('opened on one setting of the driver asks for it, also where a guided setup asks for the rest', () => {
+  const driver = spec({
+    name: 'own',
+    title: 'Your own bot',
+    setup_wizards: WIZARD,
+    config: {
+      base_url: { type: FieldType.TEXT, label: 'API base URL', advanced: true },
+      number: { type: FieldType.TEXT, label: 'Number' },
+    },
+  } as never);
+  hoisted.specs = [driver];
+  const own = { key: 'own', label: 'Your own bot', iconName: '', spec: driver, picked: true };
+  render(
+    <TooltipProvider>
+      <DataSourceDialog open onOpenChange={vi.fn()} initial={own as never} variant="channel" focus="base_url" />
+    </TooltipProvider>,
+  );
+  expect(screen.getByLabelText(/API base URL/)).toBeInTheDocument();
+  expect(screen.queryByLabelText(/Number/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Add and set up' }));
+  expect(screen.getByText('API base URL is required.')).toBeInTheDocument();
 });
 
 /** A channel a multi-channel driver offers as its own choice: a tile like any other, whose form is the

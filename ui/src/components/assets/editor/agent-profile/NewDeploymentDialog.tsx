@@ -142,6 +142,8 @@ export function NewDeploymentDialog({
   const [launchError, setLaunchError] = useState<string | null>(null);
   // A taken-on deploy keeps the dialog open: its steps (screen 15) until the machine is placed, or Hide.
   const [failed, setFailed] = useState(false);
+  // What a finished deploy left to say (a channel that stayed behind): read here before the dialog closes.
+  const [note, setNote] = useState<string | null>(null);
   // Taken on by this computer: what the dialog shows from then on is the deploy's steps.
   // `attempt` tells a retry's steps from the failed run's.
   const [progress, setProgress] = useState<{
@@ -275,6 +277,7 @@ export function NewDeploymentDialog({
   const finish = (id = progress?.deploymentId) => {
     setProgress(null);
     setFailed(false);
+    setNote(null);
     onOpenChange(false);
     void onLaunched(id);
   };
@@ -474,16 +477,25 @@ export function NewDeploymentDialog({
             </DialogTitle>
           </DialogHeader>
           <p className="text-sm font-medium" data-testid="new-deployment-launched">
-            <Trans>Publishing {mainAgent?.displayName ?? project.name}…</Trans>
+            {note ? (
+              <Trans>{mainAgent?.displayName ?? project.name} is published.</Trans>
+            ) : (
+              <Trans>Publishing {mainAgent?.displayName ?? project.name}…</Trans>
+            )}
           </p>
           <DeployProgress
             key={progress.attempt}
             activity={progress.activity}
-            onEnded={(completed) => (completed ? finish() : setFailed(true))}
+            onEnded={(completed, message) => (!completed ? setFailed(true) : message ? setNote(message) : finish())}
           />
+          {note && (
+            <p className="text-sm" role="status" data-testid="new-deployment-note">
+              {note}
+            </p>
+          )}
           <DialogFooter className="border-t pt-3">
             <Button variant="outline" disabled={launching} onClick={() => finish()} data-testid="new-deployment-hide">
-              {failed ? <Trans>Done</Trans> : <Trans>Hide</Trans>}
+              {failed || note ? <Trans>Done</Trans> : <Trans>Hide</Trans>}
             </Button>
             {failed && (
               // The same deploy, on the placement the failed one made, with the same choices.

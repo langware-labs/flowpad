@@ -2,8 +2,7 @@
  * Where the agent was published: a card per deployment it is the main agent of, each opening that deployment's page in
  * its PROJECT. A private one is shared from here; what a card can do besides (resume, update) is on it too.
  */
-import { AgentMode, type Agent, type Deployment } from '@sdk';
-import { isHubOnly } from '@sdk/utils/hub-runtime';
+import { AgentMode, dataContext, type Agent, type Deployment } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Loader2, Server } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -41,7 +40,7 @@ export function AgentPublished({
   // This computer is the project's own switch, and what people opened by a link or a code is inside what was shared.
   const published = (places ?? []).filter((p) => !p.is_local && !isPublicPlace(p.deployment)).map((p) => p.deployment);
   // An admin may see that it runs somewhere without being let into the deployment itself.
-  const wired = useAgentChannels(isHubOnly() ? agent : null);
+  const wired = useAgentChannels(dataContext.caps.localFiles ? null : agent);
   const unlisted = published.length === 0 ? (wired?.deployments ?? []).filter((d) => !isPublicPlace(d)) : [];
 
   return (
@@ -108,7 +107,9 @@ export function AgentPublished({
 function SharedBefore({ agent }: { agent: Agent }) {
   const [shared, setShared] = useState(false);
   const [open, setOpen] = useState(false);
+  // Read again when the dialog closes: sharing may have been turned off in it.
   useEffect(() => {
+    if (open) return;
     let live = true;
     agent
       .publicDeployments()
@@ -117,7 +118,7 @@ function SharedBefore({ agent }: { agent: Agent }) {
     return () => {
       live = false;
     };
-  }, [agent]);
+  }, [agent, open]);
   if (!shared) return null;
   return (
     <p className="mt-3 text-sm text-muted-foreground" data-testid="agent-shared-before">

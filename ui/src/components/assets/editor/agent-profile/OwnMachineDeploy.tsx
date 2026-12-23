@@ -68,6 +68,8 @@ export function OwnMachineDeploy({
   // activity that was there when it was asked, so an earlier deploy's end is never read as this one's.
   const [placing, setPlacing] = useState<{ before?: string } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  // What a finished deploy left to say: read here before the dialog closes.
+  const [note, setNote] = useState<string | null>(null);
   const [refused, setRefused] = useState<NotReadyRefusal | null>(null);
   const [asking, setAsking] = useState<(DeploymentMove & { nodeId: string }) | null>(null);
   const [needs, setNeeds] = useState<AgentRequirement[]>([]);
@@ -118,6 +120,7 @@ export function OwnMachineDeploy({
 
   const done = (deploymentId: string | undefined) => {
     keep(null);
+    setNote(null);
     onClose();
     onDeployed(deploymentId);
   };
@@ -125,7 +128,8 @@ export function OwnMachineDeploy({
   useEffect(() => {
     if (!placing || !activity || activity.activity_id === placing.before || !isTerminal(activity)) return;
     setPlacing(null);
-    if (activity.state === 'completed') done(machine?.deploymentId);
+    if (activity.state === 'completed' && activity.message && open) setNote(activity.message);
+    else if (activity.state === 'completed') done(machine?.deploymentId);
     else setFailure(activity.message ?? t`Publishing failed.`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placing, activity]);
@@ -232,6 +236,23 @@ export function OwnMachineDeploy({
       </div>
     </div>
   );
+
+  if (note)
+    return (
+      <Dialog open onOpenChange={(next) => !next && done(machine?.deploymentId)}>
+        <DialogContent className="sm:max-w-md" data-testid="own-machine-published">
+          <DialogHeader>
+            <DialogTitle>
+              <Trans>{agent.displayName} is published.</Trans>
+            </DialogTitle>
+            <DialogDescription data-testid="own-machine-note">{note}</DialogDescription>
+          </DialogHeader>
+          <Button onClick={() => done(machine?.deploymentId)} data-testid="own-machine-done">
+            <Trans>Done</Trans>
+          </Button>
+        </DialogContent>
+      </Dialog>
+    );
 
   return (
     <>

@@ -332,6 +332,13 @@ async def _project_here(record: dict[str, Any]):
     return None
 
 
+def _worker_there(agent, record: dict[str, Any]) -> str:
+    """The worker *agent* runs on in the deployment *record*: the deployment's own where the agent allows one."""
+    from flow_sdk.builtin.agent_run import place_overrides  # noqa: PLC0415
+
+    return place_overrides(agent, record.get("main_agent_overrides")).get("worker_type") or agent.worker_type or ""
+
+
 async def _require_worker(main: str, project, record: dict[str, Any]) -> None:
     """A person's own machine brings its own worker and tools: refuse the deployment, saying what is missing,
     while the main agent cannot run here. Nothing is installed. A machine the hub made carries its worker with
@@ -342,8 +349,9 @@ async def _require_worker(main: str, project, record: dict[str, Any]) -> None:
     agent = await Agent.get_by_id(main.removeprefix("agent-"))
     if agent is None:
         return
-    worker = (record.get("main_agent_overrides") or {}).get("worker_type") or agent.worker_type or ""
-    if why := await worker_blocker(worker, project, hub_funds=bool(record.get("llm_endpoint_typeid"))):
+    worker = _worker_there(agent, record)
+    hub_funds = bool(record.get("llm_endpoint_typeid"))
+    if why := await worker_blocker(worker, project, hub_funds=hub_funds, agent=agent):
         raise PlaceError(why, status_code=409)
     if why := await tools_blocker(agent):
         raise PlaceError(f"{why}, then deploy again.", status_code=409)
@@ -365,7 +373,7 @@ async def install_missing(record: dict[str, Any], *, install: bool) -> dict[str,
     if agent is None:
         logger.info("install-missing %s: agent %s is not on this machine; nothing to check", deployment_id, main)
         return {"missing": [], "installing": False}
-    worker = (record.get("main_agent_overrides") or {}).get("worker_type") or agent.worker_type or ""
+    worker = _worker_there(agent, record)
     missing = await installable_missing(agent, worker)
     logger.info(
         "install-missing %s: worker %r lacks %s (install=%s)", deployment_id, worker, missing or "nothing", install

@@ -53,23 +53,33 @@ class SourceRouting:
         at = {k: v for k in _CLOUD_PLACE if (v := (chosen or {}).get(k))}
         return {"kind": "node", **at, "data_source_id": str(self.id)} if at else None
 
-    async def answer_from(self, place: str) -> bool:
+    async def answer_from(self, place: str, *, answered_here: bool = False) -> Optional[str]:
         """Hand this channel's messages to the cloud place ``place`` (a deployment id) when nothing answers them yet:
-        its claim delivers to this computer, to nowhere, or to a machine that is gone. Whether it was moved; False when
-        it has no claim, or another place has it (a person moves it from there)."""
+        its claims deliver to this computer (and not ``answered_here``), to nowhere, or to a machine that is gone.
+        The name of the place that keeps them -- a person moves it from there -- or None when they go to ``place`` or
+        it has no claim to move. Raises when the hub cannot be asked or does not take the move."""
         import asyncio  # noqa: PLC0415
 
+        from flow_sdk.builtin.data_source import _hub_claims  # noqa: PLC0415
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
         from flow_sdk.instance_settings.runtime import instance_uid  # noqa: PLC0415
 
-        claim, places = await asyncio.gather(self._hub_route(), self.route_places())
-        target = self._node_target(place, places)
-        if claim is None or target is None:
-            return False
+        claims, places = await asyncio.gather(_hub_claims(strict=True), self.route_places())
+        claims = _claims_for(claims, str(self.id))
+        if not claims:
+            return None
         instance = instance_uid()
-        held = _place_of(claim, places, instance)
-        if _routed(claim, instance) == "instance" or (held is not None and held["key"] != "this"):
-            return False
-        return bool(
-            await HubProxy.call("POST", "webhook", str(claim.get("id")), "set_target", payload={"target": target})
-        )
+        held = [_place_of(claim, places, instance) for claim in claims]
+        if any(at is not None and at["key"] == place for at in held):
+            return None
+        for claim, at in zip(claims, held):
+            if _routed(claim, instance) == "instance":
+                return "another computer"
+            if at is not None and (at["key"] != "this" or answered_here):
+                return at["label"]
+        target = self._node_target(place, places)
+        if target is None or not await HubProxy.call(
+            "POST", "webhook", str(claims[0].get("id")), "set_target", payload={"target": target}
+        ):
+            raise RuntimeError(f"channel {self.id} did not move to {place}")
+        return None

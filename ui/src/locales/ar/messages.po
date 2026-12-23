@@ -954,6 +954,13 @@ msgstr "{0} غير مسجّل الدخول على هذا الجهاز. <0>افت
 msgid "{0} is now running FlowPad {1}."
 msgstr "يعمل {0} الآن بإصدار FlowPad {1}."
 
+#. placeholder {0}: agent.displayName
+#. placeholder {0}: mainAgent?.displayName ?? project.name
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "{0} is published."
+msgstr "تم نشر {0}."
+
 #. placeholder {0}: spec?.title
 #: src/components/data-sources/DataSourceDialog.tsx
 msgid "{0} is ready"
@@ -2159,6 +2166,10 @@ msgstr "تمت إضافة {name}، لكن مكتب مساعدة آخر يرد أ
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "{name} was added, but its guides cannot be opened"
 msgstr "تمت إضافة {name}، لكن تعذّر فتح أدلته"
+
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "{name} was added. Which machines get it?"
+msgstr "تمت إضافة {name}. أي الأجهزة ستحصل عليه؟"
 
 #: src/components/task-receive/IncomingDeepLink.tsx
 msgid "{name} was shared with you"
@@ -11291,9 +11302,14 @@ msgstr "تعذّرت قراءة {what}: {message}"
 #~ msgid "Could not read classification settings"
 #~ msgstr ""
 
+#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 msgid "Could not read how this agent is shared."
 msgstr "تعذّرت قراءة كيفية مشاركة هذا الوكيل."
+
+#: src/components/assets/editor/agent-profile/AgentChannelsTab.tsx
+msgid "Could not read its channels. Reload the page to try again."
+msgstr "تعذّرت قراءة قنواته. أعد تحميل الصفحة للمحاولة مرة أخرى."
 
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Could not read remote control on this machine."
@@ -14256,6 +14272,7 @@ msgstr "تم"
 
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 #: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
@@ -20386,7 +20403,6 @@ msgstr "منتهٍ"
 msgid "Lapsed"
 msgstr "منتهي الصلاحية"
 
-#: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
 #: src/components/assets/editor/agent-profile/MachineSizeChips.tsx
 #: src/components/llm-endpoints/TiersEditor.tsx
 #: src/components/machine-overview/machine-overview.tsx
@@ -22228,7 +22244,6 @@ msgstr "أنا"
 msgid "Meaning"
 msgstr "المعنى"
 
-#: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
 #: src/components/assets/editor/agent-profile/MachineSizeChips.tsx
 #: src/components/llm-endpoints/TiersEditor.tsx
 #: src/components/machine-overview/machine-overview.tsx
@@ -31639,6 +31654,10 @@ msgstr "استبدال الموجود"
 msgid "Replace it"
 msgstr "استبدال"
 
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "Replace it for all of them"
+msgstr "استبدالها لجميعهم"
+
 #: src/components/llm-endpoints/CredentialField.tsx
 msgid "Replace the stored key"
 msgstr "استبدال المفتاح المحفوظ"
@@ -36354,7 +36373,6 @@ msgstr "Slack"
 msgid "Slower. To wipe rows first, use Clear Index then Full."
 msgstr "أبطأ. لحذف الصفوف أولاً، يمكن استخدام مسح الفهرس ثم الكامل."
 
-#: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
 #: src/components/assets/editor/agent-profile/MachineSizeChips.tsx
 #: src/components/llm-endpoints/TiersEditor.tsx
 #: src/components/machine-overview/machine-overview.tsx
@@ -38827,6 +38845,10 @@ msgstr ""
 #~ msgid "The machine will show this code."
 #~ msgstr ""
 
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "The machines it already runs on do not have it. Paused ones get it when they next start."
+msgstr "الأجهزة التي يعمل عليها حاليًا لا تملكه. الأجهزة المتوقفة مؤقتًا تحصل عليه عند تشغيلها التالي."
+
 #: src/hooks/use-allocate-agent-mailbox.ts
 msgid "The mail plan has no free mailbox left. Remove a mailbox you no longer use, or ask whoever runs the hub to upgrade the plan."
 msgstr "لم يتبقَّ صندوق بريد متاح في خطة البريد. أزل صندوقًا لم تعد تستخدمه، أو اطلب ممن يدير الـ hub ترقية الخطة."
@@ -38855,6 +38877,10 @@ msgstr ""
 #: src/components/inbound/InboundView.tsx
 msgid "The most specific rule wins: in a group the group, else the sender, else everything else"
 msgstr "تفوز القاعدة الأكثر تحديدًا: في المجموعة المجموعة، وإلا المرسل، وإلا كل ما عدا ذلك"
+
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+msgid "The names were not saved. Press Done again to close without them."
+msgstr "لم تُحفظ الأسماء. اضغط \"مكتمل\" مرة أخرى للإغلاق بدونها."
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 msgid "The new budget takes over at once; the current one is closed. What was spent stays spent."
@@ -40064,6 +40090,10 @@ msgstr "هذا المشروع"
 msgid "This project"
 msgstr "هذا المشروع"
 
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "This project already has a value for {held}, and its other agents may use it."
+msgstr "يحتوي هذا المشروع بالفعل على قيمة لـ {held}، وقد يستخدمها وكلاؤه الآخرون."
+
 #: src/components/task-receive/IncomingProjectDialog.tsx
 msgid "This project can only be opened from its share."
 msgstr "لا يمكن فتح هذا المشروع إلا من خلال مشاركته."
@@ -41065,6 +41095,7 @@ msgstr ""
 msgid "Try"
 msgstr "تجربة"
 
+#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/AgentPublished.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
@@ -41972,6 +42003,10 @@ msgstr "استخدام الاقتراح"
 #: src/components/project-home/HomeCustomizationCard.tsx
 msgid "Use the default home"
 msgstr "استخدام الصفحة الرئيسية الافتراضية"
+
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "Use the existing value"
+msgstr "استخدام القيمة الموجودة"
 
 #: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
 #~ msgid "Use the key made at launch"

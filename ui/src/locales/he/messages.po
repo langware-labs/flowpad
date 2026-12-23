@@ -954,6 +954,13 @@ msgstr "{0} לא מחובר במכונה הזו. <0>פתחו אותו</0>"
 msgid "{0} is now running FlowPad {1}."
 msgstr "{0} פועל כעת עם FlowPad {1}."
 
+#. placeholder {0}: agent.displayName
+#. placeholder {0}: mainAgent?.displayName ?? project.name
+#: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
+msgid "{0} is published."
+msgstr "{0} פורסם."
+
 #. placeholder {0}: spec?.title
 #: src/components/data-sources/DataSourceDialog.tsx
 msgid "{0} is ready"
@@ -2159,6 +2166,10 @@ msgstr "{name} נוסף, אך דסק אחר עונה קודם"
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "{name} was added, but its guides cannot be opened"
 msgstr "{name} נוסף, אך לא ניתן לפתוח את המדריכים שלו"
+
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "{name} was added. Which machines get it?"
+msgstr "{name} נוסף. אילו מכונות יקבלו אותו?"
 
 #: src/components/task-receive/IncomingDeepLink.tsx
 msgid "{name} was shared with you"
@@ -11291,9 +11302,14 @@ msgstr "לא ניתן היה לקרוא את {what}: {message}"
 #~ msgid "Could not read classification settings"
 #~ msgstr ""
 
+#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
 msgid "Could not read how this agent is shared."
 msgstr "לא ניתן היה לקרוא איך הסוכן הזה משותף."
+
+#: src/components/assets/editor/agent-profile/AgentChannelsTab.tsx
+msgid "Could not read its channels. Reload the page to try again."
+msgstr "לא ניתן היה לקרוא את הערוצים שלו. טענו מחדש את הדף כדי לנסות שוב."
 
 #: src/components/remote-control/RemoteControlPanel.tsx
 msgid "Could not read remote control on this machine."
@@ -14256,6 +14272,7 @@ msgstr "הושלם"
 
 #: src/components/assets/editor/agent-profile/InviteCodesDialog.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
+#: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
 #: src/components/assets/editor/agent-profile/SecretManagerSettingsCard.tsx
 #: src/components/assets/editor/agent-profile/ShareAgentDialog.tsx
 #: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
@@ -20386,7 +20403,6 @@ msgstr "פג תוקף"
 msgid "Lapsed"
 msgstr "פג תוקף"
 
-#: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
 #: src/components/assets/editor/agent-profile/MachineSizeChips.tsx
 #: src/components/llm-endpoints/TiersEditor.tsx
 #: src/components/machine-overview/machine-overview.tsx
@@ -22228,7 +22244,6 @@ msgstr "אני"
 msgid "Meaning"
 msgstr "תיאור"
 
-#: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
 #: src/components/assets/editor/agent-profile/MachineSizeChips.tsx
 #: src/components/llm-endpoints/TiersEditor.tsx
 #: src/components/machine-overview/machine-overview.tsx
@@ -31639,6 +31654,10 @@ msgstr "החלפת הקיים"
 msgid "Replace it"
 msgstr "החלפה"
 
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "Replace it for all of them"
+msgstr "החלפה עבור כולם"
+
 #: src/components/llm-endpoints/CredentialField.tsx
 msgid "Replace the stored key"
 msgstr "החלפת המפתח השמור"
@@ -36354,7 +36373,6 @@ msgstr "Slack"
 msgid "Slower. To wipe rows first, use Clear Index then Full."
 msgstr "איטי יותר. כדי למחוק שורות ראשית, השתמשו בברור אינדקס ואז מלא."
 
-#: src/components/assets/editor/agent-profile/AgentHarnessTab.tsx
 #: src/components/assets/editor/agent-profile/MachineSizeChips.tsx
 #: src/components/llm-endpoints/TiersEditor.tsx
 #: src/components/machine-overview/machine-overview.tsx
@@ -38827,6 +38845,10 @@ msgstr ""
 #~ msgid "The machine will show this code."
 #~ msgstr ""
 
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "The machines it already runs on do not have it. Paused ones get it when they next start."
+msgstr "במכונות שהוא כבר פועל בהן הוא חסר. מכונות מושהות יקבלו אותו בהפעלה הבאה."
+
 #: src/hooks/use-allocate-agent-mailbox.ts
 msgid "The mail plan has no free mailbox left. Remove a mailbox you no longer use, or ask whoever runs the hub to upgrade the plan."
 msgstr "לא נשארו תיבות דואר פנויות בתוכנית המייל. הסר תיבה שאתה לא משתמש בה, או בקש ממי שמפעיל את ה-hub לשדרג את התוכנית."
@@ -38855,6 +38877,10 @@ msgstr ""
 #: src/components/inbound/InboundView.tsx
 msgid "The most specific rule wins: in a group the group, else the sender, else everything else"
 msgstr "הכלל הספציפי ביותר מנצח: בקבוצה — הקבוצה, אחרת השולח, אחרת כל השאר"
+
+#: src/components/assets/editor/agent-profile/ShareDeploymentDialog.tsx
+msgid "The names were not saved. Press Done again to close without them."
+msgstr "השמות לא נשמרו. לחצו שוב על \"בוצע\" כדי לסגור בלעדיהם."
 
 #: src/components/assets/editor/diagnosis-request/DiagnosisRequestFields.tsx
 msgid "The new budget takes over at once; the current one is closed. What was spent stays spent."
@@ -40064,6 +40090,10 @@ msgstr "הפרויקט הזה"
 msgid "This project"
 msgstr "הפרויקט הזה"
 
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "This project already has a value for {held}, and its other agents may use it."
+msgstr "בפרויקט הזה כבר יש ערך ל-{held}, וייתכן שסוכנים אחרים בו משתמשים בו."
+
 #: src/components/task-receive/IncomingProjectDialog.tsx
 msgid "This project can only be opened from its share."
 msgstr "ניתן לפתוח את הפרויקט הזה רק מתוך השיתוף שלו."
@@ -41065,6 +41095,7 @@ msgstr ""
 msgid "Try"
 msgstr "ניסיון"
 
+#: src/components/assets/editor/agent-profile/AgentAutoLaunchTab.tsx
 #: src/components/assets/editor/agent-profile/AgentPublished.tsx
 #: src/components/assets/editor/agent-profile/NewDeploymentDialog.tsx
 #: src/components/assets/editor/agent-profile/OwnMachineDeploy.tsx
@@ -41972,6 +42003,10 @@ msgstr "השתמשו בהצעה"
 #: src/components/project-home/HomeCustomizationCard.tsx
 msgid "Use the default home"
 msgstr "השתמשו בדף הבית המוגדר כברירת מחדל"
+
+#: src/components/assets/editor/agent-profile/AgentEnvironment.tsx
+msgid "Use the existing value"
+msgstr "שימוש בערך הקיים"
 
 #: src/components/assets/editor/agent-profile/DeploymentEnvironmentTable.tsx
 #~ msgid "Use the key made at launch"

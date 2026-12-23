@@ -127,8 +127,9 @@ export function DataSourceDialog({
   initial?: SourceChoice;
   /** Copy follows the resource being added, not whether providers are filtered. */
   variant?: 'source' | 'channel' | 'calendar';
-  /** Open on this setting: its Advanced box shown, the field focused ("Change" on a stopped read). */
-  focus?: 'read_limit';
+  /** Open on this setting: `read_limit` ("Change" on a stopped read) shows the Advanced box, focused. A field of the
+   *  driver is asked for with the rest and cannot be left empty, also where a guided setup asks for everything else. */
+  focus?: string;
 }) {
   const { t } = useLingui();
   // Whatever is INSTALLED, not a hardcoded list: a source added as an asset
@@ -203,7 +204,7 @@ export function DataSourceDialog({
   // asks only for that channel's fields.
   const offer = offerOf(spec, draft.fields);
   const asked = ([key, field]: [string, SpecConfigField]) =>
-    !field.advanced && (!offer || !!offer.fields?.includes(key));
+    key === focus || (!field.advanced && (!offer || !!offer.fields?.includes(key)));
   // The tile the form is on, by the key `sourceChoices` gave it.
   const chosenKey = offer ? `${draft.provider}:${offer.key}` : group || draft.provider;
   // The agent the cloud creates this account for — no form, nothing to validate. The
@@ -243,9 +244,13 @@ export function DataSourceDialog({
   const [listening, setListening] = useState(false);
   const needsSignIn = !!spec?.sign_in_title;
   // What a channel's tile asks for is required, whatever the driver's own form requires.
+  const required = useMemo(
+    () => [...((!byWizard && offer?.fields) || []), ...(focus ? [focus] : [])],
+    [byWizard, offer, focus],
+  );
   const problems = useMemo(
-    () => (provisioned ? [] : validateDraft(draft, spec, { config: !byWizard, required: offer?.fields })),
-    [provisioned, draft, spec, byWizard, offer],
+    () => (provisioned ? [] : validateDraft(draft, spec, { config: !byWizard, required })),
+    [provisioned, draft, spec, byWizard, required],
   );
 
   const setField = (key: string, value: string) =>
@@ -400,16 +405,17 @@ export function DataSourceDialog({
           type={field.type === FieldType.NUMBER ? 'number' : 'text'}
           value={value}
           placeholder={field.placeholder || undefined}
+          autoFocus={key === focus}
           onChange={(e) => setField(key, e.target.value)}
         />
       );
-    const { required, default: startsAs } = fieldRules(spec, key, offer?.fields);
+    const { required: needed, default: startsAs } = fieldRules(spec, key, required);
     return (
       <fieldset key={key} className="space-y-1">
         <Label htmlFor={`ds-${key}`}>
           {field.label || key}
           {/* A field that starts on its own default is never left empty: no star. */}
-          {required && startsAs === undefined && <span className="ms-1 text-destructive">*</span>}
+          {needed && startsAs === undefined && <span className="ms-1 text-destructive">*</span>}
         </Label>
         {/* A choosable field hands its own input over as the fallback, so the picker and
             the text box are one decision made in one place rather than two branches here
@@ -424,7 +430,7 @@ export function DataSourceDialog({
             onPicked={(choices) => setPicked(key, choices)}
             fallback={input}
             value={draft.fields[key] ?? ''}
-            clearable={!required && !startsAs}
+            clearable={!needed && !startsAs}
           />
         ) : (
           input
@@ -689,16 +695,17 @@ export function DataSourceDialog({
                   </div>
                 )}
 
-                {byWizard ? (
+                {byWizard && (
                   <p
                     className="rounded border bg-muted/30 p-2 text-xs text-muted-foreground"
                     data-testid="ds-by-wizard"
                   >
                     <Trans>A guided setup asks for everything else this channel needs, step by step.</Trans>
                   </p>
-                ) : (
-                  specFields(spec).filter(asked).map(renderField)
                 )}
+                {specFields(spec)
+                  .filter((entry) => (byWizard ? entry[0] === focus : asked(entry)))
+                  .map(renderField)}
 
                 <div className="flex items-center justify-between rounded border p-2">
                   <Label htmlFor="ds-enabled" className="text-sm">
@@ -832,7 +839,7 @@ export function DataSourceDialog({
                     </div>
                     {!byWizard &&
                       specFields(spec)
-                        .filter(([, f]) => f.advanced)
+                        .filter(([key, f]) => f.advanced && key !== focus)
                         .map(renderField)}
                   </div>
                 )}

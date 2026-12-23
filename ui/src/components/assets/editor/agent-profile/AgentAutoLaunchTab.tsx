@@ -104,8 +104,10 @@ export function AgentAutoLaunchTab({
   const { t } = useLingui();
   const sizeLine = useMachineSizeLine();
   const modeLabel = useModeLabel();
-  const [role, setRole] = useVisitorRole(agent, true);
+  const [role, setRole, roleKnown] = useVisitorRole(agent, true);
   const [state, setState] = useState<PublicDeploymentsState | null>(null);
+  // Why it was never read: "not shared" is only what the hub answered.
+  const [unread, setUnread] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(draftOf(null));
   const [busy, setBusy] = useState(false);
   const [codesOpen, setCodesOpen] = useState(false);
@@ -158,8 +160,8 @@ export function AgentAutoLaunchTab({
         setDraft(draftOf(next));
       }
       setState(next);
-    } catch {
-      setState((prev) => prev ?? { settings: null, codes: [], deployments: [] });
+    } catch (e) {
+      setUnread(errorMessage(e, ''));
     }
   }, []);
 
@@ -177,6 +179,22 @@ export function AgentAutoLaunchTab({
     return () => window.clearInterval(timer);
   }, [watching, load]);
 
+  if (!state && unread !== null)
+    return (
+      <p className="text-sm text-destructive" role="alert" title={unread} data-testid="agent-autolaunch-unread">
+        <Trans>Could not read how this agent is shared.</Trans>{' '}
+        <button
+          type="button"
+          className="text-primary underline-offset-2 hover:underline"
+          onClick={() => {
+            setUnread(null);
+            void load();
+          }}
+        >
+          <Trans>Try again</Trans>
+        </button>
+      </p>
+    );
   if (!state) return <Loader2 className="h-4 w-4 animate-spin" data-testid="agent-autolaunch-loading" />;
 
   const enabled = state.settings?.allow_visitor_deployment === true;
@@ -194,7 +212,7 @@ export function AgentAutoLaunchTab({
   // Every public box is funded: a visitor came for the agent, never to set up a token source. The
   // first enable takes the owner's first endpoint; they can pick another below.
   const source = draft.source || (sources[0] ? endpointTypeId(sources[0].id) : '');
-  const ready = Boolean(source) && draft.capUsd !== null && draft.capUsd > 0;
+  const ready = roleKnown && Boolean(source) && draft.capUsd !== null && draft.capUsd > 0;
   const link = openPcLink(agent);
   const lines = inviteLines(state);
   const activeCodes = lines.filter((l) => l.code).length;

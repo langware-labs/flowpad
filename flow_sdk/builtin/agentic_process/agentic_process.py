@@ -3164,12 +3164,15 @@ class AgenticProcess(Entity):
     async def forked(self, *, visible: bool = False, owner: Any = None) -> "AgenticProcess":
         """A saved sibling that starts from this session's history (the provider's own fork). It takes
         the history and the context, never the callbacks: those keep calling this session."""
+        from flow_sdk.builtin.agent_run import held_harness  # noqa: PLC0415
+
         # The fork establishes its own name from its prompt/provider evidence.
         new_proc = AgenticProcess.fork(
             session_id=self.session_id,
             workdir=self.workdir,
             worker_type=self.worker_type,
             cli_config=self.cli_config,
+            context_data=held_harness(self),
             project_id=self.project_id,
             visible=visible,
             # A chat (headless) fork stays headless: its first prompt boots the

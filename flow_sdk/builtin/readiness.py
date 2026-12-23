@@ -23,6 +23,7 @@ import shutil
 from typing import TYPE_CHECKING, Any, Optional
 
 from flow_sdk.builtin.source_requirements import connection_of, requirements_of_dependencies, requirements_of_source
+from flow_sdk.schema.data_spec.agent_spec import HarnessField
 from flow_sdk.schema.data_spec.credential_status_spec import active_way, way_named, ways
 from flow_sdk.schema.data_spec.permission_spec import (
     MECHANISM_API_KEY,
@@ -268,9 +269,24 @@ async def _connection_item(req: RequirementSpec, connector: str, scopes: list[st
     return ReadinessItemSpec(requirement=req, status=STATUS_MISSING, where=where, connection=connector, fix=fix)
 
 
-async def _funding_item(deployment: "Deployment") -> Optional[ReadinessItemSpec]:
+async def _payer_refused(agent: "Agent", endpoint_typeid: str) -> str:
+    """Why *agent* cannot run on the hub budget *endpoint_typeid*: it enforces another provider than the one the
+    budget pays. ``""`` when it can, or when this computer does not list that budget."""
+    from flow_sdk.builtin.agentic_process.cli_drivers.llm_source import payer_of  # noqa: PLC0415
+    from flow_sdk.instance_settings.llm_endpoint import fetch_hub_llm_endpoints  # noqa: PLC0415
+
+    wanted = agent.enforced_harness().get(HarnessField.PROVIDER)
+    if not wanted:
+        return ""
+    budgets = await fetch_hub_llm_endpoints()
+    pays = next((payer_of(e) for e in budgets if str(e.typeid) == endpoint_typeid), "")
+    return f"the agent runs only on {wanted}, and this budget pays {pays}" if pays and pays != wanted else ""
+
+
+async def _funding_item(agent: "Agent", deployment: "Deployment") -> Optional[ReadinessItemSpec]:
     """Can the cloud placement pay for a model turn? Its token allocation or its owner's capped default, as the
-    hub resolves it; a used-up limit is ``missing``, named. ``None`` when the hub cannot say (never a refusal)."""
+    hub resolves it; a used-up limit, or a budget of another provider than the agent enforces, is ``missing``,
+    named. ``None`` when the hub cannot say (never a refusal)."""
     try:
         funding = await deployment.funding()
     except Exception:  # noqa: BLE001 — an unanswerable question does not block a deploy
@@ -287,6 +303,13 @@ async def _funding_item(deployment: "Deployment") -> Optional[ReadinessItemSpec]
             where=where,
             fix=f"{exhausted}: raise the limit (Configure) or wait for it to reset",
         )
+    if refused := await _payer_refused(agent, str(funding.get("endpoint_typeid") or "")):
+        return ReadinessItemSpec(
+            requirement=req,
+            status=STATUS_MISSING,
+            where=where,
+            fix=f"{refused}: choose another token allocation, or change the provider in its Harness settings",
+        )
     return ReadinessItemSpec(requirement=req, status=STATUS_VERIFIED, where=where)
 
 
@@ -300,8 +323,9 @@ async def _local_funding_item(agent: "Agent", project: Any) -> Optional[Readines
     from flow_sdk.builtin.agentic_process.cli_drivers.hub_endpoint_binding import funding_status  # noqa: PLC0415
     from flow_sdk.schema.data_spec.llm_source_spec import LLMScope  # noqa: PLC0415
 
+    scope = LLMScope.of_agent(agent, getattr(project, "id", None))
     try:
-        funding = await funding_status(scope=LLMScope.of_project(str(getattr(project, "id", "") or "")))
+        funding = await funding_status(scope=scope)
     except Exception:  # noqa: BLE001 — an unanswerable question does not block a run
         return None
     if agent.worker_type:
@@ -315,15 +339,17 @@ async def _local_funding_item(agent: "Agent", project: Any) -> Optional[Readines
     if pick is not None:
         return ReadinessItemSpec(requirement=req, status=STATUS_VERIFIED, where=pick.name or kind)
     reason = reason or f"nothing funds {kind} on this computer"
-    return ReadinessItemSpec(
-        requirement=req, status=STATUS_MISSING, where=kind, fix=f"{reason}: run `flow llm set auto`"
-    )
+    way = f"add a {scope.agent_provider} key or login" if scope.agent_provider_enforced else "run `flow llm set auto`"
+    return ReadinessItemSpec(requirement=req, status=STATUS_MISSING, where=kind, fix=f"{reason}: {way}")
 
 
-async def worker_blocker(worker_type: str, project: Any, *, hub_funds: bool = False) -> str:
+async def worker_blocker(
+    worker_type: str, project: Any, *, hub_funds: bool = False, agent: "Agent | None" = None
+) -> str:
     """Why the worker an agent runs on (``worker_type``; blank: the default) cannot take a turn on THIS
     machine, ``""`` when it can: its CLI is not installed, or nothing funds it (signed out, no key, no
-    budget). ``hub_funds``: the placement brings its own token allocation, so no sign-in is needed here.
+    budget, or none of the provider *agent* enforces). ``hub_funds``: the placement brings its own token
+    allocation, so no sign-in is needed here.
     Says what to do on this machine; asks the CLI again, so a fix made a moment ago counts."""
     from flow_sdk.builtin.agentic_process.cli_drivers import get_driver  # noqa: PLC0415
     from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (  # noqa: PLC0415
@@ -346,10 +372,11 @@ async def worker_blocker(worker_type: str, project: Any, *, hub_funds: bool = Fa
         )
     if hub_funds:
         return ""
+    scope = LLMScope.of_agent(agent, getattr(project, "id", None))
     try:
         if (cap := await Capability.get_by_kind(vendor.capability_kind)) is not None:
             await cap.refresh_login_state()
-        funding = await funding_status(refresh=True, scope=LLMScope.of_project(str(getattr(project, "id", "") or "")))
+        funding = await funding_status(refresh=True, scope=scope)
     except Exception:  # noqa: BLE001 — an unanswerable question does not block a deploy
         logger.warning("could not tell what funds %s here", vendor.key, exc_info=True)
         return ""
@@ -357,6 +384,11 @@ async def worker_blocker(worker_type: str, project: Any, *, hub_funds: bool = Fa
     if funding.resolved.get(vendor.capability_kind, True) is not None:
         return ""
     reason = funding.blocked.get(vendor.capability_kind) or f"{vendor.label} is not signed in"
+    if scope.agent_provider_enforced:
+        return (
+            f"{vendor.label} cannot run on this machine: {reason}. "
+            f"Add a {scope.agent_provider} key or login there, then deploy again."
+        )
     spec = getattr(driver, "device_login_spec", None)
     how = f" (`{' '.join(spec.login_argv)}`)" if spec is not None else ""
     return f"{vendor.label} cannot run on this machine: {reason}. Sign in on that machine{how}, then deploy again."
@@ -467,7 +499,10 @@ async def readiness(
             conn = signin.connection
             named = conn.provider + (f" --group {conn.group}" if conn.group else "")
             return ReadinessItemSpec(
-                requirement=req, status=STATUS_MISSING, where=f"connection {named}", connection=conn.provider,
+                requirement=req,
+                status=STATUS_MISSING,
+                where=f"connection {named}",
+                connection=conn.provider,
                 fix=f"flow connections connect {named}",
             )
         names = _needed_names(row, declared=declared)
@@ -514,7 +549,7 @@ async def readiness(
     if agent is None:
         funding = None
     else:
-        funding = _funding_item(deployment) if cloud else _local_funding_item(agent, project)
+        funding = _funding_item(agent, deployment) if cloud else _local_funding_item(agent, project)
     asked = [item(req) for req in wanted] + ([funding] if funding is not None else [])
     items = [i for i in await asyncio.gather(*asked) if i is not None]
     return ReadinessSpec(

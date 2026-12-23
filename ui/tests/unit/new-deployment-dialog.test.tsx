@@ -28,14 +28,16 @@ vi.mock('@src/components/assets/editor/agent-profile/AgentDeployChecklist', asyn
   };
 });
 // The deploy's own report; `endDeploy` ends it.
-const reports = vi.hoisted(() => ({ onEnded: null as ((completed: boolean) => void) | null }));
+type OnEnded = (completed: boolean, message: string | null) => void;
+const reports = vi.hoisted(() => ({ onEnded: null as OnEnded | null }));
 vi.mock('@src/components/assets/editor/agent-profile/DeployProgress', () => ({
-  DeployProgress: ({ onEnded }: { onEnded: (completed: boolean) => void }) => {
+  DeployProgress: ({ onEnded }: { onEnded: OnEnded }) => {
     reports.onEnded = onEnded;
     return <div data-testid="mock-progress" />;
   },
 }));
-const endDeploy = (completed: boolean) => act(() => reports.onEnded?.(completed));
+const endDeploy = (completed: boolean, message: string | null = null) =>
+  act(() => reports.onEnded?.(completed, message));
 vi.mock('@src/notifications', () => ({
   notify: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() },
 }));
@@ -289,6 +291,21 @@ describe('New deployment', () => {
     // Done: the dialog closes by itself, and the page shows the new deployment.
     endDeploy(true);
     await waitFor(() => expect(onLaunched).toHaveBeenCalledWith('dep-9'));
+  });
+
+  it('a deploy that ended with something to say (a channel that stayed behind) keeps it on screen until Done', async () => {
+    const { deploy, onLaunched } = renderDialog(AGENT_ID);
+    const activity = { path: 'deploy', subject_entity: 'project-66666666-6666-4666-8666-666666666666' };
+    deploy.mockResolvedValue({ activity, deployment_id: 'dep-9' } as never);
+    pick('monthly', 'md');
+    fireEvent.click(await screen.findByTestId('new-deployment-launch'));
+    await screen.findByTestId('new-deployment-progress');
+    endDeploy(true, 'Not answered by this deployment: Slack (another computer).');
+    expect(screen.getByTestId('new-deployment-note')).toHaveTextContent('Slack (another computer)');
+    expect(screen.queryByTestId('new-deployment-retry')).toBeNull();
+    expect(onLaunched).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Done'));
+    expect(onLaunched).toHaveBeenCalledWith('dep-9');
   });
 
   it('Back returns to step 1 with the pick kept', () => {

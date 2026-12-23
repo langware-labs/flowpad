@@ -99,7 +99,7 @@ async def _sources_by_kind(scope: LLMScope = LLMScope()) -> tuple[dict, dict, di
     constraint = await resolve_constraint(scope)
     for worker in HUB_ENDPOINT_HARNESSES:
         kind = worker_capability_kind(worker)
-        view = await picker_view_for(worker, constraint)
+        view = await picker_view_for(worker, constraint, scope)
         sources[kind] = [c.source for c in view.offers]
         resolved[kind] = view.chosen.source if view.chosen else None
         blocked[kind] = view.blocked
@@ -582,8 +582,12 @@ async def recheck_budgets_used() -> None:
             continue
         if isinstance(chain, BaseException):
             raise chain
-        windows = [w for hop in chain.get("hops") or [] for key, w in (hop.get("remaining") or {}).items()
-                   if key.startswith(("cost_usd", "tokens"))]
+        windows = [
+            w
+            for hop in chain.get("hops") or []
+            for key, w in (hop.get("remaining") or {}).items()
+            if key.startswith(("cost_usd", "tokens"))
+        ]
         if not any(w.get("remaining", 1) <= 0 for w in windows):
             BUDGETS_USED.discard(typeid)
 
@@ -762,8 +766,13 @@ async def _test_api_key(provider: str) -> dict:
         await endpoint.client().test_completion(timeout=5.0)
         return _verdict(True, status=200, model=model, latency_ms=int((time.monotonic() - started) * 1000))
     except LLMError as exc:
-        return _verdict(False, status=exc.status, model=model, message=exc.message,
-                        latency_ms=int((time.monotonic() - started) * 1000))
+        return _verdict(
+            False,
+            status=exc.status,
+            model=model,
+            message=exc.message,
+            latency_ms=int((time.monotonic() - started) * 1000),
+        )
 
 
 async def _spend_one(url: str, headers: dict, body: dict, model: str) -> dict:
@@ -815,6 +824,7 @@ async def check_llm_source(payload: dict) -> dict:
     is per-harness and has no other identity.
     """
     from flow_sdk.builtin.llm_endpoint import LLMEndpointKind  # noqa: PLC0415
+
     kind = str(payload.get("kind") or "").strip()
     if kind == LLMEndpointKind.DEVICE:
         worker = str(payload.get("harness") or "").strip()

@@ -252,7 +252,12 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
       : !tryIn
         ? t`Move the agent into a project to try it here.`
         : null;
-  const tryIt = () => (hub ? void routerNavigate(agentLaunchPath(agent)) : void launch(agent, tryIn));
+  const tryIt = async () => {
+    if (hub) return void routerNavigate(agentLaunchPath(agent));
+    // The chat reads the saved file: what was just typed is written first. A refused save says so above.
+    if (contentRef.current.isDirty() && !(await save({}))) return;
+    await launch(agent, tryIn);
+  };
   const promptMode = hub || definitionError ? 'view' : 'editor';
   const promptEditor = (toolbarRight?: React.ReactNode) => (
     <MilkdownEditor content={prompt} onChange={onPromptChange} editorMode={promptMode} toolbarRight={toolbarRight} />
@@ -379,7 +384,7 @@ export function AgentProfileEditor({ agent, mainRef }: AgentProfileEditorProps) 
           <Button
             className="h-10 px-5"
             variant={canDeploy ? 'outline' : 'default'}
-            onClick={tryIt}
+            onClick={() => void tryIt()}
             disabled={publishOpen || !!cannotTry || busyId === agent.id}
             title={cannotTry ?? undefined}
             data-testid="agent-run"

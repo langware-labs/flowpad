@@ -68,7 +68,7 @@ class MonitorVerdict(BaseModel):
         Raises ``ValidationError`` when the reply holds no valid verdict."""
         text = raw_agent_response.strip()
         start, end = text.find("{"), text.rfind("}")
-        return MonitorVerdict.model_validate_json(text[start:end + 1] if 0 <= start < end else text)
+        return MonitorVerdict.model_validate_json(text[start : end + 1] if 0 <= start < end else text)
 
 
 class GraphRefused(Exception):
@@ -91,17 +91,22 @@ def _not_found(what: str):
 
 def _process_and_folders(port: int, process_id: str, name: str) -> tuple[dict, Path, Path]:
     """The session, and the monitor's trigger and Monitor folders under its project (which may not exist yet)."""
-    process = get_graph_json(graph_url(port, f"agentic_process/{process_id}"),
-                              on_error=_not_found(f"session {process_id}"))
+    process = get_graph_json(
+        graph_url(port, f"agentic_process/{process_id}"), on_error=_not_found(f"session {process_id}")
+    )
     if not process:
         fail(EXIT_NOT_FOUND, "NOT_FOUND", f"No session {process_id}.")
     project_id = process.get("project_id")
-    project = get_graph_json(graph_url(port, f"project/{project_id}"),
-                              on_error=_not_found(f"project {project_id}")) if project_id else None
+    project = (
+        get_graph_json(graph_url(port, f"project/{project_id}"), on_error=_not_found(f"project {project_id}"))
+        if project_id
+        else None
+    )
     mount = (project or {}).get("fs_storage_mount_path")
     if not mount:
-        fail(EXIT_ACTION_FAILED, "NO_PROJECT_FOLDER",
-              f"Session {process_id} has no project folder to keep a monitor in.")
+        fail(
+            EXIT_ACTION_FAILED, "NO_PROJECT_FOLDER", f"Session {process_id} has no project folder to keep a monitor in."
+        )
     assets, key = Path(mount) / "agentic-assets", MonitorSpec.make_key(process_id, name)
     return process, assets / "trigger" / key, assets / "monitor" / key
 
@@ -110,9 +115,13 @@ def try_index_monitor_asset(port: int, folder: Path, type_name: str) -> Optional
     """Index one of a monitor's asset folders (a trigger is armed by it): its row's id, or None when it did
     not index. Re-indexing an unchanged folder answers the same id, so this is also how the rows are found."""
     try:
-        data = post_graph_json(graph_url(port, "compute_node/@local/fs-records/index"), None,
-                                params={"type": type_name, "path": str(folder.resolve())}, timeout=120,
-                                on_error=raise_graph_refused)
+        data = post_graph_json(
+            graph_url(port, "compute_node/@local/fs-records/index"),
+            None,
+            params={"type": type_name, "path": str(folder.resolve())},
+            timeout=120,
+            on_error=raise_graph_refused,
+        )
     except GraphRefused:
         return None
     typeid = next(iter(data.get("typeids") or []), "")
@@ -168,14 +177,16 @@ def monitor_process(
     key = MonitorSpec.make_key(process_id, name)
     try:
         # The automation-file check the server runs: the document, then the clock as the scheduler reads it.
-        spec = validate({
-            "name": f"Monitor {name}",
-            "description": goal or stop_condition,
-            # One machine's session: nothing to offer a clone of the project.
-            "recommended": False,
-            "schedule": {"every": "cron", "expr": cron},
-            "then": {"run_script": f"flow process monitor-nudge {key}"},
-        })
+        spec = validate(
+            {
+                "name": f"Monitor {name}",
+                "description": goal or stop_condition,
+                # One machine's session: nothing to offer a clone of the project.
+                "recommended": False,
+                "schedule": {"every": "cron", "expr": cron},
+                "then": {"run_script": f"flow process monitor-nudge {key}"},
+            }
+        )
     except SpecFileError as e:
         fail(EXIT_INVALID_ARG, "BAD_CRON", f"Cannot use the cron mask {cron!r}: {e}")
 
@@ -185,17 +196,28 @@ def monitor_process(
     port = discover_port()
     _, folder, monitor_folder = _process_and_folders(port, process_id, name)
     if folder.exists() or monitor_folder.exists():
-        fail(EXIT_INVALID_ARG, "ALREADY_MONITORED",
-              f"Session {process_id} already has a monitor named {name!r}; `unmonitor` it first.")
+        fail(
+            EXIT_INVALID_ARG,
+            "ALREADY_MONITORED",
+            f"Session {process_id} already has a monitor named {name!r}; `unmonitor` it first.",
+        )
     try:
         folder.mkdir(parents=True)
         (folder / "trigger.json").write_text(
             json.dumps(spec.model_dump(mode="json", exclude_defaults=True, by_alias=True), indent=2) + "\n",
             encoding="utf-8",
         )
-        Asset.create(monitor_folder, type=EntityType.MONITOR, spec=MonitorSpec(
-            name=name, agentic_process_id=process_id, goal=goal, stop_condition=stop_condition, cron=cron,
-        ))
+        Asset.create(
+            monitor_folder,
+            type=EntityType.MONITOR,
+            spec=MonitorSpec(
+                name=name,
+                agentic_process_id=process_id,
+                goal=goal,
+                stop_condition=stop_condition,
+                cron=cron,
+            ),
+        )
         monitor_id = try_index_monitor_asset(port, monitor_folder, "monitor")
         trigger_id = try_index_monitor_asset(port, folder, "trigger")
         if monitor_id is None or trigger_id is None:
@@ -206,13 +228,22 @@ def monitor_process(
         shutil.rmtree(folder, ignore_errors=True)
         shutil.rmtree(monitor_folder, ignore_errors=True)
         raise
-    ok({"key": key, "monitor_id": monitor_id, "trigger_id": trigger_id, "process_id": process_id, "cron": cron,
-        "folder": str(monitor_folder)})
+    ok(
+        {
+            "key": key,
+            "monitor_id": monitor_id,
+            "trigger_id": trigger_id,
+            "process_id": process_id,
+            "cron": cron,
+            "folder": str(monitor_folder),
+        }
+    )
 
 
 async def _try_fork_agentic_process(process_id: str, name: str) -> Optional[str]:
     """A headless fork of the session named *name*, made here through the SDK: its id, or None when there is
     no session to fork or its worker cannot fork. The caller decides what None means."""
+    from flow_sdk.builtin.agent_run import held_harness  # noqa: PLC0415
     from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
     from flow_sdk.builtin.agentic_process.naming.state import SessionNameState, reduce_name  # noqa: PLC0415
     from flow_sdk.migrations.runner import _bootstrap_local  # noqa: PLC0415
@@ -227,6 +258,7 @@ async def _try_fork_agentic_process(process_id: str, name: str) -> Optional[str]
             workdir=parent.workdir,
             worker_type=parent.worker_type,
             cli_config=parent.cli_config,
+            context_data=held_harness(parent),
             project_id=parent.project_id,
             visible=False,
             # Only asked a question: no terminal, whatever the session runs in.
@@ -316,40 +348,49 @@ def _prompt_session(port: int, process_id: str, message: str) -> None:
                 body = resp.json()
             except ValueError:
                 body = {}
-            fail(EXIT_ACTION_FAILED, "PROMPT_REFUSED",
-                  str(body.get("message") or f"Session {process_id} did not take the prompt (HTTP {resp.status_code})."))
+            fail(
+                EXIT_ACTION_FAILED,
+                "PROMPT_REFUSED",
+                str(body.get("message") or f"Session {process_id} did not take the prompt (HTTP {resp.status_code})."),
+            )
         for _chunk in resp.iter_content(chunk_size=None):
             pass
 
 
 def _check_prompt(goal: str, stop_condition: str) -> str:
-    return "\n".join((
-        f"The goal is: {goal or '(none given)'}. The stop condition is: {stop_condition or '(none given)'}.",
-        "Do not continue with your work, only answer.",
-        "You are the fork of the original session.",
-        "As quickly as you can: is the goal met, is the stop condition met, or should the main process "
-        "continue to work?",
-        f"Reply with only this JSON: {_REPLY_FORMAT}",
-    ))
+    return "\n".join(
+        (
+            f"The goal is: {goal or '(none given)'}. The stop condition is: {stop_condition or '(none given)'}.",
+            "Do not continue with your work, only answer.",
+            "You are the fork of the original session.",
+            "As quickly as you can: is the goal met, is the stop condition met, or should the main process "
+            "continue to work?",
+            f"Reply with only this JSON: {_REPLY_FORMAT}",
+        )
+    )
 
 
 def _continue_prompt(goal: str, stop_condition: str) -> str:
-    return (f"The goal ({goal or 'none given'}) is not met and the stop condition "
-            f"({stop_condition or 'none given'}) is not reached. Continue working toward the goal.")
+    return (
+        f"The goal ({goal or 'none given'}) is not met and the stop condition "
+        f"({stop_condition or 'none given'}) is not reached. Continue working toward the goal."
+    )
 
 
 def _self_check_prompt(goal: str, stop_condition: str, key: str) -> str:
     """For a session that cannot fork: it judges for itself, and ends the monitor itself when done."""
-    return (f"The goal is: {goal or '(none given)'}. The stop condition is: {stop_condition or '(none given)'}. "
-            f"If the goal is met or the stop condition is reached, run `flow process unmonitor {key}` and stop. "
-            "Otherwise, continue working toward the goal.")
+    return (
+        f"The goal is: {goal or '(none given)'}. The stop condition is: {stop_condition or '(none given)'}. "
+        f"If the goal is met or the stop condition is reached, run `flow process unmonitor {key}` and stop. "
+        "Otherwise, continue working toward the goal."
+    )
 
 
 def log_nudge(document: Path, result: str) -> None:
     """Add this nudge's result to the monitor's ``nudge_log`` (``monitor.json``), keeping the newest."""
     monitor = MonitorSpec.model_validate_json(document.read_text(encoding="utf-8"))
     entry = NudgeLogEntry(at=datetime.now(timezone.utc).isoformat(timespec="seconds"), result=result)
-    logged = monitor.model_copy(update={"nudge_log": [*monitor.nudge_log, entry][-MonitorSpec.NUDGE_LOG_LIMIT:]})
+    logged = monitor.model_copy(update={"nudge_log": [*monitor.nudge_log, entry][-MonitorSpec.NUDGE_LOG_LIMIT :]})
     text = json.dumps(logged.model_dump(mode="json", exclude_defaults=True), indent=2)
     atomic_write(document, f"{text}\n".encode("utf-8"))
 
@@ -384,8 +425,11 @@ def nudge_monitor(key: Annotated[str, typer.Argument(help="The monitor key `moni
         ok({"key": key, "answer": None, "asked": process_id, "note": "cannot fork: the session checks itself"})
         return
     if verdict is None:
-        message = (f"The fork {fork_id} did not answer." if problem == "ASK_FAILED"
-                   else f"No valid answer after {_NUDGE_RETRIES} retries; the monitor is unchanged.")
+        message = (
+            f"The fork {fork_id} did not answer."
+            if problem == "ASK_FAILED"
+            else f"No valid answer after {_NUDGE_RETRIES} retries; the monitor is unchanged."
+        )
         log_nudge(document, problem or "INVALID_ANSWER")
         fail(EXIT_ACTION_FAILED, problem or "INVALID_ANSWER", message)
     log_nudge(document, verdict.answer)
@@ -395,7 +439,11 @@ def nudge_monitor(key: Annotated[str, typer.Argument(help="The monitor key `moni
         return
     removed = try_remove_monitor(port, folder, monitor_folder)
     if removed is None:
-        fail(EXIT_ACTION_FAILED, "REMOVE_FAILED", f"Monitor {key}'s goal is {verdict.answer}, but it could not be removed.")
+        fail(
+            EXIT_ACTION_FAILED,
+            "REMOVE_FAILED",
+            f"Monitor {key}'s goal is {verdict.answer}, but it could not be removed.",
+        )
     ok({"key": key, "answer": verdict.answer, "asked": fork_id, "removed": removed})
 
 

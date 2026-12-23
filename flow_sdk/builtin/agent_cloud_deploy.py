@@ -531,26 +531,39 @@ async def _start_machine(ctx: DeployContext) -> Optional[str]:
 
 
 async def _start(ctx: DeployContext) -> Optional[str]:
-    said = await _start_machine(ctx)
-    await _answer_channels(ctx)
-    return said
+    said = [await _start_machine(ctx), await _answer_channels(ctx)]
+    return " ".join(filter(None, said)) or None
 
 
-async def _answer_channels(ctx: DeployContext) -> None:
-    """The channels connected before the agent was published are answered from where it now runs — unless it answers
-    them on this computer already. The deployment stands either way: a channel left behind is logged, and is moved
-    from its own page."""
-    from flow_sdk.builtin.agent_serve import running_deployments  # noqa: PLC0415
+async def _answer_channels(ctx: DeployContext) -> Optional[str]:
+    """The channels connected before the agent was published are answered from where it now runs — except one a person
+    paused, and one something answers already (a deployment on this computer, another place). The deployment stands
+    either way: what stayed behind is said, and a person moves it from the channel's own page."""
+    from flow_sdk.builtin.agent_serve import serving_deployments  # noqa: PLC0415
+    from flow_sdk.builtin.data_source import SourceStatus  # noqa: PLC0415
 
     if ctx.agent is None:
-        return
-    if any(str(d.main_agent_id or "") == str(ctx.agent.typeid) for d in await running_deployments()):
-        return
-    for channel in await ctx.agent.channels():
-        try:
-            await channel.answer_from(str(ctx.deployment.id))
-        except Exception:  # noqa: BLE001 -- said above
-            logger.warning("channel %s still delivers where it did", channel.id, exc_info=True)
+        return None
+    stayed = []
+    try:
+        agent = str(ctx.agent.typeid)
+        here = any(str(d.main_agent_id or "") == agent for d in await serving_deployments())
+        for channel in await ctx.agent.channels():
+            if channel.status == SourceStatus.DISABLED:
+                continue
+            try:
+                where = await channel.answer_from(str(ctx.deployment.id), answered_here=here)
+            except Exception:  # noqa: BLE001 -- said above
+                logger.warning("channel %s still delivers where it did", channel.id, exc_info=True)
+                where = "could not be moved"
+            if where:
+                stayed.append(f"{channel.name or channel.provider} ({where})")
+    except Exception:  # noqa: BLE001 -- said above
+        logger.warning("could not read the channels of %s", ctx.agent.id, exc_info=True)
+        return "Could not check its channels: open each one to see where it is delivered."
+    if not stayed:
+        return None
+    return f"Not answered by this deployment: {', '.join(stayed)}. To move a channel, open it and change Delivered to."
 
 
 #: First, only when the person asked for it and the project's checkout has something to commit or push.

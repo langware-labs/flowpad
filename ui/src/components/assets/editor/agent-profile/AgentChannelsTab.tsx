@@ -6,7 +6,7 @@ import { isHubOnly } from '@sdk/utils/hub-runtime';
 import { Loader2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import { useAgentChannels } from '@src/components/agent-resources/AgentWebhooksSection';
+import { UNREAD_CHANNELS, useAgentChannels } from '@src/components/agent-resources/AgentWebhooksSection';
 import { DataSourceDialog } from '@src/components/data-sources/DataSourceDialog';
 import { useSourceDelete } from '@src/components/data-sources/use-source-delete';
 import { offerOf, type SourceChoice, useSourceSpecs } from '@src/components/data-sources/use-source-specs';
@@ -33,8 +33,14 @@ const CARD = 'flex items-center gap-2 rounded-md border px-3 py-2';
 function WiredChannels({ agent }: { agent: Agent }) {
   const wired = useAgentChannels(agent);
   if (!wired) return <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />;
+  if (wired === UNREAD_CHANNELS)
+    return (
+      <p className="text-sm text-destructive" role="alert" data-testid="agent-channels-unread">
+        <Trans>Could not read its channels. Reload the page to try again.</Trans>
+      </p>
+    );
   const live = wired.webhooks.filter((hook) => hook.status === 'active').map((hook) => hook.provider);
-  const providers = [...new Set([...live, ...wired.connections.map((c) => c.provider)])];
+  const providers = [...new Set(live)];
   if (providers.length === 0)
     return (
       <p className="text-sm text-muted-foreground" data-testid="agent-channels-empty">

@@ -2,7 +2,7 @@
  * What an agent asks of the harness that runs it: the worker, the model size and whose models. Each is optional, and
  * one that is set is a recommendation until the agent enforces it.
  */
-import { type Agent, HarnessField, WorkerModelTier } from '@sdk';
+import { type Agent, HarnessField } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
 
 import { providerLabel } from '@src/components/llm-sources/provider-label';
@@ -14,6 +14,7 @@ import { WORKER_LABELS, WORKER_TYPES } from '@src/hooks/useWorkerHistory';
 
 import type { AgentDocumentPatch } from './agent-fields';
 import { AGENT_PROVIDERS, toDriverKey } from './agent-vocabularies';
+import { useModelSizes } from './use-model-sizes';
 
 /** The select's "nothing chosen" value: Radix reserves the empty string for "no selection". */
 const UNSET = '__default';
@@ -41,6 +42,7 @@ export function AgentHarnessTab({
 }) {
   const { t } = useLingui();
   const { status } = useStatusRecord();
+  const { sizes } = useModelSizes();
   /** The providers a worker can call; null when this computer does not say (nothing is held back then). */
   const callable = (worker: string) =>
     status?.harnesses.find((h) => h.worker_type === toDriverKey(worker))?.key_providers ?? null;
@@ -73,15 +75,7 @@ export function AgentHarnessTab({
 
   const rows: [HarnessField, string, HarnessOption[]][] = [
     [HarnessField.Worker, t`Worker type`, WORKER_TYPES.map((value) => ({ value, label: WORKER_LABELS[value] }))],
-    [
-      HarnessField.Model,
-      t`Model size`,
-      [
-        { value: WorkerModelTier.SM, label: t`Small` },
-        { value: WorkerModelTier.MD, label: t`Medium` },
-        { value: WorkerModelTier.LG, label: t`Large` },
-      ],
-    ],
+    [HarnessField.Model, t`Model size`, sizes],
     [
       HarnessField.Provider,
       t`Model provider`,

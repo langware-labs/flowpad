@@ -46,8 +46,10 @@ const deployment = (mode: AgentMode, state = 'running', local = false) =>
 
 let settings: Record<string, unknown> | null;
 let calls: [string, Record<string, unknown>][];
+let namesRefused: boolean;
 beforeEach(() => {
   settings = null;
+  namesRefused = false;
   calls = [];
   vi.spyOn(cloudManager, 'cloudAppUrl', 'get').mockReturnValue('https://app.flowpad.ai');
   vi.spyOn(dataManager, 'callAction').mockImplementation((info) => {
@@ -55,6 +57,8 @@ beforeEach(() => {
     const body = (info.bodyParameters ?? {}) as Record<string, unknown>;
     calls.push([action, body]);
     if (action === 'enable_public_deployments') settings = { ...body, allow_visitor_deployment: true };
+    if (action === 'disable_public_deployments') settings = { ...settings, allow_visitor_deployment: false };
+    if (action === 'rename_public_code' && namesRefused) return Promise.reject(new Error('the hub is offline'));
     if (action === 'add_public_codes')
       return Promise.resolve({ codes: [{ id: 'c1', code: 'ABCD-EFGH', last4: 'EFGH', name: '' }] });
     if (action === 'public_deployments') return Promise.resolve({ settings, codes: [], deployments: [] });
@@ -108,7 +112,35 @@ describe('Published', () => {
   });
 });
 
+describe('Shared before it had a deployment to share from', () => {
+  it('is said until sharing is turned off in its dialog', async () => {
+    settings = { allow_visitor_deployment: true, mode: 'code', deployment_id: null, max_deployments: 3, cap_usd: 2 };
+    show();
+    fireEvent.click(await screen.findByTestId('agent-shared-manage'));
+    fireEvent.click(await screen.findByTestId('agent-autolaunch-allow'));
+    await waitFor(() => expect(settings?.allow_visitor_deployment).toBe(false));
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('agent-shared-before')).toBeNull());
+  });
+});
+
 describe('Share a private deployment', () => {
+  it('names the hub refuses do not hold the person on the codes: a second Done leaves without them', async () => {
+    namesRefused = true;
+    show(deployment(AgentMode.Private));
+    fireEvent.click(await screen.findByTestId('item-action-share'));
+    await waitFor(() => expect(screen.getByTestId('share-choose-codes')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('share-choose-codes'));
+    await waitFor(() => expect(screen.getByTestId('share-generate')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('share-generate'));
+    fireEvent.change(await screen.findByTestId('share-code-name'), { target: { value: 'Noa' } });
+    fireEvent.click(screen.getByTestId('share-done'));
+    expect(await screen.findByTestId('share-error')).toHaveTextContent('Press Done again');
+    await waitFor(() => expect(screen.getByTestId('share-done')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('share-done'));
+    expect(screen.queryByTestId('share-deployment-dialog')).toBeNull();
+  });
+
   it('codes: turned on for this deployment, each a link with the code in its fragment, names kept on Done', async () => {
     show(deployment(AgentMode.Private));
     fireEvent.click(await screen.findByTestId('item-action-share'));

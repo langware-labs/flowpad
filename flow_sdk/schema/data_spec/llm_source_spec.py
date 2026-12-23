@@ -241,6 +241,15 @@ class LLMScope(DataSpec):
         """The scope a project-aware picker asks in: rung 2 only."""
         return cls(project_id=str(project_id or ""))
 
+    @classmethod
+    def of_agent(cls, agent, project_id: str | None) -> "LLMScope":
+        """The scope a run of *agent* would ask in, before there is one: its project, and the provider it names."""
+        return cls(
+            project_id=str(project_id or ""),
+            agent_provider=str(getattr(agent, "provider", None) or ""),
+            agent_provider_enforced=agent is not None and "provider" in agent.enforced_harness(),
+        )
+
 
 class FundingBindingSpec(DataSpec):
     """The hub endpoint this box was bound to -- one object, not six top-level fields."""

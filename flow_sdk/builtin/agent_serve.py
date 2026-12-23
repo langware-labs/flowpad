@@ -340,7 +340,7 @@ class TurnEngine:
         existing = await self.processes_of(session)
         return next((p for p in existing if not is_session_error(str(getattr(p, "status", "")))), None)
 
-    async def _follow_definition(self, process, context: Optional[dict]) -> bool:
+    async def follow_definition(self, process, context: Optional[dict] = None) -> bool:
         """Bring a session made with an earlier definition of the agent to the one it has NOW -- its prompt, model,
         tools, skills and servers -- keeping what was said in it. Whether anything changed.
 
@@ -350,6 +350,7 @@ class TurnEngine:
         from flow_sdk.builtin.agent import worker_type_value  # noqa: PLC0415
         from flow_sdk.builtin.agent_run import (  # noqa: PLC0415
             DEFINITION,
+            HARNESS_CONTEXT,
             create_agentic_process_from_agent,
             definition_stamp,
             place_overrides,
@@ -367,7 +368,8 @@ class TurnEngine:
             process.cli_config = {**(process.cli_config or {}), "model": pinned}
             return True
         overrides = place_overrides(current, overrides)
-        moved = worker_type_value(overrides.get("worker_type") or current.worker_type) != process.worker_type
+        named = overrides.get("worker_type") or current.worker_type
+        moved = bool(named) and worker_type_value(named) != process.worker_type
         if moved:
             # The worker, model and provider it names now are another worker's: this session keeps its own.
             current = current.model_copy(
@@ -376,14 +378,22 @@ class TurnEngine:
             overrides = {
                 k: v for k, v in overrides.items() if k not in ("worker_type", "model", "provider", "cli_options")
             }
+        before = process.cli_config or {}
         fresh = await create_agentic_process_from_agent(
-            current, overrides=overrides, context_data=dict(context or {}), worker_type=process.worker_type
+            current,
+            overrides=overrides,
+            context_data=dict(context or {}),
+            worker_type=process.worker_type,
+            project_id=process.project_id,
+            output_format=before.get("output_format"),
         )
         fresh.context_data[DEFINITION] = stamp
-        for name in ("instructions", "agent_model", "agent_provider", "agent_enforced"):
+        for name in ("instructions", *HARNESS_CONTEXT):
             held.pop(name, None)
         process.context_data = {**held, **fresh.context_data}
-        config = dict(fresh.cli_config or {})
+        # Which vendor session it goes on with is the session's, not the definition's.
+        session = {k: before[k] for k in ("session_id", "resume", "fork_session_id") if before.get(k)}
+        config = {**(fresh.cli_config or {}), **session}
         if requested and (moved or requested != pinned) and not enforced_model(fresh):
             config["model"] = requested  # the person's own choice, or the one this session's worker knows
         if config.get("allowed_tools"):
@@ -409,7 +419,7 @@ class TurnEngine:
             changed = any(getattr(process, k) != v for k, v in wanted.items())
             for k, v in wanted.items():
                 setattr(process, k, v)
-            if await self._follow_definition(process, context) or changed:
+            if await self.follow_definition(process, context) or changed:
                 await process.save()
             return process
         options: dict[str, Any] = {"visible": False, "pty_mode": False}
