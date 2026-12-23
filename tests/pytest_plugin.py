@@ -452,6 +452,11 @@ async def _end_the_loop_like_asyncio_run():
         for task in pending:
             task.cancel()
         await asyncio.gather(*pending, return_exceptions=True)
+    # The session's pooled engine outlives this loop, but its queue binds to the first loop that
+    # waits for a connection: a later test that has to wait would get "bound to a different event
+    # loop". Disposing closes the idle connections and gives the next test a fresh pool.
+    if _test_db_driver is not None and _test_db_driver.engine is not None:
+        await _test_db_driver.engine.dispose()
 
 
 @pytest.fixture(autouse=True)
@@ -589,15 +594,10 @@ async def initialize_test_db(tmp_path_factory):
     tmp_dir = tmp_path_factory.mktemp("db")
     db_path = str(tmp_dir / "test.db")
 
-    # pooled=False, and this is a KNOWN GAP, not a preference: production pools
-    # (DBConfig.pooled defaults True). The suite cannot yet run pooled because
-    # the asset-descriptor / path-map layer caches across tests — with pooling
-    # the stale entry is served instead of being re-read, so a freshly-seeded
-    # entity resolves to a previous test's row (test_path_to_typeid_map,
-    # test_agentic_process_get_assets). The DB itself is correct; the cache is
-    # not. Until that isolation bug is fixed the suite validates the unpooled
-    # path only.
-    config = DBConfig(database=db_path, pooled=False)
+    # Pooled, as in production. Unpooled, every query opened a connection (a new thread and its
+    # pragmas): 600-800 in one Chief of Staff flow, against 12-35 pooled.
+    # ``_end_the_loop_like_asyncio_run`` empties the pool after each test.
+    config = DBConfig(database=db_path, pooled=True)
     driver = SQLiteDBDriver(config)
     _driver_instances["sqlite"] = driver
     _test_db_driver = driver
