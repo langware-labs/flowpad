@@ -277,3 +277,19 @@ async def test_only_the_selected_window_can_confirm_a_show() -> None:
         assert not result.done()
         await handle_json_message("active", None, {**reply, "ok": False, "error": "No viewer"})
         assert result.result() == {"ok": False, "error": "No viewer"}
+
+
+@pytest.mark.asyncio
+async def test_a_tab_without_the_app_gets_the_show_without_waiting_for_an_answer(monkeypatch) -> None:
+    """The SDK alone (a script, a jsdom test) reports a browser context but runs no show listener: waiting
+    for its answer cost every show two seconds."""
+    from flow_sdk.core import navigate
+    from flow_sdk.server.routes import websocket
+
+    monkeypatch.setattr(websocket, "_active_connections", {"sdk": websocket.ConnectionInfo(ws=None)})
+    await websocket.handle_json_message("sdk", None, {"message_type": "browser_context", "context": {}})
+    process = AgenticProcess(pty_mode=False)
+    await process.save()
+
+    answer = await navigate.deliver("preferences", {"kind": "dock", "view_type": "preferences"}, process=process)
+    assert (answer.exit_code, answer.delivered) == (0, True)

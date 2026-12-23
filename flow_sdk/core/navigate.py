@@ -280,6 +280,14 @@ def pick_connection(connection_id: Optional[str]) -> tuple[str, Any] | NavigateR
     return active
 
 
+def _confirms_shows(connection_id: str) -> bool:
+    """Whether the app runs in that tab and answers a show; the SDK alone would leave it waiting."""
+    from flow_sdk.server.routes.websocket import get_connection_infos  # noqa: PLC0415
+
+    info = get_connection_infos().get(connection_id)
+    return info is not None and info.confirms_shows
+
+
 async def _send_to_tab(connection: tuple[str, Any], target: dict[str, Any]) -> None:
     """One ``ui_command`` for a resolved display target — the listener's three forms."""
     from flow_sdk.core.display_target import DisplayTargetKind  # noqa: PLC0415
@@ -349,6 +357,9 @@ async def deliver(
         if process is not None:
             await process.on_show(opened)  # retain display history, even offline
         return connection.model_copy(update={"pointer": pointer})
+    if process is not None and not _confirms_shows(connection[0]):
+        placement = await process.on_show(opened)
+        return NavigateResult.satisfied(where_shown(placement), pointer=pointer, delivered=True)
     if process is not None:
         from flow_sdk.notifications.tab_script import tab_request  # noqa: PLC0415
 

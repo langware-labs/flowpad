@@ -56,6 +56,9 @@ class ConnectionInfo:
     #: Safe to require: `use-presence-reporter.ts` sends `presence` forcibly from its `on_open`
     #: handler, so a real tab sets this within a round-trip of connecting.
     is_tab: bool = False
+    #: Whether the app itself runs in this tab, so a show sent to it is answered (``ui_command_result``). Only
+    #: ``presence`` says so: the SDK alone (a script, a jsdom test) also sends ``browser_context`` and answers nothing.
+    confirms_shows: bool = False
     visible: bool = True
     focused: bool = True
     last_presence_at: float = field(default_factory=time.monotonic)
@@ -448,6 +451,7 @@ async def handle_json_message(connection_id: str, websocket: WebSocket, message_
             info = _active_connections.get(connection_id)
             if info is not None:
                 info.is_tab = True  # only the UI sends this
+                info.confirms_shows = True
                 visible = message_data.get("visible")
                 focused = message_data.get("focused")
                 if isinstance(visible, bool):
