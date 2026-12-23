@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import math
+import errno
 import os
 import uuid
 from pathlib import Path
@@ -133,7 +134,7 @@ def test_scan_reports_a_folder_it_may_not_read(tmp_path: Path, monkeypatch):
 
     def refuse(path, *args, **kwargs):
         if str(path).endswith(os.path.join("locked", "qa_test_execution.json")):
-            raise PermissionError(13, "Access is denied", str(path))
+            raise PermissionError(errno.EACCES, "Access is denied", str(path))
         return real_stat(path, *args, **kwargs)
 
     monkeypatch.setattr(os, "stat", refuse)

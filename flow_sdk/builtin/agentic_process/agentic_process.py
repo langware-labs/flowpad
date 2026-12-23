@@ -4603,10 +4603,8 @@ class AgenticProcess(Entity):
             if isinstance(staged, ApiFailResponse):
                 return staged
         if await self._is_live_pty():
-            # Rich TUIs (``pty_submits_on_paste=False``: claude, codex, copilot) treat an
-            # Enter glued to the just-typed text as literal input and never
-            # submit — the input box must settle first. Same per-vendor trait
-            # ``write_then_submit`` uses.
+            # Rich TUIs (``pty_submits_on_paste=False``: claude, codex, copilot) take an Enter glued to
+            # the typed text as input, so the box settles first, as in ``write_then_submit``.
             if not self.driver.pty_submits_on_paste:
                 await asyncio.sleep(_PTY_SUBMIT_SETTLE_S)
             turn_cut.note_press(str(self.shell_id))
@@ -5675,9 +5673,8 @@ class AgenticProcess(Entity):
                     if wm_descriptor is not None:
                         await self._persist_transcript_session_id(wm_descriptor)
 
-                    # Route the message into the PTY worker. A TUI that does not submit a
-                    # paste with a trailing \r (claude, codex, copilot) needs the discrete
-                    # paste-settle-Enter path — a per-vendor trait owned by the driver.
+                    # A TUI that does not submit a paste with a trailing \r (claude, codex, copilot)
+                    # needs the discrete paste-settle-Enter path: a driver trait.
                     submits_on_paste = self.driver.pty_submits_on_paste
                     # ``needs_initial_type``: the nudge loop must TYPE the message
                     # before pressing Enter (copilot/codex cold start, whose CLI

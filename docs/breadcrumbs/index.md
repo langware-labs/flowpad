@@ -18,6 +18,9 @@ subfolder_count: 0
 > Proven ground-truth rules ("breadcrumbs") captured after root-cause analyses of Flowpad bugs: agent personas and activity readouts, PTY queue and turn liveness, terminal rendering and theme, hub sign-in, bootstrap project resolution, encoding, sorting and release migrations, each with invariants and failure modes.
 
 ## Files
+- [FS scan over large agentic-assets trees](scan_agentic_assets.md) — Rules keeping GET /fs-records/scan fast over 60k+ repo assets.
+- [Running system_projects ignores ancestor .flowignore](system_projects_flowignore.md) — Outer ignore files never hide Flowpad's shipped system assets.
+- [Tab @uname project resolution](tab_uname_project.md) — An @uname project reference resolves to the project id before a tab is stored.
 - [Agent activity readout rules](agent_activity_readout.md) — Rules for the chat activity line naming what an agent is doing now: frames come only from the process, with a 500ms floor.
 - [An agent session keeps the agent as its identity](agent_session_persona.md) — Why an agent-launched session must answer as that agent, not vibe: prepareAgentSession embeds vibe as a layer with asPersona false.
 - [Bootstrap's default_project — which project a machine opens](bootstrap_default_project.md) — ---

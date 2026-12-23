@@ -62,6 +62,9 @@ class _StopBeforeSpawn(Exception):
 
 LOWERED_CAP = 4
 LOWERED_EVICT_COUNT = 2
+SEEDED_STATES = 4
+RELAUNCH_YIELDS = 5
+_SHELL_ID_PART = 2
 
 
 @pytest.fixture
@@ -359,7 +362,7 @@ async def _evict_with_blocked_teardown(monkeypatch) -> tuple[_Node, list, asynci
     """A node at its cap whose eviction is queued and whose OS teardown waits on the returned event."""
     node = _Node(MagicMock())
     pty_registry.states = {}
-    node_keys = _seed_node_states(node, 4)
+    node_keys = _seed_node_states(node, SEEDED_STATES)
     release, torn_down = asyncio.Event(), []
 
     async def _slow_teardown(key, _session, *, compute_provider=None):
@@ -378,16 +381,17 @@ async def test_relaunching_an_evicted_shell_waits_for_its_old_process_to_die(evi
     """The provider keys the OS process by shell id: spawning before the teardown ran would hand
     back the old PTY, which is then killed and its Shell closed."""
     node, node_keys, release, torn_down = await _evict_with_blocked_teardown(monkeypatch)
+    _, relaunched, _, newest = node_keys
     closed: list = []
     monkeypatch.setattr(pty_actions, "_close_evicted_shell", AsyncMock(side_effect=closed.append))
     spawned_after: list = []
     node.compute_provider.get_or_create_pty_session = AsyncMock(
-        side_effect=lambda *a, **k: spawned_after.append(node_keys[1] in torn_down)
+        side_effect=lambda *a, **k: spawned_after.append(relaunched in torn_down)
     )
-    pty_registry.states.pop(node_keys[3])  # below the cap: the relaunch itself evicts nothing
+    pty_registry.states.pop(newest)  # below the cap: the relaunch itself evicts nothing
 
-    relaunch = asyncio.create_task(node.start_machine_pty_session(shell_id=node_keys[1][2], connection_id="c"))
-    for _ in range(5):
+    relaunch = asyncio.create_task(node.start_machine_pty_session(shell_id=relaunched[_SHELL_ID_PART], connection_id="c"))
+    for _ in range(RELAUNCH_YIELDS):
         await asyncio.sleep(0)
     assert spawned_after == []
     release.set()
@@ -407,5 +411,5 @@ async def test_close_all_sessions_finishes_pending_evictions(eviction_registry, 
     release.set()
     await closing
 
-    assert set(node_keys[:2]) <= set(torn_down)
+    assert set(node_keys[:LOWERED_EVICT_COUNT]) <= set(torn_down)
     await eviction_registry.drain()

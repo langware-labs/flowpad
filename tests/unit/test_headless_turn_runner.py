@@ -34,6 +34,7 @@ from flow_sdk.builtin.agentic_process.launch_health import LaunchError
 from tests.utils.session_status import FakeStatusMixin, set_status
 
 _VENDORS = ("claude", "codex", "copilot", "opencode", "deepagents")
+TURN_END_YIELDS = 20
 
 
 def _driver_cls(vendor: str):
@@ -429,7 +430,7 @@ async def test_the_next_turn_drops_the_earlier_spawn_refusal():
     process.clear_launch_failure = lambda: setattr(process, "launch_failure", None)
     try:
         await _run(process, _FakeWorker())
-        for _ in range(20):
+        for _ in range(TURN_END_YIELDS):
             if "end_headless_turn" in calls:
                 break
             await asyncio.sleep(0)

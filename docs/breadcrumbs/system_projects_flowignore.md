@@ -25,7 +25,7 @@ sites:
 
 - Server startup invokes `index_system_content()` (`flow_sdk/server/routes/bootstrap.py:1406`) → `ComputeNode._index_system_assets()` (`flow_sdk/builtin/faas/fs_records_actions.py:1982`) → `get_shared_indexer().index(IndexerOptions(roots=flowpad_assistant_scoped_roots(), ...))`.
 - `FSIndexer.scan()` (`flow_sdk/fs_store/indexer/index_function.py:1706-1714`) gates initial roots and emitted children with `FlowIgnore().excludes(...)`. The same `FlowIgnore` gate is shared by `gitignore_walk()` (`flow_sdk/fs_store/indexer/walk.py`), `resolve_asset()` (`flow_sdk/fs_store/resolve.py`), `reconcile()` (`flow_sdk/fs_store/indexer/reconcile.py`), and `_source_gone_orphans()` (`flow_sdk/fs_store/indexer/index_function.py`).
-- `FlowIgnore._folder()` and `FlowIgnore.verdict()` (`flow_sdk/fs_store/gitignore.py`) treat `_running_system_projects_root()` (`flow_sdk/config.py:104`, checked via `_is_running_system_projects_root()`) as an ancestor-traversal boundary: `_folder()` does not recurse above it, and `verdict()` returns `None` for the boundary directory itself.
+- `FlowIgnore._folder()` and `FlowIgnore.verdict()` (`flow_sdk/fs_store/gitignore.py`) treat `_running_system_projects_root()` (`flow_sdk/fs_store/gitignore.py`, checked via `_is_running_system_projects_root()`) as an ancestor-traversal boundary: `_folder()` does not recurse above it, and `verdict()` returns `None` for the boundary directory itself.
 - `stage1_items()` (`flow_sdk/diskio/stage1.py`) falls back to the in-process Python walk whenever `is_running_install_path(root)` is true so prebuilt Rust scanner binaries (which seed ancestor `.flowignore` files up to `/`) never bypass this boundary.
 
 ## Invariants

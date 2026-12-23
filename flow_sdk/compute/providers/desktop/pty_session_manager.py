@@ -41,6 +41,10 @@ logger = logging.getLogger(__name__)
 PtyKey = Tuple[str, str, str]
 
 
+#: Where the shell id sits in a ``PtyKey``.
+_SHELL_ID_PART = 2
+
+
 class PtyState(BaseModel):
     """Persistent server-side state for one PTY: its identity, output seq, and
     the set of WebSocket connections currently attached (subscribed to output).
@@ -412,7 +416,7 @@ class PtyRegistry:
         eviction.reopened = eviction.reopened or reopening
         if eviction.task is None:
             eviction.task = create_detached_task(
-                self._teardown_evicted(pty_key, eviction), name=f"pty-evict-{pty_key[2]}"
+                self._teardown_evicted(pty_key, eviction), name=f"pty-evict-{pty_key[_SHELL_ID_PART]}"
             )
         await asyncio.shield(eviction.task)
 
@@ -422,7 +426,7 @@ class PtyRegistry:
                 await self.teardown_session(pty_key, eviction.session, compute_provider=eviction.compute_provider)
             finally:
                 if not eviction.reopened:
-                    await eviction.close_shell(pty_key[2])
+                    await eviction.close_shell(pty_key[_SHELL_ID_PART])
         finally:
             self._evicting.pop(pty_key, None)
 
