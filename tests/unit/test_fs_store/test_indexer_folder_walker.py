@@ -20,6 +20,7 @@ Reports walk time and markdown count via -s prints.
 
 from __future__ import annotations
 
+import shutil
 import time
 from pathlib import Path
 
@@ -27,6 +28,7 @@ import pytest
 
 from flow_sdk.fs_store.fs_ref import FSRef
 from flow_sdk.fs_store.gitignore import (
+    FlowIgnore,
     is_ignored,
     load_gitignore_stack,
     push_gitignore,
@@ -43,6 +45,30 @@ from flow_sdk.fs_store.record_types import RecordType
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 
+def _stage_repo_snapshot(tmp_path: Path) -> Path:
+    """Copy the repo slice exercised by this test into ``tmp_path``.
+
+    Running the walker against a staged copy under ``tmp_path`` isolates it
+    from any ancestor ``.flowignore`` outside the repository (which by design
+    outranks ``.gitignore`` and the ``.claude/`` force-include).
+    """
+    staged = tmp_path / "flowpad-oss"
+    staged.mkdir()
+    gitignore = PROJECT_ROOT / ".gitignore"
+    if gitignore.is_file():
+        shutil.copy2(gitignore, staged / ".gitignore")
+    for rel in (".claude", "docs"):
+        src = PROJECT_ROOT / rel
+        if src.is_dir():
+            shutil.copytree(src, staged / rel, symlinks=True)
+    # Seed hardcoded _WALK_IGNORED directories so pruning assertions are non-vacuous.
+    for ignored in (".git", "node_modules", ".venv", "__pycache__"):
+        nested = staged / ignored / "nested"
+        nested.mkdir(parents=True)
+        (nested / "ignored.md").write_text("# ignored\n", encoding="utf-8")
+    return staged
+
+
 def _expected_markdown_paths(root: Path) -> set[Path]:
     """Independent disk walk that mirrors the indexer's filtering rules.
 
@@ -55,6 +81,7 @@ def _expected_markdown_paths(root: Path) -> set[Path]:
     """
     expected: set[Path] = set()
     stack = load_gitignore_stack(root)
+    flow = FlowIgnore()
 
     def walk(d: Path, push_count: int) -> None:
         # Emit *.md from this directory when it is (or lies under) a docs/doc
@@ -88,7 +115,7 @@ def _expected_markdown_paths(root: Path) -> set[Path]:
                     continue
             except OSError:
                 continue
-            if is_ignored(child, True, stack, root):
+            if is_ignored(child, True, stack, root, flow):
                 continue
             pushed = push_gitignore(stack, child)
             walk(child, pushed)
@@ -104,13 +131,15 @@ async def test_folder_walker_on_flowpad_oss(tmp_path: Path, capsys) -> None:
     """Run scan() over flowpad-oss, report timing, assert exact MD count and
     project_id propagation."""
     indexer = build_default_indexer()
-    expected = _expected_markdown_paths(PROJECT_ROOT)
+    repo_root = _stage_repo_snapshot(tmp_path)
+    expected = _expected_markdown_paths(repo_root)
+    assert expected, "staged flowpad-oss snapshot unexpectedly has no docs markdowns"
     before_markdown = {path: path.read_bytes() for path in expected}
 
     test_pid = "test-pid-flowpad-oss"
     custom_roots = (
         FSRef(
-            PROJECT_ROOT,
+            repo_root,
             record_type=RecordType.REAL_PROJECT_CWD,
             scope="project",
             project_id=test_pid,
@@ -173,7 +202,7 @@ async def test_folder_walker_on_flowpad_oss(tmp_path: Path, capsys) -> None:
     )
 
     print(
-        f"\n[folder-walker] root={PROJECT_ROOT.name}  "
+        f"\n[folder-walker] root={repo_root.name}  "
         f"walk_time={walk_ms:.1f}ms  folders={len(folders)}  "
         f"markdowns={len(md_refs)} (== disk-walk)  "
         f"project_id_propagated={all(r.project_id == test_pid for r in md_refs)}",
