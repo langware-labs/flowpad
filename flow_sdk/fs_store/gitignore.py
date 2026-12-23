@@ -37,6 +37,7 @@ import stat
 from pathlib import Path
 from typing import Callable, Sequence, Tuple
 
+from flow_sdk.config import SYSTEM_PROJECTS_DIRNAME, _running_system_projects_root
 from flow_sdk.fs_store.ignore_rules import FLOWIGNORE, GITIGNORE, IgnoreFile, read_ignore_file
 
 # Hardcoded fast-path. Match by basename. Skipped without consulting any
@@ -200,6 +201,21 @@ def push_gitignore(stack: GitignoreStack, dir_path: Path) -> int:
 _Chain = Tuple[Tuple[str, IgnoreFile], ...]
 
 
+def _is_running_system_projects_root(folder: str) -> bool:
+    """True when ``folder`` is this running SDK install's ``system_projects`` directory.
+
+    Ancestor ``.flowignore`` traversal stops here so an ignore file above the
+    installation (e.g. a workspace or QA worktree ``.flowignore``) never hides
+    Flowpad's own shipped system assets, while other checkouts still obey ancestor rules.
+    """
+    if os.path.basename(folder) != SYSTEM_PROJECTS_DIRNAME:
+        return False
+    try:
+        return os.path.normcase(os.path.realpath(folder)) == _running_system_projects_root()
+    except OSError:
+        return False
+
+
 class FlowIgnore:
     """Does a ``.flowignore`` exclude this path? For single paths no walk visits — a ref a
     walker emitted, a file a session wrote, a row stored earlier.
@@ -207,6 +223,8 @@ class FlowIgnore:
     Every ``.flowignore`` from ``/`` down to the path's folder applies, the way git reads
     ``.gitignore`` files down to a path: the deepest file with a matching line decides, and
     a path inside an excluded folder is excluded (that folder's own file is never read).
+    Ancestor traversal stops at the running install's ``system_projects`` folder so outer
+    ignore files above the installation never hide Flowpad's own shipped system assets.
 
     One instance per pass (a walk, an index run, a batch of paths): it remembers each
     folder it was asked about, so it must not outlive edits to the files. Paths are made
@@ -222,7 +240,7 @@ class FlowIgnore:
         if known is not None:
             return known
         parent = os.path.dirname(folder)
-        if parent == folder:
+        if parent == folder or _is_running_system_projects_root(folder):
             excluded, chain = False, ()
         else:
             excluded, chain = self._folder(parent)
@@ -240,6 +258,8 @@ class FlowIgnore:
         """True excluded, False kept by a ``!`` line, None when no ``.flowignore`` speaks of it.
         ``is_dir`` is read from disk (a symlink is not a folder, as for git) when not given."""
         p = os.path.abspath(os.fspath(path))
+        if _is_running_system_projects_root(p):
+            return None
         parent = os.path.dirname(p)
         if parent == p:
             return None
