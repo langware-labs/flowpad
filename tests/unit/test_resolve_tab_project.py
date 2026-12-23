@@ -67,6 +67,8 @@ async def world(tmp_path: Path) -> World:
 
 # (name, build(world) -> (pointer, target_type, target_id, opened_in), expected, expected_owner)
 # ``expected*`` are attribute names on World ("a", "b", "inner"), "hint", or None.
+TAG_CHARS = 8
+
 SCENARIOS = [
     (
         "typeid asset plain open → asset's project",
@@ -307,7 +309,7 @@ async def test_uname_addressed_project_tab_resolves_to_uuid_and_survives_reap(tm
     ``@uname`` string as ``target_id`` and ``project_id``. Both ``resolve_tab_project``
     and ``ensure_tab`` must resolve ``@uname`` to the Project's canonical UUID so
     ``_reap_orphans`` (which checks ``Project.id IN (...)``) does not delete the tab."""
-    tag = uuid.uuid4().hex[:8]
+    tag = uuid.uuid4().hex[:TAG_CHARS]
     proj_dir = tmp_path / f"assistant-{tag}"
     proj_dir.mkdir()
     uname = f"assistant_{tag}"

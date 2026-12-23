@@ -309,12 +309,8 @@ async def hand_over(
     prior_stamps = {field: getattr(task, field, None) for field in stamps}
     was_remote = bool(task.remote)
     try:
-        # On first share, carry ``stamps`` in the hub CREATE body so the row already
-        # names the assignee when POST /members immediately delivers it to them —
-        # without mutating the local task (which would emit a speculative history
-        # comment or a cloud chip still attributed to the old assignee). On an
-        # already-shared task, grant access before PUT so a refused invite never
-        # announces a handover to existing participants.
+        # First share: ``stamps`` go in the hub CREATE body, so the invite delivers a row naming the assignee
+        # with the local task untouched. Already shared: grant before PUT, so a refused invite announces nothing.
         if not mine and not hand_back:
             await _grant_assignee(
                 task,
@@ -329,9 +325,8 @@ async def hand_over(
             await HubProxy.call("PUT", BuiltinEntityType.TASK, task.id, payload=stamps, strict=True)
     except HubError:
         if not was_remote and task.remote:
-            # First share created the hub row with ``stamps`` before the invite failed;
-            # restore the prior stamps (nobody else holds access yet) and announce the
-            # latched ``remote=True`` locally so the UI does not keep showing a local task.
+            # The invite failed after the create stored ``stamps``: restore the prior ones (nobody else has
+            # access yet) and announce the latched ``remote=True`` so the UI stops showing a local task.
             try:
                 await HubProxy.call("PUT", BuiltinEntityType.TASK, task.id, payload=prior_stamps)
             except Exception as revert_err:  # noqa: BLE001

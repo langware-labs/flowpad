@@ -307,7 +307,7 @@ async function aliasedProjectId(typeId: TypeId): Promise<string | null> {
  *  checked against the cached project list like the backend's existence check, and
  *  by shape alone while that list isn't loaded. Resolves `@uname` refs via getByTypeId. */
 async function namedProject(id: string | null | undefined): Promise<string | null> {
-  if (!id) return null;
+  if (id === null || id === undefined || id === '') return null;
   if (id.startsWith('@') && id.length > 1) return aliasedProjectId(new TypeId(EntityTypes.Project, id));
   if (!isValidEntityId(id)) return null;
   const live = await cachedProjectIds();
@@ -320,7 +320,7 @@ async function resolvedProjectTargetId(
   target: TabProjectTarget,
 ): Promise<string | null> {
   if (targetTypeId?.type !== EntityTypes.Project) return null;
-  if (target?.id) return target.id;
+  if (target?.id !== null && target?.id !== undefined && target.id !== '') return target.id;
   if (targetTypeId.id.startsWith('@') && targetTypeId.id.length > 1) return aliasedProjectId(targetTypeId);
   return targetTypeId.id;
 }

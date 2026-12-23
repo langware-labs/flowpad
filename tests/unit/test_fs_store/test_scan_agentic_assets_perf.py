@@ -27,6 +27,12 @@ from flow_sdk.fs_store.record_types import RecordType
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
 
 
+FEW_EXECUTIONS = 10
+MANY_EXECUTIONS = 50
+LEAK_SAMPLE = 5
+ROOT_AND_DOCS = 2
+
+
 class _ScanHandler(FsRecordsActionsMixin):
     pass
 
@@ -51,7 +57,7 @@ def test_project_folder_walker_skips_agentic_assets_subtree(tmp_path: Path, giti
     (project / "src").mkdir(parents=True)
 
     family_dir = project / "agentic-assets" / "qa_test_execution"
-    for i in range(10):
+    for i in range(FEW_EXECUTIONS):
         _seed_qa_execution(family_dir, f"exec-{i:03d}")
 
     root_ref = FSRef(project, record_type=RecordType.REAL_PROJECT_CWD)
@@ -64,11 +70,11 @@ def test_project_folder_walker_skips_agentic_assets_subtree(tmp_path: Path, giti
     assert (project / "docs").resolve() in folder_paths
     assert (project / "src").resolve() in folder_paths
     leaked = [p for p in folder_paths if "agentic-assets" in p.parts]
-    assert leaked == [], f"project_folder_walker_fn must not walk agentic-assets/: {leaked[:5]}"
+    assert leaked == [], f"project_folder_walker_fn must not walk agentic-assets/: {leaked[:LEAK_SAMPLE]}"
 
     repo_refs = repo_assets_fn([root_ref], opts)
     repo_types = [str(ref.record_type) for ref in repo_refs]
-    assert repo_types.count("qa_test_execution") == 10
+    assert repo_types.count("qa_test_execution") == FEW_EXECUTIONS
 
 
 def test_scan_repo_tree_discovers_leaf_and_nested_repo_assets(tmp_path: Path):
@@ -114,7 +120,7 @@ async def test_scan_and_projection_handles_repo_assets_with_flowignore(tmp_path:
     (project / "agentic-assets" / ".flowignore").write_text("/ignored_template/\n", encoding="utf-8")
 
     family_dir = project / "agentic-assets" / "qa_test_execution"
-    expected_ids = {_seed_qa_execution(family_dir, f"exec-{i:03d}") for i in range(50)}
+    expected_ids = {_seed_qa_execution(family_dir, f"exec-{i:03d}") for i in range(MANY_EXECUTIONS)}
 
     reset_shared_indexer()
     try:
@@ -141,4 +147,4 @@ async def test_scan_and_projection_handles_repo_assets_with_flowignore(tmp_path:
     assert by_type["qa_test_execution"]["pending"] == len(expected_ids)
     assert by_type["qa_test_execution"]["orphan"] == 0
     # Only project root + docs/ should be FOLDER nodes — never the 50+ dirs under agentic-assets/.
-    assert by_type["folder"]["count"] == 2
+    assert by_type["folder"]["count"] == ROOT_AND_DOCS

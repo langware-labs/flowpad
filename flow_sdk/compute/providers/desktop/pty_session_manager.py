@@ -24,9 +24,12 @@ closed by it (``server/app.py::_start_pty_parked_reaper``).
 import asyncio
 import logging
 import time
-from typing import Any, Dict, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field
+
+if TYPE_CHECKING:
+    from flow_sdk.compute.providers.compute_provider import ComputeProvider
 
 logger = logging.getLogger(__name__)
 
@@ -368,18 +371,8 @@ class PtyRegistry:
         """
         session = self.states.pop(pty_key, None)
         if session is not None:
-            # Release every waiter BEFORE any teardown, or a consumer blocked on
-            # ``q.get()`` never wakes: the session is already out of ``states``,
-            # so nothing will ever put to those queues again. ``wait_for_composer_ready``
-            # is the one that bites — its documented "returns False when the PTY
-            # closes" contract silently became "hangs forever", and a gated first
-            # prompt stalled instead of falling through to blind delivery.
-            #
-            # It belongs HERE rather than in ``PtyState.close()`` because close() is
-            # only one of the ways a session dies. ``close_for_connection`` (last
-            # connection drops), ``close_all_sessions`` (factory reset), the TTL
-            # reaper and ``pty_actions``' evict path all reach this method directly
-            # and bypassed the signalling entirely.
+            # Wake every waiter BEFORE teardown, or a ``q.get()`` blocks forever (nothing will put again).
+            # Here, not in ``PtyState.close()``: several session-death paths reach this method and skip close().
             _signal_session_queues(session)
         return session
 
@@ -388,7 +381,7 @@ class PtyRegistry:
         pty_key: PtyKey,
         session: PtyState,
         *,
-        compute_provider: Any = None,
+        compute_provider: Optional["ComputeProvider"] = None,
     ) -> None:
         """Tear down an already-detached PTY session (record, stream file, OS process)."""
         compute_node_id, provider_node_id, shell_id = pty_key

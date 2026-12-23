@@ -5,22 +5,25 @@ import { test, expect } from '@playwright/test';
 import { configuredFileEnv } from '../manual_regression/_shared/api';
 
 function resolveAppOrigin(): string {
-  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/+$/, '');
-  if (process.env.VITE_PORT) return `http://localhost:${process.env.VITE_PORT}`;
+  const appUrl = process.env.APP_URL ?? '';
+  if (appUrl !== '') return appUrl.replace(/\/+$/, '');
+  const vitePort = process.env.VITE_PORT ?? '';
+  if (vitePort !== '') return `http://localhost:${vitePort}`;
 
-  const instance = process.env.FLOW_INSTANCE?.trim();
-  if (instance) {
-    const flowHome = process.env.FLOW_HOME?.trim() || path.join(homedir(), '.flow');
+  const instance = process.env.FLOW_INSTANCE?.trim() ?? '';
+  if (instance !== '') {
+    const configuredHome = process.env.FLOW_HOME?.trim() ?? '';
+    const flowHome = configuredHome !== '' ? configuredHome : path.join(homedir(), '.flow');
     const launcherPath = path.join(flowHome, 'instances', instance, 'launcher.json');
     if (existsSync(launcherPath)) {
-      const { frontend_port } = JSON.parse(readFileSync(launcherPath, 'utf8'));
-      if (frontend_port) return `http://localhost:${frontend_port}`;
+      const launcher = JSON.parse(readFileSync(launcherPath, 'utf8')) as { frontend_port?: number };
+      if (Boolean(launcher.frontend_port)) return `http://localhost:${String(launcher.frontend_port)}`;
     }
   }
 
   const fileEnv = configuredFileEnv();
-  if (fileEnv.APP_URL) return fileEnv.APP_URL.replace(/\/+$/, '');
-  if (fileEnv.VITE_PORT) return `http://localhost:${fileEnv.VITE_PORT}`;
+  if (Boolean(fileEnv.APP_URL)) return fileEnv.APP_URL.replace(/\/+$/, '');
+  if (Boolean(fileEnv.VITE_PORT)) return `http://localhost:${fileEnv.VITE_PORT}`;
 
   return 'http://localhost:4097';
 }

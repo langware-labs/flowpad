@@ -106,7 +106,7 @@ async def _evict_detached_sessions(items: list[tuple], compute_provider: object)
     from flow_sdk.compute.providers.desktop.pty_session_manager import pty_registry  # noqa: PLC0415
 
     for evict_key, session in items:
-        evict_shell_id = evict_key[2]
+        _, _, evict_shell_id = evict_key
         try:
             await pty_registry.teardown_session(evict_key, session, compute_provider=compute_provider)
         except Exception as exc:
@@ -361,11 +361,8 @@ class PtyActionsMixin:
             await pty_registry.attach(pty_key, connection_id)
             return True
 
-        # Evict oldest sessions when the cap is reached, to prevent PTY device exhaustion.
-        # Detach from ``pty_registry.states`` synchronously so cap accounting drops
-        # immediately and concurrent launches cannot double-evict, then run the slow
-        # OS termination (~0.4s/session) + Shell DB close sequentially in a detached
-        # background task off the launch critical path.
+        # At the cap, evict the oldest: detach now so the count drops and launches cannot double-evict,
+        # then run the slow OS teardown (~0.4s each) and Shell row close in a detached background task.
         node_sessions = [k for k in pty_registry.states if k[0] == self.id]
         if len(node_sessions) >= _PTY_CAP:
             evict_keys = [k for k in node_sessions if not pty_registry.states[k].pinned][:_PTY_EVICT_COUNT]

@@ -68,10 +68,8 @@ def project_folder_walker_fn(
         if staged is not None:
             out.extend(staged)
             continue
-        # ``agentic-assets/`` is owned by ``repo_assets_fn`` (all REPO types at
-        # any depth). Skipping it here avoids walking and fanning out tens of
-        # thousands of asset folders to markdown/document/skill/spreadsheet
-        # FOLDER walkers that do not own them.
+        # ``agentic-assets/`` belongs to ``repo_assets_fn`` (all REPO types, any depth); skipping it avoids
+        # fanning tens of thousands of asset folders out to FOLDER walkers that do not own them.
         if opts.gitignore:
             flow = FlowIgnore()
 

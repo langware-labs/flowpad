@@ -32,6 +32,8 @@ from flow_sdk.fs_store.record_types import RecordType
 pytestmark = pytest.mark.asyncio
 
 PROJECT_ID = "65daac3b-f3e4-5b1a-af77-6d1451ec5bc4"
+#: The exact-path SELECT, then the containing-folder one.
+EXACT_THEN_CONTAINING = 2
 
 
 def _v5(name: str) -> str:
@@ -159,12 +161,12 @@ async def test_get_by_asset_ref_uses_single_multi_type_query(tmp_path: Path, ini
         selects.clear()
         inner_hit = await Entity.get_by_asset_ref(str((folder / "SKILL.md").resolve()), resolve_containing=True)
         assert inner_hit is not None and inner_hit.id == sid
-        assert len(selects) == 2, f"containing-folder hit should run 2 SELECTs, got {len(selects)}"
+        assert len(selects) == EXACT_THEN_CONTAINING, f"containing-folder hit should run 2 SELECTs, got {len(selects)}"
 
         selects.clear()
         missing = tmp_path / "does_not_exist" / "deep" / "file.txt"
         assert await Entity.get_by_asset_ref(str(missing), resolve_containing=True) is None
-        assert len(selects) == 2, f"miss with resolve_containing=True should run 2 SELECTs, got {len(selects)}"
+        assert len(selects) == EXACT_THEN_CONTAINING, f"miss with resolve_containing=True should run 2 SELECTs, got {len(selects)}"
 
         selects.clear()
         assert await Entity.first_across_asset_owners("asset_ref", []) is None

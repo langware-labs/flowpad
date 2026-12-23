@@ -1125,9 +1125,8 @@ class Entity(DBEntity):
             await hit.expand_blobs()
             return hit
 
-        # Fallback for drivers that do not implement multi-type queries.
-        # `return_exceptions` keeps per-candidate resilience while telling a failed
-        # probe apart from one that genuinely found nothing.
+        # Fallback for drivers without multi-type queries; `return_exceptions` keeps each candidate
+        # resilient while telling a failed probe apart from one that found nothing.
         results = await asyncio.gather(
             *[c.get_one(QueryFilter(type=c.get_type(), match=match)) for c in candidates],
             return_exceptions=True,

@@ -65,6 +65,8 @@ def classify_candidate(path: Path, info: TypeInfo, *, parent: Path | None = None
 # indexed ONLY under one of these — a README, CHANGELOG or a stray note at the
 # project root or inside ``src/`` is code-adjacent text, not a document.
 DOC_DIR_NAMES = frozenset({"docs", "doc"})
+#: A directory's POSIX link count when it has no subdirectories ('.' and its parent entry).
+LEAF_DIR_LINK_COUNT = 2
 
 
 def is_in_doc_dir(folder: Path, root: Path | None = None) -> bool:
@@ -242,14 +244,12 @@ def scan_repo_tree(root: Path, infos: dict[str, TypeInfo], *, types: set[str] | 
                                 AssetCandidate(entry_path, info.type_name, layout, parent, included,
                                                is_resolved=entry_resolved)
                             )
-                            # On POSIX filesystems that maintain directory link counts
-                            # (ext4/xfs/APFS/tmpfs), st_nlink == 2 means zero subdirectories
-                            # ('.' and '..' only), so no nested agentic-assets/ can exist.
+                            # POSIX link count 2 means no subdirectories, so no nested agentic-assets/.
                             # Filesystems without subdir link counts report 0 or 1 and fall through.
                             can_have_subdirs = True
                             if os.name == "posix" and not is_symlink:
                                 try:
-                                    can_have_subdirs = dir_entry.stat(follow_symlinks=False).st_nlink != 2
+                                    can_have_subdirs = dir_entry.stat(follow_symlinks=False).st_nlink != LEAF_DIR_LINK_COUNT
                                 except OSError:
                                     can_have_subdirs = True
                             if can_have_subdirs:

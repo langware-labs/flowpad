@@ -11,6 +11,7 @@ from flow_sdk.fs_store.type_id import TypeId as CurrentTypeId
 from flow_sdk.core.network import resource_tracker
 
 ENTITY_ID = "10000000-0000-4000-8000-000000000001"
+UPDATE_AND_EVENT = 2
 
 
 def test_wire_sequence_overrides_independent_producer_counters() -> None:
@@ -80,5 +81,5 @@ async def test_an_event_never_overtakes_the_row_update_saved_before_it(monkeypat
     reached = await resource_tracker.send_flow_data_to_entity(f"task-{ENTITY_ID}", {"element_type": "entity_event"})
 
     assert reached == {"tab-1"}
-    assert len(socket.sent) == 2 and socket.sent[-1] == "flow_data_msg"
+    assert len(socket.sent) == UPDATE_AND_EVENT and socket.sent[-1] == "flow_data_msg"
     assert resource_tracker._UNSENT_UPDATES == {}

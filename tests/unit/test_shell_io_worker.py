@@ -33,6 +33,9 @@ from flow_sdk.utils.process_tree import wait_procs
 
 from tests.unit.conftest import kill_pty, make_shell, poll_read, tmp_records_root  # noqa: F401
 
+VICTIM_REAP_WAIT_S = 5
+REAP_TEST_TIMEOUT_S = 30  # do not increase without approval
+
 
 @pytest.fixture(autouse=True)
 def _use_tmp_records_root(tmp_records_root):
@@ -248,7 +251,7 @@ async def test_worker_alive_raises_when_pty_dead():
     pty_pid = cn.compute_provider.get_pty_shell_pid(cn.node_provider_id, shell.id)
     victim = psutil.Process(pty_pid)
     victim.kill()
-    await asyncio.to_thread(wait_procs, [victim], 5)
+    await asyncio.to_thread(wait_procs, [victim], VICTIM_REAP_WAIT_S)
 
     try:
         with pytest.raises(RuntimeError, match="PTY session is not alive"):
@@ -357,9 +360,34 @@ async def test_poll_for_worker_pid_none_when_no_shell_pid():
     assert await shell._poll_for_worker_pid(None, "claude") is None
 
 
+# The child exits 0.6s after SIGTERM, past psutil.wait_procs's 0.5s slice for 2 processes, so
+# PGID == leader.pid stays pinned whatever the set order.
+CHILD_CODE = (
+    "import os, signal, sys, time\n"
+    "signal.signal(signal.SIGTERM, lambda *_: (time.sleep(0.6), sys.exit(0)))\n"
+    "print(os.getpid(), flush=True)\n"
+    "time.sleep(30)\n"
+)
+LEADER_CODE = (
+    "import subprocess, sys, time\n"
+    f"b = subprocess.Popen([sys.executable, '-c', {CHILD_CODE!r}], stdout=subprocess.PIPE)\n"
+    "b_pid = int(b.stdout.readline().strip())\n"
+    "print(b_pid, flush=True)\n"
+    "time.sleep(30)\n"
+)
+REAPER_CODE = (
+    "import subprocess, sys\n"
+    f"a = subprocess.Popen([sys.executable, '-c', {LEADER_CODE!r}], start_new_session=True, stdout=subprocess.PIPE)\n"
+    "b_pid = int(a.stdout.readline().strip())\n"
+    "print(f'{a.pid} {b_pid}', flush=True)\n"
+    "a.wait()\n"
+    "print('reaped', flush=True)\n"
+)
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX process groups / Linux pidfd_open")
 @pytest.mark.asyncio
-@pytest.mark.timeout(30)  # do not increase timeout without approval
+@pytest.mark.timeout(REAP_TEST_TIMEOUT_S)  # do not increase timeout without approval
 async def test_terminate_worker_survives_reaped_pgid_leader_einval():
     """Real 3-level process tree (reaper -> PGID-leader worker -> child):
     when the worker is reaped by its parent while a descendant still holds its
@@ -367,33 +395,10 @@ async def test_terminate_worker_survives_reaped_pgid_leader_einval():
     of ``ESRCH`` (the same kernel path as the mid-reap ``release_task`` race).
     ``terminate_worker()`` must not crash with ``OSError(22)`` and must still
     wait until the live descendant is reaped."""
-    # Descendant delays SIGTERM exit by 0.6s (> psutil.wait_procs's 0.5s slice
-    # for 2 processes) so PGID == leader.pid stays pinned regardless of set order.
-    child_code = (
-        "import os, signal, sys, time\n"
-        "signal.signal(signal.SIGTERM, lambda *_: (time.sleep(0.6), sys.exit(0)))\n"
-        "print(os.getpid(), flush=True)\n"
-        "time.sleep(30)\n"
-    )
-    leader_code = (
-        "import subprocess, sys, time\n"
-        f"b = subprocess.Popen([sys.executable, '-c', {child_code!r}], stdout=subprocess.PIPE)\n"
-        "b_pid = int(b.stdout.readline().strip())\n"
-        "print(b_pid, flush=True)\n"
-        "time.sleep(30)\n"
-    )
-    reaper_code = (
-        "import subprocess, sys\n"
-        f"a = subprocess.Popen([sys.executable, '-c', {leader_code!r}], start_new_session=True, stdout=subprocess.PIPE)\n"
-        "b_pid = int(a.stdout.readline().strip())\n"
-        "print(f'{a.pid} {b_pid}', flush=True)\n"
-        "a.wait()\n"
-        "print('reaped', flush=True)\n"
-    )
     reaper = await asyncio.create_subprocess_exec(
         sys.executable,
         "-c",
-        reaper_code,
+        REAPER_CODE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.DEVNULL,
     )

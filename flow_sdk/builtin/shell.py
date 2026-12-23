@@ -59,6 +59,9 @@ logger = logging.getLogger(__name__)
 # exists only while a ``start_pty`` holds or awaits it, so the registry does not
 # keep one lock per shell ever opened.
 _START_PTY_LOCKS = new_registry()
+#: How long terminate_worker waits after SIGTERM, then after SIGKILL.
+TERMINATE_WAIT_S = 3.0
+KILL_WAIT_S = 2.0
 
 
 async def _next_unseen_pty_output(
@@ -843,14 +846,14 @@ class Shell(Entity):
                 pass
 
         # wait_procs is blocking; offload so we don't stall the event loop.
-        gone, alive = await asyncio.to_thread(wait_procs, victims, 3.0)
+        gone, alive = await asyncio.to_thread(wait_procs, victims, TERMINATE_WAIT_S)
         if alive:
             for p in alive:
                 try:
                     p.kill()
                 except (psutil.NoSuchProcess, psutil.AccessDenied):
                     pass
-            await asyncio.to_thread(wait_procs, alive, 2.0)
+            await asyncio.to_thread(wait_procs, alive, KILL_WAIT_S)
 
     # ── I/O ───────────────────────────────────────────────────────────────────
 

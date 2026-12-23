@@ -88,17 +88,13 @@ def wait_procs(
         except OSError as exc:
             if exc.errno != errno.EINVAL:
                 raise
-            still: list[psutil.Process] = []
-            for proc in remaining:
-                if not proc.is_running():
-                    if not hasattr(proc, "returncode"):
-                        proc.returncode = None
-                    gone.append(proc)
-                else:
-                    still.append(proc)
-            if len(still) == len(remaining):
+            exited = [proc for proc in remaining if not proc.is_running()]
+            if not exited:
                 raise
-            remaining = still
+            for proc in exited:
+                proc.returncode = getattr(proc, "returncode", None)
+            gone.extend(exited)
+            remaining = [proc for proc in remaining if proc not in exited]
             if deadline is not None and time.monotonic() >= deadline:
                 return gone, remaining
 

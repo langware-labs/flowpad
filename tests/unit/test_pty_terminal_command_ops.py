@@ -60,6 +60,10 @@ class _StopBeforeSpawn(Exception):
     DB/disk tail never runs — we only assert the eviction decision here."""
 
 
+LOWERED_CAP = 4
+LOWERED_EVICT_COUNT = 2
+
+
 @pytest.fixture
 def eviction_registry(monkeypatch):
     """Lower the FIFO cap to a deterministic 4/evict-2, stub the registry seams so
@@ -68,8 +72,8 @@ def eviction_registry(monkeypatch):
     Returns a namespace with ``evicted`` (keys passed to ``teardown_session``) and
     ``drain()`` to await background cap-eviction tasks; the test populates
     ``pty_registry.states`` itself, then asserts against it."""
-    monkeypatch.setattr(pty_actions, "_PTY_CAP", 4)
-    monkeypatch.setattr(pty_actions, "_PTY_EVICT_COUNT", 2)
+    monkeypatch.setattr(pty_actions, "_PTY_CAP", LOWERED_CAP)
+    monkeypatch.setattr(pty_actions, "_PTY_EVICT_COUNT", LOWERED_EVICT_COUNT)
 
     original_states = pty_registry.states
     evicted: list = []
@@ -275,7 +279,7 @@ async def test_pty_cap_evicts_oldest_first(eviction_registry):
 
     # Background teardown closes the two oldest THIS-node keys, oldest first.
     await eviction_registry.drain()
-    assert eviction_registry.evicted == node_keys[:2]
+    assert eviction_registry.evicted == node_keys[:LOWERED_EVICT_COUNT]
 
 
 @pytest.mark.asyncio
@@ -283,7 +287,7 @@ async def test_pty_cap_eviction_does_not_block_spawn(eviction_registry, monkeypa
     """Slow OS teardown during cap eviction must not block spawning the new PTY."""
     node = _Node(MagicMock())
     pty_registry.states = {}
-    node_keys = _seed_node_states(node, 4)
+    node_keys = _seed_node_states(node, LOWERED_CAP)
 
     release = asyncio.Event()
     torn_down: list = []
@@ -305,7 +309,7 @@ async def test_pty_cap_eviction_does_not_block_spawn(eviction_registry, monkeypa
 
     release.set()
     await eviction_registry.drain()
-    assert torn_down == node_keys[:2]
+    assert torn_down == node_keys[:LOWERED_EVICT_COUNT]
 
 
 @pytest.mark.asyncio

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import json
 import logging
 import os
@@ -19,6 +20,20 @@ from pathlib import Path
 from flow_sdk.core.entity.entity_model import DEFAULT_BROWSE_LIMIT
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
+
+
+def with_scoped_flowignore(method):
+    """Run ``method`` with one fresh ``FlowIgnore`` cache shared by everything it reconciles."""
+
+    @functools.wraps(method)
+    def scoped(*args, **kwargs):
+        from flow_sdk.fs_store.gitignore import FlowIgnore  # noqa: PLC0415
+        from flow_sdk.fs_store.indexer.reconcile import scoped_flowignore  # noqa: PLC0415
+
+        with scoped_flowignore(FlowIgnore()):
+            return method(*args, **kwargs)
+
+    return scoped
 
 
 class FsRecordsActionsMixin:
@@ -674,6 +689,7 @@ class FsRecordsActionsMixin:
         data = await reconcile_mcp_servers(scoped_roots, use_cli=use_cli)
         return ApiSuccessResponse(data=data)
 
+    @with_scoped_flowignore
     def _project_fs_records_scan(
         self,
         *,
@@ -697,42 +713,8 @@ class FsRecordsActionsMixin:
             index_log,  # noqa: PLC0415
             indexable_types,  # noqa: PLC0415
         )
-        from flow_sdk.fs_store.gitignore import FlowIgnore  # noqa: PLC0415
-        from flow_sdk.fs_store.indexer.reconcile import scoped_flowignore  # noqa: PLC0415
         from flow_sdk.fs_store.record_paths import get_default_records_root  # noqa: PLC0415
 
-        with scoped_flowignore(FlowIgnore()):
-            return self._project_fs_records_scan_inner(
-                nodes=nodes,
-                filter_type=filter_type,
-                types_filter=types_filter,
-                trigger=trigger,
-                walk_ms=walk_ms,
-                started_at=started_at,
-                scope_explicit=scope_explicit,
-                FSRecord=FSRecord,
-                FSIndexer=FSIndexer,
-                index_log=index_log,
-                indexable_types=indexable_types,
-                get_default_records_root=get_default_records_root,
-            )
-
-    def _project_fs_records_scan_inner(
-        self,
-        *,
-        nodes,
-        filter_type: str,
-        types_filter,
-        trigger: str,
-        walk_ms: float,
-        started_at: float,
-        scope_explicit: bool,
-        FSRecord,
-        FSIndexer,
-        index_log,
-        indexable_types,
-        get_default_records_root,
-    ) -> ApiResponse:
         terminal_names = {str(record_type) for record_type in types_filter} if types_filter is not None else None
         all_indexable_names = {str(record_type) for record_type in indexable_types()}
 

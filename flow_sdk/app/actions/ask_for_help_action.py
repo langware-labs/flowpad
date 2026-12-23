@@ -1361,10 +1361,8 @@ async def _open_person_ask(conv: Conversation, opening: FlowMessage) -> None:
         from flow_sdk.tasks.identity import local_email, local_user_id  # noqa: PLC0415
 
         task.reporter_id, task.reporter = task.reporter_as(local_user_id(), local_email())
-        # The conversation share below sends the recipient's invitation email;
-        # withhold the companion task-invite email so a person ask does not
-        # double-email or fail inline on POST /task/<id>/members before
-        # conv.share() runs.
+        # conv.share() below sends the invitation email; withhold the task-invite one so a person ask
+        # does not double-email or fail inline on POST /task/<id>/members before the share.
         await assign_on_hub(
             task,
             email=email,

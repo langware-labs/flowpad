@@ -224,11 +224,8 @@ async def test_settings_instruction_is_obeyed_pty(
 
     try:
         turn_started = time.time()
-        # Cold-PTY first-prompt delivery splits on whether the vendor's CLI
-        # honors a seeded launch instruction (same ``pty_launch_drops_prompt``
-        # trait production's prompt() keys on).
-        # (Each call persists to a reloaded copy without mutating this in-memory
-        # object, so re-fetch after to observe the spawned shell/session.)
+        # Cold-PTY first prompt depends on ``pty_launch_drops_prompt``, the trait prompt() keys on.
+        # Each call persists to a reloaded copy: re-fetch afterwards to see the spawned shell/session.
         if not getattr(process.driver, "pty_launch_drops_prompt", False):
             # Claude honors a launch prompt: seed through the production launch
             # path (prompt() routes a not-yet-running PTY to

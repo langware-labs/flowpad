@@ -25,9 +25,8 @@ logger = logging.getLogger(__name__)
 # reconnect gets a new socket and the client resets its accepted-sequence map.
 _DATA_OP_WIRE_SEQUENCE = count(1)
 
-# Row updates scheduled for a connection and not yet written to its socket. An event is
-# written directly, so it waits for these: a client told "this was shown" must already
-# hold the row that says so.
+# Row updates scheduled but not yet written to a connection's socket. A directly written event waits
+# for these: a client told "this was shown" must already hold the row that says so.
 _UNSENT_UPDATES: dict[str, set[asyncio.Task]] = {}
 
 
