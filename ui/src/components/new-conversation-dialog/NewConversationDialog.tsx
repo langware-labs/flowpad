@@ -1,6 +1,5 @@
-import { isHubOnly } from '@src/navigation/hub-runtime';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ConversationParticipant, hasRemoteParticipant, startInRoom, startWithPerson, Task, type IChatRoom } from '@sdk';
+import { ConversationParticipant, dataContext, hasRemoteParticipant, startInRoom, startWithPerson, Task, type IChatRoom } from '@sdk';
 import { SourceChip } from '@src/components/conversation/channel-attribution';
 import type { AssetDescriptor, ConversationSendPayload } from '@sdk';
 import { useAuth } from '@sdk/react/hooks';
@@ -74,7 +73,7 @@ export function NewConversationDialog({
   // What the conversation is held on: Flowpad (null), or one of the user's own channel accounts. It decides who
   // To lists, and what the first message goes out through.
   const [channel, setChannel] = useState<StartChannel | null>(null);
-  const channels = useStartChannels(open && !destination && !isHubOnly());
+  const channels = useStartChannels(open && !destination && dataContext.caps.localFiles);
   const { navigation } = useDockNavigation();
   const ctx = useDataContext();
   const { projects = [] } = useProjects();
@@ -510,7 +509,7 @@ export function NewConversationDialog({
 
           {/* Attachments — dropzone for file drag/drop + small menu for File/Asset. A message body only
               the desktop packs, so the hub page offers none; on a channel, only what is already attached shows. */}
-          {(!isHubOnly() || destination) && (!channel || attached) && (
+          {(dataContext.caps.localFiles || destination) && (!channel || attached) && (
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between">
                 <label className="text-[11px] uppercase tracking-widest text-muted-foreground">
