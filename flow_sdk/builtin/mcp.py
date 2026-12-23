@@ -77,7 +77,8 @@ async def probe_mcp(spec: McpSpec) -> dict:
         async with client:
             tools = await client.list_tools()
     except Exception as exc:  # noqa: BLE001 — a broken server must not 500 the button
-        logger.info("mcp probe failed for %s: %s", spec.name, exc, exc_info=True)
+        # Only the kind of error: its text and traceback quote the server's address, key included.
+        logger.info("mcp probe failed for %s: %s", spec.name, type(exc).__name__)
         return {"ok": False, "tools": [], "detail": str(exc) or type(exc).__name__}
     finally:
         # REQUIRED, and not what `async with` does: a stdio transport defaults to

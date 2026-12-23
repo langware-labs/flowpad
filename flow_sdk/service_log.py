@@ -98,6 +98,10 @@ __logger.setLevel(_log_level)
 #: branch, so INFO was both the loudest and the least useful of the two.
 logging.getLogger("watchfiles").setLevel(logging.WARNING)
 
+#: ``httpx`` writes one INFO line per request with the full address, and an address can
+#: hold a key: a Telegram bot's token, an MCP server's ``?apiKey=``. No reader needs it.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
 
 def init_dev_file_logging() -> Path | None:
     """Mirror all log output to a timestamped file on disk (development only).

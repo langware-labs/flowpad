@@ -1,7 +1,10 @@
 """MCP ↔ credential: the field, derivation, env injection (no values on disk), needs_credential."""
 from __future__ import annotations
 
+import http.server
 import json
+import logging
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -15,6 +18,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.mcp_projection import (
     to_mcp_config_json,
     to_opencode_mcp,
 )
+from flow_sdk.builtin.mcp import probe_mcp
 from flow_sdk.schema.data_spec.mcp_spec import McpSpec, derive_credential, var_refs
 
 SECRET = "sk-test-value-never-on-disk"
@@ -212,3 +216,24 @@ async def test_listing_reads_no_vault_value_and_reports_sealed(tmp_path, monkeyp
     entries, declared = await mc.linked_servers(project)
     _env, states = await mc.resolve_mcp_env(project, [e.spec for e in entries], declared, read_vault=False)
     assert states["langware-crm"] == mc.STATE_VAULT_SEALED
+
+
+@pytest.mark.asyncio
+async def test_a_failed_check_writes_no_key_to_the_log(caplog):
+    """The server's address holds the key, and both httpx's request line and the error quote the address."""
+    from flow_sdk import service_log  # noqa: F401 (sets the log levels)
+
+    class Refuse(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.send_error(401)
+
+        def log_message(self, *args):
+            pass
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Refuse) as server, caplog.at_level(logging.INFO):
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{server.server_port}/mcp?apiKey={SECRET}"
+        result = await probe_mcp(McpSpec(name="search", transport="http", url=url))
+        server.shutdown()
+    assert result["ok"] is False and "mcp probe failed for search" in caplog.text
+    assert SECRET not in caplog.text
