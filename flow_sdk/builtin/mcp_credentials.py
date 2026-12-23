@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterable, Mapping, Optional
@@ -189,21 +190,52 @@ def expand_refs(spec: McpSpec, env: Mapping[str, str]) -> McpSpec:
     )
 
 
+async def check_server(project: Optional["Project"], spec: McpSpec) -> dict[str, Any]:
+    """Start or dial ``spec`` with the env a spawn in ``project`` would get, and list its tools. The one check
+    behind an asset's Test button and ``flow mcp check``. The values fill an in-memory copy for the probe only,
+    and none is in the answer: ``{name, credential, state, ok, tools, detail}``."""
+    from flow_sdk.builtin.credential_resolver import declared_vars  # noqa: PLC0415
+    from flow_sdk.builtin.mcp import probe_mcp  # noqa: PLC0415
+    from flow_sdk.core.entity.entity_env.env_utils import mask_confidential_value  # noqa: PLC0415
+
+    declared = await declared_vars(project)
+    spec = link(spec, credential_vars(declared))  # the answer names the credential the spawn would use
+    env = dict(os.environ)
+    states = await apply_credential_env(env, project, specs=[spec], declared=declared)
+    state = states.get(spec.name) or server_state(spec, env)
+    base = {"name": spec.name, "credential": spec.credential, "state": state}
+    missing = ", ".join(sorted(v for v in spec.referenced_vars if not env.get(v)))
+    if state == STATE_NEEDS_CREDENTIAL:
+        detail = f"credential {spec.credential!r} has no value for {missing}"
+        return {**base, "ok": False, "tools": [], "detail": detail}
+    result = await probe_mcp(expand_refs(spec, env))
+    detail = str(result.get("detail") or "")
+    for var in spec.referenced_vars:  # an error that echoes a header must not print the key
+        if (value := env.get(var)) and len(value) >= 4:
+            detail = detail.replace(value, mask_confidential_value(value))
+    if missing and not result["ok"]:
+        detail = f"no value for {missing}: {detail}"
+    return {**base, **result, "detail": detail}
+
+
 async def apply_credential_env(
     env: dict[str, str],
     project: Optional["Project"],
     *,
     process: Any = None,
     specs: Optional[Iterable[McpSpec]] = None,
+    declared: Optional[Mapping[str, "DeclaredVar"]] = None,
 ) -> dict[str, str]:
     """THE spawn-env builder for credentials (a worker's spawn, and ``flow mcp check``'s probe): every declared
     value this node lets ``project`` see is SET-DEFAULTED into ``env`` (an explicitly-set var wins), then the
     variables the MCP servers' ``${VAR}``s name are ASSIGNED, vault first (their credential is the authority, so a
-    stale inherited copy cannot win). ``specs``: those servers, already linked; default ``process``'s and the
-    project's. Returns each server's state. No value is ever logged or written to a file."""
+    stale inherited copy cannot win). ``specs``: those servers (linked here, as a spawn links its own); default
+    ``process``'s and the project's. ``declared``: the project's declared vars, when the caller already read them.
+    Returns each server's state. No value is ever logged or written to a file."""
     from flow_sdk.builtin.credential_resolver import declared_vars, resolve_attached_secrets  # noqa: PLC0415
 
-    declared = await declared_vars(project)
+    if declared is None:
+        declared = await declared_vars(project)
     found = await resolve_attached_secrets(project, process=process, declared=declared)
     stored = {name: value.get_secret_value() for name, value in found.items()}
     for name, value in stored.items():
@@ -213,6 +245,8 @@ async def apply_credential_env(
     try:
         if specs is None:
             specs = await _process_servers(process, project, declared)
+        else:
+            specs = [link(spec, credential_vars(declared)) for spec in specs]
         mcp_env, states = await resolve_mcp_env(project, specs, declared, stored=stored, process=process)
     except Exception:  # noqa: BLE001 — a credential lookup must never take down a spawn
         logger.warning("[mcp] process %s: MCP credential env failed", getattr(process, "id", "?"), exc_info=True)

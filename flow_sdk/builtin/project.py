@@ -1205,39 +1205,15 @@ class Project(SetupSkippable, Entity):
     @action.post(action_name="mcp-check")
     async def mcp_check_action(self, name: str = "") -> "ApiResponse":
         """`POST /project/<id>/mcp-check {name}` — resolve the server's credential, then one MCP
-        initialize + tools/list. The values fill an in-memory copy for the probe only."""
-        from flow_sdk.builtin.mcp import probe_mcp  # noqa: PLC0415
-        from flow_sdk.builtin.mcp_credentials import (  # noqa: PLC0415
-            STATE_NEEDS_CREDENTIAL,
-            STATE_UNKNOWN,
-            apply_credential_env,
-            expand_refs,
-            linked_servers,
-            server_state,
-        )
-        from flow_sdk.core.entity.entity_env.env_utils import mask_confidential_value  # noqa: PLC0415
+        initialize + tools/list (``check_server``)."""
+        from flow_sdk.builtin.mcp_credentials import STATE_UNKNOWN, check_server, linked_servers  # noqa: PLC0415
 
         entries, _declared = await linked_servers(self)
         spec = next((e.spec for e in entries if e.spec.name == name), None)
         if spec is None:
             detail = f"no MCP server {name!r} in this project"
             return ApiSuccessResponse(data={"ok": False, "name": name, "state": STATE_UNKNOWN, "detail": detail})
-        # The env a spawn would get (``apply_credential_env``): this backend's environment, the declared
-        # values set-defaulted, the server's credential vars assigned vault first.
-        env = dict(os.environ)
-        states = await apply_credential_env(env, self, specs=[spec])
-        state = states.get(spec.name) or server_state(spec, env)
-        base = {"name": spec.name, "credential": spec.credential, "state": state}
-        if state == STATE_NEEDS_CREDENTIAL:
-            missing = ", ".join(sorted(v for v in spec.referenced_vars if not env.get(v)))
-            detail = f"credential {spec.credential!r} has no value for {missing}"
-            return ApiSuccessResponse(data={**base, "ok": False, "tools": [], "detail": detail})
-        result = await probe_mcp(expand_refs(spec, env))
-        detail = str(result.get("detail") or "")
-        for var in spec.referenced_vars:  # an error that echoes a header must not print the key
-            if (value := env.get(var)) and len(value) >= 4:
-                detail = detail.replace(value, mask_confidential_value(value))
-        return ApiSuccessResponse(data={**base, **result, "detail": detail})
+        return ApiSuccessResponse(data=await check_server(self, spec))
 
     @action.get(action_name="home-page")
     async def home_page_action(self) -> "ApiResponse":
