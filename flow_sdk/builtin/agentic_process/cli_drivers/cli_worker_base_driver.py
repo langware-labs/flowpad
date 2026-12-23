@@ -1646,6 +1646,14 @@ async def latch_spawn_failure(process: "AgenticProcess", error: WorkerSpawnError
         logger.exception("AgenticProcess %s: failed to persist spawn-failure latch", process.id)
 
 
+async def clear_spawn_latch(process: "AgenticProcess") -> None:
+    """A new turn is a new spawn: the refusal latched by an earlier one no longer says why this one ends."""
+    if (getattr(process, "launch_failure", None) or {}).get("phase") != "spawn":
+        return
+    process.clear_launch_failure()
+    await process.save()
+
+
 async def latch_turn_failure(process: "AgenticProcess", worker, fd) -> None:
     """At a turn's END frame (so the UI sees it first): latch what the turn failed with, if anything.
     A spent hub budget is noted on the frame that reports it (``worker-unavailable``, reason ``budget_used``)."""
@@ -2159,6 +2167,7 @@ __all__ = [
     "factory",
     "get_driver",
     "latch_spawn_failure",
+    "clear_spawn_latch",
     "prepend_path_dir",
     "path_without_flowpad_interpreter",
     "hide_flowpad_interpreter",

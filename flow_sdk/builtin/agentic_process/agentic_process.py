@@ -55,6 +55,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers import (
     apply_worker_env,
     apply_worker_secret_env,
     get_driver,
+    clear_spawn_latch,
     latch_spawn_failure,
     latch_turn_failure,
 )
@@ -5147,6 +5148,7 @@ class AgenticProcess(Entity):
         # therefore cannot pass a check-before-register gap while this request
         # resolves project context, instruction assets, or secret environment.
         try:
+            await clear_spawn_latch(self)
             await self.reconcile_name(first_prompt=message)
             # Resume ONLY when the worker actually has a resumable session on
             # disk for this id — NOT merely "session_id is set".
