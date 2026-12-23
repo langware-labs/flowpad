@@ -42,7 +42,7 @@ const codeRequired = (e: unknown) => errorStatus(e) === 401 && /code required/i.
  * code mode asks for the invite code, and the same code always opens the same sandbox. Signed-out on purpose
  * (`anonymous-entry.ts`): no sign-in is ever offered. The answer is the box's gated url, followed once.
  */
-/** The hub's `data.reason` on a refused open (`full` | `not_ready`), if it gave one. */
+/** The hub's `data.reason` on a refused open (`full` | `closed` | `not_ready`), if it gave one. */
 export function refusalReason(e: unknown): string | null {
   const body = (e as { response?: { data?: { data?: { reason?: unknown } } } } | null)?.response?.data;
   const reason = body?.data?.reason;
@@ -69,6 +69,7 @@ export default function OpenPcLanding() {
       // The hub says which 409 it is: only "full" passes by waiting; anything else the owner has to fix.
       if (refusalReason(e) === 'full')
         return t`All sandboxes for this agent are in use right now. Try again in a few minutes.`;
+      if (refusalReason(e) === 'closed') return t`This agent isn't shared anymore. Ask whoever gave you the link.`;
       const why = errorDetail(e);
       return why
         ? t`This agent isn't ready to open yet: ${why} Tell whoever gave you the code.`

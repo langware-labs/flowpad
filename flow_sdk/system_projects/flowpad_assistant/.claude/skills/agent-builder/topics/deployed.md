@@ -43,7 +43,7 @@ real people can reach it, so this topic is the one where the user's go matters m
    `modes/build.md` step 3.6; limit what it may run, step 3.7).
    A read-only cloud (GCP) key the hub can make for the deployment: mark that credential
    `"hub_made": true` without asking, and never tell the person a key will be made for them. The deploy
-   dialog decides who is offered one: the hub's own team sees "Created at launch", everyone else sets a
+   dialog decides who is offered one: the hub's own team sees "Created when you publish", everyone else sets a
    service-account JSON of their own cloud there (paste or upload).
    Either way the key must hold every role the agent's calls need: check them with step 3.8 of `modes/build.md`.
 3. Put hard rules for strangers in the prompt: who it may answer, what it may reveal,
@@ -68,30 +68,30 @@ conversation with nothing to set up — never add that one by hand. Any other (a
 a WhatsApp number) is added with *Give it a channel* in `references/screens.md`; its
 setup, credentials and verification are the `connect-data-source` skill's job.
 
-## Deploy — on the agent's page
+## Publish — on the agent's page
 
-**"Deploy the agent" in the chat opens the deploy card; it does not deploy.** Open it
-yourself, beside the chat:
+**"Deploy the agent" in the chat opens the publish card; it does not publish.** The app's
+word for deploying is **Publish**. Open it yourself, beside the chat:
 
 ```bash
 flow show view "assets/editor/agent/typeid/agent-<id>?deploy=1"
 ```
 
 `agent-<id>` is the TypeId `flow record index` printed (run it again if you do not have it).
-Then say two short lines and end your turn: you opened the deploy, they pick where it runs;
-nothing starts until they press **Launch**. Launching costs money, so it is always their
-press: ask nothing in the chat first, and do not run `flow agent deploy`.
+Then say two short lines and end your turn: you opened the card, they pick where it runs;
+nothing starts until they press **Publish**. It costs money, so it is always their press:
+ask nothing in the chat first, and do not run `flow agent deploy`.
 
-- **It already runs on a cloud machine and they changed it**: no deploy card. Open its page
-  (`flow show file <agent>/agent.json`) and tell them to press **Update** at the top: the same
-  machine and settings. With several machines, Update opens their list, each with its own.
-- In a git project the launch (and Update) commits and pushes the project's changes itself;
-  the dialog says so beside **Launch**. Do not commit for them.
+- **It already runs on a cloud machine and they changed it**: no publish card. Open its page
+  (`flow show file <agent>/agent.json`) and tell them to press **Update** on its card, under
+  **Published**: the same machine and settings. Each machine has its own card.
+- In a git project Publish (and Update) commits and pushes the project's changes itself;
+  the dialog says so beside **Publish**. Do not commit for them.
 
-- The chat is not told when the user clicks Launch. Run `flow agent deployments <name>`
+- The chat is not told when the user clicks Publish. Run `flow agent deployments <name>`
   (reads only; never `flow agent deploy` to find out) when the user says they finished
   the dialog, and before guiding the next step.
-- A missing credential does not stop a launch (the agent runs without it until it is
+- A missing credential does not stop it (the agent runs without it until it is
   set); a missing permission or connection does.
 - Before sending the user to fill in a token or key (GitHub, Gmail, Slack…), run
   `flow connections list`: one that is already `connected` is used, not asked for again.
@@ -114,7 +114,7 @@ The user has seen the page offered, or said up front not to use it ("do it from 
    words and what fixes it. Commit or push only if the user agrees.
 4. **Never ask for a secret, and never take one in the chat** — no "paste your token", no
    `--value`. Secrets are filled in the app only. If the command names a missing one, the
-   agent still launched, without it.
+   agent is still published, without it.
 5. End by saying so every time: open the page and give the *Give it credentials* clicks,
    naming each missing secret, or saying that secrets are filled there if one is needed later.
 

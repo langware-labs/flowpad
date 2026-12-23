@@ -4,11 +4,21 @@ import { useEntitiesQuery } from '@sdk/react/hooks';
 import { Trans } from '@lingui/react/macro';
 import { useMemo } from 'react';
 import { isLaunched, useSandboxes } from '@src/hooks/use-sandboxes';
-import { ALL_AGENTS, ALL_DEPLOYMENTS, DEPLOYMENTS_WITH_ROLES, DeploymentBadges, agentCard, deploymentsByAgent, toAgentRows, type AgentRow } from './agent-counters';
+import {
+  ALL_AGENTS,
+  ALL_DEPLOYMENTS,
+  DEPLOYMENTS_WITH_ROLES,
+  DeploymentBadges,
+  agentCard,
+  deploymentsByAgent,
+  toAgentRows,
+  type AgentRow,
+} from './agent-counters';
 import { crossCounters } from './axes';
 import { isLiveDeployment, isRunning, runPauseStatuses } from './placement';
 import { StatusDot } from './AssetItems';
 import type { AssetCounterGroup } from './types';
+import { deploymentCard } from '@src/components/project-deployments/deployment-card';
 import { DeploymentContextLine } from '@src/components/project-deployments/DeploymentContext';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { deploymentState, type ItemState } from '@src/components/items/item-state';
@@ -20,7 +30,6 @@ import { FundedBy } from '@src/components/assets/editor/agent-profile/deployment
  * The hub home's counters. Org-wide graph queries with no project scope: the
  * hub has no "current project" to count within, only what the caller can reach.
  */
-
 
 /** A machine plus its probed status (absent until probed, or never launched). */
 export interface MachineRow {
@@ -51,7 +60,6 @@ function machineState(row: MachineRow): ItemState {
       return isLaunched(row.node) ? 'starting' : 'off';
   }
 }
-
 
 export const hubAgentCounterGroup: AssetCounterGroup<AgentRow> = {
   id: 'hub-agents',
@@ -130,7 +138,10 @@ export const hubMachineCounterGroup: AssetCounterGroup<MachineRow> = {
     icon: iconForType(ComputeNode.type),
     state: machineState(row),
     role: roleOf(row.node),
-    warning: isLaunched(row.node) && !row.node.logged_in_user ? <Trans>Signed out — running with no identity</Trans> : undefined,
+    warning:
+      isLaunched(row.node) && !row.node.logged_in_user ? (
+        <Trans>Signed out — running with no identity</Trans>
+      ) : undefined,
     description: row.node.logged_in_user ? <Trans>Signed in as {row.node.logged_in_user}</Trans> : undefined,
     chips: [row.node.node_size, row.node.node_provider_type].filter(Boolean) as string[],
     at: { date: row.node.created_date, verb: 'started' },
@@ -171,20 +182,7 @@ export const hubDeploymentCounterGroup: AssetCounterGroup<Deployment> = {
   searchText: (d) => [d.name, d.target.provider].filter(Boolean).join(' '),
   // Its own page in its project's Deployments (funding, threads, health); else where it sits in the world view.
   itemPointer: (d) => d.projectPagePointer ?? d.dockPointer,
-  card: (d) => ({
-    title: d.name,
-    icon: iconForType(Deployment.type),
-    state: deploymentState(d.status?.provider_state),
-    role: roleOf(d),
-    description: (
-      <span className="flex min-w-0 flex-col">
-        <DeploymentContextLine deployment={d} />
-        <FundedBy deployment={d} />
-      </span>
-    ),
-    chips: [d.target.provider, d.environment].filter(Boolean),
-    at: { date: d.updated_date },
-  }),
+  card: deploymentCard,
   role: roleOf,
   columns: [
     {

@@ -81,6 +81,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+
 def _rank(kind: str) -> int:
     """The rank band of a source kind (``device`` / ``api_key`` / ``endpoint``) in the user's order
     (``preferences.llm_source_order``). Only rung 4 (nobody asked) reads it -- a process, project or
@@ -91,8 +92,14 @@ def _rank(kind: str) -> int:
 
 
 def _hub_stub(
-    typeid: str, *, name: str = "", provider: str = "", public: bool = False, tiers: dict | None = None,
-    default_model: str | None = None, effective_default_model: str | None = None,
+    typeid: str,
+    *,
+    name: str = "",
+    provider: str = "",
+    public: bool = False,
+    tiers: dict | None = None,
+    default_model: str | None = None,
+    effective_default_model: str | None = None,
 ) -> "LLMEndpoint":
     """A hub endpoint we know only by typeid.
 
@@ -265,8 +272,13 @@ def _key_sources(spec, rows: dict, stored: set[str], hints: dict[str, str] | Non
         # not a statement about what this box is configured to spend, so it is not consulted.
         has_key = provider in stored
         rejected = KEY_REJECTIONS.get(provider) if has_key else None
-        reason, code = ((f"{provider} rejected the stored key: {rejected['reason']}", "key_rejected")
-                        if rejected else ("", "") if has_key else (f"no {provider} key is stored on this machine", "no_key"))
+        reason, code = (
+            (f"{provider} rejected the stored key: {rejected['reason']}", "key_rejected")
+            if rejected
+            else ("", "")
+            if has_key
+            else (f"no {provider} key is stored on this machine", "no_key")
+        )
         if provider not in spec.supported_providers:
             reason, code = f"this harness cannot use local {provider} credentials", "unsupported_provider"
         elif not endpoint.enabled:
@@ -651,11 +663,54 @@ def _apply_preference(candidates: list[Candidate], cap, worker_type: str) -> lis
     ]
 
 
+def _payer(endpoint: "LLMEndpoint") -> str:
+    """Whose models an endpoint runs on: a login's vendor, a key's provider, a budget's real payer (the binding the
+    hub pushed names it; else the listing row, which carries the root's)."""
+    from flow_sdk.builtin.llm_endpoint import LLMEndpointKind  # noqa: PLC0415
+    from flow_sdk.instance_settings.llm_endpoint import get_hub_llm_endpoint  # noqa: PLC0415
+
+    if endpoint.kind == LLMEndpointKind.DEVICE:
+        spec = driver_api_auth_spec(endpoint.harness)
+        return str((spec and spec.device_provider) or "")
+    if endpoint.kind == LLMEndpointKind.HUB:
+        bound = get_hub_llm_endpoint()
+        if bound is not None and bound.provider and bound.endpoint_typeid == str(endpoint.typeid):
+            return bound.provider
+    return endpoint.provider
+
+
+def _apply_agent_provider(candidates: list[Candidate], scope: LLMScope) -> list[Candidate]:
+    """The provider the process's agent names, rendered onto the list like the rungs around it.
+
+    Enforced, only its own sources may pay, whatever pinned or preferred another. Recommended, its sources go first
+    when nobody asked for one: the person's own choice still wins.
+    """
+    if not scope.agent_provider:
+        return candidates
+    if scope.agent_provider_enforced:
+        why = f"this agent runs only on {scope.agent_provider}"
+        return [
+            c
+            if _payer(c.endpoint) == scope.agent_provider
+            else Candidate(c.endpoint, c.source.ineligible(why, LLMSourceRefusal.PINNED_ELSEWHERE))
+            for c in candidates
+        ]
+    if any(c.source.origin is not LLMSourceOrigin.DEFAULT for c in candidates):
+        return candidates
+    return [
+        Candidate(c.endpoint, c.source.model_copy(update={"rank": -1, "origin": LLMSourceOrigin.AGENT}))
+        if c.source.eligible and _payer(c.endpoint) == scope.agent_provider
+        else c
+        for c in candidates
+    ]
+
+
 def _overlay(
     candidates: list[Candidate],
     cap,
     worker_type: str,
     constraint: Constraint | None,
+    scope: LLMScope = LLMScope(),
 ) -> list[Candidate]:
     """The ranked answer for an inventory that has ALREADY been read.
 
@@ -667,8 +722,10 @@ def _overlay(
     same reason: it is not harness-dependent, so a batch resolves it once for all four.
     """
     if constraint is not None:
-        return sorted(_apply_constraint(candidates, *constraint, _hub_has_token()), key=lambda c: c.source.rank)
-    return sorted(_apply_preference(candidates, cap, worker_type), key=lambda c: c.source.rank)
+        ranked = _apply_constraint(candidates, *constraint, _hub_has_token())
+    else:
+        ranked = _apply_preference(candidates, cap, worker_type)
+    return sorted(_apply_agent_provider(ranked, scope), key=lambda c: c.source.rank)
 
 
 async def list_llm_candidates(worker_type: str, scope: LLMScope = LLMScope()) -> list[Candidate]:
@@ -686,7 +743,7 @@ async def list_llm_candidates(worker_type: str, scope: LLMScope = LLMScope()) ->
     candidates, cap = await _inventory(worker_type)
     if not candidates:
         return []
-    return _overlay(candidates, cap, worker_type, await resolve_constraint(scope))
+    return _overlay(candidates, cap, worker_type, await resolve_constraint(scope), scope)
 
 
 # ── resolution ───────────────────────────────────────────────────────────────────
@@ -803,6 +860,7 @@ def _blocked_code(top: LLMSource | None, overlaid: list[Candidate], worker_type:
 
 def _hub_budget_pending() -> bool:  # signed in to the hub, endpoint list never fetched this run
     from flow_sdk.instance_settings.llm_endpoint import _list_cache, get_instance_settings  # noqa: PLC0415
+
     return _hub_has_token() and get_instance_settings().instance_name not in _list_cache
 
 
@@ -857,7 +915,9 @@ def _announce_no_token_source(process, worker_type: str, candidates: list[Candid
     from flow_sdk.builtin.agentic_process.agent_on_tag import emit_no_token_source  # noqa: PLC0415
 
     code, named = _blocked(candidates, worker_type)
-    emit_no_token_source(str(getattr(process, "id", "") or ""), worker_type, code, named.endpoint_typeid if named else "")
+    emit_no_token_source(
+        str(getattr(process, "id", "") or ""), worker_type, code, named.endpoint_typeid if named else ""
+    )
 
 
 async def note_budget_used(process) -> None:

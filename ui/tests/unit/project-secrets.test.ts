@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { AgentRequirement, CredentialsStatus, DeploymentSecretsInventory } from '@sdk';
 
 import {
-  deploySecretMarks,
   needsAttention,
   overrideRows,
   placedOn,
@@ -77,23 +76,6 @@ describe('the Environment rows', () => {
     const placed = placedOn(rows, [inventory(['XHOSTD_TOKEN']), inventory([], ['XHOSTD_TOKEN']), inventory([])]);
     expect(placed).toEqual({ xhostd: { on: 1, of: 3 } });
     expect(placedOn(rows, [])).toEqual({ xhostd: { on: 0, of: 0 } });
-  });
-});
-
-describe('the deploy dialog Secrets line', () => {
-  it('marks a set credential ✓ and counts the missing ones, never blocking', () => {
-    const rows = secretRows([XHOSTD, { name: 'openai', vars: ['OPENAI_API_KEY'] }], null, ['XHOSTD_TOKEN']);
-    expect(deploySecretMarks(rows)).toEqual({
-      marks: [
-        { name: 'xhostd', ok: true },
-        { name: 'openai', ok: false },
-      ],
-      missing: 1,
-    });
-  });
-
-  it('is empty when the agent requires nothing', () => {
-    expect(deploySecretMarks([])).toEqual({ marks: [], missing: 0 });
   });
 });
 

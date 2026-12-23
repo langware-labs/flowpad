@@ -37,6 +37,8 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from flow_sdk.schema.data_spec.agent_spec import HarnessField
+
 if TYPE_CHECKING:  # pragma: no cover
     from flow_sdk.builtin.agentic_process import AgenticProcess
     from flow_sdk.builtin.deployment import Deployment
@@ -140,6 +142,12 @@ def definition_stamp(agent, overrides=None) -> str:
     return hashlib.sha256(json.dumps([document, declared], sort_keys=True, default=str).encode()).hexdigest()
 
 
+def place_overrides(agent, overrides) -> dict[str, Any]:
+    """The *overrides* a launch of *agent* takes: those with a value, minus what the agent enforces."""
+    enforced = agent.enforced_harness()
+    return {k: v for k, v in (overrides or {}).items() if v is not None and k not in enforced}
+
+
 async def create_agentic_process_from_agent(agent, prompt: str = "", *, overrides=None, **options) -> "AgenticProcess":
     """Project *agent* onto an AgenticProcess. Not saved, not started.
 
@@ -156,7 +164,7 @@ async def create_agentic_process_from_agent(agent, prompt: str = "", *, override
     from flow_sdk.flowpad_types.enums import ProcessKind  # noqa: PLC0415
 
     stamp = definition_stamp(agent, overrides)
-    overrides = {k: v for k, v in (overrides or {}).items() if v is not None}
+    overrides = place_overrides(agent, overrides)
     place_mcp = overrides.get("mcp_servers")
     if overrides:
         agent = agent.model_copy(update={k: v for k, v in overrides.items() if k != "mcp_servers"})
@@ -166,6 +174,9 @@ async def create_agentic_process_from_agent(agent, prompt: str = "", *, override
     # enum value). Applying it to only one is how you get a codex-flavoured
     # options bundle handed to a claude process.
     worker_override = options.pop("worker_type", None)
+    enforced = agent.enforced_harness()
+    if HarnessField.WORKER_TYPE in enforced:
+        worker_override = None
     # Transport, not identity: a chat surface streams JSON, a one-shot run
     # prints. Goes through the constructor (see ``to_agent_options``).
     opts = agent.to_agent_options(worker_type=worker_override, output_format=options.pop("output_format", None))
@@ -182,6 +193,10 @@ async def create_agentic_process_from_agent(agent, prompt: str = "", *, override
     context_data[DEFINITION] = stamp
     if opts.model:
         context_data["agent_model"] = opts.model
+    if agent.provider:
+        context_data["agent_provider"] = str(agent.provider)
+    if enforced:
+        context_data["agent_enforced"] = sorted(enforced)
     # The agent's own skills (``<agent>/skills/<name>/SKILL.md``) reach its session; a project skill of the
     # same name replaces one (``process_projection.link_mounted_skills``).
     if agent.asset_ref:

@@ -39,20 +39,17 @@ function channelLabel(channel: AgentChannel): string {
 
 /**
  * How a deployed agent meets people: the channels it answers on besides Flowpad messages, and how long a machine
- * waits idle before it pauses. Who uses it (Only me / My team) is the deploy dialog's own step; the mode stays Shared.
+ * waits idle before it pauses. Who uses it (Shared / Private) is the publish dialog's own step.
  * One label column, the dialog's own controls.
  */
 export function AgentModeFields({
   value,
   onChange,
   disabled,
-  channelsOff = false,
 }: {
   value: AgentModeValue;
   onChange: (next: AgentModeValue) => void;
   disabled?: boolean;
-  /** "Only me": the deploy sends no outside channel, so the switches show off and say why instead of being dropped. */
-  channelsOff?: boolean;
 }) {
   const toggle = (channel: AgentChannel, on: boolean) =>
     onChange({
@@ -77,9 +74,9 @@ export function AgentModeFields({
               <ChannelMark channel={channel} />
               <span className="flex-1">{channelLabel(channel)}</span>
               <Switch
-                checked={!channelsOff && value.channels.includes(channel)}
+                checked={value.channels.includes(channel)}
                 onCheckedChange={(on) => toggle(channel, on)}
-                disabled={disabled || channelsOff}
+                disabled={disabled}
                 aria-label={channelLabel(channel)}
                 data-testid={`new-deployment-channel-${channel}`}
               />
@@ -87,11 +84,7 @@ export function AgentModeFields({
           ))}
         </div>
         <span className="text-[11px] text-muted-foreground" data-testid="new-deployment-channels-note">
-          {channelsOff ? (
-            <Trans>Only me: it answers your Flowpad messages only. Pick My team to turn channels on.</Trans>
-          ) : (
-            <Trans>Flowpad messages always reach it.</Trans>
-          )}
+          <Trans>Flowpad messages always reach it.</Trans>
         </span>
       </div>
 

@@ -34,8 +34,14 @@ import { useMembers } from '@src/hooks/use-members';
 import { errorMessage } from '@src/lib/error-message';
 import { pickInvitableEmails } from '@src/pages/hub-home/share-sandbox';
 
-import { DEFAULT_CAP_USD, DEFAULT_MAX_DEPLOYMENTS, turnOnPublicDeployments } from './AgentAutoLaunchTab';
-import { agentLaunchLink, useVisitorRole, VISITOR_RUNNER_ROLE } from './agent-public-access';
+import {
+  agentLaunchLink,
+  DEFAULT_CAP_USD,
+  DEFAULT_MAX_DEPLOYMENTS,
+  turnOnPublicDeployments,
+  useVisitorRole,
+  VISITOR_RUNNER_ROLE,
+} from './agent-public-access';
 import { AgentPublishButton } from './AgentPublishButton';
 import { shareAgentByEmail } from './share-agent';
 
@@ -78,7 +84,7 @@ export function ShareAgentDialog({ open, onOpenChange, agent, version, onPublish
           version && (
             <div className="flex items-center gap-3 rounded-md border px-3 py-2.5 text-sm">
               <span className="min-w-0 flex-1">
-                <Trans>Publish the agent first, then share it.</Trans>
+                <Trans>Save the agent to the hub first, then share it.</Trans>
               </span>
               <AgentPublishButton agent={agent} onPublished={onPublished} testId="share-agent-publish" />
             </div>

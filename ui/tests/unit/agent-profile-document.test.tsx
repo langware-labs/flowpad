@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import * as hubRuntime from '@sdk/utils/hub-runtime';
-import { Agent, Deployment, FSRef, TypeId, type AssetDocument } from '@sdk';
+import { Agent, FSRef, TypeId, type AssetDocument } from '@sdk';
 import { AgentProfileEditor } from '@src/components/assets/editor/agent-profile/AgentProfileEditor';
 import { TooltipProvider } from '@src/components/ui/tooltip';
 
@@ -15,19 +15,22 @@ vi.mock('@src/components/stream-inbox-view/AttachedChannelsBar', () => ({
   AttachedChannelsBar: () => <div data-testid="attached-channels" />,
   useAttachedChannels: () => ({ rows: [], specFor: () => undefined, offers: [], loading: false }),
 }));
-vi.mock('@src/components/assets/editor/agent-profile/AgentPlacesColumn', () => ({
-  AgentPlacesColumn: () => <div data-testid="agent-places" />,
+// Where it is published, and the publish card, have their own tests.
+vi.mock('@src/components/assets/editor/agent-profile/AgentPublished', () => ({
+  AgentPublished: () => <div data-testid="agent-published" />,
+}));
+vi.mock('@src/components/assets/editor/agent-profile/NewDeploymentWizard', () => ({
+  NewDeploymentWizard: ({ onDeployed }: { onDeployed: () => void }) => (
+    <button data-testid="publish-card" onClick={onDeployed} />
+  ),
 }));
 vi.mock('@src/components/assets/editor/agent-profile/use-agent-places', () => ({
-  useAgentPlaces: () => ({ places: placed.rows, settled: true, reload: () => Promise.resolve() }),
+  useAgentPlaces: () => ({ places: [], settled: true, reload: () => Promise.resolve() }),
   isPublicPlace: () => false,
 }));
-const placed = vi.hoisted(() => ({ rows: [] as { deployment: unknown; is_local: boolean }[] }));
-// The chat that tries the agent has its own tests.
-vi.mock('@src/components/assets/editor/agent-profile/DeployedAgentChatPanel', () => ({
-  DeployedAgentChatPanel: ({ trying }: { trying: { next: boolean; onAnswered: () => void } }) => (
-    <button data-testid="try-chat" data-next={trying.next} onClick={trying.onAnswered} />
-  ),
+const launcher = vi.hoisted(() => ({ launch: vi.fn() }));
+vi.mock('@src/components/agents/use-agent-launcher', () => ({
+  useAgentLauncher: () => ({ launch: launcher.launch, busyId: null }),
 }));
 vi.mock('@src/components/assets/editor/agent-profile/use-agent-mcp-sync', () => ({ useAgentMcpSync: () => undefined }));
 // Milkdown needs a real browser; a textarea stands in for the markdown editor.
@@ -72,7 +75,7 @@ vi.mock('@sdk/react/hooks', async (original) => ({
 }));
 afterEach(() => {
   cleanup();
-  placed.rows = [];
+  launcher.launch.mockReset();
   vi.restoreAllMocks();
 });
 
@@ -128,15 +131,16 @@ function fixture(extraFields: Record<string, unknown> = {}, agentFields: Record<
   };
 }
 
-/** Written instructions are folded to their title. */
-const openInstructions = async () => {
-  fireEvent.click(await screen.findByTestId('agent-instructions-toggle'));
-  return screen.findByRole('textbox', { name: 'System prompt' });
+/** The settings are in the menu; a tab press shows its subject. */
+const openSettings = async (tab: string) => {
+  fireEvent.keyDown(await screen.findByTestId('agent-more-menu'), { key: 'Enter' });
+  fireEvent.click(await screen.findByTestId('agent-settings-open'));
+  fireEvent.mouseDown(await screen.findByTestId(`agent-tab-${tab}`), { button: 0 });
 };
 
-const openAdvanced = async () => {
-  fireEvent.mouseDown(await screen.findByTestId('agent-tab-settings'), { button: 0 });
-  fireEvent.click(await screen.findByTestId('advanced-settings'));
+const openInstructions = async () => {
+  await openSettings('instructions');
+  return screen.findByRole('textbox', { name: 'System prompt' });
 };
 
 describe('Agent profile document adapter', () => {
@@ -191,7 +195,7 @@ describe('Agent profile document adapter', () => {
 describe('Chief of Staff', () => {
   it('writes chief_of_staff to the card and only then offers the staff roster', async () => {
     const f = fixture();
-    await openAdvanced();
+    await openSettings('advanced');
     const toggle = await screen.findByRole('switch', { name: 'Chief of Staff' });
     expect(screen.queryByText('Staff')).toBeNull();
     fireEvent.click(toggle);
@@ -205,7 +209,7 @@ describe('Chief of Staff', () => {
 describe('Say this first', () => {
   it('is its own field, shown and saved with auto-launch off', async () => {
     const f = fixture({ auto_launch: false, auto_launch_prompt: 'Say hello' });
-    await openAdvanced();
+    await openSettings('advanced');
     const field = await screen.findByRole('textbox', { name: 'Say this first' });
     expect(field).toHaveValue('Say hello');
     fireEvent.change(field, { target: { value: '  Summarize the notes  ' } });
@@ -220,7 +224,7 @@ describe('Say this first', () => {
 
   it('keeps the lines of a text of several lines', async () => {
     const f = fixture({ auto_launch_prompt: 'First\nSecond' });
-    await openAdvanced();
+    await openSettings('advanced');
     const field = await screen.findByRole('textbox', { name: 'Say this first' });
     expect(field).toHaveValue('First\nSecond');
     fireEvent.change(field, { target: { value: 'First\nSecond\nThird' } });
@@ -235,7 +239,7 @@ describe('Say this first', () => {
 
   it('stays put when auto-launch is switched, which still writes auto_launch', async () => {
     const f = fixture({ auto_launch: true, auto_launch_prompt: 'Say hello' });
-    await openAdvanced();
+    await openSettings('advanced');
     fireEvent.click(await screen.findByRole('switch', { name: 'Open when the project opens' }));
     await waitFor(() =>
       expect(f.update).toHaveBeenCalledWith({ expected_revision: 'first', set_fields: { auto_launch: false } }),
@@ -245,7 +249,7 @@ describe('Say this first', () => {
 });
 
 describe('Unreadable definition', () => {
-  it('shows the error, keeps its fields read-only and still renders the deployments', async () => {
+  it('shows the error, keeps its fields read-only and still says where it is published', async () => {
     const agent = new Agent({
       id: '11111111-1111-4111-8111-111111111111',
       name: 'profile',
@@ -266,26 +270,38 @@ describe('Unreadable definition', () => {
     );
     const alert = await screen.findByTestId('agent-definition-error');
     expect(alert).toHaveTextContent('document is not implemented on the hub');
-    // The header carries the agent's channels line (the stream inbox header's bar), definition or not.
-    expect(screen.getByTestId('agent-header-channels')).toContainElement(screen.getByTestId('attached-channels'));
-    expect(screen.getByRole('textbox', { name: 'System prompt' })).toBeDisabled();
-    // Deployments sit on their own tab and stay reachable with no definition.
-    fireEvent.mouseDown(screen.getByTestId('agent-tab-deployments'), { button: 0 });
-    expect(await screen.findByTestId('agent-places')).toBeInTheDocument();
+    // Where it is published needs no definition.
+    expect(screen.getByTestId('agent-published')).toBeInTheDocument();
+    expect(await openInstructions()).toBeDisabled();
   });
 });
 
-describe('Who sees deployments', () => {
-  it('a reader sees no Deployments tab and no Deploy', async () => {
+describe('Who may publish', () => {
+  it('a reader sees only what the agent is', async () => {
     fixture({}, { expand: { roles: ['reader'], allowed_actions: ['agent.read'] } });
-    await screen.findByTestId('agent-tab-build');
+    expect(await screen.findByTestId('agent-tab-about')).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByTestId('agent-deploy')).toBeNull();
-    expect(screen.queryByTestId('agent-tab-deployments')).toBeNull();
+    expect(screen.queryByTestId('agent-published')).toBeNull();
+    expect(screen.queryByTestId('agent-settings-back')).toBeNull();
   });
-  it('an admin deploys like the owner', async () => {
+  it('an admin publishes like the owner, and lands on where it is published', async () => {
     fixture({}, { expand: { roles: ['admin'], allowed_actions: ['agent.read', 'agent.public_deployments'] } });
-    expect(await screen.findByTestId('agent-deploy')).toBeInTheDocument();
-    expect(screen.getByTestId('agent-tab-deployments')).toBeInTheDocument();
+    await openSettings('harness');
+    fireEvent.click(screen.getByTestId('agent-deploy'));
+    expect(screen.getByTestId('agent-deploy')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('publish-card'));
+    expect(await screen.findByTestId('agent-published')).toBeInTheDocument();
+  });
+});
+
+describe('Try it', () => {
+  it('opens a session of the agent in its project; with no instructions it says why not', async () => {
+    fixture({}, { project_id: '44444444-4444-4444-8444-444444444444' });
+    fireEvent.click(await screen.findByTestId('agent-run'));
+    expect(launcher.launch).toHaveBeenCalledWith(expect.any(Agent), '44444444-4444-4444-8444-444444444444');
+    fireEvent.change(await openInstructions(), { target: { value: ' ' } });
+    expect(screen.getByTestId('agent-run')).toBeDisabled();
+    expect(screen.getByTestId('agent-run').title).toContain('instructions');
   });
 });
 
@@ -316,55 +332,5 @@ describe('A reader on the hub', () => {
     );
     fireEvent.click(await screen.findByTestId('agent-run'));
     expect(await screen.findByTestId('where')).toHaveTextContent(`/launch?agent=${agent.id}`);
-  });
-});
-
-describe('Try, deploy, update', () => {
-  const cloud = (id: string, name: string) => {
-    const deployment = new Deployment({
-      id,
-      name,
-      target: { provider: 'e2b', scope: 'machine' },
-      source_revision: 'a'.repeat(40),
-    } as never);
-    vi.spyOn(deployment, 'localVersion').mockResolvedValue({
-      commit: 'b'.repeat(40),
-      newer: 0,
-      uncommitted: 1,
-      unpushed: 0,
-    });
-    const update = vi.spyOn(deployment, 'update').mockResolvedValue({ pending_upgrade: null });
-    placed.rows.push({ deployment, is_local: false });
-    return update;
-  };
-  const HAIFA = '22222222-2222-4222-8222-222222222222';
-  const CENTER = '33333333-3333-4333-8333-333333333333';
-
-  it('the instructions are folded; Deploy is quiet until the agent answered, and then stands out', async () => {
-    fixture();
-    expect(await screen.findByTestId('try-chat')).toHaveAttribute('data-next', 'true');
-    expect(screen.queryByRole('textbox', { name: 'System prompt' })).toBeNull();
-    expect(screen.getByTestId('agent-deploy')).not.toHaveClass('bg-primary');
-    fireEvent.click(screen.getByTestId('try-chat'));
-    expect(screen.getByTestId('agent-deploy')).toHaveClass('bg-primary');
-    expect(screen.getByTestId('try-chat')).toHaveAttribute('data-next', 'false');
-  });
-
-  it('a change on one cloud machine is updated in one press, uncommitted work included', async () => {
-    const update = cloud(CENTER, 'Center');
-    fixture();
-    fireEvent.click(await screen.findByTestId('agent-update'));
-    expect(update).toHaveBeenCalledWith({ publish: true, commitChanges: true, now: true });
-    expect(screen.getByTestId('agent-deploy')).not.toHaveClass('bg-primary');
-    await waitFor(() => expect(screen.getByTestId('agent-update')).toBeEnabled());
-  });
-
-  it('on several machines Update opens their list, and updates none', async () => {
-    const updates = [cloud(CENTER, 'Center'), cloud(HAIFA, 'Haifa')];
-    fixture();
-    fireEvent.click(await screen.findByTestId('agent-update'));
-    expect(await screen.findByTestId('agent-places')).toBeInTheDocument();
-    expect(screen.queryByTestId('agent-update')).toBeNull();
-    for (const update of updates) expect(update).not.toHaveBeenCalled();
   });
 });

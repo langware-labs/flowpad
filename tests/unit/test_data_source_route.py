@@ -1,5 +1,6 @@
 """A channel's route: the hub webhook claim that delivers to it, and moving it between this computer and a
 cloud placement of the agent that owns it. The hub is stood in for (``HubProxy.try_call`` / ``HubProxy.call``)."""
+
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -40,14 +41,31 @@ async def _done(value):
 
 @pytest.fixture
 def cloud_agent(monkeypatch) -> str:
-    """An agent with one cloud placement (``dep-1``, on node ``n-9``), asked for ``dep-1``; its id."""
+    """An agent with a cloud placement (``dep-1``, on node ``n-9``) and a private one with no machine of its own
+    (``dep-2``), asked for ``dep-1``; its id."""
     from flow_sdk.builtin.agent import Agent
 
     agent_id = "11111111-2222-4333-8444-555555555555"
-    box = SimpleNamespace(id="dep-1", is_local=False, environment="production", target=SimpleNamespace(provider="e2b"), compute_node_id="n-9")
+    box = SimpleNamespace(
+        id="dep-1",
+        is_local=False,
+        environment="production",
+        target=SimpleNamespace(provider="e2b"),
+        compute_node_id="n-9",
+        agent_mode="shared",
+    )
+
+    per_person = SimpleNamespace(
+        id="dep-2",
+        is_local=False,
+        environment="production",
+        target=box.target,
+        compute_node_id=None,
+        agent_mode="private",
+    )
 
     async def get_by_id(cls, ident):
-        return SimpleNamespace(deployments=lambda: _done([box])) if ident == agent_id else None
+        return SimpleNamespace(deployments=lambda: _done([box, per_person])) if ident == agent_id else None
 
     monkeypatch.setattr(Agent, "get_by_id", classmethod(get_by_id))
     monkeypatch.setattr(DataSource, "_body", staticmethod(lambda: _done({"place": "dep-1"})))
@@ -55,12 +73,19 @@ def cloud_agent(monkeypatch) -> str:
 
 
 def _claim(source: DataSource, **target) -> dict:
-    return {"id": "c-1", "url": "https://hub/api/v1/webhook/c-1", "target": {"data_source_id": str(source.id), **target}}
+    return {
+        "id": "c-1",
+        "url": "https://hub/api/v1/webhook/c-1",
+        "target": {"data_source_id": str(source.id), **target},
+    }
 
 
 async def test_the_route_is_the_claim_that_delivers_here_and_names_this_computer(hub):
     source = DataSource(provider="whatsapp", name="bot")
-    hub["claims"] = [_claim(DataSource(provider="whatsapp", name="other"), kind="desktop"), _claim(source, kind="desktop", instance_id="inst-1")]
+    hub["claims"] = [
+        _claim(DataSource(provider="whatsapp", name="other"), kind="desktop"),
+        _claim(source, kind="desktop", instance_id="inst-1"),
+    ]
 
     route = (await source.route_action()).data
 
@@ -84,7 +109,11 @@ async def test_also_delivering_to_a_cloud_placement_adds_a_second_claim_for_the_
     """The first claim stays where it is (this computer); a second one, for the same proven sender, delivers the
     same messages to the agent's box — each place answers on its own."""
     source = DataSource(provider="flow_telegram", name="tg", owner=f"agent-{cloud_agent}")
-    proven = {**_claim(source, kind="desktop", instance_id="inst-1"), "provider": "telegram", "claim": {"kind": "user", "key": "111222333"}}
+    proven = {
+        **_claim(source, kind="desktop", instance_id="inst-1"),
+        "provider": "telegram",
+        "claim": {"kind": "user", "key": "111222333"},
+    }
     hub["claims"] = [proven]
 
     added = await source.add_route_action()
@@ -101,17 +130,50 @@ async def test_also_delivering_to_a_cloud_placement_adds_a_second_claim_for_the_
     hub["claims"] = [proven, {**proven, "id": "c-2", "proven_at": 9e9, "target": body["target"]}]
     route = (await source.route_action()).data
     assert route["claim"]["id"] == "c-1" and route["current"] == "this", "the first claim is still the one switched"
-    assert route["also"] == [{"claim_id": "c-2", "key": "dep-1", "label": "production · e2b", "node_typeid": "compute_node-n-9"}]
+    assert route["also"] == [
+        {"claim_id": "c-2", "key": "dep-1", "label": "production · e2b", "node_typeid": "compute_node-n-9"}
+    ]
 
 
 async def test_also_delivering_a_number_of_ones_own_adds_an_account_claim(hub, cloud_agent):
     """A WhatsApp number proven as an ACCOUNT (a Cloud API source, or a bridge service speaking its API) gets its
     second place as an account claim too — the hub's sibling rule is per kind."""
     source = DataSource(provider="whatsapp", name="wa", owner=f"agent-{cloud_agent}")
-    hub["claims"] = [{**_claim(source, kind="desktop", instance_id="inst-1"), "provider": "whatsapp",
-                      "claim": {"kind": "account", "key": "972500000000"}}]
+    hub["claims"] = [
+        {
+            **_claim(source, kind="desktop", instance_id="inst-1"),
+            "provider": "whatsapp",
+            "claim": {"kind": "account", "key": "972500000000"},
+        }
+    ]
 
     await source.add_route_action()
 
     ((_entity, _claim_id, _action, body),) = hub["posted"]
     assert body["claim"] == {"kind": "account", "key": "972500000000"} and "proof" not in body
+
+
+@pytest.mark.parametrize(
+    ("place", "at"),
+    [("dep-1", {"node_typeid": "compute_node-n-9"}), ("dep-2", {"deployment_typeid": "deployment-dep-2"})],
+)
+async def test_a_published_agent_answers_the_channel_connected_before_it(hub, cloud_agent, place, at):
+    """A channel nobody answers yet goes to the new place; one another place answers stays where it is."""
+    source = DataSource(provider="flow_telegram", name="tg", owner=f"agent-{cloud_agent}")
+    target = {"kind": "node", **at, "data_source_id": str(source.id)}
+
+    for unanswered in (
+        {"kind": "desktop", "instance_id": "inst-1"},
+        {"kind": "none"},
+        {"kind": "node", "node_typeid": "compute_node-gone"},
+    ):
+        hub["claims"] = [_claim(source, **unanswered)]
+        assert await source.answer_from(place)
+    assert hub["posted"] == [("webhook", "c-1", "set_target", {"target": target})] * 3
+
+    hub["claims"] = [{**_claim(source), "target": target}]
+    assert not await source.answer_from("dep-1") and not await source.answer_from("dep-2")
+    assert (await source.route_action()).data["current"] == place
+    hub["claims"] = [_claim(source, kind="desktop", instance_id="another-computer")]
+    assert not await source.answer_from(place)
+    assert len(hub["posted"]) == 3

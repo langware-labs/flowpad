@@ -99,7 +99,7 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
           data-testid="project-deployments-back"
         >
           <ChevronLeft className="me-1 h-4 w-4" />
-          <Trans>Deployments</Trans>
+          <Trans>Published</Trans>
         </Button>
         <Suspense fallback={<ScreenLoading />}>
           <ProjectDeploymentPage project={project} deploymentId={selectedId} />
@@ -112,17 +112,17 @@ export function ProjectDeploymentsPage({ project }: { project: Project }) {
     <section className="flex flex-col gap-4" data-testid="project-deployments">
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-lg font-semibold">
-          <Trans>Deployments</Trans>
+          <Trans>Published</Trans>
         </h1>
         <Button size="sm" onClick={() => setNewOpen(true)} data-testid="project-new-deployment">
           <Rocket className="h-3.5 w-3.5" />
-          <Trans>Deploy</Trans>
+          <Trans>Publish</Trans>
         </Button>
       </div>
 
       {isLoading ? null : hub && deployments.length === 0 ? (
         <p className="text-xs text-muted-foreground" data-testid="project-deployments-empty">
-          <Trans>Not deployed yet. Deploy it to give this project a machine of its own.</Trans>
+          <Trans>Not published yet. Publish it to give this project a machine of its own.</Trans>
         </p>
       ) : (
         <ul className="flex flex-col divide-y rounded-md border" data-testid="project-deployments-list">

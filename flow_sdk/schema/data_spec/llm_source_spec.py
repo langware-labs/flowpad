@@ -91,6 +91,8 @@ class LLMSourceOrigin(StrEnum):
     PROJECT = "project"
     #: The user's stated preference (``Capability.auth_mode`` / ``api_provider``).
     USER = "user"
+    #: The agent the process runs as named its provider (``AgentSpec.provider``).
+    AGENT = "agent"
     #: Nothing asked for it; it won the default order.
     DEFAULT = "default"
 
@@ -215,17 +217,23 @@ class LLMScope(DataSpec):
     #: for a project-only scope, which names its project outright and has nothing to walk
     #: from — so the fallback simply does not apply there.
     owner_typeid: str = ""
+    #: The provider the process's agent names (``AgentSpec.provider``), and whether it enforces it.
+    agent_provider: str = ""
+    agent_provider_enforced: bool = False
 
     @classmethod
     def of_process(cls, process) -> "LLMScope":
         """The scope a spawn asks in. Duck-typed on purpose — ``AgenticProcess`` lives in
         ``builtin`` and importing it here would be the cycle this module exists to avoid."""
+        held = getattr(process, "context_data", None) or {}
         return cls(
             process_llm_endpoint_typeid=str(getattr(process, "llm_endpoint_typeid", "") or ""),
             process_llm_endpoint_public=bool(getattr(process, "llm_endpoint_public", False)),
             process_llm_endpoint_tiers=dict(getattr(process, "llm_endpoint_tiers", None) or {}),
             project_id=str(getattr(process, "project_id", "") or ""),
             owner_typeid=str(getattr(process, "typeid", "") or ""),
+            agent_provider=str(held.get("agent_provider") or ""),
+            agent_provider_enforced="provider" in (held.get("agent_enforced") or []),
         )
 
     @classmethod

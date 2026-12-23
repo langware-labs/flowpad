@@ -49,7 +49,6 @@ import {
   type ChannelOffer,
   channelOffers,
   isListedChannel,
-  isMessageDriverSpec,
   messageChannelChoices,
   choiceKey,
   offerOf,
@@ -198,6 +197,8 @@ interface Props {
   /** Where there is no list to narrow, a mark press goes here with the channel's key instead of
    *  toggling the filter — the caller opens the owner's stream inbox on that channel. */
   onMarkPress?: (key: string) => void;
+  /** Only what is connected: no channel on offer, no "+", no details (the agent page adds them in its Settings). */
+  marksOnly?: boolean;
   className?: string;
 }
 
@@ -215,6 +216,7 @@ export function AttachedChannelsBar({
   selected = NO_SELECTION,
   onSelectedChange,
   onMarkPress,
+  marksOnly = false,
   className,
   leading,
 }: Props) {
@@ -330,50 +332,54 @@ export function AttachedChannelsBar({
           hint={markHint}
         />
       )}
-      {offers.map((offer) => (
-        <ChannelOfferMark
-          key={offer.key}
-          offer={offer}
-          unavailable={!!offer.spec.provisioned && !builtInOffered}
-          onConnect={() => setAdding({ initial: offer })}
-        />
-      ))}
-      <CallControls rows={rows} specFor={specFor} />
-      <Button
-        variant="ghost"
-        size="icon"
-        className={CONTROL}
-        onClick={() => setAdding({})}
-        aria-label={t`Add a source`}
-        data-testid="attached-channels-add"
-      >
-        <Plus />
-      </Button>
-      <Popover>
-        <PopoverTrigger asChild>
+      {!marksOnly && (
+        <>
+          {offers.map((offer) => (
+            <ChannelOfferMark
+              key={offer.key}
+              offer={offer}
+              unavailable={!!offer.spec.provisioned && !builtInOffered}
+              onConnect={() => setAdding({ initial: offer })}
+            />
+          ))}
+          <CallControls rows={rows} specFor={specFor} />
           <Button
             variant="ghost"
             size="icon"
             className={CONTROL}
-            aria-label={t`Channel details`}
-            data-testid="attached-channels-details"
+            onClick={() => setAdding({})}
+            aria-label={t`Add a source`}
+            data-testid="attached-channels-add"
           >
-            <SlidersHorizontal />
+            <Plus />
           </Button>
-        </PopoverTrigger>
-        {/* `onFocusOutside` is refused: flipping a switch disables it while it
-              saves, focus falls to the body, and Radix would read that as
-              "clicked elsewhere" and close the list mid-action. */}
-        <PopoverContent align="end" className="w-72 p-0" onFocusOutside={(e) => e.preventDefault()}>
-          <ChannelList
-            title={t`Channels`}
-            sources={listed ?? rows}
-            specFor={specFor}
-            onDelete={setDeleting}
-            footer={seeAll}
-          />
-        </PopoverContent>
-      </Popover>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className={CONTROL}
+                aria-label={t`Channel details`}
+                data-testid="attached-channels-details"
+              >
+                <SlidersHorizontal />
+              </Button>
+            </PopoverTrigger>
+            {/* `onFocusOutside` is refused: flipping a switch disables it while it
+                  saves, focus falls to the body, and Radix would read that as
+                  "clicked elsewhere" and close the list mid-action. */}
+            <PopoverContent align="end" className="w-72 p-0" onFocusOutside={(e) => e.preventDefault()}>
+              <ChannelList
+                title={t`Channels`}
+                sources={listed ?? rows}
+                specFor={specFor}
+                onDelete={setDeleting}
+                footer={seeAll}
+              />
+            </PopoverContent>
+          </Popover>
+        </>
+      )}
       {adding && (
         <AddChannelDialog owner={owner} initial={adding.initial} added={addedTips} onClose={() => setAdding(null)} />
       )}

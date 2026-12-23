@@ -1,8 +1,12 @@
-import { cloudManager, getPublicAccess, type Agent } from '@sdk';
+import { cloudManager, getPublicAccess, setPublicAccess, type Agent, type PublicDeploymentSetup } from '@sdk';
 import { useEffect, useRef, useState } from 'react';
 
 /** The visitor stamp `visitor-sandbox` is reached through on the hub. */
 export const VISITOR_RUNNER_ROLE = 'runner';
+
+/** What sharing starts on: each person's budget, and how many machines may be open at once. */
+export const DEFAULT_CAP_USD = 2;
+export const DEFAULT_MAX_DEPLOYMENTS = 5;
 
 /**
  * The "launch a new sandbox running this agent" link (`<hub>/launch?agent=<id>`).
@@ -58,4 +62,31 @@ export function useVisitorRole(
   }, [agent.id, published]);
 
   return [role, setRole, known];
+}
+
+/** `<hub>/open-pc/<agent id>` — the page visitors open; served by the hub's app origin. */
+export function openPcLink(agent: Agent): string | null {
+  const hubUrl = cloudManager.cloudAppUrl;
+  if (!hubUrl) return null;
+  return `${hubUrl.replace(/\/+$/, '')}/open-pc/${encodeURIComponent(agent.id)}`;
+}
+
+/**
+ * Turn invites on (or update their settings). Visitors reach `visitor-sandbox` only through the `runner` stamp
+ * (hub policies.json, agent role `runner`): keep whatever the owner already stamped (e.g. public `reader`) and add
+ * `runner`. Answers the visitor stamp as it is now.
+ */
+export async function turnOnPublicDeployments(
+  agent: Agent,
+  setup: PublicDeploymentSetup,
+  role: string | null,
+): Promise<string | null> {
+  await agent.enablePublicDeployments(setup);
+  const held = (role ?? '')
+    .split(',')
+    .map((r) => r.trim())
+    .filter(Boolean);
+  if (held.includes(VISITOR_RUNNER_ROLE)) return role;
+  const access = await setPublicAccess(agent.typeId, 'visitor', [...held, VISITOR_RUNNER_ROLE]);
+  return access.roles.join(', ') || null;
 }

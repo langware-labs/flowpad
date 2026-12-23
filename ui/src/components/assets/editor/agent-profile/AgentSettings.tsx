@@ -1,16 +1,26 @@
 /**
- * The agent's settings: what people set (who it is, its model size, its environment), and under Advanced what is
- * rarely changed (how it starts, how it replies, what it can do).
+ * The agent's settings, a tab per subject: who it is, its instructions, where people reach it, what runs it, its
+ * environment, and what is rarely changed (how it starts, how it replies, what it can do).
  */
-import { Agent, AgentReplyMode, dataContext, QueryRequest, SubAgent, TypeId, Project } from '@sdk';
+import {
+  Agent,
+  AgentReplyMode,
+  type AgentRequirement,
+  dataContext,
+  QueryRequest,
+  SubAgent,
+  TypeId,
+  Project,
+} from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Loader2 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Loader2 } from 'lucide-react';
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 
-import { AdvancedSettings, SettingsGroup, SettingsLine } from '@src/components/settings/settings-card';
+import { SettingsGroup, SettingsLine } from '@src/components/settings/settings-card';
 import { Button } from '@src/components/ui/button';
 import { SegmentedControl } from '@src/components/ui/segmented-control';
 import { Switch } from '@src/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@src/components/ui/tabs';
 import { Textarea } from '@src/components/ui/textarea';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import type { MarkdownContentState } from '@src/hooks/use-markdown-content';
@@ -18,111 +28,218 @@ import { errorMessage } from '@src/lib/error-message';
 
 import type { AgentDocumentPatch } from './agent-fields';
 import { AgentAssistantSkillsField } from './AgentAssistantSkillsField';
+import { AgentChannelsTab } from './AgentChannelsTab';
 import { AgentEnvironment } from './AgentEnvironment';
+import { AgentHarnessTab } from './AgentHarnessTab';
 import { AddIntroTranslationButton, IntroTranslationFields } from './AgentIntroTranslations';
-import { AgentModelSizeField } from './AgentModelSizeField';
-import { AgentPickList, AgentTextInput, namesOf } from './AgentProfileFields';
+import { AgentPhoneFields, AgentPickList, AgentTextInput, namesOf } from './AgentProfileFields';
+import { needsAttention } from './project-secrets';
 import type { AgentSecrets } from './use-agent-secrets';
 
 /** The reply-mode segment for an agent with no `reply_mode` of its own: its channel's driver decides. */
 const REPLY_MODE_DEFAULT = 'default';
 
-interface AgentSettingsTabProps {
+/** The settings' subjects; the URL's `?tab=` names the one shown. */
+export enum SettingsTab {
+  About = 'about',
+  Instructions = 'instructions',
+  Channels = 'channels',
+  Harness = 'harness',
+  Environment = 'env',
+  Advanced = 'advanced',
+}
+
+export const isSettingsTab = (value: string | undefined): value is SettingsTab =>
+  (Object.values(SettingsTab) as string[]).includes(value ?? '');
+
+interface AgentSettingsProps {
   agent: Agent;
   content: MarkdownContentState;
   save: (patch: AgentDocumentPatch) => Promise<boolean>;
   secrets: AgentSecrets;
   /** The definition cannot be edited here: the hub's published copy, or one that could not be read. */
   readOnly: boolean;
+  /** The instructions editor. */
+  instructions: ReactNode;
+  tab: SettingsTab;
+  onTab: (tab: SettingsTab) => void;
+  /** Back to where the agent is published; absent when there is nothing to go back to. */
+  onBack?: () => void;
 }
 
-export function AgentSettingsTab({ agent, content, save, secrets, readOnly }: AgentSettingsTabProps) {
+export function AgentSettings({
+  agent,
+  content,
+  save,
+  secrets,
+  readOnly,
+  instructions,
+  tab,
+  onTab,
+  onBack,
+}: AgentSettingsProps) {
   const { t } = useLingui();
   const profile = content.typedFields as Partial<Agent>;
-  const description = content.fields.description ?? '';
-  const intro = content.fields.intro ?? '';
-  const introTranslations = profile.intro_translations ?? {};
+  const attention = needsAttention(secrets.rows ?? []);
+  const panel = 'mt-0 w-full max-w-[760px]';
 
   return (
-    <div className="flex w-full max-w-[760px] flex-col gap-5" data-testid="agent-settings">
-      <fieldset disabled={readOnly} className="contents" data-testid="agent-settings-fields">
-        <SettingsGroup title={<Trans>About</Trans>}>
-          <SettingsLine
-            label={<Trans>Description</Trans>}
-            below={
-              <Textarea
-                value={description}
-                onChange={(e) => content.setField('description', e.target.value)}
-                onBlur={() => void save({ description: description.trim() })}
-                placeholder={t`What is this agent for?`}
-                aria-label={t`Description`}
-                className="min-h-0 resize-none text-sm [field-sizing:content]"
-                rows={1}
-              />
+    <div data-testid="agent-settings">
+      <div className="mb-4 flex flex-col items-start gap-1">
+        {onBack && (
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+            onClick={onBack}
+            data-testid="agent-settings-back"
+          >
+            <ArrowLeft className="h-4 w-4 rtl:-scale-x-100" />
+            <Trans>Published</Trans>
+          </button>
+        )}
+        <h2 className="text-lg font-semibold">
+          <Trans>Settings</Trans>
+        </h2>
+      </div>
+      <Tabs value={tab} onValueChange={(next) => onTab(next as SettingsTab)}>
+        <TabsList className="mb-4 h-auto min-h-9 flex-wrap" aria-label={t`Settings`}>
+          <TabsTrigger value={SettingsTab.About} data-testid="agent-tab-about">
+            <Trans>About</Trans>
+          </TabsTrigger>
+          <TabsTrigger value={SettingsTab.Instructions} data-testid="agent-tab-instructions">
+            <Trans>Agent instructions</Trans>
+          </TabsTrigger>
+          <TabsTrigger value={SettingsTab.Channels} data-testid="agent-tab-channels">
+            <Trans>Channels</Trans>
+          </TabsTrigger>
+          <TabsTrigger value={SettingsTab.Harness} data-testid="agent-tab-harness">
+            <Trans>Harness</Trans>
+          </TabsTrigger>
+          <TabsTrigger value={SettingsTab.Environment} data-testid="agent-tab-env">
+            <Trans>Environment</Trans>
+            {attention > 0 && (
+              <span
+                className="ms-1.5 text-amber-500"
+                title={attention === 1 ? t`1 credential needs attention` : t`${attention} credentials need attention`}
+                data-testid="agent-tab-env-issues"
+              >
+                ⚠ {attention}
+              </span>
+            )}
+          </TabsTrigger>
+          <TabsTrigger value={SettingsTab.Advanced} data-testid="agent-tab-advanced">
+            <Trans>Advanced</Trans>
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value={SettingsTab.About} className={panel}>
+          <fieldset disabled={readOnly} className="contents" data-testid="agent-settings-fields">
+            <AboutSettings content={content} save={save} profile={profile} />
+          </fieldset>
+        </TabsContent>
+        <TabsContent value={SettingsTab.Instructions} className={panel}>
+          {instructions}
+        </TabsContent>
+        <TabsContent value={SettingsTab.Channels} className={panel}>
+          <AgentChannelsTab agent={agent} />
+        </TabsContent>
+        <TabsContent value={SettingsTab.Harness} className={panel}>
+          <AgentHarnessTab profile={profile} save={save} readOnly={readOnly} />
+        </TabsContent>
+        <TabsContent value={SettingsTab.Environment} className={panel}>
+          {/* A value is written to the project, from the hub's read-only page too. */}
+          <AgentEnvironment
+            agent={agent}
+            secrets={secrets}
+            onRequire={
+              readOnly
+                ? undefined
+                : ({ name, vars }) =>
+                    save({
+                      requirements: [
+                        ...(profile.requirements ?? []),
+                        { kind: 'credential', name, vars } as AgentRequirement,
+                      ],
+                    })
             }
           />
-          <SettingsLine
-            label={
-              <>
-                <Trans>First message</Trans>
-                <AddIntroTranslationButton
-                  translations={introTranslations}
-                  onAdd={(code) => content.setField('intro_translations', { ...introTranslations, [code]: '' })}
-                />
-              </>
-            }
-            below={
-              <>
-                <Textarea
-                  value={intro}
-                  onChange={(e) => content.setField('intro', e.target.value)}
-                  onBlur={() => void save({ intro: intro.trim() })}
-                  placeholder={t`Welcome! Tell the user what this agent can do and how to start…`}
-                  aria-label={t`First message`}
-                  data-testid="agent-intro-field"
-                  className="min-h-0 resize-none text-sm [field-sizing:content]"
-                  rows={1}
-                />
-                <IntroTranslationFields
-                  translations={introTranslations}
-                  onChange={(next) => content.setField('intro_translations', next)}
-                  onCommit={(next) => void save({ intro_translations: next })}
-                />
-              </>
-            }
-          />
-        </SettingsGroup>
-        <SettingsGroup title={<Trans>Model</Trans>}>
-          <AgentModelSizeField value={profile.model} onCommit={(v) => void save({ model: v })} />
-        </SettingsGroup>
-      </fieldset>
-      {/* Outside the fieldset: a value is written to the project, from the hub's read-only page too. */}
-      <AgentEnvironment
-        agent={agent}
-        secrets={secrets}
-        phone={profile.phone}
-        onPhone={readOnly ? undefined : (phone) => void save({ phone })}
-      />
-      <AdvancedSettings hint={t`start, replies, abilities`}>
-        <fieldset disabled={readOnly} className="contents" data-testid="agent-advanced">
-          <StartSettings agent={agent} content={content} save={save} profile={profile} />
-          <RepliesSettings profile={profile} save={save} />
-          <AbilitiesSettings agent={agent} profile={profile} save={save} />
-          <p className="text-xs text-muted-foreground">
-            <Trans>
-              Folder name:{' '}
-              <code className="font-mono" data-testid="agent-name">
-                {agent.name}
-              </code>
-            </Trans>
-          </p>
-        </fieldset>
-      </AdvancedSettings>
+        </TabsContent>
+        <TabsContent value={SettingsTab.Advanced} className={panel}>
+          <fieldset disabled={readOnly} className="flex flex-col gap-5" data-testid="agent-advanced">
+            <StartSettings agent={agent} content={content} save={save} profile={profile} />
+            <RepliesSettings profile={profile} save={save} />
+            <AbilitiesSettings agent={agent} profile={profile} save={save} />
+            <p className="text-xs text-muted-foreground">
+              <Trans>
+                Folder name:{' '}
+                <code className="font-mono" data-testid="agent-name">
+                  {agent.name}
+                </code>
+              </Trans>
+            </p>
+          </fieldset>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
 
-type GroupProps = Pick<AgentSettingsTabProps, 'agent' | 'content' | 'save'> & { profile: Partial<Agent> };
+/** Who it is: what it is for, and what it says first. */
+function AboutSettings({ content, save, profile }: Pick<GroupProps, 'content' | 'save' | 'profile'>) {
+  const { t } = useLingui();
+  const description = content.fields.description ?? '';
+  const intro = content.fields.intro ?? '';
+  const introTranslations = profile.intro_translations ?? {};
+  return (
+    <div className="flex flex-col divide-y rounded-md border">
+      <SettingsLine
+        label={<Trans>Description</Trans>}
+        below={
+          <Textarea
+            value={description}
+            onChange={(e) => content.setField('description', e.target.value)}
+            onBlur={() => void save({ description: description.trim() })}
+            placeholder={t`What is this agent for?`}
+            aria-label={t`Description`}
+            className="min-h-0 resize-none text-sm [field-sizing:content]"
+            rows={1}
+          />
+        }
+      />
+      <SettingsLine
+        label={
+          <>
+            <Trans>First message</Trans>
+            <AddIntroTranslationButton
+              translations={introTranslations}
+              onAdd={(code) => content.setField('intro_translations', { ...introTranslations, [code]: '' })}
+            />
+          </>
+        }
+        below={
+          <>
+            <Textarea
+              value={intro}
+              onChange={(e) => content.setField('intro', e.target.value)}
+              onBlur={() => void save({ intro: intro.trim() })}
+              placeholder={t`Welcome! Tell the user what this agent can do and how to start…`}
+              aria-label={t`First message`}
+              data-testid="agent-intro-field"
+              className="min-h-0 resize-none text-sm [field-sizing:content]"
+              rows={1}
+            />
+            <IntroTranslationFields
+              translations={introTranslations}
+              onChange={(next) => content.setField('intro_translations', next)}
+              onCommit={(next) => void save({ intro_translations: next })}
+            />
+          </>
+        }
+      />
+    </div>
+  );
+}
+
+type GroupProps = Pick<AgentSettingsProps, 'agent' | 'content' | 'save'> & { profile: Partial<Agent> };
 
 /** When it opens, what it is told first, and where its sessions stay. */
 function StartSettings({ agent, save, profile }: GroupProps) {
@@ -225,6 +342,8 @@ function StartSettings({ agent, save, profile }: GroupProps) {
 /** Whether its last words reach the person, and how often it looks at its channels. */
 function RepliesSettings({ profile, save }: Pick<GroupProps, 'profile' | 'save'>) {
   const { t } = useLingui();
+  const [phoneOpen, setPhoneOpen] = useState(false);
+  const phone = profile.phone;
   return (
     <SettingsGroup title={<Trans>Replies</Trans>}>
       <SettingsLine
@@ -257,6 +376,30 @@ function RepliesSettings({ profile, save }: Pick<GroupProps, 'profile' | 'save'>
             void save({ poll_interval_seconds: n });
           }}
         />
+      </SettingsLine>
+      <SettingsLine
+        label={<Trans>Phone number</Trans>}
+        help={t`The agent's own number, for WhatsApp. Its sessions read it as AGENT_PHONE.`}
+        testId="agent-phone"
+        below={
+          phoneOpen && (
+            <AgentPhoneFields
+              value={phone}
+              onSave={(next) => {
+                void save({ phone: next });
+                setPhoneOpen(false);
+              }}
+              onCancel={() => setPhoneOpen(false)}
+            />
+          )
+        }
+      >
+        {phone && <span className="text-xs">{`+${phone.country_code} ${phone.number}`}</span>}
+        {!phoneOpen && (
+          <Button size="sm" variant="ghost" onClick={() => setPhoneOpen(true)} data-testid="agent-phone-change">
+            {phone ? <Trans>Change</Trans> : <Trans>Set number</Trans>}
+          </Button>
+        )}
       </SettingsLine>
     </SettingsGroup>
   );

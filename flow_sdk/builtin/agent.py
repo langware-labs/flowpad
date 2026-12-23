@@ -44,12 +44,13 @@ from flow_sdk.builtin.agent_mailbox import AgentMailbox
 from flow_sdk.builtin.agent_mailbox_driver import AgentMailboxError
 from flow_sdk.builtin.deployment import Deployment
 from flow_sdk.core import Entity, action
+from flow_sdk.flowpad_types.enums.lm_provider_enums import LMApiProvider
 from flow_sdk.flowpad_types.vendors import Vendor, default_vendor, vendor_for
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec._form import ShapeForm
-from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode, AgentSpec
+from flow_sdk.schema.data_spec.agent_spec import AgentReplyMode, AgentSpec, HarnessField
 from flow_sdk.schema.data_spec.auto_open_spec import AutoOpenEntry
 from flow_sdk.schema.data_spec.phone_spec import PhoneNumberSpec
 from flow_sdk.schema.data_spec.requirement_spec import RequirementSpec
@@ -195,6 +196,12 @@ class Agent(Entity):
     # ── launch bundle (projected into AgentOptions at launch) ─────────────
     worker_type: Optional[str] = APIField(default=None, description="claude | codex | copilot.")
     model: Optional[str] = APIField(default=None, description="Tier (sm/md/lg) or a concrete model id.")
+    provider: Optional[LMApiProvider] = APIField(default=None, description="Whose models it runs on; unset = any.")
+    enforced: Optional[list[HarnessField]] = APIField(
+        default=None,
+        description="The harness settings (worker_type, model, provider) nobody running this agent may change. One "
+        "that has a value and is not listed is a recommendation: where a run starts.",
+    )
     permission_mode: Optional[str] = APIField(default=None)
     effort: Optional[str] = APIField(default=None)
     # Read by the HUB's deploy path, not by a launch: publish mirrors it onto the
@@ -388,9 +395,23 @@ class Agent(Entity):
 
         return dedupe_by_name(asset.to_spec() for asset in await self.mcp_assets())
 
+    def enforced_harness(self) -> dict[HarnessField, str]:
+        """The harness settings nobody running this agent may change: listed in ``enforced``, and set."""
+        return {field: value for field in self.enforced or [] if (value := getattr(self, field))}
+
+    def _refuse_unsupported_provider(self) -> None:
+        """A worker that cannot call the chosen provider could never run: refused where it is chosen."""
+        from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import driver_api_auth_spec  # noqa: PLC0415
+
+        spec = driver_api_auth_spec(driver_key(self.worker_type)) if self.worker_type and self.provider else None
+        if spec is not None and self.provider not in spec.supported_providers:
+            raise ValueError(f"{driver_key(self.worker_type)} cannot run on {self.provider} models")
+
     async def save(self, owner=None, notify: bool = True):
         from flow_sdk.core.entity.entity_model import in_remote_reflection, store_suppressed
 
+        if not store_suppressed() and not in_remote_reflection():
+            self._refuse_unsupported_provider()
         if not self.auto_launch or store_suppressed() or in_remote_reflection():
             return await super().save(owner=owner, notify=notify)
         from pathlib import Path
@@ -579,6 +600,7 @@ class Agent(Entity):
         owner=None,
         auto_prompt: bool = False,
         launch_surface: str | None = None,
+        worker_type: str | None = None,
     ) -> "AgenticProcess":
         """Open a session AS this agent — saved, visible, no turn started.
 
@@ -591,9 +613,14 @@ class Agent(Entity):
 
         ``launch_surface`` is the opener's surface (``"app"`` from the Flowpad app),
         recorded in ``context_data`` for the ``COMMON_UI`` system-prompt layer.
+
+        ``worker_type`` is the person's own choice of worker for this session, on a local
+        deployment; an agent that enforces its worker keeps it.
         """
         target = deployment or await self.local_deployment()
-        process = await target.use(project_id=project_id, owner=owner, launch_surface=launch_surface)
+        process = await target.use(
+            project_id=project_id, owner=owner, launch_surface=launch_surface, worker_type=worker_type
+        )
         prompt = self.auto_prompt_text
         if auto_prompt and prompt and target.is_local:
             # Straight into the queue: the ``enqueue`` action would also start a
@@ -1526,6 +1553,9 @@ class Agent(Entity):
         validates it — this agent's, an agent placement, node-backed — and
         opened through the hub when it is not on this machine. Omitted, the
         local placement is used, as before.
+
+        The optional body ``worker_type`` is the person's choice of worker for this session
+        (see ``Agent.use``).
         """
         from flow_sdk.api.api_types.identifier import is_valid_entity_id  # noqa: PLC0415
         from flow_sdk.request_context.methods import get_current_request_info  # noqa: PLC0415
@@ -1537,6 +1567,7 @@ class Agent(Entity):
         deployment_id = str((body or {}).get("deployment_id") or "").strip()
         auto_prompt = (body or {}).get("auto_prompt") is True
         launch_surface = (body or {}).get("launch_surface")
+        worker_type = str((body or {}).get("worker_type") or "").strip() or None
 
         agent = await self.fresh()
         if deployment_id:
@@ -1556,6 +1587,7 @@ class Agent(Entity):
                 owner=owner,
                 auto_prompt=auto_prompt,
                 launch_surface=launch_surface,
+                worker_type=worker_type,
             )
         except NotImplementedError as exc:
             return ApiFailResponse(message=str(exc))

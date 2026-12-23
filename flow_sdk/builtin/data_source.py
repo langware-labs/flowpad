@@ -48,6 +48,7 @@ from flow_sdk.schema.data_spec.webhook_spec import WebhookDelivery
 from flow_sdk.schema.types import EntityType
 from flow_sdk.secrets.store import SecretStoreRef
 from flow_sdk.utils.serialization import iso_to_utc
+from flow_sdk.worldview.models import AgentMode
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.conversation import Conversation  # noqa: F401
@@ -2135,7 +2136,8 @@ class DataSource(SetupSkippable, Entity):
 
     async def route_places(self) -> list[dict]:
         """Where this channel's messages can go: this computer, and each cloud placement of the agent that
-        owns it (a box that holds the same channel, by id)."""
+        owns it (a box that holds the same channel, by id). A private placement has no machine of its own: it is
+        named itself, and the hub hands each sender to their own machine of it."""
         from flow_sdk.builtin.agent import Agent  # noqa: PLC0415
         from flow_sdk.instance_settings.runtime import instance_uid  # noqa: PLC0415
 
@@ -2146,18 +2148,44 @@ class DataSource(SetupSkippable, Entity):
             agent = await Agent.get_by_id(owner.split("-", 1)[1])
             for deployment in await agent.deployments() if agent is not None else []:
                 node = deployment.compute_node_id  # a property: the machine it runs on, or None
-                if deployment.is_local or not node:
+                private = deployment.agent_mode == AgentMode.PRIVATE
+                if deployment.is_local or not (node or private):
                     continue
                 label = f"{deployment.environment or 'production'} · {deployment.target.provider}"
-                places.append({"key": str(deployment.id), "label": label, "node_typeid": f"compute_node-{node}"})
+                at = (
+                    {"deployment_typeid": f"deployment-{deployment.id}"}
+                    if private
+                    else {"node_typeid": f"compute_node-{node}"}
+                )
+                places.append({"key": str(deployment.id), "label": label, **at})
         return places
 
     def _node_target(self, place: str, places: list[dict]) -> Optional[dict]:
         """The hub delivery target for the cloud place ``place`` (a deployment id) of this channel, or None."""
-        chosen = next((p for p in places if p["key"] == place and p.get("node_typeid")), None)
-        if chosen is None:
-            return None
-        return {"kind": "node", "node_typeid": chosen["node_typeid"], "data_source_id": str(self.id)}
+        chosen = next((p for p in places if p["key"] == place), None)
+        at = {k: v for k in _CLOUD_PLACE if (v := (chosen or {}).get(k))}
+        return {"kind": "node", **at, "data_source_id": str(self.id)} if at else None
+
+    async def answer_from(self, place: str) -> bool:
+        """Hand this channel's messages to the cloud place ``place`` (a deployment id) when nothing answers them yet:
+        its claim delivers to this computer, to nowhere, or to a machine that is gone. Whether it was moved; False when
+        it has no claim, or another place has it (a person moves it from there)."""
+        import asyncio  # noqa: PLC0415
+
+        from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
+        from flow_sdk.instance_settings.runtime import instance_uid  # noqa: PLC0415
+
+        claim, places = await asyncio.gather(self._hub_route(), self.route_places())
+        target = self._node_target(place, places)
+        if claim is None or target is None:
+            return False
+        instance = instance_uid()
+        held = _place_of(claim, places, instance)
+        if _routed(claim, instance) == "instance" or (held is not None and held["key"] != "this"):
+            return False
+        return bool(
+            await HubProxy.call("POST", "webhook", str(claim.get("id")), "set_target", payload={"target": target})
+        )
 
     @core_action.get(action_name="route")
     async def route_action(self) -> ApiResponse:
@@ -3224,13 +3252,19 @@ def _claims_for(claims: list[dict], source_id: str) -> list[dict]:
     return sorted(found, key=lambda c: (float(c.get("proven_at") or 0), str(c.get("id") or "")))
 
 
+#: What a cloud route place is named by on the hub: its machine, or a private deployment (it has none of its own).
+_CLOUD_PLACE = ("node_typeid", "deployment_typeid")
+
+
 def _place_of(claim: dict, places: list[dict], instance: str) -> Optional[dict]:
     """The route place ``claim`` delivers to (``this`` computer, or the cloud place whose node it targets), or None
     when it is none of them (another computer, nowhere yet)."""
     if _routed(claim, instance) == "this":
         return next((p for p in places if p["key"] == "this"), None)
-    node = str((claim.get("target") or {}).get("node_typeid") or "")
-    return next((p for p in places if node and p.get("node_typeid") == node), None)
+    target = claim.get("target") or {}
+    # A claim on a machine names its deployment too: the machine is what tells the places apart.
+    at = next((k for k in _CLOUD_PLACE if target.get(k)), None)
+    return next((p for p in places if at and p.get(at) == target[at]), None)
 
 
 def answered_by(source) -> str:

@@ -26,7 +26,10 @@ import {
 } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 import { startDeploymentSession } from '@src/components/agents/use-agent-launcher';
+import { useAgentChannels } from '@src/components/agent-resources/AgentWebhooksSection';
 import { showDeleteAssetModal } from '@src/components/assets/delete-asset-modal';
+import { AgentAutoLaunchTab } from '@src/components/assets/editor/agent-profile/AgentAutoLaunchTab';
+import { AgentPeopleList } from '@src/components/assets/editor/agent-profile/AgentPeopleList';
 import { DeployedAgentChatPanel } from '@src/components/assets/editor/agent-profile/DeployedAgentChatPanel';
 import { useFundingProblem } from '@src/components/assets/editor/agent-profile/deployment/DeploymentFunding';
 import { DeploymentProcessPanel } from '@src/components/assets/editor/agent-profile/deployment/DeploymentProcessPanel';
@@ -69,6 +72,8 @@ const CHAT_OPTION = 'chat';
 
 enum PageTab {
   Conversations = 'conversations',
+  /** A private deployment's: who has a copy of it, and how it is shared. */
+  People = 'people',
   Settings = 'settings',
 }
 
@@ -79,7 +84,7 @@ const UPGRADE_POLL_MS = 5000;
  * (`/dock/project/<projectId>/project-deployments?deployment=<id>`): its state, who answers there and the one thing
  * to do with it (talk to it, or resume it), what stops it from answering, then two tabs. Conversations: its threads,
  * the active ones first, beside the selected one's events as they happen or the agent's side of it. Settings: how it
- * is run (`DeploymentSettings`).
+ * is run (`DeploymentSettings`). A private one has People too: its sharing, and each person's machine.
  */
 export function ProjectDeploymentPage({ project, deploymentId }: { project: Project; deploymentId: string }) {
   const { t } = useLingui();
@@ -130,7 +135,10 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
   const options = currentDock?.options ?? {};
   const selectedId = options[THREAD_OPTION] ?? threads?.[0]?.conversation_id ?? null;
   const selected = threads?.find((th) => th.conversation_id === selectedId) ?? null;
-  const tab = (options[TAB_OPTION] as PageTab) === PageTab.Settings ? PageTab.Settings : PageTab.Conversations;
+  const isPrivate = deployment?.agent_mode === AgentMode.Private;
+  const asked = options[TAB_OPTION] as PageTab;
+  const tab =
+    asked === PageTab.Settings || (asked === PageTab.People && isPrivate && agent) ? asked : PageTab.Conversations;
   const openTab = (next: string) =>
     currentDock &&
     navigation.openDock(currentDock.withOption(TAB_OPTION, (next as PageTab) === PageTab.Conversations ? null : next));
@@ -185,7 +193,9 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
       name,
       description: local
         ? t`This stops the project on this computer.`
-        : t`This destroys the cloud machine. Its runs and chats on that machine are lost.`,
+        : isPrivate
+          ? t`This destroys every person's machine in it, with their runs and chats. The codes and the link stop working.`
+          : t`This destroys the cloud machine. Its runs and chats on that machine are lost.`,
       onConfirm: () =>
         act(
           async () => {
@@ -366,7 +376,7 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
         </Problem>
       )}
       {deployment?.pending_upgrade && <DeploymentUpgrade upgrade={deployment.pending_upgrade} />}
-      {deployment?.agent_mode === AgentMode.Private && (
+      {isPrivate && (
         <p className="px-6 pb-3 text-sm text-muted-foreground" data-testid="deployment-private-note">
           <Trans>
             Private: this deployment runs no machine of its own. Each person's machine starts on their first message.
@@ -379,6 +389,11 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
             <TabsTrigger value={PageTab.Conversations} data-testid="project-deployment-tab-conversations">
               <Trans>Conversations</Trans>
             </TabsTrigger>
+            {isPrivate && agent && (
+              <TabsTrigger value={PageTab.People} data-testid="project-deployment-tab-people">
+                <Trans>People</Trans>
+              </TabsTrigger>
+            )}
             <TabsTrigger value={PageTab.Settings} data-testid="project-deployment-tab-settings">
               <Trans>Settings</Trans>
             </TabsTrigger>
@@ -388,6 +403,10 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
       {tab === PageTab.Settings ? (
         <div className="min-h-0 flex-1 overflow-y-auto border-t px-6 py-5">
           {deployment && <DeploymentSettings project={project} deployment={deployment} mainAgent={agent} />}
+        </div>
+      ) : tab === PageTab.People && agent ? (
+        <div className="min-h-0 flex-1 overflow-y-auto border-t px-6 py-5">
+          <DeploymentPeople agent={agent} deploymentId={deploymentId} />
         </div>
       ) : paused ? (
         <div
@@ -451,6 +470,17 @@ export function ProjectDeploymentPage({ project, deploymentId }: { project: Proj
           initialParticipants={[deploymentParticipant(deployment.id, agent?.displayName || name)]}
         />
       )}
+    </div>
+  );
+}
+
+/** A private deployment's people: who it was shared with, then everyone who has talked to it. */
+function DeploymentPeople({ agent, deploymentId }: { agent: Agent; deploymentId: string }) {
+  const wired = useAgentChannels(agent);
+  return (
+    <div className="flex w-full max-w-4xl flex-col gap-6" data-testid="deployment-people">
+      <AgentAutoLaunchTab agent={agent} deploymentId={deploymentId} />
+      {wired && <AgentPeopleList people={wired.people ?? []} />}
     </div>
   );
 }

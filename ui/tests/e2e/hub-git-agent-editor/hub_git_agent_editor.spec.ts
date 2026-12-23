@@ -90,10 +90,10 @@ test('2 the hub UI opens the agent in its editor, read from git', async ({ page 
   const refs = await page.request.get(`${HUB_FE}/api/v1/graph/agent/${agentId}/record/refs`);
   expect(refs.status(), await refs.text()).toBe(200);
 
-  await page.goto(`${HUB_FE}/dock/hub/assets/editor/agent/typeid/agent-${agentId}`);
+  await page.goto(`${HUB_FE}/dock/hub/assets/editor/agent/typeid/agent-${agentId}?tab=instructions`);
   await expect(page, 'the hub UI, not its login page').not.toHaveURL(/login\.html/);
-  // The definition is read from git: no load error, and its prompt is on Build, the tab the page opens on.
-  await expect(page.getByTestId('agent-tab-build')).toBeVisible();
+  // The definition is read from git: no load error, and its prompt is on Agent instructions.
+  await expect(page.getByTestId('agent-tab-instructions')).toBeVisible();
   await expect(page.getByTestId('agent-definition-error')).toHaveCount(0);
   await expect(page.getByTestId('asset-git-connection-required')).toHaveCount(0);
   await expect(page.getByTestId('entity-resolution-missing-asset')).toHaveCount(0);

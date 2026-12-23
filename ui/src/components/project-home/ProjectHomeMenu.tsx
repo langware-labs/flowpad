@@ -1,5 +1,12 @@
 import { Button } from '@src/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@src/components/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -106,7 +113,7 @@ export function ProjectHomeMenu({ project }: { project: Project }) {
             onSelect={() => navigation.openDock(DockPointer.forProjectDeployments(String(project.id)))}
           >
             <Cloud className="me-2 h-4 w-4" />
-            <Trans>Deployments</Trans>
+            <Trans>Published</Trans>
           </DropdownMenuItem>
           {!isHubOnly() && (
             <DropdownMenuItem
@@ -158,9 +165,8 @@ export function ProjectHomeMenu({ project }: { project: Project }) {
             </DialogTitle>
             <DialogDescription>
               <Trans>
-                Every open tab and running process of this project will be closed. The project folder is then
-                moved and indexed again at its new location. Earlier sessions keep their history but cannot be
-                resumed.
+                Every open tab and running process of this project will be closed. The project folder is then moved and
+                indexed again at its new location. Earlier sessions keep their history but cannot be resumed.
               </Trans>
             </DialogDescription>
           </DialogHeader>

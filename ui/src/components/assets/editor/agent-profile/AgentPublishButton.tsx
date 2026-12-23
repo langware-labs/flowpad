@@ -8,10 +8,9 @@ import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 
 /**
- * Publish this computer's edits of `agent` into its project's hub repo (`agent.publish({force: true})`),
- * then `onPublished` — called after a refusal too, so the caller re-reads the version either way.
- *
- * The one publish control, rendered by the Sharing section.
+ * Save this computer's edits of `agent` to its project's hub repo (`agent.publish({force: true})`), then
+ * `onPublished` — called after a refusal too, so the caller re-reads the version either way. "Publish" is the word
+ * for putting an agent on a machine, so this one says what it does.
  */
 export function AgentPublishButton({
   agent,
@@ -32,11 +31,11 @@ export function AgentPublishButton({
     setBusy(true);
     try {
       await agent.publish({ force: true });
-      notify.success({ title: t`Published` });
+      notify.success({ title: t`Saved to the hub` });
     } catch (error) {
       notify.error({
-        title: t`Could not publish`,
-        message: errorMessage(error, t`Publish failed.`),
+        title: t`Could not save to the hub`,
+        message: errorMessage(error, t`Saving to the hub failed.`),
         forceToast: true,
       });
     } finally {
@@ -48,7 +47,7 @@ export function AgentPublishButton({
   return (
     <Button size="sm" className={className} disabled={busy} onClick={() => void publish()} data-testid={testId}>
       {busy && <Loader2 className="me-1 h-3 w-3 animate-spin" />}
-      {t`Publish`}
+      {t`Save to hub`}
     </Button>
   );
 }

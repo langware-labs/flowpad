@@ -10,13 +10,20 @@ import { Loader2 } from 'lucide-react';
 
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
+import { providerLabel } from '@src/components/llm-sources/provider-label';
 import { workerLabel } from '@src/components/lens-viewer/shared/transcript-features/transcript-utils';
 import { SettingsGroup, SettingsLine } from '@src/components/settings/settings-card';
 import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
 
-import { useModelSizes } from './AgentModelSizeField';
-import { AGENT_EFFORTS, AGENT_MODEL_TIERS, AGENT_PERMISSION_MODES, AGENT_WORKER_TYPES } from './agent-vocabularies';
+import { useModelSizes } from './use-model-sizes';
+import {
+  AGENT_EFFORTS,
+  AGENT_MODEL_TIERS,
+  AGENT_PERMISSION_MODES,
+  AGENT_PROVIDERS,
+  AGENT_WORKER_TYPES,
+} from './agent-vocabularies';
 
 interface AgentPlaceConfigProps {
   /** The deployment's main agent — its definition is what an override overrides. */
@@ -30,6 +37,7 @@ const SUGGESTIONS: Record<Exclude<AgentPlaceField, 'mcp_servers'>, readonly stri
   model: AGENT_MODEL_TIERS,
   permission_mode: AGENT_PERMISSION_MODES,
   effort: AGENT_EFFORTS,
+  provider: AGENT_PROVIDERS,
 };
 
 /**
@@ -49,6 +57,7 @@ export function AgentPlaceConfig({ agent, deployment, onChanged }: AgentPlaceCon
     model: t`Model`,
     permission_mode: t`Permissions`,
     effort: t`Effort`,
+    provider: t`Model provider`,
     mcp_servers: t`MCP servers`,
   };
   const definition: Record<AgentPlaceField, unknown> = {
@@ -56,6 +65,7 @@ export function AgentPlaceConfig({ agent, deployment, onChanged }: AgentPlaceCon
     model: agent.model,
     permission_mode: agent.permission_mode,
     effort: agent.effort,
+    provider: agent.provider,
     mcp_servers: undefined,
   };
 
@@ -65,6 +75,7 @@ export function AgentPlaceConfig({ agent, deployment, onChanged }: AgentPlaceCon
     if (typeof value !== 'string' || !value) return '';
     if (field === 'worker_type') return workerLabel(value);
     if (field === 'model') return labelOf(value);
+    if (field === 'provider') return providerLabel(value);
     if (field === 'permission_mode')
       return value === 'bypassPermissions' ? t`Runs without asking` : value === 'askUser' ? t`Asks first` : value;
     return value;
@@ -147,6 +158,8 @@ export function AgentPlaceConfig({ agent, deployment, onChanged }: AgentPlaceCon
     <SettingsGroup title={<Trans>Different from the agent</Trans>} testId="agent-place-config">
       {AGENT_PLACE_FIELDS.map((field) => {
         const own = isOwn(field);
+        // Enforced on the agent: no deployment runs it differently.
+        const enforced = (agent.enforced ?? ([] as string[])).includes(field);
         return (
           <SettingsLine
             key={field}
@@ -154,7 +167,9 @@ export function AgentPlaceConfig({ agent, deployment, onChanged }: AgentPlaceCon
             sub={
               own
                 ? t`${show(field, overrides[field])}. The agent's: ${agentValue(field)}`
-                : t`The agent's: ${agentValue(field)}`
+                : enforced
+                  ? t`Set by the agent: ${agentValue(field)}`
+                  : t`The agent's: ${agentValue(field)}`
             }
             testId={own ? `agent-place-override-${field}` : `agent-place-inherited-${field}`}
             below={editing?.field === field && editor(editing)}
@@ -170,6 +185,7 @@ export function AgentPlaceConfig({ agent, deployment, onChanged }: AgentPlaceCon
                 <Trans>Reset</Trans>
               </Button>
             ) : (
+              !enforced &&
               editing?.field !== field && (
                 <Button
                   size="sm"

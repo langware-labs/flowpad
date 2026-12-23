@@ -7262,6 +7262,14 @@ class AgenticProcess(Entity):
         if stored is not None:
             self.shared_context_entities = stored.shared_context_entities
 
+    def _hold_enforced_model(self) -> None:
+        """A session as an agent that enforces its model runs on it, whoever asked for another."""
+        from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import enforced_model  # noqa: PLC0415
+
+        model = enforced_model(self)
+        if model and (self.cli_config or {}).get("model") != model:
+            self.cli_config = {**(self.cli_config or {}), "model": model}
+
     async def save(self, owner=None, notify: bool = True):
         """Override to maintain ``restart_required`` automatically.
 
@@ -7277,6 +7285,7 @@ class AgenticProcess(Entity):
         successful ``start_pty()`` also clears it by re-capturing the hash.
         """
         await self._preserve_latest_display_pin()
+        self._hold_enforced_model()
         if (
             not self.hub_route  # a route row's hash belongs to the worker's own tier
             and not self._is_in_start_lifecycle()

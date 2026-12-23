@@ -1,4 +1,4 @@
-import { ComputeNodeSize, ComputeNodeSizeLabels, WorkerModelTier } from '@sdk';
+import { ComputeNodeSize, ComputeNodeSizeLabels, LMApiProvider, WorkerModelTier } from '@sdk';
 import { WORKER_TYPES } from '@src/hooks/useWorkerHistory';
 
 /**
@@ -42,6 +42,14 @@ export const AGENT_MODEL_TIERS = Object.values(WorkerModelTier);
 export const AGENT_PERMISSION_MODES = ['bypassPermissions', 'askUser'] as const;
 
 export const AGENT_EFFORTS = ['low', 'medium', 'high'] as const;
+
+/** Whose models an agent may ask to run on. */
+export const AGENT_PROVIDERS = [
+  LMApiProvider.Anthropic,
+  LMApiProvider.OpenAI,
+  LMApiProvider.OpenRouter,
+  LMApiProvider.Vertex,
+];
 
 /** Cloud box sizes the hub deploys onto. CLOSED, unlike the lists above: the
  *  hub's `Agent.machine_size` is the `ComputeNodeSize` enum, so free text

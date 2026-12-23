@@ -16,7 +16,8 @@ vi.mock('@src/notifications', () => ({
 }));
 
 vi.mock('@src/components/assets/editor/agent-profile/AgentDeployChecklist', () => ({
-  AgentDeployChecklist: () => <div data-testid="mock-checklist" />,
+  AgentDeployChecklist: () => null,
+  LaunchAlso: () => null,
 }));
 vi.mock('@src/hooks/entity-hooks', () => ({ useEntitiesQuery: () => ({ data: [] }) }));
 vi.mock('@src/hooks/use-deploy-providers', () => ({

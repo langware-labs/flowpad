@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
  */
 import '@testing-library/jest-dom/vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Agent, credentialsService, Deployment, Project } from '@sdk';
 import { notify } from '@src/notifications';
@@ -43,13 +44,26 @@ const published = vi.hoisted(() => ({ providers: ['e2b', 'gcp_vm'] as string[], 
 // The project's agents for the main-agent pick-list.
 const projectAgents = vi.hoisted(() => ({ rows: [] as unknown[] }));
 vi.mock('@src/hooks/entity-hooks', () => ({ useEntitiesQuery: () => ({ data: projectAgents.rows }) }));
+// The endpoint each person of a private deployment is funded from.
+const llm = vi.hoisted(() => ({
+  endpoints: [{ id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', enabled: true, isAllowedAction: () => true }],
+  isLoading: false,
+}));
+vi.mock('@src/components/llm-endpoints/use-llm-endpoints', async (original) => ({
+  ...(await original<object>()),
+  useLlmEndpoints: () => llm,
+}));
 vi.mock('@src/hooks/use-deploy-providers', () => ({ useDeployProviders: () => published }));
 
 import { NewDeploymentDialog } from '@src/components/assets/editor/agent-profile/NewDeploymentDialog';
 
 function renderInQuery(ui: React.ReactElement) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+  return render(
+    <MemoryRouter>
+      <QueryClientProvider client={qc}>{ui}</QueryClientProvider>
+    </MemoryRouter>,
+  );
 }
 
 afterEach(() => {
@@ -83,7 +97,7 @@ async function setDirect(variable: string, value: string) {
 const AGENT_ID = '33333333-3333-4333-8333-333333333333';
 const OTHER_AGENT_ID = '44444444-4444-4444-8444-444444444444';
 
-function renderDialog(presetMainAgentId: string | null = null, recommended: string | null = null) {
+function renderDialog(presetMainAgentId: string | null = null, recommended: string | null = null, fromAgent = false) {
   const project = new Project({ id: '66666666-6666-4666-8666-666666666666', name: 'proj' } as never);
   projectAgents.rows = [new Agent({ id: AGENT_ID, name: 'brief', enabled: true })];
   const deploy = vi.spyOn(project, 'deploy').mockResolvedValue({ deployment: { id: 'dep-1' } } as never);
@@ -101,6 +115,7 @@ function renderDialog(presetMainAgentId: string | null = null, recommended: stri
     <NewDeploymentDialog
       project={project}
       presetMainAgentId={presetMainAgentId}
+      fromAgent={fromAgent}
       open
       onOpenChange={onOpenChange}
       onLaunched={onLaunched}
@@ -186,41 +201,40 @@ describe('New deployment', () => {
     expect(screen.getByTestId('new-deployment-environment')).toHaveTextContent('production');
   });
 
-  it('a monthly machine deploys on its own provider; taken on, the dialog says it started, then Done closes', async () => {
+  it('a monthly machine deploys on its own provider; answered with no steps to follow (the hub), it is published', async () => {
     const { deploy, onLaunched, onOpenChange } = renderDialog();
     deploy.mockResolvedValue({ deployment_id: 'dep-3' } as never);
     pick('monthly', 'lg');
     fireEvent.click(screen.getByTestId('new-deployment-launch'));
-    // Status is said in the dialog, never as a notification.
-    expect(await screen.findByTestId('new-deployment-background')).toBeInTheDocument();
-    expect(deploy).toHaveBeenCalledWith(expect.objectContaining({ provider: 'gcp_vm', machineSize: 'lg' }));
-    expect(notify.info).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByTestId('new-deployment-hide'));
-    expect(onOpenChange).toHaveBeenCalledWith(false);
     await waitFor(() => expect(onLaunched).toHaveBeenCalledWith('dep-3'));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(deploy).toHaveBeenCalledWith(expect.objectContaining({ provider: 'gcp_vm', machineSize: 'lg' }));
+    // Status is said in the dialog, never as a notification.
+    expect(notify.info).not.toHaveBeenCalled();
   });
 
-  it('a checklist not ready blocks Launch on "Who uses it" too, and says why with a link to fix it', async () => {
+  it('a checklist not ready blocks Launch on "Who uses it" too, and lists right there what to finish', async () => {
     checklist.ready = false;
     renderDialog(AGENT_ID);
     pick('hourly', 'sm');
     await waitFor(() => expect(screen.getByTestId('new-deployment-launch')).toBeDisabled());
-    fireEvent.click(screen.getByTestId('new-deployment-blocked'));
-    expect(screen.getByTestId('new-deployment-tab-code-button')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('new-deployment-blocked')).toBeInTheDocument();
+    expect(screen.getByTestId('new-deployment-checklist')).not.toHaveClass('hidden');
   });
 
   it('changes not committed do not stop Launch: it says it commits and pushes them, and asks the deploy to', async () => {
     checklist.ready = true;
     checklist.pending = { uncommitted: 2, unpushed: 0, hasRemote: true };
-    const { deploy } = renderDialog(AGENT_ID);
+    const { project, deploy } = renderDialog(AGENT_ID);
+    project.remote = true;
     pick('hourly', 'sm');
-    expect(await screen.findByTestId('new-deployment-commits')).toHaveTextContent(
-      'Launch also commits and pushes your 2 changes.',
+    expect(await screen.findByTestId('new-deployment-also')).toHaveTextContent(
+      'Publishing also commits and pushes your 2 changes.',
     );
-    fireEvent.click(screen.getByTestId('new-deployment-commits'));
+    fireEvent.click(screen.getByTestId('new-deployment-also'));
     expect(screen.getByTestId('new-deployment-tab-code-button')).toHaveAttribute('aria-selected', 'true');
     // The tab lists the files under its own heading: not said twice.
-    expect(screen.queryByTestId('new-deployment-commits')).toBeNull();
+    expect(screen.queryByTestId('new-deployment-also')).toBeNull();
     fireEvent.click(screen.getByTestId('new-deployment-launch'));
     // The HEAD read before the commit is not the one that deploys.
     await waitFor(() =>
@@ -233,15 +247,31 @@ describe('New deployment', () => {
     const { project, deploy } = renderDialog(AGENT_ID);
     project.remote = false;
     pick('hourly', 'sm');
-    expect(await screen.findByTestId('new-deployment-links')).toHaveTextContent(
-      'Launch also links this project to Flowpad cloud.',
+    expect(await screen.findByTestId('new-deployment-also')).toHaveTextContent(
+      'Publishing also links this project to Flowpad cloud.',
     );
     fireEvent.click(screen.getByTestId('new-deployment-launch'));
     await waitFor(() => expect(deploy).toHaveBeenCalled());
   });
 
+  it('changes to commit and a project to link are said in one sentence; the Code tab, which lists them, says the link', async () => {
+    checklist.ready = true;
+    checklist.pending = { uncommitted: 1, unpushed: 0, hasRemote: true };
+    const { project } = renderDialog(AGENT_ID);
+    project.remote = false;
+    pick('hourly', 'sm');
+    const also = await screen.findByTestId('new-deployment-also');
+    expect(also.textContent).toBe(
+      'Publishing also commits and pushes your 1 change, and links this project to Flowpad cloud.',
+    );
+    fireEvent.click(also);
+    expect(screen.getByTestId('new-deployment-also').textContent).toBe(
+      'Publishing also links this project to Flowpad cloud.',
+    );
+  });
+
   it('a deploy that failed is tried again on the same placement, with the same choices', async () => {
-    const { deploy } = renderDialog(AGENT_ID);
+    const { deploy, onLaunched } = renderDialog(AGENT_ID);
     const activity = { path: 'deploy', subject_entity: 'project-66666666-6666-4666-8666-666666666666' };
     deploy.mockResolvedValue({ activity, deployment_id: 'dep-9' } as never);
     pick('monthly', 'md');
@@ -256,9 +286,9 @@ describe('New deployment', () => {
     await waitFor(() => expect(deploy).toHaveBeenCalledTimes(2));
     expect(deploy.mock.calls[1][0]).toEqual({ ...deploy.mock.calls[0][0], deploymentId: 'dep-9' });
     await waitFor(() => expect(screen.queryByTestId('new-deployment-retry')).toBeNull());
+    // Done: the dialog closes by itself, and the page shows the new deployment.
     endDeploy(true);
-    expect(await screen.findByText('Done')).toBeInTheDocument();
-    expect(screen.queryByTestId('new-deployment-retry')).toBeNull();
+    await waitFor(() => expect(onLaunched).toHaveBeenCalledWith('dep-9'));
   });
 
   it('Back returns to step 1 with the pick kept', () => {
@@ -361,15 +391,15 @@ describe('New deployment', () => {
     requirements.mockResolvedValue([{ kind: 'variable', name: 'CLOUD_KEY', vars: [], hub_made: true }] as never);
     pick('hourly', 'sm');
     openEnvironment();
-    expect(await screen.findByText(/Created at launch/)).toBeTruthy();
+    expect(await screen.findByText(/Created when you publish/)).toBeTruthy();
     expect(screen.queryByTestId('new-deployment-set-CLOUD_KEY')).toBeNull();
     // "Own key": the row asks for a value again, and nothing is made at Launch.
     fireEvent.click(screen.getByTestId('new-deployment-own-key-CLOUD_KEY'));
     expect(screen.getByTestId('new-deployment-set-CLOUD_KEY')).toBeInTheDocument();
-    expect(screen.queryByText(/Created at launch/)).toBeNull();
+    expect(screen.queryByText(/Created when you publish/)).toBeNull();
     // And back to the key made at Launch.
     fireEvent.click(screen.getByTestId('new-deployment-hub-key-CLOUD_KEY'));
-    expect(screen.getByText(/Created at launch/)).toBeInTheDocument();
+    expect(screen.getByText(/Created when you publish/)).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('new-deployment-launch'));
     await waitFor(() => expect(deploy).toHaveBeenCalledWith(expect.objectContaining({ monitorKey: true })));
   });
@@ -381,7 +411,7 @@ describe('New deployment', () => {
     pick('hourly', 'sm');
     openEnvironment();
     fireEvent.click(await screen.findByTestId('new-deployment-set-CLOUD_KEY'));
-    expect(screen.queryByText(/Created at launch/)).toBeNull();
+    expect(screen.queryByText(/Created when you publish/)).toBeNull();
     fireEvent.click(screen.getByTestId('set-value-mode-direct'));
     const key = new File(['{"type": "service_account"}'], 'key.json', { type: 'application/json' });
     fireEvent.change(screen.getByTestId('set-value-upload'), { target: { files: [key] } });
@@ -395,8 +425,8 @@ describe('New deployment', () => {
     requirements.mockResolvedValue([{ kind: 'variable', name: 'GCP_KEY', vars: [], optional: false }] as never);
     pick('hourly', 'sm');
     expect(await screen.findByTestId('new-deployment-environment-required')).toHaveTextContent('1');
-    expect(screen.getByTestId('new-deployment-launch')).toHaveTextContent('Launch anyway');
-    // "Launch anyway" says what it goes without.
+    expect(screen.getByTestId('new-deployment-launch')).toHaveTextContent('Publish anyway');
+    // "Publish anyway" says what it goes without.
     expect(screen.getByTestId('new-deployment-values-missing')).toHaveTextContent('1 required value missing');
     fireEvent.click(screen.getByTestId('new-deployment-launch'));
     await waitFor(() => expect(deploy).toHaveBeenCalledTimes(1));
@@ -411,18 +441,36 @@ describe('New deployment', () => {
     expect(notify.error).not.toHaveBeenCalled();
   });
 
-  it('Only me is one machine with no outside channels; My team keeps them', async () => {
+  it('Private gives each person their own machine and budget; Shared keeps one machine and sends none', async () => {
     const { deploy } = renderDialog(AGENT_ID);
     pick('hourly', 'sm');
-    fireEvent.click(screen.getByTestId('new-deployment-audience-me'));
-    // Settings shows the channels off and says why, rather than dropping them unseen.
-    openSettings();
-    expect(screen.getByTestId('new-deployment-channel-email')).toBeDisabled();
-    expect(screen.getByTestId('new-deployment-channels-note')).toHaveTextContent('Only me');
+    fireEvent.click(screen.getByTestId('new-deployment-audience-private'));
     fireEvent.click(screen.getByTestId('new-deployment-launch'));
     await waitFor(() =>
-      expect(deploy).toHaveBeenCalledWith(expect.objectContaining({ agentMode: 'shared', channels: [] })),
+      expect(deploy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agentMode: 'private',
+          tokenAllocation: expect.objectContaining({ cost_usd_per_day: 2, model: 'md' }),
+        }),
+      ),
     );
+    cleanup();
+    const shared = renderDialog(AGENT_ID);
+    pick('hourly', 'sm');
+    fireEvent.click(screen.getByTestId('new-deployment-launch'));
+    await waitFor(() =>
+      expect(shared.deploy).toHaveBeenCalledWith(
+        expect.objectContaining({ agentMode: 'shared', tokenAllocation: null }),
+      ),
+    );
+  });
+
+  it("from the agent's page it starts on Who uses it, with no Settings link; Environment has only values", async () => {
+    renderDialog(AGENT_ID, null, true);
+    expect(await screen.findByTestId('new-deployment-audience-shared')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByTestId('new-deployment-open-settings')).toBeNull();
+    openEnvironment();
+    expect(screen.queryByTestId('new-deployment-tab-code-button')).toBeNull();
   });
 
   it('a value named by its vault key travels as a reference, never typed, and only Test reads the vault', async () => {

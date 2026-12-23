@@ -29,6 +29,13 @@ import { Trigger } from './trigger';
 
 export { AGENT_AVATAR_FILE, AGENT_AVATAR_REF } from './agent-avatar';
 
+/** The harness settings an agent recommends or enforces — `HarnessField` in agent_spec.py. */
+export enum HarnessField {
+  Worker = 'worker_type',
+  Model = 'model',
+  Provider = 'provider',
+}
+
 /** Whether the text an agent's turn ends with goes back to the person: never, always, or only while no person attends. */
 export enum AgentReplyMode {
   NEVER = 'never',
@@ -109,6 +116,8 @@ export type PublicDeploymentMode = 'link' | 'code';
 export interface PublicDeploymentSettings {
   allow_visitor_deployment: boolean;
   mode: PublicDeploymentMode;
+  /** The private deployment people get their machines from; absent on a setup made before one was named. */
+  deployment_id?: string | null;
   max_deployments: number | null;
   wrong_code_limit_per_hour: number;
   llm_source: string | null;
@@ -118,6 +127,8 @@ export interface PublicDeploymentSettings {
 /** The body of `enable_public_deployments`: `llm_source` and `cap_usd` come together or not at all. */
 export interface PublicDeploymentSetup {
   mode: PublicDeploymentMode;
+  /** The private deployment being shared: every machine it opens is a copy of this one. */
+  deployment_id?: string;
   max_deployments: number | null;
   wrong_code_limit_per_hour?: number;
   /** Required: every public box is funded, so a visitor is never asked for a token source. */
@@ -330,6 +341,10 @@ export class Agent extends APIEntity<Agent> {
   worker_type?: string;
   /** A tier (`sm`/`md`/`lg`) or a concrete model id. */
   model?: string;
+  /** Whose models it runs on (`LMApiProvider`); unset = whatever funds the run. */
+  provider?: string | null;
+  /** Which of the harness fields that are set whoever runs it cannot change; the rest are recommendations. */
+  enforced?: HarnessField[] | null;
   permission_mode?: string;
   effort?: string;
   /** Cloud box size (`sm`/`md`/`lg`) the hub deploys this agent onto. */
@@ -419,6 +434,8 @@ export class Agent extends APIEntity<Agent> {
 
     this.worker_type = entity.worker_type;
     this.model = entity.model;
+    this.provider = entity.provider;
+    this.enforced = entity.enforced;
     this.permission_mode = entity.permission_mode;
     this.effort = entity.effort;
     this.machine_size = entity.machine_size;
@@ -609,9 +626,10 @@ export class Agent extends APIEntity<Agent> {
    * `prepareAgentSession` does, after the vibe embed) BEFORE sending your own
    * prompt, or the auto prompt runs second.
    */
-  async use(projectId?: string | null, autoPrompt = false): Promise<AgentUseResult> {
+  async use(projectId?: string | null, autoPrompt = false, workerType?: string): Promise<AgentUseResult> {
     return (await this.post('use', {
       project_id: projectId ?? null,
+      ...(workerType ? { worker_type: workerType } : {}),
       ...autoPromptBody(autoPrompt),
       ...launchSurfaceField(),
     })) as AgentUseResult;

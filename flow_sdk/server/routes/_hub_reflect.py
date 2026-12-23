@@ -256,7 +256,8 @@ async def decide(
     """Where a graph request is answered — the ONE rule, for HTTP and WS alike.
 
     - a ``_hub_only`` type: the hub, always (409 when it can't be reached);
-    - entity files of a git-backed remote asset: the hub (git is their only authority);
+    - entity files of a git-backed remote asset: the hub (git is their only authority), unless its author's
+      own folder is on this computer (``is_edited_here``): the next publish carries what was changed there;
     - otherwise only when the caller asked (``Hub-Reflect``) and this box is signed in:
       * an id: the hub, unless that row is here and is not remote (a local-only entity);
       * no id: the hub — list / create, a scoped child list, a type or root action. A desktop
@@ -290,7 +291,9 @@ async def decide(
                 entity = None
 
     if gp.action == "fs" and is_git_backed_remote_fs(entity, "fs") and not _watches_this_desk(gp):
-        return Route.PROXY, gp, entity
+        from flow_sdk.builtin.asset_publishing import is_edited_here  # noqa: PLC0415
+
+        return (Route.LOCAL if await is_edited_here(entity) else Route.PROXY), gp, entity
     if not reflecting:
         return Route.LOCAL, gp, entity
     if gp.action == "fs" and entity is not None:

@@ -176,3 +176,17 @@ async def test_an_ongoing_conversation_follows_an_upgraded_definition(mail_db, t
     assert "formal mail agent" not in again.context_data["instructions"]
     assert again.cli_config["allowed_tools"] == ["Bash(new)", "Read(//in/a.pdf)"]
     assert again.context_data["workflow"] == "mail" and turns_of(again)["k"]["text"] == "hi"
+
+
+@pytest.mark.parametrize("enforced", [None, ["model"]])
+async def test_a_persons_model_survives_a_turn_unless_the_agent_enforces_its_own(mail_db, tmp_path, enforced):
+    agent = await _agent(f"model-choice-{mint_uuid()[:8]}")
+    agent.enforced = enforced
+    await agent.save()
+    engine = TurnEngine(agent, await agent.local_deployment(), workdir=str(tmp_path))
+    session = f"conversation-{mint_uuid()}"
+    first = await engine.process_for(session)
+    first.cli_config = {**first.cli_config, "model": "lg"}
+    await first.save()
+
+    assert (await engine.process_for(session)).cli_config["model"] == ("haiku" if enforced else "lg")

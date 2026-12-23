@@ -1,9 +1,6 @@
 import {
-  cloudManager,
   LLMEndpoint,
-  setPublicAccess,
   type Agent,
-  type AgentVersionState,
   type PublicDeployment,
   type PublicDeploymentMode,
   type PublicDeploymentOp,
@@ -12,19 +9,7 @@ import {
   type PublicInviteCode,
 } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
-import {
-  ChevronLeft,
-  Copy,
-  ExternalLink,
-  Loader2,
-  Mail,
-  MoreHorizontal,
-  Pause,
-  Play,
-  Plus,
-  RefreshCw,
-  Trash2,
-} from 'lucide-react';
+import { Copy, ExternalLink, Loader2, Mail, MoreHorizontal, Pause, Play, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { endpointIdFromTypeId, endpointTypeId } from '@src/components/llm-endpoints/llm-endpoints-pointer';
@@ -51,21 +36,18 @@ import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 import { formatTimeAgo } from '@src/utils/format-time-ago';
 
-import { useVisitorRole, VISITOR_RUNNER_ROLE } from './agent-public-access';
+import {
+  DEFAULT_CAP_USD,
+  DEFAULT_MAX_DEPLOYMENTS,
+  openPcLink,
+  turnOnPublicDeployments,
+  useVisitorRole,
+} from './agent-public-access';
 import { InviteCodesDialog } from './InviteCodesDialog';
 import { ItMessageDialog } from './ItMessageDialog';
 import { machineSizeName, useMachineSizeLine } from './MachineSizeChips';
 
-export const DEFAULT_CAP_USD = 2;
-export const DEFAULT_MAX_DEPLOYMENTS = 5;
 const POLL_MS = 10_000;
-
-/** `<hub>/open-pc/<agent id>` — the page visitors open; served by the hub's app origin. */
-export function openPcLink(agent: Agent): string | null {
-  const hubUrl = cloudManager.cloudAppUrl;
-  if (!hubUrl) return null;
-  return `${hubUrl.replace(/\/+$/, '')}/open-pc/${encodeURIComponent(agent.id)}`;
-}
 
 interface Draft {
   mode: PublicDeploymentMode;
@@ -93,26 +75,6 @@ export function useModeLabel() {
 }
 
 /**
- * Turn invites on (or update their settings). Visitors reach `visitor-sandbox` only through the `runner` stamp
- * (hub policies.json, agent role `runner`): keep whatever the owner already stamped (e.g. public `reader`) and add
- * `runner`. Answers the visitor stamp as it is now.
- */
-export async function turnOnPublicDeployments(
-  agent: Agent,
-  setup: PublicDeploymentSetup,
-  role: string | null,
-): Promise<string | null> {
-  await agent.enablePublicDeployments(setup);
-  const held = (role ?? '')
-    .split(',')
-    .map((r) => r.trim())
-    .filter(Boolean);
-  if (held.includes(VISITOR_RUNNER_ROLE)) return role;
-  const access = await setPublicAccess(agent.typeId, 'visitor', [...held, VISITOR_RUNNER_ROLE]);
-  return access.roles.join(', ') || null;
-}
-
-/**
  * One line per invite: a code, the machine it opened (if any) and who it is for. Link visitors (no code) get a
  * line of their own after the codes. Revoked codes are left out: their machine is gone and they open nothing.
  */
@@ -130,22 +92,20 @@ export function inviteLines(state: PublicDeploymentsState): InviteLine[] {
   return lines;
 }
 
+/** Who the agent is open to, and what they were given: its link and codes, the machines they opened, and the limits. */
 export function AgentAutoLaunchTab({
   agent,
-  version,
-  onBack,
+  deploymentId,
 }: {
   agent: Agent;
-  version: AgentVersionState | null;
-  /** Shown as the invite deployment opened from the Deployments list: a way back to it. */
-  onBack?: () => void;
+  /** The private deployment it is shared from; absent for sharing that was set up before one was named. */
+  deploymentId?: string;
 }) {
   const { t } = useLingui();
   const sizeLine = useMachineSizeLine();
   const modeLabel = useModeLabel();
   const { copied, copy } = useCopied();
-  const published = version?.published === true;
-  const [role, setRole] = useVisitorRole(agent, published);
+  const [role, setRole] = useVisitorRole(agent, true);
   const [state, setState] = useState<PublicDeploymentsState | null>(null);
   const [draft, setDraft] = useState<Draft>(draftOf(null));
   const [busy, setBusy] = useState(false);
@@ -205,12 +165,11 @@ export function AgentAutoLaunchTab({
   }, []);
 
   useEffect(() => {
-    if (published) void load();
-  }, [published, load, agent.id]);
+    void load();
+  }, [load, agent.id]);
 
   // Poll only while boxes can exist (on, or some left over): each read costs a provider call per box.
-  const watching =
-    published && (Boolean(state?.settings?.allow_visitor_deployment) || (state?.deployments.length ?? 0) > 0);
+  const watching = Boolean(state?.settings?.allow_visitor_deployment) || (state?.deployments.length ?? 0) > 0;
   useEffect(() => {
     if (!watching) return;
     const timer = window.setInterval(() => {
@@ -219,17 +178,19 @@ export function AgentAutoLaunchTab({
     return () => window.clearInterval(timer);
   }, [watching, load]);
 
-  if (!version) return null;
-  if (!published) {
-    return (
-      <p className="text-sm text-muted-foreground" data-testid="agent-autolaunch-unpublished">
-        <Trans>Publish the agent first to let visitors open it.</Trans>
-      </p>
-    );
-  }
   if (!state) return <Loader2 className="h-4 w-4 animate-spin" data-testid="agent-autolaunch-loading" />;
 
   const enabled = state.settings?.allow_visitor_deployment === true;
+  const from = state.settings?.deployment_id;
+  if (enabled && deploymentId && from && from !== deploymentId) {
+    return (
+      <p className="text-sm text-muted-foreground" data-testid="agent-autolaunch-elsewhere">
+        <Trans>
+          This agent is shared from another of its deployments. The people it was shared with are listed there.
+        </Trans>
+      </p>
+    );
+  }
   const saved = draftOf(state);
   // Every public box is funded: a visitor came for the agent, never to set up a token source. The
   // first enable takes the owner's first endpoint; they can pick another below.
@@ -276,6 +237,7 @@ export function AgentAutoLaunchTab({
     try {
       const setup: PublicDeploymentSetup = {
         mode: draft.mode,
+        ...(deploymentId ? { deployment_id: deploymentId } : {}),
         max_deployments: draft.max,
         ...(state.settings ? { wrong_code_limit_per_hour: state.settings.wrong_code_limit_per_hour } : {}),
         llm_source: source,
@@ -476,26 +438,15 @@ export function AgentAutoLaunchTab({
 
   return (
     <div className="flex flex-col gap-4" data-testid="agent-autolaunch">
-      {onBack && (
-        <button
-          type="button"
-          onClick={onBack}
-          className="flex items-center gap-1 self-start text-xs text-muted-foreground hover:text-foreground"
-          data-testid="agent-invite-back"
-        >
-          <ChevronLeft className="h-3.5 w-3.5 rtl:-scale-x-100" />
-          <Trans>Deployments</Trans>
-        </button>
-      )}
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="text-base font-semibold">
-          <Trans>Invite codes</Trans>
+          <Trans>Sharing</Trans>
         </h2>
         <Switch
           checked={enabled}
           disabled={busy || (!enabled && !ready)}
           onCheckedChange={(v) => void (v ? enable() : disable())}
-          aria-label={t`Invite codes`}
+          aria-label={t`Sharing`}
           data-testid="agent-autolaunch-allow"
         />
         {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
@@ -512,7 +463,7 @@ export function AgentAutoLaunchTab({
               {copied ? <Trans>Copied</Trans> : <Trans>Copy link</Trans>}
             </Button>
           )}
-          {(enabled || lines.length > 0) && draft.mode === 'code' && (
+          {(enabled || lines.length > 0) && (
             <Button size="sm" onClick={() => setCodesOpen(true)} data-testid="agent-autolaunch-codes">
               <Plus className="h-3.5 w-3.5" />
               <Trans>New code</Trans>

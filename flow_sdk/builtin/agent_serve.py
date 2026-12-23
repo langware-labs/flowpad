@@ -348,31 +348,39 @@ class TurnEngine:
             DEFINITION,
             create_agentic_process_from_agent,
             definition_stamp,
+            place_overrides,
         )
+        from flow_sdk.builtin.agentic_process.cli_drivers.api_auth import enforced_model  # noqa: PLC0415
 
         current = await type(self.agent).get_by_id(str(self.agent.id)) or self.agent
         overrides = self.deployment.overrides_for(current)
         held = dict(process.context_data or {})
         pinned, requested = held.get("agent_model"), (process.cli_config or {}).get("model")
-        if held.get(DEFINITION) == definition_stamp(current, overrides):
-            if not pinned or requested == pinned:
+        stamp = definition_stamp(current, overrides)
+        if held.get(DEFINITION) == stamp:
+            if enforced_model(process) in (None, requested):
                 return False
             process.cli_config = {**(process.cli_config or {}), "model": pinned}
             return True
-        stamp = definition_stamp(current, overrides)
+        overrides = place_overrides(current, overrides)
         moved = worker_type_value(overrides.get("worker_type") or current.worker_type) != process.worker_type
         if moved:
-            current = current.model_copy(update={"model": None, "cli_options": {}})
-            overrides = {k: v for k, v in overrides.items() if k not in ("worker_type", "model", "cli_options")}
+            # The worker, model and provider it names now are another worker's: this session keeps its own.
+            current = current.model_copy(
+                update={"worker_type": None, "model": None, "provider": held.get("agent_provider"), "cli_options": {}}
+            )
+            overrides = {
+                k: v for k, v in overrides.items() if k not in ("worker_type", "model", "provider", "cli_options")
+            }
         fresh = await create_agentic_process_from_agent(
             current, overrides=overrides, context_data=dict(context or {}), worker_type=process.worker_type
         )
         fresh.context_data[DEFINITION] = stamp
-        held.pop("instructions", None)
-        held.pop("agent_model", None)
+        for name in ("instructions", "agent_model", "agent_provider", "agent_enforced"):
+            held.pop(name, None)
         process.context_data = {**held, **fresh.context_data}
         config = dict(fresh.cli_config or {})
-        if requested and (moved or requested != pinned) and not fresh.context_data.get("agent_model"):
+        if requested and (moved or requested != pinned) and not enforced_model(fresh):
             config["model"] = requested  # the person's own choice, or the one this session's worker knows
         if config.get("allowed_tools"):
             config["allowed_tools"] = [*config["allowed_tools"], *(held.get(GRANTED) or [])]

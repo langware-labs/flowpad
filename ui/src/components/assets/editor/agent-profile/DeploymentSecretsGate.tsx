@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Check, Loader2, TriangleAlert, X } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
   ADVISORY_REQUIREMENT_KINDS,
   credentialsService,
-  type Agent,
   type AgentReadiness,
   type AgentReadinessItem,
   type Deployment,
@@ -15,9 +14,6 @@ import { Button } from '@src/components/ui/button';
 import { Input } from '@src/components/ui/input';
 import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
-
-import { deploySecretMarks } from './project-secrets';
-import { useAgentSecrets } from './use-agent-secrets';
 
 interface BusyButtonProps {
   label: string;
@@ -182,62 +178,6 @@ export function DeploymentSecretsGate({ project, deployment, readiness, onChange
           </div>
         );
       })}
-    </div>
-  );
-}
-
-interface DeploySecretsLineProps {
-  agent: Agent;
-  /** How many required credentials have no value in the project yet: a deploy goes ahead, warned. */
-  onMissing?: (missing: number) => void;
-  /** The same, by credential name: so a value typed or named in the table can take its credential off the list. */
-  onMissingNames?: (names: string[]) => void;
-  /** Credentials the deploy dialog already covers (typed, named in a vault, or made at launch): never "missing". */
-  covered?: string[];
-}
-
-/**
- * The deploy dialog's one Secrets line: each credential the agent requires, ✓ when the project holds its value,
- * ⚠ missing when not. Never a refusal — a value set later reaches the machines then.
- */
-export function DeploySecretsLine({ agent, onMissing, onMissingNames, covered = [] }: DeploySecretsLineProps) {
-  const { t } = useLingui();
-  const { rows } = useAgentSecrets(agent);
-  const base = deploySecretMarks(rows ?? []);
-  const marks = base.marks.map((m) => (covered.includes(m.name) ? { ...m, ok: true } : m));
-  const missing = marks.filter((m) => !m.ok).length;
-  useEffect(() => {
-    if (!rows) return;
-    onMissing?.(missing);
-    onMissingNames?.(marks.filter((m) => !m.ok).map((m) => m.name));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `marks` is rebuilt every render; `missing` and `rows` pin it.
-  }, [rows, missing, onMissing, onMissingNames]);
-  if (marks.length === 0) return null;
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="new-deployment-secrets">
-      <span>
-        <Trans>Secrets:</Trans>
-      </span>
-      {marks.map((row) => (
-        <span key={row.name} data-testid={`new-deployment-secret-${row.name}`}>
-          <span className="font-mono">{row.name}</span>{' '}
-          {row.ok ? (
-            <span
-              className="text-emerald-700 dark:text-emerald-400"
-              title={t`From the project. Invite machines get it too — anyone with an invite code can read it on their machine.`}
-            >
-              ✓
-            </span>
-          ) : (
-            <span
-              className="text-amber-500"
-              title={t`No value in the project yet — set it in the agent's Settings, under Environment; machines get it then.`}
-            >
-              {t`⚠ missing`}
-            </span>
-          )}
-        </span>
-      ))}
     </div>
   );
 }

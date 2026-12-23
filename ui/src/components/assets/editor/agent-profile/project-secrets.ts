@@ -96,14 +96,3 @@ export function overrideRows(required: DeclaredCredential[], inventory: Deployme
   const own = new Set(inventory.secrets.map((s) => s.name));
   return required.map((c) => ({ name: c.name, vars: c.vars, overridden: c.vars.some((v) => own.has(v)) }));
 }
-
-/** The deploy dialog's Secrets line: one mark per required credential, ✓ only when the project holds every value. */
-export interface DeploySecretMark {
-  name: string;
-  ok: boolean;
-}
-
-export function deploySecretMarks(rows: SecretRow[]): { marks: DeploySecretMark[]; missing: number } {
-  const marks = rows.map((r) => ({ name: r.name, ok: r.status === 'set' }));
-  return { marks, missing: marks.filter((m) => !m.ok).length };
-}

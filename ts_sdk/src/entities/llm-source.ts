@@ -61,6 +61,8 @@ export enum LLMSourceOrigin {
   Process = 'process',
   Project = 'project',
   User = 'user',
+  /** The provider the agent recommends or enforces. */
+  Agent = 'agent',
   Default = 'default',
 }
 

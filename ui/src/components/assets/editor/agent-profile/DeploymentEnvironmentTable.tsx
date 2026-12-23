@@ -171,7 +171,7 @@ export function DeploymentEnvironmentTable({
                   {madeAtLaunch(row) ? (
                     <span className="flex flex-col gap-0.5">
                       <span>
-                        <Trans>✓ Created at launch · read-only · 30 days</Trans>
+                        <Trans>✓ Created when you publish · read-only · 30 days</Trans>
                       </span>
                       <button
                         type="button"
@@ -208,7 +208,7 @@ export function DeploymentEnvironmentTable({
                       }}
                       data-testid={`new-deployment-hub-key-${row.variable}`}
                     >
-                      <Trans>Use the key made at launch</Trans>
+                      <Trans>Use the key made when you publish</Trans>
                     </button>
                   )}
                   {madeAtLaunch(row) ? null : (

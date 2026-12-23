@@ -126,7 +126,7 @@ export function OwnMachineDeploy({
     if (!placing || !activity || activity.activity_id === placing.before || !isTerminal(activity)) return;
     setPlacing(null);
     if (activity.state === 'completed') done(machine?.deploymentId);
-    else setFailure(activity.message ?? t`Deploy failed.`);
+    else setFailure(activity.message ?? t`Publishing failed.`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placing, activity]);
 
@@ -313,7 +313,7 @@ export function OwnMachineDeploy({
           ) : busy ? (
             <Button disabled data-testid="own-machine-deploying">
               <Loader2 className="me-2 h-4 w-4 animate-spin" />
-              <Trans>Deploying…</Trans>
+              <Trans>Publishing…</Trans>
             </Button>
           ) : machine && missing?.length ? (
             <>
@@ -411,7 +411,7 @@ function YourMachines({ onPick, disabled }: { onPick: (nodeId: string) => void; 
             <span className="truncate text-sm">{node.name}</span>
             <div className="flex items-center gap-1">
               <Button size="sm" onClick={() => onPick(node.id)} disabled={disabled} data-testid="own-machine-pick">
-                <Trans>Deploy here</Trans>
+                <Trans>Publish here</Trans>
               </Button>
               <Button
                 size="sm"

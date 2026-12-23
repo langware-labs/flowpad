@@ -258,7 +258,9 @@ async def handle_request(
 
     # Entity files of a remote entity are written through: an upload goes to the hub AND the
     # local cache (whoever opens the entity reads it from the hub, possibly while this box is
-    # off). Every other hub-bound request never reaches this function (``route_to_hub``).
+    # off). Every other hub-bound request never reaches this function (``route_to_hub``), and an
+    # agent edited in its author's folder here is sent by its next publish.
+    from flow_sdk.builtin.asset_publishing import is_edited_here
     from flow_sdk.cloud_client.shared.errors import HubError
     from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
     from flow_sdk.server.routes._hub_reflect import REFLECT_CONTINUE_LOCAL, _reflect_fs_to_hub, should_reflect_to_hub
@@ -266,7 +268,11 @@ async def handle_request(
     entity_for_reflect = kwargs.get("self")
     if entity_for_reflect is None and request_info.auth_result is not None:
         entity_for_reflect = request_info.auth_result.target
-    if a.action_name == "fs" and should_reflect_to_hub(entity_for_reflect, True, "fs"):
+    if (
+        a.action_name == "fs"
+        and should_reflect_to_hub(entity_for_reflect, True, "fs")
+        and not await is_edited_here(entity_for_reflect)
+    ):
         try:
             mirrored = await _reflect_fs_to_hub(
                 BuiltinEntityType(entity_for_reflect.type), entity_for_reflect.id, request_info.sub_path

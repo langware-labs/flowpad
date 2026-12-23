@@ -214,7 +214,8 @@ async def _share_dependencies(ctx: DeployContext) -> None:
 
 async def _continuable(ctx: DeployContext) -> list["Deployment"]:
     """This project's placements with the same main agent on the provider and in the environment this deploy names.
-    A placement of another agent (or of none) is never one of them, nor is one person's copy of a private template.
+    A placement of another agent (or of none) is never one of them, nor is one person's copy of a private template,
+    nor one that others use differently: publishing Shared beside a private deployment leaves that one as it is.
 
     On the person's own machine (``node_id``): the placement already on it, else one planned for an own machine and on
     none yet (a deploy refused or taken back). Naming any other would put it there."""
@@ -225,6 +226,7 @@ async def _continuable(ctx: DeployContext) -> list["Deployment"]:
     node_id = ctx.mode_fields.get("node_id")
     provider = ComputeProviderType.USER_MACHINE.value if node_id else ctx.provider or DEFAULT_CLOUD_PROVIDER
     environment = ctx.environment or DEFAULT_CLOUD_ENVIRONMENT
+    mode = ctx.mode_fields.get("agent_mode")
     rows = [
         row
         for row in await Deployment.get_all({"match": {"parent_type_id": str(ctx.project.typeid)}})
@@ -232,6 +234,7 @@ async def _continuable(ctx: DeployContext) -> list["Deployment"]:
         and (row.environment or DEFAULT_ENVIRONMENT) == environment
         and row.main_agent_id == _main_typeid(ctx)
         and not row.template_deployment_id
+        and (mode is None or row.agent_mode == mode)
     ]
     if node_id:
         return [r for r in rows if r.compute_node_id == node_id] or [r for r in rows if r.compute_node_id is None]
@@ -527,6 +530,29 @@ async def _start_machine(ctx: DeployContext) -> Optional[str]:
     return _UPGRADE_WAITS if (answer.get("deployment") or {}).get("pending_upgrade") else None
 
 
+async def _start(ctx: DeployContext) -> Optional[str]:
+    said = await _start_machine(ctx)
+    await _answer_channels(ctx)
+    return said
+
+
+async def _answer_channels(ctx: DeployContext) -> None:
+    """The channels connected before the agent was published are answered from where it now runs — unless it answers
+    them on this computer already. The deployment stands either way: a channel left behind is logged, and is moved
+    from its own page."""
+    from flow_sdk.builtin.agent_serve import running_deployments  # noqa: PLC0415
+
+    if ctx.agent is None:
+        return
+    if any(str(d.main_agent_id or "") == str(ctx.agent.typeid) for d in await running_deployments()):
+        return
+    for channel in await ctx.agent.channels():
+        try:
+            await channel.answer_from(str(ctx.deployment.id))
+        except Exception:  # noqa: BLE001 -- said above
+            logger.warning("channel %s still delivers where it did", channel.id, exc_info=True)
+
+
 #: First, only when the person asked for it and the project's checkout has something to commit or push.
 COMMIT_STEP = DeployStep(
     "commit", "Commit and push your changes", lambda ctx: ctx.project.commit_and_push(), inline=True
@@ -542,7 +568,8 @@ DEPLOYMENT_STEPS = [
     DeployStep("monitor_key", "Make the read-only cloud key", _make_monitor_key, inline=True),
     # The gate: a missing blocking item refuses the deploy before a machine is paid for; a missing secret warns.
     DeployStep("readiness", "Check what it needs", _check_readiness, inline=True),
-    DeployStep("machine", "Start a machine", _start_machine),
+    # A private deployment starts none: its people's machines start when they come.
+    DeployStep("machine", "Make it available", _start),
 ]
 
 

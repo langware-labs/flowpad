@@ -303,6 +303,8 @@ async def set_place_override(agent: "Agent", deployment_id: str, field: str, val
     deployment = await _require_place(agent, deployment_id)
     if field not in PLACE_OVERRIDABLE_FIELDS:
         raise PlaceError(f"{field!r} cannot be overridden per place; one of {', '.join(PLACE_OVERRIDABLE_FIELDS)}")
+    if value is not None and field in agent.enforced_harness():
+        raise PlaceError(f"{agent.display_name} enforces its {field}: change it on the agent", status_code=409)
     if value is not None:
         if field == "mcp_servers":
             if not isinstance(value, list) or not all(isinstance(v, str) and v.strip() for v in value):

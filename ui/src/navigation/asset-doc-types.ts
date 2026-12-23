@@ -110,7 +110,7 @@ export interface ProjectLandingPage {
 export const PROJECT_LANDING_PAGES: Record<string, ProjectLandingPage> = {
   [AssetMode.PROJECT_HOME]: { label: msg`Home`, underProjectDock: false },
   [AssetMode.PROJECT_SETUP]: { label: msg`Project setup`, underProjectDock: true },
-  [AssetMode.PROJECT_DEPLOYMENTS]: { label: msg`Deployments`, underProjectDock: true },
+  [AssetMode.PROJECT_DEPLOYMENTS]: { label: msg`Published`, underProjectDock: true },
   [AssetMode.PROJECT_PEOPLE]: { label: msg`People`, underProjectDock: true },
 };
 

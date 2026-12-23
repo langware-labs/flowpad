@@ -1,6 +1,6 @@
 /**
- * The agent's Auto-launch tab: it reads `public_deployments` from the hub and shows the saved settings,
- * the open link and each visitor's machine; an unpublished agent is told to publish first.
+ * Managing a shared agent: it reads `public_deployments` from the hub and shows the saved settings, the open link and
+ * each visitor's machine.
  */
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -14,18 +14,9 @@ vi.mock('@src/components/llm-endpoints/use-llm-endpoints', () => ({
 
 const { Agent, cloudManager, dataManager } = await import('@sdk');
 const { AgentAutoLaunchTab } = await import('@src/components/assets/editor/agent-profile/AgentAutoLaunchTab');
-type AgentVersionState = import('@sdk').AgentVersionState;
 
 const AGENT_ID = '11111111-2222-4333-8444-555555555555';
 const HUB = 'https://staging.flowpad.ai';
-const PUBLISHED: AgentVersionState = {
-  published: true,
-  published_commit: 'deadbeef',
-  has_repo: true,
-  pending_changes: 0,
-};
-const UNPUBLISHED: AgentVersionState = { published: false, published_commit: '', has_repo: true, pending_changes: 1 };
-
 const PAYLOAD = {
   settings: {
     allow_visitor_deployment: true,
@@ -95,9 +86,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const tab = (version: AgentVersionState) => (
-  <AgentAutoLaunchTab agent={new Agent({ id: AGENT_ID, name: 'q' })} version={version} />
-);
+const tab = () => <AgentAutoLaunchTab agent={new Agent({ id: AGENT_ID, name: 'q' })} />;
 
 /** Opens a line's ⋯ menu. */
 const rowMenu = (row: HTMLElement) => {
@@ -121,7 +110,7 @@ describe('AgentAutoLaunchTab', () => {
       { id: 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee', name: 'Read only', enabled: true, isAllowedAction: () => false },
       { id: 'cccccccc-bbbb-4ccc-8ddd-eeeeeeeeeeee', name: 'Switched off', enabled: false, isAllowedAction: () => true },
     ];
-    render(tab(PUBLISHED));
+    render(tab());
     fireEvent.click(await screen.findByTestId('agent-invite-edit-settings'));
     const picker = screen.getByTestId('agent-autolaunch-source');
     expect(picker).toHaveTextContent('Begin School budget');
@@ -129,14 +118,8 @@ describe('AgentAutoLaunchTab', () => {
     expect(picker).not.toHaveTextContent('Switched off');
   });
 
-  it('asks to publish first, and reads nothing, for an unpublished agent', () => {
-    render(tab(UNPUBLISHED));
-    expect(screen.getByTestId('agent-autolaunch-unpublished')).toHaveTextContent('Publish the agent first');
-    expect(urls).toEqual([]);
-  });
-
   it('shows the saved settings and every visitor box', async () => {
-    render(tab(PUBLISHED));
+    render(tab());
 
     expect(await screen.findByTestId('agent-autolaunch-allow')).toHaveAttribute('data-state', 'checked');
     expect(screen.getByTestId('agent-autolaunch-consent')).toHaveTextContent(/Git history.*email addresses/);
@@ -167,7 +150,7 @@ describe('AgentAutoLaunchTab', () => {
   });
 
   it('an unused code has only Revoke to offer', async () => {
-    render(tab(PUBLISHED));
+    render(tab());
     const unused = await screen.findByTestId('agent-invite-unused');
     expect(unused).toHaveTextContent('••••ZZZZ');
     expect(unused).toHaveTextContent('Not used yet');
@@ -175,7 +158,7 @@ describe('AgentAutoLaunchTab', () => {
   });
 
   it('renames an invite on blur through rename_public_code', async () => {
-    render(tab(PUBLISHED));
+    render(tab());
     const [name] = await screen.findAllByTestId('agent-invite-name');
     fireEvent.change(name, { target: { value: 'Amit' } });
     fireEvent.blur(name);
@@ -184,7 +167,7 @@ describe('AgentAutoLaunchTab', () => {
   });
 
   it("a machine's menu says whether it takes IT messages, and one click flips it", async () => {
-    render(tab(PUBLISHED));
+    render(tab());
     const rows = await screen.findAllByTestId('agent-autolaunch-deployment');
     fireEvent.keyDown(screen.getByTestId('agent-invite-more'), { key: 'Enter' });
     expect(await screen.findByTestId('it-message-send-open')).toHaveTextContent('Send IT message');

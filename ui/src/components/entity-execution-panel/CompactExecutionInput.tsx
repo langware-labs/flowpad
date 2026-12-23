@@ -78,8 +78,6 @@ interface CompactExecutionInputProps {
    * behaviour. Pass false for a composer that must always open empty.
    */
   saveDraft?: boolean;
-  /** Put the cursor here when it opens, unless the person is already typing somewhere else. */
-  focusOnOpen?: boolean;
   /**
    * Which conversation the draft belongs to — a process id, or a surface
    * identity for a panel that may not have a process yet. Without it there is
@@ -119,7 +117,6 @@ export function CompactExecutionInput({
   history,
   animateEnqueue = false,
   saveDraft = true,
-  focusOnOpen = false,
   draftScope,
   handleRef,
 }: CompactExecutionInputProps) {
@@ -145,11 +142,6 @@ export function CompactExecutionInput({
     }),
     [],
   );
-
-  useEffect(() => {
-    const typing = document.activeElement?.closest('input, textarea, [contenteditable="true"]');
-    if (focusOnOpen && !disabled && !typing) taRef.current?.focus({ preventScroll: true });
-  }, [focusOnOpen, disabled]);
 
   // Persist as the text changes, NOT on unmount: a reload runs no React
   // cleanup, so a draft saved only on the way out would survive navigation and
