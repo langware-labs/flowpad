@@ -201,8 +201,8 @@ PENDING_USER_INPUT_KEY = "pending_user_input"
 #: The background work a worker's last ``Stop`` hook said is still running.
 BACKGROUND_TASKS_KEY = "background_tasks"
 _LAUNCH_WATCHES: set = set()  # keeps watcher tasks alive
-# Gap between typing and Enter for TUIs that don't submit on paste (codex/copilot);
-# mirrors Shell.write_then_submit's submit_delay. claude submits on paste → no gap.
+# Gap between typing and Enter for TUIs that don't submit on paste (claude/codex/copilot);
+# mirrors Shell.write_then_submit's submit_delay. A vendor that submits on paste gets no gap.
 _PTY_SUBMIT_SETTLE_S = 0.4
 
 # Classification threshold (nothing waits on this): a worker that exits less
@@ -4603,10 +4603,10 @@ class AgenticProcess(Entity):
             if isinstance(staged, ApiFailResponse):
                 return staged
         if await self._is_live_pty():
-            # Rich TUIs (codex/copilot, ``pty_submits_on_paste=False``) treat an
+            # Rich TUIs (``pty_submits_on_paste=False``: claude, codex, copilot) treat an
             # Enter glued to the just-typed text as literal input and never
-            # submit — the input box must settle first. claude submits on paste,
-            # so it needs no gap. Same per-vendor trait ``write_then_submit`` uses.
+            # submit — the input box must settle first. Same per-vendor trait
+            # ``write_then_submit`` uses.
             if not self.driver.pty_submits_on_paste:
                 await asyncio.sleep(_PTY_SUBMIT_SETTLE_S)
             turn_cut.note_press(str(self.shell_id))
@@ -4680,7 +4680,8 @@ class AgenticProcess(Entity):
     async def send(self, data: str | bytes) -> None:
         """Write text or raw bytes to the live PTY stdin.
 
-        - str: sent via shell.write() (bracketed paste + \\r)
+        - str: submitted as a prompt — ``shell.write()`` (text + \\r in one write), or
+          ``shell.write_then_submit()`` (a discrete Enter) for a vendor that does not submit on paste
         - bytes: sent directly to the PTY without modification (use for control
           sequences like b"\\x1b" where appending \\r would break the intent)
 
@@ -4691,8 +4692,10 @@ class AgenticProcess(Entity):
             raise ValueError("No shell linked — call start_pty() first")
         if isinstance(data, bytes):
             await shell.write_raw(data)
-        else:
+        elif self.driver.pty_submits_on_paste:
             await shell.write(data)
+        else:
+            await shell.write_then_submit(data)
 
     async def stream_transcript(self, timeout: float = 300, poll_interval: float = 0.2):
         """Async-iterate JSONL transcript entries as the worker writes them.
@@ -5672,10 +5675,9 @@ class AgenticProcess(Entity):
                     if wm_descriptor is not None:
                         await self._persist_transcript_session_id(wm_descriptor)
 
-                    # Route the message into the PTY worker. claude submits a
-                    # paste with a trailing \r fine; copilot / codex TUIs treat
-                    # it as literal text and need the discrete paste-settle-Enter
-                    # path — a per-vendor trait owned by the driver.
+                    # Route the message into the PTY worker. A TUI that does not submit a
+                    # paste with a trailing \r (claude, codex, copilot) needs the discrete
+                    # paste-settle-Enter path — a per-vendor trait owned by the driver.
                     submits_on_paste = self.driver.pty_submits_on_paste
                     # ``needs_initial_type``: the nudge loop must TYPE the message
                     # before pressing Enter (copilot/codex cold start, whose CLI

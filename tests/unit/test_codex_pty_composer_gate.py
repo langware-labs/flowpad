@@ -594,7 +594,7 @@ class _HangShell:
         self.submitted.append(text)
         self._land_user_row(text)
 
-    async def write_then_submit(self, text: str) -> None:  # pragma: no cover - claude uses write()
+    async def write_then_submit(self, text: str) -> None:
         self.submitted.append(text)
         self._land_user_row(text)
 
@@ -617,7 +617,7 @@ class _NeverReadyDriver:
 
     name = "claude"
     pty_composer_ready_pattern = re.compile(r"THIS_MARKER_NEVER_APPEARS_IN_OUTPUT")
-    pty_submits_on_paste = True  # claude contract: single paste-with-Enter write
+    pty_submits_on_paste = False  # claude contract: text, settle, discrete Enter
 
     def transcript_descriptor(self, proc):
         raise NotImplementedError  # force the transcript_path fallback
