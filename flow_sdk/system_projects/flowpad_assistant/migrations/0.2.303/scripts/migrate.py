@@ -1,4 +1,4 @@
-"""0.2.302 — an authored message channel states its capabilities.
+"""0.2.303 — an authored message channel states its capabilities.
 
 Runs once on upgrade: ``migration_2026_12_channel_capabilities``. The loader now refuses a message channel
 class with no ``capabilities`` value; without this pass a channel written in a project before this release

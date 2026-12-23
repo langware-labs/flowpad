@@ -4284,7 +4284,6 @@ msgid "Add statement"
 msgstr "Add statement"
 
 #: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
-#: src/components/milkdown-editor/plugins/fence-render/renderers/lw.ts
 msgid "Add statement here"
 msgstr "Add statement here"
 
@@ -11017,6 +11016,10 @@ msgstr "Could not open setup"
 #: src/components/entity-execution-panel/useOpenSkill.ts
 msgid "Could not open skill"
 msgstr "Could not open skill"
+
+#: src/components/footer/BrowserChip.tsx
+msgid "Could not open the browser"
+msgstr "Could not open the browser"
 
 #: src/navigation/NavigationActions.ts
 msgid "Could not open the chat"
@@ -19790,6 +19793,10 @@ msgstr "It shows up in Runs as a test."
 #: src/components/helpdesk/AddHelpdeskDialog.tsx
 msgid "It was added as an ordinary package instead, so agents can still read it. Remove it if that is not what you wanted."
 msgstr "It was added as an ordinary package instead, so agents can still read it. Remove it if that is not what you wanted."
+
+#: src/components/footer/BrowserChip.tsx
+msgid "it was given a tab there"
+msgstr "it was given a tab there"
 
 #: src/components/credentials-view/SecretVaultPanel.tsx
 msgid "It was not written."
