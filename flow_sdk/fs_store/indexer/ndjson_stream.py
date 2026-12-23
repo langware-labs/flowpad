@@ -40,10 +40,10 @@ import asyncio
 import json
 import logging
 from dataclasses import asdict
-from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from flow_sdk.fs_store.fs_ref import FSRef
+from flow_sdk.fs_store.fs_ref.base import ResolvedPath
 from flow_sdk.fs_store.indexer.progress_table import ErrorSample, IndexProgressTable, TypeProgressRow
 from flow_sdk.fs_store.record_types import RecordType
 
@@ -122,7 +122,7 @@ def fsref_from_candidate(c: dict[str, Any]) -> FSRef:
     # type_id is not on the wire: no walker or root in the indexer tree ever sets
     # a non-default one, so FSRef's own default is the only value it can take.
     return FSRef(
-        Path(c["path"]),
+        ResolvedPath(c["path"]),  # the producer's ``FSRef.path``: never resolved again on the loop
         record_type=rt,
         scope=c.get("scope") or None,
         project_id=c.get("project_id") or None,

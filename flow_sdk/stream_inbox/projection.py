@@ -1099,12 +1099,17 @@ async def recompute_thread_projection(thread_id: str, *, thread=None, notify: bo
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
     from flow_sdk.builtin.message_thread import MessageThread  # noqa: PLC0415
     from flow_sdk.core.entity.projected_fields import PROJECTION_SENTINEL  # noqa: PLC0415
+    from flow_sdk.db import get_db_driver  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryOp  # noqa: PLC0415
 
     if thread is None:
         thread = await MessageThread.get_one({"id": thread_id})
     if thread is None:
         return
-    count = len(await FlowMessage.get_all({"match": {"thread_id": thread_id}}, hydrate=False))  # ids only
+    # The ids, counted in SQL: building every message of the thread to count it froze the loop
+    # on each placed message (FLOWPAD-2438).
+    in_thread = ExpressionNode(op=QueryOp.EQ, operands=["thread_id", thread_id])
+    count = len(await get_db_driver().field_values([FlowMessage.get_type()], "id", in_thread))
     if not count or thread.message_count == count:
         return  # idempotent early-out — no save, no broadcast
     thread._set_projection("message_count", count, PROJECTION_SENTINEL)
@@ -1166,6 +1171,7 @@ async def reconcile_source(data_source_id: str, *, limit: int = RECONCILE_BATCH)
     from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
     from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
+    from flow_sdk.db import get_db_driver  # noqa: PLC0415
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
     source = await DataSource.get_one({"id": data_source_id})
@@ -1189,17 +1195,19 @@ async def reconcile_source(data_source_id: str, *, limit: int = RECONCILE_BATCH)
     )
     if not items:
         return 0
-    existing = await FlowMessage.get_all(
-        QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["source_item_id", [str(i.id) for i in items]])),
-        hydrate=False,  # placement check reads ids only
-    )
-    placed = {str(m.source_item_id) for m in existing}
+    # The placement check reads two stored fields in SQL, never a message: building every placed
+    # message of the batch froze the loop on each sweep (FLOWPAD-2438).
+    driver = get_db_driver()
+    of_batch = ExpressionNode(op=QueryOp.IN, operands=["source_item_id", [str(i.id) for i in items]])
+    placed = {str(v) for v in await driver.field_values([FlowMessage.get_type()], "source_item_id", of_batch)}
     # Placed but missing EVENT time — legacy rows from before ``sent_at``
     # existed (or a drifted stamp cleared by hand). Re-projecting them runs
     # the convergent heal, which is what makes a plain reindex fix mis-dated
     # data "as is" — no bespoke migration, this sweep runs after every sync.
+    no_sent_at = ExpressionNode(op=QueryOp.IS_NULL, operands=["sent_at"])
+    unstamped_batch = ExpressionNode(op=QueryOp.AND, operands=[of_batch, no_sent_at])
     unstamped = {
-        str(m.source_item_id) for m in existing if getattr(m, "sent_at", None) is None and str(m.source_item_id or "")
+        str(v) for v in await driver.field_values([FlowMessage.get_type()], "source_item_id", unstamped_batch) if str(v)
     }
     beside = await _placed_beside([i for i in items if str(i.id) not in placed], source)
     placed.update(beside)

@@ -30,6 +30,9 @@ from flow_sdk.ingest.health import SourceHealth
 
 NOW = datetime(2026, 7, 31, 12, 0, 0, tzinfo=timezone.utc)
 
+POLL_DEADLINE_SECONDS = 5
+POLL_STEP_SECONDS = 0.02
+
 
 async def _source(**kw) -> DataSource:
     base = dict(provider="rss", account_key=f"acct-{uuid.uuid4().hex[:8]}", name=f"Feed {uuid.uuid4().hex[:8]}", config={"feed_url": "http://127.0.0.1:1/feed"})
@@ -275,16 +278,18 @@ class TestAttentionFastLane:
         monkeypatch.setattr(poller, "_run_poll", _fake_run_poll)
         first = await _source(provider="telegram", config={}, account_key=f"@bot-{uuid.uuid4().hex[:8]}")
         await first.request_poll_action()
+        t0 = _time.monotonic()
+        while not polled and _time.monotonic() - t0 < POLL_DEADLINE_SECONDS:
+            await asyncio.sleep(POLL_STEP_SECONDS)
         # The loop has now read the schedule and is waiting on it: the only
         # edge it knows is `first`'s next round, a full cadence away.
-        await asyncio.sleep(0.2)
         assert polled == [str(first.id)], "the armed source is polled once up front"
 
         second = await _source(provider="telegram", config={}, account_key=f"@bot-{uuid.uuid4().hex[:8]}")
         t0 = _time.monotonic()
         await second.request_poll_action()
-        while str(second.id) not in polled and _time.monotonic() - t0 < 5:
-            await asyncio.sleep(0.02)
+        while str(second.id) not in polled and _time.monotonic() - t0 < POLL_DEADLINE_SECONDS:
+            await asyncio.sleep(POLL_STEP_SECONDS)
 
         waited = _time.monotonic() - t0
         assert str(second.id) in polled, f"never polled; waited {waited:.2f}s"

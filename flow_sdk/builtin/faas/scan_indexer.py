@@ -124,7 +124,8 @@ async def _project_nodes(nodes, entity_type: EntityType, simple: str, full: str)
         _node, rid, path = candidate
         return et, rid, path
 
-    decisions = await asyncio.to_thread(resolve_collisions, resolved, preload.occurrences, _live_identity)
+    stored = await asyncio.to_thread(preload.stored_occurrences)
+    decisions = await asyncio.to_thread(resolve_collisions, resolved, stored, _live_identity)
     decision_by_id = {item.entity_id: item for item in decisions}
     duplicates = {
         (item.entity_id, path)
