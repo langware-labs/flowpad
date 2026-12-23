@@ -152,7 +152,9 @@ def scan_declared(info: TypeInfo, root: Path, root_type: str) -> AssetScanResult
             continue
         if walk.anywhere:
             if isinstance(shape, Folder) and shape.main and root.name.lower() != shape.main.lower():
-                if not os.path.isfile(os.path.join(root, shape.main)):
+                # ``Path.is_file``, not ``os.path.isfile``: a folder this user cannot enter raises
+                # its EACCES to the caller instead of reading as a folder without the document.
+                if not (root / shape.main).is_file():
                     continue
             entries = [root] if isinstance(shape, Folder) else directory_candidates(root, shape, recursive=False)
             for entry in entries:

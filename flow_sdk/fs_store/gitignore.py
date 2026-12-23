@@ -34,10 +34,10 @@ from __future__ import annotations
 
 import os
 import stat
+from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Sequence, Tuple
 
-from flow_sdk.config import SYSTEM_PROJECTS_DIRNAME, _running_system_projects_root
 from flow_sdk.fs_store.ignore_rules import FLOWIGNORE, GITIGNORE, IgnoreFile, read_ignore_file
 
 # Hardcoded fast-path. Match by basename. Skipped without consulting any
@@ -201,6 +201,17 @@ def push_gitignore(stack: GitignoreStack, dir_path: Path) -> int:
 _Chain = Tuple[Tuple[str, IgnoreFile], ...]
 
 
+_SYSTEM_PROJECTS_DIRNAME = "system_projects"
+
+
+@lru_cache(maxsize=1)
+def _running_system_projects_root() -> str:
+    """This install's resolved ``system_projects`` folder. Found from this file, not from
+    ``flow_sdk.config``: the asset library must load without the application's settings."""
+    package_dir = Path(__file__).resolve().parents[1]
+    return os.path.normcase(os.path.realpath(package_dir / _SYSTEM_PROJECTS_DIRNAME))
+
+
 def _is_running_system_projects_root(folder: str) -> bool:
     """True when ``folder`` is this running SDK install's ``system_projects`` directory.
 
@@ -208,7 +219,7 @@ def _is_running_system_projects_root(folder: str) -> bool:
     installation (e.g. a workspace or QA worktree ``.flowignore``) never hides
     Flowpad's own shipped system assets, while other checkouts still obey ancestor rules.
     """
-    if os.path.basename(folder) != SYSTEM_PROJECTS_DIRNAME:
+    if os.path.basename(folder) != _SYSTEM_PROJECTS_DIRNAME:
         return False
     try:
         return os.path.normcase(os.path.realpath(folder)) == _running_system_projects_root()
