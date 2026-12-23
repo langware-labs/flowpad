@@ -6,9 +6,9 @@
  *
  * The live versions come from LEGAL_INDEX_URL, read once at launch. A user is
  * asked when there is no acceptance, or when a document's sha256 differs from the
- * accepted one AND the document is dated on or after the day the user accepted
- * (an older document, e.g. a rolled-back server, never asks). An index with a
- * document dated in the future is ignored. A network problem never blocks a user
+ * accepted one AND its version is newer than the accepted version (an older one,
+ * e.g. a rolled-back server, never asks; the date it was written is irrelevant).
+ * An index with a document dated in the future is ignored. A network problem never blocks a user
  * who already accepted: the versions fall back to the last ones read, then to BUNDLED.
  *
  * Dependencies are injected so this is unit-testable (main.js is not).
@@ -31,6 +31,15 @@ const VERSION_RE = /^(\d{4}-\d{2}-\d{2})\.(\d+)$/;
 function parseVersion(v) {
   const m = typeof v === 'string' ? VERSION_RE.exec(v) : null;
   return m ? { date: m[1], n: Number(m[2]) } : null;
+}
+
+/** True when version `a` is strictly newer than `b`: the date first, then N as a number. */
+function isNewer(a, b) {
+  const pa = parseVersion(a);
+  const pb = parseVersion(b);
+  if (!pa) return false;
+  if (!pb) return true;
+  return pa.date !== pb.date ? pa.date > pb.date : pa.n > pb.n;
 }
 
 /** The 'YYYY-MM-DD' a version carries. */
@@ -58,19 +67,18 @@ function pickDocuments(index, now = new Date()) {
   return out;
 }
 
-/** Is `state` an acceptance record (every document accepted, with its sha256 and the day of acceptance)? */
+/** Is `state` an acceptance record (every document accepted, with its version and sha256)? */
 function acceptedVersions(state) {
-  const ok = state && typeof state.acceptedAt === 'string' && /^\d{4}-\d{2}-\d{2}/.test(state.acceptedAt)
+  const ok = state && typeof state.acceptedAt === 'string'
     && DOCS.every((n) => state[n] && parseVersion(state[n].version) && typeof state[n].sha256 === 'string');
   return ok ? state : null;
 }
 
-/** Must the window be shown? A changed document asks only when it is dated on or after the day of acceptance. */
+/** Must the window be shown? A document that changed (sha256) AND is newer than the accepted version asks. */
 function needsAcceptance(state, current) {
   const accepted = acceptedVersions(state);
   if (!accepted) return true;
-  const acceptedDay = accepted.acceptedAt.slice(0, 10);
-  return DOCS.some((n) => current[n].sha256 !== accepted[n].sha256 && versionDate(current[n].version) >= acceptedDay);
+  return DOCS.some((n) => current[n].sha256 !== accepted[n].sha256 && isNewer(current[n].version, accepted[n].version));
 }
 
 function readJson(readFile, file) {
@@ -148,4 +156,4 @@ async function showEulaWindow({ ipcMain, win, loadEula, loadSplash }, current) {
   return agreed;
 }
 
-module.exports = { LEGAL_INDEX_URL, fetchLegalIndex, showEulaWindow, BUNDLED, parseVersion, pickDocuments, needsAcceptance, createEulaGate };
+module.exports = { LEGAL_INDEX_URL, fetchLegalIndex, showEulaWindow, BUNDLED, parseVersion, isNewer, pickDocuments, needsAcceptance, createEulaGate };

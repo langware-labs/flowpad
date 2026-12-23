@@ -1158,7 +1158,7 @@ async function updateDesktopBeforeEngineInstall(reason) {
 // ----------------------------------------------------------------------------
 // EULA gate. The backend and the app UI do not start until the user clicks "I Agree" in
 // eula.html (the desktop update check in startApp() runs before it). The user is asked
-// when there is no acceptance, or when the EULA or the Privacy Policy is newer than the
+// when there is no acceptance, or when the Terms of Use, the EULA or the Privacy Policy changed and is newer than the
 // accepted one; the versions come from langware.ai/legal/index.json, read once here
 // (eula-gate.js has the rules).
 // ----------------------------------------------------------------------------

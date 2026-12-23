@@ -58,7 +58,7 @@ function rig({ fetched = LIVE, state, known, answer = true } = {}) {
   r = rig({ state: accepted('2026-10-05.1', '2026-11-24.1') });
   eq([await r.gate(), r.shown.length], [true, 0], 'same documents: no window');
 
-  // A changed document dated on/after the acceptance day → window (each of the three; same day counts).
+  // A changed document with a newer version → window (each of the three).
   const later = entry('2026-12-02.1');
   for (const [what, fetched] of [['eula', index(later, entry('2026-11-24.1'))], ['privacy', index(entry('2026-10-05.1'), later)],
     ['terms', index(entry('2026-10-05.1'), entry('2026-11-24.1'), later)], ['same day', index(entry('2026-12-01.2'), entry('2026-11-24.1'))]]) {
@@ -80,8 +80,15 @@ function rig({ fetched = LIVE, state, known, answer = true } = {}) {
   await r.gate();
   eq(r.shown[0], BUNDLED, 'future document, first run: the bundled documents are shown');
   eq(pickDocuments(index(entry('2026-12-20.1'), entry('2026-11-24.1')), new Date('2026-12-19T00:00:00Z')) !== null, true, 'tomorrow is allowed');
-  r = rig({ state: accepted('2099-01-01.1', '2026-11-24.1', '2026-11-24.1', '2026-12-10T00:00:00.000Z'), fetched: index(entry('2026-12-15.1'), entry('2026-11-24.1')) });
-  eq([await r.gate(), r.shown.length], [true, 1], 'accepted a future version before: the real, later document asks again');
+  // A newer version dated BEFORE the day the user accepted is still asked (its date is the day it was written, not the day it went live).
+  r = rig({ state: accepted('2026-10-05.1', '2026-11-24.1', '2026-11-24.1', '2026-12-24T10:00:00.000Z'), fetched: index(entry('2026-12-15.1'), entry('2026-11-24.1')) });
+  eq([await r.gate(), r.shown.length], [true, 1], 'newer version dated before the acceptance day: window');
+  // The bundled (older) documents accepted offline on Jan 20; a newer EULA written earlier (Dec 10) goes live the next day.
+  r = rig({ state: accepted('2026-10-05.1', '2026-11-24.1', '2026-11-24.1', '2027-01-20T10:00:00.000Z'), fetched: index(entry('2026-12-10.1'), entry('2026-11-24.1')) });
+  eq([await r.gate(), r.shown.length], [true, 1], 'accepted the bundled documents later than a newer one was written: window');
+  // A clock that was ahead at acceptance (2030) does not hide a later real document.
+  r = rig({ state: accepted('2026-10-05.1', '2026-11-24.1', '2026-11-24.1', '2030-01-01T00:00:00.000Z'), fetched: index(entry('2026-12-18.1'), entry('2026-11-24.1')) });
+  eq([await r.gate(), r.shown.length], [true, 1], 'clock was ahead at acceptance: window');
 
   // An old-format record (no terms, or no acceptedAt) is not an acceptance.
   r = rig({ state: { eula: entry('2026-10-05.1'), privacy: entry('2026-11-24.1'), acceptedAt: '2026-12-01T10:00:00.000Z' } });
