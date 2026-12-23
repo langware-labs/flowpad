@@ -1347,10 +1347,7 @@ async def _index_system_project_markdowns(projects: list[Project]) -> None:
         root = Path(mount)
         base = root / "docs"
         if base.is_dir():
-            from flow_sdk.request_context.foreground import yield_to_foreground  # noqa: PLC0415
-
             for md_path in base.rglob("*.md"):
-                await yield_to_foreground()
                 try:
                     # Resolve id READ-ONLY (frontmatter id, else stable
                     # uuid5(path)) — extract_markdown requires it since capsule
@@ -1376,7 +1373,6 @@ async def _index_system_project_markdowns(projects: list[Project]) -> None:
                     # the single upsert — avoids a redundant second save() per
                     # file just to flip the flag (include_system filters rely on it).
                     object.__setattr__(rec, "system", True)
-                    await yield_to_foreground()
                     entity = await Entity.from_record(rec, notify=False)
                     # ``from_record`` deliberately suppresses the DB→disk store
                     # path, including its normal FTS upsert. System markdowns
@@ -1400,16 +1396,9 @@ async def _index_system_project_markdowns(projects: list[Project]) -> None:
 
     if fts_entries:
         try:
-            from flow_sdk.request_context.foreground import yield_to_foreground  # noqa: PLC0415
-
             driver = get_db_driver()
             if hasattr(driver, "fts_upsert"):
-                # Chunk FTS writes so background startup indexing never holds
-                # SQLite's writer lock across all shipped docs in one shot.
-                _fts_chunk = 8
-                for start in range(0, len(fts_entries), _fts_chunk):
-                    await yield_to_foreground()
-                    await driver.fts_upsert(fts_entries[start : start + _fts_chunk])
+                await driver.fts_upsert(fts_entries)
         except Exception as e:
             logging.debug(f"[bootstrap] failed to index system markdown search content: {e}")
 
@@ -1425,9 +1414,6 @@ async def index_system_content() -> None:
     threshold. Every step is idempotent; each is best-effort so one failure
     doesn't abort the rest.
     """
-    from flow_sdk.request_context.foreground import mark_background_task, yield_to_foreground  # noqa: PLC0415
-
-    mark_background_task()
     try:
         await init_db()
         user = await get_or_create_local_user()
@@ -1435,30 +1421,24 @@ async def index_system_content() -> None:
     except Exception:
         logging.exception("[startup-index] base entities unavailable; skipping system content index")
         return
-
     system_projects: list[Project] = []
     try:
-        await yield_to_foreground()
         system_projects = await _ensure_system_projects(desktop_user=user)
     except Exception as e:
         logging.warning(f"[startup-index] Failed to ensure system projects (non-fatal): {e}")
     try:
-        await yield_to_foreground()
         await _reap_protected_path_projects()
     except Exception as e:
         logging.warning(f"[startup-index] Failed to reap mount-root project (non-fatal): {e}")
     try:
-        await yield_to_foreground()
         await _seed_project_namespaces()
     except Exception as e:
         logging.warning(f"[startup-index] Failed to seed project namespaces (non-fatal): {e}")
     try:
-        await yield_to_foreground()
         await _index_system_project_markdowns(system_projects)
     except Exception as e:
         logging.warning(f"[startup-index] Failed to index system markdowns (non-fatal): {e}")
     try:
-        await yield_to_foreground()
         compute_node = await get_or_create_local_compute_node(local_project=project, desktop_user=user)
         await compute_node._index_system_assets()
     except Exception as e:
@@ -1468,13 +1448,11 @@ async def index_system_content() -> None:
     # the not-yet-ready index for up to 2.5s — the single biggest cold-bootstrap
     # cost. Here the Welcome doc is already indexed, so it's a cheap lookup.
     try:
-        await yield_to_foreground()
         await create_onboarding_assets(user)
     except Exception as e:
         logging.warning(f"[startup-index] Failed to seed onboarding assets (non-fatal): {e}")
     # Last: it can have thousands of rows to remove, and nothing above waits for it.
     try:
-        await yield_to_foreground()
         await _tidy_project_rows()
     except Exception as e:
         logging.warning(f"[startup-index] Failed to tidy project rows (non-fatal): {e}")

@@ -368,7 +368,7 @@ async def _inventory(worker_type: str) -> tuple[list[Candidate], Any]:
     """
     from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import worker_capability_kind
     from flow_sdk.builtin.capability import Capability
-    from flow_sdk.builtin.llm_endpoint import LLMEndpoint, LLMEndpointKind
+    from flow_sdk.builtin.llm_endpoint import LLMEndpoint
     from flow_sdk.core.status import (
         InstallState,
         harness_install,
@@ -379,14 +379,6 @@ async def _inventory(worker_type: str) -> tuple[list[Candidate], Any]:
         fetch_hub_llm_endpoints,
         get_hub_llm_endpoint,
     )
-    from flow_sdk.request_context.foreground import get_scoped_read_cache
-
-    _cache = get_scoped_read_cache()
-    _canon_kind = worker_capability_kind(worker_type)
-    _cache_key = ("llm_inventory", _canon_kind)
-    if _cache is not None and _cache_key in _cache:
-        cached_candidates, cached_cap = _cache[_cache_key]
-        return list(cached_candidates), cached_cap
 
     spec = driver_api_auth_spec(worker_type)
     if spec is None:
@@ -400,17 +392,7 @@ async def _inventory(worker_type: str) -> tuple[list[Candidate], Any]:
     cap = await Capability.get_by_kind(worker_capability_kind(worker_type))
     bound = get_hub_llm_endpoint()
     endpoints = await fetch_hub_llm_endpoints(cached_only=True)
-    # One SQLite read for both api_key rows and the harness device row instead of two full scans.
-    all_local_endpoints = await LLMEndpoint.get_all()
-    rows = {
-        ep.secret_name: ep
-        for ep in all_local_endpoints
-        if ep.kind == LLMEndpointKind.API_KEY and ep.secret_name
-    }
-    device_row = next(
-        (ep for ep in all_local_endpoints if ep.kind == LLMEndpointKind.DEVICE and ep.harness == worker_type),
-        None,
-    )
+    rows = await LLMEndpoint.key_endpoints()
     # Every status fact comes from the status layer, never re-derived here.
     install = harness_install(worker_type)
     keys = stored_keys()  # one walk of the secret listing, for both views
@@ -424,7 +406,7 @@ async def _inventory(worker_type: str) -> tuple[list[Candidate], Any]:
                 worker_type,
                 install,
                 login_state(install, spec.has_device_login, cap),
-                device_row,
+                await LLMEndpoint.find_device(worker_type),
             )
         ]
         if spec.has_device_login
@@ -443,9 +425,6 @@ async def _inventory(worker_type: str) -> tuple[list[Candidate], Any]:
             else Candidate(c.endpoint, c.source.ineligible(why, LLMSourceRefusal.NOT_INSTALLED))
             for c in candidates
         ]
-    if _cache is not None:
-        _cache[_cache_key] = (list(candidates), cap)
-        _cache[("device_tiers", worker_type)] = dict(device_row.tiers or {}) if device_row is not None else {}
     return candidates, cap
 
 
@@ -506,18 +485,10 @@ async def resolve_constraint(scope: LLMScope) -> Constraint | None:
         )
 
     from flow_sdk.builtin.project import Project
-    from flow_sdk.request_context.foreground import get_scoped_read_cache
 
     project = None
     if scope.project_id:
-        _cache = get_scoped_read_cache()
-        _proj_key = ("project_by_id", scope.project_id)
-        if _cache is not None and _proj_key in _cache:
-            project = _cache[_proj_key]
-        else:
-            project = await Project.get_by_id(scope.project_id)
-            if _cache is not None and project is not None:
-                _cache[_proj_key] = project
+        project = await Project.get_by_id(scope.project_id)
     if project is None and scope.owner_typeid:
         # Same fallback the secret resolver uses -- see ``apply_worker_secret_env``.
         try:
@@ -920,25 +891,11 @@ async def check_unchecked_login(worker_type: str) -> None:
     )
     from flow_sdk.builtin.capability import Capability  # noqa: PLC0415
     from flow_sdk.core.status import LoginState, harness_install, login_state  # noqa: PLC0415
-    from flow_sdk.request_context.foreground import get_scoped_read_cache  # noqa: PLC0415
 
-    _cache = get_scoped_read_cache()
-    _canon_kind = worker_capability_kind(worker_type)
-    _check_key = ("unchecked_login", _canon_kind)
-    if _cache is not None and _check_key in _cache:
-        return
     spec = driver_api_auth_spec(worker_type)
     if spec is None or not spec.has_device_login:
-        if _cache is not None:
-            _cache[_check_key] = True
         return
-    cap = await Capability.get_by_kind(_canon_kind)
+    cap = await Capability.get_by_kind(worker_capability_kind(worker_type))
     if cap is None or login_state(harness_install(worker_type), True, cap) is not LoginState.NOT_CHECKED:
-        if _cache is not None:
-            _cache[_check_key] = True
         return
     await cap.refresh_login_state()
-    if _cache is not None:
-        _cache.pop(("llm_inventory", _canon_kind), None)
-        _cache.pop(("capability_by_kind", _canon_kind, None, None), None)
-        _cache[_check_key] = True

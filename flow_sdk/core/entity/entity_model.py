@@ -19,7 +19,6 @@ from typing import (
     Callable,
     ClassVar,
     Dict,
-    Iterator,
     List,
     Literal,
     Optional,
@@ -136,27 +135,6 @@ def suppress_store():
 # genuine create and ``_merge_stored_context_links`` has nothing to read back. Consumed on use: a
 # second fresh instance for the same id in the batch is create-over-existing again and merges.
 _VERIFIED_ABSENT: "ContextVar[set[str] | None]" = ContextVar("_verified_absent", default=None)
-
-# Entity ids whose intermediate ``save()`` calls are coalesced into an imminent
-# authoritative ``save()`` by the caller (e.g. ``_perform_open`` coalescing
-# ``apply_worker_secret_env`` / ``shell.start_pty`` saves into the immediately
-# following ``set_worker_pid_direct`` / final ``self.save()``). Maps entity_id →
-# list of skipped entities so the caller can flush if its follow-up save is skipped.
-_DEFERRED_SAVES: "ContextVar[dict[str, list[Entity]] | None]" = ContextVar("_deferred_saves", default=None)
-
-
-@contextmanager
-def defer_entity_save(entity_id: str) -> "Iterator[list[Entity]]":
-    """Coalesce intermediate ``Entity.save()`` calls for *entity_id* into a caller's imminent save."""
-    eid = str(entity_id)
-    prev = _DEFERRED_SAVES.get()
-    bucket: list["Entity"] = []
-    next_map = {**(prev or {}), eid: bucket}
-    token = _DEFERRED_SAVES.set(next_map)
-    try:
-        yield bucket
-    finally:
-        _DEFERRED_SAVES.reset(token)
 
 # Proven-new FTS entries buffered inside a ``mirror_batch`` transaction so one multi-row FTS
 # INSERT replaces per-row aiosqlite round trips. Any other FTS write flushes the buffer first, so an
@@ -1595,11 +1573,7 @@ class Entity(DBEntity):
         entry = FtsEntry.from_record(self.id, type_name, getattr(self, "name", None), record)
         if not entry.has_content:
             return False
-        fts_key = (entry.entity_type, entry.name, entry.title, entry.description, entry.content)
-        if self.__dict__.get("_last_fts_key") == fts_key:
-            return False
         await self._fts_write(entry)
-        self.__dict__["_last_fts_key"] = fts_key
         return True
 
     async def on_activated(self) -> None:
@@ -1745,7 +1719,7 @@ class Entity(DBEntity):
                 committed = await asyncio.to_thread(info.serializer(origin).store, entity, origin, type_name=type_name)
                 if committed.id:
                     record.__dict__["id"] = committed.id
-            record.save_metadata(payload)
+            await asyncio.to_thread(record.save_metadata, payload)
         except Exception as exc:
             from flow_sdk.fs_store.operations.record_error import from_exception  # lazy (circular-safe)
 
@@ -3102,13 +3076,6 @@ class Entity(DBEntity):
     async def save(
         self: EntityType, owner: DBEntity | TypeId | types.NoneType = None, notify: bool = True
     ) -> EntityType:
-        deferred = _DEFERRED_SAVES.get()
-        if deferred is not None:
-            bucket = deferred.get(str(self.id))
-            if bucket is not None:
-                bucket.append(self)
-                return self
-
         from flow_sdk.fs_store.fs_record import record_sync_guard  # noqa: PLC0415
 
         # Saves of ONE entity take turns (in this process). Two in flight for a row that has no

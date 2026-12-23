@@ -156,7 +156,6 @@ async def _resolve(records: list[dict], remaining: dict[Path, None]) -> None:
     if not records:
         return
     from flow_sdk.flowpad_types.vendors import vendor_by  # noqa: PLC0415
-    from flow_sdk.request_context.foreground import yield_to_foreground  # noqa: PLC0415
     from flow_sdk.transcript_streamer import transcript_streamer_registry as registry  # noqa: PLC0415
 
     parsed = [r for r in records if "error" not in r]
@@ -166,13 +165,8 @@ async def _resolve(records: list[dict], remaining: dict[Path, None]) -> None:
     # Session-id parity with ``notify_change``: the parser-resolved id, else
     # the path stem.
     sid_of = {rec["path"]: (rec.get("session_id") or Path(rec["path"]).stem) for rec in parsed}
-    await yield_to_foreground()
     owned = await _owned_session_ids(sorted(set(sid_of.values())))
-    if any(r.get("has_session_meta") for r in parsed):
-        await yield_to_foreground()
-        adoptable = await _adoptable_worker_types()
-    else:
-        adoptable = set()
+    adoptable = await _adoptable_worker_types() if any(r.get("has_session_meta") for r in parsed) else set()
 
     for rec in parsed:
         path = Path(rec["path"])
@@ -183,7 +177,6 @@ async def _resolve(records: list[dict], remaining: dict[Path, None]) -> None:
             or (bool(rec.get("has_session_meta")) and vendor is not None and vendor.worker_type in adoptable)
         )
         if live:
-            await yield_to_foreground()
             try:
                 await registry.catch_up(path)
             except Exception:

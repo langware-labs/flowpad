@@ -35,56 +35,22 @@ PREF_LLM_SOURCE_ORDER = "preferences.llm.source_order"
 DEFAULT_LLM_SOURCE_ORDER = ("device", "api_key", "endpoint")
 
 
-_PREFS_CACHE: dict[str, tuple[int, int, dict[str, Any]]] = {}
-
-
-def _load_prefs_dict() -> dict[str, Any] | None:
-    from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
-    from flow_sdk.request_context.foreground import get_scoped_read_cache  # noqa: PLC0415
-
-    path = get_instance_settings().instance_dir / "preferences.json"
-    path_key = str(path)
-    req_cache = get_scoped_read_cache()
-    req_key = ("instance_prefs", path_key)
-    if req_cache is not None and req_key in req_cache:
-        return req_cache[req_key]
-
-    try:
-        st = path.stat()
-    except OSError:
-        _PREFS_CACHE.pop(path_key, None)
-        if req_cache is not None:
-            req_cache[req_key] = None
-        return None
-
-    cached = _PREFS_CACHE.get(path_key)
-    if cached is not None and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
-        prefs: dict[str, Any] | None = cached[2]
-    else:
-        try:
-            loaded = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            loaded = None
-        if isinstance(loaded, dict):
-            _PREFS_CACHE[path_key] = (st.st_mtime_ns, st.st_size, loaded)
-            prefs = loaded
-        else:
-            _PREFS_CACHE.pop(path_key, None)
-            prefs = None
-
-    if req_cache is not None:
-        req_cache[req_key] = prefs
-    return prefs
-
-
 def read_instance_pref(key: str, default: Any) -> Any:
     """Read one dotted PrefKey from the instance preferences.json.
 
     Returns ``default`` when the file or key is missing or unreadable —
     never raises.
     """
-    prefs = _load_prefs_dict()
-    if prefs is None or key not in prefs:
+    from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
+
+    path = get_instance_settings().instance_dir / "preferences.json"
+    if not path.exists():
+        return default
+    try:
+        prefs = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return default
+    if not isinstance(prefs, dict) or key not in prefs:
         return default
     return prefs[key]
 
@@ -97,8 +63,14 @@ def read_instance_prefs(defaults: dict[str, Any]) -> dict[str, Any]:
     (project activation reads four) should use this instead. Same never-raises
     contract: any unreadable file yields ``defaults`` verbatim.
     """
-    prefs = _load_prefs_dict()
-    if prefs is None:
+    from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
+
+    path = get_instance_settings().instance_dir / "preferences.json"
+    try:
+        prefs = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return dict(defaults)
+    if not isinstance(prefs, dict):
         return dict(defaults)
     return {key: prefs.get(key, fallback) for key, fallback in defaults.items()}
 

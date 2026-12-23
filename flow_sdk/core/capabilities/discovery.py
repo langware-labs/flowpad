@@ -351,11 +351,9 @@ async def _mirror_to_rows(discovered: dict[str, CapabilityValue]) -> None:
     """
     from flow_sdk.builtin.capability import Capability
     from flow_sdk.core.capabilities.registry import get_capability_registry
-    from flow_sdk.request_context.foreground import yield_to_foreground
 
     registry = get_capability_registry()
     for kind, value in discovered.items():
-        await yield_to_foreground()
         try:
             # A passive sweep refreshes badges; it does not run work. A
             # capability whose test() spawns a vendor CLI or drives an agent
@@ -397,7 +395,6 @@ async def _mirror_to_rows(discovered: dict[str, CapabilityValue]) -> None:
             row.value_type = value.value_type
             row.last_check = last_check
             row.state = state
-            await yield_to_foreground()
             await row.save(notify=True)
         except Exception:
             logger.exception("Failed to mirror capability value for %s", kind)

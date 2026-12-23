@@ -297,12 +297,10 @@ class ClaudeDriver:
         ``process.enable_assistant()``) to override per process; ``None`` keeps
         the global default.
         """
-        from flow_sdk.builtin.agentic_process import transcript_cache  # noqa: PLC0415
-
         cmd = ClaudeAgentOptions.from_json(process.cli_config)
         cmd.session_id = process.session_id
         cmd.workdir = process.workdir
-        if cmd.session_id and transcript_cache.transcript_path(process) is not None:
+        if cmd.session_id and self.transcript_path(process) is not None:
             cmd.resume = True
             cmd.fork_session_id = None
         if cmd.workdir:
@@ -764,14 +762,9 @@ class ClaudeDriver:
         return person_task_ids(transcript_path)
 
     def has_resumable_session(self, process: "AgenticProcess") -> bool:
-        if not process.session_id:
-            return False
-        from flow_sdk.builtin.agentic_process import transcript_cache  # noqa: PLC0415
         from flow_sdk.fs_store.indexer.functions.claude_sessions import get_claude_session
 
-        if transcript_cache.transcript_path(process) is None:
-            return False
-        return get_claude_session(process.session_id, process.workdir) is not None
+        return bool(process.session_id) and get_claude_session(process.session_id) is not None
 
     def supports_plan_mode(self, process: "AgenticProcess") -> bool:
         """Claude supports CLI plan mode (``--permission-mode plan`` + the

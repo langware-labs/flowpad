@@ -56,14 +56,11 @@ _task: asyncio.Task | None = None
 async def fast_scan() -> int:
     """Route every live session's transcript that is ahead of its cursor. Returns how many were routed."""
     from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415 -- cycle
-    from flow_sdk.request_context.foreground import yield_to_foreground  # noqa: PLC0415
 
-    await yield_to_foreground()
     started = time.monotonic()
     rows = await AgenticProcess.local_rows(entities_filter=_can_be_writing())
     routed = 0
     for row in rows:
-        await yield_to_foreground()
         try:
             # A harness that mints its session id after launch (codex, opencode) has no file to
             # look at until the process adopts it; its driver finds it.
@@ -89,9 +86,6 @@ async def fast_scan() -> int:
 
 
 async def _loop() -> None:
-    from flow_sdk.request_context.foreground import mark_background_task  # noqa: PLC0415
-
-    mark_background_task()
     while True:
         try:
             await fast_scan()

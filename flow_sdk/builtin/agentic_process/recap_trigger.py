@@ -11,7 +11,6 @@ import logging
 import time
 
 from flow_sdk import toplog
-from flow_sdk.builtin.agentic_process.launch_health import BLOCKING_CODES
 from flow_sdk.builtin.agentic_process.recap_run import TIMEOUT_STATUS, NoRecap, forget_agent, runs_root, write_recap
 from flow_sdk.request_context.detached import create_detached_task
 
@@ -54,16 +53,6 @@ def in_grace(process_id: str) -> bool:
     return held is not None and time.monotonic() < held.until
 
 
-def _is_launch_screen_block(status: str, launch_failure: dict | None) -> bool:
-    """True for deterministic pre-turn launch-screen prompts (folder trust, first-run
-    setup, bypass confirmation). These already carry a structured launch_failure card
-    with a one-click fix and have no conversation transcript to summarize with an LLM."""
-    if isinstance(launch_failure, dict) and launch_failure.get("code") in BLOCKING_CODES:
-        return True
-    prefix, _, code = status.partition(".")
-    return prefix == "error" and code in BLOCKING_CODES
-
-
 def note(process_id: str, status: str, needs_you: bool, *, needed_you: bool, launch_failure: dict | None = None) -> None:
     """A session's status was decided: *needs_you* now, *needed_you* before. *launch_failure* is why it
     cannot run, when that is the reason: the row that says so is saved only after this call."""
@@ -73,12 +62,6 @@ def note(process_id: str, status: str, needs_you: bool, *, needed_you: bool, lau
         _end_extension(process_id)
     held = _RUNS.get(process_id)
     if needs_you:
-        if _is_launch_screen_block(status, launch_failure):
-            if held is not None:
-                held[1].cancel()
-                _RUNS.pop(process_id, None)
-            toplog.log("needs_you", "recap skipped process=%s status=%s reason=launch_screen_block", process_id, status)
-            return
         if held is not None and held[0] == status:
             toplog.log("needs_you", "recap already running process=%s status=%s", process_id, status)
             return
@@ -208,7 +191,7 @@ async def start() -> None:
         toplog.log("needs_you", "recap trigger on: needs_you=%d without_recap=%d", len(rows), sum(1 for r in rows if not r.recap))
     for row in rows:
         if not row.recap:
-            note(str(row.id), row.status, True, needed_you=True, launch_failure=row.launch_failure)
+            note(str(row.id), row.status, True, needed_you=True)
 
 
 async def stop() -> None:

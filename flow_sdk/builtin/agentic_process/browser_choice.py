@@ -257,12 +257,7 @@ def launch_for(
 
 async def resolve_for(process: "AgenticProcess") -> BrowserLaunch:
     """The browser ``process`` launches with."""
-    data = process.context_data or {}
-    session = data.get("browser")
-    chosen = selected_browser()
-    if not browser_id_of(session) and not chosen:
-        return launch_for(process.worker_type, data, browsers=(), selected=chosen)
-    return await asyncio.to_thread(launch_for, process.worker_type, data, selected=chosen)
+    return await asyncio.to_thread(launch_for, process.worker_type, process.context_data)
 
 
 def record_check(process: "AgenticProcess", launch: BrowserLaunch, found: Optional[str], at: str) -> bool:

@@ -5,18 +5,15 @@ import logging
 import sqlite3
 import threading
 import time
-import weakref
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
 from urllib.parse import quote as _urlquote
 
-import greenlet
 from sqlalchemy import Boolean, Column, DateTime, Index, Integer, String, Text, event, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.types import TypeDecorator
-from sqlalchemy.util.concurrency import await_only
 
 from flow_sdk import toplog
 
@@ -228,108 +225,12 @@ def _release_parked(fut: asyncio.Future) -> None:
         fut.set_result(None)
 
 
-def _release_async_lock(lock: asyncio.Lock) -> None:
-    if lock.locked():
-        lock.release()
-
-
-class _EngineWriterGate:
-    """In-process FIFO gate around SQLite's single-writer lock for one engine.
-
-    SQLite's C busy callback sleeps in coarse [1..100ms] increments and cannot
-    be woken when an in-process writer commits — so a waiting request stalls
-    50–100ms per contention event even after the lock is already free.
-
-    Acquiring a per-event-loop ``asyncio.Lock`` inside ``_begin_immediate`` and
-    releasing it right after ``dialect.do_commit`` / ``dialect.do_rollback``
-    (plus ``checkin`` / ``invalidate`` / ``close`` safety nets) queues same-loop
-    writers in strict FIFO order on the event loop, handing off in microseconds
-    without entering SQLite's busy-sleep loop. Cross-loop and cross-process
-    writers still coordinate through SQLite's own ``BEGIN IMMEDIATE`` +
-    ``busy_timeout``.
-    """
-
-    def __init__(self) -> None:
-        self._loop_locks: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = (
-            weakref.WeakKeyDictionary()
-        )
-        # Keyed by id(raw_dbapi_conn): (loop, lock) held by an active write tx.
-        self._held: dict[int, tuple[asyncio.AbstractEventLoop, asyncio.Lock]] = {}
-
-    @staticmethod
-    def _raw_dbapi(obj: object) -> object | None:
-        if obj is None:
-            return None
-        return getattr(obj, "dbapi_connection", obj)
-
-    def _lock_for_running_loop(self) -> tuple[asyncio.AbstractEventLoop, asyncio.Lock] | None:
-        if greenlet.getcurrent().parent is None:
-            return None
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError:
-            return None
-        lock = self._loop_locks.get(loop)
-        if lock is None:
-            lock = asyncio.Lock()
-            self._loop_locks[loop] = lock
-        return loop, lock
-
-    def acquire(self, conn) -> int | None:
-        pair = self._lock_for_running_loop()
-        if pair is None:
-            return None
-        fairy = getattr(conn, "_dbapi_connection", None)
-        raw = self._raw_dbapi(fairy)
-        if raw is None:
-            return None
-        key = id(raw)
-        if key in self._held:
-            return None
-        loop, lock = pair
-        await_only(lock.acquire())
-        self._held[key] = (loop, lock)
-        return key
-
-    def release_key(self, key: int) -> None:
-        entry = self._held.pop(key, None)
-        if entry is None:
-            return
-        loop, lock = entry
-        if not lock.locked():
-            return
-        try:
-            running = asyncio.get_running_loop()
-        except RuntimeError:
-            running = None
-        if running is loop:
-            lock.release()
-        elif not loop.is_closed():
-            loop.call_soon_threadsafe(_release_async_lock, lock)
-
-    def release_raw(self, dbapi_conn: object) -> None:
-        raw = self._raw_dbapi(dbapi_conn)
-        if raw is not None:
-            self.release_key(id(raw))
-
-
-_WRITER_GATES: weakref.WeakKeyDictionary[object, _EngineWriterGate] = weakref.WeakKeyDictionary()
-
-
 def _begin_immediate(conn) -> None:
     global _writers_waiting
-    gate = _WRITER_GATES.get(conn.engine)
     with _handoff_lock:
         _writers_waiting += 1
-    held_key = None
     try:
-        if gate is not None:
-            held_key = gate.acquire(conn)
         conn.exec_driver_sql("BEGIN IMMEDIATE")
-    except BaseException:
-        if gate is not None and held_key is not None:
-            gate.release_key(held_key)
-        raise
     finally:
         _writer_served()
 
@@ -528,87 +429,6 @@ def _release_connections_whose_loop_closed() -> None:
     core.Connection.__init__ = _init
 
 
-def _coalesce_aiosqlite_cursor_execute() -> None:
-    """Run ``cursor() + execute() + fetchall() + close()`` in ONE aiosqlite worker hop.
-
-    Upstream ``AsyncAdapt_aiosqlite_cursor.execute`` issues up to four separate
-    ``await_`` round trips to the connection's worker thread (``cursor``,
-    ``execute``, ``fetchall``, ``close``) for every non-server-side statement.
-    Under CPU contention (e.g. 20 concurrent booting workers), each cross-thread
-    wake pays OS scheduler latency, turning a single sub-millisecond SQLite query
-    into ~4x the scheduling wait. Running those four synchronous sqlite3 calls in
-    one worker task preserves identical semantics and exception handling while
-    cutting cross-thread hops per statement from 3–4 down to 1.
-    """
-    from collections import deque
-
-    from sqlalchemy.dialects.sqlite.aiosqlite import AsyncAdapt_aiosqlite_cursor
-
-    orig_execute = AsyncAdapt_aiosqlite_cursor.execute
-    if getattr(orig_execute, "_flow_coalesced", False):
-        return
-    orig_executemany = AsyncAdapt_aiosqlite_cursor.executemany
-
-    def _run_execute(raw_conn: sqlite3.Connection, operation, parameters):
-        cur = raw_conn.cursor()
-        try:
-            if parameters is None:
-                cur.execute(operation)
-            else:
-                cur.execute(operation, parameters)
-            desc = cur.description
-            if desc:
-                return desc, cur.fetchall(), -1, -1
-            return None, None, cur.lastrowid, cur.rowcount
-        finally:
-            cur.close()
-
-    def _run_executemany(raw_conn: sqlite3.Connection, operation, seq_of_parameters):
-        cur = raw_conn.cursor()
-        try:
-            cur.executemany(operation, seq_of_parameters)
-            return cur.lastrowid, cur.rowcount
-        finally:
-            cur.close()
-
-    def _execute(self, operation, parameters=None):
-        if self.server_side:
-            return orig_execute(self, operation, parameters)
-        try:
-            conn = self._connection
-            desc, rows, lastrowid, rowcount = self.await_(
-                conn._execute(_run_execute, conn._conn, operation, parameters)
-            )
-            if desc:
-                self.description = desc
-                self.lastrowid = self.rowcount = -1
-                self._rows = deque(rows)
-            else:
-                self.description = None
-                self.lastrowid = lastrowid
-                self.rowcount = rowcount
-        except Exception as error:
-            self._adapt_connection._handle_exception(error)
-
-    def _executemany(self, operation, seq_of_parameters):
-        if self.server_side:
-            return orig_executemany(self, operation, seq_of_parameters)
-        try:
-            conn = self._connection
-            lastrowid, rowcount = self.await_(
-                conn._execute(_run_executemany, conn._conn, operation, seq_of_parameters)
-            )
-            self.description = None
-            self.lastrowid = lastrowid
-            self.rowcount = rowcount
-        except Exception as error:
-            self._adapt_connection._handle_exception(error)
-
-    _execute._flow_coalesced = True
-    AsyncAdapt_aiosqlite_cursor.execute = _execute
-    AsyncAdapt_aiosqlite_cursor.executemany = _executemany
-
-
 def _patch_aiosqlite() -> None:
     """The patches reach into aiosqlite internals as of 0.22; on any other
     version they could silently mis-drive its worker, so they stand down."""
@@ -623,7 +443,6 @@ def _patch_aiosqlite() -> None:
     _make_aiosqlite_stop_idempotent()
     _close_ends_the_transaction()
     _release_connections_whose_loop_closed()
-    _coalesce_aiosqlite_cursor_execute()
 
 
 _patch_aiosqlite()
@@ -657,54 +476,6 @@ def install_pragmas_and_immediate(engine: AsyncEngine) -> None:
     long-running writer (e.g. an indexer batch) froze every read-serving
     endpoint for the duration of its transaction.
     """
-
-    gate = _EngineWriterGate()
-    _WRITER_GATES[engine.sync_engine] = gate
-
-    _orig_do_commit = engine.sync_engine.dialect.do_commit
-    _orig_do_rollback = engine.sync_engine.dialect.do_rollback
-
-    def _do_commit(dbapi_connection):
-        try:
-            return _orig_do_commit(dbapi_connection)
-        finally:
-            gate.release_raw(dbapi_connection)
-
-    def _do_rollback(dbapi_connection):
-        try:
-            aio_conn = getattr(dbapi_connection, "_connection", None)
-            raw_sqlite = getattr(aio_conn, "_connection", None) if aio_conn is not None else None
-            if raw_sqlite is not None and not raw_sqlite.in_transaction:
-                return None
-            return _orig_do_rollback(dbapi_connection)
-        finally:
-            gate.release_raw(dbapi_connection)
-
-    engine.sync_engine.dialect.do_commit = _do_commit
-    engine.sync_engine.dialect.do_rollback = _do_rollback
-
-    @event.listens_for(engine.sync_engine, "checkin")
-    def _on_checkin(dbapi_connection, _connection_record):
-        try:
-            # With ``pool_reset_on_return=None``, skip the unconditional
-            # rollback hop on clean reads and already-committed writes, but
-            # still roll back if any transaction was left open (e.g. raw
-            # engine.connect() or an interrupted write).
-            if dbapi_connection is not None:
-                aio_conn = getattr(dbapi_connection, "_connection", None)
-                raw_sqlite = getattr(aio_conn, "_connection", None) if aio_conn is not None else None
-                if raw_sqlite is not None and raw_sqlite.in_transaction:
-                    dbapi_connection.rollback()
-        finally:
-            gate.release_raw(dbapi_connection)
-
-    @event.listens_for(engine.sync_engine, "invalidate")
-    def _on_invalidate(dbapi_connection, _connection_record, _exception):
-        gate.release_raw(dbapi_connection)
-
-    @event.listens_for(engine.sync_engine, "close")
-    def _on_close(dbapi_connection, _connection_record):
-        gate.release_raw(dbapi_connection)
 
     @event.listens_for(engine.sync_engine, "connect")
     def _on_connect(dbapi_connection, _connection_record):
