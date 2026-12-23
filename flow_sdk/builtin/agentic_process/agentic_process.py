@@ -107,6 +107,7 @@ from flow_sdk.transcript_analyzer.worker_status import (
     WorkerStatus,
     is_turn_over,
     running_background_tasks,
+    wakes_the_agent,
 )
 from flow_sdk.transcript_analyzer.worker_status import is_terminal as is_worker_terminal
 from flow_sdk.utils.process_tree import CAN_KILLPG
@@ -9239,6 +9240,7 @@ class AgenticProcess(Entity):
         leading edge in :meth:`_broadcast_pty_turn_start` already reads a finished tail and sends
         nothing. On a session resting after an earlier turn the end then moves nothing either
         (``ready.done`` -> ``ready.done``), and a client waiting for this turn waits forever.
+        The end of background work starts such a turn too, and it is a short one.
         """
         from flow_sdk.transcript_analyzer.entry import EntryKind  # noqa: PLC0415
 
@@ -9249,7 +9251,7 @@ class AgenticProcess(Entity):
             return
 
         def prompted_since_last_look(entry: Any) -> bool:
-            if entry.kind is not EntryKind.USER_MESSAGE or getattr(entry, "is_meta", False):
+            if entry.kind is not EntryKind.USER_MESSAGE or (entry.is_meta and not wakes_the_agent(entry.text)):
                 return False
             try:
                 return datetime.fromisoformat(str(entry.timestamp)) > last_look
