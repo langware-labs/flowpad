@@ -115,6 +115,7 @@ class _Found:
 #: A failed pull, said the way the person reads it.
 _PULL_ERRORS = {
     "conflict": "Has local changes — can't pull without losing them",
+    "unpushed": "Has unpushed commits — pull this folder yourself",
     "no_remote": "The checkout has no remote to pull from",
 }
 
@@ -142,6 +143,33 @@ async def _head(path: str) -> Optional[str]:
 def _has_local_changes(status) -> bool:
     """Tracked files edited in the checkout (untracked files are not the person's edits to lose)."""
     return bool(status) and any(f.status != "?" for f in status.files)
+
+
+def _takes_updates(entry: "FlowDependency | DependencyState", *, cloned: bool) -> bool:
+    """Whether Flowpad says this checkout is behind and pulls it when asked: a clone it made, or a
+    Local package, wherever it comes from. Any other checkout the person made is theirs to keep current."""
+    return entry.local or (cloned and parse_source(entry.source).kind == "git")
+
+
+async def _pull(repo: "str | Path", branch: Optional[str] = None, *, cloned: bool) -> Optional[str]:
+    """Pull ``repo`` to latest; answers why it stayed where it was, ``None`` when nothing held it back."""
+    from flow_sdk.builtin.faas.git_repo import GitRepo  # noqa: PLC0415
+
+    status = await _checkout_status(repo)
+    if _has_local_changes(status):
+        # ``pull --autostash`` would replay them onto the new commits and leave conflict markers in
+        # the person's edits. A dependency is kept as they left it; the row says why.
+        return _PULL_ERRORS["conflict"]
+    if not cloned:
+        if status is None:
+            return None  # a plain folder: nothing to pull
+        if status.ahead:
+            return _PULL_ERRORS["unpushed"]  # a pull would rebase the person's own commits
+    pulled = await (await GitRepo.local(str(repo))).pull(branch=branch)
+    if pulled.ok or pulled.kind == "nothing":
+        return None
+    logger.info("[deps] pull %s for %s: %s", pulled.kind, repo, pulled.message)
+    return _PULL_ERRORS.get(pulled.kind) or (pulled.message or pulled.kind).strip().splitlines()[0]
 
 
 class _NotReady(Exception):
@@ -191,7 +219,6 @@ def _checkout_for(origin: Any, cached: Optional[str]) -> Optional[Path]:
 async def _git(dep: FlowDependency, url: str, branch: str, *, fetch: bool, update: bool, cloned: bool) -> _Found:
     import asyncio  # noqa: PLC0415
 
-    from flow_sdk.builtin.faas.git_repo import GitRepo  # noqa: PLC0415
     from flow_sdk.builtin.folder import Folder  # noqa: PLC0415
     from flow_sdk.fs_store.origin.git_origin import GitOrigin  # noqa: PLC0415
     from flow_sdk.utils.git import git_clone, git_current_branch  # noqa: PLC0415
@@ -223,16 +250,9 @@ async def _git(dep: FlowDependency, url: str, branch: str, *, fetch: bool, updat
             if not result.ok:
                 raise _NotReady("unreachable", f"could not clone {origin.clone_url()}: {result.detail}")
             repo, made = target, True
-    elif update and cloned:
-        if _has_local_changes(await _checkout_status(repo)):
-            # ``pull --autostash`` would replay them onto the new commits and leave conflict markers in
-            # the person's edits. A dependency is kept as they left it; the row says why.
-            pull_error = _PULL_ERRORS["conflict"]
-        else:
-            pulled = await (await GitRepo.local(str(repo))).pull(branch=branch or None)
-            if not pulled.ok and pulled.kind != "nothing":
-                logger.info("[deps] pull %s for %s: %s", pulled.kind, repo, pulled.message)
-                pull_error = _PULL_ERRORS.get(pulled.kind) or (pulled.message or pulled.kind).strip().splitlines()[0]
+    elif update and (cloned or dep.local):
+        # The person's own checkout is pulled on the branch they are on.
+        pull_error = await _pull(repo, branch or None if cloned else None, cloned=cloned)
     root = safe_join(repo, dep.path) if dep.path != "." else repo
     if root is None or not root.is_dir():
         raise _NotReady("invalid", f"{dep.path!r} is not a folder in {origin.clone_url()}")
@@ -248,7 +268,7 @@ async def _git(dep: FlowDependency, url: str, branch: str, *, fetch: bool, updat
     return _Found(folder, path, "git", True, cloned=made or cloned, note=note, pull_error=pull_error)
 
 
-async def _file(target: str, base: Path) -> _Found:
+async def _file(target: str, base: Path, *, pull: bool = False) -> _Found:
     from flow_sdk.builtin.folder import Folder  # noqa: PLC0415
 
     path = expand_file_target(target, base=base)
@@ -256,7 +276,7 @@ async def _file(target: str, base: Path) -> _Found:
         raise _NotReady("missing", f"{path} is not a folder on this computer")
     canonical = canonical_posix_path(str(path))
     folder = await Folder.mint_for_path(canonical)
-    return _Found(folder, canonical, "local", False)
+    return _Found(folder, canonical, "local", False, pull_error=await _pull(canonical, cloned=False) if pull else None)
 
 
 async def _hub(dep: FlowDependency, project_id: str, *, fetch: bool, update: bool, cloned: bool) -> _Found:
@@ -270,7 +290,8 @@ async def _hub(dep: FlowDependency, project_id: str, *, fetch: bool, update: boo
             raise
         from flow_sdk.builtin.folder import Folder  # noqa: PLC0415
 
-        return _Found(await Folder.mint_for_path(local), local, "local", True)
+        pull_error = await _pull(local, cloned=False) if update and dep.local else None
+        return _Found(await Folder.mint_for_path(local), local, "local", True, pull_error=pull_error)
 
 
 async def _local_project_root(project_id: str, rel: str) -> Optional[str]:
@@ -336,7 +357,7 @@ async def _materialize(dep: FlowDependency, base: Path, *, fetch: bool, update: 
         return await _git(dep, source.target, source.branch, fetch=fetch, update=update, cloned=cloned)
     if source.kind == "hub":
         return await _hub(dep, source.target, fetch=fetch, update=update, cloned=cloned)
-    return await _file(source.target, base)
+    return await _file(source.target, base, pull=update and dep.local)
 
 
 async def _ref(
@@ -582,8 +603,8 @@ async def resolve(
     """Resolve ``flow.json`` and make the project's folder links match. Returns one state per dependency.
 
     ``fetch=False`` never touches the network (no clone, no hub call) — what a status read
-    uses. ``install`` names optional dependencies to bring in. ``update`` fast-forwards the
-    clones this module made.
+    uses. ``install`` names optional dependencies to bring in. ``update`` pulls the clones
+    this module made and Local packages.
     """
     root_str = getattr(project, "fs_storage_mount_path", None)
     if not root_str:
@@ -690,7 +711,7 @@ def schedule_resolve(project: "Project") -> None:
 
 
 async def check_updates(project: "Project") -> list[DependencyState]:
-    """Fetch the remote of every git checkout Flowpad cloned, so each one's ``behind`` is current,
+    """Fetch the remote of every checkout that takes updates here, so each one's ``behind`` is current,
     then answer with the states. The fetches run together as git subprocesses, off the event loop;
     a fetch that fails leaves that checkout's last known count."""
     from flow_sdk.builtin.faas.git_repo import GitRepo  # noqa: PLC0415
@@ -698,8 +719,8 @@ async def check_updates(project: "Project") -> list[DependencyState]:
     states = await resolve(project, fetch=False)
 
     async def fetched(state: DependencyState) -> DependencyState:
-        if not (state.state == "ready" and state.local_path and parse_source(state.source).kind == "git"
-                and _was_cloned(project, state.name, state.via)):
+        if not (state.state == "ready" and state.local_path
+                and _takes_updates(state, cloned=_was_cloned(project, state.name, state.via))):
             return state
         status = await (await GitRepo.local(state.local_path)).fetch()
         if status.error:
@@ -853,8 +874,7 @@ async def _resolve(
         if found.resolved is None and is_path_under(found.path, root_canon):
             states.append(state("invalid", reason="a dependency cannot be inside the project itself"))
             continue
-        # Only a checkout Flowpad cloned is Flowpad's to keep current; one the person made is theirs.
-        checkout = await _checkout_status(found.path) if source.kind == "git" and found.cloned and found.path else None
+        checkout = await _checkout_status(found.path) if found.path and _takes_updates(dep, cloned=found.cloned) else None
         behind = checkout.behind if checkout else 0
         if fetch and update:
             # The last pull's answer outlives the request: a listing (no git pull) still says why it stayed.

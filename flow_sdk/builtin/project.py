@@ -3731,15 +3731,18 @@ class Project(SetupSkippable, Entity):
                 raise ValueError(f"{source!r} is not a data source in this project")
         return await project_dependencies.inspect_dependencies(self, asset=asset, sources=sources)
 
+    @_changes_status
     async def resolve_dependencies(self, *, update: bool = False) -> "list[DependencyState]":
         """Fetch what is missing (clone, hub), link and index it. ``update`` fast-forwards
-        the clones Flowpad made; a checkout you made is never pulled."""
+        the clones Flowpad made and Local packages; any other checkout you made is
+        never pulled."""
         from flow_sdk.builtin import project_dependencies  # noqa: PLC0415
 
         return await project_dependencies.resolve(self, fetch=True, update=update)
 
+    @_changes_status
     async def check_dependency_updates(self) -> "list[DependencyState]":
-        """Fetch the remotes of the clones Flowpad made, so their ``behind`` counts are current."""
+        """Fetch the remotes of the clones Flowpad made and of Local packages, so their ``behind`` counts are current."""
         from flow_sdk.builtin import project_dependencies  # noqa: PLC0415
 
         return await project_dependencies.check_updates(self)

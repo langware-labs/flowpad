@@ -217,5 +217,5 @@ class ProjectReadinessSpec(DataSpec):
     gaps: list[SetupRequirementSpec] = []
     #: What is set up already (not skipped) — what the Project setup page lists as Ready.
     set_up: list[SetupRequirementSpec] = []
-    #: Dependencies Flowpad cloned that are behind their remote. Never part of ``ready``: updates wait.
+    #: Dependencies (cloned by Flowpad, or Local) that are behind their remote. Never part of ``ready``: updates wait.
     updates: int = 0

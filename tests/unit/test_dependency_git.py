@@ -379,8 +379,8 @@ async def test_a_pull_that_would_lose_local_changes_says_so(tmp_path: Path, vend
 
 
 async def test_a_checkout_the_person_made_is_never_counted_behind(tmp_path: Path, vendor_repo: str) -> None:
-    """Only a clone Flowpad made is Flowpad's to keep current: a folder dependency on the
-    person's own checkout is never flagged, however far behind it is."""
+    """Only a clone Flowpad made, or a Local package, is flagged: a folder ``flow.json`` names is the
+    person's own checkout, however far behind it is."""
     mine = tmp_path / "mine"
     subprocess.run(["git", "clone", "-q", vendor_repo.removeprefix("git+"), str(mine)], check=True, capture_output=True, timeout=20)
     _commit_upstream(vendor_repo, "NEWS.md", "new\n")
@@ -391,6 +391,57 @@ async def test_a_checkout_the_person_made_is_never_counted_behind(tmp_path: Path
     assert state.state == "ready", state
     checked = {s.name: s for s in await project.check_dependency_updates()}
     assert all(s.behind == 0 for s in checked.values()), checked
+
+
+async def _local_checkout(tmp_path: Path, vendor_repo: str) -> tuple[Project, Path]:
+    """A project using the person's own checkout of the vendor as a Local package."""
+    mine = tmp_path / "mine"
+    subprocess.run(["git", "clone", "-q", vendor_repo.removeprefix("git+"), str(mine)], check=True, capture_output=True, timeout=20)
+    project = await _project(tmp_path, "customer-a")
+    state = await project.add_dependency(str(mine), local=True)
+    assert state.state == "ready" and state.behind == 0, state
+    return project, mine
+
+
+@pytest.mark.long  # 2.3s
+async def test_a_local_package_is_counted_behind_and_pulled_when_asked(tmp_path: Path, vendor_repo: str) -> None:
+    """A Local package names the person's own checkout: they are told it is behind, and only asking pulls it."""
+    project, mine = await _local_checkout(tmp_path, vendor_repo)
+    (tmp_path / "plain").mkdir()
+    await project.add_dependency(str(tmp_path / "plain"), local=True)
+    _commit_upstream(vendor_repo, "NEWS.md", "new\n")
+
+    checked = {s.name: s for s in await project.check_dependency_updates()}
+    assert (checked["mine"].behind, checked["plain"].behind) == (1, 0), checked
+    await project.resolve_dependencies()
+    assert not (mine / "NEWS.md").exists(), "opening the project never pulls"
+
+    pulled = {s.name: s for s in await project.resolve_dependencies(update=True)}
+    assert (mine / "NEWS.md").is_file()
+    assert all(s.state == "ready" and s.behind == 0 and s.pull_error is None for s in pulled.values()), pulled
+
+
+@pytest.mark.long  # 1.4s
+@pytest.mark.parametrize(
+    ("committed", "why"),
+    [(False, "Has local changes — can't pull without losing them"), (True, "Has unpushed commits — pull this folder yourself")],
+)
+async def test_a_local_package_with_the_persons_own_work_is_left_as_it_is(
+    tmp_path: Path, vendor_repo: str, committed: bool, why: str
+) -> None:
+    project, mine = await _local_checkout(tmp_path, vendor_repo)
+    tracked = mine / "agentic-assets/agent/globex-support/system_prompt.md"
+    tracked.write_text("mine\n", encoding="utf-8")
+    if committed:
+        subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qam", "mine"], cwd=mine, check=True, timeout=20)
+    before = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=mine, timeout=20)
+    _commit_upstream(vendor_repo, "NEWS.md", "new\n")
+
+    await project.check_dependency_updates()
+    pulled = {s.name: s for s in await project.resolve_dependencies(update=True)}
+    assert (pulled["mine"].behind, pulled["mine"].pull_error) == (1, why), pulled["mine"]
+    assert tracked.read_text(encoding="utf-8") == "mine\n"
+    assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=mine, timeout=20) == before
 
 
 async def test_readiness_counts_updates_without_blocking(tmp_path: Path, vendor_repo: str) -> None:
@@ -405,6 +456,25 @@ async def test_readiness_counts_updates_without_blocking(tmp_path: Path, vendor_
     readiness = await readiness_of(project)
     assert readiness.updates == 1
     assert readiness.ready and readiness.to_do == []
+
+
+@pytest.mark.long  # 1.3s
+async def test_the_stored_status_follows_the_check_and_the_pull(tmp_path: Path, vendor_repo: str) -> None:
+    """The setup button reads the STORED status, answered moments before the check when a project opens: the
+    check and the pull must each make it due, or the key stays dark, then stays blue after the update."""
+    from flow_sdk.core.project_status import fresh  # noqa: PLC0415
+
+    async def updates() -> int:
+        return (await fresh(str(project.id))).value["updates"]
+
+    project = await _project(tmp_path, "customer-a")
+    await project.add_dependency(vendor_repo)
+    _commit_upstream(vendor_repo, "NEWS.md", "new\n")
+    assert await updates() == 0
+    await project.check_dependency_updates()
+    assert await updates() == 1
+    await project.resolve_dependencies(update=True)
+    assert await updates() == 0
 
 
 async def test_a_checkout_already_in_the_workspace_is_used_not_cloned_over(

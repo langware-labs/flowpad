@@ -12,7 +12,7 @@ import { cn } from '@src/lib/utils';
  * A single round glowing key beside the project chip while the current project cannot run here
  * yet — the same answer the footer's "Project setup required" warning reads, or a shared project
  * whose files are not on this machine (its click opens that project's set-up) — or while dependencies
- * Flowpad cloned have updates waiting. Yellow means setup is owed; blue means only updates are
+ * (cloned by Flowpad, or Local) have updates waiting. Yellow means setup is owed; blue means only updates are
  * waiting; yellow with a blue dot means both. The tooltip carries the label and the counts; the
  * button itself stays icon-only. A click opens the project's setup dialog (a transient overlay, not a
  * navigation), where updates are pulled. Gone once nothing is owed or waiting; absent on the hub,

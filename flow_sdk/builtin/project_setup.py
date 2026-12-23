@@ -204,7 +204,7 @@ class _Needs:
     gaps: list[SetupRequirementSpec] = field(default_factory=list)
     tools: dict[str, list[RootRef]] = field(default_factory=dict)
     sources: list[Any] = field(default_factory=list)
-    #: Dependencies Flowpad cloned that are behind their remote — updates waiting, never a to-do.
+    #: Dependencies (cloned by Flowpad, or Local) that are behind their remote — updates waiting, never a to-do.
     updates: int = 0
 
     def needs_credential(self, spec: Any) -> bool:

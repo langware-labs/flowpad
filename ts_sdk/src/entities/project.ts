@@ -311,7 +311,7 @@ export interface ProjectReadiness {
   skipped?: ProjectSetupRequirement[];
   /** What no credential declares: shown, never runnable. */
   gaps: ProjectSetupRequirement[];
-  /** Dependencies Flowpad cloned that are behind their remote. Never part of `ready`. */
+  /** Dependencies (cloned by Flowpad, or Local) that are behind their remote. Never part of `ready`. */
   updates?: number;
   /** What is set up already (not skipped): the Project setup page lists it as Ready. */
   set_up?: ProjectSetupRequirement[];
@@ -1358,7 +1358,7 @@ export class Project extends APIEntity<Project> {
   }
 
   /** Is this project ready here (`GET project/<id>/setup-requirements`)? Static: callers hold an id. */
-  /** Fetch the remotes of the clones Flowpad made, so each dependency's `behind` is current, and
+  /** Fetch the remotes of the clones Flowpad made and of Local packages, so each dependency's `behind` is current, and
    *  tell the dependency listeners when that found something (a checkout behind its remote, or a
    *  pull that failed). Fetching only ever moves `behind` up, so a clean answer changes nothing a
    *  listener shows — announcing it anyway made every project open read its dependencies twice.

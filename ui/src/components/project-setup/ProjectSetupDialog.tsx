@@ -235,8 +235,9 @@ export function ProjectSetupDialog({
 
   const running = setup.running;
 
-  // Done: a Close button counting down, and the dialog closes itself after 5 seconds.
-  const done = open && !!readiness?.ready && !running;
+  // Done: a Close button counting down, and the dialog closes itself after 5 seconds. Not while package
+  // updates wait: they are what the person opened it for.
+  const done = open && !!readiness?.ready && !running && !readiness.updates;
   const [closeIn, setCloseIn] = useState(5);
   useEffect(() => {
     if (!done) return;

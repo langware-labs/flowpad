@@ -120,6 +120,15 @@ describe('ProjectSetupDialog', () => {
 });
 
 describe('ProjectSetupDialog — skipping', () => {
+  it('closes itself once all is set up, but not while package updates wait', async () => {
+    const ready: ProjectReadiness = { project_id: 'p1', ready: true, to_do: [], gaps: [] };
+    await open({ ...ready, updates: 1 });
+    expect(screen.queryByTestId('project-setup-close')).toBeNull();
+    cleanup();
+    await open({ ...ready, updates: 0 });
+    expect(screen.getByTestId('project-setup-close')).toBeInTheDocument();
+  });
+
   it('Skip is one click: it skips on this machine and the dialog takes the readiness that follows', async () => {
     await open(NOT_READY);
     const after: ProjectReadiness = {
