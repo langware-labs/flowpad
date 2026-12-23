@@ -30,7 +30,7 @@ export interface MountOptions {
 }
 
 export function mountWorkbook({ container, data, darkMode, readOnly, onEdit }: MountOptions): MountedWorkbook {
-  const { univerAPI } = createUniver({
+  const { univer, univerAPI } = createUniver({
     locale: LocaleType.EN_US,
     locales: { [LocaleType.EN_US]: SheetsCoreEnUS },
     darkMode,
@@ -73,7 +73,8 @@ export function mountWorkbook({ container, data, darkMode, readOnly, onEdit }: M
     setDarkMode: (dark) => univerAPI.toggleDarkMode(dark),
     dispose: () => {
       subscriptions.forEach((s) => s.dispose());
-      univerAPI.dispose();
+      // Not `univerAPI.dispose()`: that ends only the API object, and the grid lives on in the container.
+      univer.dispose();
     },
   };
 }

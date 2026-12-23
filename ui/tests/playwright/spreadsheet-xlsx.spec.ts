@@ -134,6 +134,31 @@ test.describe('xlsx editor', () => {
     expect((await readCells(file, ['B6'])).B6).toBe(4);
   });
 
+  test('an added sheet is saved, and so is what is typed into it afterwards', async ({ page }) => {
+    const file = seed('invoice.xlsx');
+    await openWorkbook(page, file);
+    await expect.poll(async () => pixel(page, await at(page, ...B6_FILL))).toBe('255,255,0');
+
+    const { height } = (await page.getByTestId('xlsx-grid').boundingBox())!;
+    const plus = await at(page, 35, height - 18); // the "+" before the sheet tabs
+    await page.mouse.click(plus.x, plus.y);
+    await expect(unsaved(page)).toHaveCount(1);
+    await page.getByTestId('xlsx-save').click();
+    await expect(unsaved(page)).toHaveCount(0);
+
+    const cell = await at(page, ...EMPTY);
+    await page.mouse.click(cell.x, cell.y);
+    await page.keyboard.type('4');
+    await page.keyboard.press('Enter');
+    await expect(unsaved(page)).toHaveCount(1);
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect(unsaved(page)).toHaveCount(0);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.readFile(file);
+    expect(wb.worksheets.map((ws) => ws.name)).toEqual(['Invoice', 'Sheet1']);
+    expect(JSON.stringify(wb.worksheets[1].getSheetValues())).toContain('4');
+  });
+
   test('opens a workbook with a chart read-only: nothing can be typed, nothing is written', async ({ page }) => {
     const file = seed('with-chart.xlsx');
     const before = fs.readFileSync(file);
