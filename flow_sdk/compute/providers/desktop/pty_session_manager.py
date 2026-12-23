@@ -24,6 +24,8 @@ closed by it (``server/app.py::_start_pty_parked_reaper``).
 import asyncio
 import logging
 import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Dict, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -142,6 +144,17 @@ def _signal_session_queues(session: "PtyState") -> None:
             logger.debug("[PtyRegistry] close sentinel not delivered to a queue", exc_info=True)
 
 
+@dataclass
+class _Eviction:
+    """A session out of ``states`` whose OS process is still to be torn down."""
+
+    session: PtyState
+    compute_provider: Optional["ComputeProvider"]
+    close_shell: Callable[[str], Awaitable[None]]
+    task: Optional[asyncio.Task] = None
+    reopened: bool = False
+
+
 class PtyRegistry:
     """Singleton manager for PTY sessions with persistence and cleanup.
 
@@ -156,6 +169,7 @@ class PtyRegistry:
     def __init__(self):
         """Initialize the PTY session manager."""
         self.states: Dict[PtyKey, PtyState] = {}
+        self._evicting: Dict[PtyKey, _Eviction] = {}
         self._cleanup_task: Optional[asyncio.Task] = None
         logger.info("[PtyRegistry] Initialized")
 
@@ -376,6 +390,42 @@ class PtyRegistry:
             _signal_session_queues(session)
         return session
 
+    def owe_teardown(
+        self,
+        pty_key: PtyKey,
+        session: PtyState,
+        compute_provider: Optional["ComputeProvider"],
+        close_shell: Callable[[str], Awaitable[None]],
+    ) -> None:
+        """Remember the teardown owed for a detached *session*: the provider keys its OS process by shell
+        id, so until ``finish_eviction`` a relaunch of this shell would be handed the old one."""
+        self._evicting.setdefault(pty_key, _Eviction(session, compute_provider, close_shell))
+
+    async def finish_eviction(self, pty_key: PtyKey, *, reopening: bool = False) -> None:
+        """Run, or join, the teardown owed for *pty_key*. ``reopening`` keeps its Shell open: a new
+        session is about to start on it."""
+        from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
+
+        eviction = self._evicting.get(pty_key)
+        if eviction is None:
+            return
+        eviction.reopened = eviction.reopened or reopening
+        if eviction.task is None:
+            eviction.task = create_detached_task(
+                self._teardown_evicted(pty_key, eviction), name=f"pty-evict-{pty_key[2]}"
+            )
+        await asyncio.shield(eviction.task)
+
+    async def _teardown_evicted(self, pty_key: PtyKey, eviction: _Eviction) -> None:
+        try:
+            try:
+                await self.teardown_session(pty_key, eviction.session, compute_provider=eviction.compute_provider)
+            finally:
+                if not eviction.reopened:
+                    await eviction.close_shell(pty_key[2])
+        finally:
+            self._evicting.pop(pty_key, None)
+
     async def teardown_session(
         self,
         pty_key: PtyKey,
@@ -445,6 +495,8 @@ class PtyRegistry:
         pty_keys = list(self.states)
         for pty_key in pty_keys:
             await self.close_session(pty_key)
+        for pty_key in list(self._evicting):
+            await self.finish_eviction(pty_key)
         if pty_keys:
             logger.info("[PtyRegistry] Closed all sessions: count=%d", len(pty_keys))
         return len(pty_keys)

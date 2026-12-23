@@ -353,3 +353,59 @@ async def test_resize_with_repaint_jiggles_at_the_same_size():
     result = await node._resize_pty({"shell_id": "shell-1", "cols": 122, "rows": 40, "repaint": True})
     assert result.status == "SUCCESS"
     assert provider.resize_pty.await_args_list == [(("pn-1", "shell-1", 122, 39),), (("pn-1", "shell-1", 122, 40),)]
+
+
+async def _evict_with_blocked_teardown(monkeypatch) -> tuple[_Node, list, asyncio.Event, list]:
+    """A node at its cap whose eviction is queued and whose OS teardown waits on the returned event."""
+    node = _Node(MagicMock())
+    pty_registry.states = {}
+    node_keys = _seed_node_states(node, 4)
+    release, torn_down = asyncio.Event(), []
+
+    async def _slow_teardown(key, _session, *, compute_provider=None):
+        await release.wait()
+        torn_down.append(key)
+
+    monkeypatch.setattr(pty_registry, "teardown_session", _slow_teardown)
+    node.compute_provider.get_or_create_pty_session = AsyncMock(return_value={"pid": 1})
+    with pytest.raises(_StopBeforeSpawn):
+        await node.start_machine_pty_session(shell_id="shell-new", connection_id="conn-1")
+    return node, node_keys, release, torn_down
+
+
+@pytest.mark.asyncio
+async def test_relaunching_an_evicted_shell_waits_for_its_old_process_to_die(eviction_registry, monkeypatch):
+    """The provider keys the OS process by shell id: spawning before the teardown ran would hand
+    back the old PTY, which is then killed and its Shell closed."""
+    node, node_keys, release, torn_down = await _evict_with_blocked_teardown(monkeypatch)
+    closed: list = []
+    monkeypatch.setattr(pty_actions, "_close_evicted_shell", AsyncMock(side_effect=closed.append))
+    spawned_after: list = []
+    node.compute_provider.get_or_create_pty_session = AsyncMock(
+        side_effect=lambda *a, **k: spawned_after.append(node_keys[1] in torn_down)
+    )
+    pty_registry.states.pop(node_keys[3])  # below the cap: the relaunch itself evicts nothing
+
+    relaunch = asyncio.create_task(node.start_machine_pty_session(shell_id=node_keys[1][2], connection_id="c"))
+    for _ in range(5):
+        await asyncio.sleep(0)
+    assert spawned_after == []
+    release.set()
+    with pytest.raises(_StopBeforeSpawn):
+        await relaunch
+    await eviction_registry.drain()
+
+    assert spawned_after == [True]
+
+
+@pytest.mark.asyncio
+async def test_close_all_sessions_finishes_pending_evictions(eviction_registry, monkeypatch):
+    """A factory reset must not return while an evicted PTY's process is still to be killed."""
+    _node, node_keys, release, torn_down = await _evict_with_blocked_teardown(monkeypatch)
+
+    closing = asyncio.create_task(pty_registry.close_all_sessions())
+    release.set()
+    await closing
+
+    assert set(node_keys[:2]) <= set(torn_down)
+    await eviction_registry.drain()
