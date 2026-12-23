@@ -61,7 +61,7 @@ One rule, `browser_choice.decide`, read at every launch. A choice is a browser's
 | `none` | no browser | nothing |
 
 - The first launch pins what it decided on the session (`keep_choice`), so a later change of the
-  selected browser never moves a session to another browser. A tab given before that pins its browser too.
+  selected browser never moves a session to another browser.
 - **Nothing falls back to another browser.** A browser that is gone from this machine, is not set
   up, or that the session's worker cannot use gives `none` with a `reason` (`nothing_selected`,
   `not_on_this_computer`, `setup_required`, `worker_cannot_use`). Such a session gets no browser

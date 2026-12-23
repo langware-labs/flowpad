@@ -406,17 +406,17 @@ export function BrowserChip() {
       setFailure(errorMessage(error, title));
     }
   };
-  // The person's choice: this computer's selected browser, and the open session's own with it.
-  // A session that holds a tab stays in that tab's browser: its refusal is said, the rest stands.
-  const order = async (browser: SessionBrowser) => {
-    if (processId)
-      await attempt(t`Could not change this session's browser`, () => project.selectBrowser(processId, browser));
+  const change = async (work: () => Promise<unknown>) => {
+    await attempt(t`Could not change the browser`, work);
     await refresh();
   };
-  const pick = async (browser: SessionBrowser) => {
-    await project.setBrowser(browser);
-    await order(browser);
-  };
+  // The person's choice: this computer's selected browser, and the open session's own with it (refused, with
+  // the reason, while that session holds a tab in another one).
+  const pick = (browser: SessionBrowser) =>
+    change(async () => {
+      await project.setBrowser(browser);
+      if (processId) await project.selectBrowser(processId, browser);
+    });
   const openSetup = (browser: string) =>
     attempt(t`Could not open the browser`, async () => {
       // A browser set up in a Flowpad tab answers with its setup page.
@@ -432,14 +432,13 @@ export function BrowserChip() {
   // The open session has another browser than the selected one: its launch named it, or the
   // person ordered it, or it launched before the selection changed.
   const apart = Boolean(processId && session.browser && session.browser !== selected);
-  const why =
-    session.source === 'launch'
-      ? t`its launch names it`
-      : session.source === 'user'
-        ? t`you chose it for this session`
-        : session.source === 'tab'
-          ? t`it was given a tab there`
-          : t`it launched with it`;
+  const why = {
+    user: t`you chose it for this session`,
+    launch: t`its launch names it`,
+    tab: t`it was given a tab there`,
+    selected: t`it launched with it`,
+    none: '',
+  }[session.source];
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -500,7 +499,12 @@ export function BrowserChip() {
               </Trans>
             </span>
             {selected && (
-              <button type="button" className={smallBtn} data-testid="browser-unselect" onClick={() => void order('')}>
+              <button
+                type="button"
+                className={smallBtn}
+                data-testid="browser-unselect"
+                onClick={() => void change(() => project.selectBrowser(processId!, ''))}
+              >
                 <Trans>Use the selected browser</Trans>
               </button>
             )}
@@ -519,12 +523,12 @@ export function BrowserChip() {
                 await project.renameBrowser(b.id, name);
                 await refresh();
               }}
-              onHide={(hidden) => void project.hideBrowser(b.id, hidden).then(refresh)}
+              onHide={(hidden) => void change(() => project.hideBrowser(b.id, hidden))}
               // The setup page opens inside that browser: it names it there and marks it with its id;
               // the list's own poll picks up the name.
               onOpen={() => void openSetup(b.id)}
               onSetUp={() => void openSetup(b.id)}
-              onReset={() => void project.resetBrowser(b.id).then(refresh)}
+              onReset={() => void change(() => project.resetBrowser(b.id))}
             />
           ))}
       </PopoverContent>

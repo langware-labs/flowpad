@@ -238,12 +238,12 @@ async def test_a_session_and_its_tab_never_disagree(managed, site, monkeypatch):
 
 
 @pytest.mark.long  # ~1s: starts a real browser
-@pytest.mark.parametrize("opened", [False, True])
-async def test_a_session_with_a_tab_stays_in_its_browser_when_the_selected_one_changes(managed, site, monkeypatch, opened):
-    """A new tab or an open one, given before any launch: the computer's selection no longer moves the session. Nor
-    does an order for it, until it has no tab or its tab was closed in the browser itself."""
+async def test_a_session_with_a_tab_stays_in_its_browser_when_the_selected_one_changes(managed, site, monkeypatch):
+    """A tab given before any launch: the computer's selection no longer moves the session. Nor does an order for it,
+    until it has no tab or its tab was closed in the browser itself."""
     from flow_sdk.builtin.agentic_process import browser_choice as bc
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+    from flow_sdk.builtin.browser_tab import BrowserTab
     from flow_sdk.builtin.project import Project
     from flow_sdk.core import browser_tabs
     from flow_sdk.schema.data_spec.browser_driver_spec import BrowserSpec
@@ -258,27 +258,32 @@ async def test_a_session_with_a_tab_stays_in_its_browser_when_the_selected_one_c
 
     process = AgenticProcess(name="tab", worker_type="claude_code_cli")
     await process.save()
-    if opened:
-        tab = await process.use_tab(await browser_tabs.create(here, f"{site}/tab"))
-    else:
-        tab = await process.use_tab(new=f"{site}/tab")
 
+    async def order(browser):
+        return await Project(name="p").select_browser_action(process.id, browser)
+
+    async def now():
+        saved = await AgenticProcess.get_by_id(process.id)
+        return await saved.session_browser(), saved.browser_tab
+
+    tab = await process.use_tab(new=f"{site}/tab")
     selected[0] = other
-    process = await AgenticProcess.get_by_id(process.id)
-    assert await process.session_browser() == here
+    assert await now() == (here, tab.id)
+    for browser in ("", other):
+        assert "holds a tab in Chrome debug" in (await order(browser)).message
+    assert await now() == (here, tab.id)
 
-    for order in ("", other):
-        refused = await Project(name="p").select_browser_action(process.id, order)
-        assert "holds a tab in Chrome debug" in refused.message
-    assert await (await AgenticProcess.get_by_id(process.id)).session_browser() == here
+    await process.use_tab(None)
+    await order(other)
+    assert await now() == (other, None)
 
-    if opened:
-        await process.use_tab(None)
-    else:
-        assert browser_tabs._close(managed, tab.target)
-    await Project(name="p").select_browser_action(process.id, other)
+    await order(here)
     process = await AgenticProcess.get_by_id(process.id)
-    assert (await process.session_browser(), process.browser_tab) == (other, None)
+    by_hand = await process.use_tab(new=f"{site}/hand")
+    assert browser_tabs._close(managed, by_hand.target)
+    await order(other)
+    assert await now() == (other, None)
+    assert await BrowserTab.get_by_id(by_hand.id) is None
 
 
 @pytest.mark.long  # ~1s: starts a real browser

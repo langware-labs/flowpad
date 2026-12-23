@@ -102,7 +102,7 @@ def list_browsers(process: ProcessOpt = None) -> None:
     ok({"browsers": [b for b in _status(process).get("browsers") or [] if not b.get("hidden")]})
 
 
-@browser_app.command("show", help="Print the browser this session has as JSON: its id and driver, who decided it (user, launch, selected) or why it has none, and its last call.")
+@browser_app.command("show", help="Print the browser this session has as JSON: its id and driver, who decided it (user, launch, tab, selected) or why it has none, and its last call.")
 def show_browser(process: ProcessOpt = None) -> None:
     status = _status(process)
     mine = status.get("session") or {}

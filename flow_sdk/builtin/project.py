@@ -901,27 +901,16 @@ class Project(SetupSkippable, Entity):
     @action.post(action_name="select-browser")
     async def select_browser_action(self, process_id: str = "", browser: str = "") -> "ApiResponse":
         """`POST /project/<id>/select-browser {process_id, browser}` — the person's order for ONE
-        session: a browser's id; "" gives the choice back to the selected browser. The session
-        reads it at its next launch. Refused while the session holds a tab in another browser.
-        Selecting a browser ends a failure reported on it."""
-        from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
+        session (``AgenticProcess.choose_browser``)."""
         from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
-        from flow_sdk.core import browser_drivers  # noqa: PLC0415
 
         process = await AgenticProcess.get_by_id(process_id) if process_id else None
         if process is None:
             return ApiFailResponse(message=f"no session {process_id!r}", status_code=404)
         try:
-            # It reads this machine's saved names. A session may be given a browser no list shows.
-            chosen = await asyncio.to_thread(browser_choice.known_browser, browser, unlisted=True)
+            chosen = await process.choose_browser(browser)
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
-        try:
-            await process.choose_browser(chosen)
-        except ValueError as exc:
-            return ApiFailResponse(message=str(exc), status_code=409)
-        if chosen:
-            await asyncio.to_thread(browser_drivers.report_error, chosen, "")
         return ApiSuccessResponse(data={"browser": chosen, "applies": "next launch"})
 
     @action.post(action_name="browser-error")
