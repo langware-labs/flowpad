@@ -12223,6 +12223,10 @@ msgstr "נוצר"
 #~ msgid "created {created}"
 #~ msgstr ""
 
+#: src/components/media-viewer/MediaViewer.tsx
+msgid "Created {day} · {ago}"
+msgstr "נוצר ב-{day} · {ago}"
+
 #: src/components/automations/AutomationPage.tsx
 msgid "Created through"
 msgstr "נוצר דרך"

@@ -12223,6 +12223,10 @@ msgstr "تاريخ الإنشاء"
 #~ msgid "created {created}"
 #~ msgstr ""
 
+#: src/components/media-viewer/MediaViewer.tsx
+msgid "Created {day} · {ago}"
+msgstr "أُنشئ في {day} · {ago}"
+
 #: src/components/automations/AutomationPage.tsx
 msgid "Created through"
 msgstr "أُنشئ عبر"

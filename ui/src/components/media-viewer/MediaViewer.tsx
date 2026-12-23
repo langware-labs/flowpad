@@ -4,9 +4,11 @@ import { AssetEditor } from '@sdk';
 import { usePrimaryContentPending } from '@sdk/react/primary-content';
 import { AlertCircle, Pencil } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
+import { folderOf } from '@src/components/simple-file-manager/folderViewStore';
 import { FileNotFound } from '@src/components/ui/file-not-found';
 import { useDownloadUrl } from '@src/hooks/use-download-url';
 import { useFS } from '@src/hooks/useFS';
+import { formatDay, formatTimeAgoShort } from '@src/utils/format-time-ago';
 import { MediaPager } from './MediaPager';
 
 const SmartImageEditor = lazy(() =>
@@ -65,10 +67,23 @@ export function MediaViewer({
     );
   }
   const name = (subPath || path).split('/').pop();
+  // From the folder listing MediaPager loads; absent where the OS keeps no creation time.
+  const created = fs?.browse(folderOf(subPath))?.items.find((item) => item.name === name)?.created;
+  const day = created && formatDay(new Date(created * 1000));
+  const ago = created && formatTimeAgoShort(created * 1000);
   return (
     <div className="flex h-full w-full flex-col bg-background">
-      <div className="shrink-0 truncate px-4 pt-2 text-center text-sm text-foreground" data-testid="media-viewer-name">
-        {name}
+      <div className="flex shrink-0 items-baseline justify-center gap-3 px-4 pt-2">
+        <span className="truncate text-sm text-foreground" data-testid="media-viewer-name">
+          {name}
+        </span>
+        {day && (
+          <span className="shrink-0 text-xs text-muted-foreground" data-testid="media-viewer-created">
+            <Trans>
+              Created {day} · {ago}
+            </Trans>
+          </span>
+        )}
       </div>
       {kind === AssetEditor.IMAGE && (
         <div className="flex shrink-0 justify-center pt-1.5">
