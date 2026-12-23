@@ -3310,6 +3310,10 @@ msgstr ""
 msgid "a command in the project folder"
 msgstr "פקודה בתיקיית הפרויקט"
 
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
+msgid "A comment cannot be placed here."
+msgstr "אי אפשר להוסיף כאן תגובה."
+
 #: src/components/conversation/AddPeopleButton.tsx
 msgid "A contact with no email address cannot be copied."
 msgstr "אי אפשר לצרף איש קשר שאין לו כתובת אימייל."
@@ -39008,6 +39012,10 @@ msgstr "המשימה היא כעת תיקייה בפרויקט."
 #: src/components/credentials/CredentialTestButton.tsx
 msgid "The test did not run."
 msgstr "הבדיקה לא רצה."
+
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
+msgid "The text you selected is no longer in the document. Select the text again."
+msgstr "הטקסט שסימנתם כבר לא נמצא במסמך. סמנו את הטקסט שוב."
 
 #. placeholder {0}: made.claim?.key
 #: src/components/inbound/ConnectNumberDialog.tsx

@@ -3310,6 +3310,10 @@ msgstr "A card is a YAML mapping with an id and a kind."
 msgid "a command in the project folder"
 msgstr "a command in the project folder"
 
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
+msgid "A comment cannot be placed here."
+msgstr "A comment cannot be placed here."
+
 #: src/components/conversation/AddPeopleButton.tsx
 msgid "A contact with no email address cannot be copied."
 msgstr "A contact with no email address cannot be copied."
@@ -39008,6 +39012,10 @@ msgstr "The task is now a folder in the project."
 #: src/components/credentials/CredentialTestButton.tsx
 msgid "The test did not run."
 msgstr "The test did not run."
+
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
+msgid "The text you selected is no longer in the document. Select the text again."
+msgstr "The text you selected is no longer in the document. Select the text again."
 
 #. placeholder {0}: made.claim?.key
 #: src/components/inbound/ConnectNumberDialog.tsx

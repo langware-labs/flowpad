@@ -7,7 +7,8 @@ import { useLocale } from '@src/contexts/locale-context';
 import { useAuth } from '@src/hooks/useAuth';
 import { errorMessage } from '@src/lib/error-message';
 import { DocxCommentsPanel } from './DocxCommentsPanel';
-import type { CommentAction, DocxReview, DocxThread, TextPoint, TextRange } from './docx-comments';
+import type { CommentAction, DocxReview, DocxThread, EditorParagraph, TextRange } from './docx-comments';
+import { draftRange, moveDraft, startDraft, type CommentDraft } from './docx-draft';
 import type { Editor } from './docx-runtime';
 
 type Runtime = typeof import('./docx-runtime');
@@ -37,10 +38,18 @@ interface DocxFileEditorProps {
   onSaveError?: (message: string | null) => void;
 }
 
-interface Draft {
-  from: TextPoint;
-  to: TextPoint;
-  quote: string;
+/**
+ * The document's bytes, with what it was at that moment. The library takes the document when
+ * `save()` is called and writes it out in the background: an edit made meanwhile is not in the
+ * bytes, so everything that has to agree with them is read here, before anything is awaited.
+ */
+function takeDocument(editor: Editor, bytes: Uint8Array | Promise<ArrayBuffer> = editor.save()) {
+  const handle = editor.getDocumentHandle();
+  const isCurrent = () => {
+    const now = editor.getDocumentHandle();
+    return now.loadId === handle.loadId && now.revision === handle.revision;
+  };
+  return { bytes, handle, paragraphs: editor.getParagraphs(), isCurrent };
 }
 
 const messageOf = (err: unknown) => errorMessage(err, String(err));
@@ -78,7 +87,7 @@ export const DocxFileEditor = forwardRef<DocxFileEditorHandle, DocxFileEditorPro
     const [bytes, setBytes] = useState<Uint8Array | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [activeId, setActiveId] = useState<string | null>(null);
-    const [draft, setDraft] = useState<Draft | null>(null);
+    const [draft, setDraft] = useState<CommentDraft | null>(null);
     const [busy, setBusy] = useState(false);
     const [commentError, setCommentError] = useState<string | null>(null);
 
@@ -86,8 +95,6 @@ export const DocxFileEditor = forwardRef<DocxFileEditorHandle, DocxFileEditorPro
     const editorRef = useRef<Editor | null>(null);
     /** The file's bytes as we last read or wrote them. */
     const stored = useRef<Uint8Array | null>(null);
-    /** Counts edits, so a save knows whether another one arrived while it was writing. */
-    const edits = useRef(0);
     const dirtyRef = useRef(false);
     const saving = useRef<Promise<void> | null>(null);
     const reviewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -139,13 +146,12 @@ export const DocxFileEditor = forwardRef<DocxFileEditorHandle, DocxFileEditorPro
     const readComments = useCallback(async () => {
       const editor = editorRef.current;
       if (!editor || !runtime) return;
-      const at = edits.current;
       try {
         // Exporting is slow the first time: with nothing edited, the file's own bytes say the same.
-        const current = (!dirtyRef.current && stored.current) || (await editor.save());
-        const next = await runtime.module.readReview(current, editor.getParagraphs());
+        const taken = takeDocument(editor, (!dirtyRef.current && stored.current) || undefined);
+        const next = await runtime.module.readReview(await taken.bytes, taken.paragraphs);
         // An edit in the meantime has scheduled a newer read.
-        if (editorRef.current !== editor || edits.current !== at) return;
+        if (editorRef.current !== editor || !taken.isCurrent()) return;
         callbacks.current.onReview(next);
       } catch (err) {
         setCommentError(messageOf(err));
@@ -162,8 +168,8 @@ export const DocxFileEditor = forwardRef<DocxFileEditorHandle, DocxFileEditorPro
     useEffect(() => () => clearTimeout(reviewTimer.current), []);
 
     const onEdit = useCallback(() => {
-      edits.current += 1;
       setDirty(true);
+      setDraft((d) => d && editorRef.current && moveDraft(d, editorRef.current.getParagraphs()));
       callbacks.current.onUserEdit?.();
       clearTimeout(reviewTimer.current);
       reviewTimer.current = setTimeout(() => void readComments(), REVIEW_READ_MS);
@@ -179,13 +185,13 @@ export const DocxFileEditor = forwardRef<DocxFileEditorHandle, DocxFileEditorPro
       const write = async () => {
         try {
           // The editor reports a keystroke a moment after it: export first, then ask whether anything changed.
-          const saved = new Uint8Array(await editor.save());
+          const taken = takeDocument(editor);
+          const saved = new Uint8Array(await taken.bytes);
           if (!dirtyRef.current) return;
-          const at = edits.current;
           await callbacks.current.fsRef.writeBlob(new Blob([saved], { type: DOCX_MIME }));
           stored.current = saved;
           callbacks.current.onSaveError?.(null);
-          if (edits.current === at) setDirty(false);
+          if (taken.isCurrent()) setDirty(false);
         } catch (err) {
           callbacks.current.onSaveError?.(messageOf(err));
         }
@@ -213,15 +219,14 @@ export const DocxFileEditor = forwardRef<DocxFileEditorHandle, DocxFileEditorPro
     // ---- comments
 
     const act = useCallback(
-      async (action: CommentAction): Promise<boolean> => {
+      async (action: (paragraphs: readonly EditorParagraph[]) => CommentAction): Promise<boolean> => {
         const editor = editorRef.current;
         if (!editor || !runtime) return false;
         setBusy(true);
         setCommentError(null);
         try {
-          const current = await editor.save();
-          const expected = editor.getDocumentHandle();
-          const docx = await runtime.module.applyCommentAction(current, action, editor.getParagraphs());
+          const { bytes, handle: expected, paragraphs } = takeDocument(editor);
+          const docx = await runtime.module.applyCommentAction(await bytes, action(paragraphs), paragraphs);
           const { replaceDocument: outcome } = editor.exec({ type: 'replaceDocument', docx, expected });
           if (outcome?.ok) return true;
           setCommentError(
@@ -239,17 +244,22 @@ export const DocxFileEditor = forwardRef<DocxFileEditorHandle, DocxFileEditorPro
       [runtime, t],
     );
 
-    const startDraft = useCallback(() => {
+    const onComment = useCallback(() => {
       const editor = editorRef.current;
       const range = editor?.getSelectionRange();
       if (!editor || !range) return;
-      const { anchor, head } = range;
-      const text = editor.getParagraphs().find((p) => p.blockId === anchor.blockId)?.text ?? '';
-      const [a, b] = [anchor.offset, head.blockId === anchor.blockId ? head.offset : text.length];
-      setDraft({ from: anchor, to: head, quote: text.slice(Math.min(a, b), Math.max(a, b)) });
-      setCommentError(null);
+      const started = startDraft(editor.getParagraphs(), range.anchor, range.head);
+      setDraft(started);
+      setCommentError(started ? null : t`A comment cannot be placed here.`);
       callbacks.current.onCommentsOpenChange(true);
-    }, []);
+    }, [t]);
+
+    const addComment = (text: string) =>
+      act((paragraphs) => {
+        const range = draft && draftRange(draft, paragraphs);
+        if (!range) throw new Error(t`The text you selected is no longer in the document. Select the text again.`);
+        return { kind: 'add', ...range, text, author };
+      });
 
     const threads = useMemo(() => review?.threads ?? [], [review]);
 
@@ -294,7 +304,7 @@ export const DocxFileEditor = forwardRef<DocxFileEditorHandle, DocxFileEditorPro
               onEditor={onEditor}
               onEdit={onEdit}
               onOpenFailure={onOpenFailure}
-              onComment={startDraft}
+              onComment={onComment}
             />
           )}
         </div>
@@ -305,15 +315,13 @@ export const DocxFileEditor = forwardRef<DocxFileEditorHandle, DocxFileEditorPro
             readOnly={readOnly}
             busy={busy}
             error={commentError}
-            draftQuote={draft?.quote ?? null}
+            draftQuote={draft && draft.text.slice(draft.start, draft.end)}
             onSelect={select}
-            onAdd={(text) =>
-              draft ? act({ kind: 'add', from: draft.from, to: draft.to, text, author }) : Promise.resolve(false)
-            }
+            onAdd={addComment}
             onCancelDraft={() => setDraft(null)}
-            onReply={(thread, text) => act({ kind: 'reply', threadId: thread.id, text, author })}
-            onResolve={(thread, resolved) => void act({ kind: 'resolve', threadId: thread.id, resolved })}
-            onDelete={(thread) => void act({ kind: 'delete', threadId: thread.id })}
+            onReply={(thread, text) => act(() => ({ kind: 'reply', threadId: thread.id, text, author }))}
+            onResolve={(thread, resolved) => void act(() => ({ kind: 'resolve', threadId: thread.id, resolved }))}
+            onDelete={(thread) => void act(() => ({ kind: 'delete', threadId: thread.id }))}
           />
         )}
         {error ? (

@@ -3310,6 +3310,10 @@ msgstr ""
 msgid "a command in the project folder"
 msgstr "أمر في مجلد المشروع"
 
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
+msgid "A comment cannot be placed here."
+msgstr "لا يمكن إضافة تعليق هنا."
+
 #: src/components/conversation/AddPeopleButton.tsx
 msgid "A contact with no email address cannot be copied."
 msgstr "لا يمكن إضافة جهة اتصال ليس لها بريد إلكتروني."
@@ -39008,6 +39012,10 @@ msgstr "أصبحت المهمة الآن مجلدًا في المشروع."
 #: src/components/credentials/CredentialTestButton.tsx
 msgid "The test did not run."
 msgstr "لم يُشغَّل الاختبار."
+
+#: src/components/assets/editor/docx/DocxFileEditor.tsx
+msgid "The text you selected is no longer in the document. Select the text again."
+msgstr "النص الذي حددته لم يعد موجودًا في المستند. حدد النص مرة أخرى."
 
 #. placeholder {0}: made.claim?.key
 #: src/components/inbound/ConnectNumberDialog.tsx
