@@ -18,6 +18,7 @@ subfolder_count: 0
 > Proven ground-truth rules ("breadcrumbs") captured after root-cause analyses of Flowpad bugs: agent personas and activity readouts, PTY queue and turn liveness, terminal rendering and theme, hub sign-in, bootstrap project resolution, encoding, sorting and release migrations, each with invariants and failure modes.
 
 ## Files
+- [Rebuild-index UI test runs on its own instance](rebuild_index.md) — Skipping agentic-assets/ in the folder walker is rejected; fix the test environment.
 - [FS scan over large agentic-assets trees](scan_agentic_assets.md) — Rules keeping GET /fs-records/scan fast over 60k+ repo assets.
 - [Running system_projects ignores ancestor .flowignore](system_projects_flowignore.md) — Outer ignore files never hide Flowpad's shipped system assets.
 - [Tab @uname project resolution](tab_uname_project.md) — An @uname project reference resolves to the project id before a tab is stored.
