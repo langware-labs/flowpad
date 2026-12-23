@@ -229,7 +229,7 @@ The single shared filesystem traversal (`gitignore_walk()`) used by the indexer'
 
 ### [Transcript Indexing](data-management/transcript-indexing.md)
 
-The transcript indexer: an async walker over Claude/Codex session JSONLs that routes entries to registered `TranscriptHandler`s (e.g. `PlanHandler` cross-linking ClaudePlan ↔ AgenticProcess). Covers its `updated_date`-vs-mtime freshness (distinct from the `.hash` sentinel), the handler contract, and the `_index_single_file` self-heal wrappers behind the dock loader's `?hint_path=` 404 recovery.
+The transcript indexer: an async walker over Claude/Codex session JSONLs that routes entries to registered `TranscriptHandler`s (e.g. `PlanHandler` cross-linking ClaudePlan ↔ AgenticProcess). Covers its `updated_date`-vs-mtime freshness (distinct from the `.hash` sentinel), the handler contract, and how one file is indexed on demand: a new plan, and the dock loader's `?hint_path=` 404 recovery.
 
 **Key source files:** `flow_sdk/fs_store/transcript_indexer/`, `flow_sdk/fs_store/transcript_indexer/handlers/`
 

@@ -6467,7 +6467,7 @@ class AgenticProcess(Entity):
         transcript: "AgentTranscriptFile | None",
     ) -> ApiSuccessResponse | ApiFailResponse:
         """Resolve the latest plan, persist ``plan_path`` (existence-gated),
-        and return the indexed Markdown.
+        make sure the file has its ``plan`` row, and return it as a Markdown.
 
         Resolution order for the path:
           1. ``transcript.latest_plan`` — an ``ExitPlanModeEntry`` emitted by
@@ -6520,7 +6520,11 @@ class AgenticProcess(Entity):
         try:
             from flow_sdk.fs_store.fs_ref import FSRef as _FSRef
             from flow_sdk.fs_store.indexer.reconcile import reconcile
+            from flow_sdk.fs_store.indexer.roots import classify_path
             from flow_sdk.fs_store.schema_registry import SchemaRegistry
+            from flow_sdk.fs_store.transcript_indexer.handlers.plan_handler import resolve_plan
+
+            await resolve_plan(plan_file_path)
 
             # extract_markdown requires a resolved id (capsule refactor 4f94fb92
             # made it a positional arg). Resolve it READ-ONLY (adopted
@@ -6532,7 +6536,13 @@ class AgenticProcess(Entity):
             rec = info.record_for(ref, reconcile(info, info.layout_for(ref), None, None, write=False, ref=ref))
             if rec is None:
                 return ApiFailResponse(message=f"could not parse {plan_file_path}")
-            await rec.sync_to_db()
+            # Read, never saved: a file has one id and an id has one row, so a saved
+            # Markdown would re-type the plan's own row. The answer still carries
+            # the fields a save fills in.
+            source = rec.asset_ref.path
+            rec.scope = getattr(rec, "scope", None) or classify_path(source)
+            rec.updated_date = datetime.fromtimestamp(os.path.getmtime(source), tz=timezone.utc)
+            rec.sync_from_entity(Entity._build_from_fs_record(rec))
             return ApiSuccessResponse(data={"markdown": rec.meta_dict(), "plan_path": plan_file_path})
         except Exception as e:
             logger.exception("AgenticProcess %s transcript/plan error: %s", self.id, e)
