@@ -183,7 +183,7 @@ a new vendor plugs in by implementing the Protocol, with no edits to `agentic_pr
 | --- | --- | --- |
 | `name` | `str` | Wire id: `"claude"` / `"codex"` / `"copilot"` |
 | `preassign_interactive_session_id` | `bool` | Reserve a session id before the interactive worker starts (claude/copilot = True; codex omits — it mints its own rollout) |
-| `pty_submits_on_paste` | `bool` | True iff the TUI submits a pasted prompt ending in `\r` (claude). False → needs a discrete Enter after the paste settles (codex, copilot) — see `Shell.write_then_submit` |
+| `pty_submits_on_paste` | `bool` | True iff the TUI submits a pasted prompt ending in `\r` (opencode). False → needs a discrete Enter after the paste settles (claude, codex, copilot) — see `Shell.write_then_submit` |
 | `pty_composer_ready_pattern` | `re.Pattern[str] \| None` | Composer-ready marker in the ANSI-stripped PTY output. When a first prompt must be TYPED (`pty_submits_on_paste` False cold start, or a hot submit), delivery waits for this pattern via `pump_composer_ready` so a boot interstitial (directory trust, login, migration screen) can't eat the prompt. `None` → legacy settle-then-type |
 | `pty_interrupt_sequence` | `tuple[bytes, ...]` | Key presses that INTERRUPT an in-flight turn in this vendor's TUI, leaving the session alive, each sent as its own write. Read via `getattr(..., (b"\x03",))`, so a vendor that omits it keeps Ctrl-C. OpenCode declares Escape twice: a single Ctrl-C QUITS its TUI — measured on 1.18.16, the process exits and prints its `opencode -s <id>` resume hint — so the shared cancel path was destroying the session instead of stopping the turn |
 | `pins_resume_cwd` | `bool` | True iff, on resume/fork, the worker's launch cwd (`CLAUDE_PROJECT_DIR` + `workdir`) is pinned to the source session's recorded cwd (claude only) |
@@ -247,7 +247,7 @@ and a `cli_worker.py`/`code_agentic_worker.py` PTY pair; codex adds `session_det
 | Resume gate (`has_resumable_session`) | `get_claude_session(session_id) is not None` (`claude_sessions.py:430`) | `find_codex_session_jsonl(session_id) is not None` (`session_history.py:74`) | `_has_session` → `find_copilot_session_jsonl(session_id) is not None` (`session_history.py:67`) |
 | Plan mode (`supports_plan_mode`) | **Yes** — `--permission-mode plan` + `ExitPlanMode`/`AskUserQuestion` | No (follow-up) | No (follow-up) |
 | Fork | **Yes** — `--resume <src> --fork-session --session-id <new>`; gated by `pins_resume_cwd` | No | No |
-| `pty_submits_on_paste` | True | False | False |
+| `pty_submits_on_paste` | False | False | False |
 | `pty_composer_ready_pattern` | `❯ Try "` / `❯ ───` | `>_ OpenAI Codex` | `Session: <n> AIC used` |
 | `pins_resume_cwd` | True | False | False |
 | Login probe (`auth_probe`) | `claude auth status` → JSON `loggedIn` (exit code is 0 either way, so never read it); `verified` | `codex login status` → exit 0 = logged in; `verified` | no status subcommand — heuristic on `COPILOT_GITHUB_TOKEN`/`GH_TOKEN`/`GITHUB_TOKEN` then a past-login marker in `~/.copilot/config.json`; never `verified` |
@@ -387,7 +387,7 @@ cannot change a user's launch.
   - **Redirected by XDG**, not by a vendor env var — there is no `OPENCODE_DATA_DIR`;
     `InstanceSettings.opencode_data_dir` / `opencode_config_dir` follow `XDG_DATA_HOME` /
     `XDG_CONFIG_HOME`.
-  - **`pty_submits_on_paste = True`** (claude's side of that split, verified from a real
+  - **`pty_submits_on_paste = True`** (unlike claude, codex and copilot; verified from a real
     PTY capture), and it paints **no** directory-trust or first-run interstitial, so its
     `Ask anything` composer marker has nothing to be confused with.
   - No session *entity* type: with no per-session file there is nothing for the filesystem

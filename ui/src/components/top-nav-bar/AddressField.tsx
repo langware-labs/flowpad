@@ -13,7 +13,7 @@ import {
 } from '@src/components/ui/breadcrumb';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { OpenProjectComponent } from '@src/components/open-project-component/open-project-component';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useNavigationActions } from '@src/navigation/useDockNavigation';
 import { cn } from '@src/lib/utils';
 import { ADDRESS_PILL_CLASS } from './address-pill';
 import { CrumbDetailsPopover } from './CrumbDetailsPopover';
@@ -47,7 +47,7 @@ export function AddressField({
   /** A click on the pill's dead space — not on a crumb or a control — asks the assistant. */
   onAsk?: () => void;
 }) {
-  const { navigation } = useDockNavigation();
+  const navigation = useNavigationActions();
   const { t } = useLingui();
   const [projectModalOpen, setProjectModalOpen] = useState(false);
   const { project, projectPath } = useProjectLocation();

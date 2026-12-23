@@ -10964,6 +10964,10 @@ msgstr "לא ניתן לטעון משימה זו. יש לנסות שוב בעו�
 msgid "Could not load usage."
 msgstr "לא ניתן היה לטעון את נתוני השימוש."
 
+#: src/components/home-tiles/HomeTiles.tsx
+msgid "Could not load your agents and deployments from Flowpad Cloud."
+msgstr ""
+
 #: src/components/notifications-view/NotificationsView.tsx
 msgid "Could not load your email rules."
 msgstr "לא ניתן היה לטעון את כללי האימייל שלכם."
@@ -31989,6 +31993,7 @@ msgstr "חודש — הבדיקה הבאה תתבצע במחזור הקרוב."
 #: src/components/conversation/SessionEventLine.tsx
 #: src/components/graph-view/webglSupport.tsx
 #: src/components/helpdesk/HelpdeskLoadDialog.tsx
+#: src/components/home-tiles/HomeTiles.tsx
 #: src/components/llm-endpoints/LlmEndpointsView.tsx
 #: src/components/machine-overview/machine-overview.tsx
 #: src/components/project-setup/ProjectSetupDialog.tsx

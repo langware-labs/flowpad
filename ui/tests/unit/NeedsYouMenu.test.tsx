@@ -9,7 +9,10 @@ import userEvent from '@testing-library/user-event';
 
 const recentRows = vi.hoisted(() => ({ value: [] as unknown[] }));
 vi.mock('@sdk/react/hooks', () => ({ useEntity: () => ({ data: null }), useEntitiesQuery: () => ({ data: recentRows.value }) }));
-vi.mock('@src/navigation/useDockNavigation', () => ({ useDockNavigation: () => ({ navigation: {} }) }));
+vi.mock('@src/navigation/useDockNavigation', () => ({
+  useDockNavigation: () => ({ navigation: {} }),
+  useNavigationActions: () => ({}),
+}));
 
 import { AgenticProcess, SessionStatus } from '@sdk';
 import { NeedsYouMenu } from '@src/components/collapsed-sidebar/NeedsYouMenu';

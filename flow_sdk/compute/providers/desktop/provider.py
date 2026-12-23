@@ -17,7 +17,7 @@ import time
 import uuid
 from io import BytesIO
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, AsyncIterator, Callable, Literal
+from typing import TYPE_CHECKING, Any, AsyncIterator, Callable, Literal, Protocol
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.faas.pty_session import Pty as PtySession
@@ -408,12 +408,24 @@ def get_set_env_cmd(name: str, value: str | None) -> str:
         )
 
 
-async def _terminate_pty(process: Any) -> None:
-    """Force-terminate a live PTY in a thread: terminate(force=True) sleeps between HUP/INT/KILL (~0.4s)."""
+class TerminablePty(Protocol):
+    """The part of ``ptyprocess``/``winpty``'s ``PtyProcess`` that termination uses."""
+
+    def isalive(self) -> bool: ...
+
+    def terminate(self, force: bool = False) -> bool: ...
+
+
+async def _terminate_pty(process: TerminablePty, reap_lock: threading.Lock) -> None:
+    """Force-terminate a live PTY in a thread: terminate(force=True) sleeps between HUP/INT/KILL (~0.4s).
+
+    ``reap_lock`` keeps it apart from the reader thread's ``close()``: both sleep, then ``waitpid`` the same child,
+    and the one that finds it already reaped raises — a ``close()`` that raises never marks the PTY closed."""
 
     def _terminate() -> None:
-        if process.isalive():
-            process.terminate(force=True)
+        with reap_lock:
+            if process.isalive():
+                process.terminate(force=True)
 
     await asyncio.to_thread(_terminate)
 
@@ -1028,6 +1040,7 @@ class LocalComputeProvider(ComputeProvider):
                 )
 
                 pty_session_running = {"value": True}
+                reap_lock = threading.Lock()  # see ``_terminate_pty``
 
                 def read_pty_output():
                     """Read from PTY and call on_output callback."""
@@ -1097,7 +1110,8 @@ class LocalComputeProvider(ComputeProvider):
                         # The garbage collector would do it late, sleeping 0.1 s per terminal on the event loop,
                         # and never for a terminal that was open at a freeze (``heap_freeze``).
                         try:
-                            pty_process.close()
+                            with reap_lock:
+                                pty_process.close()
                         except Exception as e:
                             logger.warning(f"Error closing PTY: {e}")
 
@@ -1109,6 +1123,7 @@ class LocalComputeProvider(ComputeProvider):
                     "process": pty_process,  # Store the PtyProcess object
                     "running": pty_session_running,
                     "read_thread": read_thread,
+                    "reap_lock": reap_lock,
                     "on_output": on_output,  # Store callback for potential restart
                 }
 
@@ -1166,7 +1181,7 @@ class LocalComputeProvider(ComputeProvider):
             process = pty_info.get("process")  # type: ignore[assignment]
             if process:
                 try:
-                    await _terminate_pty(process)
+                    await _terminate_pty(process, pty_info["reap_lock"])
                 except Exception:
                     pass
 
@@ -1447,7 +1462,7 @@ class LocalComputeProvider(ComputeProvider):
             process = pty_info.get("process")  # type: ignore[assignment]
             if process:
                 try:
-                    await _terminate_pty(process)
+                    await _terminate_pty(process, pty_info["reap_lock"])
                 except Exception as e:
                     message = str(e)
                     if "there was no child process" not in message and "waitpid" not in message:

@@ -3,7 +3,7 @@
  * §tab project), one row per scenario. The backend's `resolve_tab_project` is the
  * same order; a row here and there must agree.
  */
-import { AgenticProcess, dataContext, dataManager, Project, resolveTabProject, tabOwnerProject, TypeId, type TabProjectTarget } from '@sdk';
+import { AgenticProcess, dataContext, dataManager, Project, resolveTabProject, Tab, tabOwnerProject, TypeId, type TabProjectTarget } from '@sdk';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { projectScope } from '@src/lib/scope-filter';
 import { ViewType } from '@src/types/ViewType';
@@ -30,9 +30,12 @@ beforeEach(() => {
     return hit ? ({ id: MOUNTS[hit] } as Project) : null;
   });
   // The project rows that exist; any other project id is a 404.
-  vi.spyOn(dataManager, 'getByTypeId').mockImplementation((typeId) =>
-    Promise.resolve(typeId.type === Project.type && PROJECTS.has(typeId.id) ? ({ id: typeId.id } as never) : null),
-  );
+  vi.spyOn(dataManager, 'getByTypeId').mockImplementation((typeId) => {
+    if (typeId.type === Project.type && typeId.id === '@flowpad_assistant') {
+      return Promise.resolve({ id: URLP, typeId: new TypeId(Project.type, '@flowpad_assistant') } as never);
+    }
+    return Promise.resolve(typeId.type === Project.type && PROJECTS.has(typeId.id) ? ({ id: typeId.id } as never) : null);
+  });
   vi.spyOn(dataContext, 'getContextEntity').mockReturnValue({ id: ACTIVE } as never);
 });
 afterEach(() => vi.restoreAllMocks());
@@ -133,11 +136,37 @@ const CASES: Case[] = [
     want: null,
     owner: null,
   },
+  {
+    name: 'uname-addressed project home with resolved target → canonical project UUID',
+    dock: DockPointer.forProject('@flowpad_assistant'),
+    target: { id: URLP, typeId: new TypeId(Project.type, '@flowpad_assistant') },
+    want: URLP,
+    owner: URLP,
+  },
+  {
+    name: 'uname-addressed project home without target → resolves to canonical project UUID',
+    dock: DockPointer.forProject('@flowpad_assistant'),
+    target: null,
+    want: URLP,
+    owner: URLP,
+  },
+  {
+    name: 'asset rebased onto uname-addressed project → canonical project UUID',
+    dock: DockPointer.rebaseAssetsOntoProject(vfsDoc, '@flowpad_assistant'),
+    target: asset(OWN),
+    want: URLP,
+    owner: OWN,
+  },
 ];
 
 describe('resolveTabProject', () => {
   it.each(CASES)('$name', async ({ dock, target, want, owner }) => {
     expect(await resolveTabProject(dock, target)).toBe(want);
     expect(await tabOwnerProject(dock, target)).toBe(owner);
+  });
+
+  it('Tab.resolveDockTarget resolves @uname project dock to canonical UUID', async () => {
+    const resolved = await Tab.resolveDockTarget(DockPointer.forProject('@flowpad_assistant'));
+    expect(resolved.projectId).toBe(URLP);
   });
 });

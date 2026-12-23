@@ -52,7 +52,7 @@ import { useDockViewModeOverrideSync } from '@src/contexts/view-mode-context';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 
 import { queryClient } from '@sdk/lazy';
-import { PrimaryContentProvider } from '@sdk/react/primary-content';
+import { PrimaryContentNavigation, PrimaryContentProvider } from '@sdk/react/primary-content';
 import { AddAssetDialogRoot } from '@src/components/install/AddAssetDialog';
 import { useAskModalStore } from '@src/components/ask/ask-modal-store';
 import { WizardPopupRoot } from '@src/components/assets/editor/wizard/WizardPopupRoot';
@@ -188,23 +188,24 @@ const GlobalEvents = () => {
   return null;
 };
 
-// Component that handles auth logic
-const AppContent = ({ children }: { children: React.ReactNode }) => {
+const RouteAnalyticsEffects = () => {
+  const { pathname, search } = useLocation();
+  // On each route: a sign-up that landed on a page without GTM can reach one in-app.
+  useEffect(() => settleHeldSignUp(), [pathname, search]);
+  // On the route, not at page start: the login callback lands on `/`, which redirects to the hub home.
+  useEffect(() => loadGoogleTagManager(pathname, search), [pathname, search]);
+  return null;
+};
+
+/** Leaf: a background read that failed asks again once the next page has painted (`useAfterNavigation`). */
+const BackgroundRetryOnNavigation = () => <PrimaryContentNavigation navigationKey={useLocation().key} />;
+
+// Leaf for boot-time SDK prefetch + one-shot visit analytics so AppContent
+// itself never subscribes to dataContext churn.
+const AppBootEffects = () => {
   useAsyncSdkInit();
   const { user, someone } = useAuth();
-  const { pathname, search } = useLocation();
   const analyticsTrackingRef = useRef(false);
-
-  // Wire all WS-driven notifications (hub errors, bootstrap notice, skill/task badges).
-  useEffect(() => {
-    const cleanup = initNotificationIngest();
-    // A load-time resolver (agent auto-launch) cannot toast before the outlet
-    // exists; it stashes, and this is the flush.
-    flushAgentAutoLaunchWarning();
-    return cleanup;
-  }, []);
-
-  // Visitor is now handled by bootstrap - no need for ensureVisitor()
 
   useEffect(() => {
     if (analyticsTrackingRef.current || !someone) return;
@@ -231,11 +232,19 @@ const AppContent = ({ children }: { children: React.ReactNode }) => {
     });
   }, [someone, user]);
 
-  // On each route: a sign-up that landed on a page without GTM can reach one in-app.
-  useEffect(() => settleHeldSignUp(), [pathname, search]);
+  return null;
+};
 
-  // On the route, not at page start: the login callback lands on `/`, which redirects to the hub home.
-  useEffect(() => loadGoogleTagManager(pathname, search), [pathname, search]);
+// Component that handles auth logic
+const AppContent = ({ children }: { children: React.ReactNode }) => {
+  // Wire all WS-driven notifications (hub errors, bootstrap notice, skill/task badges).
+  useEffect(() => {
+    const cleanup = initNotificationIngest();
+    // A load-time resolver (agent auto-launch) cannot toast before the outlet
+    // exists; it stashes, and this is the flush.
+    flushAgentAutoLaunchWarning();
+    return cleanup;
+  }, []);
 
   // The desktop's own dialogs; the hub runtime has none of their APIs.
   const desk = !isHubOnly();
@@ -243,6 +252,8 @@ const AppContent = ({ children }: { children: React.ReactNode }) => {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
+        <AppBootEffects />
+        <RouteAnalyticsEffects />
         <NotificationOutlet />
         <NotificationCommandBridge />
         <DeleteAssetModal />
@@ -309,9 +320,9 @@ const AppContent = ({ children }: { children: React.ReactNode }) => {
 };
 
 const App = ({ children }: { children: React.ReactNode }) => {
-  const location = useLocation();
   return (
-    <PrimaryContentProvider navigationKey={location.key}>
+    <PrimaryContentProvider>
+      <BackgroundRetryOnNavigation />
       <AppContent>{children}</AppContent>
     </PrimaryContentProvider>
   );

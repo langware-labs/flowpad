@@ -30,9 +30,11 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import 
     get_driver,
 )
 from flow_sdk.builtin.agentic_process import session_status as ss
+from flow_sdk.builtin.agentic_process.launch_health import LaunchError
 from tests.utils.session_status import FakeStatusMixin, set_status
 
 _VENDORS = ("claude", "codex", "copilot", "opencode", "deepagents")
+TURN_END_YIELDS = 20
 
 
 def _driver_cls(vendor: str):
@@ -402,6 +404,38 @@ async def test_spawn_failure_latches_and_still_ends_the_turn():
         # Caught, not propagated — the turn still reached its finally.
         assert "end_headless_turn" in calls
         assert ap_mod.prompt_worker_active(process.id) is False
+    finally:
+        _cleanup(process.id)
+
+
+@pytest.mark.asyncio
+async def test_a_refused_spawn_answers_that_nothing_ran():
+    """``ran=False`` with the refusal's own words; a CLI that started and crashed did run."""
+    refused = ap_mod.AgenticProcess(pty_mode=False)
+    refused.latch_launch_failure(LaunchError.of("unknown", "no usable LLM source"))
+    crashed = ap_mod.AgenticProcess(pty_mode=False)
+    crashed.latch_launch_failure(LaunchError.of("cli_crashed", "segfault"))
+
+    answer = await ap_mod.build_run_result(refused)
+    assert (answer.ran, answer.detail) == (False, "no usable LLM source")
+    assert (await ap_mod.build_run_result(crashed)).ran is True
+
+
+@pytest.mark.asyncio
+async def test_the_next_turn_drops_the_earlier_spawn_refusal():
+    """Else a later turn that ran and failed would answer ``ran=False`` with the old cause."""
+    calls: list[str] = []
+    process = _FakeProcess(calls)
+    process.launch_failure = {"phase": "spawn", "code": "unknown", "detail": "no usable LLM source"}
+    process.clear_launch_failure = lambda: setattr(process, "launch_failure", None)
+    try:
+        await _run(process, _FakeWorker())
+        for _ in range(TURN_END_YIELDS):
+            if "end_headless_turn" in calls:
+                break
+            await asyncio.sleep(0)
+
+        assert process.launch_failure is None
     finally:
         _cleanup(process.id)
 

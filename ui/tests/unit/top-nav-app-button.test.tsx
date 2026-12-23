@@ -17,6 +17,7 @@ vi.mock('@src/hooks/use-project-agents', () => ({ useProjectAgents: () => ({ age
 const apps = vi.hoisted(() => ({ current: [] as unknown[] }));
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: { openDock }, currentDock: dock.current }),
+  useNavigationActions: () => ({ openDock }),
 }));
 const browserUrl = vi.hoisted(() => ({ current: '' }));
 const openExternal = vi.hoisted(() => vi.fn());

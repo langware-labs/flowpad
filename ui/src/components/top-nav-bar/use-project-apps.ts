@@ -6,7 +6,7 @@ import { appsQuery, EDITOR_APP_KIND } from '@src/hooks/flow-hooks/useAssetApps';
 import { useProjectDependencies } from '@src/hooks/use-project-dependencies';
 import { projectScope } from '@src/lib/scope-filter';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useNavigationActions } from '@src/navigation/useDockNavigation';
 import { appBrowserUrl } from '@src/hooks/flow-hooks/useAppDisplay';
 import { appOpenIn } from '@src/components/webapp-display/AppOpenInToggle';
 import { openExternal } from '@src/lib/open-external';
@@ -80,7 +80,7 @@ export function appDock(webappId: string, providerProjectId: string, consumerPro
  * system browser at its address. One not served yet opens in a tab, which brings it up.
  */
 export function useOpenProjectApp(consumerProjectId: string): (entry: ProjectApp) => Promise<void> {
-  const { navigation } = useDockNavigation();
+  const navigation = useNavigationActions();
   return useCallback(
     async (entry: ProjectApp) => {
       const url = appOpenIn(entry.app) === 'browser' ? await appBrowserUrl(entry.app.id) : '';

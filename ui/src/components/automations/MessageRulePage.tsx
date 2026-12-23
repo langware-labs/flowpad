@@ -13,7 +13,7 @@
 import { Trans, useLingui } from '@lingui/react/macro';
 import { FlowMessage, TypeId, messageRuleFields, parseTarget, stepsOfThen, type DataSource, type ITrigger, type ReportTo, type RuleStep, type TryRow } from '@sdk';
 import { AlertTriangle, ArrowLeft, Check, ChevronDown, ExternalLink, Loader2, Play, Plus, Save, Trash2, Zap } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@src/components/ui/button';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 import { Checkbox } from '@src/components/ui/checkbox';
@@ -95,6 +95,11 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
   const { automation } = useAutomation(triggerId, { poll: false });
   const triggerQuery = useAutomationTrigger(triggerId);
   const save = useSaveAutomation();
+  // Lock an isNew form from save start until the saved rule's route replaces it: the address changes first,
+  // and clicking Try or Save before the page does cannot create a duplicate rule.
+  const createLockedRef = useRef(false);
+  const createdIdRef = useRef<string | null>(null);
+  const saveLocked = save.isPending || (isNew && save.isSuccess);
   const remove = useDeleteAutomation();
   const setEnabled = useSetAutomationEnabled();
   const decide = useDecideOn();
@@ -185,6 +190,7 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
   }
 
   const doSave = async (returnAfterSave = false): Promise<string | null> => {
+    if (isNew && createLockedRef.current) return createdIdRef.current;
     if (returnAfterSave && returnPointer && !dirty && !isNew) { navigation.openDock(returnPointer); return triggerId; }
     if (missing.length) {
       notify.error({
@@ -202,14 +208,17 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
       });
       return null;
     }
+    if (isNew) createLockedRef.current = true;
     try {
       const saved = await save.mutateAsync({ triggerId, fields });
+      if (isNew && saved.id) createdIdRef.current = saved.id;
       setLoaded((l) => (l ? { ...l, base: l.draft } : l));
       if (isNew && saved.id) navigation.openDock(DockPointer.forAutomations({ trigger: saved.id }));
       notify.success({ title: isNew ? t`Rule created` : t`Saved`, message: fields.name });
       if (returnAfterSave && returnPointer) navigation.openDock(returnPointer);
       return saved.id ?? triggerId;
     } catch (e) {
+      if (isNew && !createdIdRef.current) createLockedRef.current = false;
       notify.error({ title: t`Could not save`, message: errorMessage(e, t`Save failed`), forceToast: true });
       return null;
     }
@@ -236,6 +245,7 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
 
   const doTry = async () => {
     // The try list asks the saved rule: an unsaved or edited one is saved first (which opens its page).
+    if (isNew && createLockedRef.current) return;
     if (triggerId && !dirty) return void tries.refetch();
     await doSave();
   };
@@ -475,7 +485,7 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
 
             <div className="flex items-center gap-3">
               {!readOnly && (
-                <Button onClick={() => void doSave(true)} disabled={save.isPending || (!dirty && !isNew && !returnPointer)} className="gap-1.5" data-testid="automation-save">
+                <Button onClick={() => void doSave(true)} disabled={saveLocked || (!dirty && !isNew && !returnPointer)} className="gap-1.5" data-testid="automation-save">
                   <Save className="size-4" aria-hidden />
                   <Trans>Save</Trans>
                 </Button>
@@ -508,7 +518,7 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
           {/* Try list */}
           {showCondition && <aside className="flex flex-col gap-3 rounded-lg border border-border bg-muted/20 p-4" data-testid="message-rule-try">
             <div className="flex items-center gap-3">
-              <Button variant="outline" size="sm" className="gap-1" onClick={() => void doTry()} disabled={tries.isFetching || !!noDecisionApi} data-testid="message-rule-try-run">
+              <Button variant="outline" size="sm" className="gap-1" onClick={() => void doTry()} disabled={tries.isFetching || saveLocked || !!noDecisionApi} data-testid="message-rule-try-run">
                 {tries.isFetching ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Play className="size-3.5" aria-hidden />}
                 <Trans>Try it on recent messages</Trans>
               </Button>

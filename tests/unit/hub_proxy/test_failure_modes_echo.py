@@ -3,8 +3,11 @@ write — through the real desktop server, against the real echo hub."""
 
 from __future__ import annotations
 
+import asyncio
+
 import httpx
 import pytest
+import pytest_asyncio
 
 REFLECT = {"Hub-Reflect": "true"}
 
@@ -79,10 +82,28 @@ async def _conversation_list():
     return (await handle_conversation_list((await get_or_create_local_user()).typeid)).data
 
 
-@pytest.fixture
-def no_invitations(echo_hub):
+@pytest_asyncio.fixture
+async def no_invitations(echo_hub):
     echo_hub.scripted[("GET", "/api/v1/graph/invitation/pending")] = []
-    return echo_hub
+    yield echo_hub
+    # The session DB is shared: remote rows left behind by one test are pruned one by one by the
+    # next conversation-list test (which then runs out of time under load). Remove them in one statement.
+    from sqlalchemy import text
+
+    from flow_sdk.app.actions import flow_message_action
+    from flow_sdk.builtin.conversation import Conversation
+
+    task = flow_message_action._deferred_reconcile
+    if task is not None and not task.done():
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+    flow_message_action._deferred_reconcile = None
+    async with Conversation._db.session_factory() as session:
+        await session.execute(text("DELETE FROM entities WHERE type = 'conversation'"))
+        await session.commit()
 
 
 @pytest.mark.long

@@ -8,7 +8,7 @@ import { sessionStatusConfig, workerStatusConfig } from '@src/components/agentic
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 import { showWizard } from '@src/components/assets/editor/wizard/wizard-popup-store';
-import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { useNavigationActions } from '@src/navigation/useDockNavigation';
 import {
   agenticProcessName,
   openAgenticProcess,
@@ -115,7 +115,7 @@ export function PendingActionsChip() {
   const hostedApps = useHostedApps();
   const [openApp, setOpenApp] = useState<string | null>(null);
   const toggleApp = useCallback((id: string) => setOpenApp((current) => (current === id ? null : id)), []);
-  const { navigation } = useDockNavigation();
+  const navigation = useNavigationActions();
   const filtered = useMemo(
     () =>
       sessions.filter(

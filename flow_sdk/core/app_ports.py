@@ -26,6 +26,7 @@ from typing import Callable, Iterable, Literal, Optional
 
 from flow_sdk.core.dev_server import LOOPBACKS, dev_command, port_open
 from flow_sdk.core.sockets import is_listener
+from flow_sdk.utils.process_tree import wait_procs
 
 logger = logging.getLogger(__name__)
 
@@ -410,7 +411,7 @@ def kill_trees(pids: Iterable[int], *, allow_protected: bool = False) -> list[in
             ended.append(process)
         except (psutil.Error, OSError):
             continue
-    psutil.wait_procs(ended)
+    wait_procs(ended)
     return sorted(refused)
 
 

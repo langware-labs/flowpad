@@ -27,7 +27,8 @@ test('C01/C03/C09/C10: a new headless Codex opens as chat and reload preserves t
       pty_mode: false,
     },
   });
-  expect(create.status()).toBe(200);
+  // A refusal (no funding for Codex on this host, say) fails here, and says why.
+  expect(create.status(), await create.text()).toBe(200);
   const payload = await create.json();
   const processId = payload?.data?.id as string;
   expect(processId).toMatch(/^[0-9a-f-]{36}$/);

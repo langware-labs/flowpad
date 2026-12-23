@@ -17,7 +17,7 @@ function switchFrom(fromUrl: string, mode: ViewMode): { url: string; state: unkn
   NavigationActions.resetPendingNavigationForTests();
   window.history.pushState({}, '', fromUrl);
   const navigate = vi.fn();
-  new NavigationActions(navigate, DockPointer.fromUrl(fromUrl)).switchSessionSurface(ID, mode);
+  new NavigationActions(navigate).switchSessionSurface(ID, mode);
   return { url: String(navigate.mock.calls[0][0]), state: navigate.mock.calls[0][1]?.state };
 }
 
@@ -51,7 +51,7 @@ describe('Vibe in and out is one pair of calls', () => {
     NavigationActions.resetPendingNavigationForTests();
     window.history.pushState({}, '', fromUrl);
     const navigate = vi.fn();
-    void run(new NavigationActions(navigate, DockPointer.fromUrl(fromUrl)));
+    void run(new NavigationActions(navigate));
     return String(navigate.mock.calls[0][0]);
   };
 
@@ -83,7 +83,7 @@ describe('Vibe in and out is one pair of calls', () => {
     NavigationActions.resetPendingNavigationForTests();
     window.history.pushState({}, '', '/dock/editor/notes.md?viewMode=standard');
     const navigate = vi.fn();
-    expect(new NavigationActions(navigate, DockPointer.fromUrl('/dock/editor/notes.md?viewMode=standard')).exitVibeHere()).toBe(false);
+    expect(new NavigationActions(navigate).exitVibeHere()).toBe(false);
     expect(navigate).not.toHaveBeenCalled();
   });
 

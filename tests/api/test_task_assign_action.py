@@ -24,6 +24,8 @@ pytestmark = pytest.mark.asyncio
 
 GRAPH = "/api/v1/graph"
 
+_Creds = namedtuple("_Creds", "api_key")
+
 
 async def _create(client, type_name: str, body: dict) -> dict:
     resp = await client.post(f"{GRAPH}/{type_name}", json=body)
@@ -73,8 +75,16 @@ async def test_assign_shares_the_task_and_grants_the_assignee_editor(bootstrappe
     assert body["invitation_targets"] == [{"typeid": f"task-{task['id']}", "roles": ["editor"]}]
     assert body["message"] == "please take a look"
 
-    # Grant access before the new responsibility is announced, including on first share.
-    assert hub_faked["calls"] == [("POST", "members"), ("PUT", None)]
+    # First share carries the assignment stamps in the hub CREATE body so the row
+    # already names the assignee when POST /members immediately delivers it to them.
+    assert len(hub_faked["shares"]) == 1
+    shared_id, shared_body = hub_faked["shares"][0]
+    assert shared_id == task["id"]
+    assert shared_body["assignee"] == "bob@x.com"
+    assert shared_body["assignee_id"] is None
+    assert shared_body["reporter"] == "owner@x.com"
+    assert shared_body["reporter_id"] is None
+    assert hub_faked["calls"] == [("POST", "members")]
 
 
 async def test_assign_is_idempotent(bootstrapped_client, hub_faked):
@@ -152,7 +162,7 @@ async def test_refused_grant_never_announces_a_handover(bootstrapped_client, hub
     assert (await Task.get_one({"id": task["id"]})).assignee == "bob@x.com"
     changes = await Comment.get_all({"parent_type_id": f"task-{task['id']}"})
     assert [c.data["to"] for c in changes] == ["bob@x.com"]
-    assert len(hub_faked["puts"]) == 1
+    assert hub_faked["puts"] == []
 
 
 async def test_assigning_to_yourself_stays_local(bootstrapped_client, hub_faked):
@@ -332,3 +342,51 @@ async def test_refused_invite_after_first_share_announces_the_shared_task(bootst
     row = await Task.get_one({"id": task["id"]})
     assert (row.remote, row.assignee) == (True, "owner@x.com"), "shared, but never handed over"
     assert announced == [Announced(OperationType.UPDATE.value, True, "owner@x.com")]
+    # First share wrote bob@x.com into the hub CREATE body; the refused invite restores owner@x.com on the hub too.
+    assert hub_faked["puts"] == [
+        (f"/graph/task/{task['id']}", {"assignee_id": None, "assignee": "owner@x.com", "reporter_id": None, "reporter": None})
+    ]
+
+
+async def test_a_share_answered_409_still_puts_the_create_stamps_on_the_row(initialize_test_db, monkeypatch):
+    """A retry of a first share whose reply was lost: the hub applies none of the create body."""
+    from flow_sdk.cli.auth import credentials
+    from flow_sdk.cloud_client.hub_proxy import HubProxy
+    from flow_sdk.cloud_client.shared.errors import HubError
+
+    puts: list[dict] = []
+
+    async def already_there(method, *args, payload=None, **kwargs):
+        if method == "POST":
+            raise HubError(409, "exists")
+        if method == "PUT":
+            puts.append(payload)
+        return {}
+
+    monkeypatch.setattr(credentials, "load_credentials", lambda *a, **k: _Creds("key"))
+    monkeypatch.setattr(HubProxy, "call", staticmethod(already_there))
+    task = Task(title="Retried share")
+
+    await task.share(with_create={"assignee": "bob@x.com"})
+
+    assert puts == [{"assignee": "bob@x.com"}]
+
+
+async def test_a_failed_stamp_rollback_still_answers_the_refused_invite(bootstrapped_client, hub_faked, monkeypatch):
+    from flow_sdk.cloud_client.hub_proxy import HubProxy
+    from flow_sdk.cloud_client.shared.errors import HubError
+
+    task = await _create(bootstrapped_client, "task", {"type": "task", "title": "Rollback fails"})
+    strictness: list[bool] = []
+
+    async def refuse_everything(method, *args, strict=False, **kwargs):
+        if method == "POST":
+            raise HubError(403, "No invite access")
+        strictness.append(strict)
+        raise HubError(503, "hub down")
+
+    monkeypatch.setattr(HubProxy, "call", staticmethod(refuse_everything))
+    resp = await bootstrapped_client.post(f"{GRAPH}/task/{task['id']}/assign-task", json={"email": "bob@x.com"})
+
+    assert resp.status_code == 403 and "No invite access" in resp.text
+    assert strictness == [True], "a lenient PUT would swallow the refusal and log nothing"

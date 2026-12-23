@@ -39,9 +39,11 @@ export interface UnifiedTabStripProps {
   /** `'project'` (default) shows the active project's tabs; `'all'` shows every
    *  project's and Global's tabs (the developer sessions view). */
   scope?: 'project' | 'all';
+  /** Off while the strip is kept mounted but not shown: its keys belong to what is on screen. */
+  shortcuts?: boolean;
 }
 
-export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'project' }) => {
+export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'project', shortcuts = true }) => {
   const { navigation } = useDockNavigation();
   const { t } = useLingui();
   const controller = useTerminalStripController({ addTabButton: true });
@@ -235,14 +237,23 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
 
   // The on-screen tab closed from OUTSIDE the strip (`flow tab close`, another
   // window): its chip vanishes while the URL still names it. Land where the X would.
+  // Skip when a navigation away from `prev` is already in flight — e.g. `enterVibeWithDoc`
+  // navigating to the hosted doc and immediately closing the old standalone tab before
+  // `loadAgentApp` commits (or `handleClose` navigating before closing). Check both
+  // React Router's `pendingActiveKey` and `navigation.pendingDock` because the router's
+  // `loading` state arrives a frame late (`skipSubFrameLoading`), so a `tabManager` update
+  // can render while `routerNavigation.state` is still `idle`.
   const shownBefore = useRef<string | null>(null);
   useEffect(() => {
     const prev = shownBefore.current;
     shownBefore.current = urlActiveKey && tabByKey.has(urlActiveKey) ? urlActiveKey : null;
     if (!prev || prev !== urlActiveKey) return;
     if (allTabs.some((t) => tabKey(t) === prev)) return; // moved (e.g. nested), not closed
+    if (pendingActiveKey && pendingActiveKey !== prev) return;
+    const pendingDock = navigation.pendingDock;
+    if (pendingDock && pendingDock.tabHash !== prev) return;
     navigateAfterClose([]);
-  }, [urlActiveKey, tabByKey, allTabs, navigateAfterClose]);
+  }, [urlActiveKey, tabByKey, allTabs, pendingActiveKey, navigation, navigateAfterClose]);
 
   // Keyboard shortcuts (the strip owns them): mod+W close active, mod+T new
   // terminal, mod+PgUp/PgDn cycle. Mac=Ctrl, Windows=Meta, Linux=Alt.
@@ -251,6 +262,7 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
       (navigator as Navigator & { userAgentData?: { platform: string } }).userAgentData?.platform ??
       navigator.userAgent;
     const modKey = /Mac/i.test(osPlatform) ? 'Ctrl' : /Win/i.test(osPlatform) ? 'Meta' : 'Alt';
+    if (!shortcuts) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       const mod = modKey === 'Ctrl' ? e.ctrlKey : modKey === 'Meta' ? e.metaKey : e.altKey;
@@ -279,7 +291,7 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
     };
     window.addEventListener('keydown', onKey, { capture: true });
     return () => window.removeEventListener('keydown', onKey, { capture: true });
-  }, [urlActiveKey, activeKey, tabs, tabByKey, handleClose, handleSelect, controller]);
+  }, [shortcuts, urlActiveKey, activeKey, tabs, tabByKey, handleClose, handleSelect, controller]);
 
   return (
     <>

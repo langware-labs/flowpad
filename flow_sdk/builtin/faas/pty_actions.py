@@ -15,12 +15,16 @@ import time
 import uuid
 from typing import TYPE_CHECKING, Callable
 
+from fastapi import HTTPException
+from sqlalchemy.exc import SQLAlchemyError
+
 from flow_sdk import toplog
 from flow_sdk.api.messages import PtyOutputMessage, PtySessionStatusMessage, ResponseMessage
 from flow_sdk.core.network.connection import Connection
 from flow_sdk.core.network.connection_manager import get_connection_handler
 from flow_sdk.core.network.connections import is_client_gone
 from flow_sdk.fs_store.type_id import TypeId
+from flow_sdk.request_context.detached import add_detached_done_callback, create_detached_task
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 
@@ -88,6 +92,36 @@ class _PtyOutbox:
         logging.info(f"[PTY] parking connection {self.connection_id}: {why}")
         asyncio.get_running_loop().create_task(pty_registry.on_ws_disconnect(self.connection_id, reason=why))
 _PTY_EVICT_COUNT = 10
+
+#: Running cap-eviction teardowns, kept so unit tests can await them.
+_cap_evict_tasks: set[asyncio.Task] = set()
+
+
+async def _close_evicted_shell(shell_id: str) -> None:
+    from flow_sdk.builtin.shell import Shell as ShellEntity  # noqa: PLC0415
+
+    try:
+        entity = await ShellEntity.get_by_id(shell_id)
+        if entity:
+            entity.status = "closed"
+            await entity.save()
+    except (SQLAlchemyError, OSError, RuntimeError, ValueError, HTTPException) as exc:
+        logging.warning(f"[PTY] Cap-evicted shell {shell_id} was not marked closed: {exc}")
+
+
+async def _evict_detached_sessions(items: list[tuple], compute_provider: object) -> None:
+    """Tear down cap-evicted PTY sessions sequentially off the launch hot path.
+
+    Runs each OS teardown (``_terminate_pty``, ~0.4s/session) before updating
+    the evicted ``Shell`` row, one session at a time, so background eviction
+    neither blocks the new PTY's spawn nor stampedes SQLite's writer lock.
+    """
+    from flow_sdk.compute.providers.desktop.pty_session_manager import pty_registry  # noqa: PLC0415
+
+    for evict_key, session in items:
+        pty_registry.owe_teardown(evict_key, session, compute_provider, _close_evicted_shell)
+    for evict_key, _session in items:
+        await pty_registry.finish_eviction(evict_key)
 
 
 class PtyActionsMixin:
@@ -331,24 +365,29 @@ class PtyActionsMixin:
             await pty_registry.attach(pty_key, connection_id)
             return True
 
-        # Evict oldest sessions when the cap is reached, to prevent PTY device exhaustion.
+        # Evicted and not yet torn down: finish that first, or the provider hands back the old process.
+        await pty_registry.finish_eviction(pty_key, reopening=True)
+
+        # At the cap, evict the oldest: detach now so the count drops and launches cannot double-evict,
+        # then run the slow OS teardown (~0.4s each) and Shell row close in a detached background task.
         node_sessions = [k for k in pty_registry.states if k[0] == self.id]
         if len(node_sessions) >= _PTY_CAP:
             evict_keys = [k for k in node_sessions if not pty_registry.states[k].pinned][:_PTY_EVICT_COUNT]
             logging.warning(f"[PTY] Cap ({_PTY_CAP}) reached — evicting {len(evict_keys)} oldest sessions")
             toplog.log("pty", "cap_evict cap=%s evicting=%s", _PTY_CAP, [k[2] for k in evict_keys])
+            evicted_sessions = []
             for evict_key in evict_keys:
-                evict_shell_id = evict_key[2]
-                try:
-                    from flow_sdk.builtin.shell import Shell as ShellEntity
-
-                    entity = await ShellEntity.get_by_id(evict_shell_id)
-                    if entity:
-                        entity.status = "closed"
-                        await entity.save()
-                except Exception:
-                    pass
-                await pty_registry.close_session(evict_key)
+                detached = pty_registry.detach_session(evict_key)
+                if detached is not None:
+                    pty_registry.owe_teardown(evict_key, detached, self.compute_provider, _close_evicted_shell)
+                    evicted_sessions.append((evict_key, detached))
+            if evicted_sessions:
+                evict_task = create_detached_task(
+                    _evict_detached_sessions(evicted_sessions, self.compute_provider),
+                    name=f"pty-cap-evict-{len(evicted_sessions)}",
+                )
+                _cap_evict_tasks.add(evict_task)
+                add_detached_done_callback(evict_task, _cap_evict_tasks.discard)
 
         # Create output callback that sends data over WebSocket
         main_loop = asyncio.get_event_loop()

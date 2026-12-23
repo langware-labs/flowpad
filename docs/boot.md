@@ -307,14 +307,14 @@ replaces the editor or raises a bootstrap error.
 
 `priority: 'demand'` is the default: a selected view or opened control may
 start its required read immediately. Background adapters wait for
-`usePrimaryContentReady()`. `PrimaryContentProvider` resets readiness per
-navigation without remounting editors; selected content registers pending
+`useAfterPrimaryContent()`, which latches after the first paint: a later
+navigation does not hold them again. Selected content registers pending
 identity, reference, body and Suspense work through
 `usePrimaryContentPending()` inside `PrimaryContentRegion`. A primary view
 must demand-load anything it awaits, or it would wait on its own readiness.
 This barrier schedules optional work; it never waits for all resources.
-Deferred chrome (top bar, footer, login gate) waits on it through
-`useAfterPrimaryContent`; only identity and content reads may hold it.
+Deferred chrome (top bar, footer, login gate) waits on the same hook; only
+identity and content reads may hold it.
 
 The inventory is split by when a read is useful:
 

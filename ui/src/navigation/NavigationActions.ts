@@ -47,7 +47,8 @@ import { dockPointerForFile } from './local-file-pointer';
 import { getHistoryPosition } from './history-position-store';
 import { beginTabSwitch, dockLabel, tabSwitch } from './tab-switch-state';
 import { FileOptions, TabOptions } from './types';
-import { preserveWindowLayout, stripDockPortion } from './url-builder';
+import { dockFromUrl } from './dock-from-url';
+import { isDockPath, preserveWindowLayout, stripDockPortion } from './url-builder';
 import { onServedPage } from './supported-pages';
 import { allScope, projectScope } from '@src/lib/scope-filter';
 import { contentAssetTargetForDock, isContentAssetDock, offersDocChat } from './content-asset-dock';
@@ -256,15 +257,31 @@ function servedDock(pointer: IDockPointer | DockPointer): DockPointer {
  */
 
 export class NavigationActions {
-  constructor(
-    private navigate: NavigateFunction,
-    private currentDock: DockPointer | null = null,
-  ) {
+  constructor(private navigate: NavigateFunction) {
     NavigationActions.clearCommittedPendingNavigation();
+  }
+
+  /** The dock on screen, or null on a page that is not one. Read from the URL when asked, never held: an
+   *  instance outlives navigations, and a held dock makes a click "already there" after the user has left. */
+  private get currentDock(): DockPointer | null {
+    const path = window.location.pathname;
+    return dockFromUrl(isDockPath(path), path, NavigationActions.getCurrentBrowserUrl());
   }
 
   private static getCurrentBrowserUrl(): string {
     return `${window.location.pathname}${window.location.search}`;
+  }
+
+  /**
+   * The destination of an in-flight `openDock` / `commitPointer` navigation,
+   * or `null` once the browser URL has moved or no navigation is pending.
+   * Updated synchronously before `navigate()` runs, so readers reacting to
+   * store updates (before React Router delivers `useNavigation().location`,
+   * a frame late: `skipSubFrameLoading`) still see that a leave is already underway.
+   */
+  get pendingDock(): DockPointer | null {
+    NavigationActions.clearCommittedPendingNavigation();
+    return pendingDockNavigation?.target ?? null;
   }
 
   /**
@@ -279,7 +296,7 @@ export class NavigationActions {
    * Never null: the app root is an ordinary pointer now.
    */
   get here(): DockPointer {
-    return pendingDockNavigation?.target ?? NavigationActions.currentBrowserDock();
+    return this.pendingDock ?? NavigationActions.currentBrowserDock();
   }
 
   /** The live browser URL as a pointer. Falls back to the root for a URL we
@@ -293,8 +310,7 @@ export class NavigationActions {
   }
 
   /** The `?viewMode` on the LIVE browser URL, or null. Used for view-mode
-   *  stickiness seeding — always current, unlike the React-state `currentDock`
-   *  mirror which lags during the first navigation after a hard page load. */
+   *  stickiness seeding and always current. */
   private static currentBrowserViewMode(): ViewMode | null {
     try {
       return DockPointer.fromUrl(NavigationActions.getCurrentBrowserUrl()).viewMode;

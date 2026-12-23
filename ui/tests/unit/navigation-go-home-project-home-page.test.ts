@@ -24,7 +24,7 @@ describe('NavigationActions.goHome — project home page', () => {
     vi.spyOn(dataContext, 'getContextEntity').mockImplementation((key) =>
       key === ContextEntitiesEnum.CurrentProjectTypeId ? ({ id: PROJECT_ID } as Project) : null,
     );
-    const navigation = new NavigationActions(vi.fn(), null);
+    const navigation = new NavigationActions(vi.fn());
     const openDockSpy = vi.spyOn(navigation, 'openDock').mockImplementation(() => undefined);
     return { navigation, openDockSpy };
   }

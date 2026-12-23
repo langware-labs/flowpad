@@ -8,7 +8,7 @@
   "exe_data": {
     "commands": {
       "darwin": "brew install cowsay",
-      "linux": "apt-get update && apt-get install -y cowsay"
+      "linux": "SUDO=; [ \"$(id -u)\" = 0 ] || SUDO='sudo -n'; $SUDO apt-get update && $SUDO apt-get install -y cowsay"
     },
     "timeout_seconds": 600
   },

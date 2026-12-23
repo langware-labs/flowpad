@@ -1,3 +1,4 @@
+// tag[breadcrumb.test.process_open_cache_pin.rules]
 /**
  * The entity cache lets go of a row once nothing references it — and frees what hangs off it.
  *
@@ -218,6 +219,51 @@ describe('what is still in use is never evicted', () => {
     op(proc.typeId, 'update', procJson(1, { pty_mode: false, visible: false, status: SessionStatus.CLOSED }));
     subscribe(proc.typeId)();
     expect(cached(proc.typeId)).toBe(proc);
+  });
+
+  it('a hidden process starting stays pinned across POST /open so a late closed update cannot evict it', async () => {
+    const proc = new AgenticProcess(
+      procJson(1, { visible: false, status: SessionStatus.READY, restart_required: true }) as never,
+    );
+    // Simulate stop() ending the hidden process and evicting it from the cache.
+    op(proc.typeId, 'update', procJson(1, { visible: false, status: SessionStatus.CLOSED, restart_required: true }));
+    expect(cached(proc.typeId)).toBeNull();
+
+    let respondOpen!: (payload: object) => void;
+    vi.spyOn(apiClient, 'post').mockImplementation(
+      (() => new Promise((resolve) => (respondOpen = resolve))) as never,
+    );
+    vi.spyOn(Shell.prototype, 'attachPty').mockResolvedValue(undefined as never);
+
+    const starting = proc.start();
+    // Duplicate status=closed WS frame from POST /exit arrives while POST /open is in flight.
+    op(proc.typeId, 'update', procJson(1, { visible: false, status: SessionStatus.CLOSED, restart_required: true }));
+    expect(cached(proc.typeId)).toBe(proc);
+
+    // Backend open() finishes and broadcasts ready + restart_required=false before HTTP 200.
+    op(proc.typeId, 'update', procJson(1, { visible: false, status: SessionStatus.READY, restart_required: false }));
+    respondOpen({
+      id: proc.id,
+      status: SessionStatus.READY,
+      shell_id: uuid(100_001),
+      pty_id: 'pty-1',
+      session_id: 'sess-1',
+      shell: shellJson(1),
+    });
+
+    await starting;
+    expect(proc.restart_required).toBe(false);
+    expect(cached(proc.typeId)).toBe(proc);
+  });
+
+  it('a failed POST /open releases its pin so a closed hidden process is evicted', async () => {
+    const proc = new AgenticProcess(procJson(1, { visible: false, status: SessionStatus.READY }) as never);
+    op(proc.typeId, 'update', procJson(1, { visible: false, status: SessionStatus.CLOSED }));
+    expect(cached(proc.typeId)).toBeNull();
+
+    vi.spyOn(apiClient, 'post').mockRejectedValue(new Error('open failed'));
+    await expect(proc.start()).rejects.toThrow('open failed');
+    expect(cached(proc.typeId)).toBeNull();
   });
 });
 
