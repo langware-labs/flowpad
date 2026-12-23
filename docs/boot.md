@@ -53,7 +53,7 @@ still move filesystem walks and parsing off the event loop:
 | `capability-discovery` | env probe for claude/codex/chrome | subprocess |
 | `pty-recovery` | respawn visible sessions whose worker died | loop (cheap) + 5s watchdog |
 | `transcript-full-scan` | every transcript ahead of its cursor, once a minute | thread (see §3) |
-| `transcript-fast-scan` | follow live sessions' transcripts every 5 s | loop (stat per session) |
+| `transcript-fast-scan` | follow live sessions' transcripts every 5 s | worker thread (one job per pass) |
 | `system-content-index` | system projects + markdown docs + assistant assets | DB-bound, hash-gated (see §4) |
 
 ## 3. Transcript scans
@@ -66,8 +66,9 @@ watcher looks the same as a silent session. Two scans end in
 `TranscriptStreamerRegistry.notify_change`:
 
 - **Fast scan**, every 5 s (`agentic_process/transcript_scan.py`): only
-  sessions that have a worker. One query, one `stat` per session; a session
-  with no session id yet asks its driver for its file.
+  sessions that have a worker. Two queries and one thread job per pass: one
+  `stat` per session, and a session with no session id yet asks its driver for
+  its file. Sessions with no file share one walk of their store (`utils/shared_walk.py`).
 - **Full scan**, once a minute on the heartbeat, starting after the first
   bootstrap (`transcript_streamer/catch_up.full_scan`): every transcript
   under the Claude and Codex folders. One at a time; its first run also closes

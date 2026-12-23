@@ -6370,13 +6370,14 @@ class AgenticProcess(Entity):
             logger.debug("AgenticProcess %s _load_transcript: parse failed", self.id, exc_info=True)
             return None
 
-    async def adopt_discovered_session(self) -> str | None:
+    async def adopt_discovered_session(self, descriptor=None) -> str | None:
         """Discover this process's native session through its driver and adopt it.
 
         For a harness that mints its id after launch. Returns the adopted id, or
-        None when the transcript is not discoverable yet.
+        None when the transcript is not discoverable yet. ``descriptor`` is what
+        the caller already discovered.
         """
-        descriptor = await asyncio.to_thread(lambda: self.transcript)
+        descriptor = descriptor or await asyncio.to_thread(lambda: self.transcript)
         if descriptor is None or not descriptor.session_id:
             return None
         # Discovery can match by cwd and launch time, which finds a sibling's
