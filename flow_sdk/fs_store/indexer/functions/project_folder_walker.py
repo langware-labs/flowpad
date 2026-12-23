@@ -29,6 +29,13 @@ from flow_sdk.fs_store.indexer.walk import gitignore_walk
 from flow_sdk.fs_store.record_types import RecordType
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.rebuild_index.rules: 'REJECTED by the user: do not skip agentic-assets/
+#       here, it drops skills and spreadsheets from the index. Read this tag.'
+# flowpad:endcapsule tag
 def project_folder_walker_fn(
     nodes: list[FSRef], opts: IndexerOptions,
 ) -> list[FSRef]:
@@ -72,7 +79,7 @@ def project_folder_walker_fn(
             denylist=opts.gitignore,
             include_files=False,
         ):
-            out.append(FSRef(dir_path, record_type=RecordType.FOLDER, parent=node))
+            out.append(FSRef(dir_path, record_type=RecordType.FOLDER, parent=node, resolved=True))
     return out
 
 
@@ -96,7 +103,7 @@ def _stage1_folders(node: FSRef, root_path: Path, opts: IndexerOptions) -> list[
     out: list[FSRef] = []
     for item in items:
         if isinstance(item, WalkEntry):
-            ref = FSRef(item.dir, record_type=RecordType.FOLDER, parent=node)
+            ref = FSRef(item.dir, record_type=RecordType.FOLDER, parent=node, resolved=True)
             ref.stage1_scan = _NOTHING_FOUND
             out.append(ref)
         elif out:

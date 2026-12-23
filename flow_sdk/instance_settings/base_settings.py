@@ -523,6 +523,11 @@ class BaseInstanceSettings:
         env = os.environ.get(ENV_MINIHUB_HOST)
         return env if env is not None else DEFAULT_MINIHUB_HOST
 
+    def child_env(self) -> dict[str, str]:
+        """What a child process inherits to reach this same instance: without
+        ``FLOW_INSTANCE`` it would resolve to ``prod``."""
+        return {"FLOW_INSTANCE": self.instance_name}
+
     # -----------------------------------------------------------------
     # Cross-instance shared paths (computed; not per-instance prefixed)
     # -----------------------------------------------------------------

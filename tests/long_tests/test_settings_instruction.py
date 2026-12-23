@@ -224,12 +224,10 @@ async def test_settings_instruction_is_obeyed_pty(
 
     try:
         turn_started = time.time()
-        # Cold-PTY first-prompt delivery splits on the vendor's TUI, the same
-        # ``pty_submits_on_paste`` trait production's write_then_submit keys on.
-        # (Each call persists to a reloaded copy without mutating this in-memory
-        # object, so re-fetch after to observe the spawned shell/session.)
-        if process.driver.pty_submits_on_paste:
-            # Claude pastes+submits on boot: seed through the production launch
+        # Cold-PTY first prompt depends on ``pty_launch_drops_prompt``, the trait prompt() keys on.
+        # Each call persists to a reloaded copy: re-fetch afterwards to see the spawned shell/session.
+        if not getattr(process.driver, "pty_launch_drops_prompt", False):
+            # Claude honors a launch prompt: seed through the production launch
             # path (prompt() routes a not-yet-running PTY to
             # start_pty(instruction=...)). Typing into Claude *after* boot races
             # its input-ready state — is_running() flips true the instant the

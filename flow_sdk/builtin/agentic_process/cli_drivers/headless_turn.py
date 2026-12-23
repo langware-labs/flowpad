@@ -40,6 +40,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import 
     AgenticContext,
     AgenticWorker,
     WorkerSpawnError,
+    clear_spawn_latch,
     latch_spawn_failure,
     latch_turn_failure,
 )
@@ -106,6 +107,7 @@ async def run_headless_turn(
     )
 
     log_prefix = f"{type(driver).__name__}.headless_prompt"
+    await clear_spawn_latch(process)
 
     register_prompt_worker(process.id, worker)
     # The turns this worker runs (see ``worker_turns``): one turn for a worker that exits

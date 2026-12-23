@@ -436,6 +436,13 @@ class DBDriver(Generic[RecordType]):
         store; no entity is built. For a scan that needs one field of many rows."""
         raise NotImplementedError("field_values is not implemented")
 
+    async def get_all_across_types(
+        self, entity_types: Sequence[str], match: "ExpressionNode"
+    ) -> List[RecordType]:
+        """All entities whose type is in ``entity_types`` and that satisfy ``match``,
+        queried in one pass across those types."""
+        raise NotImplementedError("get_all_across_types is not implemented")
+
     async def get_all_rows(
         self, entity_type: str, fields: Sequence[str] | None = None, ids: Sequence[str] | None = None
     ) -> list[dict]:

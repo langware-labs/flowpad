@@ -24,9 +24,14 @@ closed by it (``server/app.py::_start_pty_parked_reaper``).
 import asyncio
 import logging
 import time
-from typing import Any, Dict, Optional, Tuple
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Dict, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field
+
+if TYPE_CHECKING:
+    from flow_sdk.compute.providers.compute_provider import ComputeProvider
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +39,10 @@ logger = logging.getLogger(__name__)
 # This is the registry's 3-tuple key — distinct from the provider's own 2-tuple
 # (provider_node_id, session_id) used inside compute providers.
 PtyKey = Tuple[str, str, str]
+
+
+#: Where the shell id sits in a ``PtyKey``.
+_SHELL_ID_PART = 2
 
 
 class PtyState(BaseModel):
@@ -139,6 +148,17 @@ def _signal_session_queues(session: "PtyState") -> None:
             logger.debug("[PtyRegistry] close sentinel not delivered to a queue", exc_info=True)
 
 
+@dataclass
+class _Eviction:
+    """A session out of ``states`` whose OS process is still to be torn down."""
+
+    session: PtyState
+    compute_provider: Optional["ComputeProvider"]
+    close_shell: Callable[[str], Awaitable[None]]
+    task: Optional[asyncio.Task] = None
+    reopened: bool = False
+
+
 class PtyRegistry:
     """Singleton manager for PTY sessions with persistence and cleanup.
 
@@ -153,6 +173,7 @@ class PtyRegistry:
     def __init__(self):
         """Initialize the PTY session manager."""
         self.states: Dict[PtyKey, PtyState] = {}
+        self._evicting: Dict[PtyKey, _Eviction] = {}
         self._cleanup_task: Optional[asyncio.Task] = None
         logger.info("[PtyRegistry] Initialized")
 
@@ -359,31 +380,64 @@ class PtyRegistry:
                 state.pinned = found = True
         return found
 
-    async def close_session(self, pty_key: PtyKey) -> None:
-        """Close and remove PTY session.
+    def detach_session(self, pty_key: PtyKey) -> Optional[PtyState]:
+        """Synchronously remove a PTY session from ``states`` and wake queue waiters.
 
-        Args:
-            pty_key: (compute_node_id, provider_node_id, shell_id) tuple
+        Used by both ``close_session`` and ``start_machine_pty_session``'s cap
+        eviction so FIFO accounting drops immediately without waiting for slow
+        OS process termination (~0.4s per live PTY).
         """
         session = self.states.pop(pty_key, None)
-        if not session:
-            logger.warning(f"PTY session not found for close: pty_key={pty_key}")
+        if session is not None:
+            # Wake every waiter BEFORE teardown, or a ``q.get()`` blocks forever (nothing will put again).
+            # Here, not in ``PtyState.close()``: several session-death paths reach this method and skip close().
+            _signal_session_queues(session)
+        return session
+
+    def owe_teardown(
+        self,
+        pty_key: PtyKey,
+        session: PtyState,
+        compute_provider: Optional["ComputeProvider"],
+        close_shell: Callable[[str], Awaitable[None]],
+    ) -> None:
+        """Remember the teardown owed for a detached *session*: the provider keys its OS process by shell
+        id, so until ``finish_eviction`` a relaunch of this shell would be handed the old one."""
+        self._evicting.setdefault(pty_key, _Eviction(session, compute_provider, close_shell))
+
+    async def finish_eviction(self, pty_key: PtyKey, *, reopening: bool = False) -> None:
+        """Run, or join, the teardown owed for *pty_key*. ``reopening`` keeps its Shell open: a new
+        session is about to start on it."""
+        from flow_sdk.request_context.detached import create_detached_task  # noqa: PLC0415
+
+        eviction = self._evicting.get(pty_key)
+        if eviction is None:
             return
+        eviction.reopened = eviction.reopened or reopening
+        if eviction.task is None:
+            eviction.task = create_detached_task(
+                self._teardown_evicted(pty_key, eviction), name=f"pty-evict-{pty_key[_SHELL_ID_PART]}"
+            )
+        await asyncio.shield(eviction.task)
 
-        # Release every waiter BEFORE the teardown below, or a consumer blocked
-        # on ``q.get()`` never wakes: the session is already out of ``states``,
-        # so nothing will ever put to those queues again. ``wait_for_composer_ready``
-        # is the one that bites — its documented "returns False when the PTY
-        # closes" contract silently became "hangs forever", and a gated first
-        # prompt stalled instead of falling through to blind delivery.
-        #
-        # It belongs HERE rather than in ``PtyState.close()`` because close() is
-        # only one of the ways a session dies. ``close_for_connection`` (last
-        # connection drops), ``close_all_sessions`` (factory reset), the TTL
-        # reaper and ``pty_actions``' evict path all reach this method directly
-        # and bypassed the signalling entirely.
-        _signal_session_queues(session)
+    async def _teardown_evicted(self, pty_key: PtyKey, eviction: _Eviction) -> None:
+        try:
+            try:
+                await self.teardown_session(pty_key, eviction.session, compute_provider=eviction.compute_provider)
+            finally:
+                if not eviction.reopened:
+                    await eviction.close_shell(pty_key[_SHELL_ID_PART])
+        finally:
+            self._evicting.pop(pty_key, None)
 
+    async def teardown_session(
+        self,
+        pty_key: PtyKey,
+        session: PtyState,
+        *,
+        compute_provider: Optional["ComputeProvider"] = None,
+    ) -> None:
+        """Tear down an already-detached PTY session (record, stream file, OS process)."""
         compute_node_id, provider_node_id, shell_id = pty_key
 
         # Transition shell session record to CLOSED
@@ -405,16 +459,31 @@ class PtyRegistry:
 
         # Close PTY via provider
         try:
-            from flow_sdk.builtin.faas.compute_node import ComputeNode
+            if compute_provider is not None and provider_node_id:
+                await compute_provider.close_pty_session(provider_node_id, shell_id)
+            else:
+                from flow_sdk.builtin.faas.compute_node import ComputeNode
 
-            # Get compute node and close PTY
-            compute_node = await ComputeNode.get_by_id(compute_node_id)
-            if compute_node and compute_node.node_provider_id:
-                await compute_node.compute_provider.close_pty_session(compute_node.node_provider_id, shell_id)
+                # Get compute node and close PTY
+                compute_node = await ComputeNode.get_by_id(compute_node_id)
+                if compute_node and compute_node.node_provider_id:
+                    await compute_node.compute_provider.close_pty_session(compute_node.node_provider_id, shell_id)
         except Exception as e:
             logger.warning(f"[PtyRegistry] Error closing PTY {pty_key}: {e}")
 
         logger.info(f"PTY session closed: pty_key={pty_key} total_sessions={len(self.states)}")
+
+    async def close_session(self, pty_key: PtyKey) -> None:
+        """Close and remove PTY session.
+
+        Args:
+            pty_key: (compute_node_id, provider_node_id, shell_id) tuple
+        """
+        session = self.detach_session(pty_key)
+        if not session:
+            logger.warning(f"PTY session not found for close: pty_key={pty_key}")
+            return
+        await self.teardown_session(pty_key, session)
 
     async def close_all_sessions(self) -> int:
         """Close every live PTY tracked by this backend.
@@ -430,6 +499,8 @@ class PtyRegistry:
         pty_keys = list(self.states)
         for pty_key in pty_keys:
             await self.close_session(pty_key)
+        for pty_key in list(self._evicting):
+            await self.finish_eviction(pty_key)
         if pty_keys:
             logger.info("[PtyRegistry] Closed all sessions: count=%d", len(pty_keys))
         return len(pty_keys)

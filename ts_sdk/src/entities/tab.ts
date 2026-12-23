@@ -1,11 +1,11 @@
 import { APIEntity, dataManager, registerEntity, type AnyEntity } from '../APIEntity';
-import { IEntity, EntityMerge } from '../IEntity';
+import type { IEntity } from '../IEntity';
 import { ActionInfo } from '../models';
 import { IDockPointer } from '../models/DockPointer';
 import { editorForType } from '../models/asset-editor';
 import { dataContext } from '../FlowSync/context';
 import { ViewType } from '../utils/ui/view-types';
-import { isValidEntityId, TypeId } from '../models/TypeId';
+import { isValidEntityId, isValidUName, TypeId } from '../models/TypeId';
 import { EntityTypes } from '../schema/types';
 import { parseScopeFilterKey, pinnedProjectId } from '../utils/scope-filter';
 import { isHubOnly } from '../utils/hub-runtime';
@@ -242,14 +242,9 @@ export interface TabRow extends ITab {
   target_remote?: boolean;
 }
 
-// `implements ITab` only checks the class; it contributes no members, so every
-// field declared solely on ITab read as "does not exist". deepAssign populates
-// them from the wire — this merge makes them part of the class type.
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type
-export interface Tab extends EntityMerge<ITab> {}
-
 /** The fields `resolveTabProject` reads off a dock's resolved target entity. */
 export type TabProjectTarget = {
+  id?: string | null;
   typeId?: TypeId | null;
   project_id?: string | null;
   effective_project_id?: string | null;
@@ -296,13 +291,32 @@ async function cachedProjectIds(): Promise<Set<string> | null> {
   return projects ? new Set(projects.map((p) => p.id)) : null;
 }
 
+/** The canonical id behind an `@uname` project ref, or null when it resolves to nothing. */
+async function aliasedProjectId(typeId: TypeId): Promise<string | null> {
+  const project = await dataManager.getByTypeId<Project>(typeId).catch(() => null);
+  return project?.id ?? null;
+}
+
 /** A project id named by a URL/pointer (steps 1, 3), or null when it cannot be one:
  *  checked against the cached project list like the backend's existence check, and
- *  by shape alone while that list isn't loaded. */
+ *  by shape alone while that list isn't loaded. Resolves `@uname` refs via getByTypeId. */
 async function namedProject(id: string | null | undefined): Promise<string | null> {
-  if (!id || !isValidEntityId(id)) return null;
+  if (id === null || id === undefined || id === '') return null;
+  if (isValidUName(id)) return aliasedProjectId(new TypeId(EntityTypes.Project, id));
+  if (!isValidEntityId(id)) return null;
   const live = await cachedProjectIds();
   return !live || live.has(id) ? id : null;
+}
+
+/** Resolve a Project target's canonical UUID (unwrapping `@uname` aliases). */
+async function resolvedProjectTargetId(
+  targetTypeId: TypeId | null,
+  target: TabProjectTarget,
+): Promise<string | null> {
+  if (targetTypeId?.type !== EntityTypes.Project) return null;
+  if (target?.id !== null && target?.id !== undefined && target.id !== '') return target.id;
+  if (isValidUName(targetTypeId.id)) return aliasedProjectId(targetTypeId);
+  return targetTypeId.id;
 }
 
 /** A project id stamped on the target (step 5), or null when no such project exists: an asset
@@ -323,7 +337,7 @@ async function existingProject(id: string | null | undefined): Promise<string | 
 export async function tabOwnerProject(dock: IDockPointer, target: TabProjectTarget): Promise<string | null> {
   const targetTypeId = dock.targetTypeId ?? target?.typeId ?? null;
   // 2
-  if (targetTypeId?.type === EntityTypes.Project) return targetTypeId.id;
+  if (targetTypeId?.type === EntityTypes.Project) return resolvedProjectTargetId(targetTypeId, target);
   // 5 — a stamp naming no project (a non-project folder's derived id) falls through to the path.
   const own = await existingProject(target?.project_id ?? target?.effective_project_id);
   if (own) return own;
@@ -361,7 +375,7 @@ export async function resolveTabProject(dock: IDockPointer, target: TabProjectTa
   const consumer = dock.options?.providerProject ? await namedProject(dock.options.consumerProject) : null;
   if (consumer) return consumer;
   // 2
-  if (targetTypeId?.type === EntityTypes.Project) return targetTypeId.id;
+  if (targetTypeId?.type === EntityTypes.Project) return resolvedProjectTargetId(targetTypeId, target);
   // 3
   const named = dock.viewType === ViewType.PROJECT && dock.pointer ? dock.pointer.split('/', 1)[0] : dock.presentedIn;
   const presenting = named ? await namedProject(named) : null;
@@ -399,6 +413,17 @@ export class Tab extends APIEntity<Tab> implements ITab {
   is_disabled: boolean = false;
   target_remote?: boolean;
   target_project_id?: string | null;
+  // `implements ITab` adds no members: these are the wire fields APIEntity does not declare,
+  // which deepAssign fills. `declare` types them without emitting a property.
+  declare created_at?: string | null;
+  declare modified_at?: string;
+  declare vfs_record?: string;
+  declare vfs_orphan?: boolean;
+  declare shared_context_entities?: string[];
+  declare private_context_entities?: string[];
+  declare shared_context_entity_data?: Record<string, Record<string, unknown>>;
+  declare private_context_entity_data?: Record<string, Record<string, unknown>>;
+  declare tabbed?: boolean;
 
   /** A list started before a switch can arrive after its acknowledgement. */
   protected onEntityUpdate(data: Partial<ITab>): void {
@@ -541,7 +566,7 @@ export class Tab extends APIEntity<Tab> implements ITab {
     return Tab.ensure(pointerJson, {
       sessionMode: targetTypeId?.type === EntityTypes.AgenticProcess ? opts.viewMode : null,
       targetType: targetTypeId?.type ?? null,
-      targetId: targetTypeId?.id ?? null,
+      targetId: target?.id ?? targetTypeId?.id ?? null,
       projectId,
       name: dataManager.getTabName(dock),
       iconKey,

@@ -17,16 +17,17 @@ from httpx import ASGITransport, AsyncClient
 
 
 def receive_reply(ws):
-    """Entity broadcasts share the connection with request replies."""
+    """Entity and tag broadcasts share the connection with request replies."""
     while True:
         message = ws.receive_json()
-        if message["message_type"] != "data_op_msg":
+        if message["message_type"] not in ("data_op_msg", "tag_msg"):
             return message
 
 
-def test_receive_reply_preserves_reply_after_entity_broadcast():
+def test_receive_reply_preserves_reply_after_broadcasts():
     messages = iter([
         {"message_type": "data_op_msg", "data": {}},
+        {"message_type": "tag_msg"},
         {"message_type": "pong", "text": "after-binary"},
     ])
 
