@@ -29,6 +29,14 @@ def _dock(view: str, inner: str, host: str = "") -> str:
     return json.dumps({"viewType": view, "pointer": inner, "tabHash": tab_hash})
 
 
+@pytest.fixture(autouse=True)
+async def empty_desk():
+    """A full desk closes its oldest tab for every new one, and other test files leave theirs open."""
+    for tab in await Tab.get_all({"visible": True}):
+        tab.visible = False
+        await tab.save()
+
+
 async def _workspace() -> tuple[Tab, str]:
     """An open Vibe tab, and the address of a document nested in it."""
     key = f"agentic_process-{uuid.uuid4()}"

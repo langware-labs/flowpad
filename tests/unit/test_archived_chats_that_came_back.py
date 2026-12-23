@@ -1,4 +1,4 @@
-"""'Delete all archived' and 'Archive all' go by what the inbox shows, so a chat that a newer message brought back counts as live."""
+"""'Delete all archived' and 'Archive all' go by what the list of chats shows, so a chat that a newer message brought back counts as live."""
 
 import json
 from datetime import datetime, timedelta, timezone
