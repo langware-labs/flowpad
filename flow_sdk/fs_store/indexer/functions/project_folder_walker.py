@@ -23,14 +23,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from flow_sdk.assets.placement import AGENTIC_ASSETS_DIR
 from flow_sdk.fs_store.fs_ref import FSRef
-from flow_sdk.fs_store.gitignore import FlowIgnore, GitignoreStack, is_ignored
 from flow_sdk.fs_store.indexer.index_function import IndexerOptions
-from flow_sdk.fs_store.indexer.walk import walk_entries
+from flow_sdk.fs_store.indexer.walk import gitignore_walk
 from flow_sdk.fs_store.record_types import RecordType
 
 
+# flowpad:capsule tag
+# version: 1
+# data:
+#   tags:
+#     breadcrumb.test.rebuild_index.rules: 'REJECTED by the user: do not skip agentic-assets/
+#       here, it drops skills and spreadsheets from the index. Read this tag.'
+# flowpad:endcapsule tag
 def project_folder_walker_fn(
     nodes: list[FSRef], opts: IndexerOptions,
 ) -> list[FSRef]:
@@ -68,23 +73,11 @@ def project_folder_walker_fn(
         if staged is not None:
             out.extend(staged)
             continue
-        # ``agentic-assets/`` belongs to ``repo_assets_fn`` (all REPO types, any depth); skipping it avoids
-        # fanning tens of thousands of asset folders out to FOLDER walkers that do not own them.
-        if opts.gitignore:
-            flow = FlowIgnore()
-
-            def skip(path: Path, is_dir: bool, stack: GitignoreStack) -> bool:
-                return (is_dir and path.name == AGENTIC_ASSETS_DIR) or is_ignored(
-                    path, is_dir, stack, root_path, flow
-                )
-        else:
-            def skip(path: Path, is_dir: bool, _stack: GitignoreStack) -> bool:
-                return is_dir and path.name == AGENTIC_ASSETS_DIR
-        for dir_path, _subdirs, _files, _error in walk_entries(
+        for dir_path, _subdirs, _files in gitignore_walk(
             root_path,
             gitignore=opts.gitignore,
+            denylist=opts.gitignore,
             include_files=False,
-            skip=skip,
         ):
             out.append(FSRef(dir_path, record_type=RecordType.FOLDER, parent=node, resolved=True))
     return out
@@ -108,18 +101,12 @@ def _stage1_folders(node: FSRef, root_path: Path, opts: IndexerOptions) -> list[
     if items is None:
         return None
     out: list[FSRef] = []
-    skip_current = False
     for item in items:
         if isinstance(item, WalkEntry):
-            # Below the root only: a project may itself sit inside an asset folder.
-            if AGENTIC_ASSETS_DIR in Path(item.dir).relative_to(root_path).parts:
-                skip_current = True
-                continue
-            skip_current = False
             ref = FSRef(item.dir, record_type=RecordType.FOLDER, parent=node, resolved=True)
             ref.stage1_scan = _NOTHING_FOUND
             out.append(ref)
-        elif not skip_current and out:
+        elif out:
             ref = out[-1]
             if ref.stage1_scan is _NOTHING_FOUND:
                 ref.stage1_scan = {}

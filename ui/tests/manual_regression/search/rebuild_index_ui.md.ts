@@ -68,6 +68,13 @@ async function indicatorText(page: Page): Promise<string> {
   return (await el.innerText().catch(() => '')).trim();
 }
 
+// flowpad:capsule tag
+// version: 1
+// data:
+//   tags:
+//     breadcrumb.test.rebuild_index.rules: FAILING on time? fix the test's environment,
+//       not the folder walker. Read this tag.
+// flowpad:endcapsule tag
 test.describe('Search — rebuild-index UI', () => {
   test('1: rebuild-index button is visible in the search-view header', async ({ page }) => {
     await openSearch(page);

@@ -1,10 +1,6 @@
 """Regression tests for `GET /fs-records/scan` cost over large `agentic-assets/` trees.
 
-`project_folder_walker_fn` owns non-repo project directories (for markdown,
-document, skill, and spreadsheet FOLDER walkers), while `repo_assets_fn` owns
-`agentic-assets/` at any depth. Walking `agentic-assets/` in
-`project_folder_walker_fn` fanned out tens of thousands of asset folders to
-FOLDER walkers, multiplying scan wall-time past the rebuild-index UI wait cap.
+`repo_assets_fn` owns `agentic-assets/` at any depth; these tests pin what keeps that scan cheap.
 """
 
 from __future__ import annotations
@@ -25,7 +21,6 @@ from flow_sdk.assets.scanning import scan_repo_tree
 from flow_sdk.builtin.faas.fs_records_actions import FsRecordsActionsMixin
 from flow_sdk.fs_store.fs_ref import FSRef
 from flow_sdk.fs_store.indexer import IndexerOptions, get_shared_indexer, reset_shared_indexer
-from flow_sdk.fs_store.indexer.functions.project_folder_walker import project_folder_walker_fn
 from flow_sdk.fs_store.indexer.functions.repo_assets import repo_assets_fn
 from flow_sdk.fs_store.record_types import RecordType
 from flow_sdk.fs_store.schema_registry import SchemaRegistry
@@ -34,7 +29,6 @@ from flow_sdk.fs_store.schema_registry import SchemaRegistry
 FEW_EXECUTIONS = 10
 MANY_EXECUTIONS = 50
 LEAK_SAMPLE = 5
-ROOT_AND_DOCS = 2
 
 
 class _ScanHandler(FsRecordsActionsMixin):
@@ -50,35 +44,6 @@ def _seed_qa_execution(family_dir: Path, name: str) -> str:
         encoding="utf-8",
     )
     return entity_id
-
-
-@pytest.mark.parametrize("gitignore", [True, False])
-def test_project_folder_walker_skips_agentic_assets_subtree(tmp_path: Path, gitignore: bool):
-    """`project_folder_walker_fn` must prune `agentic-assets/` while `repo_assets_fn` still owns it."""
-    project = tmp_path / "proj"
-    (project / "docs").mkdir(parents=True)
-    (project / "docs" / "guide.md").write_text("# Guide\n", encoding="utf-8")
-    (project / "src").mkdir(parents=True)
-
-    family_dir = project / "agentic-assets" / "qa_test_execution"
-    for i in range(FEW_EXECUTIONS):
-        _seed_qa_execution(family_dir, f"exec-{i:03d}")
-
-    root_ref = FSRef(project, record_type=RecordType.REAL_PROJECT_CWD)
-    opts = IndexerOptions(gitignore=gitignore)
-
-    folders = project_folder_walker_fn([root_ref], opts)
-    folder_paths = {Path(ref.path) for ref in folders}
-
-    assert project.resolve() in folder_paths
-    assert (project / "docs").resolve() in folder_paths
-    assert (project / "src").resolve() in folder_paths
-    leaked = [p for p in folder_paths if "agentic-assets" in p.parts]
-    assert leaked == [], f"project_folder_walker_fn must not walk agentic-assets/: {leaked[:LEAK_SAMPLE]}"
-
-    repo_refs = repo_assets_fn([root_ref], opts)
-    repo_types = [str(ref.record_type) for ref in repo_refs]
-    assert repo_types.count("qa_test_execution") == FEW_EXECUTIONS
 
 
 def test_scan_repo_tree_discovers_leaf_and_nested_repo_assets(tmp_path: Path):
@@ -175,23 +140,6 @@ def test_scan_finds_a_symlinked_agentic_assets_in_a_leaf_asset(tmp_path: Path):
     assert "inner" in _only_candidate(project)
 
 
-def test_stage1_walk_of_a_project_inside_an_asset_folder_is_not_empty(tmp_path: Path, monkeypatch):
-    """``agentic-assets/`` is skipped below the walked root only, never because the root sits in one."""
-    from flow_sdk.diskio import stage1
-    from flow_sdk.schema.data_spec.diskio_spec import WalkEntry
-
-    root = (tmp_path / "agentic-assets" / "project" / "proj").resolve()
-    (root / "docs").mkdir(parents=True)
-    dirs = [root, root / "docs", root / "agentic-assets"]
-    monkeypatch.setattr(
-        stage1, "stage1_items", lambda *a, **k: [WalkEntry(dir=str(d), subdirs=(), files=()) for d in dirs]
-    )
-
-    refs = project_folder_walker_fn([FSRef(root, record_type=RecordType.REAL_PROJECT_CWD)], IndexerOptions())
-
-    assert [Path(ref.path) for ref in refs] == [root, root / "docs"]
-
-
 def test_json_root_reads_what_stdlib_json_accepts(tmp_path: Path):
     entity_id = str(uuid.uuid4())
     report = tmp_path / "report.json"
@@ -241,7 +189,7 @@ def test_projection_probes_no_record_for_an_unseen_asset(tmp_path: Path, tmp_rec
 # flowpad:endcapsule tag
 @pytest.mark.asyncio
 async def test_scan_and_projection_handles_repo_assets_with_flowignore(tmp_path: Path, tmp_records_root):
-    """End-to-end FSIndexer.scan + _project_fs_records_scan discovers repo assets without FOLDER fan-out."""
+    """End-to-end FSIndexer.scan + _project_fs_records_scan discovers repo assets and honours .flowignore."""
     project = tmp_path / "proj"
     (project / "docs").mkdir(parents=True)
     (project / "docs" / "note.md").write_text("# Note\n", encoding="utf-8")
@@ -275,5 +223,3 @@ async def test_scan_and_projection_handles_repo_assets_with_flowignore(tmp_path:
     assert by_type["qa_test_execution"]["new"] == len(expected_ids)
     assert by_type["qa_test_execution"]["pending"] == len(expected_ids)
     assert by_type["qa_test_execution"]["orphan"] == 0
-    # Only project root + docs/ should be FOLDER nodes — never the 50+ dirs under agentic-assets/.
-    assert by_type["folder"]["count"] == ROOT_AND_DOCS
