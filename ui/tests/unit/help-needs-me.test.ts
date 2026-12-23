@@ -95,6 +95,12 @@ function waitsOn(fields: Record<string, unknown>): string[] {
   });
 }
 
+it('a closed help task is not asked for, a still open one is', () => {
+  const asked = (status: string) => matches(VIBE_HELP_TASKS, { kind: 'vibe', status });
+  expect([TaskStatus.DONE, TaskStatus.CANCELED].filter(asked)).toEqual([]);
+  expect([TaskStatus.TO_DO, TaskStatus.WAITING_REPLY].filter(asked)).toHaveLength(2);
+});
+
 describe('an open shared task waits on exactly one person', () => {
   it('a help task asked of the other person waits on them (the working case)', () => {
     expect(waitsOn({ kind: 'vibe', reporter: AMI, assignee: ERAN })).toEqual([ERAN]);

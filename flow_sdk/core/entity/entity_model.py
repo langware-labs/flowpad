@@ -2305,7 +2305,6 @@ class Entity(DBEntity):
             service_log.debug(f"Empty Blobs index !! {index_vfs}")
             return BlobIndexEntity()
         try:
-            service_log.debug(f"Blobs index fetched !! len:{len(index_str)}")
             return BlobIndexEntity.parse(index_str)
         except ValidationError as e:
             service_log.debug(f"Error in Blobs index !! {index_vfs}")

@@ -1610,7 +1610,7 @@ class Project(SetupSkippable, Entity):
 
     @computed_field
     @property
-    def context_dir_infos(self) -> list[dict[str, str]]:
+    def context_dir_infos(self) -> list[dict[str, str | bool]]:
         """Per-context-folder info the UI needs beyond the bare path.
 
         Same sync sidecar walk as ``include_dirs`` (and the same ordering),
@@ -1620,7 +1620,7 @@ class Project(SetupSkippable, Entity):
         message attachment chip). Entries linked before the stamp existed —
         and legacy stashed dirs — default to "local".
         """
-        out: list[dict[str, str]] = []
+        out: list[dict[str, str | bool]] = []
         seen: set[str] = set()
         for tid in self.context_of_type("folder", bucket="both"):
             entry = self.get_context_entry_data(tid) or {}

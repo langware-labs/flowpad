@@ -140,24 +140,33 @@ export function needsMe(row: VibeTaskRow, direction: HelpDirection): boolean {
   return isWaitingForReply(row.task) || isSelfAssigned(row.task);
 }
 
+/**
+ * The tasks still to do, `isOpenTask` as the server reads it: not in the Done bucket (`archived` is a status
+ * older rows carry). Closed tasks are not asked for: they pile up, and every row brings its whole text along.
+ */
+const openTasks = (name: string, ...clauses: ExpressionNode[]) =>
+  new QueryRequest({
+    type: Task.type,
+    name,
+    query: new QueryFilter({
+      match: allOf([
+        ...clauses,
+        new ExpressionNode({
+          op: '$NIN',
+          operands: ['status', [...ALL_TASK_STATUSES.filter((s) => statusFamily(s) === TaskStatus.DONE), 'archived']],
+        }),
+      ]),
+    }),
+  });
+const ofKind = (kind: TaskKind) => new ExpressionNode({ op: '$EQ', operands: ['kind', kind] });
+
 // Every project and none: a request does not follow the project on screen.
-export const VIBE_HELP_TASKS = new QueryRequest({ type: Task.type, name: 'vibeHelpTasks', query: { kind: TaskKind.VIBE } });
+/** Every task still to do, of any kind. */
+export const OPEN_TASKS = openTasks('openTasks');
+export const VIBE_HELP_TASKS = openTasks('vibeHelpTasks', ofKind(TaskKind.VIBE));
 /** Every plain task still to do. One two people hold ({@link isSharedPlainTask}) waits on one of them like
  *  a help request does; any other waits on me when it is mine ({@link myLocalTasks}). */
-export const OPEN_PLAIN_TASKS = new QueryRequest({
-  type: Task.type,
-  name: 'openPlainTasks',
-  query: new QueryFilter({
-    match: allOf([
-      new ExpressionNode({ op: '$EQ', operands: ['kind', TaskKind.STANDARD] }),
-      // Not in the Done bucket, as `isOpenTask` reads it; `archived` is a status older rows carry.
-      new ExpressionNode({
-        op: '$NIN',
-        operands: ['status', [...ALL_TASK_STATUSES.filter((s) => statusFamily(s) === TaskStatus.DONE), 'archived']],
-      }),
-    ]),
-  }),
-});
+export const OPEN_PLAIN_TASKS = openTasks('openPlainTasks', ofKind(TaskKind.STANDARD));
 const NO_TASKS: Task[] = [];
 
 /** The tasks the button reads, by how each waits: `open` I asked, `asked` asked of me (both shared),
