@@ -659,7 +659,7 @@ export class WatchedQuery<T = any> {
    * Get the unique key for this watched query
    */
   get key(): string {
-    return this.request.key;
+    return `${this.request.type}:${this.request.queryKey}:${this.request.scopeKey}`;
   }
 }
 
@@ -670,22 +670,18 @@ export class QueryRequest {
   public readonly type: string;
   public readonly query: QueryFilter | null;
   public readonly scope: TypeId[];
-  public readonly hubReflect: boolean;
   public readonly callback?: (entities: any[]) => void | Promise<void>;
 
   constructor(data: {
     type: string;
     query?: QueryFilter | null | object;
     scope?: TypeId[];
-    hubReflect?: boolean;
     callback?: (entities: any[]) => void | Promise<void>;
     name?: string;
   }) {
     // A key this constructor does not read was silently dropped — `new QueryRequest({type, limit: 3})`
     // asked for everything. Paging and matching belong in `query` (a `QueryFilter`).
-    const unknown = Object.keys(data).filter(
-      (key) => !['type', 'query', 'scope', 'hubReflect', 'callback', 'name'].includes(key),
-    );
+    const unknown = Object.keys(data).filter((key) => !['type', 'query', 'scope', 'callback', 'name'].includes(key));
     if (unknown.length) {
       throw new Error(
         `QueryRequest: unknown ${unknown.map((k) => `'${k}'`).join(', ')} — put match / limit / offset / order_by in \`query\` (new QueryFilter({...}))`,
@@ -697,7 +693,6 @@ export class QueryRequest {
         ? QueryFilter.parse(data.query, data.type)
         : (data.query as QueryFilter | null) || null;
     this.scope = data.scope || [];
-    this.hubReflect = data.hubReflect === true;
     this.callback = data.callback;
 
     // Auto-generate name if not provided
@@ -724,10 +719,10 @@ export class QueryRequest {
   }
 
   /**
-   * Get the unique key for this query request (combines type, queryKey, scopeKey, and hubReflect)
+   * Get the unique key for this query request (combines type, queryKey, and scopeKey)
    */
   get key(): string {
-    return `${this.type}:${this.queryKey}:${this.scopeKey}${this.hubReflect ? ':hub' : ''}`;
+    return `${this.type}:${this.queryKey}:${this.scopeKey}`;
   }
 
   toJSON(): object {
@@ -736,7 +731,6 @@ export class QueryRequest {
       type: this.type,
       query: this.query ? this.query.toJSON() : null,
       scope: this.scope.map((s) => s.toString()),
-      ...(this.hubReflect ? { hubReflect: true } : {}),
     };
   }
 }

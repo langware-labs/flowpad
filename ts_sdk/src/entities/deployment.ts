@@ -4,6 +4,7 @@ import { EntityEnv, EnvVarType } from '../models/env_var';
 import { ExpressionNode, QueryFilter, QueryRequest } from '../FlowSync/query';
 import type { CloudDeployProvider } from './agent';
 import type { IEntity, EntityMerge } from '../IEntity';
+import { listOnHub } from './hub-list';
 import { DockPointerData } from '../models/DockPointer';
 import { normalizeKind } from '../models/Kind';
 import { isTypeId, TypeId } from '../models/TypeId';
@@ -657,6 +658,15 @@ export class Deployment extends APIEntity<Deployment> implements IDeployment {
    * threads, funding, health -- go to the hub too, which answers them off that person's machine.
    */
   hubHeld = false;
+
+  /** The deployments the caller reaches on the hub, read through a desktop (`listOnHub`). */
+  static listOnHub(): Promise<Deployment[]> {
+    return listOnHub(Deployment.type, (data) => {
+      const row = new Deployment(data);
+      row.hubHeld = true;
+      return row;
+    });
+  }
 
   /** A deployment this computer does not hold, read on the hub (`GET deployment/<id>`); null when it has none. */
   static async fromHub(deploymentId: string): Promise<Deployment | null> {

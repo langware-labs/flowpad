@@ -22,7 +22,7 @@ const loadedPages = new Map<string, { rows: unknown[]; page: ListPage }>();
 
 function baseKey(request: QueryRequest): string {
   const scope = JSON.stringify(request.scope?.filter((s) => s != null).map((s) => s.toString()) ?? []);
-  return `${request.type}:${JSON.stringify(request.query || {})}:${scope}${request.hubReflect ? ':hub' : ''}`;
+  return `${request.type}:${JSON.stringify(request.query || {})}:${scope}`;
 }
 
 /** The first page, then the loaded pages' rows it does not already hold. */
@@ -37,10 +37,7 @@ export function useEntitiesQuery<T extends APIEntity<T>>(
   request: QueryRequest,
   options?: { enabled?: boolean; priority?: 'demand' | 'background' },
 ): UseEntitiesQueryResult<T> {
-  const asset =
-    !request.query && !request.scope?.filter(Boolean).length && !request.hubReflect
-      ? collections[request.type]
-      : undefined;
+  const asset = !request.query && !request.scope?.filter(Boolean).length ? collections[request.type] : undefined;
   const shared = useLazyAsset(asset ?? LazyAsset.Projects, undefined, {
     subscribed: !!asset,
     enabled: !!asset && options?.enabled !== false,
@@ -186,7 +183,6 @@ function useWatchedEntitiesQuery<T extends APIEntity<T>>(
         type: request.type,
         query: request.query,
         scope: request.scope?.filter((s) => s != null) || [],
-        hubReflect: request.hubReflect,
         callback: (updatedEntities) => {
           if (disposed) return;
           // Always create a new array reference for predictable React re-rendering
@@ -238,7 +234,7 @@ function useWatchedEntitiesQuery<T extends APIEntity<T>>(
       };
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [enabled, request.type, queryJsonStringified, scopeJsonStringified, request.hubReflect, request.name],
+    [enabled, request.type, queryJsonStringified, scopeJsonStringified, request.name],
   );
 
   // Snapshot function for useSyncExternalStore
@@ -298,19 +294,14 @@ function useWatchedEntitiesQuery<T extends APIEntity<T>>(
     }
     notifyRef.current?.(); // Trigger re-render with results
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, request.type, queryJsonStringified, scopeJsonStringified, request.hubReflect, request.name]);
+  }, [enabled, request.type, queryJsonStringified, scopeJsonStringified, request.name]);
 
   // The next page: the base request again right after the last page (its `next_cursor`, as `after`), else
   // at the server's `next_offset` — its rows appended.
   const loadMore = useCallback(async () => {
     if (!enabled || !request.query || stateRef.current.isLoadingMore) return;
     const scope = request.scope?.filter((s) => s != null) || [];
-    const base = new QueryRequest({
-      type: request.type,
-      query: request.query,
-      scope,
-      hubReflect: request.hubReflect,
-    });
+    const base = new QueryRequest({ type: request.type, query: request.query, scope });
     const loaded = loadedPages.get(key);
     const page = loaded?.page ?? dataManager.getQueryPage(base);
     if (!page?.has_more) return;
@@ -326,7 +317,6 @@ function useWatchedEntitiesQuery<T extends APIEntity<T>>(
             : { ...request.query, offset: page.next_offset },
         ),
         scope,
-        hubReflect: request.hubReflect,
       });
       const rows = await dataManager.query<T>(next, true);
       let nextPage = pageOf(rows) ?? { has_more: false, next_offset: page.next_offset + rows.length };

@@ -149,6 +149,25 @@ function sameAsReplaced(target: object, property: PropertyKey, value: unknown): 
   return deepEqual(old, value);
 }
 
+/** Entities kept out of the cache (`buildDetached`): nothing hears their writes. */
+const detachedEntities = new WeakSet<object>();
+let buildingDetached = false;
+
+/**
+ * Build an entity WITHOUT putting it in the cache, for a row that is not this server's: one the hub answered to a
+ * desktop. The cache is keyed by id and holds this computer's row, so a cached hub row would replace it, and would
+ * answer for a row this computer does not have.
+ */
+export function buildDetached<T extends object>(build: () => T): T {
+  const outer = buildingDetached;
+  buildingDetached = true;
+  try {
+    return build();
+  } finally {
+    buildingDetached = outer;
+  }
+}
+
 export function getProxy<T extends Manageable & { [key: string | symbol]: any }>(target: T) {
   return new Proxy(target, {
     get(target, property, receiver) {
@@ -172,7 +191,7 @@ export function getProxy<T extends Manageable & { [key: string | symbol]: any }>
         // A constructor writing the same data the replaced cached instance already held is not a change:
         // re-notifying it re-rendered every subscriber, and a component that built an entity while
         // rendering re-rendered itself forever (the 2026-10-23 freeze). Real changes still notify.
-        if (!isInternal && property !== 'dirty' && !sameAsReplaced(target, property, value)) {
+        if (!isInternal && property !== 'dirty' && !detachedEntities.has(target) && !sameAsReplaced(target, property, value)) {
           target.dirty = true;
           dataManager.notifyPropertyChanged(target.typeId, property as string);
         }
@@ -667,6 +686,10 @@ export class APIEntity<T extends APIEntity<T>> implements IEntity, Manageable {
     delete (this as any).private_context_entity_data;
 
     const proxy = getProxy(this);
+    if (buildingDetached) {
+      detachedEntities.add(this);
+      return proxy;
+    }
     const replaced = dataManager.getByTypeIdFromCache(this.typeId) as Record<PropertyKey, unknown> | null;
     if (replaced && replaced !== proxy) {
       replacedByConstruction.set(this, replaced);

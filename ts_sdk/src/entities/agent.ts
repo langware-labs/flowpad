@@ -19,6 +19,7 @@ import { AGENT_AVATAR_FILE, AGENT_AVATAR_REF } from './agent-avatar';
 import type { ActivityProgressSpec } from '../activity';
 import type { ComputeNodeSize } from './compute-node/machine-status';
 import { Deployment, type IDeployment } from './deployment';
+import { listOnHub } from './hub-list';
 import type { SteerStatus } from './flow-message';
 
 /** A hub compute provider a cloud deployment lands on, by the hub's own name — sent to the hub as-is. */
@@ -302,6 +303,19 @@ export class Agent extends APIEntity<Agent> {
     const agent = new Agent(data);
     hubHeld.add(agent);
     return agent;
+  }
+
+  /** The agents the caller reaches on the hub, read through a desktop (`listOnHub`). */
+  static listOnHub(): Promise<Agent[]> {
+    return listOnHub(Agent.type, (row) => Agent.onHub(row));
+  }
+
+  /** An agent this computer does not hold, read on the hub (`GET agent/<id>`); null when it has none. */
+  static async fromHub(agentId: string): Promise<Agent | null> {
+    const info = new ActionInfo('', Agent.type, agentId, 'GET');
+    info.hubOnly = true;
+    const row = await dataManager.callAction<undefined, ConstructorParameters<typeof Agent>[0] | null>(info);
+    return row?.id ? Agent.onHub(row) : null;
   }
 
   /** Its mailbox is answered by the hub: on the hub page, or when only the hub holds it. */

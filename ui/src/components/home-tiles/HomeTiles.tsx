@@ -1,12 +1,13 @@
-import { Agent, Deployment, WebApp, type Project } from '@sdk';
-import { useEntitiesQuery } from '@sdk/react/hooks';
+import { Agent, Deployment, isHubOnly, WebApp, type Project, type QueryRequest } from '@sdk';
+import { useAuth, useEntitiesQuery } from '@sdk/react/hooks';
+import { useQuery } from '@tanstack/react-query';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ArrowDown, ArrowUp, ArrowUpDown, Cloud, Monitor } from 'lucide-react';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { AgentAvatar } from '@src/components/agents/AgentAvatar';
 import { useAgentLauncher } from '@src/components/agents/use-agent-launcher';
 import { useMembershipAvailability } from '@src/hooks/use-membership-availability';
-import { ALL_AGENTS, ALL_DEPLOYMENTS, HUB_AGENTS, HUB_DEPLOYMENTS } from '@src/components/asset-counters/agent-counters';
+import { ALL_AGENTS, ALL_DEPLOYMENTS } from '@src/components/asset-counters/agent-counters';
 import { NoRows, QuickSearchInput, useQuickSearchBy } from '@src/components/asset-counters/AssetItems';
 import { useIssues } from '@src/components/asset-counters/issue-counters';
 import { AxisToggle } from '@src/components/asset-counters/StatChips';
@@ -15,6 +16,7 @@ import { initialsFromLabel } from '@src/components/conversation/participant-disp
 import { labelForType } from '@src/components/graph-view/icons/iconRegistry';
 import { DesktopTile, TileSection } from '@src/components/quick-create/QuickCreateTiles';
 import { BreadcrumbChevron } from '@src/components/ui/breadcrumb';
+import { Button } from '@src/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@src/components/ui/table';
 import { SegmentedControl } from '@src/components/ui/segmented-control';
 import { useOpenProjectApp, useProjectApps } from '@src/components/top-nav-bar/use-project-apps';
@@ -68,6 +70,8 @@ export interface HomeTilesState {
   ownIsLocal: boolean;
   /** All | Project beside the Agents title; absent where there is no current project (the hub). */
   agentScope?: { value: AgentScope; set: (scope: AgentScope) => void };
+  /** The hub's lists could not be read (unreachable, or it refused), and how to ask again. */
+  loadFailed?: { retry: () => void };
 }
 
 /** The selection read from the URL, and the one way to change it. */
@@ -139,6 +143,33 @@ export function useHomeTiles(project: Project | null | undefined): HomeTilesStat
 }
 
 const NO_APPS: HomeTile[] = [];
+const readHubAgents = () => Agent.listOnHub();
+const readHubDeployments = () => Deployment.listOnHub();
+
+/**
+ * One of the hub's lists. On the hub it is its own live list. On a desktop it is read from the hub (`read`), apart
+ * from this computer's rows: they are not the hub's, and stand in for it neither offline nor when it refuses.
+ */
+function useHubRows<T extends Agent | Deployment>(own: QueryRequest, read: () => Promise<T[]>) {
+  // Gated like `useIssues`: signed out (or private), there is no hub to ask.
+  const { available } = useMembershipAvailability();
+  const { cloudUser } = useAuth();
+  const onHub = isHubOnly();
+  const { data: live } = useEntitiesQuery<T>(own, { enabled: available && onHub });
+  const reading = available && !onHub;
+  const { data, isError, refetch } = useQuery({
+    queryKey: ['hub-rows', own.type, cloudUser?.id ?? null],
+    queryFn: read,
+    enabled: reading,
+    // No change on the hub is pushed here, so every visit asks.
+    staleTime: 0,
+  });
+  return {
+    rows: available ? (onHub ? live : data) : undefined,
+    failed: reading && isError,
+    refetch,
+  };
+}
 
 /**
  * The hub home's icons: every agent you can reach. The hub has no current project, so no apps and no
@@ -146,12 +177,14 @@ const NO_APPS: HomeTile[] = [];
  */
 export function useHubHomeTiles(): HomeTilesState {
   const { navigation } = useDockNavigation();
-  // Gated like `useIssues`: signed out (or private), local rows must not pass for the hub's.
-  const { available: enabled } = useMembershipAvailability();
-  const { data: agentRows = NO_AGENTS } = useEntitiesQuery<Agent>(HUB_AGENTS, { enabled });
-  const { data: deploymentRows = NO_DEPLOYMENTS } = useEntitiesQuery<Deployment>(HUB_DEPLOYMENTS, { enabled });
-  const knownAgents = enabled ? agentRows : NO_AGENTS;
-  const deployments = enabled ? deploymentRows : NO_DEPLOYMENTS;
+  const agentList = useHubRows<Agent>(ALL_AGENTS, readHubAgents);
+  const deploymentList = useHubRows<Deployment>(ALL_DEPLOYMENTS, readHubDeployments);
+  const { rows: knownAgents = NO_AGENTS } = agentList;
+  const { rows: deployments = NO_DEPLOYMENTS } = deploymentList;
+  const lists = [agentList, deploymentList];
+  const loadFailed = lists.some((list) => list.failed)
+    ? { retry: () => lists.filter((list) => list.failed).forEach((list) => void list.refetch()) }
+    : undefined;
   const { issues } = useIssues();
   const agents = useMemo(
     () => buildHubAgentTiles(knownAgents, deployments, issues),
@@ -169,7 +202,7 @@ export function useHubHomeTiles(): HomeTilesState {
     [navigation],
   );
 
-  return { agents, apps: NO_APPS, selection, select, open, busyKey: null, ownIsLocal: false };
+  return { agents, apps: NO_APPS, selection, select, open, busyKey: null, ownIsLocal: false, loadFailed };
 }
 
 /** The face of an icon: the agent's or app's own, else the initial of its name. */
@@ -624,9 +657,23 @@ function AppPages({ home }: { home: HomeTilesState }) {
 export function HomeTiles({ home, className }: { home: HomeTilesState; className?: string }) {
   // Project scope with no agents keeps the row, so the toggle back to All stays reachable.
   const showAgents = home.agents.length > 0 || home.agentScope?.value === 'project';
-  if (!showAgents && !home.apps.length) return null;
+  if (!showAgents && !home.apps.length && !home.loadFailed) return null;
   return (
     <div className={cn('flex flex-col gap-4 text-start', className)} data-testid="home-tiles">
+      {home.loadFailed && (
+        <div
+          role="alert"
+          className="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          data-testid="home-tiles-error"
+        >
+          <span className="min-w-0 flex-1">
+            <Trans>Could not load your agents and deployments from Flowpad Cloud.</Trans>
+          </span>
+          <Button size="sm" variant="outline" className="h-8" onClick={home.loadFailed.retry}>
+            <Trans>Retry</Trans>
+          </Button>
+        </div>
+      )}
       {showAgents && (
         <div data-testid="project-agents-strip">
           <AgentPages home={home} />

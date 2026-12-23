@@ -731,11 +731,7 @@ export class DataManager<T extends Manageable> extends EventEmitter {
         if (!matches && inResults) {
           watchedQuery.results.splice(index, 1);
           watchedQuery.notifyCallbacks();
-        } else if (
-          matches &&
-          (watchedQuery.request.query?.asksServer ||
-            (!inResults && (op === 'update' || (watchedQuery.request.hubReflect && !isHubOnly()))))
-        ) {
+        } else if (matches && (watchedQuery.request.query?.asksServer || (!inResults && op === 'update'))) {
           // Newly matching — or an edge that is not on the row, where only the server knows whether the
           // row joined, stayed or left.
           void this._query(watchedQuery.request).then((queryResult) => {
@@ -1843,7 +1839,8 @@ export class DataManager<T extends Manageable> extends EventEmitter {
     // this client already targets Hub directly, so reflecting again is neither
     // meaningful nor part of the Hub API contract.
     const headers: Record<string, string> = {};
-    if (actionInfo.hubReflect && !isHubOnly()) headers['Hub-Reflect'] = 'true';
+    if ((actionInfo.hubReflect || actionInfo.hubOnly) && !isHubOnly())
+      headers['Hub-Reflect'] = actionInfo.hubOnly ? 'only' : 'true';
     // Name this tab as the initiator, so the server answers back to it alone
     // (flow_sdk/core/oauth/flows.py). Scoped to the calls that ask for it: a
     // custom header on every request would cost a CORS preflight each time.
@@ -2197,7 +2194,6 @@ export class DataManager<T extends Manageable> extends EventEmitter {
       const endpoint = `${GRAPH_API_PREFIX}${scope_path}/${type}`;
       const entitiesJson: IEntity[] = (await apiClient.get<IEntity[]>(endpoint, {
         params: apiQuery,
-        ...(request.hubReflect && !isHubOnly() ? { headers: { 'Hub-Reflect': 'true' } } : {}),
       })) as unknown as IEntity[];
       if (epoch !== this.queryEpoch) throw new Error('SDK scope changed');
       const queryResult: U[] = [];
