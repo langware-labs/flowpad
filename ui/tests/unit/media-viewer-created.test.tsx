@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { AssetEditor, FSEntry, fsManager, fsStore } from '@sdk';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MediaViewer } from '@src/components/media-viewer/MediaViewer';
 
@@ -12,10 +12,8 @@ async function show(created?: number) {
     .spyOn(fsManager, 'listDirectory')
     .mockResolvedValue({ items, path: '/pics', totalSize: 0, itemCount: 1 });
   render(
-    <MemoryRouter initialEntries={['/dock/home']}>
-      <Routes>
-        <Route path="/dock/*" element={<MediaViewer path={`${FOLDER}/a.png`} kind={AssetEditor.IMAGE} />} />
-      </Routes>
+    <MemoryRouter>
+      <MediaViewer path={`${FOLDER}/a.png`} kind={AssetEditor.IMAGE} />
     </MemoryRouter>,
   );
   await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(1));

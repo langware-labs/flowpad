@@ -67,10 +67,12 @@ export function MediaViewer({
     );
   }
   const name = (subPath || path).split('/').pop();
-  // From the folder listing MediaPager loads; absent where the OS keeps no creation time.
-  const created = fs?.browse(folderOf(subPath))?.items.find((item) => item.name === name)?.created;
-  const day = created && formatDay(new Date(created * 1000));
-  const ago = created && formatTimeAgoShort(created * 1000);
+  // From the folder listing MediaPager loads (it has none for audio); absent where the OS keeps no creation time.
+  const listing = kind !== AssetEditor.AUDIO ? fs?.browse(folderOf(subPath)) : null;
+  const seconds = listing?.items.find((item) => item.name === name)?.created;
+  const created = seconds ? new Date(seconds * 1000) : null;
+  const day = formatDay(created);
+  const ago = formatTimeAgoShort(created);
   return (
     <div className="flex h-full w-full flex-col bg-background">
       <div className="flex shrink-0 items-baseline justify-center gap-3 px-4 pt-2">
