@@ -44,8 +44,8 @@ export interface DockLoaderContext {
  * cover the unscoped restore. Without it, entering a project whose landing tab
  * is one of these views leaves `CurrentProjectTypeId` pointing at the PREVIOUS
  * project (the stuck-footer switch bug). Entity-backed docks keep their own
- * derivation only when the URL names no project (`loadAssetRoute`'s
- * `keepProject`): a project named here is final.
+ * derivation only when the URL names no project (`keepProject` in `loadAssetRoute`
+ * and `loadConversationRoute`): a project named here is final.
  * Best-effort — a missing project must not fail a browse landing.
  */
 export async function adoptScopeProject(
@@ -309,7 +309,7 @@ export async function loadDockPointer(dock: DockPointer, context: DockLoaderCont
         await loadProjectRoute(dock.pointer, { viewMode: dock.viewMode });
         break;
       case ViewType.CONVERSATION:
-        await loadConversationRoute(dock.pointer);
+        await loadConversationRoute(dock.pointer, { keepProject: !!dock.scopeProjectId });
         break;
       case ViewType.AGENT:
         await loadAgentStreamInboxRoute(dock.pointer);
