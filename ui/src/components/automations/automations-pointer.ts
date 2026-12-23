@@ -35,7 +35,7 @@ export interface AutomationsRoute {
   source?: string | null;
   message?: string | null;
   conversation?: string | null;
-  /** The page it was started from when that is a list (an inbox): Save goes back there. */
+  /** The page it was started from when that is a list (the Stream Inbox): Save goes back there. */
   back?: string | null;
   /** The chat of the helper on a new automation, so a reload finds it again (a saved one is found by its id). */
   draft?: string | null;

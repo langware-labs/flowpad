@@ -33,7 +33,7 @@ it('opens Chats on the current tab, keeping the address usable after refresh', (
 it('keeps machine-only destinations off the Hub', () => {
   currentDock = DockPointer.forStreamInbox().withPage(PageId.HUB);
   const screen = within(render(<MobileNavigation />).container);
-  expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Inbox', 'Tasks', 'More']);
+  expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Stream Inbox', 'Tasks', 'More']);
   fireEvent.click(screen.getByRole('button', { name: 'Tasks' }));
   expect(openDock).toHaveBeenLastCalledWith(expect.objectContaining({ page: PageId.HUB, viewType: ViewType.MY_TASKS }));
   expect(mobilePanel(currentDock.withOption('mobilePanel', 'chats'))).toBeNull();

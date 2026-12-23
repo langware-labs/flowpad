@@ -5,7 +5,7 @@ set -euo pipefail
 if [ "${1:-}" = --help ]; then
   echo 'Usage: bash scripts/test_message_tags_browser.sh [Playwright arguments]'
   echo 'Requires: uv, npm dependencies, Playwright Chromium, and a local test hub.'
-  echo 'MESSAGE_TAGS_SPECS="inbox_tag_automation" runs only the named specs.'
+  echo 'MESSAGE_TAGS_SPECS="tag_to_automation" runs only the named specs.'
   echo 'Creates a fresh isolated instance, retains evidence, stops only its own processes.'
   exit 0
 fi
@@ -44,4 +44,4 @@ source "$repo/.env.$instance.local"
 set +a
 cd "$repo/ui"
 npx playwright test --config tests/manual_regression/automations/playwright.config.ts \
-  ${MESSAGE_TAGS_SPECS:-message_tags tag_classifier inbox_tag_automation} --output "$run_dir/playwright" "$@"
+  ${MESSAGE_TAGS_SPECS:-message_tags tag_classifier tag_to_automation} --output "$run_dir/playwright" "$@"

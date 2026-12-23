@@ -114,7 +114,9 @@ if TYPE_CHECKING:  # pragma: no cover
 _PROJECTION_SENTINEL = PROJECTION_SENTINEL
 
 _PROJECTED_FIELDS = frozenset(
-    {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived", "untrusted_count", "blocked", "sender_contact"}
+    {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived", "untrusted_count", "blocked", "sender_contact",
+     # Not derived, guarded for the same reason: a save of a copy read before the archive would undo it.
+     "archived_at"}
 )
 
 
@@ -305,7 +307,7 @@ class Conversation(ProjectedFields, Entity):
     archived: bool = APIField(default=False, sharing=Sharing.PRIVATE)
     projected_fields: ClassVar[FrozenSet[str]] = _PROJECTED_FIELDS
     projection_writer: ClassVar[str] = (
-        "ConversationRecord.sync_to_db (message_ids/message_count/attachment_count) or stream_inbox.recompute_unread (is_unread/unread_count/archived)"
+        "ConversationRecord.sync_to_db (message_ids/message_count/attachment_count) or stream_inbox.recompute_unread (is_unread/unread_count/archived) or set_archived (archived_at)"
     )
 
     @classmethod
@@ -1460,6 +1462,11 @@ class Conversation(ProjectedFields, Entity):
     def message_refs_newest_first(self) -> "list[MessageRef]":
         """``message_refs`` newest-first, by the same timestamp order ``latest_message_ref`` uses."""
         return sorted(self.message_refs(), key=_ref_sort_key, reverse=True)
+
+    async def set_archived(self, at: Optional[datetime], owner: Optional[TypeId | str] = None) -> None:
+        """Archive as of ``at``, or bring back (None): the one writer of ``archived_at``."""
+        self._set_projection("archived_at", at, _PROJECTION_SENTINEL)
+        await self.save(owner)
 
     def is_archived(self) -> bool:
         """Conversation-level archive with auto-revive (see ``archived_at``):

@@ -714,8 +714,7 @@ async def handle_conversation_archive(
     conv = await Conversation.get_one({"id": conversation_id})
     if conv is None:
         return ApiFailResponse(message="Conversation not found")
-    conv.archived_at = datetime.now(UTC)
-    await conv.save(someone_typeid)
+    await conv.set_archived(datetime.now(UTC), someone_typeid)
     stream_inbox.touch("conversation-archive")
     return ApiSuccessResponse(
         data={
@@ -746,8 +745,7 @@ async def handle_conversation_unarchive(
     conv = await Conversation.get_one({"id": conversation_id})
     if conv is None:
         return ApiFailResponse(message="Conversation not found")
-    conv.archived_at = None
-    await conv.save(someone_typeid)
+    await conv.set_archived(None, someone_typeid)
     stream_inbox.touch("conversation-unarchive")
     return ApiSuccessResponse(
         data={
@@ -778,8 +776,7 @@ async def handle_conversation_archive_all(
     for conv in convs or []:
         if conv.is_archived():
             continue
-        conv.archived_at = now
-        await conv.save(someone_typeid)
+        await conv.set_archived(now, someone_typeid)
         archived += 1
     stream_inbox.touch("conversation-archive-all")
     return ApiSuccessResponse(

@@ -18,7 +18,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 const option = 'flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-start text-sm font-medium active:bg-muted';
 
 /** Keep the same actions on both layouts. The phone puts advanced controls in its filter sheet. */
-export function InboxToolbar({
+export function StreamInboxToolbar({
   mobile,
   selecting,
   filters,
@@ -64,7 +64,7 @@ export function InboxToolbar({
               ? t`Archived`
               : mode === 'invites'
                 ? t`Invitations`
-                : t`Inbox`}
+                : t`Stream Inbox`}
         </h1>
         {onSearch && !searching && (mode === 'all' || mode === 'unread') && unread > 0 && (
           <span
@@ -92,15 +92,15 @@ export function InboxToolbar({
               type="search"
               className="h-11 min-w-0 flex-1 bg-transparent ps-2 text-foreground focus:outline-none"
               value={search}
-              placeholder={t`Search inbox`}
-              aria-label={t`Search inbox`}
+              placeholder={t`Search stream inbox`}
+              aria-label={t`Search stream inbox`}
               data-testid="stream-inbox-search-input"
               onChange={(event) => onSearch(event.target.value)}
             />
           </>
         ) : (
           <span className="text-sm">
-            <Trans>Filter inbox</Trans>
+            <Trans>Filter stream inbox</Trans>
           </span>
         )}
         <Dialog>
@@ -108,14 +108,14 @@ export function InboxToolbar({
             <button
               type="button"
               className={cn('mobile-action ms-auto', filtered && 'text-primary')}
-              aria-label={t`Filter inbox`}
+              aria-label={t`Filter stream inbox`}
             >
               <SlidersHorizontal size={18} />
             </button>
           </DialogTrigger>
           <DialogContent aria-describedby={undefined} className="gap-1">
             <DialogTitle className="mb-2">
-              <Trans>Filter inbox</Trans>
+              <Trans>Filter stream inbox</Trans>
             </DialogTitle>
             {onSearch &&
               [...views, ['archived', t`Archived`] as const].map(([key, label]) => (
@@ -202,7 +202,7 @@ export function MobileMessageActions({
   );
 }
 
-// Only mounted on a machine-backed inbox with an active message query.
+// Only mounted on a machine-backed stream inbox with an active message query.
 const chatTypes = terminalProfile.allowedEntityTypes ?? [];
 const relatedTypes = [...chatTypes, RecordType.MARKDOWN, Task.type];
 
@@ -262,7 +262,7 @@ export function MobileRelatedResults({
   });
 }
 
-export function useMobileInboxAction(restore: (id: string) => Promise<void>) {
+export function useMobileStreamInboxAction(restore: (id: string) => Promise<void>) {
   const { t } = useLingui();
   const [error, setError] = useState('');
   const [archived, setArchived] = useState<string | null>(null);

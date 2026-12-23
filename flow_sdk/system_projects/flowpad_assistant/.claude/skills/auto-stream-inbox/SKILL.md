@@ -6,10 +6,11 @@ description: Automates messages like one the user points at — "automate messag
   "auto-reply to messages like that one". Checks the message's tag, picks the simplest
   design that does the job (a ready-made step, a script, a prompt, or a skill), then
   builds the automation and leaves it switched on. Starts from one message and what
-  the user wants done with messages like it. Also when you are the helper docked under a message automation the user
-  has open: explain it, find out why it failed or did not run, and fill in its form. NOT for tagging many conversations at
-  once (stream-inbox-classifier), schedules or other events with no message behind
-  them (the Automations screen), or connecting a channel (connect-data-source).
+  the user wants done with messages like it. Also when you are the helper docked under
+  a message automation the user has open — explains it, finds out why it failed or did
+  not run, and fills in its form. NOT for tagging many conversations at once
+  (stream-inbox-classifier), schedules or other events with no message behind them
+  (the Automations screen), or connecting a channel (connect-data-source).
 ---
 
 # auto-stream-inbox
@@ -58,7 +59,7 @@ Take the **first** row that does the job:
 
 | Design | When | `then` |
 | --- | --- | --- |
-| Quick action | a ready-made step already does it: mark as read, or archive (the conversation leaves the inbox) | `{"steps": [{"id": "read", "ref": "mark-message-read"}]}`, `{"steps": [{"id": "archive", "ref": "archive-conversation"}]}` |
+| Quick action | a ready-made step already does it: mark as read, or archive (the conversation leaves the Stream Inbox) | `{"steps": [{"id": "read", "ref": "mark-message-read"}]}`, `{"steps": [{"id": "archive", "ref": "archive-conversation"}]}` |
 | Code | the same commands every time, nothing to judge | `{"run_script": "<shell command>"}` |
 | Prompt | needs reading or judgement, and fits in a few sentences | `{"run_agent": {"agent": "prompt-runner", "prompt": "…"}}` |
 | Skill | several steps with their own rules, or the user will want to reuse or edit it | write the skill, then a Prompt that says "Use the <name> skill on this message." |

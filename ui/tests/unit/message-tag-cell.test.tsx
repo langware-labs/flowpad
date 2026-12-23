@@ -156,10 +156,10 @@ describe('MessageTags on a message bubble', () => {
 
   it('opens an unregistered tag by its full name from the keyboard and the hover card', async () => {
     const user = userEvent.setup();
-    const name = '--demo--.mail.inbox';
+    const name = '--demo--.mail.incoming';
     const message = { id: 'm1', tags: [name], removeTag: vi.fn() };
     render(<MessageTags message={message as unknown as FlowMessage} />);
-    const chip = screen.getByRole('button', { name: 'inbox' });
+    const chip = screen.getByRole('button', { name: 'incoming' });
     chip.focus();
     await user.tab();
     await user.keyboard('{Enter}');

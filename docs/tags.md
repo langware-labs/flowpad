@@ -169,7 +169,7 @@ makes an answer real on a person's request: the tag the classifier gave before g
 takes its place, tags a person added stay — and no automation is queued for it (a queued one whose
 tag went is cancelled, as on any removal).
 
-**The tag menu is for automating.** A click on a message's tag, in the inbox or on the message, offers **Create new
+**The tag menu is for automating.** A click on a message's tag, in the Stream Inbox or on the message, offers **Create new
 automation** and the wand, and "You have N automations" when its tags start any (the list opens in place). Adding a
 tag, the tag tree, Classify and Edit tags… are under **Advanced**, closed each time the menu opens. What is open is in
 the URL: `message_tags=<message id>:picker[:advanced|:automations|:automate]`. An automation page opened from a list
@@ -200,7 +200,7 @@ back to queued with a new run id. Nothing else ever re-runs one.
 
 A message rule's `then` is one agent, one script, or a sequence (`steps` + `ops`). The
 rule page writes five step kinds: mark as read (the shipped block `mark-message-read`), archive (the shipped
-block `archive-conversation`: the message's conversation leaves the inbox in Flowpad, not at the mail provider; a new
+block `archive-conversation`: the message's conversation leaves the Stream Inbox, in Flowpad, not at the mail provider; a new
 message brings it back), run a script, run an agent with a prompt, and a bare prompt (run on the shipped
 `prompt-runner` agent). An inline agent step is handed the message and stamped with the
 run, exactly as the one-agent form is.
@@ -235,7 +235,7 @@ The browser acceptance inventory is versioned in
 `ui/tests/manual_regression/automations/message-tags-manifest.json`; its coverage
 ledger fails when an approved screen or action has not been exercised.
 Run `bash scripts/test_message_tags_browser.sh` with a local test hub running
-(`MESSAGE_TAGS_SPECS=inbox_tag_automation` for the walk from a tag to an automation alone).
+(`MESSAGE_TAGS_SPECS=tag_to_automation` for the walk from a tag to an automation alone).
 It creates a fresh isolated instance, replaces only external model/executor
 boundaries, retains browser evidence and stops its own test processes.
 

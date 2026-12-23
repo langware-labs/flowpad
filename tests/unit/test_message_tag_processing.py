@@ -697,7 +697,7 @@ async def test_run_on_existing_queues_once_on_unread_messages_under_the_tag(expl
 
 
 @pytest.mark.asyncio
-async def test_run_on_existing_of_an_archive_rule_takes_what_is_still_in_the_inbox(explicit_drain):
+async def test_run_on_existing_of_an_archive_rule_takes_what_is_still_in_the_stream_inbox(explicit_drain):
     from datetime import datetime, timezone
 
     from flow_sdk.builtin.conversation import Conversation
@@ -705,9 +705,8 @@ async def test_run_on_existing_of_an_archive_rule_takes_what_is_still_in_the_inb
     tag = f"qa.{mint_uuid()}"
     archives = await rule(tag, then={"steps": [{"id": "a", "ref": "archive-conversation"}]})
     here, away = await Conversation(title="here").save(), await Conversation(title="away").save()
-    away.archived_at = datetime.now(timezone.utc)
-    await away.save()
-    read = await FlowMessage(text="read, still in the inbox", tags=[tag], is_read=True, conversation_id=here.id).save()
+    await away.set_archived(datetime.now(timezone.utc))
+    read = await FlowMessage(text="read, still in the Stream Inbox", tags=[tag], is_read=True, conversation_id=here.id).save()
     await FlowMessage(text="already archived", tags=[tag], is_read=False, conversation_id=away.id).save()
     assert await processing.existing_targets(str(archives.id)) == [str(read.id)]
     # Archiving takes the conversation once, however many of its messages carry the tag; marking read is per message.

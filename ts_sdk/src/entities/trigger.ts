@@ -530,7 +530,7 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
   }
 
   /** How many messages already carry this message rule's tag and never ran it ("Run on existing"): the unread
-   *  ones, or for a rule that only archives the ones still in the inbox. */
+   *  ones, or for a rule that only archives the ones still in the Stream Inbox. */
   static async existingCount(triggerId: string): Promise<number> {
     const action = new ActionInfo('run-existing', Trigger.type, triggerId, 'GET' as HttpMethod);
     return ((await dataManager.callAction<undefined, { count: number }>(action)) as { count: number }).count;

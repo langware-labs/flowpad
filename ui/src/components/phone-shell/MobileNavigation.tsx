@@ -24,7 +24,7 @@ export function MobileNavigation() {
   const { page } = currentDock;
   const active = mobilePanel(currentDock) ?? currentDock.viewType;
   const items = [
-    { label: t`Inbox`, icon: Mail, dock: DockPointer.forStreamInbox().withPage(page) },
+    { label: t`Stream Inbox`, icon: Mail, dock: DockPointer.forStreamInbox().withPage(page) },
     ...(page === PageId.DESK
       ? [
           { label: t`Chats`, icon: MessagesSquare, dock: currentDock.withOption('mobilePanel', 'chats') },

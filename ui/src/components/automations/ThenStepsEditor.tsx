@@ -34,7 +34,7 @@ export function useStepKindWords(): Record<RuleStepKind, { name: string; hint: s
   const { t } = useLingui();
   return {
     mark_read: { name: t`Mark as read`, hint: t`the message stops showing as new` },
-    archive: { name: t`Archive`, hint: t`the conversation leaves the inbox` },
+    archive: { name: t`Archive`, hint: t`the conversation leaves the Stream Inbox` },
     run_script: { name: t`Run a script`, hint: t`a command in the project folder` },
     run_agent: { name: t`Run an agent`, hint: t`gets the message, can reply` },
     prompt: { name: t`Prompt`, hint: t`a worker runs it` },

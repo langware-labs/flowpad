@@ -1,6 +1,6 @@
-/** The approved mock `inbox-tag-automation`, walked in a real browser (inbox_tag_automation.md): an automation made
+/** The approved mock, walked in a real browser (tag_to_automation.md): an automation made
  * from a message's tag by hand, with the wand and with the helper; a failed one explained; a message with no tag.
- * Run it with `MESSAGE_TAGS_SPECS=inbox_tag_automation bash scripts/test_message_tags_browser.sh`.
+ * Run it with `MESSAGE_TAGS_SPECS=tag_to_automation bash scripts/test_message_tags_browser.sh`.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
@@ -25,7 +25,7 @@ const row = (page: Page, message: Arrived) =>
 const helper = (page: Page) => page.getByTestId('automation-agent');
 /** The automations on Tom's tag: none before each test that makes one. */
 const made = async () => (await graph<Rule[]>('get', 'trigger')).filter((rule) => rule.message_tags?.includes(INTRO));
-/** The inbox, with the menu of this message's tag open. */
+/** The Stream Inbox, with the menu of this message's tag open. */
 async function menu(page: Page, message: Arrived) {
   await page.goto('/dock/stream_inbox');
   await row(page, message).getByTestId('message-tags-menu').click();
@@ -71,7 +71,7 @@ test.afterAll(async () => {
   await api?.dispose();
 });
 
-test('1 · by hand: the tag, Create new automation, Archive, Save, and back in the inbox', async ({ page }) => {
+test('1 · by hand: the tag, Create new automation, Archive, Save, and back in the Stream Inbox', async ({ page }) => {
   let open = await menu(page, tom);
   await expect(open.getByTestId('message-tags-automations')).toHaveCount(0);
   await expect(open.getByTestId('message-tags-tree')).toHaveCount(0);
@@ -95,7 +95,7 @@ test('1 · by hand: the tag, Create new automation, Archive, Save, and back in t
   await expect(page.getByTestId('message-tags-automations')).toHaveText('You have 1 automation');
   expect(await made()).toMatchObject([{ enabled: true, then: { steps: [{ ref: 'archive-conversation' }] } }]);
 
-  // It does what it says: the next message that gets that tag leaves the inbox.
+  // It does what it says: the next message that gets that tag leaves the Stream Inbox.
   await page.goto('/dock/stream_inbox');
   const [next] = await telegram.deliver([{ sender: `Maya ${stamp}`, text: `Another introduction ${stamp}` }]);
   await expect(row(page, next)).toBeVisible();

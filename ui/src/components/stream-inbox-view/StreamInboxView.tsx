@@ -144,7 +144,7 @@ import { RowActions } from '@src/components/conversation/RowActions';
 import { attachmentSummary } from '@src/components/conversation/useAttachments';
 import { ConversationAttachmentsButton } from './ConversationAttachmentsButton';
 import { useMobileLayout } from '@src/hooks/use-mobile';
-import { InboxToolbar, MobileMessageActions, MobileRelatedResults, useMobileInboxAction } from './MobileInbox';
+import { StreamInboxToolbar, MobileMessageActions, MobileRelatedResults, useMobileStreamInboxAction } from './MobileStreamInbox';
 import { initialsFromLabel, personName } from '@src/components/conversation/participant-display';
 
 /** Row actions on this machine's own state (read marks, archive): the hub page offers none. */
@@ -1632,7 +1632,7 @@ export function StreamInboxView({
 
   // The rows get callbacks that never change: an inline arrow per render was a new prop on every
   // row, so the memoized row re-rendered anyway.
-  const { run, feedback } = useMobileInboxAction(handleUnarchive);
+  const { run, feedback } = useMobileStreamInboxAction(handleUnarchive);
   const rowArchive = useStableCallback((id: string) =>
     mobile ? run(id, () => handleArchive(id), true) : handleArchive(id),
   );
@@ -2132,7 +2132,7 @@ export function StreamInboxView({
       {/* The header keeps its size in selection mode: the selection bar covers it, so the list doesn't jump. */}
       <div className="relative shrink-0">
         {/* inert while selecting: the covered controls must not take focus or typing. */}
-        <InboxToolbar
+        <StreamInboxToolbar
           mobile={mobile}
           selecting={selectedCount > 0}
           filters={columnControls}
@@ -2301,7 +2301,7 @@ export function StreamInboxView({
               />
             )}
           </div>
-        </InboxToolbar>
+        </StreamInboxToolbar>
         {selectedCount > 0 && (
           <div
             className={cn(

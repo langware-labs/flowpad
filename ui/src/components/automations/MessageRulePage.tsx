@@ -685,7 +685,7 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
         description={onlyMarkRead
           ? t`Every message tagged ${tagWords}, or a tag under it, that is still unread is marked as read.`
           : onlyArchive
-          ? t`Every conversation in the inbox with a message tagged ${tagWords}, or a tag under it, is archived.`
+          ? t`Every conversation in the Stream Inbox with a message tagged ${tagWords}, or a tag under it, is archived.`
           : t`Every message tagged ${tagWords}, or a tag under it, that is still unread gets this rule once.`}
         confirmLabel={t`Run`}
         testId="message-rule-run-existing-dialog"

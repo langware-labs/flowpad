@@ -233,8 +233,10 @@ def test_the_two_egress_seams_now_agree():
 
 # Fields a type takes FROM the hub under the hub's own name (HUB_READ): not private, never sent,
 # owned by the hub — the conversation's owner (``initiated_by``), its roster (``members``) and who
-# picked a ticket up.
-HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "members", "picked_up_by", "staffed"}}
+# picked a ticket up, whether the desk's assistant answers on it, and since when the requester waits.
+HUB_READ_BY_TYPE: dict[str, set[str]] = {
+    "Conversation": {"initiated_by", "members", "picked_up_by", "staffed", "assistant_enabled", "waiting_since"},
+}
 
 
 @pytest.mark.parametrize(
@@ -509,6 +511,8 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 "last_edited_at",
                 # A list of mark values: the harness fills strings, not specs.
                 "marks",
+                # Yes, no or unknown: the harness fills plain bools, not optional ones.
+                "assistant_enabled",
                 "message_count",
                 "message_ids",
                 "attachment_count",

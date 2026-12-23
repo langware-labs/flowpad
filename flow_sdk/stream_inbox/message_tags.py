@@ -625,7 +625,7 @@ async def run_automation(message_id: str, trigger_id: str, *, rules=None):
     return message
 
 
-async def _in_the_inbox(messages: list) -> list:
+async def _in_the_stream_inbox(messages: list) -> list:
     """Those whose conversation is not archived."""
     from flow_sdk.builtin.conversation import Conversation
     from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
@@ -639,7 +639,7 @@ async def _in_the_inbox(messages: list) -> list:
 async def existing_targets(trigger_id: str, rules=None) -> list[str]:
     """The messages already carrying one of the rule's tags (or a tag under it) that it never ran on: what
     "Run on existing" runs it on. The unread ones -- or, for a rule that only archives, read or not, the ones
-    whose conversation is still in the inbox, one for each when archiving is all it does. Empty for an unknown
+    whose conversation is still in the Stream Inbox, one for each when archiving is all it does. Empty for an unknown
     or disabled rule."""
     from flow_sdk.automations.then import step_refs
     from flow_sdk.builtin.flow_message import FlowMessage
@@ -659,7 +659,7 @@ async def existing_targets(trigger_id: str, rules=None) -> list[str]:
                 op=QueryOp.LIKE, operands=["tags", f'%"{root}%'])), hydrate=False):
             if archives or not m.is_read:
                 tagged[str(m.id)] = m
-    waiting = await _in_the_inbox(list(tagged.values())) if archives else tagged.values()
+    waiting = await _in_the_stream_inbox(list(tagged.values())) if archives else tagged.values()
     found = [m for m in waiting if await _queueable(m, m.message_processing, rules)]
     if refs == {ARCHIVE_OP}:
         found = {str(m.conversation_id): m for m in found}.values()

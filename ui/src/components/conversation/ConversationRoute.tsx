@@ -215,9 +215,9 @@ export function ConversationRoute() {
 
   const goBack = () => {
     if (mobile && getHistoryPosition().canGoBack) return navigation.goBack();
-    const inbox = agentId ? DockPointer.forAgentStreamInbox(agentId) : DockPointer.forStreamInbox();
-    if (mobile) navigation.openDockOnThisPage(inbox);
-    else navigation.openDock(inbox);
+    const streamInbox = agentId ? DockPointer.forAgentStreamInbox(agentId) : DockPointer.forStreamInbox();
+    if (mobile) navigation.openDockOnThisPage(streamInbox);
+    else navigation.openDock(streamInbox);
   };
 
   if (!conversationId) {

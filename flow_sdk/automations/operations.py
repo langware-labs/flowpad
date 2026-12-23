@@ -341,7 +341,7 @@ async def mark_message_read(input=None, *, context) -> ReturnedValue:
 
 
 async def archive_conversation(input=None, *, context) -> ReturnedValue:
-    """A rule's "Archive" step: the conversation of the message the rule ran for leaves the inbox, the way a
+    """A rule's "Archive" step: the conversation of the message the rule ran for leaves the Stream Inbox, the way a
     person archives it. A newer message brings it back; the run's own answer, a private message, does not."""
     from flow_sdk.app.actions.flow_message_action import handle_conversation_archive
 

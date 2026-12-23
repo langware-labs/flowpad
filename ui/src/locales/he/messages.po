@@ -15420,8 +15420,8 @@ msgid "Every command this wizard ran, and what it printed"
 msgstr "כל פקודה שהאשף הריץ, ומה שהיא הדפיסה"
 
 #: src/components/automations/MessageRulePage.tsx
-msgid "Every conversation in the inbox with a message tagged {tagWords}, or a tag under it, is archived."
-msgstr "כל שיחה בתיבת הדואר עם הודעה בתגית {tagWords}, או בתגית שמתחתיה, תועבר לארכיון."
+msgid "Every conversation in the Stream Inbox with a message tagged {tagWords}, or a tag under it, is archived."
+msgstr "כל שיחה בדואר הנכנס עם הודעה בתגית {tagWords}, או בתגית שמתחתיה, תועבר לארכיון."
 
 #: src/components/automations/automation-words.ts
 #: src/components/automations/automation-words.ts
@@ -38372,8 +38372,8 @@ msgid "The commented text was removed"
 msgstr "הטקסט שעליו הגיבו הוסר"
 
 #: src/components/automations/ThenStepsEditor.tsx
-msgid "the conversation leaves the inbox"
-msgstr "השיחה יוצאת מתיבת הדואר"
+msgid "the conversation leaves the Stream Inbox"
+msgstr "השיחה יוצאת מהדואר הנכנס"
 
 #: src/components/connections-manager.tsx
 msgid "The credential could not be removed."

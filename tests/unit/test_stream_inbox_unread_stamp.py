@@ -115,16 +115,30 @@ async def test_archive_is_stamped_and_a_newer_message_revives_it():
 
     _, conv_id = await _received()
     conv = await Conversation.get_by_id(conv_id)
-    conv.archived_at = datetime.now(UTC)
-    await conv.save(notify=False)
+    await conv.set_archived(datetime.now(UTC))
     await recompute_unread("test")
     assert (await Conversation.get_by_id(conv_id)).archived is True
 
     conv = await Conversation.get_by_id(conv_id)
-    conv.archived_at = datetime(2026, 9, 17, 9, 0, tzinfo=UTC) - timedelta(days=1)  # older than its message
-    await conv.save(notify=False)
+    await conv.set_archived(datetime(2026, 9, 17, 9, 0, tzinfo=UTC) - timedelta(days=1))  # older than its message
     await recompute_unread("test")
     assert (await Conversation.get_by_id(conv_id)).archived is False, "activity newer than the archive revives it"
+
+
+@pytest.mark.asyncio
+async def test_an_archive_survives_the_save_of_a_copy_read_before_it():
+    """A slower writer (the projector, a hub frame) saves the whole row it read: the archive made meanwhile stays."""
+    from datetime import UTC, datetime
+
+    _, conv_id = await _received()
+    older = await Conversation.get_by_id(conv_id)
+    await (await Conversation.get_by_id(conv_id)).set_archived(datetime.now(UTC))
+
+    older.title = "renamed"
+    await older.save(notify=False)
+
+    conv = await Conversation.get_by_id(conv_id)
+    assert conv.title == "renamed" and conv.is_archived()
 
 
 @pytest.mark.asyncio

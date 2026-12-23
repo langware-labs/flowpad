@@ -8,24 +8,24 @@ const bound = (type: string, name: string) => ({ kind: 'bound', from: { type, id
 describe('tag browser', () => {
   const { tags, peers } = indexTags({
     nodes: [
-      ...['inbox', 'inbox.mail', 'inbox.mail.open', 'ingest', 'ingest.mail'].map(tag),
-      { type: 'file', id: 'one', properties: { tags: { 'inbox.mail': [7] } } },
+      ...['incoming', 'incoming.mail', 'incoming.mail.open', 'ingest', 'ingest.mail'].map(tag),
+      { type: 'file', id: 'one', properties: { tags: { 'incoming.mail': [7] } } },
       { type: 'skill', id: 'one' },
     ],
     edges: [
-      child('inbox', 'inbox.mail'),
-      child('inbox.mail', 'inbox.mail.open'),
+      child('incoming', 'incoming.mail'),
+      child('incoming.mail', 'incoming.mail.open'),
       child('ingest', 'ingest.mail'),
-      bound('file', 'inbox.mail'),
-      bound('file', 'inbox.mail.open'),
+      bound('file', 'incoming.mail'),
+      bound('file', 'incoming.mail.open'),
       bound('skill', 'ingest.mail'),
     ],
   });
   const root = tags.get('')!;
 
   it('distinguishes identical leaf names and keeps their worlds separate', () => {
-    expect(peers.get('mail')?.map((t) => t.parent)).toEqual(['inbox', 'ingest']);
-    expect(itemCount(tags.get('inbox.mail')!, 'skill')).toBe(0);
+    expect(peers.get('mail')?.map((t) => t.parent)).toEqual(['incoming', 'ingest']);
+    expect(itemCount(tags.get('incoming.mail')!, 'skill')).toBe(0);
     expect(itemCount(tags.get('ingest.mail')!, 'skill')).toBe(1);
   });
 
@@ -34,7 +34,7 @@ describe('tag browser', () => {
     expect(itemCount(root, 'file')).toBe(1);
     expect(subtagCount(root)).toBe(5);
     expect(subtagCount(root, 'file')).toBe(3);
-    expect(tagList(root, 'file', 'items').map((t) => t.name)).toEqual(['inbox']);
+    expect(tagList(root, 'file', 'items').map((t) => t.name)).toEqual(['incoming']);
   });
 
   it('keeps empty and stale page links in range', () => {

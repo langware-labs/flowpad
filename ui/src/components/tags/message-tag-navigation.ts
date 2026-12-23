@@ -2,7 +2,7 @@ import type { FlowMessage } from '@sdk';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { ViewType } from '@src/types/ViewType';
 
-/** The message a link is about, and — from a list (`from`: an inbox) — the page to come `back` to; without it
+/** The message a link is about, and — from a list (`from`: the Stream Inbox) — the page to come `back` to; without it
  *  the way back is the message in its conversation. */
 export function messageTagContext(message: FlowMessage, from?: DockPointer | null): Record<string, string> {
   return {

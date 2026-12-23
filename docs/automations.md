@@ -144,7 +144,7 @@ step, a script, a prompt, or a new skill a prompt uses — and saves the automat
 for it on this machine. The message is tagged before the rule is saved, so the rule does not run on it. With the
 classifier off a tag never reaches a new message, so the skill uses a condition alone. The session carries the
 message in its context with the role `automate` (stamped at `createProcess`, `shared_context_entity_data`), and the
-message's chip reads "ready" once the session is linked to a trigger. In the inbox the wand is in the tag's menu,
+message's chip reads "ready" once the session is linked to a trigger. In the Stream Inbox the wand is in the tag's menu,
 beside **Create new automation**, and the row shows the session ("Automating…", "Automation needs you", failed) until
 the automation is made.
 
