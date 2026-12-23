@@ -3,6 +3,8 @@ write — through the real desktop server, against the real echo hub."""
 
 from __future__ import annotations
 
+import asyncio
+
 import httpx
 import pytest
 import pytest_asyncio
@@ -96,7 +98,7 @@ async def no_invitations(echo_hub):
         task.cancel()
         try:
             await task
-        except BaseException:
+        except asyncio.CancelledError:
             pass
     flow_message_action._deferred_reconcile = None
     async with Conversation._db.session_factory() as session:
