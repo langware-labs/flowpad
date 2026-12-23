@@ -11,9 +11,10 @@ import {
   type To,
 } from 'react-router';
 import { ViewType } from '@src/types/ViewType';
-import { DockPointer } from './DockPointer';
+import { dockFromUrl } from './dock-from-url';
+import type { DockPointer } from './DockPointer';
 import { NavigationActions } from './NavigationActions';
-import { detectLayout, ROOT_PATH } from './url-builder';
+import { detectLayout } from './url-builder';
 import { isHomeSurface } from './dock-layout';
 
 export interface UseDockNavigationReturn {
@@ -33,47 +34,6 @@ export interface UseDockNavigationReturn {
    * mode; you navigate into it (deep-link and refresh work for free).
    */
   windowMode: boolean;
-}
-
-/**
- * Hook to access dock navigation functionality
- *
- * Returns navigation instance and current dock state from URL
- *
- * Uses relative navigation: NavigationActions reads current URL and replaces dock portion.
- * No need to track agentId/processId - they're preserved from the current URL.
- *
- * Usage:
- * ```tsx
- * const { navigation, isDockUrl, currentDock } = useDockNavigation();
- *
- * // Open a tab
- * navigation.openTab(ViewType.EDITOR);
- *
- * // Check if we're in a dock URL
- * if (isDockUrl) {
- *   console.log('Current dock:', currentDock?.viewType, currentDock?.pointer);
- * }
- * ```
- */
-/** The dock a URL addresses; an invalid dock URL reads as the default dock. */
-function dockFromUrl(isDockPath: boolean, pathname: string, url: string): DockPointer | null {
-  if (isDockPath) {
-    try {
-      return DockPointer.fromUrl(url);
-    } catch (error) {
-      console.warn('[useDockNavigation] Invalid URL, returning default dock:', error);
-      return new DockPointer();
-    }
-  }
-  // The app root is an ordinary location, not the absence of one — so `/` and
-  // its options (`?journeyId=`, `?highlight=`, `?scope-…`) are readable
-  // through the pointer like anywhere else. This is what lets the param hooks
-  // stop reaching for `useSearchParams` behind the pointer's back.
-  if (pathname === ROOT_PATH) return DockPointer.root().withOptionsFromUrl(url);
-  // Another top-level route (discover, an invite landing): genuinely not a
-  // dock, and not the home either. Still null.
-  return null;
 }
 
 /**
@@ -122,30 +82,37 @@ export function useNavigationActions(): NavigationActions {
         navigator.push(to, options?.state);
       }
     }) as NavigateFunction;
-    const base = new NavigationActions(navigate, null);
-    return new Proxy(base, {
-      get(_target, prop) {
-        const path = window.location.pathname;
-        const url = `${path}${window.location.search}`;
-        const liveDock = dockFromUrl(/\/(?:dock|win)(?:\/|$)/.test(path), path, url);
-        const fresh = new NavigationActions(navigate, liveDock);
-        const value = Reflect.get(fresh, prop, fresh);
-        return typeof value === 'function' ? value.bind(fresh) : value;
-      },
-    });
+    return new NavigationActions(navigate);
   }, [navigator]);
 }
 
+/**
+ * Hook to access dock navigation functionality
+ *
+ * Returns navigation instance and current dock state from URL
+ *
+ * Uses relative navigation: NavigationActions reads current URL and replaces dock portion.
+ * No need to track agentId/processId - they're preserved from the current URL.
+ *
+ * Usage:
+ * ```tsx
+ * const { navigation, isDockUrl, currentDock } = useDockNavigation();
+ *
+ * // Open a tab
+ * navigation.openTab(ViewType.EDITOR);
+ *
+ * // Check if we're in a dock URL
+ * if (isDockUrl) {
+ *   console.log('Current dock:', currentDock?.viewType, currentDock?.pointer);
+ * }
+ * ```
+ */
 export function useDockNavigation(): UseDockNavigationReturn {
   const navigate = useNavigate();
   const location = useLocation();
   const currentDock = useCurrentDock();
 
-  // Create navigation instance with currentDock so openDock() can deduplicate
-  const navigation = useMemo(
-    () => new NavigationActions(navigate, currentDock),
-    [navigate, currentDock],
-  );
+  const navigation = useMemo(() => new NavigationActions(navigate), [navigate]);
 
   // Publish window.navigation only after commit: React Router's useNavigate()
   // activates its internal activeRef in a useLayoutEffect registered above, so
