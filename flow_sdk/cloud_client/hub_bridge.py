@@ -14,10 +14,11 @@ conversation's ``members`` IS the subscription.
 from __future__ import annotations
 
 import asyncio
+from contextlib import contextmanager
 import logging
 import os
 import uuid
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
 from flow_sdk import stream_inbox
 from flow_sdk.builtin.flow_message import has_session_carrier
@@ -272,6 +273,10 @@ class HubWsBridge:
         # an UPDATE handled before it lands finds no row. It waits for the
         # persist instead of being dropped (see the UPDATE branch).
         self._inbound_persists: dict[str, asyncio.Task] = {}
+        # Tasks mid-flight in a multi-step local action (e.g. assign_task): hold off
+        # hub echo materialization so an intermediate create/update frame never
+        # broadcasts a half-handed-over row to the UI before the action saves.
+        self._suppressed_task_ids: dict[str, int] = {}
 
     def install(self) -> None:
         """Register inbound handlers on the manager. Idempotent."""
@@ -387,6 +392,26 @@ class HubWsBridge:
         """
         self._deleted_conv_ids -= self._session_deleted_conv_ids
         self._session_deleted_conv_ids.clear()
+
+    @contextmanager
+    def suppress_task_materialization(self, task_id: str) -> Iterator[None]:
+        """Hold off inbound task echo materialization while a multi-step local
+        action (e.g. ``assign_task``) is sharing and stamping the same task."""
+        if not task_id:
+            yield
+            return
+        self._suppressed_task_ids[task_id] = self._suppressed_task_ids.get(task_id, 0) + 1
+        try:
+            yield
+        finally:
+            remaining = self._suppressed_task_ids.get(task_id, 0) - 1
+            if remaining > 0:
+                self._suppressed_task_ids[task_id] = remaining
+            else:
+                self._suppressed_task_ids.pop(task_id, None)
+
+    def task_materialization_suppressed(self, task_id: str) -> bool:
+        return self._suppressed_task_ids.get(task_id, 0) > 0
 
     def _dispatch_event(
         self,
@@ -1269,6 +1294,9 @@ class HubWsBridge:
         if op == "delete":
             await self._close_hub_deleted_task(task_id)
             return
+        if self.task_materialization_suppressed(task_id):
+            logger.debug("[bridge] suppressed task op %s skipped %s", op, task_id)
+            return
         from flow_sdk.app.actions.task_receive import (
             materialize_accepted_task_invitation,
             materialize_remote_task,
@@ -1289,6 +1317,10 @@ class HubWsBridge:
         if existing is None:
             task = await materialize_accepted_task_invitation(task_id, local_user.typeid)
         else:
+            # Our own first-share echoes ``op="create"`` back; once the row is
+            # already mirrored locally, a delayed create frame cannot be fresher.
+            if op == "create" and existing.remote:
+                return
             # The sender receives its OWN op too, so check staleness before doing
             # any work: an echo would otherwise spend a hub round-trip refilling
             # blobs for a merge that then declines to run.
@@ -1298,6 +1330,9 @@ class HubWsBridge:
             # ``description`` empty, and this row already HAS a body — merging
             # the empty value would blank the issue text on a status flip.
             payload = await _fill_empty_blobs(Task, "task", task_id, {**data, "id": task_id})
+            if self.task_materialization_suppressed(task_id):
+                logger.debug("[bridge] suppressed task op %s skipped %s", op, task_id)
+                return
             task = await materialize_remote_task(payload, local_user.typeid)
         logger.info("[bridge] task op %s materialized %s", op, getattr(task, "id", None))
 

@@ -243,28 +243,35 @@ async def assign_task() -> ApiResponse:
     hand_back = task.remote and task.is_reporter(user_id, email)
     stamps = {"assignee_id": user_id, "assignee": email, "reporter_id": reporter_id, "reporter": reporter}
     was_remote = bool(task.remote)
-    try:
-        # Share the unchanged task first. Saving a speculative handover would also
-        # publish a history comment, which a failed invitation cannot take back.
-        # Persist the latched ``remote=True`` silently until the handover itself lands
-        # so the UI never sees a cloud chip still attributed to the old assignee.
-        if not mine and not hand_back:
-            await _grant_assignee(
-                task, email, message, request_info.someone_typeid, user_id=user_id, notify=False
-            )
-        if task.remote:
-            await HubProxy.call("PUT", BuiltinEntityType.TASK, task.id, payload=stamps, strict=True)
-    except HubError as e:
-        if not was_remote and task.remote:
-            # The share above saved the row silently and left it clean, so a save here
-            # would announce nothing: announce it, or the UI keeps showing a local task.
-            await task.notify_updated()
-        return e.fail_response("Could not assign the task")
+    from flow_sdk.cloud_client.hub_bridge import hub_ws_bridge  # noqa: PLC0415
 
-    for field, value in stamps.items():
-        setattr(task, field, value)
-    with task_changes.measured_from(prior):
-        await task.save(request_info.someone_typeid)
+    # Hold off hub-bridge echo materialization during the handover: ``task.share()``
+    # echoes ``op="create"`` back over the hub WS with the OLD assignee before the
+    # invite and stamp PUT finish, which would otherwise materialize with notify=True
+    # and flash a cloud chip still attributed to the previous owner.
+    with hub_ws_bridge.suppress_task_materialization(task.id):
+        try:
+            # Share the unchanged task first. Saving a speculative handover would also
+            # publish a history comment, which a failed invitation cannot take back.
+            # Persist the latched ``remote=True`` silently until the handover itself lands
+            # so the UI never sees a cloud chip still attributed to the old assignee.
+            if not mine and not hand_back:
+                await _grant_assignee(
+                    task, email, message, request_info.someone_typeid, user_id=user_id, notify=False
+                )
+            if task.remote:
+                await HubProxy.call("PUT", BuiltinEntityType.TASK, task.id, payload=stamps, strict=True)
+        except HubError as e:
+            if not was_remote and task.remote:
+                # The share above saved the row silently and left it clean, so a save here
+                # would announce nothing: announce it, or the UI keeps showing a local task.
+                await task.notify_updated()
+            return e.fail_response("Could not assign the task")
+
+        for field, value in stamps.items():
+            setattr(task, field, value)
+        with task_changes.measured_from(prior):
+            await task.save(request_info.someone_typeid)
     return ApiSuccessResponse(data={"self": mine, "assignee_id": user_id, "assignee": email})
 
 

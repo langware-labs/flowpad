@@ -332,3 +332,47 @@ async def test_refused_invite_after_first_share_announces_the_shared_task(bootst
     row = await Task.get_one({"id": task["id"]})
     assert (row.remote, row.assignee) == (True, "owner@x.com"), "shared, but never handed over"
     assert announced == [Announced(OperationType.UPDATE.value, True, "owner@x.com")]
+
+
+async def test_first_share_assign_suppresses_hub_create_echo_until_handover_lands(
+    bootstrapped_client, hub_faked, monkeypatch
+):
+    """A real hub echoes ``op="create"`` back over WS right after ``task.share()`` — while the invite
+    is still in flight and the hub row still holds the previous assignee. ``hub_ws_bridge`` must not
+    materialize and announce that stale create frame ahead of the handover save (nor clobber the
+    handover if the echo arrives late with a newer hub timestamp)."""
+    from flow_sdk.api.api_types.messages import DataOpMessage, OperationType
+    from flow_sdk.cloud_client.hub_bridge import hub_ws_bridge
+    from flow_sdk.cloud_client.hub_proxy import HubProxy
+
+    task = await _create(
+        bootstrapped_client, "task", {"type": "task", "title": "Echo race", "assignee": "owner@x.com"}
+    )
+    recorded = HubProxy.call
+    announced: list[Announced] = []
+    create_echo = {
+        "id": task["id"],
+        "title": "Echo race",
+        "assignee": "owner@x.com",
+        "updated_date": "2099-01-01T00:00:00+00:00",
+    }
+
+    async def echo_during_invite(method, entity_type, entity_id=None, action=None, *args, **kwargs):
+        if method == "POST" and action == "members":
+            await hub_ws_bridge._handle_task_op("create", task["id"], create_echo)
+        return await recorded(method, entity_type, entity_id, action, *args, **kwargs)
+
+    async def capture(message: DataOpMessage) -> None:
+        if str(message.to_entity) == f"task-{task['id']}":
+            announced.append(Announced(message.op, message.data.remote, message.data.assignee))
+
+    monkeypatch.setattr(HubProxy, "call", staticmethod(echo_during_invite))
+    monkeypatch.setattr("flow_sdk.core.network.resource_tracker.handle_entity_op", capture)
+
+    await _assign(bootstrapped_client, task["id"], email="bob@x.com")
+    # Even a delayed create echo arriving after assign-task finishes must not revert the assignee.
+    await hub_ws_bridge._handle_task_op("create", task["id"], create_echo)
+
+    row = await Task.get_one({"id": task["id"]})
+    assert (row.remote, row.assignee) == (True, "bob@x.com")
+    assert announced == [Announced(OperationType.UPDATE.value, True, "bob@x.com")]
