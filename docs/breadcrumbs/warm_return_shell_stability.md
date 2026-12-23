@@ -4,8 +4,8 @@ title: Warm return shell stability
 tags:
 - breadcrumb.test.warm_return_shell_stability.rules
 description: Returning from Home to a warm micro-app keeps the shell mounted, reveals
-  the parked iframe without a 200ms fade, and never resets PrimaryContentProvider
-  for latched chrome or lazy-asset consumers
+  the parked iframe without a 200ms fade, and keeps one PrimaryContentProvider
+  readiness latch for chrome or lazy-asset consumers
 ---
 # Warm return shell stability
 
@@ -15,7 +15,7 @@ description: Returning from Home to a warm micro-app keeps the shell mounted, re
 tag: breadcrumb.test.warm_return_shell_stability.rules
 sites:
   - rel_path: "ui/tests/unit/warm-return-shell-stability.test.tsx"
-    line: 10
+    line: 12
     note: "FAILING? Read breadcrumb.test.warm_return_shell_stability.rules before editing PrimaryContentProvider, PersistentIframe, router.tsx, or TopBar chrome subscriptions"
 ```
 
@@ -27,7 +27,7 @@ Returning from Home (`/`) to an already-warm micro-app (`/dock/app/<micro_app>`)
 
 - `ui/src/router.tsx`: `/` (`loadHomePage`) and `/dock/*` (`loadAgentApp`) sit under one shared `<AgentLayout>` / `<FlowPage>` route ancestor so Home ↔ Dock navigation never unmounts or remounts the shell, tab strip, or `AppSlot`.
 - `ui/src/components/persistent-iframe.tsx` & `ui/src/components/app-pool/AppSlot.tsx`: `SHOWN_CLASS` reveals a warm iframe immediately without `transition-[opacity,visibility] duration-200`, and `AppSlot` calls `repositionActiveFrames()` synchronously in `useLayoutEffect`.
-- `ts_sdk/src/react/primary-content.tsx`, `ui/src/App.tsx`, `ts_sdk/src/react/hooks/useLazyAsset.ts`: `PrimaryContentProvider` keeps a single stable `ContentReadiness` store across navigations, and `useAfterPrimaryContent()` subscribes to its latched `everReady` snapshot so `useLazyAsset` and chrome consumers never drop readiness or trigger a refetch/re-render storm on route changes.
+- `ts_sdk/src/react/primary-content.tsx`, `ui/src/App.tsx`, `ts_sdk/src/react/hooks/useLazyAsset.ts`: `PrimaryContentProvider` keeps a single stable `ContentReadiness` store across navigations, and `useAfterPrimaryContent()` subscribes to its latched snapshot so `useLazyAsset` and chrome consumers never drop readiness or trigger a refetch/re-render storm on route changes.
 - `ui/src/components/quick-create/QuickCreateNewSection.tsx` & `QuickCreateModal.tsx`: Home mounts only the trigger tiles and lazy-loads `QuickCreateModalHost` on click so leaving Home does not synchronously unmount 15 create-dialog subtrees.
 - `ui/src/navigation/useDockNavigation.ts`, `ui/src/components/top-nav-bar/*`: navigation-only chrome uses `useNavigationActions()` (no `useLocation()` subscription), `TopBarActions` keeps `BookmarksStarButton` and `TopBarMoreMenu` mounted across `targetTypeId` transitions, and `useEntityBreadcrumbs` resolves cached entities synchronously in Phase 0.
 

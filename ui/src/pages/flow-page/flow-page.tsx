@@ -87,7 +87,7 @@ export default function FlowPage() {
           <div className="flex min-w-0 flex-1 flex-col">
             {stripEligible && (
               <div className={framedByStrip ? phoneChrome : 'hidden'}>
-                <UnifiedTabStrip />
+                <UnifiedTabStrip shortcuts={framedByStrip} />
               </div>
             )}
             <TabStripOwnedAbove.Provider value={framedByStrip}>

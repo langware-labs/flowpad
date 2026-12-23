@@ -31,7 +31,7 @@ Navigating cold to `/dock/conversation/<id>` or `/dock/stream_inbox` must start 
 
 ## Invariants
 
-- Every lazy top-level dock view rendered by `ContentPanel` that is entered cold (`/dock/conversation/...`, `/dock/stream_inbox`, `/dock/tag/...`, `/dock/web-app/...`, etc.) has a matching branch in `preloadDockModules`.
+- `/dock/conversation/...` and `/dock/stream_inbox` each have a branch in `preloadDockModules`. Other lazy views have one only where listed there (shell, vibe, assets, project, tag, web-app); most do not.
 - Each branch preloads only its own route's chunk and never imports unrelated views.
 - Browser tests exercising `/dock/conversation/<id>` (such as `ui/tests/manual_regression/automations/message_tags.md.ts`) should rely on live WebSocket updates (`FlowMessage.set_tags` → `change_tags` → `notify_updated()`) rather than repeating full cold SPA reloads inside tight loops.
 

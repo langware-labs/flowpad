@@ -6,6 +6,7 @@ import { useContext } from '@src/hooks/useContext';
 import { smartAskOrOpen } from '@src/navigation/smart-ask';
 import { useDockNavigation, useNavigationActions } from '@src/navigation/useDockNavigation';
 import { ViewType } from '@src/types/ViewType';
+import type { NavigationActions } from '@src/navigation/NavigationActions';
 import { useHistoryNav } from '@src/navigation/use-history-nav';
 import { useDocumentTitle, windowTitleFor } from '@src/navigation/window-title';
 import { useOptionalFloatingChat } from '@src/components/floating-chat/floating-chat-context';
@@ -28,21 +29,25 @@ import { useActiveWorkspace } from '@src/hooks/use-workspaces';
  * The bar's place-buttons as data — the same shape as a rail entry, so the phone menu lists them with
  * the rail's. Home is Flowpad's own home page, never a project's; Files sat on the rail once.
  */
-export function useNavBarPlaces(): (RailEntry & { icon: LucideIcon })[] {
+function usePlaces(navigation: NavigationActions) {
   const { t } = useLingui();
-  const { currentDock, navigation } = useDockNavigation();
-  const at = (viewType: ViewType) => currentDock?.viewType === viewType;
   return [
-    { key: 'home', id: 'home', title: t`Home`, icon: Home, active: at(ViewType.HOME), open: () => navigation.goHome({ homePage: true }) },
+    { key: 'home', id: 'home', title: t`Home`, icon: Home, view: ViewType.HOME, open: () => navigation.goHome({ homePage: true }) },
     {
       key: 'files',
       id: 'files',
       title: t`Files`,
       icon: FolderOpen,
-      active: at(ViewType.EXPLORER),
+      view: ViewType.EXPLORER,
       open: () => navigation.openTab(ViewType.EXPLORER),
     },
-  ];
+  ] as const;
+}
+
+/** The place-buttons with the current one marked, for the phone menu. */
+export function useNavBarPlaces(): (RailEntry & { icon: LucideIcon })[] {
+  const { currentDock, navigation } = useDockNavigation();
+  return usePlaces(navigation).map(({ view, ...place }) => ({ ...place, active: currentDock?.viewType === view }));
 }
 
 /**
@@ -98,24 +103,13 @@ const TopBarHistoryControls = memo(function TopBarHistoryControls() {
 });
 
 const TopBarPlaceButtons = memo(function TopBarPlaceButtons({ projectId }: { projectId: string | null }) {
-  const { t } = useLingui();
-  const navigation = useNavigationActions();
+  const [home, files] = usePlaces(useNavigationActions());
   return (
     <>
-      <NavIconButton
-        icon={Home}
-        label={t`Home`}
-        onClick={() => navigation.goHome({ homePage: true })}
-        testId="top-nav-home"
-      />
+      <NavIconButton icon={home.icon} label={home.title} onClick={home.open} testId="top-nav-home" />
       {/* Right after Home, where it is found, rather than at the far edge of the bar. */}
       <MemoTopBarAskForHelp projectId={projectId} />
-      <NavIconButton
-        icon={FolderOpen}
-        label={t`Files`}
-        onClick={() => navigation.openTab(ViewType.EXPLORER)}
-        testId="top-nav-files"
-      />
+      <NavIconButton icon={files.icon} label={files.title} onClick={files.open} testId="top-nav-files" />
     </>
   );
 });

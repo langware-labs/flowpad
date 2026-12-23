@@ -40,18 +40,6 @@ interface ProjectRow {
   fs_storage_mount_path?: string | null;
 }
 
-interface FlowMessageRow {
-  id: string;
-  conversation_id?: string | null;
-  invite?: {
-    invitation_id?: string;
-    state?: string;
-    target_type?: string;
-    target_id?: string;
-    target_name?: string;
-  } | null;
-}
-
 const RUN = `invite-e2e-${Date.now()}`;
 
 function repoRoot(): string {
@@ -127,73 +115,33 @@ async function gotoProjectHome(page: Page, projectId: string) {
   await expect(page.getByTestId('members-invite-button')).toBeVisible();
 }
 
-/** Pick a single canonical role in the Radix `RolesPicker` dropdown. */
-async function pickInviteRole(page: Page, role: string) {
-  const trigger = page.getByTestId('members-invite-role');
-  const current = ((await trigger.getAttribute('data-roles')) ?? '').split(',').filter(Boolean);
-  if (current.length === 1 && current[0] === role) return;
-  await trigger.click();
-  const item = page.getByTestId(`members-invite-role-${role}`);
-  await expect(item).toBeVisible();
-  if ((await item.getAttribute('data-state')) !== 'checked') {
-    await item.click();
-  }
-  await page.keyboard.press('Escape');
-}
-
-/** Find the hub-threaded 1:1 conversation holding `u`'s invite message for `projectId`. */
-async function waitForInviteConversation(u: User, projectId: string): Promise<string> {
-  let conversationId = '';
-  await expect
-    .poll(
-      async () => {
-        await fetch(`${u.be}/api/v1/graph/conversation-list`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: '{}',
-        }).catch(() => null);
-        const msgs = await graph<FlowMessageRow[]>(u, 'flow_message').catch(() => []);
-        const hit = msgs.find(
-          (m) =>
-            m.invite?.target_type === 'project' &&
-            m.invite?.target_id === projectId &&
-            Boolean(m.conversation_id),
-        );
-        conversationId = hit?.conversation_id ?? '';
-        return conversationId;
-      },
-      { timeout: adjusted(60_000), message: `${u.name} never received the invite message for project ${projectId}` },
-    )
-    .not.toBe('');
-  return conversationId;
-}
-
 /**
  * Invite through the members popover; the pane must open (no publish popup).
- * Returns the 1:1 invite conversation the hub threaded between the inviter and the invitee.
+ * Returns the invite conversation the hub opened between the inviter and the invitee.
  */
-async function invite(page: Page, projectId: string, invitee: User, role: string): Promise<string> {
+async function invite(page: Page, projectId: string, email: string, role: string): Promise<string> {
   await page.getByTestId('members-invite-button').click();
   await expect(page.getByTestId('members-invite-form')).toBeVisible();
   await expect(page.getByTestId('publish-project-dialog')).toBeHidden();
-  await page.getByTestId('members-invite-input').fill(invitee.email);
-  await pickInviteRole(page, role);
+  await page.getByTestId('members-invite-input').fill(email);
+  await page.getByTestId('members-invite-role').selectOption(role);
   await page.getByTestId('members-invite-add').click();
   const posted = page.waitForResponse(
     (r) => r.url().includes(`/graph/project/${projectId}/share`) && r.request().method() === 'POST',
   );
   await page.getByTestId('members-invite-submit').click();
   const response = await posted;
-  expect(response.ok(), `invite ${invitee.email} as ${role}`).toBe(true);
-  // The share answers with each person's outcome; the hub threads the invite
-  // message into the 1:1 conversation between inviter and invitee.
+  expect(response.ok(), `invite ${email} as ${role}`).toBe(true);
+  // The share answers with each person's outcome, including the invite
+  // conversation the client opened for the message.
   const body = (await response.json()) as {
-    data?: { share_result?: { invited?: { user_id?: string | null; email?: string | null }[]; skipped?: unknown[] } };
+    data?: { share_result?: { invited?: { conversation_id?: string | null }[]; skipped?: unknown[] } };
   };
   const shareResult = body.data?.share_result;
-  expect(shareResult?.skipped ?? [], `invite ${invitee.email} was skipped`).toEqual([]);
-  expect(shareResult?.invited?.length ?? 0, `invite ${invitee.email} produced no invited row: ${JSON.stringify(body)}`).toBe(1);
-  return waitForInviteConversation(invitee, projectId);
+  expect(shareResult?.skipped ?? [], `invite ${email} was skipped`).toEqual([]);
+  const conversationId = shareResult?.invited?.[0]?.conversation_id ?? '';
+  expect(conversationId, `invite ${email} opened no conversation: ${JSON.stringify(body)}`).not.toBe('');
+  return conversationId;
 }
 
 /** Open the invite conversation on `u`'s own instance, URL-first. */
@@ -217,26 +165,39 @@ async function openInviteConversation(page: Page, u: User, conversationId: strin
 }
 
 /**
- * Install from the invite message's `InviteCard`. Returns the clone path.
+ * Install from the invite message's chip. Returns the clone path.
  *
- * Clicking Accept on the card accepts the hub membership grant, materializes the
- * remote project locally, and clones its Git origin into `u`'s workspace; nothing
- * pops up on its own. Once accepted, the card switches to Accepted + Open.
+ * The dashed chip opens the review popup, whose project branch offers Install
+ * project; nothing pops up on its own. Once installed, the chip is the installed one.
  */
 async function installShared(page: Page, u: User, projectId: string, conversationId: string): Promise<string> {
-  await openInviteConversation(page, u, conversationId);
-  const card = page.getByTestId('invite-card').filter({ hasText: RUN });
-  await expect(card).toBeVisible({ timeout: adjusted(60_000) });
-  await expect(page.getByTestId('incoming-project-dialog')).toHaveCount(0);
-  await card.getByTestId('invite-accept').click();
-  await expect(card).toHaveAttribute('data-invite-state', 'accepted', { timeout: adjusted(60_000) });
-  await expect(card.getByTestId('invite-open')).toBeVisible({ timeout: adjusted(30_000) });
   await expect
-    .poll(async () => (await graph<ProjectRow>(u, `project/${projectId}`).catch(() => null))?.fs_storage_mount_path ?? '', {
+    .poll(async () => (await graph<ProjectRow>(u, `project/${projectId}`).catch(() => null))?.remote ?? false, {
+      timeout: adjusted(60_000),
+      message: `${u.name} never received the project row`,
+    })
+    .toBe(true);
+  await openInviteConversation(page, u, conversationId);
+  // The invite's bundle staged the project, so it is the generic dashed attachment chip
+  // (a9d635f32), not the legacy pre-bundle ProjectMessageChip ('project-chip').
+  const chip = page.getByTestId(`entity-chip-project-${projectId}`);
+  await expect(chip).toContainText(RUN, { timeout: adjusted(60_000) });
+  await expect(page.getByTestId('project-chip')).toHaveCount(0);
+  await expect(page.getByTestId('incoming-project-dialog')).toHaveCount(0);
+  // The dashed chip opens the review popup; its project branch offers Install project.
+  await chip.click();
+  await page.getByTestId('asset-review-dialog').getByTestId('project-install-button').click();
+  await expect
+    .poll(async () => (await graph<ProjectRow>(u, `project/${projectId}`)).fs_storage_mount_path ?? '', {
       timeout: adjusted(120_000),
       message: `${u.name} never finished installing`,
     })
     .not.toBe('');
+  // Installing lands in the project; back in the conversation the chip is the installed one.
+  await openInviteConversation(page, u, conversationId);
+  await expect(page.getByTestId(`entity-chip-project-${projectId}`)).toHaveAttribute('data-state', 'installed', {
+    timeout: adjusted(30_000),
+  });
   return String((await graph<ProjectRow>(u, `project/${projectId}`)).fs_storage_mount_path);
 }
 
@@ -335,8 +296,8 @@ test.describe('project invite = membership, not publish', () => {
     const publishedReadme = lf(readFileSync(join(adminDir, 'README.md'), 'utf8'));
     expect(adminCalls).toEqual(['POST share']);
 
-    // ── admin → editor (granted admin so they can invite further members under ROLE_GRANTS) ──
-    const editorConversation = await invite(a.page, projectId, editor, 'admin');
+    // ── admin → editor: now a plain membership grant ──
+    const editorConversation = await invite(a.page, projectId, editor.email, 'editor');
     expect(adminCalls).toEqual(['POST share', 'POST share']);
 
     // ── editor: install from the invite message, then make the checkout dirty ──
@@ -356,7 +317,7 @@ test.describe('project invite = membership, not publish', () => {
     // ── editor → member: no publish popup, no publish gate — the one share call invites ──
     const editorCalls = trackProjectCalls(e.page, projectId);
     await gotoProjectHome(e.page, projectId);
-    const memberConversation = await invite(e.page, projectId, member, 'reader');
+    const memberConversation = await invite(e.page, projectId, member.email, 'member');
     expect(editorCalls).toEqual(['POST share']);
     // Every invite opens a conversation of its own (R8).
     expect(memberConversation).not.toBe(editorConversation);

@@ -34,7 +34,7 @@ Loading `/dock/home` on a fresh or signed-out Desktop instance — or when Priva
 
 - Every frontend hook that queries a `_hub_only` entity (`Issue`, etc.) unconditionally on a shared/desktop view must gate its query on `useCloudAuthed() && !isLocal` (mirroring backend `_online()`), not rely on catching 409 responses (browsers log every HTTP 409 to the console as `Failed to load resource: the server responded with a status of 409 (Conflict)`).
 - Backend `_hub_reflect.py` keeps returning HTTP `409 Conflict` for `_hub_only` entities when offline/local; the contract is enforced on the client by not firing the request when offline.
-- When `enabled` is `false`, `useIssues()` returns a stable empty array reference and `isLoading: false` so consumers (`useHomeTiles`, `useHubHomeTiles`, `IssueCountButton`) stay clean and avoid spurious re-renders.
+- When `enabled` is `false`, `useIssues()` returns a stable empty array reference and `isLoading: false` so consumers (`useHomeTiles`, `useHubHomeTiles`) stay clean and avoid spurious re-renders.
 
 ## Failure modes
 

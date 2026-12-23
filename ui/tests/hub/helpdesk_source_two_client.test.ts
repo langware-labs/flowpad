@@ -94,7 +94,8 @@ beforeAll(async () => {
       await hubJson(staffToken, `/graph/project/${candidateDefaultDesk}/helpdesk_conversations`);
       defaultDeskId = candidateDefaultDesk;
     } catch (err) {
-      if (!(err instanceof Error && /→ 40[13]:/.test(err.message))) throw err;
+      const listed = (process.env.HELPDESK_STAFF_EMAILS ?? '').includes(staff.email);
+      if (listed || !(err instanceof Error && /→ 40[13]:/.test(err.message))) throw err;
       defaultDeskId = null;
     }
   }

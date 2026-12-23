@@ -1,3 +1,4 @@
+import { isHubOnly } from '../utils/hub-runtime';
 import { TypeId } from '../models/TypeId';
 import { QueryFilter, QueryRequest, WatchedQuery } from './query';
 
@@ -270,6 +271,8 @@ export class WatchQueryMap<T> {
       if (watchedQuery.request.type !== type || !watchedQuery.results) continue;
       if (watchedQuery.request.query && !watchedQuery.request.query.validate(data)) continue;
       if (watchedQuery.request.query?.asksServer) continue; // the store asks the server again for it
+      // The hub's list, read through a desktop: only the hub knows whether this row is on it.
+      if (watchedQuery.request.hubReflect && !isHubOnly()) continue;
       const exists = watchedQuery.results.some((e: any) => e.typeId.equals(entityTypeId));
       if (exists) continue;
       const query = watchedQuery.request.query;

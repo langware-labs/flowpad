@@ -13,7 +13,7 @@ import { loadDiscover, loadDiscoverDetail } from '@src/routes/loaders/load-disco
 import FlowPage from '@src/pages/flow-page/flow-page';
 import NotFound from '@src/pages/NotFound';
 import App from '@src/App';
-import { markdownRedirectTarget, skillsRedirectTarget } from '@src/navigation/dead-route-redirects';
+import { skillsRedirectTarget } from '@src/navigation/dead-route-redirects';
 import { devToDockPath } from '@src/navigation/url-builder';
 import {
   createBrowserRouter,
@@ -22,7 +22,6 @@ import {
   Outlet,
   Route,
   useLocation,
-  useParams,
   type ShouldRevalidateFunctionArgs,
 } from 'react-router';
 import { bindHistoryPosition } from '@src/navigation/history-position-store';
@@ -75,17 +74,6 @@ const HubOnly = lazy(() => import('@src/pages/entry/entry-shell').then((m) => ({
  */
 function SkillsRedirect() {
   return <Navigate to={skillsRedirectTarget()} replace />;
-}
-
-/**
- * `/dock/markdown/<id>` — a bare markdown pointer renders an empty "No
- * markdown file selected" state. Redirect to the canonical asset-editor URL,
- * or NotFound when `<id>` cannot form a valid markdown TypeId.
- */
-function MarkdownRedirect() {
-  const { id } = useParams();
-  const target = markdownRedirectTarget(id);
-  return target ? <Navigate to={target} replace /> : <NotFound />;
 }
 
 function DevToDockRedirect() {
@@ -259,13 +247,10 @@ export const router = createBrowserRouter(
             path="dock"
             loader={loadAgentApp}
             shouldRevalidate={shouldRevalidateDock}
-            errorElement={<ErrorScreen />}
           >
             <Route index element={<Navigate to="/" replace />} />
-            {/* Dead/legacy slugs → canonical asset routes. Static segments outrank
-                the `:viewType` dynamic match, so these must stay above it. */}
+            {/* A legacy slug → its canonical asset route; `markdown/<id>` is rewritten by the loader. */}
             <Route path="skills" element={<SkillsRedirect />} />
-            <Route path="markdown/:id" element={<MarkdownRedirect />} />
             <Route path=":viewType" element={null} />
             <Route path=":viewType/*" element={null} />
           </Route>

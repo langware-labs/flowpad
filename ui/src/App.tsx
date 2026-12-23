@@ -51,7 +51,7 @@ import { useDockViewModeOverrideSync } from '@src/contexts/view-mode-context';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 
 import { queryClient } from '@sdk/lazy';
-import { PrimaryContentProvider, usePrimaryContentNavigationReset } from '@sdk/react/primary-content';
+import { PrimaryContentProvider } from '@sdk/react/primary-content';
 import { AddAssetDialogRoot } from '@src/components/install/AddAssetDialog';
 import { useAskModalStore } from '@src/components/ask/ask-modal-store';
 import { WizardPopupRoot } from '@src/components/assets/editor/wizard/WizardPopupRoot';
@@ -196,14 +196,8 @@ const RouteAnalyticsEffects = () => {
   return null;
 };
 
-const PrimaryContentNavigationSync = () => {
-  const location = useLocation();
-  usePrimaryContentNavigationReset(location.key);
-  return null;
-};
-
 // Leaf for boot-time SDK prefetch + one-shot visit analytics so AppContent
-// itself never subscribes to primary-content resets or dataContext churn.
+// itself never subscribes to dataContext churn.
 const AppBootEffects = () => {
   useAsyncSdkInit();
   const { user, someone } = useAuth();
@@ -323,7 +317,6 @@ const AppContent = ({ children }: { children: React.ReactNode }) => {
 const App = ({ children }: { children: React.ReactNode }) => {
   return (
     <PrimaryContentProvider>
-      <PrimaryContentNavigationSync />
       <AppContent>{children}</AppContent>
     </PrimaryContentProvider>
   );

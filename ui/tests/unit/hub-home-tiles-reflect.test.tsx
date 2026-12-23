@@ -1,3 +1,4 @@
+// tag[breadcrumb.test.hub_home_queries.rules]
 /**
  * `useHubHomeTiles()` on desktop (`/dock/hub/home` when `supported_pages` includes `desk`):
  * must send `Hub-Reflect: true` on its agent and deployment list queries so the desktop
@@ -17,6 +18,9 @@ import {
   HUB_DEPLOYMENTS,
 } from '@src/components/asset-counters/agent-counters';
 import { useHubHomeTiles } from '@src/components/home-tiles/HomeTiles';
+
+vi.mock('@src/hooks/use-cloud-authed', () => ({ useCloudAuthed: () => signedIn.value }));
+const signedIn = vi.hoisted(() => ({ value: true }));
 
 const AGENT_ID = '11111111-1111-4111-8111-111111111111';
 const DEPLOYMENT_ID = '22222222-2222-4222-8222-222222222222';
@@ -96,6 +100,32 @@ describe('QueryRequest.hubReflect + useHubHomeTiles', () => {
     const deploymentCall = calls.find((c) => c.url.endsWith('/deployment'));
     expect(agentCall?.hubReflect).toBe('true');
     expect(deploymentCall?.hubReflect).toBe('true');
+  });
+
+  it('does not add a row created on this machine to the hub list', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue([] as never);
+    const seen: number[] = [];
+    const off = await dataManager.watchQuery<Agent>(
+      new QueryRequest({ type: Agent.type, hubReflect: true, callback: (rows) => void seen.push(rows.length) }),
+    );
+    // The frame the store hears on a create made here.
+    (dataManager as unknown as { onDataOp(t: string, op: string, data: object): void }).onDataOp(
+      `agent-${AGENT_ID}`,
+      'create',
+      { type: Agent.type, id: AGENT_ID, name: 'local' },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(seen.every((n) => n === 0)).toBe(true);
+    off();
+  });
+
+  it('asks the hub nothing while signed out', () => {
+    signedIn.value = false;
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue([] as never);
+    const { result } = renderHook(() => useHubHomeTiles(), { wrapper });
+    expect(result.current.agents).toEqual([]);
+    expect(get.mock.calls.filter(([url]) => /\/(agent|deployment)$/.test(String(url)))).toEqual([]);
+    signedIn.value = true;
   });
 
   it('omits the Hub-Reflect header when already running against the hub directly', async () => {

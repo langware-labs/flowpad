@@ -39,9 +39,11 @@ export interface UnifiedTabStripProps {
   /** `'project'` (default) shows the active project's tabs; `'all'` shows every
    *  project's and Global's tabs (the developer sessions view). */
   scope?: 'project' | 'all';
+  /** Off while the strip is kept mounted but not shown: its keys belong to what is on screen. */
+  shortcuts?: boolean;
 }
 
-export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'project' }) => {
+export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'project', shortcuts = true }) => {
   const { navigation, currentDock } = useDockNavigation();
   const { t } = useLingui();
   const controller = useTerminalStripController({ addTabButton: true });
@@ -272,6 +274,7 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
       (navigator as Navigator & { userAgentData?: { platform: string } }).userAgentData?.platform ??
       navigator.userAgent;
     const modKey = /Mac/i.test(osPlatform) ? 'Ctrl' : /Win/i.test(osPlatform) ? 'Meta' : 'Alt';
+    if (!shortcuts) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       const mod = modKey === 'Ctrl' ? e.ctrlKey : modKey === 'Meta' ? e.metaKey : e.altKey;
@@ -300,7 +303,7 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
     };
     window.addEventListener('keydown', onKey, { capture: true });
     return () => window.removeEventListener('keydown', onKey, { capture: true });
-  }, [urlActiveKey, activeKey, tabs, tabByKey, handleClose, handleSelect, controller]);
+  }, [shortcuts, urlActiveKey, activeKey, tabs, tabByKey, handleClose, handleSelect, controller]);
 
   return (
     <>

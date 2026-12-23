@@ -173,6 +173,20 @@ describe('help desk — authorization', () => {
     expect(denied).toContain(listResp.status);
   });
 
+  // The canonical queue is readable only by staff the hub was started with.
+  it('a ticket that names no desk reaches the canonical staff queue', async (context) => {
+    if (!(process.env.HELPDESK_STAFF_EMAILS ?? '').includes(staff.email)) {
+      context.skip();
+      return;
+    }
+    const { conversation_id: convId } = await openTicket(`canonical desk ${Date.now()}`);
+    const queued = await pollUntil(
+      async () => (await staff.sdk.listHelpdeskTickets()).tickets.find((t) => t.conversation_id === convId) ?? null,
+      10_000,
+    );
+    expect(queued, 'the ticket never reached the canonical queue').toBeTruthy();
+  });
+
   it('guest opens a ticket; staff discovers + picks up; reply is masked to the brand', async () => {
     const staffAuth = await hubLogin(staff.email, staffPassword);
     const { deskId: staffDeskId, dispose } = await createDesk(staffAuth.token, HELPDESK_DISPLAY_NAME);

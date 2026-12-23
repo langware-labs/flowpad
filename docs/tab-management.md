@@ -69,11 +69,11 @@ and, on a child's URL, lights the host's chip.
   it is shown as a chat, a terminal or a Vibe workspace; the stored pointer is
   re-pointed between them. Several Vibe tabs can be open at once, each a chip in
   the global strip (`flow-page` draws the strip above the Vibe workspace; the
-  home stays tabless); one workspace component renders whichever is active and
+  Vibe home keeps it mounted but hidden, its shortcuts off); one workspace component renders whichever is active and
   resets its per-workspace show state when the session changes. While a child
   fills a Vibe tab, its chip keeps the Vibe tab's own name (the nested strip
   shows the child).
-- **One strip owner:** `flow-page` draws the global strip above every layout
+- **One strip owner:** `flow-page` mounts the global strip above every layout (hidden on the Vibe home)
   (`TabStripOwnedAbove` tells an embedded `ContentPanel` not to draw a second), so
   switching between a Vibe tab and a terminal tab never remounts it; it pins the
   desk `--radius` so the Vibe skin cannot reshape it.

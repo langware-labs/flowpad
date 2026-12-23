@@ -1,3 +1,4 @@
+// tag[breadcrumb.test.process_open_cache_pin.rules]
 /**
  * The entity cache lets go of a row once nothing references it — and frees what hangs off it.
  *

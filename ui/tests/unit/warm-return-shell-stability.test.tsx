@@ -1,21 +1,25 @@
 /**
  * Regression guards for warm return from Home to a parked micro-app (`S2 dev-ok`):
  *  1. PersistentIframe must reveal a parked frame immediately without a 200ms fade transition.
- *  2. PrimaryContentProvider + useAfterPrimaryContent must keep one readiness store and never
- *     re-render latched chrome consumers when the route changes.
- *  3. useLazyAsset inside PrimaryContentProvider must latch once primary content has painted
- *     and never drop back to unready / re-trigger on subsequent route changes.
+ *  2. PrimaryContentProvider + useAfterPrimaryContent + useLazyAsset latch once primary content has
+ *     painted: a later pending read never re-renders them.
+ *  3. Home and the dock share one shell route.
  *
  * Breadcrumb: breadcrumb.test.warm_return_shell_stability.rules (docs/breadcrumbs/warm_return_shell_stability.md)
  */
+// tag[breadcrumb.test.warm_return_shell_stability.rules]
 import '@testing-library/jest-dom/vitest';
 import React from 'react';
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { matchRoutes } from 'react-router';
+import { router } from '@src/router';
 import PersistentIframe from '@src/components/persistent-iframe';
 import {
   PrimaryContentProvider,
+  PrimaryContentRegion,
   useAfterPrimaryContent,
+  usePrimaryContentPending,
 } from '@sdk/react/primary-content';
 import { LazyAsset } from '@sdk/lazy';
 import { useLazyAsset } from '@sdk/react/hooks/useLazyAsset';
@@ -46,94 +50,55 @@ describe('warm return shell stability (S2 dev-ok)', () => {
     expect(container.className).not.toMatch(/transition-\[opacity/);
   });
 
-  it('keeps PrimaryContentProvider readiness latched without re-rendering useAfterPrimaryContent consumers on navigation', () => {
+  it('keeps readiness latched: later primary reads do not re-render latched consumers', () => {
     vi.useFakeTimers();
     let renders = 0;
     const seen: boolean[] = [];
 
     const ChromeConsumer = React.memo(function ChromeConsumer() {
       renders += 1;
-      const ready = useAfterPrimaryContent();
-      seen.push(ready);
-      return <div data-testid="chrome-ready">{String(ready)}</div>;
+      seen.push(useAfterPrimaryContent());
+      useLazyAsset(LazyAsset.Status, undefined, { enabled: false, priority: 'background' });
+      return null;
     });
-
-    const { rerender } = render(
-      <PrimaryContentProvider navigationKey="/dock/app/micro_app-1">
+    function Primary({ pending }: { pending: boolean }) {
+      usePrimaryContentPending(pending);
+      return null;
+    }
+    const tree = (pending: boolean) => (
+      <PrimaryContentProvider>
         <ChromeConsumer />
-      </PrimaryContentProvider>,
+        <PrimaryContentRegion>
+          <Primary pending={pending} />
+        </PrimaryContentRegion>
+      </PrimaryContentProvider>
     );
 
-    // Flush the 2-rAF initial primary-content paint barrier.
+    const { rerender } = render(tree(false));
     act(() => {
       vi.advanceTimersByTime(100);
     });
     expect(seen.at(-1)).toBe(true);
     const rendersAfterInitialLatch = renders;
 
-    // Navigate to Home and back to the warm app.
-    rerender(
-      <PrimaryContentProvider navigationKey="/">
-        <ChromeConsumer />
-      </PrimaryContentProvider>,
-    );
+    // The next view starts loading, then finishes.
+    rerender(tree(true));
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    rerender(tree(false));
     act(() => {
       vi.advanceTimersByTime(100);
     });
 
-    rerender(
-      <PrimaryContentProvider navigationKey="/dock/app/micro_app-1">
-        <ChromeConsumer />
-      </PrimaryContentProvider>,
-    );
-    act(() => {
-      vi.advanceTimersByTime(100);
-    });
-
-    // Must never drop back to false or re-render the latched consumer across navigations.
-    expect(seen.slice(rendersAfterInitialLatch)).toEqual([]);
     expect(renders).toBe(rendersAfterInitialLatch);
   });
 
-  it('does not re-render useLazyAsset consumers when PrimaryContentProvider navigates', () => {
-    vi.useFakeTimers();
-
-    let renders = 0;
-    const AssetConsumer = React.memo(function AssetConsumer() {
-      renders += 1;
-      useLazyAsset(LazyAsset.Status, undefined, { enabled: false, priority: 'background' });
-      return <div data-testid="lazy-asset">ok</div>;
-    });
-
-    const { rerender } = render(
-      <PrimaryContentProvider navigationKey="/dock/app/micro_app-1">
-        <AssetConsumer />
-      </PrimaryContentProvider>,
-    );
-
-    act(() => {
-      vi.advanceTimersByTime(100);
-    });
-    const rendersAfterInitialLatch = renders;
-
-    rerender(
-      <PrimaryContentProvider navigationKey="/">
-        <AssetConsumer />
-      </PrimaryContentProvider>,
-    );
-    act(() => {
-      vi.advanceTimersByTime(100);
-    });
-
-    rerender(
-      <PrimaryContentProvider navigationKey="/dock/app/micro_app-1">
-        <AssetConsumer />
-      </PrimaryContentProvider>,
-    );
-    act(() => {
-      vi.advanceTimersByTime(100);
-    });
-
-    expect(renders).toBe(rendersAfterInitialLatch);
+  it('keeps Home and the dock under one shell route', () => {
+    const chain = (path: string) => matchRoutes(router.routes, path)!.map((match) => match.route);
+    const home = chain('/');
+    const dock = chain('/dock/app/micro_app-1');
+    // Root, AgentLayout, FlowPage: the same route objects, so nothing remounts between them.
+    expect(home.slice(0, 3)).toEqual(dock.slice(0, 3));
   });
 });
