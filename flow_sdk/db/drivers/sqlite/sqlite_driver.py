@@ -3334,7 +3334,7 @@ class SQLiteDBDriver(DBDriver):
             query = query.where(sql_cond)
         async with self._session_ctx(write=False) as session:
             schemas = (await session.execute(query)).scalars().all()
-            entities = self._hydrate(schemas, "get_all_across_types")
+            entities = await self._hydrate(schemas, "get_all_across_types")
         if not fully_sql and match is not None:
             entities = [e for e in entities if self._entity_matches_filter(e, QueryFilter(type=e.type, match=match))]
         return entities
