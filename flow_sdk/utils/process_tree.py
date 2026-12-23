@@ -50,6 +50,17 @@ def kill_process_tree(proc) -> None:
         pass
 
 
+def parent_pids() -> dict[int, int]:
+    """``pid -> parent pid`` for every process, from ONE read of the process table.
+
+    Asking each process for its parent re-reads the whole table per question on Windows. The numbers are as
+    recorded: Windows gives a dead parent's pid out again, so check that a parent started before its child.
+    """
+    import psutil
+
+    return dict(psutil._ppid_map())  # noqa: SLF001 -- psutil's own one-read map, what ``children()`` uses
+
+
 def wait_procs(
     procs: Iterable[psutil.Process],
     timeout: float | None = None,
