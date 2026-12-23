@@ -1,9 +1,32 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test as base, type Page } from '@playwright/test';
 import { adjusted } from '../../adjustableTimeout';
 
-import { waitForIndexerIdle, apiBase } from '../_shared/api';
+import { waitForIndexerIdle } from '../_shared/api';
+import { type OwnInstance, startOwnInstance } from './_own_instance';
 
-const API = apiBase();
+// A rebuild walks every registered project, so this spec runs on its own instance with an empty home: it starts
+// and stops it itself, and never touches a running one (see ./_own_instance).
+const test = base.extend<object, { instance: OwnInstance }>({
+  instance: [
+    async ({}, provide) => {
+      const callerApiUrl = process.env.QA_API_URL;
+      const instance = await startOwnInstance('rebuild-index-ui');
+      try {
+        await instance.ready();
+        // What `_shared/api` reads to reach the backend.
+        process.env.QA_API_URL = instance.apiUrl;
+        await provide(instance);
+      } finally {
+        // The worker goes on to other specs, which keep the caller's backend.
+        if (callerApiUrl === undefined) delete process.env.QA_API_URL;
+        else process.env.QA_API_URL = callerApiUrl;
+        await instance.stop();
+      }
+    },
+    { scope: 'worker' },
+  ],
+  baseURL: async ({ instance }, provide) => provide(instance.appUrl),
+});
 
 // Poll the backend's authoritative activity-status until the indexer is idle
 // (data === null). Bounded so it never silently rides past the per-test cap.
