@@ -1646,6 +1646,12 @@ def _populate_tab_target_fields(
             tab.target_project_id = None
 
 
+async def _project_id_of_uname(ref: str) -> str | None:
+    """The canonical id behind an ``@uname`` project ref, or None when it resolves to nothing."""
+    project = await Entity.load_by_type(EntityType.PROJECT.value, ref)
+    return str(project.id) if project is not None else None
+
+
 async def _project_from_pointer(pointer: str | None, existing: "set[str] | None" = None) -> str | None:
     """The owning project NAMED by a project-scoped dock pointer
     (``viewType:"project"`` → ``<project_id>/...``). A tab opened under
@@ -1664,8 +1670,7 @@ async def _project_from_pointer(pointer: str | None, existing: "set[str] | None"
             if isinstance(data, dict) and data.get("viewType") == "project":
                 raw = str(data.get("pointer") or "").split("/", 1)[0].strip()
                 if raw.startswith("@") and len(raw) > 1:
-                    proj = await Entity.load_by_type(EntityType.PROJECT.value, raw)
-                    return str(proj.id) if proj is not None else None
+                    return await _project_id_of_uname(raw)
         return None
     from flow_sdk.api.api_types.identifier import is_valid_entity_id  # noqa: PLC0415
 
@@ -1826,8 +1831,7 @@ async def tab_owner_project(
         if target is not _UNSET and target is not None and getattr(target, "id", None):
             return str(target.id)
         if raw.startswith("@") and len(raw) > 1:
-            proj = await Entity.load_by_type(EntityType.PROJECT.value, raw)
-            return str(proj.id) if proj is not None else None
+            return await _project_id_of_uname(raw)
         return raw
     if target is _UNSET:
         target = await Entity.load_by_type(target_type, target_id)
@@ -1903,8 +1907,7 @@ async def resolve_tab_project(
             return owner
         raw = str(target_id)
         if raw.startswith("@") and len(raw) > 1:
-            proj = await Entity.load_by_type(EntityType.PROJECT.value, raw)
-            return str(proj.id) if proj is not None else None
+            return await _project_id_of_uname(raw)
         return raw
     presenting = await _project_from_pointer(pointer, existing_projects)
     if presenting:

@@ -279,15 +279,18 @@ async function cachedProjectIds(): Promise<Set<string> | null> {
   return projects ? new Set(projects.map((p) => p.id)) : null;
 }
 
+/** The canonical id behind an `@uname` project ref, or null when it resolves to nothing. */
+async function aliasedProjectId(typeId: TypeId): Promise<string | null> {
+  const project = await dataManager.getByTypeId<Project>(typeId).catch(() => null);
+  return project?.id ?? null;
+}
+
 /** A project id named by a URL/pointer (steps 1, 3), or null when it cannot be one:
  *  checked against the cached project list like the backend's existence check, and
  *  by shape alone while that list isn't loaded. Resolves `@uname` refs via getByTypeId. */
 async function namedProject(id: string | null | undefined): Promise<string | null> {
   if (!id) return null;
-  if (id.startsWith('@') && id.length > 1) {
-    const project = await dataManager.getByTypeId<Project>(new TypeId(EntityTypes.Project, id)).catch(() => null);
-    return project?.id ?? null;
-  }
+  if (id.startsWith('@') && id.length > 1) return aliasedProjectId(new TypeId(EntityTypes.Project, id));
   if (!isValidEntityId(id)) return null;
   const live = await cachedProjectIds();
   return !live || live.has(id) ? id : null;
@@ -300,10 +303,7 @@ async function resolvedProjectTargetId(
 ): Promise<string | null> {
   if (targetTypeId?.type !== EntityTypes.Project) return null;
   if (target?.id) return target.id;
-  if (targetTypeId.id.startsWith('@') && targetTypeId.id.length > 1) {
-    const project = await dataManager.getByTypeId<Project>(targetTypeId).catch(() => null);
-    return project?.id ?? null;
-  }
+  if (targetTypeId.id.startsWith('@') && targetTypeId.id.length > 1) return aliasedProjectId(targetTypeId);
   return targetTypeId.id;
 }
 

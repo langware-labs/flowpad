@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -267,9 +267,7 @@ def scan_repo_tree(root: Path, infos: dict[str, TypeInfo], *, types: set[str] | 
                     if candidate is None:
                         continue
                     if family_resolved and not dir_entry.is_symlink() and candidate.path == entry:
-                        candidate = AssetCandidate(candidate.path, candidate.type_name, candidate.layout,
-                                                   candidate.traversal_parent, candidate.included,
-                                                   candidate.asset, is_resolved=True)
+                        candidate = replace(candidate, is_resolved=True)
                     result.candidates.append(candidate)
                     if candidate.layout.kind is LayoutKind.FOLDER:
                         scan(candidate.path, candidate.path, ancestry)
@@ -297,9 +295,7 @@ def scan_repo_tree(root: Path, infos: dict[str, TypeInfo], *, types: set[str] | 
                         type_name=info.type_name, retired=ported[0]))
                     continue
                 if family_resolved and not entry.is_symlink() and candidate.path == entry:
-                    candidate = AssetCandidate(candidate.path, candidate.type_name, candidate.layout,
-                                               candidate.traversal_parent, candidate.included,
-                                               candidate.asset, is_resolved=True)
+                    candidate = replace(candidate, is_resolved=True)
                 result.candidates.append(candidate)
                 if candidate.layout.kind is LayoutKind.FOLDER:
                     scan(candidate.path, candidate.path, ancestry)
