@@ -92,9 +92,13 @@ test('record, share, save to project', async ({ page }) => {
   const shareDialog = page.getByTestId('share-to-conversation-dialog');
   await expect(shareDialog).toBeVisible();
   // A project file's first share offers to link the project to the cloud; a plain share skips it.
+  // ShareToConversationDialog starts in step='loading' while git_share_preflight resolves, so wait
+  // for either the cloud-link prompt or the compose chips before deciding whether to skip.
   const skipLink = shareDialog.getByTestId('share-skip-link');
-  if (await skipLink.isVisible().catch(() => false)) await skipLink.click();
-  await expect(shareDialog.getByTestId('share-asset-chips')).toContainText(fileName);
+  const chips = shareDialog.getByTestId('share-asset-chips');
+  await expect(skipLink.or(chips)).toBeVisible();
+  if (await skipLink.isVisible()) await skipLink.click();
+  await expect(chips).toContainText(fileName);
   await shareDialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(shareDialog).toHaveCount(0);
   await expect(dialog).toHaveCount(0);
