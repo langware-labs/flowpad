@@ -130,10 +130,6 @@ test.describe('Q publish and cloud asset-editor flow', () => {
     await page.getByTestId('asset-cloud-publish').click();
     await expect(page.getByTestId('asset-cloud-publish')).toHaveAttribute('data-state', 'published');
 
-    // Undeployed local agents open on the IDE workbench tab, which hides the
-    // identity header (c3cc6649c); open Details (?tab=summary) to inspect and edit it.
-    await page.getByTestId('agent-ide-details').click();
-
     // The profile header is title + avatar: the editable name field left the
     // editor with "Agent page: a shared Definition…" (0b6e0030e, 2026-09-14),
     // and the avatar's alt text is the DISPLAY name (the title), not ``name``.
