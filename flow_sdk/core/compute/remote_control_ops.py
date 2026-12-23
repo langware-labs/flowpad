@@ -185,7 +185,7 @@ def device_offer(body: dict, *, now: datetime, path: Path | None = None) -> dict
     """
     try:
         device = access_keys.offer_device(
-            body.get("request_id"), body.get("device_id"), body.get("public_key"), body.get("label"),
+            body.get("request_id"), body.get("device_id"), body.get("public_key"), body.get("label"), body.get("kind"),
             now=now, path=path,
         )  # fmt: skip
     except access_keys.DeviceOfferRefused as e:

@@ -240,8 +240,9 @@ from flow_sdk.builtin.data_driver import DataDriver
 drive = await DataDriver.get("gdrive")
 jira = await DataDriver.get("jira")
 slack = await DataDriver.get("slack")
+calendar = await DataDriver.get("google_calendar")
 
-families = (drive.family, jira.family, slack.family)   # ("object", "record", "message")
+families = (drive.family, jira.family, slack.family, calendar.family)   # ("object", "record", "message", "calendar")
 answers = (drive.sends, jira.sends, slack.sends)       # (False, False, True)
 ```
 
@@ -882,7 +883,9 @@ except TokenUnavailable:
 Scopes in the manifest; no token in config.
 
 ```json
-{ "auth": { "connector": "google", "scopes": ["https://www.googleapis.com/auth/drive.readonly"] } }
+{ "dependencies": { "connection.google.drive": { "connection": {
+    "provider": "google", "group": "drive",
+    "scopes": ["https://www.googleapis.com/auth/drive.readonly"] } } } }
 ```
 
 ## Chapter 8: Secrets, declared

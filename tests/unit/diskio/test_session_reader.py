@@ -129,6 +129,13 @@ def test_a_malformed_line_is_skipped(reader, tmp_path):
     assert codex.error is None and codex.message_count == 2
 
 
+def test_a_line_with_half_an_emoji_still_counts(tmp_path):
+    """A cut-off emoji (a lone surrogate) is valid to ``json`` and not to the fast parser: the line is kept."""
+    path = jsonl(tmp_path / "half.jsonl", [CLAUDE[0], r'{"type": "user", "message": {"content": "cut \ud83d"}}'])
+    stats = _parse_jsonl_stats(path)
+    assert (stats["message_count"], stats["last_user_message"]) == (2, "cut \ud83d")
+
+
 def test_an_empty_transcript_is_zeros_and_no_error(reader, tmp_path):
     path = jsonl(tmp_path / "empty.jsonl", [])
     (claude,) = drain(reader.claude([str(path)]))[0]

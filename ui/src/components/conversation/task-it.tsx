@@ -1,5 +1,6 @@
 import { t } from '@lingui/core/macro';
-import { useMemo, useState } from 'react';
+import { OpenContactButton } from '@src/components/contacts/ContactName';
+import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Cloud, HardDrive, UserPlus } from 'lucide-react';
 import {
@@ -10,6 +11,7 @@ import {
   QueryRequest,
   Task,
   TypeId,
+  isSelfAssigned,
   isTaskAssignee,
   isTaskReporter,
   normalizeEmail,
@@ -20,6 +22,7 @@ import {
   type TaskableMessage,
   type TaskViewer,
 } from '@sdk';
+import { sendReply } from '@sdk/entities/notifications';
 import { grantableRoleSet, Role, roleCapabilities } from '@sdk/models/roles';
 import { isValidEntityId } from '@sdk/models/TypeId';
 import { useMembershipAvailability } from '@src/hooks/use-membership-availability';
@@ -27,7 +30,7 @@ import { STATUS_FAMILY_CHIP, statusLabel } from '@src/components/task-bar/consta
 import { useTaskPeople } from '@src/components/task-bar/task-people';
 import {
   isDelegatedTask,
-  STATUS_FAMILIES,
+  PICKABLE_STATUSES,
   statusFamily,
   taskOwner,
   TaskStatus,
@@ -40,10 +43,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@src/components/ui/dropdown-menu';
-import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
+import { Input } from '@src/components/ui/input';
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { useCloudLoginGate } from '@src/hooks/use-cloud-login-gate';
+import { useTaskViewer } from '@src/hooks/use-my-email';
+import { errorMessage } from '@src/lib/error-message';
 import { guardCloudAction } from '@src/services/privacy-guard';
 import { CHIP_LAYOUT, chipStyleFor } from './EntityChip';
+import { StatusSwitchBar } from './StatusSwitchBar';
 import { useEntitiesQuery } from '@sdk/react/hooks';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { DockPointer } from '@src/navigation/DockPointer';
@@ -240,28 +247,171 @@ export async function setTaskStatus(task: Task, status: string): Promise<void> {
   }
 }
 
+/** Closing a task someone else asked for, in its conversation, takes a line they will read there. */
+function needsDoneMessage(task: Task, me: TaskViewer): boolean {
+  return !!task.conversationId && !!taskReporter(task) && !isTaskReporter(task, me);
+}
+
+/** Say how it ended in the task's conversation, then close it. A line that could not be sent closes nothing. */
+async function closeTaskWithMessage(task: Task, text: string): Promise<boolean> {
+  const conversationId = task.conversationId;
+  if (!conversationId) return false;
+  try {
+    await sendReply({ conversationId }, text);
+  } catch (e) {
+    notify.error({ title: t`Could not send`, message: errorMessage(e, t`Failed to send reply.`) });
+    return false;
+  }
+  await setTaskStatus(task, TaskStatus.DONE);
+  return true;
+}
+
+/** What closing a task usually says. */
+const doneLines = () => [
+  t`Fixed — please check that it works now.`,
+  t`Done as asked.`,
+  t`Answered in this conversation.`,
+  t`Works as designed — nothing to fix.`,
+  t`Could not reproduce it.`,
+];
+
+/** The prompt's lines: a usual one in one click, or one's own. Mounted only while the prompt is open. */
+function TaskDoneLines({ task, onClosed }: { task: Task; onClosed: () => void }) {
+  const { name } = useTaskPeople();
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const asker = name(taskReporter(task));
+  const close = async (line: string) => {
+    if (busy || !line) return;
+    setBusy(true);
+    try {
+      if (await closeTaskWithMessage(task, line)) onClosed();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <div className="px-2 pb-1 text-xs text-muted-foreground">{t`Done — tell ${asker} how it ended`}</div>
+      {doneLines().map((line) => (
+        <button
+          key={line}
+          type="button"
+          disabled={busy}
+          onClick={() => void close(line)}
+          className="block w-full rounded px-2 py-1.5 text-start text-sm hover:bg-accent disabled:opacity-50"
+          data-testid="task-done-line"
+        >
+          {line}
+        </button>
+      ))}
+      <form
+        className="mt-1 flex items-center gap-1.5 border-t pt-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void close(text.trim());
+        }}
+      >
+        <Input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={t`Or write your own`}
+          className="h-8 min-w-0 flex-1"
+          data-testid="task-done-text"
+        />
+        <Button type="submit" size="sm" disabled={busy || !text.trim()} data-testid="task-done-send">
+          {t`Send`}
+        </Button>
+      </form>
+    </>
+  );
+}
+
+/** What a person picks on a task: New | In progress | Done, and Waiting for reply when someone else asked
+ *  for it — it then waits for them. Nothing sets Waiting but this pick (or an agent's named outcome). */
+type PickedStatus = Exclude<(typeof PICKABLE_STATUSES)[number], typeof TaskStatus.CANCELED>;
+
+function pickableStatuses(task: Task): PickedStatus[] {
+  const someoneElseAsked = !!taskReporter(task) && !isSelfAssigned(task);
+  return PICKABLE_STATUSES.filter(
+    (s): s is PickedStatus => s !== TaskStatus.CANCELED && (s !== TaskStatus.WAITING_REPLY || someoneElseAsked),
+  );
+}
+
+const pickedStatus = (task: Task): PickedStatus =>
+  task.status === TaskStatus.WAITING_REPLY ? TaskStatus.WAITING_REPLY : statusFamily(task.status);
+
+/** A status pick, for both status controls: Done on a task someone else asked for opens the closing prompt
+ *  ({@link TaskDonePrompt}) instead of closing it; any other pick is set at once. */
+function useStatusPick(task: Task) {
+  const me = useTaskViewer();
+  const [closing, setClosing] = useState(false);
+  const asksLine = (status: PickedStatus) => status === TaskStatus.DONE && needsDoneMessage(task, me);
+  return { closing, setClosing, asksLine };
+}
+
+/** The closing line of a task, asked for under the status control (`children`) it was picked on. */
+function TaskDonePrompt({
+  task,
+  open,
+  onOpenChange,
+  children,
+}: {
+  task: Task;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverAnchor asChild>{children}</PopoverAnchor>
+      <PopoverContent className="w-80 p-2" align="start" data-testid="task-done-prompt">
+        <TaskDoneLines task={task} onClosed={() => onOpenChange(false)} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 /** A task's status as a menu: New / In progress / Done. Read-only for a delegated task (its ledger moves it). */
 export function TaskStatusMenu({ task, readOnly }: { task: Task; readOnly?: boolean }) {
+  const { closing, setClosing, asksLine } = useStatusPick(task);
+  // The prompt opens only after the menu has closed (`onCloseAutoFocus`), as in `TopBarMoreMenu`: opened
+  // while the menu is still closing, the menu's own dismissal would close it at once.
+  const prompting = useRef(false);
   if (readOnly || isDelegatedTask(task)) return <TaskStatusChip status={task.status} />;
-  const current = statusFamily(task.status);
+  const current = pickedStatus(task);
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className={`${CHIP_LAYOUT} ${STATUS_FAMILY_CHIP[current]}`}
-          title={t`Change status`}
-          data-testid="task-status-chip"
-        >
-          {statusLabel(task.status)}
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" data-testid="task-status-menu">
-        {STATUS_FAMILIES.map((status) => (
+      <TaskDonePrompt task={task} open={closing} onOpenChange={setClosing}>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            className={`${CHIP_LAYOUT} ${STATUS_FAMILY_CHIP[statusFamily(current)]}`}
+            title={t`Change status`}
+            data-testid="task-status-chip"
+          >
+            {statusLabel(task.status)}
+          </button>
+        </DropdownMenuTrigger>
+      </TaskDonePrompt>
+      <DropdownMenuContent
+        align="start"
+        data-testid="task-status-menu"
+        onCloseAutoFocus={(e) => {
+          if (!prompting.current) return;
+          prompting.current = false;
+          e.preventDefault();
+          requestAnimationFrame(() => setClosing(true));
+        }}
+      >
+        {pickableStatuses(task).map((status) => (
           <DropdownMenuItem
             key={status}
             disabled={status === current}
-            onSelect={() => void setTaskStatus(task, status)}
+            onSelect={() => {
+              if (asksLine(status)) prompting.current = true;
+              else void setTaskStatus(task, status);
+            }}
             data-testid={`task-status-${status}`}
           >
             {statusLabel(status)}
@@ -269,6 +419,35 @@ export function TaskStatusMenu({ task, readOnly }: { task: Task; readOnly?: bool
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** A task's status in the open — New | In progress | (Waiting for reply) | Done, the current one lit — set in one click.
+ *  Read-only (the chip) for a delegated task and for someone who cannot edit it. */
+export function TaskStatusSwitch({ task, readOnly }: { task: Task; readOnly?: boolean }) {
+  const { closing, setClosing, asksLine } = useStatusPick(task);
+  if (readOnly || isDelegatedTask(task)) return <TaskStatusChip status={task.status} />;
+  const current = pickedStatus(task);
+  const lit =
+    current === TaskStatus.TO_DO
+      ? 'border border-border bg-background text-foreground shadow-sm'
+      : STATUS_FAMILY_CHIP[statusFamily(current)];
+  const pick = (status: PickedStatus) => {
+    if (status === current) return;
+    if (asksLine(status)) setClosing(true);
+    else void setTaskStatus(task, status);
+  };
+  return (
+    <TaskDonePrompt task={task} open={closing} onOpenChange={setClosing}>
+      <StatusSwitchBar
+        options={pickableStatuses(task).map((status) => ({ value: status, label: statusLabel(status) }))}
+        value={current}
+        litClassName={lit}
+        onPick={pick}
+        ariaLabel={t`Task status`}
+        testId="task-status-switch"
+      />
+    </TaskDonePrompt>
   );
 }
 
@@ -370,6 +549,7 @@ export function TaskOwnerMenu({
       </PopoverTrigger>
       <PopoverContent className="w-80 p-3" align="start" data-testid="task-owner-menu">
         <div className="flex flex-col gap-2">
+          <OpenContactButton person={taskPeople.person(taskAssignee(task))} />
           <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{t`Assign to`}</div>
           {error && (
             <span role="alert" className="text-xs text-destructive">
@@ -446,13 +626,47 @@ export function TaskOwnerMenu({
   );
 }
 
-function SharedTaskMenus({ task, people }: { task: Task; people: TaskPeople }) {
-  const access = useTaskAccess(task, people);
+interface TaskMenusProps {
+  task: Task;
+  people?: TaskPeople;
+  /** Draws the status; the menu chip when absent. */
+  status?: (readOnly: boolean) => ReactNode;
+}
+
+function MenusRow({ task, people, status, access }: TaskMenusProps & { access?: ReturnType<typeof useTaskAccess> }) {
+  const readOnly = !!access && !access.canEdit;
   return (
     <>
-      <TaskStatusMenu task={task} readOnly={!access.canEdit} />
+      {status ? status(readOnly) : <TaskStatusMenu task={task} readOnly={readOnly} />}
       <TaskOwnerMenu task={task} people={people} access={access} />
     </>
+  );
+}
+
+function SharedTaskMenus(props: TaskMenusProps) {
+  return <MenusRow {...props} access={useTaskAccess(props.task, props.people)} />;
+}
+
+/** A task's status and owner, both of which act — as far as this person may. */
+export function TaskMenus(props: TaskMenusProps) {
+  const shared = props.people?.sourceBacked && props.task.remote && !isDelegatedTask(props.task);
+  return shared ? <SharedTaskMenus {...props} /> : <MenusRow {...props} />;
+}
+
+/** The task as a chip that opens it. */
+export function TaskOpenChip({ label, onOpen, testId }: { label: string; onOpen: () => void; testId: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={`${CHIP_LAYOUT} ${chipStyleFor(Task.type)}`}
+      title={t`Open task`}
+      aria-label={t`Open task`}
+      data-testid={testId}
+    >
+      <TaskItIcon className="h-3 w-3 shrink-0" />
+      <span className="max-w-[24rem] truncate">{label}</span>
+    </button>
   );
 }
 
@@ -461,25 +675,8 @@ function SharedTaskMenus({ task, people }: { task: Task; people: TaskPeople }) {
 export function TaskChips({ task, onOpen, people }: { task: Task; onOpen: () => void; people?: TaskPeople }) {
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-1.5" data-testid="message-task-chips">
-      <button
-        type="button"
-        onClick={onOpen}
-        className={`${CHIP_LAYOUT} ${chipStyleFor(Task.type)}`}
-        title={t`Open task`}
-        aria-label={t`Open task`}
-        data-testid="message-task-it"
-      >
-        <TaskItIcon className="h-3 w-3 shrink-0" />
-        <span className="max-w-[24rem] truncate">{task.title || t`Task`}</span>
-      </button>
-      {people?.sourceBacked && task.remote && !isDelegatedTask(task) ? (
-        <SharedTaskMenus task={task} people={people} />
-      ) : (
-        <>
-          <TaskStatusMenu task={task} />
-          <TaskOwnerMenu task={task} people={people} />
-        </>
-      )}
+      <TaskOpenChip label={task.title || t`Task`} onOpen={onOpen} testId="message-task-it" />
+      <TaskMenus task={task} people={people} />
     </div>
   );
 }

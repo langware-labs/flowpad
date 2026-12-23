@@ -289,8 +289,8 @@ value; picking three channels in the Add Source dialog creates three sources.
 Pinned by `tests/unit/test_data_sources_snippets.py` (the source itself by
 `flow_sdk/system_projects/flowpad_assistant/agentic-assets/data_driver/gdrive/tests/`).
 
-A Drive source carries no secret in its `config`. Its manifest declares
-`auth.connector: google`, and the token comes from the machine's **Google
+A Drive source carries no secret in its `config`. Its manifest declares a
+`connection` dependency (provider `google`, group `drive`), and the token comes from the machine's **Google
 connection**, made on the Connections screen. The scopes it grants,
 `drive.readonly` and `devstorage.read_only`, are what `gdrive` and `gcs` ask for.
 
@@ -375,13 +375,14 @@ async with await merge(support, sales).open() as live:
 There is no `merged.send`: a new message needs a channel, so call `send` on the source you mean.
 A push-only source has no pages to read and is refused at `open()`.
 
-## 13. Three families: files, records, messages
+## 13. Four families: files, records, messages, calendar entries
 
 Every driver's class extends one family — what its items ARE, and so where they land. An
 `ObjectSource` yields files, reflected onto disk and indexed as assets (§4, §10). A `RecordSource`
 yields records, kept as `SourceItem` rows updated in place (§1). A `MessageSource` is a record
 source of messages in conversations, threaded into the stream inbox and answered through the
-source (§8). The row says which as `family`; only a message source `sends`.
+source (§8). A `CalendarSource` is a record source of calendar entries, shown on the Calendar page.
+The row says which as `family`; only a message source `sends`.
 
 ```python
 from flow_sdk.builtin.data_driver import DataDriver
@@ -389,8 +390,9 @@ from flow_sdk.builtin.data_driver import DataDriver
 drive = await DataDriver.get("gdrive")
 jira = await DataDriver.get("jira")
 slack = await DataDriver.get("slack")
+calendar = await DataDriver.get("google_calendar")
 
-families = (drive.family, jira.family, slack.family)   # ("object", "record", "message")
+families = (drive.family, jira.family, slack.family, calendar.family)   # ("object", "record", "message", "calendar")
 answers = (drive.sends, jira.sends, slack.sends)       # (False, False, True)
 ```
 

@@ -3,8 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { ContactsDialog } from '@src/components/contact-picker/ContactsDialog';
 
 vi.mock('@src/components/conversation/ContactDialog', () => ({ ContactDialog: () => null }));
-vi.mock('@src/components/contact-picker/CreateContactsGroupDialog', () => ({
-  CreateContactsGroupDialog: ({ open }: { open: boolean }) => (open ? <div data-testid="create-group-open" /> : null),
+vi.mock('@src/components/contact-picker/ContactsGroupDialog', () => ({
+  ContactsGroupDialog: ({ open, group }: { open: boolean; group?: { id: string } | null }) =>
+    open ? <div data-testid={group ? `group-card-${group.id}` : 'create-group-open'} /> : null,
 }));
 vi.mock('@src/components/contact-picker/use-contacts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@src/components/contact-picker/use-contacts')>()),
@@ -30,5 +31,12 @@ describe('ContactsDialog', () => {
 
     fireEvent.click(screen.getByTestId('contacts-new-group'));
     expect(screen.getByTestId('create-group-open')).toBeTruthy();
+  });
+
+  it("opens a group's card from its row", () => {
+    render(<ContactsDialog open onOpenChange={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('contacts-tab-groups'));
+    fireEvent.click(screen.getByTestId('contacts-group-open-g-1'));
+    expect(screen.getByTestId('group-card-g-1')).toBeTruthy();
   });
 });

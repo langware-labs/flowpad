@@ -27,30 +27,32 @@ from pydantic import computed_field, field_validator, model_validator
 
 from flow_sdk._compat import StrEnum
 from flow_sdk.api.api_types.api_field import APIField, Persist, Sharing, persist_policy
-from flow_sdk.builtin.source_item import MessageSpec
+from flow_sdk.builtin.message_channel_routes import _claims_for
+from flow_sdk.builtin.source_messaging import SourceMessaging
+from flow_sdk.builtin.source_needs import _declared_sign_in, _read_why, _sign_in_need, connection_need  # noqa: F401
+from flow_sdk.builtin.source_routing import SourceRouting
+from flow_sdk.builtin.source_setup_steps import SourceSetupSteps
 from flow_sdk.core import Entity
 from flow_sdk.core import action as core_action
 from flow_sdk.core.entity.entity_model import _SUPPRESS_STORE
+from flow_sdk.core.entity.setup_skip_mark import SetupSkippable
 from flow_sdk.core.named_lookup import NameAmbiguous, NameNotFound
-from flow_sdk.core.setup.skip_mark import SetupSkippable
 from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
 from flow_sdk.fs_store.origin.field import OriginField
 from flow_sdk.fs_store.type_id import TypeId
-from flow_sdk.ingest.driver_runtime import SendOutcome
 from flow_sdk.ingest.health import ACCESS_DENIED, SourceHealth, stamp_error
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
 from flow_sdk.schema.data_spec.asset_setup_spec import SetupSkipSpec
 from flow_sdk.schema.data_spec.data_driver_spec import ReflectMode
+from flow_sdk.schema.data_spec.dependency_spec import DependencySpec
 from flow_sdk.schema.data_spec.setup_stage_spec import NEED_CONNECTION, NEED_CREDENTIAL, NEED_SETUP, SetupNeedSpec
-from flow_sdk.schema.data_spec.source_item_spec import SourceItemSpec
 from flow_sdk.schema.data_spec.webhook_spec import WebhookDelivery
 from flow_sdk.schema.types import EntityType
 from flow_sdk.secrets.store import SecretStoreRef
 from flow_sdk.utils.serialization import iso_to_utc
 
 if TYPE_CHECKING:
-    from flow_sdk.builtin.conversation import Conversation  # noqa: F401
     from flow_sdk.connections import ConnectionRequirements
     from flow_sdk.secrets.requirements import SecretRequirements
 
@@ -74,42 +76,6 @@ class DataSourceAmbiguous(NameAmbiguous):
     """Several data source instances share the name; ``candidates`` are their typeids."""
 
     plural = "data sources"
-
-
-def _plain_text_of(html: str) -> str:
-    """The readable text of an HTML body: tags dropped, entities decoded, whitespace folded."""
-    import html as html_lib  # noqa: PLC0415
-    import re  # noqa: PLC0415
-
-    body = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", html or "")
-    body = re.sub(r"(?i)<br\s*/?>|</(p|div|h[1-6]|li|tr)>", "\n", body)
-    return re.sub(r"[ \t]+", " ", html_lib.unescape(re.sub(r"<[^>]+>", " ", body))).strip()
-
-
-def _address_line(value) -> str:
-    """``to`` / ``cc`` as one comma-separated line, from a string or a list."""
-    if isinstance(value, (list, tuple)):
-        return ", ".join(str(v).strip() for v in value if str(v).strip())
-    return str(value or "")
-
-
-def _outcome_dict(outcome: SendOutcome) -> dict:
-    """A send outcome on the wire: the id the channel assigned, whether it was only drafted, and
-    whether the local copy was recorded (a SENT but unrecorded message must never be re-sent)."""
-    return {
-        "external_id": outcome.external_id,
-        "status": str(outcome.status),
-        "recorded": outcome.recorded,
-        "artifact_id": outcome.artifact_id,
-    }
-
-
-def _normalize_message_id(value: object) -> str:
-    """Comparable form of an RFC message id from a send or received header."""
-    normalized = "".join(str(value or "").split()).casefold()
-    if len(normalized) >= 2 and normalized[0] == "<" and normalized[-1] == ">":
-        return normalized[1:-1]
-    return normalized
 
 
 class SourceStatus(StrEnum):
@@ -157,7 +123,7 @@ def parse_since(raw: str) -> "tuple[Optional[datetime], Optional[str]]":
 
 
 #: A source in one of these states is not picked for a channel on its own (``pick``).
-_UNUSABLE_HEALTH = ("config_error", "auth_error")
+_UNUSABLE_HEALTH = ("config_error",)
 _NOT_RUNNING = (SourceStatus.DISABLED.value, SourceStatus.SETUP.value)
 
 #: What a data source that arrived as a file waits for.
@@ -165,10 +131,9 @@ _NOT_RUNNING = (SourceStatus.DISABLED.value, SourceStatus.SETUP.value)
 #: made meanwhile is theirs to undo -- every other runtime save keeps it.
 _PERSON_SETS_STATUS: ContextVar[bool] = ContextVar("data_source_person_sets_status", default=False)
 
-#: Set by ``save_runtime``: the one suppressed save whose runtime fields are the news.
-_RUNTIME_WRITE: "ContextVar[bool]" = ContextVar("_data_source_runtime_write", default=False)
 RECEIVED_SETUP_DETAIL = "Received — connect your own account, then press Verify."
 #: Why a source's own Set up cannot start: the setup tree is a project's.
+#: One whose driver only needs a sign-in has its own (``project_setup.start_source_setup``).
 NO_SETUP_PROJECT = "This source belongs to no project, so there is no setup to run for it — press Verify."
 
 
@@ -185,7 +150,7 @@ def channel_from_driver(source) -> str:
         return ""
 
 
-class DataSource(SetupSkippable, Entity):
+class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippable, Entity):
     type: str = APIField(default=EntityType.DATA_SOURCE.value)
 
     # A file asset, so it OWNS its path: ``<scope>/agentic-assets/data_source/<name>/``. Declaring it is
@@ -230,9 +195,8 @@ class DataSource(SetupSkippable, Entity):
     )
 
     # ── gating ──
-    required_capabilities: list[str] = APIField(
-        default_factory=list, description="Capability kinds that must be AVAILABLE to poll"
-    )
+    #: What it needs, in the one dependency shape (``schema/data_spec/dependency_spec.py``).
+    dependencies: dict[str, DependencySpec] = APIField(default_factory=dict)
 
     # ── driver config — provider-opaque, the subsystem never reads inside ──
     config: dict = APIField(default_factory=dict)
@@ -356,7 +320,10 @@ class DataSource(SetupSkippable, Entity):
     secret_store: Optional[SecretStoreRef] = APIField(default=None, sharing=Sharing.PRIVATE)
     #: The provider of the account this source acts as; unbound is the manifest's ``auth.connector``.
     connection: str = APIField(default="", sharing=Sharing.PRIVATE)
-    #: Skipped in its project's setup on THIS machine (``SetupSkipSpec``, ``core/setup/skip_mark``). PRIVATE.
+    #: Which of the person's accounts at that provider (its key or its address), when several are signed in;
+    #: unbound is the first.
+    connection_account: str = APIField(default="", sharing=Sharing.PRIVATE)
+    #: Skipped in its project's setup on THIS machine (``SetupSkipSpec``, ``core/entity/setup_skip_mark``). PRIVATE.
     setup_skipped: Optional[SetupSkipSpec] = APIField(default=None, sharing=Sharing.PRIVATE, persist=Persist.FALSE)
 
     _api_visible: ClassVar[bool] = True
@@ -531,17 +498,40 @@ class DataSource(SetupSkippable, Entity):
 
     @property
     def connections(self) -> "ConnectionRequirements":
-        """The provider this source acts as, and the scopes it needs — its manifest's ``auth.connector``."""
+        """The providers this source acts as, and the scopes it needs — the connections of its one dependency
+        shape (``declared_dependencies``); writing back adds each connection's write scopes."""
         from flow_sdk.connections import ConnectionRequirements  # noqa: PLC0415
-        from flow_sdk.permissions import write_scopes_of_driver  # noqa: PLC0415
+        from flow_sdk.dependencies.declared import declared_dependencies  # noqa: PLC0415
 
-        auth = self._auth()
-        wanted = {auth.connector: list(auth.scopes)} if auth is not None and auth.connector else {}
-        if not self.read_only:
-            # Writing back takes more than reading: the driver's ``writes`` permissions, on the same connection.
-            for connector, scopes in write_scopes_of_driver(self.provider or "").items():
-                wanted[connector] = list(dict.fromkeys([*wanted.get(connector, []), *scopes]))
+        stype = self._driver()
+        wanted: dict[str, list[str]] = {}
+        for dep in declared_dependencies(self, driver=getattr(stype, "manifest", None)).values():
+            if (conn := dep.connection) is not None:
+                scopes = [*conn.scopes, *([] if self.read_only else conn.write_scopes)]
+                wanted[conn.provider] = list(dict.fromkeys([*wanted.get(conn.provider, []), *scopes]))
         return ConnectionRequirements(wanted)
+
+    def needs(self) -> list[SetupNeedSpec]:
+        """The sign-ins this source reads through, one per (provider, group), from its one dependency shape
+        (``declared_dependencies``) — what a new source names before anything is verified, and what decides whether
+        its setup is the person's alone. An optional connection is no need. A driver that still says only
+        ``auth.connector`` is read the old way."""
+        from flow_sdk.builtin.credential_service import shipped_provider_title  # noqa: PLC0415
+        from flow_sdk.dependencies.declared import declared_dependencies  # noqa: PLC0415
+
+        stype = self._driver()
+        manifest = getattr(stype, "manifest", None)
+        out: dict[tuple[str, str], SetupNeedSpec] = {}
+        for dep in declared_dependencies(self, driver=manifest).values():
+            conn = dep.connection
+            if conn is None or dep.optional or (conn.provider, conn.group) in out:
+                continue
+            title = shipped_provider_title(conn.provider) or conn.provider.title()
+            need = _sign_in_need(conn.provider, title, "unverified", why=_read_why(manifest))
+            out[(conn.provider, conn.group)] = need.model_copy(update={"group": conn.group})
+        if not out and (legacy := _declared_sign_in(stype)) is not None:
+            return [legacy]
+        return list(out.values())
 
     async def set_secret_store(self, store) -> None:
         """Bind the store this source loads its names from, and save it; ``None`` unbinds."""
@@ -552,6 +542,12 @@ class DataSource(SetupSkippable, Entity):
         """Bind the account this source acts as (a ``Connection`` or its provider), and save it;
         ``None`` unbinds. Refuses a provider the source does not declare."""
         self.connection = self.connections.bind(connection, who=self.name or self.provider)
+        await self.save()
+
+    async def set_connection_account(self, account: str) -> None:
+        """Bind which signed-in account this source reads with (its key or its address), and save it;
+        ``""`` unbinds — the first account."""
+        self.connection_account = str(account or "").strip()
         await self.save()
 
     async def open(self, *, persona: bool = False):
@@ -629,8 +625,10 @@ class DataSource(SetupSkippable, Entity):
         from flow_sdk.stream_inbox.projection import owning_agent  # noqa: PLC0415
 
         driver = DataDriver.loaded(self.provider or "")
-        if driver is not None and getattr(driver.cls, "principal_channel", False):
+        if driver is not None and driver.cls.principal_channel:
             return None  # one principal's channel on this machine (its Tasks): never a project file
+        if driver is not None and not driver.supports_projects:
+            return None  # its driver keeps it its person's (a calendar), whoever created it and from where
         agent = await owning_agent(self)
         if agent is not None and getattr(agent, "project_id", None):
             # A shipped agent's project is the SDK's own read-only tree: its channels land in the user
@@ -656,38 +654,38 @@ class DataSource(SetupSkippable, Entity):
             return await context.current_project()
         return None
 
-    async def save_runtime(self) -> None:
+    async def save_runtime(self, *only: str) -> None:
         """Persist what the engine learned while running — never the file.
 
         The poller holds a row for a whole poll, and a person may edit ``data_source.json`` meanwhile:
-        a full save of the stale row would put the old config back. So this re-reads the row, copies
-        only ``RUNTIME_FIELDS`` onto it and saves the database row alone.
+        a full save of the stale row would put the old config back. So this re-reads the row and writes
+        only the ``RUNTIME_FIELDS`` that differ from it, nothing when none does. ``only`` names the ones
+        the caller set: the others on its copy may be older than the row.
         """
         if not self.exist_in_db:
             await self.save()
             return
-        token, runtime = _SUPPRESS_STORE.set(True), _RUNTIME_WRITE.set(True)
-        try:
-            fresh = await type(self).get_by_id(str(self.id))
-            if fresh is None:
-                return
-            # A person paused it while the engine held the row: the pause is theirs, never undone by a read ending.
-            paused = fresh.status == "disabled" and self.status != "disabled" and not _PERSON_SETS_STATUS.get()
-            moved = fresh.status != self.status and not paused
-            for name in RUNTIME_FIELDS:
-                if not (paused and name == "status"):
-                    setattr(fresh, name, getattr(self, name))
-            await fresh.save()
-        finally:
-            _RUNTIME_WRITE.reset(runtime)
-            _SUPPRESS_STORE.reset(token)
-        if moved:
-            # Its project's load verdict was checked against the old status (``core/setup/load.forget``).
-            from flow_sdk.core.setup.load import forget  # noqa: PLC0415
+        from flow_sdk.fs_store.fs_record import record_sync_guard  # noqa: PLC0415
 
+        async with record_sync_guard(self.type, self.id):  # behind a save under way: it may be a person's pause
+            stored = await type(self).get_by_id(str(self.id))
+            if stored is None:
+                return
+            changed = {name for name in only or RUNTIME_FIELDS if getattr(stored, name) != getattr(self, name)}
+            # A person paused it while the engine held the row: the pause is theirs, never undone by a read ending.
+            if stored.status == "disabled" and not _PERSON_SETS_STATUS.get():
+                changed.discard("status")
+            if not changed:
+                return
+            row = await self.save_fields(
+                self.model_dump(mode="json", include=changed, context={"skip_api_serializer": True})
+            )
+        if row is not None and "status" in changed and _on_status_moved:
+            # What was checked against the old status (a project's load verdict, ``core/setup/load``) forgets it.
             project = await self.setup_project()
             if project is not None:
-                forget(project.id)
+                for listener in _on_status_moved:
+                    listener(str(project.id))
 
     async def _existing_account(self) -> "Optional[DataSource]":
         """The source this owner already has on the same account, if any — one source per (driver,
@@ -789,107 +787,6 @@ class DataSource(SetupSkippable, Entity):
             rows = [r for r in rows if (r.channel or "").strip() == channel]
         return rows
 
-    def reply_spec(self, item, *, body: str, files=(), quote: bool = True) -> MessageSpec:
-        """The reply to ``item``, in THIS channel's shape.
-
-        The one constructor a caller should reach for, because picking the class
-        by hand is picking the addressing rule by hand: ``EmailMessageSpec``
-        addresses the author, a ``ChannelMessageSpec`` addresses the channel, and a
-        caller that guesses wrong on a Slack source sends the reply as a DM to
-        the person instead of posting it where everyone is reading. The driver
-        already knows which rule is its own (``outbound_spec``); ask it.
-
-        Synchronous because every ``reply_to`` is a pure constructor — no I/O,
-        so this is safe to call anywhere the item is in hand.
-        """
-        driver = self._driver()
-        if driver is None:
-            raise RuntimeError(f"no driver for {self.provider}")
-        spec = driver.outbound_spec(self).reply_to(item, body=body, files=files)
-        return spec if quote else spec.model_copy(update={"quote": False})
-
-    async def start(self, *, to: str, body: str, subject: str = "") -> "Conversation":
-        """Open a conversation with *to* on this line — send the email, place the call, write the first chat
-        message — and answer the Conversation it is. Its ``address`` is *to*, so it can be continued
-        (``Conversation.send``) before anyone answers."""
-        from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
-        from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
-        from flow_sdk.stream_inbox.projection import conversation_of  # noqa: PLC0415
-
-        driver = self._driver()
-        if driver is None or not driver.sends:
-            raise RuntimeError(f"the {self.provider} driver cannot send")
-        outcome = await driver.send(self, thread_key="", to=to, text=body, subject=subject)
-        item = (
-            await SourceItem.get_one({"data_source_id": str(self.id), "external_id": outcome.external_id})
-            if outcome.external_id
-            else None
-        )
-        conversation_id = await conversation_of(item, source=self) if item is not None else None
-        if not conversation_id:
-            raise RuntimeError(f"the {self.provider} message to {to} was {outcome.status.value} but not recorded here")
-        return await Conversation.get_one({"id": conversation_id})
-
-    async def send(self, spec: MessageSpec) -> SendOutcome:
-        """Deliver one outbound message through this source's driver.
-
-        Message-shape validation belongs here rather than on each workflow
-        surface: a direct SDK caller and ``blocks.StreamInbox`` must reject the same
-        unsupported attachment or recipient shape before provider I/O begins.
-        """
-        from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
-        from flow_sdk.builtin.source_item import EmailMessageSpec  # noqa: PLC0415
-
-        if len(spec.to) != 1:
-            raise ValueError(f"exactly one recipient for now, got {len(spec.to)}")
-
-        driver = DataDriver.loaded(self.provider)
-        if driver is None or not driver.sends:
-            raise RuntimeError(f"the {self.provider} driver cannot send")
-        return await driver.send(
-            self,
-            thread_key=spec.thread_key,
-            to=spec.to[0],
-            text=spec.body,
-            subject=spec.subject if isinstance(spec, EmailMessageSpec) else "",
-            in_reply_to=spec.reply_to_external_id,
-            # Checked against the channel's own limits before any provider I/O (``resolve_files``).
-            files=tuple(f.to_item() for f in spec.files),
-            quote=spec.quote,
-        )
-
-    async def expect_reply(self, sent: SendOutcome) -> SourceItemSpec:
-        """Sync until this source contains a reply to ``sent``.
-
-        The caller owns the outer deadline. This method deliberately carries
-        no second timeout, retry budget, or sleep that could disagree with it.
-        Existing rows are checked before the first provider call so an already
-        ingested reply returns without needless network I/O.
-        """
-        from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
-        from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
-        from flow_sdk.ingest.ingestor import ingest_items  # noqa: PLC0415
-        from flow_sdk.ingest.sync import sync_source  # noqa: PLC0415
-
-        expected = _normalize_message_id(sent.external_id)
-        if not expected:
-            raise ValueError("cannot expect a reply to a send with no external_id")
-        driver = DataDriver.loaded(self.provider)
-
-        while True:
-            items = await SourceItem.get_all({"data_source_id": self.id})
-            for item in items:
-                if _normalize_message_id(item.reply_to_external_id) == expected:
-                    return SourceItemSpec.model_validate(
-                        {key: getattr(item, key) for key in SourceItemSpec.model_fields}
-                    )
-            if driver is not None and driver.finds_replies:
-                reply = await driver.wait_for_reply(self, str(sent.external_id))
-                await ingest_items([reply])
-                return reply
-            else:
-                await sync_source(self, now=datetime.now(timezone.utc), trigger="reply")
-
     def is_due(self, now: Optional[datetime] = None) -> bool:
         now = now or datetime.now(timezone.utc)
         if self.poll_refusal():
@@ -927,8 +824,15 @@ class DataSource(SetupSkippable, Entity):
         self.next_poll_at = due.replace(second=0, microsecond=0)
         return self.next_poll_at
 
+    @property
+    def required_capabilities(self) -> list[str]:
+        """The capability kinds that must be AVAILABLE to poll: its ``capability`` dependencies."""
+        from flow_sdk.schema.data_spec.dependency_spec import matches_of
+
+        return matches_of(self.dependencies, "capability")
+
     async def capabilities_ready(self) -> bool:
-        """Every declared capability is AVAILABLE. Empty list ⇒ always ready."""
+        """Every declared capability is AVAILABLE. None declared ⇒ always ready."""
         if not self.required_capabilities:
             return True
         from flow_sdk.core.capabilities import capability_available  # noqa: PLC0415
@@ -1053,7 +957,7 @@ class DataSource(SetupSkippable, Entity):
             )
         if self.next_poll_at is not None:
             self.next_poll_at = None
-            await self.save_runtime()
+            await self.save_runtime("next_poll_at")
         cadence = self.note_attention()
         return ApiSuccessResponse(
             data={
@@ -1215,17 +1119,23 @@ class DataSource(SetupSkippable, Entity):
                     )
                 )
             )
-        for item in doomed:
+        return await cls.drop_records(doomed)
+
+    @staticmethod
+    async def drop_records(items: list) -> int:
+        """Remove stored records and their place in the stream inbox; how many went.
+
+        The stream inbox side is mandatory, not hygiene: under the reference model the projected
+        FlowMessages hold no body of their own, so leaving them behind would fill the stream inbox
+        with blank rows.
+        """
+        for item in items:
             await item.destroy()
-        if doomed:
-            # The stream inbox side of the purge. Under the reference model the
-            # projected FlowMessages hold no body of their own — leaving them
-            # behind would fill the stream inbox with blank rows, so the cascade is
-            # mandatory, not hygiene.
+        if items:
             from flow_sdk.stream_inbox.projection import remove_projection_for_items  # noqa: PLC0415
 
-            await remove_projection_for_items([i.id for i in doomed])
-        return len(doomed)
+            await remove_projection_for_items([i.id for i in items])
+        return len(items)
 
     @classmethod
     async def delete_children_of(cls, source_id: str) -> None:
@@ -1239,14 +1149,13 @@ class DataSource(SetupSkippable, Entity):
 
     @classmethod
     async def delete_by_id(cls, eid: str):
-        """The path `DELETE /api/v1/graph/data_source/{id}` takes."""
+        """The path `DELETE /api/v1/graph/data_source/{id}` takes: the same one delete as in-process callers
+        (provider teardown, hub claims, child rows, the row, its folder); a row already gone leaves only its children."""
         row = await cls.get_by_id(str(eid))
         if row is not None:
-            await row.release_hub_claims()
+            return await row.delete()
         await cls.delete_children_of(str(eid))
-        result = await super().delete_by_id(eid)
-        remove_source_folder(getattr(row, "asset_ref", None))
-        return result
+        return await super().delete_by_id(eid)
 
     async def save(self, *args, **kwargs):
         """Resolve NEW on the way in, so a source is never stuck un-runnable.
@@ -1270,8 +1179,8 @@ class DataSource(SetupSkippable, Entity):
 
             self.owner = await owner_of(self)
         if _SUPPRESS_STORE.get():
-            # A row written WITHOUT writing its file: the indexer reading a data_source.json, a share
-            # being received, or ``save_runtime``. A file holds no status, so whatever a first read
+            # A row written WITHOUT writing its file: the indexer reading a data_source.json, or a share
+            # being received. A file holds no status, so whatever a first read
             # carries (the indexer stamps ``active``) is not a decision — the owner it names is.
             if not self.exist_in_db:
                 if await self._authored_here(names_owner):
@@ -1290,7 +1199,7 @@ class DataSource(SetupSkippable, Entity):
                     self.status = SourceStatus.SETUP.value
                     self.setup_detail = RECEIVED_SETUP_DETAIL
                     self.config = self._shared_config()
-            elif not _RUNTIME_WRITE.get():
+            else:
                 # A re-read file carries no runtime facts, only the indexer's defaults: keep the row's.
                 stored = await type(self).get_by_id(str(self.id))
                 for name in RUNTIME_FIELDS if stored is not None else ():
@@ -1340,11 +1249,7 @@ class DataSource(SetupSkippable, Entity):
                 if stamped:
                     self.channel = stamped
         self._stamp_origin()
-        created = not self.exist_in_db
-        saved = await super().save(*args, **kwargs)
-        if created:
-            await self._declare_connections()
-        return saved
+        return await super().save(*args, **kwargs)
 
     async def resolve_new(self) -> None:
         """Settle a row the indexer left NEW because its driver was not loaded: load it, decide, save
@@ -1370,7 +1275,7 @@ class DataSource(SetupSkippable, Entity):
         set_up = getattr(getattr(stype, "cls", None), "set_up_by_config", None)
         if stype is not None and stype.has_setup and not (callable(set_up) and set_up(self.config or {})):
             self.status = SourceStatus.SETUP.value
-            need = _declared_sign_in(stype)
+            need = next(iter(self.needs()), None)
             if need is not None and not self.setup_needs:
                 # What it reads through is known before anything is verified: say it now, so the strip names
                 # the sign-in from the first moment, not "Setup required" until someone presses Verify.
@@ -1435,28 +1340,6 @@ class DataSource(SetupSkippable, Entity):
         if is_agent_owner(self.owner):
             return await owning_agent(self) is not None
         return names_owner and str(self.owner) == str(await default_owner())
-
-    async def _declare_connections(self) -> None:
-        """A connection this source acts through IS a credential of its project (``kind: oauth``): declared at
-        create, covering the scopes this source needs — so the project's setup lists it like any credential.
-        Never fails a save: setup's own collect declares whatever this missed."""
-        if not self.project_id:
-            return
-        try:
-            from flow_sdk.builtin import credential_service  # noqa: PLC0415
-            from flow_sdk.builtin.project import Project  # noqa: PLC0415
-
-            needs = self.connections
-            wanted = {provider: needs.scopes(provider) for provider in needs.names()}
-            if not wanted:
-                return
-            project = await Project.get_by_id(str(self.project_id))
-            if project is None:
-                return
-            for provider, scopes in wanted.items():
-                await credential_service.declare_oauth(project, provider, list(scopes))
-        except Exception:  # noqa: BLE001 — a declaration is setup's to retry, never a reason to lose a source
-            logger.warning("data source %s: its connections were not declared", self.name, exc_info=True)
 
     def _needs_spec(self) -> bool:
         """True when any save-time rule below still has a question for the spec.
@@ -1617,81 +1500,6 @@ class DataSource(SetupSkippable, Entity):
         request_info = get_current_request_info()
         return dict(await request_info.get_post_data() or {}) if request_info else {}
 
-    @core_action.post(action_name="send")
-    async def send_action(self) -> ApiResponse:
-        """POST /api/v1/graph/data_source/{id}/send — one message into the channel.
-
-        Body: ``{"to", "text", "thread_key"?, "subject"?, "in_reply_to"?, "cc"?, "html"?}`` — ``to`` / ``cc`` an
-        address or a list of them (email). ``to`` is what the channel
-        addresses (a chat, a channel id, an address); the source class reads it (``message_for``)."""
-        body = await self._body()
-        try:
-            return ApiSuccessResponse(
-                data=await self.send_text(
-                    to=_address_line(body.get("to")),
-                    cc=_address_line(body.get("cc")),
-                    html=str(body.get("html") or ""),
-                    text=str(body.get("text") or ""),
-                    thread_key=str(body.get("thread_key") or ""),
-                    subject=str(body.get("subject") or ""),
-                    in_reply_to=str(body.get("in_reply_to") or ""),
-                )
-            )
-        except (ValueError, RuntimeError, NotImplementedError) as exc:
-            return ApiFailResponse(message=str(exc))
-
-    async def send_text(
-        self,
-        *,
-        to: str,
-        text: str,
-        thread_key: str = "",
-        subject: str = "",
-        in_reply_to: str = "",
-        cc: str = "",
-        html: str = "",
-    ) -> dict:
-        from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
-
-        driver = await DataDriver.find(self.provider or "")
-        if driver is None or not driver.sends:
-            raise RuntimeError(f"{self.provider} cannot send")
-        if not (text or "").strip() and not (html or "").strip():
-            raise ValueError("text is required")
-        if not (text or "").strip():
-            # An HTML-only email still carries a plain part (clients without HTML, and the record's text).
-            text = _plain_text_of(html)
-        extra = {k: v for k, v in (("cc", cc), ("html", html)) if v}
-        outcome = await driver.send(
-            self, thread_key=thread_key, to=to, text=text, subject=subject, in_reply_to=in_reply_to, **extra
-        )
-        return _outcome_dict(outcome)
-
-    @core_action.post(action_name="reply")
-    async def reply_action(self) -> ApiResponse:
-        """POST /api/v1/graph/data_source/{id}/reply — answer one of this source's items.
-
-        Body: ``{"item_id", "text"}``. Who the reply goes to is the channel's rule (``reply_spec``)."""
-        body = await self._body()
-        try:
-            return ApiSuccessResponse(
-                data=await self.reply_to_item(str(body.get("item_id") or ""), str(body.get("text") or ""))
-            )
-        except LookupError as exc:
-            return ApiFailResponse(message=str(exc), status_code=404)
-        except (ValueError, RuntimeError, NotImplementedError) as exc:
-            return ApiFailResponse(message=str(exc))
-
-    async def reply_to_item(self, item_id: str, text: str) -> dict:
-        from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
-
-        item = await SourceItem.get_one({"id": item_id, "data_source_id": self.id}) if item_id else None
-        if item is None:
-            raise LookupError(f"no item {item_id!r} on this source")
-        if not (text or "").strip():
-            raise ValueError("text is required")
-        return _outcome_dict(await self.send(self.reply_spec(item, body=text)))
-
     @computed_field(json_schema_extra={"sharing": str(Sharing.PRIVATE)})
     @property
     def files_root(self) -> Optional[str]:
@@ -1721,15 +1529,15 @@ class DataSource(SetupSkippable, Entity):
             raise LookupError(f"no item {item_id!r} on this source")
         return CloudOrigin(kind=item.origin_kind, namespace=item.origin_namespace, key=item.origin_key)
 
-    async def _mutable(self, verb: str):
-        """This source opened for a write the driver's contract names (``sources.protocols.Mutable``):
-        refused before any I/O when the row is ``read_only`` or the driver cannot."""
+    async def _writable(self, verb: str, protocol: Optional[type] = None):
+        """This source opened for a write the driver's contract names (``sources.protocols``, ``Mutable`` unless
+        ``protocol`` says another): refused before any I/O when the row is ``read_only`` or the driver cannot."""
         from flow_sdk.sources.protocols import Mutable  # noqa: PLC0415
 
         if self.read_only:
             raise PermissionError(f"this source is read-only: it does not {verb} in {self.provider}")
         live = await self.open()
-        if not isinstance(live.source, Mutable):
+        if not isinstance(live.source, protocol or Mutable):
             raise NotImplementedError(f"the {self.provider} driver cannot {verb} a record")
         return live
 
@@ -1764,7 +1572,7 @@ class DataSource(SetupSkippable, Entity):
 
         if not isinstance(data, dict) or not data:
             raise ValueError("data: a non-empty object is required")
-        async with await self._mutable("create") as live:
+        async with await self._writable("create") as live:
             try:  # the shape the driver's own `create(data: ...)` names
                 shape = get_type_hints(type(live.source).create).get("data", RecordData)
             except Exception:  # noqa: BLE001 -- an annotation that does not resolve: the base record
@@ -1787,9 +1595,23 @@ class DataSource(SetupSkippable, Entity):
         if not isinstance(changes, dict) or not changes:
             raise ValueError("changes: a non-empty object is required")
         origin = await self._item_origin(item_id)
-        async with await self._mutable("update") as live:
+        async with await self._writable("update") as live:
             written = await live.source.update(origin, dict(changes))
         return await self._record(written, "updated")
+
+    async def answer_item(self, item_id: str, answer: str) -> dict:
+        """Answer an invitation on this calendar, at the provider (as ``update_item``): ``accepted``, ``maybe`` or
+        ``declined`` (``CalendarAnswer``). The entry as it then is is kept here at once."""
+        from flow_sdk.sources.protocols import EntryAnswering  # noqa: PLC0415
+        from flow_sdk.sources.values.items import CalendarAnswer  # noqa: PLC0415
+
+        given = CalendarAnswer(answer)
+        if given is CalendarAnswer.NONE:
+            raise ValueError("an answer is accepted, maybe or declined")
+        origin = await self._item_origin(item_id)
+        async with await self._writable("answer", EntryAnswering) as live:
+            written = await live.source.answer_entry(origin, given)
+        return await self._record(written, "answered")
 
     async def delete_item(self, item_id: str) -> dict:
         """Remove one record FROM THE OUTSIDE SYSTEM, through the driver (as ``update_item``), and the
@@ -1797,7 +1619,7 @@ class DataSource(SetupSkippable, Entity):
         from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
 
         origin = await self._item_origin(item_id)
-        async with await self._mutable("delete") as live:
+        async with await self._writable("delete") as live:
             await live.source.delete(origin)
         kept = await SourceItem.get_one({"id": item_id, "data_source_id": self.id})
         if kept is not None:
@@ -1805,6 +1627,8 @@ class DataSource(SetupSkippable, Entity):
         return {"item_id": item_id, "origin": origin.model_dump(mode="json"), "status": "deleted"}
 
     async def _write_back(self, write: Any) -> ApiResponse:
+        from flow_sdk.sources.errors import SourceError  # noqa: PLC0415
+
         try:
             return ApiSuccessResponse(data=await write())
         except LookupError as exc:
@@ -1813,6 +1637,8 @@ class DataSource(SetupSkippable, Entity):
             return ApiFailResponse(message=str(exc), status_code=403)
         except (ValueError, NotImplementedError) as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
+        except SourceError as exc:  # the provider refused it, or could not be reached: its words, never a 500
+            return ApiFailResponse(message=str(exc), status_code=422)
 
     @core_action.post(action_name="create_item")
     async def create_item_action(self) -> ApiResponse:
@@ -1831,6 +1657,17 @@ class DataSource(SetupSkippable, Entity):
         body = await self._body()
         return await self._write_back(lambda: self.update_item(str(body.get("item_id") or ""), body.get("changes")))
 
+    @core_action.post(action_name="answer_item")
+    async def answer_item_action(self) -> ApiResponse:
+        """POST /api/v1/graph/data_source/{id}/answer_item — answer an invitation on this calendar.
+
+        Body: ``{"item_id", "answer"}``. 404 no such entry · 403 a read-only source · 400 a calendar that takes
+        no answers, or no such answer · 422 the provider refused it."""
+        body = await self._body()
+        return await self._write_back(
+            lambda: self.answer_item(str(body.get("item_id") or ""), str(body.get("answer") or ""))
+        )
+
     @core_action.post(action_name="delete_item")
     async def delete_item_action(self) -> ApiResponse:
         """POST /api/v1/graph/data_source/{id}/delete_item — remove one record from the outside system.
@@ -1844,7 +1681,7 @@ class DataSource(SetupSkippable, Entity):
         """POST /api/v1/graph/data_source/{id}/items — this source's records, newest first.
 
         Body: ``{"limit"?, "text"?, "since"?}`` (limit default 20). ``text`` keeps the records whose body,
-        title or sender contains it; ``since`` (ISO-8601) is a floor on ``occurred_at``. Item bodies are
+        title, sender, recipient or thread contains it; ``since`` (ISO-8601) is a floor on ``occurred_at``. Item bodies are
         ``PREVIEW_CHARS``-character previews;
         ``body_truncated`` and ``full_body_length`` describe that preview, not storage.
         ``name`` is complete, including original ellipses and newlines. GET each item's
@@ -1897,6 +1734,8 @@ class DataSource(SetupSkippable, Entity):
         return refuse("AMBIGUOUS_SOURCE", f"{name!r} has several sources — pass --source")
 
     async def recent_items(self, limit: int = 20, *, text: str = "", since: "Optional[datetime]" = None) -> list[dict]:
+        import json  # noqa: PLC0415
+
         from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
         from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
 
@@ -1904,8 +1743,12 @@ class DataSource(SetupSkippable, Entity):
         if text:
             likes = [
                 ExpressionNode(op=QueryOp.LIKE, operands=[f, f"%{text}%"])
-                for f in ("body", "name", "author_display", "author_external_id")
+                for f in ("body", "name", "author_display", "author_external_id", "thread_key")
             ]
+            # ``recipients`` is a list: the store hands it back as its JSON text, where a name that is not
+            # ASCII may be written escaped (``\u05d1``) -- so it is looked for both ways.
+            for form in {text, json.dumps(text)[1:-1]}:
+                likes.append(ExpressionNode(op=QueryOp.LIKE, operands=["recipients", f"%{form}%"]))
             terms.append(ExpressionNode(op=QueryOp.OR, operands=likes))
         if since is not None:
             terms.append(ExpressionNode(op=QueryOp.GE, operands=["occurred_at", since.isoformat()]))
@@ -1928,6 +1771,7 @@ class DataSource(SetupSkippable, Entity):
             "thread_key",
             "author_external_id",
             "author_display",
+            "recipients",
             "occurred_at",
         )
         items = []
@@ -2024,6 +1868,13 @@ class DataSource(SetupSkippable, Entity):
             }
         )
 
+    @core_action.post(action_name="set_connection_account")
+    async def set_connection_account_action(self) -> ApiResponse:
+        """POST /api/v1/graph/data_source/{id}/set_connection_account — ``{"account": "<address>"}``: which of the
+        person's signed-in accounts this source reads with (``""``: the first)."""
+        await self.set_connection_account(str((await self._body()).get("account") or ""))
+        return ApiSuccessResponse(data={"connection_account": self.connection_account})
+
     @core_action.post(action_name="set_enabled")
     async def set_enabled_action(self) -> ApiResponse:
         """POST /api/v1/graph/data_source/{id}/set_enabled — ``{"enabled": bool}``. Disabled stops polling."""
@@ -2075,7 +1926,7 @@ class DataSource(SetupSkippable, Entity):
         for the source; whether it still holds is the row's: a source in setup (its verify — the button,
         or a push-only source's poll — found it not set up) has its last stage, the one that proves it,
         pending again, with why."""
-        from flow_sdk.builtin.readiness import driver_of  # noqa: PLC0415
+        from flow_sdk.builtin.source_requirements import driver_of  # noqa: PLC0415
         from flow_sdk.core.wizard.stages import stage_states  # noqa: PLC0415
         from flow_sdk.schema.data_spec.setup_stage_spec import STAGE_DONE, STAGE_PENDING  # noqa: PLC0415
 
@@ -2085,708 +1936,28 @@ class DataSource(SetupSkippable, Entity):
             states[-1] = states[-1].model_copy(update={"state": STAGE_PENDING, "detail": self.setup_detail or ""})
         return states
 
-    @core_action.post(action_name="setup")
-    async def setup_action(self) -> ApiResponse:
-        """POST /api/v1/graph/data_source/{id}/setup — set THIS source up: its node of its project's setup
-        tree (what its driver needs — a connection, credential values — then its stages, or Verify). The
-        questions come to the app; answers at once with the run's address, which a screen claims."""
-        from flow_sdk.builtin.project_setup import start_setup  # noqa: PLC0415
-        from flow_sdk.core.wizard.first_run import FirstRunPending  # noqa: PLC0415
+    async def _signs_in(self) -> bool:
+        """Whether this source reads through a provider's sign-in (its driver's connection, or the connection
+        sign-in of the Credential it names) — all its setup needs is then the person's, never a project's."""
+        from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+        from flow_sdk.builtin.source_requirements import credential_sign_in  # noqa: PLC0415
 
-        project = await self.setup_project()
-        if project is None:
-            return ApiFailResponse(message=NO_SETUP_PROJECT, status_code=409)
-        # A credential the last check refused may have been fixed at the provider since (a reinstalled app
-        # keeps its token): check once more, so only one still refused is asked again.
-        if self.status == SourceStatus.SETUP.value and self.error_code == ACCESS_DENIED:
-            await self.verify()
-        # The app's Connect button signs the person in; the run only checks a connection (``connect_here``).
-        try:
-            run = await start_setup(project, root=str(self.typeid), connect_here=False)
-        except FirstRunPending as exc:
-            return ApiFailResponse(message=str(exc), status_code=412, data={"error_code": exc.code})
-        return ApiSuccessResponse(data={"run": run})
-
-    @core_action.get(action_name="setup-run")
-    async def setup_run_action(self) -> ApiResponse:
-        """GET /api/v1/graph/data_source/{id}/setup-run — whether this source's setup is running, and its
-        tree so far. A source no project holds has no run: ``{run: "", running: false, tree: null}``."""
-        from flow_sdk.builtin.project_setup import setup_run  # noqa: PLC0415
-
-        project = await self.setup_project()
-        if project is None:
-            return ApiSuccessResponse(data={"run": "", "running": False, "tree": None})
-        return ApiSuccessResponse(data=setup_run(str(project.id), str(self.typeid)))
+        await DataDriver.find(self.provider or "")  # the manifest ``needs`` reads
+        return bool(self.needs()) or await credential_sign_in(self) is not None
 
     async def setup_project(self):
         """The project whose setup tree holds this source's node: the one that owns its file (the row's
         own project, else the project its folder sits under), else its owning agent's. ``None`` for a
         source in the user scope."""
         from flow_sdk.builtin.asset_publishing import owning_project  # noqa: PLC0415
+        from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+        from flow_sdk.builtin.source_requirements import driver_of  # noqa: PLC0415
 
+        # The loaded driver first: `setup-run` asks this every second, and an authored one is re-read from disk.
+        driver = DataDriver.loaded(self.provider or "") or await driver_of(self.provider or "")
+        if driver is not None and not driver.supports_projects:
+            return None  # never a project's, so no project's tree holds it
         return await owning_project(self) or await self._own_project()
-
-    # ── routing: which place a hub webhook claim hands this channel's messages to ──────────────────────
-
-    async def _hub_route(self) -> Optional[dict]:
-        """The hub claim that delivers to THIS channel, or None. The hub is the only place claims live, so this
-        is always the current answer."""
-        return next(iter(_claims_for(await _hub_claims(), str(self.id))), None)
-
-    async def route_places(self) -> list[dict]:
-        """Where this channel's messages can go: this computer, and each cloud placement of the agent that
-        owns it (a box that holds the same channel, by id)."""
-        from flow_sdk.builtin.agent import Agent  # noqa: PLC0415
-        from flow_sdk.instance_settings.runtime import instance_uid  # noqa: PLC0415
-
-        # "this" names its instance, as a cloud place names its node: what a hub ``desktop`` target carries.
-        places = [{"key": "this", "label": "This computer", "instance_id": instance_uid()}]
-        owner = str(self.owner or "")
-        if owner.startswith("agent-"):
-            agent = await Agent.get_by_id(owner.split("-", 1)[1])
-            for deployment in await agent.deployments() if agent is not None else []:
-                node = deployment.compute_node_id  # a property: the machine it runs on, or None
-                if deployment.is_local or not node:
-                    continue
-                label = f"{deployment.environment or 'production'} · {deployment.target.provider}"
-                places.append({"key": str(deployment.id), "label": label, "node_typeid": f"compute_node-{node}"})
-        return places
-
-    def _node_target(self, place: str, places: list[dict]) -> Optional[dict]:
-        """The hub delivery target for the cloud place ``place`` (a deployment id) of this channel, or None."""
-        chosen = next((p for p in places if p["key"] == place and p.get("node_typeid")), None)
-        if chosen is None:
-            return None
-        return {"kind": "node", "node_typeid": chosen["node_typeid"], "data_source_id": str(self.id)}
-
-    @core_action.get(action_name="route")
-    async def route_action(self) -> ApiResponse:
-        """GET /api/v1/graph/data_source/{id}/route — the hub webhook that delivers to this channel (its URL,
-        whom it claims, where it delivers, how deliveries went) and the places it can be pointed at."""
-        import asyncio  # noqa: PLC0415
-
-        from flow_sdk.instance_settings.runtime import instance_uid  # noqa: PLC0415
-
-        claims, places = await asyncio.gather(_hub_claims(), self.route_places())
-        # The first claim is the one "Delivered to" switches; any more deliver the same messages elsewhere too.
-        claim, *rest = _claims_for(claims, str(self.id)) or [None]
-        instance = instance_uid()
-        current = (_place_of(claim, places, instance) or {}).get("key", "") if claim is not None else ""
-        also = [
-            {**place, "claim_id": str(c.get("id") or "")} for c in rest if (place := _place_of(c, places, instance))
-        ]
-        return ApiSuccessResponse(data={"claim": claim, "places": places, "current": current, "also": also})
-
-    @core_action.get(action_name="channels")
-    async def channels_action(cls) -> ApiResponse:
-        """GET /api/v1/graph/data_source/channels — every MessageChannel and where it is routed.
-
-        A MessageChannel is a message source (a DataSource on a channel whose driver sends and receives). Each one
-        here comes with the hub claim that delivers to it, if any — ``routed`` says where that claim hands its
-        messages (``this`` computer, another ``instance``, a ``node``, ``nowhere`` yet), ``unclaimed`` when the
-        source receives only through the hub (its driver says ``delivered_by_hub``) and has no claim — it needs
-        Connect — or ``polls`` when the source fetches its own — and who answers it (``answered_by``: ``agent``,
-        ``deployment`` or ``nobody``). The caller's hub claims whose channel is not on this instance are listed too,
-        with no source."""
-        import asyncio  # noqa: PLC0415
-
-        from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
-        from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
-        from flow_sdk.instance_settings.runtime import instance_uid  # noqa: PLC0415
-        from flow_sdk.stream_inbox.agent_scope import is_message_source  # noqa: PLC0415
-
-        # Only a sending driver's rows can be a channel: ask for those providers, never every source.
-        senders = [name for name, driver in DRIVERS.items() if driver.sends]
-        claims, *per_provider = await asyncio.gather(
-            _hub_claims(), *(DataSource.get_all({"provider": name}) for name in senders)
-        )
-        sources = [row for rows in per_provider for row in rows or []]
-        instance = instance_uid()
-        by_channel: dict[str, list[dict]] = {}
-        for c in claims:
-            by_channel.setdefault(str((c.get("target") or {}).get("data_source_id") or ""), []).append(c)
-        rows: list[dict] = []
-        for source in sources or []:
-            if not is_message_source(source):
-                continue
-            driver = DataDriver.loaded(source.provider)
-            by_hub = bool(getattr(getattr(driver, "cls", None), "delivered_by_hub", False))
-            # One row per place it is delivered to (a channel with no claim: one row).
-            for claim in by_channel.pop(str(source.id), None) or [None]:
-                rows.append(_channel_row(claim, instance, source, by_hub=by_hub))
-        # The caller's claims whose channel is not here (the vendor's root is nobody's channel).
-        rows += [
-            _channel_row(c, instance)
-            for group in by_channel.values()
-            for c in group
-            if (c.get("claim") or {}).get("kind") != "root"
-        ]
-        return ApiSuccessResponse(data={"channels": rows})
-
-    @core_action.post(action_name="set_route")
-    async def set_route_action(self) -> ApiResponse:
-        """POST /api/v1/graph/data_source/{id}/set_route ``{"place": "this" | <deployment id>}`` — point the hub
-        claim that delivers to this channel at another place. Its URL never changes, and the vendor is not
-        touched: the next message goes to the new place."""
-        from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-        from flow_sdk.instance_settings.runtime import instance_uid  # noqa: PLC0415
-
-        place = str((await self._body()).get("place") or "")
-        claim = await self._hub_route()
-        if claim is None:
-            return ApiFailResponse(
-                message="no hub webhook delivers to this channel yet — connect it first", status_code=404
-            )
-        if place == "this":
-            target = {"kind": "desktop", "instance_id": instance_uid(), "data_source_id": str(self.id)}
-        else:
-            target = self._node_target(place, await self.route_places())
-            if target is None:
-                return ApiFailResponse(message="no such place for this channel", status_code=404)
-        moved = await HubProxy.call("POST", "webhook", str(claim.get("id")), "set_target", payload={"target": target})
-        if not moved:
-            return ApiFailResponse(message="the hub did not take the new place", status_code=502)
-        return ApiSuccessResponse(data={"claim": moved, "current": place})
-
-    @core_action.post(action_name="probe_reach")
-    async def probe_reach_action(self) -> ApiResponse:
-        """POST /api/v1/graph/data_source/{id}/probe_reach — ask the hub whether the claim that delivers to this
-        channel is active and its place is live (the hub's ``probe`` ``reach`` phase), with this instance's own
-        hub sign-in: a page testing the route needs no hub key of its own."""
-        from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-
-        claim = await self._hub_route()
-        if claim is None:
-            return ApiFailResponse(
-                message="no hub webhook delivers to this channel yet — connect it first", status_code=404
-            )
-        answer = await HubProxy.call("POST", "webhook", str(claim.get("id")), "probe", payload={"phase": "reach"})
-        if not answer:
-            return ApiFailResponse(message="the hub did not answer the reach probe", status_code=502)
-        return ApiSuccessResponse(data=answer)
-
-    @core_action.post(action_name="add_route")
-    async def add_route_action(self) -> ApiResponse:
-        """POST /api/v1/graph/data_source/{id}/add_route ``{"place": <deployment id>}`` — ALSO deliver this channel's
-        messages to one of its agent's cloud placements: a second hub claim for the same proven sender (the first
-        is its proof), targeted at that machine's copy of this channel. Each place answers on its own."""
-        import asyncio  # noqa: PLC0415
-
-        from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-
-        place = str((await self._body()).get("place") or "")
-        claims, places = await asyncio.gather(_hub_claims(), self.route_places())
-        claim = next(iter(_claims_for(claims, str(self.id))), None)
-        key = str(((claim or {}).get("claim") or {}).get("key") or "")
-        if claim is None or not key:
-            return ApiFailResponse(message="connect this channel first — its claim is the proof", status_code=404)
-        target = self._node_target(place, places)
-        if target is None:
-            return ApiFailResponse(message="no such place for this channel", status_code=404)
-        # The same kind as the proven claim: a linked person (user) or a number of one's own (account).
-        kind = str((claim.get("claim") or {}).get("kind") or "user")
-        body = {"parent": f"@{claim.get('provider')}", "claim": {"kind": kind, "key": key}, "target": target}
-        added = await HubProxy.call("POST", "webhook", None, "chain", payload=body)
-        if not added:
-            return ApiFailResponse(message="the hub did not take the new place", status_code=502)
-        return ApiSuccessResponse(data={"claim": added, "place": place})
-
-    @core_action.post(action_name="step")
-    async def step_action(self) -> ApiResponse:
-        """POST /api/v1/graph/data_source/{id}/step ``{"step", "check"?, "probe"?, "values"?}`` — :meth:`step`.
-        The answer is the ``ReturnedValue`` with a 200 either way: its exit code is the answer."""
-        request_info = get_current_request_info()
-        body = (await request_info.get_post_data() if request_info else None) or {}
-        values = body.get("values") if isinstance(body.get("values"), dict) else {}
-        answer = await self.step(
-            str(body.get("step") or ""), check=bool(body.get("check")), probe=bool(body.get("probe")), values=values
-        )
-        return ApiSuccessResponse(data=answer.model_dump(mode="json"))
-
-    async def step(self, name: str, *, check: bool = False, probe: bool = False, values: Optional[dict] = None):
-        """Run the setup step ``name`` this source's driver declares (``flow_sdk/sources/setup_steps.py``),
-        or the generic ``public-webhook``. ``check`` only asks whether it already holds. ``probe`` judges
-        ``values`` without keeping anything (a question's Verify button): only a driver step declared
-        ``probes=True`` can; the generic steps cannot. What the step learned (a ``SourceUpdateSpec``) is
-        stored here — config, allowed senders, credential values — and the answer goes back without the
-        secrets. Never raises for an outcome."""
-        from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue  # noqa: PLC0415
-        from flow_sdk.sources import setup_steps as steps  # noqa: PLC0415
-        from flow_sdk.sources.setup_steps import SourceUpdateSpec, setup_steps, step_probes  # noqa: PLC0415
-
-        driver = await DataDriver.find(self.provider or "")
-        if driver is None:
-            return ReturnedValue.not_found(f"no data driver {self.provider!r}")
-        typed = {k: str(v) for k, v in (values or {}).items()}
-        try:
-            if probe:
-                method = setup_steps(driver.cls).get(name)
-                if method is None or not step_probes(driver.cls, method):
-                    return ReturnedValue.not_applicable(f"{name} judges no typed value")
-                live = await self._open_for_setup(driver)
-                answer = await getattr(live, method)(check=True, values=typed, probe=True)
-            elif name == steps.PUBLIC_WEBHOOK:
-                answer = await self._public_webhook(
-                    driver, check=check, delivery=(values or {}).get("delivery", self.webhook_delivery)
-                )
-            elif name == steps.VERIFY:
-                answer = await self._verify_step(check=check)
-            elif name == steps.ANSWERED:
-                answer = await self._answered_step(check=check)
-            elif name == steps.FIRST_TURN:
-                answer = await self._first_turn_step(
-                    check=check,
-                    wait=float((values or {}).get("wait") or 0),
-                    external_id=str((values or {}).get("external_id") or ""),
-                    since=str((values or {}).get("since") or ""),
-                )
-            elif name == steps.HEARD:
-                answer = await self._heard_step(
-                    check=check,
-                    wait=float((values or {}).get("wait") or 0),
-                    since=str((values or {}).get("since") or ""),
-                )
-            else:
-                method = setup_steps(driver.cls).get(name)
-                if method is None:
-                    return ReturnedValue.not_found(f"{self.provider} has no setup step {name!r}")
-                live = await self._open_for_setup(driver)
-                answer = await getattr(live, method)(check=check, values=typed)
-        except Exception as exc:  # noqa: BLE001 — a step that raises is a sentence for the person, not a 500
-            logger.warning("setup step %s of %s failed: %s", name, self.id, exc, exc_info=True)
-            return ReturnedValue.not_yet(f"{name}: {exc}")
-        update = answer.value
-        if isinstance(update, dict) and set(update) <= set(SourceUpdateSpec.model_fields):
-            update = SourceUpdateSpec.model_validate(update)
-        if isinstance(update, SourceUpdateSpec):
-            if answer.ok and not (check or probe):  # a probe keeps nothing, whatever the step answered
-                await self._keep(driver, update)
-                if self.status == SourceStatus.SETUP.value:
-                    await self.verify()  # what it kept may finish setup: live without a Verify press
-            answer = answer.model_copy(update={"value": update.model_copy(update={"secrets": {}}).model_dump()})
-        return answer
-
-    async def _verify_step(self, *, check: bool):
-        """The driver's own verify, as a step: ``check`` reads the status, the call re-runs it (and makes
-        the source active when it passes)."""
-        from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue  # noqa: PLC0415
-
-        if check:
-            owed = self.setup_owed()
-            return ReturnedValue.not_yet(owed) if owed else ReturnedValue.satisfied(self.status)
-        verdict = await self.verify() or {}
-        detail = str(verdict.get("detail") or "")
-        return ReturnedValue.satisfied(detail or "verified") if verdict.get("ready") else ReturnedValue.not_yet(detail)
-
-    async def _answered_step(self, *, check: bool):
-        """Someone answers what arrives: the owning agent has a local deployment serving on this computer
-        (``Agent.run_locally``, which a call here starts when none is)."""
-        from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue  # noqa: PLC0415
-        from flow_sdk.stream_inbox.projection import owning_agent  # noqa: PLC0415
-
-        agent = await owning_agent(self)
-        if agent is None:
-            return ReturnedValue.not_applicable("this source belongs to a person, not an agent")
-        serving = [d for d in await agent.deployments() if d.target.provider == "local" and d.serving]
-        if serving:
-            return ReturnedValue.satisfied(f"{agent.name} answers here", ran=False)
-        if check:
-            return ReturnedValue.not_yet(f"{agent.name} is not running on this computer")
-        await agent.run_locally()
-        return ReturnedValue.satisfied(f"{agent.name} now answers here")
-
-    async def _first_turn_step(self, *, check: bool, wait: float, external_id: str = "", since: str = ""):
-        """Prove inbound plus our recorded reply in its conversation, optionally pinned to an external id.
-        A recorded outbound proves provider acceptance, not a recipient's delivery/read receipt.
-        Without ``check``, the existing human-typing wait applies."""
-        import asyncio  # noqa: PLC0415
-        import time  # noqa: PLC0415
-
-        from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue  # noqa: PLC0415
-        from flow_sdk.sources.setup_steps import FirstTurnProofSpec  # noqa: PLC0415
-
-        allowed = {"".join(ch for ch in s if ch.isalnum()) for s in (self.allowed_senders or [])}
-
-        after = iso_to_utc(since) if since else None
-        if since and after is None:
-            return ReturnedValue.not_yet("since must be an ISO-8601 timestamp")
-
-        async def talked():
-            rows = await SourceItem.get_all({"data_source_id": str(self.id)}) or []
-            incoming = []
-            for row in rows:
-                if row.sent_by_us or (external_id and row.external_id != external_id):
-                    continue
-                occurred = iso_to_utc(row.occurred_at or "")
-                if after is not None and (occurred is None or occurred < after):
-                    continue
-                author = "".join(ch for ch in str(row.author_external_id or "") if ch.isalnum())
-                if self.open_to_all or not allowed or author in allowed:
-                    incoming.append(row)
-            for reply in rows:
-                if not reply.sent_by_us:
-                    continue
-                for first in incoming:
-                    same_thread = bool(first.thread_key) and first.thread_key == reply.thread_key
-                    correlated = (
-                        reply.reply_to_external_id == first.external_id if reply.reply_to_external_id else same_thread
-                    )
-                    if correlated and (reply.occurred_at or "") >= (first.occurred_at or ""):
-                        return FirstTurnProofSpec(
-                            incoming_external_id=first.external_id, reply_external_id=reply.external_id
-                        ), True
-            return None, bool(incoming)
-
-        deadline = time.monotonic() + (0 if check else max(0.0, wait))
-        while True:
-            proof, received = await talked()
-            if proof:
-                return ReturnedValue.satisfied("a message came in and the answer went back", ran=not check, value=proof)
-            if time.monotonic() >= deadline:
-                return ReturnedValue.not_yet(
-                    "Message received; waiting for the agent reply."
-                    if received
-                    else "Send a message from your phone to try the agent.",
-                )
-            # A wait on a person, polled at a human pace: the person is typing on their phone.
-            await asyncio.sleep(2.0)
-
-    async def _heard_step(self, *, check: bool, wait: float, since: str = ""):
-        """Something arrived: a message of this source — anyone's, the person's own included — written after
-        ``since`` (ISO-8601; else after the source was verified). The proof a connected source hears its
-        channel; a reply is not required (``first-turn`` is that). Without ``check`` it waits up to ``wait``
-        seconds, at a human pace."""
-        import asyncio  # noqa: PLC0415
-        import time  # noqa: PLC0415
-
-        from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue  # noqa: PLC0415
-
-        after = iso_to_utc(since) if since else self.verified_at
-        if since and after is None:
-            return ReturnedValue.not_yet("since must be an ISO-8601 timestamp")
-        if after is not None and after.tzinfo is None:
-            after = after.replace(tzinfo=timezone.utc)
-
-        from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
-
-        by_source = ExpressionNode(op=QueryOp.EQ, operands=["data_source_id", str(self.id)])
-        match = (
-            by_source
-            if after is None
-            else ExpressionNode(
-                op=QueryOp.AND,
-                operands=[
-                    by_source,
-                    ExpressionNode(op=QueryOp.GE, operands=["occurred_at", after.isoformat()]),
-                ],
-            )
-        )
-
-        async def heard() -> Optional[SourceItem]:
-            rows = await SourceItem.get_all(QueryFilter(match=match, order_by=[{"occurred_at": "desc"}], limit=1)) or []
-            return next((row for row in rows if iso_to_utc(row.occurred_at or "") is not None), None)
-
-        deadline = time.monotonic() + (0 if check else max(0.0, wait))
-        while True:
-            row = await heard()
-            if row is not None:
-                return ReturnedValue.satisfied(
-                    f"heard: {(row.name or row.body or row.external_id or '')[:60]}", ran=not check
-                )
-            if time.monotonic() >= deadline:
-                return ReturnedValue.not_yet(
-                    "Nothing has arrived yet — send a message where this source listens." + await self._delivery_hint()
-                )
-            await asyncio.sleep(2.0)
-
-    async def _delivery_hint(self) -> str:
-        """Where the provider must post for a pushed source: this source's own hub URL. Named when nothing arrives,
-        because the one silent failure of a pushed source is a provider pointed at another (older) URL."""
-        if self.webhook_delivery is not WebhookDelivery.HUB:
-            return ""
-        try:
-            own = await self._own_account_claims()
-        except Exception:  # noqa: BLE001 — no hub: no hint
-            return ""
-        url = next((str(c.get("url") or "") for c in own if c.get("url")), "")
-        return (
-            f" Live delivery needs the provider to post to exactly {url} (an app made from an older link posts elsewhere)."
-            if url
-            else ""
-        )
-
-    async def _own_account_claims(self) -> list[dict]:
-        """The hub's account claims that deliver to THIS source — never the URL in the credential: sources of
-        one driver share that credential, so a held URL may be a sibling's (proven with the sibling's app)."""
-        return [
-            c for c in _claims_for(await _hub_claims(), str(self.id)) if (c.get("claim") or {}).get("kind") == "account"
-        ]
-
-    async def _open_for_setup(self, driver):
-        """This source, opened as far as its setup allows: with its credential when it resolves, else
-        without one — the step that stores the credential runs before there is one to read."""
-        from flow_sdk.sources.credentials import ResolvedSecrets  # noqa: PLC0415
-
-        try:
-            return await driver.open(self)
-        except Exception:  # noqa: BLE001 — no credential yet is the normal first step
-            return await driver.open(self, credentials=ResolvedSecrets())
-
-    async def _keep(self, driver, update) -> None:
-        """Store what a setup step learned: config on the file, senders on the row, secrets in the credential."""
-        if (
-            update.config
-            or update.allowed_senders is not None
-            or update.open_to_all is not None
-            or update.owner
-            or update.webhook_delivery is not None
-        ):
-            if update.webhook_delivery is not None:
-                self.webhook_delivery = update.webhook_delivery
-            if update.config:
-                self.config = {**(self.config or {}), **update.config}
-            if update.allowed_senders is not None:
-                self.allowed_senders = list(update.allowed_senders)
-            if update.open_to_all is not None:
-                self.open_to_all = update.open_to_all
-            if update.owner:
-                self.owner = TypeId._pydantic_validate(update.owner)
-            await self.save()
-        if update.secrets:
-            from flow_sdk.builtin.credential_service import set_credential_by_name  # noqa: PLC0415
-
-            auth = driver.auth
-            if auth is None or not auth.credential:
-                raise ValueError(f"{self.provider} names no credential to keep {sorted(update.secrets)} in")
-            unknown = set(update.secrets) - set(auth.vars)
-            if unknown:
-                raise ValueError(f"{self.provider}'s credential has no {sorted(unknown)}")
-            project = await self._own_project()
-            await set_credential_by_name(
-                auth.credential,
-                {auth.vars[key]: value for key, value in update.secrets.items()},
-                project_id=str(project.id) if project is not None else None,
-            )
-
-    async def _own_project(self):
-        """Where what this source's setup learns is kept: the SAME project its credentials are read from
-        (``owner_project`` — the owning agent's; None, the user scope, for a user-owned row). It used
-        ``_resolve_scope_project``, which answers PLACEMENT and is None for a saved row outside a
-        project-scoped request: a step's secrets were written to the user scope while the source read its
-        owner's project, so a step that ran still failed its own check."""
-        from flow_sdk.ingest.credentials import owner_project  # noqa: PLC0415
-
-        return await owner_project(self)
-
-    async def _public_webhook(self, driver, *, check: bool, delivery: str = "hub"):
-        """The generic step for a driver that takes pushes (its ``webhook`` block): a stable public URL for
-        THIS desktop, held by the hub (``webhook/create_for_desktop``) and delivered over its socket, stored
-        as the driver's URL variable. A config ``verify_token`` (made here when the driver declares one and it
-        is empty) lets the hub answer the provider's handshake itself."""
-        import secrets  # noqa: PLC0415
-
-        from flow_sdk.schema.data_spec.returned_value_spec import ReturnedValue  # noqa: PLC0415
-        from flow_sdk.schema.data_spec.webhook_spec import WEBHOOK_ROUTE  # noqa: PLC0415
-        from flow_sdk.sources.setup_steps import SourceUpdateSpec  # noqa: PLC0415
-
-        hook = driver.webhook
-        if hook is None:
-            return ReturnedValue.not_applicable(f"{self.provider} takes no pushes")
-        try:
-            held = (await driver.credentials_for(self)).values.get(hook.url_var)
-        except Exception:  # noqa: BLE001 — no credential declared yet: nothing held
-            held = None
-        from flow_sdk.sources.setup_steps import SetupShown  # noqa: PLC0415
-
-        delivery = WebhookDelivery(delivery)
-        if delivery is WebhookDelivery.DIRECT:
-            from flow_sdk.server.webhook_listener import callback_base_url  # noqa: PLC0415
-
-            if not callable(getattr(driver.cls, "webhook_authentic", None)):
-                return ReturnedValue.not_applicable("direct delivery requires a driver signature verifier")
-            base = await callback_base_url(start=not check)
-            if base is None:
-                return ReturnedValue.not_yet("direct webhook listener is not running")
-            callback = base + WEBHOOK_ROUTE.format(name=self.provider) + f"?source_id={self.id}"
-            current = held.get_secret_value() if held is not None else ""
-            if check and current != callback:
-                return ReturnedValue.not_yet("direct webhook callback is not configured")
-            config = {}
-            if not (self.config or {}).get("verify_token") and "verify_token" in (driver.config or {}):
-                config["verify_token"] = secrets.token_urlsafe(24)
-            return ReturnedValue.satisfied(
-                "direct webhook is ready",
-                ran=not check,
-                value=SourceUpdateSpec(
-                    config=config,
-                    webhook_delivery=delivery,
-                    secrets={hook.url_var: callback},
-                    shown=SetupShown(link=callback, connected=True),
-                ),
-            )
-        if check:
-            if self.webhook_delivery != delivery:
-                return ReturnedValue.not_yet("this source uses a different webhook delivery")
-            declared = await self._declared_claim(driver, dict(self.config or {}))
-            kind = str((declared or {}).get("kind") or "account")
-            if kind != "account":
-                # A part of an account (a group) has no URL of its own: done once the hub routes THAT part here.
-                wanted = {"kind": kind, "key": declared["key"]}
-                routed = any(c.get("claim") == wanted for c in _claims_for(await _hub_claims(), str(self.id)))
-                return (
-                    ReturnedValue.satisfied(f"the hub routes this {kind} here")
-                    if routed
-                    else ReturnedValue.not_yet(f"the hub does not route this {kind} here yet")
-                )
-            if declared is not None:
-                own = await self._own_account_claims()
-                if not own:
-                    return ReturnedValue.not_yet("no public URL of this source's own yet")
-                if declared.get("key"):
-                    # The URL was handed out before the account was known (a pending claim): done only once the
-                    # hub holds the proof — until then the URL answers the vendor's handshake and routes nothing.
-                    proven = any(str(c.get("status") or "active") == "active" for c in own)
-                    return (
-                        ReturnedValue.satisfied("a public URL is set and proven")
-                        if proven
-                        else ReturnedValue.not_yet("the hub does not hold your app's proof yet")
-                    )
-                return ReturnedValue.satisfied("a public URL is set")
-            if not held:
-                return ReturnedValue.not_yet("no public URL yet")
-            return ReturnedValue.satisfied("a public URL is set")
-        config: dict = {}
-        token = str((self.config or {}).get("verify_token") or "")
-        if not token and "verify_token" in (driver.config or {}):
-            token = config["verify_token"] = secrets.token_urlsafe(24)
-        claim = await self._hub_claim(driver, {**(self.config or {}), **config})
-        if claim is not None and claim["parent"] is None:
-            return ReturnedValue.not_yet(
-                f"claim the {claim['claim']['kind']}'s account on the hub first — set up its own source"
-            )
-        if claim is not None and claim["claim"]["kind"] != "account":
-            # A part of an account (a group) rides the account's URL: the hub routes it here by its claim, so
-            # there is no URL of its own to keep — the account's stays where it is.
-            data = await _post_unless_unconfigured("webhook", "chain", claim)
-            if not data or not data.get("id"):
-                return ReturnedValue.not_yet("the hub did not take this claim — sign in to Flowpad cloud first")
-            kind, key = claim["claim"]["kind"], claim["claim"]["key"]
-            return ReturnedValue.satisfied(
-                f"the hub routes this {kind} ({key}) here",
-                value=SourceUpdateSpec(config=config, webhook_delivery=delivery),
-            )
-        if claim is not None:
-            # The account on the hub's chain for this vendor (``webhook/@<provider>``): the hub checks the
-            # vendor's signature with the claim's own secret and hands each event to THIS channel on THIS
-            # instance -- never to every desktop of the person.
-            #
-            # A driver that needs the URL BEFORE the account exists (an app created from a manifest naming
-            # its Request URL) declares the claim with no key first: the hub holds it PENDING under the same
-            # URL, and the second time through — key and proof known — that claim is proven, not replaced.
-            pending = next(
-                (c for c in await self._own_account_claims() if str(c.get("status") or "") == "pending"), None
-            )
-            if pending is not None and claim["claim"]["key"] and (claim.get("proof") or {}).get("credential"):
-                data = await _post_unless_unconfigured(
-                    "webhook",
-                    "prove",
-                    {"key": claim["claim"]["key"], "proof": claim["proof"]},
-                    entity_id=str(pending["id"]),
-                )
-                if not data or str(data.get("status") or "") != "active":
-                    return ReturnedValue.not_yet(
-                        "the hub did not take your app's proof — sign in to Flowpad cloud first"
-                    )
-                url = str(data.get("url") or pending.get("url") or "")
-                update = SourceUpdateSpec(
-                    config=config,
-                    webhook_delivery=delivery,
-                    secrets={hook.url_var: url},
-                    shown=SetupShown(link=url, connected=True),
-                )
-                return ReturnedValue.satisfied(
-                    "the hub now checks your app's signature and delivers here", value=update
-                )
-            if pending is not None and not claim["claim"]["key"]:
-                url = str(pending.get("url") or "")
-                update = SourceUpdateSpec(
-                    config=config, webhook_delivery=delivery, secrets={hook.url_var: url}, shown=SetupShown(link=url)
-                )
-                return ReturnedValue.satisfied(f"public URL {url}", ran=False, value=update)
-            data = await _post_unless_unconfigured("webhook", "chain", claim)
-            if not data or not data.get("url"):
-                return ReturnedValue.not_yet("the hub did not take this account — sign in to Flowpad cloud first")
-            url = str(data["url"])
-            connected = str(data.get("status") or "active") == "active"
-            update = SourceUpdateSpec(
-                config=config,
-                webhook_delivery=delivery,
-                secrets={hook.url_var: url},
-                shown=SetupShown(link=url, connected=connected),
-            )
-            return ReturnedValue.satisfied(f"public URL {url}", value=update)
-        body = {
-            "name": f"{self.provider}-{self.id}",
-            "default_path": WEBHOOK_ROUTE.format(name=self.provider),
-            "filters": {"methods": list(hook.methods), "required_headers": list(hook.required_headers)},
-            **({"verify_token": token} if token else {}),
-        }
-        data = await _post_unless_unconfigured("webhook", "create_for_desktop", body)
-        if not data or not data.get("url"):
-            return ReturnedValue.not_yet("sign in to Flowpad cloud first — the public URL is held by the hub")
-        update = SourceUpdateSpec(config=config, webhook_delivery=delivery, secrets={hook.url_var: str(data["url"])})
-        return ReturnedValue.satisfied(f"public URL {data['url']}", value=update)
-
-    async def _declared_claim(self, driver, config: dict) -> Optional[dict]:
-        """What the driver declares as its hub claim (``hub_claim``) given this source's secrets, or None."""
-        declare = getattr(driver.cls, "hub_claim", None)
-        if declare is None:
-            return None
-        try:
-            values = (await driver.credentials_for(self)).values
-        except Exception:  # noqa: BLE001 — no credential yet: nothing to claim with
-            return None
-        secrets = {k: v.get_secret_value() for k, v in values.items() if v is not None and v.get_secret_value()}
-        return declare(config, secrets) or None
-
-    async def _hub_claim(self, driver, config: dict) -> Optional[dict]:
-        """The chain request for a driver that declares its account as a hub claim (``hub_claim``), or None.
-
-        A declared claim with ``kind`` and ``under`` (``{kind, key}``) is a claim chained under one of the
-        person's own claims — a group under its number's account: its ``parent`` is that claim's id (the one
-        delivering to this instance when there are several places), or ``None`` while it is not claimed yet."""
-        claim = await self._declared_claim(driver, config)
-        if not claim:
-            return None
-        from flow_sdk.instance_settings.runtime import instance_uid  # noqa: PLC0415
-
-        instance = instance_uid()
-        parent: Optional[str] = f"@{claim['provider']}"
-        under = claim.get("under")
-        if isinstance(under, dict):
-            held = sorted(
-                (
-                    c
-                    for c in await _hub_claims()
-                    if c.get("provider") == claim["provider"]
-                    and c.get("status", "active") == "active"
-                    and (c.get("claim") or {}).get("kind") == under.get("kind")
-                    and (c.get("claim") or {}).get("key") == under.get("key")
-                ),
-                # The claim the vendor's deliveries reach first: one routed HERE, then one routed anywhere at all
-                # (a claim left with no target delivers nothing, so a part chained under it would never be reached).
-                key=lambda c: _parent_rank(c, instance),
-            )
-            parent = str(held[0]["id"]) if held and held[0].get("id") else None
-        return {
-            "parent": parent,
-            "claim": {"kind": str(claim.get("kind") or "account"), "key": claim["key"]},
-            "proof": claim.get("proof") or {},
-            "target": {"kind": "desktop", "instance_id": instance, "data_source_id": str(self.id)},
-        }
 
     @core_action.post(action_name="verify")
     async def verify_action(self) -> ApiResponse:
@@ -2838,6 +2009,7 @@ class DataSource(SetupSkippable, Entity):
             return None
 
         need = await self._verify_connection(driver) or (await self._verify_credentials() if self.holds_rows else None)
+        need = need or await self._which_account()
         if need is not None:
             self.status = SourceStatus.SETUP.value
             self.setup_detail = need.detail
@@ -2924,16 +2096,37 @@ class DataSource(SetupSkippable, Entity):
         if get_probe(provider) is None:
             return None  # no probe defined — not a failure, just unverifiable
         need = await connection_need(
-            provider, driver.cls.connection_probe_url(self.config or {}), why=_read_why(manifest)
+            provider, driver.cls.connection_probe_url(self.config or {}), why=_read_why(manifest),
+            group=str(manifest.auth.group or ""), account=self.connection_account,
         )
         return need or await self._missing_grant(provider, manifest)
+
+    async def _which_account(self) -> Optional[SetupNeedSpec]:
+        """Several accounts are signed in where this source reads, and it is tied to none: which one is the
+        person's to say (``set_connection_account``). None when it is tied, reads with no sign-in, or one
+        account is signed in — then there is nothing to ask."""
+        from flow_sdk.builtin.credential_service import shipped_provider_title  # noqa: PLC0415
+        from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+        from flow_sdk.core.oauth.hub_oauth import signed_in_accounts  # noqa: PLC0415
+
+        stype = await DataDriver.find(self.provider or "")
+        if self.connection_account or stype is None:
+            return None
+        ref = (await stype.credentials_for(self)).connection
+        accounts = await signed_in_accounts(ref.provider, ref.group) if ref is not None else []
+        if len(accounts) < 2:
+            return None
+        title = shipped_provider_title(ref.provider) or ref.provider.title()
+        detail = f"Several {title} accounts are signed in. Choose the one {self.name or self.provider} reads."
+        need = _sign_in_need(ref.provider, title, "choose_account", detail)
+        return need.model_copy(update={"group": ref.group, "accounts": accounts})
 
     async def _missing_grant(self, provider: str, manifest) -> Optional[SetupNeedSpec]:
         """A working sign-in that lacks a scope THIS source needs (a read-only grant for a source that writes
         back): the sign-in need again, saying — in the driver's words — what the missing permission is for.
         What the source needs is ``requirements_of_source``'s answer, so Verify and Setup never disagree."""
         from flow_sdk.builtin.credential_service import shipped_provider_title  # noqa: PLC0415
-        from flow_sdk.builtin.readiness import connection_of, requirements_of_source  # noqa: PLC0415
+        from flow_sdk.builtin.source_requirements import connection_of, requirements_of_source  # noqa: PLC0415
         from flow_sdk.core.connections.specs import _connection_user  # noqa: PLC0415
         from flow_sdk.core.oauth.provider_registry import grant_gap, granted_scopes, group_credentials  # noqa: PLC0415
 
@@ -2946,7 +2139,7 @@ class DataSource(SetupSkippable, Entity):
         if not wants:
             return None
         # One read of THIS source's scope group's grant (Gmail's token, not Drive's), whatever the needs.
-        name = await group_credentials(provider, str(manifest.auth.group or ""))
+        name = await group_credentials(provider, str(manifest.auth.group or ""), self.connection_account)
         granted = await granted_scopes(provider, await _connection_user(), name=name)
         for req, scopes in wants:
             if missing := [s for s in scopes if granted and s not in granted]:
@@ -2978,6 +2171,24 @@ class DataSource(SetupSkippable, Entity):
             detail=f"Needs the {title} credential ({', '.join(names)})",
         )
 
+    def sign_in_refused(self, exc: Any) -> None:
+        """A poll or send whose sign-in was refused (``SignInRefused``): back to setup, holding what to reconnect —
+        the connection, its group and the scopes it lacks, or the Credential. The caller saves the row."""
+        from flow_sdk.builtin.credential_service import shipped_provider_title  # noqa: PLC0415
+
+        ref = getattr(exc, "connection", None)
+        detail = str(exc) or "The sign-in was refused"
+        if ref is not None and getattr(ref, "provider", ""):
+            title = shipped_provider_title(ref.provider) or ref.provider.title()
+            need = _sign_in_need(ref.provider, title, "refused", detail=detail).model_copy(
+                update={"group": getattr(ref, "group", "") or "", "scopes": list(exc.missing_scopes)}
+            )
+        else:
+            need = SetupNeedSpec(kind=NEED_SETUP, name=exc.credential, state="refused", detail=detail)
+        self.status = SourceStatus.SETUP.value
+        self.setup_detail = detail
+        self.setup_needs = [need]
+
     async def _verify_setup(self, stype):
         """The type's setup verdict; a source that raises becomes a verdict, never a 500 — or the exception itself
         when the failure is a known transient one (the provider did not answer): not knowing is not "not set up". An
@@ -3005,7 +2216,7 @@ class DataSource(SetupSkippable, Entity):
 
         try:
             driver = await DataDriver.find(self.provider or "")
-            if driver is None or getattr(driver.cls, "teardown", Source.teardown) is Source.teardown:
+            if driver is None or driver.cls.teardown is Source.teardown:
                 return ""  # nothing to undo: no source is opened for it
             async with await self.open() as live:
                 return await live.source.teardown() or ""
@@ -3030,8 +2241,9 @@ class DataSource(SetupSkippable, Entity):
         await self.teardown()
         await self.release_hub_claims()
         await self.delete_children_of(self.id)
-        await super().delete()
+        deleted = await super().delete()
         remove_source_folder(self.asset_ref)
+        return deleted
 
     # ── shared bodies — the actions above are thin wrappers over these ────────
 
@@ -3067,54 +2279,16 @@ RUNTIME_FIELDS: tuple[str, ...] = tuple(
 _NOT_ADOPTED = frozenset({"id", "type", "env_vars", "expand"})
 
 
-def _sign_in_need(provider: str, title: str, state: str, detail: str = "", why: str = "") -> SetupNeedSpec:
-    """The one shape of "this source needs <title> sign-in" — at create, from Verify and from a setup step alike."""
-    return SetupNeedSpec(
-        kind=NEED_CONNECTION,
-        name=provider,
-        title=title,
-        state=state,
-        detail=detail or f"Needs {title} sign-in",
-        why=why,
-    )
-
-
-def _declared_sign_in(driver) -> Optional[SetupNeedSpec]:
-    """The sign-in a driver reads through (its ``auth.connector``), as the need a new source starts with."""
-    manifest = getattr(driver, "manifest", None)
-    connector = manifest.auth.connector if manifest is not None and manifest.auth is not None else ""
-    if not connector:
-        return None
-    from flow_sdk.builtin.credential_service import shipped_provider_title  # noqa: PLC0415
-
-    return _sign_in_need(
-        connector, shipped_provider_title(connector) or connector.title(), "unverified", why=_read_why(manifest)
-    )
-
-
-def _read_why(manifest) -> str:
-    """What reading through a driver's sign-in lets a source do: its first read permission's own reason."""
-    from flow_sdk import permissions  # noqa: PLC0415
-
-    name = getattr(manifest, "name", "") or ""
-    return next((need.why for need in permissions.needs_of_driver(name, writes=False) if need.why), "")
-
-
-async def connection_need(provider: str, url: Optional[str] = None, why: str = "") -> Optional[SetupNeedSpec]:
-    """None when ``provider``'s sign-in works for what runs here (``provider_probe.connection_answer``);
-    otherwise the need it is — the answer a source's Verify and its setup step's sign-in node both give."""
-    from flow_sdk.builtin.credential_service import _provider_title  # noqa: PLC0415
-    from flow_sdk.core.oauth.provider_probe import connection_answer  # noqa: PLC0415
-
-    # The source's own probe URL only when it names one: every other caller asks the provider's default.
-    data = await (connection_answer(provider, url) if url else connection_answer(provider))
-    if data.get("ok") is not False:
-        return None
-    code = str(data.get("code") or "")
-    state = "missing" if code == "missing_token" else (code or "refused")
-    title = await _provider_title(provider)
-    detail = "" if state == "missing" else str(data.get("detail") or f"{title} did not accept the sign-in")
-    return _sign_in_need(provider, title, state, detail, why)
+async def resume_waiting(provider: str, group: str = "") -> None:
+    """A sign-in to ``provider`` (its ``group``) succeeded: every source in setup waiting on that connection checks
+    again, so it runs without anyone pressing Verify. A need naming no group waits on the provider's default."""
+    waiting = await DataSource.get_all({"status": SourceStatus.SETUP.value}) or []
+    for source in waiting:
+        if any(
+            need.kind == NEED_CONNECTION and need.name == provider and (not need.group or need.group == group)
+            for need in source.setup_needs or []
+        ):
+            await source.verify()
 
 
 def remove_source_folder(asset_ref: Optional[str]) -> None:
@@ -3122,74 +2296,6 @@ def remove_source_folder(asset_ref: Optional[str]) -> None:
     from flow_sdk.assets.folder import remove_asset_files  # noqa: PLC0415
 
     remove_asset_files(EntityType.DATA_SOURCE.value, asset_ref)
-
-
-async def migrate_list_configs() -> int:
-    """Split every source whose config still lists N containers into one source per entry. One time:
-    a source reads one stream now. The original goes, with what it ingested; each new source re-reads
-    its window. A driver names its retired list key (``Config.retired_list``); a config that cannot
-    split stays, and its missing single field parks it with ``config.<field> is required``.
-    Returns how many sources were split."""
-    from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
-    from flow_sdk.schema.data_spec.data_source_spec import DataSourceSpec  # noqa: PLC0415
-
-    split = 0
-    retiring = [
-        driver for _, driver in DRIVERS.items() if driver.config_cls is not None and driver.config_cls.retired_list
-    ]
-    rows = [(driver, row) for driver in retiring for row in await DataSource.get_all({"provider": driver.provider})]
-    for driver, row in rows:
-        parts = driver.config_cls.split(row.config or {})
-        if not parts:
-            continue
-        if len(parts) == 1:  # one entry: the same source, under the single key
-            row.config = parts[0][1]
-            await row.save()
-            split += 1
-            continue
-        authored = {
-            name: getattr(row, name)
-            for name in DataSourceSpec.model_fields
-            if name not in ("name", "provider", "config") and getattr(row, name, None) is not None
-        }
-        try:
-            for label, config in parts:
-                await driver.create_source(
-                    config,
-                    name=f"{row.name} {label}".strip(),
-                    project_id=row.project_id,
-                    scope=row.scope,
-                    account_key=row.account_key,
-                    **authored,
-                ).save()
-        except Exception:  # noqa: BLE001 — the fallback is the park, never a failed boot
-            logger.warning("could not split data source %s", row.id, exc_info=True)
-            continue
-        await row.delete()
-        split += 1
-    return split
-
-
-async def prune_fileless_data_sources() -> int:
-    """Remove every configured source that has no ``data_source.json``, with what it ingested.
-
-    A data source is an asset: the file is the truth and the row is its index. Rows written before
-    sources were files have no file to be re-indexed from, so they go — through the cascade, so no
-    record, cursor or projected message is left pointing at a source that is gone. Also takes rows a
-    development build wrote under ``data_driver``, the type string the definition now owns.
-    Idempotent: after the first run every row has a file and this reads a handful of rows.
-    """
-    from flow_sdk.db import get_db_driver  # noqa: PLC0415
-    from flow_sdk.fs_store.orphan_removal import remove_orphan_row  # noqa: PLC0415
-
-    no_file = ExpressionNode(op=QueryOp.IS_NULL, operands=["asset_ref"])
-    removed = 0
-    for type_name in (EntityType.DATA_SOURCE.value, "data_driver"):
-        for record in await get_db_driver().get_all(QueryFilter(type=type_name, match=no_file)):
-            if type_name != EntityType.DATA_SOURCE.value:  # a data_source row's cascade is its type's orphan hook
-                await DataSource.delete_children_of(str(record.id))
-            removed += bool(await remove_orphan_row(str(record.id), type_name))
-    return removed
 
 
 async def _hub_claims() -> list[dict]:
@@ -3201,81 +2307,77 @@ async def _hub_claims() -> list[dict]:
     return [r for r in rows or [] if isinstance(r, dict)]
 
 
-async def _post_unless_unconfigured(
-    entity_type: str, action: str, payload: dict, *, entity_id: Optional[str] = None
-) -> Any:
-    """POST to the hub (a class action, or ``entity_id``'s own); None when this box has no hub configured
-    (Local mode) — the caller's "sign in to Flowpad cloud first" path. Every other hub failure raises."""
-    from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
-    from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
-    from flow_sdk.schema.data_spec.hub_failure_spec import HubFailureKind  # noqa: PLC0415
-
-    try:
-        return await HubProxy.call("POST", entity_type, entity_id, action, payload=payload)
-    except HubError as e:
-        if e.kind is not HubFailureKind.NOT_CONFIGURED:
-            raise
-        return None
+async def reverify_waiting(name: str, project: Any) -> None:
+    """The project's sources still in setup that read credential ``name`` check again now: setting the credential
+    is what they waited on, and nothing else re-checks a source in setup (the poller runs active ones only)."""
+    for source in await DataSource.get_all({"status": SourceStatus.SETUP.value}):
+        auth = source._auth()
+        if getattr(auth, "credential", "") != name or (
+            project is not None and str(source.project_id) != str(project.id)
+        ):
+            continue
+        try:
+            await source.verify()
+        except Exception:  # noqa: BLE001 — storing the value succeeded; a failed re-check leaves the source as it was
+            logger.warning("credential %s: could not re-check source %s", name, source.id, exc_info=True)
 
 
-def _claims_for(claims: list[dict], source_id: str) -> list[dict]:
-    """The claims that deliver to the channel ``source_id`` (one per place it is delivered to), oldest first."""
-    found = [c for c in claims if str((c.get("target") or {}).get("data_source_id") or "") == source_id]
-    return sorted(found, key=lambda c: (float(c.get("proven_at") or 0), str(c.get("id") or "")))
+async def verify_readers(names: list[str]) -> dict[str, str]:
+    """Verify every source on this machine that loads one of ``names`` (``DataSource.credentials``): a source
+    that arrived with the project waits in SETUP for this machine's own account, and on a deployment's machine
+    that account IS the placed values. ``{source name: "ready" | detail}`` — a verify that fails is reported,
+    never raised."""
+    import asyncio  # noqa: PLC0415
+
+    from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
+
+    placed = set(names)
+    # Only drivers that can read a store at all; each of their sources is then asked what it loads.
+    providers = [p for p, d in DRIVERS.items() if d.manifest is not None and d.manifest.auth is not None]
+    rows = await asyncio.gather(*(DataSource.get_all({"provider": p}) for p in providers))
+    readers = [s for batch in rows for s in batch or [] if placed & set(s.credentials.names())]
+
+    async def verify(source) -> str:
+        try:
+            verdict = await source.verify() or {}
+        except Exception as e:  # noqa: BLE001 — a class only: a detail may quote a provider's answer
+            return type(e).__name__
+        return "ready" if verdict.get("ready") else str(verdict.get("detail") or "not ready")
+
+    verdicts = await asyncio.gather(*(verify(s) for s in readers))
+    return {str(s.name or s.id): v for s, v in zip(readers, verdicts)}
 
 
-def _place_of(claim: dict, places: list[dict], instance: str) -> Optional[dict]:
-    """The route place ``claim`` delivers to (``this`` computer, or the cloud place whose node it targets), or None
-    when it is none of them (another computer, nowhere yet)."""
-    if _routed(claim, instance) == "this":
-        return next((p for p in places if p["key"] == "this"), None)
-    node = str((claim.get("target") or {}).get("node_typeid") or "")
-    return next((p for p in places if node and p.get("node_typeid") == node), None)
+async def teardown_sources() -> dict[str, str]:
+    """Every source on this machine undoes what it set up at its provider (``DataSource.teardown``) --
+    what a deployment's machine does just before the hub destroys it. ``{source name: report}``."""
+    import asyncio  # noqa: PLC0415
+
+    from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
+
+    rows = await asyncio.gather(*(DataSource.get_all({"provider": p}) for p in DRIVERS.keys()))
+    sources = [s for batch in rows for s in batch or []]
+    reports = await asyncio.gather(*(s.teardown() for s in sources))
+    return {str(s.name or s.id): r for s, r in zip(sources, reports)}
 
 
-def answered_by(source) -> str:
-    """Who answers a message source's messages: a ``deployment`` (it has an answer place), an ``agent``
-    (an Agent owns it), or ``nobody`` (a person's own channel — they read and answer it themselves)."""
-    owner = str(getattr(source, "owner", "") or "")  # a TypeId on the row
-    return (
-        "deployment" if getattr(source, "answer_place", None) else "agent" if owner.startswith("agent-") else "nobody"
-    )
+#: Told ``(project_id)`` when one of the project's sources changes status. A layer above registers (setup's load
+#: verdicts); a cache whose module is not loaded holds nothing to forget.
+_on_status_moved: list = []
 
 
-def _channel_row(claim: Optional[dict], instance: str, source=None, *, by_hub: bool = False) -> dict:
-    """One MessageChannel row: the source here (if any), the claim that delivers to it, and who answers it."""
-    return {
-        "source_id": str(getattr(source, "id", "") or ""),
-        "name": str((source.name or source.provider) if source is not None else (claim or {}).get("name") or ""),
-        "provider": str(getattr(source, "provider", "") or ""),
-        "channel": str(getattr(source, "channel", "") or (claim or {}).get("provider") or ""),
-        "claim": claim,
-        "routed": _routed(claim, instance, by_hub=by_hub),
-        "answered_by": "" if source is None else answered_by(source),
-    }
+def on_status_moved(listener) -> None:
+    _on_status_moved.append(listener)
 
 
-def _parent_rank(claim: dict, instance: str) -> tuple:
-    """Which of several claims a part (a group) chains under: the one the vendor's deliveries reach first — routed
-    HERE, then routed anywhere at all (a claim left with no target delivers nothing, so a part under it would never
-    be reached) — then the oldest."""
-    routed = _routed(claim, instance)
-    return (
-        routed != "this",
-        routed in ("nowhere", "polls"),
-        float(claim.get("proven_at") or 0),
-        str(claim.get("id") or ""),
-    )
+def _listen_for_sign_ins() -> None:
+    from flow_sdk.core.oauth import flows  # noqa: PLC0415
+
+    flows.on_connected(resume_waiting)
+    from flow_sdk.builtin import credential_service  # noqa: PLC0415
+
+    credential_service.on_values_placed(verify_readers)
+    credential_service.on_credential_set(reverify_waiting)
 
 
-def _routed(claim: Optional[dict], instance: str, *, by_hub: bool = False) -> str:
-    """Where a claim hands its messages, from this instance's point of view."""
-    if claim is None:
-        return "unclaimed" if by_hub else "polls"
-    target = claim.get("target") or {}
-    kind = target.get("kind")
-    if kind == "desktop":
-        return "this" if target.get("instance_id") == instance else "instance"
-    if kind == "node":
-        return "node"
-    return "nowhere"
+_listen_for_sign_ins()

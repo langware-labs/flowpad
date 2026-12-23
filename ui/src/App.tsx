@@ -16,6 +16,7 @@ import { ActivityDetailsModalRoot } from '@src/components/footer/ActivityDetails
 import { WikiModalRoot } from '@src/components/wiki-tip/WikiModalRoot';
 import { useRunPreviewStore } from '@src/components/runs/run-preview';
 import { FilePreviewRoot } from '@src/components/file-preview/FilePreviewRoot';
+import { CloseRunningTabsDialog } from '@src/tabs/close-running-tabs';
 import { DeleteAssetModal } from '@src/components/assets/delete-asset-modal';
 import { InputPromptModal } from '@src/components/ui/input-prompt-modal';
 import { ImageAnnotatorRoot } from '@src/components/image-annotator/image-annotator-store';
@@ -245,6 +246,7 @@ const AppContent = ({ children }: { children: React.ReactNode }) => {
         <NotificationOutlet />
         <NotificationCommandBridge />
         <DeleteAssetModal />
+        <CloseRunningTabsDialog />
         <InputPromptModal />
         <ImageAnnotatorRoot />
         <SpotlightGate />

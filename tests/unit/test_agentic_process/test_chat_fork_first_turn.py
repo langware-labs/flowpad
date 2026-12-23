@@ -12,6 +12,7 @@ import uuid
 import pytest
 
 from flow_sdk.builtin.agentic_process import AgenticProcess
+from flow_sdk.core.entity.context_data_schemas import SessionRelation
 from flow_sdk.flowpad_types.enums import WorkerType
 from tests.utils.harness_installed import funding_not_under_test  # noqa: F401 — a fixture
 
@@ -48,3 +49,28 @@ async def test_chat_fork_first_turn_resumes_the_parent_and_forks(tmp_path):
         "--session-id",
         fork.session_id,
     ]
+
+
+def _relation(holder: AgenticProcess, held: AgenticProcess) -> str | None:
+    return (holder.get_context_entry_data(held.typeid) or {}).get("relation")
+
+
+async def test_a_fork_and_its_parent_hold_each_other_and_a_fork_takes_no_session_links(tmp_path):
+    def session() -> AgenticProcess:
+        return AgenticProcess(
+            worker_type=WorkerType.CLAUDE_CODE, workdir=str(tmp_path), session_id=str(uuid.uuid4()), pty_mode=False
+        )
+
+    parent, reviewer = session(), session()
+    await parent.save()
+    await reviewer.save()
+    # The parent was forwarded to a reviewer: a link of its own, which a fork must not take over.
+    await parent.link_session(reviewer, SessionRelation.FORWARDED)
+    assert _relation(reviewer, parent) == SessionRelation.FORWARDED_FROM
+
+    fork = await AgenticProcess.get_by_id((await parent.fork_action()).data["id"])
+    parent = await AgenticProcess.get_by_id(parent.id)
+
+    assert _relation(fork, parent) == SessionRelation.FORKED_FROM
+    assert _relation(parent, fork) == SessionRelation.FORK
+    assert [t.id for t in fork.context_of_type("agentic_process", bucket="shared")] == [parent.id]

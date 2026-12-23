@@ -102,6 +102,23 @@ async def test_get_all_rows_reads_only_the_named_fields(driver):
         assert row == {**{f: whole.get(f) for f in fields}, "id": whole["id"], "updated_date": whole["updated_date"]}
 
 
+async def test_get_all_rows_by_id_reads_those_rows_only(driver):
+    """Named ids are found by primary key: the type index would read every row of the type for them."""
+    from sqlalchemy import event
+
+    t = await _seed(driver)
+    a, b, _ = sorted(r["id"] for r in await driver.get_all_rows(t))
+    asked: list[tuple] = []
+    listen = lambda _conn, _cursor, sql, args, *_: asked.append((sql, args))  # noqa: E731
+    event.listen(driver.engine.sync_engine, "before_cursor_execute", listen)
+    assert sorted(r["id"] for r in await driver.get_all_rows(t, ("body",), [b, a, "no-such-row"])) == [a, b]
+    assert await driver.get_all_rows("conversation", ("body",), [a]) == [], "a row of another type is not one of them"
+    sql, args = next(x for x in asked if " IN (" in x[0])
+    async with driver.engine.connect() as conn:
+        plan = [row[3] for row in (await conn.exec_driver_sql(f"EXPLAIN QUERY PLAN {sql}", args)).all()]
+    assert "sqlite_autoindex_entities_1 (id=?)" in plan[0], plan
+
+
 async def test_field_values_reads_one_field_in_sql(driver):
     """Distinct values of one stored field, filtered in SQL -- no entity built; a filter SQL cannot run is refused."""
     t = await _seed(driver)

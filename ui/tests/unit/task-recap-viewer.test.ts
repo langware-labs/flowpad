@@ -48,4 +48,10 @@ describe('task recap viewer', () => {
     q(el, 'task-recap-undo').click();
     await vi.waitFor(() => expect(act).toHaveBeenLastCalledWith('/api/v1/task-status', { status: 'open', task_id: 't-1' }));
   });
+
+  it('a recap with no actions is its summary alone', async () => {
+    const el = document.createElement('div');
+    await ctx.render(el, { kind: 'task.recap', value: { ...value, actions: [] } });
+    expect(q(el, 'task-recap').textContent).toBe(value.summary);
+  });
 });

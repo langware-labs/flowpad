@@ -493,6 +493,42 @@ async def test_share_action_on_a_published_project_invites_without_publishing(hu
     assert [r["user_id"] for r in dumped["data"]["share_result"]["invited"]] == [IVAN]
 
 
+# do not increase timeout without approval
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)
+async def test_share_action_admits_a_team_to_a_conversation_as_one_principal(monkeypatch):
+    """A team shared into a conversation joins as ONE principal, never expanded into its people."""
+    from flow_sdk.app.actions import share_action
+    from flow_sdk.builtin.conversation import Conversation
+
+    conv = Conversation(id="7a1c2f3e-4d5b-4c6a-8e9f-0a1b2c3d4e5f", title="t")
+    shared: list[dict] = []
+
+    async def fake_get_one(cls, query):
+        return conv
+
+    async def fake_share(self, recipients=None, recipient_user_ids=None, **kwargs):
+        shared.append({"recipients": recipients, "recipient_user_ids": recipient_user_ids, **kwargs})
+        return self
+
+    class _Req:
+        target_entity_typeid = SimpleNamespace(type="conversation", id=conv.id)
+        someone_typeid = "user-local"
+
+        async def get_post_data(self):
+            return {"teams": [f"team-{INITECH}"]}
+
+    monkeypatch.setattr(share_action, "_local_mode_share_blocked", lambda: False)
+    monkeypatch.setattr(share_action, "get_current_request_info", lambda: _Req())
+    monkeypatch.setattr(Conversation, "get_one", classmethod(fake_get_one))
+    monkeypatch.setattr(Conversation, "share", fake_share)
+
+    resp = await share_action.share_entity()
+
+    assert resp.model_dump()["status"] == "SUCCESS", resp.model_dump()
+    assert shared == [{"recipients": None, "recipient_user_ids": None, "principals": [f"team-{INITECH}"]}]
+
+
 async def _noop():
     return None
 

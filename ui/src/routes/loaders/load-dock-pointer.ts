@@ -10,6 +10,7 @@ import {
   Project,
   RemoteWorkerSession,
   systemTools,
+  tabManager,
   TypeId,
   VFSPath,
 } from '@sdk';
@@ -47,8 +48,10 @@ export interface DockLoaderContext {
  * `keepProject`): a project named here is final.
  * Best-effort — a missing project must not fail a browse landing.
  */
-export async function adoptScopeProject(dock: DockPointer): Promise<void> {
-  const projectId = dock.scopeProjectId;
+export async function adoptScopeProject(
+  dock: DockPointer,
+  projectId: string | null | undefined = dock.scopeProjectId,
+): Promise<void> {
   if (!projectId) {
     // Only an unscoped, context-neutral route restores browser memory. Explicit
     // global scopes and entity-owned routes must never inherit a default here.
@@ -65,6 +68,18 @@ export async function adoptScopeProject(dock: DockPointer): Promise<void> {
   }
   if (dataContext.project?.id === projectId) return;
   await loadProject(new TypeId(Project.type, projectId)).catch(() => {});
+}
+
+/**
+ * Enter the project an app's tab is filed under, so the strip on screen holds the tab being
+ * shown: the open tab's own project (a `flow show` files it in the showing session's, which the
+ * URL cannot say), else where a new one would go (`Tab.resolveDockTarget`, the app's own).
+ * A project the URL's scope names is final, and an app with no project keeps the unscoped restore.
+ */
+async function adoptAppProject(dock: DockPointer): Promise<void> {
+  if (dock.scopeProjectId) return adoptScopeProject(dock);
+  const open = tabManager.findByDockKey(dock.tabHash);
+  return adoptScopeProject(dock, open ? open.project_id : (await tabManager.resolveDockTarget(dock)).projectId);
 }
 
 async function loadPlanRoute(pointer: string | undefined): Promise<void> {
@@ -361,6 +376,9 @@ export async function loadDockPointer(dock: DockPointer, context: DockLoaderCont
         break;
       case ViewType.WEB_APP:
         // Context only, and `main-loader` already adopted it ahead of the mint.
+        break;
+      case ViewType.APP:
+        await adoptAppProject(dock);
         break;
       default:
         // Explorer, desktop, and other loader-less views: an unscoped one

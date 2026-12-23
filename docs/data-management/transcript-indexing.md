@@ -89,42 +89,23 @@ class TranscriptHandler(Protocol):
   3. Sets the AP's `plan_path` scalar when stale (only saves if the value actually changed).
   4. Mutually links the two through the generic `cross_link_entities(plan, proc, b_data={"path": path_str})` primitive (`flow_sdk/core/entity/cross_link.py`), which writes into each side's `private_context_entities`.
 
-**On-demand index fallback.** `resolve_plan` first tries `ClaudePlan.get_one({"asset_ref": path_str})`. If the plan file exists on disk but hasn't been indexed yet — the common case when the streamer writes the plan then immediately cross-links — it runs a scoped reindex via `_index_single_plan` and retries the lookup. It returns `None` for an empty/absent path or when even the scoped reindex yields no entity.
+**On-demand index.** `resolve_plan` asks the resolver what the file is (`resolve_asset`, `flow_sdk/fs_store/resolve.py`) and takes the plan's row, or indexes that one file when it has none yet — the common case when the streamer writes the plan then immediately cross-links. No other plan is read. It returns `None` for an empty/absent path, for a file the registry does not call a plan, and for one that cannot be indexed.
 
-This same plan resolver is shared beyond the indexer: `AgenticProcess.on_plan_created` (`flow_sdk/builtin/agentic_process/agentic_process.py`) calls `resolve_plan` on the live streamer path, so a plan detected mid-session is cross-linked identically to one discovered later by the indexer.
+This same plan resolver is shared beyond the indexer: `AgenticProcess.on_plan_created` (`flow_sdk/builtin/agentic_process/agentic_process.py`) calls `resolve_plan` on the live streamer path, so a plan detected mid-session is cross-linked identically to one discovered later by the indexer. The `transcript/plan` route calls it too, then answers with the file read as a Markdown. It never saves that Markdown: the file has one id and an id has one row, so the save would turn the plan's row into a `markdown` one.
 
 **Codex parity.** Although `ExitPlanModeEntry`'s docstring says only the Claude parser emits it as a real tool_use, the Codex parser (`flow_sdk/transcript_analyzer/parsers/codex.py`) *synthesizes* an `ExitPlanModeEntry` from a `<proposed_plan>...</proposed_plan>` marker so `PlanHandler` (and the analyzer's `latest_plan`, the UI "Open last plan" button) treat Codex plans identically to Claude's.
 
 `PlanHandler` is the only handler exported from the `handlers` package (`flow_sdk/fs_store/transcript_indexer/handlers/__init__.py`).
 
-## Single-file indexers
+## Indexing one file
 
-`single_file_indexers.py` (`flow_sdk/fs_store/transcript_indexer/handlers/single_file_indexers.py`) is not a transcript handler — it houses the generic scoped-reindex helper that `PlanHandler`'s `resolve_plan` fallback uses, and that the dock loader's 404 self-heal path calls directly.
+A path in hand never starts a walk. `resolve_asset(path)` classifies the path, finds its row and settles its id; `ensure_entity(resolved)` returns the row, indexing that one file on a miss (`flow_sdk/fs_store/resolve.py`). The type comes from where the file lies, never from the caller.
 
-### The generic helper
-
-`_index_single_file(root, indexer_fn, record_type, root_record_type=USER_HOME_FOLDER)` builds a throwaway `FSIndexer` rooted at a single `root`, registers just the one `indexer_fn` for the one `record_type`, and runs it with `IndexerOptions(types=[record_type], force=True, verbose=False)`. `force=True` bypasses skip-fresh so a **freshly created file is picked up on its first call** — the whole point of a self-heal path is that the record isn't in the DB yet.
-
-### Per-type wrappers
-
-Each wrapper computes the correct `root` from the hint path's on-disk layout (different indexer functions expect different parent depths) and delegates to `_index_single_file`:
-
-| Wrapper | Layout it expects | Root computed | Indexer fn / record type |
-|---------|-------------------|---------------|--------------------------|
-| `_index_single_plan` | `~/.claude/plans/<name>.md` | `parents[2]` (`~`) | `claude_plan_fn` / `PLAN` |
-| `_index_single_markdown` | `<root>/docs/**/*.md` (the `DOCS_FAMILY` mount, any depth) | the parent of the nearest `docs` ancestor segment — walked up, not a fixed `parents[N]`; no-op if the path has no `docs` ancestor | `markdown_flat_fn` / `MARKDOWN` |
-| `_index_single_skill` | `<root>/.claude/skills/<name>/SKILL.md` (or the skill dir) | `parents[2]` of the skill dir | `skill_fn` / `SKILL` |
-| `_index_single_claude_md` | `<root>/CLAUDE.md` or `<root>/.claude/CLAUDE.md` | file's parent, stepped up if `.claude/` | `claude_md_in_project_root_fn` / `CLAUDE_MD` |
-| `_index_single_claude_session` | `~/.claude/projects/<encoded>/<sid>.jsonl` | the encoded project dir | `claude_sessions_fn` / `CLAUDE_SESSION` (root type `PROJECT`) |
-| `_index_single_claude_memory` | `~/.claude/projects/<encoded>/memory/<name>.md` | `parents[4]` (`~`) | `claude_memory_fn` / `CLAUDE_MEMORY` |
-| `_index_single_claude_rules` | `<root>/.claude/rules/<name>.md` | `parents[2]` | `claude_rules_fn` / `CLAUDE_RULES` |
-| `_index_single_command` | `<root>/.claude/commands/<name>.md` | `parents[2]` | `command_fn` / `COMMAND` |
-
-`_index_single_markdown` handles only the `docs/` family mount (via `markdown_flat_fn`, which rglobs below `docs/` — hence the walk-up rather than a fixed parent index, which silently picked the wrong root for `docs/sub/a.md`); project-scoped markdown picked up by the folder walker (`markdown_in_folder_fn`) uses a different setup and is left to the regular project walks.
+Session transcripts share an extension and classify to nothing from a bare path, so their type is named: `index_session_file(session_type, path)` (`flow_sdk/fs_store/transcript_indexer/handlers/single_file_indexers.py`).
 
 ### The 404 self-heal path
 
-The wrappers are consumed by the dock loader's self-heal in `flow_sdk/server/routes/graph.py` (the same coroutine is also called from `flow_sdk/server/middleware/request_transaction_middleware.py` when a request's target entity resolves to nothing). When an action handler needs a `self` entity and the target 404s, `_try_self_heal_missing_entity` checks for a `?hint_path=<file>` query param; if present and the file exists, it looks up the matching wrapper by the target type and runs it, then retries the lookup after resetting the per-request entity cache. `_get_self_heal_indexers` wires the `plan`, `markdown`, `skill`, `claude_md`, `claude_memory`, `claude_rules`, and `command` types to their wrappers (built lazily so the import cost only lands on an actual self-heal).
+When a request's target entity resolves to nothing, `_try_self_heal_missing_entity` (`flow_sdk/server/routes/graph.py`, also called from `flow_sdk/server/middleware/request_transaction_middleware.py`) checks for a `?hint_path=<file>` query param. If the asset at that path has the asked type and id, it is indexed and the lookup is retried after resetting the per-request entity cache. This covers every type the registry places by path (plans, docs, skills, rules, commands, `CLAUDE.md`, …) without a list to maintain. A `claude_memory` file is not placed, so it does not heal.
 
 This is deliberately gated on an explicit path hint, per the no-auto-indexing rule: it only fires when the caller supplied `hint_path` — e.g. a chip click that originated from a context entry carrying `data.path` — never as an implicit background walk.
 

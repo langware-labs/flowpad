@@ -103,16 +103,113 @@ async def test_a_finished_turn_marked_working_again_while_its_task_closed_is_set
 
 
 @pytest.mark.asyncio
-async def test_opening_a_finished_session_marks_it_seen_but_a_question_stays(initialize_test_db):
-    done = await _session()
-    await done.transition(StatusEvent.TURN_STARTED)
-    await done.transition(StatusEvent.TURN_ENDED)
-    await done.on_activated()
-    stored = await AgenticProcess.get_by_id(done.id)
-    assert (stored.status, stored.needs_you) == (ss.READY_DONE, False)
+@pytest.mark.parametrize(
+    ("event", "facts", "stays"),
+    [
+        (StatusEvent.TURN_ENDED, {"goal_met": True}, False),
+        (StatusEvent.TURN_ENDED, {}, True),
+        (StatusEvent.TURN_INTERRUPTED, {}, True),
+        (StatusEvent.TURN_FAILED, {}, True),
+        (StatusEvent.QUESTION_ASKED, {}, True),
+        (StatusEvent.PLAN_PRESENTED, {}, True),
+        (StatusEvent.CRASHED, {}, True),
+    ],
+    ids=["goal", "done", "interrupted", "failed", "question", "plan", "crashed"],
+)
+async def test_looking_at_a_session_clears_a_completed_goal_only(initialize_test_db, event, facts, stays):
+    proc = await _session()
+    await proc.transition(StatusEvent.TURN_STARTED)
+    await proc.transition(event, **facts)
+    before = await AgenticProcess.get_by_id(proc.id)
+    assert before.needs_you is True
 
-    asking = await _session()
-    await asking.transition(StatusEvent.TURN_STARTED)
-    await asking.transition(StatusEvent.QUESTION_ASKED)
-    await asking.on_activated()
-    assert (await AgenticProcess.get_by_id(asking.id)).needs_you is True
+    await proc.on_activated()
+    stored = await AgenticProcess.get_by_id(proc.id)
+    assert (stored.status, stored.needs_you) == (before.status, stays)
+
+
+# ── "Remind me": off the list now, back at a time, with an optional prompt ─────────────────────
+
+
+async def _fire(rule) -> None:
+    from flow_sdk.builtin.hook_models import get_action_handler
+
+    action = rule.actions[0]
+    await get_action_handler(action.action_type).execute(rule, action=action)
+
+
+@pytest.mark.asyncio
+async def test_a_reminder_takes_it_off_now_and_brings_it_back_whatever_the_status(initialize_test_db):
+    from datetime import datetime, timedelta, timezone
+
+    from flow_sdk.builtin.trigger import Trigger
+
+    proc = await _session()
+    await proc.transition(StatusEvent.TURN_STARTED)
+    await proc.transition(StatusEvent.TURN_ENDED)
+    rule = await Trigger.remind(proc, datetime.now(timezone.utc) + timedelta(hours=1))
+    await proc.set_dismissed(True)
+    assert (await AgenticProcess.get_by_id(proc.id)).needs_you is False
+
+    await _fire(rule)
+    stored = await AgenticProcess.get_by_id(proc.id)
+    assert (stored.remind_due, stored.needs_you, stored.reminder_at) == (True, True, None)
+
+    await stored.set_dismissed(True)  # Dismiss spends it
+    stored = await AgenticProcess.get_by_id(proc.id)
+    assert (stored.remind_due, stored.needs_you) == (False, False)
+
+
+@pytest.mark.asyncio
+async def test_a_fired_reminder_stays_on_top_through_its_turn_until_the_session_is_opened(initialize_test_db):
+    proc = await _session()
+    await proc.set_remind_due(True)
+    await proc.transition(StatusEvent.TURN_STARTED)  # its prompt runs: off the list while it works
+    assert (await AgenticProcess.get_by_id(proc.id)).needs_you is False
+    await proc.transition(StatusEvent.TURN_ENDED)
+    stored = await AgenticProcess.get_by_id(proc.id)
+    assert (stored.remind_due, stored.needs_you) == (True, True)
+
+    await stored.on_activated()
+    assert (await AgenticProcess.get_by_id(proc.id)).remind_due is False
+
+
+@pytest.mark.asyncio
+async def test_a_reminders_prompt_goes_in_as_the_persons_words(initialize_test_db, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from flow_sdk.builtin.hook_models import REMINDER_SOURCE
+    from flow_sdk.builtin.trigger import Trigger
+
+    sent = []
+
+    async def deliver(self, prompt, *, source, trigger=None):
+        sent.append((prompt, source))
+
+    monkeypatch.setattr(AgenticProcess, "deliver_when_idle", deliver)
+    proc = await _session()
+    rule = await Trigger.remind(proc, datetime.now(timezone.utc) + timedelta(hours=1), "Is CI green?")
+    await _fire(rule)
+    assert sent == [("Is CI green?", REMINDER_SOURCE)]
+
+
+@pytest.mark.asyncio
+async def test_one_reminder_per_session_and_it_can_be_removed(initialize_test_db):
+    from datetime import datetime, timedelta, timezone
+
+    from flow_sdk.automations.lifecycle import status
+    from flow_sdk.builtin.trigger import Trigger
+
+    proc = await _session()
+    soon = datetime.now(timezone.utc) + timedelta(hours=1)
+    first = await Trigger.remind(proc, soon)
+    proc = await AgenticProcess.get_by_id(proc.id)
+    second = await Trigger.remind(proc, soon + timedelta(days=1), "again")
+    proc = await AgenticProcess.get_by_id(proc.id)
+    assert status(await Trigger.get_by_id(first.id)) == "cancelled"
+    assert (await Trigger.reminder_of(proc)).id == second.id
+
+    await second.cancel()
+    assert await Trigger.reminder_of(await AgenticProcess.get_by_id(proc.id)) is None
+    with pytest.raises(ValueError, match="future"):
+        await Trigger.remind(proc, datetime.now(timezone.utc) - timedelta(minutes=1))

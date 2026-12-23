@@ -210,7 +210,6 @@ export function GuestMessageLine({
             className="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs hover:bg-muted/40"
             iconClassName="h-3.5 w-3.5"
             label={t`Copy the draft`}
-            copiedLabel={t`Copied`}
           />
         </div>
       )}

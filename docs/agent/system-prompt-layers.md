@@ -28,7 +28,7 @@ Most general first. A layer is present only when its scope applies and it has te
 | 7 | `AGENTS` | embedded agents: persona (`process_persona_path`) + layers | sessions with embedded sub-agents (vibe.md, standard.md, wizards…); suppressed for a CoS |
 | 8 | `AUTO_OPEN` | `agent_auto_open.auto_open_prompt_block` | sessions with `vibe` embedded |
 | 9 | `LANGUAGE` | `i18n.supported_locales.language_prompt_block` | the project has a non-English `locale` |
-| 10 | `BROWSER` | the session's browser driver, `agentic-assets/browser_driver/<name>/instructions.md` (`BrowserLaunch.instructions`) | every session — it always has a browser |
+| 10 | `BROWSER` | the one file `instructions/browser_control.md`, filled with the session's browser (name, id, the driver's `about` line and tool family) | a session that has a browser, or that was refused one; nothing when browser control is off and nobody gave the session a browser |
 | 11 | `CREDENTIALS` | `cli_worker_base_driver.credentials_prompt_block` — the project's credentials by name, never a value | projects that declare a credential |
 | 12 | `SECRET_MANAGER` | the active vault's manager, `agentic-assets/secret_manager/<name>/instructions.md` filled with the vault's config (`managers.instructions_for`) | a vault is active for the project (`secrets/active.py`) |
 | 13 | `SUBJECT` | `system_prompt.subject_layer` | app chats keyed to a local file (`target_typeid_str` = `compute_node-@local/<path>`, "Chat about this file") |

@@ -1,12 +1,16 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { OAuthStatus, oauthService } from '@sdk';
 import { useOAuthFlowComplete } from '@sdk/react/hooks';
 
 /**
  * Sign in to `provider` in this browser, the one way every setup screen does it: `signIn` starts the connect,
  * `connecting` holds until the flow completes, then `onGranted` (the grant landed) or `onNotFinished` (denied,
- * cancelled, failed). A connect that cannot even start calls `onError`. `listen` (default: while connecting)
- * says when a completion is this screen's to take — a screen waiting on a sign-in may listen all along.
+ * cancelled, failed). A connect that cannot even start calls `onError`. `cancel` stops waiting, so the person
+ * can start the sign-in again; a grant that still lands is taken as usual.
+ *
+ * Only the sign-in this screen started is its own: the provider's other sign-ins (Drive beside Gmail) finish
+ * under the same provider name. `listen`: a screen waiting on a sign-in also takes a grant made elsewhere, when
+ * it is for the same scope group.
  */
 export function useProviderSignIn(
   provider: string,
@@ -28,12 +32,17 @@ export function useProviderSignIn(
     group?: string;
   },
 ) {
+  const requester = useId();
   const [connecting, setConnecting] = useState(false);
   const signIn = async () => {
     if (!provider) return;
     setConnecting(true);
     try {
-      await oauthService.connect(provider, undefined, undefined, { ...(source ? { source } : {}), ...(group ? { group } : {}) });
+      await oauthService.connect(provider, undefined, undefined, {
+        requester,
+        ...(source ? { source } : {}),
+        ...(group ? { group } : {}),
+      });
     } catch (e: unknown) {
       setConnecting(false);
       onError(e);
@@ -42,11 +51,13 @@ export function useProviderSignIn(
   useOAuthFlowComplete(
     provider,
     (msg) => {
+      const sameGrant = msg.status === OAuthStatus.SUCCESS && (msg.group ?? '') === (group ?? '');
+      if (msg.requester !== requester && !(listen && sameGrant)) return;
       setConnecting(false);
       if (msg.status === OAuthStatus.SUCCESS) onGranted();
       else onNotFinished?.();
     },
     listen ?? connecting,
   );
-  return { connecting, signIn };
+  return { connecting, signIn, cancel: () => setConnecting(false) };
 }

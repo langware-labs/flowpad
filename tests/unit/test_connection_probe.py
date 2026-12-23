@@ -46,7 +46,7 @@ def channel(monkeypatch):
     async def get_by_id(source_id):
         return state.row if source_id == SOURCE_ID else None
 
-    async def pushing(name, verb):
+    async def pushing(name, **_which):
         return SimpleNamespace(ingest_pushed=ingest_pushed)
 
     async def hub_call(method, entity_type, entity_id=None, action=None, *a, payload=None, **kw):

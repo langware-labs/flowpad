@@ -75,7 +75,7 @@ if TYPE_CHECKING:
     from flow_sdk.core.flow.models.webhook_flow_data import AgentHookData
     from flow_sdk.responses.response import ApiResponse
     from flow_sdk.schema.data_spec.mcp_spec import McpSpec
-    from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
+    from flow_sdk.transcript_analyzer.worker_status import StatusDetail, WorkerStatus
 
 
 # Per-line StreamReader limit shared by every JSONL CLI transport. Asyncio's
@@ -718,7 +718,7 @@ async def apply_worker_secret_env(env: dict[str, str], process: "AgenticProcess"
     This must only be called on spawn-time env dicts. It must not mutate
     AgentOptions.env_vars because those are persisted and rendered.
     """
-    from flow_sdk.builtin.credential_resolver import resolve_attached_secrets  # noqa: PLC0415
+    from flow_sdk.builtin.mcp_credentials import apply_credential_env  # noqa: PLC0415
 
     process.__dict__["_spawn_api_auth"] = None  # Failed/not-yet-bound, never reuse an older launch.
     process.resolved_llm_endpoint_typeid = None
@@ -728,10 +728,10 @@ async def apply_worker_secret_env(env: dict[str, str], process: "AgenticProcess"
     # Node attachment gates the worker too, not only the connector's commands.
     # None = nothing curated on this node, i.e. every declared variable. With no
     # project, only user-scope credentials apply. Values come from where the process's
-    # Deployment keeps them, else this computer.
-    for env_var, value in (await resolve_attached_secrets(project, process=process)).items():
-        # setdefault, not assignment: an explicitly-set env var wins.
-        env.setdefault(env_var, value.get_secret_value())
+    # Deployment keeps them, else this computer. An explicitly-set env var wins —
+    # except one an MCP server's ``${VAR}`` names: its credential (vault first) is
+    # the authority there. The CLI expands ``${VAR}``; no config file gets a value.
+    await apply_credential_env(env, project, process=process)
     if phone := await _agent_phone(process):
         env.setdefault(AGENT_PHONE_ENV, phone)
 
@@ -1849,14 +1849,10 @@ class WorkerDriver(Protocol):
     supports_process_mcp: bool
     process_hooks_use_assets: bool
     preassign_interactive_session_id: bool
-    # The byte sequence that INTERRUPTS an in-flight turn in this vendor's
-    # interactive TUI, leaving the session alive. Ctrl-C for claude/codex/copilot;
-    # opencode QUITS on a single Ctrl-C (measured on 1.18.16: the process exits
-    # and prints its ``opencode -s <id>`` resume hint), so cancelling a turn there
-    # destroyed the whole session instead of stopping generation. Escape is
-    # opencode's interrupt. Read via ``getattr`` with a Ctrl-C default, so a
-    # vendor that does not declare it keeps the historical behaviour.
-    pty_interrupt_sequence: bytes
+    # The key presses that INTERRUPT an in-flight turn in this vendor's interactive
+    # TUI and leave the session alive, each sent as its own write. Read via
+    # ``getattr``: a vendor that does not declare it gets one Ctrl-C.
+    pty_interrupt_sequence: tuple[bytes, ...]
     # True iff this vendor's interactive TUI submits a pasted prompt that ends
     # in ``\r`` (claude). False for TUIs that treat the trailing ``\r`` as
     # literal text and need a discrete Enter after the paste settles (copilot,
@@ -2074,6 +2070,10 @@ class WorkerDriver(Protocol):
 
     def tail_status(self, transcript_path: Path) -> "WorkerStatus":
         """Map the tail of the transcript to a WorkerStatus."""
+        ...
+
+    def status_detail(self, transcript_path: Path) -> "StatusDetail | None":
+        """What the CLI wrote about the newest turn's failure. What it means is ``turn_error``'s."""
         ...
 
     def has_resumable_session(self, process: "AgenticProcess") -> bool:

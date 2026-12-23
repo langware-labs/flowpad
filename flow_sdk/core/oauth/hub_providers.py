@@ -95,6 +95,10 @@ def _row_from_hub(item: dict[str, Any]) -> EnvVar | None:
     # A hub that predates scope groups sends none: the provider is one group, as before.
     if isinstance(groups, list):
         row.oauth_groups = [g for g in groups if isinstance(g, dict) and g.get("name") and g.get("credentials_name")]
+    accounts = item.get("oauth_accounts")
+    # A hub that predates accounts sends none: each group has the one token, as before.
+    if isinstance(accounts, list):
+        row.oauth_accounts = [a for a in accounts if isinstance(a, dict) and a.get("credentials_name")]
     return row
 
 
@@ -212,16 +216,15 @@ def union_providers(local: EntityEnvVars, hub: EntityEnvVars) -> EntityEnvVars:
     Its scopes move with it: the local list described the device app, while the
     Hub row carries the scopes its code-flow consent screen actually asks.
     """
-    from flow_sdk.core.oauth.provider_registry import local_provider_name, prefers_hub_flow  # noqa: PLC0415
+    from flow_sdk.core.oauth.provider_registry import prefers_hub_flow  # noqa: PLC0415
 
     by_name: dict[str, EnvVar] = {}
     for row in local.values:
         by_name[row.name.lower()] = row
     for row in hub.values:
-        # Keyed by OUR name: a hub row published under a registry entry's
-        # `hub_name` (`googledrive`) is that entry (`google`), so it merges onto
-        # the local row and keeps the local credential name below.
-        key = local_provider_name(row.name).lower()
+        # One name on both sides: a hub row merges onto the local row of that name, and keeps the local
+        # credential name below.
+        key = (row.name or "").strip().lower()
         existing = by_name.get(key)
         if existing is None:
             by_name[key] = row
@@ -238,8 +241,15 @@ def union_providers(local: EntityEnvVars, hub: EntityEnvVars) -> EntityEnvVars:
                     "oauth_scopes": list(row.oauth_scopes),
                     "oauth_verifiable": row.oauth_verifiable,
                     "oauth_protocol": row.oauth_protocol,
+                    "oauth_groups": list(row.oauth_groups or []),
+                    "oauth_accounts": list(row.oauth_accounts or []),
                 }
             )
         else:
             logger.debug("[oauth] hub provider %r shadowed by the local one", row.name)
+            # The scope groups are the hub's own: Gmail's and Calendar's sign-ins run there either way.
+            if row.oauth_groups:
+                by_name[key] = existing.model_copy(
+                    update={"oauth_groups": list(row.oauth_groups), "oauth_accounts": list(row.oauth_accounts or [])}
+                )
     return EntityEnvVars(values=[by_name[k] for k in sorted(by_name)])

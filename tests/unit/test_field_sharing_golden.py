@@ -257,6 +257,9 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 # A direct task invitation's receipt on THIS machine: never shared, never persisted.
                 "received_by",
                 "received_at",
+                # This machine's recap of the task, written for its reader, and the run working on one.
+                "recap",
+                "recap_call",
             ],
             BASE_LOCAL_ONLY,
             [
@@ -272,6 +275,8 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 "last_active_at",
                 "last_edited_at",
                 "private_context_entities_",
+                "recap",
+                "recap_call",
                 "shared_context_entities",
                 "ttl",
             ],
@@ -473,6 +478,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 "room",
                 "untrusted_count",
                 "blocked",
+                "sender_contact",
                 "started_at",
                 "ended_at",
                 "channel_provider",
@@ -517,6 +523,7 @@ HUB_READ_BY_TYPE: dict[str, set[str]] = {"Conversation": {"initiated_by", "membe
                 "room",
                 "untrusted_count",
                 "blocked",
+                "sender_contact",
                 "private_context_entities_",
                 "shared_context_entities",
             ],

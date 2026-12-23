@@ -97,7 +97,7 @@ placement gives it that store (`Agent.plan_deployment(environment)` →
 adopted here). Every write, delete, placement and token handed out is audited on the hub
 (`SecretEvent`: who, which deployment, which name, when — never a value).
 
-**Use mine** (`credential_service.use_mine`, `POST …/credentials/use-mine`,
+**Use mine** (`readiness.use_mine`, which copies through `credential_service.copy_mine`, `POST …/credentials/use-mine`,
 `flow credentials use-mine <deployment> [--name VAR]`) copies this computer's values into
 a deployment's store — by default what its agent needs and the store lacks (per variable:
 a value the store holds, such as the webhook URL the hub stored for the deployment, is never
@@ -223,7 +223,9 @@ A ref naming a vault the project does not declare is ignored; a name the chosen 
 
 An agent that lacks a secret in its environment reads it from there (the rule is in
 `instructions/common.md`): `flow secrets run NAME[,NAME] -- <command>` hands the values to that one
-command and saves nothing; `flow secrets active` says which vault is in use and prints its manager's
+command and saves nothing (a value stored here for the project is used first, then the vault: the one read,
+`credential_service.load`, that a data source's values also come through); `flow credentials load <credential>` prints which names a Credential gives and
+that command, never a value; `flow secrets active` says which vault is in use and prints its manager's
 own instructions (`agentic-assets/secret_manager/<name>/instructions.md`) — the same text a session
 gets in its system prompt at launch (the `SECRET_MANAGER` layer, `docs/agent/system-prompt-layers.md`). `flow secrets vault default
 <name>` names the project's default. `GET …/credentials/active?project_id=&target=<typeid>` is the same
@@ -244,10 +246,15 @@ refused (`flow secrets run` exits `sealed`, naming `flow secrets open`).
 
 **One holder per instance.** A manager's sign-in can belong to the process session that asked for it
 (1Password's CLI does this), so every call to a manager is made by the instance's backend: status, open,
-close, and the read behind `flow secrets run` (`POST …/credentials/vault-read {names}` — the ONE route that
-answers values; everything else answers names). A wizard's commands stay in the session that runs the
+close, and the read behind `flow secrets run` (`POST …/credentials/vault-read {names}`; every other
+vault route answers names). A wizard's commands stay in the session that runs the
 wizard (`flow_sdk/core/compute/exec.py`), so its steps share one sign-in. Still its own session:
 `flow secrets setup` typed in a terminal, which runs its wizard in that terminal.
+
+**Who may read a stored value.** Two routes answer one: `vault-read`, and a connection's token
+(`GET …/oauth/<provider>/token`). Both answer only a caller on this machine: the CLI, the SDK, an agent
+(`page_state.machine_only`). A page shown in Flowpad, and the app's own window, get a 403: they run with a key
+every other `/api` route accepts.
 
 The `gcp` manager reads this machine's Google **application default** credentials (`gcloud auth
 application-default login`), not the person's own `gcloud` login, so closing it

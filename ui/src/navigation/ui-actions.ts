@@ -15,9 +15,11 @@
 
 import { useEffect, useRef } from 'react';
 
-import { dataContext } from '@sdk';
+import { dataContext, WorkerMode } from '@sdk';
+import { askTransport } from '@sdk/process/transport/transport-controller';
 import { openSetupWizard } from '@src/components/setup-incomplete/open-setup-wizard';
-import { ViewMode } from '@src/contexts/view-mode-context';
+import { sessionIdForDock, ViewMode } from '@src/contexts/view-mode-context';
+import { vibeSessionIdForDock } from './tab-hosts';
 import type { NavigationActions } from '@src/navigation/NavigationActions';
 import { openNewChatOrExplain } from '@src/navigation/open-new-chat';
 import { tryParseDock } from '@src/navigation/try-parse-dock';
@@ -89,12 +91,14 @@ const hosted =
 
 /** Switch to the terminal mode (URL-first; Vibe goes through `enterVibeHere`). ``ViewMode`` is read when the
  *  action runs -- this module loads inside an import cycle with the view-mode context. */
-const switchToTerminal = (h: UiActionHost) =>
-  h.navigation.openDock(
-    h.navigation.here.withViewMode(ViewMode.Advanced),
-    undefined,
-    { viewModeSwitch: true },
-  );
+const switchToTerminal = (h: UiActionHost) => {
+  const dock = h.navigation.here;
+  const host = vibeSessionIdForDock(dock);
+  if (host) return askTransport(host, WorkerMode.Interactive);
+  const processId = sessionIdForDock(dock);
+  if (processId) return h.navigation.switchSessionSurface(processId, ViewMode.Advanced);
+  h.navigation.openDock(dock.withViewMode(ViewMode.Advanced), undefined, { viewModeSwitch: true });
+};
 
 /** Actions whose dialog or menu lives in a mounted component: `{id: the screen hosting it}`. */
 const HOSTS: Record<string, string | null> = {

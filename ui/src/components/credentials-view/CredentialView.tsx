@@ -1,3 +1,4 @@
+import { ConnectButton } from '@src/components/oauth/ConnectButton';
 import { useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { AlertTriangle, Check, CircleDashed, ExternalLink, Pencil, Trash2 } from 'lucide-react';
@@ -45,8 +46,10 @@ export function CredentialView({ typeid, onGone }: { typeid: string; onGone: () 
   }
 
   const source = row.source;
-  // An unset member of the either-or group is a warning only while NO member is set.
-  const groupMet = groupSatisfied(source.vars, source.setup_choice);
+  // An unset member of the either-or group is a warning only while its sign-in is unmet. The backend's verdict
+  // (`signin`, from `satisfied_method`) decides when the Credential has sign-in methods; the screen recomputes nothing.
+  const hasMethods = (source.methods?.length ?? 0) > 0;
+  const groupMet = source.signin ? source.signin.met : groupSatisfied(source.vars, source.setup_choice);
   // How one variable stands — whole phrases, so a translation orders its own words.
   const words = { in: t`signed in`, out: t`not signed in`, set: t`set`, unset: t`optional · not set`, missing: t`missing` };
   const oneOfWords = { ...words, in: t`one of · signed in`, out: t`one of · not signed in`, set: t`one of · set`, unset: t`one of · not set` };
@@ -176,21 +179,60 @@ export function CredentialView({ typeid, onGone }: { typeid: string; onGone: () 
           />
         )}
 
+        {/* One card per sign-in method: any one met is enough. The verdict is the backend's (`signin`). */}
+        {(source.methods?.length ?? 0) > 0 && (
+          <section aria-labelledby="credential-methods">
+            <h2 id="credential-methods" className="mb-2 text-[13px] font-semibold">
+              <Trans>Ways to sign in</Trans>
+            </h2>
+            <ul className="flex flex-col gap-2" data-testid="credential-methods">
+              {source.methods!.map((m) => {
+                const met = source.signin?.met && source.signin.method === m.name;
+                return (
+                  <li key={m.name} className="flex items-start gap-3 rounded-md border px-3 py-2" data-testid={`credential-method-${m.name}`} data-met={met || undefined}>
+                    {met ? <Check className="mt-0.5 h-4 w-4 shrink-0 text-green-600" /> : <CircleDashed className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 text-sm font-medium">
+                        {m.label}
+                        {m.recommended && <span className="rounded-full border px-2 text-xs font-normal text-muted-foreground"><Trans>Recommended</Trans></span>}
+                      </div>
+                      {m.hint && <div className="text-xs text-muted-foreground">{m.hint}</div>}
+                      {m.vars.length > 0 && <div className="mt-1 font-mono text-xs text-muted-foreground">{m.vars.join(', ')}</div>}
+                    </div>
+                    {m.connection && !met && (
+                      <ConnectButton
+                        provider={m.connection.provider}
+                        group={m.connection.group || undefined}
+                        size="sm"
+                        testId={`credential-method-connect-${m.name}`}
+                        onGranted={() => void refresh()}
+                        onError={(e) => notify.error({ title: t`Could not connect ${m.label}`, message: errorMessage(e, t`It failed.`) })}
+                      />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+
         <section aria-labelledby="credential-vars">
           <h2 id="credential-vars" className="mb-2 text-[13px] font-semibold">
             <Trans>Variables</Trans>
           </h2>
           <ul className="divide-y rounded-md border" data-testid="credential-child-vars">
             {source.vars.map((v) => {
-              const oneOf = v.required === CredentialRequirement.ONE_OF;
+              // With method cards above, a variable is just a variable: the either-or lives in the cards.
+              const oneOf = !hasMethods && v.required === CredentialRequirement.ONE_OF;
+              const member = v.required === CredentialRequirement.ONE_OF;
               // Nothing is stored for a sign-in: a tool's own (`cli`) or a grant the connection holds (`oauth`).
               const signIn = !holdsValue(v);
-              const word = signIn ? (v.present ? 'in' : 'out') : v.present ? 'set' : oneOf || !isRequired(v) ? 'unset' : 'missing';
+              const word = signIn ? (v.present ? 'in' : 'out') : v.present ? 'set' : member || !isRequired(v) ? 'unset' : 'missing';
               return (
               <li key={v.env_var} className="flex items-center gap-3 px-3 py-2" data-testid={`credential-var-${v.env_var}`} data-present={v.present || undefined}>
                 {v.present ? (
                   <Check className="h-4 w-4 shrink-0 text-green-600" />
-                ) : isRequired(v) || (oneOf && !groupMet) ? (
+                ) : isRequired(v) || (member && !groupMet) ? (
                   <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" data-testid={`credential-var-alert-${v.env_var}`} />
                 ) : (
                   <CircleDashed className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -198,7 +240,7 @@ export function CredentialView({ typeid, onGone }: { typeid: string; onGone: () 
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-[13px]">{v.env_var}</span>
-                    <RequirementChip required={v.required} testId={`credential-var-required-${v.env_var}`} />
+                    {!(hasMethods && member) && <RequirementChip required={v.required} testId={`credential-var-required-${v.env_var}`} />}
                   </div>
                   {v.label && v.label !== v.env_var && <div className="text-xs text-muted-foreground">{v.label}</div>}
                   {/* Nothing is stored for a cli variable: what there is to show is how to sign in. */}

@@ -5,4 +5,4 @@ description: "Every component involved in connections, credentials and scopes, f
 format: component_tree
 session: edf96917-a6e7-4982-aec7-8b8038e43372
 ---
-Component tree behind docs/connections.md (blocks connections.connector, connections.project, connections.source). Notes cite file:line; "breaks" marks a statement issue.
+Component tree behind docs/connections.md (blocks connections.connector, connections.credential, connections.declare). Notes cite file:line; "breaks" marks a statement issue.

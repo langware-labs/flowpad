@@ -15,6 +15,7 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlencode
 
@@ -96,6 +97,11 @@ def _credentials(token):
     return resolve
 
 
+async def _own_app(_row):
+    """The person's own Slack app's token, pasted: no Flowpad sign-in behind it."""
+    return ResolvedSecrets(shape=AuthShape.SECRETS, choice="app", values={"SLACK_USER_TOKEN": SecretStr("xoxp-own")})
+
+
 @pytest.fixture(autouse=True)
 def _a_token(monkeypatch):
     monkeypatch.setattr(DataDriver.loaded("slack"), "credentials_for", _credentials("xoxp-test"))
@@ -142,7 +148,7 @@ class _FakeSlack:
     me = "UBOT"
 
     def __init__(self):
-        self.clock = 300.0
+        self.micros = 300_000_000
         self.channels = {
             "C1": [
                 _message("100.000100", "root"),
@@ -162,8 +168,9 @@ class _FakeSlack:
     def fresh_ts(self) -> str:
         """A ts later than every one handed out so far and never behind the wall clock, so a
         message written now lands after a resume cursor taken a moment ago."""
-        self.clock = max(time.time(), self.clock + 0.000001)
-        return f"{self.clock:.6f}"
+        # Whole microseconds: a float second this large loses the last digit, and two messages got one ts.
+        self.micros = max(int(time.time() * 1_000_000), self.micros + 1)
+        return f"{self.micros // 1_000_000}.{self.micros % 1_000_000:06d}"
 
     def arrive(
         self,
@@ -801,11 +808,15 @@ async def test_verify_names_a_channel_still_waiting_on_an_invite(serve):
     assert not verdict.refused  # the token is fine: an invite is owed, not a new token
 
 
-async def test_verify_separates_a_missing_scope_from_a_missing_invite(serve):
-    serve([{"ok": False, "error": "missing_scope"}])
-    verdict = await DataDriver.loaded("slack").verify(_source())
-    assert verdict.ready is False and verdict.pending == () and "channels:history" in verdict.detail
-    assert verdict.refused
+async def test_verify_separates_a_missing_scope_from_a_missing_invite(serve, monkeypatch):
+    serve([{"ok": False, "error": "missing_scope", "needed": "channels:history"}])
+    signed_in = await DataDriver.loaded("slack").verify(_source())
+    assert signed_in.ready is False and signed_in.pending == () and signed_in.refused
+    assert "Sign in to Slack again" in signed_in.detail and "(channels:history)" in signed_in.detail
+
+    monkeypatch.setattr(DataDriver.loaded("slack"), "credentials_for", _own_app)
+    own_app = await DataDriver.loaded("slack").verify(_source())
+    assert own_app.refused and "an admin has to add it" in own_app.detail and "Sign in" not in own_app.detail
 
 
 async def test_verify_of_everything_needs_a_persons_token_not_a_bots(serve):
@@ -831,11 +842,18 @@ async def test_verify_of_everything_names_the_missing_scopes_and_the_person_it_r
     source.config = {"base_url": BASE}
     refused = await DataDriver.loaded("slack").verify(source)
     ready = await DataDriver.loaded("slack").verify(source)
-    assert (
-        refused.ready is False and refused.refused and "im:history" in refused.detail and "reinstall" in refused.detail
-    )
+    assert refused.ready is False and refused.refused and "Sign in to Slack again" in refused.detail
+    assert "reinstall" not in refused.detail, "a Flowpad sign-in has no app of the person's to reinstall"
     assert ready.ready is True and "@eran" in ready.detail and "DMs" in ready.detail
     assert [r.split("?")[0] for r in slack.requests] == ["/auth.test", "/users.conversations"] * 2
+
+
+def test_the_sign_in_and_the_persons_own_app_ask_for_the_same_scopes():
+    """One list: what the Slack sign-in asks the hub for is what the person's own app is created with."""
+    credential = json.loads((Path(slack_source.__file__).parent / slack_source.CREDENTIAL_FILE).read_text())
+    declared = credential["signin_methods"]["signin"]["connection"]["scopes"]
+    assert declared and tuple(declared) == slack_source.USER_SCOPES
+    assert slack_source.manifest("https://x.test/hook")["oauth_config"]["scopes"]["user"] == declared
 
 
 # ── send ─────────────────────────────────────────────────────────────────────
@@ -1909,3 +1927,12 @@ async def test_a_reply_to_the_agents_top_level_message_reuses_the_ap_that_wrote_
         "the reply to the agent's message got another AP than the one that wrote it"
     )
     assert len(rows.created) == 1, "a fresh AP was asked for the reply to the agent's message"
+
+
+async def test_a_refused_sign_in_is_said_as_reconnect_slack_and_a_pasted_token_as_its_credential():
+    from flow_sdk.sources.errors import AccessDenied, SignInRefused
+
+    module = sys.modules[(await DataDriver.find("slack")).cls.__module__]
+    signed_in = module._refusal("token_revoked", "#general", True)
+    assert isinstance(signed_in, SignInRefused) and signed_in.connection.provider == "slack"
+    assert type(module._refusal("token_revoked", "#general")) is AccessDenied

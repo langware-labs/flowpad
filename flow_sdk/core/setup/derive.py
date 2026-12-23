@@ -104,7 +104,7 @@ class ProjectTree:
 
     async def _driver(self, provider: str) -> Any:
         """A driver once per tree, however many sources run it."""
-        from flow_sdk.builtin.readiness import driver_of  # noqa: PLC0415
+        from flow_sdk.builtin.source_requirements import driver_of  # noqa: PLC0415
 
         if provider not in self._drivers:
             self._drivers[provider] = await driver_of(provider)
@@ -239,12 +239,11 @@ class ProjectTree:
         return node_id
 
     def _connection_needs(self, req) -> tuple[str, ...]:
-        """What a connection itself needs, as nodes below it: the project's credential for the provider
-        (installed from the catalog when missing), which needs the provider's sign-in to exist here or on
-        the hub. Each is set up before the one above it — a sign-in never starts for a provider nobody has."""
+        """What a connection itself needs, as nodes below it: the provider's sign-in offers the scope group it is
+        asked for, which needs the provider's sign-in to exist here or on the hub. Each is checked before the one
+        above it — a sign-in never starts for a provider nobody has. No Credential is installed for it."""
         provider = req.provider or req.name
         title = req.title or provider
-        scopes = ",".join(req.scopes)
 
         def step(node_id: str, label: str, which: str, children: tuple[str, ...] = ()) -> str:
             if node_id not in self.nodes:
@@ -263,9 +262,9 @@ class ProjectTree:
         available = step(f"provider:{provider}", f"{title} sign-in service", f"provider:{provider}")
         return (
             step(
-                f"oauth-credential:{provider}",
-                f"{title} credential",
-                f"credential:{provider}:{self.pid}:{scopes}",
+                f"group:{provider}:{req.group}",
+                f"{title} {req.group} access" if req.group else f"{title} access",
+                f"group:{provider}:{req.group}",
                 (available,),
             ),
         )
@@ -465,6 +464,59 @@ class ProjectTree:
             name = subject.split(":", 1)[1]
             return [str(s.typeid) for s in sources if str(s.name) == name or Path(str(s.asset_ref or "")).name == name]
         return [subject]
+
+
+class SourceTree(ProjectTree):
+    """The setup tree of ONE source no project holds (saved for Me): its sign-in, then its Verify. It is not a
+    node of any project's tree, so nothing about a project is derived or declared for it."""
+
+    def __init__(self, source: Any):
+        from types import SimpleNamespace  # noqa: PLC0415
+
+        super().__init__(SimpleNamespace(id="", name=""), connect_here=False)
+        self.source = source
+        self.root = str(source.typeid)
+
+    async def load(self) -> "SourceTree":
+        from flow_sdk.builtin.credential_service import _provider_title  # noqa: PLC0415
+        from flow_sdk.builtin.source_requirements import (  # noqa: PLC0415
+            connection_of,
+            credential_sign_in,
+            requirements_of_source,
+        )
+        from flow_sdk.schema.data_spec.project_setup_spec import (  # noqa: PLC0415
+            REQUIREMENT_PACK,
+            SetupRequirementSpec,
+        )
+
+        auth = getattr(await self._driver(self.source.provider or ""), "auth", None)
+        provider = str(getattr(auth, "connector", "") or "")
+        group, scopes = str(getattr(auth, "group", "") or ""), {}
+        # A driver that names a Credential (Gmail): the connection that Credential offers to sign in with.
+        if not provider and (way := await credential_sign_in(self.source)) is not None:
+            provider, group, scopes = way[0], way[1], dict.fromkeys(way[2])
+        needs = []
+        if provider:
+            from flow_sdk.schema.data_spec.requirement_spec import (  # noqa: PLC0415
+                REQUIREMENT_CONNECTION,
+                RequirementSpec,
+            )
+
+            grants = [g for r in await requirements_of_source(self.source) if (g := connection_of(r)) is not None]
+            scopes = scopes or dict.fromkeys(s for name, wanted in grants if name == provider for s in wanted)
+            req = SetupRequirementSpec(
+                kind=REQUIREMENT_PACK,
+                credential_kind="oauth",
+                name=provider,
+                requirement=RequirementSpec(
+                    kind=REQUIREMENT_CONNECTION, name=provider, group=group, scopes=list(scopes)
+                ),
+                title=await _provider_title(provider),
+                used_by=[str(self.source.name or self.source.provider)],
+            )
+            needs = [self._requirement_node(req)]
+        await self._source_node(self.source, needs)
+        return self
 
 
 def skip_detail(mark) -> str:

@@ -12,7 +12,7 @@ signal — a caller must never read it as "nothing changed".
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 if TYPE_CHECKING:  # pragma: no cover
     from flow_sdk.sources.values.origin import CloudOrigin
@@ -42,6 +42,22 @@ class SourceError(Exception):
 
 class AccessDenied(SourceError, PermissionError):
     """The source refused access to the resource or operation."""
+
+
+class SignInRefused(AccessDenied):
+    """The sign-in itself is refused — revoked, expired past refresh, short of a scope — so only reconnecting
+    fixes it. Not "no access to this item" (:class:`AccessDenied`). Names what to reconnect: the connection
+    (with the scopes it lacks) or the Credential."""
+
+    code = "sign_in_refused"
+
+    def __init__(
+        self, message: str = "", *, connection: Any = None, credential: str = "", missing_scopes: tuple = (), **kw
+    ) -> None:
+        super().__init__(message, **kw)
+        self.connection = connection  # a ConnectionRef
+        self.credential = credential
+        self.missing_scopes = tuple(missing_scopes)
 
 
 class SourceUnavailable(SourceError, ConnectionError):
@@ -104,6 +120,17 @@ class AccountChanged(Rejected):
         super().__init__(message or f"signed in as {found}; this channel reads {expected}", **kw)
         self.expected = expected
         self.found = found
+
+
+class AccountShared(Rejected):
+    """Another channel of the same owner already reads this account: nothing this one read is used, so no
+    message is ingested twice."""
+
+    code = "account_shared"
+
+    def __init__(self, message: str = "", *, account: str = "", **kw) -> None:
+        super().__init__(message or f"another channel already reads {account}", **kw)
+        self.account = account
 
 
 #: The family members a person must act on: refused access, a missing resource, an unsupported operation, a rejected

@@ -27,6 +27,7 @@ Order (each layer present only when its scope applies and it has text):
 from __future__ import annotations
 
 import logging
+import re
 from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -182,10 +183,12 @@ async def compose_layers(
 _BROWSER_WHY = {
     "user": "the user chose it for this session",
     "launch": "this launch names it",
+    "tab": "this session was given a tab there",
     "selected": "the browser selected on this computer",
 }
-#: Why a session has none (``BrowserLaunch.reason``), and the one thing to hand the user.
-_NO_BROWSER = {
+#: Why a session has none (``BrowserLaunch.reason``), and the one thing to hand the user. ``None``: say nothing.
+_NO_BROWSER: dict[str, tuple[str, str] | None] = {
+    "control_off": None,
     "nothing_selected": (
         "none is selected on this computer",
         "`! flow browser setup` opens the browser they used last so they can name it; naming it selects it.",
@@ -205,19 +208,35 @@ _NO_BROWSER = {
 }
 
 
+def _browser_parts() -> dict[str, str]:
+    """``instructions/browser_control.md`` by part (``<!-- part: name -->``): the ONE file a session is
+    told about browsers from."""
+    parts = re.split(r"^<!-- part: (\w+) -->$", shipped_layer("browser_control"), flags=re.MULTILINE)
+    return {name: text.strip() for name, text in zip(parts[1::2], parts[2::2])}
+
+
 def browser_layer(launch: "BrowserLaunch") -> str:
-    """The ``BROWSER`` layer: the session's browser by name and id, the rules for it, then its
-    driver's own lines — or, with no browser, why and the one thing to hand the user."""
+    """The ``BROWSER`` layer, from ``instructions/browser_control.md``: the session's browser by name and
+    id, its tools and the commands for it — or, with no browser, why and the one thing to hand the user.
+    Nothing when browser control is off (``reason: control_off``): that session is told nothing about browsers."""
     from flow_sdk.core import browser_drivers  # noqa: PLC0415
     from flow_sdk.utils.templates import fill  # noqa: PLC0415
 
+    if not (parts := _browser_parts()):  # no shipped file: nothing to say
+        return ""
     if not launch.browser:
-        why, way = _NO_BROWSER.get(launch.reason, _NO_BROWSER["nothing_selected"])
+        if (told := _NO_BROWSER.get(launch.reason, _NO_BROWSER["nothing_selected"])) is None:
+            return ""
         values = {"asked": launch.asked, "name": launch.name or launch.asked, "worker": launch.worker}
-        return fill(shipped_layer("browser_none"), {"why": fill(why, values), "way": fill(way, values)})
-    rules = fill(shipped_layer("browser"), {"name": launch.name or launch.browser, "id": launch.browser,
-                                             "why": _BROWSER_WHY.get(launch.source, _BROWSER_WHY["selected"])})
-    return "\n\n".join(part for part in (rules, browser_drivers.instructions_for(launch.kind)) if part)
+        return fill(parts["none"], {"why": fill(told[0], values), "way": fill(told[1], values)})
+    spec = browser_drivers.get(launch.kind)
+    return fill(parts["browser"], {
+        "name": launch.name or launch.browser, "id": launch.browser,
+        "why": _BROWSER_WHY.get(launch.source, _BROWSER_WHY["selected"]),
+        "about": spec.about.strip() if spec else "",
+        "tools": " / ".join(f"{prefix}*" for prefix in (spec.tool_prefixes if spec else [])) or launch.kind,
+        "tab": parts["tab_managed" if spec is not None and spec.managed else "tab_own"],
+    })
 
 
 def subject_layer(target: str | None) -> str:

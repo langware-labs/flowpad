@@ -5,7 +5,8 @@ stands NOW and what the person could do next.
 The prompt may also carry `<status>` — the session's status now — and `<failure>`, what
 stopped it. Trust them over the digest: `waiting.question` the worker asked a question;
 `waiting.plan` its plan waits for approval; `ready.done` the turn finished;
-`ready.interrupted` the turn was stopped before it finished; `error.turn…` the turn failed;
+`ready.interrupted…` the turn was cut before it finished (`.user` the person stopped it,
+`.app_closed` Flowpad was closed, `.process_closed` the worker was ended from outside); `error.turn…` the turn failed;
 any other `error…` the worker is not running (it crashed or could not start). With a
 failure, say what failed in plain words and suggest what gets it going again. The digest
 can be empty when the worker never started.

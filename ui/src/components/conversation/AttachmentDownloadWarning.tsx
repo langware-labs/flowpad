@@ -64,7 +64,6 @@ function CopyableValue({ value, title, testId }: { value: string; title: string;
       testId={testId}
       className="max-w-full items-start gap-1 text-start hover:text-foreground"
       iconClassName="mt-0.5 h-3 w-3 opacity-40"
-      copiedIconClassName="text-emerald-500 opacity-100"
     >
       <span className="min-w-0 break-all font-mono">{value}</span>
     </CopyButton>

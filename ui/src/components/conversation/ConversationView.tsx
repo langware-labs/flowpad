@@ -9,7 +9,7 @@ import { SteerLine } from './SteerLine';
 import { HelpRequestBar } from '@src/components/help/help-request';
 import { TicketClosedBar } from './TicketClosedBar';
 import { useLingui } from '@lingui/react/macro';
-import { CheckCircle2, LifeBuoy, RefreshCw, RotateCcw } from 'lucide-react';
+import { LifeBuoy, RefreshCw } from 'lucide-react';
 import {
   isHubHeld,
   ticketMessagesFromHub,
@@ -63,11 +63,11 @@ const isLineKind = (kind: unknown) =>
   kind === FlowMessageKind.SEALED_NOTE ||
   HUB_ONLY_KINDS.has(String(kind));
 import { claimTabSwitchReady, sinceTabSwitch } from '@src/navigation/tab-switch-state';
-import { useAuth, useEntitiesQuery, useEntity, useOnTag, useProject } from '@sdk/react/hooks';
+import { useAuth, useCloudStatus, useEntitiesQuery, useEntity, useOnTag, useProject } from '@sdk/react/hooks';
 import type { FlowEvent } from '@sdk/tags/EventBus';
 import type { ITask, TaskableMessage } from '@sdk/entities/task';
 import { isClosedConversation, isHelpdeskKind, type ConversationParticipant } from '@sdk/entities/conversation';
-import { conversationFacets, type TicketState } from './conversation-category';
+import { conversationSenderId, conversationFacets, type TicketState } from './conversation-category';
 import { TicketStatusControl } from './TicketStatusControl';
 import {
   replyPickedUp,
@@ -91,7 +91,9 @@ import { attachmentFileName, messageSummary } from './ChannelMessageExtras';
 import { SessionEventLine } from './SessionEventLine';
 import { SessionCard } from './SessionCard';
 import { PromptRequestAnswerContext } from './attachment-actions';
-import { MessageComposer } from './MessageComposer';
+import { FileDropZone } from './file-drop';
+import { LatestScroll } from './LatestScroll';
+import { answeredMessageId, MessageComposer } from './MessageComposer';
 import { ConversationActions, ConversationEndedLine } from './ConversationActions';
 import { useImplementPlan } from './useImplementPlan';
 import { useLocalUser } from './useLocalUser';
@@ -152,7 +154,8 @@ import { useCloudLoginGate } from '@src/hooks/use-cloud-login-gate';
 import { notify } from '@src/notifications';
 import type { WorkerType } from './conversation-session-constants';
 import { buildConversationStatusPrompt, buildMessageStartPrompt, withLiveSessionNote } from './prompt-building';
-import { detachMessageFromSession, useConversationSession } from './useConversationSession';
+import { detachMessageFromSession, startAutomateSession, useConversationSession } from './useConversationSession';
+import { usePrimaryWorkerType } from '@src/components/terminal/openers/useLastWorkerType';
 import { applyProjectToConversation } from './apply-project-choice';
 import type { ConversationProject } from './useConversationProject';
 import { useIsMobile } from '@src/hooks/use-mobile';
@@ -185,6 +188,8 @@ interface ConversationViewProps {
   onThreadNavigate?: (threadId: string | null) => void;
   /** Restrict this view and every mutation to one Agent's formal stream inbox. */
   agentId?: string | null;
+  /** Told which message the composer answers (null: the newest). Must be stable. */
+  onAnsweringChange?: (messageId: string | null) => void;
   /** Drawn as one side of a page that holds two conversations on one timeline (a help-desk ticket and its
    *  team conversation): the host places every feed item and owns where the controls and the composer go. */
   embed?: ConversationEmbed | null;
@@ -207,10 +212,12 @@ export interface ConversationEmbed {
   place: (key: string) => CSSProperties | undefined;
   /** This side's feed, reported whenever it changes. Must be stable. */
   onFeed: (feed: EmbeddedFeed) => void;
-  /** Where this side's controls row (ticket status, refresh) is drawn; null hides it. */
+  /** Where this side's controls (a live-session banner, the conversation's own actions) are drawn; null hides them. */
   controlsSlot: HTMLElement | null;
-  /** Where the ticket's status is drawn instead of in the controls row (the page header, before the title). */
-  statusSlot?: HTMLElement | null;
+  /** Where the ticket's toolbar (status, pick up, refresh) is drawn (the ticket page's Team header); null hides it. */
+  toolbarSlot?: HTMLElement | null;
+  /** The viewer owns the ticket's desk: they may close a ticket another staffer holds. */
+  deskOwner?: boolean;
   /** A ticket's reply box waits for its state: what it says while not picked up / closed (it is disabled then). */
   locked?: { unpicked: string; closed: string };
   /** Where this side's composer, and the lines that belong with it, are drawn. */
@@ -244,6 +251,7 @@ export function ConversationView({
   threadId,
   onThreadNavigate,
   agentId,
+  onAnsweringChange,
   embed,
 }: ConversationViewProps) {
   const { t } = useLingui();
@@ -618,7 +626,11 @@ export function ConversationView({
   const handledKeys = useHandledKeys(answered ? conversation?.channel_source_id : null);
   // The sessions automations started on this conversation's messages (one live query): the chip on each
   // message, and the lifecycle line's handling / didn't-finish states.
-  const { automation: automationSessions, manual: manualSessions } = useMessageSessions(conversationId);
+  const {
+    automation: automationSessions,
+    manual: manualSessions,
+    automate: automateSessions,
+  } = useMessageSessions(conversationId);
   // X on a message's session chip. Removing the conversation's last session un-files it from its project: the
   // next launch picks one again. A conversation from a remote project keeps it — its mapping would file it there again.
   const detachSession = useCallback(
@@ -644,17 +656,13 @@ export function ConversationView({
     const all = lifecyclesOf(ordered, handledKeys, automationSessions);
     return answered ? all : onlyWithSessions(all, automationSessions);
   }, [answered, orderedItems, messagesById, handledKeys, automationSessions]);
-  // "Automate messages like this": the builder, prefilled with this channel and this message. URL-first.
+  // "Automate messages like this": a background session builds it; the page stays on the conversation.
+  const automateWorker = usePrimaryWorkerType();
   const handleAutomate = useCallback(
-    (fm: FlowMessage) =>
-      dockNavigation.openDock(
-        DockPointer.forAutomations({
-          creating: 'message',
-          source: conversation?.channel_source_id ?? null,
-          message: fm.id ?? null,
-        }),
-      ),
-    [dockNavigation, conversation?.channel_source_id],
+    async (messageId: string, request: string) => {
+      if (conversation) await startAutomateSession({ conversation, messageId, worker: automateWorker, request });
+    },
+    [conversation, automateWorker],
   );
   const quotedFor = (fm: FlowMessage | null) => {
     if (!fm?.reply_to_id) return null;
@@ -977,6 +985,8 @@ export function ConversationView({
       .find((it) => it.kind === ConversationItemKind.POINTER && itemThreadId(it, getFm) === threadId);
     return { title, answerId: newest?.kind === ConversationItemKind.POINTER ? newest.messageId : null };
   }, [threadId, currentThread, channel, channelSpec?.quotes, orderedItems, messagesById]);
+  const answeringId = answeredMessageId(replyTo, threadTarget);
+  useEffect(() => onAnsweringChange?.(answeringId), [answeringId, onAnsweringChange]);
 
   // One row of the feed — a normal bubble or a draft bubble. A stray
   // kind=session_event row (a lifecycle line whose session the feed could not
@@ -1101,7 +1111,8 @@ export function ConversationView({
           showEmailHeaders={!!agentId}
           channelTraits={channelTraits}
           lifecycle={lifecycles?.get(id) ?? null}
-          onAutomate={conversation?.channel_source_id ? handleAutomate : undefined}
+          onAutomate={!mobile && conversation && dataContext.caps.localFiles ? handleAutomate : undefined}
+          automateSession={automateSessions.get(id) ?? null}
           automationSession={automationSessions.get(id) ?? null}
           session={manualSessions.get(id) ?? null}
           onDetachSession={detachSession}
@@ -1291,7 +1302,7 @@ export function ConversationView({
   // message; a sender, their own while it is fresh. The per-bubble sender check is done
   // inside FlowMessageBubble — this only supplies the owner half of the gate.
   const { cloudUser } = useAuth();
-  const cloudUserId = cloudUser?.id ?? null;
+  const cloudUserId = conversationSenderId(cloudUser?.id, useCloudStatus().login.user);
   const taskPeople = useMemo(
     () => ({ members: participants ?? [], me: myEmail, cloudUserId, sourceBacked: !!channel }),
     [participants, myEmail, cloudUserId, channel],
@@ -1431,17 +1442,18 @@ export function ConversationView({
   const [settling, setSettling] = useState(false);
   const isClosed = isClosedConversation(conversation?.status);
 
-  const handleSettle = useCallback(async () => {
+  /** The asker reopens their closed ticket from its bar; the desk's staff move a ticket from its status button. */
+  const handleReopen = useCallback(async () => {
     setSettling(true);
     try {
-      await settleTicket(conversationId, isClosed ? 'reopen' : 'close');
+      await settleTicket(conversationId, 'reopen');
       await handleRefresh();
     } catch (err) {
-      console.error('[conversation] settle failed', conversationId, err);
+      console.error('[conversation] reopen failed', conversationId, err);
     } finally {
       setSettling(false);
     }
-  }, [conversationId, isClosed, handleRefresh]);
+  }, [conversationId, handleRefresh]);
   // The asker of a closed ticket: who closed it (the desk by its name, else the asker) and when.
   const closedEvent = lastTicketEventId ? messagesById.get(lastTicketEventId) : undefined;
   const closedNotice =
@@ -1572,10 +1584,39 @@ export function ConversationView({
     <TicketStatusControl
       ticket={ticket}
       mine={isParticipant}
+      deskOwner={!!embed?.deskOwner}
       busy={settling}
       onChoose={(target) => void handleStatus(target)}
     />
   ) : null;
+  /** The one place a ticket is managed from: its status, a quick pick up, and refresh. */
+  const toolbar = (
+    <>
+      {statusControl}
+      {canPickup && !isClosed && (
+        <button
+          type="button"
+          onClick={() => void handlePickup()}
+          disabled={pickingUp}
+          title={t`Join this support ticket. Replying picks it up too.`}
+          data-testid="pickup-conversation-button"
+          className={`${ticketActionClassName} border-transparent bg-primary text-primary-foreground shadow-sm hover:bg-primary/90`}
+        >
+          <LifeBuoy className="h-4 w-4" />
+          {pickingUp ? <Trans>Picking up…</Trans> : <Trans>Pick up</Trans>}
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => void handleRefresh()}
+        title={channel ? t`Refresh (checks the channel for new messages)` : t`Refresh (pulls from hub)`}
+        data-testid="refresh-conversation-button"
+        className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      >
+        <RefreshCw className={`h-4 w-4 ${hubSyncing ? 'animate-spin' : ''}`} />
+      </button>
+    </>
+  );
   const controls = (
     <>
       {drivenNode && (
@@ -1594,48 +1635,12 @@ export function ConversationView({
           onDone={() => void handleRefresh()}
         />
       )}
-      <div className="flex items-center justify-end gap-2">
-        {embed ? statusControl && embed.statusSlot && createPortal(statusControl, embed.statusSlot) : statusControl}
-        {canPickup && !isClosed && (
-          <button
-            type="button"
-            onClick={() => void handlePickup()}
-            disabled={pickingUp}
-            title={t`Join this support ticket. Replying picks it up too.`}
-            data-testid="pickup-conversation-button"
-            className={`${ticketActionClassName} border-transparent bg-primary text-primary-foreground shadow-sm hover:bg-primary/90`}
-          >
-            <LifeBuoy className="h-4 w-4" />
-            {pickingUp ? <Trans>Picking up…</Trans> : <Trans>Pick up</Trans>}
-          </button>
-        )}
-        {canSettle && (isClosed || !canPickup) && (
-          <button
-            type="button"
-            onClick={() => void handleSettle()}
-            disabled={settling}
-            title={isClosed ? t`Reopen this ticket` : t`Mark this ticket answered and take it off the desk's queue`}
-            data-testid="settle-conversation-button"
-            className={`${ticketActionClassName} ${
-              isClosed
-                ? 'border-violet-500/40 bg-violet-500/15 text-violet-600 hover:bg-violet-500/25 dark:text-violet-400'
-                : 'border-transparent bg-emerald-600 text-white shadow-sm hover:bg-emerald-500'
-            }`}
-          >
-            {isClosed ? <RotateCcw className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
-            {settling ? <Trans>Saving…</Trans> : isClosed ? <Trans>Reopen</Trans> : <Trans>Close ticket</Trans>}
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => void handleRefresh()}
-          title={channel ? t`Refresh (checks the channel for new messages)` : t`Refresh (pulls from hub)`}
-          data-testid="refresh-conversation-button"
-          className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <RefreshCw className={`h-4 w-4 ${hubSyncing ? 'animate-spin' : ''}`} />
-        </button>
-      </div>
+      {/* A ticket page draws the toolbar in its Team header; anywhere else it is a row of its own. */}
+      {embed ? (
+        embed.toolbarSlot && createPortal(toolbar, embed.toolbarSlot)
+      ) : (
+        <div className="flex items-center justify-end gap-2">{toolbar}</div>
+      )}
     </>
   );
 
@@ -1766,7 +1771,8 @@ export function ConversationView({
     </>
   );
 
-  const footer = (
+  /** The lines that close the feed; they scroll with it (embedded, they sit with the composer, in its slot). */
+  const notices = (
     <>
       {/* A channel's conversation is answered by the owning agent's run, not by this pane —
           so show that run working, and a caller mid-sentence, while it happens. */}
@@ -1780,11 +1786,6 @@ export function ConversationView({
         </p>
       )}
 
-      {/* Always render the reply composer. A pending draft (e.g. an "Approve &
-          Execute" auto-reply awaiting review) renders above as its own editable
-          bubble with Send/Discard — but it must not block composing a fresh reply.
-          The plain composer never auto-creates a draft, so there's no duplication
-          loop. */}
       {/* Deliberately does NOT name the outcome. Whether a reply is delivered
           or parked as a draft is the transport's business — Agentmail sends,
           the Gmail connector can only draft — and the composer learns which
@@ -1812,68 +1813,74 @@ export function ConversationView({
         members={memberRoster}
         projectId={attachmentProjectId}
       />
-      {/* Held until the message window lands: on an empty feed it would sit at the top for a frame, then jump. */}
-      {feedLoaded && (
-        // On a phone the composer stays pinned to the bottom of the screen while the feed scrolls.
-        <div className="max-md:sticky max-md:bottom-0 max-md:z-10 max-md:bg-background max-md:pb-2">
-          {closedNotice ? (
-            <TicketClosedBar
-              closedBy={closedNotice.closedBy}
-              at={closedNotice.at}
-              busy={settling}
-              onReopen={() => void handleSettle()}
-              onAskNew={() => requestUiAction('ask-for-help-dialog')}
-            />
-          ) : (
-            <>
-              <HelpRequestBar conversationId={conversationId} />
-              <MessageComposer
-                // One composer per conversation and thread: each holds its own draft.
-                key={threadId ?? ''}
-                draftThread={threadId ?? null}
-                onRestoreReply={(id) => {
-                  const answered = messagesById.get(id);
-                  if (answered) setReplyTo(answered);
-                }}
-                conversationId={conversationId}
-                onSent={() => void refetch()}
-                // A source-backed conversation replies into its channel, not the hub.
-                channel={channel}
-                onChannelSent={(text) => {
-                  setNotSent(null);
-                  setSendingText(text);
-                }}
-                mentionable={embed?.mentionable ?? participants}
-                viewerId={cloudUserId}
-                placeholder={
-                  lockedText ??
-                  (remoteLocked
-                    ? remoteNotApproved
-                      ? t`This phone is not approved`
-                      : t`Locked`
-                    : isRemoteControl
-                      ? t`Message the assistant…`
-                      : (embed?.placeholder ?? composerPlaceholder))
-                }
-                disabled={!!lockedText || remoteLocked}
-                onSend={sendItAgain}
-                agentId={agentId ?? undefined}
-                sessionHost={channelSpec && !channelSpec.hosts_sessions ? null : sessionHost}
-                onStartLiveSession={() => void startLiveSession()}
-                channelAcceptsFiles={!!channelSpec?.accepts_attachments}
-                replyTo={
-                  replyTo
-                    ? { id: replyTo.id ?? '', ...messageSummary(replyTo, t`Someone`), inThread: !channelSpec?.quotes }
-                    : null
-                }
-                onClearReply={() => setReplyTo(null)}
-                threadTarget={threadTarget}
-                onTaskIt={handleTaskIt}
-              />
-            </>
-          )}
-        </div>
-      )}
+    </>
+  );
+
+  /** The input line: never part of the scroll. Held until the message window lands, which says if it is closed.
+   *  A pending draft (e.g. an "Approve & Execute" auto-reply awaiting review) is its own editable bubble in the
+   *  feed and does not block a fresh reply here: this composer never auto-creates a draft. */
+  const composer = !feedLoaded ? null : closedNotice ? (
+    <TicketClosedBar
+      closedBy={closedNotice.closedBy}
+      at={closedNotice.at}
+      busy={settling}
+      onReopen={() => void handleReopen()}
+      onAskNew={() => requestUiAction('ask-for-help-dialog')}
+    />
+  ) : (
+    <>
+      <HelpRequestBar
+        conversationId={conversationId}
+        people={taskPeople}
+        onLaunchWorker={
+          mobile || !diagnosisCardId || manualSessions.has(diagnosisCardId)
+            ? undefined
+            : (worker) => launchWorkerOnMessage(diagnosisCardId, worker)
+        }
+      />
+      <MessageComposer
+        // One composer per conversation and thread: each holds its own draft.
+        key={threadId ?? ''}
+        draftThread={threadId ?? null}
+        onRestoreReply={(id) => {
+          const answered = messagesById.get(id);
+          if (answered) setReplyTo(answered);
+        }}
+        conversationId={conversationId}
+        onSent={() => void refetch()}
+        // A source-backed conversation replies into its channel, not the hub.
+        channel={channel}
+        onChannelSent={(text) => {
+          setNotSent(null);
+          setSendingText(text);
+        }}
+        mentionable={embed?.mentionable ?? participants}
+        viewerId={cloudUserId}
+        placeholder={
+          lockedText ??
+          (remoteLocked
+            ? remoteNotApproved
+              ? t`This phone is not approved`
+              : t`Locked`
+            : isRemoteControl
+              ? t`Message the assistant…`
+              : (embed?.placeholder ?? composerPlaceholder))
+        }
+        disabled={!!lockedText || remoteLocked}
+        onSend={sendItAgain}
+        agentId={agentId ?? undefined}
+        sessionHost={channelSpec && !channelSpec.hosts_sessions ? null : sessionHost}
+        onStartLiveSession={() => void startLiveSession()}
+        channelAcceptsFiles={!!channelSpec?.accepts_attachments}
+        replyTo={
+          replyTo
+            ? { id: replyTo.id ?? '', ...messageSummary(replyTo, t`Someone`), inThread: !channelSpec?.quotes }
+            : null
+        }
+        onClearReply={() => setReplyTo(null)}
+        threadTarget={threadTarget}
+        onTaskIt={handleTaskIt}
+      />
     </>
   );
 
@@ -1882,15 +1889,26 @@ export function ConversationView({
       <>
         {embed.controlsSlot && createPortal(controls, embed.controlsSlot)}
         {feed}
-        {embed.composerSlot && createPortal(<div className="space-y-1.5">{footer}</div>, embed.composerSlot)}
+        {embed.composerSlot &&
+          createPortal(
+            <div className="space-y-1.5">
+              {notices}
+              {composer}
+            </div>,
+            embed.composerSlot,
+          )}
       </>
     );
   }
   return (
-    <div className="space-y-3">
-      {controls}
-      {feed}
-      {footer}
-    </div>
+    <FileDropZone className="flex min-h-0 flex-1 flex-col">
+      <LatestScroll className="relative px-4 pt-3" after={<div className="shrink-0 px-4 py-2">{composer}</div>}>
+        <div className="space-y-3">
+          {controls}
+          {feed}
+          {notices}
+        </div>
+      </LatestScroll>
+    </FileDropZone>
   );
 }

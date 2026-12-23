@@ -1,14 +1,13 @@
+import { CopyButton } from '@src/components/ui/copy-button';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
 import { Trans } from '@lingui/react/macro';
 import { ActionInfo, AgenticProcess, dataManager, FSRef, TypeId, Wizard, isOk, type WizardResult } from '@sdk';
 import { useEntity } from '@sdk/react/hooks';
 import {
-  Check,
   CheckCircle2,
   Circle,
   CircleDashed,
-  Copy,
   ListTree,
   Loader2,
   Minus,
@@ -121,28 +120,14 @@ const AGENT_HARNESS_LABEL: Record<string, string> = {
  *  the text itself is hard to select; this puts the whole of it on the clipboard. */
 function CopyErrorButton({ text, testId }: { text: string; testId: string }) {
   const { t } = useLingui();
-  const [copied, setCopied] = useState(false);
-  const copy = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // Clipboard denied (insecure context / no permission): nothing to confirm.
-    }
-  }, [text]);
-  const Glyph = copied ? Check : Copy;
   return (
-    <button
-      type="button"
-      onClick={() => void copy()}
-      aria-label={t`Copy error`}
+    <CopyButton
+      value={text}
+      testId={testId}
       title={t`Copy error`}
       className="text-muted-foreground hover:text-foreground"
-      data-testid={testId}
-    >
-      <Glyph className="h-3.5 w-3.5" />
-    </button>
+      iconClassName="h-3.5 w-3.5"
+    />
   );
 }
 

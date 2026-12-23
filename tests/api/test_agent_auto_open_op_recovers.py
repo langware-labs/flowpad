@@ -91,8 +91,9 @@ async def test_a_dead_server_is_started_by_the_op_and_opened(bootstrapped_client
 
         [result] = await _session_results(bootstrapped_client, used["process_id"])
         assert result["entry"] == "op:open-admin"
-        assert result["exit_code"] == ExitCode.OK and result["verdict"] == "ok", result
-        assert "after the cli attempt" in result["detail"]
+        # The repair ran though no window is open: the server is up, and the show waits only on a Flowpad tab.
+        assert result["verdict"] == "no_browser" and "after the cli attempt" in result["detail"], result
+        assert pidfile.exists(), "the repair started the server"
         # The repair ran in the agent's project, not wherever the backend was started.
         assert ran_in.read_text().strip() == str(root.resolve())
     finally:

@@ -15,17 +15,18 @@ import pytest
 
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import get_driver
 
-CTRL_C = b"\x03"
-ESCAPE = b"\x1b"
+CTRL_C = (b"\x03",)
+ESCAPE_TWICE = (b"\x1b[27u", b"\x1b[27u")  # two raw ESC bytes in a row are read as one key
 
 
-def _interrupt_for(worker_type: str) -> bytes:
+def _interrupt_for(worker_type: str) -> tuple[bytes, ...]:
     driver = get_driver(worker_type)
     return getattr(driver, "pty_interrupt_sequence", CTRL_C)
 
 
-def test_opencode_interrupts_with_escape_not_ctrl_c():
-    assert _interrupt_for("opencode") == ESCAPE
+def test_opencode_interrupts_with_two_escapes_not_ctrl_c():
+    """1.19.6 answers the first Escape with "esc again to interrupt"."""
+    assert _interrupt_for("opencode") == ESCAPE_TWICE
 
 
 @pytest.mark.parametrize("worker_type", ["claude", "codex", "copilot"])
@@ -57,7 +58,7 @@ async def test_cancel_sends_the_drivers_interrupt_not_a_hardcoded_ctrl_c(monkeyp
 
     from flow_sdk.builtin.agentic_process import AgenticProcess
 
-    SENTINEL = b"\x99-not-ctrl-c"
+    SENTINEL = (b"\x99-not-ctrl-c", b"\x98-second-press")
 
     class _SentinelDriver:
         name = "claude"
@@ -79,7 +80,7 @@ async def test_cancel_sends_the_drivers_interrupt_not_a_hardcoded_ctrl_c(monkeyp
 
     result = await ap._http_cancel_prompt()
 
-    assert sent == [SENTINEL], (
+    assert sent == list(SENTINEL), (
         "the PTY cancel branch stopped consulting the driver — a hardcoded "
         "Ctrl-C here kills an opencode session instead of interrupting its turn"
     )

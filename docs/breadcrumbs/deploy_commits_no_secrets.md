@@ -1,8 +1,10 @@
 ---
-title: "A deploy that commits takes every change except the secrets"
+id: e92516ce-366b-4d28-a686-dcbf127d21fa
+title: A deploy that commits takes every change except the secrets
 tags:
 - breadcrumb.test.deploy_commits_no_secrets.rules
-description: "Commit-and-deploy lists changes file by file, keeps .env files out, names a nested repository instead of committing it, and pushes exactly the listed paths."
+description: Commit-and-deploy lists changes file by file, keeps .env files out, names
+  a nested repository instead of committing it, and pushes exactly the listed paths.
 ---
 # A deploy that commits takes every change except the secrets
 

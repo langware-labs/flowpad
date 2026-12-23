@@ -1,14 +1,15 @@
+import { CopyButton } from '@src/components/ui/copy-button';
 import { CUSTOM_VIEW, isCustomViewAvailable } from '@src/constants/editor';
 import { MilkdownEditor } from '@src/components/milkdown-editor/MilkdownEditor';
 import { SnippetView } from './SnippetView';
 import { ensureShikiMonaco, monacoTheme } from './shikiMonaco';
-import { copyToClipboard, downloadFile, EditorLanguage, /* FSEntry, */ fsStore, isImagePath, VFSPath } from '@sdk';
+import { downloadFile, EditorLanguage, /* FSEntry, */ fsStore, isImagePath, VFSPath } from '@sdk';
 import { useContext, useProject } from '@sdk/react/hooks';
 import { Button, buttonVariants } from '@src/components/ui/button';
 import { cn } from '@src/lib/utils';
 import { useFS } from '@src/hooks/useFS';
 import Editor, { Monaco } from '@monaco-editor/react';
-import { Copy, Download, Eye, Play, /* PlayCircle, */ RefreshCw } from 'lucide-react';
+import { Download, Eye, Play, /* PlayCircle, */ RefreshCw } from 'lucide-react';
 import { localHtmlRef, OpenInBrowserButton } from '@src/lib/open-in-browser';
 import { editor } from 'monaco-editor';
 import { useTheme } from 'next-themes';
@@ -583,15 +584,11 @@ export const EditorPane: React.FC<EditorPaneProps> = ({
             >
               <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
             </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => void copyToClipboard(fileContent)}
+            <CopyButton
+              value={fileContent}
               title={t`Copy`}
-              className="hover:bg-muted"
-            >
-              <Copy className="h-4 w-4" />
-            </Button>
+              className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'hover:bg-muted')}
+            />
             <Button
               variant="ghost"
               size="icon"

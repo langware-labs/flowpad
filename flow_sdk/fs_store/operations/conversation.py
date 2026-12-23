@@ -10,6 +10,7 @@ Surface (all free functions, no class):
 - ``default_data_dir(record_id)`` / ``default_jsonl_path(record_id)``
 - ``message_pointers(rec)`` / ``append_message_pointer(rec, mid, ts)``
 - ``append_pointer(rec, p)`` / ``write_pointers(rec, ptrs)``
+- ``prune_message_pointer(rec, mid)`` / ``prune_message_pointers(rec, mids)``
 - ``from_jsonl(jsonl_path, parent_id, record_id, *, parent_type)``
 - ``project_pointers_to_entity(rec, notify)``
 """
@@ -102,11 +103,18 @@ async def prune_message_pointer(rec: FSRecord, flow_message_id: str, notify: boo
     the caller passes the bare id, so both sides are normalised before compare.
     Idempotent: returns ``False`` (no re-projection) when the pointer is absent.
     """
-    target = (flow_message_id or "").lstrip("@")
-    if not target:
+    return await prune_message_pointers(rec, [flow_message_id], notify=notify)
+
+
+async def prune_message_pointers(rec: FSRecord, flow_message_ids: list[str], notify: bool = True) -> bool:
+    """``prune_message_pointer`` for several messages of one conversation: one index write and ONE
+    re-projection. The projection reads the whole thread, so pruning a purge's messages one at a time
+    cost the thread's length each (250 messages: 100-180s)."""
+    targets = {t for t in ((i or "").lstrip("@") for i in flow_message_ids) if t}
+    if not targets:
         return False
     pointers = message_pointers(rec)
-    kept = [p for p in pointers if (p.id or "").lstrip("@") != target]
+    kept = [p for p in pointers if (p.id or "").lstrip("@") not in targets]
     if len(kept) == len(pointers):
         return False
     write_pointers(rec, kept)
@@ -274,13 +282,16 @@ async def advance_projection(rec, fm, *, notify: bool) -> None:
         stored = None
     before = {p.id for p in message_pointers(rec)} - {fm.id}
     at = _utc(Conversation._as_datetime(fm.occurred_at))
-    newest = _utc(Conversation._as_datetime(conv.updated_date)) if stored else None
+    # The newest message's time is read from the stored pointers, never from ``conv.updated_date``: the caller's
+    # ``sync_to_db`` has just stamped that with the jsonl's mtime (now), which no message's send time reaches.
+    times = [_utc(Conversation._as_datetime(p.get("ts") or None)) for p in stored or []]
     converged = (
         stored is not None
         and conv.message_count == len(stored)
         and stored_ids == before
+        and None not in times
     )
-    if not converged or at is None or (newest is not None and at < newest):
+    if not converged or at is None or any(at < t for t in times):
         await project_pointers_to_entity(rec, notify=notify)
         return
     pointer = Pointer(TypeId(type=Pointer.DEFAULT_MESSAGE_TYPE, id=fm.id), fm.occurred_at.isoformat()).to_dict()

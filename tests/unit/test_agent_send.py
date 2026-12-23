@@ -119,6 +119,20 @@ class TestTimeoutIsNotRetryable:
 
 
 class TestInstruction:
+    def test_the_files_to_attach_are_listed_after_the_body(self):
+        out = send_instruction(
+            _source(), {"connector": "gmail"}, "/tmp/sent.json", "/tmp/batch.json",
+            thread_key="t", to="", text="caption", subject="", files=("/tmp/out/report.html",),
+        )
+        assert out.index("```\ncaption\n```") < out.index("Files to attach") < out.index("`/tmp/out/report.html` (report.html)")
+
+    def test_no_files_no_attach_section(self):
+        out = send_instruction(
+            _source(), {"connector": "gmail"}, "/tmp/sent.json", "/tmp/batch.json",
+            thread_key="t", to="", text="hi", subject="",
+        )
+        assert "Files to attach" not in out
+
     def test_the_body_is_fenced_verbatim(self):
         text = "please  DON'T   fix my spacing\nor my grammer"
         out = send_instruction(

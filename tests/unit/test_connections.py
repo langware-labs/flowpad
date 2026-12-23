@@ -32,11 +32,11 @@ def _spec(provider: str, *, connected: bool = False, identity: str = "") -> Conn
 
 
 async def test_rows_preserve_canonical_order_and_metadata(monkeypatch):
-    fake_connections(monkeypatch, [_spec("slack"), _spec("googledrive", connected=True)])
+    fake_connections(monkeypatch, [_spec("slack"), _spec("google", connected=True)])
 
     rows = await get_connections()
 
-    assert [row.provider for row in rows] == ["slack", "googledrive"]
+    assert [row.provider for row in rows] == ["slack", "google"]
     assert rows[1].connected and rows[1].scopes == ("read",)
     # `kind` IS a field now, and deliberately: this list carries every kind of
     # connection — an API key, the FlowPad account, a harness CLI login — where
@@ -52,7 +52,7 @@ async def test_connect_returns_new_verified_row_and_manual_url(monkeypatch, caps
     fake_connections(monkeypatch, [original_spec])
     monkeypatch.setattr(connections, "open_authorization_in_system_browser", lambda _authorization: False)
 
-    async def connect(_provider, presenter, *, reauthorize=False, scopes=()):
+    async def connect(_provider, presenter, *, reauthorize=False, scopes=(), **_kw):
         await presenter.present(BrowserAuthorization(oauth_request_id="opaque-state", provider="slack", url="https://auth.example/connect"))
         return ConnectionResult(spec=verified_spec, test=ConnectionTestResult(ok=True, identity="me"))
 
@@ -71,7 +71,7 @@ async def test_connect_returns_new_verified_row_and_manual_url(monkeypatch, caps
 async def test_test_and_token_delegate_to_core(monkeypatch):
     spec = _spec("slack", connected=True)
     fake_connections(monkeypatch, [spec])
-    monkeypatch.setattr(connections, "_test", lambda _provider: _async_value(ConnectionTestResult(ok=True)))
+    monkeypatch.setattr(connections, "_test", lambda _provider, _group="": _async_value(ConnectionTestResult(ok=True)))
     monkeypatch.setattr(
         connections,
         "token_for_spec",
@@ -193,7 +193,7 @@ async def test_the_documented_use_runs_as_written_when_not_yet_connected(monkeyp
     fake_connections(monkeypatch, [_spec("slack")])
     monkeypatch.setattr(connections, "open_authorization_in_system_browser", lambda _authorization: False)
 
-    async def connect(_provider, presenter, *, reauthorize=False, scopes=()):
+    async def connect(_provider, presenter, *, reauthorize=False, scopes=(), **_kw):
         await presenter.present(BrowserAuthorization(oauth_request_id="s", provider="slack", url="https://auth.example/connect"))
         return ConnectionResult(spec=_spec("slack", connected=True), test=ConnectionTestResult(ok=True, identity="me"))
 
@@ -202,3 +202,34 @@ async def test_the_documented_use_runs_as_written_when_not_yet_connected(monkeyp
                         lambda _spec: _async_value(ConnectionTokenResult(status=ConnectionTokenStatus.UNAVAILABLE)))
     ns = await run_fence(fence_under(doc("connections.md"), "Require and use a held connection"), {}, filename="connections.md")
     assert ns["slack"].connected and ns["token"] is None
+
+
+async def test_the_documented_repl_session_prints_what_the_page_shows(monkeypatch):
+    """``docs/snippets/connections.md`` "Connect from a Python REPL": each ``>>>`` line run in order on a machine
+    holding what the session lists, and every value it prints is the line the page shows under it."""
+    import ast
+
+    from tests.utils.snippets import doc, fence_under, run_fence
+
+    lines = fence_under(doc("connections.md"), "Connect from a Python REPL", lang="console").split("\n")
+    steps = [(line[4:], lines[i + 1] if i + 1 < len(lines) and not lines[i + 1].startswith(">>> ") else None)
+             for i, line in enumerate(lines) if line.startswith(">>> ")]
+    listed = next(ast.literal_eval(shown) for _code, shown in steps if shown and shown.startswith("[("))
+    rows = {provider: _spec(provider, connected=connected) for provider, connected in listed}
+    fake_connections(monkeypatch, rows)
+    monkeypatch.setattr(connections, "open_authorization_in_system_browser", lambda _authorization: False)
+    monkeypatch.setattr(connections, "_test", lambda _provider, _group="": _async_value(ConnectionTestResult(ok=True)))
+
+    async def connect(provider, _presenter, **_kw):
+        rows[provider] = _spec(provider, connected=True)
+        return ConnectionResult(spec=rows[provider], test=ConnectionTestResult(ok=True, identity="me"))
+
+    monkeypatch.setattr(connections, "_connect", connect)
+    ns: dict = {}
+    for code, shown in steps:
+        if shown is None:
+            await run_fence(code, ns, filename="connections.md")
+        else:
+            await run_fence(f"_ = {code}", ns, filename="connections.md")
+            assert repr(ns["_"]) == shown, code
+    assert sum(shown is not None for _code, shown in steps) == 3

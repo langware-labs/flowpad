@@ -1,3 +1,4 @@
+import { closeFromUI } from '@src/tabs/close-running-tabs';
 import {
   childrenOfTab,
   dataContext,
@@ -19,7 +20,6 @@ import { useContext } from '@sdk/react/hooks';
 import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { useEmbeddedTab } from '@src/tabs/embedded-tab';
 import { lastKnownTab } from '@src/tabs/project-entry';
-import { closeTabsWithLifecycle } from '@src/tabs/tab-content-lifecycle';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 /** Thin React subscription to the SDK's canonical, unscoped tab snapshot. */
@@ -148,17 +148,16 @@ export interface TabProjectBucket {
    *  would leave an invisible row behind — filtered from the count, so the
    *  bucket vanishes from the menu while the tab lives on.
    *
-   *  Callers that may be closing the CURRENT scope must navigate away first —
-   *  this only closes. */
-  closeAll: () => Promise<void>;
+   *  For the current scope, pass a navigation callback to run after confirmation. */
+  closeAll: (beforeClose?: () => Promise<void>) => Promise<void>;
 }
 
 export interface UseTabProjectBucketsResult {
   buckets: TabProjectBucket[];
   globalTabCount: number;
   /** Close every project-less tab — a bucket's `closeAll` for the Global
-   *  scope. Callers in the Global scope must navigate away first — this only closes. */
-  closeGlobal: () => Promise<void>;
+   *  scope. Navigation runs only after the user chooses to close. */
+  closeGlobal: TabProjectBucket['closeAll'];
 }
 
 export function useTabProjectBuckets(): UseTabProjectBucketsResult {
@@ -216,11 +215,10 @@ export function useTabProjectBuckets(): UseTabProjectBucketsResult {
   // hiding chips, because a close-all is usually followed by navigation that
   // would otherwise abort the fan-out and resurrect every tab.
   const closeScopeTabs = useCallback(
-    async (projectId: string | null): Promise<void> => {
+    async (projectId: string | null, beforeClose?: () => Promise<void>): Promise<void> => {
       const scopeTabs = tabsForProject(tabs, projectId);
       if (scopeTabs.length === 0) return;
-      await closeTabsWithLifecycle(scopeTabs, projectId);
-      await tabManager.refresh();
+      await closeFromUI(scopeTabs, beforeClose, projectId);
     },
     [tabs],
   );
@@ -246,12 +244,12 @@ export function useTabProjectBuckets(): UseTabProjectBucketsResult {
           });
           return recovered;
         };
-        return { projectId, project, state, tabCount, recover, closeAll: () => closeScopeTabs(projectId) };
+        return { projectId, project, state, tabCount, recover, closeAll: (beforeClose) => closeScopeTabs(projectId, beforeClose) };
       }),
     [grouped, status, closeScopeTabs],
   );
 
-  const closeGlobal = useCallback(() => closeScopeTabs(null), [closeScopeTabs]);
+  const closeGlobal = useCallback<TabProjectBucket['closeAll']>((beforeClose) => closeScopeTabs(null, beforeClose), [closeScopeTabs]);
 
   return { buckets, globalTabCount, closeGlobal };
 }

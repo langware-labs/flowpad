@@ -16,6 +16,16 @@ vi.mock('@src/components/ask/AskForm', () => ({
   AskForm: ({ questionId }: { questionId: string }) => <div data-testid="ask-form">{questionId}</div>,
 }));
 
+vi.mock('@src/components/data-sources/use-source-specs', () => ({
+  useSourceSpecs: () => ({
+    specs: [],
+    specFor: (name: string) =>
+      name === 'calendar' ? { signIn: () => ({ connector: 'google', group: 'calendar', credential: '' }) } : undefined,
+    loading: false,
+  }),
+}));
+
+import { dataManager, OAuthEventType, OAuthStatus, oauthService } from '@sdk';
 import { SourceSetupDialog, pendingConnection } from '@src/components/setup-wizard/SourceSetupDialog';
 import { SETUP_POLL_MS } from '@src/components/project-setup/use-setup-run';
 
@@ -57,6 +67,39 @@ describe('SourceSetupDialog', () => {
     expect(screen.getByTestId('source-setup-running')).toBeTruthy();
     expect(screen.getByTestId('ask-form').textContent).toBe('q-1');
     expect(screen.queryByTestId('setup-tree')).toBeNull(); // no tree claiming "set up" beside an open question
+  });
+
+  it('signs in to the one of a provider’s sign-ins the driver reads through, which is the one then checked', async () => {
+    const stopped = tree('failed');
+    stopped.root!.children = [
+      { ...stopped.root!, id: 'connection:google', label: 'Google sign-in', level: 1, state: 'failed', children: [] },
+    ];
+    const { source, startSetup } = sourceWhoseRunReads(idle, { ...idle, tree: stopped });
+    source.provider = 'calendar';
+    const connect = vi.spyOn(oauthService, 'connect').mockResolvedValue(undefined as never);
+    render(<SourceSetupDialog source={source} onClose={() => {}} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    await tick();
+    fireEvent.click(screen.getByRole('button', { name: /^Connect/ }));
+    expect(connect).toHaveBeenCalledWith('google', undefined, undefined, {
+      source: source.id,
+      group: 'calendar',
+      requester: expect.any(String),
+    });
+    // Cancel stops the wait: Connect can be pressed again.
+    const button = screen.getByTestId('source-setup-connect') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('source-setup-cancel'));
+    expect(button.disabled).toBe(false);
+    connect.mockRestore();
+
+    // Drive finishing under the same provider leaves the calendar waiting; a calendar grant made elsewhere is it.
+    const done = { provider: 'google', status: OAuthStatus.SUCCESS, attachSuccess: null };
+    const started = startSetup.mock.calls.length;
+    act(() => void dataManager.emit(OAuthEventType.OAUTH_FLOW_COMPLETE, { ...done, group: 'drive' }));
+    expect(startSetup).toHaveBeenCalledTimes(started);
+    act(() => void dataManager.emit(OAuthEventType.OAUTH_FLOW_COMPLETE, { ...done, group: 'calendar' }));
+    expect(startSetup).toHaveBeenCalledTimes(started + 1);
   });
 
   it('says Connected, in the check’s own words, once the run it followed ends set up; Done closes it', async () => {
@@ -113,6 +156,22 @@ describe('SourceSetupDialog', () => {
     expect(startSetup).toHaveBeenCalledTimes(2);
   });
 
+  it('with several accounts signed in and none chosen, asks which, ties the source to it and sets up again', async () => {
+    const { source, startSetup } = sourceWhoseRunReads(idle, { ...idle, tree: tree('failed', 'Choose an account') });
+    source.setup_needs = [
+      { kind: 'connection', name: 'google', title: 'Google', state: 'choose_account', accounts: ['work@x.com', 'home@x.com'] },
+    ];
+    source.setConnectionAccount = vi.fn(async () => {});
+    render(<SourceSetupDialog source={source} onClose={vi.fn()} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    await tick();
+    expect(screen.getByTestId('source-setup-account').textContent).toContain('Which Google account?');
+    fireEvent.click(screen.getByTestId('source-setup-account-home@x.com'));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(source.setConnectionAccount).toHaveBeenCalledWith('home@x.com');
+    expect(startSetup).toHaveBeenCalledTimes(2);
+  });
+
   it('a setup that cannot start says why, in the server’s words', async () => {
     const { source } = sourceWhoseRunReads(idle);
     source.startSetup = async () => {
@@ -136,9 +195,10 @@ describe('pendingConnection', () => {
   };
 
   it('carries what the driver says the sign-in is for', () => {
-    const needs = [{ kind: 'connection', name: 'google', title: 'Google', why: 'List and read the files of the configured folder.' }];
+    const needs = [{ kind: 'connection', name: 'google', title: 'Google', why: 'List and read the files of the configured folder.', group: 'gmail' }];
+    // A refused sign-in's need names its group: Reconnect asks for that one, not the driver's default.
     expect(pendingConnection(signInTree, needs)).toEqual({
-      provider: 'google', title: 'Google', why: 'List and read the files of the configured folder.',
+      provider: 'google', title: 'Google', why: 'List and read the files of the configured folder.', group: 'gmail',
     });
   });
 

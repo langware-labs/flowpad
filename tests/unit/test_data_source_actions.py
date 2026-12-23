@@ -56,9 +56,12 @@ def test_the_actions_are_reachable_over_http_not_just_callable():
     # one silently drops any field it forgets to copy.
     assert "data_source.create" not in registered
 
+    from flow_sdk.app.actions import source_route_action  # noqa: PLC0415
+
     for name in ("poll_now_action", "reset_action", "purge_items_action",
                  "replay_action", "choices_action", "channels_action", "add_route_action"):
-        params = set(inspect.signature(getattr(DataSource, name)).parameters) - {"self", "cls"}
+        handler = getattr(DataSource, name, None) or getattr(source_route_action, name)
+        params = set(inspect.signature(handler).parameters) - {"self", "cls"}
         assert not params, (
             f"DataSource.{name} declares {sorted(params)}; the dispatcher must fill "
             "every declared parameter, and an annotated `request` only resolves when "

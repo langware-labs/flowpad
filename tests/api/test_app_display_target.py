@@ -20,6 +20,7 @@ from flow_sdk.core.display_target import (
     DisplayTargetKind,
     DisplayTargetNotFound,
     InvalidDisplayTarget,
+    placed_target,
     resolve_display_target,
 )
 
@@ -170,6 +171,19 @@ async def test_an_endpoint_of_its_own_is_shown_by_its_typeid(bootstrapped_client
         "name": "docs",
         "runtime": "dev",
     }
+
+
+@pytest.mark.asyncio
+async def test_a_port_an_app_serves_on_is_shown_as_that_app(bootstrapped_client, user):
+    """`flow show webapp --port N` after `flow app open`: the same address, so the same tab — a second
+    address for one app was a second tab. A server no app owns is shown as its own route."""
+    artifact = await _artifact()
+    dev = await _dev(artifact, 3310)
+
+    assert await placed_target(dev) == await resolve_display_target(artifact_id=artifact.id)
+
+    bare = await register_dev_endpoint(None, port=4330)
+    assert (await placed_target(bare))["typeid"] == f"service_endpoint-{bare.id}"
 
 
 @pytest.mark.asyncio

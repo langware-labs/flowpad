@@ -42,6 +42,8 @@ class SourceBinding(DataSpec):
     source_id: str = ""
     name: str = ""
     account_key: str = ""
+    #: Every name the row's own account answers to on this source (``DataSource.account_identities``).
+    account_identities: list[str] = Field(default_factory=list)
     config: dict[str, Any] = Field(default_factory=dict)
     credentials: ResolvedSecrets = Field(default_factory=ResolvedSecrets)
     #: Who this row posts as, when the application knows.

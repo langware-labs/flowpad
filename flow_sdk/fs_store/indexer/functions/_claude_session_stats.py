@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 
 from flow_sdk.assets.types.claude_titles import title_from_record
 from flow_sdk.instance_settings import get_instance_settings
+from flow_sdk.utils.serialization import TRANSCRIPT_BUFFER, loads_line
 
 if TYPE_CHECKING:
     from flow_sdk.fs_store.fs_record import FSRecord
@@ -101,14 +102,14 @@ def _parse_jsonl_stats(path: Path, *, with_title: bool = False) -> dict:
     fts_lines: list[str] = []
 
     try:
-        with open(path, encoding="utf-8") as fh:
+        with open(path, "rb", TRANSCRIPT_BUFFER) as fh:
             for line in fh:
-                complete = line.endswith("\n")
+                complete = line.endswith(b"\n")
                 line = line.strip()
                 if not line:
                     continue
                 try:
-                    raw = json.loads(line)
+                    raw = loads_line(line)
                 except json.JSONDecodeError:
                     continue
                 if with_title and isinstance(raw, dict):

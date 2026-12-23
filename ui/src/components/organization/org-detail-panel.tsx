@@ -1,4 +1,4 @@
-import { TypeId } from '@sdk';
+import { TypeId, isGroupPrincipal, contactFromMember, memberPrincipalOf } from '@sdk';
 import type { EntityMember } from '@sdk';
 import { Building2, Loader2, Plus, UserPlus, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -9,7 +9,7 @@ import { canInviteMembers } from '@src/components/conversation/participant-displ
 import { useLocalUser } from '@src/components/conversation/useLocalUser';
 import { useMembers } from '@src/hooks/use-members';
 import { MemberRow, type MemberActions } from '@src/components/organization/member-list';
-import { isGroupMember, memberPrincipalId } from '@src/components/organization/member-roles';
+
 import { InviteRow } from '@src/components/organization/invite-row';
 import { useCreateChildTeamForm } from '@src/components/organization/use-create-child-team';
 import { notify } from '@src/notifications';
@@ -44,8 +44,8 @@ export function OrgDetailPanel({
   const mayManage = canInviteMembers(me as never);
   const isOrg = nodeType === 'organization';
 
-  const people = useMemo(() => members.filter((m) => !isGroupMember(m as never)), [members]);
-  const teams = useMemo(() => members.filter((m) => isGroupMember(m as never)), [members]);
+  const people = useMemo(() => members.filter((m) => !isGroupPrincipal(contactFromMember(m))), [members]);
+  const teams = useMemo(() => members.filter((m) => isGroupPrincipal(contactFromMember(m))), [members]);
 
   const actions: MemberActions = useMemo(
     () => ({
@@ -147,7 +147,7 @@ export function OrgDetailPanel({
         onOpenRow={(row) =>
           onOpenChild?.({
             type: 'team',
-            id: memberPrincipalId(row) || '',
+            id: memberPrincipalOf(contactFromMember(row)) || '',
             label: (row as unknown as { name?: string }).name || 'Team',
           })
         }
@@ -191,7 +191,7 @@ function Group({
       ) : (
         <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
           {rows.map((row, i) => (
-            <div key={memberPrincipalId(row) ?? i} className="px-3 py-2" onDoubleClick={() => onOpenRow?.(row)}>
+            <div key={memberPrincipalOf(contactFromMember(row)) ?? i} className="px-3 py-2" onDoubleClick={() => onOpenRow?.(row)}>
               <MemberRow member={row} isSelf={row.user_id === selfId} me={me} manage={manage} actions={actions} />
             </div>
           ))}

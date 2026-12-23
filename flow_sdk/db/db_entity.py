@@ -127,6 +127,13 @@ class DBEntity(DBBaseRecord):
 
         return self
 
+    def __deepcopy__(self, memo: dict | None = None):
+        copied = super().__deepcopy__(memo)
+        for value in copied.__dict__.values():
+            if isinstance(value, (TrackedList, TrackedDict)):
+                value.belong_to(copied)
+        return copied
+
     def mark_expansion(self, expansion: str | ExpansionType):
         if self.expand is None:
             self.expand = EntityExpansion()
@@ -869,9 +876,10 @@ class DBEntity(DBBaseRecord):
         return _all
 
     @classmethod
-    async def get_all_rows(cls, fields: Sequence[str] | None = None) -> list[dict]:
-        """Every row of this type as stored fields, without building entities (see the driver)."""
-        return await cls._db.get_all_rows(cls.get_type(), fields)
+    async def get_all_rows(cls, fields: Sequence[str] | None = None, ids: Sequence[str] | None = None) -> list[dict]:
+        """Every row of this type, or the ones named by ``ids``, as stored fields, without building entities
+        (see the driver)."""
+        return await cls._db.get_all_rows(cls.get_type(), fields, ids)
 
     @property
     def is_private(self) -> bool | None:

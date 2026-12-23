@@ -15,9 +15,16 @@ from flow_sdk.builtin import agent_serve as serve
 from flow_sdk.builtin import agent_steer
 from flow_sdk.schema.data_spec.steer_run_spec import SteerRun, SteerStatus
 from flow_sdk.schema.runtime_limits import UNATTENDED_TURN_CAP
+from flow_sdk.sources.families import MessageChannel
+from flow_sdk.sources.testing.capabilities import no_capabilities
 
 RUN = SteerRun(agent_id="agent-a1", conversation_id="ticket-1", message_id="steer-1", text="Ask Dana for the logs")
 ANSWER = "Could you send me the logs from the failing screen?"
+
+
+class _Desk(MessageChannel):
+    capabilities = no_capabilities()
+    default_reply_mode = "auto"
 
 
 #: The reply mode of the agent being steered.
@@ -73,7 +80,7 @@ def rig(monkeypatch):
             state.drafts.append((conversation, text))
 
     monkeypatch.setattr(serve, "TurnEngine", _Engine)
-    monkeypatch.setattr(serve, "driver_class", lambda source: SimpleNamespace(default_reply_mode="auto"))
+    monkeypatch.setattr(serve, "driver_class", lambda source: _Desk)
     monkeypatch.setattr(serve, "attendance_of", attendance)
     monkeypatch.setattr(data_driver.DataDriver, "loaded", classmethod(lambda cls, name: Driver()))
     return state

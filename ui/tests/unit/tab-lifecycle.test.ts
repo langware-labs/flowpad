@@ -479,9 +479,7 @@ describe('workspace child adoption guard', () => {
     expect((mint.mock.calls[0][1] as { parentTabId?: string | null } | undefined)?.parentTabId).toBeNull();
   });
 
-  it('a row grouped under a workspace leaves it when opened with no workspace in the URL', async () => {
-    // A workspace's tabs are keyed `|@<host>`, so a plain dock finding a grouped row means an
-    // old row: it is opened as its own tab now (`""` = detach).
+  it('a legacy grouped row keeps its parent on an ordinary visit', async () => {
     const d = shellDock();
     const existing = new Tab({
       id: nextTabId(),
@@ -495,7 +493,8 @@ describe('workspace child adoption guard', () => {
     vi.spyOn(Tab, 'listAll').mockResolvedValue([existing]);
     const mint = vi.spyOn(Tab, 'getFromDockPointer').mockResolvedValue({ tabs: [existing], created: false });
     await setupTab(d);
-    expect((mint.mock.calls[0][1] as { parentTabId?: string | null } | undefined)?.parentTabId).toBe('');
+    expect(mint).not.toHaveBeenCalled();
+    expect(existing.parent_tab_id).toBe(PARENT);
   });
 
   it('reuses a PROJECT-LESS global terminal verbatim', async () => {
@@ -554,7 +553,8 @@ describe('the URL names the workspace host', () => {
   function processTabRow(): Tab {
     return new Tab({
       id: nextTabId(),
-      pointer: DockPointer.forShell(`agentic_process-${PROC}`).toJSON() ?? '',
+      pointer: DockPointer.forVibeSession(PROC).toJSON() ?? '',
+      vibe_mode: 'on',
       target_type: 'agentic_process',
       target_id: PROC,
       project_id: PROJ,
@@ -589,9 +589,8 @@ describe('the URL names the workspace host', () => {
     const forDock = (key: string | null) => mint.mock.calls.filter(([dock]) => dock.tabHash === key);
     expect(forDock(hosted.tabHash)).toHaveLength(1);
     expect(forDock(hosted.tabHash)[0][1]).toMatchObject({ parentTabId: host.id });
-    // A tab inside a workspace says its host is in Vibe: Back, Forward and a reload land
-    // here without loading the host's own dock, so the host row (a terminal's) is re-pointed.
-    expect(forDock(host.getKey()).map(([dock]) => dock.viewType)).toEqual(['vibe']);
+    // Visiting a child never rewrites the host's presentation.
+    expect(forDock(host.getKey())).toHaveLength(0);
   });
 
   it('falls back cleanly when the host tab is not open yet (cold link)', async () => {

@@ -3,6 +3,7 @@
   "title": "Chrome extension",
   "icon": "chrome",
   "description": "The user's own Chrome, through the Claude in Chrome extension.",
+  "about": "It is the user's own Chrome, with their sign-ins, through the Claude in Chrome extension; when the extension is not connected, the user reconnects it from the browser menu in Flowpad's footer.",
   "workers": {
     "claude": {"attach": "harness_extension", "setup": "Install the Claude in Chrome extension in the Chrome profile you want Claude to use, and keep that Chrome open."}
   },

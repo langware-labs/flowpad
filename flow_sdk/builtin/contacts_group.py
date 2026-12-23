@@ -16,6 +16,7 @@ from typing import Any
 
 from flow_sdk.api.api_types.api_field import APIField
 from flow_sdk.core import Entity
+from flow_sdk.schema.data_spec.contact_ref_spec import ContactRef
 from flow_sdk.schema.types import EntityType
 
 
@@ -24,9 +25,14 @@ class ContactsGroup(Entity):
     name: str = APIField("", description="Display name of the contacts group")
     contacts: list[dict[str, Any]] = APIField(
         default_factory=list,
-        description="Participant-shaped members: [{user_id?, email?, name?}]",
+        description="Participant-shaped members: [{user_id?, email?, name?, channel?, address?}]",
     )
     computed: bool = APIField(
         default=False,
         description="Frontend-computed group (auto-derived membership); never persisted",
     )
+
+    @property
+    def member_refs(self) -> tuple[ContactRef, ...]:
+        """Each stored member as a person ``ContactRef`` (the stored dicts are unchanged)."""
+        return tuple(ContactRef.person_of(entry) for entry in self.contacts or [] if isinstance(entry, dict))

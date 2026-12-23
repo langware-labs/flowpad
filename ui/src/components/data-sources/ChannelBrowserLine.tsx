@@ -1,25 +1,27 @@
 import { useState } from 'react';
 import { useLingui } from '@lingui/react/macro';
-import { Check, Globe, TriangleAlert } from 'lucide-react';
 import type { DataSource } from '@sdk';
-import { cn } from '@src/lib/utils';
+import { errorMessage } from '@src/lib/error-message';
 import { notify } from '@src/notifications';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
-import { browserChoices, browserLine, DEFAULT_BROWSER } from './channel-browser';
-import { useChannelBrowsers } from './use-channel-browser';
+import { type BrowserAction, browserChoices, browserLine, DEFAULT_BROWSER, lineState } from './channel-browser';
+import { useBrowserTab, useChannelBrowsers } from './use-channel-browser';
+import { BrowserLineView } from './BrowserLineView';
 
-/** The browser a channel reads through, under its name on the channel row: "🌐 Chrome debug · default",
- *  or the problem with its one fix ("⚠ Chrome debug not connected · Open"). A click on a working line —
- *  or a fix that is "Pick browser" — opens the list under it: Default first, then the browsers that can
- *  be used now. A pick is saved on the source and read at once. */
+/** The browser a channel reads through, as one line under the channel's row: the browser's name (a click
+ *  changes it), its status as a dot and a word, and the one button its state calls for — Show tab when it
+ *  works, else the fix (Set up, Open, Sign in, Pick browser). */
 export function ChannelBrowserLine({
   source,
+  channel,
   signInUrl,
   onChanged,
 }: {
   source: DataSource;
-  /** Where a person signs in to this channel (`DriverOffer.sign_in_url`). */
+  /** The channel's name as people say it ("WhatsApp"): "Signed out of WhatsApp". */
+  channel: string;
+  /** Where a person signs in to this channel (`DriverOffer.sign_in_url`): the channel's site. */
   signInUrl: string;
   /** After a pick: read the channel now, on its new browser. */
   onChanged: () => void;
@@ -30,33 +32,39 @@ export function ChannelBrowserLine({
   const [listing, setListing] = useState(false);
   const [busy, setBusy] = useState(false);
   const line = browserLine(source, status);
+  // The channel's own tab in that browser, when a run has opened one: its state and the tab Show tab shows.
+  const tab = useBrowserTab(line?.browser ?? '', `${source.type}-${source.id}`);
   if (!line) return null;
+  const { dot, word, action } = lineState(line, channel, tab);
 
   const run = async (title: string, work: () => Promise<void>) => {
     setBusy(true);
     try {
       await work();
     } catch (error) {
-      notify.error({ title, message: error instanceof Error ? error.message : String(error) });
+      notify.error({ title, message: errorMessage(error, title) });
     } finally {
       setBusy(false);
     }
   };
-  const open = (setup: boolean, url = '') =>
-    project && line.browser
-      ? run(t`Could not open ${line.name}`, async () => {
-          const done = await project.openBrowser(line.browser, setup, url);
-          // A browser set up in a Flowpad tab answers with its setup page: open it there, as the footer does.
-          if (done.url) navigation.openDock(DockPointer.forWebUrl(done.url));
-          refresh();
-        })
-      : undefined;
-  const act = {
-    open: () => void open(false),
-    setup: () => void open(true),
-    sign_in: () => void open(false, signInUrl),
-    pick: () => setListing((v) => !v),
-  }[line.verb];
+  // `front`: Open starts a browser that is not running without taking the person's focus; the others show it.
+  const open = (setup: boolean, url: string, front: boolean) =>
+    run(t`Could not open ${line.name}`, async () => {
+      if (!project || !line.browser) return;
+      const done = await project.openBrowser(line.browser, setup, url, front, tab?.target ?? '');
+      // A browser set up in a Flowpad tab answers with its setup page: open it there, as the footer does.
+      if (done.url) navigation.openDock(DockPointer.forWebUrl(done.url));
+      refresh();
+    });
+  const buttons: Record<BrowserAction, { label: string; run: () => void }> = {
+    // The channel's own page: shown where it is open, opened only when it is not — never a second one.
+    show: { label: t`Show tab`, run: () => void open(false, signInUrl, true) },
+    open: { label: t`Open`, run: () => void open(false, '', false) },
+    setup: { label: t`Set up`, run: () => void open(true, '', true) },
+    sign_in: { label: t`Sign in`, run: () => void open(false, signInUrl, true) },
+    pick: { label: t`Pick browser`, run: () => setListing((v) => !v) },
+  };
+  const button = buttons[action];
   const pick = (browser: string) => {
     setListing(false);
     void run(t`Could not change the browser`, async () => {
@@ -65,48 +73,24 @@ export function ChannelBrowserLine({
       onChanged();
     });
   };
-
   const selectedName = status?.browsers.find((b) => b.id === status.selected)?.name;
   const choices = [
-    // Default first, as the form lists it (the source's own choices): named by the selected browser when there is one.
     { id: DEFAULT_BROWSER, name: selectedName ? t`Default · ${selectedName}` : t`Default`, on: line.isDefault },
     ...browserChoices(status).map((b) => ({ id: b.id, name: b.name, on: !line.isDefault && b.id === line.browser })),
   ];
-  const Icon = line.problem ? TriangleAlert : Globe;
+
   return (
-    <>
-      <button
-        type="button"
-        onClick={act}
-        disabled={busy}
-        title={line.title}
-        className={cn(
-          'block w-full text-left text-[11px] leading-snug underline decoration-dotted underline-offset-2 hover:decoration-solid disabled:opacity-60',
-          line.problem ? 'text-amber-600 dark:text-amber-500' : 'text-muted-foreground',
-        )}
-        data-testid="channel-browser"
-        data-problem={line.problem ?? undefined}
-      >
-        <Icon className="me-1 inline size-3 align-[-2px]" aria-hidden="true" />
-        {line.text}
-      </button>
-      {listing && (
-        <div className="mt-1 rounded-md border border-border bg-popover py-1" data-testid="channel-browser-list">
-          {choices.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => void pick(c.id)}
-              className="flex w-full items-start gap-1.5 px-2 py-1 text-start text-[12px] leading-snug hover:bg-accent"
-              data-testid="channel-browser-option"
-              data-browser={c.id}
-            >
-              <Check className={cn('mt-0.5 size-3.5 shrink-0', c.on ? 'opacity-100' : 'opacity-0')} aria-hidden="true" />
-              <span className="min-w-0 break-words">{c.name}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </>
+    <BrowserLineView
+      testId="channel-browser"
+      className="px-3 pb-2 ps-9"
+      title={line.title}
+      name={line.name}
+      dot={dot}
+      word={word}
+      action={action}
+      onName={() => setListing((v) => !v)}
+      button={{ ...button, busy }}
+      options={listing ? choices.map((c) => ({ ...c, pick: () => pick(c.id) })) : null}
+    />
   );
 }

@@ -10,6 +10,7 @@ import { Button } from '@src/components/ui/button';
 import { Switch } from '@src/components/ui/switch';
 import { Textarea } from '@src/components/ui/textarea';
 import { showDeleteAssetModal } from '@src/components/assets/delete-asset-modal';
+import { nextRunOf } from '@src/components/automations/automation-words';
 import { CronForm, type ScheduleFormValue } from '@src/components/cron-view/CronForm';
 import { describeSchedule } from '@src/components/cron-view/describe-schedule';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -334,6 +335,7 @@ export function AgentScheduleSection({
           schedules.map((row, index) => {
             const rowBusy = busy === row.id;
             const when = scheduleOf(row);
+            const next = nextRunOf(row);
             return (
               <div key={row.id} className="rounded-md border p-2 text-sm" data-testid={`agent-schedule-${index}`}>
                 <div className="flex items-center gap-2">
@@ -371,10 +373,7 @@ export function AgentScheduleSection({
                   className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-muted-foreground"
                   data-testid={`agent-schedule-status-${index}`}
                 >
-                  {/* A spent one-shot keeps its old `next_run`; only a future run is "next". */}
-                  {row.enabled && row.next_run && new Date(row.next_run).getTime() > Date.now() ? (
-                    <span>{t`next ${new Date(row.next_run).toLocaleString()}`}</span>
-                  ) : null}
+                  {next ? <span>{t`next ${new Date(next).toLocaleString()}`}</span> : null}
                   {row.last_run?.ts ? <span>{t`last ${new Date(row.last_run.ts).toLocaleString()}`}</span> : null}
                   <span>{row.fires ? t`ran ${row.fires}×` : t`not run yet`}</span>
                 </div>

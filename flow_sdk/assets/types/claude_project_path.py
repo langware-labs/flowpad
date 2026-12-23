@@ -12,6 +12,11 @@ _IS_WINDOWS = sys.platform == "win32"
 _WIN_ENCODED_RE = re.compile(r"^([A-Za-z])-(.*)")
 
 
+def encode_claude_project_dir(path: Path | str) -> str:
+    """The folder name Claude gives the project at ``path`` under ``~/.claude/projects``."""
+    return re.sub(r"[^a-zA-Z0-9]", "-", str(path))
+
+
 def _real_path_from_jsonl(project_dir: Path) -> Path | None:
     """Return the real project path by reading 'cwd' from a session JSONL file.
 

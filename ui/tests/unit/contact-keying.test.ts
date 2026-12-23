@@ -4,12 +4,10 @@
  * user_id OR both" contract so a contact known only by hub id is still keyed
  * and selectable.
  */
+import { participantKey } from '@sdk';
 import { describe, expect, it } from 'vitest';
 import { User } from '@sdk';
-import {
-  participantFromContact,
-  participantKey,
-} from '@src/components/contact-picker/use-contacts';
+import { participantFromContact } from '@src/components/contact-picker/use-contacts';
 
 describe('participantKey', () => {
   it('prefers user_id, then email, then name, lowercased', () => {

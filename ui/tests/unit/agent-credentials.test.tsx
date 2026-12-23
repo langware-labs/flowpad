@@ -127,6 +127,24 @@ describe('agent credentials', () => {
     expect(screen.getByTestId('credential-var-login-GCLOUD_ADC')).toHaveTextContent('gcloud auth application-default login');
   });
 
+  it('draws one card per sign-in method, the met one checked and a connection one with its own Connect', () => {
+    creds.status = status([
+      row({
+        signin: { method: 'key', met: true, missing: [] },
+        methods: [
+          { name: 'signin', label: 'Sign in with Google', hint: '', vars: [], connection: { provider: 'google', group: 'gmail' }, recommended: true },
+          { name: 'key', label: 'App password', hint: '', vars: ['OPENAI_API_KEY'], recommended: false },
+        ],
+      }),
+    ]);
+    render(<CredentialView typeid="credential-11111111-1111-4111-8111-111111111111" onGone={() => undefined} />);
+    expect(screen.getByTestId('credential-method-key')).toHaveAttribute('data-met', 'true');
+    expect(screen.getByTestId('credential-method-signin')).toHaveTextContent('Recommended');
+    expect(screen.getByTestId('credential-method-connect-signin')).toBeInTheDocument();
+    // The either-or lives in the cards; the variable list says no "one of".
+    expect(screen.getByTestId('credential-child-vars')).not.toHaveTextContent('one of');
+  });
+
   it('Set values opens the one credential form with a values draft', async () => {
     creds.status = status([row({})]);
     render(<CredentialView typeid="credential-11111111-1111-4111-8111-111111111111" onGone={() => undefined} />);

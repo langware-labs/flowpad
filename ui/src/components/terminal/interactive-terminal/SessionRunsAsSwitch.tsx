@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro';
-import { dataManager, instancePreferences, PrefKey, type AgenticProcess } from '@sdk';
+import { dataManager, type AgenticProcess } from '@sdk';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 import {
   SEGMENTED_ACTIVE,
@@ -32,8 +32,7 @@ const RUNS_AS = [ViewMode.Standard, ViewMode.Advanced] as const;
  *
  * On the session's own tab a pick moves the tab to the other mode. In Vibe the
  * address does not change: the pick asks the session to run as the other one
- * (`askSessionTransport`) and the workspace's left pane follows. A pick is also
- * remembered as the mode the next new chat opens in (`newSessionViewMode`).
+ * (`askSessionTransport`) and the workspace's left pane follows.
  *
  * Drawn only for the session on screen (its tab, or the Vibe around it): an
  * embedded terminal has no address to move. A vibe-only agent's session stays a
@@ -63,10 +62,9 @@ export function SessionRunsAsSwitch({ process }: { process: AgenticProcess }) {
   const current = inVibe ? surfaceForViewMode(runsAsViewMode(asked, process.isHeadless)) : surface;
 
   const pick = (mode: ViewMode) => {
-    instancePreferences.set(PrefKey.NEW_SESSION_MODE, mode);
     const transport = inVibe ? statedTransport(mode) : null;
     if (transport) askSessionTransport(process.id, transport);
-    else navigation.switchSessionSurface(process.id, mode);
+    else void navigation.switchSessionSurface(process.id, mode);
   };
 
   return (

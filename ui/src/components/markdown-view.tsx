@@ -69,7 +69,6 @@ function CodeBlock({ children, codeChrome }: { children: React.ReactNode; codeCh
             value={() => preRef.current?.textContent ?? ''}
             title={t`Copy code`}
             label={t`Copy`}
-            copiedLabel={t`Copied`}
             className={headerButtonClass}
           />
         </div>

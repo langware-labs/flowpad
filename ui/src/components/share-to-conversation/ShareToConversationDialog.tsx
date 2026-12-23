@@ -924,7 +924,6 @@ export function ShareToConversationDialog({
                     className="inline-flex shrink-0 items-center gap-1.5 rounded-md border px-3 text-sm"
                     iconClassName="h-4 w-4"
                     label={t`Copy`}
-                    copiedLabel={t`Copied`}
                     testId="share-link-copy"
                   />
                 </div>
@@ -968,6 +967,8 @@ export function ShareToConversationDialog({
                     onChange={setParticipants}
                     excludeUserId={cloudUser?.id ?? ctx.user?.id}
                     enabled={open}
+                    includeTeams
+                    includeDeployments
                     testId="share-contact-picker"
                   />
                 </div>

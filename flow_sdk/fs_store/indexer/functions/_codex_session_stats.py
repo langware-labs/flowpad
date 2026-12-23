@@ -25,6 +25,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from flow_sdk.utils.serialization import TRANSCRIPT_BUFFER, loads_line
+
 if TYPE_CHECKING:
     from flow_sdk.fs_store.fs_record import FSRecord
 
@@ -83,13 +85,13 @@ def _parse_codex_jsonl_stats(path: Path) -> dict:
     fts_lines: list[str] = []
 
     try:
-        with open(path, encoding="utf-8") as fh:
+        with open(path, "rb", TRANSCRIPT_BUFFER) as fh:
             for line in fh:
                 line = line.strip()
                 if not line:
                     continue
                 try:
-                    raw = json.loads(line)
+                    raw = loads_line(line)
                 except json.JSONDecodeError:
                     continue
 

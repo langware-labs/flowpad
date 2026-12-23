@@ -9,7 +9,7 @@ import {
 } from '@sdk';
 import { useAuth, useEntity } from '@sdk/react/hooks';
 import { iconForType, labelForType } from '@src/components/graph-view/icons/iconRegistry';
-import { useCopied } from '@src/components/ui/copy-button';
+import { CopyButton } from '@src/components/ui/copy-button';
 import { HUB_HOME_PATH } from '@src/lib/hub-page-url';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import NotFound from '@src/pages/NotFound';
@@ -180,14 +180,11 @@ export const GetFlowpadLink: React.FC = () => {
 /** The copyable `git clone` for a repository. */
 export const CloneLine: React.FC<{ origin: GitOrigin }> = ({ origin }) => {
   const { t } = useLingui();
-  const { copied, copy } = useCopied(2000);
   const command = gitCloneCommand(origin);
   return (
     <div className="el-code">
       <code>{command}</code>
-      <button type="button" className="el-code-copy" onClick={() => void copy(command)}>
-        {copied ? t`Copied!` : t`Copy`}
-      </button>
+      <CopyButton value={command} icon={null} label={t`Copy`} className="el-code-copy" />
     </div>
   );
 };

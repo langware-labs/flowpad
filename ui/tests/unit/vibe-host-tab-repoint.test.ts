@@ -1,11 +1,4 @@
-/**
- * A process is ONE tab whether it is shown as the Vibe host (`/dock/vibe/…`) or as
- * a shell (`/dock/shell/…`): the Vibe dock's tabHash folds onto the shell's. The
- * row's STORED pointer is what its chip reopens, so landing on the other
- * presentation re-points it — in the background (I4: nothing on screen waits), and
- * only when it actually changed (a warm revisit asks the backend for nothing).
- * The row reads the presentation shown LAST at once, whatever is still on its way.
- */
+/** Visits preserve the session's stored layout, including stale history URLs. */
 import { Tab, tabManager } from '@sdk';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { resetTabContentLifecycleForTests, setupTab } from '@src/tabs/tab-content-lifecycle';
@@ -46,72 +39,38 @@ describe('Vibe host tab re-point', () => {
   it.each([
     ['shell → Vibe', shell, vibe],
     ['Vibe → shell', vibe, shell],
-  ])('%s re-points the stored pointer without blocking the open', async (_what, stored, landed) => {
+  ])('%s is a visit and never re-points the stored tab', async (_what, stored, landed) => {
     tabManager.adoptGlobal([rowStoredAs(stored)]);
-    vi.spyOn(Tab, 'listAll').mockImplementation(() => Promise.resolve([rowStoredAs(landed)]));
     vi.spyOn(Tab, 'activateById').mockResolvedValue(undefined);
-    let release: () => void = () => {};
-    const ensure = vi.spyOn(Tab, 'getFromDockPointer').mockImplementation(
-      () => new Promise((resolve) => (release = () => resolve({ tabs: [rowStoredAs(landed)], created: false }))),
-    );
-
-    const result = await setupTab(landed); // resolves while the re-point is still pending
-
-    expect(result.tab?.id).toBe(TAB_ID);
-    expect(ensure).toHaveBeenCalledTimes(1);
-    expect((ensure.mock.calls[0][0] as DockPointer).toJSON()).toBe(landed.toJSON());
-    expect(ensure.mock.calls[0][1]?.pingCaller).toBeUndefined(); // no re-read follows: it needs its ping
-    release();
+    const ensure = vi.spyOn(Tab, 'getFromDockPointer');
+    const result = await setupTab(landed);
+    expect(result.tab?.dockPointer?.viewType).toBe(stored.viewType);
+    expect(ensure).not.toHaveBeenCalled();
   });
 
-  it('shown as Vibe and back as a shell before the first re-point landed: the row ends a shell', async () => {
-    tabManager.adoptGlobal([rowStoredAs(shell)]);
-    vi.spyOn(Tab, 'activateById').mockResolvedValue(undefined);
-    const landing: Array<() => void> = [];
-    // Each answer carries the row as that request stored it.
-    const ensure = vi.spyOn(Tab, 'getFromDockPointer').mockImplementation(
-      (dock) =>
-        new Promise((resolve) =>
-          landing.push(() => resolve({ tabs: [rowStoredAs(dock as DockPointer)], created: false })),
-        ),
-    );
-    const sent = () => ensure.mock.calls.map(([dock]) => (dock as DockPointer).viewType);
-    const stored = () => tabManager.findByDockKey(shell.tabHash)?.dockPointer?.viewType;
+  it('coalesces duplicate switches and reads back the workspace on a lost response without replaying', async () => {
+    const tab = rowStoredAs(shell);
+    const send = vi.spyOn(Tab, 'transition').mockRejectedValue(new Error('lost response'));
+    const refresh = vi.spyOn(tabManager, 'refresh').mockResolvedValue([tab]);
+    const result = tabManager.transition(tab, 'vibe', 'switch');
+    expect(tabManager.transition(tab, 'vibe', 'switch')).toBe(result);
+    await expect(result).rejects.toThrow('lost response');
+    expect(send).toHaveBeenCalledExactlyOnceWith(tab.id, 'vibe', 'switch', tab.workspace_revision);
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(tabManager.isTransitioning(tab.id)).toBe(false);
+  });
 
-    await setupTab(vibe);
-    expect(stored(), 'its chip reopens Vibe before the backend answered').toBe(vibe.viewType);
-    await setupTab(shell);
-    expect(sent(), 'one request at a time per row').toEqual([vibe.viewType]);
-    expect(stored()).toBe(shell.viewType);
-
-    // The first request lands saying Vibe, and so does the list it causes.
-    landing[0]();
-    await vi.waitFor(() => expect(sent()).toEqual([vibe.viewType, shell.viewType]));
-    rowStoredAs(vibe);
-    expect(stored(), 'an older answer does not put Vibe back').toBe(shell.viewType);
-
-    // Stored: from here the list is the truth again (another window may re-point it).
-    landing[1]();
-    await vi.waitFor(() => {
-      rowStoredAs(vibe);
-      expect(stored()).toBe(vibe.viewType);
+  it('finishes the switch when the server committed it but the reply was lost', async () => {
+    const tab = rowStoredAs(vibe);
+    const revision = tab.workspace_revision;
+    const send = vi.spyOn(Tab, 'transition').mockRejectedValue(new Error('lost response'));
+    vi.spyOn(tabManager, 'refresh').mockImplementation(() => {
+      // A refresh updates the existing cached object in place.
+      Object.assign(tab, { session_mode: 'standard', workspace_revision: revision + 1 });
+      return Promise.resolve([tab]);
     });
-    expect(sent()).toHaveLength(2);
-  });
-
-  it('a re-point the backend refused leaves the row as the backend has it', async () => {
-    tabManager.adoptGlobal([rowStoredAs(shell)]);
-    vi.spyOn(Tab, 'activateById').mockResolvedValue(undefined);
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.spyOn(Tab, 'getFromDockPointer').mockRejectedValue(new Error('offline'));
-    const list = vi.spyOn(Tab, 'listAll').mockImplementation(() => Promise.resolve([rowStoredAs(shell)]));
-
-    await setupTab(vibe);
-
-    await vi.waitFor(() => expect(list).toHaveBeenCalled());
-    await vi.waitFor(() =>
-      expect(tabManager.findByDockKey(shell.tabHash)?.dockPointer?.viewType).toBe(shell.viewType),
-    );
+    await tabManager.transition(tab, 'standard', 'switch');
+    expect(send).toHaveBeenCalledExactlyOnceWith(tab.id, 'standard', 'switch', revision);
   });
 
   it('a revisit in the same presentation asks the backend for nothing', async () => {

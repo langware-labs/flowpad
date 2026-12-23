@@ -24,6 +24,7 @@ from flow_sdk.stream_inbox import outbound
 from flow_sdk.stream_inbox.projection import project_source_item, reconcile_source
 from flow_sdk.tasks import runtime
 from flow_sdk.tasks.cos import ensure_user_tasks_channel
+from tests.api._session_helpers import make_conversation
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase timeout without approval
 
@@ -74,11 +75,12 @@ def _bodies(thread) -> list[str]:
     return [row.body or "" for row, _ in thread]
 
 
-async def _task_it(client, text: str) -> Task:
+async def _task_it(client, text: str, *, conversation_id: str = "") -> Task:
     """A plain task, mine, its first line the title. Not tied to a conversation: one that is lives in that
     conversation and has no thread here (``lives_in_conversation``)."""
     resp = await client.post(f"{GRAPH}/task", json={
         "type": "task", "title": text.splitlines()[0], "description": text, "assignee": ME, "reporter": ME,
+        **({"shared_context_entities": [f"conversation-{conversation_id}"]} if conversation_id else {}),
     })
     assert resp.status_code == 200, resp.text
     return await Task.get_one({"id": resp.json()["data"]["id"]})
@@ -275,3 +277,46 @@ async def test_lost_row_is_adopted_from_its_file(channel):
     again = await ensure_user_tasks_channel()
     assert again is not None and str(again.id) == str(channel.id)
     assert again.status == "active"
+
+
+# ── a task that lives in a conversation: one thread, and each change a message there ────────────────
+async def _task_in(client, conversation_id: str) -> Task:
+    """A task made from a message: plain, mine, naming its conversation from its first write."""
+    task = await _task_it(client, f"Refresh the page {mint_uuid()[:6]}", conversation_id=conversation_id)
+    assert (task.kind, task.conversation_id) == ("standard", conversation_id)
+    return task
+
+
+async def _said(conversation_id: str) -> list[str]:
+    return [fm.text for fm in await FlowMessage.get_all({"conversation_id": conversation_id}) or []]
+
+
+async def test_a_task_made_from_a_message_has_one_thread_its_conversation(channel, bootstrapped_client):
+    conversation_id = await make_conversation(bootstrapped_client)
+    task = await _task_in(bootstrapped_client, conversation_id)
+
+    assert await _thread(channel, task.id) == [], "no second thread on the Tasks channel"
+
+
+async def test_each_change_of_it_is_one_message_in_its_conversation(channel, bootstrapped_client):
+    conversation_id = await make_conversation(bootstrapped_client)
+    task = await _task_in(bootstrapped_client, conversation_id)
+    assert await _said(conversation_id) == [], "making the task says nothing more: its message carries it"
+
+    await _set_status(bootstrapped_client, task, "in_progress")
+    assert await _said(conversation_id) == [f"{task.title} · Status: In progress"]
+
+    resp = await bootstrapped_client.put(f"{GRAPH}/task/{task.id}", json={"description": "now with docs"})
+    assert resp.status_code == 200, resp.text
+    assert (await _said(conversation_id))[-1] == f"{task.title} · Description updated"
+
+    await _set_status(bootstrapped_client, task, "done")
+    assert (await _said(conversation_id))[-1] == f"{task.title} · Status: Done"
+    assert len(await _said(conversation_id)) == 3, "one message per change, never two"
+
+
+async def test_a_task_with_no_conversation_says_its_changes_only_in_its_thread(channel, bootstrapped_client):
+    task = await _task_it(bootstrapped_client, f"Plain task {mint_uuid()[:6]}")
+    await _set_status(bootstrapped_client, task, "in_progress")
+
+    assert "Status: In progress" in _bodies(await _thread(channel, task.id))

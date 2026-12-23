@@ -504,3 +504,13 @@ describe('ProjectSetupDialog — a package is one step', () => {
     await waitFor(() => expect(decide).toHaveBeenCalledWith('p1', STEP.typeid, true));
   });
 });
+
+describe('ProjectSetupDialog — connecting', () => {
+  it('an unconnected sign-in row has its own Connect button; a connected one does not', async () => {
+    const gmail = req({ name: 'google', title: 'Gmail', credential_kind: 'oauth', group: 'gmail', satisfied: false, typeid: '' });
+    await open({ ...NOT_READY, to_do: [gmail, req({ name: 'slack', credential_kind: 'oauth', satisfied: true, typeid: '' })] });
+
+    expect(screen.getByTestId('project-setup-connect-google')).toBeInTheDocument();
+    expect(screen.queryByTestId('project-setup-connect-slack')).toBeNull();
+  });
+});

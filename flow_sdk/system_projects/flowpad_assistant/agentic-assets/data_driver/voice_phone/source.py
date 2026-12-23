@@ -28,9 +28,11 @@ from xml.sax.saxutils import escape
 
 from flow_sdk.external_apis.voice import realtime
 from flow_sdk.sources import http
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.credentials import ResolvedSecrets
 from flow_sdk.sources.errors import AccessDenied, Rejected, SourceError, is_transient
+from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.protocols import Verdict
 from flow_sdk.sources.values.call import IncomingCall
 from flow_sdk.sources.values.items import MessageItem
@@ -61,7 +63,31 @@ class VoicePhoneSource(VoiceChannel):
 
     Config = VoicePhoneConfig
     provider = "voice_phone"
-    identity_config_key: ClassVar[str] = "number"
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.PUSH}),
+        history=History.NONE,
+        threads=Threads.CONVERSATION,
+        thread_read=False,
+        send_new=False,  # a first message on a line would be a call
+        reply=False,
+        send_into_thread=True,
+        recipients_max=1,
+        people=People.NONE,
+        files_in=False,
+        files_out=FileSupport(),
+        reactions_in=False,
+        reactions_out=False,
+        reactions_per_actor=0,
+        read_marking=False,
+        edits=Seen.NEVER,
+        deletes=Seen.NEVER,
+        echoes_sends=False,
+        permalink=Link.NONE,
+        verify=True,
+        picker=False,
+        calls=Calls.DIAL,
+        account_key="number",
+    )
 
     #: Calls we dialled and OpenAI has not rung back yet, by dial token: (callee, what it is for).
     _dialled: ClassVar[dict[str, tuple[str, str]]] = {}

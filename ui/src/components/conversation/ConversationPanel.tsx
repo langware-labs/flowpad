@@ -4,7 +4,8 @@ import { ItOperationChip } from './ItOperationChip';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { Conversation, GraphContext, Task, TypeId, isRemoteControlKind, isStaffTicket, remoteControlTitle } from '@sdk';
-import { useAuth, useEntity } from '@sdk/react/hooks';
+import { conversationSenderId } from './conversation-category';
+import { useAuth, useCloudStatus, useEntity } from '@sdk/react/hooks';
 import { History, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { cn } from '@src/lib/utils';
 import { OpenProjectComponent } from '@src/components/open-project-component/open-project-component';
@@ -24,10 +25,8 @@ import { TicketHeaderChips } from './TicketHeaderChips';
 import { HelpTurnChip } from '@src/components/help/help-request';
 import { ConversationMarkChips } from './ChannelMessageExtras';
 import { ProjectChip } from '@src/components/project/ProjectChip';
-import { LatestScroll } from '@src/components/conversation/LatestScroll';
 import { TicketPage } from './TicketPage';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
-import { ConversationTasksPanel } from './ConversationTasksPanel';
 import { ConversationTasksButton } from './ConversationTasksButton';
 import { isHubOnly } from '@src/navigation/hub-runtime';
 import { useConversationTasks } from './task-it';
@@ -70,6 +69,9 @@ interface ConversationPanelProps {
   onThreadNavigate?: (threadId: string | null) => void;
   /** Agent mailbox scope preserved from the URL. */
   agentId?: string | null;
+  /** Told which message the composer answers (null: the newest), for a host that draws the participants
+   *  line itself. Must be stable. */
+  onAnsweringChange?: (messageId: string | null) => void;
 }
 
 /**
@@ -189,6 +191,7 @@ export function ConversationPanel({
   threadId,
   onThreadNavigate: hostThreadNavigate,
   agentId,
+  onAnsweringChange,
 }: ConversationPanelProps) {
   const { navigation: dockNavigation } = useDockNavigation();
   const onThreadNavigate = useCallback(
@@ -213,6 +216,7 @@ export function ConversationPanel({
   // Starts minimized: executing a prompt surfaces the run inline via the
   // per-message run-status one-liner (near the Execute button), so the drawer
   // opens only on demand (ribbon toggle or clicking a run-status one-liner).
+  const [answeringId, setAnsweringId] = useState<string | null>(null);
   const [sideOpen, setSideOpen] = useState<boolean>(false);
   const [activeSideTab, setActiveSideTab] = useState<ConversationSideTab>('context');
   // The run a message's one-liner asked to open — highlighted in the Runs tab.
@@ -284,20 +288,14 @@ export function ConversationPanel({
     variant === 'compact'
       ? 'flex items-center gap-1.5 text-xs font-medium text-muted-foreground'
       : 'flex h-9 flex-shrink-0 items-center gap-2 border-y border-border px-4 text-xs font-medium text-muted-foreground';
-  const bodyWrapper = variant === 'compact' ? 'mt-1' : 'px-4 pt-3';
 
-  // The Tasks tab: every task of this conversation, counted.
+  // Every task of this conversation, for the header's Tasks button.
   const conversationTasks = useConversationTasks(conversationId);
 
-  // Context first, then Tasks, then Runs. Runs is hidden entirely when there's no
+  // Context first, then Runs. Runs is hidden entirely when there's no
   // anchor to query (covered by `showRuns`).
   const tabs = [
     { id: 'context' as const, label: t`Context`, icon: iconForType(GraphContext.type) },
-    {
-      id: 'tasks' as const,
-      label: conversationTasks.length > 0 ? t`Tasks ${conversationTasks.length}` : t`Tasks`,
-      icon: iconForType(Task.type),
-    },
     ...(showRuns
       ? [{ id: 'runs' as const, label: runEntries.length > 0 ? `Runs ${runEntries.length}` : 'Runs', icon: History }]
       : []),
@@ -315,7 +313,6 @@ export function ConversationPanel({
         onSelectEntity={selectEntity}
       />
     ),
-    tasks: <ConversationTasksPanel tasks={conversationTasks} onShowMessage={selectOneMessage} />,
   };
   if (showRuns) {
     drawerChildren.runs = (
@@ -350,6 +347,7 @@ export function ConversationPanel({
   );
 
   const { cloudUser } = useAuth();
+  const viewerId = conversationSenderId(cloudUser?.id, useCloudStatus().login.user);
   const viewProps = {
     conversationId,
     task,
@@ -361,8 +359,9 @@ export function ConversationPanel({
     threadId,
     onThreadNavigate,
     agentId,
+    onAnsweringChange: onAnsweringChange ?? setAnsweringId,
   };
-  const staffTicket = variant !== 'compact' && isStaffTicket(convEntity, cloudUser?.id);
+  const staffTicket = variant !== 'compact' && isStaffTicket(convEntity, viewerId);
 
   return (
     <div className={`flex h-full min-h-0 flex-1 flex-col ${className ?? ''}`}>
@@ -374,7 +373,11 @@ export function ConversationPanel({
               <ItOperationChip conv={convEntity ?? null} />
               <TicketHeaderChips conv={convEntity ?? null} />
               <HelpTurnChip conversationId={conversationId} />
-              <ConversationTasksButton tasks={conversationTasks} title={convEntity?.title} />
+              <ConversationTasksButton
+                tasks={conversationTasks}
+                title={convEntity?.title}
+                onShowMessage={selectOneMessage}
+              />
               <ConversationMarkChips marks={convEntity?.marks} />
               <ProjectChip projectId={convEntity?.project_id ?? null} className="me-auto" />
               {convEntity?.isChannel ? (
@@ -385,17 +388,19 @@ export function ConversationPanel({
             </div>
           )}
           {headerLabel !== null && convEntity && (
-            <ParticipantsLine conversation={convEntity} typeId={new TypeId(Conversation.type, conversationId)} />
+            <ParticipantsLine
+              conversation={convEntity}
+              typeId={new TypeId(Conversation.type, conversationId)}
+              answeringId={answeringId}
+            />
           )}
           {staffTicket ? (
             // A help-desk ticket, for its desk's staff: the ticket and the team's conversation, side by side.
             <TicketPage key={conversationId} {...viewProps} />
           ) : (
-            <LatestScroll className={`${bodyWrapper} relative`}>
-              {/* Keyed so switching conversations RESETS the view's local state. Without it the instance is
-                  reused and an in-flight "composing…" line follows you into the next conversation. */}
-              <ConversationView key={conversationId} {...viewProps} />
-            </LatestScroll>
+            // Keyed so switching conversations RESETS the view's local state. Without it the instance is
+            // reused and an in-flight "composing…" line follows you into the next conversation.
+            <ConversationView key={conversationId} {...viewProps} />
           )}
         </div>
 
@@ -430,7 +435,6 @@ export function ConversationPanel({
           onToggleSideTab={toggleSideTab}
           showRuns={showRuns}
           runsBadge={runEntries.length}
-          tasksBadge={conversationTasks.length}
         />
       </div>
 

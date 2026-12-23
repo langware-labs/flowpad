@@ -368,6 +368,12 @@ async def run_op(spec: ComputeOpSpec, *, input: Any = MISSING, asset_folder: Opt
         # The one place a call becomes a call: a context that already names one is its caller's.
         context = replace(context, call_id=call_id or str(mint_uuid()), workdir=workdir,
                           parent_call_id=context.call_id or context.parent_call_id)
+        if context.project and not context.shipped:
+            # A project's own op is started with the project's own Credentials (never a person's); what the
+            # caller hands it wins. One of Flowpad's own ops run for a project gets none.
+            from flow_sdk.builtin.credential_resolver import project_own_env  # noqa: PLC0415
+
+            kwargs["env"] = {**await project_own_env(context.project), **(kwargs.get("env") or {})}
     needs_folder = input is not MISSING and spec.exe_data.INPUT_FOLDER
     with tempfile.TemporaryDirectory(prefix="flowcall-input-") if needs_folder else nullcontext(None) as folder:
         if input is not MISSING:

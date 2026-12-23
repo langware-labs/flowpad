@@ -1,91 +1,105 @@
+import { t } from '@lingui/core/macro';
 import { copyToClipboard } from '@sdk';
 import { cn } from '@src/lib/utils';
 import { Check, Copy, type LucideIcon } from 'lucide-react';
-import { useCallback, useState, type ReactNode } from 'react';
+import { forwardRef, useCallback, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+
+const COPIED_MS = 1500;
 
 /**
- * "Copied!" flash state. Every copy affordance in the app owns the same
- * `const [copied, setCopied]` + `setTimeout(reset)` pair; this is that pair,
- * for the surfaces whose button chrome is too specific for `<CopyButton>`.
+ * "Copied" flash state, for the few surfaces that cannot be a `<CopyButton>`
+ * (a menu item, a chip). `flash` alone is for a clipboard write done elsewhere (an image, a hook).
  */
-export function useCopied(resetMs = 1500): { copied: boolean; copy: (value: string) => Promise<void> } {
+export function useCopied(): {
+  copied: boolean;
+  copy: (value: string) => Promise<void>;
+  flash: () => void;
+} {
   const [copied, setCopied] = useState(false);
+
+  const flash = useCallback(() => {
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), COPIED_MS);
+  }, []);
 
   const copy = useCallback(
     async (value: string) => {
-      await copyToClipboard(value);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), resetMs);
+      // A refused clipboard has already raised its own error: never claim "Copied" over it.
+      if (await copyToClipboard(value)) flash();
     },
-    [resetMs],
+    [flash],
   );
 
-  return { copied, copy };
+  return { copied, copy, flash };
 }
 
-interface CopyButtonProps {
+interface CopyButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'value' | 'type'> {
   /** Text to copy, or a getter for content that is only known at click time. */
   value: string | (() => string);
   testId?: string;
-  className?: string;
-  /** title + aria-label. */
-  title?: string;
-  /** Idle-state glyph. Defaults to the clipboard. */
-  icon?: LucideIcon;
+  /** Idle-state glyph. Defaults to the clipboard; `null` for a text-only button. */
+  icon?: LucideIcon | null;
   iconClassName?: string;
-  /** Class for the check glyph, for the surfaces that tint it green. */
-  copiedIconClassName?: string;
-  /** Text after the glyph; `copiedLabel` replaces it during the flash. */
+  /** Text after the glyph. */
   label?: ReactNode;
-  copiedLabel?: ReactNode;
   /** Content rendered BEFORE the glyph (e.g. the path in a path row). */
   children?: ReactNode;
   /** For copy buttons sitting inside a clickable row. */
   stopPropagation?: boolean;
-  resetMs?: number;
 }
 
 /**
- * The one copy button. Icon flips to a check for `resetMs`, then back.
- *
- * Callers keep their own chrome through `className` / `icon` / `label` rather
- * than each re-deriving the copied-state timer.
+ * The one copy button. A click replaces its glyph and label with "✓ Copied" for
+ * a moment, then they come back — the same on every surface, so callers style
+ * the idle button only and never add a toast.
  */
-export function CopyButton({
-  value,
-  testId,
-  className,
-  title,
-  icon: Idle = Copy,
-  iconClassName = 'h-3 w-3',
-  copiedIconClassName,
-  label,
-  copiedLabel,
-  children,
-  stopPropagation = false,
-  resetMs,
-}: CopyButtonProps) {
-  const { copied, copy } = useCopied(resetMs);
+export const CopyButton = forwardRef<HTMLButtonElement, CopyButtonProps>(function CopyButton(
+  {
+    value,
+    testId,
+    className,
+    title,
+    icon: Idle = Copy,
+    iconClassName = 'h-3 w-3',
+    label,
+    children,
+    stopPropagation = false,
+    onClick,
+    'aria-label': ariaLabel = title,
+    ...rest
+  },
+  ref,
+) {
+  const { copied, copy } = useCopied();
 
   return (
     <button
+      {...rest}
+      ref={ref}
       type="button"
       onClick={(e) => {
         if (stopPropagation) e.stopPropagation();
+        onClick?.(e);
         void copy(typeof value === 'function' ? value() : value);
       }}
       title={title}
-      aria-label={title}
+      aria-label={copied ? t`Copied` : ariaLabel}
       data-testid={testId}
-      className={cn('flex items-center gap-1', className)}
+      // While copied: a fixed-size icon button grows to fit the word, and a hover-revealed one stays visible.
+      className={cn('flex items-center gap-1', className, copied && 'w-auto opacity-100')}
     >
       {children}
       {copied ? (
-        <Check className={cn(iconClassName, 'shrink-0', copiedIconClassName)} />
+        <>
+          <Check className={cn(iconClassName, 'shrink-0 text-green-500 opacity-100')} />
+          <span className={cn('whitespace-nowrap', label === undefined && 'text-[11px] leading-none')}>{t`Copied`}</span>
+        </>
       ) : (
-        <Idle className={cn(iconClassName, 'shrink-0')} />
+        <>
+          {Idle && <Idle className={cn(iconClassName, 'shrink-0')} />}
+          {label}
+        </>
       )}
-      {label !== undefined && (copied ? (copiedLabel ?? label) : label)}
     </button>
   );
-}
+});

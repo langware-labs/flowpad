@@ -2,10 +2,10 @@
  * Which help-desk ticket buttons a viewer gets. Affordance only: the hub's policy decides.
  *
  * A ticket is reachable without being in it only as desk staff (the hub's `part_of_access`),
- * so "not in it" IS the staff case: they may pick it up (or just reply, which picks it up too)
- * and may close or reopen it. Anyone in it — the requester or staff who picked it up — may settle.
- * A ticket another staffer picked up shows as theirs: it is taken over from the status button or by replying
- * (whoever answered last holds it), not picked up.
+ * so "not in it" IS the staff case: they get the ticket's status button, and may pick the ticket up (or just
+ * reply, which picks it up too). A ticket another staffer picked up shows as theirs: it is taken over from the
+ * status button or by replying (whoever answered last holds it), not picked up. Closing is the holder's and the
+ * desk owner's (`canCloseTicket`); a ticket nobody holds is closed by any of the desk's staff.
  */
 /** A staffer's own reply picks the ticket up on the hub, or takes it over; the roster that says so is now stale.
  *  `outside`: they are staff who are not in the ticket. */
@@ -33,7 +33,13 @@ export function ticketAffordances(viewer: {
   return { canPickup, canSettle };
 }
 
-/** Geometry shared by the ticket actions (the status button and the action beside it). Only the
+/** Closing belongs to whoever holds the ticket: other staff take it over first. The desk's owner may close any.
+ *  Affordance only -- the hub still accepts a close from any of the desk's staff. */
+export function canCloseTicket(viewer: { pickedByOther: boolean; deskOwner: boolean }): boolean {
+  return !viewer.pickedByOther || viewer.deskOwner;
+}
+
+/** Geometry shared by the ticket actions (the status button and Pick up beside it). Only the
  *  colour differs between them, so a padding or type-scale tweak belongs in one place. */
 export const ticketActionClassName =
   'flex h-8 items-center gap-1.5 rounded-md border px-3 text-sm font-medium transition-colors disabled:opacity-50';

@@ -65,14 +65,14 @@ afterEach(() => {
 });
 
 describe('rail', () => {
-  it('shows the stream inbox, automations and connections, in that order', () => {
+  it('shows the stream inbox, calendar, automations and connections, in that order', () => {
     // Every other screen is opened by asking for it in the top bar.
-    expect(renderRail().ids()).toEqual(['chats', 'stream_inbox', 'automations', 'credentials']);
+    expect(renderRail().ids()).toEqual(['chats', 'stream_inbox', 'calendar', 'automations', 'credentials']);
   });
 
   it('developer mode adds nothing to the rail', () => {
     setDev(true);
-    expect(renderRail().ids()).toEqual(['chats', 'stream_inbox', 'automations', 'credentials']);
+    expect(renderRail().ids()).toEqual(['chats', 'stream_inbox', 'calendar', 'automations', 'credentials']);
     setDev(false);
   });
 
@@ -80,6 +80,8 @@ describe('rail', () => {
     const rail = renderRail();
     fireEvent.click(rail.item('stream_inbox')!);
     expect(nav.openTab).toHaveBeenCalledWith(ViewType.STREAM_INBOX);
+    fireEvent.click(rail.item('calendar')!);
+    expect(nav.openDock).toHaveBeenCalledWith(DockPointer.forCalendar());
     fireEvent.click(rail.item('automations')!);
     expect(nav.openDock).toHaveBeenCalledWith(DockPointer.forAutomations());
     fireEvent.click(rail.item('credentials')!);

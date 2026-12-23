@@ -197,7 +197,7 @@ async def test_close_dispatches_teardown_to_target() -> None:
         target_type=_TabTargetProbe.get_type(),
         target_id=probe.id,
     )
-    await tab.close()
+    await tab.close(stop_target=True)
     reloaded = await _TabTargetProbe.get_one({"id": probe.id})
     assert reloaded is not None and reloaded.torn_down is True
 

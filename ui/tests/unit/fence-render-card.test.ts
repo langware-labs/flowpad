@@ -37,7 +37,7 @@ async function render(source: string, options: { editable?: boolean; problems?: 
     blockId: 'b1',
     editable: options.editable ?? true,
     host: { openFile: () => {}, previewFile: () => {}, documentProjectRoot: () => '/rig', projectRootById: () => null },
-    commit: (next) => commits.push(next),
+    commit: (next) => commits.push(next) > 0,
   });
   return { host, commits };
 }

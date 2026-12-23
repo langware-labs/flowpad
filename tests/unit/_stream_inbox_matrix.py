@@ -34,12 +34,13 @@ from flow_sdk.ingest.driver_registry import SHIPPED_ROOT, load_module
 from flow_sdk.ingest.sync import sync_source
 from flow_sdk.ingest.testing import make_data_source
 from flow_sdk.schema.data_spec.message_sender_spec import MessageSender
+from flow_sdk.sources.testing.double import Taking
 from flow_sdk.stream_inbox import outbound
 from flow_sdk.stream_inbox.agent_scope import resolve_agent_stream_inbox_scope
 from flow_sdk.stream_inbox.projection import reconcile_source
 
 #: The channels of the matrix.
-CHANNELS = ("gmail", "slack", "whatsapp", "telegram", "cloud_email", "github_pr")
+CHANNELS = ("gmail", "slack", "whatsapp", "telegram", "cloud_email", "github_pr", "teams", "outlook", "agentmail", "helpdesk", "conversations", "flow_conversation", "flow_slack", "flow_telegram", "flow_whatsapp", "http_chat", "task_manager", "agent")
 OWNERS = ("user", "agent")
 
 
@@ -53,6 +54,8 @@ def not_applicable(owner_kind: str, provider: str) -> str:
     double_cls = load_module(SHIPPED_ROOT / provider / "tests", "matrix").Double
     if owner_kind == "user" and getattr(double_cls, "agent_only", False):
         return f"{provider} is an agent's address by definition; a user has no such source"
+    if owner_kind == "agent" and DataDriver.loaded(provider).cls.replies_explicitly:
+        return f"{provider}: a turn's text is never sent by itself there; the agent answers only by sending"
     return ""
 
 
@@ -215,7 +218,9 @@ async def deliver(cell: Cell) -> SourceItem:
     driver's chokepoint, or a poll."""
     inbound = f"hello {cell.nonce}"
     delivered = cell.double.deliver(inbound, sender=cell.double.sender)
-    if delivered.get("path"):
+    if isinstance(cell.double, Taking):
+        await cell.double.take(cell.source, delivered)
+    elif delivered.get("path"):
         raw = delivered["body"]
         await DataDriver.loaded(cell.provider).ingest_pushed(cell.source, json.loads(raw), headers=delivered["headers"], raw=raw)
     else:

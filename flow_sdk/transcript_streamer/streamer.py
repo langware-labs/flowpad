@@ -13,6 +13,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TypeVar
 
+from flow_sdk.transcript_analyzer.checkpoint import TranscriptCheckpoint
 from flow_sdk.transcript_analyzer.entry import TranscriptEntry
 from flow_sdk.transcript_analyzer.transcript import AgentTranscriptFile
 
@@ -23,9 +24,12 @@ class TranscriptStreamer:
     """One per session. Holds the per-session ``AgentTranscriptFile`` (which
     carries the delta state) and a lock that serializes concurrent ``notify_change``
     calls. ``last_activity`` is consulted by the registry's idle sweeper.
+
+    With a ``checkpoint`` the file is taken up there: ``transcript`` holds its last
+    lines and landmarks, and ``whole()`` is the conversation from its first line.
     """
 
-    def __init__(self, jsonl_path: Path, worker_type: str) -> None:
+    def __init__(self, jsonl_path: Path, worker_type: str, checkpoint: TranscriptCheckpoint | None = None) -> None:
         # session_id is resolved by the parser from the file content (see
         # ``self.session_id`` below). The registry keys streamers by path,
         # not session_id, because for some workers (Codex) the file stem
@@ -33,9 +37,20 @@ class TranscriptStreamer:
         self.transcript = AgentTranscriptFile(
             worker_type=worker_type,
             path=jsonl_path,
+            resume=checkpoint,
         )
         self.last_activity: float = time.monotonic()
         self._lock = asyncio.Lock()
+        self._whole: AgentTranscriptFile | None = None
+        self._whole_lock = asyncio.Lock()
+        # Deliveries begun and not finished. One that is cut off is never counted down.
+        self.delivering = 0
+        # A delivery found no owner: one that comes later needs those entries.
+        self.missed = False
+        # The cursor row could not follow yet: the owner was at work when it was to be saved.
+        self.unsaved = False
+        # Set by the owner of the session: True while it still works on entries it was given.
+        self.working: Callable[[], bool] = lambda: False
 
     @property
     def session_id(self) -> str:
@@ -73,6 +88,28 @@ class TranscriptStreamer:
         """
         async with self._lock:
             return fn(self.transcript)
+
+    async def whole(self) -> AgentTranscriptFile:
+        """The transcript with its beginning, for a reader of the whole conversation.
+
+        ``transcript`` is that, unless the file was taken up at a checkpoint. Then the file is
+        read a second time from its start, once, beside the deliveries and never through them.
+        """
+        if not self.transcript.before.offset:
+            return self.transcript
+        async with self._whole_lock:
+            if self._whole is None:
+                self._whole = await asyncio.to_thread(AgentTranscriptFile, self.transcript.worker_type, self.jsonl_path)
+            else:
+                await asyncio.to_thread(self._whole.parse_delta)
+            return self._whole
+
+    async def checkpoint(self) -> TranscriptCheckpoint | None:
+        """Where the delivered entries end; None while any of them is still being worked on."""
+        async with self._lock:
+            if self.delivering or self.working():
+                return None
+            return await asyncio.to_thread(self.transcript.checkpoint)
 
     async def force_reparse(self) -> list[TranscriptEntry]:
         """Reset offset to 0 and re-emit the full file as one delta. Debug knob."""

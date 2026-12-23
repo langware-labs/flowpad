@@ -121,9 +121,14 @@ async def open_auto_tabs(process: "AgenticProcess", tabs: list[AutoOpenTab], *, 
         target_id=str(process.id),
         project_id=process.project_id,
     )
+    # A resumed session may have explicitly left Vibe. Its configured pages can
+    # still open beside it, but must not become children of a non-host.
+    nested = anchor.vibe_mode == "on"
     for tab in tabs:
-        await ensure_tab(workspace_tab_pointer(tab.pointer, session), project_id=process.project_id,
-                         parent_tab_id=anchor.id, name=await _tab_name(tab))
+        await ensure_tab(
+            workspace_tab_pointer(tab.pointer, session) if nested else tab.pointer,
+            project_id=process.project_id, parent_tab_id=anchor.id if nested else None, name=await _tab_name(tab),
+        )
     # What a Vibe worker is told is already open (``auto_open_prompt_block``).
     process.context_data = {**(process.context_data or {}), "auto_open": auto_open_commands(tabs)}
     if resume and (process.context_data or {}).get("last_shown"):

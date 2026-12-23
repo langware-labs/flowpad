@@ -2,6 +2,7 @@
 Slack over a loopback socket, read and posted to with a doubled connector token."""
 from __future__ import annotations
 
+import json
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -41,9 +42,10 @@ class Double:
             {"SLACK_USER_TOKEN": "xoxp-test"} if everything else {"SLACK_BOT_TOKEN": "xoxb-test"}
         )
         self._server = None
+        self._failing: int | None = None
 
     def __enter__(self) -> "Double":
-        self._server = local_http_server(self.slack)
+        self._server = local_http_server(self._respond)
         self.config["base_url"] = self._server.__enter__()
         return self
 
@@ -55,6 +57,18 @@ class Double:
     async def credentials(self, _row) -> ResolvedSecrets:
         """The in-process stand-in for ``DataDriver.credentials_for``: the bot token, as the credential holds it."""
         return ResolvedSecrets(shape=AuthShape.SECRETS, values={k: SecretStr(v) for k, v in self.secrets.items()})
+
+    def fail_next(self, status: int) -> None:
+        """The next read (``conversations.*``) is answered ``status``, once, with the error Slack names it by."""
+        self._failing = status
+
+    def _respond(self, path, headers):
+        if self._failing is not None and path.lstrip("/").startswith("conversations."):
+            status, self._failing = self._failing, None
+            error = "ratelimited" if status == 429 else "service_unavailable"
+            extra = {"Retry-After": "30"} if status == 429 else {}
+            return status, json.dumps({"ok": False, "error": error}).encode(), {"Content-Type": "application/json", **extra}
+        return self.slack(path, headers)
 
     def deliver(self, text: str, *, sender: str, thread: str | None = None, files=(), reactions: dict | None = None, channel: str = "") -> dict:
         """A message ``sender`` writes into the channel now (its ts is the wall clock, later than any

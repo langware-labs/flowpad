@@ -17,11 +17,11 @@ const h = vi.hoisted(() => ({
   ensureStarted: vi.fn(),
   connect: vi.fn(),
   /** The flow-complete listener the block holds right now, per provider (enabled only). */
-  flowDone: {} as Record<string, (payload: { provider: string; status: string }) => void>,
+  flowDone: {} as Record<string, (payload: { provider: string; status: string; requester?: string }) => void>,
 }));
 vi.mock('@sdk/client', () => ({ default: { get: h.get, post: h.post } }));
 vi.mock('@sdk/react/hooks', () => ({
-  useOAuthFlowComplete: (provider: string, handler: (payload: { provider: string; status: string }) => void, enabled = true) => {
+  useOAuthFlowComplete: (provider: string, handler: (payload: { provider: string; status: string; requester?: string }) => void, enabled = true) => {
     if (enabled) h.flowDone[provider] = handler;
     else delete h.flowDone[provider];
   },
@@ -79,7 +79,10 @@ describe('AskChoiceBlock', () => {
     expect(await screen.findByTestId('ask-choice-oauth-waiting')).toBeInTheDocument();
     expect(onAnswer).not.toHaveBeenCalled();
 
-    h.flowDone.google({ provider: 'google', status: 'success' });
+    const { requester } = h.connect.mock.calls[0][3];
+    h.flowDone.google({ provider: 'google', status: 'success', requester: 'another screen' });
+    expect(onAnswer).not.toHaveBeenCalled();
+    h.flowDone.google({ provider: 'google', status: 'success', requester });
     await waitFor(() => expect(onAnswer).toHaveBeenCalledWith('GMAIL_GOOGLE'));
   });
 
@@ -90,7 +93,7 @@ describe('AskChoiceBlock', () => {
 
     fireEvent.click(screen.getByTestId('ask-choice-sign-in-button'));
     await waitFor(() => expect(h.flowDone.google).toBeDefined());
-    h.flowDone.google({ provider: 'google', status: 'cancelled' });
+    h.flowDone.google({ provider: 'google', status: 'cancelled', requester: h.connect.mock.calls[0][3].requester });
 
     expect(await screen.findByTestId('ask-choice-oauth-refused')).toHaveTextContent('did not finish');
     fireEvent.click(screen.getByTestId(`ask-choice-${APP_PASSWORD.value}`));

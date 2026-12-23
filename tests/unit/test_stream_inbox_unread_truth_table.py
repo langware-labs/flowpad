@@ -4,21 +4,30 @@ Table-driven over the SHARED fixture ``tests/fixtures/stream_inbox_unread_truth_
 The backend owns unread: this pins both the badge count (``expected``) and each
 conversation's ``is_unread`` flag (``facets.isUnread``) from one rule, and the frontend
 vitest over the same file pins that rows render that flag instead of recomputing it.
-Pure: plain namespaces in, a projection out; no DB, no mocks.
+Pure: plain namespaces in, a projection out; no DB, no mocks. The last tests give the rule what a
+recount gives it, rows read from a SQLite file.
 """
 
 import json
+import uuid
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import pytest_asyncio
 
 from flow_sdk.builtin.conversation import Conversation
+from flow_sdk.builtin.flow_message import DeliveryStatus, FlowMessage
+from flow_sdk.db.drivers.db_driver import DBConfig
+from flow_sdk.db.drivers.query import QueryFilter
+from flow_sdk.db.drivers.sqlite.connection import EntitySchema
+from flow_sdk.db.drivers.sqlite.sqlite_driver import SQLiteDBDriver
 from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.schema.data_spec.guest_message_spec import TicketEventRef
 from flow_sdk.schema.data_spec.message_sender_spec import MessageSender
 from flow_sdk.stream_inbox import project_unread
+from flow_sdk.stream_inbox._rows import ConversationRow, MessageRow
 
 FIXTURE = Path(__file__).parent.parent / "fixtures" / "stream_inbox_unread_truth_table.json"
 TABLE = json.loads(FIXTURE.read_text())
@@ -132,10 +141,10 @@ def test_an_invite_the_viewer_already_joined_does_not_keep_the_row_unread():
     assert projection.by_conversation["conv-joined"] is False
 
 
-def _project(case, fm_by_id):
+def _project(case, fm_by_id, conversations=None):
     viewer = TABLE["viewer"]
     return project_unread(
-        conversations=[_conversation(c) for c in case["conversations"]],
+        conversations=conversations or [_conversation(c) for c in case["conversations"]],
         fm_by_id=fm_by_id,
         invitations=[_invitation(i) for i in case["invitations"]],
         self_ids={viewer["cloud_user_id"], viewer["local_user_id"]},
@@ -192,3 +201,78 @@ async def test_a_read_conversation_costs_one_message_and_an_unread_streak_only_i
     )
     assert len([i for i in asked if i.startswith("s")]) <= 8, "windows of 1, 2, 4: never the whole conversation"
     assert len(read) < len(messages)
+
+
+@pytest_asyncio.fixture
+async def store(tmp_path):
+    driver = SQLiteDBDriver(DBConfig(database=str(tmp_path / "rows.db")))
+    await driver.open()
+    yield driver
+    await driver.close()
+
+
+async def _stored(store, row_class) -> list:
+    return [row_class(row) for row in await store.get_all_rows(row_class.entity.get_type(), row_class.fields)]
+
+
+@pytest.mark.parametrize("case", TABLE["cases"], ids=[c["name"] for c in TABLE["cases"]])
+async def test_stored_rows_project_the_same(case, store):
+    for row in case["conversations"]:
+        await store.save(_conversation(row))
+    for mid, row in case["messages"].items():
+        status = {"delivery_status": DeliveryStatus.DRAFT.value} if row.get("is_draft") else {}
+        event = TicketEventRef.from_hub(row.get("ticket_event"))
+        read, sender = bool(row.get("is_read")), row.get("sender_id")
+        await store.save(FlowMessage(id=mid, text="", is_read=read, sender_id=sender, ticket_event=event, **status))
+
+    entities = _project(case, {mid: _message(mid, m) for mid, m in case["messages"].items()})
+    stored = _project(case, {m.id: m for m in await _stored(store, MessageRow)}, await _stored(store, ConversationRow))
+
+    assert stored.total == case["expected"]
+    assert (stored.by_conversation, stored.counts) == (entities.by_conversation, entities.counts)
+
+
+ME = str(uuid.uuid4())
+POINTERS = json.dumps([{"typeid": f"flow_message-{ME}", "ts": "2026-07-15T10:00:00Z"}])
+#: Bodies as any earlier version may have left them, and what the rule reads of each.
+STORED = {
+    ConversationRow: (
+        ("message_refs_newest_first", "latest_message_ref", "is_archived", "is_listed", "members"),
+        [
+            {},
+            {"message_ids": "{broken", "archived_at": "2026-07-15 10:00:00"},
+            {"message_ids": POINTERS, "archived_at": "2026-07-15T10:00:00Z"},
+            {"message_ids": POINTERS, "archived_at": "2026-07-15T09:59:59Z", "blocked": True},
+            {"members": [{"user_email": " Me@X.test", "status": "approved"}, {"id": ME, "status": "pending"}]},
+        ],
+    ),
+    MessageRow: (
+        ("is_draft", "sender", "ticket_event", "tags"),
+        [
+            {},
+            *({"sender_id": wire} for wire in (ME, f"agent:{ME}", "email:a@x.test", "email:unknown", "12345", " ")),
+            {"sender_id": ME, "sender": {"kind": "agent", "id": ME}},
+            {"sender_id": ME, "sender": {"kind": "user", "id": "somebody"}},
+            {"ticket_event": {"event": "viewed", "by": "desk"}, "tags": ["Meeting Notes", "a.b"]},
+            {"delivery_status": "draft", "tags": "a.b, c"},
+        ],
+    ),
+}
+
+
+@pytest.mark.parametrize("row_class", STORED, ids=lambda c: c.__name__)
+async def test_what_loading_an_entity_changes_the_row_changes_too(row_class, store):
+    names, bodies = STORED[row_class]
+    kind = row_class.entity.get_type()
+    async with store._session_ctx() as session:
+        for body in bodies:
+            session.add(EntitySchema(id=str(uuid.uuid4()), type=kind, data=json.dumps({"text": "", **body})))
+
+    entities = {entity.id: entity for entity in await store.get_all(QueryFilter(type=kind))}
+    rows = await _stored(store, row_class)
+
+    assert len(rows) == len(entities) == len(bodies)
+    for row in rows:
+        for name in names:
+            ours, theirs = getattr(row, name), getattr(entities[row.id], name)
+            assert (ours() if callable(ours) else ours) == (theirs() if callable(theirs) else theirs), name

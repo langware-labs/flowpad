@@ -13,6 +13,8 @@ import { openSource } from './data-sources-pointer';
 /** Setup — opens the source's own setup (what its driver needs, its stages, Verify), questions in place. */
 export function SourceSetupButton({ source }: { source: DataSource }) {
   const { t } = useLingui();
+  // A sign-in the provider refused (`sign_in_refused`): the same setup, said as what it does — sign in again.
+  const reconnect = (source.setup_needs ?? []).some((n) => n.kind === 'connection' && n.state === 'refused');
   return (
     <Button
       size="sm"
@@ -24,7 +26,7 @@ export function SourceSetupButton({ source }: { source: DataSource }) {
       }}
     >
       <Wrench className="size-3.5" />
-      {t`Set up`}
+      {reconnect ? t`Reconnect` : t`Set up`}
     </Button>
   );
 }

@@ -34,7 +34,7 @@ import {
   Wrench,
   Zap,
 } from 'lucide-react';
-import { useCopied } from '@src/components/ui/copy-button';
+import { CopyButton } from '@src/components/ui/copy-button';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -325,7 +325,6 @@ export function navigateToTranscript(
 
 export function EventTooltipContent({ event }: { event: RenderableEvent }) {
   const Icon = getEventIcon(event.event_type, event);
-  const { copied, copy } = useCopied();
 
   // Read sniffer-only details from canonical FlowData attributes; fall back
   // to the legacy hook_data path for events that haven't been dispatched
@@ -363,12 +362,12 @@ export function EventTooltipContent({ event }: { event: RenderableEvent }) {
         </div>
       )}
       <div className="relative mt-1">
-        <button
-          onClick={() => void copy(JSON.stringify(event.raw, null, 2))}
+        <CopyButton
+          value={() => JSON.stringify(event.raw, null, 2)}
+          icon={null}
+          label={<Trans>Copy</Trans>}
           className="absolute right-1 top-1 rounded bg-popover-foreground/10 px-1.5 py-0.5 text-[9px] text-popover-foreground/60 opacity-0 transition-opacity hover:text-popover-foreground [div:hover>&]:opacity-100"
-        >
-          {copied ? <Trans>Copied</Trans> : <Trans>Copy</Trans>}
-        </button>
+        />
         <pre className="whitespace-pre-wrap break-all rounded-md border border-border bg-popover-foreground/5 p-1.5 text-[10px] leading-tight text-popover-foreground/70">
           {JSON.stringify(event.raw, null, 2)}
         </pre>

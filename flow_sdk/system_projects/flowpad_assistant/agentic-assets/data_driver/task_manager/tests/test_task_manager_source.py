@@ -187,6 +187,41 @@ async def test_a_help_request_in_a_conversation_has_no_thread_here():
     assert not [k for k in keys if k.startswith(linked.id)]
 
 
+async def test_a_task_made_from_a_message_has_no_thread_here():
+    """A plain task that lives in a conversation: the same one thread as a help request, whatever its kind."""
+    me = f"{mint_uuid()[:8]}@example.test"
+    linked = await _task(reporter=me, assignee=me, conversation_id=mint_uuid())
+    assert linked.kind == "standard"
+    keys = await _keys(_source("user:local", me))
+    assert not [k for k in keys if k.startswith(linked.id)]
+
+
+async def test_a_task_that_already_has_a_thread_here_keeps_it_when_it_moves_into_a_conversation(logged_in_as):
+    """A thread opened before its task had a conversation stays, and still reads every change."""
+    from flow_sdk.builtin.source_item import SourceItem  # noqa: PLC0415
+
+    me = logged_in_as(f"{mint_uuid()[:8]}@example.test")
+    task = await _task(reporter=me, assignee=me)
+    source_id = mint_uuid()
+    source = TaskManagerSource(SourceBinding(source_id=source_id, account_key="user:local",
+                                             config={"principal": "user:local", "email": me}))
+    # What the pull that opened the thread stored: the task's root, under this row.
+    root = next(k for k in await _keys(source) if k == f"{task.id}:created")
+    await SourceItem(data_source_id=source_id, external_id=root, item_key=root, thread_key=task.id).save()
+
+    task.link_conversation(mint_uuid())
+    task.status = "in_progress"
+    await task.save()
+
+    source = TaskManagerSource(SourceBinding(source_id=source_id, account_key="user:local",
+                                             config={"principal": "user:local", "email": me}))
+    async with source:
+        texts = [i.data.text async for i in source.iterate() if i.data.task_id == task.id]
+    assert "Status: In progress" in texts, texts
+    # ...while the same task on a row that never opened a thread for it has none.
+    assert not [k for k in await _keys(_source("user:local", me)) if k.startswith(task.id)]
+
+
 async def test_a_second_pull_lists_the_same_messages():
     me = f"{mint_uuid()[:8]}@example.test"
     await _task(reporter=me, assignee=BOB, status="done")

@@ -56,7 +56,7 @@
   },
   "cn-families": {
     "doc": "data-sources.md",
-    "heading": "13. Three families: files, records, messages",
+    "heading": "13. Four families: files, records, messages, calendar entries",
     "nth": 0,
     "md": [
       6
@@ -72,7 +72,7 @@
   },
   "si-1": {
     "doc": "data-sources.md",
-    "heading": "13. Three families: files, records, messages",
+    "heading": "13. Four families: files, records, messages, calendar entries",
     "nth": 1,
     "md": [
       8

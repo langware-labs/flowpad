@@ -6,7 +6,8 @@ import { Button } from '@src/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@src/components/ui/tooltip';
 import { cn } from '@src/lib/utils';
-import { ChevronDown, FileText, Monitor } from 'lucide-react';
+import { ChevronDown, FileText, Globe, Monitor } from 'lucide-react';
+import { SessionTabLine } from '@src/components/tabs/SessionTabLine';
 import { DisplayHistoryList } from '@src/pages/flow-page/display-history-button';
 import { latestPerTarget } from '@src/pages/flow-page/display-stack';
 import { useIsAdvanced } from '@src/components/view-mode';
@@ -110,6 +111,7 @@ export const TerminalBottomRibbon: React.FC<TerminalBottomRibbonProps> = ({
 
         {/* Right: side tab toggle buttons */}
         <div className="ms-auto flex items-center gap-1" data-testid="terminal-ribbon-tabs">
+          {process?.browser_tab && <SessionBrowserButton process={process} />}
           <TooltipProvider delayDuration={400}>
             {ribbonTabs.map((tabId) => {
               const descriptor = SIDE_TABS[tabId];
@@ -285,6 +287,29 @@ const ShownChip: React.FC<{
             onOpen(entry);
           }}
         />
+      </PopoverContent>
+    </Popover>
+  );
+};
+
+/** The session's browser tab, once it has one: a globe that opens the same line its tab card shows. */
+const SessionBrowserButton: React.FC<{ process: AgenticProcess }> = ({ process }) => {
+  const { t } = useLingui();
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 w-7 p-0"
+          title={t`The browser tab this session works in`}
+          data-testid="terminal-ribbon-browser"
+        >
+          <Globe className="h-4 w-4" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" side="top" className="w-72 p-2">
+        <SessionTabLine process={process} bare />
       </PopoverContent>
     </Popover>
   );

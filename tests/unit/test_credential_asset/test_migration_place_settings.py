@@ -87,7 +87,7 @@ async def test_a_dry_run_changes_nothing(project, whatsapp_template):
 async def test_the_mapped_values_are_part_of_what_an_agent_needs_wherever_it_runs(project):
     """A per-machine setting is a credential variable: the agent's requirement names it, so a deployment
     without its own value is refused before a machine starts, and use mine / placement move it."""
-    from flow_sdk.builtin.readiness import requirements_of_source
+    from flow_sdk.builtin.source_requirements import requirements_of_source
 
     row = make_data_source("whatsapp", name="new wa", config={})
 

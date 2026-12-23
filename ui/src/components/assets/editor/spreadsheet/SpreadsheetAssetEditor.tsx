@@ -1,10 +1,12 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { FSRef, Spreadsheet } from '@sdk';
 import { AssetEditorHeader } from '../AssetEditorHeader';
+import { Badge } from '@src/components/ui/badge';
+import { Button } from '@src/components/ui/button';
 import { entityReloadKey } from '@src/utils/entity-reload-key';
 import { CsvGrid } from './CsvGrid';
-import { XlsxGrid } from './XlsxGrid';
+import { UniverXlsxEditor, type UniverXlsxEditorHandle } from './UniverXlsxEditor';
 
 interface SpreadsheetAssetEditorProps {
   /** FSRef to the .csv/.xlsx file. */
@@ -20,11 +22,12 @@ function fmtOf(spreadsheet: Spreadsheet, path: string): 'csv' | 'xlsx' {
 }
 
 /**
- * Spreadsheet grid editor. CSV is editable (autosaved through the plain-text FS
- * path); XLSX is a read-only multi-sheet viewer. Both re-read on an out-of-band
- * change via the entity's `updated_date` → `reloadKey`, so an agent editing the
- * file in a vibe session refreshes the grid (the dirty-guard in `useFSRefContent`
- * holds unsaved local CSV edits until saved).
+ * Spreadsheet editor. CSV is a plain grid, autosaved through the text FS path. XLSX
+ * opens as Excel shows it and is saved back into the file on demand (Save / Cmd-S);
+ * a workbook holding something a save would lose opens read-only, with a badge
+ * naming it. Both re-read on an out-of-band change via the entity's `updated_date`
+ * → `reloadKey`, so an agent editing the file in a vibe session refreshes the grid
+ * (unsaved local edits are held until saved).
  */
 export function SpreadsheetAssetEditor({ fsRef, spreadsheet }: SpreadsheetAssetEditorProps) {
   const { t } = useLingui();
@@ -49,16 +52,42 @@ export function SpreadsheetAssetEditor({ fsRef, spreadsheet }: SpreadsheetAssetE
     void fsRef.open({ select: true });
   }, [fsRef]);
 
-  const readonlyBadge =
-    format === 'xlsx' ? (
-      <span
-        className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground"
-        title={t`XLSX is opened read-only — edit the source in a spreadsheet app, or export to CSV to edit here.`}
+  const xlsxRef = useRef<UniverXlsxEditorHandle | null>(null);
+  const [readOnlyReason, setReadOnlyReason] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const onSave = useCallback(() => {
+    void xlsxRef.current?.save();
+  }, []);
+
+  const xlsxActions =
+    format !== 'xlsx' ? null : readOnlyReason ? (
+      <Badge
+        variant="secondary"
+        className="px-1.5 text-[11px] font-medium"
+        title={t`This workbook contains ${readOnlyReason}, which would be lost on save. Edit it in a spreadsheet app.`}
         data-testid="xlsx-readonly-badge"
       >
         <Trans>Read-only</Trans>
-      </span>
-    ) : null;
+      </Badge>
+    ) : (
+      <>
+        {saveError && (
+          <span className="max-w-64 truncate text-xs text-destructive" title={saveError} data-testid="xlsx-save-error">
+            <Trans>Save failed: {saveError}</Trans>
+          </span>
+        )}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-6 flex-shrink-0 px-2"
+          onClick={onSave}
+          disabled={!dirty}
+          data-testid="xlsx-save"
+        >
+          <Trans>Save</Trans>
+        </Button>
+      </>
+    );
 
   return (
     <div className="flex h-full w-full flex-col">
@@ -66,16 +95,24 @@ export function SpreadsheetAssetEditor({ fsRef, spreadsheet }: SpreadsheetAssetE
         fileName={fileName}
         dirPath={dirPath}
         sourcePath={path}
-        dirty={format === 'csv' ? dirty : undefined}
+        dirty={dirty}
         onOpenExternal={onOpenExternal}
         onRevealInFinder={onRevealInFinder}
-        actions={readonlyBadge}
+        actions={xlsxActions}
       />
       <div className="min-h-0 flex-1">
         {format === 'csv' ? (
           <CsvGrid fsRef={fsRef} reloadKey={reloadKey} onDirtyChange={setDirty} onUserEdit={markSpreadsheetEdited} />
         ) : (
-          <XlsxGrid fsRef={fsRef} reloadKey={reloadKey} />
+          <UniverXlsxEditor
+            ref={xlsxRef}
+            fsRef={fsRef}
+            reloadKey={reloadKey}
+            onDirtyChange={setDirty}
+            onUserEdit={markSpreadsheetEdited}
+            onReadOnlyReason={setReadOnlyReason}
+            onSaveError={setSaveError}
+          />
         )}
       </div>
     </div>

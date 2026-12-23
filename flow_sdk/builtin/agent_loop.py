@@ -32,7 +32,7 @@ import sys
 from typing import Any, NamedTuple, Optional
 
 from flow_sdk.builtin.deployment_process import DEPLOYMENT_ENV, in_standby
-from flow_sdk.schema.data_spec.requirement_spec import REQUIREMENT_TOOL
+from flow_sdk.builtin.readiness import declared_tools
 
 logger = logging.getLogger("agent_loop")
 
@@ -68,7 +68,7 @@ async def _state(deployment_id: str) -> Optional[_State]:
     if agent is None or not agent.enabled:
         return None
     sources = await answered_sources(agent, deployment)
-    tools = frozenset(r.name for r in getattr(agent, "requirements", None) or [] if r.kind == REQUIREMENT_TOOL)
+    tools = frozenset(declared_tools(agent))
     return _State(agent, deployment, sources, frozenset(serving_key(s) for s in sources), tools)
 
 
@@ -77,7 +77,7 @@ async def run(deployment_id: str, *, stop: Optional[asyncio.Event] = None, loop=
 
     The deployment's turns run in THIS process, so the app's keep-alive cannot see them: this
     process reports its own, or a hub sandbox pauses under an agent working with nobody watching."""
-    from flow_sdk.builtin.readiness import prepare_tools  # noqa: PLC0415
+    from flow_sdk.builtin.project_setup import prepare_tools  # noqa: PLC0415
     from flow_sdk.compute.keep_alive import run_keep_alive_loop  # noqa: PLC0415
 
     stop = stop or asyncio.Event()

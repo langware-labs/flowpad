@@ -1197,7 +1197,9 @@ class Shell(Entity):
             except RuntimeError as exc:  # no PTY session: the command never started
                 return CliResult.of_process(command, None, "", str(exc), executor=executor)
             raw = b""
-            deadline = started + timeout
+            # The wait starts once the command is typed: a shell still starting up (``write`` waits for
+            # its prompt) must not spend the command's budget before the command runs.
+            deadline = loop.time() + timeout
             while not (done := self.sentinel_exit(raw, marker)) and loop.time() < deadline and not feed.closed:
                 raw += await feed.next(timeout=min(poll_interval, max(deadline - loop.time(), 0.0)))
         printed = _strip_pty_keep_lines(self.sentinel_output(raw, marker)).strip("\n")

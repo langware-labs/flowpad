@@ -42,6 +42,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.copilot.driver import CopilotD
 from flow_sdk.builtin.agentic_process.cli_drivers.opencode.driver import OpenCodeDriver
 from flow_sdk.builtin.shell import _next_unseen_pty_output
 from flow_sdk.compute.providers.desktop.pty_stream_file import PtyStreamFile
+from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TRUST_SCREEN = (FIXTURES / "codex_pty_trust_screen.bin").read_bytes()
@@ -625,21 +626,20 @@ class _NeverReadyDriver:
         return proc._transcript_path
 
 
-@pytest.mark.long  # 1.51s
-@pytest.mark.timeout(5)
-async def test_blind_last_resort_when_composer_marker_never_matches(tmp_path):
-    """The cold-PTY dead-end fix: when the composer marker never matches, the
-    gated delivery hangs and the turn would previously die as submission-error
-    with the prompt NEVER typed. The last-resort path types the prompt ONCE
-    blindly at the inactivity boundary; when the user row then lands, the turn
-    resolves as success — no submission-error."""
+class _ReadyShell(_HangShell):
+    async def wait_for_composer_ready(self, pattern) -> bool:
+        return True
+
+
+async def _stream_a_prompt(tmp_path, shell_type, *, worker_status, inactivity_timeout: float):
+    """One whole prompt stream over a fake terminal: ``(shell, what each inactivity result was told)``."""
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
 
     session_id = "sess-blind"
     transcript = tmp_path / f"{session_id}.jsonl"
     transcript.write_text("")  # exists, empty → watermark 0
 
-    shell = _HangShell(transcript, session_id)
+    shell = shell_type(transcript, session_id)
 
     async def _shell():
         return shell
@@ -657,6 +657,7 @@ async def test_blind_last_resort_when_composer_marker_never_matches(tmp_path):
         session_id=session_id,
         shell=_shell,
         _transcript_path=transcript,
+        fetch_worker_status=lambda: worker_status,
     )
     fake._typed_pty_delivery = AgenticProcess._typed_pty_delivery.__get__(fake)
     fake._cold_pty_delivery_plan = AgenticProcess._cold_pty_delivery_plan
@@ -686,10 +687,41 @@ async def test_blind_last_resort_when_composer_marker_never_matches(tmp_path):
         return False  # the saved status is not what this test checks
 
     fake.transition = _transition
+    settled = asyncio.Event()
 
-    resp = AgenticProcess._run_pty_prompt.__get__(fake)(MARKER, inactivity_timeout=0.4)
+    async def _settle():
+        settled.set()
+
+    fake.settle_ended_turn = _settle
+
+    resp = AgenticProcess._run_pty_prompt.__get__(fake)(MARKER, inactivity_timeout=inactivity_timeout)
     async for _chunk in resp.body_iterator:
         pass
+    # A transcript flush that read the turn as running can write ``working`` after its end: look once more.
+    await settled.wait()
+    return shell, inactivity_landed
+
+
+@pytest.mark.timeout(5)
+async def test_a_stopped_turn_ends_its_stream_at_once(tmp_path):
+    """Claude and Codex write no completion marker for it: the stream held the session ``working``."""
+    shell, results = await _stream_a_prompt(
+        tmp_path, _ReadyShell, worker_status=WorkerStatus.INTERRUPTED, inactivity_timeout=60
+    )
+    assert (shell.submitted, results) == ([MARKER], [True])
+
+
+@pytest.mark.long  # 1.51s
+@pytest.mark.timeout(5)
+async def test_blind_last_resort_when_composer_marker_never_matches(tmp_path):
+    """The cold-PTY dead-end fix: when the composer marker never matches, the
+    gated delivery hangs and the turn would previously die as submission-error
+    with the prompt NEVER typed. The last-resort path types the prompt ONCE
+    blindly at the inactivity boundary; when the user row then lands, the turn
+    resolves as success — no submission-error."""
+    shell, inactivity_landed = await _stream_a_prompt(
+        tmp_path, _HangShell, worker_status=None, inactivity_timeout=0.4
+    )
 
     # Prompt was typed exactly once, blindly (marker never matched).
     assert shell.submitted == [MARKER]

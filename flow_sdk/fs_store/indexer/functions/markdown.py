@@ -213,25 +213,14 @@ def _resolve_system_project_id_for_path(path: Path) -> str | None:
 
 
 def _resolve_vault_root(path: Path) -> str | None:
-    """Canonical abs path of the docs scan root that owns `path`, if any.
-
-    Used by the extractor + by some tests. The doc search dirs themselves
-    are defined in ``flow_sdk.fs_store.operations.markdown_dirs`` to keep the
-    extractor module lean (avoids importing the legacy fs_records side).
-    """
-    from flow_sdk.fs_store.operations.markdown_dirs import doc_search_dirs  # noqa: PLC0415
+    """Canonical abs path of the docs folder that owns ``path``, if any."""
+    from flow_sdk.fs_store.operations.markdown_dirs import owning_doc_dir  # noqa: PLC0415
 
     try:
-        target = path.resolve()
+        owner = owning_doc_dir(path.resolve())
     except OSError:
         return None
-    for root in doc_search_dirs():
-        try:
-            target.relative_to(root)
-        except ValueError:
-            continue
-        return str(root)
-    return None
+    return str(owner) if owner else None
 
 
 def derive_markdown_context(data: dict, root: Path, header_raw: dict) -> None:

@@ -33,7 +33,7 @@ const channelMarks = () =>
     .getAllByTestId('attached-channel')
     .filter((e) => !['diagnosis', 'automations', 'flowpad'].includes(e.dataset.provider ?? ''));
 
-function mount(rows: DataSource[], selected = new Set<string>()) {
+function mount(rows: DataSource[], selected = new Set<string>(), delivered?: ReadonlySet<string>) {
   const onSelectedChange = vi.fn();
   render(
     <AttachedChannelsBar
@@ -42,6 +42,7 @@ function mount(rows: DataSource[], selected = new Set<string>()) {
       specFor={specFor}
       selected={selected}
       onSelectedChange={onSelectedChange}
+      delivered={delivered}
     />,
   );
   return onSelectedChange;
@@ -110,6 +111,26 @@ describe('AttachedChannelsBar', () => {
     expect(screen.getAllByTestId('attached-channel-verify')).toHaveLength(2);
   });
 
+  it('a source that needs a person keeps its mark, badged, once it holds a conversation — and is still in the chip', () => {
+    const gmail = fake('g', 'setup', 'gmail');
+    mount([fake('b'), gmail], new Set(), new Set([gmail.id]));
+    expect(channelMarks().map((e) => [e.dataset.provider, e.dataset.state])).toEqual([
+      ['gmail', 'parked'],
+      ['slack', 'on'],
+    ]);
+    expect(screen.getAllByTestId('attached-channel-warning')).toHaveLength(1);
+    expect(screen.getByTestId('channel-warnings-chip').textContent).toBe('1');
+  });
+
+  it('the channel the list is narrowed to always has its mark, so its filter can be turned off', () => {
+    // No conversation is known for it, and it needs a person: the pick alone keeps the mark.
+    const onSelectedChange = mount([fake('b'), fake('g', 'setup', 'gmail')], new Set(['gmail|gmail']));
+    const gmail = channelMarks().find((e) => e.dataset.provider === 'gmail') as HTMLElement;
+    expect(gmail.dataset.state).toBe('parked');
+    fireEvent.click(gmail);
+    expect(onSelectedChange).toHaveBeenLastCalledWith(new Set());
+  });
+
   it("an empty channel is not drawn, except a help desk's: turning the desk on is what makes it listen", () => {
     expect(onChannelLine({ hub_desk: null } as never, false)).toBe(false);
     expect(onChannelLine({ hub_desk: null } as never, true)).toBe(true);
@@ -150,6 +171,7 @@ describe('AttachedChannelsBar', () => {
     const state = (rows: DataSource[]) => groupChannels(rows)[0].state;
     expect(state([fake('a'), fake('b', 'disabled')])).toBe('on');
     expect(state([fake('a', 'disabled'), fake('b', 'disabled')])).toBe('off');
+    expect(state([fake('a', 'setup'), fake('b', 'disabled')])).toBe('parked');
   });
 
   it('while filtering: a click on the only one shows all, ⌘/Ctrl-click adds or removes, the last removed shows all', () => {

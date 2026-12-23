@@ -7,8 +7,10 @@
 A capability is a KIND plus a request spec and a result spec (``CAPABILITIES``, in the schema layer). The caller
 names the kind and hands over the request; everything vendor-specific happens below:
 
-* the endpoint is found by what it serves, never by id -- the first one this user may call
-  whose chain has a root tagged with the kind (pass ``endpoint=`` to name one). ONE endpoint
+* the endpoint is found by what it serves, never by id -- the endpoints this user may call
+  whose chain has a root tagged with the kind are walked in the hub's order, starting at the one
+  that last worked; one the hub refuses before the vendor is asked gives way to the next (pass
+  ``endpoint=`` to name one, and nothing is walked). ONE endpoint
   may serve many kinds through different vendors: the hub sends each call to the root tagged
   with the kind the call names (``x-flowpad-kind``);
 * the DIALECT for that (kind, vendor host) turns the request into the vendor's own calls and
@@ -28,12 +30,21 @@ from typing import Any, Optional
 
 import httpx
 
-from flow_sdk.endpoint_call.errors import EndpointCallError, EndpointCallFailure, detail_of, reason_for
+from flow_sdk.endpoint_call.errors import (
+    PERMANENT_HUB_REFUSALS,
+    EndpointCallError,
+    EndpointCallFailure,
+    detail_of,
+    hub_refusal_of,
+    reason_for,
+)
 from flow_sdk.external_apis.decision.errors import DecisionError
+from flow_sdk.instance_settings import get_instance_settings
 from flow_sdk.instance_settings.api_endpoint import (
     KIND_HEADER,
     endpoints_serving,
     invalidate_api_endpoint_listing,
+    last_good_endpoint,
     sealed_endpoint,
 )
 from flow_sdk.schema.data_spec.api_endpoint_spec import APIEndpointOffer
@@ -97,6 +108,8 @@ class Transport:
     def __init__(self, offer: APIEndpointOffer, kind: str) -> None:
         self.offer = offer
         self.kind = kind
+        #: A request of this call got past the hub: work may have started, so no other endpoint is tried.
+        self.reached_vendor = False
 
     async def exchange(
         self,
@@ -121,9 +134,12 @@ class Transport:
         else:
             resp = await self._send_as_user(method, sub_path, json, params, headers, timeout)
         try:
-            return resp.status_code, resp.json()
+            body = resp.json()
         except ValueError:
-            return resp.status_code, resp.text[:500]
+            body = resp.text[:500]
+        if not hub_refusal_of(body):
+            self.reached_vendor = True
+        return resp.status_code, body
 
     async def send(self, method: str, sub_path: str, **how: Any) -> Any:
         """``exchange``, for a caller that only wants the answer: the body of a 2xx, else ``EndpointCallError``."""
@@ -133,6 +149,7 @@ class Transport:
                 reason_for(status, body),
                 f"{self.offer.name or self.offer.typeid} answered {status}: {detail_of(body)}",
                 status=status,
+                hub_refusal=hub_refusal_of(body),
             )
         return body
 
@@ -209,11 +226,12 @@ class Transport:
         return dest
 
 
-async def _serving(kind: str, endpoint: Optional[str]) -> tuple[APIEndpointOffer, str]:
+async def _serving(kind: str, endpoint: Optional[str]) -> list[tuple[APIEndpointOffer, str]]:
+    """Every ``(endpoint, vendor host)`` that may serve ``kind``, in the hub's order; just the named one."""
     wanted = (endpoint or "").removeprefix("api_endpoint-")
     found = await endpoints_serving(kind, only=wanted)
     if found:
-        return found[0]
+        return found
     if wanted:
         raise EndpointCallError("no_endpoint", f"API endpoint {wanted} does not serve {kind} for this user")
     raise EndpointCallError("no_endpoint", f"No hub API endpoint this user may call serves {kind}")
@@ -232,18 +250,31 @@ async def call(
             request = request_spec.model_validate(request.model_dump() if isinstance(request, DataSpec) else request)
         except Exception as exc:  # noqa: BLE001 -- pydantic's message IS the reason
             raise EndpointCallError("invalid_request", str(exc)) from exc
-    offer, host = await _serving(kind, endpoint)
-    dialect = dialect_for(kind, host)
+    serving = await _serving(kind, endpoint)
+    remembered = (get_instance_settings().instance_name, kind, str(getattr(request, "model", "") or ""))
+    start = next((i for i, (offer, _host) in enumerate(serving) if offer.id == last_good_endpoint.get(remembered)), 0)
     folder = Path(out_dir) if out_dir else Path.cwd()
     folder.mkdir(parents=True, exist_ok=True)
     started = time.perf_counter()
-    try:
-        result = await dialect.run(request, Transport(offer, kind), folder)
-    except DecisionError as exc:  # the decision dialect's own word for an answer it cannot read
-        raise EndpointCallError("bad_response", exc.message, status=exc.status) from exc
-    return result.model_copy(
-        update={"endpoint": offer.typeid, "latency_ms": round((time.perf_counter() - started) * 1000, 1)}
-    )
+    refusals: list[EndpointCallError] = []
+    for offer, host in serving[start:] + serving[:start]:
+        transport = Transport(offer, kind)
+        try:
+            result = await dialect_for(kind, host).run(request, transport, folder)
+        except DecisionError as exc:  # the decision dialect's own word for an answer it cannot read
+            raise EndpointCallError("bad_response", exc.message, status=exc.status) from exc
+        except EndpointCallError as exc:
+            if not exc.hub_refusal or transport.reached_vendor:
+                raise
+            refusals.append(exc)  # the hub refused before the vendor was asked: the next one may serve it
+            continue
+        # A budget or a rate limit passes by itself: it must not move the start off the preferred endpoint.
+        if all(refusal.hub_refusal in PERMANENT_HUB_REFUSALS for refusal in refusals):
+            last_good_endpoint[remembered] = offer.id
+        return result.model_copy(
+            update={"endpoint": offer.typeid, "latency_ms": round((time.perf_counter() - started) * 1000, 1)}
+        )
+    raise refusals[0]  # every endpoint refused: the preferred one's reason is the one to report
 
 
 __all__ = [

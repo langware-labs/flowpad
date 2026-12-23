@@ -75,7 +75,6 @@ function DeskEmail({ address }: { address: string }) {
         className="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs hover:bg-muted/40"
         iconClassName="h-3.5 w-3.5"
         label={<Trans>Copy</Trans>}
-        copiedLabel={<Trans>Copied</Trans>}
       />
     </span>
   );
@@ -338,7 +337,6 @@ export function HelpDeskPage({ deskId }: { deskId: string }) {
               className="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs hover:bg-muted/40"
               iconClassName="h-3.5 w-3.5"
               label={<Trans>Copy</Trans>}
-              copiedLabel={<Trans>Copied</Trans>}
             />
           </div>
           {project.helpdesk?.email_address && (

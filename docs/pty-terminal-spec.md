@@ -657,6 +657,7 @@ env["FLOWPAD_PTY_SESSION_ID"] = session_id
 - Handles `EOFError` (PTY closed) and process death
 - Calls `on_output(data_bytes)` for each chunk
 - Calls `on_exit(exit_code)` when process terminates
+- Closes the PTY as its last step: nothing reads it any more, and the garbage collector would keep its descriptor open
 - Cross-platform normalization: winpty returns str → encoded to bytes
 
 ### 8.5 Initial Command Injection

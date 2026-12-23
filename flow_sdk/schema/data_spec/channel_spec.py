@@ -79,6 +79,10 @@ class ChannelSpec(DataSpec):
     answers_invites: bool = False
     needs_cloud_login: bool = False
     hosts_sessions: bool = False
+    #: Whether a person can be added to a conversation here, and what adding means
+    #: (``ChannelCapabilitiesSpec.people``): ``recipients`` copies them on the next reply (email),
+    #: ``none`` cannot (Flowpad's own chat has members instead).
+    people: Literal["none", "recipients"] = "none"
     #: What a person can do to the whole conversation here (``Acting.actions``); empty when nothing.
     actions: list[ActionSpec] = []
 
