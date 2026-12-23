@@ -32,6 +32,9 @@ interface Session {
   saved: IWorkbookData;
 }
 
+/** Workbooks left with unsaved edits, by file. Opening the file again shows them, until they are saved. */
+const unsaved = new Map<string, Pick<Session, 'stored' | 'saved'> & { current: IWorkbookData }>();
+
 function sameBytes(a: ArrayBuffer, b: ArrayBuffer): boolean {
   if (a.byteLength !== b.byteLength) return false;
   const x = new Uint8Array(a);
@@ -76,6 +79,7 @@ export const UniverXlsxEditor = forwardRef<UniverXlsxEditorHandle, UniverXlsxEdi
   const setDirty = useCallback((dirty: boolean) => {
     if (dirtyRef.current === dirty) return;
     dirtyRef.current = dirty;
+    if (!dirty) unsaved.delete(callbacks.current.fsRef.vpath);
     callbacks.current.onDirtyChange?.(dirty);
   }, []);
 
@@ -87,13 +91,16 @@ export const UniverXlsxEditor = forwardRef<UniverXlsxEditorHandle, UniverXlsxEdi
     let cancelled = false;
     const load = async () => {
       try {
-        const bytes = await (await fsRef.readBlob()).arrayBuffer();
+        const kept = unsaved.get(fsRef.vpath);
+        const bytes = kept?.stored ?? (await (await fsRef.readBlob()).arrayBuffer());
         if (cancelled) return;
         if (sessionRef.current && sameBytes(sessionRef.current.stored, bytes)) return;
         setLoading(true);
         setError(null);
         const runtime = await import('./univer-runtime');
-        const { snapshot, readOnlyReason } = await runtime.workbookToUniver(bytes);
+        const { snapshot, readOnlyReason } = kept
+          ? { snapshot: kept.current, readOnlyReason: null } // only an editable workbook has edits to keep
+          : await runtime.workbookToUniver(bytes);
         const container = containerRef.current;
         if (cancelled || dirtyRef.current || !container) return;
         sessionRef.current?.mounted.dispose();
@@ -108,7 +115,8 @@ export const UniverXlsxEditor = forwardRef<UniverXlsxEditorHandle, UniverXlsxEdi
             callbacks.current.onUserEdit?.();
           },
         });
-        sessionRef.current = { mounted, readOnly, stored: bytes, saved: mounted.snapshot() };
+        sessionRef.current = { mounted, readOnly, stored: bytes, saved: kept?.saved ?? mounted.snapshot() };
+        if (kept) setDirty(true);
         callbacks.current.onReadOnlyReason?.(readOnlyReason);
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : String(err));
@@ -129,8 +137,10 @@ export const UniverXlsxEditor = forwardRef<UniverXlsxEditorHandle, UniverXlsxEdi
     () => () => {
       // The grid is a React root of its own, which cannot be closed while this one is rendering.
       // A reload closes it at once instead: the next grid goes into the same container.
-      const mounted = sessionRef.current?.mounted;
-      queueMicrotask(() => mounted?.dispose());
+      if (!sessionRef.current) return;
+      const { mounted, stored, saved } = sessionRef.current;
+      if (dirtyRef.current) unsaved.set(callbacks.current.fsRef.vpath, { stored, saved, current: mounted.snapshot() });
+      queueMicrotask(() => mounted.dispose());
       sessionRef.current = null;
     },
     [],
@@ -152,13 +162,14 @@ export const UniverXlsxEditor = forwardRef<UniverXlsxEditorHandle, UniverXlsxEdi
         return;
       }
       const bytes = await runtime.univerToWorkbook(saved, current, stored);
-      await callbacks.current.fsRef.writeBlob(new Blob([bytes], { type: XLSX_MIME }));
+      const { fsRef } = callbacks.current;
+      await fsRef.writeBlob(new Blob([bytes], { type: XLSX_MIME }));
       callbacks.current.onSaveError?.(null);
-      if (sessionRef.current !== session) return; // closed meanwhile
       session.stored = bytes;
       session.saved = current;
-      // An edit made while the file was being written is not in it.
-      setDirty(runtime.hasEdits(current, mounted.snapshot()));
+      // An edit made while the file was being written is not in it. Once left, the edits are the kept ones.
+      const now = sessionRef.current === session ? mounted.snapshot() : unsaved.get(fsRef.vpath)?.current;
+      setDirty(!!now && runtime.hasEdits(current, now));
     } catch (err) {
       callbacks.current.onSaveError?.(err instanceof Error ? err.message : String(err));
     }

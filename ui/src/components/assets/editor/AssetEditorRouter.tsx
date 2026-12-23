@@ -696,7 +696,7 @@ function AssetEditorRouterInner({ pointer, fragment, hubReflect = false, wikiLin
             render={(spreadsheet) => (
               <AssetCollisionShell entity={spreadsheet}>
                 <Suspense fallback={<ConnectingFallback />}>
-                  <SpreadsheetAssetEditor fsRef={fsRef} spreadsheet={spreadsheet} />
+                  <SpreadsheetAssetEditor key={fsRef.vpath} fsRef={fsRef} spreadsheet={spreadsheet} />
                 </Suspense>
               </AssetCollisionShell>
             )}

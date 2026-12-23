@@ -113,6 +113,19 @@ test('typing and new paragraphs keep each comment on its text', async ({ page })
   expect(await commentedText(0)).toBe('within ten days');
 });
 
+test('leaving with unsaved edits keeps them: back on the file they are there to save', async ({ page }) => {
+  await typeBefore(page, 'The', 'Note: ');
+  await expect(page.getByTestId('docx-save')).toBeEnabled();
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await expect(page.getByTestId('docx-editor')).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByTestId('docx-comment')).toHaveCount(1);
+  await expect.poll(() => wordBox(page, 'Preface')).not.toBeNull();
+  expect(await bodyText()).not.toContain('Preface');
+  await save(page);
+  expect(await bodyText()).toContain('PrefaceNote: The supplier delivers within ten days of the order.');
+});
+
 test('a comment stays on its words when the document is edited before it is submitted', async ({ page }) => {
   await writeComment(page, 'Closing', 'Needed?');
   await typeBefore(page, 'Closing', 'The ');

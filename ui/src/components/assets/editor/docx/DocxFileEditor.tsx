@@ -1,5 +1,14 @@
 import { Trans, useLingui } from '@lingui/react/macro';
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useTheme } from 'next-themes';
 import type { FSRef } from '@sdk';
 import { useFileWatch } from '@sdk/react/hooks';
@@ -45,12 +54,13 @@ interface DocxFileEditorProps {
  */
 function takeDocument(editor: Editor, bytes: Uint8Array | Promise<ArrayBuffer> = editor.save()) {
   const handle = editor.getDocumentHandle();
-  const isCurrent = () => {
-    const now = editor.getDocumentHandle();
-    return now.loadId === handle.loadId && now.revision === handle.revision;
-  };
+  const isCurrent = (now = editor.getDocumentHandle()) =>
+    now.loadId === handle.loadId && now.revision === handle.revision;
   return { bytes, handle, paragraphs: editor.getParagraphs(), isCurrent };
 }
+
+/** Documents left with unsaved edits, by file. Opening the file again shows them, until they are saved. */
+const unsaved = new Map<string, { bytes: Promise<ArrayBuffer>; handle: ReturnType<Editor['getDocumentHandle']> }>();
 
 const messageOf = (err: unknown) => errorMessage(err, String(err));
 
@@ -102,8 +112,19 @@ export const DocxFileEditor = forwardRef<DocxFileEditorHandle, DocxFileEditorPro
     const setDirty = useCallback((dirty: boolean) => {
       if (dirtyRef.current === dirty) return;
       dirtyRef.current = dirty;
+      if (!dirty) unsaved.delete(callbacks.current.fsRef.vpath);
       callbacks.current.onDirtyChange?.(dirty);
     }, []);
+
+    // A layout effect: it runs while the library's editor is still there to give the document.
+    useLayoutEffect(
+      () => () => {
+        const editor = editorRef.current;
+        if (!editor || !dirtyRef.current) return;
+        unsaved.set(callbacks.current.fsRef.vpath, { bytes: editor.save(), handle: editor.getDocumentHandle() });
+      },
+      [],
+    );
 
     useEffect(() => {
       let cancelled = false;
@@ -124,18 +145,21 @@ export const DocxFileEditor = forwardRef<DocxFileEditorHandle, DocxFileEditorPro
       // Unsaved edits win over a change on disk; the next save writes over it.
       if (dirtyRef.current) return;
       let cancelled = false;
-      fsRef
-        .readBlob()
-        .then((blob) => blob.arrayBuffer())
+      const kept = unsaved.get(fsRef.vpath);
+      (kept?.bytes ?? fsRef.readBlob().then((blob) => blob.arrayBuffer()))
         .then((buffer) => {
           const next = new Uint8Array(buffer);
           if (cancelled || dirtyRef.current || (stored.current && sameBytes(stored.current, next))) return;
-          stored.current = next;
+          if (kept) setDirty(true);
+          else stored.current = next;
           setError(null);
           setDraft(null);
           setBytes(next);
         })
-        .catch((err: unknown) => !cancelled && setError(messageOf(err)));
+        .catch((err: unknown) => {
+          if (kept) unsaved.delete(fsRef.vpath); // it could not be exported: the file opens the next time
+          if (!cancelled) setError(messageOf(err));
+        });
       return () => {
         cancelled = true;
       };
@@ -191,7 +215,9 @@ export const DocxFileEditor = forwardRef<DocxFileEditorHandle, DocxFileEditorPro
           await callbacks.current.fsRef.writeBlob(new Blob([saved], { type: DOCX_MIME }));
           stored.current = saved;
           callbacks.current.onSaveError?.(null);
-          if (taken.isCurrent()) setDirty(false);
+          // Once left, the editor no longer knows its document: compare with what was kept.
+          const kept = editorRef.current === editor ? undefined : unsaved.get(callbacks.current.fsRef.vpath);
+          if (taken.isCurrent(kept?.handle)) setDirty(false);
         } catch (err) {
           callbacks.current.onSaveError?.(messageOf(err));
         }

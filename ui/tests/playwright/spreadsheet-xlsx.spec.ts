@@ -77,6 +77,16 @@ const EMPTY = [1050, 190] as const;
 
 const unsaved = (page: Page) => page.locator('[data-testid="asset-editor-header"] [title="Unsaved changes"]');
 
+/** Type into B6 once the workbook is painted. */
+async function typeIntoB6(page: Page, value: string) {
+  await expect.poll(async () => pixel(page, await at(page, ...B6_FILL))).toBe('255,255,0');
+  const { x, y } = await at(page, ...B6);
+  await page.mouse.click(x, y);
+  await page.keyboard.type(value);
+  await page.keyboard.press('Enter');
+  await expect(unsaved(page)).toHaveCount(1);
+}
+
 test.describe('xlsx editor', () => {
   test('shows the workbook as Excel does and saves an edit back into the file', async ({ page }) => {
     const file = seed('invoice.xlsx');
@@ -91,11 +101,7 @@ test.describe('xlsx editor', () => {
     await expect(unsaved(page)).toHaveCount(0);
 
     // Change the USD/NIS rate from 3 to 3.5.
-    const b6 = await at(page, ...B6);
-    await page.mouse.click(b6.x, b6.y);
-    await page.keyboard.type('3.5');
-    await page.keyboard.press('Enter');
-    await expect(unsaved(page)).toHaveCount(1);
+    await typeIntoB6(page, '3.5');
     await expect(page.getByTestId('xlsx-save')).toBeEnabled();
 
     await page.getByTestId('xlsx-save').click();
@@ -121,13 +127,7 @@ test.describe('xlsx editor', () => {
   test('Cmd/Ctrl-S saves while a cell was just edited', async ({ page }) => {
     const file = seed('invoice.xlsx');
     await openWorkbook(page, file);
-    await expect.poll(async () => pixel(page, await at(page, ...B6_FILL))).toBe('255,255,0');
-
-    const b6 = await at(page, ...B6);
-    await page.mouse.click(b6.x, b6.y);
-    await page.keyboard.type('4');
-    await page.keyboard.press('Enter');
-    await expect(unsaved(page)).toHaveCount(1);
+    await typeIntoB6(page, '4');
 
     await page.keyboard.press('ControlOrMeta+s');
     await expect(unsaved(page)).toHaveCount(0);
@@ -157,6 +157,31 @@ test.describe('xlsx editor', () => {
     await wb.xlsx.readFile(file);
     expect(wb.worksheets.map((ws) => ws.name)).toEqual(['Invoice', 'Sheet1']);
     expect(JSON.stringify(wb.worksheets[1].getSheetValues())).toContain('4');
+  });
+
+  test('unsaved edits stay with their file when another one is opened', async ({ page }) => {
+    const file = seed('invoice.xlsx');
+    const other = path.join(path.dirname(file), `other-${Date.now()}.xlsx`);
+    fs.copyFileSync(seed('multi-sheet.xlsx'), other);
+    const untouched = fs.readFileSync(other);
+    const grid = page.getByTestId('xlsx-grid');
+    await openWorkbook(page, other);
+    await openWorkbook(page, file);
+    await page.getByText(path.basename(other), { exact: true }).click();
+    await expect(grid).toContainText('Summary Sheet');
+    await page.goBack();
+
+    await expect(grid).not.toContainText('Summary Sheet');
+    await typeIntoB6(page, '4');
+    await page.goForward();
+    await expect(grid).toContainText('Summary Sheet');
+    await expect(unsaved(page)).toHaveCount(0);
+    await page.goBack();
+    await expect(unsaved(page)).toHaveCount(1);
+    await page.getByTestId('xlsx-save').click();
+    await expect(unsaved(page)).toHaveCount(0);
+    expect((await readCells(file, ['B6'])).B6).toBe(4);
+    expect(fs.readFileSync(other).equals(untouched)).toBe(true);
   });
 
   test('opens a workbook with a chart read-only: nothing can be typed, nothing is written', async ({ page }) => {

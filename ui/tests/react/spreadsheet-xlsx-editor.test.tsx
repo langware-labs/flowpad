@@ -83,6 +83,7 @@ function fixtureBytes(name: string): ArrayBuffer {
   return new Uint8Array(fs.readFileSync(path.join(FIXTURES, name))).buffer;
 }
 
+let files = 0;
 /** An FSRef over one in-memory file: `readBlob` serves `bytes`, `writeBlob` replaces them. */
 function fakeFsRef(name: string, bytes: ArrayBuffer) {
   const state = {
@@ -95,6 +96,7 @@ function fakeFsRef(name: string, bytes: ArrayBuffer) {
   };
   const ref = {
     path: `/project/${name}`,
+    vpath: `compute_node-1/project/${++files}/${name}`,
     readBlob: vi.fn(() => Promise.resolve({ arrayBuffer: () => Promise.resolve(state.bytes) } as unknown as Blob)),
     writeBlob: vi.fn(async (blob: Blob) => {
       state.started += 1;
@@ -123,6 +125,8 @@ function typeIntoB6(mount: FakeMount, value: number) {
   cells[5][1] = { ...cells[5][1], v: value };
   act(() => mount.onEdit());
 }
+
+const valueInB6 = ({ data }: FakeMount) => data.sheets[data.sheetOrder[0]].cellData?.[5]?.[1]?.v;
 
 /** What the "+" beside the sheet tabs does. */
 function addSheet(mount: FakeMount) {
@@ -179,6 +183,49 @@ describe('SpreadsheetAssetEditor', () => {
     await waitFor(() => expect(screen.queryByTestId('dirty-marker')).toBeNull());
     expect(await cellValue(state.writes[0], 'B6')).toBe(3.5);
     expect(await cellValue(state.writes[0], 'E18')).toMatchObject({ formula: 'SUM(E16:E17)' });
+  });
+
+  /** Open the file; returns what leaves it. */
+  const show = (fsRef: FSRef) =>
+    render(<SpreadsheetAssetEditor fsRef={fsRef} spreadsheet={fakeSpreadsheet('xlsx').spreadsheet} />).unmount;
+
+  it('unsaved edits are there, still unsaved, after leaving the file and coming back', async () => {
+    const { fsRef, state } = fakeFsRef('invoice.xlsx', fixtureBytes('invoice.xlsx'));
+    const leave = show(fsRef);
+    await waitFor(() => expect(mounts).toHaveLength(1));
+    typeIntoB6(mounts[0], 4);
+    leave();
+
+    show(fsRef);
+    await waitFor(() => expect(mounts).toHaveLength(2));
+    expect(valueInB6(mounts[1])).toBe(4);
+    expect(screen.getByTestId('dirty-marker')).toBeTruthy();
+    expect(state.writes).toHaveLength(0);
+    fireEvent.click(screen.getByTestId('xlsx-save'));
+    await waitFor(() => expect(screen.queryByTestId('dirty-marker')).toBeNull());
+    expect(await cellValue(state.bytes, 'B6')).toBe(4);
+  });
+
+  it.each([
+    ['nothing since: the file is shown again', undefined, 4],
+    ['more typed since: that is kept', 5, 5],
+  ])('left while a save is writing, %s', async (_, more, shown) => {
+    const { fsRef, state } = fakeFsRef('invoice.xlsx', fixtureBytes('invoice.xlsx'));
+    const leave = show(fsRef);
+    await waitFor(() => expect(mounts).toHaveLength(1));
+    typeIntoB6(mounts[0], 4);
+    let release = () => {};
+    state.gate = new Promise((resolve) => (release = resolve));
+    fireEvent.click(screen.getByTestId('xlsx-save'));
+    await waitFor(() => expect(state.started).toBe(1));
+    if (more) typeIntoB6(mounts[0], more);
+    leave();
+    await act(() => Promise.resolve(release()));
+    await waitFor(() => expect(state.writes).toHaveLength(1));
+    show(fsRef);
+    await waitFor(() => expect(mounts).toHaveLength(2));
+    expect(valueInB6(mounts[1])).toBe(shown);
+    expect(!!screen.queryByTestId('dirty-marker')).toBe(!!more);
   });
 
   describe('editing while a save is writing the file', () => {

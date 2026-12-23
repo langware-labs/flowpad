@@ -39,17 +39,22 @@ vi.mock('@src/components/assets/editor/docx/docx-runtime', async () => {
       const { bytes, onEditor } = props;
       useEffect(() => {
         h.content = bytes;
+        let open = true;
         onEditor({
           save: () => {
             h.flush();
             const { buffer } = h.content.slice();
             return h.exported().then(() => buffer);
           },
-          getDocumentHandle: () => ({ revision: h.revision, loadId: 'a' }),
+          getDocumentHandle: () => (open ? { revision: h.revision, loadId: 'a' } : { revision: 0, loadId: '' }),
           getParagraphs: () => h.paragraphs,
           getSelectionRange: () => h.selection,
           exec: () => ({ replaceDocument: { ok: true } }),
         });
+        return () => {
+          open = false;
+          onEditor(null);
+        };
       }, [bytes, onEditor]);
       return <div data-testid="surface" />;
     },
@@ -76,10 +81,12 @@ import { DocxAssetEditor } from '@src/components/assets/editor/docx/DocxAssetEdi
 
 const bytes = (...values: number[]) => new Uint8Array(values);
 
+let files = 0;
 function fakeFile(initial: Uint8Array) {
   const file = { bytes: initial, writes: 0, write: () => Promise.resolve() };
   const fsRef = {
     path: '/p/docs/a.docx',
+    vpath: `compute_node-1/p/docs/${++files}.docx`,
     watchId: 'compute_node-1',
     readBlob: () => Promise.resolve({ arrayBuffer: () => Promise.resolve(file.bytes.slice().buffer) }),
     writeBlob: async (blob: Blob) => {
@@ -91,11 +98,16 @@ function fakeFile(initial: Uint8Array) {
   return { file, fsRef };
 }
 
-async function open(initial = bytes(1)) {
-  const { file, fsRef } = fakeFile(initial);
-  render(<DocxAssetEditor fsRef={fsRef} reloadKey={1} />);
+async function show(fsRef: FSRef) {
+  const { unmount } = render(<DocxAssetEditor fsRef={fsRef} reloadKey={1} />);
   await screen.findByTestId('surface');
   await screen.findByTestId('docx-tracked-changes');
+  return unmount;
+}
+
+async function open(initial = bytes(1)) {
+  const { file, fsRef } = fakeFile(initial);
+  await show(fsRef);
   return file;
 }
 
@@ -134,6 +146,37 @@ describe('docx editor', () => {
     edit(bytes(1, 2, 3));
     pressSave();
     await waitFor(() => expect([...file.bytes]).toEqual([1, 2, 3]));
+  });
+
+  it('unsaved edits are there, still unsaved, after leaving the file and coming back', async () => {
+    const { file, fsRef } = fakeFile(bytes(1));
+    const leave = await show(fsRef);
+    edit(bytes(1, 2));
+    leave();
+    await show(fsRef);
+    expect([...h.surface!.bytes]).toEqual([1, 2]);
+    expect(screen.getByTestId('dirty')).toBeInTheDocument();
+    expect([...file.bytes]).toEqual([1]);
+  });
+
+  it.each([
+    ['nothing since: the file is shown again', undefined, [1, 2]],
+    ['more typed since: that is kept', bytes(1, 2, 3), [1, 2, 3]],
+  ])('left while a save is writing, %s', async (_, more, shown) => {
+    const { file, fsRef } = fakeFile(bytes(1));
+    const leave = await show(fsRef);
+    edit(bytes(1, 2));
+    let release: (() => void) | undefined;
+    file.write = () => new Promise((resolve) => (release = resolve));
+    pressSave();
+    await waitFor(() => expect(release).toBeDefined());
+    if (more) edit(more);
+    leave();
+    await act(() => Promise.resolve(release!()));
+    await waitFor(() => expect([...file.bytes]).toEqual([1, 2]));
+    await show(fsRef);
+    expect([...h.surface!.bytes]).toEqual(shown);
+    expect(!!screen.queryByTestId('dirty')).toBe(!!more);
   });
 
   it('Cmd-S right after a keystroke saves it, though the editor has not reported it yet', async () => {
