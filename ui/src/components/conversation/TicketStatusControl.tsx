@@ -1,83 +1,60 @@
 import { t } from '@lingui/core/macro';
-import { ChevronDown } from 'lucide-react';
-
 import { cn } from '@src/lib/utils';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from '@src/components/ui/dropdown-menu';
+import { StatusSwitchBar, type StatusSwitchOption } from './StatusSwitchBar';
 import { ticketChip, type TicketFacet, type TicketState } from './conversation-category';
-import { ticketActionClassName } from './ticket-affordances';
+import { canCloseTicket } from './ticket-affordances';
 
 /**
  * A help desk ticket's status, as the button desk staff change it from: it wears the same label and
- * colour as the ticket's chip in the StreamInbox list, and opens the three states a ticket can be moved to.
+ * colour as the ticket's chip in the StreamInbox list, and shows the three states a ticket can be moved to as one bar, as a task's status does.
  */
 export function TicketStatusControl({
   ticket,
   mine,
+  deskOwner,
   busy,
   onChoose,
 }: {
   ticket: TicketFacet;
   /** The viewer is one of the staff in the ticket. */
   mine: boolean;
+  /** The viewer owns the desk: they may close a ticket another staffer holds (`canCloseTicket`). */
+  deskOwner: boolean;
   busy?: boolean;
   onChoose: (target: TicketState) => void;
 }) {
   const chip = ticketChip(ticket);
   if (!chip) return null;
-  // Someone else's ticket is theirs to hand back: the viewer can take it over or close it, not release it.
+  // Someone else's ticket is theirs to hand back and to close: the viewer takes it over first.
   const othersTicket = ticket.state === 'picked' && !mine;
-  const options: { value: TicketState; label: string; hint: string; disabled?: boolean }[] = [
-    { value: 'waiting', label: t`Not picked up`, hint: t`Back to the desk queue`, disabled: othersTicket },
+  const canClose = canCloseTicket({ pickedByOther: othersTicket, deskOwner });
+  const options: StatusSwitchOption<TicketState>[] = [
+    { value: 'waiting', label: t`Not picked up`, title: t`Back to the desk queue`, disabled: busy || othersTicket },
     {
       value: 'picked',
-      label: t`Picked up by you`,
-      hint: othersTicket ? t`Take it over — they leave the ticket` : t`You are answering it`,
+      // Lit, it names who holds the ticket, as its chip does.
+      label: busy && ticket.state === 'picked' ? t`Saving…` : ticket.state === 'picked' ? chip.label : t`Picked up`,
+      title: othersTicket ? t`Take it over — they leave the ticket` : t`You are answering it`,
+      disabled: busy,
     },
-    { value: 'closed', label: t`Closed`, hint: t`Answered, off the queue` },
+    {
+      value: 'closed',
+      label: t`Closed`,
+      title: canClose ? t`Answered, off the queue` : t`Take it over first`,
+      disabled: busy || !canClose,
+    },
   ];
+  // The same bar a task's status wears (`TaskStatusSwitch`); the lit state keeps the ticket chip's colour.
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild disabled={busy}>
-        <button
-          type="button"
-          title={t`Ticket status — click to change`}
-          data-testid="ticket-status-button"
-          data-state-value={ticket.state}
-          className={cn(ticketActionClassName, chip.className)}
-        >
-          <chip.icon className="h-4 w-4" />
-          {busy ? t`Saving…` : chip.label}
-          <ChevronDown className="h-3.5 w-3.5 opacity-60" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64" data-testid="ticket-status-menu">
-        <DropdownMenuLabel className="text-xs text-muted-foreground">{t`Ticket status`}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={othersTicket ? '' : ticket.state}
-          onValueChange={(v) => onChoose(v as TicketState)}
-        >
-          {options.map((o) => (
-            <DropdownMenuRadioItem
-              key={o.value}
-              value={o.value}
-              disabled={o.disabled}
-              data-testid={`ticket-status-${o.value}`}
-            >
-              <span className="flex flex-col items-start leading-tight">
-                <span>{o.label}</span>
-                <span className="text-[11px] text-muted-foreground">{o.hint}</span>
-              </span>
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <StatusSwitchBar
+      options={options}
+      value={ticket.state}
+      litClassName={cn('border', chip.className)}
+      onPick={(v) => {
+        if (v !== ticket.state || othersTicket) onChoose(v);
+      }}
+      ariaLabel={t`Ticket status`}
+      testId="ticket-status-switch"
+    />
   );
 }

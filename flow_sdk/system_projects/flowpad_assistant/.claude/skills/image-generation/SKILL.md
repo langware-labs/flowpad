@@ -43,6 +43,8 @@ Report the `reason` in plain words, don't retry in a loop:
 | reason | tell the person |
 |---|---|
 | `no_endpoint` | no image endpoint is set up for them yet |
+| `not_allowed` | none of their image endpoints allows this image model; whoever set the endpoint up has to allow it |
+| `auth` | they are not allowed to use the image endpoint, or their Flowpad sign-in ended; sign in again |
 | `budget_used` | their image budget is used up |
 | `rate_limited` | too many pictures right now, try again in a minute |
 | `refused` | Google would not make this; read `error` and follow "When Google refuses" below |

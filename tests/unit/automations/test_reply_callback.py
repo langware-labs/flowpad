@@ -105,9 +105,9 @@ async def test_an_unanswered_wait_is_cancelled_with_a_message():
 
     spent = await Trigger.get_by_id(rule.id)
     assert spent.ended_reason == "expired" and await pending_callbacks(await AgenticProcess.get_by_id(process.id)) == []
-    # the ended rule still says which session made it; the session no longer lists it
+    # the ended rule and its session keep each other: the session's chip shows it as ended
     assert process.typeid in spent.shared_context_entities
-    assert spent.typeid not in (await AgenticProcess.get_by_id(process.id)).shared_context_entities
+    assert spent.typeid in (await AgenticProcess.get_by_id(process.id)).shared_context_entities
     note = await Conversation.get_one({"channel": "automations", "channel_source_id": f"trigger-{rule.id}"})
     [said] = await FlowMessage.sent_in(note.id)
     assert said.card()["status"] == "expired" and said.card()["session"] == str(process.typeid)

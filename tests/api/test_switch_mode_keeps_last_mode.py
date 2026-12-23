@@ -1,17 +1,11 @@
 """Switching a live terminal session to chat must not undo the mode the user picked.
 
-The footer toggle fires two requests for one click: the view-mode memory stamps
-``last_mode`` with a full-entity PUT, and the transport reconcile POSTs
-``switch-mode`` ``cli``. ``switch-mode`` loads the process, then ``exit()`` tears
-the live PTY down and saves that instance — the whole row — after the PUT has
-already committed. The stale ``last_mode`` won, so the next tab open landed back
-on the terminal (session 248f564f: ``last_mode=advanced`` with ``pty_mode=False``).
-
-Real process, real PTY, real routes. The PUT is sent the moment ``exit()`` has
-announced ``stopping`` — the window the UI's PUT lands in.
+A revision-checked layout transition updates last_mode while the worker
+exits the PTY. Its stale process snapshot must not overwrite that choice.
 """
 
 import asyncio
+import json
 
 import pytest
 
@@ -43,13 +37,15 @@ async def test_switch_to_chat_keeps_the_mode_the_user_picked(bootstrapped_client
     client = bootstrapped_client
     pid = await _live_process(client)
     base = f"/api/v1/graph/agentic_process/{pid}"
-    resp = await client.patch(base, json={"last_mode": "advanced"})
+    resp = await client.post("/api/v1/graph/tab/new_tab", json={
+        "pointer": json.dumps({"viewType": "shell", "pointer": f"agentic_process-{pid}"}),
+        "session_mode": "advanced", "target_type": "agentic_process", "target_id": pid,
+    })
     assert resp.status_code == 200, resp.text
     entity = await _entity(client, base)
     assert entity["status"] == "ready" and entity["pty_mode"] is True, entity
 
-    # What `viewModeMemory.stamp` sends: the whole cached entity, mode changed.
-    stamped = {**entity, "last_mode": "standard"}
+    tab = next(row for row in resp.json()["data"]["tabs"] if row["target_id"] == pid)
 
     updates: asyncio.Queue[None] = asyncio.Queue()
     off = on_tag("entity.updated", lambda _e: updates.put_nowait(None), target=f"agentic_process:{pid}")
@@ -57,12 +53,20 @@ async def test_switch_to_chat_keeps_the_mode_the_user_picked(bootstrapped_client
         switch = asyncio.create_task(client.post(f"{base}/switch-mode", json={"mode": "cli"}))
         while (await _entity(client, base))["status"] != "closing":
             await updates.get()
-        resp = await client.put(base, json=stamped)
+        resp = await client.post(f"/api/v1/graph/tab/{tab['id']}/transition", json={
+            "mode": "standard", "intent": "switch", "expected_revision": tab["workspace_revision"],
+        })
         assert resp.status_code == 200, resp.text
+        saved = next(row for row in resp.json()["data"]["tabs"] if row["id"] == tab["id"])
+        assert saved["session_mode"] == "standard" and saved["workspace_revision"] == tab["workspace_revision"] + 1
         assert (await switch).status_code == 200
     finally:
         off()
 
+    stale = await client.post(f"/api/v1/graph/tab/{tab['id']}/transition", json={
+        "mode": "vibe", "intent": "switch", "expected_revision": tab["workspace_revision"],
+    })
+    assert stale.status_code == 409, stale.text
     after = await _entity(client, base)
     assert after["pty_mode"] is False, after
     assert after["last_mode"] == "standard", f"switch-mode clobbered the user's mode: {after['last_mode']!r}"

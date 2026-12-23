@@ -20,7 +20,7 @@ from flow_sdk.builtin.user import User
 from flow_sdk.cloud_client.hub_proxy import HubProxy
 from flow_sdk.cloud_client.transport.hub_http import HubError
 from flow_sdk.connections import MissingScopes, _from_spec
-from flow_sdk.core.connections.specs import _list_connection_specs_local
+from flow_sdk.core.connections.specs import _list_connection_specs_local, coverage, match_provider
 from flow_sdk.core.entity.entity_env.env_types import EnvStatusEnum, EnvVarType
 from flow_sdk.core.oauth.provider_registry import granted_scopes, token_for
 from flow_sdk.request_context.methods import stored_user_credentials
@@ -49,6 +49,7 @@ class GroupHub:
     granted: dict[str, list[str]] = field(default_factory=dict)  # credentials name -> granted scopes
     sessions: dict[str, dict[str, Any]] = field(default_factory=dict)  # request id -> what auth was asked
     auth_calls: list[dict[str, Any]] = field(default_factory=list)
+    disconnected: list[str] = field(default_factory=list)
 
     def name_of(self, group: str) -> str:
         return MAIL_HUB if group == "mail" else DEFAULT_HUB
@@ -84,6 +85,11 @@ class GroupHub:
             name = sub_path.removesuffix("/value")
             return {"name": name, "value": self.held[name]} if name in self.held else None
         if action == "oauth" and sub_path == f"{PROVIDER}/auth":
+            if unknown := [s for s in str(params.get("scopes") or "").split() if s not in ("files.read", "files.write")]:
+                raise HubError(
+                    400, f"{PROVIDER} does not offer {', '.join(unknown)}", code="scopes_not_offered",
+                    data={"error_code": "scopes_not_offered", "scopes": unknown},
+                )
             request_id = f"req-{len(self.sessions) + 1}"
             self.sessions[request_id] = {"group": group, "done": False}
             self.auth_calls.append(params)
@@ -96,6 +102,9 @@ class GroupHub:
             return None if self.legacy else {"has_token": name in self.held, "granted_scopes": self.granted.get(name, [])}
         if action == "oauth" and sub_path == f"{PROVIDER}/test":
             return {"ok": False}  # never adopt a held grant: these tests run the consent
+        if action == "oauth" and sub_path == f"{PROVIDER}/disconnect":
+            self.disconnected.append(group)
+            return self.held.pop(self.name_of(group), None) and {}
         return None
 
     async def try_call(self, method, entity_type, *args, **kwargs):
@@ -180,7 +189,7 @@ async def test_the_default_group_is_todays_connection_and_the_groups_never_overw
 async def test_the_connection_row_checks_scopes_against_what_was_granted(hub, user):
     # The person unticked the write box: asked for files.write, the provider granted only files.read.
     await _connect(hub, token="files-token-1", granted=["files.read"], scopes="files.write")
-    (spec,) = [s for s in await _list_connection_specs_local() if s.provider == PROVIDER]
+    spec = match_provider(await _list_connection_specs_local(), PROVIDER)
     assert spec.granted_scopes == ("files.read",)
 
     row = _from_spec(spec)
@@ -190,15 +199,57 @@ async def test_the_connection_row_checks_scopes_against_what_was_granted(hub, us
     assert missing.value.missing == ["files.write"]
 
 
+async def test_a_grant_recorded_as_one_comma_list_still_covers_its_scopes(hub, user):
+    """GitHub and Slack answer their grant comma-separated, and a hub before the fix recorded it as one string."""
+    await _connect(hub, token="files-token-1", granted=["files.read,files.write"])
+    assert await granted_scopes(PROVIDER, user) == ("files.read", "files.write")
+
+
 async def test_a_use_points_extra_scopes_go_to_its_own_consent(hub, user):
     asked = await _connect(hub, token="files-token-1", granted=["files.read", "files.write"], scopes="files.write")
     assert asked.get("scopes") == "files.write"
+
+
+async def test_a_scope_the_hubs_sign_in_does_not_offer_is_said_as_that_and_no_consent_opens(hub, user):
+    """Signing in again would ask for the same thing: the answer names the scope and points to another way."""
+    refused = await _handle_auth(
+        PROVIDER, SimpleNamespace(request_parameters={"scopes": "files.write files.admin"}, initiator_connection_id="")
+    )
+    assert not isinstance(refused, ApiSuccessResponse) and refused.data["error_code"] == "scopes_not_offered"
+    assert refused.data["scopes"] == ["files.admin"]
+    assert "cannot give files.admin" in refused.message and "another way" in refused.message
+    assert hub.sessions == {}
+
+
+@pytest.mark.parametrize("asked, named", [({}, "files"), ({"group": "files"}, "files"), ({"group": "mail"}, "mail")])
+async def test_a_started_sign_in_names_its_group_the_default_one_too(hub, asked, named):
+    """What finishes says which of a provider's sign-ins it was, so Drive never completes a waiting Gmail."""
+    started = await _handle_auth(PROVIDER, SimpleNamespace(request_parameters=asked, initiator_connection_id=""))
+    assert started.data["group"] == named
+
+
+async def test_each_group_is_a_row_and_disconnects_alone_here_and_at_the_hub(hub, user):
+    from flow_sdk.app.actions.oauth_attachment import disconnect_oauth_provider
+
+    await _connect(hub, token="files-token-1", granted=["files.read"], group="files")
+    await _connect(hub, token="mail-token-1", granted=["mail.read"], group="mail")
+    rows = [(s.group, s.connected) for s in await _list_connection_specs_local() if s.provider == PROVIDER]
+    assert rows == [("files", True), ("mail", True)], "one row per group, the default first"
+    assert coverage(await _list_connection_specs_local(), PROVIDER, ["mail.read"], "mail") == ("connected", [])
+
+    assert (await disconnect_oauth_provider(user, PROVIDER, "mail")).success
+    assert hub.disconnected == ["mail"] and MAIL_HUB not in hub.held and DEFAULT_HUB in hub.held
+    assert await _stored(user, MAIL_LOCAL) is None
+    assert (await _stored(user, LOCAL_CREDENTIALS_NAME))["access_token"] == "files-token-1", "Drive stays"
+    assert coverage(await _list_connection_specs_local(), PROVIDER, [], "mail")[0] == "missing"
 
 
 async def test_a_group_the_hub_does_not_list_is_refused_before_any_consent(hub, user):
     refused = await _handle_auth(PROVIDER, SimpleNamespace(request_parameters={"group": "calendar"}, initiator_connection_id=""))
     assert not isinstance(refused, ApiSuccessResponse) and "calendar" in refused.message
     assert hub.auth_calls == []
+    await _connect(hub, token="files-token-1", granted=["files.read"])
+    assert await token_for(PROVIDER, group="calendar") is None, "never the default group's token"
 
 
 async def test_a_hub_from_before_groups_connects_exactly_as_before(hub, user):

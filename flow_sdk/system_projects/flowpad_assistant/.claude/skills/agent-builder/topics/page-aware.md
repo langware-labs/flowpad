@@ -21,10 +21,16 @@ id: 3e182b23-5091-4664-9807-6747c0568fe4
 > reports on): the counts and the items must match, not only look plausible.
 > **5. Deploying, credentials, email and phone reach real people.** Do them only on
 > the user's explicit go, after saying who will be reachable.
+> **6. Private unless told otherwise.** Every agent and every deployment starts private:
+> **Only me**, answering on its `chat` and its channels only. Publish it, share it with a team,
+> or open an `app` page, an `admin` page or any other port only when the user asked for that
+> one thing in their own words — never as a default, a convenience or a guess.
 
 The agent sits beside a page the user works in — an exercise, a form, a dashboard —
 and sees what the user is doing there. This is **display context**: the page reports
 its live state to the agent's session, and the agent reads it.
+The page is shown to the agent's own user in the app: it needs no `webapp.json` mount, no
+`services` entry and no port opened to anyone else (ground rule 6).
 
 ## Ask
 

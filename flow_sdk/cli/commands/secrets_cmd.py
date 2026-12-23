@@ -192,7 +192,12 @@ def run_cmd(
     wanted = [n.strip() for n in names.split(",") if n.strip() and not os.environ.get(n.strip())]
     # Read by the backend when one runs: it holds the manager's access, and this process is a session of its own.
     pid = _project_id(discover_port(required=False), project) or ""
-    values = (_call("vault-read", {"project_id": pid, "names": wanted}, needs_project=False) or {}).get("values") or {} if wanted else {}
+    answer = (_call("vault-read", {"project_id": pid, "names": wanted}, needs_project=False) or {}) if wanted else {}
+    values = answer.get("values") or {}
+    if missing := answer.get("missing"):
+        # Named before the command runs: one started without a value fails later, far from why.
+        lines = "; ".join(f"{m['name']}: {m['why']}" for m in missing)
+        fail(int(ExitCode.NOT_FOUND), "MISSING_VALUES", f"not available: {lines}")
     try:
         os.execvpe(command[0], command, {**os.environ, **values})
     except OSError as e:

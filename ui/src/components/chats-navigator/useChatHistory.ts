@@ -223,6 +223,11 @@ export function useChatHistory(
   // watched query (store.ts onDataOp update reconcile), so `liveProcesses` is
   // the single live signal — no per-entity subscription bridge needed.
 
+  // A session joining or leaving the list is another query, `undefined` until it has loaded. The last rows hold
+  // meanwhile: without their open times the list falls back to transcript order, and the stability window keeps it.
+  const lastLiveRef = useRef<AgenticProcess[]>([]);
+  const liveRows = liveProcesses ?? lastLiveRef.current;
+
   // Anti-flicker memory: worker_id → rank of the PREVIOUSLY RENDERED order.
   // Committed in an effect (not inside the memo) so the memo stays pure under
   // StrictMode/concurrent double-invocation.
@@ -230,7 +235,7 @@ export function useChatHistory(
 
   const { buckets, order, matches } = useMemo(() => {
     const bySession = new Map<string, AgenticProcess>();
-    for (const p of liveProcesses ?? []) {
+    for (const p of liveRows) {
       if (p.session_id) bySession.set(p.session_id, p);
     }
 
@@ -303,11 +308,12 @@ export function useChatHistory(
       }
     }
     return { buckets: bucketize(sorted, ts), order: sorted.map((e) => e.worker_id), matches };
-  }, [entries, contentHits, filters, liveProcesses, sortStabilityMs]);
+  }, [entries, contentHits, filters, liveRows, sortStabilityMs]);
 
   useEffect(() => {
     prevRankRef.current = new Map(order.map((id, i) => [id, i]));
-  }, [order]);
+    lastLiveRef.current = liveRows;
+  }, [order, liveRows]);
 
   const total = useMemo(() => buckets.reduce((n, b) => n + b.entries.length, 0), [buckets]);
 

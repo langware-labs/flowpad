@@ -182,6 +182,7 @@ def parse_worker_unavailable_event(
 
 class ClaudeParser:
     worker_type = "claude"
+    resumable = True
 
     def __init__(self, session_id: str = "") -> None:
         self.session_id = session_id

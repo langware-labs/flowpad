@@ -87,6 +87,9 @@ class ConnectionSpec(DataSpec):
     spec_kind: ClassVar[str] = "connection"
 
     provider: str
+    #: The provider's scope group this row is (Google's ``gmail``), each with its own token; "" for a provider
+    #: of one group. A provider's default group is its FIRST row.
+    group: str = ""
     display_name: str
     kind: ConnectionKind = ConnectionKind.OAUTH
     state: ConnectionState = ConnectionState.DISCONNECTED
@@ -97,6 +100,9 @@ class ConnectionSpec(DataSpec):
     #: caller, because the backend is the only side that knows why.
     detail: str = ""
     identity: str = ""
+    #: WHICH of the person's accounts at the provider this row is, when the provider names it: the key its
+    #: token is found by (``identity`` is the same account as a person reads it). Empty: the only account.
+    account_key: str = ""
     #: WHAT KIND of account this is, in the vendor's own words — "Max plan",
     #: "API key", "GitHub account". Empty when the provider does not say: a
     #: guess here would be a claim about someone's billing.
@@ -147,6 +153,7 @@ class ConnectionSpec(DataSpec):
 
         return cls(
             provider=str(value.get("provider") or ""),
+            group=str(value.get("group") or ""),
             display_name=str(value.get("display_name") or ""),
             kind=_member(ConnectionKind, value.get("kind"), ConnectionKind.OAUTH),
             state=_member(ConnectionState, value.get("state"), ConnectionState.DISCONNECTED),

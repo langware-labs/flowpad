@@ -1,7 +1,7 @@
-"""``DocumentFile`` — a read-only ``.docx`` / ``.txt`` file inside a docs folder.
+"""``DocumentFile`` — a ``.docx`` / ``.txt`` file inside a docs folder.
 
-Listed with the markdown Documents and opened in a read-only preview. The
-file is never written; the extractor lives in
+Listed with the markdown Documents. A ``.docx`` opens in the Word editor, a
+``.txt`` as text. The extractor lives in
 ``flow_sdk/assets/types/document_file.py``, the type registration in
 ``flow_sdk/schema/type_info/document_file_type_info.py``.
 """

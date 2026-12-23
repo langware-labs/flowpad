@@ -4,6 +4,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from flow_sdk import log_writer
+
 # ---------------------------------------------------------------------------
 # Shared log path utilities
 # ---------------------------------------------------------------------------
@@ -79,8 +81,8 @@ _last_log_time: dict[int, float | None] = {
 start_time = time.time()
 
 # File logging state — set by init_dev_file_logging(), read by _log_with_timer().
-log_to_folder: bool = False
 _log_file: Path | None = None
+_mirror: log_writer.QueuedStream | None = None
 
 __logger = logging.getLogger(__name__)
 # Use LOG_LEVEL env var if set, otherwise fall back to original default (DEBUG in dev, WARNING otherwise)
@@ -98,6 +100,10 @@ __logger.setLevel(_log_level)
 #: branch, so INFO was both the loudest and the least useful of the two.
 logging.getLogger("watchfiles").setLevel(logging.WARNING)
 
+#: ``httpx`` writes one INFO line per request with the full address, and an address can
+#: hold a key: a Telegram bot's token, an MCP server's ``?apiKey=``. No reader needs it.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
 
 def init_dev_file_logging() -> Path | None:
     """Mirror all log output to a timestamped file on disk (development only).
@@ -107,15 +113,15 @@ def init_dev_file_logging() -> Path | None:
     ``<flow_home>/instances/<instance_name>/logs/<timestamp>.log`` so a
     session can be inspected after the fact. Captures both logging paths:
 
-      * this module's ``info``/``debug``/... (rich-console path) — via the
-        existing ``log_to_folder`` / ``_log_file`` file writer.
-      * the stdlib ``logging`` tree (uvicorn, ``flow_sdk.*`` module loggers) —
-        via a ``FileHandler`` attached to the root logger, pointed at the
-        same file.
+      * this module's ``info``/``debug``/... on the rich console, which
+        bypass ``logging`` — ``_log_with_timer`` writes them to ``_mirror``.
+      * the stdlib ``logging`` tree (``flow_sdk.*`` module loggers, and this
+        module without the rich console) — via a ``FileHandler`` attached to
+        the root logger, pointed at the same file.
 
     No-op (returns None) outside development mode (e.g. a prod cloud deploy).
     """
-    global log_to_folder, _log_file
+    global _log_file, _mirror
 
     if not is_development:
         return None
@@ -128,13 +134,13 @@ def init_dev_file_logging() -> Path | None:
     cleanup_old_logs(log_dir)
     _log_file = log_dir / _timestamped_filename()
     _log_file.touch()
-    log_to_folder = True
 
     # Mirror the stdlib logging tree into the same file. The marker attribute
     # guards against re-adding the handler on a reloader restart.
     root = logging.getLogger()
     if not any(getattr(h, "_flowpad_dev_file", False) for h in root.handlers):
         handler = logging.FileHandler(str(_log_file), encoding="utf-8")
+        handler.stream = _mirror = log_writer.LogWriter().wrap(handler.stream)
         handler.setFormatter(
             logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s")
         )
@@ -190,21 +196,14 @@ def _log_with_timer(level: int, msg: str, style: str, *, exc_info: bool = False)
             # Format timestamp like your original format
             timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S,%f")[:-3]  # Remove last 3 digits from microseconds
             level_name = logging.getLevelName(level)
-            text.append(f"{timestamp} [{level_name}] {msg}{timer_info}", style=style)
+            line = f"{timestamp} [{level_name}] {msg}{timer_info}"
+            text.append(line, style=style)
             console.print(text)
+            if _mirror:
+                _mirror.write(line + "\n")
         else:
             # Use regular logging which will respect your basicConfig format
             getattr(__logger, logging.getLevelName(level).lower())(f"{msg}{timer_info}")
-
-        # Write to file if file logging enabled (desktop mode)
-        if log_to_folder and _log_file:
-            timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S,%f")[:-3]
-            level_name = logging.getLevelName(level)
-            try:
-                with open(_log_file, "a", encoding="utf-8") as f:
-                    f.write(f"{timestamp} [{level_name}] {msg}{timer_info}\n")
-            except OSError as exc:
-                __logger.warning("Dev log mirror write skipped: %s", exc)
 
 
 def error(err: str, *, exc_info: bool = False) -> None:

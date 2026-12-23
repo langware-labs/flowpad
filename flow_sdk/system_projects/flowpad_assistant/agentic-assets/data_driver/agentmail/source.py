@@ -16,10 +16,11 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from email.utils import getaddresses, parseaddr
-from typing import Annotated, Any, AsyncGenerator, AsyncIterator, Mapping, Optional
+from typing import Annotated, Any, AsyncGenerator, AsyncIterator, Iterable, Mapping, Optional
 from urllib.parse import quote
 
 from pydantic import StringConstraints
@@ -27,6 +28,7 @@ from pydantic import StringConstraints
 from flow_sdk.sources import http
 from flow_sdk.sources.base import positive_int
 from flow_sdk.sources.binding import SourceBinding
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.email import EmailAddressing
 from flow_sdk.sources.errors import AccessDenied, InvalidCursor, NotFound, OutcomeUnknown, Rejected, Unsupported
@@ -51,6 +53,11 @@ PAGE_LIMIT = 25
 #: Listing pages one backward read walks at most (each ``MAX_PAGE_SIZE`` long): the listing has no
 #: date filter, so older mail is found by reading newest-first pages and keeping what predates the bound.
 OLDER_PAGES = 5
+#: How far below the newest arrival already read a pass still looks. The listing is ordered by each
+#: mail's own ``Date`` (``timestamp``, set by the sender) and has no order or filter by receive time,
+#: so mail that arrives late sits BELOW mail read before it; a pass re-walks this much of the listing
+#: and takes what it has not seen. Mail dated further back than this when it arrives is not read.
+LATE_ARRIVAL_WINDOW = timedelta(hours=1)
 #: AgentMail's own ceiling for one round-trip — never a retry budget.
 REQUEST_TIMEOUT_SECONDS = 30
 #: Where the application keeps the key: a MACHINE secret, because the inbox is account-bound and an
@@ -72,23 +79,44 @@ class AgentMailSource(EmailAddressing, MessageSource):
 
     Config = AgentMailConfig
     provider = "agentmail"
-    identity_config_key = "inbox"
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.POLL}),
+        history=History.BOTH,
+        threads=Threads.NATIVE,
+        thread_read=False,
+        send_new=True,
+        reply=True,
+        send_into_thread=True,
+        recipients_max=1,
+        people=People.NONE,
+        files_in=True,
+        files_out=FileSupport(kinds=frozenset(FileKind), per_message=50, max_message_bytes=6_000_000),
+        reactions_in=False,
+        reactions_out=False,
+        reactions_per_actor=0,
+        read_marking=False,
+        edits=Seen.NEVER,
+        deletes=Seen.NEVER,
+        echoes_sends=True,
+        permalink=Link.NONE,
+        verify=False,
+        picker=False,
+        calls=Calls.NONE,
+        account_key="inbox",
+    )
     durable_cursor = True
-    #: A ``before`` narrow reads one page of older mail. The listing documents no ``before`` filter, so
-    #: the inbox is walked by ``page_token`` and filtered here.
-    pages_backward = True
     page_size = PAGE_LIMIT
     pages_per_pass = 1
-    #: The send body carries the files base64-encoded; AgentMail takes a few MB a request.
-    files = FileSupport(kinds=frozenset(FileKind), per_message=50, max_message_bytes=6_000_000)
 
     def __init__(self, binding: SourceBinding) -> None:
         super().__init__(binding)
         self._client: Any = None
 
     @classmethod
-    def resume_after(cls, timestamp: str) -> str:
-        return _RESUME + timestamp
+    def resume_after(cls, arrived: str, ids: Iterable[str] = ()) -> str:
+        """Where the next read starts: mail AgentMail received after ``arrived``, and not the ``ids``
+        already read at or after it."""
+        return _Mark(arrived, ids).encode()
 
     @property
     def inbox(self) -> str:
@@ -127,25 +155,34 @@ class AgentMailSource(EmailAddressing, MessageSource):
         limit = self.effective_page_size if page_size is None else positive_int(page_size, "page_size", MAX_PAGE_SIZE)
         if query.before is not None:
             return await self._older(query.before, limit)
-        floor, newest, token = _start(query, cursor)
-        params: dict[str, Any] = {"limit": limit}
+        seen, newest, stop, token = _start(query, cursor)
+        items: list[MessageItem] = []
+        while True:
+            params: dict[str, Any] = {"limit": limit, **({"page_token": token} if token else {})}
+            body = await self._api("GET", f"/inboxes/{self.inbox}/messages", params=params)
+            first, reached = not token, False
+            for message in body.get("messages") or []:
+                stamp, message_id = str(message.get("timestamp") or ""), str(message.get("message_id") or "")
+                if stop is not None and (when := _when(stamp)) is not None and when < stop:
+                    reached = True  # newest Date first: the listing holds only older mail below this
+                    continue
+                # The listing is ordered by the mail's Date, but mail ARRIVES in `created_at` order: a
+                # late one lands below mail read before it, so what is new is decided by arrival.
+                arrived = str(message.get("created_at") or stamp)
+                if message_id and not seen.covers(stamp if seen.legacy else arrived, message_id):
+                    items.append(self._item(message))
+                newest.take(arrived, message_id, rise=first)
+            token = "" if reached else str(body.get("next_page_token") or "")
+            if items or not token:
+                break  # a page with nothing new is walked past here; one with mail is a page of the read
         if token:
-            params["page_token"] = token
-        body = await self._api("GET", f"/inboxes/{self.inbox}/messages", params=params)
-        items, stamps = [], [ts for ts in (newest,) if ts]
-        for message in body.get("messages") or []:
-            stamp = str(message.get("timestamp") or "")
-            if floor and stamp and stamp <= floor:
-                continue  # already seen: not fetching beats de-duplicating
-            if message.get("message_id"):
-                items.append(self._item(message))
-            stamps.append(stamp)
-        newest = max((s for s in stamps if s), default=None)
-        more = str(body.get("next_page_token") or "")
+            # Not down to the stop: the next page is where this read goes on, in this pass or the next
+            # one. Resuming at the newest arrival instead skips every message in between.
+            onward = _PAGE + json.dumps({"token": token, "stop": stop.isoformat() if stop else "", "seen": seen.state(), "newest": newest.state()})
+            return ChangePage(items=tuple(items), next_cursor=onward, resume_cursor=onward)
         return ChangePage(
             items=tuple(items),
-            next_cursor=_PAGE + "|".join((more, floor or "", newest or "")) if more else None,
-            resume_cursor=_RESUME + newest if newest else (cursor if isinstance(cursor, str) and cursor.startswith(_RESUME) else None),
+            resume_cursor=newest.encode() if newest.stamp else (cursor if isinstance(cursor, str) and cursor.startswith(_RESUME) else None),
         )
 
     async def _older(self, before: datetime, limit: int) -> ChangePage:
@@ -276,11 +313,17 @@ class AgentMailSource(EmailAddressing, MessageSource):
         return MessageItem(origin=self.origin(message_id), data=sent)
 
     async def _latest_in(self, thread: str) -> str:
-        listing = await self._api("GET", f"/inboxes/{self.inbox}/messages", params={"limit": 100})
-        in_thread = [m for m in listing.get("messages") or [] if str(m.get("thread_id") or "") == thread and m.get("message_id")]
-        if not in_thread:
-            raise NotFound(f"no message in thread {thread} to continue")
-        return str(max(in_thread, key=lambda m: str(m.get("timestamp") or ""))["message_id"])
+        """The thread's newest message. The listing is newest first, so the first page that holds the
+        thread holds its newest; a quiet thread in a busy inbox is pages down, not gone."""
+        token = ""
+        while True:
+            params: dict[str, Any] = {"limit": MAX_PAGE_SIZE, **({"page_token": token} if token else {})}
+            listing = await self._api("GET", f"/inboxes/{self.inbox}/messages", params=params)
+            in_thread = [m for m in listing.get("messages") or [] if str(m.get("thread_id") or "") == thread and m.get("message_id")]
+            if in_thread:
+                return str(max(in_thread, key=lambda m: str(m.get("timestamp") or ""))["message_id"])
+            if not (token := str(listing.get("next_page_token") or "")):
+                raise NotFound(f"no message in thread {thread} to continue")
 
     # ── transport ───────────────────────────────────────────────────────────
     def _key_of(self, origin: object) -> str:
@@ -344,27 +387,81 @@ def _content(data: MessageData) -> dict[str, Any]:
     return content
 
 
-def _start(query: Optional[MessageQuery], cursor: Optional[str]) -> tuple[Optional[str], Optional[str], str]:
-    """``(floor, newest so far, page token)``."""
+class _Mark:
+    """What was read, by ARRIVAL: everything AgentMail received before ``stamp`` (a ``created_at``),
+    and the ``ids`` read at or after it. The ids are the messages that share the newest instant, plus
+    any met on a later page of a walk — the stamp is fixed by the walk's first page, so mail that
+    arrives while the walk is on its way down stays newer than the mark.
+
+    ``legacy`` is a cursor saved when the mark was a ``timestamp`` (the mail's Date): it is compared
+    against Dates for the one pass that replaces it."""
+
+    def __init__(self, stamp: str = "", ids: Iterable[str] = (), *, legacy: bool = False) -> None:
+        self.stamp, self.ids, self.legacy = stamp, set(ids), legacy
+
+    @classmethod
+    def of(cls, state: Any) -> "_Mark":
+        key = "arrived" if isinstance(state, dict) and "arrived" in state else "at"
+        if not isinstance(state, dict) or not isinstance(state.get(key), str) or not isinstance(state.get("ids"), list):
+            raise InvalidCursor("not an AgentMail cursor")
+        return cls(state[key], (str(i) for i in state["ids"]), legacy=key == "at")
+
+    def covers(self, stamp: str, message_id: str) -> bool:
+        """Read before: older than the mark, or one of the messages read at or after it."""
+        if not (stamp and self.stamp):
+            return False
+        return stamp < self.stamp or message_id in self.ids
+
+    def take(self, stamp: str, message_id: str, *, rise: bool) -> None:
+        if (rise or not self.stamp) and stamp > self.stamp:
+            self.stamp, self.ids = stamp, {message_id}
+        elif stamp and stamp >= self.stamp:
+            self.ids.add(message_id)
+
+    def state(self) -> dict:
+        return {"at" if self.legacy else "arrived": self.stamp, "ids": sorted(self.ids)}
+
+    def encode(self) -> str:
+        return _RESUME + json.dumps(self.state())
+
+
+def _start(query: Optional[MessageQuery], cursor: Optional[str]) -> tuple[_Mark, _Mark, Optional[datetime], str]:
+    """``(what was read before, what this walk has seen so far, the Date the walk stops below, page token)``."""
     if cursor is None:
         since = query.since if query is not None else None
-        return (since.isoformat() if since else None), None, ""
+        # A window floor names no message: everything at it is new, and nothing before it is read.
+        return _Mark(), _Mark(), _when(since.isoformat()) if since else None, ""
     if not isinstance(cursor, str):
         raise TypeError(f"cursor must be a string, got {type(cursor).__name__}")
-    if cursor.startswith(_RESUME) and len(cursor) > len(_RESUME):
-        return cursor[len(_RESUME):], None, ""
-    if cursor.startswith(_PAGE) and cursor.count("|") == 2:
-        token, floor, newest = cursor[len(_PAGE):].split("|")
-        if token:
-            return floor or None, newest or None, token
+    try:
+        if cursor.startswith(_PAGE):
+            state = json.loads(cursor[len(_PAGE):])
+            if isinstance(state, dict) and isinstance(state.get("token"), str) and state["token"]:
+                if "seen" in state:
+                    return _Mark.of(state["seen"]), _Mark.of(state.get("newest")), _when(state.get("stop")), state["token"]
+                seen = _Mark.of(state.get("floor"))  # a walk begun before arrivals were tracked
+                return seen, _Mark(), _stop(seen), state["token"]
+        elif cursor.startswith(_RESUME) and len(cursor) > len(_RESUME):
+            body = cursor[len(_RESUME):]
+            # A bare stamp is a cursor saved before the ids were kept: its own second is read again, and de-duplicated.
+            seen = _Mark.of(json.loads(body)) if body.startswith("{") else _Mark(body, legacy=True)
+            return seen, _Mark() if seen.legacy else _Mark(seen.stamp, seen.ids), _stop(seen), ""
+    except ValueError as exc:
+        raise InvalidCursor("not an AgentMail cursor") from exc
     raise InvalidCursor("not an AgentMail cursor")
+
+
+def _stop(seen: _Mark) -> Optional[datetime]:
+    when = _when(seen.stamp)
+    return when - LATE_ARRIVAL_WINDOW if when else None
 
 
 def _when(value: Any) -> Optional[datetime]:
     try:
-        return datetime.fromisoformat(str(value).replace("Z", "+00:00")) if value else None
+        when = datetime.fromisoformat(str(value).replace("Z", "+00:00")) if value else None
     except ValueError:
         return None
+    return when.replace(tzinfo=timezone.utc) if when is not None and when.tzinfo is None else when
 
 
 __all__ = ["DEFAULT_BASE_URL", "PAGE_LIMIT", "SECRET_NAME", "AgentMailSource", "address_of"]

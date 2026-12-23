@@ -6,10 +6,11 @@ from __future__ import annotations
 
 from typing import Any, Callable, Mapping, Optional
 
-from pydantic import ConfigDict
+from pydantic import ConfigDict, Field
 
 from flow_sdk.schema.data_spec.asset_setup_spec import SetupSkipSpec
 from flow_sdk.schema.data_spec.compute_op_spec import CliOp
+from flow_sdk.schema.data_spec.connection_need_spec import ConnectionNeedSpec
 from flow_sdk.schema.data_spec.credential_contract import (
     DEFAULT_ENVIRONMENT,
     CredentialRequirement,
@@ -30,6 +31,34 @@ class CredentialTestResultSpec(DataSpec):
     detail: str = ""
     #: When it ran (ISO 8601, UTC).
     at: str = ""
+
+
+class SignInVerdictSpec(DataSpec):
+    """Which sign-in method of a Credential is met; else what the method to offer still lacks."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: The method met, or the one to offer (the chosen one, else the recommended one).
+    method: str = ""
+    met: bool = False
+    #: Its variables that hold no value yet.
+    missing: list[str] = Field(default_factory=list)
+    #: Its connection, when that is not connected or lacks a scope.
+    connection: Optional[ConnectionNeedSpec] = None
+
+
+class CredentialMethodSpec(DataSpec):
+    """One sign-in method of a Credential, as its screen draws it: one card each, the recommended one first."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    label: str = ""
+    hint: str = ""
+    #: The variables this method is given by (empty for a connection).
+    vars: list[str] = Field(default_factory=list)
+    connection: Optional[ConnectionNeedSpec] = None
+    recommended: bool = False
 
 
 class CredentialWaySpec(DataSpec):
@@ -182,12 +211,6 @@ class CredentialStatusRowSpec(DataSpec):
     #: ``mixed`` when its variables are split (each var row says its own).
     value_store: str
     lm_provider: str = ""
-    #: ``env`` (values are variables) or ``oauth`` (a provider's grant).
-    kind: str = "env"
-    #: oauth: the provider, the scopes the project needs, and those the held grant does not cover.
-    provider: str = ""
-    scopes: list[str] = []
-    missing_scopes: list[str] = []
     #: Skipped in the project's setup on this machine (the record's ``setup_skipped``).
     setup_skipped: Optional[SetupSkipSpec] = None
     #: Where its folder is on this machine — what "Skip → Always" would remove.
@@ -198,8 +221,12 @@ class CredentialStatusRowSpec(DataSpec):
     setup_choice: str = ""
     #: How each ONE_OF way of several variables is offered (``CredentialSpec.ways``).
     ways: dict[str, CredentialWaySpec] = {}
-    #: ``connected`` (every MUST value present and one of the ONE_OF ones / the grant held and covering), ``partial`` (some values;
-    #: a grant missing scopes), ``needs_reauth`` (oauth: the grant went stale) or ``missing``.
+    #: Its sign-in methods, one card each (``CredentialSpec.signin_methods``); empty for an older Credential.
+    methods: list[CredentialMethodSpec] = []
+    #: Its sign-in, for a Credential with sign-in methods (``satisfied_method``): the method met, else the one
+    #: to offer and what it lacks. The screens show it; they never work it out.
+    signin: Optional[SignInVerdictSpec] = None
+    #: ``connected`` (every MUST value present and its sign-in met), ``partial`` (some values) or ``missing``.
     state: str
     vars: list[CredentialVarStatusSpec] = []
     #: The credential declares a ``test`` (the Test button runs it; without one it asks an agent to write it).
@@ -210,6 +237,8 @@ class CredentialStatusRowSpec(DataSpec):
     @property
     def missing(self) -> list[str]:
         """The variables still needed: every absent MUST, and a ONE_OF group's members while none is there."""
+        if self.signin is not None:
+            return [v.env_var for v in self.vars if not v.present and v.is_must] + list(self.signin.missing)
         held = group_held(self.vars, self.setup_choice)
         return [v.env_var for v in self.vars if not v.present and (v.is_must or (v.is_one_of and not held))]
 
@@ -262,6 +291,21 @@ class DeploymentChoiceSpec(DataSpec):
     this_computer: bool = False
 
 
+class CredentialFileRefusedSpec(DataSpec):
+    """A ``credential.json`` that is not read: where it is and why (``credential_service.refused_files``).
+    ``flow credentials rewrite <name>`` writes it as it is written today; ``reason`` is then empty."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    path: str
+    scope: str
+    reason: str = ""
+    #: The file keeps a sign-in as a Credential: Rewrite removes it, and names the connection in the project's
+    #: ``flow.json`` when the project declared it itself.
+    signin: bool = False
+
+
 class CredentialsStatusSpec(DataSpec):
     model_config = ConfigDict(frozen=True)
 
@@ -273,6 +317,8 @@ class CredentialsStatusSpec(DataSpec):
     deployments: list[DeploymentChoiceSpec] = []
     vault_enabled: bool = False
     credentials: list[CredentialStatusRowSpec] = []
+    #: Credential files in scope that are not read, each with a Rewrite.
+    refused: list[CredentialFileRefusedSpec] = []
     files: list[ScopeFileStatusSpec] = []
     #: The project's vault names (``secret_vaults`` in ``project_manifest.json``) — where a teammate's
     #: values are fetched from. Empty: the project has none (or no project).

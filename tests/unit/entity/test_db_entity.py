@@ -1,3 +1,7 @@
+import gc
+import weakref
+from copy import deepcopy
+
 import pytest
 
 from tests.pytest_plugin import async_context
@@ -205,3 +209,28 @@ async def test_get_ancestor_any_type():
 
 if __name__ == "__main__":
     pytest.main()
+
+
+def test_a_dropped_entity_is_freed_without_a_garbage_collection():
+    entity = SomeDBClass(foo="foo", tags=["a"])
+    gone = weakref.ref(entity)
+    gc.disable()
+    try:
+        del entity
+        assert gone() is None
+    finally:
+        gc.enable()
+
+
+@pytest.mark.parametrize(
+    "copy", [deepcopy, lambda entity: entity.model_copy(deep=True)], ids=["deepcopy", "model_copy"]
+)
+def test_a_list_of_a_deep_copy_marks_the_copy_dirty_not_the_original(copy):
+    original = SomeDBClass(foo="foo", tags=["a"])
+    copied = copy(original)
+    original._dirty = copied._dirty = False
+
+    copied.tags.append("b")
+
+    assert copied._dirty and not original._dirty
+    assert original.tags == ["a"]

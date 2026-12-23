@@ -27,7 +27,7 @@ vi.mock('@sdk/react/hooks', async (importOriginal) => ({
     cloudUser: { id: 'me-id', email: 'me@example.com' },
     currentUser: null,
   }),
-  useCloudStatus: () => ({ connection: { status: 'connected' } }),
+  useCloudStatus: () => ({ connection: { status: 'connected' }, login: {} }),
   // The rows' automation marks (`useConversationAutomationMarks`): none here — the count under
   // test is the FlowMessage batch, which goes through `dataManager.watchQuery`, not this hook.
   useEntitiesQuery: () => ({ data: [], isLoading: false }),

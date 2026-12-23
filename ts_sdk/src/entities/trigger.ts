@@ -16,6 +16,7 @@ import type {
   AutomationSummary,
   PatternMatch,
   AutomationTestEvent,
+  AutomationOccurrence,
   NextRuns,
   RunOnceStarted,
   RunsQuery,
@@ -456,6 +457,13 @@ export class Trigger extends APIEntity<Trigger> implements ITrigger {
       n: String(n),
     };
     return (await dataManager.callAction<undefined, NextRuns>(action)) as NextRuns;
+  }
+
+  /** The person's schedules as calendar rows between two moments: what ran, and what will. */
+  static async occurrences(from: Date, to: Date): Promise<AutomationOccurrence[]> {
+    const action = new ActionInfo('occurrences', Trigger.type, null, 'GET' as HttpMethod);
+    action.queryParameters = { from: from.toISOString(), to: to.toISOString() };
+    return ((await dataManager.callAction<undefined, AutomationOccurrence[]>(action)) as AutomationOccurrence[]) ?? [];
   }
 
   // ── Stream stream inbox automations (docs/snippets/stream-inbox-automations.md) ───────────────

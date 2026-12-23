@@ -26,7 +26,7 @@ from flow_sdk.fs_store.type_id import TypeId
 from flow_sdk.ingest.models import STORM_CAP_PER_MINUTE
 from flow_sdk.request_context.methods import get_current_request_info
 from flow_sdk.responses.response import ApiFailResponse, ApiResponse, ApiSuccessResponse
-from flow_sdk.schema.data_spec.trigger_action import ActionType, TriggerAction, delivery_address
+from flow_sdk.schema.data_spec.trigger_action import SESSION_ACTIONS, ActionType, TriggerAction, delivery_address
 from flow_sdk.schema.data_spec.trigger_types import MESSAGE_CLASSIFIER, TriggerType
 
 if TYPE_CHECKING:
@@ -320,7 +320,7 @@ async def _fire_schedule_job(trigger_id: str) -> None:
 
 
 def callback_ids(process: Any) -> list[str]:
-    """Ids of the rules linked to ``process`` — the callbacks it set that still run."""
+    """Ids of the rules linked to ``process`` — every callback it set, the ended ones too."""
     return [
         tid.id
         for tid in getattr(process, "shared_context_entities", None) or []
@@ -810,18 +810,18 @@ class Trigger(ProjectedFields, Entity):
     # ── Calling back into a session ───────────────────────────────────────────
 
     def calls_back(self, process: Any = None) -> bool:
-        """This rule sends its prompt into an existing session (``process``, when given)."""
+        """This rule acts on an existing session (``process``, when given): a callback or a reminder."""
         return any(
-            a.action_type == ActionType.PROMPT_PROCESS and (process is None or a.target_type_id == str(process.typeid))
+            a.action_type in SESSION_ACTIONS and (process is None or a.target_type_id == str(process.typeid))
             for a in self.actions
         )
 
     async def target_process(self) -> Any:
-        """The session a ``prompt_process`` action names, or None."""
+        """The session a ``prompt_process`` / ``remind_process`` action names, or None."""
         from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
 
         target = next(
-            (a.target_type_id for a in self.actions if a.action_type == ActionType.PROMPT_PROCESS and a.target_type_id),
+            (a.target_type_id for a in self.actions if a.action_type in SESSION_ACTIONS and a.target_type_id),
             None,
         )
         if not str(target or "").startswith(f"{AgenticProcess.get_type()}-"):
@@ -893,15 +893,49 @@ class Trigger(ProjectedFields, Entity):
             ],
             scope="user",
         )
-        problem = _schedule_problem(rule.expr, rule.sched_trigger_type, rule.timezone) or await rule.bind_callback()
+        return await rule._arm_for_session()
+
+    async def _arm_for_session(self, replaces: Optional["Trigger"] = None) -> "Trigger":
+        """Check, save, link to its session and arm a callback rule (cancelling ``replaces`` once it is valid)."""
+        problem = _schedule_problem(self.expr, self.sched_trigger_type, self.timezone) or await self.bind_callback()
         if problem:
             raise ValueError(problem)
-        await rule.save()
-        await rule.link_process()
+        if replaces is not None:
+            await replaces.cancel()
+        await self.save()
+        await self.link_process()
         from flow_sdk.builtin.trigger_arming import arm_trigger  # noqa: PLC0415
 
-        await arm_trigger(rule, replace=True)
-        return rule
+        await arm_trigger(self, replace=True)
+        return self
+
+    @classmethod
+    async def reminder_of(cls, process: Any) -> Optional["Trigger"]:
+        """The person's reminder waiting on ``process`` (one at most), or None."""
+        return next(
+            (t for t in await pending_callbacks(process) if any(a.action_type == ActionType.REMIND_PROCESS for a in t.actions)),
+            None,
+        )
+
+    @classmethod
+    async def remind(cls, process: Any, at: datetime, prompt: str = "") -> "Trigger":
+        """A person's reminder: at ``at`` the session is back on "Needs you", and ``prompt`` (optional) is sent
+        into it first. One per session: a new one replaces the one waiting. Raises ``ValueError`` in words."""
+        if at.tzinfo is None:
+            at = at.astimezone()
+        if at <= datetime.now(timezone.utc):
+            raise ValueError("Pick a time in the future.")
+        old = await cls.reminder_of(process)
+        prompt = (prompt or "").strip()
+        rule = cls(
+            name=f"Remind me: {process.name or 'session'}"[:60],
+            trigger_type=TriggerType.SCHEDULE,
+            sched_trigger_type="date",
+            expr=at.astimezone().isoformat(timespec="seconds"),
+            actions=[TriggerAction(action_type=ActionType.REMIND_PROCESS, target_type_id=str(process.typeid), prompt=prompt or None)],
+            scope="user",
+        )
+        return await rule._arm_for_session(replaces=old)
 
     async def fire(self) -> None:
         """This schedule's time came: what the scheduler does on its tick — a rule that ended, is off or
@@ -948,8 +982,8 @@ class Trigger(ProjectedFields, Entity):
             await process.notify_updated()
 
     async def leave_process(self) -> None:
-        """An ended rule leaves its session's context — the session's chip shows only rules that still
-        run — and keeps the session in its own: where it came from stays true."""
+        """A deleted rule leaves its session's context. An ended one stays there: the session's chip
+        shows it as ended."""
         process = await self.target_process()
         if process is not None and process.remove_shared_context_entities(self.typeid):
             await process.save()
@@ -1574,6 +1608,23 @@ class Trigger(ProjectedFields, Entity):
             }
         )
 
+    @core_action.get(action_name="occurrences")
+    async def occurrences_action(cls, request: Request) -> ApiResponse:
+        """GET /api/v1/graph/trigger/occurrences?from=&to= — the person's schedules as calendar rows in
+        that window (ISO times): what ran, and what will. One that fires several times a day is one
+        all-day row per day."""
+        from flow_sdk.automations.occurrences import occurrences  # noqa: PLC0415
+
+        params = get_current_request_info().request_parameters or {}
+        try:
+            start = datetime.fromisoformat(str(params.get("from") or ""))
+            end = datetime.fromisoformat(str(params.get("to") or ""))
+        except ValueError:
+            return ApiFailResponse(message="from and to are ISO times", status_code=422)
+        if start.tzinfo is None or end.tzinfo is None or end <= start or end - start > timedelta(days=400):
+            return ApiFailResponse(message="from and to are ISO times with a zone, at most 400 days apart", status_code=422)
+        return ApiSuccessResponse(data=[o.model_dump(mode="json") for o in await occurrences(start, end)])
+
     @core_action.post(action_name="check")
     async def check_action(self, request: Request) -> ApiResponse:
         """POST /api/v1/graph/trigger/{id}/check — *Check*: would it run, and what would it do.
@@ -1895,7 +1946,7 @@ async def set_trigger_on(trigger: Trigger, on: bool, *, notify: bool = True) -> 
     every edit ends: each kind honours off itself (a tag unsubscribes, a schedule's job pauses)."""
     from flow_sdk.builtin.trigger_arming import arm_trigger  # noqa: PLC0415
     from flow_sdk.core.entity.projected_fields import PROJECTION_SENTINEL  # noqa: PLC0415
-    from flow_sdk.core.setup.skip_mark import write_projection  # noqa: PLC0415
+    from flow_sdk.core.entity.setup_skip_mark import write_projection  # noqa: PLC0415
 
     trigger._set_projection("decided", True, PROJECTION_SENTINEL)
     await write_projection(trigger, "enabled", bool(on))
@@ -1908,7 +1959,7 @@ async def set_trigger_on(trigger: Trigger, on: bool, *, notify: bool = True) -> 
 async def set_trigger_delivery(trigger: Trigger, address: object) -> Trigger:
     """Say who gets ``trigger``'s results on THIS machine (empty: nobody) — the only writer of ``deliver_to``.
     The row alone is saved, like ``set_trigger_on``. Raises ``ValueError`` for a value that is no address."""
-    from flow_sdk.core.setup.skip_mark import write_projection  # noqa: PLC0415
+    from flow_sdk.core.entity.setup_skip_mark import write_projection  # noqa: PLC0415
 
     await write_projection(trigger, "deliver_to", delivery_address(address) or None)
     return trigger

@@ -1,6 +1,7 @@
 import { i18n } from '@lingui/core';
 import {
   ConnectionKind,
+  type ConnectionSpec,
   ConnectionState,
   ConnectionStatus,
   type Credential,
@@ -36,7 +37,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { UsageCell } from './connections-manager/usage-cell';
 import { USAGE_EAGER_LIMIT, useCredentialUsage } from './connections-manager/use-credential-usage';
 import { CredentialConnectionRows } from './connections-manager/credential-rows-view';
-import { RequirementChip } from '@src/components/credentials-view/RequirementChip';
 import { FlowpadConnectionRow } from './connections-manager/flowpad-connection-row';
 import { HarnessConnectionRows } from './connections-manager/harness-connection-rows';
 import { methodForOAuthFlow, SignInMethodIcon } from './connections-manager/sign-in-method';
@@ -103,13 +103,58 @@ export interface ConnectionsManagerProps {
  */
 export const CONNECTIONS_COLUMN_COUNT = 6;
 
+/** A provider's rows, as the backend lists them: the provider's own (its default group, first account), then one
+ *  per further scope group and per further account, each its own sign-in. Project placement is the first row's;
+ *  the others have none. */
+function providerRows(
+  rows: ConnectionSpec[] | null | undefined,
+  base: ExtendedOAuthConnection,
+): ExtendedOAuthConnection[] {
+  const mine = (rows ?? []).filter((r) => r.kind === ConnectionKind.OAuth && r.provider === base.providerName);
+  const first = mine[0];
+  const own = first ? { ...base, who: first.identity, canAddAccount: !!first.account_key } : base;
+  const seen = new Set<string>(first ? [first.group ?? ''] : []);
+  const further = mine.slice(1).map((r) => {
+    // A group's first row is named by the group; a further account of it by the account too.
+    const group = r.group ?? '';
+    const firstOfGroup = !seen.has(group);
+    seen.add(group);
+    return {
+      ...base,
+      id: firstOfGroup ? `${base.id}:${group}` : `${base.id}:${group}:${r.account_key}`,
+      provider: r.display_name,
+      status: ConnectionStatus.DISCONNECTED,
+      scopes: r.scopes,
+      group: r.group,
+      // The group's first account is the one read when none is named, so only a further one is named.
+      account: firstOfGroup ? undefined : r.account_key,
+      who: r.identity,
+      canAddAccount: !!r.account_key,
+      groupGrant:
+        r.state === ConnectionState.NeedsReauth
+          ? GrantStatus.NEEDS_REAUTH
+          : r.connected
+            ? GrantStatus.HELD
+            : GrantStatus.NONE,
+    };
+  });
+  return [own, ...further];
+}
+
 interface ExtendedOAuthConnection extends OAuthConnection {
   providerName: string;
   kind?: OAuthFlowKind;
   scopes?: string[];
   icon?: string;
-  /** The project's oauth credential for this provider, when it declares one — the row IS that credential. */
-  credential?: CredentialRow;
+  /** A further scope group's row (Gmail beside Drive): its own sign-in, its grant from the backend list. */
+  group?: string;
+  groupGrant?: GrantStatus;
+  /** A further account's row (a second mailbox): the account its sign-in, test and delete are for. */
+  account?: string;
+  /** Whose account the row is, as the provider names it (an address). */
+  who?: string;
+  /** The provider says whose account a sign-in was, so another one can be added beside it. */
+  canAddAccount?: boolean;
 }
 
 /** The Status column answers ONE question: is my account connected to this
@@ -227,7 +272,7 @@ const ProviderGlyph: React.FC<{ icon?: string; name: string; providerName: strin
   );
 
   // The whole ladder, as nested fallbacks: the provider's own identity first
-  // (`anthropic`, `googledrive` — aliases the packs resolve), then whatever the
+  // (`anthropic`, `google` — names the packs resolve), then whatever the
   // backend published, then the monogram. The hub publishes paths relative to
   // ITS static root, so many of those 404 — and a broken image falls through to
   // the monogram rather than leaving the cell empty, which would read as "this
@@ -345,25 +390,13 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
     const row = (credentialStatus.deployments ?? []).find((candidate) => candidate.id === next);
     navigation.openDock(currentDock.withOption(CREDENTIAL_DEPLOYMENT_OPTION, row?.this_computer ? null : next));
   };
-  const allCredentialRows = React.useMemo(() => buildCredentialRows(credentialStatus), [credentialStatus]);
-  // An oauth credential is drawn with its connection's row (grant, approval, attach, disconnect); the API-key
-  // rows below are the rest.
-  const credentialRows = React.useMemo(() => allCredentialRows.filter((r) => r.kind !== 'oauth'), [allCredentialRows]);
-  const oauthCredentials = React.useMemo(
-    () => new Map(allCredentialRows.filter((r) => r.kind === 'oauth' && r.provider).map((r) => [r.provider!, r])),
-    [allCredentialRows],
-  );
+  const credentialRows = React.useMemo(() => buildCredentialRows(credentialStatus), [credentialStatus]);
 
-  // The OAuth rows: every grant held, and every provider a credential here declares (an oauth credential the
-  // project needs is listed before it is connected — with Connect). A grant nobody holds and nothing declares
-  // is the add dialog's (`addableProviders`), never a row.
+  // The OAuth rows: every grant held. One nobody holds is the add dialog's (`addableProviders`), never a row;
+  // one a project needs and nobody holds yet is asked by that project's setup.
   const allConnections: ExtendedOAuthConnection[] = React.useMemo(() => {
     return availableProviders
-      .filter(
-        (provider) =>
-          (grantStatuses[provider.name] ?? GrantStatus.NONE) !== GrantStatus.NONE ||
-          oauthCredentials.has(provider.name.toLowerCase()),
-      )
+      .filter((provider) => (grantStatuses[provider.name] ?? GrantStatus.NONE) !== GrantStatus.NONE)
       .map((provider) => ({
         id: provider.name.toLowerCase(),
         provider: provider.display_name,
@@ -373,9 +406,9 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
         kind: provider.kind,
         scopes: provider.scopes,
         icon: provider.icon,
-        credential: oauthCredentials.get(provider.name.toLowerCase()),
-      }));
-  }, [availableProviders, providerStatuses, connectionTimestamps, grantStatuses, oauthCredentials]);
+      }))
+      .flatMap((row) => providerRows(consolidated, row));
+  }, [availableProviders, providerStatuses, connectionTimestamps, grantStatuses, consolidated]);
 
   // URL-first selection: the row the dock names is scrolled into view once, when it is first on screen — not
   // again on every refetch that changes the lists.
@@ -444,7 +477,7 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
   const handleTest = async (connection: ExtendedOAuthConnection) => {
     setTesting((prev) => new Set(prev).add(connection.id));
     try {
-      const result = await testConnection(connection.providerName);
+      const result = await testConnection(connection.providerName, connection.group, connection.account);
       setTestResults((prev) => ({ ...prev, [connection.id]: result }));
       if (result.ok === true) {
         notify.success({
@@ -486,16 +519,19 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
    *  user-scoped on BOTH backends — neither `auth` handler reads a target
    *  entity — and only the attach that follows needs a project. On the hub,
    *  where a user can hold zero projects, that guard made every row a dead end. */
-  const handleConnect = async (connectionId: string, options: { reauthorize?: boolean } = {}) => {
+  const handleConnect = async (connectionId: string, options: { reauthorize?: boolean; addAccount?: boolean } = {}) => {
     // From the CATALOGUE, not the rendered rows: the table no longer holds
     // unconnected providers, so the everyday first-time connect is exactly the
     // case `allConnections` does not contain.
-    const provider = availableProviders.find((p) => p.name.toLowerCase() === connectionId);
+    const provider = availableProviders.find((p) => p.name.toLowerCase() === connectionId.split(':')[0]);
     if (!provider) return;
     const displayName = provider.display_name || provider.name;
 
+    const row = allConnections.find((c) => c.id === connectionId);
+    // Adding an account names none: the provider asks which.
+    const account = options.addAccount ? undefined : row?.account;
     try {
-      await connect(connectionId, provider.name, undefined, options);
+      await connect(connectionId, provider.name, undefined, { ...options, group: row?.group, account });
     } catch (error) {
       // Surfaced, not just logged: every failure here (a provider this instance
       // cannot complete a flow for, a backend refusal) used to land in the
@@ -560,7 +596,7 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
   const handleDeleteCredential = async (connection: ExtendedOAuthConnection) => {
     const providerName = connection.providerName;
     try {
-      await disconnect(connection.id, providerName);
+      await disconnect(connection.id, providerName, connection.group, connection.account);
       notify.success({
         title: t`${connection.provider} deleted`,
         message: t`The credential was removed from your account.`,
@@ -595,20 +631,12 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
   // array each time defeats the dialog's own memoization.
   const addableSpecs = React.useMemo(() => {
     const added = new Set(credentialRows.map((r) => r.name));
-    // An oauth template is a provider: it is added through the provider list below, never as values to type.
-    return credentialTemplates.filter(
-      (spec) => !added.has(String(spec.name ?? '')) && (spec as { kind?: string }).kind !== 'oauth',
-    );
+    return credentialTemplates.filter((spec) => !added.has(String(spec.name ?? '')));
   }, [credentialRows, credentialTemplates]);
-  // The exact complement of the OAuth rows: neither held nor declared here.
+  // The exact complement of the OAuth rows: not held.
   const addableProviders = React.useMemo(
-    () =>
-      availableProviders.filter(
-        (p) =>
-          (grantStatuses[p.name] ?? GrantStatus.NONE) === GrantStatus.NONE &&
-          !oauthCredentials.has(p.name.toLowerCase()),
-      ),
-    [availableProviders, grantStatuses, oauthCredentials],
+    () => availableProviders.filter((p) => (grantStatuses[p.name] ?? GrantStatus.NONE) === GrantStatus.NONE),
+    [availableProviders, grantStatuses],
   );
 
   const pickProvider = (providerName: string) => {
@@ -762,20 +790,11 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
               // Grant vs placement: `grant` says whether the user holds the
               // credential at all (answerable with no project); `status` says
               // what the selected project sees.
-              const grant = grantStatuses[connection.providerName] ?? GrantStatus.NONE;
+              const grant = connection.groupGrant ?? grantStatuses[connection.providerName] ?? GrantStatus.NONE;
               const held = grant !== GrantStatus.NONE;
               const attachedProjects = usage[connection.providerName] ?? NO_PROJECTS;
-              const credential = connection.credential;
-              const selected = !!credential && credential.typeid === selectedTypeid;
               return (
-                <TableRow
-                  key={credential?.typeid ?? connection.id}
-                  ref={selected ? selectedRef : undefined}
-                  aria-current={selected ? 'true' : undefined}
-                  className={cn(selected && 'bg-primary/10 ring-1 ring-inset ring-primary/40')}
-                  data-testid={credential ? `connection-row-oauth-${credential.name}` : `connection-row-${connection.id}`}
-                  data-typeid={credential?.typeid}
-                >
+                <TableRow key={connection.id} data-testid={`connection-row-${connection.id}`}>
                   <TableCell className="font-medium">
                     <div className="flex items-center gap-2">
                       <ProviderGlyph
@@ -784,15 +803,15 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
                         providerName={connection.providerName}
                       />
                       <span className="truncate">{connection.provider}</span>
-                      {credential && (
-                        <RequirementChip required={credential.required} testId={`connection-required-${connection.id}`} />
+                      {connection.who && (
+                        <span
+                          className="truncate text-xs font-normal text-muted-foreground"
+                          data-testid={`connection-account-${connection.id}`}
+                        >
+                          {connection.who}
+                        </span>
                       )}
                     </div>
-                    {!!credential?.missingScopes.length && (
-                      <div className="mt-0.5 text-xs text-amber-600" data-testid={`connection-missing-scopes-${connection.id}`}>
-                        <Trans>Missing permissions ({credential.missingScopes.join(', ')}) — connect again</Trans>
-                      </div>
-                    )}
                   </TableCell>
 
                   <TableCell data-testid={`connection-kind-${connection.id}`}>
@@ -849,7 +868,7 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
                   </TableCell>
 
                   <TableCell data-testid={`connection-usage-${connection.id}`}>
-                    {held ? (
+                    {held && !connection.group ? (
                       <UsageCell
                         projects={projects ?? []}
                         attached={attachedProjects}
@@ -859,11 +878,6 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
                         busyProjectId={togglingProjectId}
                         onToggle={(project, next) => void handleToggleProject(connection, project, next)}
                       />
-                    ) : credential ? (
-                      // Not held yet: who declares it, the way a credential row says it.
-                      <span className="text-sm">
-                        {credential.scope === 'user' ? <Trans>All projects</Trans> : <Trans>This project</Trans>}
-                      </span>
                     ) : (
                       <span className="text-xs text-muted-foreground/60">—</span>
                     )}
@@ -972,6 +986,15 @@ export const ConnectionsManager: React.FC<ConnectionsManagerProps> = ({
                               <RefreshCw className="me-2 h-3.5 w-3.5" />
                               <Trans>Reconnect</Trans>
                             </DropdownMenuItem>
+                            {connection.canAddAccount && (
+                              <DropdownMenuItem
+                                onSelect={() => void handleConnect(connection.id, { addAccount: true })}
+                                data-testid={`connection-add-account-${connection.id}`}
+                              >
+                                <Plus className="me-2 h-3.5 w-3.5" />
+                                <Trans>Add another account</Trans>
+                              </DropdownMenuItem>
+                            )}
                             <DropdownMenuItem
                               className="text-destructive focus:text-destructive"
                               onSelect={() => {

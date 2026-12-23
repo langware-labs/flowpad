@@ -8,6 +8,7 @@ Tests cover:
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -392,3 +393,33 @@ def test_missing_projects_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
         lambda: tmp_path / "nonexistent",
     )
     assert list(iter_claude_project_paths()) == []
+
+
+def test_a_temp_project_is_told_by_name(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """No session of a temp project is opened — unless a folder beside the temp root continues its
+    name with a sign: ``tmp-work/app`` and ``tmp/work/app`` have the same project folder name."""
+    from flow_sdk.assets.types import claude_project_path
+    from flow_sdk.fs_store import path_utils
+    from flow_sdk.utils import file_system
+
+    projects_root, temp, app, beside = (tmp_path / name for name in ("projects", "tmp", "app", "tmp-work/app"))
+
+    def claude_ran_in(path: Path) -> None:
+        path.mkdir(parents=True)
+        _make_project_dir(projects_root, re.sub(r"[^a-zA-Z0-9]", "-", str(path)), real_cwd=str(path))
+
+    opened: list[Path] = []
+    monkeypatch.setattr(
+        "flow_sdk.fs_store.indexer.functions._claude_projects._claude_projects_dir",
+        lambda: projects_root,
+    )
+    monkeypatch.setattr(file_system, "_TEMP_ROOTS", (str(temp),))
+    monkeypatch.setattr(path_utils, "is_indexable_project_folder", lambda path: temp not in Path(path).parents)
+    monkeypatch.setattr(
+        claude_project_path, "_real_path_from_jsonl", lambda d: opened.append(d) or _real_path_from_jsonl(d)
+    )
+    claude_ran_in(temp / "run")
+    claude_ran_in(app)
+    assert (list(iter_claude_project_paths()), len(opened)) == ([app], 1)
+    claude_ran_in(beside)
+    assert (sorted(iter_claude_project_paths()), len(opened)) == ([app, beside], 1 + 3)

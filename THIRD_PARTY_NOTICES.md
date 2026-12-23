@@ -183,6 +183,18 @@ Originally forked from (with the author's permission):
   https://creativecommons.org/publicdomain/zero/1.0/
 - Authors and sources: listed in `CREDITS.md` in that folder.
 
+### 1.9 Document fonts (from `@docx-editor.dev/fonts` 2.46.0)
+
+The Word document editor ships these font files in the built UI. They come
+unmodified from the npm package `@docx-editor.dev/fonts`, whose `licenses/`
+folder holds the full license texts.
+
+- Carlito, Selawik, Noto Sans Arabic, Noto Sans Math, Noto Sans Symbols 2:
+  SIL Open Font License 1.1.
+- Liberation Sans, Serif and Mono: SIL Open Font License 1.1.
+- Caladea: Apache License, Version 2.0.
+- TeX Gyre Adventor: GUST Font License (LPPL 1.3c or later).
+
 ## 2. Microsoft runtime components
 
 These components are Microsoft software. They are **not** licensed under the

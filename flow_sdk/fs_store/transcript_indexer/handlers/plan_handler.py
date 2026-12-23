@@ -18,27 +18,27 @@ logger = logging.getLogger(__name__)
 async def resolve_plan(plan_file_path: str | Path | None) -> "ClaudePlan | None":
     """Resolve the ``ClaudePlan`` entity for a plan file path.
 
-    Indexes the file on demand when the indexer hasn't caught up yet (the
-    streamer path writes the plan then immediately cross-links). Returns
-    ``None`` when the path is empty/absent or yields no entity. This is plan
-    *resolution* — the cross-linking itself goes through the generic
-    ``cross_link_entities`` primitive at the call site.
+    Indexes that one file when it has no row yet (the streamer path writes the
+    plan then immediately cross-links), and stamps no id into it: the file is
+    Claude's. Returns ``None`` when the path is empty/absent, is no plan to the
+    registry, or cannot be indexed. This is plan *resolution* — the
+    cross-linking itself goes through the generic ``cross_link_entities``
+    primitive at the call site.
     """
     if not plan_file_path:
         return None
-    from flow_sdk.builtin.claude_memory_entities import ClaudePlan
+    from flow_sdk.fs_store.resolve import NotAnAsset, ensure_entity, resolve_asset  # noqa: PLC0415
 
-    plan_path = Path(plan_file_path)
-    if not plan_path.exists():
+    try:
+        resolved = await resolve_asset(plan_file_path, write=False, strict=True, placed_only=True)
+        if resolved.type_name != "plan":
+            return None
+        return resolved.owner or await ensure_entity(resolved)
+    except NotAnAsset:
         return None
-    path_str = str(plan_path)
-    plan = await ClaudePlan.get_one({"asset_ref": path_str})
-    if plan is None:
-        await _index_single_plan(plan_path)
-        plan = await ClaudePlan.get_one({"asset_ref": path_str})
-        if plan is None:
-            logger.debug("resolve_plan: scoped reindex of %s yielded no entity", path_str)
-    return plan
+    except Exception:  # noqa: BLE001 — one bad file must not end the caller's flush
+        logger.warning("resolve_plan: %s could not be indexed", plan_file_path, exc_info=True)
+        return None
 
 
 class PlanHandler:
@@ -70,10 +70,3 @@ class PlanHandler:
             proc.plan_path = path_str
             await proc.save()
         await cross_link_entities(plan, proc, b_data={"path": path_str})
-
-
-# Re-export so call sites that resolve a single plan file keep a stable import.
-# The implementation lives in single_file_indexers.py alongside the markdown /
-# skill / claude_md / claude_memory / claude_rules / command equivalents — all
-# share the same generic _index_single_file helper.
-from .single_file_indexers import _index_single_plan as _index_single_plan  # noqa: F401,E402

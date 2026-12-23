@@ -13,6 +13,9 @@ API, the hub, a Claude worker in a browser. This module owns the parts no driver
   holding a deadline of its own.
 * **The slots.** ``limits.concurrent_reads`` / ``concurrent_sends`` cap how many of a driver's
   reads or sends run at once, across every source; a read past the cap waits in ``queued``.
+* **The turns.** A driver whose reads and sends share one thing only one can use at a time (a channel's
+  browser tab) names it (``Source.takes_turns_on``); the engine runs those one at a time, a read
+  waiting in ``queued`` and a send waiting for its turn.
 * **The progress.** ``ingest.<provider>.sync.progress`` (target ``data_source:<id>``) carries the
   run's ``ReadProgressSpec`` on every stage and page; the last run of each source stays here, so a
   page opened later can say how it ended. Nothing of it is written to the database: a quiet read
@@ -39,6 +42,7 @@ from flow_sdk.schema.data_spec.read_progress_spec import (
 )
 from flow_sdk.sources.base import read_context
 from flow_sdk.sources.errors import OutcomeUnknown
+from flow_sdk.utils.loop_locks import keyed_loop_lock, new_registry
 
 if TYPE_CHECKING:
     from flow_sdk.ingest.models import IngestReport
@@ -102,6 +106,17 @@ def _pool(provider: str, lane: str, size: Optional[int]) -> Optional[_Pool]:
     return pools.setdefault((provider, lane, size), _Pool(size))
 
 
+#: The locks of ``Source.takes_turns_on``: one per (event loop, driver, what is shared).
+_TURNS = new_registry()
+
+
+def turn_for(source: Any, driver: Any) -> Optional[asyncio.Lock]:
+    """The lock this source's reads and sends take turns on; None when its driver shares nothing."""
+    cls = getattr(driver, "cls", None)
+    shared = cls.takes_turns_on(getattr(source, "config", None) or {}) if cls is not None else ""
+    return keyed_loop_lock(_TURNS, f"{getattr(driver, 'provider', '')}:{shared}") if shared else None
+
+
 # ── the run ────────────────────────────────────────────────────────────────────
 
 
@@ -146,6 +161,7 @@ class ReadRun:
         self.stage = ReadStage.CONNECTING
         self.limit_s: Optional[int] = None
         self.concurrent: Optional[int] = None
+        self.turn: Optional[asyncio.Lock] = None
         self.page = 0
         self.checked = 0
         self.in_use = 0
@@ -194,9 +210,10 @@ class ReadRun:
             seconds=round(seconds, 2) if seconds is not None else None,
         )
 
-    def set_limits(self, limits: DriverLimitsSpec) -> None:
+    def set_limits(self, limits: DriverLimitsSpec, turn: Optional[asyncio.Lock] = None) -> None:
         self.limit_s = limits.read_seconds
         self.concurrent = limits.concurrent_reads
+        self.turn = turn
 
     def update(self, **fields: Any) -> None:
         """Change the run and announce it. Unknown names are refused: a typo is a bug, not a no-op."""
@@ -262,33 +279,44 @@ class ReadRun:
 
     @asynccontextmanager
     async def _slot(self) -> AsyncIterator[None]:
+        """This read's turn (``Source.takes_turns_on``), then one of the driver's read slots."""
         pool = _pool(self.provider, "read", self.concurrent)
-        if pool is None:
-            yield
-            return
-        if pool.gate.locked():
-            self.update(stage=ReadStage.QUEUED, in_use=pool.in_use)
-            got = asyncio.ensure_future(pool.gate.acquire())
-            waker = asyncio.ensure_future(self._wake.wait())
-            try:
-                await asyncio.wait({got, waker}, return_when=asyncio.FIRST_COMPLETED)
-            except asyncio.CancelledError:
-                got.cancel()
-                raise
-            finally:
-                waker.cancel()
-            if not got.done() or got.cancelled():
-                got.cancel()
-                got.add_done_callback(lambda f: pool.gate.release() if not f.cancelled() and f.exception() is None else None)
-                raise self._stopped(self._stop_asked or StopReason.USER)
-        else:
-            await pool.gate.acquire()
-        pool.in_use += 1
+        held: list[Any] = []
         try:
-            yield
+            for gate in (self.turn, pool.gate if pool is not None else None):
+                if gate is not None:
+                    await self._take(gate, pool.in_use if pool is not None else 0)
+                    held.append(gate)
+            if pool is not None:
+                pool.in_use += 1
+            try:
+                yield
+            finally:
+                if pool is not None:
+                    pool.in_use -= 1
         finally:
-            pool.in_use -= 1
-            pool.gate.release()
+            for gate in reversed(held):
+                gate.release()
+
+    async def _take(self, gate: Any, in_use: int) -> None:
+        """Wait for ``gate`` in ``queued``; a stop ends the wait."""
+        if not gate.locked():
+            await gate.acquire()
+            return
+        self.update(stage=ReadStage.QUEUED, in_use=in_use)
+        got = asyncio.ensure_future(gate.acquire())
+        waker = asyncio.ensure_future(self._wake.wait())
+        try:
+            await asyncio.wait({got, waker}, return_when=asyncio.FIRST_COMPLETED)
+        except asyncio.CancelledError:
+            got.cancel()
+            raise
+        finally:
+            waker.cancel()
+        if not got.done() or got.cancelled():
+            got.cancel()
+            got.add_done_callback(lambda f: gate.release() if not f.cancelled() and f.exception() is None else None)
+            raise self._stopped(self._stop_asked or StopReason.USER)
 
     # ── the end ──
     def fail(self, code: Optional[str], detail: Optional[str]) -> None:
@@ -377,11 +405,11 @@ def stop(source_id: str, reason: StopReason = StopReason.USER) -> bool:
 
 
 async def limited_send(driver: Any, row: Any, work: Callable[[], Awaitable[T]]) -> T:
-    """One send under the driver's send limit and slots. Past the limit the send is cancelled and its
+    """One send in its turn (``Source.takes_turns_on``), under the driver's send limit and slots. Past the limit the send is cancelled and its
     outcome is unknown -- it may or may not have reached the other side."""
     limits = limits_for(row, driver)
     pool = _pool(str(getattr(driver, "provider", "") or ""), "send", limits.concurrent_sends)
-    async with (pool.gate if pool is not None else _nothing()):
+    async with (turn_for(row, driver) or _nothing()), (pool.gate if pool is not None else _nothing()):
         handle = _SendHandle()
         token = read_context.set(handle)  # the task copies it: ``_blocking`` frees a stopped send's socket
         try:

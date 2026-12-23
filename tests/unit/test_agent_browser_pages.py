@@ -1,0 +1,309 @@
+"""Showing a site in Flowpad's own browser shows the page already open there, never a second one.
+
+A second page on a site that allows one (WhatsApp Web) ends the first. Runs a real headless browser on
+a scratch profile: no window, so nothing takes the person's focus.
+"""
+
+import socket
+import subprocess
+import time
+
+import pytest
+
+from flow_sdk.core import agent_browser
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@pytest.fixture
+def window(tmp_path):
+    exe = agent_browser.find_browser()
+    if not exe:
+        pytest.skip("no Chrome or Edge installed")
+    port = _free_port()
+    proc = subprocess.Popen(
+        [exe, "--headless=new", f"--remote-debugging-port={port}", f"--user-data-dir={tmp_path}", "--no-first-run",
+         "--use-mock-keychain", "data:text/html,<title>other</title>"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        for _ in range(100):
+            if agent_browser.cdp_up(port):
+                break
+            time.sleep(0.05)
+        yield port
+    finally:
+        proc.kill()
+        proc.wait()
+
+
+@pytest.fixture
+def site():
+    """A page that loads: an address that refuses would turn into the browser's error page, with no host."""
+    import http.server
+    import threading
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_address[1]}"
+    server.shutdown()
+
+
+def _open(port: int, url: str) -> str:
+    target = agent_browser.open_page(port, url)
+    assert target
+    return target
+
+
+@pytest.mark.long  # ~1s: starts a real browser
+def test_the_page_already_on_a_site_is_shown_not_opened_again(window, site):
+    port = window
+    on_site = _open(port, f"{site}/chat")
+    _open(port, "data:text/html,<title>last</title>")  # another page is the shown one now
+    pages = len(agent_browser._pages(port))
+
+    target = agent_browser.page_on(port, f"{site}/")
+    assert target == on_site
+    assert agent_browser.activate_page(port, target)
+    assert len(agent_browser._pages(port)) == pages
+    # The shown page is first in the window's list.
+    assert agent_browser._pages(port)[0]["id"] == on_site
+
+
+@pytest.mark.long  # ~1s: starts a real browser
+def test_no_page_on_the_site_finds_none(window):
+    assert agent_browser.page_on(window, "https://web.whatsapp.com/") == ""
+
+
+# --- BrowserTab: a channel's own tab (flow_sdk/core/browser_tabs.py) ---------------------------------
+
+
+@pytest.fixture
+def managed(window, monkeypatch):
+    """The managed driver's window is the scratch one: never the person's agent browser."""
+    monkeypatch.setattr(agent_browser, "ensure_running", lambda *a, **k: agent_browser.AgentBrowserStatus(up=True, port=window))
+    monkeypatch.setattr(agent_browser, "status", lambda *a, **k: agent_browser.AgentBrowserStatus(up=True, port=window))
+    return window
+
+
+def _hosts(port: int) -> list[str]:
+    from flow_sdk.core.browser_tabs import host_of
+
+    return [host_of(str(p.get("url") or "")) for p in agent_browser._pages(port)]
+
+
+@pytest.mark.long  # ~1s: starts a real browser
+async def test_a_channel_keeps_one_tab_reused_run_after_run(managed, site):
+    from flow_sdk.core import browser_tabs
+
+    port, url = managed, f"{site}/chat"
+    host = browser_tabs.host_of(url)
+    dead = _open(port, url)  # a tab left on the site by an earlier run
+    _open(port, url)  # and another
+
+    tab = await browser_tabs.acquire("canary:chrome_debug-default", "data_source-11111111-1111-4111-8111-111111111111", url)
+    assert tab.state == "ready" and tab.target
+    assert _hosts(port).count(host) == 1  # the extra one is closed
+
+    again = await browser_tabs.acquire("canary:chrome_debug-default", "data_source-11111111-1111-4111-8111-111111111111", url)
+    assert (again.id, again.target) == (tab.id, tab.target)
+
+    # the tab dies (closed by the site or the person): the next run opens one
+    browser_tabs._close(port, tab.target)
+    reopened = await browser_tabs.acquire("canary:chrome_debug-default", "data_source-11111111-1111-4111-8111-111111111111", url)
+    assert reopened.id == tab.id and reopened.target not in ("", tab.target, dead)
+
+    await browser_tabs.terminate(reopened)
+    assert host not in _hosts(port)
+
+
+@pytest.mark.long  # ~1s: starts a real browser
+def test_a_run_with_its_own_tab_sees_only_that_tab(window):
+    """Through ``one_tab_cdp`` the browser lists one page: the run's. Playwright MCP then has nothing to select."""
+    import json
+    import urllib.request
+
+    from websockets.sync.client import connect
+
+    from flow_sdk.core.one_tab_cdp import OneTab
+
+    mine = _open(window, "data:text/html,<title>mine</title>")
+    with urllib.request.urlopen(f"http://127.0.0.1:{window}/json/version", timeout=2) as resp:
+        upstream = json.loads(resp.read())["webSocketDebuggerUrl"]
+    with connect(f"ws://127.0.0.1:{OneTab(upstream, mine).start()}/") as ws:
+        ws.send(json.dumps({"id": 1, "method": "Target.getTargets"}))
+        pages = next(m for m in map(json.loads, iter(ws.recv, None)) if m.get("id") == 1)["result"]["targetInfos"]
+    assert [p["targetId"] for p in pages if p["type"] == "page"] == [mine]
+
+
+@pytest.mark.long  # ~1s: starts a real browser
+async def test_a_session_gets_a_tab_switches_it_drops_it_and_closes_its_own_on_delete(managed, site, monkeypatch):
+    """The session API end to end on a real browser: create_tab → use_tab → switch → none → delete."""
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+    from flow_sdk.core import agent_browser as ab, browser_tabs
+    from flow_sdk.schema.data_spec.browser_driver_spec import BrowserSpec
+
+    port = managed
+    browser = BrowserSpec(app="canary", profile="chrome_debug-default", name="Chrome debug", owner="flowpad", driver="chrome_debug")
+    channel_tab = await browser_tabs.acquire(browser.id, "data_source-22222222-2222-4222-8222-222222222222", f"{site}/chat")
+    process = AgenticProcess(name="tab test")
+    await process.save()
+    monkeypatch.setattr(AgenticProcess, "session_browser", lambda self, **_: _value(browser.id))
+
+    first = await browser.create_tab(f"{site}/one")
+    assert first.owner == "" and first.target in {p["id"] for p in ab._pages(port)}
+    held = await process.use_tab(first)
+    assert (process.browser_tab, held.owner) == (first.id, f"agentic_process-{process.id}")
+    assert browser_tabs.tab_file(process).read_text() == first.target
+
+    second = await process.use_tab(new=f"{site}/two")  # a switch: the first tab stays open
+    assert browser_tabs.tab_file(process).read_text() == second.target
+    assert {first.target, second.target} <= {p["id"] for p in ab._pages(port)}
+
+    with pytest.raises(ValueError):  # a channel's tab is never taken
+        await process.use_tab(channel_tab)
+
+    await process.use_tab(None)
+    assert process.browser_tab is None and browser_tabs.tab_file(process).read_text() == ""
+
+    await process.delete()
+    open_now = {p["id"] for p in ab._pages(port)}
+    assert first.target not in open_now and second.target not in open_now  # the session's own tabs are closed
+    assert channel_tab.target in open_now  # the channel's is not
+
+
+async def _value(v):
+    return v
+
+
+@pytest.mark.long  # ~1s: starts a real browser
+async def test_two_sessions_taking_one_free_tab_at_once_one_gets_it(managed, site):
+    import asyncio
+
+    from flow_sdk.core import browser_tabs
+
+    tab = await browser_tabs.create("canary:chrome_debug-default", f"{site}/free")
+    owners = ["agentic_process-33333333-3333-4333-8333-333333333333", "agentic_process-44444444-4444-4444-8444-444444444444"]
+    got = await asyncio.gather(*(browser_tabs.claim(tab.id, o) for o in owners), return_exceptions=True)
+    assert sorted(type(g).__name__ for g in got) == ["BrowserTab", "ValueError"]
+
+
+@pytest.mark.long  # ~1s: starts a real browser
+async def test_a_session_and_its_tab_never_disagree(managed, site, monkeypatch):
+    """A tab given at creation is taken; one in another browser, closed, or for a session with no browser is
+    refused; a tab released or closed by hand leaves the session with none; an HTTP delete closes its tabs."""
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+    from flow_sdk.builtin.browser_tab import BrowserTab
+    from flow_sdk.core import browser_tabs
+
+    here, elsewhere, port = "canary:chrome_debug-default", "chrome:agent-default", managed
+    monkeypatch.setattr(AgenticProcess, "session_browser", lambda self, **_: _value((self.context_data or {}).get("browser", "")))
+
+    def held(p):
+        return p.browser_tab, browser_tabs.tab_file(p).read_text()
+
+    given = await browser_tabs.create(here, f"{site}/given")
+    process = AgenticProcess(name="given", browser_tab=given.id)
+    await process.save()
+    assert held(process) == (given.id, given.target)
+    assert (await BrowserTab.get_by_id(given.id)).owner == f"agentic_process-{process.id}"
+    assert process.context_data["browser"] == here  # it had no browser of its own: it works in the tab's
+
+    other = await browser_tabs.create(elsewhere, f"{site}/other")
+    with pytest.raises(ValueError, match="not in this session's browser"):
+        await process.use_tab(other)
+    with pytest.raises(ValueError, match="no browser"):
+        await AgenticProcess(name="none").use_tab(new=f"{site}/none")
+    with pytest.raises(ValueError, match="not open"):
+        await browser_tabs.row_for(here, "NO-SUCH-TAB")
+    assert held(process) == (given.id, given.target)  # a refusal changes nothing
+
+    await given.release()
+    process = await AgenticProcess.get_by_id(process.id)
+    assert held(process) == (None, "")
+
+    by_hand = await process.use_tab(new=f"{site}/hand")
+    assert browser_tabs._close(port, by_hand.target)
+    await process._browser_tabs_action()
+    assert held(await AgenticProcess.get_by_id(process.id)) == (None, "")
+    assert await BrowserTab.get_by_id(by_hand.id) is None
+
+    last = await process.use_tab(new=f"{site}/last")
+    await AgenticProcess.delete_by_id(process.id)
+    assert last.target not in {p["id"] for p in agent_browser._pages(port)}
+
+
+@pytest.mark.long  # ~1s: starts a real browser
+async def test_a_session_with_a_tab_stays_in_its_browser_when_the_selected_one_changes(managed, site, monkeypatch):
+    """A tab given before any launch: the computer's selection no longer moves the session. Nor does an order for it,
+    until it has no tab or its tab was closed in the browser itself."""
+    from flow_sdk.builtin.agentic_process import browser_choice as bc
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+    from flow_sdk.builtin.browser_tab import BrowserTab
+    from flow_sdk.builtin.project import Project
+    from flow_sdk.core import browser_tabs
+    from flow_sdk.schema.data_spec.browser_driver_spec import BrowserSpec
+
+    here, other = "canary:chrome_debug-default", "chrome:Profile 2"
+    machine = [BrowserSpec(app="canary", profile="chrome_debug-default", name="Chrome debug", driver="chrome_debug"),
+               BrowserSpec(app="chrome", profile="Profile 2", name="Work", driver="extension")]
+    selected = [here]
+    monkeypatch.setattr(bc, "machine_view", lambda **_: machine)
+    monkeypatch.setattr(bc, "selected_browser", lambda: selected[0])
+    monkeypatch.setattr(bc, "known_browser", lambda name, **_: name)
+
+    process = AgenticProcess(name="tab", worker_type="claude_code_cli")
+    await process.save()
+
+    async def order(browser):
+        return await Project(name="p").select_browser_action(process.id, browser)
+
+    async def now():
+        saved = await AgenticProcess.get_by_id(process.id)
+        return await saved.session_browser(), saved.browser_tab
+
+    tab = await process.use_tab(new=f"{site}/tab")
+    selected[0] = other
+    assert await now() == (here, tab.id)
+    for browser in ("", other):
+        assert "holds a tab in Chrome debug" in (await order(browser)).message
+    assert await now() == (here, tab.id)
+
+    await process.use_tab(None)
+    await order(other)
+    assert await now() == (other, None)
+
+    await order(here)
+    process = await AgenticProcess.get_by_id(process.id)
+    by_hand = await process.use_tab(new=f"{site}/hand")
+    assert browser_tabs._close(managed, by_hand.target)
+    await order(other)
+    assert await now() == (other, None)
+    assert await BrowserTab.get_by_id(by_hand.id) is None
+
+
+@pytest.mark.long  # ~1s: starts a real browser
+async def test_two_runs_of_one_channel_at_once_share_its_one_tab(managed, site):
+    import asyncio
+
+    from flow_sdk.builtin.browser_tab import BrowserTab
+    from flow_sdk.core import browser_tabs
+
+    owner = "data_source-55555555-5555-4555-8555-555555555555"
+    got = await asyncio.gather(*(browser_tabs.acquire("canary:chrome_debug-default", owner, f"{site}/chat") for _ in range(3)))
+    assert len({t.target for t in got}) == len(await BrowserTab.owned_by(owner)) == 1
+    assert _hosts(managed).count(browser_tabs.host_of(site)) == 1
+
+
+def test_a_launch_of_the_window_always_names_its_profile(tmp_path):
+    # A launch that names no profile makes a browser holding two show "Who's using Chrome?".
+    exe = "/Applications/Some Browser.app/Contents/MacOS/Some Browser"
+    assert agent_browser._profile_args(tmp_path)[1] == "--profile-directory=Default"  # a folder not started yet
+
+    (tmp_path / "Local State").write_text('{"profile": {"last_used": "Profile 1"}}')
+    for os_name in ("mac", "linux", "windows"):
+        assert "--profile-directory=Profile 1" in agent_browser._front_launch(exe, str(tmp_path), "", os_name)

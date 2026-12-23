@@ -6,7 +6,6 @@ This module initializes the FastAPI app using the FlowServer builder
 and includes all app-specific route modules.
 """
 
-import gc
 import os
 import sys
 import threading
@@ -336,6 +335,7 @@ async def _on_server_startup():
     await _boot_lift("migration_2026_11_offset_recency", "Conversation recency")
     await _boot_lift("migration_2026_11_context_relationships", "Context relationships")
     await _boot_lift("migration_2026_12_conversations_identity", "Conversations identity")
+    await _boot_lift("migration_2026_12_agent_phone_identity", "Agent phone identity")
     await _lift_credential_stores()
     await _lift_place_settings()
     await _lift_credential_guides()
@@ -452,12 +452,6 @@ async def _app_ready_signal() -> None:
         await reconcile_wizard_triggers()
         await reap_stale_trigger_rows()
         system_content_ready.set()
-        # What is alive now — schemas, registries, the bootstrap payload — lives as long as the
-        # process. Frozen, a full garbage collection stops walking it: that walk held every
-        # thread for 100ms+ at a time (measured 145ms on a small instance), and a key typed
-        # into a terminal waited it out.
-        gc.collect()
-        gc.freeze()
         # A key crosses threads about eight times on its way to the PTY and back, and each crossing
         # waits for the interpreter's switch interval whenever another thread is computing (a tree
         # walk, the minute's upkeep). At the default 5 ms that was 46 ms at p99; at 0.5 ms, 21 ms.
@@ -625,6 +619,14 @@ async def _start_agent_server() -> None:
         await ensure_user_tasks_channel()
     except Exception:
         logging.getLogger(__name__).exception("Tasks channel: ensure failed")
+    try:
+        # The local person's own calendar, and the invitations that reach it as conversation messages.
+        from flow_sdk.stream_inbox import event_invites
+
+        event_invites.start()
+        await event_invites.ensure_user_calendar()
+    except Exception:
+        logging.getLogger(__name__).exception("Own calendar: ensure failed")
 
 
 async def _prune_web_delivery_rows() -> None:
@@ -648,7 +650,7 @@ async def _prune_web_delivery_rows() -> None:
 async def _prune_fileless_data_sources() -> None:
     """A configured data source is an asset now; rows with no ``data_source.json`` go, with their records."""
     try:
-        from flow_sdk.builtin.data_source import prune_fileless_data_sources
+        from flow_sdk.builtin.data_source_sweeps import prune_fileless_data_sources
 
         pruned = await prune_fileless_data_sources()
         if pruned:
@@ -660,7 +662,7 @@ async def _prune_fileless_data_sources() -> None:
 async def _migrate_list_configs() -> None:
     """One source reads one stream: a stored config listing N containers becomes N sources."""
     try:
-        from flow_sdk.builtin.data_source import migrate_list_configs
+        from flow_sdk.builtin.data_source_sweeps import migrate_list_configs
 
         split = await migrate_list_configs()
         if split:
@@ -948,6 +950,7 @@ async def _shutdown_extras():
         from flow_sdk.builtin.agentic_process import recap_trigger
 
         await recap_trigger.stop()
+        await transcript_streamer_registry.flush_cursors()
     except Exception:
         pass
 

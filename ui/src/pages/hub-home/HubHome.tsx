@@ -40,6 +40,11 @@ import { AddMachineDialog } from '@src/components/hub/AddMachineDialog';
 import { AccessKeysSection, useAccessKeys } from './AccessKeysSection';
 import { DeviceSetupPage } from './DeviceSetupPage';
 import { RemoteAccessLine } from './RemoteAccessLine';
+import { PhoneMachineCard, PhoneMachineMenu } from './PhoneMachineCard';
+import { displayMachineName } from './hand-off-to-app';
+import { useIsMobile } from '@src/hooks/use-mobile';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@src/components/ui/sheet';
+import { PHONE_SHEET } from '@src/components/remote-control/UnlockRemoteControlSheet';
 import { TurnOnRemoteControlDialog } from './TurnOnRemoteControlDialog';
 import { HomeTiles, useHubHomeTiles } from '@src/components/home-tiles/HomeTiles';
 import { HomePropertiesPanel } from '@src/components/home-tiles/HomePropertiesPanel';
@@ -124,6 +129,19 @@ function fmtSize(cpu?: number, memMb?: number): string | null {
  * does not wake a paused machine to ask. Before this you could only learn whose
  * session a shared box was running by opening the share dialog.
  */
+/** A machine's status in one word, the way every card says it. */
+function useStatusLabels(): Record<ExecutionEnvironmentStatus, string> {
+  const { t } = useLingui();
+  return {
+    [ExecutionEnvironmentStatus.READY]: t`Running`,
+    [ExecutionEnvironmentStatus.PAUSED]: t`Paused`,
+    [ExecutionEnvironmentStatus.NOT_FOUND]: t`Not found`,
+    [ExecutionEnvironmentStatus.ERROR]: t`Unreachable`,
+    [ExecutionEnvironmentStatus.NEW]: t`New`,
+    [ExecutionEnvironmentStatus.DISCONNECTED]: t`Disconnected`,
+  };
+}
+
 /** A machine's state the way the Machines card says it (also the shared-machine page). */
 export function SandboxStatus({
   info,
@@ -143,6 +161,7 @@ export function SandboxStatus({
   autoLogin?: boolean;
 }) {
   const { t } = useLingui();
+  const labels = useStatusLabels();
   // The login half comes from the ENTITY, not from the status probe, so it must
   // render even while the probe is outstanding — and even if it never lands. A
   // box whose status is unreachable is exactly when "who is this signed in as"
@@ -183,14 +202,6 @@ export function SandboxStatus({
     );
   }
   const status = info.status;
-  const labels: Record<ExecutionEnvironmentStatus, string> = {
-    [ExecutionEnvironmentStatus.READY]: t`Running`,
-    [ExecutionEnvironmentStatus.PAUSED]: t`Paused`,
-    [ExecutionEnvironmentStatus.NOT_FOUND]: t`Not found`,
-    [ExecutionEnvironmentStatus.ERROR]: t`Unreachable`,
-    [ExecutionEnvironmentStatus.NEW]: t`New`,
-    [ExecutionEnvironmentStatus.DISCONNECTED]: t`Disconnected`,
-  };
   const startedAt = info.started_at ? new Date(info.started_at).getTime() : null;
   const parts: string[] = [];
   if (status === ExecutionEnvironmentStatus.READY) {
@@ -573,7 +584,31 @@ function HubHomePage({ view }: { view: 'home' | 'machines' }) {
     setNewSandbox({ gitUrl });
   }, []);
 
-  const firstName = currentUser?.name?.split(' ')[0] || 'there';
+  const givenName = currentUser?.name?.trim().split(/\s+/)[0];
+  const firstName = givenName || 'there';
+  // The phone's Machines page: one card per machine with its one next step; the rest is behind each card's ⋮.
+  const phone = useIsMobile();
+  const statusLabels = useStatusLabels();
+  const keysInSheet = phone && !accessKeyRequest;
+  const keysSection = currentUser && (
+    <AccessKeysSection
+      keys={accessKeys.keys}
+      reload={accessKeys.reload}
+      email={currentUser.email ?? ''}
+      request={accessKeyRequest}
+      machineName={requestMachine?.name}
+      machineOn={!!requestMachine && remoteControlOf(requestMachine)?.on === true}
+    />
+  );
+  const [menuFor, setMenuFor] = useState<ComputeNode | null>(null);
+  const [keysOpen, setKeysOpen] = useState(false);
+  const phoneStatus = (d: ComputeNode): { status: string; dot: string } => {
+    const idle = 'bg-muted-foreground/40';
+    if (!isLaunched(d)) return { status: launchingId === d.id ? t`Starting…` : t`Not started`, dot: idle };
+    const info = details[d.id];
+    if (!info) return { status: t`Checking…`, dot: idle };
+    return { status: statusLabels[info.status] ?? info.status, dot: STATUS_STYLE[info.status]?.dot ?? idle };
+  };
   // Named outside the confirm's own message: a `t` macro cannot be nested inside
   // another one's interpolation, and the fallback needs translating too.
   const upgradeTargetName = upgrading?.name || t`this sandbox`;
@@ -618,6 +653,7 @@ function HubHomePage({ view }: { view: 'home' | 'machines' }) {
             request={deviceRequest}
             machineName={deviceRequestMachine?.name}
             email={currentUser?.email ?? ''}
+            ownerName={givenName}
             firstKey={accessKeys.keys?.length === 0}
             onDone={(offered) => {
               // Off the address by a replace: Back or a reload must not ask again.
@@ -642,15 +678,24 @@ function HubHomePage({ view }: { view: 'home' | 'machines' }) {
               </p>
             )}
 
-            {currentUser && (
-              <AccessKeysSection
-                keys={accessKeys.keys}
-                reload={accessKeys.reload}
-                email={currentUser.email ?? ''}
-                request={accessKeyRequest}
-                machineName={requestMachine?.name}
-                machineOn={!!requestMachine && remoteControlOf(requestMachine)?.on === true}
-              />
+            {/* On the phone the keys are behind a machine's ⋮; a link that asks for a key still shows them here. */}
+            {!keysInSheet && keysSection}
+            {keysInSheet && (
+              <Sheet open={keysOpen} onOpenChange={setKeysOpen}>
+                <SheetContent
+                  side="bottom"
+                  className={`${PHONE_SHEET} max-h-[85vh] overflow-y-auto`}
+                  data-testid="phone-access-keys-sheet"
+                >
+                  <SheetTitle className="sr-only">
+                    <Trans>Devices and access keys</Trans>
+                  </SheetTitle>
+                  <SheetDescription className="sr-only">
+                    <Trans>The keys that open your machines.</Trans>
+                  </SheetDescription>
+                  {keysSection}
+                </SheetContent>
+              </Sheet>
             )}
             {currentUser && (
               <TurnOnRemoteControlDialog
@@ -662,16 +707,20 @@ function HubHomePage({ view }: { view: 'home' | 'machines' }) {
 
             {/* Machines — the full screen behind a machine card's deep link; Home lists them in its Machines tab. */}
             <div className="flex flex-col gap-3">
-              <h2 className="text-sm font-medium text-muted-foreground">
-                <Trans>Machines</Trans>
-              </h2>
-              <DesktopTile
-                Icon={Plus}
-                label={creating ? t`Creating…` : t`Add machine`}
-                loading={creating}
-                onClick={() => setAddMachineOpen(true)}
-                data-testid="add-machine-open"
-              />
+              {!phone && (
+                <>
+                  <h2 className="text-sm font-medium text-muted-foreground">
+                    <Trans>Machines</Trans>
+                  </h2>
+                  <DesktopTile
+                    Icon={Plus}
+                    label={creating ? t`Creating…` : t`Add machine`}
+                    loading={creating}
+                    onClick={() => setAddMachineOpen(true)}
+                    data-testid="add-machine-open"
+                  />
+                </>
+              )}
               <Dialog open={addMachineOpen} onOpenChange={setAddMachineOpen}>
                 <DialogContent className="max-w-2xl" data-testid="add-machine-dialog">
                   <DialogHeader>
@@ -732,6 +781,62 @@ function HubHomePage({ view }: { view: 'home' | 'machines' }) {
                 </DialogContent>
               </Dialog>
 
+              {phone ? (
+                <div className="mx-auto flex w-full max-w-sm flex-col gap-3" data-testid="remote-machines">
+                  {activeSandboxes.map((d) => (
+                    <PhoneMachineCard
+                      key={d.id}
+                      name={displayMachineName(cardName(d)) || t`Sandbox`}
+                      Icon={isUserMachine(d) ? Laptop : Monitor}
+                      {...phoneStatus(d)}
+                      nodeTypeId={isUserMachine(d) && !isOwnCard(d) ? `compute_node-${d.id}` : null}
+                      action={
+                        !isLaunched(d) ? (
+                          <Button
+                            className="h-11 w-full text-sm"
+                            onClick={() => setLaunching(d)}
+                            disabled={!cardEnabled(d) || launchingId === d.id}
+                            data-testid="sandbox-launch"
+                          >
+                            <Trans>Launch</Trans>
+                          </Button>
+                        ) : isOperable(details[d.id]) ? (
+                          <Button
+                            className="h-11 w-full text-sm"
+                            onClick={() => openSandbox(d)}
+                            disabled={!cardEnabled(d)}
+                            data-testid="sandbox-open"
+                          >
+                            <Trans>Open</Trans>
+                          </Button>
+                        ) : undefined
+                      }
+                      onMore={() => setMenuFor(d)}
+                    />
+                  ))}
+                  <Button
+                    variant="outline"
+                    className="h-11 w-full text-sm text-muted-foreground"
+                    onClick={() => setAddMachineOpen(true)}
+                    disabled={creating}
+                    data-testid="add-machine-open"
+                  >
+                    <Plus aria-hidden />
+                    <Trans>Add a machine</Trans>
+                  </Button>
+                  <PhoneMachineMenu
+                    name={menuFor ? displayMachineName(cardName(menuFor)) || t`Sandbox` : null}
+                    onClose={() => setMenuFor(null)}
+                    onKeys={() => setKeysOpen(true)}
+                    onShare={() => menuFor && setSharing(menuFor)}
+                    onUpgrade={
+                      menuFor && canUpgrade(menuFor, details[menuFor.id]) ? () => setUpgrading(menuFor) : undefined
+                    }
+                    onRemove={() => menuFor && void deleteSandbox(menuFor)}
+                  />
+                </div>
+              ) : (
+                <>
               {selecting ? (
                 <div
                   className="flex min-h-9 flex-wrap items-center gap-3 rounded-md border bg-muted/40 px-3 py-1"
@@ -1077,6 +1182,8 @@ function HubHomePage({ view }: { view: 'home' | 'machines' }) {
                   </div>
                 ))}
               </div>
+                </>
+              )}
 
               {/* Progress used to render HERE, behind a dialog that had already
               closed. It now lives inside NewSandboxDialog, which stays open for

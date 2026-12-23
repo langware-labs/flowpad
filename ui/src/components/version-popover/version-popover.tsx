@@ -2,7 +2,7 @@ import { MarkdownView } from '@src/components/markdown-view';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@src/components/ui/collapsible';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { Button } from '@src/components/ui/button';
-import { useCopied } from '@src/components/ui/copy-button';
+import { CopyButton } from '@src/components/ui/copy-button';
 import { VersionChip } from '@src/components/version-popover/version-chip';
 import { upgradeOfferVersion, waitingEngineBehindPypi } from '@src/components/version-popover/upgrade-offer';
 import {
@@ -27,10 +27,8 @@ import { RuntimeLabel } from '@src/components/top-nav-bar/RuntimeChip';
 import { useMinimizeOnClose } from '@src/hooks/use-minimize-on-close';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
-  Check,
   ChevronDown,
   ChevronRight,
-  Copy,
   ExternalLink,
   History,
   FileText,
@@ -258,28 +256,16 @@ function ReleaseNotes({ title, release }: ReleaseNotesProps) {
 }
 
 function CopyableUrlField({ label, value }: { label: string; value: string }) {
-  const [copied, setCopied] = useState(false);
-  const handleCopy = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // ignore
-    }
-  }, [value]);
   return (
     <div className="flex items-center justify-between gap-2 text-xs">
       <span className="text-muted-foreground">{label}</span>
-      <button
-        type="button"
-        onClick={() => void handleCopy()}
-        className="flex max-w-[200px] items-center gap-1 truncate rounded-sm bg-muted/30 px-2 py-1 font-mono text-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      <CopyButton
+        value={value}
+        className="max-w-[200px] truncate rounded-sm bg-muted/30 px-2 py-1 font-mono text-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         title={`Copy ${label.toLowerCase()}`}
       >
         <span className="truncate">{value}</span>
-        {copied ? <Check className="h-3 w-3 shrink-0 text-green-500" /> : <Copy className="h-3 w-3 shrink-0" />}
-      </button>
+      </CopyButton>
     </div>
   );
 }
@@ -290,17 +276,10 @@ export const COMMAND_BUTTON_CLASS =
 
 export function CopyableCommand({ command }: { command: string }) {
   const { t } = useLingui();
-  const { copied, copy } = useCopied();
   return (
-    <button
-      type="button"
-      onClick={() => void copy(command).catch(() => undefined)}
-      className={COMMAND_BUTTON_CLASS}
-      title={t`Copy to clipboard`}
-    >
+    <CopyButton value={command} className={COMMAND_BUTTON_CLASS} title={t`Copy to clipboard`}>
       <span className="break-all text-start">{command}</span>
-      {copied ? <Check className="h-3 w-3 text-green-500" /> : <Copy className="h-3 w-3 text-muted-foreground" />}
-    </button>
+    </CopyButton>
   );
 }
 

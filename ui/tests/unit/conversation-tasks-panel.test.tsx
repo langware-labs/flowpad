@@ -10,7 +10,7 @@ vi.mock('@src/hooks/use-my-email', () => ({
   useTaskViewer: () => ({ user_id: 'u-eran', email: 'eran@x.com' }),
 }));
 
-/** Every task of one conversation — the drawer's Tasks tab and the header's Tasks dialog. */
+/** Every task of one conversation — the header's Tasks dialog. */
 describe('ConversationTasksPanel', () => {
   const task = (id: string, title: string, status: string, extra: Partial<Task> = {}) =>
     ({
@@ -35,7 +35,7 @@ describe('ConversationTasksPanel', () => {
   const panel = (props: Partial<Parameters<typeof ConversationTasksPanel>[0]> = {}) =>
     render(
       <MemoryRouter>
-        <ConversationTasksPanel tasks={tasks} {...props} />
+        <ConversationTasksPanel tasks={tasks} onShowMessage={vi.fn()} onOpen={vi.fn()} {...props} />
       </MemoryRouter>,
     );
   const rows = () => screen.getAllByTestId('conversation-task-row');
@@ -60,10 +60,14 @@ describe('ConversationTasksPanel', () => {
     expect(rows()[4].textContent).not.toContain('Reported by');
   });
 
-  it('tells its host a row opened its task', () => {
+  it('is one flat card: the title opens the task, the status switch sets it, no owner chip', () => {
     const onOpen = vi.fn();
     panel({ onOpen });
-    fireEvent.click(screen.getAllByTitle('Open task')[0]);
+    const row = rows()[0];
+    expect(row.querySelector('[data-testid="task-status-switch"]')).not.toBeNull();
+    expect(row.querySelector('[data-testid="task-owner-chip"]')).toBeNull();
+    expect(row.querySelector('[aria-expanded]')).toBeNull();
+    fireEvent.click(screen.getAllByTestId('conversation-task-open')[0]);
     expect(onOpen).toHaveBeenCalledOnce();
   });
 

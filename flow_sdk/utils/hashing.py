@@ -17,3 +17,14 @@ def hash_password(salt: str, password: str):
     # Hash the salted password
     hashed_password = hashlib.sha256(salted_password.encode()).hexdigest()
     return hashed_password
+
+
+def folder_code_hash(folder) -> str:
+    """A folder's code, hashed: every top-level module, by name and bytes (a data driver's, a secret manager's)."""
+    from pathlib import Path
+
+    digest = hashlib.sha256()
+    for path in sorted(Path(folder).glob("*.py")):
+        digest.update(path.name.encode())
+        digest.update(path.read_bytes())
+    return digest.hexdigest()

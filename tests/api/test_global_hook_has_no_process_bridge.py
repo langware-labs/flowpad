@@ -152,7 +152,7 @@ async def test_no_flow_data_reaches_the_process_that_fired_the_hook(bootstrapped
 
     captured: list[tuple[object, dict]] = []
 
-    async def fake_send(typeid, payload):
+    async def fake_send(typeid, payload, **_):
         captured.append((typeid, payload))
 
     payload = {

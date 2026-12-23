@@ -22,8 +22,17 @@ from flow_sdk.cli.commands.credentials_cmd import _missing, from_inputs
 from flow_sdk.core.compute_op import ask
 from flow_sdk.core.compute_op.ask import open_questions
 from flow_sdk.core.wizard.state import input_env
-from flow_sdk.schema.data_spec.credential_spec import CredentialSpec
+from flow_sdk.schema.data_spec.credential_spec import CredentialSpec, rewritten
 from flow_sdk.schema.data_spec.project_setup_spec import ONE_OF_INPUT, input_name
+from flow_sdk.dependencies.declared import dependencies_of_auth
+
+
+def _driver(auth):
+    """A driver as the resolver reads it: its ``auth`` is the dependency it signs in with."""
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    return SimpleNamespace(name="probe", auth=auth, permissions={})
+
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.timeout(30)]  # do not increase timeout without approval
 
@@ -36,7 +45,7 @@ def _every_os(command: str) -> dict:
 
 
 def gcp(*, signed_in: bool = False) -> dict:
-    return {
+    return rewritten({
         "name": "google-cloud", "setup": "A key file, or sign in with gcloud.",
         "vars": {
             KEY: {"required": "ONE_OF", "kind": "file", "label": "Service-account key",
@@ -45,7 +54,7 @@ def gcp(*, signed_in: bool = False) -> dict:
                       "login": _every_os("gcloud auth application-default login"),
                       "check": _every_os("exit 0" if signed_in else "exit 1")},
         },
-    }
+    })
 
 
 @pytest.fixture(autouse=True)
@@ -65,13 +74,7 @@ async def _row(project):
 
 
 def _spec(vars: dict) -> CredentialSpec:
-    return CredentialSpec(schema=2, name="x", setup="…", vars=vars)
-
-
-async def test_one_of_is_a_choice_so_one_alone_is_refused():
-    with pytest.raises(ValidationError, match="at least two ONE_OF"):
-        _spec({"A": {"required": "ONE_OF"}, "B": {}})
-    assert _spec({"A": {"required": "ONE_OF"}, "B": {"required": "ONE_OF"}})
+    return CredentialSpec.model_validate(rewritten({"schema": 2, "name": "x", "setup": "…", "vars": vars}))
 
 
 async def test_a_cli_variable_declares_its_login_and_check_and_nothing_else_does():
@@ -103,7 +106,10 @@ async def test_with_neither_way_the_credential_is_missing(project):
         (KEY, "ONE_OF", "file", "env", False), (SIGN_IN, "ONE_OF", "cli", "cli", False),
     ]
     assert row.vars[1].login == "gcloud auth application-default login"
-    assert _missing(row.model_dump(mode="json")) == [KEY, SIGN_IN]
+    # What the method to offer lacks — the first, with none recommended — not every way's members at once.
+    assert row.signin.method == KEY and _missing(row.model_dump(mode="json")) == [KEY]
+    # One card per method, for the screen to draw.
+    assert [(m.name, m.vars) for m in row.methods] == [(KEY, [KEY]), (SIGN_IN, [SIGN_IN])]
 
 
 async def test_the_key_file_alone_connects_and_the_sign_in_is_not_even_checked(project, monkeypatch):
@@ -220,14 +226,14 @@ ADDRESS, GOOGLE, APP_PASSWORD = "GMAIL_ADDRESS", "GMAIL_GOOGLE", "GMAIL_APP_PASS
 
 
 def mail() -> dict:
-    return {
+    return rewritten({
         "name": "mailbox", "setup": "Sign in with Google, or an app password.",
         "vars": {
             ADDRESS: {"secret": False},
             GOOGLE: {"required": "ONE_OF", "kind": "oauth", "provider": "Google", "scopes": [MAIL], "secret": False},
             APP_PASSWORD: {"required": "ONE_OF"},
         },
-    }
+    })
 
 
 def _granted(monkeypatch, scopes=(MAIL,)):
@@ -262,7 +268,7 @@ async def test_an_oauth_variable_is_a_provider_way_of_a_group_and_nothing_else()
 
 async def test_a_grant_way_is_never_stored_and_reads_present_from_the_connection(project, monkeypatch):
     spec = await save_credential(manifest=mail(), scope="project", project_id=project.id)
-    assert spec.stored_var_names() == [ADDRESS, APP_PASSWORD]
+    assert sorted(spec.stored_var_names()) == sorted([ADDRESS, APP_PASSWORD])
     with pytest.raises(CredentialError, match="not a value"):
         await credential_service.set_credential_values(str(spec.typeid), {GOOGLE: "a token"})
 
@@ -373,7 +379,7 @@ async def test_the_source_is_handed_the_chosen_way(project, templates, monkeypat
     async def owner(_row):
         return project
 
-    async def identity(_provider, _token):
+    async def identity(_provider, _token, _group, _account=""):
         return "me@gmail.com"
 
     monkeypatch.setattr(provider_registry, "token_for", token_for)
@@ -384,11 +390,11 @@ async def test_the_source_is_handed_the_chosen_way(project, templates, monkeypat
     auth = AuthSpec(credential="mailbox", vars={ADDRESS: ADDRESS, APP_PASSWORD: APP_PASSWORD})
     row = SimpleNamespace(secret_store=None, deployment_id="")
 
-    unchosen = await resolver.resolve_credentials(auth, row)
+    unchosen = await resolver.resolve_credentials(_driver(auth), row)
     assert (unchosen.choice, unchosen.token) == (APP_PASSWORD, None), "a stored value before a grant"
 
     await write_setup_choice(await Credential.get("mailbox", project), GOOGLE)
-    google = await resolver.resolve_credentials(auth, row)
+    google = await resolver.resolve_credentials(_driver(auth), row)
     assert google.choice == GOOGLE and google.token.get_secret_value() == "ya29.token"
     assert google.value(ADDRESS) == "me@gmail.com", "a MUST value always rides along"
     assert google.identity == "me@gmail.com", "the sign-in says who signed in"
@@ -399,7 +405,7 @@ async def test_the_source_is_handed_the_chosen_way(project, templates, monkeypat
 
 def paired() -> dict:
     """Gmail's shape: a Google sign-in, OR an address with its app password — given together."""
-    return {
+    return rewritten({
         "name": "mailbox", "setup": "Sign in with Google, or an address and an app password.",
         "vars": {
             GOOGLE: {"required": "ONE_OF", "way": "google", "kind": "oauth", "provider": "google", "scopes": [MAIL],
@@ -407,7 +413,7 @@ def paired() -> dict:
             ADDRESS: {"required": "ONE_OF", "way": "app_password", "secret": False},
             APP_PASSWORD: {"required": "ONE_OF", "way": "app_password"},
         },
-    }
+    })
 
 
 async def test_a_way_is_its_members_and_a_sign_in_is_alone_in_its_way():
@@ -415,10 +421,9 @@ async def test_a_way_is_its_members_and_a_sign_in_is_alone_in_its_way():
 
     spec = CredentialSpec.model_validate({**paired(), "schema": 2})
     assert ways(spec.vars) == {"google": [GOOGLE], "app_password": [ADDRESS, APP_PASSWORD]}
-    with pytest.raises(ValidationError, match="at least two ONE_OF ways"):
-        _spec({"A": {"required": "ONE_OF", "way": "w"}, "B": {"required": "ONE_OF", "way": "w"}})
-    with pytest.raises(ValidationError, match="alone in its way"):
-        _spec({**paired()["vars"], GOOGLE: {**paired()["vars"][GOOGLE], "way": "app_password"}})
+    with pytest.raises(ValidationError, match="at most one"):
+        _spec({GOOGLE: {"required": "ONE_OF", "way": "w", "kind": "oauth", "provider": "google", "secret": False},
+               APP_PASSWORD: {"required": "ONE_OF", "way": "w"}})
     with pytest.raises(ValidationError, match="belongs to a ONE_OF"):
         _spec({"A": {"way": "w"}})
 
@@ -488,7 +493,7 @@ async def test_a_google_grant_without_the_ways_scope_does_not_take_the_way(proje
     async def owner(_row):
         return project
 
-    async def identity(_provider, _token):
+    async def identity(_provider, _token, _group, _account=""):
         return "me@gmail.com"
 
     monkeypatch.setattr(provider_registry, "token_for", token_for)
@@ -499,12 +504,58 @@ async def test_a_google_grant_without_the_ways_scope_does_not_take_the_way(proje
     auth = AuthSpec(credential="mailbox", vars={ADDRESS: ADDRESS, APP_PASSWORD: APP_PASSWORD})
     row = SimpleNamespace(secret_store=None, deployment_id="")
 
-    drive_only = await resolver.resolve_credentials(auth, row)
+    drive_only = await resolver.resolve_credentials(_driver(auth), row)
     assert drive_only.token is None, "a grant without the mail scope never hands IMAP a Drive token"
 
     granted.append(MAIL)
-    with_mail = await resolver.resolve_credentials(auth, row)
+    with_mail = await resolver.resolve_credentials(_driver(auth), row)
     assert with_mail.choice == GOOGLE and with_mail.token.get_secret_value() == "ya29.token"
+
+
+async def test_a_source_reads_the_shipped_credentials_sign_in_when_nobody_declared_it(templates, monkeypatch):
+    """A source saved for Me, its Credential declared nowhere: the shipped one's sign-in is still the way in."""
+    from types import SimpleNamespace
+
+    from flow_sdk.core.oauth import provider_registry
+    from flow_sdk.ingest import credentials as resolver
+    from flow_sdk.schema.data_spec.data_driver_spec import AuthSpec
+
+    async def token_for(provider, **_kw):
+        return "ya29.token" if provider == "google" else None
+
+    async def held_scopes(provider, _user, **_kw):
+        return ("https://mail.google.com/",) if provider == "google" else ()
+
+    async def nobody(_row):
+        return None
+
+    async def identity(_provider, _token, _group, _account=""):
+        return "me@gmail.com"
+
+    monkeypatch.setattr(provider_registry, "token_for", token_for)
+    monkeypatch.setattr(provider_registry, "granted_scopes", held_scopes)
+    monkeypatch.setattr(resolver, "owner_project", nobody)
+    monkeypatch.setattr(resolver, "_identity", identity)
+    auth = AuthSpec(credential="gmail", vars={"address": "GMAIL_ADDRESS", "app_password": "GMAIL_APP_PASSWORD"})
+
+    read = await resolver.resolve_credentials(_driver(auth), SimpleNamespace(secret_store=None, deployment_id=""))
+
+    assert read.token.get_secret_value() == "ya29.token" and read.identity == "me@gmail.com"
+
+
+async def test_a_sources_own_entry_of_the_same_name_replaces_its_drivers():
+    """One source reads the driver's keys from other variable names: its own entry, named as the driver's."""
+    from types import SimpleNamespace
+
+    from flow_sdk.dependencies.declared import sign_in_of
+    from flow_sdk.schema.data_spec.data_driver_spec import AuthSpec
+
+    driver = _driver(AuthSpec(credential="mailbox", vars={"password": "MAIL_PASSWORD"}))
+    source = SimpleNamespace(dependencies={"mailbox": {"credential": "mailbox", "vars": {"password": "WORK_MAIL_PASSWORD"}}})
+
+    assert sign_in_of(driver).vars == {"password": "MAIL_PASSWORD"}
+    assert sign_in_of(driver, source).vars == {"password": "WORK_MAIL_PASSWORD"}
+    assert sign_in_of(driver, SimpleNamespace(dependencies={"other": {"credential": "x"}})).vars == {"password": "MAIL_PASSWORD"}
 
 
 async def test_setting_the_credential_rechecks_the_sources_waiting_on_it(project, templates):
@@ -522,7 +573,7 @@ async def test_setting_the_credential_rechecks_the_sources_waiting_on_it(project
         async def verify(self) -> Verdict:
             return Verdict(ready=bool(self.credentials.values.get(APP_PASSWORD)), detail="needs the password")
 
-    manifest = DataDriverSpec(schema=1, name=_Waiting.provider, auth=AuthSpec(credential="mailbox", vars={APP_PASSWORD: APP_PASSWORD}))
+    manifest = DataDriverSpec(schema=1, name=_Waiting.provider, dependencies=dependencies_of_auth(AuthSpec(credential="mailbox", vars={APP_PASSWORD: APP_PASSWORD})))
     DataDriver.register(DataDriver.for_class(_Waiting, manifest))
     await save_credential(manifest=mail(), scope="project", project_id=project.id)
     source = DataSource(name="waiting", provider=_Waiting.provider, project_id=str(project.id),
@@ -547,3 +598,54 @@ async def test_a_sign_in_whose_check_fails_says_why_and_a_missing_tool_says_it_i
     expired = await _signed_in(var("echo 'ERROR: (tool.token) Reauthentication failed.' >&2; exit 1"))
     assert "expired" in expired and "Reauthentication failed." in expired and "(tool.token)" not in expired
     assert "is not installed" in await _signed_in(var("no-such-tool-xyz --token"))
+
+
+@pytest.mark.parametrize("manifest", [mail, paired, gcp])
+async def test_a_saved_credential_writes_its_sign_in_methods_and_never_the_view_computed_from_them(project, manifest):
+    spec = await save_credential(manifest=manifest(), scope="project", project_id=project.id)
+    file = Path(project.fs_storage_mount_path) / "agentic-assets" / "credential" / spec.name / "credential.json"
+
+    written = json.loads(file.read_text())
+
+    assert "ways" not in written and len(written["signin_methods"]) == 2
+    assert not any(var.keys() & {"way", "required", "provider"} for var in written["vars"].values()), written["vars"]
+    assert CredentialSpec.model_validate(written).signin_methods == spec.signin_methods
+
+
+async def test_an_older_file_is_listed_as_refused_and_one_rewrite_makes_it_a_credential(project):
+    from flow_sdk.builtin.credential import Credential
+
+    old = {"schema": 2, "name": "mailbox", "setup": "…", "vars": {
+        ADDRESS: {"required": "ONE_OF", "way": "app_password", "secret": False},
+        APP_PASSWORD: {"required": "ONE_OF", "way": "app_password"},
+        "MAIL_TOKEN": {"required": "ONE_OF"}}}
+    file = Path(project.fs_storage_mount_path) / "agentic-assets" / "credential" / "mailbox" / "credential.json"
+    file.parent.mkdir(parents=True)
+    file.write_text(json.dumps(old))
+
+    (refused,) = await credential_service.refused_files(project)
+    assert (refused.name, refused.path, refused.scope) == ("mailbox", str(file), "project")
+    assert "flow credentials rewrite mailbox" in refused.reason
+
+    await credential_service.rewrite_file("mailbox", str(project.id))
+
+    written = json.loads(file.read_text())
+    assert written["schema"] == 3 and set(written["signin_methods"]) == {"app_password", "MAIL_TOKEN"}
+    assert await credential_service.refused_files(project) == []
+    row = await Credential.get("mailbox", project)
+    assert row is not None and set(row.vars) == {ADDRESS, APP_PASSWORD, "MAIL_TOKEN"}
+    with pytest.raises(CredentialError, match="written the older way"):
+        await credential_service.rewrite_file("mailbox", str(project.id))
+
+
+async def test_an_edit_from_the_form_keeps_the_sign_in_methods_it_does_not_show(project):
+    spec = await save_credential(manifest=paired(), scope="project", project_id=project.id)
+    as_the_form_sends = {
+        "title": "Mail", "setup": "…",
+        "vars": {name: {**var.model_dump(mode="json", exclude_defaults=True), "required": "ONE_OF"}
+                 for name, var in spec.vars.items()},
+    }
+
+    saved = await save_credential(manifest=as_the_form_sends, typeid=str(spec.typeid))
+
+    assert saved.title == "Mail" and saved.signin_methods == spec.signin_methods

@@ -2042,7 +2042,7 @@ class Entity(DBEntity):
 
         skill = getattr(self.type_info, "setup_skill", None)
         if not skill:
-            return _entity_payload(self)
+            return await _entity_payload(self)
         return await self._spawn_setup_session(skill, project_id=project_id, workdir=workdir)
 
     async def _setup_workdir(self, project_id: str | None) -> str | None:
@@ -2093,12 +2093,12 @@ class Entity(DBEntity):
             )
             await ap.save()
             _schedule_setup_prompt(ap, prompt)
-            return _entity_payload(ap)
+            return await _entity_payload(ap)
         except Exception:
             service_log.warn(
                 f"[reception] setup_on_receive spawn failed for {typeid_str}; opening entity", exc_info=True
             )
-            return _entity_payload(self)
+            return await _entity_payload(self)
 
     @property
     def frontmatter(self):
@@ -2305,7 +2305,6 @@ class Entity(DBEntity):
             service_log.debug(f"Empty Blobs index !! {index_vfs}")
             return BlobIndexEntity()
         try:
-            service_log.debug(f"Blobs index fetched !! len:{len(index_str)}")
             return BlobIndexEntity.parse(index_str)
         except ValidationError as e:
             service_log.debug(f"Error in Blobs index !! {index_vfs}")
@@ -3057,6 +3056,19 @@ class Entity(DBEntity):
         async with record_sync_guard(self.get_type(), self.id):
             return await self._save_in_turn(owner, notify)
 
+    async def save_fields(self: EntityType, values: dict[str, object]) -> "EntityType | None":
+        """Write only these fields of the stored row and announce the row as it then is; None when it is gone.
+
+        In turn with whole saves of the row: one under way holds a copy from before, and would undo them.
+        """
+        from flow_sdk.fs_store.fs_record import record_sync_guard  # noqa: PLC0415
+
+        async with record_sync_guard(self.get_type(), self.id):
+            row, _ = await self._db.update_existing_data_fields(str(self.id), self.get_type(), values)
+            if row is not None:
+                await self._db.after_commit(row.notify_updated)
+            return row
+
     async def _save_in_turn(
         self: EntityType, owner: DBEntity | TypeId | types.NoneType, notify: bool
     ) -> EntityType:
@@ -3438,7 +3450,7 @@ class Entity(DBEntity):
 
             for tab in await _tabs_for_target(entity_type, str(entity_id)):
                 if getattr(tab, "visible", False):
-                    await tab.close()
+                    await tab.close(stop_target=True)
         except Exception as tab_exc:
             import logging
 
@@ -3462,7 +3474,7 @@ class Entity(DBEntity):
         # Call parent update
         return await super().update()
 
-    async def emit_flow_data(self, flow_data: dict) -> None:
+    async def emit_flow_data(self, flow_data: dict, *, also: tuple[str, ...] = ()) -> None:
         """Send FlowData to all frontend watchers of this entity.
 
         Transforms backend FlowData format to frontend-expected format:
@@ -3508,9 +3520,11 @@ class Entity(DBEntity):
             if value is not None:
                 frontend_flow_data[key] = value
 
-        await send_flow_data_to_entity(self.typeid, frontend_flow_data)
+        await send_flow_data_to_entity(self.typeid, frontend_flow_data, also=also)
 
-    async def emit_entity_event(self, event: str, payload: dict | None = None) -> None:
+    async def emit_entity_event(
+        self, event: str, payload: dict | None = None, *, also: tuple[str, ...] = ()
+    ) -> None:
         """Outbound entity event — push a typed event to all WS watchers of this entity.
 
         Counterpart to :meth:`entity_event` (which dispatches inbound events from
@@ -3534,7 +3548,8 @@ class Entity(DBEntity):
                     "event": event,
                     "payload": payload or {},
                 },
-            }
+            },
+            also=also,
         )
 
     async def save_relationship(self, to_e, relationship_or_str, direction=RelationshipDirection.Outgoing, create=True):

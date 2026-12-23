@@ -4,6 +4,8 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { deviceKey, deviceLabel, remoteAccess, remoteAccessReason, type DeviceKey } from '@sdk';
 import { DeviceCode } from '@src/components/remote-control/RemoteControlPanel';
 import { Button } from '@src/components/ui/button';
+import { Input } from '@src/components/ui/input';
+import { Label } from '@src/components/ui/label';
 import { AddAccessKeyDialog } from './AddAccessKeyDialog';
 import { displayMachineName } from './hand-off-to-app';
 
@@ -15,6 +17,8 @@ export interface DeviceSetupPageProps {
   machineName: string | null | undefined;
   /** Where the passkey's emailed code goes: the signed-in person's own address. */
   email: string;
+  /** The signed-in person's first name: the phone starts as "<name>'s phone". */
+  ownerName?: string | null;
   /** The account has no passkey yet. */
   firstKey: boolean;
   /** Cancel, or the offer was sent: back to the machines. `offered` says which. */
@@ -24,14 +28,23 @@ export interface DeviceSetupPageProps {
 }
 
 /**
- * "Let this phone control <machine>?" — the page a scanned code opens. It shows this browser's
- * short code (the machine will show the same one), and Continue makes a passkey on this phone,
- * then offers the phone to the machine. Nothing is allowed yet: the person approves it there.
+ * "Add this phone to <machine>" — the page a scanned code opens. It names the phone (the machine
+ * lists it under that name), shows this browser's short code (the machine will show the same one),
+ * and Continue makes a passkey on this phone, then offers the phone to the machine. Nothing is
+ * allowed yet: the person approves it there.
  *
  * The passkey step is the account's own Add access key (an emailed code, then the browser's
  * prompt), tied to the same request, so the machine accepts that key when it approves the phone.
  */
-export function DeviceSetupPage({ request, machineName, email, firstKey, onDone, device: given }: DeviceSetupPageProps) {
+export function DeviceSetupPage({
+  request,
+  machineName,
+  email,
+  ownerName,
+  firstKey,
+  onDone,
+  device: given,
+}: DeviceSetupPageProps) {
   const { t } = useLingui();
   const [device, setDevice] = useState<DeviceKey | null>(given ?? null);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -39,6 +52,7 @@ export function DeviceSetupPage({ request, machineName, email, firstKey, onDone,
   const [busy, setBusy] = useState(false);
   const machine = displayMachineName(machineName) || t`your machine`;
   const label = deviceLabel();
+  const [name, setName] = useState(() => (ownerName ? t`${ownerName}'s phone` : t`My phone`));
 
   useEffect(() => {
     if (given) return;
@@ -60,7 +74,7 @@ export function DeviceSetupPage({ request, machineName, email, firstKey, onDone,
     setBusy(true);
     setFailure(null);
     try {
-      await remoteAccess.offerThisDevice(request.node, request.id, device);
+      await remoteAccess.offerThisDevice(request.node, request.id, device, name);
       onDone(true);
     } catch (error) {
       console.error('[DeviceSetupPage] offer failed', error);
@@ -85,16 +99,29 @@ export function DeviceSetupPage({ request, machineName, email, firstKey, onDone,
     >
       <Laptop className="size-12 text-muted-foreground" aria-hidden />
       <h2 className="text-lg font-semibold text-foreground">
-        <Trans>Let this phone control {machine}?</Trans>
+        <Trans>Add this phone to {machine}</Trans>
       </h2>
-      <p className="text-sm text-muted-foreground" data-testid="device-setup-label">
-        {label}
-      </p>
+      <div className="flex w-full flex-col gap-1.5 text-start">
+        <Label htmlFor="device-setup-name">
+          <Trans>Name</Trans>
+        </Label>
+        <Input
+          id="device-setup-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={80}
+          disabled={busy}
+          data-testid="device-setup-name"
+        />
+        <span className="text-xs text-muted-foreground" data-testid="device-setup-label">
+          {label}
+        </span>
+      </div>
       <div className="w-full">
         {device ? <DeviceCode code={device.code} /> : <div className="h-11 rounded-md border border-border" />}
       </div>
       <p className="text-xs text-muted-foreground">
-        <Trans>The machine will show this code.</Trans>
+        <Trans>{machine} shows this code.</Trans>
       </p>
       {failure && (
         <p className="text-xs text-destructive" role="alert" data-testid="device-setup-error" data-reason={failure}>

@@ -37,6 +37,18 @@ def set_infos(monkeypatch) -> list[dict]:
     monkeypatch.setattr(launch, "_server_booting", False)
     monkeypatch.setattr(launch, "_boot_started_at", 0.0)
     monkeypatch.setattr(launch, "_set_info", lambda data: written.append(dict(data)))
+
+    # The loop's resource log samples the recorded pid with ``cpu_percent(interval=...)``, which sleeps through
+    # the patched ``time.sleep`` the tests count: a fake pid that exists on the host (123 on a CI runner) must
+    # not spend a sleep the test meant for the loop.
+    real_process = launch.psutil.Process
+
+    def no_such_process(pid=None):
+        if pid is None or pid == os.getpid():
+            return real_process(pid)
+        raise launch.psutil.NoSuchProcess(pid)
+
+    monkeypatch.setattr(launch.psutil, "Process", no_such_process)
     return written
 
 

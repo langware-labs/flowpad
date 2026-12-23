@@ -1,0 +1,152 @@
+/** One run of an automation beside the list: what the automation does, when it runs next and how it last went. */
+import type { ReactNode } from 'react';
+import { Trans, useLingui } from '@lingui/react/macro';
+import { CalendarDays, Clock, History, SquareTerminal, X, Zap, type LucideIcon } from 'lucide-react';
+import { Button } from '@src/components/ui/button';
+import { Card } from '@src/components/ui/card';
+import { nextRunOf, useAutomationWords } from '@src/components/automations/automation-words';
+import { useAutomation } from '@src/hooks/automations/useAutomations';
+import { useProjectName } from '@src/hooks/use-project-name';
+import { cn } from '@src/lib/utils';
+import { DockPointer } from '@src/navigation/DockPointer';
+import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { dayAndTime, formatter, type AutomationRun } from './calendar-entries';
+import { useEnded, useHowOften } from './run-words';
+
+function Row({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return (
+    <div className="flex gap-3">
+      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+interface Props {
+  /** Null: the address names a run that is not listed (its automation was removed, or it left the window). */
+  row: AutomationRun | null;
+  onClose: () => void;
+}
+
+export function AutomationRunPanel({ row, onClose }: Props) {
+  const { t, i18n } = useLingui();
+  const locale = i18n.locale || undefined;
+  const words = useAutomationWords();
+  const howOften = useHowOften();
+  const ended = useEnded();
+  const { navigation } = useDockNavigation();
+  const { automation } = useAutomation(row?.run.trigger_id);
+  const project = useProjectName(automation?.group === 'project' ? automation.project_id : null);
+  const close = (
+    <button
+      type="button"
+      onClick={onClose}
+      title={t`Close`}
+      aria-label={t`Close`}
+      className="grid size-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+      data-testid="calendar-entry-close"
+    >
+      <X className="size-4" />
+    </button>
+  );
+  if (!row)
+    return (
+      <Card className="flex items-start justify-between gap-2 p-5 text-sm" data-testid="calendar-entry-gone">
+        <Trans>This run is no longer on your calendar.</Trans>
+        {close}
+      </Card>
+    );
+
+  const { run } = row;
+  const now = new Date();
+  const near = (iso: string | null | undefined) => (iso ? dayAndTime(new Date(iso), now, locale) : '');
+  const next = automation ? near(nextRunOf(automation)) : '';
+  const last = automation?.last_run;
+  const lastAt = near(last?.ts);
+  // "Every day at 8:00 AM"; one that runs all day long says only how often.
+  const often = howOften(run);
+  const time = formatter(locale, { timeStyle: 'short' }).format(row.start);
+  const at = dayAndTime(row.start, now, locale);
+  const rhythm = run.all_day ? often : often ? t`${often} at ${time}` : at;
+  // A run that went well reads as it does on its row.
+  const lastStatus = !last ? '' : last.status === 'succeeded' ? t`Done` : words.status(last.status);
+  const session = run.session_name || '';
+  // A row that already ran says how THAT run went — and, when it failed, why.
+  const ran = run.status !== 'upcoming';
+  const times = run.runs;
+  const ranLine = run.all_day ? t`Ran ${times} times` : t`Ran · ${at}`;
+  const trigger = run.trigger_id;
+  return (
+    <Card className="p-5 text-sm" data-testid="calendar-run" data-entry={row.id}>
+      <div className="flex items-start justify-between gap-2">
+        <h2 dir="auto" className="min-w-0 break-words text-lg font-semibold">
+          {run.name || <Trans>Untitled automation</Trans>}
+        </h2>
+        {close}
+      </div>
+      {ran && (
+        <div
+          className={cn(
+            'mt-4 rounded-md border p-3',
+            run.status === 'failed' ? 'border-destructive bg-destructive/10' : 'border-border bg-muted/30',
+          )}
+          data-testid="calendar-run-outcome"
+          data-status={run.status}
+        >
+          <div className="font-medium">
+            {ranLine}
+            <span className="text-muted-foreground"> · {ended(run)}</span>
+          </div>
+          {run.error && (
+            <p dir="auto" className="mt-1 whitespace-pre-wrap break-words text-xs" data-testid="calendar-run-error">
+              {run.error}
+            </p>
+          )}
+        </div>
+      )}
+      <dl className="mt-4 space-y-3">
+        {run.when && (
+          <Row icon={CalendarDays}>
+            <span data-testid="calendar-run-when">{rhythm}</span>
+          </Row>
+        )}
+        {next && <Row icon={Clock}>{t`Next run · ${next}`}</Row>}
+        {last && last.id !== run.run_id && (
+          <Row icon={History}>
+            {t`Last run · ${lastAt}`}
+            <span className="text-muted-foreground"> · {lastStatus}</span>
+          </Row>
+        )}
+        {run.session_type_id && (
+          <Row icon={SquareTerminal}>
+            <button
+              type="button"
+              className="text-start hover:underline"
+              onClick={() => navigation.openDock(DockPointer.forShell(run.session_type_id ?? undefined))}
+              data-testid="calendar-run-session"
+            >
+              {session ? t`Session · ${session}` : t`Session`}
+            </button>
+          </Row>
+        )}
+        <Row icon={Zap}>{project ? t`Automations · ${project}` : t`Automations`}</Row>
+      </dl>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <Button
+          onClick={() => navigation.openDock(DockPointer.forAutomations({ trigger }))}
+          data-testid="calendar-run-open"
+        >
+          <Trans>Open automation</Trans>
+        </Button>
+        <Button
+          variant="outline"
+          onClick={() => navigation.openDock(DockPointer.forAutomations({ trigger, tab: 'runs', run: run.run_id }))}
+          data-testid="calendar-run-runs"
+        >
+          <History />
+          {run.run_id ? <Trans>View run</Trans> : <Trans>Runs</Trans>}
+        </Button>
+      </div>
+    </Card>
+  );
+}

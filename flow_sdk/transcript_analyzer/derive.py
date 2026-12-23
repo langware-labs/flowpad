@@ -63,6 +63,7 @@ _FLOW_VERBS = frozenset(
         "instance",
         "llm",
         "log",
+        "mcp",
         "migrate",
         "navigate",
         "op",

@@ -89,6 +89,11 @@ def get_os_info() -> OSInfo:
     return OSInfo(os_type=os_type, os_name=name or "Unknown", version=version or "Unknown")
 
 
+def current_os_type() -> OSType:
+    """The OS of the machine this process runs on (an unknown system counts as Linux)."""
+    return {"Windows": OSType.WINDOWS, "Darwin": OSType.MACOS}.get(platform.system(), OSType.LINUX)
+
+
 class RuntimeEnvironment(BaseModel):
     """Runtime environment configuration."""
 

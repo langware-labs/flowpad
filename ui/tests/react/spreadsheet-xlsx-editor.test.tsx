@@ -1,0 +1,276 @@
+/**
+ * The .xlsx editor's wiring (jsdom, no backend, no canvas).
+ *
+ * Univer draws on a canvas jsdom does not have, so `univer-runtime`'s `mountWorkbook`
+ * is replaced by a stand-in that holds the snapshot and lets the test make an edit.
+ * Everything else is real: the file is read with ExcelJS, the edit is diffed and written
+ * into the original bytes, and what `writeBlob` received is read back.
+ *
+ *  - SpreadsheetAssetEditor: .xlsx → this editor, .csv → the CSV grid; Save is offered
+ *    only for an editable workbook and enabled only with unsaved edits; a workbook a
+ *    save would damage shows the read-only badge instead.
+ *  - UniverXlsxEditor: save writes the edit into the file; unsaved edits are not
+ *    replaced by an out-of-band reload; the echo of its own save does not remount the
+ *    grid; a failed write is reported and the edits stay unsaved.
+ */
+import * as fs from 'fs';
+import * as path from 'path';
+import ExcelJS from 'exceljs';
+import { createRef } from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IWorkbookData } from '@univerjs/presets';
+import type { FSRef, Spreadsheet } from '@sdk';
+import { blobBytes } from '../utils/blob-bytes';
+
+interface FakeMount {
+  data: IWorkbookData;
+  readOnly: boolean;
+  onEdit: () => void;
+  disposed: boolean;
+}
+const mounts: FakeMount[] = [];
+
+vi.mock('@src/components/assets/editor/spreadsheet/univer-runtime', async () => {
+  const model = await vi.importActual<typeof import('@src/components/assets/editor/spreadsheet/xlsx-model')>(
+    '@src/components/assets/editor/spreadsheet/xlsx-model',
+  );
+  return {
+    hasEdits: model.hasEdits,
+    univerToWorkbook: model.univerToWorkbook,
+    workbookToUniver: model.workbookToUniver,
+    mountWorkbook: (options: { data: IWorkbookData; readOnly: boolean; onEdit: () => void }) => {
+      const mount: FakeMount = {
+        data: options.data,
+        readOnly: options.readOnly,
+        onEdit: options.onEdit,
+        disposed: false,
+      };
+      mounts.push(mount);
+      return {
+        snapshot: () => JSON.parse(JSON.stringify(mount.data)) as IWorkbookData,
+        setDarkMode: () => {},
+        dispose: () => {
+          mount.disposed = true;
+        },
+      };
+    },
+  };
+});
+
+vi.mock('@src/components/assets/editor/AssetEditorHeader', () => ({
+  AssetEditorHeader: ({ dirty, actions }: { dirty?: boolean; actions?: React.ReactNode }) => (
+    <div data-testid="header">
+      {dirty && <span data-testid="dirty-marker">*</span>}
+      {actions}
+    </div>
+  ),
+}));
+
+vi.mock('@src/components/assets/editor/spreadsheet/CsvGrid', () => ({
+  CsvGrid: () => <div data-testid="csv-grid" />,
+}));
+
+import { SpreadsheetAssetEditor } from '@src/components/assets/editor/spreadsheet/SpreadsheetAssetEditor';
+import {
+  UniverXlsxEditor,
+  type UniverXlsxEditorHandle,
+} from '@src/components/assets/editor/spreadsheet/UniverXlsxEditor';
+
+const FIXTURES = path.join(__dirname, '..', 'fixtures', 'xlsx');
+
+function fixtureBytes(name: string): ArrayBuffer {
+  return new Uint8Array(fs.readFileSync(path.join(FIXTURES, name))).buffer;
+}
+
+/** An FSRef over one in-memory file: `readBlob` serves `bytes`, `writeBlob` replaces them. */
+function fakeFsRef(name: string, bytes: ArrayBuffer) {
+  const state = { bytes, writes: [] as ArrayBuffer[], failWith: null as string | null };
+  const ref = {
+    path: `/project/${name}`,
+    readBlob: vi.fn(() => Promise.resolve({ arrayBuffer: () => Promise.resolve(state.bytes) } as unknown as Blob)),
+    writeBlob: vi.fn(async (blob: Blob) => {
+      if (state.failWith) throw new Error(state.failWith);
+      state.bytes = await blobBytes(blob);
+      state.writes.push(state.bytes);
+    }),
+    open: vi.fn(),
+  };
+  return { state, readBlob: ref.readBlob, fsRef: ref as unknown as FSRef };
+}
+
+function fakeSpreadsheet(format: string) {
+  const markEdit = vi.fn();
+  return {
+    markEdit,
+    spreadsheet: { format, updated_date: '2026-12-17T10:00:00Z', markEdit } as unknown as Spreadsheet,
+  };
+}
+
+/** What a person typing into B6 does to the workbook Univer holds. */
+function typeIntoB6(mount: FakeMount, value: number) {
+  const sheet = mount.data.sheets[mount.data.sheetOrder[0]];
+  const cells = sheet.cellData as Record<number, Record<number, { v?: unknown }>>;
+  cells[5][1] = { ...cells[5][1], v: value };
+  act(() => mount.onEdit());
+}
+
+async function cellValue(bytes: ArrayBuffer, ref: string): Promise<unknown> {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(bytes);
+  return wb.worksheets[0].getCell(ref).value;
+}
+
+beforeEach(() => {
+  mounts.length = 0;
+});
+
+describe('SpreadsheetAssetEditor', () => {
+  it('opens an .xlsx in the workbook editor with Save disabled until there is an edit', async () => {
+    const { fsRef } = fakeFsRef('invoice.xlsx', fixtureBytes('invoice.xlsx'));
+    render(<SpreadsheetAssetEditor fsRef={fsRef} spreadsheet={fakeSpreadsheet('xlsx').spreadsheet} />);
+
+    await waitFor(() => expect(mounts).toHaveLength(1));
+    expect(screen.getByTestId('xlsx-grid')).toBeTruthy();
+    expect(screen.queryByTestId('csv-grid')).toBeNull();
+    expect(mounts[0].readOnly).toBe(false);
+    expect(screen.queryByTestId('xlsx-readonly-badge')).toBeNull();
+    expect(screen.getByTestId<HTMLButtonElement>('xlsx-save').disabled).toBe(true);
+    expect(screen.queryByTestId('dirty-marker')).toBeNull();
+
+    typeIntoB6(mounts[0], 3.5);
+    expect(screen.getByTestId<HTMLButtonElement>('xlsx-save').disabled).toBe(false);
+    expect(screen.getByTestId('dirty-marker')).toBeTruthy();
+  });
+
+  it('Save writes the edit into the file and clears the unsaved marker', async () => {
+    const { fsRef, state } = fakeFsRef('invoice.xlsx', fixtureBytes('invoice.xlsx'));
+    const { spreadsheet, markEdit } = fakeSpreadsheet('xlsx');
+    render(<SpreadsheetAssetEditor fsRef={fsRef} spreadsheet={spreadsheet} />);
+    await waitFor(() => expect(mounts).toHaveLength(1));
+
+    typeIntoB6(mounts[0], 3.5);
+    expect(markEdit).toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('xlsx-save'));
+
+    await waitFor(() => expect(state.writes).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByTestId('dirty-marker')).toBeNull());
+    expect(await cellValue(state.writes[0], 'B6')).toBe(3.5);
+    expect(await cellValue(state.writes[0], 'E18')).toMatchObject({ formula: 'SUM(E16:E17)' });
+  });
+
+  it('opens a workbook with a chart read-only: a badge naming why, and no Save', async () => {
+    const { fsRef } = fakeFsRef('with-chart.xlsx', fixtureBytes('with-chart.xlsx'));
+    render(<SpreadsheetAssetEditor fsRef={fsRef} spreadsheet={fakeSpreadsheet('xlsx').spreadsheet} />);
+
+    await waitFor(() => expect(screen.getByTestId('xlsx-readonly-badge')).toBeTruthy());
+    expect(mounts[0].readOnly).toBe(true);
+    expect(screen.getByTestId('xlsx-readonly-badge').getAttribute('title')).toContain('charts');
+    expect(screen.queryByTestId('xlsx-save')).toBeNull();
+  });
+
+  it('opens a .csv in the CSV grid, never loading the workbook editor', () => {
+    const { fsRef } = fakeFsRef('data.csv', new ArrayBuffer(0));
+    render(<SpreadsheetAssetEditor fsRef={fsRef} spreadsheet={fakeSpreadsheet('csv').spreadsheet} />);
+    expect(screen.getByTestId('csv-grid')).toBeTruthy();
+    expect(screen.queryByTestId('xlsx-grid')).toBeNull();
+    expect(screen.queryByTestId('xlsx-save')).toBeNull();
+    expect(mounts).toHaveLength(0);
+  });
+});
+
+describe('UniverXlsxEditor', () => {
+  it('keeps unsaved edits when the file changes underneath, and reloads once they are saved', async () => {
+    const { fsRef, state } = fakeFsRef('invoice.xlsx', fixtureBytes('invoice.xlsx'));
+    const handle = createRef<UniverXlsxEditorHandle>();
+    const { rerender } = render(<UniverXlsxEditor ref={handle} fsRef={fsRef} reloadKey="1" />);
+    await waitFor(() => expect(mounts).toHaveLength(1));
+
+    typeIntoB6(mounts[0], 4);
+    state.bytes = fixtureBytes('styles.xlsx'); // an agent rewrote the file
+    rerender(<UniverXlsxEditor ref={handle} fsRef={fsRef} reloadKey="2" />);
+    await act(async () => {});
+    expect(mounts).toHaveLength(1); // not replaced
+    expect(mounts[0].disposed).toBe(false);
+  });
+
+  it('does not remount the grid for the echo of its own save, but does for a real change', async () => {
+    const { fsRef, state, readBlob } = fakeFsRef('invoice.xlsx', fixtureBytes('invoice.xlsx'));
+    const handle = createRef<UniverXlsxEditorHandle>();
+    const { rerender } = render(<UniverXlsxEditor ref={handle} fsRef={fsRef} reloadKey="1" />);
+    await waitFor(() => expect(mounts).toHaveLength(1));
+
+    typeIntoB6(mounts[0], 4);
+    await act(async () => {
+      await handle.current!.save();
+    });
+    expect(state.writes).toHaveLength(1);
+
+    rerender(<UniverXlsxEditor ref={handle} fsRef={fsRef} reloadKey="2" />); // the save moved updated_date
+    await waitFor(() => expect(readBlob).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(mounts).toHaveLength(1);
+
+    state.bytes = fixtureBytes('styles.xlsx');
+    rerender(<UniverXlsxEditor ref={handle} fsRef={fsRef} reloadKey="3" />);
+    await waitFor(() => expect(mounts).toHaveLength(2));
+    expect(mounts[0].disposed).toBe(true);
+    expect(mounts[1].data.sheets[mounts[1].data.sheetOrder[0]].name).toBe('Styles');
+  });
+
+  it('writes nothing when nothing was edited', async () => {
+    const { fsRef, state } = fakeFsRef('invoice.xlsx', fixtureBytes('invoice.xlsx'));
+    const handle = createRef<UniverXlsxEditorHandle>();
+    render(<UniverXlsxEditor ref={handle} fsRef={fsRef} reloadKey="1" />);
+    await waitFor(() => expect(mounts).toHaveLength(1));
+    await act(async () => {
+      await handle.current!.save();
+    });
+    expect(state.writes).toHaveLength(0);
+  });
+
+  it('reports a failed write and keeps the edits unsaved', async () => {
+    const { fsRef, state } = fakeFsRef('invoice.xlsx', fixtureBytes('invoice.xlsx'));
+    const handle = createRef<UniverXlsxEditorHandle>();
+    const onSaveError = vi.fn();
+    const onDirtyChange = vi.fn();
+    render(
+      <UniverXlsxEditor
+        ref={handle}
+        fsRef={fsRef}
+        reloadKey="1"
+        onSaveError={onSaveError}
+        onDirtyChange={onDirtyChange}
+      />,
+    );
+    await waitFor(() => expect(mounts).toHaveLength(1));
+
+    typeIntoB6(mounts[0], 4);
+    state.failWith = 'disk full';
+    await act(async () => {
+      await handle.current!.save();
+    });
+    expect(onSaveError).toHaveBeenLastCalledWith('disk full');
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+
+    state.failWith = null;
+    await act(async () => {
+      await handle.current!.save();
+    });
+    expect(onSaveError).toHaveBeenLastCalledWith(null);
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+    expect(await cellValue(state.writes[0], 'B6')).toBe(4);
+  });
+
+  it('never writes a read-only workbook', async () => {
+    const { fsRef, state } = fakeFsRef('with-chart.xlsx', fixtureBytes('with-chart.xlsx'));
+    const handle = createRef<UniverXlsxEditorHandle>();
+    const onReadOnlyReason = vi.fn();
+    render(<UniverXlsxEditor ref={handle} fsRef={fsRef} reloadKey="1" onReadOnlyReason={onReadOnlyReason} />);
+    await waitFor(() => expect(onReadOnlyReason).toHaveBeenCalledWith('charts'));
+    await act(async () => {
+      await handle.current!.save();
+    });
+    expect(state.writes).toHaveLength(0);
+  });
+});

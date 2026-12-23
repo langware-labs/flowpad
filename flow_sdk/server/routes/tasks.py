@@ -11,6 +11,7 @@ agent's worker as the agent. The ledger then refuses whatever that principal may
 * ``POST /api/v1/tasks/<id>/<event>``          start · note · ask · reply · done · fail · cancel
 * ``POST /api/v1/tasks/<id>/keep``             promote a delegated task into its project (a ``task.md``, in git)
 * ``POST /api/v1/task-status``                 a person task's status by hand (``flow task status``)
+* ``POST /api/v1/task-edit``                   a person task's title / description by hand (``flow task edit``)
 * ``POST /api/v1/conversations/<id>/reply``    say something to the person, on their channel
 """
 
@@ -138,9 +139,26 @@ async def set_task_status(request: Request):
         )
     except HelpTaskStatusError as exc:
         return ApiFailResponse(message=str(exc))
-    return ApiSuccessResponse(
-        data={"id": task.id, "title": task.title, "status": str(task.status), "conversation_id": task.conversation_id}
-    )
+    from flow_sdk.app.actions.help_task_status import summary  # noqa: PLC0415
+
+    return ApiSuccessResponse(data=await summary(task))
+
+
+@router.post("/task-edit")
+async def edit_task(request: Request):
+    """A person task's title or description, changed by hand: ``{task_id, title?, description?}``."""
+    from flow_sdk.app.actions.help_task_status import HelpTaskStatusError, edit, summary  # noqa: PLC0415
+
+    body = await _body(request)
+    try:
+        task = await edit(
+            task_id=str(body.get("task_id") or ""),
+            title=body.get("title"),
+            description=body.get("description"),
+        )
+    except HelpTaskStatusError as exc:
+        return ApiFailResponse(message=str(exc))
+    return ApiSuccessResponse(data=await summary(task))
 
 
 @router.post("/tasks/{task_id}/{verb}")
@@ -186,7 +204,10 @@ async def conversation_reply(conversation_id: str, request: Request):
     origin_process = str(body.get("origin_process") or "").strip()
     # An agent a deployment runs speaks under its reply mode here too, not only through its turn's text.
     agent = await deployed_agent_of(origin_process)
-    response = await dispatch_channel_reply(conversation_id, text=text, reply_to=reply_to, files=files, agent=agent)
+    # ``wait``: answer with what the channel did (sent / drafted / its refusal), not with "accepted".
+    response = await dispatch_channel_reply(
+        conversation_id, text=text, reply_to=reply_to, files=files, agent=agent, wait=bool(body.get("wait"))
+    )
     if agent is not None and isinstance(response, ApiSuccessResponse):
         note_agent_said(conversation_id)
     # The send runs in the background (no message id yet): only the conversation learns its session.

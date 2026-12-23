@@ -136,7 +136,7 @@ degraded — rather than a glyph.
 So the app registers its own lookup once, in `ui/src/lib/lucide-by-name.tsx`:
 
 ```ts
-registerBundleRenderer((name) => lucideIcons[pascalLeaf(name)]);
+registerBundleRenderer((name) => lucideBySlug.get(name)); // keyed by kebab(export name)
 ```
 
 Without it a `bundle` tag falls back to fetching its SVG, turning tree-shaken
@@ -144,10 +144,14 @@ inline geometry into one HTTP request per glyph.
 
 ## Validity, and why a new lucide name needs a command
 
-**A bundle name is valid only if its file is on disk.** The obvious alternative —
+**On the backend, a bundle name is valid only if its file is on disk.** The obvious alternative —
 let the bundle vouch for every name its library might ship — makes `is_valid`
 answer True for `nonexsitent` too, which is the one question the registry exists
 to answer.
+
+The app is wider: `resolveIcon` also accepts a name its registered bundle can
+draw, so a person can pick any lucide icon. Such a glyph has no file, so it has no
+`url`, and a page without the bundle draws nothing for it.
 
 The served set is kept equal to the used set by
 `scripts/build_lucide_icons.py`, which takes no hand-maintained list: it scans

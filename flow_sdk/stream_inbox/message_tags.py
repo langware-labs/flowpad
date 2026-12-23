@@ -135,10 +135,12 @@ def settings() -> MessageClassificationSettings:
 
 
 def save_settings(value: dict) -> MessageClassificationSettings:
+    from flow_sdk import stream_inbox
     from flow_sdk.cli.app_config import set_config
 
     parsed = MessageClassificationSettings.model_validate(value)
     set_config(_CONFIG, parsed.model_dump(mode="json"))
+    stream_inbox.touch("classification-settings")   # the root decides which messages wait for a tag
     return parsed
 
 

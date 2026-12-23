@@ -18,6 +18,7 @@ from flow_sdk.core.urls.service_urls import build_hub_url
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType, TypeId
 from flow_sdk.schema.data_spec.channel_spec import ChannelSpec
 from flow_sdk.schema.data_spec.chat_room_spec import ChatRoom
+from flow_sdk.schema.data_spec.contact_match_spec import SenderContactSpec
 from flow_sdk.schema.data_spec.contact_profile_spec import ContactProfile
 from flow_sdk.schema.types import MEMBERSHIP_CONTAINER_TYPES, EntityType
 from flow_sdk.sources.values.items import MessageMarkSpec
@@ -113,7 +114,7 @@ if TYPE_CHECKING:  # pragma: no cover
 _PROJECTION_SENTINEL = PROJECTION_SENTINEL
 
 _PROJECTED_FIELDS = frozenset(
-    {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived", "untrusted_count", "blocked"}
+    {"message_ids", "message_count", "attachment_count", "is_unread", "unread_count", "archived", "untrusted_count", "blocked", "sender_contact"}
 )
 
 
@@ -221,7 +222,7 @@ class Conversation(ProjectedFields, Entity):
     # driver's. Stamped with ``channel_source_id``.
     channel_provider: Optional[str] = APIField(default=None, sharing=Sharing.PRIVATE)
     # Whether someone other than the person answers this channel's messages — an Agent or a deployment
-    # (``data_source.answered_by``). ``False`` for a person's own channel (their Tasks channel): an inbound
+    # (``message_channel_routes.answered_by``). ``False`` for a person's own channel (their Tasks channel): an inbound
     # message there waits for no one, so the surface shows no "picked up / handling / replied" line.
     # ``None`` = not yet known (stamped by the projection with ``channel_source_id``).
     channel_answered: Optional[bool] = APIField(default=None, sharing=Sharing.PRIVATE)
@@ -256,6 +257,8 @@ class Conversation(ProjectedFields, Entity):
     untrusted_count: int = APIField(0, sharing=Sharing.PRIVATE)
     # Everything it received came from contacts the user blocked (``stream_inbox.trust``): not listed.
     blocked: bool = APIField(default=False, sharing=Sharing.PRIVATE)
+    # The contact who wrote it from another channel, with the matcher's state on them (``stream_inbox.trust``).
+    sender_contact: Optional[SenderContactSpec] = APIField(None, sharing=Sharing.PRIVATE)
     # Who is in the conversation: the hub's ``members``, copied as is.
     members: List[dict] = APIField(default_factory=list, sharing=Sharing.HUB_READ)
     # JSON-encoded [{"typeid": ..., "ts": ...}] — a projection of the pointer
@@ -411,11 +414,13 @@ class Conversation(ProjectedFields, Entity):
     @classmethod
     async def drop_hub_deleted(cls, row_id: str) -> None:
         """The hub deleted the conversation: drop the local row with its messages."""
+        from flow_sdk import stream_inbox  # noqa: PLC0415
         from flow_sdk.app.actions.flow_message_action import _hard_delete_local_conversation  # noqa: PLC0415
 
         existing = await cls.get_one({"id": row_id})
         if existing is not None:
             await _hard_delete_local_conversation(existing)
+            stream_inbox.touch("conversation-delete")
 
     @field_validator("members", mode="before")
     @classmethod
@@ -432,7 +437,8 @@ class Conversation(ProjectedFields, Entity):
     # NOTE: task_id moved into ``shared_context_entities``. Use
     # ``conv.first_context_of_type('task', bucket='shared')`` to read it back.
     _api_visible: ClassVar[bool] = True
-    _icon: ClassVar[str | None] = "MessageSquare"
+    #: The same envelope as its messages (``FlowMessage._icon``): a session is the round bubble.
+    _icon: ClassVar[str | None] = "flowpad.message"
 
     @model_validator(mode="before")
     @classmethod
@@ -526,6 +532,20 @@ class Conversation(ProjectedFields, Entity):
         return await send_to(
             str(self.id), target, body, files=outgoing_files(target, files), quote=reply_id is not None
         )
+
+    async def add_people(self, people) -> list:
+        """Add ``people`` (addresses, or dicts with ``address`` and ``name``) where the channel can
+        (``ChannelSpec.people``): email copies them on the next reply; any other refuses with where people
+        are added. Answers the new ones."""
+        from flow_sdk.stream_inbox.conversation_people import add_people  # noqa: PLC0415
+
+        return await add_people(self, people)
+
+    async def remove_people(self, addresses) -> None:
+        """Take ``addresses`` off an email conversation: the next reply no longer copies them."""
+        from flow_sdk.stream_inbox.conversation_people import remove_people  # noqa: PLC0415
+
+        await remove_people(self, addresses)
 
     async def _thread_of(self, ref) -> "MessageThread":
         thread = await self.resolve_thread(ref)
@@ -689,6 +709,33 @@ class Conversation(ProjectedFields, Entity):
         ):
             conversation.room = room if room.name else (conversation.room or room)
             conversation.project_id = project_id or conversation.project_id
+            await conversation.save()
+        return conversation
+
+    @classmethod
+    async def start_with_person(
+        cls, channel: str, address: str, text: str, *, project_id: Optional[str] = None, source_id: str = "", subject: str = ""
+    ) -> "Conversation":
+        """Open a conversation with somebody on ``channel``: write ``text`` to ``address`` through the channel's
+        sending source (``DataSource.start``, the path a room's first message takes) and answer the conversation it
+        landed in, placed in ``project_id``. ``source_id`` names the account to write from; without it a channel with
+        several is refused, as ``flow channels send`` refuses it: a message must not go out from an account the
+        person did not mean. ``subject`` is an email's."""
+        from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
+
+        rows = await DataSource.get_all({"channel": channel}) or []
+        if source_id:
+            rows = [s for s in rows if str(s.id) == source_id]
+        if not rows:
+            raise ValueError(f"no {channel} channel is set up here")
+        if len(rows) > 1:
+            raise ValueError(f"{channel} has several accounts: write from the one you mean, in its own conversation list")
+        source = rows[0]
+        if not source.usable:
+            raise ValueError(f"the {channel} channel cannot send now: fix it first")
+        conversation = await source.start(to=address, body=text, subject=subject)
+        if project_id and conversation.project_id != project_id:
+            conversation.project_id = project_id
             await conversation.save()
         return conversation
 
@@ -1171,6 +1218,15 @@ class Conversation(ProjectedFields, Entity):
 
     async def _stage_zero(self, *, force: bool) -> bool:
         """Open on the hub when still owed; False when that failed. Call under the delivery lock."""
+        if self.awaits_hub and not self.remote:
+            # A reconnect flush can load this row before the original POST
+            # finishes, then wait for its delivery lock. The opening may now
+            # be confirmed even though its attachment still needs uploading.
+            current = await Conversation.get_one({"id": self.id})
+            if current and current.remote and not current.awaits_hub:
+                self.remote = True
+                self.awaits_hub = False
+                return True
         if self.awaits_hub and self.remote:
             # Already on the hub: stage 0 is done. A copy saved from before it finished (the hub mirror's
             # read-modify-write) can bring the flag back; opening again would re-share with people who

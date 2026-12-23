@@ -1,4 +1,5 @@
 import { t } from '@lingui/core/macro';
+import { ContactName } from '@src/components/contacts/ContactName';
 import { Trans } from '@lingui/react/macro';
 import { SharedTaskView } from '@src/components/task-bar/SharedTaskView';
 import { PRIORITY_CONFIG, STATUS_LABELS, statusLabel } from '@src/components/task-bar/constants';
@@ -270,7 +271,9 @@ export function TaskAssetEditor({ fsRef, task: providedTask }: TaskAssetEditorPr
               <Trans>This task</Trans>
               {assignee ? (
                 <span className="normal-case tracking-normal">
-                  <Trans>· assigned to {assignee}</Trans>
+                  <Trans>
+                    · assigned to <ContactName contact={taskPeople.person(taskAssignee(task))}>{assignee}</ContactName>
+                  </Trans>
                 </span>
               ) : null}
             </div>

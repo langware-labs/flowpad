@@ -7,7 +7,7 @@ import re
 from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from flow_sdk.api.api_types.identifier import is_valid_entity_id
 from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import (
@@ -53,7 +53,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.opencode.session_history impor
 from flow_sdk.builtin.agentic_process.cli_drivers.opencode.session_history import (
     load_transcript_history as _opencode_load_transcript_history,
 )
-from flow_sdk.builtin.agentic_process.cli_drivers.opencode.status import opencode_tail_status
+from flow_sdk.builtin.agentic_process.cli_drivers.opencode.status import opencode_error_detail, opencode_tail_status
 from flow_sdk.builtin.agentic_process.cli_drivers.opencode.stream_worker import (
     OpenCodeCLIStreamWorker,
 )
@@ -71,7 +71,7 @@ from flow_sdk.transcript_analyzer import (
     TranscriptFormat,
     TranscriptSource,
 )
-from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
+from flow_sdk.transcript_analyzer.worker_status import StatusDetail, WorkerStatus
 
 VENDOR = vendor_for("opencode")
 
@@ -130,9 +130,16 @@ class OpenCodeDriver:
     # Ctrl-C QUITS opencode's TUI — measured on 1.18.16: a single \x03 mid-turn
     # exits the process, which printed its ``opencode -s <id>`` resume hint. So
     # the shared cancel path's Ctrl-C did not interrupt the turn, it destroyed the
-    # session. Escape stops generation and leaves the composer up.
-    pty_interrupt_sequence = b"\x1b"
+    # session. Escape stops generation and leaves the composer up; the first one only
+    # arms it ("esc again to interrupt", 1.19.6), so it is pressed twice. Sent in the keyboard
+    # protocol's own encoding: two raw ESC bytes in a row are read as one key.
+    pty_interrupt_sequence = (b"\x1b[27u", b"\x1b[27u")
     pins_resume_cwd = False  # no transcript-cwd pinning
+
+    @staticmethod
+    def pty_turn_complete(entry: Any, *, active_turn_id: str | None) -> bool:  # noqa: ARG004
+        """The store marks a stopped turn (``session_history``); a finished one has no marker."""
+        return getattr(entry, "subtype", "") == "flowpad.interrupted"
 
     # ------------------------------------------------------------------
     # CLI shape
@@ -418,6 +425,10 @@ class OpenCodeDriver:
 
     def tail_status(self, transcript_path: Path) -> WorkerStatus:
         return opencode_tail_status(transcript_path)
+
+    def status_detail(self, transcript_path: Path) -> "StatusDetail | None":
+        """The CLI's own words for the turn that failed."""
+        return opencode_error_detail(transcript_path)
 
     def has_resumable_session(self, process: "AgenticProcess") -> bool:
         return self._has_session(process)

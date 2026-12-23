@@ -22,8 +22,3 @@ def test_no_test_declared_reads_as_none():
     req = _from_row(_row(), [], SimpleNamespace(fs_storage_mount_path=""))
     assert req.has_test is False
     assert req.test_result is None
-
-
-def test_oauth_requirement_carries_them_too():
-    req = _from_row(_row(kind="oauth", has_test=True), [], SimpleNamespace(fs_storage_mount_path=""))
-    assert req.has_test is True

@@ -114,7 +114,7 @@ function VibeTabIcon({ process }: { process: AgenticProcess | null | undefined }
   return <Sparkles className="h-3.5 w-3.5 shrink-0 text-violet-500" data-testid="tab-vibe-icon" />;
 }
 
-/** Tab → chip, leading with the tab's own bookmark star when it has one to offer. */
+/** Tab → chip, with what bookmarking it means (the star in its card) when it has one to offer. */
 export function tabItem(tab: Tab, lifecycle: TabLifecycleEntry | null = null): TabStripItem {
   const item = chipFor(tab, lifecycle);
   return { ...item, favorite: tabFavorite(tab, item.title), notes: tabNotes(tab, item.title) };

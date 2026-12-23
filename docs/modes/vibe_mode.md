@@ -97,27 +97,18 @@ One mechanism on every site — one control, one hook, two navigation calls.
   - `exitVibe(processId)` — the session's own tab, in the mode it runs as (a
     terminal for a PTY session, a chat for a headless one — derived from the
     process, never passed by the caller).
-  - `enterVibeHere()` / `exitVibeHere()` — the same two for a control with no
-    target of its own: the "switch to Vibe" command, the Chats rail (from inside a
-    Vibe it is the way out), "answer it in the terminal". A screen Vibe does not
-    show (Project home) opens as its own tab; the Vibe tab is not touched.
+  - Commands that explicitly enter or exit Vibe act on the current session.
+    Chats, Recent and live-session links resume the selected session as saved.
+    Answering a terminal question uses the session’s existing terminal pane.
   - The addresses are spelled once, in `DockPointer`: `forVibeSession(id)` (a session
     in Vibe), `vibeHome()` (the tabless home), `dock.nestedInVibe(host)` (a tab inside
     a Vibe). A plain terminal inside a Vibe opens through `openShellInVibe` /
     `openNewShellInVibe`.
-  Every launcher (agent, git pull, deployed agent, live session, Vibe home, the
-  display target) ends in `enterVibe`; no call site outside `DockPointer` / `NavigationActions` states the Vibe mode
-  in an address (`tests/unit/navigation/session-surface-switch.test.ts` fails on one).
-- **What leaving and coming back does to tabs.** The backend moves them when the
-  session's row is re-pointed (`flow_sdk/builtin/tab.py`): out, the nested tabs
-  become top-level tabs right after the session, in order
-  (`_carry_children_out`); a nested tab whose document already has a top-level
-  tab closes into it. A carried-out tab IS that document's tab while it is out
-  (`_carried_out_tab`, `Tab.getKey`), so opening the document lands on it. Back
-  in, the session takes back the tabs that came out of it and are still open
-  (`_adopt_children_back`). Back, Forward and a reload land on a nested tab's
-  address without loading the session's own: `materializeTab` re-points the host
-  then, so the session's row always agrees with the URL.
+- **Leaving and returning.** An explicit exit moves open children beside the session.
+  If a top-level copy of the same file already exists, it stays in place and the
+  workspace keeps its association. Explicit re-entry restores the remaining members.
+  A child deliberately closed or dragged out stays out. Browser history can move
+  between documents without undoing the explicit layout choice.
 - **A session tab's `vibe_mode`: `on`, `off`, `auto`** (`Tab.vibe_mode`, stored on the
   session's tab row). It answers one question — where does a new child tab of this
   session go?
@@ -129,9 +120,8 @@ One mechanism on every site — one control, one hook, two navigation calls.
   | `auto` | a plain session tab | inside — and the tab becomes Vibe, `on` | the system, once |
 
   `auto` is only where a tab starts (one opened straight in Vibe starts `on`); nothing
-  returns to it. One writer: `ensure_tab_created`, where a row enters (`on`) or leaves
-  (`off`) its Vibe presentation — so the switch, every launcher and Back/Forward keep
-  it right with no call of their own. Children arrive by two routes, and both ask it:
+  returns to it. The backend checks the saved revision before applying a switch.
+  Automatic entry is allowed only while the session is still on `auto`.
   - **the agent shows something** — `show_placement` answers `enter` for an `auto` tab,
     and `use-show-target-listener.ts` (`enterVibeForShow`) follows: on screen, one
     navigation to the item inside the session's Vibe; in the background nobody's

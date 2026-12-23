@@ -1,7 +1,7 @@
 """Filesystem contracts independent of application entities.
 
-A DOCUMENT_FILE is a ``.docx`` or ``.txt`` file inside a docs folder. It is
-read-only: the file is never written, so its id is derived from its path (the
+A DOCUMENT_FILE is a ``.docx`` or ``.txt`` file inside a docs folder. No
+id is ever written into it, so its id is derived from its path (the
 read-only-asset exception of the entity id policy). The extractor reads the
 text for full-text search; the UI renders the file itself.
 """

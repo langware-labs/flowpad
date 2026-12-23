@@ -122,3 +122,28 @@ async def test_materialize_remote_task_never_adopts_the_hubs_expand(monkeypatch)
     assert out.expand is local_expand, "the hub's expand is never adopted"
     assert not isinstance(saved["expand"], dict), "a raw dict must never reach the accessor"
     assert saved["expanded_blobs"] in (True, False)  # it did not raise — the original bug
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
+@pytest.mark.parametrize("row", [{"assignee_id": "dana-id", "assignee": None}, {"assignee_id": "dana-id"}])
+async def test_a_hand_over_by_id_does_not_keep_the_previous_persons_email(monkeypatch, row):
+    """The hub's row names the new assignee by id alone — the email is null, or left out of an update that
+    names only what changed: the old assignee's email must not stay beside the new id."""
+    from flow_sdk.app.actions.task_receive import materialize_remote_task
+
+    existing = Task(id="t-1", title="Ship it", assignee_id="bob-id", assignee="bob@example.com", remote=True)
+
+    async def fake_get_one(cls, query):
+        return existing
+
+    async def fake_save(self, *args, **kwargs):
+        return self
+
+    monkeypatch.setattr(Task, "get_one", classmethod(fake_get_one))
+    monkeypatch.setattr(Task, "save", fake_save)
+    monkeypatch.setattr(Task, "is_stale", staticmethod(lambda existing, data: True))
+
+    out = await materialize_remote_task({"id": "t-1", "title": "Ship it", **row}, someone_typeid=None)
+
+    assert (out.assignee_id, out.assignee) == ("dana-id", None)

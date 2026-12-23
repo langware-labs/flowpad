@@ -55,6 +55,7 @@ def _as_int(value: Any) -> int | None:
 
 class DeepAgentsParser:
     worker_type = "deepagents"
+    resumable = True
 
     def __init__(self, session_id: str = "") -> None:
         self.session_id = session_id

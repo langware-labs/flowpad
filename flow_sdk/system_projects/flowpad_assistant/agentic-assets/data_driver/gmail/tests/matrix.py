@@ -91,7 +91,9 @@ class _ImapHandler(socketserver.StreamRequestHandler):
                     self._send(f"{tag} OK [READ-ONLY] {command} completed".encode() + CRLF)
                 elif command == "UID":
                     sub, _, tail = args.partition(" ")
-                    if sub.upper() == "SEARCH":
+                    if sub.upper() == "SEARCH" and self.server.failures:  # type: ignore[attr-defined]
+                        self._send(f"{tag} NO {self.server.failures.pop(0)}".encode() + CRLF)  # type: ignore[attr-defined]
+                    elif sub.upper() == "SEARCH":
                         criteria = _tokens(tail)
                         if criteria and criteria[0].upper() == "UID":
                             criteria = [" ".join(criteria[:2]), *criteria[2:]]
@@ -214,6 +216,8 @@ class _Server(socketserver.ThreadingTCPServer):
     def __init__(self, handler, mailbox: _Gmail, lock: threading.Lock):
         super().__init__(("127.0.0.1", 0), handler)
         self.mailbox, self.lock = mailbox, lock
+        #: What the next UID SEARCH commands are refused with, one each.
+        self.failures: list[str] = []
 
 
 # ── the double ──────────────────────────────────────────────────────────────
@@ -257,6 +261,13 @@ class Double:
 
     async def credentials(self, _row) -> ResolvedSecrets:
         return ResolvedSecrets(shape=AuthShape.ENV, values={k: SecretStr(v) for k, v in self.secrets.items()})
+
+    def fail_next(self, status: int) -> None:
+        """The next read is refused, once, the way Gmail's IMAP says what an HTTP ``status`` would: a
+        rate limit is ``[THROTTLED]``, a failing service ``[UNAVAILABLE]``."""
+        refusal = "[THROTTLED] Too many requests (Failure)" if status == 429 else "[UNAVAILABLE] Temporary System Error (Failure)"
+        with self.lock:
+            self._servers[0].failures.append(refusal)
 
     def deliver(self, text: str, *, sender: str, thread: Optional[str] = None, files: Sequence[dict] = ()) -> dict:
         """An inbound message arriving now, in INBOX and All Mail. ``thread`` is the Message-ID it

@@ -19,7 +19,7 @@ from typing import Any, AsyncIterator, Callable, Mapping, Optional
 
 import httpx
 
-from flow_sdk.sources.errors import AccessDenied, NotFound, Rejected, SourceError, SourceUnavailable
+from flow_sdk.sources.errors import AccessDenied, NotFound, Rejected, SignInRefused, SourceError, SourceUnavailable
 from flow_sdk.sources.values.origin import CloudOrigin
 
 #: Ceiling for a single request. Not a retry or backoff budget.
@@ -53,8 +53,12 @@ def error_for_status(
     reason: str = "",
     origin: Optional[CloudOrigin] = None,
     headers: Optional[Mapping[str, str]] = None,
+    connection: Any = None,
 ) -> SourceError:
-    """One copy of the table, because a second one diverges: a 429 read as a refusal would stop
+    """``connection``: the ``ConnectionRef`` the call signed in with. Given, a 401 (the token refused) or a 403
+    saying the grant lacks a scope is a :class:`SignInRefused` naming it — only reconnecting fixes those.
+
+    One copy of the table, because a second one diverges: a 429 read as a refusal would stop
     a source over a rate limit. ``reason`` is the service's own words, always said; ``hint`` (where to
     look: the address, the key) only for a status the caller can fix -- a rate limit or a failing
     service is not its doing."""
@@ -66,6 +70,8 @@ def error_for_status(
     detail = " — ".join(part for part in (f"HTTP {status}", reason, hint) if part)
     if limited:
         return SourceUnavailable(detail, origin=origin)
+    if connection is not None and (status == 401 or (status == 403 and _short_of_scope(reason))):
+        return SignInRefused(detail, origin=origin, connection=connection)
     if status in (401, 403):
         return AccessDenied(detail, origin=origin)
     if status == 404:
@@ -73,6 +79,12 @@ def error_for_status(
     if status >= 500:
         return SourceUnavailable(detail, origin=origin)
     return Rejected(detail, origin=origin)
+
+
+def _short_of_scope(reason: str) -> bool:
+    """A 403 whose words say the grant lacks a scope (Google: "insufficient authentication scopes")."""
+    words = reason.lower()
+    return "scope" in words or "insufficient" in words
 
 
 def is_rate_limit(status: int, headers: Optional[Mapping[str, str]] = None, reason: str = "") -> bool:
@@ -92,9 +104,14 @@ def reason_of(response: httpx.Response) -> str:
     return str(body.get("message") or "")[:200] if isinstance(body, dict) else ""
 
 
-def error_for_response(response: httpx.Response, hint: str = "", *, origin: Optional[CloudOrigin] = None) -> SourceError:
+def error_for_response(
+    response: httpx.Response, hint: str = "", *, origin: Optional[CloudOrigin] = None, connection: Any = None
+) -> SourceError:
     """:func:`error_for_status` for a read response, in the service's own words."""
-    return error_for_status(response.status_code, hint, reason=reason_of(response), origin=origin, headers=response.headers)
+    return error_for_status(
+        response.status_code, hint, reason=reason_of(response), origin=origin, headers=response.headers,
+        connection=connection,
+    )
 
 
 async def request(
@@ -106,6 +123,7 @@ async def request(
     hint: str = "",
     origin: Optional[CloudOrigin] = None,
     rate_limit_retries: int = 0,
+    connection: Any = None,
     **kwargs: Any,
 ) -> httpx.Response:
     """One request; any failure is a contract error. ``ok_statuses`` names non-2xx codes the
@@ -123,7 +141,7 @@ async def request(
             waited += 1
             await asyncio.sleep(rate_limit_wait(response.headers))
             continue
-        raise error_for_response(response, hint, origin=origin)
+        raise error_for_response(response, hint, origin=origin, connection=connection)
 
 
 def rate_limit_wait(headers: Mapping[str, str]) -> float:

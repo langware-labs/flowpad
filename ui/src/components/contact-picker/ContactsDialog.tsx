@@ -4,6 +4,7 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import {
   myHelpDesks,
   staffedHelpDesks,
+  type ContactsGroup,
   type IChatRoom,
   type Project,
   type User,
@@ -15,6 +16,7 @@ import { RoomDialog } from '@src/components/stakeholders/StakeholderProjects';
 import { RoomRow } from '@src/components/stakeholders/rows';
 import { filterRooms, hasStakeholders, useAddressBook, useStakeholderProjects } from '@src/components/stakeholders/use-stakeholders';
 import { useAuth } from '@sdk/react/hooks';
+import { ContactName } from '@src/components/contacts/ContactName';
 import { ContactDialog } from '@src/components/conversation/ContactDialog';
 import { Button } from '@src/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader } from '@src/components/ui/dialog';
@@ -24,7 +26,7 @@ import { servedPage } from '@src/lib/hub-page-url';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { navigateTo } from '@src/notifications';
 import { ContactListBox, ContactRows, ContactsTitle } from './ContactRows';
-import { CreateContactsGroupDialog } from './CreateContactsGroupDialog';
+import { ContactsGroupDialog } from './ContactsGroupDialog';
 import { NewHelpDeskDialog } from './NewHelpDeskDialog';
 import { filterDeployments, useDeploymentSuggestions } from './use-deployment-suggestions';
 import { filterContacts, useContacts } from './use-contacts';
@@ -62,6 +64,7 @@ export function ContactsDialog({ open, onOpenChange, excludeUserId, attachTo = n
   const { holding } = useStakeholderProjects(open);
   const { attributionForChannel } = useChannelAttribution();
   const [creatingGroup, setCreatingGroup] = useState(false);
+  const [openGroup, setOpenGroup] = useState<ContactsGroup | null>(null);
   const [adding, setAdding] = useState(false);
   const { contacts } = useContacts(excludeUserId, open);
   const { groups } = useContactsGroups(open);
@@ -257,7 +260,11 @@ export function ContactsDialog({ open, onOpenChange, excludeUserId, attachTo = n
                   data-testid={`contacts-deployment-row-${deployment.id}`}
                 >
                   <Bot className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                  <span className="flex-1 truncate">{deployment.name}</span>
+                  <ContactName
+                    contact={{ kind: 'agent', name: deployment.name, subject: `deployment-${deployment.id}` }}
+                    className="flex-1 truncate"
+                    testId={`contacts-deployment-open-${deployment.id}`}
+                  />
                 </div>
               ))}
             </ContactListBox>
@@ -270,7 +277,15 @@ export function ContactsDialog({ open, onOpenChange, excludeUserId, attachTo = n
                     className="flex items-center gap-2 px-3 py-2 text-sm"
                     data-testid={`contacts-group-row-${g.id}`}
                   >
-                    <span className="flex-1 truncate">{g.displayName}</span>
+                    {/* The list holds the group already: its card opens on it, with no second read. */}
+                    <button
+                      type="button"
+                      className="min-w-0 flex-1 truncate text-start hover:underline"
+                      onClick={() => setOpenGroup(g)}
+                      data-testid={`contacts-group-open-${g.id}`}
+                    >
+                      {g.displayName}
+                    </button>
                     <span className="text-xs text-muted-foreground">
                       <Plural value={g.contacts.length} one="# member" other="# members" />
                     </span>
@@ -299,7 +314,8 @@ export function ContactsDialog({ open, onOpenChange, excludeUserId, attachTo = n
         </DialogContent>
       </Dialog>
 
-      <CreateContactsGroupDialog open={creatingGroup} onOpenChange={setCreatingGroup} />
+      <ContactsGroupDialog open={creatingGroup} onOpenChange={setCreatingGroup} />
+      <ContactsGroupDialog open={!!openGroup} group={openGroup} onOpenChange={(o) => !o && setOpenGroup(null)} />
       <NewHelpDeskDialog open={creatingDesk} onOpenChange={setCreatingDesk} onCreated={openDesk} />
       {detailFor && <ContactDialog open onClose={() => setDetailFor(null)} user={detailFor} />}
       {roomFor && <RoomDialog room={roomFor} onClose={() => setRoomFor(null)} />}

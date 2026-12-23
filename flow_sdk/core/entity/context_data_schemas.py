@@ -21,6 +21,8 @@ To add a new schema:
 
 from __future__ import annotations
 
+from enum import StrEnum
+
 from pydantic import ConfigDict
 
 from flow_sdk.schema.data_spec.spec import DataSpec
@@ -65,3 +67,31 @@ class ClaudeMdContextData(PathContextData):
 
 class ClaudeCommandContextData(PathContextData):
     """Per-entry data for ``command-<id>`` context references."""
+
+
+class SessionRelation(StrEnum):
+    """What a session in another session's context is to it. Each link is held by both sides, under the
+    two halves of one pair (``REVERSE``)."""
+
+    FORK = "fork"  # a fork made from the holder
+    FORKED_FROM = "forked_from"  # the session the holder was forked from
+    FORWARDED = "forwarded"  # a session the holder was forwarded to (it reviews the holder)
+    FORWARDED_FROM = "forwarded_from"  # the session the holder reviews
+
+    @property
+    def reverse(self) -> "SessionRelation":
+        return _REVERSE[self]
+
+
+_REVERSE = {
+    SessionRelation.FORK: SessionRelation.FORKED_FROM,
+    SessionRelation.FORKED_FROM: SessionRelation.FORK,
+    SessionRelation.FORWARDED: SessionRelation.FORWARDED_FROM,
+    SessionRelation.FORWARDED_FROM: SessionRelation.FORWARDED,
+}
+
+
+class SessionLinkContextData(DataSpec):
+    """Per-entry data for an ``agentic_process-<id>`` context reference held by another session."""
+
+    relation: SessionRelation

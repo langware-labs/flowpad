@@ -7,6 +7,7 @@
  * Anything optional (source chips, Close) goes left of it, never between.
  */
 
+import { closeFromUI } from '@src/tabs/close-running-tabs';
 import { AgenticProcess, dataManager, tabManager } from '@sdk';
 import { hasWorker, SessionStatus, statusFamily } from '@sdk';
 import { CompactIconAction } from '@src/components/entity-actions/CompactIconAction';
@@ -20,7 +21,6 @@ import { SessionActionsMenu } from './SessionActionsMenu';
 import { SessionSurfaceSwitch } from './SessionSurfaceSwitch';
 import type { DebugControls } from './DebugMenu';
 import { landAfterClose } from '@src/tabs/project-entry';
-import { closeTabWithLifecycle } from '@src/tabs/tab-content-lifecycle';
 
 interface SessionAnchorProps {
   process: AgenticProcess;
@@ -66,7 +66,6 @@ export const SessionAnchor = memo(function SessionAnchor({
   );
 
   const hasSession = !!process.session_id;
-  const workerStatus = process.workerStatus;
   const started = hasWorker(process);
   // At least one real assistant turn happened (gates Fork and Open transcript).
   // A turn has run: anything past a fresh `ready` / `starting` means the session has a transcript.
@@ -89,8 +88,10 @@ export const SessionAnchor = memo(function SessionAnchor({
   // other: Close does what the X would (the backend closes the tabs it hosts with it).
   const closeVibeOnly = () => {
     const tab = tabManager.sessionTab(process.id);
-    landAfterClose(navigation, tab ? [tab] : [], (tab ?? process).project_id ?? null);
-    if (tab) void closeTabWithLifecycle(tab).finally(() => void tabManager.refresh());
+    if (!tab) return landAfterClose(navigation, [], process.project_id ?? null);
+    void closeFromUI([tab], () => {
+      landAfterClose(navigation, [tab], tab.project_id ?? null);
+    });
   };
 
   if (vibeOnlyAgent) {

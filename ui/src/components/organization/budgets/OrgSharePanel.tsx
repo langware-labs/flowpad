@@ -19,7 +19,7 @@
  * is "pay for what you actually look at" — the same reason a team's people list stays closed until
  * someone opens it.
  */
-import { TypeId } from '@sdk';
+import { TypeId, isGroupPrincipal, contactFromMember, memberPrincipalOf } from '@sdk';
 import { Loader2, UserPlus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
@@ -27,7 +27,7 @@ import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { useLocalUser } from '@src/components/conversation/useLocalUser';
 import { InviteRow } from '@src/components/organization/invite-row';
 import { MemberRow, type MemberActions } from '@src/components/organization/member-list';
-import { isGroupMember, memberPrincipalId } from '@src/components/organization/member-roles';
+
 import { Button } from '@src/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { useMembers } from '@src/hooks/use-members';
@@ -65,8 +65,8 @@ function OrgSharePanel({
   // People and teams are listed apart because they are different things: a team confers its role on
   // everyone inside it, so reading "12 people" off a mixed list would be wrong by however many
   // teams are in it. The drawer already makes this split; it is not worth making differently here.
-  const people = useMemo(() => members.filter((m) => !isGroupMember(m as never)), [members]);
-  const teams = useMemo(() => members.filter((m) => isGroupMember(m as never)), [members]);
+  const people = useMemo(() => members.filter((m) => !isGroupPrincipal(contactFromMember(m))), [members]);
+  const teams = useMemo(() => members.filter((m) => isGroupPrincipal(contactFromMember(m))), [members]);
 
   const actions: MemberActions = useMemo(
     () => ({
@@ -125,9 +125,9 @@ function OrgSharePanel({
             <Section label={<Plural value={people.length} one="# person" other="# people" />} testId="org-share-people">
               {people.map((member) => (
                 <MemberRow
-                  key={memberPrincipalId(member) ?? member.email ?? ''}
+                  key={memberPrincipalOf(contactFromMember(member)) ?? member.email ?? ''}
                   member={member}
-                  isSelf={!!me && memberPrincipalId(member) === memberPrincipalId(me)}
+                  isSelf={!!me && memberPrincipalOf(contactFromMember(member)) === memberPrincipalOf(contactFromMember(me))}
                   me={me}
                   manage
                   actions={actions}
@@ -138,7 +138,7 @@ function OrgSharePanel({
               <Section label={<Plural value={teams.length} one="# team" other="# teams" />} testId="org-share-teams">
                 {teams.map((member) => (
                   <MemberRow
-                    key={memberPrincipalId(member) ?? ''}
+                    key={memberPrincipalOf(contactFromMember(member)) ?? ''}
                     member={member}
                     isSelf={false}
                     me={me}

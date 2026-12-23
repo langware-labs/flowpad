@@ -14,7 +14,7 @@ import {
   isTypeId,
   conversationRowMessageIds,
 } from '@sdk';
-import { useAuth } from '@sdk/react/hooks';
+import { useAuth, useCloudStatus } from '@sdk/react/hooks';
 import { uploadFlowMessage, type UploadConflict, type UploadFlowMessageResult } from '@sdk/entities/flow-message';
 import { useStagedMessageReview } from '@src/components/conversation/StagedMessageReview';
 import { useEntitiesQuery, useEntity } from '@src/hooks/entity-hooks';
@@ -26,6 +26,7 @@ import { deriveConversationTitle } from '@src/components/conversation/conversati
 import { ConversationParticipants } from '@src/components/conversation/ConversationParticipants';
 import { participantIsUser, participantName } from '@src/components/conversation/participant-display';
 import {
+  conversationSenderId,
   conversationFacets,
   compareConversationsByRecency,
   isDeskTicket,
@@ -465,6 +466,7 @@ function ConversationRow({
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
   const { cloudUser, currentUser } = useAuth();
+  const { login } = useCloudStatus();
   const projectTypeId = useMemo(
     () => (conv.project_id ? new TypeId(Project.type, conv.project_id) : null),
     [conv.project_id],
@@ -506,7 +508,7 @@ function ConversationRow({
     invitation,
     viewer: {
       email: myEmail,
-      cloudUserId: cloudUser?.id ?? null,
+      cloudUserId: conversationSenderId(cloudUser?.id, login.user),
       localUserId: currentUser?.id ?? null,
     },
     staffView: isDeskTicket(conv) || undefined,

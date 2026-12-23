@@ -77,7 +77,8 @@ async def probe_mcp(spec: McpSpec) -> dict:
         async with client:
             tools = await client.list_tools()
     except Exception as exc:  # noqa: BLE001 — a broken server must not 500 the button
-        logger.info("mcp probe failed for %s: %s", spec.name, exc, exc_info=True)
+        # Only the kind of error: its text and traceback quote the server's address, key included.
+        logger.info("mcp probe failed for %s: %s", spec.name, type(exc).__name__)
         return {"ok": False, "tools": [], "detail": str(exc) or type(exc).__name__}
     finally:
         # REQUIRED, and not what `async with` does: a stdio transport defaults to
@@ -109,6 +110,8 @@ class Mcp(Entity):
     args: list[str] = APIField(default_factory=list)
     env: dict[str, str] = APIField(default_factory=dict)
     url: str = APIField(default="")
+    headers: dict[str, str] = APIField(default_factory=dict, description="Remote headers; ${VAR} stays a reference.")
+    credential: str = APIField(default="", description="The credential whose vars this server's ${VAR}s name.")
     entrypoint: str = APIField(
         default="",
         description="Bundled server: path to the code file, relative to this asset's folder.",
@@ -135,6 +138,8 @@ class Mcp(Entity):
             args=list(self.args or []),
             env=dict(self.env or {}),
             url=self.url or "",
+            headers=dict(self.headers or {}),
+            credential=self.credential or "",
             entrypoint=self.entrypoint or "",
         ), self.folder)
 
@@ -173,6 +178,7 @@ class Mcp(Entity):
             ensure_asset_scaffold(self.folder, self.typeid, McpSpec(
                 name=self.name or "mcp", transport=self.transport, command=self.command,
                 args=list(self.args or []), env=dict(self.env or {}), url=self.url,
+                headers=dict(self.headers or {}), credential=self.credential or "",
                 entrypoint=self.entrypoint,
             ))
         return result

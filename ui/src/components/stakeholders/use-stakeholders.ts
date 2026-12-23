@@ -41,21 +41,21 @@ export function useStakeholderProjects(enabled = true) {
 }
 
 /** The address book as the backend answers it (`GET graph/contacts`): people and rooms, with what each is
- *  to `project`; with `discover`, also the rooms a channel can post in that have no conversation yet; with
- *  `kind: 'room'`, the rooms only. Nothing on a hub page. */
-export function useAddressBook(opts: { project?: string | null; discover?: boolean; kind?: 'room'; enabled?: boolean }) {
-  const { project = null, discover = false, kind, enabled = true } = opts;
+ *  to `project`; with `discover`, also the rooms a channel can post in that have no conversation yet; of
+ *  `channel` only when given; with `kind: 'room'`, the rooms only. Nothing on a hub page. */
+export function useAddressBook(opts: { project?: string | null; discover?: boolean; channel?: string; kind?: 'room'; enabled?: boolean }) {
+  const { project = null, discover = false, channel, kind, enabled = true } = opts;
   const [entries, setEntries] = useState<IAddressBookEntry[]>([]);
   useEffect(() => {
     if (!enabled || !hasStakeholders()) return;
     let current = true;
-    void addressBook({ project, discover, kind })
+    void addressBook({ project, discover, channel, kind })
       .then((found) => current && setEntries(found))
       .catch(() => current && setEntries([]));
     return () => {
       current = false;
     };
-  }, [enabled, project, discover, kind]);
+  }, [enabled, project, discover, channel, kind]);
   const rooms = useMemo(() => entries.filter((e): e is IAddressBookRoom => e.kind === 'room'), [entries]);
   return { entries, rooms };
 }

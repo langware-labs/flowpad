@@ -46,6 +46,27 @@ def test_the_wording_skill_holds_no_routing_or_session_mechanics():
         assert owned_elsewhere not in text, f"message-formatter repeats {owned_elsewhere!r}: it belongs to its owner"
 
 
+def test_the_task_outcome_words_are_the_tables_everywhere():
+    """One table (``TASK_OUTCOMES``) is the rule the backend applies; the skill carries it word for word, the
+    system prompt and both commands name exactly its words (2026-12-21: the texts said a reply moves nothing
+    while the backend moved it)."""
+    from typer.testing import CliRunner
+
+    from flow_sdk.cli.commands.task_cmd import task_app
+    from flow_sdk.schema.data_spec.task_spec import TASK_OUTCOMES, render_task_outcomes
+
+    words = " | ".join(TASK_OUTCOMES)
+    assert render_task_outcomes() in FILES["message"].read_text()
+    assert f"--outcome <{words}>" in FILES["common"].read_text()
+
+    def help_of(app, verb):
+        return " ".join(CliRunner().invoke(app, [verb, "--help"]).output.replace("│", " ").split())
+
+    assert words in help_of(task_app, "status")
+    send = help_of(conversation_app, "send")
+    assert all(f"{name}: {meaning}." in send for name, (_, meaning) in TASK_OUTCOMES.items())
+
+
 def test_where_a_message_goes_is_stated_once():
     """The rule copies drifted apart before (most recent vs never most recent; send vs reply)."""
     for key in ("formatter", "live", "channels"):

@@ -11,12 +11,15 @@ import {
   FlowMessage,
   QueryFilter,
   QueryRequest,
+  Trigger,
   TypeId,
   isSessionError,
+  isTurnError,
   isWorking,
+  statusFamily,
 } from '@sdk';
 import { useEntitiesQuery, useEntity } from '@sdk/react/hooks';
-import { SENT_ROLE, SESSION_ROLE } from '@src/components/conversation/conversation-session-role';
+import { AUTOMATE_ROLE, SENT_ROLE, SESSION_ROLE } from '@src/components/conversation/conversation-session-role';
 
 const NONE: AgenticProcess[] = [];
 
@@ -61,11 +64,35 @@ export function latestSession(sessions: ReadonlyMap<string, AgenticProcess>): Ag
   return newestBy([...sessions.values()], latestKey).get('latest') ?? null;
 }
 
-/** The messages a session was started on — its `flow_message-` context chips, minus the messages it sent. */
-export function sessionMessageIds(process: AgenticProcess): string[] {
-  return (process.sharedContextEntities ?? [])
-    .filter((tid) => tid.type === FlowMessage.type && process.getContextEntryData(tid)?.role !== SENT_ROLE.role)
+const messageIdsWhere = (process: AgenticProcess, keep: (role: unknown) => boolean): string[] =>
+  (process.sharedContextEntities ?? [])
+    .filter((tid) => tid.type === FlowMessage.type && keep(process.getContextEntryData(tid)?.role))
     .map((tid) => String(tid.id));
+
+/** The messages a session was started on — its `flow_message-` context chips, minus the messages it sent and
+ *  the one it was asked to automate. */
+export function sessionMessageIds(process: AgenticProcess): string[] {
+  return messageIdsWhere(process, (role) => role !== SENT_ROLE.role && role !== AUTOMATE_ROLE.role);
+}
+
+/** The message a session was asked to automate ("Automate messages like this"). */
+export function automateMessageIds(process: AgenticProcess): string[] {
+  return messageIdsWhere(process, (role) => role === AUTOMATE_ROLE.role);
+}
+
+/** Where an "Automate messages like this" session stands. `ready` only once it linked the automation it made
+ *  (the auto-stream-inbox skill does, on create): a turn that ended without one stopped to ask — `needs_you`. */
+type AutomateState = 'working' | 'ready' | 'needs_you' | 'failed';
+
+/** The session built an automation: one is linked in its context. */
+const madeAutomation = (process: AgenticProcess): boolean =>
+  (process.sharedContextEntities ?? []).some((tid) => tid.type === Trigger.type);
+
+export function automateState(process: AgenticProcess): AutomateState {
+  const status = String(process.status ?? '');
+  if (isWorking(status) || statusFamily(status) === 'starting') return 'working';
+  if (madeAutomation(process)) return 'ready';
+  return isSessionError(status) || isTurnError(status) ? 'failed' : 'needs_you';
 }
 
 /** The conversation a session is keyed to (`target_typeid_str`) — zero or one key. */
@@ -93,7 +120,7 @@ export function newestBy(
 /** What a chip and the lifecycle line read of a session — the map is the same while this is. */
 const signature = (sessions: ReadonlyMap<string, AgenticProcess>): string =>
   [...sessions]
-    .map(([key, p]) => `${key}=${p.id}:${String(p.status ?? '')}:${p.name ?? ''}:${p.busy ? 1 : 0}:${String(p.context_data?.output_value ?? '')}`)
+    .map(([key, p]) => `${key}=${p.id}:${madeAutomation(p) ? 1 : 0}:${String(p.status ?? '')}:${p.name ?? ''}:${p.busy ? 1 : 0}:${String(p.context_data?.output_value ?? '')}`)
     .join('|');
 
 /** The newest sessions per key, as ONE map for as long as nothing a reader shows has changed: the live query
@@ -164,6 +191,8 @@ export function useLinkedSessions(
 export function useMessageSessions(conversationId: string | null | undefined): {
   automation: ReadonlyMap<string, AgenticProcess>;
   manual: ReadonlyMap<string, AgenticProcess>;
+  /** Asked to automate messages like it ("Automate messages like this"). */
+  automate: ReadonlyMap<string, AgenticProcess>;
 } {
   const targeted = useConversationProcesses(conversationId);
   // Only the ids of the conversation's own sessions are needed — read from its context, no query.
@@ -179,7 +208,8 @@ export function useMessageSessions(conversationId: string | null | undefined): {
   }, [targeted, ownKey]);
   const automation = useNewestBy(processes, sessionMessageIds);
   const manual = useNewestBy(processes, sessionMessageIds, byHand);
-  return { automation, manual };
+  const automate = useNewestBy(processes, automateMessageIds, byHand);
+  return { automation, manual, automate };
 }
 
 export function useMessageAutomationSessions(

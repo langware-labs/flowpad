@@ -1,4 +1,5 @@
-import { ArrowDown, ArrowUp, Check, Copy, Loader2, MessageSquare, Pin } from 'lucide-react';
+import { CopyButton } from '@src/components/ui/copy-button';
+import { ArrowDown, ArrowUp, Loader2, MessageSquare, Pin } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { PrefKey, type AgenticProcess } from '@sdk';
@@ -70,7 +71,6 @@ const PromptItem: React.FC<{
 }> = ({ entry, onScrollToLine, isPinned = false, onTogglePin }) => {
   const { t } = useLingui();
   const [expanded, setExpanded] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [pinBusy, setPinBusy] = useState(false);
 
   const handleClick = () => {
@@ -78,14 +78,6 @@ const PromptItem: React.FC<{
     if (entry.absRow !== null) {
       onScrollToLine(entry.absRow);
     }
-  };
-
-  const handleCopy = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    void navigator.clipboard.writeText(entry.text).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
   };
 
   const handleTogglePin = (e: React.MouseEvent) => {
@@ -154,17 +146,12 @@ const PromptItem: React.FC<{
                       )}
                     </button>
                   )}
-                  <button
-                    className="shrink-0 rounded p-0.5 opacity-0 transition-opacity hover:bg-muted group-hover:opacity-100 pointer-coarse:opacity-100"
-                    onClick={handleCopy}
+                  <CopyButton
+                    value={entry.text}
+                    className="shrink-0 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-muted group-hover:opacity-100 pointer-coarse:opacity-100"
                     title={t`Copy prompt`}
-                  >
-                    {copied ? (
-                      <Check className="h-3 w-3 text-lime-400" />
-                    ) : (
-                      <Copy className="h-3 w-3 text-muted-foreground" />
-                    )}
-                  </button>
+                    stopPropagation
+                  />
                 </div>
               </div>
               {expanded ? (

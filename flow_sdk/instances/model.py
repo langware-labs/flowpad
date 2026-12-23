@@ -157,6 +157,11 @@ class LauncherRecord:
     backend: ProcRef = field(default_factory=ProcRef)
     frontend: ProcRef = field(default_factory=ProcRef)
     schema_version: int = SCHEMA_VERSION
+    #: The session that launched it and whose end lets it end itself (``unused``). "" = none, it runs
+    #: until ``kill``; None = written by a launcher that did not say.
+    owner_session: str | None = None
+    #: When it ended itself; a ``kill`` leaves no record at all.
+    ended_at: str | None = None
 
     @property
     def roles(self) -> frozenset[Role]:
@@ -195,6 +200,8 @@ class LauncherRecord:
             "env_file": self.env_file,
             "hub_url": self.hub_url,
             "email": self.email,
+            "owner_session": self.owner_session,
+            "ended_at": self.ended_at,
             "backend": self.backend.to_json() if Role.BACKEND in self.roles else None,
             "frontend": self.frontend.to_json() if Role.FRONTEND in self.roles else None,
             # v1 mirrors — load-bearing for ~12 external readers.
@@ -250,6 +257,8 @@ class LauncherRecord:
             backend=backend if Role.BACKEND in roles else ProcRef(),
             frontend=frontend if Role.FRONTEND in roles else ProcRef(),
             schema_version=int_or_none(d.get("schema_version")) or 1,
+            owner_session=d.get("owner_session"),
+            ended_at=d.get("ended_at"),
         )
 
 

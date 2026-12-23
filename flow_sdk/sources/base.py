@@ -47,8 +47,8 @@ class Altitude(StrEnum):
 
 class Family(StrEnum):
     """What a source's items ARE, and so where they land. Declared by the base a driver extends —
-    ``ObjectSource``, ``RecordSource`` or ``MessageSource`` (``flow_sdk.sources.families``) — never
-    set by hand. Capabilities (``ByteStore``, ``Mutable``, ``Messaging``) stay discovered."""
+    ``ObjectSource``, ``RecordSource``, ``CalendarSource`` or ``MessageSource``
+    (``flow_sdk.sources.families``) — never set by hand. Capabilities (``ByteStore``, ``Mutable``, ``Messaging``) stay discovered."""
 
     #: Files: reflected onto disk and indexed as assets; a page of changes is a ``SourceChange``.
     OBJECT = "object"
@@ -56,6 +56,8 @@ class Family(StrEnum):
     RECORD = "record"
     #: Messages: records threaded into the stream inbox, answered through the source.
     MESSAGE = "message"
+    #: Calendar entries: records with a start and an end, shown on the Calendar page, never in the Stream Inbox.
+    CALENDAR = "calendar"
 
 
 class Source:
@@ -85,6 +87,8 @@ class Source:
     #: A first read (no cursor) starts at the row's window floor (``window_days`` back). False for a
     #: source whose whole current set is small and live however old (open pull requests): it lists all of it.
     windowed: ClassVar[bool] = True
+    #: A source of this driver may be saved in a project; False for one that is always its person's own.
+    supports_projects: ClassVar[bool] = True
     #: Pages one pass may read; ``None`` reads a traversal to its end. A provider whose rate cap
     #: allows one request per interval declares 1.
     pages_per_pass: ClassVar[Optional[int]] = None
@@ -98,12 +102,30 @@ class Source:
 
     # ── what the application asks the class ─────────────────────────────────
     # Everything the application needs to know about ONE source, the source says itself — so no
-    # table outside its asset folder ever names it. Optional capabilities are methods a class
-    # defines when it has them, discovered with ``hasattr``: ``message_for`` (how the application's
-    # send arguments address this channel), ``choices_for`` (a field whose options are application
-    # state), ``webhook_challenge`` / ``webhook_account`` / ``events_from_webhook`` (push delivery),
-    # ``webhook_authentic`` (the provider's signature over a delivery's raw body; declared, it is required),
-    # ``ensure_sources`` (the sources of this kind the signed-in user should have, made on login and start).
+    # table outside its asset folder ever names it. A hook a class may have is declared below as ``None``
+    # and machinery asks ``is not None``; nothing is found by probing for a name.
+
+    #: The bus topics that ask this driver for a pass (``ingest.bus_sources``).
+    bus_topics: ClassVar[tuple[str, ...]] = ()
+    #: The driver carries its bus topic's events as one channel per principal: how machinery finds it by topic.
+    principal_channel: ClassVar[bool] = False
+    #: ``wants(tag, data) -> bool``: whether a bus event on its topics concerns it.
+    wants: ClassVar[Optional[Callable[..., bool]]] = None
+    #: ``async choices_for(row, field) -> list``: a field whose options are application state (no session).
+    choices_for: ClassVar[Optional[Callable[..., Any]]] = None
+    #: ``webhook_challenge(params, configs) -> str | None``: the provider's one-time handshake.
+    webhook_challenge: ClassVar[Optional[Callable[..., Any]]] = None
+    #: ``webhook_account(payload) -> str``: the account a delivery is for.
+    webhook_account: ClassVar[Optional[Callable[..., Any]]] = None
+    #: ``webhook_targets(payload) -> list[WebhookTargetSpec]``: one delivery split by the account it is for.
+    webhook_targets: ClassVar[Optional[Callable[..., Any]]] = None
+    #: ``webhook_authentic(headers, body, credentials) -> bool``: the provider's signature over a delivery's
+    #: raw body; declared, it is required.
+    webhook_authentic: ClassVar[Optional[Callable[..., bool]]] = None
+    #: ``webhook_reply(payload, config) -> (body, media_type) | None``: what the provider is answered with.
+    webhook_reply: ClassVar[Optional[Callable[..., Any]]] = None
+    #: ``hub_claim(config, secrets) -> dict | None``: the address the hub holds for it.
+    hub_claim: ClassVar[Optional[Callable[..., Any]]] = None
 
     @classmethod
     def build(cls, binding: SourceBinding) -> "Source":
@@ -168,6 +190,13 @@ class Source:
     def account_part(cls, config: Mapping[str, Any]) -> str:
         """What narrows a source to PART of its account (one group of a number), or ``""`` for a source
         that is its whole account. Two sources on one account are twins only when this agrees."""
+        return ""
+
+    @classmethod
+    def takes_turns_on(cls, config: Mapping[str, Any]) -> str:
+        """What this configuration's reads and sends share and only one may use at a time (a channel's
+        browser tab), by a name; ``""`` when they share nothing. The engine runs the ones of one name
+        one at a time."""
         return ""
 
     @classmethod

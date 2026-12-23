@@ -4,7 +4,8 @@ import { useLinkHandlers } from '@src/components/links/LinkHandlersContext';
 import { cn } from '@src/lib/utils';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { ViewMode } from '@src/contexts/view-mode-context';
+import { sessionIdForDock, ViewMode } from '@src/contexts/view-mode-context';
+import { vibeSessionIdForDock } from '@src/navigation/tab-hosts';
 import { useDockNavigation } from '@src/navigation';
 import { ClipboardCheck, ListChecks, Play, Terminal } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -152,14 +153,15 @@ export function PlanInteractionBar({ items }: PlanInteractionBarProps) {
 function AnswerInTerminalNotice({ kind }: { kind: 'question' | 'plan' }) {
   const { currentDock, navigation } = useDockNavigation();
 
-  // URL-first, a mode switch like the session's own: the address carries the
-  // mode, so the click navigates (marked, so it counts as the user's selection).
-  // From a Vibe workspace it is the one way out (`exitVibe`): this session runs
-  // in a terminal, so that is the tab it lands on.
   const openTerminal = () => {
     if (!currentDock) return;
-    if (navigation.exitVibeHere()) return;
-    navigation.openDock(currentDock.withViewMode(ViewMode.Advanced), undefined, { viewModeSwitch: true });
+    if (vibeSessionIdForDock(currentDock)) {
+      // The workspace already adopts this session's PTY. Leave its document in place.
+      document.querySelector<HTMLElement>('[data-testid="workspace-terminal-pane"] .xterm-helper-textarea')?.focus();
+      return;
+    }
+    const processId = sessionIdForDock(currentDock);
+    if (processId) void navigation.switchSessionSurface(processId, ViewMode.Advanced);
   };
 
   return (

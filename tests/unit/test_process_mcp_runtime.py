@@ -278,7 +278,8 @@ def test_the_snapshot_is_semantic_not_a_rendering(vendor):
     spells the flag as."""
     assert (
         _process(vendor)._generic_restart_snapshot_payload(get_driver(vendor.key))["mcp_servers"]
-        == {"mcp": [SPEC.model_dump(mode="json")]}
+        # ``headers``/``credential`` are absent while empty: adding them moved no live hash.
+        == {"mcp": [SPEC.model_dump(mode="json", exclude={"headers", "credential"})]}
     )
 
 

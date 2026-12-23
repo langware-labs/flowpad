@@ -18,14 +18,27 @@ from flow_sdk.schema.data_spec.helpdesk_agent_spec import HelpdeskAgentSide
 from flow_sdk.schema.data_spec.steer_run_spec import SteerOutcome, SteerStatus
 from flow_sdk.server.middleware.acting_agent_middleware import ActingAgentMiddleware
 from flow_sdk.sources.binding import ActingAgent
+from flow_sdk.sources.families import MessageChannel
+from flow_sdk.sources.testing.capabilities import no_capabilities
 from flow_sdk.sources.hub_conversations import AppHub
 
 pytestmark = [pytest.mark.timeout(30)]  # do not increase timeout without approval
 
 AGENT, IDENTITY, DESK = "a0000000-0000-4000-8000-000000000001", "b0000000-0000-4000-8000-000000000002", "desk-1"
-SPEAKS = SimpleNamespace(
-    speaks_as_agent=True, identity_config_key="desk_project_id", desk_agent_side=HelpdeskAgentSide.CUSTOMER
-)
+
+
+def _speaks(side: HelpdeskAgentSide) -> type:
+    """A channel class that speaks as its agent, serving a desk agent of ``side``."""
+
+    class _Speaks(MessageChannel):
+        capabilities = no_capabilities(account_key="desk_project_id")
+        speaks_as_agent = True
+        desk_agent_side = side
+
+    return _Speaks
+
+
+SPEAKS = _speaks(HelpdeskAgentSide.CUSTOMER)
 ROW = SimpleNamespace(owner=f"agent-{AGENT}", config={"desk_project_id": DESK})
 
 
@@ -47,8 +60,7 @@ def hub(monkeypatch):
 @pytest.mark.parametrize("side", list(HelpdeskAgentSide))
 async def test_a_desks_agent_is_named_on_a_persons_computer(hub, side):
     hub.update({"support_agent": None, "internal_agent": None, HUB_FIELD_OF_SIDE[side]: AGENT})
-    speaks = SimpleNamespace(**{**vars(SPEAKS), "desk_agent_side": side})
-    assert await resolving.acting_agent_for(ROW, speaks) == ActingAgent(agent_id=AGENT, identity_id=IDENTITY)
+    assert await resolving.acting_agent_for(ROW, _speaks(side)) == ActingAgent(agent_id=AGENT, identity_id=IDENTITY)
 
 
 @pytest.mark.parametrize(

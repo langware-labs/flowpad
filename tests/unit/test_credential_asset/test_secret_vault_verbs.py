@@ -300,10 +300,14 @@ async def test_a_vault_read_follows_the_vault_a_variable_is_referenced_to(home, 
     await _vault(pid, "z-chosen")
     await _cred(pid, {"ACME_KEY": "k-secret"})
     await svc.publish("acme", pid, "z-chosen")
-    assert (await svc.vault_read(pid, ["ACME_KEY"]))["values"] == {"ACME_KEY": "k-secret"}
+    from flow_sdk.secrets.active import read_from_vault
+
+    assert (await read_from_vault(["ACME_KEY"], project))["ACME_KEY"].get_secret_value() == "k-secret"
     await svc.set_vault_pick(pid, "a-first")
-    with pytest.raises(svc.CredentialError, match="a-first"):
-        await svc.vault_read(pid, ["ACME_KEY"])  # the person's pick has the final word over the credential's pointer
+    with pytest.raises(Exception, match="a-first"):
+        await read_from_vault(["ACME_KEY"], project)  # the person's pick has the final word over the credential's pointer
+    # `flow secrets run` reads what is stored here first, so it still answers.
+    assert (await svc.vault_read(pid, ["ACME_KEY"]))["values"] == {"ACME_KEY": "k-secret"}
 
 
 async def test_a_deploys_vault_choice_travels_on_the_deployment_and_leaves_the_project_alone(
@@ -383,3 +387,87 @@ async def test_the_machines_answer_names_each_vault_variable_it_cannot_read_and_
     assert (await problems())["vault_problems"] == {"A_KEY": "sealed", "B_KEY": "sealed", "C_KEY": "unknown_vault"}
     assert "A_KEY" not in await resolve_attached_secrets(project)
     assert "A_KEY, B_KEY not read from vault team: sealed (VaultSealed)" in caplog.text
+
+
+async def test_a_connection_variable_loads_its_sign_in_token_and_a_missing_one_says_why(home, project, pid, monkeypatch):
+    from flow_sdk.core.oauth import provider_registry
+
+    await svc.save_credential(
+        manifest={
+            "name": "mail", "setup": "Sign in to Gmail.",
+            "signin_methods": {"google": {"connection": {"provider": "google", "group": "gmail"}, "vars": ["MAIL_TOKEN"]}},
+        },
+        scope="project",
+        project_id=pid,
+    )
+    asked = []
+
+    async def token_for(provider, *, group="", **_kw):
+        asked.append((provider, group))
+        return "tok" if held else None
+
+    monkeypatch.setattr(provider_registry, "token_for", token_for)
+    held = True
+    assert await svc.load(pid, ["MAIL_TOKEN"]) == {"values": {"MAIL_TOKEN": "tok"}, "missing": []}
+    held = False
+    assert (await svc.load(pid, ["MAIL_TOKEN"]))["missing"] == [
+        {"name": "MAIL_TOKEN", "why": "not connected: flow connections connect google --group gmail"}
+    ]
+    assert asked == [("google", "gmail")] * 2, "the group's own token, never Drive's"
+
+
+async def test_loading_a_credential_answers_names_and_the_run_command_never_a_value(home, project, pid, monkeypatch):
+    from flow_sdk.core.oauth import provider_registry
+
+    await svc.save_credential(
+        manifest={
+            "name": "mail", "setup": "Sign in to Gmail, or give an app password.",
+            "vars": {"MAIL_ADDRESS": {"secret": False}, "MAIL_PASSWORD": {}},
+            "signin_methods": {
+                "google": {"connection": {"provider": "google", "group": "gmail"}, "vars": ["MAIL_TOKEN"]},
+                "password": {"vars": ["MAIL_PASSWORD"]},
+            },
+        },
+        scope="project",
+        project_id=pid,
+    )
+
+    async def token_for(_provider, **_kw):
+        return "tok" if held else None
+
+    async def read(names, _project):
+        return {n: SecretStr("v") for n in names if n == "MAIL_ADDRESS"}
+
+    async def grants(keys):
+        return {key: (state, []) for key in keys}
+
+    monkeypatch.setattr(provider_registry, "token_for", token_for)
+    monkeypatch.setattr("flow_sdk.secrets.active.read_from_vault", read)
+    monkeypatch.setattr("flow_sdk.builtin.credential_status.grant_states", grants)
+    held, state = True, "connected"
+    got = await svc.load_credential("mail", pid)
+    assert got == {
+        "name": "mail", "loaded": ["MAIL_ADDRESS", "MAIL_TOKEN"], "missing": [],
+        "run": "flow secrets run MAIL_ADDRESS,MAIL_TOKEN -- <command>",
+    }
+    state = "partial"  # signed in, short of a scope: the same verdict the Credentials screen shows
+    got = await svc.load_credential("mail", pid)
+    assert got["loaded"] == ["MAIL_ADDRESS"] and [m["name"] for m in got["missing"]] == ["MAIL_TOKEN"]
+    held, state = False, "missing"
+    got = await svc.load_credential("mail", pid)
+    assert [m["name"] for m in got["missing"]] == ["MAIL_TOKEN"] and "tok" not in str(got)
+    with pytest.raises(svc.CredentialError, match="no credential named 'nope'"):
+        await svc.load_credential("nope", pid)
+
+
+async def test_a_process_the_project_runs_gets_the_projects_credentials_never_a_persons(home, project, pid):
+    from flow_sdk.builtin.credential_resolver import project_own_env
+
+    for scope, var in (("project", "SHOP_KEY"), ("user", "MY_KEY")):
+        await svc.save_credential(
+            manifest={"name": var.lower(), "setup": "Paste the key.", "vars": {var: {}}},
+            scope=scope, project_id=pid if scope == "project" else None, values={var: f"value-of-{var}"},
+        )
+
+    assert await project_own_env(pid) == {"SHOP_KEY": "value-of-SHOP_KEY"}
+    assert await project_own_env("") == {}

@@ -1,10 +1,10 @@
-import { Trans, useLingui } from '@lingui/react/macro';
+import { CopyButton } from '@src/components/ui/copy-button';
+import { Trans } from '@lingui/react/macro';
 import type { ApiKeyCredentials } from '@sdk';
-import { Button } from '@src/components/ui/button';
+import { Button, buttonVariants } from '@src/components/ui/button';
 import { Textarea } from '@src/components/ui/textarea';
 import { cn } from '@src/lib/utils';
-import { notify } from '@src/notifications';
-import { AlertCircle, Copy, Key, Trash2 } from 'lucide-react';
+import { AlertCircle, Key, Trash2 } from 'lucide-react';
 import React from 'react';
 
 import type { UseUserApiKeys } from './use-user-api-keys';
@@ -102,8 +102,6 @@ interface GeneratedApiKeyCalloutProps {
 
 /** The one moment the full secret is visible. It is never re-fetchable. */
 export const GeneratedApiKeyCallout: React.FC<GeneratedApiKeyCalloutProps> = ({ apiKey, className }) => {
-  const { t } = useLingui();
-
   return (
     <div
       className={cn('rounded-lg border-2 border-yellow-500/50 bg-yellow-500/10 p-4', className)}
@@ -126,18 +124,11 @@ export const GeneratedApiKeyCallout: React.FC<GeneratedApiKeyCalloutProps> = ({ 
           style={{ fontFamily: 'Monaco, Menlo, Consolas, monospace' }}
           rows={3}
         />
-        <Button
-          onClick={() => {
-            void navigator.clipboard.writeText(apiKey.api_key);
-            notify.success({ title: t`Copied to Clipboard`, message: t`API key copied successfully` });
-          }}
-          variant="outline"
-          size="sm"
-          className="flex items-center gap-2"
-        >
-          <Copy className="h-4 w-4" />
-          <Trans>Copy</Trans>
-        </Button>
+        <CopyButton
+          value={apiKey.api_key}
+          label={<Trans>Copy</Trans>}
+          className={buttonVariants({ variant: 'outline', size: 'sm' })}
+        />
       </div>
     </div>
   );

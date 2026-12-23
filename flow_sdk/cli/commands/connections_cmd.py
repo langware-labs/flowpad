@@ -107,18 +107,36 @@ def list_connections_cmd(
     for row in specs:
         # The state word, not the boolean: "unknown" is a real answer for a
         # harness login and "not connected" would be a false one.
-        typer.echo(f"{row.provider}\t{row.kind}\t{row.state}\t{row.display_name}")
+        name = f"{row.provider}:{row.group}" if row.group else row.provider
+        who = f"\t{row.identity}" if row.identity else ""
+        typer.echo(f"{name}\t{row.kind}\t{row.state}\t{row.display_name}{who}")
     if any(row.provider == "slack" and row.state == "connected" for row in specs):
         typer.echo("\nRead Slack: `flow connections recent slack --hours 24` (channels you are in, who said what).")
+
+
+_GROUP_HELP = "The provider's scope group (Google: drive, gmail, calendar); each has its own sign-in."
+_ACCOUNT_HELP = "Which signed-in account, by its address (as `flow connections list` shows it). None: the first."
 
 
 @connections_app.command("connect")
 def connect_connection(
     provider: Annotated[str, typer.Argument(help="Canonical provider id from `flow connections list`.")],
+    group: Annotated[str, typer.Option("--group", help=_GROUP_HELP)] = "",
+    scope: Annotated[
+        list[str], typer.Option("--scope", help="A scope to ask beyond the provider's own. Repeatable.")
+    ] = [],  # noqa: B006 — typer reads the default, never mutates it
+    reauthorize: Annotated[bool, typer.Option("--reauthorize", help="Run the consent even over a held grant.")] = False,
+    account: Annotated[str, typer.Option("--account", help=_ACCOUNT_HELP + " Reconnects that one.")] = "",
+    add_account: Annotated[
+        bool, typer.Option("--add-account", help="Sign in with another account, beside those connected.")
+    ] = False,
     json_output: Annotated[bool, typer.Option("--json", help="Emit machine-readable errors.")] = False,
 ) -> None:
     try:
-        result = _run(connect_provider(provider, _CliPresenter()))
+        result = _run(connect_provider(
+            provider, _CliPresenter(), reauthorize=reauthorize, scopes=tuple(scope), group=group,
+            account=account, add_account=add_account,
+        ))
     except ConnectionConnectError as error:
         _error_exit(error, json_output=json_output)
         return
@@ -128,14 +146,34 @@ def connect_connection(
             {
                 "ok": True,
                 "provider": result.spec.provider,
+                "group": result.spec.group,
                 "connected": True,
                 "identity": result.test.identity or result.spec.identity,
+                "account_key": result.spec.account_key,
             }
         )
     )
 
 
 EXIT_NOT_CONNECTED = 1
+
+
+@connections_app.command("disconnect")
+def disconnect_connection(
+    provider: Annotated[str, typer.Argument(help="Canonical provider id from `flow connections list`.")],
+    group: Annotated[str, typer.Option("--group", help=_GROUP_HELP + " Only that one is removed.")] = "",
+    account: Annotated[str, typer.Option("--account", help=_ACCOUNT_HELP + " Only that one is removed.")] = "",
+    json_output: Annotated[bool, typer.Option("--json", help="Emit machine-readable errors.")] = False,
+) -> None:
+    """Remove a connection, on this machine and at the hub."""
+    from flow_sdk.core.connections import disconnect  # noqa: PLC0415
+
+    try:
+        _run(disconnect(provider, group, account))
+    except ConnectionConnectError as error:
+        _error_exit(error, json_output=json_output)
+        return
+    typer.echo(json.dumps({"ok": True, "provider": provider, "group": group, "connected": False}))
 
 
 @connections_app.command("test")
@@ -145,6 +183,8 @@ def test_connection(
         list[str],
         typer.Option("--scope", help="A scope the grant must cover. Repeatable."),
     ] = [],  # noqa: B006 — typer reads the default, never mutates it
+    group: Annotated[str, typer.Option("--group", help=_GROUP_HELP)] = "",
+    account: Annotated[str, typer.Option("--account", help=_ACCOUNT_HELP)] = "",
     json_output: Annotated[bool, typer.Option("--json", help="Emit one JSON object.")] = False,
 ) -> None:
     """Exit 0 when ``provider`` is connected, its test passes, and its grant covers every ``--scope``.
@@ -154,15 +194,16 @@ def test_connection(
     from flow_sdk.core.connections import test as test_provider  # noqa: PLC0415
 
     try:
-        result = _run(test_provider(provider))
-        rows = _run(list_connections("")) if scope else []
+        result = _run(test_provider(provider, group, account))
+        rows = _run(list_connections("", include_unconnected=True)) if scope else []
     except ConnectionConnectError as error:
         _error_exit(error, json_output=json_output)
         return
-    granted = next((set(r.held_scopes) for r in rows if r.provider.lower() == provider.strip().lower()), set())
-    missing = [s for s in dict.fromkeys(scope) if s not in granted] if scope else []
+    from flow_sdk.core.connections.specs import coverage  # noqa: PLC0415
+
+    missing = coverage(rows, provider, scope, group)[1] if scope else []
     ok = bool(result.ok) and not missing
-    payload = {"ok": ok, "provider": provider, "identity": result.identity, "missing_scopes": missing,
+    payload = {"ok": ok, "provider": provider, "group": group, "identity": result.identity, "missing_scopes": missing,
                "detail": result.detail}
     if json_output:
         typer.echo(json.dumps(payload))

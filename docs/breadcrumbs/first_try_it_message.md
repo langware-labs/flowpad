@@ -1,8 +1,10 @@
 ---
-title: "The first Try it message starts the deployment and is answered"
+id: 5f84e20c-9d3b-4509-b713-ef9f76134a64
+title: The first Try it message starts the deployment and is answered
 tags:
 - breadcrumb.test.first_try_it_message.rules
-description: "A read of the chat that began before the chat existed is cancelled, so its late \"none\" cannot replace the chat that just started."
+description: A read of the chat that began before the chat existed is cancelled, so
+  its late "none" cannot replace the chat that just started.
 ---
 # The first Try it message starts the deployment and is answered
 

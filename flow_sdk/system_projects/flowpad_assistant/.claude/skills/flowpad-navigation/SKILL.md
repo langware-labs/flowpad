@@ -217,6 +217,7 @@ opens a different screen and reports success.
 | Machines *(hub)* | `machines` | sandboxes, computers |
 | My tasks | `my-tasks` | needs you, open tasks, my requests |
 | Stream Inbox | `stream_inbox` | messages |
+| Calendar | `calendar` | my calendar, agenda, meetings, upcoming events |
 | LLM Endpoints  *(hub)* | `llm-endpoints` | endpoints |
 | Notifications *(hub)* | `notifications` | email notifications, mute emails, unsubscribe |
 | Token sources | `llm-sources` | llm sources, harness funding |

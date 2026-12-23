@@ -17,10 +17,11 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Mapping
+from typing import Any, Mapping, Optional, Sequence
 
 from flow_sdk.builtin.agentic_process.launch_health import (
     LaunchError,
@@ -30,10 +31,12 @@ from flow_sdk.builtin.agentic_process.launch_health import (
 )
 from flow_sdk.ingest.driver_runtime import ingest_run_context, message_files_root
 from flow_sdk.ingest.health import SourceError
-from flow_sdk.sources import BrowserRefused, MessageItem, report_progress
+from flow_sdk.sources import BrowserRefused, MessageItem, ReactionItem, report_progress
+from flow_sdk.sources.errors import AccountShared
 from flow_sdk.sources.errors import SourceError as ContractError
+from flow_sdk.sources.values.items import ReactionData
 
-from .source import NOT_SELECTED, PERSON_FIXES, MachineBrowsers, browser_of, pinned_browser, profile_of
+from .source import NOT_SELECTED, PERSON_FIXES, RUN_ITEMS, MachineBrowsers, browser_of, pinned_browser, profile_of
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +52,10 @@ BATCH_FILENAME = "batch.json"
 class HarnessWorker:
     """The ``WorkerTransport`` the ``agent`` source is handed on this machine."""
 
-    async def fetch(self, *, source_id: str, name: str, config: Mapping[str, Any], mailbox: str, since: str, account: str = "") -> dict:
+    async def fetch(
+        self, *, source_id: str, name: str, config: Mapping[str, Any], mailbox: str, since: str, account: str = "", reads: Optional[str] = None,
+        limit: int = 0, forward: bool = False,
+    ) -> dict:
         harness = config.get("harness") or None
         target = f"data_source:{source_id}"
         # Pre-flight: a missing or logged-out harness costs a 5s probe, not a PTY.
@@ -58,7 +64,8 @@ class HarnessWorker:
             emit_launch_failed(problem, target)
             raise problem.as_source_error()
         try:
-            return await self._run_fetch(source_id, name, config, harness, mailbox, since, account)
+            return await self._run_fetch(source_id, name, config, harness, mailbox, since, account, account if reads is None else reads,
+                                         limit=limit, forward=forward)
         except (SourceError, ContractError):  # already says what fixes it: a browser, an account
             raise
         except Exception as exc:  # noqa: BLE001 — classify, never leak
@@ -68,7 +75,7 @@ class HarnessWorker:
 
     async def send(
         self, *, source_id: str, config: Mapping[str, Any], channel: str, thread_key: str, to: str, text: str, subject: str, conversation_id: str,
-        account: str = "",
+        account: str = "", reads: str = "", files: tuple[str, ...] = (),
     ) -> dict:
         harness = config.get("harness") or None
         target = f"conversation_send:{source_id}"
@@ -78,7 +85,7 @@ class HarnessWorker:
             raise problem
         try:
             receipt = await self._run_send(source_id, config, harness, thread_key=thread_key, to=to, text=text, subject=subject,
-                                           channel=channel, conversation_id=conversation_id, account=account)
+                                           channel=channel, conversation_id=conversation_id, account=account, reads=reads, files=files)
         except LaunchError:
             raise
         except Exception as exc:  # noqa: BLE001 — classify, never leak
@@ -89,7 +96,10 @@ class HarnessWorker:
 
     # ── the spawn ─────────────────────────────────────────────────────────────
 
-    async def _run_fetch(self, source_id: str, name: str, config: Mapping[str, Any], harness: Any, mailbox: str, since: str, account: str) -> dict:
+    async def _run_fetch(
+        self, source_id: str, name: str, config: Mapping[str, Any], harness: Any, mailbox: str, since: str, account: str, reads: str = "",
+        *, limit: int = 0, forward: bool = False,
+    ) -> dict:
         """Launch through the NAMED agent, the way every preset launch does, so the Agent's persona
         (worker, model, permission mode, subagents) is what runs."""
         from flow_sdk.builtin.agent_registry import get_agent_local_deployment  # noqa: PLC0415
@@ -100,7 +110,7 @@ class HarnessWorker:
             deployment = await get_agent_local_deployment(agent_name)
         except LookupError as exc:
             raise SourceError.config("unknown_agent", str(exc)) from exc
-        row = SimpleNamespace(id=source_id, account=account)
+        row = SimpleNamespace(id=source_id, account=account, reads=reads)
         machine = await asyncio.to_thread(MachineBrowsers.read) if profile_of(config).browser else MachineBrowsers()
         browser = browser_of(config, machine)  # refused before a worker is spent: none selected
         pinned = pinned_browser(config, machine)
@@ -117,10 +127,11 @@ class HarnessWorker:
         proc = await deployment.create_process("", **options)
         if browser:
             browser = await require_browser(proc, pinned)
+            await give_tab(proc, browser, source_id, name, config)
         base = execution_base(proc)
         (base / "output").mkdir(parents=True, exist_ok=True)
         receipt_path, batch_path = base / "output" / RECEIPT_FILENAME, base / "output" / BATCH_FILENAME
-        instruction = fetch_instruction(row, config, receipt_path, batch_path, mailbox=mailbox, since=since)
+        instruction = fetch_instruction(row, config, receipt_path, batch_path, mailbox=mailbox, since=since, limit=limit, forward=forward)
         proc.instruction_content = instruction
         await proc.save()
         try:
@@ -141,7 +152,7 @@ class HarnessWorker:
 
     async def _run_send(
         self, source_id: str, config: Mapping[str, Any], harness: Any, *, thread_key: str, to: str, text: str, subject: str, channel: str, conversation_id: str,
-        account: str,
+        account: str, reads: str = "", files: tuple[str, ...] = (),
     ) -> dict:
         from flow_sdk.builtin.agent_registry import get_agent_local_deployment  # noqa: PLC0415
         from flow_sdk.graph_workflow_manager.manager import execution_base  # noqa: PLC0415
@@ -151,7 +162,7 @@ class HarnessWorker:
             deployment = await get_agent_local_deployment(agent_name)
         except LookupError as exc:
             raise LaunchError.config(LaunchErrorCode.UNKNOWN, str(exc), "") from exc
-        row = SimpleNamespace(id=source_id, account=account)
+        row = SimpleNamespace(id=source_id, account=account, reads=reads)
         machine = await asyncio.to_thread(MachineBrowsers.read) if profile_of(config).browser else MachineBrowsers()
         browser = browser_of(config, machine)
         pinned = pinned_browser(config, machine)
@@ -170,13 +181,16 @@ class HarnessWorker:
         proc = await deployment.create_process("", **options)
         if browser:
             try:
-                await require_browser(proc, pinned)
+                got = await require_browser(proc, pinned)
             except ContractError as exc:
                 raise LaunchError.config(LaunchErrorCode.UNKNOWN, exc.message, str(harness or "")) from exc
+            await give_tab(proc, got, source_id, "", config)
         base = execution_base(proc)
         (base / "output").mkdir(parents=True, exist_ok=True)
         receipt_path, batch_path = base / "output" / SEND_RECEIPT_FILENAME, base / "output" / BATCH_FILENAME
-        instruction = send_instruction(row, config, receipt_path, batch_path, thread_key=thread_key, to=to, text=text, subject=subject)
+        outbox = await stage_files(files, proc)
+        staged = tuple(str(outbox / Path(f).name) for f in files) if outbox else ()
+        instruction = send_instruction(row, config, receipt_path, batch_path, thread_key=thread_key, to=to, text=text, subject=subject, files=staged)
         proc.instruction_content = instruction
         await proc.save()
         try:
@@ -186,6 +200,8 @@ class HarnessWorker:
             await proc.wait()
         finally:
             await _exit_quietly(proc)
+            if outbox:  # the page has the bytes now; the copies were only for its upload
+                await asyncio.to_thread(shutil.rmtree, outbox, True)
         receipt = read_receipt(receipt_path)
         if receipt.get("sent") and not receipt.get("drafted"):
             try:
@@ -223,6 +239,25 @@ _REFUSALS = {
 }
 
 
+async def give_tab(proc: Any, browser: str, source_id: str, name: str, config: Mapping[str, Any]) -> None:
+    """The channel's one tab in ``browser`` (its ``BrowserTab``), made ready before the worker starts and
+    handed to the run's session: its browser tools see only that tab, so the run never picks a tab and
+    never raises the window. A browser that cannot give it leaves the run as before (it finds its tab)."""
+    from flow_sdk.core import browser_tabs  # noqa: PLC0415
+    from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
+
+    page = profile_of(config).page
+    if not page:
+        return
+    try:
+        tab = await browser_tabs.acquire(browser, str(TypeId(type="data_source", id=source_id)), page, name=name)
+    except Exception:  # noqa: BLE001 -- a run without its own tab still runs, as it did before tabs had owners
+        logger.info("ingest/agent: no tab of its own for %s", source_id, exc_info=True)
+        return
+    if tab.target and tab.state == "ready":
+        browser_tabs.hand_to(proc, tab.target)
+
+
 async def require_browser(proc: Any, pinned: str) -> str:
     """The browser the run's session got -- refused when it got none, or (a pinned channel) another
     one: any other browser is another account. The process is neither saved nor started yet, so
@@ -258,6 +293,33 @@ async def refuse_shared(source_id: str, config: Mapping[str, Any], browser: str,
     first = min(rows, key=lambda r: (not pinned_browser(dict(r.config or {}), machine), str(getattr(r, "created_date", "") or "")), default=None)
     if first is not None and str(first.id) != source_id:
         raise BrowserRefused(f"{first.name} already reads through this browser: pick another one", code="browser_shared", browser=browser)
+
+
+async def refuse_same_account(source_id: str, config: Mapping[str, Any], account: str) -> None:
+    """Two channels of one service that read ONE account ingest every message twice: only the first keeps
+    it, the other is refused before anything it read is used. First is the oldest of the same owner's
+    channels that already read this account; a channel reading it for the first time is never first."""
+    from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
+    from flow_sdk.stream_inbox.projection import owner_of  # noqa: PLC0415
+
+    connector = str(config.get("connector") or "")
+    wanted = account.strip().casefold()
+
+    def reads_it(row: Any) -> bool:
+        if str((row.config or {}).get("connector") or "") != connector or getattr(row, "status", "") == "disabled":
+            return False
+        return wanted in {str(v).strip().casefold() for v in getattr(row, "account_identities", None) or []}
+
+    rows = await DataSource.get_all({"provider": "agent"}) or []
+    mine = next((r for r in rows if str(r.id) == source_id), None)
+    owner = await owner_of(mine) if mine is not None else None
+    others = [r for r in rows if str(r.id) != source_id and reads_it(r) and (mine is None or await owner_of(r) == owner)]
+    if not others:
+        return
+    first = min(others, key=lambda r: str(getattr(r, "created_date", "") or ""))
+    if mine is not None and reads_it(mine) and str(getattr(mine, "created_date", "") or "") <= str(getattr(first, "created_date", "") or ""):
+        return  # this one is the oldest: the other is the one refused, on its own read
+    raise AccountShared(f"{first.name} already reads this account ({account}): one channel per account", account=account)
 
 
 # ── the contract a worker is handed ──────────────────────────────────────────
@@ -326,16 +388,26 @@ def page_clock(since: str) -> list[str]:
     return lines
 
 
-def fetch_instruction(source: Any, config: Mapping[str, Any], receipt_path: Any, batch_path: Any, *, mailbox: str, since: str) -> str:
-    """The subagent markdown leads; only the per-run addendum is built here."""
+def fetch_instruction(
+    source: Any, config: Mapping[str, Any], receipt_path: Any, batch_path: Any, *, mailbox: str, since: str, limit: int = 0, forward: bool = False,
+) -> str:
+    """The subagent markdown leads; only the per-run addendum is built here. ``forward``: ``since`` is
+    where the last run stopped, so this one takes the messages right after it — a run that took the
+    newest ``limit`` instead would skip, for good, whatever arrived between the two."""
     profile = profile_of(config)
+    limit = limit or int(config.get("max_items") or RUN_ITEMS)
+    order = (
+        f"- record at most {limit} messages, oldest first: the {limit} that come right after the floor, skipping none. "
+        "The next run continues after the last message you record, so the receipt's `high_water` is that message's time"
+        if forward and since else f"- record at most {limit} messages, newest first"
+    )
     body = _subagent_prompt(str(config.get("subagent") or profile.subagent))
     run_lines = [
         *_run_prefix(source, config),
         f"- {profile.mailbox_noun}: `{mailbox}`",
         f"- fetch messages newer than: `{since or '(no floor — fetch the most recent)'}`",
         *(page_clock(since) if profile.browser else []),
-        f"- record at most {int(config.get('max_items') or 25)} messages, newest first",
+        order,
         *account_lines(source),
         *_run_suffix(receipt_path, batch_path),
     ]
@@ -346,14 +418,35 @@ def account_lines(source: Any) -> list[str]:
     """Who the channel reads as: the worker names the signed-in account in its receipt (``account``),
     and checks it FIRST -- another account reads nothing (two accounts never mix in one channel)."""
     lines = ["- before reading, find the account this session is signed in as and put it in the receipt as `account`"]
-    if source.account:
-        lines.append(f"- this channel reads `{source.account}`: signed in as anyone else, read nothing and write the receipt "
+    if reads := getattr(source, "reads", source.account):
+        lines.append(f"- this channel reads `{reads}`: signed in as anyone else, read nothing and write the receipt "
                      'with `"error": "account_changed"` and that `account`')
     return lines
 
 
+async def stage_files(files: Sequence[str], proc: Any) -> Optional[Path]:
+    """The folder holding a copy of each file where the worker's browser may read it: a browser's
+    file-upload tool takes only paths under the worker's own folder, so a file elsewhere is refused."""
+    if not files:
+        return None
+    if not proc.workdir:
+        await proc.get_project()  # resolves the worker's folder
+    if not proc.workdir or not Path(proc.workdir).is_dir():
+        raise LaunchError.config(LaunchErrorCode.UNKNOWN, "the sender has no working folder to hand its browser the files", "")
+    outbox = Path(proc.workdir) / ".playwright-mcp" / "outbox" / str(proc.id)
+
+    def copy() -> None:
+        outbox.mkdir(parents=True, exist_ok=True)
+        for path in files:
+            shutil.copyfile(path, outbox / Path(path).name)
+
+    await asyncio.to_thread(copy)
+    return outbox
+
+
 def send_instruction(
-    source: Any, config: Mapping[str, Any], receipt_path: Any, batch_path: Any, *, thread_key: str, to: str, text: str, subject: str
+    source: Any, config: Mapping[str, Any], receipt_path: Any, batch_path: Any, *, thread_key: str, to: str, text: str, subject: str,
+    files: Sequence[str] = (),
 ) -> str:
     """The send contract plus this run's facts; the body is fenced so the model sees exactly where the
     user's words start and stop — it must send them verbatim."""
@@ -363,9 +456,14 @@ def send_instruction(
         *_run_prefix(source, config),
         f"- reply into thread (`thread_key`): `{thread_key or '(none — start a new thread)'}`",
         f"- send to: `{to}`",
+        *([f"- this channel's own account: `{own}` (its \"message yourself\" chat is the target only when `send to` is this number)"]
+          if (own := getattr(source, "reads", "")) else []),
         f"- subject: `{subject or '(reuse the thread’s subject)'}`",
         *_run_suffix(receipt_path, batch_path),
         "", "### The message body — send exactly this, and nothing else", "", "```", text, "```", "",
+        *(["### Files to attach — exactly these, in this order, the body as their caption", "",
+           *(f"- `{f}` ({Path(f).name})" for f in files),
+           "", "The send is done only when the sent message shows every one of these files.", ""] if files else []),
     ]
     return (body + "\n\n" + "\n".join(lines)) if body else "\n".join(lines)
 
@@ -389,7 +487,7 @@ def read_receipt(path: Path) -> dict[str, Any]:
     return data
 
 
-async def read_batch(path: Path, source_id: str) -> list[MessageItem]:
+async def read_batch(path: Path, source_id: str) -> list[MessageItem | ReactionItem]:
     """The worker's batch as items: each row lifted the way the write route lifts one, so a message
     keeps the identity it had when the worker recorded it itself. No batch is nothing read."""
     from flow_sdk.ingest.ingestor import lift_page  # noqa: PLC0415
@@ -408,7 +506,7 @@ async def read_batch(path: Path, source_id: str) -> list[MessageItem]:
         specs = [SourceItemSpec.model_validate({**row, "data_source_id": source_id}) for row in rows]
     except (ValueError, TypeError) as exc:
         raise SourceError.transient("bad_batch", f"the worker's batch is not valid: {exc}") from exc
-    return [MessageItem(origin=spec.origin, data=spec.data) for spec in await lift_page(specs)]
+    return [(ReactionItem if isinstance(spec.data, ReactionData) else MessageItem)(origin=spec.origin, data=spec.data) for spec in await lift_page(specs)]
 
 
 def send_result_from(receipt: dict) -> dict:

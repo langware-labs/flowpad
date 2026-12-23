@@ -28,7 +28,7 @@ def bus_fed_drivers() -> list:
     """Every loaded driver whose source class declares bus topics."""
     from flow_sdk.ingest.driver_runtime import DRIVERS  # noqa: PLC0415
 
-    return [driver for _key, driver in DRIVERS.items() if getattr(driver.cls, "bus_topics", ())]
+    return [driver for _key, driver in DRIVERS.items() if driver.cls.bus_topics]
 
 
 def principal_channel_for(topic: str):
@@ -37,7 +37,7 @@ def principal_channel_for(topic: str):
     from fnmatch import fnmatchcase  # noqa: PLC0415
 
     for driver in bus_fed_drivers():
-        if getattr(driver.cls, "principal_channel", False) and any(fnmatchcase(topic, p) for p in driver.cls.bus_topics):
+        if driver.cls.principal_channel and any(fnmatchcase(topic, p) for p in driver.cls.bus_topics):
             return driver
     return None
 
@@ -50,7 +50,7 @@ def start() -> None:
 
     for driver in bus_fed_drivers():
         for pattern in driver.cls.bus_topics:
-            _UNSUBSCRIBE.append(on_tag(pattern, _handler_for(driver.provider, getattr(driver.cls, "wants", None))))
+            _UNSUBSCRIBE.append(on_tag(pattern, _handler_for(driver.provider, driver.cls.wants)))
 
 
 def stop() -> None:

@@ -46,11 +46,6 @@ describe('tab tip', () => {
     expect(screen.getAllByTestId('body')[0].textContent).toBe('Claude · running');
   });
 
-  it('a chip standing in for another tab is headed by what it displays', () => {
-    openTip({ key: 'a', title: 'workspace', standsFor: { title: 'the child on screen' }, testId: 'chip' });
-    expect(names()).toEqual(['the child on screen']);
-  });
-
   it('a disabled tab says why under its title', () => {
     openTip({ key: 'a', title: 'session', isDisabled: true, statusReason: 'Closing...', testId: 'chip' });
     expect(names()).toEqual(['session']);

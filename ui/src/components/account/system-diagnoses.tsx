@@ -1,6 +1,8 @@
+import { CopyButton } from '@src/components/ui/copy-button';
+import { cn } from '@src/lib/utils';
 import { useCallback, useMemo, useState, type ComponentType } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Button } from '@src/components/ui/button';
+import { Button, buttonVariants } from '@src/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@src/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@src/components/ui/table';
 import {
@@ -21,8 +23,8 @@ import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { notify } from '@src/notifications';
-import { Copy, Eye, Forward, LifeBuoy, MessageSquarePlus, Stethoscope, Trash2 } from 'lucide-react';
-import { systemTools, copyToClipboard, forwardDiagnosis, FlowpadDiagnosis, QueryRequest } from '@sdk';
+import { Eye, Forward, LifeBuoy, MessageSquarePlus, Stethoscope, Trash2 } from 'lucide-react';
+import { systemTools, forwardDiagnosis, FlowpadDiagnosis, QueryRequest } from '@sdk';
 
 /** Format a record's `created_date` (ISO string or Date) as a local date+time (or em-dash). */
 function formatRecorded(value?: string | Date): string {
@@ -136,11 +138,6 @@ function DiagnosisRowActions({
     [diag, onForwarded, t],
   );
 
-  const handleCopy = useCallback(async () => {
-    await copyToClipboard(diagnosisToText(diag));
-    notify.success({ title: t`Diagnosis copied to clipboard` });
-  }, [diag, t]);
-
   return (
     <div className="flex items-center justify-end gap-0.5" onClick={(e) => e.stopPropagation()}>
       <Button
@@ -172,16 +169,11 @@ function DiagnosisRowActions({
         onForwardedNew={onForwarded}
       />
       <OpenInTerminalButton diagnosisId={diag.id} asIcon />
-      <Button
-        size="sm"
-        variant="ghost"
-        className="h-7 w-7 p-0"
-        aria-label={t`Copy all`}
+      <CopyButton
+        value={() => diagnosisToText(diag)}
+        className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'h-7 w-7 p-0')}
         title={t`Copy all`}
-        onClick={() => void handleCopy()}
-      >
-        <Copy className="h-4 w-4" />
-      </Button>
+      />
       <Button
         size="sm"
         variant="ghost"

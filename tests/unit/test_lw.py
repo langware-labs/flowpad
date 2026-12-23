@@ -4,11 +4,13 @@ import json
 import threading
 from pathlib import Path
 
+import yaml
 from typer.testing import CliRunner
 
+from flow_sdk.assets.project_manifest import ensure_namespace
 from flow_sdk.cli.commands.tag_cmd import tag_app
 from flow_sdk.lw import collection as lw
-from flow_sdk.lw.blocks import parse_blocks, render_block, validate
+from flow_sdk.lw.blocks import parse_blocks, render_block, scan_fences, validate
 from flow_sdk.schema.data_spec.lw_spec import split_about
 
 REPO = Path(__file__).resolve().parents[2]
@@ -143,12 +145,42 @@ def test_another_projects_tag_is_looked_up_in_that_project(tmp_path):
     acme = _docs(tmp_path, other, "orders.md", folder="acme/docs")
     block = "```statements\ntag: billing\ndepends_on: [--acme--.orders.created]\nstatements:\n  - text: A bill follows an order.\n```\n"
     _docs(tmp_path, block, "billing.md")
-    assert _messages(root) == ["depends_on '--acme--.orders.created': the package 'acme' is not known here"]
+    assert _messages(root) == ["depends_on '--acme--.orders.created': the package 'acme' is not known here; add it to flow.json"]
     assert _messages(root, packages={"acme": acme.parent}) == []
     (root / "billing.md").write_text(block.replace("orders.created", "orders.gone"), encoding="utf-8")
     assert _messages(root, packages={"acme": acme.parent}) == [
         "depends_on '--acme--.orders.gone': the package 'acme' has no block or doc with this tag"
     ]
+
+
+def test_flow_json_says_where_another_project_is(tmp_path):
+    (tmp_path / "agentic-assets").mkdir()
+    # Named differently from its namespace: the manifest decides while the project is here.
+    (tmp_path / "flow.json").write_text('{"dependencies": {"orders-kb": "file:./kb"}}', encoding="utf-8")
+    ensure_namespace(tmp_path / "kb", "acme")
+    other = "```statements\ntag: orders.created\nstatements:\n  - text: An order has one owner.\n```\n"
+    _docs(tmp_path, other, "orders.md", folder="kb/docs")
+    root = _docs(tmp_path)
+
+    def put(dep):
+        return _put(root, "statements", "billing", {"depends_on": [dep], "statements": [{"text": "A bill follows an order."}]})
+
+    assert put("--acme--.orders.gone") == ["depends_on '--acme--.orders.gone': the package 'acme' has no block or doc with this tag"]
+    assert put("--acme--.orders.created") == []
+    assert _messages(root) == [] and lw.unchecked(lw.load(root)) == []
+    shown = CliRunner().invoke(tag_app, ["show", "billing", "--root", str(root)])
+    assert "An order has one owner." in shown.output
+
+
+def test_a_declared_project_that_is_not_here_is_a_note_not_a_failure(tmp_path):
+    (tmp_path / "agentic-assets").mkdir()
+    (tmp_path / "flow.json").write_text('{"dependencies": {"acme-kb": "file:./gone"}}', encoding="utf-8")
+    block = "```statements\ntag: billing\ndepends_on: [--{ns}--.orders.created]\nstatements:\n  - text: A bill.\n```\n"
+    root = _docs(tmp_path, block.replace("{ns}", "acme_kb"), "billing.md")
+    checked = CliRunner().invoke(tag_app, ["check", "--root", str(root)])
+    assert checked.exit_code == 0 and "not checked, the package 'acme_kb' is not on this computer" in checked.output
+    _docs(tmp_path, block.replace("{ns}", "other"), "billing.md")
+    assert _messages(root) == ["depends_on '--other--.orders.created': the package 'other' is not known here; add it to flow.json"]
 
 
 def test_supplied_package_does_not_climb_to_enclosing_project(tmp_path):
@@ -252,6 +284,33 @@ def test_block_validity_agrees_with_the_app(tmp_path):
         spec, problems = validate(case["kind"], case["body"])
         assert (spec is not None) == case["ok"], (case["name"], problems)
         assert bool(problems) != case["ok"], case["name"]
+
+
+def test_put_keeps_exceptions_and_says_which_it_removed(tmp_path):
+    root = _docs(tmp_path)
+    doc = root / "machine_access.md"
+    granted = {"text": "A test machine may have two ids.", "why": "It is thrown away.", "about": ["a.py:3"]}
+
+    def put(*exceptions):
+        body = json.dumps({"statements": [{"text": "A machine has one id.", "exceptions": list(exceptions)}]})
+        args = ["put", "--doc", str(doc), "--kind", "statements", "--tag", "machine_access.connected.build", "--json", body]
+        return CliRunner().invoke(tag_app, [*args, "--root", str(root)])
+
+    first = put(granted, {"text": "B may."})
+    assert first.exit_code == 0 and "REMOVED" not in first.output
+    block = next(b for b in parse_blocks(doc.read_text(encoding="utf-8"), doc) if b.tag.endswith("build"))
+    assert [e.model_dump(exclude_defaults=True) for e in block.items[0].exceptions] == [granted, {"text": "B may."}]
+    second = put({"text": "B may."})
+    assert second.exit_code == 0 and json.dumps(granted) in second.output and "B may." not in second.output
+
+
+def test_block_text_reads_the_same_in_the_app():
+    """The shared fixture, also read by ui/tests/unit/lw-edit.test.ts."""
+    for case in json.loads((REPO / "tests/fixtures/lw_text_contract.json").read_text(encoding="utf-8"))["cases"]:
+        assert yaml.safe_load(case["app"])["statements"][0]["text"] == case["text"], case
+        if "flow" in case:
+            spec, _ = validate("statements", {"tag": "t", "statements": [{"text": case["text"]}]})
+            assert scan_fences(render_block(spec), ("statements",))[0].body == case["flow"], case
 
 
 _BODY = "tag: t\nstatements:\n  - text: x\n"

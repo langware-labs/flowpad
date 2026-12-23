@@ -19,8 +19,10 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 from flow_sdk.builtin.source_item import MessageSpec
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.families import MessageSource
+from flow_sdk.sources.files import FileSupport, check_files
 from flow_sdk.sources.values.event import DataSourceEvent, EventKind
 from flow_sdk.sources.values.items import MessageData, MessageItem, UserProfile
 from flow_sdk.sources.values.origin import CloudOrigin
@@ -52,11 +54,33 @@ class HttpChatSource(MessageSource):
 
     Config = HttpChatConfig
     provider = "http_chat"
-    identity_config_key = "deployment_id"
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.PUSH}),
+        history=History.NONE,
+        threads=Threads.CONVERSATION,
+        thread_read=False,
+        send_new=False,
+        reply=True,
+        send_into_thread=True,
+        recipients_max=1,
+        people=People.NONE,
+        files_in=False,
+        files_out=FileSupport(),
+        reactions_in=False,
+        reactions_out=False,
+        reactions_per_actor=0,
+        read_marking=False,
+        edits=Seen.NEVER,
+        deletes=Seen.NEVER,
+        echoes_sends=False,
+        permalink=Link.NONE,
+        verify=False,
+        picker=False,
+        calls=Calls.NONE,
+        account_key="deployment_id",
+    )
     #: The endpoint route authenticated the caller before the message got here.
     open_inbound = True
-    #: Nothing is sent anywhere: the reply IS the recorded copy the HTTP response is read from.
-    echoes_sends = False
     #: A chat is waiting on the other end — drain as fast as the loop will.
     attention_poll_seconds = 1
 
@@ -117,6 +141,8 @@ class HttpChatSource(MessageSource):
         return self._said(data.model_copy(update={"conversation": self.thread(thread_key)}), in_reply_to=origin)
 
     def _said(self, data: MessageData, *, in_reply_to: Optional[CloudOrigin]) -> MessageItem:
+        # The answer is the HTTP response's text: a file has nowhere to go, so it is refused, never dropped.
+        check_files(data.attachments, self.capabilities.files_out, title="a chat reply", text=data.text)
         thread_key = data.conversation.key if data.conversation is not None else ""
         origin = self.origin(f"r-{secrets.token_hex(8)}", "threads", thread_key)
         return MessageItem(origin=origin, data=MessageData(

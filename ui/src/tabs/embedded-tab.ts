@@ -7,7 +7,12 @@ import { useSyncExternalStore } from 'react';
  * identity, so a saved row put the frame's terminal in the main window too. It runs a tab of its own page.
  */
 export function isEmbeddedView(dock: DockPointer): boolean {
-  if (dock.layout !== Layout.WIN || typeof window === 'undefined') return false;
+  return dock.layout === Layout.WIN && isFramed();
+}
+
+/** This page runs inside a frame (a forkit view, or a web page tab showing a Flowpad address). */
+export function isFramed(): boolean {
+  if (typeof window === 'undefined') return false;
   try {
     return window.self !== window.top;
   } catch {

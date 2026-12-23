@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import base64
 import io
+import logging
 from datetime import datetime, timezone
 from typing import Any, ClassVar, Mapping, Optional, Protocol
 
@@ -36,6 +37,8 @@ from flow_sdk.sources.values.event import DataSourceEvent, EventKind
 from flow_sdk.sources.values.items import MessageData, MessageItem, UserProfile
 from flow_sdk.sources.values.origin import CloudOrigin
 from flow_sdk.sources.values.query import MessageQuery
+
+logger = logging.getLogger(__name__)
 
 MESSAGES_STREAM = "messages"
 #: The platform's own account on every such channel, as the setup card and a sent message name it.
@@ -97,13 +100,17 @@ class AppHub:
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
         from flow_sdk.cloud_client.shared.errors import HubError  # noqa: PLC0415
         from flow_sdk.schema.data_spec.hub_failure_spec import HubFailureKind  # noqa: PLC0415
+        from flow_sdk.sources.http import error_for_status  # noqa: PLC0415
 
         try:
             return await HubProxy.call("POST", CLAIM_ENTITY, claim_id, action, payload=payload)
         except HubError as exc:
             if exc.kind is HubFailureKind.NOT_CONFIGURED:
                 raise Rejected("no hub is configured for this machine") from exc
-            raise
+            if exc.status_code:
+                # The hub's answer, in its own words ("Telegram refused: chat not found"): a refusal, not a crash.
+                raise error_for_status(exc.status_code, reason=exc.reason) from exc
+            raise SourceUnavailable(f"the hub did not answer: {exc.reason}") from exc
 
 
 class FlowChannelConfig(SourceConfig):
@@ -126,7 +133,6 @@ class FlowChannel(MessageSource):
     ``origin_kind``; implement ``items_of``."""
 
     Config = FlowChannelConfig
-    identity_config_key = "sender"
     #: The hub's name for the channel (its ``webhook_providers`` adapter): the root claimed is ``@<channel>``.
     channel: ClassVar[str] = ""
     #: The channel as people name it ("WhatsApp"), in what the setup says.
@@ -315,7 +321,11 @@ class FlowChannel(MessageSource):
         message_id = str(message.get("id") or "").strip()
         sender = self.sender_of(message.get("sender"))
         text = str(message.get("text") or "")
-        if not (message_id and sender and text):
+        if not (message_id and sender):
+            return None  # not a person's message (a vendor status, an edit, a bot's own event)
+        if not text:
+            # ``files_in=False``: a photo, a voice note or a sticker has no words to take. Said, never silent.
+            logger.warning("[%s] message %s from %s has no text and is not taken: this channel takes text only", self.provider, message_id, sender)
             return None
         author = UserProfile(origin=self.conversation_origin(sender), name=message.get("name") or None)
         quoted = str(message.get("reply_to") or "")

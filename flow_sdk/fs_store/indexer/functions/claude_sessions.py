@@ -48,6 +48,7 @@ from flow_sdk.fs_store.indexer.functions._claude_session_stats import (
 from flow_sdk.fs_store.indexer.index_function import IndexerOptions
 from flow_sdk.fs_store.record_types import RecordType
 from flow_sdk.instance_settings import get_instance_settings
+from flow_sdk.utils.shared_walk import shared_walk
 
 if TYPE_CHECKING:
     from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
@@ -358,6 +359,14 @@ _MTIME_SETTLE_NS = 1_000_000_000
 
 
 def _find_in_listing(projects_dir: Path, fname: str) -> Path | None:
+    for folder, names in shared_walk(("claude", projects_dir), lambda: _session_folders(projects_dir)):
+        if fname in names:
+            return Path(folder) / fname
+    return None
+
+
+def _session_folders(projects_dir: Path) -> Iterator[tuple[str, frozenset[str]]]:
+    """Each project folder and the session files in it now."""
     global _folders_root
     if _folders_root != projects_dir:
         _folders.clear()
@@ -365,7 +374,7 @@ def _find_in_listing(projects_dir: Path, fname: str) -> Path | None:
     try:
         folders = [e for e in os.scandir(projects_dir) if e.is_dir()]
     except OSError:
-        return None
+        return
     seen = set()
     settled_before = time.time_ns() - _MTIME_SETTLE_NS
     for folder in folders:
@@ -381,8 +390,6 @@ def _find_in_listing(projects_dir: Path, fname: str) -> Path | None:
                 _folders[folder.path] = known
         except OSError:
             continue
-        if fname in known[1]:
-            return Path(folder.path) / fname
+        yield folder.path, known[1]
     for gone in _folders.keys() - seen:
-        del _folders[gone]
-    return None
+        _folders.pop(gone, None)  # another thread's walk may have dropped it already

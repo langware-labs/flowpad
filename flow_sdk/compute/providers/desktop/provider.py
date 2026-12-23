@@ -1094,6 +1094,12 @@ class LocalComputeProvider(ComputeProvider):
                                 on_exit(exit_code)
                             except Exception as e:
                                 logger.warning(f"Error in PTY on_exit callback: {e}")
+                        # The garbage collector would do it late, sleeping 0.1 s per terminal on the event loop,
+                        # and never for a terminal that was open at a freeze (``heap_freeze``).
+                        try:
+                            pty_process.close()
+                        except Exception as e:
+                            logger.warning(f"Error closing PTY: {e}")
 
                 read_thread = threading.Thread(target=read_pty_output, daemon=True)
                 read_thread.start()

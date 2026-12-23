@@ -74,6 +74,8 @@ export async function askForHelp(opts: {
   fireEvent.change(person, { target: { value: opts.to } });
   fireEvent.blur(person);
 
+  // Send is off until the dialog knows who can be asked (it reads the desks when it opens).
+  await waitFor(() => expect(q.getByTestId('vibe-assign-submit')).not.toBeDisabled());
   const started = performance.now();
   fireEvent.click(q.getByTestId('vibe-assign-submit'));
   const errorRow = () => dialog.querySelector('p.border-destructive\\/60');

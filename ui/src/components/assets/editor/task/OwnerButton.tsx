@@ -1,4 +1,5 @@
 import { t } from '@lingui/core/macro';
+import { OpenContactButton } from '@src/components/contacts/ContactName';
 import { Trans } from '@lingui/react/macro';
 import { ConversationParticipant, Task, taskAssignee, TaskKind } from '@sdk';
 import { ContactPicker } from '@src/components/contact-picker/ContactPicker';
@@ -119,6 +120,7 @@ export function OwnerButton({ task }: OwnerButtonProps) {
         <PopoverContent className="w-80 p-3" align="start">
           {mode === 'menu' ? (
             <div className="flex flex-col gap-1">
+              {!isGroup && <OpenContactButton person={people.person(assignee)} />}
               <div className="px-1 pb-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                 <Trans>Assign this task to</Trans>
               </div>

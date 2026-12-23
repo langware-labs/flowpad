@@ -2,6 +2,7 @@
 
 * ``POST /api/v1/graph/contact-add`` — the user adds a contact (optionally trusted).
 * ``POST /api/v1/graph/user/<id>/trust`` / ``add-profile`` — the user trusts a contact, or adds a way to reach them.
+* ``POST /api/v1/graph/user/<id>/match`` — the user answers the matcher: Match (``accept``) or Not them.
 * ``GET  /api/v1/graph/user/<id>/conversations`` — the contact card's Conversations tab: the conversations
   the contact is in (and their rosters learned on the way, through the ONE learner
   :func:`flow_sdk.app.actions.flow_message_action._learn_address_book`).
@@ -120,6 +121,26 @@ async def user_trust(self: User) -> ApiResponse:
     return ApiSuccessResponse(data=(await self.set_trusted(trusted)).model_dump(mode="json"))
 
 
+@action.post(action_name="match", types=["user"])
+async def user_match(self: User) -> ApiResponse:
+    """The user answers the matcher's question on this contact: ``accept`` (Match) moves it onto its candidate,
+    else (Not them) the candidate is never suggested again. Answers the contact the sender now is."""
+    from flow_sdk.contacts.match import accept, refuse  # noqa: PLC0415
+
+    answer = (await _body()).get("accept")
+    if not isinstance(answer, bool):
+        return ApiFailResponse(message="accept must be true or false.", status_code=400)
+    if not self.match_candidate:
+        return ApiFailResponse(message="This contact has no match to answer.", status_code=409)
+    if not answer:
+        return ApiSuccessResponse(data=(await refuse(self)).model_dump(mode="json"))
+    target = await User.get_by_id(self.match_candidate)
+    if target is None:
+        await refuse(self)
+        return ApiFailResponse(message="The matched contact is gone.", status_code=409)
+    return ApiSuccessResponse(data=(await accept(self, target)).model_dump(mode="json"))
+
+
 @action.post(action_name="block", types=["user"])
 async def user_block(self: User) -> ApiResponse:
     """The user blocks this contact, or stops (``blocked``)."""
@@ -215,11 +236,11 @@ async def _known_rooms(projects: list[Project]) -> list[tuple[ChatRoom, str | No
     return held + [(room, None) for project in projects for room in project.stakeholders.rooms]
 
 
-async def _discovered_rooms() -> list[tuple[ChatRoom, None]]:
-    """The rooms every usable channel account can post in — asked of the channels, so they may have no conversation yet."""
+async def _discovered_rooms(channel: str = "") -> list[tuple[ChatRoom, None]]:
+    """The rooms every usable account (of ``channel``, when given) can post in — asked of the channels, so they may have no conversation yet."""
     from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
 
-    sources = await DataSource.posting_to_rooms()
+    sources = await DataSource.posting_to_rooms(channel)
     return [(room, None) for listed in await asyncio.gather(*(s.rooms() for s in sources)) for room in listed]
 
 
@@ -248,7 +269,7 @@ async def contacts() -> ApiResponse:
     ``?project=<id>`` says what each is to that project (``project``: ``member`` / ``stakeholder``) and
     lists those first. ``?text=`` keeps the entries naming it (an exact email or hub id wins outright).
     ``?discover=1`` also asks every channel for its rooms with no conversation yet; a search that finds
-    nothing asks them by itself. ``?kind=room`` lists the rooms only."""
+    nothing asks them by itself. ``?channel=`` narrows the asking to one channel. ``?kind=room`` lists the rooms only."""
     project_id, text, discover = _query("project"), _query("text").lower(), _truthy(_query("discover"))
     projects = await Project.holding_stakeholders()
     holders = _holders(projects)
@@ -263,7 +284,7 @@ async def contacts() -> ApiResponse:
         return []
 
     persons, known, listed, roster = await asyncio.gather(
-        people(), _known_rooms(projects), _discovered_rooms() if discover else none(), roster_of())
+        people(), _known_rooms(projects), _discovered_rooms(_query("channel")) if discover else none(), roster_of())
     entries = persons + _room_entries(holders, known + listed)
     if text:
         exact = [e for e in entries if text in (str(e.get("email") or ""), str(e.get("user_id") or "").lower())]
@@ -319,6 +340,23 @@ async def start_in_room() -> ApiResponse:
         conversation = await Conversation.start_in_room(
             ChatRoom(channel=channel, address=address, name=_text(body, "name") or None), text,
             project_id=_text(body, "project_id") or None)
+    except (ValueError, RuntimeError, NotImplementedError) as error:
+        return ApiFailResponse(message=str(error), status_code=409)
+    return ApiSuccessResponse(data=conversation.model_dump(mode="json"))
+
+
+@action.post(action_name="start-with-person", types=None)
+async def start_with_person() -> ApiResponse:
+    """Open a conversation with somebody on a channel: ``{channel, address, text, project_id?, source_id?, subject?}``.
+    Writes ``text`` to them through that channel (from the account ``source_id``) and answers the new conversation."""
+    body = await _body()
+    channel, address, text = _text(body, "channel"), _text(body, "address"), _text(body, "text")
+    if not (channel and address and text):
+        return ApiFailResponse(message="A channel, an address and a first message are needed.", status_code=400)
+    try:
+        conversation = await Conversation.start_with_person(
+            channel, address, text, project_id=_text(body, "project_id") or None,
+            source_id=_text(body, "source_id"), subject=_text(body, "subject"))
     except (ValueError, RuntimeError, NotImplementedError) as error:
         return ApiFailResponse(message=str(error), status_code=409)
     return ApiSuccessResponse(data=conversation.model_dump(mode="json"))
