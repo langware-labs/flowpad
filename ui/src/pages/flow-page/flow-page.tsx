@@ -53,7 +53,8 @@ export default function FlowPage() {
   // session of a vibe-only agent has none either: its own Close stands in for the X.
   const fullScreen = useTabFullScreen((s) => s.on);
 
-  const vibeOnly = !!useVibeOnlyAgent(vibeSession?.processId);
+  // Only while a workspace shows it: out of Vibe the session is a plain tab under the strip.
+  const vibeOnly = !!useVibeOnlyAgent(layout === DockLayout.CONTENT ? null : vibeSession?.processId);
   const mobile = useMobileLayout() && !windowMode && !fullScreen && !vibeOnly;
   const panel = mobile ? mobilePanel(currentDock) : null;
   const primary = mobile && hasMobileHeader(currentDock?.viewType);

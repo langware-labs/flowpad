@@ -6,6 +6,8 @@ import { AgenticProcess } from '@sdk';
 const mocks = vi.hoisted(() => ({
   openShellProcess: vi.fn(),
   openVibeTabBeside: vi.fn(),
+  exitVibe: vi.fn(),
+  vibeOnlyAgent: null as { vibe_only: boolean } | null,
   panelProps: null as Record<string, unknown> | null,
   createProcess: vi.fn().mockResolvedValue({}),
   continueProcess: vi.fn().mockResolvedValue('continued-process'),
@@ -29,9 +31,14 @@ vi.mock('@src/contexts/agent-context', () => ({
 }));
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({
-    navigation: { openShellProcess: mocks.openShellProcess, openVibeTabBeside: mocks.openVibeTabBeside },
+    navigation: {
+      openShellProcess: mocks.openShellProcess,
+      openVibeTabBeside: mocks.openVibeTabBeside,
+      exitVibe: mocks.exitVibe,
+    },
   }),
 }));
+vi.mock('@src/hooks/use-launching-agent', () => ({ useVibeOnlyAgent: () => mocks.vibeOnlyAgent }));
 vi.mock('@src/components/entity-execution-panel', () => ({
   EntityExecutionPanel: (props: Record<string, unknown>) => {
     mocks.panelProps = props;
@@ -92,6 +99,8 @@ afterEach(() => {
   cleanup();
   mocks.openShellProcess.mockReset();
   mocks.openVibeTabBeside.mockReset();
+  mocks.exitVibe.mockReset();
+  mocks.vibeOnlyAgent = null;
   mocks.createProcess.mockClear();
   mocks.continueProcess.mockClear();
   mocks.startNewSession.mockClear();
@@ -162,6 +171,20 @@ describe('VibeChatPane', () => {
     const view = render(<VibeChatPane process={hostProcess()} newSessionPending />);
     view.rerender(<VibeChatPane process={hostProcess()} newSessionPending={false} />);
     expect(mocks.startNewSession).not.toHaveBeenCalled();
+  });
+
+  it('offers the way out of Vibe in its settings only where the bar has no Vibe switch', () => {
+    const view = render(<VibeChatPane process={hostProcess()} />);
+    expect(mocks.panelProps?.settingsActions).toBeNull();
+
+    mocks.vibeOnlyAgent = { vibe_only: true };
+    view.rerender(<VibeChatPane process={hostProcess()} />);
+    render(<>{mocks.panelProps?.settingsActions as React.ReactNode}</>);
+
+    const row = screen.getByRole('checkbox', { name: 'Vibe mode' });
+    expect(row.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(row);
+    expect(mocks.exitVibe).toHaveBeenCalledWith(hostProcess().id);
   });
 
   it('offers exactly start new, continue, and cancel outcomes', () => {

@@ -49,7 +49,7 @@ function useLaunchingAgentLookup(
 
 /**
  * The vibe-only Agent (`Agent.vibe_only`) the session `processId` was launched
- * through, or null. Such a session stays in Vibe: no tab strip, no surface switch.
+ * through, or null. In Vibe such a session has no tab strip and no surface switch.
  */
 export function useVibeOnlyAgent(processId: string | null | undefined): Agent | null {
   const typeId = useMemo(() => (processId ? new TypeId(AgenticProcess.type, processId) : null), [processId]);

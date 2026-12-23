@@ -171,7 +171,7 @@ interface EntityExecutionPanelProps {
    * not two.
    */
   leadingSlot?: React.ReactNode | ((actions: { startNewSession: () => void }) => React.ReactNode);
-  /** Host actions rendered at the bottom of the settings popover (Vibe's "Open terminal"). */
+  /** Host rows rendered at the bottom of the settings popover (Vibe's "Vibe mode"). */
   settingsActions?: React.ReactNode;
   /** Placeholder for the composer textbox. Defaults to "Ask about this doc…". */
   placeholder?: string;

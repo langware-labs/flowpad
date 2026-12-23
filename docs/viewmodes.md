@@ -101,7 +101,7 @@ dropped when its switch fails, when a screen states a transport, or when the
 session leaves the screen. The Vibe part of the switch never changes what the
 session runs as: on opens the workspace around it, off goes to the tab of
 whatever the session runs as. The one exception is a vibe-only agent's
-session (`Agent.vibe_only`): it has no switch to come back with, so its workspace
+session (`Agent.vibe_only`): its workspace has no Terminal | Chat switch, so it
 still states the chat.
 It draws no tab strip either, but it is a tab like any other: its Close closes it and
 lands where the strip's X would (`landAfterClose`) — the next open tab, else home.

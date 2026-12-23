@@ -42194,6 +42194,10 @@ msgstr "Vibe"
 msgid "Vibe agents"
 msgstr "Vibe agents"
 
+#: src/pages/flow-page/vibe-chat-pane.tsx
+msgid "Vibe mode"
+msgstr "Vibe mode"
+
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #: src/components/assets/editor/agent-profile/AgentProfileEditor.tsx
 #~ msgid "Vibe only"
