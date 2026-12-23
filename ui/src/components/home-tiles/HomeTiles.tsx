@@ -5,8 +5,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Cloud, Monitor } from 'lucide-react';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { AgentAvatar } from '@src/components/agents/AgentAvatar';
 import { useAgentLauncher } from '@src/components/agents/use-agent-launcher';
-import { useCloudAuthed } from '@src/hooks/use-cloud-authed';
-import { usePrivacyMode } from '@src/hooks/use-privacy-mode';
+import { useMembershipAvailability } from '@src/hooks/use-membership-availability';
 import { ALL_AGENTS, ALL_DEPLOYMENTS, HUB_AGENTS, HUB_DEPLOYMENTS } from '@src/components/asset-counters/agent-counters';
 import { NoRows, QuickSearchInput, useQuickSearchBy } from '@src/components/asset-counters/AssetItems';
 import { useIssues } from '@src/components/asset-counters/issue-counters';
@@ -148,9 +147,7 @@ const NO_APPS: HomeTile[] = [];
 export function useHubHomeTiles(): HomeTilesState {
   const { navigation } = useDockNavigation();
   // Gated like `useIssues`: signed out (or private), local rows must not pass for the hub's.
-  const authed = useCloudAuthed();
-  const { isLocal } = usePrivacyMode();
-  const enabled = authed && !isLocal;
+  const { available: enabled } = useMembershipAvailability();
   const { data: agentRows = NO_AGENTS } = useEntitiesQuery<Agent>(HUB_AGENTS, { enabled });
   const { data: deploymentRows = NO_DEPLOYMENTS } = useEntitiesQuery<Deployment>(HUB_DEPLOYMENTS, { enabled });
   const knownAgents = enabled ? agentRows : NO_AGENTS;

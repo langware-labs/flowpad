@@ -56,6 +56,26 @@ export interface UseDockNavigationReturn {
  * }
  * ```
  */
+/** The dock a URL addresses; an invalid dock URL reads as the default dock. */
+function dockFromUrl(isDockPath: boolean, pathname: string, url: string): DockPointer | null {
+  if (isDockPath) {
+    try {
+      return DockPointer.fromUrl(url);
+    } catch (error) {
+      console.warn('[useDockNavigation] Invalid URL, returning default dock:', error);
+      return new DockPointer();
+    }
+  }
+  // The app root is an ordinary location, not the absence of one — so `/` and
+  // its options (`?journeyId=`, `?highlight=`, `?scope-…`) are readable
+  // through the pointer like anywhere else. This is what lets the param hooks
+  // stop reaching for `useSearchParams` behind the pointer's back.
+  if (pathname === ROOT_PATH) return DockPointer.root().withOptionsFromUrl(url);
+  // Another top-level route (discover, an invite landing): genuinely not a
+  // dock, and not the home either. Still null.
+  return null;
+}
+
 /**
  * Read-only selector for the current dock pointer parsed from the URL. Prefer this
  * over the full {@link useDockNavigation} when a component only needs to know *what*
@@ -66,26 +86,10 @@ export function useCurrentDock(): DockPointer | null {
   const location = useLocation();
   const params = useParams<{ viewType?: string }>();
 
-  return useMemo(() => {
-    const url = `${location.pathname}${location.search}`;
-    if (params.viewType) {
-      try {
-        return DockPointer.fromUrl(url);
-      } catch (error) {
-        console.warn('[useDockNavigation] Invalid URL, returning default dock:', error);
-        // Return default dock pointer for invalid URLs
-        return new DockPointer();
-      }
-    }
-    // The app root is an ordinary location, not the absence of one — so `/` and
-    // its options (`?journeyId=`, `?highlight=`, `?scope-…`) are readable
-    // through the pointer like anywhere else. This is what lets the param hooks
-    // stop reaching for `useSearchParams` behind the pointer's back.
-    if (location.pathname === ROOT_PATH) return DockPointer.root().withOptionsFromUrl(url);
-    // Another top-level route (discover, an invite landing): genuinely not a
-    // dock, and not the home either. Still null.
-    return null;
-  }, [location.pathname, location.search, params.viewType]);
+  return useMemo(
+    () => dockFromUrl(Boolean(params.viewType), location.pathname, `${location.pathname}${location.search}`),
+    [location.pathname, location.search, params.viewType],
+  );
 }
 
 /**
@@ -123,16 +127,7 @@ export function useNavigationActions(): NavigationActions {
       get(_target, prop) {
         const path = window.location.pathname;
         const url = `${path}${window.location.search}`;
-        let liveDock: DockPointer | null = null;
-        if (/\/(?:dock|win)(?:\/|$)/.test(path)) {
-          try {
-            liveDock = DockPointer.fromUrl(url);
-          } catch {
-            liveDock = new DockPointer();
-          }
-        } else if (path === ROOT_PATH) {
-          liveDock = DockPointer.root().withOptionsFromUrl(url);
-        }
+        const liveDock = dockFromUrl(/\/(?:dock|win)(?:\/|$)/.test(path), path, url);
         const fresh = new NavigationActions(navigate, liveDock);
         const value = Reflect.get(fresh, prop, fresh);
         return typeof value === 'function' ? value.bind(fresh) : value;

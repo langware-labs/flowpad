@@ -16,7 +16,7 @@ import type { DockPointer } from '@src/navigation/DockPointer';
  * mounts them. In particular the cluster is the SAME `EntityActionsToolbar` the
  * asset editor header uses, in the same order, so the actions don't drift into
  * two dialects of themselves. The menu (`TopBarMoreMenu`: Record screen, Context,
- * Remote control) is last in both branches, after the star; a running recording
+ * Remote control) is last, after the star; a running recording
  * shows its stop button before the cluster.
  *
  * Chat about a document is NOT here: it is per viewer (`ViewerChatToggle`).
@@ -32,7 +32,7 @@ export function TopBarActions({
 }) {
   const { t } = useLingui();
 
-  // The star is rendered HERE in both branches, never by the toolbar
+  // The star is rendered HERE, never by the toolbar
   // (`hideFavorite`). It has to be wrapped to carry the bookmarks menu, and the
   // toolbar's copy would be a second star sitting beside it.
   const favorite = favoriteTargetForDock(

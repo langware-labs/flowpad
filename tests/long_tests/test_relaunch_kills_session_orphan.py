@@ -56,12 +56,16 @@ async def _poll(predicate, deadline: float, interval: float = 0.25):
     return None
 
 
-def _claude_config_dir() -> Path:
-    """The Claude config dir a Flowpad worker actually uses (matching ``apply_worker_env``)."""
+def _pinned_config_dir() -> Path | None:
     from flow_sdk.instance_settings import get_instance_settings
     from flow_sdk.instance_settings.base_settings import pinned_claude_config_dir
 
-    pinned = pinned_claude_config_dir(get_instance_settings().claude_home)
+    return pinned_claude_config_dir(get_instance_settings().claude_home)
+
+
+def _claude_config_dir() -> Path:
+    """The Claude config dir a Flowpad worker actually uses (matching ``apply_worker_env``)."""
+    pinned = _pinned_config_dir()
     return pinned if pinned is not None else Path(os.environ["HOME"]) / ".claude"
 
 
@@ -152,10 +156,10 @@ async def test_relaunch_kills_session_orphan(bootstrapped_client, tmp_path):
         # A worker this instance spawned carries its FLOW_INSTANCE (the sweep only takes this
         # instance's own workers: ``Shell._is_this_instances``), and so did the incident's orphan.
         from flow_sdk.instance_settings import get_instance_settings
-        from flow_sdk.instance_settings.base_settings import ENV_CLAUDE_CONFIG_DIR, pinned_claude_config_dir
+        from flow_sdk.instance_settings.base_settings import ENV_CLAUDE_CONFIG_DIR
 
         orphan_env = {**os.environ, "FLOW_INSTANCE": get_instance_settings().instance_name}
-        pinned = pinned_claude_config_dir(get_instance_settings().claude_home)
+        pinned = _pinned_config_dir()
         if pinned is not None:
             orphan_env[ENV_CLAUDE_CONFIG_DIR] = str(pinned)
         else:

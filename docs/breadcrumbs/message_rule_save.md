@@ -15,7 +15,7 @@ description: Lock Try and Save on an isNew MessageRulePage from save start until
 tag: breadcrumb.test.message_rule_save.rules
 sites:
   - rel_path: "ui/tests/unit/automations/message-rule-save-transition.test.tsx"
-    line: 67
+    line: 75
     note: "FAILING? read this tag's rules before editing"
 ```
 

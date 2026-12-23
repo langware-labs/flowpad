@@ -64,6 +64,14 @@ function makeQueryClient() {
   });
 }
 
+const view = (qc: ReturnType<typeof makeQueryClient>) => (
+  <I18nProvider i18n={i18n}>
+    <QueryClientProvider client={qc}>
+      <AutomationsView />
+    </QueryClientProvider>
+  </I18nProvider>
+);
+
 // flowpad:capsule tag
 // version: 1
 // data:
@@ -110,13 +118,7 @@ describe('MessageRulePage — Save→Try transition lock', () => {
     ] as never);
 
     const qc = makeQueryClient();
-    const { rerender } = render(
-      <I18nProvider i18n={i18n}>
-        <QueryClientProvider client={qc}>
-          <AutomationsView />
-        </QueryClientProvider>
-      </I18nProvider>,
-    );
+    const { rerender } = render(view(qc));
 
     await fillNewRule();
     fireEvent.click(screen.getByTestId('automation-save'));
@@ -142,13 +144,7 @@ describe('MessageRulePage — Save→Try transition lock', () => {
 
     // Once React Router commits `?trigger=rule-1`, the saved rule mounts and Try calls decideOnRecent.
     dock.current = { pointer: 'automations', options: { trigger: 'rule-1' } };
-    rerender(
-      <I18nProvider i18n={i18n}>
-        <QueryClientProvider client={qc}>
-          <AutomationsView />
-        </QueryClientProvider>
-      </I18nProvider>,
-    );
+    rerender(view(qc));
 
     await waitFor(() => {
       expect(screen.getByTestId('message-rule-page').getAttribute('data-automation-id')).toBe('rule-1');
@@ -163,13 +159,7 @@ describe('MessageRulePage — Save→Try transition lock', () => {
   it('re-enables Save and Try if creating the new rule fails so the user can retry', async () => {
     const createSpy = vi.spyOn(Trigger, 'createAutomation').mockRejectedValueOnce(new Error('network down'));
 
-    render(
-      <I18nProvider i18n={i18n}>
-        <QueryClientProvider client={makeQueryClient()}>
-          <AutomationsView />
-        </QueryClientProvider>
-      </I18nProvider>,
-    );
+    render(view(makeQueryClient()));
 
     await fillNewRule();
     fireEvent.click(screen.getByTestId('automation-save'));

@@ -35,32 +35,25 @@ def test_channel_doubles_exits_promptly_when_credentials_save_fails() -> None:
         return 404, b"{}", {"Content-Type": "application/json"}
 
     with local_http_server(respond) as backend_url:
-        proc = subprocess.Popen(
-            [
-                sys.executable,
-                str(REPO_ROOT / "tests/e2e/channel_doubles.py"),
-                "--backend",
-                backend_url,
-                "--channels",
-                "slack",
-            ],
-            cwd=str(REPO_ROOT),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
         try:
-            _stdout, stderr = proc.communicate(timeout=15)
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(REPO_ROOT / "tests/e2e/channel_doubles.py"),
+                    "--backend",
+                    backend_url,
+                    "--channels",
+                    "slack",
+                ],
+                cwd=str(REPO_ROOT),
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
         except subprocess.TimeoutExpired as exc:
-            proc.terminate()
-            try:
-                _stdout, stderr = proc.communicate(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                _stdout, stderr = proc.communicate()
             raise AssertionError(
-                f"channel_doubles.py hung after startup failure instead of shutting down its doubles:\n{stderr}"
+                f"channel_doubles.py hung after startup failure instead of shutting down its doubles:\n{exc.stderr}"
             ) from exc
 
     assert proc.returncode != 0
-    assert "400 Bad Request" in stderr
+    assert "400 Bad Request" in proc.stderr

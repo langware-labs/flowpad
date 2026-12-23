@@ -29,15 +29,11 @@ import { RecordScreenMenuItem } from './RecordScreenButton';
 const DETAIL = 'shrink-0 text-[11px] text-muted-foreground';
 
 /**
- * The bar's last button: the actions that do not earn a button of their own — Record screen,
- * Context (when the bar addresses something that has one) and Remote control.
+ * A link that asks for the panel (`remote-control=open`), with or without the fingerprint answer that turns
+ * remote control on (`remote-control-assertion`): act once, and take both options off the address with ONE
+ * history replace — Back, a reload or a restored tab must not hand the answer in again.
  *
- * Context opens the SAME list the entity headers' Context button opens, hung off this button.
- * Remote control opens its panel (`RemoteControlPanel`) the same way, under this button; a dock
- * carrying `remote-control=open` opens it on arrival, and one carrying `remote-control-assertion`
- * (the fingerprint answer the hub page hands back) is given to the machine first — that is what
- * turns remote control on. It is a machine setting, absent on the hub. While the machine is open the bar
- * also carries the "Being controlled" chip.
+ * Its own component so that only it, not the menu, re-renders on a route change.
  */
 function RemoteControlQueryBridge({
   showRemoteControl,
@@ -73,6 +69,17 @@ function RemoteControlQueryBridge({
   return null;
 }
 
+/**
+ * The bar's last button: the actions that do not earn a button of their own — Record screen,
+ * Context (when the bar addresses something that has one) and Remote control.
+ *
+ * Context opens the SAME list the entity headers' Context button opens, hung off this button.
+ * Remote control opens its panel (`RemoteControlPanel`) the same way, under this button; a dock
+ * carrying `remote-control=open` opens it on arrival, and one carrying `remote-control-assertion`
+ * (the fingerprint answer the hub page hands back) is given to the machine first — that is what
+ * turns remote control on. It is a machine setting, absent on the hub. While the machine is open the bar
+ * also carries the "Being controlled" chip.
+ */
 export function TopBarMoreMenu({
   contextTypeId,
   contextTitle,

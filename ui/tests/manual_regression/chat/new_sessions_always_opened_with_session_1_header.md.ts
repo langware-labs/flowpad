@@ -8,30 +8,9 @@
  * (incremented) names", not "the active tab's name".
  */
 import { test, expect } from '@playwright/test';
-import { apiContext } from '../_shared/api';
 import { dismissSetupModal } from './helpers';
-import { gotoShell, addTerminalTab } from '../terminal/helpers';
+import { gotoShell, addTerminalTab, closeAllOpenTabs } from '../terminal/helpers';
 import { adjusted } from '../../adjustableTimeout';
-
-/**
- * Close all visible tabs on the shared backend so TabStrip stays in normal
- * density (>=64px/chip) and renders inline title spans rather than degrading
- * to icon-only chips when earlier specs leave 16+ tabs open.
- */
-async function closeAllVisibleTabs(): Promise<void> {
-  const api = await apiContext();
-  try {
-    const res = await api.get('/api/v1/graph/tab/list_all');
-    if (!res.ok()) return;
-    const body = (await res.json()) as { data?: { tabs?: Array<{ id?: string }> } };
-    const tabIds = (body.data?.tabs ?? []).map((t) => t.id).filter((id): id is string => !!id);
-    if (tabIds.length > 0) {
-      await api.post('/api/v1/graph/tab/close_many', { data: { tab_ids: tabIds } });
-    }
-  } finally {
-    await api.dispose();
-  }
-}
 
 async function tabNames(page: import('@playwright/test').Page): Promise<string[]> {
   // The tab is a <div> whose FIRST <span> is a decorative active-indicator bar
@@ -50,7 +29,7 @@ async function tabNames(page: import('@playwright/test').Page): Promise<string[]
 test.describe('incremented tab names', () => {
   test('test 1: second terminal tab name increments (distinct from the first)', async ({ page }) => {
     test.setTimeout(adjusted(60_000));
-    await closeAllVisibleTabs();
+    await closeAllOpenTabs();
     try {
       await dismissSetupModal(page);
       await gotoShell(page);
@@ -75,7 +54,7 @@ test.describe('incremented tab names', () => {
         expect(names.filter((n) => n === firstName).length).toBe(1); // first not duplicated
       }).toPass({ timeout: adjusted(10_000) });
     } finally {
-      await closeAllVisibleTabs();
+      await closeAllOpenTabs();
     }
   });
 });

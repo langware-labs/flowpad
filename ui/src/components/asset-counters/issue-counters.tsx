@@ -9,8 +9,7 @@ import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { tryParseDock } from '@src/navigation/try-parse-dock';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
-import { useCloudAuthed } from '@src/hooks/use-cloud-authed';
-import { usePrivacyMode } from '@src/hooks/use-privacy-mode';
+import { useMembershipAvailability } from '@src/hooks/use-membership-availability';
 import { CountBubble, StatChip } from './StatChips';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
 import { issueState } from '@src/components/items/item-state';
@@ -148,9 +147,7 @@ export function IssueFixButton({ issue, className }: { issue: Issue; className?:
 }
 
 export function useIssues(): { issues: Issue[]; isLoading: boolean } {
-  const authed = useCloudAuthed();
-  const { isLocal } = usePrivacyMode();
-  const enabled = authed && !isLocal;
+  const { available: enabled } = useMembershipAvailability();
   const { data = EMPTY_ISSUES, isLoading } = useEntitiesQuery<Issue>(ALL_ISSUES, { enabled });
   return { issues: enabled ? data : EMPTY_ISSUES, isLoading: enabled ? isLoading : false };
 }

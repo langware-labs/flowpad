@@ -72,21 +72,21 @@ async function deliverAndSync(text: string) {
  *  double stamps one time on every delivery, so a row's preview may show an earlier message). */
 async function conversationOfSource(): Promise<string> {
   // The sync answers once the items are stored; the projection into a conversation follows on the bus.
-  let found: { id: string } | undefined;
+  let found: string | undefined;
   await expect
-    .poll(async () => {
-      const rows = await graph<Array<{ id: string; channel_source_id?: string | null }>>('get', '/graph/conversation');
-      found = rows.find((c) => c.channel_source_id === sourceId);
-      return found?.id;
-    }, { message: 'no conversation for the source' })
+    .poll(async () => (found = await findSourceConversationId()), { message: 'no conversation for the source' })
     .toBeTruthy();
-  return found!.id;
+  return found!;
+}
+
+async function findSourceConversationId(): Promise<string | undefined> {
+  const rows = await graph<Array<{ id: string; channel_source_id?: string | null }>>('get', '/graph/conversation');
+  return rows.find((c) => c.channel_source_id === sourceId)?.id;
 }
 
 /** Ensure the source has a conversation with a trusted sender so tests 2 and 3 can run standalone. */
 async function ensureTrustedConversation(): Promise<string> {
-  const existing = await graph<Array<{ id: string; channel_source_id?: string | null }>>('get', '/graph/conversation');
-  let conversationId = existing.find((c) => c.channel_source_id === sourceId)?.id;
+  let conversationId = await findSourceConversationId();
   if (!conversationId) {
     const nonce = Math.random().toString(36).slice(2, 8);
     await deliverAndSync(`I was charged twice for October, please refund one ${nonce}`);

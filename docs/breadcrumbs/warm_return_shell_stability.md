@@ -15,7 +15,7 @@ description: Returning from Home to a warm micro-app keeps the shell mounted, re
 tag: breadcrumb.test.warm_return_shell_stability.rules
 sites:
   - rel_path: "ui/tests/unit/warm-return-shell-stability.test.tsx"
-    line: 12
+    line: 10
     note: "FAILING? Read breadcrumb.test.warm_return_shell_stability.rules before editing PrimaryContentProvider, PersistentIframe, router.tsx, or TopBar chrome subscriptions"
 ```
 

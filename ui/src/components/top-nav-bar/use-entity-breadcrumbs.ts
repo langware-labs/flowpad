@@ -442,11 +442,8 @@ export function useEntityBreadcrumbs(dock: DockPointer | null): EntityBreadcrumb
         // An app is never an agent's: an agent only lists apps to open, so an app folder that
         // happens to sit in an agent's folder does not put the agent in the app's address.
         const parentRef = targetTypeId?.type === 'micro_app' && containedIn?.startsWith('agent-') ? null : containedIn;
-        if (!parentRef) {
-          if (!phase0Matches) setResolution(answer);
-          return;
-        }
         if (!phase0Matches) setResolution(answer);
+        if (!parentRef) return;
         const chain = await resolveAncestorChain(parentRef, () => live);
         if (live && chain.length > 0) setResolution({ ...answer, ancestors: chain });
       } catch {
