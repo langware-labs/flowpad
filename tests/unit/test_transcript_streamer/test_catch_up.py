@@ -1,4 +1,4 @@
-"""Startup catch-up releases what nobody reads.
+"""The full scan finds every change, reads no more than it needs, and releases what nobody reads.
 
 ``TranscriptStreamerRegistry.catch_up`` delivers a pending file's entries
 and keeps the parsed streamer only when a subscriber claimed the session.
@@ -12,9 +12,14 @@ claim anything), which is the boundary the return value crosses.
 """
 from __future__ import annotations
 
+import asyncio
 import gc
 import json
+import os
+import time
 import tracemalloc
+import types
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +27,7 @@ import pytest
 
 from flow_sdk.transcript_streamer import catch_up as catch_up_mod
 from flow_sdk.transcript_streamer.registry import TranscriptStreamerRegistry
+from tests.utils.session_status import set_status
 
 # do not increase timeout without approval
 pytestmark = pytest.mark.timeout(30)
@@ -171,11 +177,10 @@ def walk_registry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 async def test_catch_up_walk_retains_nothing_for_unowned_sessions(walk_registry) -> None:
     """Enter where the product enters: ``catch_up.full_scan`` on a fresh
-    instance (no cursor file) over sessions no process owns. The walk parses
-    them in its child process and writes their cursor rows; nothing is
-    dispatched in-process (nobody owns them), the registry is as empty as
-    before, the heap holds no parsed transcript, and a second walk on the
-    same cursors parses nothing."""
+    instance (no cursor file) over sessions no process owns. The walk writes
+    their cursor rows; nothing is dispatched (nobody owns them), the registry
+    is as empty as before, the heap holds no parsed transcript, and a second
+    walk on the same cursors parses nothing."""
     reg, settings = walk_registry
     delivered = {"files": 0, "entries": 0}
 
@@ -232,3 +237,161 @@ async def test_catch_up_walk_retains_nothing_for_unowned_sessions(walk_registry)
     finally:
         del reg.catch_up
     assert calls["n"] == 0
+
+
+@pytest.fixture
+def fine_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A filesystem with a fine clock. Not a perfect one: Linux stamps a folder from its tick clock (up to 10 ms),
+    so a folder changed in the tick a pass started keeps the stamp that pass saw."""
+    monkeypatch.setattr(catch_up_mod, "_COARSE_MTIME_NS", 20_000_000, raising=False)
+
+
+@pytest.fixture
+def coarse_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A filesystem that keeps times in steps of 2 s: two changes in one step leave one stamp."""
+    real = os.stat
+
+    class Coarse:
+        def __init__(self, st: os.stat_result) -> None:
+            self._st = st
+
+        def __getattr__(self, name: str) -> Any:
+            value = getattr(self._st, name)
+            return value // 2_000_000_000 * 2_000_000_000 if name.endswith("time_ns") else value
+
+    monkeypatch.setattr(os, "stat", lambda *a, **k: Coarse(real(*a, **k)))
+
+
+async def test_a_pass_with_no_change_lists_no_folder(walk_registry, fine_clock, monkeypatch) -> None:
+    """Folders that did not change are not listed again, whatever their number."""
+    reg, settings = walk_registry
+    for i in range(5):
+        _write_session(settings.claude_projects_dir / f"p{i}" / f"{uuid.uuid4()}.jsonl", str(uuid.uuid4()), turns=1)
+        (settings.claude_projects_dir / f"p{i}" / "memory").mkdir()
+    # A minute later: every folder has settled.
+    later = time.time_ns() + 60_000_000_000
+    monkeypatch.setattr(catch_up_mod, "time", types.SimpleNamespace(time_ns=lambda: later))
+    await catch_up_mod.full_scan()
+
+    listed: list[str] = []
+    real = os.scandir
+    monkeypatch.setattr(os, "scandir", lambda path: (listed.append(str(path)), real(path))[1])
+    await catch_up_mod.full_scan()
+    assert listed == []
+
+
+@pytest.mark.parametrize("clock", ["fine_clock", "coarse_clock"])
+async def test_no_change_is_missed_in_a_known_folder(walk_registry, request, clock: str) -> None:
+    """After each kind of change one pass leaves nothing ahead of its cursor."""
+    request.getfixturevalue(clock)
+    reg, settings = walk_registry
+    root = settings.claude_projects_dir
+    first = root / "p" / f"{uuid.uuid4()}.jsonl"
+    _write_session(first, first.stem, turns=1)
+    nested = root / "p" / first.stem / "subagents" / "agent-1.jsonl"
+
+    def grow() -> None:
+        with first.open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"type": "user", "sessionId": first.stem}) + "\n")
+
+    changes = {
+        "first pass": lambda: None,
+        "a file grows": grow,
+        "a new file": lambda: _write_session(root / "p" / "new.jsonl", "s-new", turns=1),
+        "a new folder two levels down": lambda: _write_session(nested, first.stem, turns=1),
+        "a new file in it": lambda: _write_session(nested.with_name("agent-2.jsonl"), first.stem, turns=1),
+        "a renamed file": lambda: (root / "p" / "new.jsonl").rename(root / "p" / "renamed.jsonl"),
+        "a renamed folder": lambda: (root / "p").rename(root / "q"),
+        "a deleted file": lambda: (root / "q" / "renamed.jsonl").unlink(),
+    }
+    for change, apply in changes.items():
+        apply()
+        await catch_up_mod.full_scan()
+        pending = [p for p in root.rglob("*.jsonl") if reg.needs_catch_up(p)]
+        assert pending == [], change
+
+
+async def test_a_changed_file_is_read_only_to_the_line_that_names_its_session(walk_registry, monkeypatch) -> None:
+    """Whose file it is stands in its first lines; a file nobody owns is read no further."""
+    from flow_sdk.transcript_analyzer.transcript import AgentTranscriptFile
+
+    async def no_child(*_a: Any, **_k: Any) -> None:
+        raise OSError("this test counts what the server itself reads")
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", no_child)
+    reg, settings = walk_registry
+    jsonl = settings.claude_projects_dir / "p" / f"{uuid.uuid4()}.jsonl"
+    _write_session(jsonl, jsonl.stem, turns=50)
+    read: list[int] = []
+    real = AgentTranscriptFile._feed_line
+    monkeypatch.setattr(AgentTranscriptFile, "_feed_line", lambda self, raw: (read.append(len(raw)), real(self, raw))[1])
+
+    await catch_up_mod.full_scan()
+    assert not reg.needs_catch_up(jsonl)
+    assert len(read) == 1
+
+
+@pytest.mark.parametrize("no_id", [None, ""])
+async def test_owned_and_adoptable_files_take_the_live_path(walk_registry, no_id: str | None) -> None:
+    """A Claude session a process row owns and a codex rollout an id-less running
+    codex process could adopt are dispatched, the claimed one retained; a session
+    nobody owns only gets its cursor row and is never dispatched."""
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.agentic_process import session_status as ss
+    from flow_sdk.flowpad_types.enums import WorkerType
+
+    reg, settings = walk_registry
+    owned_sid = str(uuid.uuid4())
+    owned = settings.claude_projects_dir / "a" / f"{owned_sid}.jsonl"
+    loose = settings.claude_projects_dir / "b" / f"{uuid.uuid4()}.jsonl"
+    codex = settings.codex_sessions_dir / "2026" / "03" / "11" / "rollout-2026-03-11T15-02-01-y.jsonl"
+    _write_session(owned, owned_sid, turns=2)
+    _write_session(loose, loose.stem, turns=2)
+    codex.parent.mkdir(parents=True)
+    codex.write_text(json.dumps({"timestamp": "2026-03-11T15:02:01.000Z", "type": "session_meta",
+                                 "payload": {"id": str(uuid.uuid4()), "cwd": "/repo"}}) + "\n", encoding="utf-8")
+    dispatched: list[Path] = []
+
+    async def probe(sid: str, path: Path, _entries: list[Any]) -> bool:
+        dispatched.append(path)
+        return sid == owned_sid
+
+    reg.subscribe("probe", probe)
+    owner = AgenticProcess(id=str(uuid.uuid4()), session_id=owned_sid, worker_type=WorkerType.CLAUDE_CODE)
+    adopter = AgenticProcess(id=str(uuid.uuid4()), session_id=no_id, worker_type=WorkerType.CODEX)
+    set_status(adopter, ss.READY)
+    await owner.save(notify=False)
+    await adopter.save(notify=False)
+    before = len(reg)
+    try:
+        await catch_up_mod.full_scan()
+        kept = reg.get_streamer_by_path(owned) is not None
+        retained = len(reg) - before
+    finally:
+        await owner.delete()
+        await adopter.delete()
+        reg.remove_by_path(owned)
+
+    assert set(dispatched) == {owned, codex}
+    assert all(not reg.needs_catch_up(p) for p in (owned, loose, codex))
+    assert kept and retained == 1  # the adoptable one was dispatched, not claimed
+
+
+async def test_a_failed_owner_lookup_leaves_the_files_for_the_next_pass(walk_registry, monkeypatch) -> None:
+    """Not knowing the owner is not the same as having none: no cursor moves, so nothing is lost."""
+    from flow_sdk.builtin.agentic_process import AgenticProcess
+
+    reg, settings = walk_registry
+    jsonl = settings.claude_projects_dir / "p" / f"{uuid.uuid4()}.jsonl"
+    _write_session(jsonl, jsonl.stem, turns=1)
+
+    async def locked(*_a: Any, **_k: Any) -> None:
+        raise RuntimeError("database is locked")
+
+    with monkeypatch.context() as m:
+        m.setattr(AgenticProcess, "local_rows", locked)
+        await catch_up_mod.full_scan()
+    assert reg.needs_catch_up(jsonl)
+
+    await catch_up_mod.full_scan()
+    assert not reg.needs_catch_up(jsonl)

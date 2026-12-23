@@ -5,6 +5,7 @@
  *
  *     starting · working · waiting.question · waiting.plan
  *     ready · ready.done · ready.goal · ready.interrupted · ready.background
+ *     ready.interrupted.<cause>   what cut the turn: user · app_closed · process_closed
  *     error.turn.<reason>   the last turn failed; the worker is fine (re-prompt)
  *     error.<launch code>   the session is down (fix, then restart)
  *     error.crashed
@@ -45,7 +46,7 @@ export interface StatusCarrier {
 const ERROR_TURN = 'error.turn';
 /** "Requiring your action" — only what the person must act on. `ready.background` (the session's own
  *  work still runs) stays out; see `_UNREVIEWED` in session_status.py. */
-const UNREVIEWED = new Set<string>([SessionStatus.READY_DONE, SessionStatus.READY_GOAL, SessionStatus.READY_INTERRUPTED]);
+const UNREVIEWED = new Set<string>([SessionStatus.READY_DONE, SessionStatus.READY_GOAL]);
 
 function statusOf(s: StatusCarrier | string | null | undefined): string {
   return (typeof s === 'string' ? s : s?.status) || SessionStatus.CLOSED;
@@ -59,10 +60,24 @@ export function statusFamily(s: StatusCarrier | string | null | undefined): Sess
   return statusOf(s).split('.', 1)[0] as SessionStatusFamily;
 }
 
+/** What *table* says of a status, or of the closest status above it: `error.turn.limit`, `error.turn`, `error`. */
+export function forStatus<T>(table: Record<string, T>, status: string): T | undefined {
+  for (let key = status; key; key = key.slice(0, Math.max(0, key.lastIndexOf('.')))) {
+    if (table[key] !== undefined) return table[key];
+  }
+  return undefined;
+}
+
 /** The last turn failed and the worker is still usable. */
 export function isTurnError(s: StatusCarrier | string | null | undefined): boolean {
   const status = statusOf(s);
   return status === ERROR_TURN || status.startsWith(`${ERROR_TURN}.`);
+}
+
+/** The last turn was cut before it finished, whatever cut it. */
+export function isInterrupted(s: StatusCarrier | string | null | undefined): boolean {
+  const status = statusOf(s);
+  return status === SessionStatus.READY_INTERRUPTED || status.startsWith(`${SessionStatus.READY_INTERRUPTED}.`);
 }
 
 /** The session itself is down: a launch failure or a crash. */
@@ -78,7 +93,7 @@ export function isWorking(s: StatusCarrier | string | null | undefined): boolean
 /** The session waits for its person (before the `dismissed` flag is applied). */
 export function needsYou(s: StatusCarrier | string | null | undefined): boolean {
   const fam = statusFamily(s);
-  return fam === 'waiting' || fam === 'error' || UNREVIEWED.has(statusOf(s));
+  return fam === 'waiting' || fam === 'error' || UNREVIEWED.has(statusOf(s)) || isInterrupted(s);
 }
 
 /** No worker is left and none is coming: closed, or the session itself failed. */

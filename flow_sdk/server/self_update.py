@@ -32,6 +32,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from flow_sdk.schema.data_spec.returned_value_spec import CliResult
 from importlib import metadata
 
+from flow_sdk import log_writer
 from flow_sdk.utils.semver import string2semver
 
 logger = logging.getLogger(__name__)
@@ -396,6 +397,7 @@ def schedule_restart(delay: float = 1.0) -> None:
     def _exit() -> None:
         time.sleep(delay)
         logger.info("[self-update] exiting for monitor restart")
+        log_writer.finish()
         os._exit(0)
 
     threading.Thread(target=_exit, daemon=True).start()

@@ -21,12 +21,17 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.data_source import DataSource, SourceStatus
 from flow_sdk.ingest.health import SourceHealth
 
 NOW = datetime(2026, 7, 31, 12, 0, 0, tzinfo=timezone.utc)
+
+POLL_DEADLINE_SECONDS = 5
+POLL_STEP_SECONDS = 0.02
 
 
 async def _source(**kw) -> DataSource:
@@ -73,6 +78,30 @@ class TestRequestPoll:
         assert src.next_poll_at is None
         out = await src.request_poll_action()
         assert out.data["status"] == "due"
+
+    @pytest.mark.asyncio
+    @pytest.mark.timeout(30)  # do not increase timeout without approval
+    async def test_a_refresh_on_an_older_copy_takes_nothing_back_and_a_second_one_writes_nothing(self):
+        """Every view asks on its own copy, and a poll may end between that copy's read and the request's write."""
+        src = await _source()
+        src.schedule_next(NOW)
+        await src.save()
+        first, second = [await DataSource.get_by_id(str(src.id)) for _ in range(2)]
+        src.cursor, src.health = "read up to here", SourceHealth.OK.value
+        await src.save_runtime()
+
+        await first.request_poll_action()
+        stored = await DataSource.get_by_id(str(src.id))
+        assert (stored.next_poll_at, stored.cursor, stored.health) == (None, "read up to here", SourceHealth.OK.value)
+
+        written: list[str] = []
+        record = lambda conn, cursor, statement, *_: written.append(statement)  # noqa: E731
+        event.listen(Engine, "before_cursor_execute", record)
+        try:
+            assert (await second.request_poll_action()).data["status"] == "due"
+        finally:
+            event.remove(Engine, "before_cursor_execute", record)
+        assert not [s for s in written if s.startswith(("BEGIN", "UPDATE"))], "the source was due already"
 
     @pytest.mark.asyncio
     @pytest.mark.timeout(30)  # do not increase timeout without approval
@@ -249,16 +278,18 @@ class TestAttentionFastLane:
         monkeypatch.setattr(poller, "_run_poll", _fake_run_poll)
         first = await _source(provider="telegram", config={}, account_key=f"@bot-{uuid.uuid4().hex[:8]}")
         await first.request_poll_action()
+        t0 = _time.monotonic()
+        while not polled and _time.monotonic() - t0 < POLL_DEADLINE_SECONDS:
+            await asyncio.sleep(POLL_STEP_SECONDS)
         # The loop has now read the schedule and is waiting on it: the only
         # edge it knows is `first`'s next round, a full cadence away.
-        await asyncio.sleep(0.2)
         assert polled == [str(first.id)], "the armed source is polled once up front"
 
         second = await _source(provider="telegram", config={}, account_key=f"@bot-{uuid.uuid4().hex[:8]}")
         t0 = _time.monotonic()
         await second.request_poll_action()
-        while str(second.id) not in polled and _time.monotonic() - t0 < 5:
-            await asyncio.sleep(0.02)
+        while str(second.id) not in polled and _time.monotonic() - t0 < POLL_DEADLINE_SECONDS:
+            await asyncio.sleep(POLL_STEP_SECONDS)
 
         waited = _time.monotonic() - t0
         assert str(second.id) in polled, f"never polled; waited {waited:.2f}s"

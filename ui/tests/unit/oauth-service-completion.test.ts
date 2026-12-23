@@ -73,6 +73,22 @@ describe('OAuthService terminal completion', () => {
     );
   });
 
+  it('says which of the provider’s sign-ins finished, as the backend resolved it, and who asked', async () => {
+    vi.spyOn(dataManager, 'callAction').mockResolvedValue({
+      status: OAuthStatus.SUCCESS,
+      oauth_request_id: 'adopted-grant',
+      group: 'drive',
+    });
+    const test = vi.spyOn(service, 'test').mockResolvedValue({ ok: true });
+    const emitted = vi.spyOn(dataManager, 'emit');
+    await service.connect('google', undefined, undefined, { source: 'a-drive-source', requester: 'screen-1' });
+    expect(test).toHaveBeenCalledWith('google', undefined, 'drive');
+    expect(emitted).toHaveBeenCalledWith(
+      OAuthEventType.OAUTH_FLOW_COMPLETE,
+      expect.objectContaining({ provider: 'google', group: 'drive', requester: 'screen-1' }),
+    );
+  });
+
   it('presents a provider code handoff and submits it in the request body', async () => {
     const call = vi.spyOn(dataManager, 'callAction').mockResolvedValue({
       kind: 'manual',

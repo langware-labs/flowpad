@@ -51,5 +51,9 @@ def close(
     )
     if not tab_id:
         fail(ExitCode.NOT_FOUND, "NO_TAB", "this session is not open as a tab")
-    post_graph_json(graph_url(port, f"tab/{tab_id}/close"), {}, on_error=server_error)
+    preview = post_graph_json(graph_url(port, "tab/close_preview"), {"tab_ids": [tab_id]}, on_error=server_error)
+    # The workspace may also host live terminals. The ask covers this process alone.
+    own = {tab_id: row["generation"] for row in preview["running"] if row["tab_id"] == tab_id}
+    decision = {"disposition": "stop", "confirmed": own} if own else {"disposition": "hide"}
+    post_graph_json(graph_url(port, f"tab/{tab_id}/close"), decision, on_error=server_error)
     ok({"closed": tab_id})

@@ -16,13 +16,15 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Awaitable, Callable
 
 from flow_sdk import toplog
 from flow_sdk.builtin.agentic_process import session_status as ss
 from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp
 from flow_sdk.transcript_streamer.registry import transcript_streamer_registry
+from flow_sdk.utils.shared_walk import shared_walks
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process import AgenticProcess
@@ -50,39 +52,68 @@ def _ahead(row: "AgenticProcess") -> Path | None:
     return path if path is not None and transcript_streamer_registry.needs_catch_up(path) else None
 
 
+def _adoption(row: "AgenticProcess", worker_pid: int | None) -> Callable[[], Awaitable[object]] | None:
+    """How the process follows its worker to a session it does not name yet, else None."""
+    if row.session_id:
+        # A harness that moved its worker to another session id (claude: a resume under another
+        # account, a typed ``/branch``) says so itself; the process follows.
+        report = getattr(row.driver, "live_session_id", None)
+        live = report(worker_pid) if report is not None and worker_pid else None
+        return row.adopt_live_session if live and live != row.session_id else None
+    # A harness that mints its session id after launch (codex, opencode) has no file to look at
+    # until the process adopts it; its driver finds it.
+    found = None if row.shell_mode else row.transcript
+    return partial(row.adopt_discovered_session, found) if found is not None and found.session_id else None
+
+
+def _look(rows: "list[AgenticProcess]", worker_pids: dict[str, int | None]) -> list[tuple]:
+    """``(row, adopt, path)`` per session with something new on disk: a session to adopt, a
+    transcript that is ahead."""
+    news = []
+    with shared_walks():
+        for row in rows:
+            try:
+                adopt, path = _adoption(row, worker_pids.get(row.shell_id)), _ahead(row)
+            except Exception:
+                _log.exception("transcript fast scan: process %s failed", row.id)
+                continue
+            if adopt is not None or path is not None:
+                news.append((row, adopt, path))
+    return news
+
+
 _task: asyncio.Task | None = None
 
 
 async def fast_scan() -> int:
     """Route every live session's transcript that is ahead of its cursor. Returns how many were routed."""
     from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415 -- cycle
+    from flow_sdk.builtin.shell import Shell  # noqa: PLC0415 -- cycle
 
     started = time.monotonic()
     rows = await AgenticProcess.local_rows(entities_filter=_can_be_writing())
-    routed = 0
-    for row in rows:
+    worker_pids = {shell["id"]: shell["worker_pid"] for shell in await Shell.get_all_rows(["worker_pid"])}
+    routed: set[Path] = set()  # two processes can resolve to one file
+    # Off the loop, one job for all of them: a driver may rebuild its transcript to answer
+    # (opencode), and each return to a loop that runs late waits for it, so a job per session makes
+    # a pass last as many times that as there are sessions.
+    for row, adopt, path in await asyncio.to_thread(_look, rows, worker_pids):
         try:
-            # A harness that mints its session id after launch (codex, opencode) has no file to
-            # look at until the process adopts it; its driver finds it.
-            if not row.session_id and not row.shell_mode:
-                await row.adopt_discovered_session()
-            elif row.session_id:
-                # A harness that moved its worker to another session id (claude: a resume under
-                # another account, a typed ``/branch``) says so itself; the process follows.
-                await row.adopt_live_session()
-            # Off the loop: a driver may rebuild its transcript to answer (opencode), and the
-            # comparison is a stat.
-            path = await asyncio.to_thread(_ahead, row)
-            if path is None:
+            if adopt is not None:
+                session_id = row.session_id
+                await adopt()
+                if row.session_id != session_id:  # another session, another file
+                    path = await asyncio.to_thread(_ahead, row)
+            if path is None or path in routed:
                 continue
             await transcript_streamer_registry.notify_change(path)
-            routed += 1
+            routed.add(path)
         except Exception:
             _log.exception("transcript fast scan: process %s failed", row.id)
     if routed:
-        toplog.log("pty", "transcript_fast_scan live=%s routed=%s ms=%.0f", len(rows), routed,
+        toplog.log("pty", "transcript_fast_scan live=%s routed=%s ms=%.0f", len(rows), len(routed),
                    (time.monotonic() - started) * 1000)
-    return routed
+    return len(routed)
 
 
 async def _loop() -> None:

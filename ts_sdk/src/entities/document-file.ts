@@ -2,9 +2,9 @@ import { APIEntity, registerEntity } from '../APIEntity';
 import { DockPointerData } from '../models/DockPointer';
 
 /**
- * DocumentFile entity — a read-only `.docx` / `.txt` file inside a docs folder,
- * listed with the markdown Documents. `asset_ref` is the file; the preview
- * reads it (`format` "docx" | "txt" picks the renderer). Never written.
+ * DocumentFile entity — a `.docx` / `.txt` file inside a docs folder,
+ * listed with the markdown Documents. `asset_ref` is the file;
+ * `format` picks what opens it: the Word editor ("docx") or a text view ("txt").
  */
 @registerEntity
 export class DocumentFile extends APIEntity<DocumentFile> {
@@ -23,7 +23,7 @@ export class DocumentFile extends APIEntity<DocumentFile> {
     this.format = entity.format;
   }
 
-  /** Default open target: the read-only preview (URL-first target). */
+  /** Default open target: the document itself (URL-first target). */
   override get dockPointer(): DockPointerData {
     return this.assetEditorPointer() ?? this.defaultDockPointer;
   }

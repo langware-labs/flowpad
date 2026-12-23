@@ -134,6 +134,23 @@ class _Slot:
 _FLOW_CAPACITY = 256
 _flows: "OrderedDict[str, _Slot]" = OrderedDict()
 
+#: Called with ``(provider, group)`` once a sign-in succeeds — how what waits on a connection (a data source in
+#: setup) hears it, without this layer knowing who waits. Run in the background; a failing one is logged.
+_connected: list[Callable[[str, str], Awaitable[None]]] = []
+_running: set[asyncio.Task] = set()
+
+
+def on_connected(listener: Callable[[str, str], Awaitable[None]]) -> Callable[[str, str], Awaitable[None]]:
+    _connected.append(listener)
+    return listener
+
+
+async def _tell(listener: Callable[[str, str], Awaitable[None]], provider: str, group: str) -> None:
+    try:
+        await listener(provider, group)
+    except Exception:  # noqa: BLE001 — one listener never stops the sign-in or the others
+        logger.warning("[auth-flow] a listener failed after %s connected", provider, exc_info=True)
+
 
 def _evict() -> None:
     while len(_flows) >= _FLOW_CAPACITY:
@@ -219,6 +236,11 @@ async def finish_flow(flow_id: str, result: AuthFlowResult) -> bool:
     connection_id = slot.flow.initiator_connection_id
     if connection_id:
         await _send_to_connection(connection_id, _message_for(flow_id, result))
+    if result.status == AuthFlowStatus.SUCCESS:
+        for listener in _connected:
+            task = asyncio.create_task(_tell(listener, result.provider, slot.flow.group))
+            _running.add(task)
+            task.add_done_callback(_running.discard)
     logger.info(
         "[auth-flow] %s %s ended %s (delivered=%s)", slot.flow.kind, result.provider, result.status, slot.delivered
     )

@@ -57,6 +57,7 @@ SHAPE_PACKAGES = (
     "flow_sdk.server",
     "flow_sdk.sources",
     "flow_sdk.stream_inbox",
+    "flow_sdk.transcript_analyzer",
 )
 
 

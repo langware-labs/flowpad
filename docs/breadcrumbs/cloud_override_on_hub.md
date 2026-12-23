@@ -1,8 +1,10 @@
 ---
-title: "A cloud deployment's own settings are saved on the hub"
+id: 41bd5513-5f2f-455c-a995-4f276dd9cdcb
+title: A cloud deployment's own settings are saved on the hub
 tags:
 - breadcrumb.test.cloud_override_on_hub.rules
-description: "Change and Reset on a hub-held deployment go through the hub; the local row only follows its answer."
+description: Change and Reset on a hub-held deployment go through the hub; the local
+  row only follows its answer.
 ---
 # A cloud deployment's own settings are saved on the hub
 

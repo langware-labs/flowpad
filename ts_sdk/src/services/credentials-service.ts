@@ -68,6 +68,14 @@ export interface CredentialVarStatus {
   shadowed_by: string | null;
 }
 
+/** `SignInVerdictSpec`: which sign-in method of a Credential is met; else what the one to offer lacks. */
+export interface SignInVerdict {
+  method: string;
+  met: boolean;
+  missing: string[];
+  connection?: { provider: string; group?: string; scopes?: string[] } | null;
+}
+
 export interface CredentialStatusRow {
   typeid: string;
   name: string;
@@ -87,23 +95,32 @@ export interface CredentialStatusRow {
   /** Where that deployment keeps this credential; `mixed` when its variables are split. */
   value_store: CredentialValueStore;
   lm_provider: string;
-  /** `env` (values are variables) or `oauth` (a provider's grant, held by the connection). */
-  kind?: CredentialKind;
-  /** oauth: the connection provider, the scopes the project needs, and those the held grant does not cover. */
-  provider?: string;
-  scopes?: string[];
-  missing_scopes?: string[];
-  /** `partial`: some values / a grant missing scopes; `needs_reauth`: oauth, the grant went stale. */
-  state: 'connected' | 'partial' | 'missing' | 'needs_reauth';
+  /** `partial`: some values are missing. */
+  state: 'connected' | 'partial' | 'missing';
   vars: CredentialVarStatus[];
   /** The ONE_OF way set up on this machine (the credential row's `setup_choice`); empty when none is chosen. */
   setup_choice?: string;
   /** `ONE_OF`: how each way of several variables is offered, by way name (`CredentialSpec.ways`). */
   ways?: Record<string, CredentialWay>;
+  /** A Credential with sign-in methods: the method met, else the one to offer and what it lacks. Worked out
+   *  by the backend (`satisfied_method`); a screen shows it, never recomputes it. */
+  signin?: SignInVerdict | null;
+  /** Its sign-in methods, one card each, the recommended one first (`CredentialMethodSpec`). */
+  methods?: CredentialMethod[];
   /** The credential declares a `test` (Test runs it; without one, Test asks an agent to write it). */
   has_test?: boolean;
   /** The last test run on this machine; absent = never tested here. */
   test_result?: CredentialTestResult | null;
+}
+
+/** One sign-in method of a Credential: values it is given by, or a connection to sign in to. */
+export interface CredentialMethod {
+  name: string;
+  label: string;
+  hint: string;
+  vars: string[];
+  connection?: { provider: string; group?: string; scopes?: string[] } | null;
+  recommended: boolean;
 }
 
 /** A credential test's answer — value-free. `untested`: it declares no test. */
@@ -115,8 +132,6 @@ export interface CredentialTestResult {
 
 /** What `credentials/test` answers: the result, and whether the credential declares a test at all. */
 export type CredentialTestAnswer = CredentialTestResult & { has_test: boolean };
-
-export type CredentialKind = 'env' | 'oauth';
 
 export interface DetectedEnvKey {
   key: string;
@@ -156,6 +171,16 @@ export interface CredentialDeployment {
   this_computer: boolean;
 }
 
+/** A `credential.json` that is not read: where it is and why. */
+export interface CredentialFileRefused {
+  name: string;
+  path: string;
+  scope: string;
+  reason: string;
+  /** The file keeps a sign-in as a Credential: Rewrite removes it (the project's own moves to its flow.json). */
+  signin?: boolean;
+}
+
 export interface CredentialsStatus {
   project_id: string | null;
   /** The deployment this status was read for, and its environment. */
@@ -165,6 +190,8 @@ export interface CredentialsStatus {
   deployments: CredentialDeployment[];
   vault_enabled: boolean;
   credentials: CredentialStatusRow[];
+  /** Credential files in scope that are not read, each with a Rewrite (`CredentialFileRefusedSpec`). */
+  refused?: CredentialFileRefused[];
   files: CredentialScopeFile[];
   /** The project's vault names (`secret_vaults` in project_manifest.json) — where a teammate's
    *  values are published and fetched. Empty: none. */
@@ -502,6 +529,13 @@ export class CredentialsService {
     const action = this.action('values', 'POST');
     action.bodyParameters = deploymentId ? { typeid, values, deployment_id: deploymentId } : { typeid, values };
     return dataManager.callAction<unknown, CredentialSaved>(action);
+  }
+
+  /** Write a refused `credential.json` as it is written today; its variables and values are untouched. */
+  async rewrite(name: string, projectId?: string | null): Promise<CredentialFileRefused> {
+    const action = this.action('rewrite', 'POST');
+    action.bodyParameters = { name, project_id: projectId ?? null };
+    return dataManager.callAction<unknown, CredentialFileRefused>(action);
   }
 
   /** Copy this computer's values into a deployment's store — for a cloud deployment the hub, which

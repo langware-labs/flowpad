@@ -589,6 +589,12 @@ async def test_registering_without_a_port_yields_a_served_app(bootstrapped_clien
     assert data["shown"]["runtime"] == "served"
     assert "port" not in data["shown"]
 
+    # `flow show entity artifact-<id>` shows the same app, not an entity with no editor.
+    from flow_sdk.core.display_target import resolve_display_target
+
+    by_typeid = await resolve_display_target(typeid=data["shown"]["typeid"])
+    assert (by_typeid["kind"], by_typeid["runtime"]) == ("app", "served")
+
 
 @pytest.mark.asyncio
 async def test_a_malformed_port_is_still_rejected(bootstrapped_client, user, tmp_path):

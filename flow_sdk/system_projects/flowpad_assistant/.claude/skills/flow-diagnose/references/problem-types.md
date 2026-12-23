@@ -104,7 +104,8 @@ Follow **Step 3b** of SKILL.md. The proof is the rows and which version made the
 * Slow where: everywhere, one screen, one terminal, one project? Since when?
 * What grows with use: open terminals and sessions, the size of `flowpad.db` and the logs, projects with huge folders,
   runs in the background.
-* The server log at that time: `loop_stall`, requests that took seconds, work that repeats every few seconds.
+* The server log at that time: `loop_stall` (its `loop resumed after` line says where the time went, the largest part
+  first), requests that took seconds, work that repeats every few seconds.
 * CPU and memory now count only if it is slow **now**. Name the program that uses them.
 
 ### G. Design, wording or a request

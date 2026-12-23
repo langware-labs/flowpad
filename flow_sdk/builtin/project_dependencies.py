@@ -216,6 +216,37 @@ def _checkout_for(origin: Any, cached: Optional[str]) -> Optional[Path]:
     return None
 
 
+def _clone_slot(origin: Any) -> tuple[Path, bool]:
+    """Where a clone of ``origin`` belongs, and whether it is already there with no project
+    registered on it yet — which :func:`_checkout_for` cannot see."""
+    target = origin.next_clone_target()
+    return target, target.exists() and origin.matches_checkout(target, require_branch=True)
+
+
+def local_folder(dep: FlowDependency, base: Path) -> Optional[Path]:
+    """Where ``dep``, declared in the ``flow.json`` under ``base``, already is on this computer, or
+    ``None``. Reads disk only: nothing is fetched or linked and no database is asked, so an entry
+    named by id (``hub:``, a TypeId) is ``None``."""
+    source = dep.parsed
+    if source.kind == "file":
+        found: Optional[Path] = expand_file_target(source.target, base=base)
+    elif source.kind == "git":
+        from flow_sdk.fs_store.origin.git_origin import GitOrigin  # noqa: PLC0415
+
+        origin = GitOrigin.from_url(source.target, branch=source.branch, rel_path=dep.path)
+        if origin is None:
+            return None
+        found = _checkout_for(origin, None)
+        if found is None:
+            target, here = _clone_slot(origin)
+            found = target if here else None
+    else:
+        return None
+    if found is not None and dep.path != ".":
+        found = safe_join(found, dep.path)
+    return found if found is not None and found.is_dir() else None
+
+
 async def _git(dep: FlowDependency, url: str, branch: str, *, fetch: bool, update: bool, cloned: bool) -> _Found:
     import asyncio  # noqa: PLC0415
 
@@ -235,8 +266,8 @@ async def _git(dep: FlowDependency, url: str, branch: str, *, fetch: bool, updat
     made = False
     pull_error = None
     if repo is None:
-        target = await asyncio.to_thread(origin.next_clone_target)
-        if target.exists() and await asyncio.to_thread(origin.matches_checkout, target, require_branch=True):
+        target, here = await asyncio.to_thread(_clone_slot, origin)
+        if here:
             # Already here: the hub delivered it with the project (a deployed machine never clones a
             # dependency itself), or an earlier clone that no project registered yet. Adopting it
             # needs no network, so a status read finds it too.
@@ -361,7 +392,14 @@ async def _materialize(dep: FlowDependency, base: Path, *, fetch: bool, update: 
 
 
 async def _ref(
-    project: "Project", dep: FlowDependency, source: DependencySource, via: Optional[str], root: Path, *, fetch: bool, rows: dict,
+    project: "Project",
+    dep: FlowDependency,
+    source: DependencySource,
+    via: Optional[str],
+    root: Path,
+    *,
+    fetch: bool,
+    rows: dict,
     read_only: bool = False,
 ) -> _Found:
     """An id entry: resolved here, else on the hub (whose project holding it is fetched here and
@@ -373,7 +411,13 @@ async def _ref(
 
     async def fetch_project(project_id: str, path: str) -> None:
         # Index the published folder without activating sibling agent/channel definitions.
-        found = await _hub(FlowDependency(name=dep.name, source=f"hub:{project_id}", path=path), project_id, fetch=True, update=False, cloned=False)
+        found = await _hub(
+            FlowDependency(name=dep.name, source=f"hub:{project_id}", path=path),
+            project_id,
+            fetch=True,
+            update=False,
+            cloned=False,
+        )
         from flow_sdk.builtin.agentic_process.agentic_process import _index_additional_dir  # noqa: PLC0415
 
         await _index_additional_dir(found.path, read_only=True, project_id=None)
@@ -463,7 +507,9 @@ def _own_identities(root: Path, project_id: Optional[str] = None) -> set[str]:
     return out
 
 
-def declares(consumer: Path, provider: Path, *, ids: Iterable[str] = (), provider_project_id: Optional[str] = None) -> bool:
+def declares(
+    consumer: Path, provider: Path, *, ids: Iterable[str] = (), provider_project_id: Optional[str] = None
+) -> bool:
     """True when ``consumer``'s ``flow.json`` names ``provider`` -- its folder, its git origin,
     its project id, or one of ``ids`` (TypeIds of the provider's assets). Direct declarations only,
     read from the file: no network, no links, so a sync check (an indexer) can ask it."""
@@ -482,7 +528,12 @@ def declares(consumer: Path, provider: Path, *, ids: Iterable[str] = (), provide
 
 
 def undeclared_use(
-    what: str, consumer: Path, provider: Path, *, ids: Iterable[str] = (), provider_project_id: Optional[str] = None,
+    what: str,
+    consumer: Path,
+    provider: Path,
+    *,
+    ids: Iterable[str] = (),
+    provider_project_id: Optional[str] = None,
 ) -> Optional[str]:
     """The warning for ``consumer`` using ``what`` from another project it does not declare, else ``None``.
 
@@ -499,7 +550,10 @@ def undeclared_use(
 
 def _links(project: "Project") -> dict[str, dict]:
     """The project's folder links: typeid → sidecar."""
-    return {str(tid): dict(project.get_context_entry_data(tid) or {}) for tid in project.context_of_type("folder", bucket="both")}
+    return {
+        str(tid): dict(project.get_context_entry_data(tid) or {})
+        for tid in project.context_of_type("folder", bucket="both")
+    }
 
 
 _LOCAL_KEY = "local_packages"
@@ -512,8 +566,15 @@ def local_packages(project_id: str) -> list[FlowDependency]:
 
     table = read_project_device_state(project_id).get(_LOCAL_KEY) or {}
     return [
-        FlowDependency(name=name, source=entry["source"], path=entry.get("path", "."), required=False, local=True,
-                       label=entry.get("label"), description=entry.get("description"))
+        FlowDependency(
+            name=name,
+            source=entry["source"],
+            path=entry.get("path", "."),
+            required=False,
+            local=True,
+            label=entry.get("label"),
+            description=entry.get("description"),
+        )
         for name, entry in table.items()
     ]
 
@@ -581,7 +642,13 @@ async def _from_link(project: "Project", dep: FlowDependency, via: Optional[str]
     folder = await Folder.get_by_id(TypeId(tid).id)
     if folder is None:
         return None
-    return _Found(folder, data["path"], str(data.get("origin_kind") or "local"), bool(data.get("read_only")), bool(data.get("cloned")))
+    return _Found(
+        folder,
+        data["path"],
+        str(data.get("origin_kind") or "local"),
+        bool(data.get("read_only")),
+        bool(data.get("cloned")),
+    )
 
 
 def safe_name(raw: str) -> str:
@@ -663,8 +730,13 @@ async def describe_dependency(state: DependencyState, *, provider: Optional["Pro
     provider = provider or await dependency_project(state)
     if provider is None:
         return state
-    return state.model_copy(update={"project_id": str(provider.id), "home_page": await provider.resolve_home_page_typeid(),
-                                    "lifecycle": load_state(str(provider.id))})
+    return state.model_copy(
+        update={
+            "project_id": str(provider.id),
+            "home_page": await provider.resolve_home_page_typeid(),
+            "lifecycle": load_state(str(provider.id)),
+        }
+    )
 
 
 async def load_dependency(state: DependencyState, *, approved: bool = False) -> DependencyState:
@@ -719,8 +791,11 @@ async def check_updates(project: "Project") -> list[DependencyState]:
     states = await resolve(project, fetch=False)
 
     async def fetched(state: DependencyState) -> DependencyState:
-        if not (state.state == "ready" and state.local_path
-                and _takes_updates(state, cloned=_was_cloned(project, state.name, state.via))):
+        if not (
+            state.state == "ready"
+            and state.local_path
+            and _takes_updates(state, cloned=_was_cloned(project, state.name, state.via))
+        ):
             return state
         status = await (await GitRepo.local(state.local_path)).fetch()
         if status.error:
@@ -769,8 +844,17 @@ def schedule_add(project: "Project", name: str, *, install: Iterable[str] = ()) 
 
 
 async def _resolve(
-    project: "Project", root: Path, *, fetch: bool, install: Iterable[str], update: bool, index: bool,
-    read_only: bool = False, asset: Optional[str] = None, declarations: Optional[AssetFlowJsonSpec] = None,
+    project: "Project",
+    root: Path,
+    *,
+    fetch: bool,
+    install: Iterable[str],
+    update: bool,
+    index: bool,
+    read_only: bool = False,
+    local: bool = False,
+    asset: Optional[str] = None,
+    declarations: Optional[AssetFlowJsonSpec] = None,
     declarers: Optional[list[DependencyDeclarer]] = None,
     own_entries: Optional[list[tuple[str, list[FlowDependency], Optional[str], Path]]] = None,
 ) -> list[DependencyState]:
@@ -780,7 +864,7 @@ async def _resolve(
         # A broken file declares nothing — but it must not tear down what resolved before.
         return [DependencyState(name="flow.json", source="", state="invalid", reason=str(exc))]
     spec = spec or flow_json.FlowJsonSpec()
-    locals_ = [] if asset or read_only else local_packages(str(project.id))
+    locals_ = [] if asset or (read_only and not local) else local_packages(str(project.id))
     wanted_optionals = _installed_optionals(project) | set(install) | {d.name for d in locals_}
     pid, root_canon = str(project.id), canonical_posix_path(str(root))
 
@@ -789,14 +873,20 @@ async def _resolve(
     # Both read git and the project's files: off the loop, which every other request waits on.
     seen = {f"ref:{asset}"} if asset else await asyncio.to_thread(_own_identities, root, pid)
     declared_by: dict[str, str] = {}
-    rows: dict = {}   # dataset rows, read once for every value id this walk resolves
+    rows: dict = {}  # dataset rows, read once for every value id this walk resolves
     # (entry, base, own, via_path): ``own`` = declared by this project — its root file or one of its
     # own assets — so its optional entries count; a dependency's own optionals never do.
-    queue: deque[tuple[FlowDependency, Path, bool, list[str]]] = deque((d, root, True, []) for d in [*spec.entries(), *locals_])
-    own = own_entries if own_entries is not None else ([] if asset else await asyncio.to_thread(_own_asset_entries, root))
+    queue: deque[tuple[FlowDependency, Path, bool, list[str]]] = deque(
+        (d, root, True, []) for d in [*spec.entries(), *locals_]
+    )
+    own = (
+        own_entries if own_entries is not None else ([] if asset else await asyncio.to_thread(_own_asset_entries, root))
+    )
     for label, entries, problem, _folder in own:
         if problem:
-            states.append(DependencyState(name=label, source="", state="invalid", reason=problem, via=label, via_path=[label]))
+            states.append(
+                DependencyState(name=label, source="", state="invalid", reason=problem, via=label, via_path=[label])
+            )
             continue
         queue.extend((d, root, True, [label]) for d in entries)
     visited = 0
@@ -809,12 +899,26 @@ async def _resolve(
 
         def state(name: str, **kw: Any) -> DependencyState:
             return DependencyState(
-                name=dep.name, source=dep.source, required=dep.required, local=dep.local, path=dep.path, via=via, state=name,
-                via_path=list(via_path), label=dep.label, description=dep.description, **kw,
+                name=dep.name,
+                source=dep.source,
+                required=dep.required,
+                local=dep.local,
+                path=dep.path,
+                via=via,
+                state=name,
+                via_path=list(via_path),
+                label=dep.label,
+                description=dep.description,
+                **kw,
             )
 
         if via is not None and source.kind == "file":
-            states.append(state("invalid", reason=f"ignored: a file: source is honoured only in a project's own {flow_json.FLOW_JSON}"))
+            states.append(
+                state(
+                    "invalid",
+                    reason=f"ignored: a file: source is honoured only in a project's own {flow_json.FLOW_JSON}",
+                )
+            )
             continue
         if not dep.required and dep.name not in wanted_optionals:
             failed = _LAST_FAILURE.get(key)
@@ -827,9 +931,11 @@ async def _resolve(
             # Declared twice in THIS project's own file it is a mistake worth naming.
             if via is None:
                 first = declared_by.get(identity)
-                states.append(state("invalid", reason=(
-                    f"the same source as {first!r}" if first else "this is the project itself"
-                )))
+                states.append(
+                    state(
+                        "invalid", reason=(f"the same source as {first!r}" if first else "this is the project itself")
+                    )
+                )
             continue
         seen.add(identity)
         declared_by[identity] = dep.name if via is None else f"{via}/{dep.name}"
@@ -851,7 +957,9 @@ async def _resolve(
                             raise _NotReady("missing", "not on this computer yet")
                         found = _Found(None, canonical_posix_path(str(path)), "local", False)
                     else:
-                        found = await _materialize(dep, base, fetch=fetch, update=update, cloned=_was_cloned(project, dep.name, via))
+                        found = await _materialize(
+                            dep, base, fetch=fetch, update=update, cloned=_was_cloned(project, dep.name, via)
+                        )
         except _NotReady as exc:
             if fetch:
                 _LAST_FAILURE[key] = (exc.state, exc.reason)
@@ -874,15 +982,23 @@ async def _resolve(
         if found.resolved is None and is_path_under(found.path, root_canon):
             states.append(state("invalid", reason="a dependency cannot be inside the project itself"))
             continue
-        checkout = await _checkout_status(found.path) if found.path and _takes_updates(dep, cloned=found.cloned) else None
+        checkout = (
+            await _checkout_status(found.path) if found.path and _takes_updates(dep, cloned=found.cloned) else None
+        )
         behind = checkout.behind if checkout else 0
         if fetch and update:
             # The last pull's answer outlives the request: a listing (no git pull) still says why it stayed.
             _LAST_PULL_ERROR[key] = found.pull_error
-        states.append(state(
-            "ready", local_path=found.path, reason=found.note, typeid=found.resolved.typeid if found.resolved else None,
-            behind=behind, pull_error=_LAST_PULL_ERROR.get(key) if behind else None,
-        ))
+        states.append(
+            state(
+                "ready",
+                local_path=found.path,
+                reason=found.note,
+                typeid=found.resolved.typeid if found.resolved else None,
+                behind=behind,
+                pull_error=_LAST_PULL_ERROR.get(key) if behind else None,
+            )
+        )
         if found.folder is not None:
             desired[str(found.folder.typeid)] = (found.folder, _sidecar(found, dep, via, own))
         try:
@@ -890,17 +1006,30 @@ async def _resolve(
         except flow_json.FlowJsonError as exc:
             states.append(state("invalid", reason=f"{found.resolved.typeid}: {exc}"))
             continue
-        if (declarers is not None and found.resolved is not None and children
-                and all(d.asset != found.resolved.typeid for d in declarers)):
+        if (
+            declarers is not None
+            and found.resolved is not None
+            and children
+            and all(d.asset != found.resolved.typeid for d in declarers)
+        ):
             # Recorded where the asset is expanded — before its entries meet ``seen`` — so an
             # entry the walk already reached elsewhere still names this asset as a declarer.
-            declarers.append(_declarer(
-                found.resolved.typeid, child_base.name, via_path + [dep.name], children, _rel(child_base, root),
-                label=dep.label,
-            ))
+            declarers.append(
+                _declarer(
+                    found.resolved.typeid,
+                    child_base.name,
+                    via_path + [dep.name],
+                    children,
+                    _rel(child_base, root),
+                    label=dep.label,
+                )
+            )
         queue.extend((child, child_base, False, via_path + [dep.name]) for child in children)
 
-    states = [s.model_copy(update={"dismissed": True}) if is_dismissed(pid, s.name) and s.state != "ready" else s for s in states]
+    states = [
+        s.model_copy(update={"dismissed": True}) if is_dismissed(pid, s.name) and s.state != "ready" else s
+        for s in states
+    ]
     if read_only:
         return states
     # Materialize declared project providers BEFORE indexing their files. Their
@@ -918,7 +1047,11 @@ async def _resolve(
     if index:
         # A checkout that moved since it was indexed (a pull, whoever ran it) is indexed again.
         heads = dict(zip(desired, await asyncio.gather(*(_head(data["path"]) for _folder, data in desired.values()))))
-        stale = [tid for tid, (_folder, data) in desired.items() if tid in added or (heads[tid] and heads[tid] != data.get(_INDEXED_HEAD))]
+        stale = [
+            tid
+            for tid, (_folder, data) in desired.items()
+            if tid in added or (heads[tid] and heads[tid] != data.get(_INDEXED_HEAD))
+        ]
         done = await _index(project, [(desired[tid][1], heads[tid]) for tid in stale])
         for tid, ok in zip(stale, done):
             if ok and heads[tid]:
@@ -928,8 +1061,16 @@ async def _resolve(
             # References walked before indexing may now exist in the new roots.
             # Complete their links and states locally; never fetch or index twice.
             return await _resolve(
-                project, root, fetch=False, install=wanted_optionals, update=False, index=False,
-                asset=asset, declarations=declarations, declarers=declarers, own_entries=own_entries,
+                project,
+                root,
+                fetch=False,
+                install=wanted_optionals,
+                update=False,
+                index=False,
+                asset=asset,
+                declarations=declarations,
+                declarers=declarers,
+                own_entries=own_entries,
             )
     return states
 
@@ -967,18 +1108,33 @@ def _rel(folder: Path, root: Path) -> str:
 
 
 def _declarer(
-    typeid: Optional[str], name: str, via_path: list[str], entries: list[FlowDependency], path: Optional[str] = None,
-    *, label: Optional[str] = None,
+    typeid: Optional[str],
+    name: str,
+    via_path: list[str],
+    entries: list[FlowDependency],
+    path: Optional[str] = None,
+    *,
+    label: Optional[str] = None,
 ) -> DependencyDeclarer:
     from flow_sdk.dependencies.resolve import typeid_of  # noqa: PLC0415
     from flow_sdk.fs_store.type_id import TypeId  # noqa: PLC0415
 
     return DependencyDeclarer(
-        asset=typeid, name=name, type=TypeId(typeid).type if typeid else None, path=path, label=label, via_path=via_path,
-        dependencies=[DeclaredDependency(
-            key=entry.name, source=entry.source, name=entry.label or entry.name,
-            typeid=typeid_of(entry.parsed) if entry.is_ref else None,
-        ) for entry in entries],
+        asset=typeid,
+        name=name,
+        type=TypeId(typeid).type if typeid else None,
+        path=path,
+        label=label,
+        via_path=via_path,
+        dependencies=[
+            DeclaredDependency(
+                key=entry.name,
+                source=entry.source,
+                name=entry.label or entry.name,
+                typeid=typeid_of(entry.parsed) if entry.is_ref else None,
+            )
+            for entry in entries
+        ],
     )
 
 
@@ -999,7 +1155,11 @@ async def _indexed_flow_json_folders(root: Path) -> list[tuple[Path, str, str]]:
     from flow_sdk.core.entity.entity_model import Entity, PathQueryOptions  # noqa: PLC0415
     from flow_sdk.fs_store.schema_registry import SchemaRegistry  # noqa: PLC0415
 
-    types = [t for t in SchemaRegistry.get_all_types() if isinstance(getattr(SchemaRegistry.get(t), "shape", None), FolderShape)]
+    types = [
+        t
+        for t in SchemaRegistry.get_all_types()
+        if isinstance(getattr(SchemaRegistry.get(t), "shape", None), FolderShape)
+    ]
     rows = await Entity.assets_by_path(PathQueryOptions(search_dirs=[root], types=types, limit=10_000))
     out: list[tuple[Path, str, str]] = []
     for row in rows:
@@ -1037,19 +1197,33 @@ async def declarers(project: "Project") -> list[DependencyDeclarer]:
         typeids[folder.resolve()] = typeid
     out = [
         _declarer(typeids.get(folder.resolve()), folder.name, [], entries, _rel(folder, root))
-        for _label, entries, problem, folder in own if not problem and entries
+        for _label, entries, problem, folder in own
+        if not problem and entries
     ]
     states = await _resolve(
-        project, root, fetch=False, install=(), update=False, index=False, read_only=True, declarers=out, own_entries=own,
+        project,
+        root,
+        fetch=False,
+        install=(),
+        update=False,
+        index=False,
+        read_only=True,
+        declarers=out,
+        own_entries=own,
     )
     # Each entry reads the state of the dependency it names — the walk's one row for that id.
     by_typeid: dict[str, str] = {}
     for st in states:
         if st.typeid:
             by_typeid.setdefault(st.typeid, st.state)
-    return [d.model_copy(update={"dependencies": [
-        e.model_copy(update={"state": by_typeid.get(e.typeid or "")}) for e in d.dependencies
-    ]}) for d in out]
+    return [
+        d.model_copy(
+            update={
+                "dependencies": [e.model_copy(update={"state": by_typeid.get(e.typeid or "")}) for e in d.dependencies]
+            }
+        )
+        for d in out
+    ]
 
 
 async def _reconcile(project: "Project", desired: dict[str, tuple["Folder", dict]]) -> list[str]:
@@ -1100,13 +1274,15 @@ async def _index(project: "Project", linked: list[tuple[dict, Optional[str]]]) -
         # A git checkout is read, never written — the person's own included: an id saved into a
         # tracked file makes its next ``git pull`` refuse. A folder outside git may mint ids.
         checkout = provider is None and head is not None
-        done.append(await _index_additional_dir(
-            data["path"],
-            read_only=bool(data.get("read_only")) or checkout,
-            project_id=provider or str(project.id),
-            own=provider is not None,
-            prune=True,
-        ))
+        done.append(
+            await _index_additional_dir(
+                data["path"],
+                read_only=bool(data.get("read_only")) or checkout,
+                project_id=provider or str(project.id),
+                own=provider is not None,
+                prune=True,
+            )
+        )
     return done
 
 
@@ -1141,7 +1317,10 @@ async def asset_holder(project: "Project", asset: str, *, write: bool = False):
 
 
 async def inspect_dependencies(
-    project: "Project", *, asset: Optional[str] = None, sources: Iterable[str] = (),
+    project: "Project",
+    *,
+    asset: Optional[str] = None,
+    sources: Iterable[str] = (),
 ) -> list[DependencyState]:
     """Inspect the shared walk without fetching, minting folders, indexing or reconciling links."""
     if not project.fs_storage_mount_path:
@@ -1164,10 +1343,45 @@ async def inspect_dependencies(
                     raise ValueError(f"dependency name {dep.name!r} is already used")
                 declarations = declarations.with_dependency(dep)
     states = await _resolve(
-        project, Path(project.fs_storage_mount_path), fetch=False, install=(), update=False, index=False,
-        read_only=True, asset=asset, declarations=declarations,
+        project,
+        Path(project.fs_storage_mount_path),
+        fetch=False,
+        install=(),
+        update=False,
+        index=False,
+        read_only=True,
+        asset=asset,
+        declarations=declarations,
     )
     return [await describe_dependency(state) for state in states]
+
+
+async def package_folders(project: "Project") -> list[tuple[str, str]]:
+    """``(name, folder)`` of every package ``project`` uses that is on this computer: its own, one reached
+    through another package, one only this device uses. An id that names one asset (a skill, a chart) is
+    not a package. A read: nothing is fetched or linked, and a resolve that is running is not waited for."""
+    from flow_sdk.schema.data_spec.flow_json_spec import parse_id  # noqa: PLC0415
+    from flow_sdk.schema.types import EntityType  # noqa: PLC0415
+
+    root = getattr(project, "fs_storage_mount_path", None)
+    if not root:
+        return []
+    states = await _resolve(
+        project,
+        Path(root),
+        fetch=False,
+        install=(),
+        update=False,
+        index=False,
+        read_only=True,
+        local=True,
+    )
+    folders = []
+    for state in states:
+        ref = parse_id(state.typeid or "")
+        if state.state == "ready" and state.local_path and (ref is None or ref[1] == EntityType.PROJECT):
+            folders.append((state.name, state.local_path))
+    return folders
 
 
 async def source_candidates(project: "Project", *, asset: str) -> list[str]:
@@ -1233,8 +1447,14 @@ def default_name(source: str) -> str:
 
 
 async def add_to_asset(
-    project: "Project", asset: str, source: str, *, name: Optional[str] = None, label: Optional[str] = None,
-    description: Optional[str] = None, optional: bool = False,
+    project: "Project",
+    asset: str,
+    source: str,
+    *,
+    name: Optional[str] = None,
+    label: Optional[str] = None,
+    description: Optional[str] = None,
+    optional: bool = False,
 ) -> DependencyState:
     """Declare an id in the asset, reconcile the whole project, then return the scoped direct row.
 
@@ -1242,14 +1462,16 @@ async def add_to_asset(
     """
     holder = await asset_holder(project, asset, write=True)
     dep = FlowDependency(
-        name=name or safe_name(default_name(source)), source=source.strip(), required=not optional,
-        label=label or None, description=description or None,
+        name=name or safe_name(default_name(source)),
+        source=source.strip(),
+        required=not optional,
+        label=label or None,
+        description=description or None,
     )
     try:
         declarations = flow_json.read_strict(holder.declares, AssetFlowJsonSpec) or AssetFlowJsonSpec()
         identity = _identity(dep, holder.declares)
-        same = next((entry for entry in declarations.entries()
-                     if _identity(entry, holder.declares) == identity), None)
+        same = next((entry for entry in declarations.entries() if _identity(entry, holder.declares) == identity), None)
         if same:
             dep = same
         elif declarations.find(dep.name):
@@ -1273,8 +1495,11 @@ def warnings_for(project_id: str, states: list[DependencyState]) -> list[Depende
     """Required dependencies that could not be brought here and were not dismissed — what the
     open dialog lists. A transitive one counts too: the project needs what its dependencies need."""
     return [
-        s for s in states
-        if s.required and not s.dismissed and (s.state in ("missing", "unreachable", "not_found") or (s.via is None and s.state == "invalid"))
+        s
+        for s in states
+        if s.required
+        and not s.dismissed
+        and (s.state in ("missing", "unreachable", "not_found") or (s.via is None and s.state == "invalid"))
     ]
 
 

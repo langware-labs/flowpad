@@ -79,6 +79,26 @@ ProseMirror's own editable check, so nothing else stops a user editing a
 read-only document (the vibe display, any `view`-mode asset). `commit` refuses
 the write too, as defence in depth.
 
+`commit(next, from)` also takes the source the edit was made on. A card can be older than its block
+(the file was just rewritten on disk, or the YAML in the Code pane does not parse and the last good
+card is still shown); then nothing is written, the card is drawn again and `commit` answers `false`.
+Text a card writes goes through `renderers/yaml-text.ts`, which quotes what `flow` (YAML 1.1) would
+read as a boolean, a date or a number; `tests/fixtures/lw_text_contract.json` pins that both sides
+read the same text.
+
+A renderer that keeps something open or half-typed puts it in `ctx.memory`: a map that lives as long as
+the block's view, so a redraw (theme, an edit, a change on disk) finds it again. It is never written to
+the document. A field that is typed in is marked with `keepAs(field, key)` (`renderers/dom.ts`), where the
+key names what is written, not its place on the card: a redraw puts the caret back in it, and carries a
+half-typed sentence along, even when rows moved.
+
+Each edit a card makes is its own undo step. A card on screen is drawn at once when its block changes
+under it (undo, a change on disk); the 150 ms delay is for typing in the Code pane.
+
+The editor shows a file's markdown without its HTML comments and with `[[wikilinks]]` as links, and writes
+the links back. Code is exempt: a fenced block reaches the editor and the file exactly as it is written
+(`milkdown-editor/source-text.ts`).
+
 ## The renderers
 
 **`mermaid`** draws diagrams, lazily importing a heavy dependency and
@@ -100,8 +120,9 @@ were proven, what they depend on and the bound tests (refreshed from the tag ind
 **`statements`** renders the lw (langware) block of a statement doc
 ([lw.md](lw.md)) — `renderers/lw.ts`. A statements card lists each sentence with `stated` or
 `proven`; in an editable doc the sentence is click-to-edit and the typed text is written into the
-block (`renderers/lw-edit.ts`). The issues that violate the statements and the files they are about
-are extra tabs of the block (below), and so are its requirements. Everything but a sentence is written by `flow tag put`, which checks a block against
+block (`renderers/lw-edit.ts`), and so are a statement's exceptions, in a list that opens under it
+(`renderers/lw-exceptions.ts`). The issues that violate the statements and the files they are about
+are extra tabs of the block (below), and so are its requirements. Everything else is written by `flow tag put`, which checks a block against
 every other block of the project, or by hand in the Code pane. The schema (`renderers/lw-schema.ts`)
 is the TS twin of `flow_sdk/schema/data_spec/lw_spec.py`; `tests/fixtures/lw_blocks_contract.json`
 pins that the two agree on which blocks are valid. Strict like `interface`: a block that does not

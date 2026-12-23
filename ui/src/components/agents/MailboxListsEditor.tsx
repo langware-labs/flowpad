@@ -1,3 +1,4 @@
+import { SEGMENTED_ACTIVE } from '@src/components/ui/segmented';
 import { useState } from 'react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
@@ -28,7 +29,6 @@ const LISTS: Record<
 };
 
 const TAB = 'rounded-sm px-3 py-1 text-xs transition-colors';
-const TAB_ON = 'bg-accent text-primary ring-1 ring-primary/40';
 const TAB_OFF = 'text-muted-foreground hover:text-foreground';
 
 /**
@@ -84,7 +84,7 @@ export function MailboxListsEditor({
               type="button"
               role="tab"
               aria-selected={direction === d}
-              className={cn(TAB, direction === d ? TAB_ON : TAB_OFF)}
+              className={cn(TAB, direction === d ? SEGMENTED_ACTIVE : TAB_OFF)}
               onClick={() => setDirection(d)}
               data-testid={`mailbox-tab-${d}`}
             >

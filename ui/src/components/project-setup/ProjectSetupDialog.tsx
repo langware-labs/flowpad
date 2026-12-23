@@ -24,9 +24,12 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { iconForType } from '@src/components/graph-view/icons/iconRegistry';
+import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
+import { notify } from '@src/notifications';
+import { ConnectButton } from '@src/components/oauth/ConnectButton';
 import { Button } from '@src/components/ui/button';
 import { Checkbox } from '@src/components/ui/checkbox';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@src/components/ui/collapsible';
@@ -290,6 +293,7 @@ export function ProjectSetupDialog({
         }
         onUndo={() => void unskip(req)}
         onOpen={() => openRow(req)}
+        onConnected={() => void load()}
         onExplain={assistant ? (button) => explain(req, button) : undefined}
       />
     );
@@ -667,6 +671,7 @@ function RequirementRow({
   onOpen,
   onExplain,
   onDecide,
+  onConnected,
 }: {
   req: ProjectSetupRequirement;
   skipped?: boolean;
@@ -682,6 +687,8 @@ function RequirementRow({
   onExplain?: (button: HTMLElement) => void;
   /** An automation the project recommends: Enable / Disable it on this machine, in place of Skip. */
   onDecide?: (on: boolean) => void;
+  /** A sign-in row connected from its own Connect button: re-read the list. */
+  onConnected?: () => void;
 }) {
   const { t } = useLingui();
   const Icon = iconOf(req);
@@ -779,6 +786,20 @@ function RequirementRow({
               <Trans>Keep off</Trans>
             </Button>
           </>
+        )}
+        {!running && !busy && !skipped && !skipChoice && req.credential_kind === 'oauth' && !req.satisfied && (
+          // Connect in place: the same button every sign-in uses, for this row's provider and group.
+          <span onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+            <ConnectButton
+              provider={req.provider || req.name}
+              group={req.group || undefined}
+              size="sm"
+              className="h-6 px-2 text-xs"
+              testId={`project-setup-connect-${rowId}`}
+              onGranted={() => onConnected?.()}
+              onError={(e) => notify.error({ title: errorMessage(e, t`Could not connect ${name}`) })}
+            />
+          </span>
         )}
         {!busy && !skipped && !skipChoice && onSkip && (
           <Button

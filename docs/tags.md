@@ -164,6 +164,11 @@ makes an answer real on a person's request: the tag the classifier gave before g
 takes its place, tags a person added stay — and no automation is queued for it (a queued one whose
 tag went is cancelled, as on any removal).
 
+**Automate messages like this.** The Vibe wand beside a received message's tags (and the same item in its ⋮
+menu) opens a card where the person says what should happen with such messages. It starts a background session
+on the `auto-stream-inbox` skill, which settles the tag, chooses a design and builds the automation
+(`docs/automations.md`, "Built from a message").
+
 Only new incoming messages enter classification. Historical imports and reads do
 not backfill work, and outgoing/own-automation messages are excluded. A failed
 classifier leaves the message editable: a person can still add tags and trigger

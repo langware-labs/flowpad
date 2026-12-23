@@ -334,8 +334,8 @@ declares its output (`run(output_spec=…)`): the agent is told to write that Da
 layout there, and it is loaded back into the answer's `value`; by default a process works
 in its `workdir` instead (`builtin/agentic_process/process_io.py`). The turn-end reindex skips this whole record
 folder — it is the run's I/O, not project content. Startup retention keeps the newest
-200 records, not counting a record whose `execution/output/` holds a file younger than
-30 days (`fs_store/operations/record_retention.py`).
+200 records, not counting a record where the session made a file younger than 30 days: in
+`execution/output/`, or saved in `execution/assets/` beside the launch's own files (`fs_store/operations/record_retention.py`).
 
 ### Prompt Queue
 

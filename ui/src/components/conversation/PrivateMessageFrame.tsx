@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { ContactName } from '@src/components/contacts/ContactName';
 import { useLingui } from '@lingui/react/macro';
 import { EyeOff } from 'lucide-react';
 import { CARD_FILE, type FlowMessage } from '@sdk';
@@ -65,7 +66,12 @@ export function PrivateMessageFrame({
         <EyeOff className="h-3.5 w-3.5 shrink-0" />
         <span className="min-w-0 flex-1 truncate">
           {t`Only you can see this`}
-          {fm.sender_name ? ` · ${fm.sender_name}` : ''}
+          {fm.sender_name && (
+            <>
+              {' · '}
+              <ContactName contact={{ name: fm.sender_name, user_id: fm.sender_id }}>{fm.sender_name}</ContactName>
+            </>
+          )}
         </span>
         <Button
           size="sm"

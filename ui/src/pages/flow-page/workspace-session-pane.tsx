@@ -31,8 +31,10 @@ interface WorkspaceSessionPaneProps {
 export function WorkspaceSessionPane({ process, tabKey, chat, onNewBuild, newBuildPending }: WorkspaceSessionPaneProps) {
   const switchingTo = useTransportSwitching(process?.id);
   const pane = workspacePane({ onPty: process?.pty_mode === true, switchingTo });
+  // `session-window`: entering or leaving Vibe, the full-size session shrinks into
+  // this pane and grows back out of it (index.css).
   return (
-    <div className="flex h-full w-full flex-col">
+    <div className="session-window relative flex h-full w-full flex-col overflow-hidden">
       {process && (
         <WorkspaceSessionBar
           process={process}

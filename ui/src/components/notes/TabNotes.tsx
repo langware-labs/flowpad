@@ -4,6 +4,7 @@ import { useLingui } from '@lingui/react/macro';
 import { Popover, PopoverAnchor, PopoverContent } from '@src/components/ui/popover';
 import {
   addNote,
+  clearTabColor,
   deleteNote,
   saveNote,
   setTabMark,
@@ -92,7 +93,7 @@ export function TabNotesPopover({
               if (!content) {
                 // No text: the colour marks the tab — one click to colour it; no colour clears the mark.
                 if (color) await setTabMark(target, color, mark);
-                else if (mark) await deleteNote(mark);
+                else if (mark) await clearTabColor(mark);
                 onClose();
                 return;
               }

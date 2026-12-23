@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+from typing import AsyncIterator
+
+import pytest
 
 from flow_sdk.db.drivers.sqlite import connection as conn_mod
 from tests.pytest_plugin import async_context
@@ -193,3 +196,58 @@ async def test_a_mirror_batch_still_keeps_links_on_a_create_over_an_existing_row
     for conv_id in (held_id, new_id):
         stored = await Conversation.get_by_id(conv_id)
         assert [str(t) for t in stored.shared_context_entities or []] == [str(link)], conv_id
+
+
+async def _stop_hook() -> AsyncIterator[None]:
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+
+    process = await AgenticProcess(name="stop-hook", visible=False).save()
+    yield
+    await process._note_background_tasks({"background_tasks": [{"id": "a", "type": "subagent", "status": "running"}]})
+    assert (await AgenticProcess.get_by_id(process.id)).background_tasks()
+
+
+async def _question_hook() -> AsyncIterator[None]:
+    from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
+
+    process = await AgenticProcess(name="question-hook", visible=False, pty_mode=True, status="running.working").save()
+    yield
+    await process._note_pending_user_input({"tool_name": "AskUserQuestion", "tool_use_id": "t1", "tool_input": {}})
+    assert (await AgenticProcess.get_by_id(process.id)).status != "running.working"
+
+
+async def _refresh() -> AsyncIterator[None]:
+    import uuid
+
+    from flow_sdk.builtin.data_source import DataSource
+
+    source = DataSource(provider="rss", name=uuid.uuid4().hex, config={"feed_url": "http://127.0.0.1:1/feed"})
+    source.schedule_next()
+    await source.save()
+    yield
+    await source.request_poll_action()
+    assert (await DataSource.get_by_id(str(source.id))).next_poll_at is None
+
+
+@pytest.mark.parametrize("scenario", [_stop_hook, _question_hook, _refresh])
+@async_context
+async def test_a_small_write_never_holds_the_writer_while_it_waits_for_the_loop(scenario):
+    """A transaction holds the writer until the loop has given each of its statements a turn: on a busy loop a
+    ``Stop`` hook held it for 12 s to change one key, and a source's refresh failed with "database is locked"."""
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+
+    held: list[str] = []
+
+    def record(conn, cursor, statement, params, context, executemany):
+        if conn.connection.driver_connection.in_transaction:
+            held.append(" ".join(statement.split())[:60])
+
+    steps = scenario()
+    await anext(steps)
+    event.listen(Engine, "after_cursor_execute", record)
+    try:
+        await anext(steps, None)
+    finally:
+        event.remove(Engine, "after_cursor_execute", record)
+    assert not held, f"still in a transaction after: {held}"

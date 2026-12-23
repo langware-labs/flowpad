@@ -9,7 +9,7 @@ import {
   type PublicInviteCode,
 } from '@sdk';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Copy, ExternalLink, Loader2, Mail, MoreHorizontal, Pause, Play, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { ExternalLink, Loader2, Mail, MoreHorizontal, Pause, Play, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { endpointIdFromTypeId, endpointTypeId } from '@src/components/llm-endpoints/llm-endpoints-pointer';
@@ -17,10 +17,10 @@ import { fundingSources } from '@src/components/llm-endpoints/funding-sources';
 import { useLlmEndpoints } from '@src/components/llm-endpoints/use-llm-endpoints';
 import { StatePill } from '@src/components/items/ItemCard';
 import type { ItemState } from '@src/components/items/item-state';
-import { Button } from '@src/components/ui/button';
+import { Button, buttonVariants } from '@src/components/ui/button';
 import { Checkbox } from '@src/components/ui/checkbox';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
-import { useCopied } from '@src/components/ui/copy-button';
+import { CopyButton } from '@src/components/ui/copy-button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -104,7 +104,6 @@ export function AgentAutoLaunchTab({
   const { t } = useLingui();
   const sizeLine = useMachineSizeLine();
   const modeLabel = useModeLabel();
-  const { copied, copy } = useCopied();
   const [role, setRole] = useVisitorRole(agent, true);
   const [state, setState] = useState<PublicDeploymentsState | null>(null);
   const [draft, setDraft] = useState<Draft>(draftOf(null));
@@ -452,16 +451,13 @@ export function AgentAutoLaunchTab({
         {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
         <span className="ms-auto flex items-center gap-2">
           {enabled && link && (
-            <Button
-              variant="outline"
-              size="sm"
+            <CopyButton
+              value={link}
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
               title={link}
-              onClick={() => void copy(link)}
-              data-testid="agent-autolaunch-link-copy"
-            >
-              <Copy className="h-3.5 w-3.5" />
-              {copied ? <Trans>Copied</Trans> : <Trans>Copy link</Trans>}
-            </Button>
+              label={<Trans>Copy link</Trans>}
+              testId="agent-autolaunch-link-copy"
+            />
           )}
           {(enabled || lines.length > 0) && (
             <Button size="sm" onClick={() => setCodesOpen(true)} data-testid="agent-autolaunch-codes">

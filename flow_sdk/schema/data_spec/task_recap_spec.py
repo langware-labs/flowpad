@@ -8,6 +8,7 @@ assignee, a new status. ``label`` is the button's text (three words at most). Th
 task, its conversation and its people, so whatever shows it (the ``task.recap`` viewer) can act on it.
 """
 
+from datetime import datetime
 from typing import ClassVar, Literal
 
 from pydantic import Field, field_validator, model_validator
@@ -107,3 +108,20 @@ class TaskRecapSpec(DataSpec):
             if action.message is not None and self.conversation is None:
                 raise ValueError(f"action {action.label!r}: a message needs the task's conversation, and it has none")
         return self
+
+
+class TaskSavedRecapSpec(DataSpec):
+    """A task's last recap as its row keeps it (``Task.recap``), and the task it was made from: what
+    tells a recap that still holds from one the task has moved past."""
+
+    spec_kind: ClassVar[str] = "task.recap.saved"
+
+    recap: TaskRecapSpec
+    #: When the task was read for it, not when the agent finished.
+    at: datetime
+    title: str = ""
+    status: str = ""
+    assignee: str | None = None
+    assignee_id: str | None = None
+    #: The conversation's ``message_count`` then; None for a task with no conversation.
+    messages: int | None = None

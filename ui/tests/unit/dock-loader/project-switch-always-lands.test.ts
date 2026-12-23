@@ -23,7 +23,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@sdk', async (orig) => ({ ...(await orig<typeof import('@sdk')>()), initSdk: vi.fn(async () => {}) }));
 
-import { AgenticProcess, ComputeNode, ContextEntitiesEnum, dataContext, Project, tabManager, TypeId } from '@sdk';
+import {
+  AgenticProcess,
+  ComputeNode,
+  ContextEntitiesEnum,
+  dataContext,
+  Project,
+  tabManager,
+  TypeId,
+  WebApp,
+} from '@sdk';
+import { activeDisplayDock } from '@src/navigation/open-active-display';
+import { presentDockTab } from '@src/navigation/present-dock-tab';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { getDockLoadError } from '@src/routes/loaders/dock-load-error-store';
 import { dockForProjectEntry } from '@src/tabs/project-entry';
@@ -132,4 +143,77 @@ describe('project switch always lands in the entered project', () => {
       url: expect.stringContaining(ENTERED),
     });
   });
+});
+
+/**
+ * RCA 2026-12-17 (prod 0.2.298): `/dock/app/micro_app-<id>` showed the app with no
+ * selected tab. The tab is filed under the app's OWN project, nothing entered it, and
+ * the strip lists only the active project's tabs. Proven both ways on :9007.
+ */
+it("an app's bare URL enters the app's project, so its tab is in the strip on screen", async () => {
+  new WebApp({ id: MICRO_APP, name: 'app', project_id: ENTERED } as never).markAsExpanded();
+  recordRequests([
+    fakeTabStore(),
+    (req) => (req.method === 'GET' && req.path === '/graph/project' ? projectList() : undefined),
+  ]);
+
+  const outcome = await runDockLoader(new DockPointer(ViewType.APP, `micro_app-${MICRO_APP}`).toUrl('/'));
+
+  expect(outcome).toEqual({ outcome: 'ok' });
+  const strip = tabManager.forProject(dataContext.project?.id ?? null);
+  expect(strip.map((tab) => tab.target_id)).toContain(MICRO_APP);
+});
+
+/**
+ * RCA 2026-12-19 (prod 0.2.300): a session of one project showed an app of another (a mock).
+ * Opening that session redirected to the app, the loader entered the app's project, and the
+ * app's tab — filed by the show under the session's project — was not in the strip on screen.
+ */
+it("opening a session that showed another project's app lands on a strip holding that app's tab", async () => {
+  const SESSION = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+  const host = `agentic_process-${SESSION}`;
+  const target = { kind: 'app', typeid: `micro_app-${MICRO_APP}` } as never;
+  new WebApp({ id: MICRO_APP, name: 'Mock', project_id: ENTERED } as never).markAsExpanded();
+  new AgenticProcess({
+    id: SESSION,
+    name: 's',
+    project_id: LEFT,
+    context_data: { last_shown: target },
+  } as never).markAsExpanded();
+  recordRequests([
+    fakeTabStore(),
+    (req) => (req.method === 'GET' && req.path === '/graph/project' ? projectList() : undefined),
+  ]);
+  // The live show belongs to this workspace even though the app belongs to another project.
+  await presentDockTab(DockPointer.forVibeSession(SESSION), { projectId: LEFT });
+  const parent = tabManager.sessionTab(SESSION)!;
+  await presentDockTab(activeDisplayDock(target, { host, projectId: LEFT })!, {
+    projectId: LEFT,
+    parentTabId: parent.id,
+  });
+
+  let url = `/dock/vibe/${host}?scope-mode=project&scope-activeProjectId=${LEFT}`;
+  let outcome = await runDockLoader(url);
+  while (outcome.outcome === 'redirect') outcome = await runDockLoader((url = outcome.location));
+
+  expect(outcome).toEqual({ outcome: 'ok' });
+  expect(url).toContain(`micro_app-${MICRO_APP}`);
+  const strip = tabManager.forProject(dataContext.project?.id ?? null);
+  expect(strip.map((tab) => tab.target_id)).toContain(MICRO_APP);
+});
+
+/** The same mock as a top-level tab beside the session: its chip opens the app's bare address. */
+it("clicking another project's app shown beside a session stays on the strip holding its tab", async () => {
+  new WebApp({ id: MICRO_APP, name: 'Mock', project_id: ENTERED } as never).markAsExpanded();
+  recordRequests([
+    fakeTabStore(),
+    (req) => (req.method === 'GET' && req.path === '/graph/project' ? projectList() : undefined),
+  ]);
+  const app = new DockPointer(ViewType.APP, `micro_app-${MICRO_APP}`);
+  await presentDockTab(app, { projectId: LEFT });
+
+  expect(await runDockLoader(app.toUrl('/'))).toEqual({ outcome: 'ok' });
+
+  const strip = tabManager.forProject(dataContext.project?.id ?? null);
+  expect(strip.map((tab) => tab.target_id)).toContain(MICRO_APP);
 });

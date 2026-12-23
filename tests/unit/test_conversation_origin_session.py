@@ -53,6 +53,13 @@ async def test_links_the_session_both_ways_and_marks_it(rows):
     assert conv.shared_context_entity_data[str(tid)] == {**na.SESSION_ROLE, "context_via": "dynamic"}
 
 
+async def test_a_task_the_message_carries_is_linked_to_the_session(rows):
+    proc, _, _ = rows
+    task = TypeId("task-11111111-aaaa-4bbb-9ccc-000000000090")
+    await na.link_origin_session(CONV_ID, MSG_ID, PROC_ID, None, tasks=[task])
+    assert proc.shared_context_entities == [TypeId(type="flow_message", id=MSG_ID), task]
+
+
 async def test_a_channel_reply_links_only_the_conversation(rows):
     proc, conv, _ = rows
     await na.link_origin_session(CONV_ID, None, PROC_ID, None)

@@ -108,13 +108,19 @@ def app_key() -> str:
     return held or mint(PageState(grant="app", title="Flowpad"))
 
 
+def machine_only(conn: Optional[HTTPConnection]) -> bool:
+    """Whether this caller may be answered a secret value: the CLI, the SDK or an agent on this machine. Never a
+    key's holder, the app's window included: every page the app shows runs with a key ``/api`` accepts."""
+    from flow_sdk.instance_settings import cookie_gate  # noqa: PLC0415
+
+    return not enforced() or (conn is not None and cookie_gate.verify_machine(conn))
+
+
 def may_mint(conn: HTTPConnection, *, app_shell: bool = False) -> bool:
     """Whether this caller may open a page with a key of its own: a caller on this machine (the CLI, an
     agent) -- and, with ``app_shell``, the app's own window. A page's key never mints."""
-    from flow_sdk.instance_settings import cookie_gate  # noqa: PLC0415
-
     held = state_of(conn)
-    return not enforced() or cookie_gate.verify_machine(conn) or (app_shell and held is not None and held.grant == "app")
+    return machine_only(conn) or (app_shell and held is not None and held.grant == "app")
 
 
 def lookup(key: Optional[str]) -> Optional[PageState]:
@@ -156,4 +162,4 @@ def state_of(conn: HTTPConnection) -> Optional[PageState]:
     return (conn.scope.get("state") or {}).get("page_state")
 
 
-__all__ = ["HEADER", "KEY_PATTERN", "QUERY", "app_key", "enforced", "key_of", "lookup", "may_mint", "mint", "presented_key", "state_of"]
+__all__ = ["HEADER", "KEY_PATTERN", "QUERY", "app_key", "enforced", "key_of", "lookup", "machine_only", "may_mint", "mint", "presented_key", "state_of"]

@@ -9,10 +9,33 @@
   "description": "Hand the agent a recording and get a spoken answer back as a sound file. Each clip is a call: transcribed, answered by the agent as itself, and spoken into a reply file next to it.",
   "kind": "datasource.api.voice.file",
   "calls": "clip",
-  "auth": {
-    "env": [
-      "OPENAI_API_KEY"
-    ]
+  "dependencies": {
+    "voice_file-env": {
+      "credential": {
+        "name": "voice_file-env",
+        "title": "voice_file-env",
+        "schema": 2,
+        "vars": {
+          "OPENAI_API_KEY": {}
+        }
+      },
+      "vars": {
+        "OPENAI_API_KEY": "OPENAI_API_KEY"
+      }
+    },
+    "voice_file-keys": {
+      "credential": {
+        "name": "voice_file-keys",
+        "title": "voice_file-keys",
+        "schema": 2,
+        "vars": {
+          "OPENAI_API_KEY": {}
+        }
+      },
+      "permissions": [
+        "permission.openai.realtime"
+      ]
+    }
   },
   "permissions": {
     "permission.openai.realtime": {

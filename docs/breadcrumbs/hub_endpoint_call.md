@@ -1,8 +1,11 @@
 ---
+id: 20f1e5d1-aca0-46ff-a5d5-803102327013
 title: A hub budget call names the real endpoint, its own hub, and that hub's key
 tags:
 - breadcrumb.test.hub_endpoint_call.rules
-description: A call through a hub LLM endpoint uses the endpoint's real id and the hub its binding names; the login key signs it only on the hub that issued it, another hub gets PUBLIC_ENDPOINT_TOKEN.
+description: A call through a hub LLM endpoint uses the endpoint's real id and the
+  hub its binding names; the login key signs it only on the hub that issued it, another
+  hub gets PUBLIC_ENDPOINT_TOKEN.
 ---
 # A hub budget call names the real endpoint, its own hub, and that hub's key
 

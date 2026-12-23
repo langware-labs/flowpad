@@ -10,7 +10,7 @@ description: >-
   them with `flow schema apply`, works rows by key through the SDK, and PROVES every
   change in a throwaway probe project before it touches the user's project.
   Also "review my project's data layer" — a fixed checklist that ends with PASS or FAIL.
-  Subcommands: `schema`, `dataset`, `app`, `migrate`, `review`. NOT for pulling an external
+  Subcommands: `schema`, `dataset`, `app`, `pack` (rows + viewer in one HTML file), `migrate`, `review`. NOT for pulling an external
   system in (connect-data-source), an agent's own input/output (agent-builder), or
   Flowpad entities such as tasks, skills and agents (flowpad-assistance).
 version: 1
@@ -48,7 +48,7 @@ For reusable typed processing, read the [FlowCall block recipe](../../../docs/Ge
 
 ## Modes (from the skill arg)
 
-The FIRST token, if it is exactly `schema`, `dataset`, `app`, `migrate` or `review`, selects
+The FIRST token, if it is exactly `schema`, `dataset`, `app`, `pack`, `migrate` or `review`, selects
 the mode. Anything else is a natural request: pick the mode it needs (a request
 that needs a schema AND rows runs `schema`, then `dataset`).
 
@@ -57,6 +57,7 @@ that needs a schema AND rows runs `schema`, then `dataset`).
 | `schema` — "define / change / link kinds" | `modes/schema.md` | Write or change data_schema folders, apply, read the kind back |
 | `dataset` — "store records", "add rows" | `modes/dataset.md` | Create a dataset, append / put / delete / rename rows by key, check, validate |
 | `app` — "build an app or script over my data" | `modes/app.md` | The SDK calls an app or script makes, and the anti-patterns that broke a real one |
+| `pack` — "pack these rows into one HTML file" | `modes/pack.md` | Rows + the dataset's own viewer in one self-contained, read-only HTML file |
 | `migrate` — "data_spec → data_schema" | `modes/migrate.md` | Move a project off the retired `data_spec` family, prove it, apply it |
 | `review` — "review / audit / fix my project's data layer" | `modes/review.md` | A fixed checklist (C1–C20), High / Medium findings only, a PASS or FAIL verdict; fixes them when asked |
 
@@ -92,6 +93,7 @@ in [connect-data-source's configurable-driver recipe](../connect-data-source/ref
 | the probe, step by step, and what each failure means | `references/probe.md` |
 | where a dataset's rows live (dataset → data source → data store: the project's data store, an object store, a system of record and field `truth`), the laws, what a write and a pull answer | `references/stores.md` |
 | run any mechanic — probes, kinds, values, dataset rows | `scripts/dm_ctl.py` |
+| pack rows and their viewer into one HTML file | `scripts/pack.py` (`modes/pack.md`) |
 | how the SDK models schemas (repo checkout only) | `docs/data-management/data-spec.md`, `docs/snippets/data-spec.md` |
 | the dataset layout and row verbs (repo checkout only) | `docs/data-management/datasets.md`, `docs/snippets/datasets.md` |
 | show the user a dataset, a schema or a snippet | the `flowpad-navigation` skill |

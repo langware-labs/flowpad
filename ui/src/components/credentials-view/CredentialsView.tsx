@@ -12,6 +12,7 @@ import React, { useMemo } from 'react';
 import { credentialsTabs, parseCredentialsPointer } from './credentials-pointer';
 import { EnvFilesChip } from './EnvFilesChip';
 import { LoginRequiredPanel } from './LoginRequiredPanel';
+import { RefusedFiles } from './RefusedFiles';
 
 /**
  * Credentials — the one surface for everything a project or a person
@@ -69,6 +70,7 @@ export const CredentialsView: React.FC = () => {
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto p-4">
+        <RefusedFiles refused={status.refused ?? []} projectId={selected?.id ?? null} />
         <ConnectionsManager projectTypeId={selected?.typeId} project={selected} header={false} selectedTypeid={entry} />
       </div>
     </div>

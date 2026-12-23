@@ -1,5 +1,6 @@
 """SQLAlchemy/SQLite database driver for FlowPad testing."""
 
+import asyncio
 import functools
 import json
 
@@ -8,6 +9,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 import re
+import time
 from collections import defaultdict
 from contextlib import asynccontextmanager, nullcontext
 from contextvars import ContextVar
@@ -58,6 +60,7 @@ from flow_sdk.flowpad_types.enums import RelationshipDirection
 from flow_sdk.fs_store.type_id import TypeId
 
 if TYPE_CHECKING:
+    from sqlalchemy import ColumnElement
     from flow_sdk.server.search_filters import ScopeFilter
 
 
@@ -94,13 +97,16 @@ class TransactionHandler:
 from dataclasses import dataclass
 
 from .connection import (
+    FLOW_WRITER_OPT,
     Base,
     EntitySchema,
     RelationshipSchema,
+    SQLitePool,
     UTCDateTime,
     get_database_path,
     get_database_url,
     install_pragmas_and_immediate,
+    waits_for_writer_lock,
 )
 from .context_mirror import CONTEXT_LISTS, CONTEXT_TYPE, sync_context_rows
 
@@ -108,6 +114,9 @@ _standalone_session_var: "ContextVar[Optional[AsyncSession]]" = ContextVar(
     "_sqlite_driver_standalone_session", default=None
 )
 _AFTER_COMMIT_KEY = "flow_after_commit"
+
+#: How long a list read builds entities before the event loop serves everybody else once.
+TURN_S = 0.01
 
 # One segment of a field path. A path is pasted into SQL text (``json_extract`` takes its path as a
 # literal for index matching), so every segment is checked against this before it gets there.
@@ -305,10 +314,6 @@ class SafeJSONEncoder(json.JSONEncoder):
 
 
 logger = logging.getLogger(__name__)
-
-# Distinguishes "no compare-and-set requested" from an expected value of None,
-# which is itself a meaningful JSON comparison (field absent / null).
-_UNSET = object()
 
 
 class SQLiteTransactionHandler(TransactionHandler):
@@ -512,7 +517,7 @@ class SQLiteDBDriver(DBDriver):
                 self.reader_session_factory = self._make_reader_session_factory()
             return
         from sqlalchemy.ext.asyncio import create_async_engine
-        from sqlalchemy.pool import AsyncAdaptedQueuePool, NullPool
+        from sqlalchemy.pool import NullPool
 
         # Lazy per-instance resolution — see ``__init__`` for rationale.
         if not self.config.database:
@@ -526,9 +531,7 @@ class SQLiteDBDriver(DBDriver):
         # DB call in the app, against ~0.02ms for the write itself.
         # ``DBConfig.pooled=False`` opts out; see there for who needs that.
         if self.config.pooled:
-            self.engine = create_async_engine(
-                url, echo=False, poolclass=AsyncAdaptedQueuePool, pool_size=2, max_overflow=8
-            )
+            self.engine = create_async_engine(url, echo=False, poolclass=SQLitePool, pool_size=2, max_overflow=8)
         else:
             self.engine = create_async_engine(url, echo=False, poolclass=NullPool)
         install_pragmas_and_immediate(self.engine)
@@ -551,8 +554,6 @@ class SQLiteDBDriver(DBDriver):
         ``begin`` listener skips BEGIN IMMEDIATE so reads never take the
         SQLite writer lock (WAL gives each SELECT a consistent snapshot).
         """
-        from flow_sdk.db.drivers.sqlite.connection import FLOW_WRITER_OPT  # noqa: PLC0415
-
         reader_engine = self.engine.execution_options(**{FLOW_WRITER_OPT: False})
         return async_sessionmaker(reader_engine, class_=AsyncSession, expire_on_commit=False)
 
@@ -933,7 +934,7 @@ class SQLiteDBDriver(DBDriver):
                 # Filter to columns EntitySchema knows — stale DBs can have extra
                 # leftover columns (e.g. old ``content_hash``) that would crash kwargs.
                 schema = EntitySchema(**{k: v for k, v in row_dict.items() if k in entity_cols})
-                for entity in self._hydrate([schema], "FTS search"):
+                for entity in await self._hydrate([schema], "FTS search"):
                     entity._fts_snippet = snippet_val  # type: ignore[attr-defined]
                     entity._fts_title = fts_title  # type: ignore[attr-defined]
                     entity._fts_description = fts_description  # type: ignore[attr-defined]
@@ -1107,7 +1108,7 @@ class SQLiteDBDriver(DBDriver):
                 fts_title = row_dict.pop("_fts_title", None) or None
                 fts_description = row_dict.pop("_fts_description", None) or None
                 schema = EntitySchema(**{k: v for k, v in row_dict.items() if k in entity_cols})
-                for entity in self._hydrate([schema], "browse_by_type"):
+                for entity in await self._hydrate([schema], "browse_by_type"):
                     entity._fts_title = fts_title  # type: ignore[attr-defined]
                     entity._fts_description = fts_description  # type: ignore[attr-defined]
                     entities.append(entity)
@@ -1435,7 +1436,7 @@ class SQLiteDBDriver(DBDriver):
         return self.session_factory()
 
     @asynccontextmanager
-    async def _session_ctx(self, *, write: bool = True) -> "AsyncIterator[AsyncSession]":
+    async def _session_ctx(self, *, write: bool = True, one_statement: bool = False) -> "AsyncIterator[AsyncSession]":
         """Single canonical session context for driver methods.
 
         ``write`` selects the transaction discipline for a FRESH session:
@@ -1466,6 +1467,12 @@ class SQLiteDBDriver(DBDriver):
 
         The contextvar handoff in (2) prevents nested driver calls in the
         same task from racing for the SQLite writer lock against themselves.
+
+        ``one_statement`` is for a writer with exactly one write statement. Its
+        fresh session is in autocommit: SQLite takes the writer lock, writes and
+        lets go inside that statement, on the connection's thread. A transaction
+        keeps the lock until its COMMIT has had its turns of the event loop, so
+        a busy loop turns a write of microseconds into seconds for every writer.
         """
         bound = None
         try:
@@ -1510,6 +1517,11 @@ class SQLiteDBDriver(DBDriver):
         async with session:
             token = _standalone_session_var.set(session)
             try:
+                if one_statement:
+                    await session.connection(
+                        execution_options={"isolation_level": "AUTOCOMMIT", FLOW_WRITER_OPT: False}
+                    )
+                    session.info["takes_writer_lock"] = True  # a caller's session has it already
                 yield session
                 await session.commit()
             except Exception:
@@ -1666,71 +1678,6 @@ class SQLiteDBDriver(DBDriver):
             skip_if_unchanged=True,
         )
 
-    async def _patch_data_field(
-        self,
-        entity_id: str,
-        entity_type: str,
-        field_name: str,
-        value: object,
-        expected_value: object = _UNSET,
-    ) -> tuple[DBBaseRecord | None, bool]:
-        """Patch one entity-data field without upserting or rewriting stale state.
-
-        The UPDATE itself proves that the row still exists — and, when
-        ``expected_value`` is supplied, that the field still carries the value
-        the caller inspected. A delayed background callback therefore cannot
-        recreate a deleted entity or overwrite a concurrent user edit through
-        ``save()``'s intentional upsert path.
-        """
-        if not field_name or not field_name.replace("_", "").isalnum():
-            raise ValueError(f"Invalid entity data field: {field_name!r}")
-        if field_name in CONTEXT_LISTS:
-            # A patch skips the save, and the save is what keeps the context rows in step.
-            raise ValueError(f"{field_name!r} is context: change it through the entity and save")
-
-        entity_type = entity_type.lower()
-        json_path = f"$.{field_name}"
-        async with self._session_ctx() as session:
-            current_result = await session.execute(
-                select(EntitySchema).where(
-                    EntitySchema.id == entity_id,
-                    EntitySchema.type == entity_type,
-                )
-            )
-            schema = current_result.scalar_one_or_none()
-            if schema is None:
-                return None, False
-
-            current = self._schema_to_entity(schema)
-            if field_name not in current.__class__.model_fields:
-                raise ValueError(f"Unknown {entity_type} data field: {field_name!r}")
-
-            self.apply_update_fields(current)
-            where = [EntitySchema.id == entity_id, EntitySchema.type == entity_type]
-            if expected_value is not _UNSET:
-                current_value = func.json_extract(func.coalesce(EntitySchema.data, "{}"), json_path)
-                where.append(current_value.is_(None) if expected_value is None else current_value == expected_value)
-            result = await session.execute(
-                update(EntitySchema)
-                .where(*where)
-                .values(
-                    updated_by=current.updated_by,
-                    updated_date=current.updated_date,
-                    updated_through=current.updated_through,
-                    data=func.json_set(
-                        func.coalesce(EntitySchema.data, "{}"),
-                        json_path,
-                        func.json(json.dumps(value, cls=SafeJSONEncoder)),
-                    ),
-                )
-            )
-            if not result.rowcount:
-                return None, False
-
-            setattr(current, field_name, value)
-            current._dirty = False
-            return current, True
-
     async def compare_and_set_data_field(
         self,
         entity_id: str,
@@ -1738,9 +1685,13 @@ class SQLiteDBDriver(DBDriver):
         field_name: str,
         expected_value: object,
         value: object,
+        *,
+        also: dict[str, object] | None = None,
     ) -> tuple[DBBaseRecord | None, bool]:
-        """Patch one field only while it still holds ``expected_value``."""
-        return await self._patch_data_field(entity_id, entity_type, field_name, value, expected_value=expected_value)
+        """Patch one field, and ``also`` with it, only while it still holds ``expected_value``."""
+        return await self.update_existing_data_fields(
+            entity_id, entity_type, {field_name: value, **(also or {})}, expected={field_name: expected_value}
+        )
 
     async def update_existing_data_field(
         self,
@@ -1750,7 +1701,7 @@ class SQLiteDBDriver(DBDriver):
         value: object,
     ) -> tuple[DBBaseRecord | None, bool]:
         """Patch one field on an existing row; a missing row stays missing."""
-        return await self._patch_data_field(entity_id, entity_type, field_name, value)
+        return await self.update_existing_data_fields(entity_id, entity_type, {field_name: value})
 
     @asynccontextmanager
     async def write_transaction(self) -> AsyncIterator[None]:
@@ -1779,38 +1730,78 @@ class SQLiteDBDriver(DBDriver):
             await callback()
 
     async def update_existing_data_fields(
-        self, entity_id: str, entity_type: str, values: dict[str, object]
+        self,
+        entity_id: str,
+        entity_type: str,
+        values: dict[str, object],
+        *,
+        expected: dict[str, object] | None = None,
     ) -> tuple[DBBaseRecord | None, bool]:
-        """One UPDATE for a maintained aggregate; never upsert a deleted row."""
+        """Patch fields of an existing row in ONE statement; answers the row as it is after it.
+
+        The UPDATE itself proves that the row still exists and, with ``expected``, that those fields
+        still hold what the caller inspected. A delayed background callback therefore cannot recreate
+        a deleted entity or overwrite a concurrent user edit through ``save()``'s intentional upsert.
+
+        ``"<dict field>.<key>"`` patches one key of a dict field (not of a null) and leaves its others
+        alone; None removes it.
+        """
         if not values:
             return None, False
-        for field_name in values:
-            if not field_name or not field_name.replace("_", "").isalnum():
-                raise ValueError(f"Invalid entity data field: {field_name!r}")
-        async with self._session_ctx() as session:
-            result = await session.execute(select(EntitySchema).where(
-                EntitySchema.id == entity_id, EntitySchema.type == entity_type.lower(),
-            ))
+        from types import SimpleNamespace  # noqa: PLC0415
+
+        entity_type = entity_type.lower()
+        fields = self._entity_class(entity_type).model_fields
+        arguments: list = []
+        removed: list[str] = []
+        for name, value in values.items():
+            field_name, dot, key = name.partition(".")
+            if not all(part.replace("_", "").isalnum() for part in ((field_name, key) if dot else (field_name,))):
+                raise ValueError(f"Invalid entity data field: {name!r}")
+            if field_name in CONTEXT_LISTS:
+                # A patch skips the save, and the save is what keeps the context rows in step.
+                raise ValueError(f"{name!r} is context: change it through the entity and save")
+            if field_name not in fields:
+                raise ValueError(f"Unknown {entity_type} data field: {name!r}")
+            if dot and value is None:
+                removed.append(f"$.{name}")
+                continue
+            TypeAdapter(fields[field_name].annotation).validate_python({key: value} if dot else value)
+            arguments += (f"$.{name}", func.json(json.dumps(value, cls=SafeJSONEncoder)))
+        stored = func.coalesce(EntitySchema.data, "{}")
+        data = func.json_remove(stored, *removed) if removed else stored
+        data = func.json_set(data, *arguments) if arguments else data
+        row = [EntitySchema.id == entity_id, EntitySchema.type == entity_type]
+        for name, value in (expected or {}).items():
+            current_value = func.json_extract(stored, f"$.{name}")
+            row.append(current_value.is_(None) if value is None else current_value == value)
+        stamp = SimpleNamespace(
+            type=entity_type, id=entity_id, updated_by=None, updated_date=None, updated_through=None,
+            get_type=lambda: entity_type,
+        )
+        self.apply_update_fields(stamp)
+        async with self._session_ctx(one_statement=True) as session:
+            with waits_for_writer_lock() if "takes_writer_lock" in session.info else nullcontext():
+                written = await session.execute(
+                    update(EntitySchema)
+                    .where(*row)
+                    .values(
+                        # A reflected write names no updater: the row keeps the hub's.
+                        updated_by=func.coalesce(stamp.updated_by, EntitySchema.updated_by),
+                        updated_through=stamp.updated_through,
+                        data=data,
+                    )
+                    .execution_options(synchronize_session=False)
+                )
+            if not written.rowcount:
+                return None, False
+            result = await session.execute(
+                select(EntitySchema).where(*row[:2]).execution_options(populate_existing=True)
+            )
             schema = result.scalar_one_or_none()
-            if schema is None:
+            if schema is None:  # deleted since
                 return None, False
             current = self._schema_to_entity(schema)
-            arguments: list = []
-            for field_name, value in values.items():
-                field = current.__class__.model_fields.get(field_name)
-                if field is None:
-                    raise ValueError(f"Unknown {entity_type} data field: {field_name!r}")
-                validated = TypeAdapter(field.annotation).validate_python(value)
-                setattr(current, field_name, validated)
-                arguments.extend((f"$.{field_name}", func.json(json.dumps(value, cls=SafeJSONEncoder))))
-            self.apply_update_fields(current)
-            await session.execute(update(EntitySchema).where(
-                EntitySchema.id == entity_id, EntitySchema.type == entity_type.lower(),
-            ).values(
-                updated_by=current.updated_by, updated_date=current.updated_date,
-                updated_through=current.updated_through,
-                data=func.json_set(func.coalesce(EntitySchema.data, "{}"), *arguments),
-            ))
             current._dirty = False
             return current, True
 
@@ -2229,7 +2220,9 @@ class SQLiteDBDriver(DBDriver):
 
         async with self._session_ctx(write=False) as session:
             schemas = (await session.execute(query)).scalars().all()
-            entities = self._hydrate(schemas, "get_all")
+            # Not inside somebody's write transaction: every turn of the loop would lengthen the lock it holds.
+            in_turns = session.info.get("flow_reader", False)
+        entities = await self._hydrate(schemas, "get_all", in_turns=in_turns)
         # An unreadable row skipped by ``_hydrate`` still took its place in the SQL page, like a row the
         # hub hides from its reader: the offset counts it, and the caller is told how many rows were read.
         rows_read = len(schemas)
@@ -3196,7 +3189,7 @@ class SQLiteDBDriver(DBDriver):
         if all_entity_ids:
             async with self._session_ctx(write=False) as session:
                 result = await session.execute(select(EntitySchema).where(EntitySchema.id.in_(all_entity_ids)))
-                for entity in self._hydrate(result.scalars().all(), "connection_paths"):
+                for entity in await self._hydrate(result.scalars().all(), "connection_paths"):
                     entities_by_id[str(entity.id)] = entity
 
         # Build all paths from cached data
@@ -3309,10 +3302,13 @@ class SQLiteDBDriver(DBDriver):
             return dt.replace(tzinfo=UTC)
         return dt
 
+    def _stored_field(self, field: str) -> "ColumnElement[object]":
+        """Where a row stores ``field``: its own column, or the ``data`` JSON."""
+        return getattr(EntitySchema, field) if field in self._COLUMN_FIELDS else literal_column(json_path_sql(field))
+
     async def field_values(self, entity_types: Sequence[str], field: str, match=None) -> list:
         """See the base. ``match`` must run in SQL: a Python post-filter would need the entities after all."""
-        column = getattr(EntitySchema, field) if field in self._COLUMN_FIELDS else literal_column(json_path_sql(field))
-        query = select(column).where(EntitySchema.type.in_(list(entity_types))).distinct()
+        query = select(self._stored_field(field)).where(EntitySchema.type.in_(list(entity_types))).distinct()
         if match is not None:
             cond, complete = self._expr_to_sql(match, [0])
             if cond is None or not complete:
@@ -3321,15 +3317,23 @@ class SQLiteDBDriver(DBDriver):
         async with self._session_ctx(write=False) as session:
             return [value for (value,) in (await session.execute(query)).all() if value is not None]
 
-    async def get_all_rows(self, entity_type: str, fields: Sequence[str] | None = None) -> list[dict]:
+    async def get_all_rows(
+        self, entity_type: str, fields: Sequence[str] | None = None, ids: Sequence[str] | None = None
+    ) -> list[dict]:
         """Every row of a type as its stored JSON plus ``id`` / ``updated_date``; no entity is built.
-        ``fields`` reads only those (scalar) fields, extracted by SQLite instead of parsing each row's JSON.
+        ``fields`` reads only those fields, extracted by SQLite instead of parsing each row's JSON (an object
+        or a list comes as JSON text). ``ids`` reads only those rows, by primary key.
 
         Building is the cost of a whole-type read: 1,382 processes take ~370 ms to hydrate and
         ~30 ms to read this way (perf hunt 2026-11-07, worker-history on every project switch).
         """
-        columns = [EntitySchema.data] if fields is None else [literal_column(json_path_sql(f)) for f in fields]
-        query = select(EntitySchema.id, EntitySchema.updated_date, *columns).where(EntitySchema.type == entity_type)
+        columns = [EntitySchema.data] if fields is None else [self._stored_field(f) for f in fields]
+        query = select(EntitySchema.id, EntitySchema.updated_date, *columns)
+        if ids is None:
+            query = query.where(EntitySchema.type == entity_type)
+        else:
+            # ``+type``: SQLite would pick the type index and scan every row of the type for the ids.
+            query = query.where(literal_column("+type") == entity_type, EntitySchema.id.in_(list(ids)))
         async with self._session_ctx(write=False) as session:
             raw = (await session.execute(query)).all()
         rows: list[dict] = []
@@ -3346,7 +3350,9 @@ class SQLiteDBDriver(DBDriver):
             rows.append(row)
         return rows
 
-    def _hydrate(self, schemas: "Sequence[EntitySchema]", where: str) -> List[DBBaseRecord]:
+    async def _hydrate(
+        self, schemas: "Sequence[EntitySchema]", where: str, *, in_turns: bool = False
+    ) -> List[DBBaseRecord]:
         """The rows of a LIST that can be built, with ONE warning for those that cannot.
 
         A row whose stored body no longer validates (a payload whose ``spec_kind`` names a
@@ -3362,16 +3368,23 @@ class SQLiteDBDriver(DBDriver):
 
         LIST reads only: ``_schema_to_entity`` still raises for every single-row caller,
         where skipping would turn "this row is corrupt" into "no such row".
+
+        ``in_turns``: the event loop serves everybody else after every ``TURN_S`` of building. Thousands of rows
+        are seconds of work on a busy machine.
         """
         built: List[DBBaseRecord] = []
         skipped: list[str] = []
         first: Optional[Exception] = None
+        turn = time.monotonic()
         for schema in schemas:
             try:
                 built.append(self._schema_to_entity(schema))
             except Exception as exc:  # noqa: BLE001 — the row is data; failing to build it is its own
                 skipped.append(f"{schema.type} {schema.id}")
                 first = first or exc
+            if in_turns and time.monotonic() - turn > TURN_S:
+                await asyncio.sleep(0)
+                turn = time.monotonic()
         if skipped:
             logger.warning(
                 "[sqlite] %s: skipped %d unreadable row(s) (%s%s) — %s",
@@ -3379,15 +3392,19 @@ class SQLiteDBDriver(DBDriver):
             )
         return built
 
-    def _schema_to_entity(self, schema: EntitySchema) -> DBBaseRecord:
-        """Convert schema to entity."""
-        entity_class = self.registry.get(schema.type)
+    def _entity_class(self, entity_type: str) -> type[DBBaseRecord]:
+        entity_class = self.registry.get(entity_type)
         if not entity_class:
             # Fall back to the base Entity class; avoids hard failure for types registered
             # after the driver was initialised (e.g. plugin types, "entity" base class).
             from flow_sdk.core.entity.entity_model import Entity
 
             entity_class = Entity
+        return entity_class
+
+    def _schema_to_entity(self, schema: EntitySchema) -> DBBaseRecord:
+        """Convert schema to entity."""
+        entity_class = self._entity_class(schema.type)
 
         # Combine base fields and data
         data = json.loads(schema.data) if schema.data else {}

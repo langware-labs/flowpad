@@ -318,3 +318,25 @@ export interface BusMap {
   event_types: BusEventType[];
   forwarded_patterns: string[];
 }
+
+/** One run of a schedule as a calendar row: a fire at its time, or — for a schedule that fires several times a day —
+ *  the whole day as one row (`all_day`, `runs` of them so far). Mirrors `AutomationOccurrence`. */
+export interface AutomationOccurrence {
+  /** The row's address on the Calendar page. */
+  id: string;
+  trigger_id: string;
+  name: string;
+  /** ISO. An all-day row: that date at UTC midnight, read in UTC. */
+  start: string;
+  all_day: boolean;
+  when?: ScheduleWhen | null;
+  status: 'upcoming' | 'running' | 'done' | 'failed';
+  runs: number;
+  run_id?: string | null;
+  agentic_process_id?: string | null;
+  /** What went wrong, for a row that failed. */
+  error?: string | null;
+  /** A one-time callback a session set for itself: that session, and its name. */
+  session_type_id?: string | null;
+  session_name?: string | null;
+}

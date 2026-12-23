@@ -190,7 +190,7 @@ def project_unread(
     stream_inbox_owner=None,
     private_unread: Optional[dict] = None,
 ) -> UnreadProjection:
-    """The unread formula — pure, over entity rows (the fetch lives in ``_load_rows``).
+    """The unread formula — pure, over rows or entities (the fetch lives in ``_load_rows``).
 
     The COUNT covers ``stream_inbox_owner``'s stream inbox — conversations it owns, and unowned
     ones (rows written before ``owner`` existed are the local user's); the flags are
@@ -199,15 +199,15 @@ def project_unread(
     ``private_unread`` (``{conversation id: n}``) are the private messages not read yet: they are in
     no conversation's pointers, so they are counted beside the rule.
     """
+    def target(inv) -> str:
+        return (getattr(inv, "target_url_path", None) or "").removeprefix("/conversation/")
+
+    pending = [inv for inv in invitations if invitation_is_pending(inv, viewer_email, now)]
     # An invite to a conversation the viewer already joined was used, even if the hub never
     # flipped ``accepted`` — it carries no action, so it must not hold the row unread.
-    joined = {conv.id for conv in conversations if _viewer_joined(conv, self_ids, viewer_email)}
-    pending = [
-        inv
-        for inv in invitations
-        if invitation_is_pending(inv, viewer_email, now)
-        and (getattr(inv, "target_url_path", None) or "").removeprefix("/conversation/") not in joined
-    ]
+    invited = {target(inv) for inv in pending}
+    joined = {conv.id for conv in conversations if conv.id in invited and _viewer_joined(conv, self_ids, viewer_email)}
+    pending = [inv for inv in pending if target(inv) not in joined]
     # Every pending invitation is one actionable unread item, counted DIRECTLY —
     # never through its conversation row. A conversation invite's placeholder
     # conversation may not be materialized (or has no pointer projection yet),
@@ -336,36 +336,25 @@ async def _messages_the_formula_reads(conversations: list, self_ids: set, fetch)
 
 async def _load_rows() -> tuple[list, dict]:
     """The canonical rows the formula reads: every conversation, and the keyword
-    arguments :func:`project_unread` takes (the local user's stream inbox as the count scope)."""
+    arguments :func:`project_unread` takes (the local user's stream inbox as the count scope).
+    Conversations and messages come as stored fields (``_rows``), never as entities."""
     from datetime import timezone  # noqa: PLC0415
 
-    from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
     from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
     from flow_sdk.builtin.invitation import Invitation  # noqa: PLC0415
     from flow_sdk.builtin.user import User  # noqa: PLC0415
-    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import QueryFilter  # noqa: PLC0415
     from flow_sdk.schema.types import EntityType  # noqa: PLC0415
+    from flow_sdk.stream_inbox._rows import ConversationRow, MessageRow  # noqa: PLC0415
     from flow_sdk.stream_inbox.projection import default_owner  # noqa: PLC0415
 
     email = viewer_email()
-    conversations = await Conversation.get_all(QueryFilter(type=EntityType.CONVERSATION.value))
+    conversations = await ConversationRow.read()
     self_ids = await User.self_ids()
-
-    async def fetch(ids: list[str]) -> list:
-        # hydrate=False: the formula reads is_read/sender/delivery_status, never text —
-        # joining every reference row's SourceItem here would put a mailbox join
-        # on every mutation's recompute.
-        return await FlowMessage.get_all(
-            QueryFilter(
-                type=EntityType.FLOW_MESSAGE.value,
-                match=ExpressionNode(op=QueryOp.IN, operands=["id", ids]),
-            ),
-            hydrate=False,
-        )
 
     return conversations, dict(
         conversations=conversations,
-        fm_by_id=await _messages_the_formula_reads(conversations, self_ids, fetch),
+        fm_by_id=await _messages_the_formula_reads(conversations, self_ids, MessageRow.read),
         invitations=(await Invitation.get_all(QueryFilter(type=EntityType.INVITATION.value)) if email else []),
         self_ids=self_ids,
         viewer_email=email,
@@ -476,7 +465,9 @@ async def recompute_unread(reason: str, owner: "TypeId | None" = None) -> "Strea
             # Stamp a FRESH read, never the snapshot the count was taken from: between that
             # load and this save another writer may have archived, repointed or deleted the
             # row, and saving the snapshot would undo the first two and resurrect the third.
-            fresh = await Conversation.get_by_id(conv.id)
+            # ``get_one`` reads as a list does: a row that no longer loads is None, not an error that would end
+            # the recount here every time.
+            fresh = await Conversation.get_one({"id": conv.id})
             if fresh is None:
                 continue
             archived = fresh.is_archived()

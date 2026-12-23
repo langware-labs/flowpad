@@ -29,6 +29,7 @@ export interface IUser extends IEntity {
   profiles?: IContactProfile[];
   /** The user trusts this contact: their messages may be classified and may start automations. */
   trusted?: boolean;
+  linked_at?: Record<string, string>;
   /** The user blocked this contact: the conversations only blocked contacts wrote in are not listed. */
   blocked?: boolean;
 }

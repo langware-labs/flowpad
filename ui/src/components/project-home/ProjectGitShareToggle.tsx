@@ -1,5 +1,6 @@
+import { CopyButton } from '@src/components/ui/copy-button';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Copy, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { cloudManager, gitOriginRepoFullName } from '@sdk';
 import type { Project } from '@sdk';
 import { Checkbox } from '@src/components/ui/checkbox';
@@ -106,17 +107,13 @@ export function ProjectGitShareToggle({ project }: { project: Project }) {
       </Tooltip>
 
       {shared && share?.clone_url && (
-        <button
-          type="button"
+        <CopyButton
+          value={share.clone_url}
           className="text-muted-foreground hover:text-foreground"
-          onClick={() => void navigator.clipboard.writeText(share.clone_url ?? '')}
           title={t`Copy members' clone URL`}
-          aria-label={t`Copy members' clone URL`}
           data-clone-url={share.clone_url}
-          data-testid="project-git-share-copy"
-        >
-          <Copy className="h-3 w-3" aria-hidden />
-        </button>
+          testId="project-git-share-copy"
+        />
       )}
 
       {(step || error) && (

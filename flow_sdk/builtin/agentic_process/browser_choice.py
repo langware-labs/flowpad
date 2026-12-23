@@ -5,11 +5,16 @@ A choice is a browser's id (``<app>:<profile>``), nothing else. Most specific fi
 ============  ================================================================================
 ``user``      the person ordered it for this session (``flow browser select``)
 ``launch``    the launch context named it: a message channel read through a page names its own
+``tab``       the session was given a tab there before anything else named one (``use_tab``)
 ``selected``  the ONE browser selected on this computer (the footer menu, ``flow browser use``)
-``none``      no browser: the session gets no browser tools, and is told why (``reason``)
+``none``      no browser: the session gets no browser tools, and is told why (``reason``; nothing for ``control_off``)
 ============  ================================================================================
 
-The first two are the session's own (``context_data["browser"]`` with ``browser_source``); the
+Browser control (:func:`browser_control`, the footer menu's switch) is this computer's on/off for
+the ``selected`` row: off, a session nobody gave a browser gets none and is told nothing about
+browsers (``reason: control_off``). A browser the session was given by name still stands.
+
+The first three are the session's own (``context_data["browser"]`` with ``browser_source``); the
 first launch pins what it decided there (:func:`keep_choice`), so a later change of the selected
 browser never moves a running session to another one.
 
@@ -37,11 +42,13 @@ if TYPE_CHECKING:
 
 #: The browser selected on this computer: one browser id, for every project.
 PREF_SELECTED = "preferences.browser.selected"
+#: Browser control on this computer: off, the selected browser is given to no session. Unset = on.
+PREF_CONTROL = "preferences.browser.control"
 #: Read only — what was kept per project before there was one selected browser.
 _PREF_OLD_PICKS = "preferences.browser.pick"
 
 #: The sources that name a browser on purpose: only they may name one no list shows.
-_NAMED = ("user", "launch")
+_NAMED = ("user", "launch", "tab")
 
 
 class BrowserLaunch(DataSpec):
@@ -54,14 +61,14 @@ class BrowserLaunch(DataSpec):
     name: str = ""
     #: The driver that reaches it; "" with no browser.
     kind: str = ""
-    #: Who decided: ``user`` | ``launch`` | ``selected`` | ``none``.
+    #: Who decided: ``user`` | ``launch`` | ``tab`` | ``selected`` | ``none``.
     source: str = "none"
     #: The session's worker, by vendor key — a driver reaches each worker its own way.
     worker: str = ""
     #: With no browser, the one that was asked for; "" when none was.
     asked: str = ""
     #: With no browser, why: ``nothing_selected`` | ``not_on_this_computer`` | ``setup_required``
-    #: | ``worker_cannot_use``.
+    #: | ``worker_cannot_use`` | ``control_off``.
     reason: str = ""
 
     @property
@@ -93,13 +100,16 @@ def _family(tool_name: str) -> Optional[str]:
 
 def decide(
     *, session: object = "", session_source: str = "", selected: object = "", worker: str = "",
-    has_switch: bool = False, browsers: Sequence[BrowserSpec] = (),
+    has_switch: bool = False, browsers: Sequence[BrowserSpec] = (), control: bool = True,
 ) -> BrowserLaunch:
     """The pure rule — see the module docstring. ``session`` / ``session_source``: the session's
     own browser and who named it; ``selected``: this computer's; ``worker``: the session's vendor
     key; ``has_switch``: that worker has a browser switch of its own; ``browsers``: this machine's
-    browsers, the unlisted ones too."""
+    browsers, the unlisted ones too; ``control``: browser control is on (off, only a browser the
+    session was given by name stands)."""
     mine, chosen = browser_id_of(session), browser_id_of(selected)
+    if not control and not (mine and session_source in _NAMED):
+        return BrowserLaunch(worker=worker, reason="control_off")
     # A session's browser with no source was pinned before sources were kept: it stands as the
     # selected one would, so it cannot name a browser no list shows.
     if mine and (session_source in _NAMED or browser_drivers.listed(mine)):
@@ -134,6 +144,21 @@ def selected_browser() -> str:
     return browser if browser and browser_drivers.listed(browser) else ""
 
 
+def browser_control() -> bool:
+    """Browser control is on for this computer (never set = on)."""
+    from flow_sdk.preferences import read_instance_pref  # noqa: PLC0415
+
+    return read_instance_pref(PREF_CONTROL, True) is not False
+
+
+def set_browser_control(on: bool) -> bool:
+    """Turn browser control on or off on this computer. Sessions that already launched keep theirs."""
+    from flow_sdk.preferences import write_instance_pref  # noqa: PLC0415
+
+    write_instance_pref(PREF_CONTROL, bool(on))
+    return bool(on)
+
+
 def set_selected_browser(name: object) -> str:
     """Select ``name`` on this computer; "" selects none. Selecting a browser ends a failure
     reported on it. ``ValueError`` for what cannot be selected."""
@@ -160,6 +185,11 @@ def known_browser(name: object, *, unlisted: bool = False) -> str:
     if browser_drivers.needs_name(browser):
         raise ValueError(f"browser {browser!r} is not set up yet: the user sets it up in the footer's browser menu")
     return browser
+
+
+def own_browser(process: "AgenticProcess") -> str:
+    """The id of the browser kept on ``process`` (:func:`keep_choice`); "" when it has none of its own yet."""
+    return browser_id_of((process.context_data or {}).get("browser"))
 
 
 def keep_choice(process: "AgenticProcess", browser: str, source: str = "") -> bool:
@@ -239,6 +269,7 @@ def machine_view(*, unlisted: bool = False, proven: tuple[str, str] = ("", ""), 
 def launch_for(
     worker_type: object, context_data: Optional[dict] = None, *,
     browsers: Optional[Sequence[BrowserSpec]] = None, selected: Optional[str] = None,
+    control: Optional[bool] = None,
 ) -> BrowserLaunch:
     """:func:`decide` on this machine as it is now, for a session of ``worker_type`` with
     ``context_data``. Reads files, unless the caller already has ``browsers`` (the unlisted ones
@@ -246,18 +277,21 @@ def launch_for(
     data = context_data or {}
     session = data.get("browser")
     chosen = selected_browser() if selected is None else selected
+    on = browser_control() if control is None else control
     if browsers is None:
-        # With no browser asked for there is nothing to look up on this machine.
-        browsers = machine_view(unlisted=True) if browser_id_of(session) or chosen else ()
+        # With no browser asked for (or the selected one switched off) there is nothing to look up on this machine.
+        browsers = machine_view(unlisted=True) if browser_id_of(session) or (chosen and on) else ()
     return decide(
         session=session, session_source=str(data.get("browser_source") or ""), selected=chosen,
         worker=worker_key(worker_type), has_switch=has_switch(worker_type), browsers=browsers,
+        control=on,
     )
 
 
-async def resolve_for(process: "AgenticProcess") -> BrowserLaunch:
-    """The browser ``process`` launches with."""
-    return await asyncio.to_thread(launch_for, process.worker_type, process.context_data)
+async def resolve_for(process: "AgenticProcess", *, control: Optional[bool] = None) -> BrowserLaunch:
+    """The browser ``process`` launches with. ``control=True``: as if browser control were on — where an order
+    that names no browser (a new tab for this session) opens."""
+    return await asyncio.to_thread(launch_for, process.worker_type, process.context_data, control=control)
 
 
 def record_check(process: "AgenticProcess", launch: BrowserLaunch, found: Optional[str], at: str) -> bool:
@@ -276,7 +310,7 @@ def record_check(process: "AgenticProcess", launch: BrowserLaunch, found: Option
         browser_drivers.report_error(launch.browser, "")
     elif launch.browser:
         where = f"{browser_drivers.name_of(found) or found} ({found})" if found else "a browser that was never set up here"
-        browser_drivers.report_error(launch.browser, f"WRONG_PROFILE: the session's tab is in {where}")
+        browser_drivers.report_error(launch.browser, f"WRONG_PROFILE: the session's tab is in {where}", checked=True)
     return match
 
 

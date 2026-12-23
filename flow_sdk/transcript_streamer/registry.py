@@ -11,20 +11,23 @@ Eviction is two-tier:
     file and drops it again right after dispatch unless a subscriber claimed
     the session (an ``AgenticProcess`` owns it). The cursor store is what
     remembers "consumed"; a parsed copy nobody reads is released at once.
-    The walk itself parses in a child process (``catch_up.py``) and only
-    calls ``catch_up`` for the files a process may own; the rest get their
-    cursor row through ``mark_consumed`` and never build a streamer here.
+    The walk itself (``catch_up.py``) only calls ``catch_up`` for the files a
+    process may own; the rest get their cursor row through ``mark_consumed``
+    and never build a streamer here.
   - Everything else → background idle sweeper drops streamers whose
     ``last_activity`` is older than ``IDLE_TTL_SECONDS``. ``remove`` /
-    ``remove_by_path`` are helpers; no lifecycle hook calls them today — a
-    process exit deliberately leaves its streamer in place, because a late
-    file event would otherwise rebuild it from byte 0 and re-deliver the
-    whole history.
+    ``remove_by_path`` are helpers; no lifecycle hook calls them today.
+
+A streamer that is built again (after a restart, or after it was idle) goes on where
+the last one stood: ``flush_cursors`` saves a ``TranscriptCheckpoint`` with the cursor
+row. It saves one only once the session's owner has worked through everything it was
+given, so a restart repeats the lines after the last save and never skips one.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import time
 from pathlib import Path
 from typing import Any, Awaitable, Callable
@@ -88,32 +91,62 @@ class TranscriptStreamerRegistry:
         ``asyncio.to_thread`` from async code."""
         self._cursors = TranscriptCursorStore(path)
 
-    def needs_catch_up(self, jsonl_path: Path) -> bool:
+    def needs_catch_up(self, jsonl_path: Path | str, st: os.stat_result | None = None) -> bool:
         """True when the file may hold content not yet consumed (per the
-        persisted cursors). Pure sync (one ``stat``) — bulk callers run it
-        off-loop. Without a cursor store everything needs catch-up."""
+        persisted cursors). Pure sync (one ``stat``, none when the caller hands
+        in ``st``) — bulk callers run it off-loop. Without a cursor store
+        everything needs catch-up."""
         if self._cursors is None:
             return True
-        try:
-            st = Path(jsonl_path).stat()
-        except OSError:
-            return False
-        return not self._cursors.is_consumed(
-            Path(jsonl_path), size=st.st_size, mtime_ns=st.st_mtime_ns
-        )
+        if st is None:
+            try:
+                st = os.stat(jsonl_path)
+            except OSError:
+                return False
+        return not self._cursors.is_consumed(jsonl_path, size=st.st_size, mtime_ns=st.st_mtime_ns)
 
     def mark_consumed(self, jsonl_path: Path, *, size: int, mtime_ns: int) -> None:
-        """Record a file as fully consumed at the given pre-parse stat without
-        building a streamer — the catch-up child parsed it and nobody owns the
-        session, so the cursor row is all there is to keep. Same write
-        ``notify_change`` makes after a parse. No-op without a store."""
+        """Record a file as fully consumed at the given stat without building a
+        streamer — nobody owns the session, so the cursor row is all there is to
+        keep. Same write ``notify_change`` makes after a parse. No-op without a
+        store."""
         if self._cursors is not None:
             self._cursors.update(Path(jsonl_path), size=size, mtime_ns=mtime_ns)
 
     async def flush_cursors(self) -> None:
-        """Persist dirty cursor state. No-op without a store."""
+        """Persist how far each file is worked through. No-op without a store."""
+        if self._cursors is None:
+            return
+        for path, streamer in list(self._by_path.items()):
+            await self._settle(path, streamer)
+        await asyncio.to_thread(self._cursors.flush)
+
+    async def _settle(self, path: Path, streamer: TranscriptStreamer) -> None:
+        """Move the cursor row of *path* to what was delivered, with a checkpoint.
+
+        While the owner still works on that, the row stays where it is and the next delivery
+        tries again first: a session that writes all the time is at work at every flush.
+        """
+        if self._cursors is None or self._cursors.is_settled(path):
+            return
+        try:
+            checkpoint = None if streamer.missed else await streamer.checkpoint()
+        except Exception:
+            _log.exception("transcript_streamer: no checkpoint for %s", path)
+            return
+        streamer.unsaved = checkpoint is None and not streamer.missed
+        if not streamer.unsaved:
+            self._cursors.settle(path, checkpoint)
+
+    async def _drop_deleted_files(self) -> None:
+        """Forget the cursors of deleted transcripts, in the folders the full scan watches."""
+        from flow_sdk.instance_settings import get_instance_settings  # noqa: PLC0415
+
+        settings = get_instance_settings()
         if self._cursors is not None:
-            await asyncio.to_thread(self._cursors.flush)
+            await asyncio.to_thread(
+                self._cursors.drop_deleted, [settings.claude_projects_dir, settings.codex_sessions_dir]
+            )
 
     # ── subscribers ──────────────────────────────────────────────────────────
 
@@ -141,10 +174,14 @@ class TranscriptStreamerRegistry:
     def remove(self, session_id: str) -> None:
         """Drop streamer(s) whose parser-resolved session_id matches."""
         for path in [p for p, s in self._by_path.items() if s.session_id == session_id]:
-            self._by_path.pop(path, None)
+            self.remove_by_path(path)
 
     def remove_by_path(self, jsonl_path: Path) -> None:
-        self._by_path.pop(Path(jsonl_path), None)
+        """Drop a file's streamer. A later one goes on from the last checkpoint; what reached no
+        owner is consumed all the same."""
+        streamer = self._by_path.pop(Path(jsonl_path), None)
+        if streamer is not None and streamer.missed and self._cursors is not None:
+            self._cursors.settle(Path(jsonl_path))
 
     # ── scan entry point ─────────────────────────────────────────────────────
 
@@ -170,10 +207,11 @@ class TranscriptStreamerRegistry:
 
         streamer = self._by_path.get(path)
         if streamer is None:
+            checkpoint = self._cursors.checkpoint(path) if self._cursors is not None else None
             try:
-                # Construction eagerly parses the whole file
+                # Construction eagerly parses the file, all of it without a checkpoint
                 # (AgentTranscriptFile.__init__) — keep that CPU work off-loop.
-                streamer = await asyncio.to_thread(TranscriptStreamer, path, worker_type)
+                streamer = await asyncio.to_thread(TranscriptStreamer, path, worker_type, checkpoint)
             except Exception:
                 _log.exception("transcript_streamer: failed to construct streamer for %s", path)
                 return False
@@ -181,6 +219,11 @@ class TranscriptStreamerRegistry:
             # registered instance so delta state stays single-homed.
             streamer = self._by_path.setdefault(path, streamer)
 
+        if streamer.unsaved:
+            await self._settle(path, streamer)
+        # Not in a ``finally``: a delivery that is cut off may have lost entries, and as long as it
+        # counts, no checkpoint is saved past them.
+        streamer.delivering += 1
         try:
             new_entries = await streamer.notify_change()
         except Exception:
@@ -188,16 +231,18 @@ class TranscriptStreamerRegistry:
             return False
 
         if self._cursors is not None and pre_stat is not None:
-            self._cursors.update(path, size=pre_stat.st_size, mtime_ns=pre_stat.st_mtime_ns)
+            self._cursors.deliver(path, size=pre_stat.st_size, mtime_ns=pre_stat.st_mtime_ns)
 
-        if not new_entries:
-            return False
-
-        # Use the parser-resolved session_id (may differ from path.stem for
-        # Codex). Fall back to the path stem if the parser hasn't resolved
-        # one yet — better a routable id than empty.
-        session_id = streamer.session_id or path.stem
-        return await self._dispatch(session_id, path, new_entries)
+        claimed = False
+        if new_entries:
+            # Use the parser-resolved session_id (may differ from path.stem for
+            # Codex). Fall back to the path stem if the parser hasn't resolved
+            # one yet — better a routable id than empty.
+            session_id = streamer.session_id or path.stem
+            claimed = await self._dispatch(session_id, path, new_entries)
+            streamer.missed = streamer.missed or not claimed
+        streamer.delivering -= 1
+        return claimed
 
     async def catch_up(self, jsonl_path: Path) -> None:
         """Startup catch-up for one file: deliver what was missed, then keep the
@@ -208,13 +253,15 @@ class TranscriptStreamerRegistry:
         keeping it would park the whole parsed transcript — twice, unfolded
         and folded — until the idle sweeper's TTL. A streamer that already
         existed before this call belongs to a live event and is left alone;
-        a live event landing after the drop rebuilds it, the same
-        over-delivery every scan already treats as safe.
+        a live event landing after the drop rebuilds it. The fast scan can be at
+        the same file at this moment: then it delivers, this call has nothing left
+        to deliver, and only the streamer knows whether there is an owner.
         """
         path = Path(jsonl_path)
         existed = path in self._by_path
-        claimed = await self.notify_change(path)
-        if not existed and not claimed:
+        await self.notify_change(path)
+        streamer = self._by_path.get(path)
+        if not existed and streamer is not None and streamer.missed:
             self.remove_by_path(path)
 
     async def _dispatch(
@@ -268,12 +315,15 @@ class TranscriptStreamerRegistry:
             pass
 
     async def _idle_sweep_loop(self) -> None:
-        """Per-interval check: drop streamers whose last_activity is older than the TTL."""
+        """Per-interval check: drop streamers whose last_activity is older than the TTL.
+        The first one also forgets the deleted files."""
         try:
+            await asyncio.sleep(SWEEPER_INTERVAL_SECONDS)
+            await self._drop_deleted_files()
             while True:
-                await asyncio.sleep(SWEEPER_INTERVAL_SECONDS)
                 self._evict_idle()
                 await self.flush_cursors()
+                await asyncio.sleep(SWEEPER_INTERVAL_SECONDS)
         except asyncio.CancelledError:
             raise
 
@@ -285,7 +335,7 @@ class TranscriptStreamerRegistry:
         cutoff = time.monotonic() - (ttl if ttl is not None else IDLE_TTL_SECONDS)
         stale = [p for p, s in self._by_path.items() if s.last_activity < cutoff]
         for p in stale:
-            self._by_path.pop(p, None)
+            self.remove_by_path(p)
         return len(stale)
 
     # ── len / debug ──────────────────────────────────────────────────────────

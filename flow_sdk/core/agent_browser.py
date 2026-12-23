@@ -29,13 +29,16 @@ import threading
 import time
 import urllib.request
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from flow_sdk.core import browser_drivers
 from flow_sdk.core.app_ports import free_port
 from flow_sdk.instances.paths import instance_dir
 from flow_sdk.pid_probe import pid_is_alive
 from flow_sdk.schema.data_spec.spec import DataSpec
+
+if TYPE_CHECKING:
+    from flow_sdk.core.browser_profiles import OsName
 
 PLAYWRIGHT_MCP = "@playwright/mcp@latest"
 
@@ -119,12 +122,31 @@ def _window_process(port: int) -> Optional[tuple[str, str, int]]:
     return None
 
 
+def _profile_args(folder: str | Path) -> list[str]:
+    """The arguments that put a launch on ``folder`` and on the profile it used last. Every launch of a
+    managed window names its profile: one naming none makes a browser that holds several show its
+    profile picker."""
+    from flow_sdk.core.browser_profiles import last_used_profile  # noqa: PLC0415
+
+    return [f"--user-data-dir={folder}", f"--profile-directory={last_used_profile(Path(folder))}"]
+
+
+def _front_launch(exe: str, folder: str, url: str, os_name: OsName) -> list[str]:
+    """The launch that makes the browser running on ``folder`` open a window, as a command line."""
+    from flow_sdk.core.browser_profiles import os_argv  # noqa: PLC0415
+
+    # macOS opens the app bundle, not the program inside it.
+    app = next((parent for parent in Path(exe).parents if parent.suffix == ".app"), None) if os_name == "mac" else None
+    return os_argv(str(app or exe), [*_profile_args(folder), *([url] if url else [])], os_name)
+
+
 def _bring_to_front(port: int, url: str = "") -> None:
-    """Put the window on ``port`` in front of the person, the same way on every OS: launch its
-    browser again on the same profile folder. The browser hands that launch to the window already
-    running on it, which opens a window and comes to the front — what a person gets
-    double-clicking the app. Raises ``AgentBrowserError``."""
-    from flow_sdk.core.browser_profiles import current_os, os_argv  # noqa: PLC0415
+    """Put the window on ``port`` in front of the person: launch its browser again on the same profile
+    folder (``_front_launch``). The browser hands that launch to the window already running on it,
+    which opens a window and comes to the front — what a person gets double-clicking the app. macOS
+    raises the running process itself, so there a window that already has a page is not launched
+    again. Raises ``AgentBrowserError``."""
+    from flow_sdk.core.browser_profiles import current_os  # noqa: PLC0415
     from flow_sdk.server.launch import start_detached_process  # noqa: PLC0415
 
     found = _window_process(port)
@@ -136,9 +158,8 @@ def _bring_to_front(port: int, url: str = "") -> None:
     if url and open_page(port, url):
         url = ""
     os_name = current_os()
-    # macOS opens the app bundle, not the program inside it.
-    app = next((parent for parent in Path(exe).parents if parent.suffix == ".app"), None) if os_name == "mac" else None
-    start_detached_process(os_argv(str(app or exe), [f"--user-data-dir={folder}", *([url] if url else [])], os_name))
+    if os_name != "mac" or url or not _pages(port):
+        start_detached_process(_front_launch(exe, folder, url, os_name))
     if os_name == "mac":
         # macOS hands that launch to the running window without activating it: raise that very
         # process (never the app by name — the person's own Chrome may be the same app).
@@ -146,12 +167,81 @@ def _bring_to_front(port: int, url: str = "") -> None:
                                 f'ObjC.import("AppKit"); $.NSRunningApplication.runningApplicationWithProcessIdentifier({pid}).activateWithOptions(3)'])
 
 
-def show_window(instance: str | None = None, driver: str = browser_drivers.INTERNAL, url: str = "") -> AgentBrowserStatus:
-    """What a person's Open does: start the driver's window when it is not running, and in either
-    case put it in front of them. A session's own start (:func:`ensure_running`) never steals focus."""
+def show_window(
+    instance: str | None = None, driver: str = browser_drivers.INTERNAL, url: str = "", front: bool = True, tab: str = ""
+) -> AgentBrowserStatus:
+    """What a person's Open does: start the driver's window when it is not running, and (``front``) put
+    it in front of them. With ``url``, the page already open on that site is shown — a second page on a
+    site that allows one (WhatsApp Web) would end the first — and a page is opened only when none is.
+    ``tab`` (an owner's ``BrowserTab`` target) is shown first when it is still open.
+    A session's own start (:func:`ensure_running`) never steals focus."""
     current = ensure_running(instance, driver)
-    _bring_to_front(current.port, url)  # type: ignore[arg-type]
+    port: int = current.port  # type: ignore[assignment]
+    target = tab if tab and tab in {str(p.get("id") or "") for p in _pages(port)} else (page_on(port, url) if url else "")
+    if target:
+        activate_page(port, target)
+        url = ""
+    if front:
+        _bring_to_front(port, url)
+    elif url:
+        open_page(port, url)
     return current
+
+
+def _listed(port: int) -> Optional[list[dict]]:
+    """The window's pages, as its debugging port lists them; None when it cannot be asked."""
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=1) as resp:  # noqa: S310 -- our own port
+            tabs = json.loads(resp.read())
+    except (OSError, ValueError):
+        return None
+    return [t for t in tabs if isinstance(t, dict) and t.get("type") == "page"]
+
+
+def _pages(port: int) -> list[dict]:
+    """:func:`_listed`, empty when the window cannot be asked."""
+    return _listed(port) or []
+
+
+def _missing(port: Optional[int], targets: set[str]) -> set[str]:
+    """Those of ``targets`` the window on ``port`` answers it does not have: closed, or the browser restarted. A
+    window that is not running or cannot be asked says nothing about its tabs: none."""
+    pages = _listed(port) if port else None
+    return set() if pages is None else targets - {str(t.get("id")) for t in pages}
+
+
+def gone(driver: str, targets: set[str]) -> set[str]:
+    """:func:`_missing`, for the driver's window."""
+    return _missing(status(driver=driver).port, targets) if targets else set()
+
+
+def _host(url: str) -> str:
+    from urllib.parse import urlsplit  # noqa: PLC0415
+
+    return urlsplit(url).netloc.lower()
+
+
+def page_on(port: int, url: str) -> str:
+    """The target id of the first page open on ``url``'s site; "" when none is."""
+    host = _host(url)
+    return next((str(t.get("id") or "") for t in _pages(port) if host and _host(str(t.get("url") or "")) == host), "")
+
+
+def activate_page(port: int, target: str) -> bool:
+    """Make ``target`` the window's shown tab. It does not bring the window in front."""
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/activate/{target}", timeout=1) as resp:  # noqa: S310
+            return resp.status == 200
+    except OSError:
+        return False
+
+
+def tabs(instance: str | None = None, driver: str = browser_drivers.INTERNAL) -> list[dict[str, str]]:
+    """The pages open in the driver's window now, ``{host, title}`` each; empty when it is not up."""
+    port = status(instance, driver).port
+    if not port:
+        return []
+    return [{"host": _host(str(t.get("url") or "")), "title": str(t.get("title") or "")} for t in _pages(port)]
 
 
 def open_page(port: int, url: str) -> str:
@@ -201,12 +291,7 @@ def open_urls(instance: str | None = None) -> set[str]:
     port = status(instance).port
     if not port:
         return set()
-    try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=1) as resp:
-            tabs = json.loads(resp.read())
-    except (OSError, ValueError):
-        return set()
-    return {str(tab.get("url") or "").split("#")[0] for tab in tabs if isinstance(tab, dict) and tab.get("type") == "page"}
+    return {str(tab.get("url") or "").split("#")[0] for tab in _pages(port)}
 
 
 def find_browser() -> Optional[str]:
@@ -259,9 +344,22 @@ def executable_for(driver: str = browser_drivers.INTERNAL) -> Optional[str]:
 
 def ensure_running(instance: str | None = None, driver: str = browser_drivers.INTERNAL) -> AgentBrowserStatus:
     """Start the driver's window, or reuse the one running. Raises ``AgentBrowserError``."""
+    from filelock import FileLock  # noqa: PLC0415
+
     current = status(instance, driver)
     if current.up:
         return current
+    base = _driver_dir(instance, driver)
+    base.mkdir(parents=True, exist_ok=True)
+    # Every session's browser server is a process of its own: one of them starts the window, the others that
+    # asked meanwhile find it up (a second browser on the same profile never answers).
+    with FileLock(str(base / "start.lock")):
+        current = status(instance, driver)
+        return current if current.up else _start(instance, driver)
+
+
+def _start(instance: str | None, driver: str) -> AgentBrowserStatus:
+    """A new window for the driver, up and recorded. One at a time: :func:`ensure_running` holds the lock."""
     exe = executable_for(driver)
     if not exe:
         spec = browser_drivers.get(driver)
@@ -273,7 +371,7 @@ def ensure_running(instance: str | None = None, driver: str = browser_drivers.IN
     port = _fixed_port(driver) or free_port()
     with open(base / "browser.log", "w") as log:
         child = subprocess.Popen(
-            [exe, f"--remote-debugging-port={port}", f"--user-data-dir={profile}",
+            [exe, f"--remote-debugging-port={port}", *_profile_args(profile),
              "--no-first-run", "--no-default-browser-check", "about:blank"],
             stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
         )
@@ -310,12 +408,44 @@ def mcp_spec(driver: str = browser_drivers.INTERNAL):
     return browser_drivers.mcp_spec_for(driver)
 
 
-def _spawn_playwright(port: int) -> subprocess.Popen:
+#: A file holding the run's own tab (``BrowserTab.target``; "" = no tab), named on the session's browser
+#: server by its launch. Its process writes it (``AgenticProcess.use_tab``), so the tab can change mid-run.
+TAB_FILE_ENV = "FLOWPAD_BROWSER_TAB_FILE"
+
+
+def current_tab() -> Optional[str]:
+    """The run's tab now: None when the run was never given a tab (no file: it sees the whole browser, as
+    before tabs had owners), "" when its tab was taken away."""
+    path = os.environ.get(TAB_FILE_ENV, "")
+    try:
+        return Path(path).read_text().strip() if path else None
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return ""
+
+
+def _endpoint(port: int, target: str = "") -> str:
+    """Where Playwright MCP attaches: the whole browser, or — for a run that has its own tab — an
+    endpoint that shows it only that tab (``one_tab_cdp``), so it never selects, and so never raises, another."""
+    if not target:
+        return f"http://127.0.0.1:{port}"
+    from flow_sdk.core.one_tab_cdp import OneTab  # noqa: PLC0415
+
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=2) as resp:  # noqa: S310 -- our own port
+            upstream = json.loads(resp.read())["webSocketDebuggerUrl"]
+    except (OSError, ValueError, KeyError):  # no browser on the port (the tools probe): nothing to show
+        return f"http://127.0.0.1:{port}"
+    return f"ws://127.0.0.1:{OneTab(upstream, target).start()}/"
+
+
+def _spawn_playwright(port: int, target: str = "") -> subprocess.Popen:
     npx = shutil.which("npx")
     if not npx:
         raise AgentBrowserError("NEEDS_SETUP: npx (Node.js) is not installed")
     return subprocess.Popen(
-        [npx, "-y", PLAYWRIGHT_MCP, "--cdp-endpoint", f"http://127.0.0.1:{port}"],
+        [npx, "-y", PLAYWRIGHT_MCP, "--cdp-endpoint", _endpoint(port, target)],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1,
     )
 
@@ -372,9 +502,9 @@ def _tools(init: dict) -> list:
     return tools
 
 
-def _start_playwright(init: dict, out, driver: str = browser_drivers.INTERNAL) -> subprocess.Popen:
-    """The window (started or reused), then Playwright MCP on it, its replies piped to ``out``."""
-    child = _spawn_playwright(ensure_running(driver=driver).port)
+def _start_playwright(init: dict, out, driver: str = browser_drivers.INTERNAL, target: str = "") -> subprocess.Popen:
+    """The window (started or reused), then Playwright MCP on it (on ``target`` alone when given), its replies piped to ``out``."""
+    child = _spawn_playwright(ensure_running(driver=driver).port, target)
     _handshake(child, init)
 
     def pump() -> None:
@@ -386,20 +516,59 @@ def _start_playwright(init: dict, out, driver: str = browser_drivers.INTERNAL) -
     return child
 
 
+TAB_REFUSED = "This run has its own tab, already open and current: use it. Do not open, select or close tabs."
+NO_TAB = "This session has no browser tab now. The person gives it one from the session's tab card."
+TAB_GONE = "This session's browser tab is closed. The person gives it another one from the session's tab card."
+
+
+def _tab_change(msg: dict, tab: Optional[str]) -> bool:
+    """A call that would open, select or close a tab, in a run that has its own tab (``tab`` not None)."""
+    params = msg.get("params") or {}
+    action = (params.get("arguments") or {}).get("action")
+    return tab is not None and str(params.get("name", "")).endswith("browser_tabs") and action in ("new", "select", "close")
+
+
+def _refusal(driver: str, tab: str) -> str:
+    """Why a run whose tab is ``tab`` cannot use the browser now; "" when it can. A tab lives in a running
+    window: with none, starting one here could not bring it back."""
+    if not tab:
+        return NO_TAB
+    port = status(driver=driver).port
+    return TAB_GONE if not port or _missing(port, {tab}) else ""
+
+
 def serve(inp, out, driver: str = browser_drivers.INTERNAL) -> None:
     """The lazy proxy: no window and no Playwright until the first ``tools/call``."""
     spec = browser_drivers.get(driver)
     server_name = spec.mcp.name if spec is not None and spec.mcp is not None else driver
     init: dict = {"jsonrpc": "2.0", "method": "initialize", "params": {}}
     child: Optional[subprocess.Popen] = None
+    on_tab = ""
     for line in inp:
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            msg = {}
+        tab = current_tab() if msg.get("method") == "tools/call" else None  # one read per call
+        if tab is not None and _tab_change(msg, tab):
+            _reply(out, msg.get("id"), {"isError": True, "content": [{"type": "text", "text": TAB_REFUSED}]})
+            continue
+        if tab is not None:
+            # The run's tab is read on every call: a switch (or a removal) takes effect on the next one.
+            refused = _refusal(driver, tab)
+            if child is not None and (refused or tab != on_tab):
+                child.stdin.close()
+                child.kill()
+                child = None
+            if refused:
+                _reply(out, msg.get("id"), {"isError": True, "content": [{"type": "text", "text": refused}]})
+                continue
+            on_tab = tab
         if child is not None:
             child.stdin.write(line)
             child.stdin.flush()
             continue
-        try:
-            msg = json.loads(line)
-        except ValueError:
+        if not msg:
             continue
         method, msg_id = msg.get("method"), msg.get("id")
         if method == "initialize":
@@ -409,7 +578,7 @@ def serve(inp, out, driver: str = browser_drivers.INTERNAL) -> None:
                                  "serverInfo": {"name": server_name, "version": "1"}})
         elif method == "tools/call":
             try:
-                child = _start_playwright(init, out, driver)
+                child = _start_playwright(init, out, driver, on_tab)
             except (AgentBrowserError, OSError) as exc:
                 _reply(out, msg_id, {"isError": True, "content": [{"type": "text", "text": str(exc)}]})
                 continue

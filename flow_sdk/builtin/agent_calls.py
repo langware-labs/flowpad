@@ -26,6 +26,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from flow_sdk.sources.protocols import Calling
 from flow_sdk.sources.values.call import CallEvent, IncomingCall
 
 logger = logging.getLogger(__name__)
@@ -47,7 +48,7 @@ def answers_live(source) -> bool:
     from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
 
     driver = DataDriver.loaded(str(getattr(source, "provider", "") or ""))
-    return driver is not None and hasattr(driver.cls, "start_call") and hasattr(driver.cls, "accept")
+    return driver is not None and issubclass(driver.cls, Calling)
 
 
 def active_calls() -> dict[str, dict[str, Any]]:

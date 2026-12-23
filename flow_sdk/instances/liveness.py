@@ -31,7 +31,7 @@ from .model import KILL_TIER, Role, Tier
 #: workers (claude, playwright-mcp, esbuild helpers) run under npm/node too, and
 #: labelling those as the dev server made a status table claim a frontend was up
 #: when the real one was a worker child.
-_BACKEND_MARKER = "flow_sdk.server.run"
+BACKEND_MARKER = "flow_sdk.server.run"
 _FRONTEND_MARKER = "vite"
 
 
@@ -167,7 +167,7 @@ class ProcTable:
         if p.instance is not None and p.instance != name:
             return False
         looks_right = (
-            _BACKEND_MARKER in p.cmd
+            BACKEND_MARKER in p.cmd
             or (port is not None and port in p.listen_ports)
         )
         if not looks_right:
@@ -340,7 +340,7 @@ def _role_from_cmdline(cmdline: tuple[str, ...]) -> Role | None:
     its dev server.
     """
     joined = " ".join(cmdline)
-    if _BACKEND_MARKER in joined:
+    if BACKEND_MARKER in joined:
         return Role.BACKEND
     if _FRONTEND_MARKER in joined:
         return Role.FRONTEND

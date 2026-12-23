@@ -4,8 +4,8 @@
  * `parent_tab_id` is the PROCESS tab's id. Closing the active child returns to
  * the process dock (the workspace home), never an arbitrary sibling.
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { Tab, tabManager, type ITab } from '@sdk';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { Tab, tabKey, tabManager, type ITab } from '@sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
 
@@ -161,5 +161,47 @@ describe('WorkspaceChildStrip', () => {
 
     expect(openDock).toHaveBeenCalled();
     expect((openDock.mock.calls[0][0] as DockPointer).pointer).toBe(`agentic_process-${AP}`);
+  });
+
+  it('a child dropped on the global strip moves into that gap and is opened there', async () => {
+    const child = row('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
+    const [left, right] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'].map((id) =>
+      row(id, { parent_tab_id: null }),
+    );
+    const moved = row('33333333-3333-4333-8333-333333333333', { parent_tab_id: null });
+    tabManager.adoptGlobal([left, right, processTab(), child, moved]);
+    const moveOut = vi.spyOn(Tab, 'moveOutById').mockResolvedValue(moved.id!);
+    const key = (r: ITab) => tabKey(new Tab({ ...r }));
+    const box = (x: number, y: number, width: number) => () => ({ left: x, top: y, width, height: 35 }) as DOMRect;
+
+    render(
+      <TooltipProvider>
+        <div data-testid="global" data-tab-drop-target="">
+          <span data-testid="left" data-terminal-target={key(left)} />
+          <span data-testid="right" data-terminal-target={key(right)} />
+        </div>
+        <WorkspaceChildStrip processTab={processTab()} processDock={processDock()} />
+      </TooltipProvider>,
+    );
+    screen.getByTestId('global').getBoundingClientRect = box(0, 0, 400);
+    screen.getByTestId('left').getBoundingClientRect = box(0, 0, 100);
+    screen.getByTestId('right').getBoundingClientRect = box(100, 0, 100);
+    // jsdom has no PointerEvent, so fireEvent.pointer* drops clientX.
+    const dragTo = (clientX: number, clientY: number) => {
+      const at = (type: string, x: number, y: number) =>
+        new MouseEvent(type, { clientX: x, clientY: y, bubbles: true });
+      fireEvent(screen.getByText('child bbbb'), at('pointerdown', 50, 50));
+      fireEvent(window, at('pointermove', clientX, clientY));
+      fireEvent(window, at('pointerup', clientX, clientY));
+    };
+
+    dragTo(300, 300); // not on the strip
+    expect(moveOut).not.toHaveBeenCalled();
+
+    dragTo(90, 10);
+    expect(moveOut).toHaveBeenCalledWith(child.id, left.id, right.id);
+    await waitFor(() => expect(openDock).toHaveBeenCalledTimes(1));
+    expect((openDock.mock.calls[0][0] as DockPointer).pointer).toBe(`markdown-${moved.id}`);
+    expect(openDock.mock.calls[0][2]).toEqual({ topLevel: true });
   });
 });

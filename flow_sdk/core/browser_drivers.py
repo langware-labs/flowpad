@@ -1,7 +1,7 @@
 """Browser drivers — the ways a session can drive a browser (``agentic-assets/browser_driver/<name>/``).
 
-Self-contained in its asset folder: ``browser_driver.json`` (the :class:`BrowserDriverSpec`) and
-``instructions.md``. Shipped folders only: a project chooses a driver, it never supplies one.
+Self-contained in its asset folder: ``browser_driver.json`` (the :class:`BrowserDriverSpec`, its ``about``
+line included — what a session using it is told about it). Shipped folders only: a project chooses a driver, it never supplies one.
 Nothing here knows a driver by name; it reads the folder and asks.
 
     spec = get("chrome_debug")
@@ -115,10 +115,10 @@ def listed(browser: object) -> bool:
     return spec is not None and spec.listed
 
 
-def open_browser(browser: str, url: str = "") -> None:
+def open_browser(browser: str, url: str = "", front: bool = True, tab: str = "") -> None:
     """Bring a browser's window up for the person: a profile of Flowpad's own (started when it is
-    not running), or the real profile's — on ``url`` when given. Raises ``AgentBrowserError`` /
-    ``BrowserProfileError``."""
+    not running; ``front=False`` starts it without taking focus), or the real profile's — on ``url`` when
+    given; ``tab`` (a ``BrowserTab`` target) is the tab to show. Raises ``AgentBrowserError`` / ``BrowserProfileError``."""
     from flow_sdk.core import agent_browser  # noqa: PLC0415 — it imports this module
     from flow_sdk.core.browser_profiles import BrowserProfileError, open_profile  # noqa: PLC0415
 
@@ -127,7 +127,7 @@ def open_browser(browser: str, url: str = "") -> None:
     if spec is None or not app:
         raise BrowserProfileError("UNKNOWN_BROWSER", f"{browser!r} is not a browser")
     if spec.managed:
-        agent_browser.show_window(driver=spec.name, url=url)
+        agent_browser.show_window(driver=spec.name, url=url, front=front, tab=tab)
     else:
         open_profile(app, profile, url)
 
@@ -275,13 +275,9 @@ def mcp_spec_for(name: str):
 
 
 def instructions_for(name: str) -> str:
-    """The driver's own instructions for a session using it (its folder's ``instructions.md``); "" when none."""
-    if get(name) is None:
-        return ""
-    try:
-        return (SHIPPED_ROOT / name / "instructions.md").read_text(encoding="utf-8").strip()
-    except OSError:
-        return ""
+    """What a session using the driver is told about it (its manifest's ``about``); "" when none."""
+    spec = get(name)
+    return spec.about.strip() if spec is not None else ""
 
 
 def _spellings(prefix: str) -> tuple[str, ...]:
@@ -422,11 +418,16 @@ def reset_browser(browser: str) -> None:
         _set_browser_pref(key, browser, None)
 
 
-def report_error(browser: str, message: str) -> None:
-    """A session's report that the browser is failing; "" clears it."""
+def report_error(browser: str, message: str, *, checked: bool = False) -> None:
+    """A report that the browser is failing; "" clears it. ``checked``: Flowpad's own check of the browser
+    found it (setup's round trip, the wrong profile), not a session's word about a page it worked on."""
     from flow_sdk.instances.model import utc_now_iso  # noqa: PLC0415
 
-    _set_browser_pref(PREF_ERRORS, browser, {"message": message.strip(), "at": utc_now_iso()} if message.strip() else None)
+    text = message.strip()
+    kept = {"message": text, "at": utc_now_iso()} if text else None
+    if kept and checked:
+        kept["checked"] = True
+    _set_browser_pref(PREF_ERRORS, browser, kept)
 
 
 def record_verified(browser: str, at: str) -> None:
@@ -446,7 +447,7 @@ def record_check(browser: str, worker: str, *, ok: bool, at: str, error: str = "
     if ok:
         record_verified(browser, at)
     else:
-        report_error(browser, report or error)
+        report_error(browser, report or error, checked=True)
 
 
 def worker_title(worker: str) -> str:
@@ -520,7 +521,11 @@ def list_browsers(*, scan: Any = None, unlisted: bool = False, proven: tuple[str
             if proven_at:
                 made["state"] = BrowserState.CONNECTED
             if failure.get("message") and not proven_at > str(failure.get("at") or ""):
-                made.update(state=BrowserState.FAILING, error=str(failure["message"]))
+                # A session's word about a page, on Flowpad's own window that is running: the browser works,
+                # the reason rides along as a warning. A failed check, or any other browser, is failing.
+                made["error"] = str(failure["message"])
+                if failure.get("checked") or row.owner != "flowpad" or row.state != BrowserState.CONNECTED:
+                    made["state"] = BrowserState.FAILING
         return row.model_copy(update=made)
 
     return [mine(row) for row in rows]
@@ -528,3 +533,12 @@ def list_browsers(*, scan: Any = None, unlisted: bool = False, proven: tuple[str
 
 if __name__ == "__main__":  # the launcher of :func:`opener_env`: open the page in the browser it names
     open_browser(os.environ[OPEN_IN], sys.argv[1])
+
+
+def open_tabs(browser: str) -> list[dict[str, str]] | None:
+    """The pages open in a browser of Flowpad's own, ``{host, title}`` each; None for a browser whose
+    pages Flowpad cannot list (one of the person's own profiles)."""
+    from flow_sdk.core import agent_browser  # noqa: PLC0415 — it imports this module
+
+    spec = get(driver_of(browser))
+    return agent_browser.tabs(driver=spec.name) if spec is not None and spec.managed else None

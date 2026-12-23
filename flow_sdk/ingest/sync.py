@@ -31,15 +31,15 @@ from typing import Optional
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.data_source import DataSource
 from flow_sdk.ingest.driver_runtime import Pass, position_of
-from flow_sdk.ingest.health import SourceHealth, classify, stamp_error
+from flow_sdk.ingest.health import ACCESS_DENIED, SourceHealth, classify, stamp_error
 from flow_sdk.ingest.ingest_on_tag import emit_sync_tag
 from flow_sdk.ingest.ingestor import ingest_items
 from flow_sdk.ingest.models import IngestMode, IngestReport
-from flow_sdk.ingest.read_run import ReadRun, ReadStopped, current_run, enter, leave, limits_for
+from flow_sdk.ingest.read_run import ReadRun, ReadStopped, current_run, enter, leave, limits_for, turn_for
 from flow_sdk.ingest.reflect import get_reflector, keep_out_of_git, reflect_refs
 from flow_sdk.ingest.write_back import write_back
 from flow_sdk.schema.data_spec.read_progress_spec import ReadStage
-from flow_sdk.sources.errors import SourceUnavailable
+from flow_sdk.sources.errors import SignInRefused, SourceUnavailable
 from flow_sdk.stream_inbox._locks import keyed_loop_lock, new_registry
 
 logger = logging.getLogger(__name__)
@@ -85,7 +85,7 @@ async def _sync_source(source: DataSource, run: ReadRun, *, now: Optional[dateti
 
     # A source that hosts datasets holds their rows, not a feed: the datasets read and write it themselves
     # (datasets/stores.py), so a poll only proves it is still set up -- nothing is fetched or ingested.
-    run.set_limits(limits_for(source, stype))
+    run.set_limits(limits_for(source, stype), turn_for(source, stype))
     if hosted := await source.datasets():
         return await _verify_only(source, stype, report, now, hosted)
 
@@ -133,9 +133,7 @@ async def _sync_source(source: DataSource, run: ReadRun, *, now: Optional[dateti
         emit_sync_tag(source.provider, source.id, "completed", report=report)
         return report
     except Exception as exc:  # noqa: BLE001 — classified, recorded, never re-raised
-        health, code, detail = classify(exc)
-        source.consecutive_failures = (source.consecutive_failures or 0) + 1
-        await _fail_source(source, code, detail, now, health=health)
+        await _record_failure(source, exc, now)
         emit_sync_tag(source.provider, source.id, "completed", report=report)
         return report
     if placed is not None:
@@ -200,9 +198,7 @@ async def _verify_only(source: DataSource, stype, report: IngestReport, now: dat
         emit_sync_tag(source.provider, source.id, "completed", report=report)
         return report
     except Exception as exc:  # noqa: BLE001 — classified, recorded, never re-raised
-        health, code, detail = classify(exc)
-        source.consecutive_failures = (source.consecutive_failures or 0) + 1
-        await _fail_source(source, code, detail, now, health=health)
+        await _record_failure(source, exc, now)
         emit_sync_tag(source.provider, source.id, "completed", report=report)
         return report
     source.consecutive_failures = 0
@@ -223,7 +219,7 @@ async def read_older(source: DataSource, before: datetime, page_size: int) -> tu
     if stype is None or not stype.cls.pages_backward:
         return 0, True
     run = ReadRun(source, trigger="older", register=False)
-    run.set_limits(limits_for(source, stype))
+    run.set_limits(limits_for(source, stype), turn_for(source, stype))
     token = enter(run)
     try:
         found = await run.read(lambda: stype.read_before(source, before, page_size))
@@ -266,7 +262,29 @@ async def _place(source: DataSource, found: Pass) -> Optional[IngestReport]:
         from flow_sdk.stream_inbox.reads import apply_reads  # noqa: PLC0415
 
         await apply_reads(source, found.reads)
+    if found.archives:
+        from flow_sdk.stream_inbox.archives import apply_archives  # noqa: PLC0415
+
+        await apply_archives(source, found.archives)
+    if found.removed:
+        removed = await _drop_removed(source, found.removed)
+        if removed:
+            report = report or IngestReport()
+            report.removed += removed
     return report
+
+
+async def _drop_removed(source: DataSource, origins: list) -> int:
+    """Remove the stored messages the source says were deleted in the outside system, each with its
+    place in the stream inbox. An origin this source never stored (mail deleted before it was read,
+    mail of another folder) is nothing to remove. Returns how many went."""
+    from flow_sdk.stream_inbox.reactions import _target  # noqa: PLC0415
+
+    held = {str(item.id): item for origin in origins if (item := await _target(source, origin)) is not None}
+    if await DataSource.drop_records(list(held.values())):
+        logger.info("[ingest] %s/%s: %d message(s) deleted in the outside system, removed",
+                    source.provider, source.name or source.account_key, len(held))
+    return len(held)
 
 
 async def _drop_gone(source: DataSource, listed: frozenset) -> int:
@@ -305,6 +323,17 @@ async def _fail_source(
         run.fail(code, detail)
     emit_sync_tag(source.provider, source.id, "failed", error_code=code, error_detail=detail)
     await source.save_runtime()
+
+
+async def _record_failure(source: DataSource, exc: BaseException, now: datetime) -> None:
+    """A run's failure, classified. A refused sign-in is no error to retry: the source goes back to setup,
+    holding the typed need (which connection, which group, the scopes it lacks), so one Reconnect fixes it."""
+    health, code, detail = classify(exc)
+    source.consecutive_failures = (source.consecutive_failures or 0) + 1
+    if isinstance(exc, SignInRefused):
+        source.sign_in_refused(exc)
+        code = ACCESS_DENIED  # what setup asks a refused source's sign-in again by (``project_setup._refused``)
+    await _fail_source(source, code, detail, now, health=health)
 
 
 def _stamp_source(source: DataSource, health: SourceHealth, code: Optional[str], detail: Optional[str], now: datetime) -> None:

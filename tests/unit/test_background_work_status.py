@@ -8,6 +8,7 @@ background command or subagent the turn launched is still going. Claude's
 
 from __future__ import annotations
 
+import asyncio
 import json
 from unittest.mock import patch
 
@@ -17,6 +18,7 @@ from flow_sdk.api.api_types.identifier import mint_uuid
 from flow_sdk.builtin.agentic_process import AgenticProcess, transcript_cache
 from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcessContextKey
 from flow_sdk.core.flow.models.webhook_flow_data import AgentHookData
+from flow_sdk.fs_store.fs_record import record_sync_guard
 from flow_sdk.transcript_analyzer.worker_status import WorkerStatus
 
 # The ``background_tasks`` of a real ``Stop`` payload (claude 2.1.332, interactive).
@@ -108,3 +110,25 @@ async def test_a_command_the_person_ran_is_not_the_workers_background_work(tmp_p
 
         await process.on_hook(_stop(str(process.id), [login]))
         assert process.fetch_worker_status() is WorkerStatus.COMPLETE
+
+
+@pytest.mark.asyncio
+async def test_a_hook_and_a_whole_save_of_the_session_keep_each_others_news():
+    """Both hold a copy from before the other, and the hook comes while the save is under way."""
+    process = AgenticProcess(worker_type="claude_code", status="running", pty_mode=True, visible=False)
+    process.enable_worker_report_hooks()
+    await process.save()
+    hooked = await AgenticProcess.get_by_id(process.id)
+    process.context_data = {**process.context_data, "noted": "meanwhile"}
+
+    async with record_sync_guard(process.type, process.id):
+        hook = asyncio.create_task(hooked.on_hook(_stop(str(process.id), RUNNING)))
+        await asyncio.sleep(0.05)  # the hook gets as far as it can on its own
+        await process.save()
+    await hook
+    stored = await AgenticProcess.get_by_id(process.id)
+    assert (len(stored.background_tasks()), stored.context_data.get("noted")) == (2, "meanwhile")
+
+    await hooked.on_hook(_stop(str(process.id), []))
+    stored = await AgenticProcess.get_by_id(process.id)
+    assert stored.context_data == process.context_data  # the key is gone, the rest untouched

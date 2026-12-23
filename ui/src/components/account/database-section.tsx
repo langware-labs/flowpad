@@ -1,9 +1,10 @@
+import { CopyButton } from '@src/components/ui/copy-button';
 import { ConfirmDialog } from '@src/components/ui/confirm-dialog';
 import { DatabasePaths, DbSettings } from '@sdk';
 import { useSystemTools } from '@src/hooks/use-system-tools';
 import { Button } from '@src/components/ui/button';
 import { notify } from '@src/notifications';
-import { BarChart3, Copy, FolderOpen } from 'lucide-react';
+import { BarChart3, FolderOpen } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { DbStatsDialog } from './db-stats';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -155,15 +156,6 @@ export function DatabaseSection() {
     }
   };
 
-  const handleCopyPath = async (path: string) => {
-    try {
-      await navigator.clipboard.writeText(path);
-      notify.success({ title: t`Copied`, message: t`Path copied to clipboard` });
-    } catch {
-      notify.error({ title: t`Error`, message: t`Failed to copy path to clipboard` });
-    }
-  };
-
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1.5">
@@ -249,14 +241,13 @@ export function DatabaseSection() {
         <Trans>Open Logs Folder</Trans>
       </Button>
       {paths?.logs_folder && (
-        <div
-          className="flex cursor-pointer items-center gap-2 rounded bg-muted/50 px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
-          onClick={() => void handleCopyPath(paths.logs_folder)}
+        <CopyButton
+          value={paths.logs_folder}
+          className="gap-2 rounded bg-muted/50 px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
           title={t`Click to copy path`}
         >
-          <Copy className="h-3 w-3 flex-shrink-0" />
           <span className="truncate font-mono">{paths.logs_folder}</span>
-        </div>
+        </CopyButton>
       )}
 
       <ConfirmDialog

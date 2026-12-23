@@ -65,4 +65,21 @@ describe('tab chip hover card dismissal', () => {
     });
     expect(card().length).toBeGreaterThan(0);
   });
+
+  it('opens at once on a click on the selected tab, not on another tab', () => {
+    render(
+      <MemoryRouter>
+        <TabStrip
+          items={[...items, { key: 'b', title: 'other' }]}
+          activeKey="a"
+          onSelect={() => {}}
+          onClose={() => {}}
+        />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByText('other'));
+    expect(card()).toHaveLength(0);
+    fireEvent.click(screen.getByText('localhost:5021'));
+    expect(card().length).toBeGreaterThan(0);
+  });
 });

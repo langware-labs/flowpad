@@ -59,6 +59,16 @@ describe('CalendarInviteCard', () => {
     answerInvite.mockRejectedValueOnce(new Error('this invite does not list you as an attendee'));
     fireEvent.click(screen.getByTestId('calendar-invite-declined'));
     expect((await screen.findByTestId('calendar-invite-error')).textContent).toContain('does not list you');
+
+    // The server's own words, never the status line its error carries.
+    const refused = Object.assign(new Error('Request failed with status code 422'), {
+      response: { status: 422, data: { message: 'You are not invited to this meeting' } },
+    });
+    answerInvite.mockRejectedValueOnce(refused);
+    fireEvent.click(screen.getByTestId('calendar-invite-declined'));
+    await waitFor(() =>
+      expect(screen.getByTestId('calendar-invite-error').textContent).toBe('You are not invited to this meeting'),
+    );
   });
 
   it('a calendar that is not a request (a reply, a cancel) has nothing to answer', async () => {

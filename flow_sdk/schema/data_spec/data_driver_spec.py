@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any, ClassVar, Optional
 
 from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from flow_sdk._compat import StrEnum
+from flow_sdk.schema.data_spec.dependency_spec import Dependencies
 from flow_sdk.schema.data_spec.permission_spec import PermissionMappingSpec, validate_permission
 from flow_sdk.schema.data_spec.setup_stage_spec import SetupStageSpec, unique_stages
 from flow_sdk.schema.data_spec.spec import DataSpec
@@ -196,6 +198,14 @@ class DriverOfferSpec(DataSpec):
     sign_in_url: str = ""
 
 
+def auth_of(dependencies: dict) -> Optional[AuthSpec]:
+    """The ``auth`` a driver's runtime reads (``sign_in_auth``), as an :class:`AuthSpec`; ``None`` for none."""
+    from flow_sdk.schema.data_spec.dependency_spec import sign_in_auth  # noqa: PLC0415
+
+    raw = sign_in_auth(dependencies or {})
+    return AuthSpec.model_validate(raw) if raw else None
+
+
 class DataDriverSpec(DataSpec):
     """``data_driver.json`` — the shape, with every authoring rule as a validator."""
 
@@ -234,12 +244,12 @@ class DataDriverSpec(DataSpec):
     manifest_schema: int = Field(default=0, alias="schema", validate_default=True)
     #: Minimum host the source's code needs. Recorded, not yet enforced.
     requires: dict[str, str] = Field(default_factory=dict)
-    #: `{connector, scopes}`, `{env: [...]}` or `{secrets: {...}}`. Never a value.
-    auth: Optional[AuthSpec] = None
     #: What this driver needs to be allowed to do, by permission (``permission.google.drive.read``),
     #: and how each is granted. ``auth`` stays the wire truth; this is the vocabulary requirements,
     #: readiness and consent speak (``flow_sdk/permissions.py``).
     permissions: dict[str, PermissionMappingSpec] = Field(default_factory=dict)
+    #: What this asset needs, in the one dependency shape (``dependency_spec``).
+    dependencies: Dependencies = Field(default_factory=dict)
     #: Supported reflect modes, head first as the default. A list because the
     #: picker must not offer a mode that silently fails.
     reflect: list[str] = Field(default_factory=lambda: ["record"])
@@ -251,7 +261,7 @@ class DataDriverSpec(DataSpec):
     listed: bool = True
     #: A message channel: offered in an empty stream inbox and in its add dialog (a driver without it is not
     #: offered there), and drawn by default on an agent's channel line until it connects one. Any member of a
-    #: group may declare it for the group.
+    #: group may declare it for the group. A calendar: the empty Calendar page offers to connect it.
     featured: bool = False
     #: The cloud creates the account for the owning agent: there is nothing to paste
     #: and no form, so the picker asks the cloud instead of saving a draft.
@@ -347,6 +357,26 @@ class DataDriverSpec(DataSpec):
         if len(modes) > 1 and ReflectMode.RECORD.value in modes:
             raise ValueError("reflect cannot offer 'record' alongside filesystem modes")
         return modes
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_written_auth(cls, data: Any) -> Any:
+        """A driver declares what it needs in ``dependencies`` only: a file that still writes ``auth`` is refused,
+        and the refusal names the ``dependencies`` to write instead."""
+        if isinstance(data, dict) and data.get("auth"):
+            from flow_sdk.dependencies.declared import dependencies_of_auth  # noqa: PLC0415
+
+            instead = dependencies_of_auth(data["auth"], name=str(data.get("name") or "driver"))
+            raise ValueError(
+                "`auth` is no longer written: declare what the driver needs in `dependencies` (its first entry is "
+                f"the one its sources sign in with), e.g. \"dependencies\": {json.dumps(instead)}"
+            )
+        return data
+
+    @property
+    def auth(self) -> Optional[AuthSpec]:
+        """What the runtime reads its values with, computed from the first of ``dependencies``."""
+        return auth_of(self.dependencies)
 
     @model_validator(mode="before")
     @classmethod

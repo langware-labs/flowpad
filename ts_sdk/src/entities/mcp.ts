@@ -1,4 +1,5 @@
-import { APIEntity, registerEntity } from '../APIEntity';
+import { APIEntity, dataManager, registerEntity } from '../APIEntity';
+import { ActionInfo } from '../models';
 import { DockPointerData } from '../models/DockPointer';
 
 /**
@@ -31,6 +32,20 @@ const REMOTE_TRANSPORTS = ['http', 'sse'];
  */
 export function isRemoteTransport(transport: string, url: string, command: string): boolean {
   return REMOTE_TRANSPORTS.includes(transport) || (!!url && !command);
+}
+
+/** One MCP server a project defines (`.mcp.json` or an `mcp` asset) and its
+ *  credential state — `GET project/<id>/mcp-servers`. Names only, never a value. */
+export interface McpServerStatus {
+  name: string;
+  transport: string;
+  /** The url, or the command line — `${VAR}` references as written. */
+  target: string;
+  /** The credential its `${VAR}`s belong to ('' when none). */
+  credential: string;
+  state: 'ok' | 'needs_credential' | 'vault_sealed' | 'unlinked';
+  source: '.mcp.json' | 'asset';
+  source_file: string;
 }
 
 /**
@@ -98,6 +113,12 @@ export class Mcp extends APIEntity<Mcp> {
     // list `+`, the CLI) cannot ask — and of the three, it is the only one that
     // produces something that runs without further typing.
     return new Mcp({ name: name.trim(), ...SHAPE_FIELDS[shape] }).save(scopeIds, destination);
+  }
+
+  /** The project's MCP servers with their credential state. */
+  static async listForProject(projectId: string): Promise<McpServerStatus[]> {
+    const info = new ActionInfo('mcp-servers', 'project', projectId, 'GET');
+    return (await dataManager.callAction<void, { servers: McpServerStatus[] }>(info))?.servers ?? [];
   }
 
   override get dockPointer(): DockPointerData {

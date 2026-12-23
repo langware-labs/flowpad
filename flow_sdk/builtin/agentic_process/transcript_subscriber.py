@@ -44,6 +44,7 @@ async def _route_to_ap(
     # Lazy import: AgenticProcess module loads this submodule at import time,
     # so a top-level import would cycle.
     from flow_sdk.builtin.agentic_process import AgenticProcess
+    from flow_sdk.builtin.agentic_process.agentic_process import works_on_transcript
 
     try:
         aps = await AgenticProcess.local_owners_of_session(session_id)
@@ -55,6 +56,10 @@ async def _route_to_ap(
     if not aps:
         # Unmanaged session — transcript exists but no AP paired with it.
         return False
+    streamer = transcript_streamer_registry.get_streamer_by_path(jsonl_path)
+    if streamer is not None:
+        owners = [str(ap.id) for ap in aps]
+        streamer.working = lambda: any(works_on_transcript(owner) for owner in owners)
     # Dispatch to every matching AP (forked / shared sessions are rare but
     # real — same JSONL can back multiple AgenticProcess entities).
     for ap in aps:

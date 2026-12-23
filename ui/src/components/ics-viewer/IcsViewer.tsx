@@ -16,9 +16,16 @@ function when(event: IcsEvent, locale: string | undefined, timeZone?: string): s
     // An all-day date is a calendar day, not an instant: ical.js builds it at local midnight.
     ...(event.allDay ? {} : { timeStyle: 'short', timeZone }),
   });
-  // An all-day DTEND is exclusive, so a one-day event has nothing to show after the dash.
-  const end = event.allDay ? null : event.end;
+  // An all-day end is exclusive: its last day is the one before, and a one-day event has nothing after the dash.
+  const end = event.allDay ? lastDay(event) : event.end;
   return end ? fmt.formatRange(event.start, end) : fmt.format(event.start);
+}
+
+/** The last day of an all-day event that runs over several, else null. */
+function lastDay({ start, end }: IcsEvent): Date | null {
+  if (!end) return null;
+  const last = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1);
+  return last > start ? last : null;
 }
 
 /** One fact of the event: its icon, then the text. */
@@ -31,7 +38,22 @@ function Row({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }
   );
 }
 
-export function EventCard({ event }: { event: IcsEvent }) {
+/** One calendar event. A host that shows more of it (the Calendar page) adds `corner` beside the title, `rows` under
+ *  its facts, and its own `actions` in place of the one link. */
+export function EventCard({
+  event,
+  corner,
+  rows,
+  actions,
+  dir = 'auto',
+}: {
+  event: IcsEvent;
+  corner?: ReactNode;
+  rows?: ReactNode;
+  actions?: ReactNode;
+  /** Which way the card reads: by default as its title does; a page of its own passes its locale's. */
+  dir?: 'auto' | 'ltr' | 'rtl';
+}) {
   const { t, i18n } = useLingui();
   const locale = i18n.locale || undefined;
   const answers: Record<string, string> = {
@@ -41,8 +63,13 @@ export function EventCard({ event }: { event: IcsEvent }) {
     'needs-action': t`Not answered`,
   };
   return (
-    <Card dir="auto" className="p-5 text-sm" data-testid="ics-event">
-      <h2 className="text-lg font-semibold">{event.title || <Trans>Untitled event</Trans>}</h2>
+    <Card dir={dir} className="p-5 text-sm" data-testid="ics-event">
+      <div className="flex items-start justify-between gap-2">
+        <h2 dir="auto" className="min-w-0 break-words text-lg font-semibold">
+          {event.title || <Trans>Untitled event</Trans>}
+        </h2>
+        {corner}
+      </div>
       <dl className="mt-4 space-y-3">
         <Row icon={CalendarDays}>
           <div>
@@ -87,16 +114,20 @@ export function EventCard({ event }: { event: IcsEvent }) {
             </dd>
           </Row>
         )}
+        {rows}
       </dl>
       {event.description && (
-        <p className="mt-4 whitespace-pre-wrap break-words text-muted-foreground">{event.description}</p>
+        <p dir="auto" className="mt-4 whitespace-pre-wrap break-words text-muted-foreground">
+          {event.description}
+        </p>
       )}
-      {event.link && (
-        <Button className="mt-4" onClick={() => openExternal(event.link!)} data-testid="ics-event-link">
-          <ExternalLink />
-          <Trans>Open link</Trans>
-        </Button>
-      )}
+      {actions ??
+        (event.link && (
+          <Button className="mt-4" onClick={() => openExternal(event.link!)} data-testid="ics-event-link">
+            <ExternalLink />
+            <Trans>Open link</Trans>
+          </Button>
+        ))}
     </Card>
   );
 }
@@ -123,7 +154,7 @@ export function useIcsEvents(fsRef: FSRef | null, reloadKey?: string | number) {
   return { events, loadError, parseError, isMissing };
 }
 
-/** Read-only view of an iCalendar file by path (like DocxViewer): each event it holds, as a card. */
+/** Read-only view of an iCalendar file by path (like PdfViewer): each event it holds, as a card. */
 export function IcsViewer({ path }: { path: string }) {
   const { subPath, typeId, revision } = useDownloadUrl(path);
   const fsRef = useMemo(() => (typeId ? new FSRef(subPath, typeId) : null), [subPath, typeId]);

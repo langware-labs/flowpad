@@ -210,9 +210,10 @@ def _enclosing_repo_asset_typeid(root: Path) -> str | None:
 
 
 async def ensure_entity(resolved: Resolved) -> Any:
-    """The row for ``resolved``, indexed on a miss. None only when the type
-    cannot be parsed or the sync did not produce a row."""
+    """The row for ``resolved``, indexed on a miss or when its file moved here.
+    None only when the type cannot be parsed or the sync did not produce a row."""
     from flow_sdk.db import get_db_driver  # noqa: PLC0415
+    from flow_sdk.fs_store.path_utils import source_gone  # noqa: PLC0415
 
     owner = resolved.owner
     if owner is not None and str(getattr(owner, "id", "")) == resolved.id:
@@ -220,7 +221,7 @@ async def ensure_entity(resolved: Resolved) -> Any:
         return owner
     driver = get_db_driver()
     entity = await driver.get_by_id(resolved.id, resolved.type_name)
-    if entity is not None:
+    if entity is not None and not source_gone(getattr(entity, "asset_ref", None)):
         return entity
     if await index_one(resolved) is None:
         logging.debug("[resolve] %s at %s has no parser; no row", resolved.type_name, resolved.root)

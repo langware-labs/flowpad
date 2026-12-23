@@ -61,6 +61,9 @@ class EnvVar(BaseModel):
     #: The provider's scope groups (a hub provider's manifest): ``{name, title, scopes, optional_scopes,
     #: credentials_name}`` — each connected separately, with its own token. Empty: one group.
     oauth_groups: list[dict] = []
+    #: Every account the person signed in to this provider with, per scope group (the hub's list): ``{group,
+    #: account_key, identity, credentials_name, expires_at, needs_reauth, granted_scopes}``. Each has its own token.
+    oauth_accounts: list[dict] = []
     #: Epoch seconds the held access token expires; None when the provider never
     #: said, which means "does not expire".
     expires_at: Optional[int] = None

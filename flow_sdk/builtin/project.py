@@ -34,10 +34,10 @@ from flow_sdk.builtin.worker_sessions import get_worker_sessions
 from flow_sdk.config import PLATFORM_WIN32, StorageProvider
 from flow_sdk.core import Entity, action
 from flow_sdk.core.entity.entity_model import migrate_presence_shaped_members
+from flow_sdk.core.entity.setup_skip_mark import SetupSkippable
 from flow_sdk.core.flow.flow_source_control import ComputeSourceControlInitializeOptions
 from flow_sdk.core.flow.models.execution.env_context import get_env_vars_context
 from flow_sdk.core.project_status import changes_status as _changes_status
-from flow_sdk.core.setup.skip_mark import SetupSkippable
 from flow_sdk.core.urls.service_urls import build_hub_url
 from flow_sdk.db.drivers.db_base_record import BuiltinEntityType
 from flow_sdk.db.load_context import stored_row_load_active
@@ -372,7 +372,7 @@ def _merge_share_people(people: list[_SharePerson]) -> list[_SharePerson]:
     return merged
 
 
-def _share_team_ref(value: str) -> Optional[str]:
+def share_team_ref(value: str) -> Optional[str]:
     """The ``team-<uuid>`` typeid a share names, or None for anything else
     (ignored). ``ShareRequestSpec`` already validates this shape on the wire."""
     from flow_sdk.api.api_types.identifier import is_valid_uuid  # noqa: PLC0415
@@ -492,7 +492,7 @@ class Project(SetupSkippable, Entity):
     type: str = APIField(default=BuiltinEntityType.PROJECT.value)
     name: str | None = APIField(default=None, description="Display name of the project")
     #: The ``flow.json`` dependencies skipped in this project's setup on THIS machine, by dependency name
-    #: (``SetupSkipSpec``, ``core/setup/skip_mark``). PRIVATE: a dependency has no row of its own here — the
+    #: (``SetupSkipSpec``, ``core/entity/setup_skip_mark``). PRIVATE: a dependency has no row of its own here — the
     #: project's flow.json declares it — so the project carries its mark.
     setup_skipped: dict[str, SetupSkipSpec] = APIField(default_factory=dict, sharing=Sharing.PRIVATE)
     #: Stored, never read off the path: a test project lives under the temp dir too. Not ``hidden``, which would
@@ -839,6 +839,17 @@ class Project(SetupSkippable, Entity):
             return ApiFailResponse(message=str(exc), status_code=400)
         return ApiSuccessResponse(data={"browser": selected})
 
+    @action.post(action_name="browser-control")
+    async def browser_control_action(self, on: bool = True) -> "ApiResponse":
+        """`POST /project/<id>/browser-control {on}` — browser control on THIS computer, for every project.
+        Off: a session nobody gave a browser gets none, and is told nothing about browsers. Sessions that
+        already launched keep theirs."""
+        from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
+
+        return ApiSuccessResponse(
+            data={"control": await asyncio.to_thread(browser_choice.set_browser_control, bool(on))}
+        )
+
     @action.get(action_name="browser-status")
     async def browser_status_action(self, process_id: str = "") -> "ApiResponse":
         """`GET /project/<id>/browser-status?process_id=` — this machine's browsers, the one selected
@@ -862,8 +873,9 @@ class Project(SetupSkippable, Entity):
         def _probe() -> tuple[Any, dict | None, list, str]:
             scan = browser_choice.machine_scan()
             selected = browser_choice.selected_browser()
+            control = browser_choice.browser_control()
             found = browser_choice.machine_view(unlisted=True, scan=scan)
-            launch = browser_choice.launch_for(worker_type, data, browsers=found, selected=selected)
+            launch = browser_choice.launch_for(worker_type, data, browsers=found, selected=selected, control=control)
             last_use = None
             if process is not None:
                 from flow_sdk.builtin.agentic_process.transcript_cache import transcript_path  # noqa: PLC0415
@@ -882,15 +894,20 @@ class Project(SetupSkippable, Entity):
             # selected, the first row is the browser the person most likely means.
             rows.sort(key=lambda b: b.last_used or "", reverse=True)
             rows.sort(key=lambda b: (b.id != selected, not b.pickable))
-            return launch, last_use, rows, selected
+            # The pages a browser of Flowpad's own has open (its card's "Tabs"); a person's own profile has none listed.
+            tabs = {b.id: t for b in rows if (t := browser_drivers.open_tabs(b.id)) is not None}
+            return launch, last_use, rows, selected, tabs, control
 
-        launch, last_use, rows, selected = await asyncio.to_thread(_probe)
+        launch, last_use, rows, selected, tabs, control = await asyncio.to_thread(_probe)
         return ApiSuccessResponse(
             data={
                 "selected": selected,
+                # Browser control on this computer: off, the selected browser is given to no session.
+                "control": control,
                 "session": launch.model_dump(mode="json"),
                 # One per browser profile: what the menu lists and `flow browser list` prints.
                 "browsers": [b.model_dump(mode="json") for b in rows],
+                "tabs": tabs,
                 "last_use": last_use,
             }
         )
@@ -898,24 +915,16 @@ class Project(SetupSkippable, Entity):
     @action.post(action_name="select-browser")
     async def select_browser_action(self, process_id: str = "", browser: str = "") -> "ApiResponse":
         """`POST /project/<id>/select-browser {process_id, browser}` — the person's order for ONE
-        session: a browser's id; "" gives the choice back to the selected browser. The session
-        reads it at its next launch. Selecting a browser ends a failure reported on it."""
-        from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
+        session (``AgenticProcess.choose_browser``)."""
         from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess  # noqa: PLC0415
-        from flow_sdk.core import browser_drivers  # noqa: PLC0415
 
         process = await AgenticProcess.get_by_id(process_id) if process_id else None
         if process is None:
             return ApiFailResponse(message=f"no session {process_id!r}", status_code=404)
         try:
-            # It reads this machine's saved names. A session may be given a browser no list shows.
-            chosen = await asyncio.to_thread(browser_choice.known_browser, browser, unlisted=True)
+            chosen = await process.choose_browser(browser)
         except ValueError as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
-        if browser_choice.keep_choice(process, chosen, "user"):
-            await process.save()
-        if chosen:
-            await asyncio.to_thread(browser_drivers.report_error, chosen, "")
         return ApiSuccessResponse(data={"browser": chosen, "applies": "next launch"})
 
     @action.post(action_name="browser-error")
@@ -930,11 +939,22 @@ class Project(SetupSkippable, Entity):
         return ApiSuccessResponse(data={"browser": browser, "error": message.strip()})
 
     @action.post(action_name="browser-open")
-    async def browser_open_action(self, browser: str = "", setup: bool = False, url: str = "") -> "ApiResponse":
+    async def browser_open_action(
+        self,
+        browser: str = "",
+        setup: bool = False,
+        url: str = "",
+        front: bool = True,
+        tab: str = "",
+        process_id: str = "",
+    ) -> "ApiResponse":
         """`POST /project/<id>/browser-open {browser, setup, url}` — bring that browser's window up on this
         computer, on ``url`` when given (a channel's sign-in page); with ``setup``, on its setup page
         (names it and marks it with its id) — for Flowpad's own browser that page is returned as
-        ``url`` for a Flowpad tab instead. Refused on a machine nobody is looking at."""
+        ``url`` for a Flowpad tab instead. A page already open on ``url``'s site is shown, not opened again.
+        ``front=False`` starts Flowpad's own browser without taking focus. ``tab``: the ``BrowserTab`` target to show
+        (a channel's own tab), before any other page on the site. ``process_id``: that session's browser, on its own
+        tab when it holds one (``flow browser front``). Refused on a machine nobody is looking at."""
         from flow_sdk import browsers  # noqa: PLC0415
         from flow_sdk.core import browser_drivers  # noqa: PLC0415
         from flow_sdk.core.agent_browser import AgentBrowserError  # noqa: PLC0415
@@ -943,6 +963,15 @@ class Project(SetupSkippable, Entity):
 
         if runtime := get_assigned_runtime():
             return ApiFailResponse(message=f"this backend runs as {runtime}, not on your machine", status_code=403)
+        if process_id:
+            from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
+            from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
+
+            session = await AgenticProcess.get_by_id(process_id)
+            if not (session and (browser := await session.session_browser())):
+                return ApiFailResponse(message="this session has no browser", status_code=400)
+            if held := (await BrowserTab.get_by_id(session.browser_tab) if session.browser_tab else None):
+                url, tab = held.url or "", held.target or ""
         in_flowpad = setup and browser_drivers.setup_in_flowpad(browser)
         if url and not url.startswith(("https://", "http://")):
             return ApiFailResponse(message=f"not a web page: {url!r}", status_code=400)
@@ -951,7 +980,7 @@ class Project(SetupSkippable, Entity):
         if in_flowpad:
             return ApiSuccessResponse(data={"browser": browser, "opened": False, "url": page})
         try:
-            await asyncio.to_thread(browsers.open_browser, browser, page)
+            await asyncio.to_thread(browsers.open_browser, browser, page, front, tab)
         except (AgentBrowserError, BrowserProfileError) as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
         return ApiSuccessResponse(data={"browser": browser, "opened": True})
@@ -1154,6 +1183,69 @@ class Project(SetupSkippable, Entity):
             "load_run": lifecycle.run,
         }
         return answer
+
+    async def mcp_server_rows(self) -> list[dict]:
+        """This project's MCP servers with their credential state — names only, never a value (a listing reads
+        no vault value either)."""
+        from flow_sdk.builtin.mcp_credentials import linked_servers, resolve_mcp_env  # noqa: PLC0415
+
+        entries, declared = await linked_servers(self)
+        _env, states = await resolve_mcp_env(self, [e.spec for e in entries], declared, read_vault=False)
+        return [
+            {
+                "name": e.spec.name,
+                "transport": e.spec.transport,
+                "target": e.spec.url if e.spec.is_remote else " ".join([e.spec.command, *e.spec.args]).strip(),
+                "credential": e.spec.credential,
+                "state": states[e.spec.name],
+                "source": e.source,
+                "source_file": e.source_file,
+            }
+            for e in entries
+        ]
+
+    @action.get(action_name="mcp-servers")
+    async def mcp_servers_action(self) -> "ApiResponse":
+        """`GET /project/<id>/mcp-servers` — the project's MCP servers: name, transport, url/command,
+        credential, state (ok / needs_credential / vault_sealed / unlinked). Never a value."""
+        return ApiSuccessResponse(data={"servers": await self.mcp_server_rows()})
+
+    @action.post(action_name="mcp-check")
+    async def mcp_check_action(self, name: str = "") -> "ApiResponse":
+        """`POST /project/<id>/mcp-check {name}` — resolve the server's credential, then one MCP
+        initialize + tools/list. The values fill an in-memory copy for the probe only."""
+        from flow_sdk.builtin.mcp import probe_mcp  # noqa: PLC0415
+        from flow_sdk.builtin.mcp_credentials import (  # noqa: PLC0415
+            STATE_NEEDS_CREDENTIAL,
+            STATE_UNKNOWN,
+            apply_credential_env,
+            expand_refs,
+            linked_servers,
+            server_state,
+        )
+        from flow_sdk.core.entity.entity_env.env_utils import mask_confidential_value  # noqa: PLC0415
+
+        entries, _declared = await linked_servers(self)
+        spec = next((e.spec for e in entries if e.spec.name == name), None)
+        if spec is None:
+            detail = f"no MCP server {name!r} in this project"
+            return ApiSuccessResponse(data={"ok": False, "name": name, "state": STATE_UNKNOWN, "detail": detail})
+        # The env a spawn would get (``apply_credential_env``): this backend's environment, the declared
+        # values set-defaulted, the server's credential vars assigned vault first.
+        env = dict(os.environ)
+        states = await apply_credential_env(env, self, specs=[spec])
+        state = states.get(spec.name) or server_state(spec, env)
+        base = {"name": spec.name, "credential": spec.credential, "state": state}
+        if state == STATE_NEEDS_CREDENTIAL:
+            missing = ", ".join(sorted(v for v in spec.referenced_vars if not env.get(v)))
+            detail = f"credential {spec.credential!r} has no value for {missing}"
+            return ApiSuccessResponse(data={**base, "ok": False, "tools": [], "detail": detail})
+        result = await probe_mcp(expand_refs(spec, env))
+        detail = str(result.get("detail") or "")
+        for var in spec.referenced_vars:  # an error that echoes a header must not print the key
+            if (value := env.get(var)) and len(value) >= 4:
+                detail = detail.replace(value, mask_confidential_value(value))
+        return ApiSuccessResponse(data={**base, **result, "detail": detail})
 
     @action.get(action_name="home-page")
     async def home_page_action(self) -> "ApiResponse":
@@ -1542,7 +1634,7 @@ class Project(SetupSkippable, Entity):
 
     @computed_field
     @property
-    def context_dir_infos(self) -> list[dict[str, str]]:
+    def context_dir_infos(self) -> list[dict[str, str | bool]]:
         """Per-context-folder info the UI needs beyond the bare path.
 
         Same sync sidecar walk as ``include_dirs`` (and the same ordering),
@@ -1552,7 +1644,7 @@ class Project(SetupSkippable, Entity):
         message attachment chip). Entries linked before the stamp existed —
         and legacy stashed dirs — default to "local".
         """
-        out: list[dict[str, str]] = []
+        out: list[dict[str, str | bool]] = []
         seen: set[str] = set()
         for tid in self.context_of_type("folder", bucket="both"):
             entry = self.get_context_entry_data(tid) or {}
@@ -2328,7 +2420,7 @@ class Project(SetupSkippable, Entity):
         new_teams: list[str] = []
         skipped_teams: list[ShareSkippedTeamSpec] = []
         for team in teams or []:
-            team_ref = _share_team_ref(team)
+            team_ref = share_team_ref(team)
             if team_ref is None:
                 continue
             if team_ref in new_teams or any(t.team == team_ref for t in skipped_teams):

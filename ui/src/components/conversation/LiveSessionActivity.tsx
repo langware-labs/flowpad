@@ -17,7 +17,7 @@ export function OpenSessionChatButton({ processId }: { processId: string }) {
       type="button"
       onClick={(e) => {
         e.stopPropagation();
-        void navigation.enterVibe({ processId });
+        void navigation.openShellProcess(processId);
       }}
       data-testid="live-session-open-chat"
       title={t`Open the chat this session runs in`}

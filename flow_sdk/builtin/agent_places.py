@@ -335,7 +335,7 @@ async def _project_here(record: dict[str, Any]):
 async def _require_worker(main: str, project, record: dict[str, Any]) -> None:
     """A person's own machine brings its own worker and tools: refuse the deployment, saying what is missing,
     while the main agent cannot run here. Nothing is installed. A machine the hub made carries its worker with
-    its image, and installs the tools itself (``readiness.prepare_tools``). Here they are the project setup's to install."""
+    its image, and installs the tools itself (``project_setup.prepare_tools``). Here they are the project setup's to install."""
     from flow_sdk.builtin.agent import Agent  # noqa: PLC0415
     from flow_sdk.builtin.readiness import tools_blocker, worker_blocker  # noqa: PLC0415
 
@@ -352,7 +352,7 @@ async def _require_worker(main: str, project, record: dict[str, Any]) -> None:
 async def install_missing(record: dict[str, Any], *, install: bool) -> dict[str, Any]:
     """``POST deployment/<id>/install-missing`` on a person's own machine: what the record's main agent lacks here
     that Flowpad can install (``readiness.installable_missing``). ``install``: the owner asked for it from the deploy
-    dialog -- the one case a person's own machine installs anything -- so ``readiness.prepare_tools`` runs it as the
+    dialog -- the one case a person's own machine installs anything -- so ``project_setup.prepare_tools`` runs it as the
     deployment's setup run (a second ask joins it), and the hub is told when it ends (``deployment/<id>/installed``),
     which tells the owner's app. Answers at once: an install takes minutes."""
     from flow_sdk.builtin.agent import Agent  # noqa: PLC0415
@@ -377,7 +377,7 @@ async def install_missing(record: dict[str, Any], *, install: bool) -> dict[str,
 
 
 async def _install_and_tell(agent: Any, deployment_id: str, worker: str) -> None:
-    from flow_sdk.builtin.readiness import prepare_tools  # noqa: PLC0415
+    from flow_sdk.builtin.project_setup import prepare_tools  # noqa: PLC0415
     from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
 
     # The hub must hear the end of every install, a crash included: its row stays "installing" until it does.

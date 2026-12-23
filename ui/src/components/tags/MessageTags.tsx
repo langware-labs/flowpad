@@ -1,4 +1,4 @@
-import { forwardRef, Fragment, useMemo, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, Fragment, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Plus, Tag as TagIcon, X, Zap } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
@@ -152,9 +152,9 @@ function useConversationAutomations(conversationId: string | null | undefined, e
 
 export { tagChipStyle };
 
-/** The tags under `root` as a tree: each node with its depth, intermediates included. */
+/** The tags under `root` (`''`: all of them) as a tree: each node with its depth, intermediates included. */
 export function treeRows(names: string[], root: string): Array<{ name: string; depth: number }> {
-  const tree = tagTree(names.filter((name) => tagIsWithin(name, root)));
+  const tree = tagTree(names.filter((name) => !root || tagIsWithin(name, root)));
   const rows: Array<{ name: string; depth: number }> = [];
   const walk = (parent: string, depth: number) => {
     for (const child of tree[parent] ?? []) {
@@ -194,7 +194,13 @@ type TagTreeMode =
       onToggle: (name: string, on: boolean) => void;
       optionTestId: string;
     }
-  | { onSelect: (name: string) => void; selected: string | null; rowTestId: (name: string) => string };
+  | {
+      onSelect: (name: string) => void;
+      selected: string | null;
+      /** Scroll the list, never the page, to the selected row. */
+      revealSelected?: boolean;
+      rowTestId: (name: string) => string;
+    };
 
 export function TagTreeList({
   rows,
@@ -218,9 +224,17 @@ export function TagTreeList({
   'data-testid'?: string;
 } & TagTreeMode) {
   const colors = useTagColors();
+  const list = useRef<HTMLUListElement>(null);
+  const selectedRow = useRef<HTMLDivElement>(null);
+  const reveal = 'onSelect' in mode && mode.revealSelected ? mode.selected : null;
+  useEffect(() => {
+    if (!reveal || !list.current || !selectedRow.current) return;
+    const below = selectedRow.current.getBoundingClientRect().bottom - list.current.getBoundingClientRect().bottom;
+    if (below > 0) list.current.scrollTop += below + list.current.clientHeight / 2;
+  }, [reveal, rows]);
   const all = root ? [{ name: root, depth: 0 }, ...rows.map((row) => ({ ...row, depth: row.depth + 1 }))] : rows;
   return (
-    <ul className={className} data-testid={testId}>
+    <ul ref={list} className={className} data-testid={testId}>
       {all.map(({ name, depth }) => {
         const body = (
           <>
@@ -247,6 +261,7 @@ export function TagTreeList({
               </label>
             ) : (
               <div
+                ref={mode.selected === name ? selectedRow : undefined}
                 role="button"
                 tabIndex={0}
                 data-testid={mode.rowTestId(name)}
@@ -267,19 +282,21 @@ export function TagTreeList({
 
 type PickerTab = 'tags' | 'automations';
 
-/** The message's quick-menu panel lives in the URL (`message_tags=<id>:picker|queue`); the picker's
+type MessagePanel = 'picker' | 'queue' | 'automate';
+
+/** The message's open panel lives in the URL (`message_tags=<id>:picker|queue|automate`); the picker's
  *  Automations tab is `<id>:picker:automations`. */
-function useMessagePanel(message: FlowMessage) {
+export function useMessagePanel(messageId: string | null | undefined) {
   const { navigation, currentDock } = useDockNavigation();
   const [id, kind, sub] = currentDock?.options?.message_tags?.split(':') ?? [];
   const write = (value: string | null) =>
     currentDock && navigation.openDock(currentDock.withOption('message_tags', value));
-  const isOpen = (panel: 'picker' | 'queue') => id === message.id && kind === panel;
-  const setOpen = (panel: 'picker' | 'queue', open: boolean) => {
-    if (open || isOpen(panel)) write(open ? `${message.id}:${panel}` : null);
+  const isOpen = (panel: MessagePanel) => !!messageId && id === messageId && kind === panel;
+  const setOpen = (panel: MessagePanel, open: boolean) => {
+    if (open || isOpen(panel)) write(open ? `${messageId}:${panel}` : null);
   };
   const tab: PickerTab = isOpen('picker') && sub === 'automations' ? 'automations' : 'tags';
-  const setTab = (next: PickerTab) => write(`${message.id}:picker${next === 'automations' ? ':automations' : ''}`);
+  const setTab = (next: PickerTab) => write(`${messageId}:picker${next === 'automations' ? ':automations' : ''}`);
   return { navigation, isOpen, setOpen, tab, setTab };
 }
 
@@ -646,7 +663,7 @@ function useTagChange(message: FlowMessage) {
 
 /** The quick menu around `children` (its trigger). Content mounts only while open. */
 function QuickMenu({ message, children }: { message: FlowMessage; children: ReactNode }) {
-  const { isOpen, setOpen } = useMessagePanel(message);
+  const { isOpen, setOpen } = useMessagePanel(message.id);
   return (
     <Popover open={isOpen('picker')} onOpenChange={(open) => setOpen('picker', open)}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
@@ -666,7 +683,7 @@ function QuickMenu({ message, children }: { message: FlowMessage; children: Reac
 function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => void }) {
   const { t } = useLingui();
   const { navigation } = useDockNavigation();
-  const { tab, setTab } = useMessagePanel(message);
+  const { tab, setTab } = useMessagePanel(message.id);
   const rulesOf = useTagAutomations();
   const { error, change } = useTagChange(message);
   const tags = message.tags ?? [];
@@ -819,7 +836,7 @@ function TagPicker({ message, onDone }: { message: FlowMessage; onDone: () => vo
 /** A message bubble's tags: up to three chips (each opens its tag), the quick menu, the automation queue. */
 function MessageTagStrip({ message }: { message: FlowMessage }) {
   const { t } = useLingui();
-  const { navigation, isOpen, setOpen } = useMessagePanel(message);
+  const { navigation, isOpen, setOpen } = useMessagePanel(message.id);
   const { error, change } = useTagChange(message);
   const [rerunError, setRerunError] = useState<string | null>(null);
   const context = messageTagContext(message);

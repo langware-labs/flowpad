@@ -3,13 +3,15 @@
 from enum import StrEnum
 from typing import ClassVar, Optional
 
+from pydantic import Field
+
 from flow_sdk.flowpad_types.enums.lm_provider_enums import LMApiProvider
 from flow_sdk.schema.data_spec import AssetDocumentSpec
 from flow_sdk.schema.data_spec._form import ShapeForm
 from flow_sdk.schema.data_spec.auto_open_spec import AutoOpenEntry
+from flow_sdk.schema.data_spec.dependency_spec import Dependencies
 from flow_sdk.schema.data_spec.io.native import Text
 from flow_sdk.schema.data_spec.phone_spec import PhoneNumberSpec
-from flow_sdk.schema.data_spec.requirement_spec import RequirementSpec
 
 #: The launch settings a deployment may override for its main agent (``Deployment.main_agent_overrides``).
 PLACE_OVERRIDABLE_FIELDS: tuple[str, ...] = (
@@ -105,9 +107,8 @@ class AgentSpec(AssetDocumentSpec):
     auto_open: Optional[list[AutoOpenEntry]] = None
     #: The agent's own phone number (the one its WhatsApp channel answers on), `AGENT_PHONE` in its sessions.
     phone: Optional[PhoneNumberSpec] = None
-    #: What the agent needs wherever it runs — credentials, permissions, variables — derived from what
-    #: it owns and kept with any authored entries, so it ships with the agent. Never a value.
-    requirements: Optional[list[RequirementSpec]] = None
+    #: What this asset needs, in the one dependency shape (``dependency_spec``).
+    dependencies: Dependencies = Field(default_factory=dict)
     input: Optional[ShapeForm] = None
     output: Optional[ShapeForm] = None
     system_prompt: Text = ""

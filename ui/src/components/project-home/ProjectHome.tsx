@@ -14,6 +14,7 @@ import { ProjectCloudProjectCard } from './ProjectCloudProjectCard';
 import { ProjectLanguageCard } from './ProjectLanguageCard';
 import { ProjectDataSources } from './ProjectDataSources';
 import { ProjectApps } from './ProjectApps';
+import { ProjectMcpServers } from './ProjectMcpServers';
 import { ProjectDependenciesCard } from './ProjectDependenciesCard';
 import { QuickCreateModal } from '@src/components/quick-create/QuickCreateModal';
 import { Button } from '@src/components/ui/button';
@@ -114,6 +115,7 @@ const Overview: React.FC<{ project: Project | null; panelProps: PanelHandlers; d
       </section>
       {project && <ProjectApps project={project} />}
       {project && <ProjectAgentsStrip projectId={project.id} presentation="browse" />}
+      {project && <ProjectMcpServers projectId={project.id} />}
       {/* The project's flow.json dependencies — not on the terminal empty state. */}
       {project && dependencies && <ProjectDependenciesCard project={project} />}
       {project && <ProjectDataSources projectId={project.id} />}

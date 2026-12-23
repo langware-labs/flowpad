@@ -42,6 +42,7 @@ from fastapi.responses import PlainTextResponse, Response
 
 from flow_sdk.responses.response import ApiFailResponse, ApiSuccessResponse
 from flow_sdk.sources.errors import Rejected, SourceError
+from flow_sdk.sources.protocols import Calling
 
 logger = logging.getLogger(__name__)
 
@@ -49,11 +50,17 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/data_source")
 
 
-async def _pushing_type(name: str, verb: str):
+async def _pushing_type(name: str, *, challenge: bool = False):
+    """The driver ``name`` when a provider can deliver to it (``Pushed``); with ``challenge``, when it answers the
+    provider's handshake."""
     from flow_sdk.builtin.data_driver import DataDriver  # noqa: PLC0415
+    from flow_sdk.sources.protocols import Pushed  # noqa: PLC0415
 
     stype = await DataDriver.find(name)
-    return stype if stype is not None and hasattr(stype.cls, verb) else None
+    if stype is None:
+        return None
+    able = stype.cls.webhook_challenge is not None if challenge else issubclass(stype.cls, Pushed)
+    return stype if able else None
 
 
 @router.get("/place")
@@ -90,7 +97,7 @@ async def _rows(name: str) -> list:
 async def webhook_handshake(name: str, request: Request):
     """The provider's handshake. The class checks the offered token against every row's, in constant
     time: this endpoint is public by construction (a provider cannot carry a session)."""
-    stype = await _pushing_type(name, "webhook_challenge")
+    stype = await _pushing_type(name, challenge=True)
     if stype is None:
         return PlainTextResponse("no webhook for this source", status_code=404)
     rows = await _rows(name)
@@ -108,7 +115,7 @@ async def webhook_handshake(name: str, request: Request):
 
 @router.post("/webhook/{name}")
 async def webhook_delivery(name: str, request: Request):
-    stype = await _pushing_type(name, "events_from_webhook")
+    stype = await _pushing_type(name)
     if stype is None:
         return ApiFailResponse(message=f"{name} takes no webhook deliveries")
     # The raw bytes, not a re-serialisation: a provider signs exactly what it sent.
@@ -119,7 +126,7 @@ async def webhook_delivery(name: str, request: Request):
     from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
     from flow_sdk.schema.data_spec.webhook_spec import WebhookTargetSpec  # noqa: PLC0415
 
-    targets_of = getattr(stype.cls, "webhook_targets", None)
+    targets_of = stype.cls.webhook_targets
     targets = targets_of(payload) if targets_of is not None else [
         WebhookTargetSpec(account=str(stype.cls.webhook_account(payload) or ""), payload=payload)
     ]
@@ -164,7 +171,7 @@ async def webhook_delivery(name: str, request: Request):
         return ApiSuccessResponse(data={"ingested": 0, "reason": "no source for this account"})
     # Authenticate the ORIGINAL signed body for EVERY target before ingesting any part.
     # No public caller can request the hub's trusted bypass, even by adding a header.
-    authentic = getattr(stype.cls, "webhook_authentic", None)
+    authentic = stype.cls.webhook_authentic
     headers = {str(k).lower(): v for k, v in request.headers.items()}
     for row, _target in matched:
         credentials = await stype.credentials_for(row)
@@ -181,7 +188,7 @@ async def webhook_delivery(name: str, request: Request):
             from flow_sdk.builtin.agent_calls import ring  # noqa: PLC0415
 
             result["rung"] = [call.call_id for call in calls if await ring(row, call)]
-        reply = getattr(stype.cls, "webhook_reply", None)
+        reply = stype.cls.webhook_reply
         answer = reply(target.payload, row.config or {}) if reply is not None else None
         if answer is not None:
             body, media_type = answer
@@ -202,7 +209,7 @@ async def channel_delivery(source_id: str, request: Request):
     from flow_sdk.builtin.data_source import DataSource  # noqa: PLC0415
 
     row = await DataSource.get_by_id(source_id)
-    stype = await _pushing_type(row.provider, "events_from_webhook") if row is not None else None
+    stype = await _pushing_type(row.provider) if row is not None else None
     if row is None or stype is None:
         logger.warning("[webhook] a hub delivery for channel %s, which is not on this instance", source_id)
         return PlainTextResponse("no such channel here", status_code=404)
@@ -263,7 +270,7 @@ async def start_call(source_id: str, request: Request):
     if row is None:
         return ApiFailResponse(message=f"no data source {source_id}")
     driver = DataDriver.loaded(row.provider)
-    if driver is None or not hasattr(driver.cls, "start_call"):
+    if driver is None or not issubclass(driver.cls, Calling):
         return ApiFailResponse(message=f"{row.provider} takes no calls")
     try:
         body = json.loads(await request.body() or b"{}")

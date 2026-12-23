@@ -4,7 +4,7 @@ id: 38b2576d-c49f-5567-85e2-ae37a8b7a791
 
 # Filesystem Discovery Benchmark
 
-This document records the findings of a cross-platform benchmark comparing four methods of recursively finding files on disk: two Python walkers, one OS-native walker, and one OS-native index query. The investigation was triggered by a ~57 s bootstrap latency traced to markdown discovery (`doc_search_dirs()` → `_find_docs_subdirs()`) descending into contaminated scan roots (`/` and `$HOME`) returned by `iter_claude_project_paths()` in `flow_sdk/fs_store/indexer/functions/_claude_projects.py`.
+This document records the findings of a cross-platform benchmark comparing four methods of recursively finding files on disk: two Python walkers, one OS-native walker, and one OS-native index query. The investigation was triggered by a ~57 s bootstrap latency traced to markdown discovery (`doc_search_dirs()` → `_find_docs_subdirs()`, both since removed) descending into contaminated scan roots (`/` and `$HOME`) returned by `iter_claude_project_paths()` in `flow_sdk/fs_store/indexer/functions/_claude_projects.py`.
 
 The goal was to answer: **does switching from a Python walker to an OS-native index (Spotlight / plocate / Everything) materially speed up record discovery, and if so, at what scale does the crossover happen?**
 
@@ -136,6 +136,6 @@ File counts differ across methods because each sees a different tree: pruned `os
 ## Related code
 
 - [`flow_sdk/fs_store/indexer/functions/_claude_projects.py`](../../flow_sdk/fs_store/indexer/functions/_claude_projects.py) — `_real_path_from_jsonl`, `decode_claude_project_dir`, `iter_claude_project_paths` (which now filters the contaminated `/` and `$HOME` roots through `is_indexable_project_folder`). The source of the scan roots that made the bootstrap slow.
-- [`flow_sdk/fs_store/operations/markdown_dirs.py`](../../flow_sdk/fs_store/operations/markdown_dirs.py) — `_find_docs_subdirs`, `doc_search_dirs` (pruned `os.walk` capped at `_DOCS_WALK_MAX_DEPTH`, skipping `_WALK_IGNORED`). The bootstrap consumer that calls into the scan roots and walks each one. (Lifted out of the old `flow_sdk/fs_records/markdown_record.py`, which no longer exists.)
+- [`flow_sdk/fs_store/operations/markdown_dirs.py`](../../flow_sdk/fs_store/operations/markdown_dirs.py) — `owning_doc_dir` tells which docs folder owns a file from the file's own ancestors. No list of docs folders exists, so indexing a file walks no scan root.
 - [`flow_sdk/server/routes/bootstrap.py`](../../flow_sdk/server/routes/bootstrap.py) — the route whose 57 s latency triggered this investigation.
 - [`scan-and-discovery.md`](./scan-and-discovery.md) — the broader record-discovery doc; this file is a performance-focused addendum to it.

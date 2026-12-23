@@ -271,6 +271,7 @@ def _iter_store_events(con: sqlite3.Connection, session_id: str) -> Iterator[dic
         (session_id,),
     )
     seen_user_messages: set[str] = set()
+    stopped: dict[str, Any] | None = None  # the turn end of a message the person stopped, due after its last part
     for part_json, time_created, message_id, message_json in rows:
         try:
             part = json.loads(part_json)
@@ -279,6 +280,18 @@ def _iter_store_events(con: sqlite3.Connection, session_id: str) -> Iterator[dic
             continue
         if not isinstance(part, dict):
             continue
+        if stopped and stopped["messageID"] != message_id:
+            yield stopped
+            stopped = None
+        error = message.get("error") if isinstance(message, dict) else None
+        if isinstance(error, dict) and error.get("name") == "MessageAbortedError":
+            stopped = {
+                "type": "flowpad.interrupted",
+                "timestamp": time_created,
+                "sessionID": session_id,
+                "messageID": message_id,
+                "message": "opencode turn interrupted",
+            }
         role = (message or {}).get("role") if isinstance(message, dict) else None
         part.setdefault("messageID", message_id)
         part.setdefault("sessionID", session_id)
@@ -313,6 +326,8 @@ def _iter_store_events(con: sqlite3.Connection, session_id: str) -> Iterator[dic
             if model_id:
                 event["model"] = f"{provider_id}/{model_id}" if provider_id else str(model_id)
         yield event
+    if stopped:
+        yield stopped
 
 
 def assemble_session_jsonl(session_id: str, process_id: str | None = None) -> Path | None:

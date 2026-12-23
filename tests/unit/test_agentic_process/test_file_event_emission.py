@@ -165,7 +165,7 @@ async def test_markdown_create_event_reaches_ws_sink(initialize_test_db, monkeyp
 
     captured: list[tuple[object, dict]] = []
 
-    async def _capture_send(typeid, flow_data):
+    async def _capture_send(typeid, flow_data, **_):
         captured.append((typeid, flow_data))
 
     monkeypatch.setattr(

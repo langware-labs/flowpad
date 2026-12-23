@@ -136,6 +136,16 @@ An automation may carry an **`if`** and a **`then`** (`docs/snippets/stream-inbo
 removed `ActivationRule` engine is not restored: testing that unsupported legacy
 rule-folder form returns the existing configuration-refusal response (422).
 
+### Built from a message
+
+The wand on a message starts a session on the shipped `auto-stream-inbox` skill with the person's words. It puts the
+message under the right tag (adding one if none fits), takes the simplest design that does the job — a ready-made
+step, a script, a prompt, or a new skill a prompt uses — and saves the automation **switched on**: the person asked
+for it on this machine. The message is tagged before the rule is saved, so the rule does not run on it. With the
+classifier off a tag never reaches a new message, so the skill uses a condition alone. The session carries the
+message in its context with the role `automate` (stamped at `createProcess`, `shared_context_entity_data`), and the
+message's chip reads "ready" once the session is linked to a trigger.
+
 ## On, off and recommended
 
 **On/off belongs to the machine, never to the file.** A rule's switch is its row's `enabled` (with
@@ -190,7 +200,7 @@ ordinary `date` schedule made through `POST /graph/trigger` with one `prompt_pro
 session id is one machine's, so no `trigger.json` can say it.
 
 - **Linked both ways, in shared context.** `Trigger.link_process` puts the rule and the session in each
-  other's shared context; the session's toolbar shows the rule as a chip, the rule's page shows the session
+  other's shared context; the session's toolbar shows the rule as a chip that opens its quick card (`AutomationQuickCard`: runs, switch, Run now), the rule's page shows the session
   as "Created through", and `pending_callbacks(process)` reads the waiting ones back through that link. The screen says it as "run process <name> with prompt"
   (`ThenPart` kind `run_process`): the name is the session's chip, "prompt" opens the text. At most `MAX_PENDING_CALLBACKS` wait per session.
 - **The fire** (`PromptProcessActionHandler` → `AgenticProcess.deliver_when_idle`): the session's closed
@@ -202,7 +212,7 @@ session id is one machine's, so no `trigger.json` can say it.
   10m — it repeats by itself; do not schedule it again". A repeat without an end is refused.
 - **Runs, end and status — every kind** (`automations/lifecycle.py`). `max_runs` (`fire_once` = 1, a `date`
   one-shot = 1) and `expires_at` bound a rule's life; `lifecycle.end(rule, reason)` is the one way it ends
-  (`ended_at`, `ended_reason` max\_runs | expired | cancelled): disarmed, taken off the session's chip (the rule keeps its session — `Trigger.leave_process`),
+  (`ended_at`, `ended_reason` max\_runs | expired | cancelled): disarmed, kept on the session's chip and shown there as ended (only a deleted rule leaves it — `Trigger.leave_process`),
   `trigger.ended` emitted, a reply wait's end message posted. `enabled` stays the person's switch.
   `status` (active · off · done · expired · cancelled), `max_runs`, `runs_left`, `until` ride on every
   `AutomationSummary`; `POST trigger/<id>/cancel` (`flow process unschedule`) ends one now.

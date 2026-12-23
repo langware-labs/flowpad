@@ -11,7 +11,7 @@ import {
 } from '@sdk';
 import { useAuth } from '@sdk/react/hooks';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { Check, Copy, Globe, Loader2, Play, X } from 'lucide-react';
+import { Globe, Loader2, Play, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { AddressBookButton } from '@src/components/contact-picker/AddressBookButton';
@@ -19,8 +19,8 @@ import { ContactPicker } from '@src/components/contact-picker/ContactPicker';
 import { endpointTypeId } from '@src/components/llm-endpoints/llm-endpoints-pointer';
 import { fundingSources } from '@src/components/llm-endpoints/funding-sources';
 import { useLlmEndpoints } from '@src/components/llm-endpoints/use-llm-endpoints';
-import { Button } from '@src/components/ui/button';
-import { useCopied } from '@src/components/ui/copy-button';
+import { Button, buttonVariants } from '@src/components/ui/button';
+import { CopyButton } from '@src/components/ui/copy-button';
 import {
   Dialog,
   DialogContent,
@@ -56,7 +56,6 @@ export interface ShareAgentDialogProps {
 }
 
 export function ShareAgentDialog({ open, onOpenChange, agent, version, onPublished }: ShareAgentDialogProps) {
-  const { copied, copy } = useCopied();
   const agentName = agent.getDisplayName() || agent.name || 'agent';
   const published = version?.published === true;
   const link = published ? agentLaunchLink(agent) : null;
@@ -92,16 +91,13 @@ export function ShareAgentDialog({ open, onOpenChange, agent, version, onPublish
         )}
         <DialogFooter>
           {link && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void copy(link)}
+            <CopyButton
+              value={link}
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
               title={link}
-              data-testid="agent-launch-link-copy"
-            >
-              {copied ? <Check className="h-3.5 w-3.5 text-green-500" /> : <Copy className="h-3.5 w-3.5" />}
-              <Trans>Copy link</Trans>
-            </Button>
+              label={<Trans>Copy link</Trans>}
+              testId="agent-launch-link-copy"
+            />
           )}
           <Button
             size="sm"

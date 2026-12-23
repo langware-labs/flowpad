@@ -1,5 +1,6 @@
 import { tagAncestors, tryTag } from '../tags/grammar';
 import { iconAssetUrl, isIconPath } from '../utils/icon-asset';
+import { bundleIcon } from './bundle';
 import type { IconPackSpec, IconResolution, IconSpec } from './types';
 
 /**
@@ -24,7 +25,8 @@ import type { IconPackSpec, IconResolution, IconSpec } from './types';
  * alongside the default and is selected by CSS, never by a caller passing a
  * theme in — the viewer has three states and only two are legible to JS.
  *
- * This module is pure and has no React in it.
+ * The answer depends on the packs and on the app's registered bundle
+ * (`bundle.ts`). There is no React in it.
  */
 
 /** `BarChart3` -> `bar-chart-3`. Runs BEFORE normalization: normalizing first
@@ -116,15 +118,17 @@ function build(hit: Hit, asked: string, degraded: boolean, packs: IconPackSpec[]
   };
 }
 
-/** A bundle pack answering for a leaf it does not list, if it serves it. */
+/** A bundle pack answering for a leaf it does not list, if it serves it or the app can draw it. */
 function bundleHit(packs: IconPackSpec[], key: string, asked: string, degraded: boolean): IconResolution | null {
   const dot = key.lastIndexOf('.');
   if (dot < 0) return null;
   const [head, leaf] = [key.slice(0, dot), key.slice(dot + 1)];
   const pack = packs.find((p) => p.kind === head && isBundle(p));
-  // `served` is authoritative when the backend sent it: the same set Python
-  // validates against. Without this a typo resolves to a URL and 404s silently.
-  if (!pack || (pack.served && !pack.served.includes(leaf))) return null;
+  if (!pack) return null;
+  // `served` says which leaves have a FILE; the app's bundle can draw many more.
+  // A leaf neither of them has is a typo, and must not become a URL that 404s.
+  const served = !pack.served || pack.served.includes(leaf);
+  if (!served && !bundleIcon(leaf)) return null;
   return {
     kind: 'bundle',
     pack: pack.kind,
@@ -132,7 +136,7 @@ function bundleHit(packs: IconPackSpec[], key: string, asked: string, degraded: 
     asked,
     degraded,
     name: leaf,
-    url: assetUrl(pack, `${leaf}.svg`),
+    url: served ? assetUrl(pack, `${leaf}.svg`) : undefined,
     tintable: true,
     color: '',
   };

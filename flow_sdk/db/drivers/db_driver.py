@@ -376,8 +376,10 @@ class DBDriver(Generic[RecordType]):
         field_name: str,
         expected_value: object,
         value: object,
+        *,
+        also: dict[str, object] | None = None,
     ) -> tuple[Optional[RecordType], bool]:
-        """Atomically patch one JSON data field on an existing matching row."""
+        """Atomically patch one JSON data field, and ``also`` with it, on an existing matching row."""
         raise NotImplementedError("compare_and_set_data_field is not implemented")
 
     async def update_existing_data_field(
@@ -397,9 +399,10 @@ class DBDriver(Generic[RecordType]):
         yield
 
     async def update_existing_data_fields(
-        self, entity_id: str, entity_type: str, values: dict[str, object]
+        self, entity_id: str, entity_type: str, values: dict[str, object], *, expected: dict[str, object] | None = None
     ) -> tuple[DBBaseRecord | None, bool]:
-        """Atomically patch fields without creating a missing entity."""
+        """Atomically patch fields, or ``"<dict field>.<key>"``, without creating a missing entity; with
+        ``expected``, only while those fields hold these values."""
         raise NotImplementedError("update_existing_data_fields is not implemented")
 
     def defer_to_commit(self, callback: Callable[[], Awaitable[None]]) -> bool:
@@ -433,9 +436,11 @@ class DBDriver(Generic[RecordType]):
         store; no entity is built. For a scan that needs one field of many rows."""
         raise NotImplementedError("field_values is not implemented")
 
-    async def get_all_rows(self, entity_type: str, fields: Sequence[str] | None = None) -> list[dict]:
-        """Every row of ``entity_type`` as its stored fields (plus ``id`` and ``updated_date``),
-        without building an entity per row. For read paths that scan a whole type and need a
+    async def get_all_rows(
+        self, entity_type: str, fields: Sequence[str] | None = None, ids: Sequence[str] | None = None
+    ) -> list[dict]:
+        """Every row of ``entity_type``, or the ones named by ``ids``, as its stored fields (plus ``id`` and
+        ``updated_date``), without building an entity per row. For read paths that scan a whole type and need a
         few fields: building the entities is what costs (Pydantic, FsRef resolution).
         ``fields`` names the only stored fields to read; a field a row lacks reads as None."""
         raise NotImplementedError("get_all_rows is not implemented")

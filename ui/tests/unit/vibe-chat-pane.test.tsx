@@ -116,8 +116,9 @@ describe('VibeChatPane', () => {
     expect(mocks.panelProps?.initialProcessId).toBe(process.id);
     expect(mocks.panelProps).not.toHaveProperty('defaultModel');
     fireEvent.click(screen.getByTestId('pick-history'));
-    // Recent opens the picked session as a Vibe tab BESIDE this one.
-    expect(mocks.openVibeTabBeside).toHaveBeenCalledWith('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
+    // Recent resumes the picked session in its saved presentation and position.
+    expect(mocks.openVibeTabBeside).not.toHaveBeenCalled();
+    expect(mocks.openShellProcess).toHaveBeenCalledWith('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
   });
 
   it('FLOWPAD-2027: "New" eagerly creates a fresh session and rebinds navigation', async () => {

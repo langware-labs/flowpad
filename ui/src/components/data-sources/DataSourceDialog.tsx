@@ -126,7 +126,7 @@ export function DataSourceDialog({
   /** Open on this choice as if its tile had been pressed: a group's ways to connect, else its form. */
   initial?: SourceChoice;
   /** Copy follows the resource being added, not whether providers are filtered. */
-  variant?: 'source' | 'channel';
+  variant?: 'source' | 'channel' | 'calendar';
   /** Open on this setting: its Advanced box shown, the field focused ("Change" on a stopped read). */
   focus?: 'read_limit';
 }) {
@@ -211,8 +211,9 @@ export function DataSourceDialog({
   const provisioned = !editing && spec?.provisioned ? ownerAgentId : null;
   // The wizard asks for this driver's config — the form asks only for a name, then hands over.
   const byWizard = setUpByWizard(spec, !!editing);
-  // Asked only where there is a choice to make: a new source of a person, on a machine that has project folders.
-  const asksPlace = !editing && !ownerAgentId && dataContext.caps.localFiles;
+  // Asked only where there is a choice to make: a new source of a person, on a machine that has project folders,
+  // whose driver can be saved in one (a calendar is always its person's).
+  const asksPlace = !editing && !ownerAgentId && dataContext.caps.localFiles && spec?.supports_projects !== false;
   // A message channel is the person's own; any other data source is the project's.
   const place = asksPlace && project?.typeId ? (placePick ?? (isMessageDriverSpec(spec) ? 'user' : 'project')) : 'user';
   // Where the new source will be saved, shown under "Saved for": the backend names it (scope root + folder).
@@ -254,7 +255,12 @@ export function DataSourceDialog({
     setDraft((d) => ({ ...d, fields: { ...d.fields, [key]: value }, picked: { ...d.picked, [key]: [] } }));
 
   const setPicked = (key: string, choices: DataSourceChoice[]) =>
-    setDraft((d) => ({ ...d, picked: { ...d.picked, [key]: choices } }));
+    setDraft((d) => ({
+      ...d,
+      picked: { ...d.picked, [key]: choices },
+      // Nothing picked is an empty field: a saved source's old value must not come back from under it.
+      fields: choices.length ? d.fields : { ...d.fields, [key]: '' },
+    }));
 
   // The form a sign-in channel skipped: added as soon as its draft is valid; one with a question shows its form.
   useEffect(() => {
@@ -397,14 +403,13 @@ export function DataSourceDialog({
           onChange={(e) => setField(key, e.target.value)}
         />
       );
+    const { required, default: startsAs } = fieldRules(spec, key, offer?.fields);
     return (
       <fieldset key={key} className="space-y-1">
         <Label htmlFor={`ds-${key}`}>
           {field.label || key}
           {/* A field that starts on its own default is never left empty: no star. */}
-          {fieldRules(spec, key, offer?.fields).required && fieldRules(spec, key).default === undefined && (
-            <span className="ms-1 text-destructive">*</span>
-          )}
+          {required && startsAs === undefined && <span className="ms-1 text-destructive">*</span>}
         </Label>
         {/* A choosable field hands its own input over as the fallback, so the picker and
             the text box are one decision made in one place rather than two branches here
@@ -419,11 +424,12 @@ export function DataSourceDialog({
             onPicked={(choices) => setPicked(key, choices)}
             fallback={input}
             value={draft.fields[key] ?? ''}
+            clearable={!required && !startsAs}
           />
         ) : (
           input
         )}
-        {field.hint && <p className="text-xs text-muted-foreground">{field.hint}</p>}
+        {field.hint && <p className="whitespace-pre-line text-xs text-muted-foreground">{field.hint}</p>}
       </fieldset>
     );
   };
@@ -450,7 +456,13 @@ export function DataSourceDialog({
   const beforeSetup = !settingUp && !settingUpSource;
   const crumbs: StepCrumb[] = [
     {
-      label: editing ? t`Edit data source` : variant === 'channel' ? t`Add a channel` : t`Data sources`,
+      label: editing
+        ? t`Edit data source`
+        : variant === 'channel'
+          ? t`Add a channel`
+          : variant === 'calendar'
+            ? t`Add a calendar`
+            : t`Data sources`,
       onClick: !editing && beforeSetup && step !== 'provider' ? toProviders : undefined,
     },
   ];
@@ -474,6 +486,8 @@ export function DataSourceDialog({
           step === 'provider' && beforeSetup ? (
             variant === 'channel' ? (
               <Trans>Where people reach this agent — one number, mailbox or chat per channel.</Trans>
+            ) : variant === 'calendar' ? (
+              <Trans>Calendars that show on this page — one per account.</Trans>
             ) : (
               <Trans>
                 A source is one remote stream — one feed, channel, drive or mailbox. It syncs as soon as it is added,

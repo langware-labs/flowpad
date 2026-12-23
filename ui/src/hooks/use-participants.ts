@@ -4,15 +4,19 @@ import {
   REMOTE_CONTROL_ASSISTANT_NAME,
   REMOTE_CONTROL_CHANNEL,
   User,
+  contactFromMember,
+  isValidUuid,
+  type ContactRef,
   type Conversation,
   type DataSource,
   type TypeId,
 } from '@sdk';
 import { useAuth } from '@sdk/react/hooks';
 import { useContacts } from '@src/components/contact-picker/use-contacts';
+import { addPersonContact, findContact } from '@src/components/contacts/person';
 import { isListedChannel, sourcesQuery, useSourceSpecs } from '@src/components/data-sources/use-source-specs';
 import { useLocalUser } from '@src/components/conversation/useLocalUser';
-import { participantIsUser, personName } from '@src/components/conversation/participant-display';
+import { personName } from '@src/components/conversation/participant-display';
 import { useEntitiesQuery } from '@src/hooks/entity-hooks';
 import { useMembers } from '@src/hooks/use-members';
 
@@ -27,12 +31,22 @@ export interface Participant {
   /** A Flowpad member's hub id; absent for somebody on an outside channel. */
   userId?: string;
   /** The user's own contact for this person, when they have one. */
-  contact?: User;
+  saved?: User;
   trusted: boolean;
   isSelf: boolean;
-  /** Not a person: the assistant of a Remote control conversation. Nothing to trust, nothing to attach. */
-  system?: boolean;
+  /**
+   * What the participant is: a person, or an agent / a team / an organization holding a place in the
+   * conversation. Its name opens this; only a person is trusted, or attached to a project.
+   */
+  contact: ContactRef;
 }
+
+/** Whether a participant is a person: the only kind the user trusts, or attaches to a project. */
+export const isPerson = (p: Participant): boolean => p.contact.kind === 'person';
+
+/** The address to draw beside a participant's name; null when it says nothing more: the name itself, or an id. */
+export const readableAddress = (p: Participant): string | null =>
+  p.address && p.address !== p.name && !isValidUuid(p.address) ? p.address : null;
 
 /**
  * The people of a conversation in ONE shape: a channel conversation's `participants`, a Flowpad
@@ -59,21 +73,25 @@ export function useParticipants(
   const addresses = conversation?.address;
 
   return useMemo(() => {
+    const isMe = (id: string | null | undefined) => !!id && [cloudId, localId, bootstrapId].includes(id);
     if (isChannel) {
       // A conversation stamped before names were kept has only its bare addresses.
       const people = profiles?.length
         ? profiles
         : (addresses ?? []).map((address) => ({ channel, address, name: null }));
       return people.map((p) => {
-        const contact = contacts.find((u) => u.holds(p.channel, p.address));
+        const contact = findContact(contacts, { channel: p.channel, address: p.address });
+        const name = (p.name ?? contact?.name ?? '').trim() || p.address;
         return {
           key: `${p.channel}:${p.address}`,
-          name: (p.name ?? contact?.name ?? '').trim() || p.address,
+          name,
           address: p.address,
           channel: p.channel,
-          contact,
+          saved: contact,
           trusted: !!contact?.trusted,
-          isSelf: false,
+          // A help desk addresses its people by hub id, the user among them.
+          isSelf: isMe(p.address),
+          contact: { kind: 'person', name, channel: p.channel, address: p.address },
         };
       });
     }
@@ -82,24 +100,34 @@ export function useParticipants(
       const email = cloudUser?.email ?? '';
       const name = (cloudUser?.name ?? localUser?.name ?? '').trim() || email;
       return [
-        { key: 'me', name, address: email, channel, trusted: true, isSelf: true },
-        { key: 'assistant', name: REMOTE_CONTROL_ASSISTANT_NAME, address: '', channel, trusted: true, isSelf: false, system: true },
+        { key: 'me', name, address: email, channel, trusted: true, isSelf: true, contact: { kind: 'person', name, email } },
+        {
+          key: 'assistant',
+          name: REMOTE_CONTROL_ASSISTANT_NAME,
+          address: '',
+          channel,
+          trusted: true,
+          isSelf: false,
+          contact: { kind: 'agent', name: REMOTE_CONTROL_ASSISTANT_NAME },
+        },
       ];
     }
     return members.map((m, i) => {
-      const contact = contacts.find(
-        (u) =>
-          (!!m.user_id && (u.user_id === m.user_id || u.id === m.user_id)) || participantIsUser(m, { email: u.email }),
-      );
+      const member = contactFromMember(m);
+      const person = member.kind === 'person';
+      const saved = person ? findContact(contacts, { user_id: m.user_id, email: m.email }) : undefined;
+      const name = person ? personName(m) : (m.name ?? '').trim() || personName(m);
       return {
-        key: m.user_id || m.email || String(i),
-        name: personName(m),
+        key: m.user_id || (typeof m.id === 'string' && m.id) || m.email || String(i),
+        name,
         address: m.email ?? '',
         channel,
         userId: m.user_id ?? undefined,
-        contact,
-        trusted: !!contact?.trusted,
-        isSelf: (!!m.user_id && [cloudId, localId, bootstrapId].includes(m.user_id)) || contact?.uname === 'local',
+        saved,
+        // An agent, a team: added by a member, trusted through them — no trust mark of its own.
+        trusted: person ? !!saved?.trusted : true,
+        isSelf: isMe(m.user_id) || saved?.uname === 'local',
+        contact: { ...member, name },
       };
     });
   }, [isChannel, profiles, addresses, members, contacts, channel, cloudId, localId, bootstrapId, cloudUser, localUser]);
@@ -108,12 +136,8 @@ export function useParticipants(
 /** The user's trust in a person: trust a participant (added to the contacts when new), or flip a contact. */
 export function useTrust() {
   const trust = useCallback(async (p: Participant): Promise<void> => {
-    if (p.contact) return p.contact.setTrusted(true);
-    await User.addContact(
-      p.userId || !p.channel
-        ? { name: p.name, user_id: p.userId, email: p.address || undefined, trusted: true }
-        : { name: p.name, channel: p.channel, address: p.address, trusted: true },
-    );
+    if (p.saved) return p.saved.setTrusted(true);
+    if (p.contact.kind === 'person') await addPersonContact(p.contact, true);
   }, []);
   return { trust };
 }

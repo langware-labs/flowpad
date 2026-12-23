@@ -58,9 +58,58 @@ async def _list_connection_specs_local() -> list[ConnectionSpec]:
     import asyncio  # noqa: PLC0415
 
     granted = dict(zip((r.name for r in rows), await asyncio.gather(*(_granted_scopes(r, user) for r in rows))))
-    return [
-        ConnectionSpec(
+    groups = await asyncio.gather(*(_group_rows(row, user) for row in rows))
+    # One row per provider, scope group and account: a group's row once for each account signed in to it.
+    per_group = [
+        (row, base)
+        for row, extra in zip(rows, groups)
+        for base in (_provider_row(row, granted[row.name]), *extra)
+    ]
+    expanded = await asyncio.gather(*(_account_rows(row, user, base) for row, base in per_group))
+    return [spec for specs in expanded for spec in specs]
+
+
+async def _account_rows(row, user, base: ConnectionSpec) -> list[ConnectionSpec]:
+    """``base`` (a scope group's row) once per account the hub lists for the group, each saying whose it is;
+    ``base`` itself when it lists none. A further account has a token of its own: held when this machine has
+    its copy, from its sign-in."""
+    listed = [a for a in (getattr(row, "oauth_accounts", None) or []) if str(a.get("group") or "") == base.group]
+    if not listed:
+        return [base]
+    from flow_sdk.core.oauth.hub_oauth import ACCOUNT_MARK  # noqa: PLC0415
+    from flow_sdk.core.oauth.provider_registry import granted_scopes, group_credentials  # noqa: PLC0415
+    from flow_sdk.request_context.methods import stored_user_credentials  # noqa: PLC0415
+
+    out = []
+    for account in listed:
+        key = str(account.get("account_key") or "")
+        update: dict = {"identity": str(account.get("identity") or ""), "account_key": key}
+        if ACCOUNT_MARK in str(account.get("credentials_name") or ""):
+            name = await group_credentials(row.name, base.group, key)
+            try:
+                held = bool(name) and user is not None and bool(await stored_user_credentials(user, name, user.id))
+            except Exception:  # noqa: BLE001 — not held here
+                held = False
+            update |= {
+                "state": ConnectionState.CONNECTED if held else ConnectionState.DISCONNECTED,
+                "connected": held,
+                "credential_ref": name or "",
+                "granted_scopes": await granted_scopes(row.name, user, name=name) if held else (),
+            }
+        out.append(base.model_copy(update=update))
+    return out
+
+
+def _default_group(row) -> str:
+    entries = list(getattr(row, "oauth_groups", None) or [])
+    first = next((e for e in entries if e.get("default", e.get("credentials_name") == row.ref_name)), None)
+    return str(first["name"]) if first else ""
+
+
+def _provider_row(row, granted: tuple[str, ...]) -> ConnectionSpec:
+    return ConnectionSpec(
             provider=row.name,
+            group=_default_group(row),
             display_name=_display_name(row),
             kind=ConnectionKind.OAUTH,
             state=_oauth_state(row),
@@ -68,11 +117,45 @@ async def _list_connection_specs_local() -> list[ConnectionSpec]:
             connected=_oauth_state(row) is ConnectionState.CONNECTED,
             identity="",
             scopes=tuple(row.oauth_scopes or ()),
-            granted_scopes=granted[row.name],
+            granted_scopes=granted,
             icon=row.icon or "",
         )
-        for row in rows
-    ]
+
+
+async def _group_rows(row, user) -> list[ConnectionSpec]:
+    """One row per non-default scope group the hub lists (Gmail, Calendar beside Drive), each its own token.
+    Held: this machine has the group's copy, from its sign-in."""
+    default = _default_group(row)
+    entries = [e for e in (getattr(row, "oauth_groups", None) or []) if e.get("name") != default]
+    if not entries or user is None:
+        return []
+    from flow_sdk.core.oauth.hub_mirror import mirrors_another_name  # noqa: PLC0415
+    from flow_sdk.core.oauth.provider_registry import granted_scopes, group_credentials  # noqa: PLC0415
+    from flow_sdk.request_context.methods import stored_user_credentials  # noqa: PLC0415
+
+    out = []
+    for entry in entries:
+        group = str(entry["name"])
+        name = await group_credentials(row.name, group)
+        try:
+            stored = await stored_user_credentials(user, name, user.id) if name else None
+        except Exception:  # noqa: BLE001 — not held here
+            stored = None
+        # A copy of a token the hub renamed can never be refreshed: held, but it needs a new sign-in.
+        renamed = mirrors_another_name(stored, str(entry.get("credentials_name") or ""))
+        held = bool(stored) and not renamed
+        state = ConnectionState.NEEDS_REAUTH if renamed else (
+            ConnectionState.CONNECTED if held else ConnectionState.DISCONNECTED
+        )
+        title = str(entry.get("title") or group.title())
+        out.append(ConnectionSpec(
+            provider=row.name, group=group, display_name=f"{_display_name(row)} — {title}",
+            kind=ConnectionKind.OAUTH,
+            state=state, connected=held,
+            credential_ref=name or "", scopes=tuple(entry.get("scopes") or ()),
+            granted_scopes=await granted_scopes(row.name, user, name=name) if held else (), icon=row.icon or "",
+        ))
+    return out
 
 
 async def _granted_scopes(row, user) -> tuple[str, ...]:
@@ -164,35 +247,46 @@ class _Named(Protocol):
 _Row = TypeVar("_Row", bound=_Named)
 
 
-def match_provider(rows: Iterable[_Row], provider: str) -> Optional[_Row]:
-    """The row naming ``provider`` — the one normalised match every lookup uses."""
+def match_provider(rows: Iterable[_Row], provider: str, group: str = "", account: str = "") -> Optional[_Row]:
+    """The row naming ``provider`` (and its scope ``group``; none: the provider's default, its first row; and
+    ``account``, by its key or its address; none: the group's first) — the one normalised match every lookup uses."""
     wanted = (provider or "").strip().lower()
-    return next((row for row in rows if row.provider.strip().lower() == wanted), None)
+    mine = [row for row in rows if row.provider.strip().lower() == wanted]
+    if group:
+        mine = [row for row in mine if getattr(row, "group", "") == group]
+    elif mine:  # the default group's rows: every account of the first row's group
+        mine = [row for row in mine if getattr(row, "group", "") == getattr(mine[0], "group", "")]
+    if account:
+        who = account.strip().lower()
+        names = lambda row: (getattr(row, "account_key", "").lower(), getattr(row, "identity", "").lower())  # noqa: E731
+        mine = [row for row in mine if who in names(row)]
+    return next(iter(mine), None)
+
+
+def coverage(rows: Iterable[ConnectionSpec], provider: str, scopes: Iterable[str], group: str = "") -> tuple[str, list[str]]:
+    """THE answer to "is this connection connected, and does it cover these scopes": ``(state, missing)``,
+    state one of ``connected`` / ``partial`` / ``needs_reauth`` / ``missing``. Scopes are checked against what
+    the provider granted, else (a grant recorded before grants were kept) what the connect asked."""
+    row = match_provider(rows, provider, group)
+    if row is not None and row.state is ConnectionState.NEEDS_REAUTH:
+        return "needs_reauth", []
+    if row is None or not row.connected:
+        return "missing", []
+    missing = [s for s in dict.fromkeys(scopes) if s not in row.held_scopes]
+    return ("partial", missing) if missing else ("connected", [])
+
+
+async def connection_coverage(provider: str, scopes: Iterable[str] = (), group: str = "") -> tuple[str, list[str]]:
+    """:func:`coverage` against this machine's connection list; no answer reads as ``missing``."""
+    try:
+        rows = await _list_connection_specs_local()
+    except Exception:  # noqa: BLE001 — no answer about grants reads as not connected, never an error page
+        rows = []
+    return coverage(rows, provider, list(scopes), group)
 
 
 async def resolve_connection_spec(provider: str) -> Optional[ConnectionSpec]:
     return match_provider(await list_connection_specs(), provider)
-
-
-async def _token_for_spec_local(spec: ConnectionSpec) -> Optional[str]:
-    """Resolve a spec's canonical credential reference without provider logic."""
-    from flow_sdk.core.oauth.hub_mirror import HubMirrorUnavailable  # noqa: PLC0415
-    from flow_sdk.core.oauth.hub_oauth import hub_credential_value  # noqa: PLC0415
-    from flow_sdk.core.oauth.provider_probe import token_from_credential  # noqa: PLC0415
-    from flow_sdk.request_context.methods import get_user_credentials  # noqa: PLC0415
-
-    user = await _connection_user()
-    if user is not None:
-        try:
-            stored = await get_user_credentials(user, spec.credential_ref, user.id)
-            token = token_from_credential(stored)
-            if token:
-                return token
-        except HubMirrorUnavailable:
-            return None
-        except Exception:  # noqa: BLE001 — absence falls through to the Hub tier
-            pass
-    return token_from_credential(await hub_credential_value(spec.credential_ref))
 
 
 async def token_for_spec(spec: ConnectionSpec) -> ConnectionTokenResult:

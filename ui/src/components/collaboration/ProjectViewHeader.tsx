@@ -1,4 +1,5 @@
-import { Copy, Menu, PackageSearch, RotateCcw, Users } from 'lucide-react';
+import { CopyButton } from '@src/components/ui/copy-button';
+import { Menu, PackageSearch, RotateCcw, Users } from 'lucide-react';
 import { notify } from '@src/notifications';
 import { useSystemTools } from '@src/hooks/use-system-tools';
 import { Button } from '@src/components/ui/button';
@@ -40,12 +41,6 @@ export function ProjectViewHeader({ project, localMemberId }: Props) {
       inputRef.current.select();
     }
   }, [editing]);
-
-  const copy = () => {
-    if (!project.session_code) return;
-    void navigator.clipboard.writeText(project.session_code);
-    notify.success({ title: t`Code copied`, message: project.session_code });
-  };
 
   const startEdit = () => {
     setDraftName(project.name ?? project.displayName);
@@ -102,14 +97,13 @@ export function ProjectViewHeader({ project, localMemberId }: Props) {
         </button>
       )}
       {project.session_code && (
-        <button
-          onClick={copy}
-          className="flex items-center gap-1 rounded border border-border bg-muted/40 px-2 py-0.5 font-mono text-xs text-foreground hover:bg-muted"
+        <CopyButton
+          value={project.session_code}
+          className="rounded border border-border bg-muted/40 px-2 py-0.5 font-mono text-xs text-foreground hover:bg-muted"
           title={t`Copy join code`}
         >
           <span>{project.session_code}</span>
-          <Copy className="h-3 w-3" />
-        </button>
+        </CopyButton>
       )}
       <div className="ms-auto flex items-center gap-1.5">
         {members.map((m) => {

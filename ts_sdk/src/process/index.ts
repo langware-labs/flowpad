@@ -20,6 +20,8 @@ export {
 export {
   SessionStatus,
   statusFamily,
+  forStatus,
+  isInterrupted,
   isTurnError,
   isSessionError,
   isWorking,
@@ -36,9 +38,10 @@ export type { ParsedUIUri, ProcessIconKey, UIComponentPayload, StatusBearingProc
 export { processIconTag } from './agentic-types';
 export { releaseWhenWatched } from './watch-lease';
 export { WORKER_STATUS_LABEL, sessionStatusLabel, workerStatusText } from './status-labels';
+export type { StatusFlags } from './status-labels';
 
 export { AgenticProcess, AgenticProcessEventName } from './agentic-process';
-export type { SessionRecap, SessionRecapSuggestion, SpawnedSubagentState } from './agentic-process';
+export type { SessionRecap, SessionRecapSuggestion, SessionBrowserTab, SessionBrowserTabs, SessionReminder, SpawnedSubagentState } from './agentic-process';
 export type {
   AgenticProcessReportEventResult,
   DisplayContextState,
@@ -52,7 +55,7 @@ export type {
 export type { AgentHookData, ProcessHookCallback } from './process-hooks';
 export { ProcessCounters, parseStatusReport } from './process-status-report';
 export type { ProcessStatusReport, ProcessCountersData, FocusedAsset } from './process-status-report';
-export { ProcessKind, ProcessType } from './process-types';
+export { ProcessKind, ProcessType, SessionRelation } from './process-types';
 export type { AssetScanIssue, AssetScanResult, AssetDescriptor, AssetSource, AssetUsage, AssetUsageKind, ProcessAssetUsage, ProcessAssetInventory } from './asset-descriptor';
 export {
   ASSET_SOURCE_LABEL,

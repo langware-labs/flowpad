@@ -72,8 +72,8 @@ const MediaViewer = lazy(() =>
 const PdfViewer = lazy(() =>
   EDITOR_MODULES.pdf().then((m) => ({ default: m.PdfViewer })),
 );
-const DocxViewer = lazy(() =>
-  EDITOR_MODULES.docx().then((m) => ({ default: m.DocxViewer })),
+const DocxPathEditor = lazy(() =>
+  EDITOR_MODULES.docx().then((m) => ({ default: m.DocxPathEditor })),
 );
 const IcsViewer = lazy(() =>
   EDITOR_MODULES.ics().then((m) => ({ default: m.IcsViewer })),
@@ -421,7 +421,7 @@ function AssetEditorRouterInner({ pointer, fragment, hubReflect = false, wikiLin
     return <PdfViewer path={ptr.value} />;
   }
   if (ptr.editor === AssetEditor.DOCX) {
-    return <DocxViewer path={ptr.value} />;
+    return <DocxPathEditor path={ptr.value} />;
   }
   if (ptr.editor === AssetEditor.ICS) {
     return <IcsViewer path={ptr.value} />;

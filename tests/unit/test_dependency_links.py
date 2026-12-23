@@ -146,6 +146,15 @@ async def test_context_dir_infos_carries_origin_kind_and_dependency(tmp_path):
     assert next(i for i in project.context_dir_infos if i["path"] == local)["origin_kind"] == "local"
 
 
+async def test_a_linked_folder_serializes_without_a_warning(tmp_path, recwarn):
+    """``required`` and ``local`` are booleans: declared as text, every dump of the project logged a warning."""
+    project = await _make_project(tmp_path)
+    await project.add_dependency(_ctx_dir(tmp_path))
+
+    assert project.model_dump(mode="json")["context_dir_infos"] == project.context_dir_infos
+    assert [str(w.message) for w in recwarn if "serializer warnings" in str(w.message)] == []
+
+
 async def test_removing_a_dependency_unlinks_it(tmp_path):
     project = await _make_project(tmp_path)
     ctx = _ctx_dir(tmp_path)

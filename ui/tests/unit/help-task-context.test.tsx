@@ -79,7 +79,7 @@ describe("a help task's context", () => {
   };
 
   const renderSection = () =>
-    render(<HelpTaskContextSection conversationId="conv-1" fallback={<span>plain description</span>} />);
+    render(<HelpTaskContextSection conversationId="c0000001-0000-4000-8000-000000000001" fallback={<span>plain description</span>} />);
 
   it('says the issue, the root cause and the fix, folds the rest under Details, and has no buttons', async () => {
     h.diagnosis.mockResolvedValue(state);
@@ -123,13 +123,15 @@ describe("a help task's context", () => {
     expect(h.openDock.mock.calls[0][0].tabHash).toContain('conv-1');
   });
 
-  it("lists the request's files by kind, without its carrier file", () => {
+  it("names the request's files, the screen and the session apart, without its carrier file", () => {
     const file = (name: string) => ({ attachment_type: AttachmentType.FILE, data: `data/${name}` });
-    const message = { id: 'm1', attachment: [HELP_REQUEST_FILE, 'diagnosis.value.json', 'logs.txt'].map(file) };
+    const message = { id: 'm1', attachment: [HELP_REQUEST_FILE, 'diagnosis.value.json', 'screen.value.json', 'session.value.json', 'logs.txt'].map(file) };
     render(<RequestFiles message={message as unknown as FlowMessage} conversationId="conv-1" />);
 
     const files = screen.getByTestId('task-request-files');
     expect(files).toHaveTextContent('Diagnosis');
+    expect(files).toHaveTextContent('Screen');
+    expect(files).toHaveTextContent('Session');
     expect(files).toHaveTextContent('logs.txt');
     expect(files).not.toHaveTextContent(HELP_REQUEST_FILE);
   });

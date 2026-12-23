@@ -11,6 +11,7 @@ Verifies the unified producer:
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -24,7 +25,6 @@ from flow_sdk.builtin.flow_message import FlowMessage
 from flow_sdk.fs_store.operations.conversation import default_jsonl_path
 from flow_sdk.fs_store.pointer import Pointer
 from flow_sdk.fs_store.type_id import TypeId
-
 
 _CONV_ID = "aaaa1111-2222-3333-4444-555555555551"
 _TASK_ID = "bbbb1111-2222-3333-4444-555555555552"
@@ -255,3 +255,33 @@ async def test_messages_added_one_by_one_project_what_a_full_rebuild_does():
 
     assert advanced == (rebuilt.message_ids, rebuilt.message_count, rebuilt.attachment_count, rebuilt.updated_date)
     assert rebuilt.message_count == 5
+
+
+async def test_a_message_newer_than_the_thread_never_rereads_the_whole_thread(monkeypatch):
+    """Arrivals in time order each add their own pointer. Re-deriving the conversation on every one read the
+    whole thread per message: a 250-message burst cost a second a message by its end."""
+    import uuid
+
+    from flow_sdk.fs_store.operations import conversation as pointers
+
+    rebuilds = []
+    full = pointers.project_pointers_to_entity
+
+    async def counted(rec, **kwargs):
+        rebuilds.append(rec.id)
+        return await full(rec, **kwargs)
+
+    monkeypatch.setattr(pointers, "project_pointers_to_entity", counted)
+    conv_id = str(uuid.uuid4())
+    await Conversation(id=conv_id, title="t").save()
+    for i in range(6):
+        # As the stream inbox places a channel message: its own time, already in the past when it is read.
+        await materialize_flow_message(
+            {"id": str(uuid.uuid4()), "text": f"m{i}", "sender_id": "u"},
+            conv_id, someone_typeid=None, notify=False,
+            bundle_ts=datetime(2026, 12, 3, 10, 0, i, tzinfo=timezone.utc).isoformat(),
+        )
+        if i == 1:
+            rebuilds.clear()  # the first arrivals may derive the row; from here each only advances it
+    assert rebuilds == []
+    assert (await Conversation.get_one({"id": conv_id})).message_count == 6

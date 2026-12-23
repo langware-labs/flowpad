@@ -8,6 +8,7 @@ import imaplib
 import json
 import os
 import smtplib
+import uuid
 from datetime import datetime, timezone
 from email.message import EmailMessage
 from email.parser import BytesParser
@@ -18,11 +19,18 @@ from types import SimpleNamespace
 import pytest
 from pydantic import SecretStr
 
+from flow_sdk.builtin.conversation import Conversation
 from flow_sdk.builtin.data_driver import DataDriver
+from flow_sdk.builtin.data_source import DataSource
+from flow_sdk.builtin.flow_message import FlowMessage
+from flow_sdk.builtin.source_item import SourceItem
 from flow_sdk.ingest.driver_registry import asset_module, load_module
 from flow_sdk.ingest.health import SourceHealth, classify
-from flow_sdk.ingest.testing import position
+from flow_sdk.ingest.sync import sync_source
+from flow_sdk.ingest.testing import make_data_source, position
 from flow_sdk.sources import UserProfile
+from flow_sdk.stream_inbox.projection import project_source_item
+from tests.unit._detached_tasks import drain_detached
 from flow_sdk.sources.binding import SourceBinding
 from flow_sdk.sources.credentials import AuthShape, ResolvedSecrets
 from flow_sdk.sources.errors import NotFound
@@ -39,6 +47,8 @@ pytestmark = pytest.mark.timeout(30)  # do not increase timeout without approval
 ADDRESS = "Captain@Gmail.com"
 PASSWORD = "app-pass"
 ALL_MAIL = "[Gmail]/All Mail"
+#: Not "Trash": Gmail names its folders in the account's language, and only the flag says which is which.
+TRASH = "[Gmail]/Bin"
 
 
 def _raw(*, message_id="<incoming@gmail.test>", in_reply_to="<question@gmail.test>", sender="Sailor <sailor@example.com>",
@@ -66,7 +76,7 @@ class _Gmail:
     """INBOX and All Mail over IMAP; SMTP files what it sends into All Mail only, the way Gmail does."""
 
     def __init__(self, validity="44"):
-        self.validity, self.boxes, self.next_uid, self.sent, self.calls = validity, {"INBOX": [], ALL_MAIL: []}, 1, [], []
+        self.validity, self.boxes, self.next_uid, self.sent, self.calls = validity, {"INBOX": [], ALL_MAIL: [], TRASH: []}, 1, [], []
         #: The UIDs read (``\\Seen``), the mailbox's change counter (0: no CONDSTORE) and when each UID last changed.
         self.seen, self.modseq, self.changed = set(), 0, {}
 
@@ -75,6 +85,22 @@ class _Gmail:
         (self.seen.add if seen else self.seen.discard)(uid)
         self.modseq += 1
         self.changed[uid] = self.modseq
+
+    def archive(self, uid: int, back: bool = False) -> None:
+        """What archiving a message in Gmail does (``back``: moving it to the inbox again): it stays in
+        All Mail, its inbox label goes, and the change counter moves."""
+        entry = next(e for e in self.boxes[ALL_MAIL] if e[0] == uid)
+        self.boxes["INBOX"] = [e for e in self.boxes["INBOX"] if e[0] != uid] + ([entry] if back else [])
+        self.modseq += 1
+        self.changed[uid] = self.modseq
+
+    def trash(self, uid: int) -> None:
+        """What deleting a message in Gmail does: its one copy moves to Trash, under that folder's next UID."""
+        entry = next(e for e in self.boxes[ALL_MAIL] if e[0] == uid)
+        for box in ("INBOX", ALL_MAIL):
+            self.boxes[box] = [e for e in self.boxes[box] if e[0] != uid]
+        self.boxes[TRASH].append((len(self.boxes[TRASH]) + 1, *entry[1:]))
+        self.modseq += 1
 
     def deliver(self, raw: bytes, thread: str, *, uid=None, sent=False) -> int:
         uid = uid or self.next_uid
@@ -114,7 +140,11 @@ class _Imap:
     def response(self, name):
         if name == "HIGHESTMODSEQ":
             return name, [str(self.g.modseq).encode()] if self.g.modseq else [None]
-        return name, [self.g.validity.encode()]
+        return name, [b"9" if self.box == TRASH else self.g.validity.encode()]
+
+    def list(self):
+        flags = {"INBOX": "", ALL_MAIL: " \\All", TRASH: " \\Trash"}
+        return "OK", [f'(\\HasNoChildren{flag}) "/" "{name}"'.encode() for name, flag in flags.items()]
 
     def uid(self, command, *args):
         self.g.calls.append((command, *args))
@@ -149,7 +179,9 @@ class _Imap:
         for uid, thread, raw in entries:
             if uid in wanted:
                 body = raw if "RFC822" in query else raw.split(b"\n\n", 1)[0] + b"\r\n\r\n"
-                parts.append((f"{uid} (UID {uid} X-GM-THRID {thread} BODY {{{len(body)}}}".encode(), body))
+                labels = '("\\\\Inbox")' if uid in {e[0] for e in self.g.boxes["INBOX"]} else "()"
+                named = f" X-GM-LABELS {labels}" if "X-GM-LABELS" in query else ""
+                parts.append((f"{uid} (UID {uid} X-GM-THRID {thread}{named} BODY {{{len(body)}}}".encode(), body))
                 # After the literal, the way a server may answer: the flags close the response.
                 parts.append((b" FLAGS (\\Seen))" if uid in self.g.seen else b" FLAGS ())") if "FLAGS" in query else b")")
         return "OK", parts
@@ -266,7 +298,7 @@ def test_gmail_is_a_registered_message_source_read_with_the_gmail_credential():
     )
     driver = DataDriver.loaded("gmail")
     assert (driver.kind, driver.sends, driver.identity_config_key) == ("datasource.api.gmail", True, "address")
-    assert manifest["auth"]["credential"] == "gmail" and "app_password" not in manifest["config"]
+    assert manifest["dependencies"]["gmail"]["credential"] == "gmail" and "app_password" not in manifest["config"]
     assert driver.has_setup  # a new source owes Setup: its verify logs in
 
 
@@ -354,6 +386,16 @@ async def test_a_reply_routes_to_the_author_with_the_reply_headers(gmail):
     (sent,) = gmail.sent
     assert (sent["To"], sent["In-Reply-To"], sent["Subject"]) == ("sailor@example.com", "<incoming@gmail.test>", "Re: Treasure")
     assert out.external_id == str(sent["Message-ID"]) and out.recorded is True
+
+
+async def test_a_reply_copies_the_people_it_is_told_to_and_never_the_author_or_us(gmail):
+    gmail.deliver(_raw(), "9988")
+    await DataDriver.loaded("gmail").send(
+        _row(), thread_key="", to="sailor@example.com", text="Arr.", in_reply_to="<incoming@gmail.test>",
+        cc="mate@example.com, Sailor@example.com, mate@example.com",
+    )
+    (sent,) = gmail.sent
+    assert (sent["To"], sent["Cc"]) == ("sailor@example.com", "mate@example.com")
 
 
 async def test_reply_lookup_fetches_only_the_newest_matching_header(monkeypatch):
@@ -601,11 +643,11 @@ async def test_mail_arrives_as_read_as_gmail_has_it_and_a_later_change_is_a_repo
     # A cursor written before flags were followed: the counter is recorded, nothing is backfilled.
     first = await driver.traverse(_row(), _view(cursor=GmailSource.resume_at("44", 6)))
     assert {item.external_id: item.data.read for item in first.items} == {"<read@x>": True, "<unread@x>": False}
-    assert first.reads == [] and first.cursor == GmailSource.resume_at("44", 8, 1)
+    assert first.reads == [] and first.cursor == GmailSource.resume_at("44", 8, 1, "9.0")
 
     gmail.flag(8, True)  # read in Gmail
     second = await driver.traverse(_row(), _view(cursor=first.cursor))
-    assert second.items == [] and second.cursor == GmailSource.resume_at("44", 8, 2)
+    assert second.items == [] and second.cursor == GmailSource.resume_at("44", 8, 2, "9.0")
     assert [(r.data.target.key, r.data.read) for r in second.reads] == [("<unread@x>", True)]
 
     # Nothing changed since: the mailbox is not asked for flags at all.
@@ -644,6 +686,88 @@ def _invite_raw() -> bytes:
     message.set_content("You are invited.")
     message.add_alternative(INVITE_ICS, subtype="calendar", params={"method": "REQUEST"})
     return message.as_bytes()
+
+
+# ── mail that leaves the inbox in Gmail ─────────────────────────────────────
+
+READ_AT = datetime(2025, 9, 3, 12, 0, tzinfo=timezone.utc)
+
+
+async def _read_into_the_inbox(gmail, *message_ids) -> DataSource:
+    """A Gmail source that has read ``message_ids`` (UIDs 1, 2, ...) into the stream inbox."""
+    for thread, message_id in enumerate(message_ids, start=1):
+        gmail.deliver(_raw(message_id=message_id, in_reply_to=""), str(thread))
+    gmail.flag(len(message_ids), False)  # Gmail counts changes
+    # Its own mailbox: mail is named within its mailbox, and the tests share one database.
+    source = make_data_source("gmail", config={"address": f"{uuid.uuid4().hex[:8]}@gmail.com"})
+    await source.save()
+    await sync_source(source, now=READ_AT)
+    # The projector is an event subscriber of the running app; a test places what was read itself.
+    for item in await SourceItem.get_all({"data_source_id": str(source.id)}):
+        await project_source_item(item, source=source, notify=False, announce=False)
+    return source
+
+
+async def _read_again(source):
+    report = await sync_source(await DataSource.get_one({"id": source.id}), now=READ_AT)
+    await drain_detached()  # the stream inbox recounts in a task of its own
+    return report
+
+
+async def _conversation_of(source, message_id) -> Conversation:
+    (item,) = await SourceItem.get_all({"data_source_id": str(source.id), "external_id": message_id})
+    message = await FlowMessage.get_one({"source_item_id": str(item.id)})
+    return await Conversation.get_one({"id": str(message.conversation_id)})
+
+
+async def _held(source) -> list[str]:
+    return sorted(item.external_id for item in await SourceItem.get_all({"data_source_id": str(source.id)}) or [])
+
+
+async def test_mail_deleted_in_gmail_leaves_the_stream_inbox(gmail):
+    source = await _read_into_the_inbox(gmail, "<Gone@x>", "<stays@x>")
+    gone = await _conversation_of(source, "<Gone@x>")
+
+    gmail.trash(1)
+    gmail.trash(gmail.deliver(_raw(message_id="<never-read@x>"), "3"))  # deleted before it was ever read here
+    report = await _read_again(source)
+
+    assert report.removed == 1 and await _held(source) == ["<stays@x>"]
+    assert await Conversation.get_one({"id": gone.id}) is None
+    # Nothing changed since: the mailbox is asked for the new mail, and nothing else.
+    gmail.calls.clear()
+    await _read_again(source)
+    assert [call[0] for call in gmail.calls] == ["SEARCH"]
+
+
+async def test_a_source_read_before_deleted_mail_was_followed_drops_what_is_in_trash(gmail):
+    source = await _read_into_the_inbox(gmail, "<Gone@x>", "<stays@x>")
+    gmail.trash(1)
+    row = await DataSource.get_one({"id": source.id})
+    row.cursor = GmailSource.resume_at("44", 2, gmail.modseq)  # as written before this was followed
+    await row.save_runtime()
+
+    assert (await _read_again(source)).removed == 1 and await _held(source) == ["<stays@x>"]
+
+
+async def test_mail_archived_in_gmail_is_archived_here_and_an_archive_made_here_stays(gmail):
+    source = await _read_into_the_inbox(gmail, "<put-away@x>", "<kept@x>")
+
+    gmail.archive(1)
+    await _read_again(source)
+    assert (await _conversation_of(source, "<put-away@x>")).is_archived()
+
+    gmail.archive(1, back=True)
+    await _read_again(source)
+    assert not (await _conversation_of(source, "<put-away@x>")).is_archived()
+
+    # Archived here, then only read in Gmail: its labels did not change, so it stays archived here.
+    kept = await _conversation_of(source, "<kept@x>")
+    kept.archived_at = datetime.now(timezone.utc)
+    await kept.save()
+    gmail.flag(2, True)
+    await _read_again(source)
+    assert (await _conversation_of(source, "<kept@x>")).is_archived() and await _held(source) == ["<kept@x>", "<put-away@x>"]
 
 
 def test_an_inline_invite_is_kept_as_a_calendar_file():
@@ -686,3 +810,50 @@ async def test_a_stopped_read_frees_a_connection_the_server_never_answers(black_
         leave(token)
     conn, _ = await asyncio.to_thread(black_hole.accept)
     assert await asyncio.to_thread(conn.recv, 1) == b""  # the client shut its side; a hang here is the bug
+
+
+async def _exchange(gmail) -> tuple[DataSource, Conversation, str]:
+    """One Gmail thread Dana wrote in first and Amit last."""
+    from flow_sdk.server.routes.bootstrap import get_or_create_local_user  # noqa: PLC0415
+
+    await get_or_create_local_user()  # who we are, so that our own copies read as ours
+    tag = uuid.uuid4().hex[:8]
+    for n, person in enumerate(("Dana", "Amit"), 1):
+        gmail.deliver(_raw(message_id=f"<{person}-{tag}@x>", in_reply_to="", sender=f"{person} <{person.lower()}@example.com>",
+                           date=f"Tue, {n} Sep 2025 12:00:00 +0000"), "7788")
+    source = make_data_source("gmail", config={"address": f"{tag}@gmail.com"})
+    await source.save()
+    await sync_source(source, now=READ_AT)
+    for item in sorted(await SourceItem.get_all({"data_source_id": str(source.id)}), key=lambda i: i.occurred_at):
+        await project_source_item(item, source=source, notify=False, announce=False)
+    return source, await _conversation_of(source, f"<Amit-{tag}@x>"), tag
+
+
+async def _message_of(source, message_id) -> FlowMessage:
+    (item,) = await SourceItem.get_all({"data_source_id": str(source.id), "external_id": message_id})
+    return await FlowMessage.get_one({"source_item_id": str(item.id)})
+
+
+async def test_quoting_an_older_message_writes_to_its_author_and_copies_everybody_else(gmail):
+    source, conversation, tag = await _exchange(gmail)
+    assert conversation.address == ["dana@example.com", "amit@example.com"]
+
+    await conversation.send("Thanks, Dana.", reply_to=await _message_of(source, f"<Dana-{tag}@x>"))
+    assert (gmail.sent[0]["To"], gmail.sent[0]["Cc"]) == ("dana@example.com", "amit@example.com")
+
+    # Our own message to Dana, answered again: still to Dana, still a copy to Amit.
+    (own,) = await SourceItem.get_all({"data_source_id": str(source.id), "external_id": str(gmail.sent[0]["Message-ID"])})
+    await project_source_item(own, source=source, notify=False, announce=False)
+    await conversation.send("One more thing.", reply_to=await _message_of(source, own.external_id))
+    assert (gmail.sent[1]["To"], gmail.sent[1]["Cc"]) == ("dana@example.com", "amit@example.com")
+
+    # Nothing quoted: to who wrote last, a copy to the other.
+    await conversation.send("Thanks, both.")
+    assert (gmail.sent[2]["To"], gmail.sent[2]["Cc"]) == ("amit@example.com", "dana@example.com")
+
+
+async def test_a_new_mail_goes_to_every_recipient_it_names(gmail):
+    async with GmailSource(_binding()) as source:
+        await source.send(MessageData(text="Ahoy.", recipients=source.people("sailor@example.com, mate@example.com")))
+    (sent,) = gmail.sent
+    assert [a.addr_spec for a in sent["To"].addresses] == ["sailor@example.com", "mate@example.com"] and sent["Cc"] is None

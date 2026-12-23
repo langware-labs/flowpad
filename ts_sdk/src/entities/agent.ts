@@ -96,6 +96,8 @@ export interface AgentRequirement {
   optional: boolean;
   /** The hub can make this value at Launch (a read-only cloud key): nothing needs typing. */
   hub_made: boolean;
+  /** A connection's scope group (empty: the provider's default). */
+  group?: string;
 }
 
 /** One requirement at one deployment: `verified` (checked), `declared` (present, unverifiable) or `missing`. */

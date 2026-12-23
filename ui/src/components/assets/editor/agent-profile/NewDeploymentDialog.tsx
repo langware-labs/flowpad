@@ -1,3 +1,4 @@
+import { SEGMENTED_ACTIVE } from '@src/components/ui/segmented';
 import {
   Agent,
   AgentMode,
@@ -946,9 +947,7 @@ function SetupTabs({
           onClick={() => onChange(tab)}
           className={cn(
             'flex h-7 items-center gap-1 rounded-sm px-3 text-xs transition-colors',
-            value === tab
-              ? 'bg-accent text-primary ring-1 ring-primary/40'
-              : 'text-muted-foreground hover:text-foreground',
+            value === tab ? SEGMENTED_ACTIVE : 'text-muted-foreground hover:text-foreground',
           )}
           data-testid={`new-deployment-tab-${tab}-button`}
         >

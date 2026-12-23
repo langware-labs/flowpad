@@ -2,11 +2,12 @@
  * A tab's own bookmark star, and the "point to" flight it plays.
  *
  * Pinned: the star is the navigation bar's star for THAT tab (same FavoriteRef
- * as `favoriteTargetForDock` gives the bar), the strip owns hover visibility,
+ * as `favoriteTargetForDock` gives the bar), a bookmarked chip carries a star mark unless it needs you,
  * turning it ON — and only on — flies the chip into the bar's star, and the
  * flight leaves the chip on screen (point-to), where minimize hides its source.
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Tab } from '@sdk';
 
@@ -34,6 +35,7 @@ vi.mock('@src/lib/minimize-to-element', async (importOriginal) => ({
 }));
 
 import { TabFavoriteStar } from '@src/components/tabs/TabFavoriteStar';
+import { TabStrip } from '@src/components/tabs/TabStrip';
 import { TooltipProvider } from '@src/components/ui/tooltip';
 import { animateMinimizeToElement, animatePointTo } from '@src/lib/minimize-to-element';
 import { tabItem } from '@src/tabs/tab-row-item';
@@ -96,6 +98,33 @@ describe('TabFavoriteStar', () => {
     fireEvent.click(button);
     expect(onPointerDown).not.toHaveBeenCalled();
     expect(onClick).not.toHaveBeenCalled();
+  });
+});
+
+describe('chip corner mark', () => {
+  const renderChip = (needsYou: boolean) =>
+    render(
+      <MemoryRouter>
+        <TabStrip
+          items={[{ key: 'a', title: 'hi', favorite, needsYou }]}
+          activeKey="a"
+          onSelect={() => {}}
+          onClose={() => {}}
+        />
+      </MemoryRouter>,
+    );
+  const marks = () => [!!screen.queryByTestId('tab-needs-you'), !!screen.queryByTestId('tab-favorite-mark')];
+
+  it('needs you wins, else the bookmarked star, else nothing', () => {
+    renderChip(false);
+    expect(marks()).toEqual([false, false]);
+    cleanup();
+    fav.state.current = { id: 'bk-1' };
+    renderChip(false);
+    expect(marks()).toEqual([false, true]);
+    cleanup();
+    renderChip(true);
+    expect(marks()).toEqual([true, false]);
   });
 });
 

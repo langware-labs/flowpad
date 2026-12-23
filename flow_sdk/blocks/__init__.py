@@ -626,7 +626,7 @@ class StreamInbox:
         """The reply to ``item``, in this stream inbox's own channel shape — the rule
         and the reason are ``DataSource.reply_spec``'s."""
         source = await self.ensure_source()
-        return source.reply_spec(item, body=body, files=files, quote=quote)
+        return await source.copying(item, source.reply_spec(item, body=body, files=files, quote=quote))
 
     async def send(self, spec: MessageSpec) -> str:
         """Deliver an outbound spec through the source's messaging seam.

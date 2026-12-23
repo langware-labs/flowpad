@@ -94,6 +94,8 @@ export default defineConfig(({ mode }) => {
     build: {
       sourcemap: true,
       outDir: 'dist',
+      // The .docx editor's shaping library uses top-level await.
+      target: 'es2022',
     },
     plugins: [
       ...(env.HUB_LOGIN === '1' && env.PROXY_TARGET ? [hubLoginPlugin(env.PROXY_TARGET.replace(/\/$/, ''))] : []),
@@ -264,7 +266,9 @@ export default defineConfig(({ mode }) => {
       })(),
     },
     optimizeDeps: {
-      exclude: ['playwright-core', 'playwright'],
+      // The .docx editor's core and fonts find their .wasm and font files next to their own
+      // module, which pre-bundling moves away. Their CommonJS dependencies still need it.
+      exclude: ['playwright-core', 'playwright', '@docx-editor.dev/core', '@docx-editor.dev/fonts'],
       include: [
         'axios',
         'uuid',
@@ -282,7 +286,12 @@ export default defineConfig(({ mode }) => {
         'cytoscape',
         'best-effort-json-parser',
         'yaml',
+        '@docx-editor.dev/core > utif2',
+        '@docx-editor.dev/core > bidi-js',
+        '@docx-editor.dev/core > harfbuzzjs',
       ],
+      // The .docx editor's shaping library uses top-level await.
+      esbuildOptions: { target: 'es2022' },
     },
     resolve: {
       preserveSymlinks: true,

@@ -30,8 +30,14 @@ def vault_setup_wizard(project_id: str, name: str, vault: Any) -> Optional[tuple
     """``vault:<name>``'s wizard and its ops: the manager's CLI is installed (skipped while it is on PATH), signed
     in (skipped while its check passes), then the vault checked (``flow secrets check``). None: unknown manager.
     Each command is the one :mod:`managers` runs itself, as a shell line: the manager's env, every value quoted."""
-    from flow_sdk.builtin.project_setup import _cli  # noqa: PLC0415
-    from flow_sdk.secrets.managers import OSES, UnknownSecretManager, get_manager, shell_line, vault_command  # noqa: PLC0415
+    from flow_sdk.core.flow_command import flow_command  # noqa: PLC0415
+    from flow_sdk.secrets.managers import (  # noqa: PLC0415
+        OSES,
+        UnknownSecretManager,
+        get_manager,
+        shell_line,
+        vault_command,
+    )
 
     try:
         manager = get_manager(vault.manager)
@@ -49,7 +55,7 @@ def vault_setup_wizard(project_id: str, name: str, vault: Any) -> Optional[tuple
         ("login", f"Sign in to {title}", f"This machine is signed in to {title} and can read vault {name}.",
          {"commands": line["login"]}, signed_in),
         ("check", f"Check vault {name}", f"Vault {name} is readable from this machine.",
-         _cli("secrets", "check", name, "--project", project_id), signed_in),
+         {"commands": {p: flow_command("secrets", "check", name, "--project", project_id, platform=p) for p in OSES}}, signed_in),
     ]
     ops: dict[str, ComputeOpSpec] = {}
     wizard_steps = []

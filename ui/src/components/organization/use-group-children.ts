@@ -1,8 +1,8 @@
-import { TypeId } from '@sdk';
+import { TypeId, isGroupPrincipal, contactFromMember } from '@sdk';
 import { useMemo } from 'react';
 
 import { useMembers } from '@src/hooks/use-members';
-import { isGroupMember } from '@src/components/organization/member-roles';
+
 
 /**
  * The teams nested inside an organization or team.
@@ -23,7 +23,7 @@ export function useGroupChildren(nodeType: string, nodeId: string, enabled: bool
   const children = useMemo(
     () =>
       (members || [])
-        .filter((m) => isGroupMember(m as never))
+        .filter((m) => isGroupPrincipal(contactFromMember(m)))
         .map((m) => {
           const row = m as unknown as { id: string; name?: string; user_name?: string };
           return { type: 'team', id: row.id, label: row.name || row.user_name || 'Team' };

@@ -16,16 +16,17 @@ outcome, and it comes back with no ``sent_at``.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Annotated, Any, AsyncGenerator, ClassVar, Mapping, Optional, Protocol, Union
 
-from pydantic import StringConstraints
+from pydantic import StringConstraints, field_validator
 
-from flow_sdk.sources.base import positive_int
+from flow_sdk.sources.base import positive_int, reads_as
 from flow_sdk.sources.binding import SourceBinding
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.config import ChoiceEntry, SourceConfig, choice_id
-from flow_sdk.sources.base import reads_as
 from flow_sdk.sources.errors import (
     AccessDenied,
     AccountChanged,
@@ -37,12 +38,15 @@ from flow_sdk.sources.errors import (
     Unsupported,
 )
 from flow_sdk.sources.families import MessageSource
+from flow_sdk.sources.files import FileKind, FileSupport, check_files
 from flow_sdk.sources.values.items import EmailMessageData, MessageData, MessageItem
 from flow_sdk.sources.values.origin import CloudOrigin
 from flow_sdk.sources.values.page import MAX_PAGE_SIZE, ChangePage
 from flow_sdk.sources.values.query import MessageQuery
 
 _RESUME = "resume:"
+#: Messages one worker run records when neither the caller (``page_size``) nor ``config.max_items`` says.
+RUN_ITEMS = 25
 
 
 @dataclass(frozen=True)
@@ -62,6 +66,22 @@ class ConnectorProfile:
     send_subagent: str = ""
     #: Read through a browser rather than a connector: the source's config names the browser driver.
     browser: bool = False
+    #: How the channel's own account is named: ``"phone"`` = its number, digits only. A page prints one
+    #: account many ways (a profile name, "You", the number); only the number is the same on every read.
+    account_form: str = ""
+    #: The files its sender attaches; ``None``: it sends text only, and a file is refused before a worker.
+    send_files: Optional[FileSupport] = None
+    #: A browser channel's page: where its one tab (``BrowserTab``) is opened, and the site that tab stays on.
+    page: str = ""
+
+
+#: WhatsApp Web's attach menu: one file per message, the text as its caption.
+WHATSAPP_WEB_FILES = FileSupport(
+    kinds=frozenset({FileKind.DOCUMENT, FileKind.IMAGE, FileKind.VIDEO}),
+    per_message=1,
+    max_bytes={FileKind.DOCUMENT: 100_000_000, FileKind.IMAGE: 16_000_000, FileKind.VIDEO: 16_000_000},
+    caption_max=1024,
+)
 
 
 CONNECTOR_PROFILES: dict[str, ConnectorProfile] = {
@@ -76,19 +96,38 @@ CONNECTOR_PROFILES: dict[str, ConnectorProfile] = {
     "linkedin": ConnectorProfile(
         kind="content.message.chat", mailbox_noun="inbox", default_mailbox="inbox",
         agent="linkedin-reader", subagent="linkedin_analyzer", send_agent="linkedin-poster", send_subagent="linkedin_sender",
-        browser=True,
+        browser=True, page="https://www.linkedin.com/messaging/",
     ),
-    # Read only: sending from a person's own number is a decision of its own.
+    # Sends one-to-one text through the signed-in browser, as Telegram does. Files and groups are
+    # not addressable on this browser channel (text only, a person is their phone number) — they
+    # belong to the Meta Cloud-API WhatsApp source.
     "whatsapp": ConnectorProfile(
         kind="content.message.chat", mailbox_noun="chat list", default_mailbox="chats",
-        agent="whatsapp-reader", subagent="whatsapp_analyzer", browser=True,
+        agent="whatsapp-reader", subagent="whatsapp_analyzer", send_agent="whatsapp-poster", send_subagent="whatsapp_sender",
+        browser=True, account_form="phone", send_files=WHATSAPP_WEB_FILES, page="https://web.whatsapp.com/",
     ),
     "telegram": ConnectorProfile(
         kind="content.message.chat", mailbox_noun="chat list", default_mailbox="chats",
         agent="telegram-reader", subagent="telegram_analyzer", send_agent="telegram-poster", send_subagent="telegram_sender",
-        browser=True,
+        browser=True, page="https://web.telegram.org/",
     ),
 }
+
+def _any_send_files() -> FileSupport:
+    """The widest file support any connector's sender has: what the application checks against before
+    it knows the connector; ``AgentSource.send`` then holds the send to its own connector's."""
+    own = [p.send_files for p in CONNECTOR_PROFILES.values() if p.send_files is not None]
+    if not own:
+        return FileSupport()
+    sizes: dict[FileKind, int] = {}
+    for support in own:
+        for kind, cap in support.max_bytes.items():
+            sizes[kind] = max(sizes.get(kind, 0), cap)
+    return FileSupport(
+        kinds=frozenset().union(*(o.kinds for o in own)), per_message=max(o.per_message for o in own),
+        max_bytes=sizes, caption_max=max(o.caption_max for o in own),
+    )
+
 
 #: What a worker's receipt reports when a person must act — the one table a fetch (parks the source)
 #: and a send (not authenticated) both read.
@@ -96,10 +135,39 @@ PERSON_FIXES = {
     "no_connector": "the harness has no connector for this channel in this session",
     "no_browser": "the worker's browser is not connected",
     "signed_out": "the browser is not signed in to this channel",
+    "no_account": "the reader could not read this account's own number on the page",
 }
-#: Of those, the ones that pass on their own — the browser comes back with Chrome — so a fetch retries
-#: on the next pass instead of parking the source.
-PASSING = {"no_browser"}
+#: Of those, the ones that pass on their own — the browser comes back with Chrome, the next run reads
+#: the number — so a fetch retries on the next pass instead of parking the source.
+PASSING = {"no_browser", "no_account"}
+
+
+def phone_of(value: Any) -> str:
+    """A phone number as its digits (``+972 50-842-6401`` is ``972508426401``), or "" for anything that
+    is not one: a name, "You", a number too short or too long to be a phone's."""
+    text = str(value or "").strip()
+    digits = re.sub(r"\D", "", text)
+    return digits if 7 <= len(digits) <= 15 and not any(c.isalpha() for c in text) else ""
+
+
+def account_named(config: Mapping[str, Any], reported: Any) -> str:
+    """The account a worker's receipt names, in the one form this connector's account is known by. A
+    ``phone`` connector's is its number: a receipt that names anything else is a read that did not find
+    out who it is, never another account -- so it is retried, and the channel is not parked."""
+    if profile_of(config).account_form != "phone":
+        return str(reported or "")
+    if number := phone_of(reported):
+        return number
+    raise SourceUnavailable(PERSON_FIXES["no_account"])
+
+
+def account_read(binding: SourceBinding) -> str:
+    """What a worker is told this channel reads: the number a ``phone`` connector was stamped with ("" until
+    its first read -- its ``account_key`` is the connector's name, which is nobody's account), else the
+    account key."""
+    if profile_of(binding.config).account_form != "phone":
+        return binding.account_key
+    return next((n for n in map(phone_of, binding.account_identities) if n), "")
 
 
 def profile_of(config: Mapping[str, Any]) -> ConnectorProfile:
@@ -179,17 +247,23 @@ def browser_of(config: Mapping[str, Any], machine: Optional[MachineBrowsers] = N
 class WorkerTransport(Protocol):
     """A harness worker, as the application launches one."""
 
-    async def fetch(self, *, source_id: str, name: str, config: Mapping[str, Any], mailbox: str, since: str, account: str = "") -> dict:
+    async def fetch(
+        self, *, source_id: str, name: str, config: Mapping[str, Any], mailbox: str, since: str, account: str = "", reads: Optional[str] = None,
+        limit: int = RUN_ITEMS, forward: bool = False,
+    ) -> dict:
         """Run one fetch; the worker's receipt (``high_water``, ``error``) with ``items``: the messages it
         read, as ``MessageItem``s. ``account``: what the source knows its own account by, for a worker
-        that must mark our own messages."""
+        that must mark our own messages. ``reads``: the account the worker is told this channel reads
+        ("" = not known yet; ``None`` = ``account``). ``limit``: the most messages the run records —
+        the newest ones, or with ``forward`` (``since`` is where the last read stopped) the ones right
+        after ``since``, oldest first, so a run that stops at the limit leaves nothing behind it."""
         ...
 
     async def send(
         self, *, source_id: str, config: Mapping[str, Any], channel: str, thread_key: str, to: str, text: str, subject: str, conversation_id: str,
-        account: str = "",
+        account: str = "", reads: str = "", files: tuple[str, ...] = (),
     ) -> dict:
-        """Run one send; the confirmed outcome (``external_id``, ``drafted``, ``item``: the sent copy as a
+        """Run one send (``files``: local paths the sender attaches, the text as their caption); the confirmed outcome (``external_id``, ``drafted``, ``item``: the sent copy as a
         ``MessageItem`` with the id the reader gives it, when the worker wrote one)."""
         ...
 
@@ -232,6 +306,14 @@ class AgentConfig(SourceConfig):
     send_agent: str = ""
     send_subagent: str = ""
 
+    @field_validator("connector")
+    @classmethod
+    def _a_known_connector(cls, value: str) -> str:
+        """A connector with no profile cannot be read: refused when the source is made, not at its first pass."""
+        if value not in CONNECTOR_PROFILES:
+            raise ValueError(f"connector {value!r} has no profile; supported: {' | '.join(sorted(CONNECTOR_PROFILES))}")
+        return value
+
 
 class AgentSource(MessageSource):
 
@@ -239,9 +321,34 @@ class AgentSource(MessageSource):
     provider = "agent"
     #: The receipt's high-water is the only thing that says where the worker stopped.
     durable_cursor = True
+    #: One worker run a pass: a run that stopped at its limit is continued by the next pass.
+    pages_per_pass = 1
     sends_may_draft: ClassVar[bool] = True
-    #: ``reply`` is unsupported: the worker writes into the thread; a send goes to the conversation.
-    replies: ClassVar[bool] = False
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.POLL}),
+        history=History.FORWARD,
+        threads=Threads.CONVERSATION,
+        thread_read=False,
+        send_new=True,
+        reply=False,
+        send_into_thread=True,
+        recipients_max=1,
+        people=People.NONE,
+        files_in=False,
+        files_out=_any_send_files(),
+        reactions_in=True,
+        reactions_out=False,
+        reactions_per_actor=0,
+        read_marking=False,
+        edits=Seen.NEVER,
+        deletes=Seen.NEVER,
+        echoes_sends=True,
+        permalink=Link.NONE,
+        verify=False,
+        picker=True,
+        calls=Calls.NONE,
+        account_key="",
+    )
 
     def __init__(self, binding: SourceBinding, worker: Optional[WorkerTransport] = None) -> None:
         super().__init__(binding)
@@ -280,6 +387,18 @@ class AgentSource(MessageSource):
         return [default, *(Choice(id=b.id, name=b.name, detail=state(b)) for b in usable)]
 
     @classmethod
+    def takes_turns_on(cls, config: Mapping[str, Any]) -> str:
+        """A browser channel keeps ONE tab (its ``BrowserTab``: a browser, on the channel's site), which its
+        readers and senders reuse: one of them at a time."""
+        connector = str((config or {}).get("connector") or "").strip().lower()
+        profile = CONNECTOR_PROFILES.get(connector)
+        if profile is None or not profile.browser:
+            return ""
+        from urllib.parse import urlsplit  # noqa: PLC0415
+
+        return f"{choice_id((config or {}).get('browser')) or DEFAULT_BROWSER} tab on {urlsplit(profile.page).netloc}"
+
+    @classmethod
     def origin_kind_for(cls, config: Mapping[str, Any]) -> str:
         """The connector IS the channel — otherwise every thread badges and keys as "agent"."""
         return str((config or {}).get("connector") or "").strip() or cls.provider
@@ -315,17 +434,20 @@ class AgentSource(MessageSource):
     async def fetch(
         self, cursor: Optional[str] = None, *, page_size: Optional[int] = None, narrow: Optional[Mapping[str, Any]] = None
     ) -> ChangePage:
+        """One worker run. With no cursor it samples the newest messages (a first read is not a backfill);
+        from a cursor it reads forward from where the last run stopped, oldest first, and a run that
+        stopped at its limit says so (``next_cursor``): nothing between two runs is skipped."""
         self._require_open()
-        if page_size is not None:
-            positive_int(page_size, "page_size", MAX_PAGE_SIZE)
+        limit = int(self.config.get("max_items") or RUN_ITEMS) if page_size is None else positive_int(page_size, "page_size", MAX_PAGE_SIZE)
         if cursor is not None and (not isinstance(cursor, str) or not cursor.startswith(_RESUME) or len(cursor) == len(_RESUME)):
             raise InvalidCursor("not an agent-transport cursor")
         browser_of(self.config)  # refused before a worker is spent
         query = self.effective_query(narrow)
-        since = cursor[len(_RESUME):] if cursor else (query.since.isoformat() if query.since else "")
+        floor = query.since.isoformat() if query.since else ""
+        since = cursor[len(_RESUME):] if cursor else floor
         receipt = await self.worker.fetch(
             source_id=self.binding.source_id, name=self.binding.name, config=self.config, mailbox=query.conversation.key, since=since,
-            account=self.binding.account_key,
+            account=self.binding.account_key, reads=account_read(self.binding), limit=limit, forward=cursor is not None,
         )
         reported = str(receipt.get("error") or "")
         browser = str(receipt.get("browser") or "")
@@ -334,48 +456,76 @@ class AgentSource(MessageSource):
         if reported == "signed_out":
             raise BrowserRefused(PERSON_FIXES[reported], code="browser_signed_out", browser=browser)
         if reported == "account_changed":
-            raise AccountChanged(expected=self.binding.account_key, found=str(receipt.get("account") or "another account"))
+            # The worker's word is checked like any account it names: one it could not name is retried.
+            found = account_named(self.config, receipt.get("account")) or "another account"
+            expected = account_read(self.binding) or self.binding.account_key
+            if found == expected:
+                raise SourceUnavailable("the reader refused the account this channel reads")
+            raise AccountChanged(expected=expected, found=found)
         if reported:
             if fix := PERSON_FIXES.get(reported):
                 raise (SourceUnavailable if reported in PASSING else AccessDenied)(fix)
             raise SourceUnavailable(f"the ingest agent reported: {reported}")
         # Who the page is signed in as, checked before a single message is used: two accounts never mix.
-        await reads_as(str(receipt.get("account") or ""))
+        account = account_named(self.config, receipt.get("account"))
+        if account and profile_of(self.config).account_form:
+            from .transport import refuse_same_account  # noqa: PLC0415 -- the application's rows
+
+            await refuse_same_account(self.binding.source_id, self.config, account)
+        await reads_as(account)
         items = tuple(receipt.get("items") or ())
-        stamps = [item.data.sent_at for item in items if getattr(item.data, "sent_at", None) is not None]
-        high_water = str(receipt.get("high_water") or "") or (max(stamps).isoformat() if stamps else "")
-        return ChangePage(items=items, resume_cursor=_RESUME + high_water if high_water else cursor)
+        stamps = [item.data.sent_at for item in items if isinstance(item, MessageItem) and item.data.sent_at is not None]
+        # A forward run that filled its limit stopped mid-way: the next one starts at the last message it
+        # RECORDED, whatever newer ones the worker saw.
+        full = cursor is not None and len(stamps) >= limit
+        high_water = (max(stamps).isoformat() if full else str(receipt.get("high_water") or "")) or (max(stamps).isoformat() if stamps else "")
+        # A first read that found nothing newer than its floor has read up to it: the next one reads
+        # forward from there, so whatever arrives before it is read whole and not sampled.
+        resume = _RESUME + high_water if high_water else cursor or (_RESUME + floor if floor else None)
+        return ChangePage(items=items, next_cursor=resume if full and resume != cursor else None, resume_cursor=resume)
 
     async def iterate(
         self, *, page_size: Optional[int] = None, narrow: Optional[Mapping[str, Any]] = None
     ) -> AsyncGenerator[MessageItem, None]:
-        for item in (await self.fetch(page_size=page_size, narrow=narrow)).items:
-            yield item
+        cursor: Optional[str] = None
+        while True:
+            page = await self.fetch(cursor, page_size=page_size, narrow=narrow)
+            for item in page.items:
+                yield item
+            if (cursor := page.next_cursor) is None:
+                return
 
     async def send(self, data: MessageData) -> MessageItem:
         """One harness send. A refused or unconfirmed send is the APPLICATION's launch error and
         propagates as such: one failed reply must never become source health."""
         self._require_open()
         browser_of(self.config)  # refused before a worker is spent
-        if not profile_of(self.config).send_agent:
+        profile, channel = profile_of(self.config), self.origin_kind_for(self.config)
+        if not profile.send_agent:
             raise Unsupported("this channel is read only here: answer it in the app it belongs to")
         if not isinstance(data, MessageData):
             raise TypeError(f"expected MessageData, got {type(data).__name__}")
-        if not (data.text or "").strip():
-            raise ValueError("a harness send needs text")
+        if data.attachments:
+            check_files(data.attachments, profile.send_files or FileSupport(), title=channel, text=data.text)
+        elif not (data.text or "").strip():
+            raise ValueError("a harness send needs text or a file")
+        # ``plan_parts`` moves the body into the first file's caption; the sender types it there.
+        text = data.text or next((f.data.caption for f in data.attachments if f.data.caption), "")
         thread_key = getattr(data, "thread_key", "") or (data.conversation.key if data.conversation is not None else "")
         to = getattr(data, "to", "") or (data.recipients[0].address or data.recipients[0].origin.key if data.recipients else "")
         outcome = await self.worker.send(
-            source_id=self.binding.source_id, config=self.config, channel=self.origin_kind_for(self.config),
-            thread_key=thread_key, to=to, text=data.text or "", subject=getattr(data, "subject", None) or "",
+            source_id=self.binding.source_id, config=self.config, channel=channel,
+            thread_key=thread_key, to=to, text=text, subject=getattr(data, "subject", None) or "",
             conversation_id=getattr(data, "conversation_id", ""), account=self.binding.account_key,
+            reads=account_read(self.binding),
+            files=tuple(f.data.path for f in data.attachments),
         )
         drafted = bool(outcome.get("drafted"))
         if not drafted and isinstance(copy := outcome.get("item"), MessageItem):
             return copy  # the worker's copy, keyed as the reader keys it: the engine records it once
         external_id = str(outcome.get("external_id") or "")
         sent = AgentSentData(
-            text=data.text, subject=getattr(data, "subject", None), conversation=data.conversation,
+            text=data.text, subject=getattr(data, "subject", None), conversation=data.conversation, attachments=data.attachments,
             sent_at=None if drafted else datetime.now(timezone.utc),
         )
         return MessageItem(origin=self.origin(external_id or "unconfirmed", thread_key or "sent"), data=sent)
@@ -384,4 +534,4 @@ class AgentSource(MessageSource):
         raise Unsupported("the agent transport replies into a thread; send to the conversation instead")
 
 
-__all__ = ["CONNECTOR_PROFILES", "DEFAULT_BROWSER", "MachineBrowsers", "NOT_SELECTED", "PERSON_FIXES", "browser_of", "pinned_browser", "AgentSendData", "AgentSentData", "AgentSource", "ConnectorProfile", "WorkerTransport", "profile_of"]
+__all__ = ["CONNECTOR_PROFILES", "DEFAULT_BROWSER", "RUN_ITEMS", "MachineBrowsers", "NOT_SELECTED", "PERSON_FIXES", "account_named", "account_read", "browser_of", "phone_of", "pinned_browser", "AgentSendData", "AgentSentData", "AgentSource", "ConnectorProfile", "WorkerTransport", "profile_of"]

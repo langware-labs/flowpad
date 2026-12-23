@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
-import { ArrowLeft, ChevronDown, ChevronUp, Pencil, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ChevronDown, ChevronUp, Pencil } from 'lucide-react';
 import { useLingui } from '@lingui/react/macro';
-import { AgenticProcess, toplog, isSessionError, WORKER_STATUS_LABEL, WorkerStatus, isTurnError, SessionStatus, statusFamily } from '@sdk';
+import { AgenticProcess, toplog, isSessionError, WORKER_STATUS_LABEL, isInterrupted, isTurnError, SessionStatus, statusFamily } from '@sdk';
 import { sessionStatusConfig } from '@src/components/agentic-progress/shared/status-indicator';
-import { openAgenticProcess } from '@src/navigation/agentic-process-open';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { cn } from '@src/lib/utils';
 import { Button } from '@src/components/ui/button';
@@ -13,6 +12,7 @@ import { RecapSuggestions, RecapSummary } from '@src/components/session-recap/Se
 import { APPROVE_PLAN_PROMPT } from '@src/components/terminal/interactive-terminal/chat-plan-mode-context';
 import { formatTimeAgoShort } from '@src/utils/format-time-ago';
 import { RECENT_SESSIONS, useRecentSessions } from '@src/store/session-queries';
+import { COMPACT, RemindButton, RemindForm } from './NeedsYouRemind';
 
 /**
  * "Needs you": every session waiting for its person, from every project (the backend's `needs_you`
@@ -22,20 +22,20 @@ import { RECENT_SESSIONS, useRecentSessions } from '@src/store/session-queries';
  */
 
 /** The menu is dense: the shared small button, one row tall. */
-const COMPACT = 'h-6 px-2';
 
-/** Most urgent first: a question, then a session that is down, a failed turn, then finished results. */
-function rank(status: string): number {
+/** Most urgent first: a reminder that just fired, a question, then a session that is down, a failed turn, then finished results. */
+function rank(status: string, remindDue?: boolean): number {
+  if (remindDue) return -1;
   if (statusFamily(status) === 'waiting') return 0;
   if (isSessionError(status)) return 1;
   if (isTurnError(status)) return 2;
-  if (status === SessionStatus.READY_INTERRUPTED) return 3;
+  if (isInterrupted(status)) return 3;
   return 4;
 }
 
 export function sortNeedsYou(sessions: AgenticProcess[]): AgenticProcess[] {
   return sessions
-    .map((p) => ({ p, rank: rank(p.status), at: Date.parse(String(p.updated_date)) || 0 }))
+    .map((p) => ({ p, rank: rank(p.status, p.remind_due), at: Date.parse(String(p.updated_date)) || 0 }))
     .sort((a, b) => a.rank - b.rank || a.at - b.at)
     .map(({ p }) => p);
 }
@@ -48,7 +48,7 @@ function detail(p: AgenticProcess): string {
     const q = (pending.input?.questions as Question[] | undefined)?.[0];
     return q?.question ?? '';
   }
-  if (pending?.tool_name === 'ExitPlanMode') return String(pending.input?.plan ?? '').split('\n')[0];
+  if (pending?.tool_name === 'ExitPlanMode' && typeof pending.input?.plan === 'string') return pending.input.plan.split('\n')[0];
   // The CLI's own sentence names the failure; on any other status it is an old turn's.
   return statusFamily(p.status) === 'error' ? (p.worker_status_detail ?? '') : '';
 }
@@ -62,6 +62,8 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
   /** The pencil turns the actions line into a reply box; closing the menu drops the draft. */
   const [replying, setReplying] = useState(false);
   const [reply, setReply] = useState('');
+  /** The clock turns the summary and the actions line into the reminder form. */
+  const [reminding, setReminding] = useState(false);
 
   /** toplog `needs_you`: every click on an item, and its outcome when it fails. */
   const trace = (what: string, run: () => Promise<unknown>) => {
@@ -72,7 +74,7 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
   const open = () =>
     trace('open', () => {
       onDone();
-      return openAgenticProcess(process.id, navigation, process.pty_mode === true);
+      return navigation.openShellProcess(process.id);
     });
   const send = (text: string) => trace(`send "${text.slice(0, 40)}"`, () => process.prompt(text));
   const dismiss = () => trace('dismiss', () => process.dismiss());
@@ -99,16 +101,23 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
         {t`Approve`}
       </Button>,
     );
-  } else if (isTurnError(status) || status === SessionStatus.READY_INTERRUPTED) {
+  } else if (status === 'error.turn.refused') {
+    // Sent again as it is, it is refused again: the way on is other words.
+    actions.push(
+      <Button key="rephrase" size="sm" className={COMPACT} title={t`The model declined this request: write it another way`} onClick={() => setReplying(true)}>
+        {t`Rephrase`}
+      </Button>,
+    );
+  } else if (isTurnError(status) || isInterrupted(status)) {
     actions.push(
       <Button
         key="continue"
         size="sm"
         className={COMPACT}
-        title={status === SessionStatus.READY_INTERRUPTED ? t`Tell the agent to pick up where it stopped` : t`Send the turn again`}
+        title={isInterrupted(status) ? t`Tell the agent to pick up where it stopped` : t`Send the turn again`}
         onClick={() => send('Continue.')}
       >
-        {status === SessionStatus.READY_INTERRUPTED ? t`Continue` : t`Retry`}
+        {isInterrupted(status) ? t`Continue` : t`Retry`}
       </Button>,
     );
     // The recap judged a timed-out turn really stuck: a fresh worker is the way out.
@@ -141,17 +150,20 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
   return (
     <div className="border-b px-3 py-2 text-xs last:border-b-0" data-testid="needs-you-item" data-status={status}>
       <SessionLine process={process} onOpen={open}>
-        <button
-          type="button"
-          className="shrink-0 rounded-md p-0.5 text-muted-foreground hover:text-foreground"
-          title={t`Dismiss`}
+        {!process.hub_route && <RemindButton process={process} onClick={() => { setReplying(false); setReminding(true); }} />}
+        <Button
+          size="sm"
+          className={`${COMPACT} shrink-0 bg-green-600 text-white hover:bg-green-500 active:bg-green-700`}
+          title={t`Dismiss: take this off the list`}
           onClick={dismiss}
           data-testid="needs-you-dismiss"
         >
-          <X className="h-3.5 w-3.5" />
-        </button>
+          {t`Dismiss`}
+        </Button>
       </SessionLine>
-      {recap ? (
+      {reminding ? (
+        <RemindForm process={process} onBack={() => setReminding(false)} onDone={() => setReminding(false)} />
+      ) : recap ? (
         <RecapSummary summary={recap.summary} className="mt-1.5" />
       ) : (
         what && <div className="mt-1 truncate text-muted-foreground">{what}</div>
@@ -188,7 +200,7 @@ function NeedsYouItem({ process, onDone }: { process: AgenticProcess; onDone: ()
           </button>
         </form>
       ) : (
-        actions.length + suggestions.length > 0 && (
+        !reminding && actions.length + suggestions.length > 0 && (
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
             {actions}
             <RecapSuggestions suggestions={suggestions} onPick={(s) => trace(`suggestion "${s.label}"`, () => leaveWith(s.description))} buttonClassName={COMPACT} />
@@ -214,7 +226,7 @@ function SessionLine({ process, onOpen, children }: { process: AgenticProcess; o
   const { t } = useLingui();
   const look = sessionStatusConfig(process.status);
   const Icon = look.icon;
-  const workerLabel = process.workerStatus ? (WORKER_STATUS_LABEL[process.workerStatus as WorkerStatus] ?? process.workerStatus) : '';
+  const workerLabel = process.workerStatus ? (WORKER_STATUS_LABEL[process.workerStatus] ?? process.workerStatus) : '';
   const workerTip = [workerLabel && t`Worker: ${workerLabel}`, process.worker_status_detail].filter(Boolean).join('\n') || undefined;
   return (
     <div className="flex items-center gap-1.5 text-[13px]">
@@ -245,7 +257,7 @@ function RecentSessions({ onDone }: { onDone: () => void }) {
   const recent = useRecentSessions();
   const open = (p: AgenticProcess) => {
     onDone();
-    void openAgenticProcess(p.id, navigation, p.pty_mode === true);
+    void navigation.openShellProcess(p.id);
   };
   return (
     <div className="bg-muted/40" data-testid="needs-you-recent">
@@ -259,10 +271,16 @@ function RecentSessions({ onDone }: { onDone: () => void }) {
   );
 }
 
-export function NeedsYouMenu({ sessions, onDone }: { sessions: AgenticProcess[]; onDone: () => void }) {
+export function NeedsYouMenu({ sessions, onDone, browse = false }: { sessions: AgenticProcess[]; onDone: () => void; browse?: boolean }) {
   const { t } = useLingui();
   const sorted = sortNeedsYou(sessions);
-  const [recentOpen, setRecentOpen] = useState(false);
+  const [recentOpen, setRecentOpen] = useState(browse);
+  const toggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!browse) return;
+    setRecentOpen(true);
+    toggle.current?.focus();
+  }, [browse]);
   const Chevron = recentOpen ? ChevronUp : ChevronDown;
   useEffect(() => {
     if (!toplog.isOn('needs_you')) return;
@@ -270,7 +288,7 @@ export function NeedsYouMenu({ sessions, onDone }: { sessions: AgenticProcess[];
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per open
   }, []);
   return (
-    <div className="flex max-h-[70vh] w-[640px] flex-col" data-testid="needs-you-menu">
+    <div className="flex min-h-0 w-[640px] flex-col" data-testid="needs-you-menu">
       <div className="flex items-center justify-between border-b px-3 py-2 text-xs font-medium">
         <span>{t`Needs you`}</span>
         <span className="flex items-center gap-2">
@@ -283,6 +301,7 @@ export function NeedsYouMenu({ sessions, onDone }: { sessions: AgenticProcess[];
             title={t`Recent sessions, newest first`}
             aria-expanded={recentOpen}
             onClick={() => setRecentOpen((v) => !v)}
+            ref={toggle}
             data-testid="needs-you-recent-toggle"
           >
             {t`Recent`}

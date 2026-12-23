@@ -10,7 +10,8 @@
  * `RestartButton` (the terminal does), which then carries the glow.
  */
 
-import { AgenticProcess, copyToClipboard } from '@sdk';
+import { CopyButton } from '@src/components/ui/copy-button';
+import { AgenticProcess } from '@sdk';
 import { BrowserProfileMenu } from '@src/components/links/BrowserProfileMenu';
 import { useBrowserProfiles } from '@src/lib/browser-profiles';
 import { hasWorker } from '@sdk';
@@ -31,7 +32,6 @@ import { PopoverAnchor } from '@src/components/ui/popover';
 import { resolveProcessDisplayName } from '@src/components/terminal/process-display-name';
 import {
   Boxes,
-  Copy,
   Download,
   FolderGit2,
   GitMerge,
@@ -168,16 +168,13 @@ export function SessionActionsMenu({
             <DropdownMenuLabel className="flex items-center justify-between text-xs text-muted-foreground">
               <Trans>Session</Trans>
               {hasSession && (
-                <button
-                  type="button"
-                  data-testid="session-action-copy-details"
+                <CopyButton
+                  value={() => sessionDetailsText(process)}
+                  testId="session-action-copy-details"
                   className="rounded p-0.5 hover:bg-accent hover:text-foreground"
+                  iconClassName="h-3.5 w-3.5"
                   title={t`Copy session details`}
-                  aria-label={t`Copy session details`}
-                  onClick={() => void copyToClipboard(sessionDetailsText(process))}
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                </button>
+                />
               )}
             </DropdownMenuLabel>
             {hasSession && (

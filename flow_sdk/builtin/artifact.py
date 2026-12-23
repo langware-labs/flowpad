@@ -385,7 +385,7 @@ class Artifact(Entity):
             return await super().setup_on_receive(project_id=project_id, workdir=workdir)
         from flow_sdk.core.display_target import _entity_payload  # noqa: PLC0415
 
-        return _entity_payload(self)
+        return await _entity_payload(self)
 
     async def _setup_declared_app(self, project_id) -> Optional[dict]:
         """Start the setup of the declared web app this artifact's folder holds, and answer it to display;
@@ -406,7 +406,7 @@ class Artifact(Entity):
             return None
         # The one way an app comes up: validate → load → setup → fix.
         await bring_up(project, asset=app)
-        return _entity_payload(app)
+        return await _entity_payload(app)
 
 
 __all__ = ["Artifact", "LEGACY_ARTIFACT_KIND_MAP"]

@@ -2,6 +2,7 @@
 GitHub over a loopback socket, read and commented on with a doubled connector token."""
 from __future__ import annotations
 
+import json
 from contextlib import contextmanager
 
 from pydantic import SecretStr
@@ -32,9 +33,10 @@ class Double:
         self.fields: dict = {"account_key": self.github.me}
         self.secrets: dict = {"token": "gho_test"}
         self._server = None
+        self._failing: int | None = None
 
     def __enter__(self) -> "Double":
-        self._server = local_http_server(self.github)
+        self._server = local_http_server(self._respond)
         self.config["base_url"] = self._server.__enter__()
         return self
 
@@ -46,6 +48,17 @@ class Double:
     async def credentials(self, _row) -> ResolvedSecrets:
         """The in-process stand-in for ``DataDriver.credentials_for``: the connector token."""
         return ResolvedSecrets(shape=AuthShape.CONNECTOR, token=SecretStr(self.secrets["token"]))
+
+    def fail_next(self, status: int) -> None:
+        """The next read (a ``GET``) is answered ``status``, once."""
+        self._failing = status
+
+    def _respond(self, path, headers):
+        if self._failing is not None and str(headers.get("_method") or "GET") == "GET":
+            status, self._failing = self._failing, None
+            extra = {"Retry-After": "30"} if status == 429 else {}
+            return status, json.dumps({"message": "try again"}).encode(), {"Content-Type": "application/json", **extra}
+        return self.github(path, headers)
 
     def deliver(self, text: str, *, sender: str, thread: str | None = None, files=(), reactions: dict | None = None) -> dict:
         """An issue comment ``sender`` writes on PR ``thread`` (the double's PR by default) now; the PR's

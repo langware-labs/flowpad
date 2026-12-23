@@ -5,6 +5,8 @@ import io
 import json
 import re
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -116,8 +118,8 @@ def test_a_browser_is_a_folder(tmp_path, monkeypatch):
         "name": "lynx", "title": "Lynx", "workers": {"codex": {"setup": "install lynx"}}, "managed": True,
         "mcp": {"name": "lynx", "command": "lynx-mcp", "args": ["--port", "{port}", "--as", "{driver}"]},
         "config_fields": [{"name": "port"}], "defaults": {"port": "7000"}, "tool_prefixes": ["mcp__lynx__"],
+        "about": "Lynx.",
     }))
-    (root / "lynx" / "instructions.md").write_text("Lynx.")
     monkeypatch.setattr(bd, "SHIPPED_ROOT", root)
     bd._registry.cache_clear()
     prefs: dict = {}
@@ -180,7 +182,8 @@ def test_a_manifest_that_recommended_a_browser_still_loads():
     ("launch", "want"),
     [
         (bc.BrowserLaunch(browser=WORK, name="Work", kind="extension", source="selected"),
-         ("Selected browser: **Work** (`chrome:Profile 2`) — the browser selected on this computer.", "flow browser error chrome:Profile 2")),
+         ("Your browser: **Work** (`chrome:Profile 2`) — the browser selected on this computer.", "flow browser error chrome:Profile 2",
+          "mcp__claude-in-chrome__*", "flow browser verify")),
         (bc.BrowserLaunch(browser=DEBUG, name="Chrome debug", kind="chrome_debug", source="user"), ("the user chose it for this session",)),
         (bc.BrowserLaunch(reason="nothing_selected"), ("This session has no browser: none is selected on this computer.", "! flow browser setup")),
         (bc.BrowserLaunch(reason="worker_cannot_use", asked=WORK, name="Work", worker="codex"),
@@ -194,6 +197,24 @@ def test_the_session_is_told_its_browser_by_name(launch, want):
     text = browser_layer(launch)
     assert all(part in text for part in want), text
     assert "{" not in text, "every placeholder is filled"
+    assert text.count("# Browser control") == 1 and len(text) < 1200, "one short section, from the one file"
+
+
+def test_browser_control_off_gives_the_selected_browser_to_no_session():
+    """Off: a session nobody gave a browser gets none and is told nothing; one that was given a browser by
+    name (the user's order, its launch, its tab) keeps it, with the one section and the commands for it."""
+    from flow_sdk.builtin.agentic_process.system_prompt import browser_layer
+
+    debug = BrowserSpec(app="canary", profile="chrome_debug-default", name="Chrome debug", driver="chrome_debug")
+    off = bc.decide(selected=debug.id, browsers=[debug], worker="claude", control=False)
+    assert (off.browser, off.reason, off.mcp_spec(), off.extension, browser_layer(off)) == ("", "control_off", None, False, "")
+    assert bc.decide(selected=debug.id, browsers=[debug], worker="claude").browser == debug.id, "on: as before"
+    for source in ("user", "launch", "tab"):
+        given = bc.decide(session=debug.id, session_source=source, browsers=[debug], worker="claude", control=False)
+        text = browser_layer(given)
+        assert given.browser == debug.id and "mcp__chrome_debug__*" in text and "flow process tab --new" in text, source
+    pinned = bc.decide(session=debug.id, selected=debug.id, browsers=[debug], worker="claude", control=False)
+    assert pinned.reason == "control_off", "a browser pinned from the selected one is not a given one"
 
 
 def _flags(runtime=None, chrome=False):
@@ -369,6 +390,12 @@ def test_the_browsers_are_one_per_profile(tmp_path, monkeypatch):
     assert shape()[debug][3:] == ("setup_required", "app", "install", False)
     window["chrome_debug"] = "running"
     assert shape()[debug][3::2] == ("connected", "show"), "a window that answers: its button brings it forward"
+    bd.report_error(debug, "the page returned 401")
+    assert (rows()[debug].state, rows()[debug].error) == ("connected", "the page returned 401"), \
+        "a session's word about a page on a running window is a warning: the browser still works"
+    bd.report_error(debug, "Codex did not open the test page", checked=True)
+    assert rows()[debug].state == "failing", "a failed check of the browser is failing"
+    bd.report_error(debug, "")
 
     # The project's actions. The name that sets a browser up selects it when none is selected;
     # renaming one that is set up selects nothing; selecting a browser ends a failure reported on it.
@@ -462,15 +489,24 @@ class _FakeChild:
     def wait(self):
         return 0
 
+    def kill(self):
+        self.killed = True
+
 
 def _serve(monkeypatch, tmp_path, lines, ensure):
     spawned = []
     monkeypatch.setattr(ab, "_base_dir", lambda instance=None: tmp_path)
     (tmp_path / "tools.json").write_text(json.dumps({"server": ab.PLAYWRIGHT_MCP, "tools": [{"name": "browser_navigate"}]}))
     monkeypatch.setattr(ab, "ensure_running", ensure)
-    monkeypatch.setattr(ab, "_spawn_playwright", lambda port: spawned.append(_FakeChild()) or spawned[-1])
+    def spawn(port, target=""):
+        spawned.append(_FakeChild())
+        spawned[-1].target = target
+        return spawned[-1]
+
+    monkeypatch.setattr(ab, "_spawn_playwright", spawn)
     out = io.StringIO()
-    ab.serve(io.StringIO("".join(json.dumps(m) + "\n" for m in lines)), out)
+    # A callable among the lines runs between two messages (the person switching the tab mid-run).
+    ab.serve((json.dumps(m) + "\n" for m in lines if not (callable(m) and (m() or True))), out)
     return [json.loads(x) for x in out.getvalue().splitlines()], spawned
 
 
@@ -492,6 +528,50 @@ def test_agent_browser_first_call_starts_it_once(monkeypatch, tmp_path):
     _, spawned = _serve(monkeypatch, tmp_path, [_INIT, {**_CALL, "id": 3}, {**_CALL, "id": 4}], ensure)
     assert calls == [1] and len(spawned) == 1
     assert [m.get("id") for m in spawned[0].sent] == ["proxy-init", None, 3, 4]
+
+
+def _window_with(monkeypatch, tabs):
+    """The driver's window is up, with these tabs open (read on every call)."""
+    monkeypatch.setattr(ab, "status", lambda **_: ab.AgentBrowserStatus(up=True, port=1234))
+    monkeypatch.setattr(ab, "_listed", lambda port: [{"id": t} for t in tabs])
+
+
+def test_a_run_with_its_own_tab_cannot_open_select_or_close_tabs(monkeypatch, tmp_path):
+    """Selecting a tab raises the browser over the person's work; a run that has its tab never needs to."""
+    (tmp_path / "tab").write_text("T1")
+    monkeypatch.setenv(ab.TAB_FILE_ENV, str(tmp_path / "tab"))
+    _window_with(monkeypatch, ["T1"])
+    ensure = lambda **_: ab.AgentBrowserStatus(up=True, port=1234)  # noqa: E731
+    select = {**_CALL, "id": 3, "params": {"name": "browser_tabs", "arguments": {"action": "select", "index": 1}}}
+    listing = {**_CALL, "id": 4, "params": {"name": "browser_tabs", "arguments": {"action": "list"}}}
+    replies, spawned = _serve(monkeypatch, tmp_path, [_INIT, select, listing], ensure)
+    assert replies[1]["id"] == 3 and replies[1]["result"]["isError"]
+    assert [m.get("id") for m in spawned[0].sent][-1] == 4  # a list still reaches the browser
+
+
+def test_a_session_moves_to_its_new_tab_on_the_next_call_and_has_none_once_removed(monkeypatch, tmp_path):
+    tab = tmp_path / "tab"
+    tab.write_text("T1")
+    monkeypatch.setenv(ab.TAB_FILE_ENV, str(tab))
+    ensure = lambda **_: ab.AgentBrowserStatus(up=True, port=1234)  # noqa: E731
+    open_tabs = ["T1", "T2"]
+    _window_with(monkeypatch, open_tabs)
+    lines = [_INIT, {**_CALL, "id": 3}, {**_CALL, "id": 4}, lambda: tab.write_text("T2"), {**_CALL, "id": 5},
+             lambda: open_tabs.remove("T2"), {**_CALL, "id": 7}, lambda: tab.write_text(""), {**_CALL, "id": 6}]
+    replies, spawned = _serve(monkeypatch, tmp_path, lines, ensure)
+    assert [c.target for c in spawned] == ["T1", "T2"]  # one browser attach per tab, not per call
+    assert [m.get("id") for m in spawned[0].sent][-2:] == [3, 4] and spawned[0].killed
+    assert [m.get("id") for m in spawned[1].sent][-1] == 5
+    said = {r["id"]: r["result"]["content"][0]["text"] for r in replies if r["id"] in (6, 7)}
+    assert said == {7: ab.TAB_GONE, 6: ab.NO_TAB}  # closed in the browser itself; then taken away
+
+
+def test_a_session_never_given_a_tab_sees_the_whole_browser(monkeypatch, tmp_path):
+    monkeypatch.setenv(ab.TAB_FILE_ENV, str(tmp_path / "never-written"))
+    ensure = lambda **_: ab.AgentBrowserStatus(up=True, port=1234)  # noqa: E731
+    select = {**_CALL, "id": 3, "params": {"name": "browser_tabs", "arguments": {"action": "select", "index": 1}}}
+    _, spawned = _serve(monkeypatch, tmp_path, [_INIT, select], ensure)
+    assert spawned[0].target == "" and [m.get("id") for m in spawned[0].sent][-1] == 3
 
 
 def test_agent_browser_start_failure_is_a_tool_error(monkeypatch, tmp_path):
@@ -516,3 +596,15 @@ def test_a_browser_that_relaunched_itself_is_still_up(tmp_path, monkeypatch):
 
     assert ab.status(driver="agent") == ab.AgentBrowserStatus(up=True, pid=222, port=5555, browser="chrome")
     assert json.loads((tmp_path / "state.json").read_text())["pid"] == 222
+
+
+def test_sessions_that_find_the_browser_down_at_once_start_one(tmp_path, monkeypatch):
+    """Each session's browser server starts the window itself: a second one on the same profile never answers."""
+    up, started = ab.AgentBrowserStatus(up=True, port=5555), []
+    all_saw_it_down = threading.Barrier(4)  # asked for the folder: each found it down, none holds the lock yet
+    monkeypatch.setattr(ab, "_driver_dir", lambda *a: (all_saw_it_down.wait(), tmp_path)[1])
+    monkeypatch.setattr(ab, "status", lambda *a: up if started else ab.AgentBrowserStatus())
+    monkeypatch.setattr(ab, "_start", lambda instance, driver: started.append(driver) or up)
+    with ThreadPoolExecutor(4) as pool:
+        assert list(pool.map(lambda _: ab.ensure_running(), range(4))) == [up] * 4
+    assert started == ["agent"]

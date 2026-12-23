@@ -25,6 +25,14 @@ When the body of a markdown doc comes from a web page, you are **converting**, n
 - **Strip only chrome** — nav, header/footer, share buttons, cookie banners, "related posts". Keep all article body content.
 - **Acceptance check, before you index:** count words in your doc body and in the source article; they must be within ~10%. If your draft is much shorter, you summarized — redo it from the raw HTML. If a block is client-side-rendered and genuinely absent from the raw HTML, note its absence; never use that as licence to compress the prose.
 
+## Changing a task that exists
+
+Not this pipeline. A task's status is `flow task status <word> <task id>`, its title or description is
+`flow task edit <task id> --title … --description …`, and a change you want to say in your own words is a
+message that carries it (`flow conversation send … --task-id <id> --outcome <word>`) — all in
+[`message.md`](message.md), "A task in the conversation". Editing `task.md` and running `flow record index`
+changes this machine's copy only: a shared task's other people never see it and the next sync undoes it.
+
 ## Step 1 — discover the type
 
 ```bash

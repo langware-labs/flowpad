@@ -1,3 +1,4 @@
+import { ConnectButton } from '@src/components/oauth/ConnectButton';
 import { useState } from 'react';
 import { Check, Loader2, TriangleAlert, X } from 'lucide-react';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -140,6 +141,27 @@ export function DeploymentSecretsGate({ project, deployment, readiness, onChange
     if (item.remedy === 'authorize' && item.connection) {
       return button(t`Authorize`, `deployment-secret-authorize-${key}`, () =>
         deployment.authorize(item.connection, item.requirement.kind === 'permission' ? [key] : []),
+      );
+    }
+    if (item.connection && !item.remedy) {
+      // Not connected on this computer: Connect here, the same button every sign-in uses; then re-ask readiness.
+      return (
+        <ConnectButton
+          provider={item.connection}
+          group={item.requirement.group || undefined}
+          size="sm"
+          className="h-6 px-2 text-xs"
+          disabled={busy !== null}
+          testId={`deployment-secret-connect-${key}`}
+          onGranted={() => void fix(key, () => Promise.resolve())}
+          onError={(e) =>
+            notify.error({
+              title: t`Could not connect ${key}`,
+              message: errorMessage(e, t`It failed.`),
+              forceToast: true,
+            })
+          }
+        />
       );
     }
     return undefined;

@@ -113,6 +113,7 @@ async def _admit(self: Entity, body: dict) -> None:
         email, user_id, principal = (_identity(body, k) for k in _IDENTITY_KEYS)
         if not (email or user_id or principal):
             raise HTTPException(status_code=400, detail="members: recipient_email, recipient_user_id or principal")
+        new_on_hub = getattr(self, "remote", False) is not True
         try:
             await self.share(
                 recipients=[email] if email else None,
@@ -126,6 +127,10 @@ async def _admit(self: Entity, body: dict) -> None:
             from flow_sdk.schema.data_spec.hub_failure_spec import HubFailureKind  # noqa: PLC0415
 
             raise HubError(0, str(e), kind=HubFailureKind.SIGNED_OUT) from e
+        if new_on_hub:
+            # ``share`` marks the row hub-bound in memory only. Saved here, so the first message — which reads
+            # the saved row — is sent to the hub instead of kept on this computer until the hub's echo arrives.
+            await self.save(getattr(get_current_request_info(), "someone_typeid", None))
     else:
         from flow_sdk.cloud_client.hub_proxy import HubProxy  # noqa: PLC0415
 

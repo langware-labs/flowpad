@@ -1,5 +1,6 @@
 """A recap: the digest of a transcript's END, the ``session.recap`` limits, and the agent's reply."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -44,6 +45,23 @@ def test_only_the_open_items_of_the_last_todo_list_are_kept(claude_jsonl):
     digest = recap_digest(transcript)
     assert "## Open todo items\n- [in_progress] run the long tier" in digest
     assert "write the parser" not in digest
+
+
+def test_a_resumed_transcript_knows_the_request_and_the_todo_list_from_before(tmp_path):
+    """OpenCode's todo list is a generic tool call that only the derivation makes one."""
+    def line(n: int, kind: str, **part) -> str:
+        return json.dumps({"type": kind, "sessionID": "s", "part": {"id": f"p{n}", "messageID": f"m{n}", **part}}) + "\n"
+
+    todos = [{"content": "run the long tier", "status": "pending"}]
+    path = tmp_path / "t.jsonl"
+    path.write_text(line(0, "flowpad.user_prompt", text="ship it")
+                    + line(1, "tool_use", tool="todowrite", state={"input": {"todos": todos}})
+                    + "".join(line(n, "text", text="still working on it " * 4) for n in range(2, 300)))
+    whole = AgentTranscriptFile("opencode", path)
+    resumed = AgentTranscriptFile("opencode", path, resume=whole.checkpoint())
+    assert len(resumed.entries) < 260
+    assert recap_digest(resumed) == recap_digest(whole)
+    assert "- [pending] run the long tier" in recap_digest(resumed)
 
 
 def test_a_recap_holds_three_suggestions_with_three_word_labels_at_most():

@@ -95,12 +95,15 @@ export function useWarnings() {
     // The hub holds no checkouts, so it has nothing to fetch and no such action.
     void checkProjectUpdatesOnce(isDesktop ? projectId : null);
   }, [isDesktop, projectId, started]);
-  // Markdown sync (syncmd): read on project change here, and again whenever git status is checked.
+  // Markdown sync (syncmd): read when the project or the folders of its packages change, and again
+  // whenever git status is checked. The row is watched below (`useProjectStatus`), and updated in place.
+  const packageFolders = JSON.stringify(context.project?.include_dirs ?? []);
   useEffect(() => {
     if (!started) return;
-    void refreshMdSync(isDesktop ? projectId : null);
-  }, [isDesktop, projectId, started]);
-  const mdSync = useMdSync();
+    void refreshMdSync(isDesktop ? projectId : null, true);
+  }, [isDesktop, projectId, packageFolders, started]);
+  // The tool is one per computer: the project's own answer speaks for it.
+  const mdSync = useMdSync()?.[0]?.status;
   // The backend answers `not_a_repo` first, so this is only ever true for a git project.
   const syncmdMissing =
     mdSync?.state === MdSyncState.UNAVAILABLE || mdSync?.state === MdSyncState.OUTDATED ? mdSync : null;

@@ -22,6 +22,7 @@ from flow_sdk.core.oauth import provider_probe
 from flow_sdk.schema.data_spec.data_driver_spec import AuthSpec, DataDriverSpec
 from flow_sdk.sources.families import RecordSource
 from flow_sdk.sources.protocols import Verdict
+from flow_sdk.dependencies.declared import dependencies_of_auth
 
 pytestmark = [
     pytest.mark.asyncio,
@@ -41,7 +42,7 @@ class _SignedIn(RecordSource):
 
 @pytest.fixture
 def driver():
-    manifest = DataDriverSpec.model_validate({"schema": 1, "name": PROVIDER, "auth": AuthSpec(connector="github")})
+    manifest = DataDriverSpec.model_validate({"schema": 1, "name": PROVIDER, "dependencies": dependencies_of_auth(AuthSpec(connector="github"))})
     DataDriver.register(DataDriver.for_class(_SignedIn, manifest, kind="datasource.test.signin"))
 
 
@@ -51,7 +52,7 @@ def probe(monkeypatch):
     asked: list[str] = []
     answer: dict = {"ok": False, "code": "missing_token", "detail": "No token stored for this provider"}
 
-    async def connection_answer(provider: str, url=None):
+    async def connection_answer(provider: str, url=None, **_kw):
         asked.append(provider)
         return dict(answer)
 
@@ -116,11 +117,6 @@ async def test_a_provider_shipped_here_is_available_one_nobody_has_is_not(monkey
     assert held is False and "no-such-provider" in detail
 
 
-async def test_a_credential_step_for_no_project_is_a_verdict_not_an_error():
-    held, detail = await project_setup.requirement_step("", "credential:github:not-an-id:repo,read:org", check=False)
-    assert held is False and "no project" in detail
-
-
 async def test_a_setup_that_fell_short_stays_the_record_after_the_load_pass(tmp_path, monkeypatch):
     """The load pass after a setup records under the same run key; a source has nothing to load, so it settled
     "done" over the failed setup — and the setup step closed itself, "completed", over a source in setup."""
@@ -156,7 +152,7 @@ async def test_the_sign_in_says_what_it_is_for_in_the_drivers_words_before_and_a
     from flow_sdk.builtin.data_source import _declared_sign_in
 
     manifest = DataDriverSpec.model_validate({
-        "schema": 1, "name": PROVIDER, "auth": {"connector": "github"},
+        "schema": 1, "name": PROVIDER, "dependencies": dependencies_of_auth({"connector": "github"}),
         "permissions": {
             "permission.github.repo.write": {"mechanism": "oauth", "oauth_scopes": ["repo"], "writes": True,
                                              "why": "Push the files back."},
@@ -205,7 +201,7 @@ async def test_a_grant_without_the_write_scope_asks_again_and_says_what_writing_
 
     monkeypatch.setattr(provider_registry, "granted_scopes", held)
     manifest = DataDriverSpec.model_validate({
-        "schema": 1, "name": PROVIDER, "auth": {"connector": "github"},
+        "schema": 1, "name": PROVIDER, "dependencies": dependencies_of_auth({"connector": "github"}),
         "permissions": {
             "permission.github.repo.read": {"mechanism": "oauth", "oauth_scopes": ["repo:read"], "why": "Read the files."},
             "permission.github.repo.write": {"mechanism": "oauth", "oauth_scopes": ["repo"], "writes": True,
@@ -241,13 +237,13 @@ async def test_a_source_in_a_scope_group_is_checked_against_that_groups_grant(pr
     async def held(_provider, _user, *, name=None):
         return grants.get(name or "google_credentials", ())
 
-    async def group_token(_provider, group):
+    async def group_token(_provider, group, _account=""):
         return f"google_{group}_credentials" if group else None
 
     monkeypatch.setattr(provider_registry, "granted_scopes", held)
     monkeypatch.setattr(provider_registry, "group_credentials", group_token)
     manifest = DataDriverSpec.model_validate({
-        "schema": 1, "name": PROVIDER, "auth": {"connector": "google", "group": "gmail"},
+        "schema": 1, "name": PROVIDER, "dependencies": dependencies_of_auth({"connector": "google", "group": "gmail"}),
         "permissions": {"permission.google.mail.read": {"mechanism": "oauth", "oauth_scopes": ["mail"],
                                                         "why": "Read the mailbox."}},
     })

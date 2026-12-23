@@ -10,11 +10,13 @@ What it lists, per task the principal is in (``involves``):
 
 * a **delegated** task (``owner`` set — the task ledger's) is exactly its working log: one message
   per ledger comment, rendered as ``[task <id> · <event> · by <author>] <title>``;
-* a help request that lives in a conversation (``lives_in_conversation``) is not listed — it has one
-  thread, that conversation, on both sides;
+* a task that lives in a conversation (``lives_in_conversation``: a help request, a task made from a
+  message) is not listed — it has one thread, that conversation, on both sides, and each change of it is
+  a message there (``task_changes``). One whose thread was opened here before it had a conversation keeps
+  it (``_threaded``) and stays current in both;
 * any other task is a thread that opens with the task itself (``<task>:created``, carrying the task as
   its ref, so the thread can show and act on it), then every comment on it — including its history: one
-  comment per change of status, assignee or title, written where the change was made (``task_changes``)
+  comment per change of status, assignee, title or description, written where the change was made (``task_changes``)
   and credited to who made it.
 
 The task is the thread (``thread(task_id)``), so both people on a shared task read the same thread,
@@ -38,9 +40,11 @@ from typing import Any, ClassVar, Mapping, Optional
 from flow_sdk.builtin.source_item import MessageSpec
 from flow_sdk.builtin.user import normalize_email
 from flow_sdk.sources.base import CollectionSource
+from flow_sdk.sources.capabilities import Arrival, Calls, ChannelCapabilitiesSpec, History, Link, People, Seen, Threads
 from flow_sdk.sources.config import SourceConfig
 from flow_sdk.sources.errors import NotFound, Unsupported
 from flow_sdk.sources.families import MessageSource
+from flow_sdk.sources.files import FileSupport
 from flow_sdk.sources.memory import check_outgoing
 from flow_sdk.sources.values.items import MessageData, MessageItem, UserProfile
 from flow_sdk.sources.values.origin import CloudOrigin
@@ -102,10 +106,10 @@ def principal_email(principal: str) -> str:
 
 
 def lives_in_conversation(task: Any) -> bool:
-    """A help request (``kind`` vibe) that lives in a conversation has no thread here: that conversation
-    is its one thread on both sides. Any other task made from a message keeps its own thread, and a
-    delegated task (``owner``) keeps its working log whatever it came from."""
-    if getattr(task, "owner", None) or getattr(task, "kind", None) != "vibe":
+    """A task that lives in a conversation (a help request, a task made from a message) has no thread
+    here: that conversation is its one thread on both sides. A delegated task (``owner``) keeps its
+    working log whatever it came from."""
+    if getattr(task, "owner", None):
         return False
     return bool(getattr(task, "conversation_id", None))
 
@@ -130,13 +134,35 @@ class TaskManagerSource(MessageSource, CollectionSource):
     Config = TaskManagerConfig
     provider = "task_manager"
     origin_kind = TASKS
-    identity_config_key = "principal"
+    capabilities = ChannelCapabilitiesSpec(
+        arrival=frozenset({Arrival.POLL, Arrival.BUS}),
+        history=History.FORWARD,
+        threads=Threads.CONVERSATION,
+        thread_read=False,
+        send_new=False,
+        reply=True,
+        send_into_thread=True,
+        recipients_max=1,
+        people=People.NONE,
+        files_in=False,
+        files_out=FileSupport(),
+        reactions_in=False,
+        reactions_out=False,
+        reactions_per_actor=0,
+        read_marking=False,
+        edits=Seen.NEVER,
+        deletes=Seen.NEVER,
+        echoes_sends=True,
+        permalink=Link.NONE,
+        verify=False,
+        picker=False,
+        calls=Calls.NONE,
+        account_key="principal",
+    )
     supported_queries = (MessageQuery,)
     item_type = MessageItem
     #: Whoever may touch a task may be heard — the task's own sharing already decided who that is.
     open_inbound = True
-    #: A send comes back as the comment it wrote, under the same key the next pull lists it by.
-    echoes_sends = True
     #: Task and comment writes say "pull now"; the heartbeat poll is the safety net.
     bus_topics: ClassVar[tuple[str, ...]] = ("task.*", "entity.*")
     #: One source per principal (``principal`` config = its identity): machinery that needs "the
@@ -279,13 +305,30 @@ class TaskManagerSource(MessageSource, CollectionSource):
         terms += [ExpressionNode(op=QueryOp.EQ, operands=[field, user_id])
                   for field in ("assignee_id", "reporter_id") if user_id]
         rows = [t for t in await Task.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.OR, operands=terms))) or []
-                if involves(t, principal, email, user_id) and not lives_in_conversation(t)]
+                if involves(t, principal, email, user_id)]
         known = {t.id for t in rows}
         former = [i for i in await self._formerly_assigned() if i not in known]
         if former:
-            rows += [t for t in await Task.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", former]))) or []
-                     if not lives_in_conversation(t)]
-        return rows
+            rows += await Task.get_all(QueryFilter(match=ExpressionNode(op=QueryOp.IN, operands=["id", former]))) or []
+        linked = {t.id for t in rows if lives_in_conversation(t)}
+        threaded = await self._threaded(sorted(linked))
+        return [t for t in rows if t.id not in linked or t.id in threaded]
+
+    async def _threaded(self, task_ids: list[str]) -> set[str]:
+        """Which of ``task_ids`` already have a thread on this channel (items stored for this row). A task
+        that came to live in a conversation after its thread was opened here keeps that thread."""
+        source_id = str(self.binding.source_id or "")
+        if not task_ids or not source_id:
+            return set()
+        from flow_sdk.db import get_db_driver  # noqa: PLC0415
+        from flow_sdk.db.drivers.query import ExpressionNode, QueryOp  # noqa: PLC0415
+
+        match = ExpressionNode(op=QueryOp.AND, operands=[
+            ExpressionNode(op=QueryOp.EQ, operands=["data_source_id", source_id]),
+            ExpressionNode(op=QueryOp.IN, operands=["thread_key", task_ids]),
+        ])
+        # The keys alone, in one query: building every item of every such thread is not needed to know it exists.
+        return {str(key) for key in await get_db_driver().field_values(["source_item"], "thread_key", match)}
 
     async def _formerly_assigned(self) -> list[str]:
         """Keep past handovers readable even if the person no longer has a direct grant.
@@ -311,9 +354,9 @@ class TaskManagerSource(MessageSource, CollectionSource):
         return await Task.get_by_id(task_id) if is_valid_uuid(task_id) else None
 
     async def _in(self, task: Any) -> bool:
-        if lives_in_conversation(task):
+        if not (involves(task, self.principal, self.email, self.user_id) or task.id in await self._formerly_assigned()):
             return False
-        return involves(task, self.principal, self.email, self.user_id) or task.id in await self._formerly_assigned()
+        return not lives_in_conversation(task) or bool(await self._threaded([task.id]))
 
     def _messages(self, task: Any, comments: list) -> list[tuple[str, dict]]:
         """Every message of one task's thread, ``(key, raw)``."""

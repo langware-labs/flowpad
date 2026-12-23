@@ -26,6 +26,7 @@ from flow_sdk.builtin.agentic_process.cli_drivers.cli_worker_base_driver import 
 from flow_sdk.builtin.agentic_process.session_status import CLOSED, is_session_error
 from flow_sdk.transcript_analyzer.resolver import transcript_change_signature
 from flow_sdk.transcript_analyzer.worker_status import ACTIVE_SECONDS, API_TIMEOUT_SECONDS, WorkerStatus, is_terminal
+from flow_sdk.utils.shared_walk import shared_walks
 
 if TYPE_CHECKING:
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
@@ -167,12 +168,13 @@ _WARM_PAGE = 50
 
 def _warm_page(processes: list) -> int:
     warmed = 0
-    for process in processes:
-        try:
-            process.warm_transcript_reads()
-            warmed += 1
-        except Exception:  # noqa: BLE001 -- one bad transcript never stops the warm-up
-            _logger.debug("transcript cache warm-up skipped %s", process.id, exc_info=True)
+    with shared_walks():
+        for process in processes:
+            try:
+                process.warm_transcript_reads()
+                warmed += 1
+            except Exception:  # noqa: BLE001 -- one bad transcript never stops the warm-up
+                _logger.debug("transcript cache warm-up skipped %s", process.id, exc_info=True)
     return warmed
 
 
