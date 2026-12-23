@@ -342,7 +342,7 @@ function ChatsRailItem({
           onMouseLeave={leave}
           onOpenAutoFocus={(e) => e.preventDefault()}
         >
-          <NeedsYouMenu sessions={sessions} onDone={() => setMenu(null)} browse={menu === 'click'} />
+          <NeedsYouMenu sessions={sessions} onDone={() => setMenu(null)} clicked={menu === 'click'} />
         </PopoverContent>
       </Popover>
     </SidebarMenuItem>

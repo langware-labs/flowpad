@@ -275,16 +275,15 @@ function RecentSessions({ onDone, onClose }: { onDone: () => void; onClose: () =
   );
 }
 
-export function NeedsYouMenu({ sessions, onDone, browse = false }: { sessions: AgenticProcess[]; onDone: () => void; browse?: boolean }) {
+/** `clicked`: opened by a click, so keyboard focus moves into the menu. */
+export function NeedsYouMenu({ sessions, onDone, clicked = false }: { sessions: AgenticProcess[]; onDone: () => void; clicked?: boolean }) {
   const { t } = useLingui();
   const sorted = sortNeedsYou(sessions);
-  const [recentOpen, setRecentOpen] = useState(browse);
-  const toggle = useRef<HTMLButtonElement>(null);
+  const [recentOpen, setRecentOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!browse) return;
-    setRecentOpen(true);
-    toggle.current?.focus();
-  }, [browse]);
+    if (clicked) menu.current?.focus();
+  }, [clicked]);
   const Chevron = recentOpen ? ChevronUp : ChevronDown;
   useEffect(() => {
     if (!toplog.isOn('needs_you')) return;
@@ -292,7 +291,7 @@ export function NeedsYouMenu({ sessions, onDone, browse = false }: { sessions: A
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per open
   }, []);
   return (
-    <div className="flex min-h-0 w-[640px] flex-col" data-testid="needs-you-menu">
+    <div ref={menu} tabIndex={-1} className="flex min-h-0 w-[640px] flex-col outline-none" data-testid="needs-you-menu">
       <div className="flex items-center justify-between border-b px-3 py-2 text-xs font-medium">
         <span>{t`Needs you`}</span>
         <span className="flex items-center gap-2">
@@ -305,7 +304,6 @@ export function NeedsYouMenu({ sessions, onDone, browse = false }: { sessions: A
             title={recentOpen ? t`Close` : t`Recent sessions, newest first`}
             aria-expanded={recentOpen}
             onClick={() => setRecentOpen((v) => !v)}
-            ref={toggle}
             data-testid="needs-you-recent-toggle"
           >
             {t`Recent`}

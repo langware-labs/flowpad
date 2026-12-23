@@ -574,7 +574,7 @@ test.describe('Claude Vibe Workspace browser matrix', () => {
       await expect.poll(children).toHaveLength(1);
       const before = await children();
       await page.locator('[data-rail-item="chats"]').click();
-      await expect(page.getByTestId('needs-you-recent')).toBeVisible();
+      await expect(page.getByTestId('needs-you-menu')).toBeVisible();
       await page.reload();
       await page.locator(`[data-terminal-target="shell|agentic_process-${fixture.processId}"]`).click();
       await expect(page.getByText('VW29_REVIEW')).toBeVisible();
