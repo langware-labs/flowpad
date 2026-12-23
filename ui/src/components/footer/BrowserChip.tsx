@@ -4,6 +4,7 @@ import { useAfterPrimaryContent } from '@sdk/react/primary-content';
 import { Popover, PopoverContent, PopoverTrigger } from '@src/components/ui/popover';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@src/components/ui/dropdown-menu';
 import { SegmentedControl } from '@src/components/ui/segmented-control';
+import { Switch } from '@src/components/ui/switch';
 import { useProjectLocation } from '@src/hooks/use-project-location';
 import { DockPointer } from '@src/navigation/DockPointer';
 import { useDockNavigation } from '@src/navigation/useDockNavigation';
@@ -21,6 +22,11 @@ const POLL_MS = 5000;
 const LIVE_MS = 15000;
 
 export type ChipState = 'idle' | 'live' | 'dropped';
+
+/** Browser control is off and nothing gave this session a browser by name: the chip shows the disabled icon. */
+export function chipDisabled(s: BrowserStatus): boolean {
+  return s.control === false && !s.session.browser;
+}
 
 export function chipState(s: BrowserStatus, now: number): ChipState {
   const use = s.last_use;
@@ -173,6 +179,8 @@ function NoBrowser({ session }: { session: SessionBrowserLaunch }) {
       return <Trans>{name} cannot be used by this session's worker. Select a browser it can use.</Trans>;
     case 'setup_required':
       return <Trans>{name} is not set up yet.</Trans>;
+    case 'control_off':
+      return <Trans>Browser control is off. Sessions get no browser and no browser instructions.</Trans>;
     case 'not_on_this_computer':
       return <Trans>{name} is not on this computer. Select another browser.</Trans>;
     default:
@@ -395,6 +403,8 @@ export function BrowserChip() {
   if (!project || !status) return null;
 
   const state = chipState(status, Date.now());
+  const disabled = chipDisabled(status);
+  const control = status.control !== false;
   const browsers = status.browsers ?? [];
   const { session, selected } = status;
   const inUse = browsers.find((b) => b.id === (session.browser || selected));
@@ -426,7 +436,7 @@ export function BrowserChip() {
         navigation.openDock(DockPointer.forWebUrl(url));
       }
     });
-  const label = inUse?.name ?? t`No browser`;
+  const label = disabled ? t`Browser control is off` : (inUse?.name ?? t`No browser`);
   // No matching browser (or one without an icon): still a browser glyph, never the generic document.
   const Icon = inUse?.icon ? lucideByName(inUse.icon) : Globe;
   // The open session has another browser than the selected one: its launch named it, or the
@@ -447,6 +457,7 @@ export function BrowserChip() {
           type="button"
           data-testid="footer-browser-chip"
           data-state={state}
+          data-control={control ? 'on' : 'off'}
           data-browser={session.browser}
           aria-label={label}
           title={status.last_use?.url ? `${label} · ${status.last_use.url}` : label}
@@ -457,7 +468,9 @@ export function BrowserChip() {
           )}
         >
           <span className="relative inline-flex">
-            <Icon className="h-3 w-3" />
+            <Icon className={cn('h-3 w-3', disabled && 'opacity-50')} />
+            {/* Off: the same glyph, struck through. */}
+            {disabled && <span data-testid="footer-browser-off" className="absolute inset-x-[-2px] top-1/2 h-px -rotate-45 bg-current" />}
             {state !== 'idle' && (
               <span
                 className={cn('absolute -end-1 -top-0.5 h-1.5 w-1.5 rounded-full', state === 'live' ? 'bg-green-500' : 'bg-red-500')}
@@ -480,6 +493,16 @@ export function BrowserChip() {
             onChange={setList}
             testId="browser-list"
           />
+          <label className="ms-auto flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            <Trans>Browser control</Trans>
+            <Switch
+              className="h-4 w-7 [&>span]:h-3 [&>span]:w-3 [&>span]:data-[state=checked]:translate-x-3"
+              checked={control}
+              data-testid="browser-control"
+              aria-label={t`Browser control`}
+              onCheckedChange={(on) => void change(() => project.setBrowserControl(on))}
+            />
+          </label>
         </div>
         {failure && (
           <div className="border-t border-red-500/60 bg-red-500/10 px-3 py-1.5 text-[11px]" role="alert" data-testid="browser-open-failed">

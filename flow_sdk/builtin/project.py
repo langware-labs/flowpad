@@ -839,6 +839,15 @@ class Project(SetupSkippable, Entity):
             return ApiFailResponse(message=str(exc), status_code=400)
         return ApiSuccessResponse(data={"browser": selected})
 
+    @action.post(action_name="browser-control")
+    async def browser_control_action(self, on: bool = True) -> "ApiResponse":
+        """`POST /project/<id>/browser-control {on}` — browser control on THIS computer, for every project.
+        Off: a session nobody gave a browser gets none, and is told nothing about browsers. Sessions that
+        already launched keep theirs."""
+        from flow_sdk.builtin.agentic_process import browser_choice  # noqa: PLC0415
+
+        return ApiSuccessResponse(data={"control": await asyncio.to_thread(browser_choice.set_browser_control, bool(on))})
+
     @action.get(action_name="browser-status")
     async def browser_status_action(self, process_id: str = "") -> "ApiResponse":
         """`GET /project/<id>/browser-status?process_id=` — this machine's browsers, the one selected
@@ -862,8 +871,9 @@ class Project(SetupSkippable, Entity):
         def _probe() -> tuple[Any, dict | None, list, str]:
             scan = browser_choice.machine_scan()
             selected = browser_choice.selected_browser()
+            control = browser_choice.browser_control()
             found = browser_choice.machine_view(unlisted=True, scan=scan)
-            launch = browser_choice.launch_for(worker_type, data, browsers=found, selected=selected)
+            launch = browser_choice.launch_for(worker_type, data, browsers=found, selected=selected, control=control)
             last_use = None
             if process is not None:
                 from flow_sdk.builtin.agentic_process.transcript_cache import transcript_path  # noqa: PLC0415
@@ -884,12 +894,14 @@ class Project(SetupSkippable, Entity):
             rows.sort(key=lambda b: (b.id != selected, not b.pickable))
             # The pages a browser of Flowpad's own has open (its card's "Tabs"); a person's own profile has none listed.
             tabs = {b.id: t for b in rows if (t := browser_drivers.open_tabs(b.id)) is not None}
-            return launch, last_use, rows, selected, tabs
+            return launch, last_use, rows, selected, tabs, control
 
-        launch, last_use, rows, selected, tabs = await asyncio.to_thread(_probe)
+        launch, last_use, rows, selected, tabs, control = await asyncio.to_thread(_probe)
         return ApiSuccessResponse(
             data={
                 "selected": selected,
+                # Browser control on this computer: off, the selected browser is given to no session.
+                "control": control,
                 "session": launch.model_dump(mode="json"),
                 # One per browser profile: what the menu lists and `flow browser list` prints.
                 "browsers": [b.model_dump(mode="json") for b in rows],

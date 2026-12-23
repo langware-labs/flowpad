@@ -543,12 +543,15 @@ export interface SessionBrowserLaunch {
   /** With no browser, the one that was asked for; "" when none was. */
   asked: SessionBrowser;
   /** With no browser, why. */
-  reason: '' | 'nothing_selected' | 'not_on_this_computer' | 'setup_required' | 'worker_cannot_use';
+  reason: '' | 'nothing_selected' | 'not_on_this_computer' | 'setup_required' | 'worker_cannot_use' | 'control_off';
 }
 
 export interface BrowserStatus {
   /** The browser selected on this computer, for every project; "" when none is. */
   selected: SessionBrowser;
+  /** Browser control on this computer. Off: the selected browser is given to no session, and a session is
+   *  told nothing about browsers unless it was given one by name. Absent (an older backend) = on. */
+  control?: boolean;
   /** For a session: the browser it launches with; else what a new session here would get. */
   session: SessionBrowserLaunch;
   /** One per browser profile on this machine: the menu's rows, and what `flow browser list` prints. */
@@ -1307,6 +1310,11 @@ export class Project extends APIEntity<Project> {
    *  on this instance, for every project. */
   async setBrowser(browser: SessionBrowser): Promise<{ browser: SessionBrowser }> {
     return this.post<{ browser: SessionBrowser }>('set-browser', { browser });
+  }
+
+  /** Turn browser control on or off on this computer; sessions that already launched keep theirs. */
+  async setBrowserControl(on: boolean): Promise<{ control: boolean }> {
+    return this.post<{ control: boolean }>('browser-control', { on });
   }
 
   /** The person's order for one session (a browser's id; "" gives the choice back to the

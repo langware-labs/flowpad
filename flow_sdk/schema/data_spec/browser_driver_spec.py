@@ -1,7 +1,7 @@
 """``browser_driver.json`` — one way a session drives a browser.
 
-The asset folder is ``agentic-assets/browser_driver/<name>/``: this manifest and
-``instructions.md`` (what a session using it is told). The loader and the verbs are
+The asset folder is ``agentic-assets/browser_driver/<name>/``: this manifest, whose ``about`` is
+what a session using it is told about it. The loader and the verbs are
 ``flow_sdk/core/browser_drivers.py``; which one a session gets is ``browser_choice``.
 
 Everything a new browser needs is declared here, so adding one is adding a folder: which
@@ -202,6 +202,8 @@ class BrowserDriverSpec(AssetDocumentSpec):
     title: str = ""
     icon: str = ""
     description: str = ""
+    #: What a session using it is told about it, in one sentence (``instructions/browser_control.md``'s ``{about}``).
+    about: str = ""
     #: The workers it supports, by vendor key (``claude``, ``codex``…); ``*`` is every other
     #: worker. A worker with no entry is unsupported: its session has no browser.
     workers: dict[str, WorkerSetupSpec] = Field(default_factory=dict)

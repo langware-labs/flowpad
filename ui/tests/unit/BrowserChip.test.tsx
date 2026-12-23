@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BrowserStatus } from '@sdk';
-import { chipState } from '@src/components/footer/BrowserChip';
+import { chipDisabled, chipState } from '@src/components/footer/BrowserChip';
 
 const session = { browser: 'canary:chrome_debug-default', name: 'Chrome debug', kind: 'chrome_debug', source: 'selected', worker: 'claude', asked: '', reason: '' } as const;
 const base: BrowserStatus = { selected: session.browser, session, browsers: [], last_use: null };
@@ -23,4 +23,11 @@ describe('chipState', () => {
     expect(chipState({ ...base, session: { ...session, browser: '', kind: '', source: 'none', reason: 'nothing_selected' }, last_use: use('', 3) }, now)).toBe('idle'));
   it('a call on another browser does not light it', () =>
     expect(chipState({ ...base, last_use: use('playwright', 3) }, now)).toBe('idle'));
+});
+
+describe('chipDisabled', () => {
+  const none = { ...session, browser: '', kind: '', source: 'none', reason: 'control_off' } as const;
+  it('off, and nothing gave the session a browser: the disabled icon', () => expect(chipDisabled({ ...base, control: false, session: none })).toBe(true));
+  it('off, but the session was given a browser by name: its icon', () => expect(chipDisabled({ ...base, control: false })).toBe(false));
+  it('on, or an older backend that does not say', () => expect([chipDisabled({ ...base, control: true }), chipDisabled(base)]).toEqual([false, false]));
 });

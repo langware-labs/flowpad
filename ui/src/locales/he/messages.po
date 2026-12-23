@@ -7104,6 +7104,19 @@ msgid "Browser"
 msgstr "דפדפן"
 
 #: src/components/footer/BrowserChip.tsx
+#: src/components/footer/BrowserChip.tsx
+msgid "Browser control"
+msgstr ""
+
+#: src/components/footer/BrowserChip.tsx
+msgid "Browser control is off"
+msgstr ""
+
+#: src/components/footer/BrowserChip.tsx
+msgid "Browser control is off. Sessions get no browser and no browser instructions."
+msgstr ""
+
+#: src/components/footer/BrowserChip.tsx
 msgid "Browser name"
 msgstr "שם הדפדפן"
 

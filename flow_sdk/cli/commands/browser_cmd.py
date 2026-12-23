@@ -113,6 +113,7 @@ def show_browser(process: ProcessOpt = None) -> None:
         "reason": mine.get("reason") or "",
         "asked": mine.get("asked") or "",
         "selected": status.get("selected") or "",
+        "control": status.get("control", True),
         "browser": next((b for b in status.get("browsers") or [] if b.get("id") == mine.get("browser")), None),
         "last_use": status.get("last_use"),
     })
@@ -126,6 +127,34 @@ def select_browser(browser: BrowserArg, process: ProcessOpt = None) -> None:
 @browser_app.command("use", help="Select the browser this computer's sessions use (from `flow browser list`); \"\" selects none. Sessions that already launched keep theirs.")
 def use_browser(browser: BrowserArg, process: ProcessOpt = None) -> None:
     _do(process, "set-browser", {"browser": browser})
+
+
+@browser_app.command("control", help="Browser control on this computer: on | off; with no argument, print it. Off: a session nobody gave a browser gets none and is told nothing about browsers. Sessions that already launched keep theirs.")
+def control_browser(
+    change: Annotated[str, typer.Argument(help="on | off; empty prints what it is now.")] = "",
+    process: ProcessOpt = None,
+) -> None:
+    if not change:
+        ok({"control": _status(process).get("control", True)})
+        return
+    if change not in ("on", "off"):
+        fail(EXIT_INVALID_ARG, "REFUSED", "on or off")
+    _do(process, "browser-control", {"on": change == "on"})
+
+
+@browser_app.command("front", help="Bring this session's browser in front of the user, on the session's tab when it has one. Use it to hand the user a page you opened (a sign-in).")
+def front_browser(process: ProcessOpt = None) -> None:
+    port, project_id, process_id = target = _target(process)
+    browser = (_status(process, target).get("session") or {}).get("browser") or ""
+    if not browser:
+        fail(EXIT_INVALID_ARG, "NO_BROWSER", "This session has no browser")
+    tab: dict = {}
+    if process_id:
+        row = get_graph_json(graph_url(port, f"agentic_process/{process_id}"), on_error=server_error) or {}
+        if row.get("browser_tab"):
+            tab = get_graph_json(graph_url(port, f"browser_tab/{row['browser_tab']}"), on_error=server_error) or {}
+    body = {"browser": browser, "url": tab.get("url") or "", "front": True, "tab": tab.get("target") or ""}
+    ok(post_graph_json(graph_url(port, f"project/{project_id}/browser-open"), body, on_error=_refused))
 
 
 @browser_app.command("setup", help="Open a browser on its setup page so the user can name it; naming the first one selects it. With no id: the browser used last that is not set up yet.")

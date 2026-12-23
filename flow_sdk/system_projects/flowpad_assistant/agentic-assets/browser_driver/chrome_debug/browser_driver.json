@@ -3,6 +3,7 @@
   "title": "Chrome debug",
   "icon": "bug",
   "description": "Chrome Canary on a fixed debugging port, on a profile of its own. Other DevTools clients can attach to the same port.",
+  "about": "It is Chrome Canary on a debugging port, on a profile of its own with none of the user's sign-ins (a sign-in made there is kept); the user may have DevTools on the same window.",
   "workers": {
     "*": {"attach": "mcp_server", "setup": "Install Chrome Canary. Flowpad starts it with the debugging port on the first browser call; a Canary you already started on that port is reused."}
   },

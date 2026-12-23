@@ -3,6 +3,7 @@
   "title": "Flowpad integrated browser",
   "icon": "globe",
   "description": "Flowpad's own browser window, on a profile of its own. It opens on the first browser call.",
+  "about": "It is Flowpad's own browser window, shared by this Flowpad's sessions, on a profile of its own with none of the user's sign-ins (a sign-in made there is kept).",
   "workers": {
     "*": {"attach": "mcp_server", "setup": "Nothing to set up: Flowpad starts the window on the first browser call."}
   },

@@ -7104,6 +7104,19 @@ msgid "Browser"
 msgstr "Browser"
 
 #: src/components/footer/BrowserChip.tsx
+#: src/components/footer/BrowserChip.tsx
+msgid "Browser control"
+msgstr "Browser control"
+
+#: src/components/footer/BrowserChip.tsx
+msgid "Browser control is off"
+msgstr "Browser control is off"
+
+#: src/components/footer/BrowserChip.tsx
+msgid "Browser control is off. Sessions get no browser and no browser instructions."
+msgstr "Browser control is off. Sessions get no browser and no browser instructions."
+
+#: src/components/footer/BrowserChip.tsx
 msgid "Browser name"
 msgstr "Browser name"
 

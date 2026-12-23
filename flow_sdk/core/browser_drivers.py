@@ -1,7 +1,7 @@
 """Browser drivers — the ways a session can drive a browser (``agentic-assets/browser_driver/<name>/``).
 
-Self-contained in its asset folder: ``browser_driver.json`` (the :class:`BrowserDriverSpec`) and
-``instructions.md``. Shipped folders only: a project chooses a driver, it never supplies one.
+Self-contained in its asset folder: ``browser_driver.json`` (the :class:`BrowserDriverSpec`, its ``about``
+line included — what a session using it is told about it). Shipped folders only: a project chooses a driver, it never supplies one.
 Nothing here knows a driver by name; it reads the folder and asks.
 
     spec = get("chrome_debug")
@@ -275,13 +275,9 @@ def mcp_spec_for(name: str):
 
 
 def instructions_for(name: str) -> str:
-    """The driver's own instructions for a session using it (its folder's ``instructions.md``); "" when none."""
-    if get(name) is None:
-        return ""
-    try:
-        return (SHIPPED_ROOT / name / "instructions.md").read_text(encoding="utf-8").strip()
-    except OSError:
-        return ""
+    """What a session using the driver is told about it (its manifest's ``about``); "" when none."""
+    spec = get(name)
+    return spec.about.strip() if spec is not None else ""
 
 
 def _spellings(prefix: str) -> tuple[str, ...]:

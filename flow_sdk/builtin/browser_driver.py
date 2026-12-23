@@ -27,6 +27,7 @@ class BrowserDriver(Entity):
 
     title: str = APIField(default="")
     description: str = APIField(default="")
+    about: str = APIField(default="")
     icon: str = APIField(default="")
     workers: dict[str, WorkerSetupSpec] = APIField(default_factory=dict)
     mcp: Optional[BrowserMcpSpec] = APIField(default=None)
@@ -43,7 +44,7 @@ class BrowserDriver(Entity):
     _api_visible: ClassVar[bool] = True
 
     def system_instructions(self) -> str:
-        """What a session using this browser is told — the driver's own ``instructions.md``."""
+        """What a session using this browser is told — the driver's ``about``."""
         from flow_sdk.core import browser_drivers  # noqa: PLC0415
 
         return browser_drivers.instructions_for(self.name or "")

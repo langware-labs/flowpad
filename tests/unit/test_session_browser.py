@@ -118,8 +118,8 @@ def test_a_browser_is_a_folder(tmp_path, monkeypatch):
         "name": "lynx", "title": "Lynx", "workers": {"codex": {"setup": "install lynx"}}, "managed": True,
         "mcp": {"name": "lynx", "command": "lynx-mcp", "args": ["--port", "{port}", "--as", "{driver}"]},
         "config_fields": [{"name": "port"}], "defaults": {"port": "7000"}, "tool_prefixes": ["mcp__lynx__"],
+        "about": "Lynx.",
     }))
-    (root / "lynx" / "instructions.md").write_text("Lynx.")
     monkeypatch.setattr(bd, "SHIPPED_ROOT", root)
     bd._registry.cache_clear()
     prefs: dict = {}
@@ -182,7 +182,8 @@ def test_a_manifest_that_recommended_a_browser_still_loads():
     ("launch", "want"),
     [
         (bc.BrowserLaunch(browser=WORK, name="Work", kind="extension", source="selected"),
-         ("Selected browser: **Work** (`chrome:Profile 2`) — the browser selected on this computer.", "flow browser error chrome:Profile 2")),
+         ("Your browser: **Work** (`chrome:Profile 2`) — the browser selected on this computer.", "flow browser error chrome:Profile 2",
+          "mcp__claude-in-chrome__*", "flow browser verify")),
         (bc.BrowserLaunch(browser=DEBUG, name="Chrome debug", kind="chrome_debug", source="user"), ("the user chose it for this session",)),
         (bc.BrowserLaunch(reason="nothing_selected"), ("This session has no browser: none is selected on this computer.", "! flow browser setup")),
         (bc.BrowserLaunch(reason="worker_cannot_use", asked=WORK, name="Work", worker="codex"),
@@ -196,6 +197,24 @@ def test_the_session_is_told_its_browser_by_name(launch, want):
     text = browser_layer(launch)
     assert all(part in text for part in want), text
     assert "{" not in text, "every placeholder is filled"
+    assert text.count("# Browser control") == 1 and len(text) < 1200, "one short section, from the one file"
+
+
+def test_browser_control_off_gives_the_selected_browser_to_no_session():
+    """Off: a session nobody gave a browser gets none and is told nothing; one that was given a browser by
+    name (the user's order, its launch, its tab) keeps it, with the one section and the commands for it."""
+    from flow_sdk.builtin.agentic_process.system_prompt import browser_layer
+
+    debug = BrowserSpec(app="canary", profile="chrome_debug-default", name="Chrome debug", driver="chrome_debug")
+    off = bc.decide(selected=debug.id, browsers=[debug], worker="claude", control=False)
+    assert (off.browser, off.reason, off.mcp_spec(), off.extension, browser_layer(off)) == ("", "control_off", None, False, "")
+    assert bc.decide(selected=debug.id, browsers=[debug], worker="claude").browser == debug.id, "on: as before"
+    for source in ("user", "launch", "tab"):
+        given = bc.decide(session=debug.id, session_source=source, browsers=[debug], worker="claude", control=False)
+        text = browser_layer(given)
+        assert given.browser == debug.id and "mcp__chrome_debug__*" in text and "flow process tab --new" in text, source
+    pinned = bc.decide(session=debug.id, selected=debug.id, browsers=[debug], worker="claude", control=False)
+    assert pinned.reason == "control_off", "a browser pinned from the selected one is not a given one"
 
 
 def _flags(runtime=None, chrome=False):
