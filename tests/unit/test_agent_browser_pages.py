@@ -299,17 +299,11 @@ async def test_two_runs_of_one_channel_at_once_share_its_one_tab(managed, site):
     assert _hosts(managed).count(browser_tabs.host_of(site)) == 1
 
 
-def _profiles(folder, last_used):
-    (folder / "Local State").write_text('{"profile": {"last_used": "%s"}}' % last_used)
-    return str(folder)
-
-
-def test_bringing_the_window_forward_never_asks_which_profile(tmp_path):
+def test_a_launch_of_the_window_always_names_its_profile(tmp_path):
     # A launch that names no profile makes a browser holding two show "Who's using Chrome?".
-    folder = _profiles(tmp_path, "Profile 1")
     exe = "/Applications/Some Browser.app/Contents/MacOS/Some Browser"
+    assert agent_browser._profile_args(tmp_path)[1] == "--profile-directory=Default"  # a folder not started yet
 
-    assert agent_browser._front_launch(exe, folder, "", "mac", has_page=True) == []  # raised by pid, not launched
-    for os_name, has_page in (("mac", False), ("linux", True), ("windows", True)):
-        assert "--profile-directory=Profile 1" in agent_browser._front_launch(exe, folder, "", os_name, has_page=has_page)
-    assert agent_browser._front_launch(exe, str(tmp_path / "none"), "", "linux", has_page=True)[-1] == "--profile-directory=Default"
+    (tmp_path / "Local State").write_text('{"profile": {"last_used": "Profile 1"}}')
+    for os_name in ("mac", "linux", "windows"):
+        assert "--profile-directory=Profile 1" in agent_browser._front_launch(exe, str(tmp_path), "", os_name)

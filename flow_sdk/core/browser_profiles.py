@@ -254,6 +254,16 @@ def probe_chromium_profiles(root: Path) -> list[BrowserProfile]:
     return [_chromium_profile(root, folder) for folder in folders if (root / folder).is_dir()]
 
 
+def last_used_profile(root: Path) -> str:
+    """``<root>/Local State`` → ``profile.last_used``, the folder of the profile the browser used last;
+    ``Default`` when it names none (a folder not started yet)."""
+    try:
+        state = json.loads((root / "Local State").read_text(encoding="utf-8"))
+        return str(state["profile"]["last_used"] or "Default")
+    except (OSError, ValueError, KeyError, TypeError):
+        return "Default"
+
+
 def read_chromium_profiles(root: Path) -> list[BrowserProfile]:
     """``<root>/Local State`` → ``profile.info_cache``; ``[]`` when absent or unreadable."""
     try:

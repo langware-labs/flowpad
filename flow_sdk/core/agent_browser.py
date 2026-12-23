@@ -29,13 +29,16 @@ import threading
 import time
 import urllib.request
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 from flow_sdk.core import browser_drivers
 from flow_sdk.core.app_ports import free_port
 from flow_sdk.instances.paths import instance_dir
 from flow_sdk.pid_probe import pid_is_alive
 from flow_sdk.schema.data_spec.spec import DataSpec
+
+if TYPE_CHECKING:
+    from flow_sdk.core.browser_profiles import OsName
 
 PLAYWRIGHT_MCP = "@playwright/mcp@latest"
 
@@ -119,36 +122,30 @@ def _window_process(port: int) -> Optional[tuple[str, str, int]]:
     return None
 
 
-def _last_profile(folder: str) -> str:
-    """The profile the browser on ``folder`` used last, as its own ``Local State`` names it; ``Default``
-    when it names none."""
-    try:
-        state = json.loads((Path(folder) / "Local State").read_text(encoding="utf-8"))
-        return str(state["profile"]["last_used"] or "Default")
-    except (OSError, ValueError, KeyError, TypeError):
-        return "Default"
+def _profile_args(folder: str | Path) -> list[str]:
+    """The arguments that put a launch on ``folder`` and on the profile it used last. Every launch of a
+    managed window names its profile: one naming none makes a browser that holds several show its
+    profile picker."""
+    from flow_sdk.core.browser_profiles import last_used_profile  # noqa: PLC0415
+
+    return [f"--user-data-dir={folder}", f"--profile-directory={last_used_profile(Path(folder))}"]
 
 
-def _front_launch(exe: str, folder: str, url: str, os_name: str, *, has_page: bool) -> list[str]:
-    """The launch that brings the browser on ``folder`` to the front, as a command line; empty when none
-    is needed. It always names the profile used last: a launch naming none makes a browser that holds
-    several profiles show its profile picker. macOS raises the running process itself
-    (``_bring_to_front``), so there a window that already has a page is not launched again."""
+def _front_launch(exe: str, folder: str, url: str, os_name: OsName) -> list[str]:
+    """The launch that makes the browser running on ``folder`` open a window, as a command line."""
     from flow_sdk.core.browser_profiles import os_argv  # noqa: PLC0415
 
-    if os_name == "mac" and has_page and not url:
-        return []
     # macOS opens the app bundle, not the program inside it.
     app = next((parent for parent in Path(exe).parents if parent.suffix == ".app"), None) if os_name == "mac" else None
-    args = [f"--user-data-dir={folder}", f"--profile-directory={_last_profile(folder)}", *([url] if url else [])]
-    return os_argv(str(app or exe), args, os_name)  # type: ignore[arg-type]
+    return os_argv(str(app or exe), [*_profile_args(folder), *([url] if url else [])], os_name)
 
 
 def _bring_to_front(port: int, url: str = "") -> None:
-    """Put the window on ``port`` in front of the person, the same way on every OS: launch its
-    browser again on the same profile folder (``_front_launch``). The browser hands that launch to
-    the window already running on it, which opens a window and comes to the front — what a person
-    gets double-clicking the app. Raises ``AgentBrowserError``."""
+    """Put the window on ``port`` in front of the person: launch its browser again on the same profile
+    folder (``_front_launch``). The browser hands that launch to the window already running on it,
+    which opens a window and comes to the front — what a person gets double-clicking the app. macOS
+    raises the running process itself, so there a window that already has a page is not launched
+    again. Raises ``AgentBrowserError``."""
     from flow_sdk.core.browser_profiles import current_os  # noqa: PLC0415
     from flow_sdk.server.launch import start_detached_process  # noqa: PLC0415
 
@@ -161,8 +158,8 @@ def _bring_to_front(port: int, url: str = "") -> None:
     if url and open_page(port, url):
         url = ""
     os_name = current_os()
-    if launch := _front_launch(exe, folder, url, os_name, has_page=bool(_pages(port))):
-        start_detached_process(launch)
+    if os_name != "mac" or url or not _pages(port):
+        start_detached_process(_front_launch(exe, folder, url, os_name))
     if os_name == "mac":
         # macOS hands that launch to the running window without activating it: raise that very
         # process (never the app by name — the person's own Chrome may be the same app).
@@ -374,7 +371,7 @@ def _start(instance: str | None, driver: str) -> AgentBrowserStatus:
     port = _fixed_port(driver) or free_port()
     with open(base / "browser.log", "w") as log:
         child = subprocess.Popen(
-            [exe, f"--remote-debugging-port={port}", f"--user-data-dir={profile}",
+            [exe, f"--remote-debugging-port={port}", *_profile_args(profile),
              "--no-first-run", "--no-default-browser-check", "about:blank"],
             stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
         )
