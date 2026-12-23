@@ -3,8 +3,6 @@ import animate from 'tailwindcss-animate';
 import plugin from 'tailwindcss/plugin';
 import { DESKTOP_QUERY, MOBILE_QUERY } from './src/hooks/mobile-query';
 
-const below = (px: number) => `@media not all and (min-width: ${px}px)`;
-
 export default {
   darkMode: ['class'],
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
@@ -17,9 +15,9 @@ export default {
         '2xl': '1400px',
       },
     },
+    // md is a variant below so a narrow Electron window can retain the desktop layout.
+    screens: { sm: '640px', lg: '1024px', xl: '1280px', '2xl': '1536px' },
     extend: {
-      // `md` and up exclude a phone on its side; `max-md` — the phone layout — includes it (hooks/mobile-query.ts).
-      screens: { md: { raw: DESKTOP_QUERY } },
       // `h-screen` & co. follow the VISIBLE viewport: on a phone `100vh` runs under the browser's own bars.
       // On a desktop the two are the same number.
       height: { screen: '100dvh' },
@@ -226,18 +224,19 @@ export default {
     animate,
     // Touch behaviour is keyed on the pointer, layout on the width (`max-md:`): a narrow desktop window still has hover.
     plugin(({ addVariant }) => addVariant('pointer-coarse', '@media (pointer: coarse)')),
-    // Tailwind only derives `max-*` from plain pixel screens; with `md` spelled out above they are declared here.
+    // Match use-mobile.tsx. :where keeps the original utility specificity.
     plugin(({ addVariant, addBase }) => {
-      for (const [name, px] of Object.entries({ sm: 640, lg: 1024, xl: 1280, '2xl': 1536 })) {
-        addVariant(`max-${name}`, below(px));
-      }
-      addVariant('max-md', `@media ${MOBILE_QUERY}`);
+      const browser = ':where(html:not([data-desktop-shell]))';
+      addVariant('md', [`@media ${DESKTOP_QUERY}`, ':where(html[data-desktop-shell]) &']);
+      addVariant('max-md', `@media ${MOBILE_QUERY} { ${browser} & }`);
       // Mobile Safari zooms the page when a field under 16px takes focus. On a phone every text field is
       // 16px, whatever size its call site asked for. (xterm's hidden input is not a field.)
       addBase({
         [`@media ${MOBILE_QUERY}`]: {
-          "input:not([type='checkbox']):not([type='radio']):not([type='range']), textarea:not(.xterm-helper-textarea), select":
-            { fontSize: '16px !important' },
+          [browser]: {
+            "input:not([type='checkbox']):not([type='radio']):not([type='range']), textarea:not(.xterm-helper-textarea), select":
+              { fontSize: '16px !important' },
+          },
         },
       });
     }),

@@ -24,6 +24,7 @@ import {
   statusFamily,
   TaskStatus,
 } from '@src/components/task-bar/task-utils';
+import { isTaskArchived } from '@src/components/task-bar/constants';
 import { useTaskViewer } from '@src/hooks/use-my-email';
 
 export interface VibeTaskRow {
@@ -65,12 +66,22 @@ export const isSharedPlainTask = (task: Task) => !!task.remote && !isSelfAssigne
  * the board) or to nobody. One with another assignee, an agent's (delegated) or a group's member row is not.
  */
 export function myLocalTasks(tasks: Task[], me: TaskViewer): Task[] {
-  return tasks
-    .filter((task) => {
-      if (isSharedPlainTask(task) || task.parent_id || isDelegatedTask(task)) return false;
-      return (!taskAssignee(task) || isTaskAssignee(task, me)) && isOpenTask(task);
-    })
-    .sort(byNewestTask);
+  return tasks.filter((task) => isMyLocalTask(task, me) && isOpenTask(task)).sort(byNewestTask);
+}
+
+function isMyLocalTask(task: Task, me: TaskViewer): boolean {
+  if (isSharedPlainTask(task) || task.parent_id || isDelegatedTask(task)) return false;
+  return !taskAssignee(task) || isTaskAssignee(task, me);
+}
+
+/** The same visibility as the two open groups, without adding history to their live queries. */
+export function myCompletedTasks(tasks: Task[], me: TaskViewer): Task[] {
+  return tasks.filter((task) => {
+    if (task.status !== TaskStatus.DONE || isTaskArchived(task)) return false;
+    if (task.kind === TaskKind.STANDARD && !isSharedPlainTask(task)) return isMyLocalTask(task, me);
+    return (task.kind === TaskKind.VIBE || task.kind === TaskKind.STANDARD) &&
+      (isTaskReporter(task, me) || isTaskAssignee(task, me));
+  });
 }
 
 /** Each open task with its conversation's waiting messages, and the total — what the button shows. */
@@ -181,6 +192,8 @@ export function pendingTaskGroups(help: Task[], plain: Task[], me: TaskViewer) {
 }
 
 export interface MyVibeTasks {
+  loading: boolean;
+  failed: boolean;
   rows: VibeTaskRow[];
   incoming: VibeTaskRow[];
   /** My own tasks of this machine only: all of them wait on me. */
@@ -196,8 +209,8 @@ export interface MyVibeTasks {
  */
 export function useMyVibeTasks(): MyVibeTasks {
   const started = useAfterPrimaryContent();
-  const { data: help = NO_TASKS } = useEntitiesQuery<Task>(VIBE_HELP_TASKS, { enabled: started });
-  const { data: plain = NO_TASKS } = useEntitiesQuery<Task>(OPEN_PLAIN_TASKS, { enabled: started });
+  const { data: help = NO_TASKS, isLoading: loadingHelp, isError: failedHelp } = useEntitiesQuery<Task>(VIBE_HELP_TASKS, { enabled: started });
+  const { data: plain = NO_TASKS, isLoading: loadingPlain, isError: failedPlain } = useEntitiesQuery<Task>(OPEN_PLAIN_TASKS, { enabled: started });
   const me = useTaskViewer();
 
   const { open, asked, local } = useMemo(() => pendingTaskGroups(help, plain, me), [help, plain, me]);
@@ -212,10 +225,12 @@ export function useMyVibeTasks(): MyVibeTasks {
     const theirs = vibeTaskRows(asked, conversations);
     const own = vibeTaskRows(local, conversations);
     return {
+      loading: !started || loadingHelp || loadingPlain,
+      failed: failedHelp || failedPlain,
       rows: mine.rows,
       incoming: theirs.rows,
       local: own.rows,
       unread: mine.unread + theirs.unread + own.unread,
     };
-  }, [open, asked, local, conversations]);
+  }, [open, asked, local, conversations, started, loadingHelp, loadingPlain, failedHelp, failedPlain]);
 }

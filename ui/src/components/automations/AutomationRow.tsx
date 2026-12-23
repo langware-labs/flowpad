@@ -5,6 +5,7 @@
  * hover shows the description. Clicking anywhere but the switch and the button opens the automation
  * (URL-first: the click only navigates).
  */
+import { useMobileLayout } from '@src/hooks/use-mobile';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { AutomationSummary } from '@sdk';
 import { AlertTriangle, Play } from 'lucide-react';
@@ -130,6 +131,7 @@ export function LineShell({
   action?: ReactNode;
   children: ReactNode;
 }) {
+  const mobile = useMobileLayout();
   const stop = { onClick: (e: { stopPropagation: () => void }) => e.stopPropagation(), onKeyDown: (e: { stopPropagation: () => void }) => e.stopPropagation() };
   return (
     <div
@@ -148,13 +150,17 @@ export function LineShell({
       }}
       className={cn(
         'group grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-x-4 border-t border-border px-4 py-2 focus-visible:outline-none',
+        mobile && 'grid-cols-[2.25rem_minmax(0,1fr)] gap-x-2 px-3',
         onOpen && 'cursor-pointer hover:bg-accent/50 focus-visible:bg-accent/50',
         !on && 'opacity-70',
       )}
     >
       <div {...stop}>{toggle}</div>
-      <div className="flex min-w-0 items-center gap-2">{children}</div>
-      <div {...stop}>{action}</div>
+      <div className={cn('flex min-w-0 items-center gap-2', mobile && 'flex-wrap')}>
+        {mobile && title && <span className="w-full break-words text-sm font-semibold">{title}</span>}
+        {children}
+      </div>
+      <div className={mobile ? 'col-start-2 justify-self-end [&_button]:min-h-11' : undefined} {...stop}>{action}</div>
     </div>
   );
 }

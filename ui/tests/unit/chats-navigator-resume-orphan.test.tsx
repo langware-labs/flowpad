@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { AgenticProcess } from '@sdk';
+import { MobileChats } from '@src/components/phone-shell/MobileChats';
 import { ChatsNavigator } from '@src/components/chats-navigator/ChatsNavigator';
 import { useWorkerHistory, type WorkerHistoryEntry } from '@src/hooks/useWorkerHistory';
 import { notify } from '@src/notifications';
@@ -37,6 +38,8 @@ vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: navMocks, currentDock: { scopeFilter: { mode: 'all' } } }),
 }));
 
+vi.mock('@src/components/collapsed-sidebar/collapsed-sidebar', () => ({ useRailEntries: () => [] }));
+
 vi.mock('@src/hooks/useProject', () => ({ useProject: () => ({ project: null }) }));
 
 vi.mock('@src/hooks/useContext', () => ({ useContext: () => ({ activeTerminalTargetTypeId: null }) }));
@@ -66,12 +69,13 @@ function orphanEntry(): WorkerHistoryEntry {
 }
 
 describe('ChatsNavigator — resume orphan (no agentic_process_id) session', () => {
+  const resolveWorker = () => vi.spyOn(AgenticProcess, 'getByWorkerId').mockResolvedValue({
+    terminalDockPointer: { sentinel: 'terminal-dock' },
+  } as unknown as AgenticProcess);
+
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(AgenticProcess, 'getByIdFromCache').mockReturnValue(null as unknown as AgenticProcess);
-    vi.spyOn(AgenticProcess, 'getByWorkerId').mockResolvedValue({
-      terminalDockPointer: { sentinel: 'terminal-dock' },
-    } as unknown as AgenticProcess);
   });
 
   afterEach(() => {
@@ -79,7 +83,35 @@ describe('ChatsNavigator — resume orphan (no agentic_process_id) session', () 
     vi.restoreAllMocks();
   });
 
+  it('resumes once in the saved mode on mobile without offering unavailable star actions', async () => {
+    const lookup = resolveWorker();
+    const entry = orphanEntry();
+    mockUseWorkerHistory.mockReturnValue({ entries: [entry], fetchedCount: 1, isLoading: false, refetch: vi.fn() });
+    render(<MobileChats />);
+    expect(screen.queryByLabelText(/Chat options/)).toBeNull();
+    const title = screen.getByText(entry.name!);
+    fireEvent.click(title);
+    fireEvent.click(title);
+    expect(lookup).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() =>
+      expect(navMocks.openDockPointer).toHaveBeenCalledWith({ sentinel: 'terminal-dock' }, undefined),
+    );
+  });
+
+  it('restores a materialized chat star if saving fails', async () => {
+    const entry = { ...orphanEntry(), agentic_process_id: 'active' };
+    const session = { name: entry.name, favorite_index: 123, save: vi.fn().mockRejectedValue(new Error('offline')) };
+    vi.spyOn(AgenticProcess, 'getByIdFromCache').mockReturnValue(session as unknown as AgenticProcess);
+    mockUseWorkerHistory.mockReturnValue({ entries: [entry], fetchedCount: 1, isLoading: false, refetch: vi.fn() });
+    render(<MobileChats />);
+    fireEvent.click(screen.getByLabelText(/Chat options/));
+    fireEvent.click(screen.getByText('Unstar chat'));
+    expect(await screen.findByText('Could not update this chat. Try again.')).toBeTruthy();
+    expect(session.favorite_index).toBe(123);
+  });
+
   it('opens via the worker-id heal instead of erroring "no resumable session"', async () => {
+    const lookup = resolveWorker();
     mockUseWorkerHistory.mockReturnValue({ entries: [orphanEntry()], fetchedCount: 1, isLoading: false, refetch: vi.fn() });
 
     render(<ChatsNavigator />);
@@ -88,7 +120,7 @@ describe('ChatsNavigator — resume orphan (no agentic_process_id) session', () 
 
     // Resolves the durable worker_id (with the worker_type hint) through the heal...
     await vi.waitFor(() =>
-      expect(AgenticProcess.getByWorkerId).toHaveBeenCalledWith(
+      expect(lookup).toHaveBeenCalledWith(
         '62ec5cf8-de6e-4786-ad0f-0e0c54f17a96',
         'claude',
       ),

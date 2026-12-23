@@ -17,6 +17,7 @@ import { router } from './router';
 import { NavigationActions } from '@src/navigation/NavigationActions';
 import { sinceTabSwitch } from '@src/navigation/tab-switch-state';
 import { reportError, startSentryReaction } from '@src/telemetry/sentry';
+import { desktopShell } from './hooks/use-mobile';
 import { trackKeyboardInset } from './components/phone-shell/keyboard-inset';
 import './styles/highlightjs.css';
 
@@ -86,6 +87,7 @@ async function init() {
   offlineTagFollows(connectionManager);
   // Follows the bootstrap `initSdk` stores (and every later write) — it never fetches anything.
   startSentryReaction();
+  document.documentElement.toggleAttribute('data-desktop-shell', desktopShell);
   await initDesktopBackend(sdkConfig);
   // Seed toplog state + subscribe to live tag toggles. Without this the
   // frontend `toplog.log(...)` calls (incl. the `navigation` tag) are no-ops

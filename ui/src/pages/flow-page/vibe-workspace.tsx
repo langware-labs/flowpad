@@ -1,3 +1,4 @@
+import { useWorkspacePanes } from '@src/components/phone-shell/use-workspace-panes';
 import { ScreenLoading } from '@src/components/ui/screen-loading';
 import { rememberLaunch } from '@src/components/terminal/openers/last-launch';
 import { ViewMode } from '@src/contexts/view-mode-context';
@@ -374,9 +375,10 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
     projectId,
   ]);
 
-  return (
-    <ResizablePanelGroup direction="horizontal" className="h-full w-full">
-      <ResizablePanel defaultSize={36} minSize={24} maxSize={75}>
+  const panes = useWorkspacePanes(true, session.onProcessUrl);
+  const workspace = (
+    <ResizablePanelGroup direction="horizontal" className="h-full w-full" style={panes?.style}>
+      <ResizablePanel className={panes?.chat} defaultSize={36} minSize={24} maxSize={75}>
         {activeProcess && (
           <WorkspaceSessionPane
             process={activeProcess}
@@ -387,8 +389,8 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
           />
         )}
       </ResizablePanel>
-      <ResizableHandle withHandle />
-      <ResizablePanel defaultSize={64} minSize={25}>
+      <ResizableHandle withHandle className={panes ? 'hidden' : undefined} />
+      <ResizablePanel defaultSize={64} minSize={25} className={panes?.display}>
         {/* Tagged so a journey can point at the half of the workspace that
             disappears the moment Vibe is left — the display and its tab strip. */}
         <div className="flex h-full flex-col" {...tagAttrs('VibeDisplay', 'label')}>
@@ -410,6 +412,12 @@ export function VibeWorkspace({ session }: VibeWorkspaceProps) {
         </div>
       </ResizablePanel>
     </ResizablePanelGroup>
+  );
+  return (
+    <>
+      {panes?.control}
+      {workspace}
+    </>
   );
 }
 

@@ -48,7 +48,7 @@ import { notify } from '@src/notifications';
 
 import { Loading, SpendBar, savingCap } from './shared';
 
-const PEOPLE_GRID = 'grid grid-cols-[minmax(0,1fr)_7rem_6rem_13rem_2rem] items-center gap-3 px-4';
+const PEOPLE_GRID = 'org-columns grid grid-cols-[minmax(0,1fr)_7rem_6rem_13rem_2rem] items-center gap-3 px-4';
 
 export function TeamDetail({
   team,

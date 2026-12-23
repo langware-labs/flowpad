@@ -3,10 +3,11 @@
  * the task's kept `recap`, shown by the task.recap viewer; only a click starts an agent.
  */
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
+  mobile: false,
   rows: [] as unknown[],
   incoming: [] as unknown[],
   start: vi.fn(),
@@ -25,14 +26,24 @@ vi.mock('@src/hooks/use-my-vibe-tasks', async (orig) => {
 vi.mock('@src/components/value-viewer/KindValue', () => ({
   KindValue: (props: { kind: string; value: unknown }) => (h.kindValue(props), null),
 }));
-vi.mock('@src/components/conversation/task-it', () => ({ setTaskStatus: h.setStatus }));
+vi.mock('@src/hooks/use-mobile', async (orig) => ({
+  ...await orig<typeof import('@src/hooks/use-mobile')>(),
+  useMobileLayout: () => h.mobile,
+}));
+vi.mock('@src/components/conversation/task-it', async (orig) => ({
+  ...await orig<typeof import('@src/components/conversation/task-it')>(),
+  setTaskStatus: h.setStatus,
+  useTaskAccess: () => ({ canEdit: true }),
+  TaskOwnerMenu: () => null,
+}));
 vi.mock('@src/navigation/useDockNavigation', () => ({
   useDockNavigation: () => ({ navigation: { openDock: h.openDock, openPage: h.openPage }, currentDock: null }),
 }));
 
-import { Task } from '@sdk';
+import { Task, TaskKind } from '@sdk';
+import { MobileTaskDetails } from '@src/components/assets/editor/task/MobileTaskDetails';
 import { MyTasksView } from '@src/components/my-tasks/MyTasksView';
-import type { VibeTaskRow } from '@src/hooks/use-my-vibe-tasks';
+import { myCompletedTasks, type VibeTaskRow } from '@src/hooks/use-my-vibe-tasks';
 
 const row = (id: string, status: string, over: Partial<Task> = {}, messages = 2): VibeTaskRow => ({
   task: Object.assign(new Task(), { id, title: `task ${id}`, status, assignee: 'me@x.com', startRecap: () => h.start(id), readRecapCall: () => h.call(id), ...over }),
@@ -53,6 +64,7 @@ const shown = (id: string) => h.kindValue.mock.calls.map(([p]) => p.value).findL
 
 afterEach(() => {
   cleanup();
+  h.mobile = false;
   h.rows = [];
   h.incoming = [];
   h.start.mockReset().mockResolvedValue({});
@@ -65,6 +77,44 @@ afterEach(() => {
 });
 
 describe('MyTasksView', () => {
+  it('phone Open includes both desktop lists, and Needs you opens the bare route', () => {
+    h.mobile = true;
+    h.incoming = [row('asked', 'to_do'), row('answered', 'waiting_reply')];
+    render(<MyTasksView pointer="all" />);
+    expect(screen.getByText('task asked')).toBeInTheDocument();
+    expect(screen.getByText('task answered')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('my-tasks-tab-needs-me'));
+    expect(h.openPage).toHaveBeenCalledWith(expect.anything(), expect.anything(), undefined);
+  });
+
+  it('Done keeps my own and shared history, excluding other people’s and archived tasks', () => {
+    const done = (id: string, over: Partial<Task> = {}) => row(id, 'done', { kind: TaskKind.STANDARD, ...over }).task;
+    const mine = done('own');
+    const given = done('given', { remote: true, reporter: 'me@x.com', assignee: 'other@x.com' });
+    const hidden = [done('archived', { archived_at: '2026-12-23' }), done('other', { assignee: 'other@x.com' })];
+    expect(myCompletedTasks([mine, given, ...hidden], 'me@x.com')).toEqual([mine, given]);
+  });
+
+  it('keeps a failed undo completed and clears the completion time on a saved undo', async () => {
+    const { task } = row('mine', 'to_do');
+    const save = vi.spyOn(task, 'save').mockResolvedValue(task);
+    vi.spyOn(task, 'markEdit').mockImplementation(() => undefined);
+    const people = { me: { email: task.assignee }, name: () => 'Me', label: () => 'Me', person: () => null };
+    const details = within(render(<MobileTaskDetails task={task} people={people} />).container);
+    const complete = details.getByTestId('mobile-task-complete');
+    fireEvent.click(complete);
+    await waitFor(() => expect(complete).toHaveTextContent('Undo completion'));
+    const completed = task.completed_at;
+    expect(completed).toBeTruthy();
+    save.mockRejectedValueOnce(new Error('offline'));
+    fireEvent.click(complete);
+    expect(await details.findByRole('alert')).toHaveTextContent('offline');
+    expect(task).toMatchObject({ status: 'done', completed_at: completed });
+    fireEvent.click(complete);
+    await waitFor(() => expect(complete).toHaveTextContent('Mark done'));
+    expect(task).toMatchObject({ status: 'to_do', completed_at: null });
+  });
+
   it('a task is in one tab only: asked of me and unanswered needs me, answered waits on them', () => {
     h.incoming = [row('asked', 'to_do'), row('answered', 'waiting_reply')];
     const { unmount } = render(<MyTasksView pointer={null} />);

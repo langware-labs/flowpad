@@ -2,6 +2,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { ConversationParticipant, dataContext, hasRemoteParticipant, startInRoom, startWithPerson, Task, type IChatRoom } from '@sdk';
 import { SourceChip } from '@src/components/conversation/channel-attribution';
 import type { AssetDescriptor, ConversationSendPayload } from '@sdk';
+import { useMobileLayout } from '@src/hooks/use-mobile';
 import { useAuth } from '@sdk/react/hooks';
 import { useContext as useDataContext } from '@src/hooks/useContext';
 import { useProjects } from '@src/hooks/use-projects';
@@ -67,6 +68,7 @@ export function NewConversationDialog({
   initialParticipants,
 }: NewConversationDialogProps) {
   const { t } = useLingui();
+  const mobile = useMobileLayout();
   // A room of the picked channel: the room IS the conversation, so it stands in for the participants.
   const [room, setRoom] = useState<IChatRoom | null>(null);
   const [projectId, setProjectId] = useState<string>('');
@@ -270,7 +272,14 @@ export function NewConversationDialog({
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-md" data-testid="new-conversation-dialog">
+      <DialogContent
+        className={
+          mobile
+            ? 'h-[var(--vvh)] grid-rows-[auto_minmax(0,1fr)_auto] gap-3 px-5 pt-[calc(1rem+var(--sat))] max-md:max-h-[var(--vvh)]'
+            : 'sm:max-w-md'
+        }
+        data-testid="new-conversation-dialog"
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <MessageSquarePlus className="h-5 w-5 text-primary" />
@@ -278,7 +287,7 @@ export function NewConversationDialog({
           </DialogTitle>
         </DialogHeader>
 
-        <div className="flex flex-col gap-4 text-sm">
+        <div className={cn('flex flex-col gap-4 text-sm', mobile && 'min-w-0 overflow-y-auto p-1 [&_input]:min-h-11 [&_button[aria-haspopup]]:min-h-11')}>
           {isRemote && (
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <span className="font-medium">
@@ -369,7 +378,7 @@ export function NewConversationDialog({
                 includeTeams={!channel}
                 includeDeployments={!channel}
                 on={channel}
-                placeholder={channel ? t`Search ${channel.label} contacts` : undefined}
+                placeholder={channel ? t`Search ${channel.label} contacts` : mobile ? t`Name or email` : undefined}
                 testId="participant-input"
                 trailing={
                   <>
@@ -403,7 +412,7 @@ export function NewConversationDialog({
           {(!channel || channel.byEmail) && (
             <div className="flex flex-col gap-1.5">
               <label className="text-[11px] uppercase tracking-widest text-muted-foreground">
-                {destination?.titleLabel ?? (channel ? <Trans>Subject</Trans> : <Trans>Title</Trans>)}
+                {destination?.titleLabel ?? (channel || mobile ? <Trans>Subject</Trans> : <Trans>Title</Trans>)}
               </label>
               <AutofillInput
                 autofill={channel ? '' : autofillTitle}
@@ -495,7 +504,7 @@ export function NewConversationDialog({
           {/* Initial message — required: a conversation always starts with one. */}
           <div className="flex flex-col gap-1.5">
             <label className="text-[11px] uppercase tracking-widest text-muted-foreground">
-              <Trans>Initial message</Trans>
+              {mobile ? t`Message` : t`Initial message`}
             </label>
             <textarea
               className="min-h-[80px] rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
@@ -589,23 +598,31 @@ export function NewConversationDialog({
             </div>
           )}
 
-          {error && <p className="text-xs text-destructive">{error}</p>}
+          {error && (
+            <p role="alert" className="text-xs text-destructive">
+              {error}
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-2 pt-2">
           <SendProgressNotice busy={busy} hasAttachments={files.length > 0 || assetRefs.length > 0} />
-          <div className="ms-auto flex gap-2">
+          <div className={mobile ? 'flex min-w-0 flex-1 gap-2 [&_button]:min-h-11' : 'ms-auto flex gap-2'}>
             <Button variant="outline" onClick={onClose} disabled={busy}>
               <Trans>Cancel</Trans>
             </Button>
             <Button
               onClick={() => void handleCreate()}
               disabled={!canCreate}
-              className="gap-1.5"
+              className={cn('gap-1.5', mobile && 'flex-1')}
               data-testid="new-conversation-submit"
             >
               {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-              {busy ? (destination || room ? t`Sending…` : t`Creating…`) : (destination?.sendLabel ?? t`Create`)}
+              {busy
+                ? destination || room
+                  ? t`Sending…`
+                  : t`Creating…`
+                : (destination?.sendLabel ?? (mobile && initialMessage.trim() ? t`Send message` : t`Create`))}
             </Button>
           </div>
         </div>
