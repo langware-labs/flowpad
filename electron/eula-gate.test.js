@@ -7,7 +7,7 @@
 
 const assert = require('assert');
 const { EventEmitter } = require('events');
-const { createEulaGate, fetchLegalIndex, showEulaWindow, isNewer, pickDocuments, BUNDLED } = require('./eula-gate');
+const { createEulaGate, fetchLegalIndex, showEulaWindow, pickDocuments, BUNDLED } = require('./eula-gate');
 
 let passed = 0;
 function eq(actual, expected, msg) {
@@ -16,11 +16,13 @@ function eq(actual, expected, msg) {
 }
 
 const entry = (version, sha = 'sha-' + version, last_updated = 'Some day') => ({ version, sha256: sha, last_updated });
-const index = (eula, privacy) => ({
-  documents: [{ doc: 'terms', ...entry('2026-11-24.1') }, { doc: 'eula', ...eula }, { doc: 'privacy', ...privacy }],
+const index = (eula, privacy, terms = entry('2026-11-24.1')) => ({
+  documents: [{ doc: 'terms', ...terms }, { doc: 'eula', ...eula }, { doc: 'privacy', ...privacy }],
 });
 const LIVE = index(entry('2026-10-05.1'), entry('2026-11-24.1'));
-const accepted = (eula, privacy) => ({ eula: entry(eula), privacy: entry(privacy), acceptedAt: 'x' });
+// A user who accepted on 2026-12-01 (after every document of LIVE).
+const accepted = (eula, privacy, terms = '2026-11-24.1', acceptedAt = '2026-12-01T10:00:00.000Z') =>
+  ({ terms: entry(terms), eula: entry(eula), privacy: entry(privacy), acceptedAt });
 
 /** A gate over an in-memory userData; `fetchIndex` and the user's answer are set per test. */
 function rig({ fetched = LIVE, state, known, answer = true } = {}) {
@@ -42,10 +44,6 @@ function rig({ fetched = LIVE, state, known, answer = true } = {}) {
 }
 
 (async () => {
-  // Version order: the date first, then N as a number (10 > 9).
-  eq(isNewer('2026-11-24.10', '2026-11-24.9'), true, 'N is numeric');
-  eq(isNewer('2026-11-25.1', '2026-11-24.9'), true, 'a later date wins');
-  eq(isNewer('2026-11-24.1', '2026-11-24.1'), false, 'same is not newer');
   eq(pickDocuments({ documents: [] }), null, 'missing documents are invalid');
 
   // First run: no state → the window is shown and the acceptance is stored with versions + sha256.
@@ -53,28 +51,46 @@ function rig({ fetched = LIVE, state, known, answer = true } = {}) {
   eq(await r.gate(), true, 'first run: accepted');
   eq(r.shown.length, 1, 'first run: window shown');
   const stored = JSON.parse(r.files.state);
-  eq([stored.eula.version, stored.eula.sha256, stored.privacy.version, stored.privacy.sha256, stored.acceptedAt],
-    ['2026-10-05.1', 'sha-2026-10-05.1', '2026-11-24.1', 'sha-2026-11-24.1', '2026-12-19T00:00:00.000Z'], 'stored shape');
+  eq([stored.terms.sha256, stored.eula.version, stored.eula.sha256, stored.privacy.version, stored.privacy.sha256, stored.acceptedAt],
+    ['sha-2026-11-24.1', '2026-10-05.1', 'sha-2026-10-05.1', '2026-11-24.1', 'sha-2026-11-24.1', '2026-12-19T00:00:00.000Z'], 'stored shape');
 
-  // Same versions → no window.
+  // Same documents → no window.
   r = rig({ state: accepted('2026-10-05.1', '2026-11-24.1') });
-  eq([await r.gate(), r.shown.length], [true, 0], 'same version: no window');
+  eq([await r.gate(), r.shown.length], [true, 0], 'same documents: no window');
 
-  // Newer EULA / newer privacy → window; N counts.
-  r = rig({ state: accepted('2026-10-05.1', '2026-11-24.1'), fetched: index(entry('2026-10-05.2'), entry('2026-11-24.1')) });
-  eq([await r.gate(), r.shown.length], [true, 1], 'newer eula: window');
-  eq(JSON.parse(r.files.state).eula.version, '2026-10-05.2', 'newer eula: new version stored');
-  r = rig({ state: accepted('2026-10-05.1', '2026-11-24.1'), fetched: index(entry('2026-10-05.1'), entry('2026-12-01.1')) });
-  eq([await r.gate(), r.shown.length], [true, 1], 'newer privacy: window');
+  // A changed document dated on/after the acceptance day → window (each of the three; same day counts).
+  const later = entry('2026-12-02.1');
+  for (const [what, fetched] of [['eula', index(later, entry('2026-11-24.1'))], ['privacy', index(entry('2026-10-05.1'), later)],
+    ['terms', index(entry('2026-10-05.1'), entry('2026-11-24.1'), later)], ['same day', index(entry('2026-12-01.2'), entry('2026-11-24.1'))]]) {
+    r = rig({ state: accepted('2026-10-05.1', '2026-11-24.1'), fetched });
+    eq([await r.gate(), r.shown.length], [true, 1], `changed ${what}: window`);
+  }
+  eq(JSON.parse(r.files.state).eula.version, '2026-12-01.2', 'the new version is stored');
 
-  // Older live version than accepted → no window.
-  r = rig({ state: accepted('2026-10-05.1', '2026-11-24.3'), fetched: index(entry('2026-10-05.1'), entry('2026-11-24.2')) });
-  eq([await r.gate(), r.shown.length], [true, 0], 'older version: no window');
+  // Same sha under a new version number → no window (nothing changed); an older document → no window (rolled-back server).
+  r = rig({ state: accepted('2026-10-05.1', '2026-11-24.1'), fetched: index({ ...entry('2026-12-05.1'), sha256: 'sha-2026-10-05.1' }, entry('2026-11-24.1')) });
+  eq([await r.gate(), r.shown.length], [true, 0], 'same sha: no window');
+  r = rig({ state: accepted('2026-10-05.2', '2026-11-24.1'), fetched: index(entry('2026-10-05.1'), entry('2026-11-24.1')) });
+  eq([await r.gate(), r.shown.length], [true, 0], 'older document: no window');
+
+  // A document dated in the future is ignored, so it is never accepted; a user who accepted one anyway is asked again once the date is fixed.
+  r = rig({ state: accepted('2026-10-05.1', '2026-11-24.1'), fetched: index(entry('2099-01-01.1'), entry('2026-11-24.1')) });
+  eq([await r.gate(), r.shown.length], [true, 0], 'future document: ignored, no window');
+  r = rig({ fetched: index(entry('2099-01-01.1'), entry('2026-11-24.1')) });
+  await r.gate();
+  eq(r.shown[0], BUNDLED, 'future document, first run: the bundled documents are shown');
+  eq(pickDocuments(index(entry('2026-12-20.1'), entry('2026-11-24.1')), new Date('2026-12-19T00:00:00Z')) !== null, true, 'tomorrow is allowed');
+  r = rig({ state: accepted('2099-01-01.1', '2026-11-24.1', '2026-11-24.1', '2026-12-10T00:00:00.000Z'), fetched: index(entry('2026-12-15.1'), entry('2026-11-24.1')) });
+  eq([await r.gate(), r.shown.length], [true, 1], 'accepted a future version before: the real, later document asks again');
+
+  // An old-format record (no terms, or no acceptedAt) is not an acceptance.
+  r = rig({ state: { eula: entry('2026-10-05.1'), privacy: entry('2026-11-24.1'), acceptedAt: '2026-12-01T10:00:00.000Z' } });
+  eq([await r.gate(), r.shown.length], [true, 1], 'no terms accepted yet: window');
 
   // Offline: an accepted user is never blocked; a first-run user is asked with the last known, else bundled, versions.
   r = rig({ fetched: new Error('offline'), state: accepted('2026-10-05.1', '2026-11-24.1') });
   eq([await r.gate(), r.shown.length], [true, 0], 'offline, accepted: no window');
-  r = rig({ fetched: new Error('offline'), state: accepted('2026-10-05.1', '2026-11-24.1'), known: { eula: entry('2026-10-05.1'), privacy: entry('2026-12-01.1') } });
+  r = rig({ fetched: new Error('offline'), state: accepted('2026-10-05.1', '2026-11-24.1'), known: { terms: entry('2026-11-24.1'), eula: entry('2026-10-05.1'), privacy: entry('2026-12-01.1') } });
   eq([await r.gate(), r.shown.length], [true, 1], 'offline: the last known versions are used');
   r = rig({ fetched: new Error('offline') });
   await r.gate();
@@ -109,11 +125,11 @@ function rig({ fetched = LIVE, state, known, answer = true } = {}) {
     const calls = [];
     win.webContents = {};
     const deps = { ipcMain, win, loadEula: (q) => calls.push(['eula', q]), loadSplash: async () => calls.push(['splash']) };
-    return { ipcMain, win, calls, run: () => showEulaWindow(deps, { eula: entry('a', 's', 'Oct 5, 2026'), privacy: entry('b', 's', 'Nov 24, 2026') }) };
+    return { ipcMain, win, calls, run: () => showEulaWindow(deps, { terms: entry('c', 's', 'Sep 1, 2026'), eula: entry('a', 's', 'Oct 5, 2026'), privacy: entry('b', 's', 'Nov 24, 2026') }) };
   }
   let w = winRig();
   let p = w.run();
-  eq(w.calls, [['eula', { eula: 'Oct 5, 2026', privacy: 'Nov 24, 2026' }]], 'window: the page gets the dates');
+  eq(w.calls, [['eula', { terms: 'Sep 1, 2026', eula: 'Oct 5, 2026', privacy: 'Nov 24, 2026' }]], 'window: the page gets the dates');
   w.ipcMain.emit('eula-decision', { sender: w.win.webContents }, true);
   eq([await p, w.calls[1], w.win.listenerCount('closed')], [true, ['splash'], 0], 'window: agree returns to the splash');
   w = winRig(); p = w.run(); w.ipcMain.emit('eula-decision', { sender: w.win.webContents }, false);
@@ -129,9 +145,9 @@ function rig({ fetched = LIVE, state, known, answer = true } = {}) {
   eq([await p, w.calls.length], [false, 1], 'window: a message from another page is not an answer');
   eq(w.ipcMain.listenerCount('eula-decision'), 0, 'window: the listener is removed when it ends');
   w = winRig();
-  p = showEulaWindow({ ipcMain: w.ipcMain, win: w.win, loadEula: async () => { throw new Error('ERR_FILE_NOT_FOUND'); }, loadSplash: async () => w.calls.push(['splash']) }, { eula: entry('a'), privacy: entry('b') });
+  p = showEulaWindow({ ipcMain: w.ipcMain, win: w.win, loadEula: async () => { throw new Error('ERR_FILE_NOT_FOUND'); }, loadSplash: async () => w.calls.push(['splash']) }, { terms: entry('c'), eula: entry('a'), privacy: entry('b') });
   eq([await p, w.calls.length], [false, 0], 'window: the EULA page did not load → declined, not a hang');
-  w = winRig(); p = showEulaWindow({ ipcMain: w.ipcMain, win: w.win, loadEula: () => {}, loadSplash: async () => { throw new Error('boom'); } }, { eula: entry('a'), privacy: entry('b') });
+  w = winRig(); p = showEulaWindow({ ipcMain: w.ipcMain, win: w.win, loadEula: () => {}, loadSplash: async () => { throw new Error('boom'); } }, { terms: entry('c'), eula: entry('a'), privacy: entry('b') });
   w.ipcMain.emit('eula-decision', { sender: w.win.webContents }, true);
   eq(await p, true, 'window: a failed splash load after agreeing still agrees');
 

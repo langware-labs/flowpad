@@ -1180,7 +1180,7 @@ async function ensureEulaAccepted() {
       log,
       showWindow: async (current) => {
         // The update-cycle harness scripts the answer (eula=accept); unscripted in test mode answers "decline".
-        const scripted = updateTest.answerFor('eula', { eula: current.eula.version, privacy: current.privacy.version });
+        const scripted = updateTest.answerFor('eula', { terms: current.terms.version, eula: current.eula.version, privacy: current.privacy.version });
         if (scripted !== null) return scripted === 0;
         // Back must not reach the splash under the EULA page: drop the history after each of the two loads.
         return showEulaWindow({
