@@ -1329,29 +1329,39 @@ class AgenticProcess(Entity):
         await asyncio.to_thread(browser_tabs.hand_to, self, row.target if row else "")
 
     async def choose_browser(self, browser: str) -> str:
-        """The person's order for this session, read at its next launch: a browser's id, in a list or not; "" gives
-        the choice back to the selected one. It ends a failure reported on that browser. Returns the id. Raises
-        ``ValueError`` for what is no browser here, and while the session holds a tab in another one."""
-        from flow_sdk import browsers  # noqa: PLC0415
-        from flow_sdk.builtin.agentic_process.browser_choice import keep_choice, known_browser  # noqa: PLC0415
+        """The person's order for this session: a browser's id, in a list or not; ``none`` removes its browser; ""
+        gives the choice back to the selected one. The page its tab is on opens again in the new browser; the old tab
+        stays open. The worker's browser tools follow at its next launch (``restart_required``). It ends a failure
+        reported on that browser. Returns the choice. Raises, with nothing changed, ``ValueError`` for a browser this
+        session cannot use and ``RuntimeError`` for one that did not open the page."""
+        from flow_sdk.builtin.agentic_process.browser_choice import (  # noqa: PLC0415
+            NO_BROWSER,
+            keep_choice,
+            known_browser,
+            launch_for,
+        )
+        from flow_sdk.builtin.agentic_process.system_prompt import no_browser  # noqa: PLC0415
         from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
         from flow_sdk.core import agent_browser, browser_drivers, browser_tabs  # noqa: PLC0415
 
         chosen = await asyncio.to_thread(known_browser, browser, unlisted=True)  # reads this machine's saved names
+        removed = chosen == NO_BROWSER
+        order = {"browser": chosen, "browser_source": "user"}
+        launch = await asyncio.to_thread(launch_for, self.worker_type, order, control=True)
+        if chosen and not removed and not launch.browser:
+            raise ValueError(no_browser(launch)[0])
         async with browser_tabs.one_at_a_time(str(self.typeid)):
-            tab = await BrowserTab.get_by_id(self.browser_tab) if self.browser_tab else None
-            leaves = tab is not None and tab.browser != chosen
-            if leaves:
-                if not await asyncio.to_thread(agent_browser.gone, tab.driver, {tab.target}):
-                    row = await asyncio.to_thread(browsers.get_browser, tab.browser)
-                    raise ValueError(f"This session holds a tab in {row.name if row else tab.browser}, so it stays "
-                                     "there. Remove its tab to change its browser.")
-                await self._hold(None)  # closed in the browser itself
-            if keep_choice(self, chosen, "user") or leaves:
-                await self.save()
-            if leaves:
-                await browser_tabs.terminate(tab)
-        if chosen:
+            tab = row = await BrowserTab.get_by_id(self.browser_tab) if self.browser_tab else None
+            if tab and tab.target and await asyncio.to_thread(agent_browser.gone, tab.driver, {tab.target}):
+                await browser_tabs.terminate(tab)  # closed in the browser itself: no page to open again
+                row = None
+            elif tab and tab.browser != launch.browser:
+                row = await browser_tabs.reopen(tab, launch.browser) if launch.browser else None
+            keep_choice(self, chosen, "user")
+            if tab or removed:
+                await self._hold(row)
+            await self.save()
+        if chosen and not removed:
             await asyncio.to_thread(browser_drivers.report_error, chosen, "")
         return chosen
 
@@ -7365,6 +7375,8 @@ class AgenticProcess(Entity):
             mcp_snapshot as _mcp_snapshot,
         )
 
+        from flow_sdk.builtin.agentic_process.browser_choice import unapplied  # noqa: PLC0415
+
         hook_snapshot = {}
         # Vendor-neutral by construction, so no driver seam: attaching or
         # detaching must move the hash on every harness identically.
@@ -7388,6 +7400,7 @@ class AgenticProcess(Entity):
             # Baked into the worker's spawn env, so a live worker keeps spending the endpoint it
             # started with until it is restarted -- same contract as mcp_servers above.
             "llm_endpoint_typeid": self.llm_endpoint_typeid,
+            "browser": unapplied(self),
         }
 
     def _restart_snapshot_payload(self) -> dict[str, Any]:

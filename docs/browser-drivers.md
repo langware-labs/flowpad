@@ -54,7 +54,7 @@ One rule, `browser_choice.decide`, read at every launch. A choice is a browser's
 
 | Source | Who decided | Where it is kept |
 |---|---|---|
-| `user` | the person ordered it for this session (`flow browser select`, a click in the menu inside a session) | `context_data["browser"]`, `browser_source: user` |
+| `user` | the person ordered it for this session (`flow browser select`, a click in the menu inside a session, the session's [browser line](#a-sessions-tab)); `none` = they removed its browser | `context_data["browser"]`, `browser_source: user` |
 | `launch` | the launch context named it: a message channel read through a page names its own | `context_data["browser"]`, `browser_source: launch` |
 | `tab` | the session was given a tab there before anything else named one ([A session's tab](#a-sessions-tab)) | `context_data["browser"]`, `browser_source: tab` |
 | `selected` | the one browser selected on this computer | `preferences.browser.selected` |
@@ -64,7 +64,7 @@ One rule, `browser_choice.decide`, read at every launch. A choice is a browser's
   selected browser never moves a session to another browser.
 - **Nothing falls back to another browser.** A browser that is gone from this machine, is not set
   up, or that the session's worker cannot use gives `none` with a `reason` (`nothing_selected`,
-  `not_on_this_computer`, `setup_required`, `worker_cannot_use`). Such a session gets no browser
+  `not_on_this_computer`, `setup_required`, `worker_cannot_use`, `removed`). Such a session gets no browser
   switch and no browser MCP server, and nothing is pinned, so its next launch decides again.
 - A browser no list shows may be named only by `user`, `launch` or `tab`.
 
@@ -153,16 +153,24 @@ session's browser and its tabs, each with who holds it (`GET …/agentic_process
   tab re-attaches Playwright MCP through `one_tab_cdp` on the next call; an empty file answers "no tab"; no file
   (a session never given a tab) keeps the whole browser, as before. A channel's run writes the same file.
 - `AgenticProcess(browser_tab=tab.id)` takes the tab on the session's first save, as `use_tab` would.
-- A session that holds a tab stays in that tab's browser, even when this computer's selected browser changes, and
-  `flow browser select` to another one is refused: remove the tab first. The session then still stays there until the
-  person orders another browser for it.
+- A session that holds a tab stays in that tab's browser, even when this computer's selected browser changes. Only an
+  order for that session moves it (`AgenticProcess.choose_browser`: the card, the footer menu, `flow browser select`):
+  - The page its tab is on opens in the new browser at once — in the session's own tab when that page is still open
+    there — and the old tab stays open. A browser of the person's own opens it in their window; its `BrowserTab` row
+    only records the owner, and the worker works in a tab it opens itself.
+  - `none` removes the browser: the session has none, and gets no tab, until the person picks one again.
+  - A worker's browser tools are fixed when it starts, so a running terminal session needs a restart: `restart_required`
+    (field `browser`) is on until then, and goes off when the browser it started with is picked again
+    (`browser_choice.unapplied`). A chat session's next turn has the new browser.
+  - Refused, with nothing changed: a browser this session cannot use, or one that did not open the page.
 - Refused: a tab another owner holds (a channel's), a tab in another browser than the session's, a tab that is not
   open any more, and a new tab for a session that has no browser (one it cannot use is never replaced by another).
 - A tab that is released, or closed in the browser itself (a browser restart closes them all), leaves the session with
   no tab: its tools answer that the tab is closed, and its card shows `No tab`. A deleted session closes the tabs it held.
-- The session's tab card shows it (`SessionTabLine`, the same `BrowserLineView` as a channel's line): the
-  browser, `No tab` / `<site> · Opening the tab` / `<site> · Ready` / `Not running`. The site is a link that shows
-  the tab; a button (Add tab, Open) is there only when there is no tab to show.
+- The session's tab card, and the globe under its terminal, show it (`SessionTabLine`, the same `BrowserLineView` as a
+  channel's line): the browser, `No tab` / `<site> · Opening the tab` / `<site> · Ready` / `Not running`. The site is a
+  link that shows the tab; a button is there only when something is left to do (Add tab, Open, Restart, Pick browser).
+  A click on the name lists the browsers its worker can use, Remove the browser, and the browser's tabs.
 
 A session's browser server starts Flowpad's own browser when it finds it down. Each of these servers is a process of
 its own, so one of them starts it (`start.lock` in the driver's folder) and the others use that window.
@@ -209,7 +217,7 @@ decided it, or why there is none). Python code reads the list through `flow_sdk.
 | Command | What it does |
 |---|---|
 | `flow browser use <browser>` | select the browser this computer's sessions use |
-| `flow browser select <browser>` | the person's order for this session; it applies at its next launch |
+| `flow browser select <browser\|none>` | the person's order for this session: its tab's page opens there now, its tools follow at its next launch |
 | `flow browser setup [<browser>]` | open a browser on its setup page; with no id, the one used last that is not set up |
 | `flow browser verify` | print the page that tells which browser a tab is in, for this session |
 | `flow browser error <browser> <message>` | report a failing browser: its row shows the message until the browser is selected again or proven |

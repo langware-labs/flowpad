@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { Check, Globe } from 'lucide-react';
 import { cn } from '@src/lib/utils';
 import { type BrowserDot, DOT_CLASS } from './channel-browser';
@@ -6,6 +6,8 @@ import { type BrowserDot, DOT_CLASS } from './channel-browser';
 export interface BrowserLineOption {
   id: string;
   name: string;
+  /** What it is one of ("Browser", "Tab"): said once, above the first of them. */
+  group?: string;
   /** The current one: checked. */
   on?: boolean;
   /** Not pickable (another owner's tab): greyed, no click. */
@@ -95,6 +97,7 @@ export function BrowserLineView({
             type="button"
             onClick={button.run}
             disabled={busy}
+            title={button.title}
             className="shrink-0 rounded-md border border-border px-2 py-0.5 text-[11px] hover:bg-accent disabled:opacity-60"
             data-testid={`${testId}-action`}
           >
@@ -103,26 +106,35 @@ export function BrowserLineView({
         )}
       </div>
       {options && (
-        <div className="mt-1 rounded-md border border-border bg-popover py-1" data-testid={`${testId}-list`}>
-          {options.map((o) => (
-            <button
-              key={o.id}
-              type="button"
-              disabled={o.off}
-              onClick={o.pick}
-              className={cn(
-                'flex w-full items-start gap-1.5 px-2 py-1 text-start text-[12px] leading-snug hover:bg-accent',
-                o.off && 'opacity-60 hover:bg-transparent',
+        <div
+          className="mt-1 max-h-72 overflow-y-auto rounded-md border border-border bg-popover py-1"
+          data-testid={`${testId}-list`}
+        >
+          {options.map((o, i) => (
+            <Fragment key={o.id}>
+              {o.group && o.group !== options[i - 1]?.group && (
+                <div className={cn('px-2 pb-0.5 pt-1 text-muted-foreground', i > 0 && 'mt-1 border-t border-border')}>
+                  {o.group}
+                </div>
               )}
-              data-testid={`${testId}-option`}
-              data-option={o.id}
-            >
-              <Check
-                className={cn('mt-0.5 size-3.5 shrink-0', o.on ? 'opacity-100' : 'opacity-0')}
-                aria-hidden="true"
-              />
-              <span className="min-w-0 break-words">{o.name}</span>
-            </button>
+              <button
+                type="button"
+                disabled={o.off}
+                onClick={o.pick}
+                className={cn(
+                  'flex w-full items-start gap-1.5 px-2 py-1 text-start text-[12px] leading-snug hover:bg-accent',
+                  o.off && 'opacity-60 hover:bg-transparent',
+                )}
+                data-testid={`${testId}-option`}
+                data-option={o.id}
+              >
+                <Check
+                  className={cn('mt-0.5 size-3.5 shrink-0', o.on ? 'opacity-100' : 'opacity-0')}
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 break-words">{o.name}</span>
+              </button>
+            </Fragment>
           ))}
         </div>
       )}

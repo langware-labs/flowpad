@@ -238,17 +238,19 @@ async def test_a_session_and_its_tab_never_disagree(managed, site, monkeypatch):
 
 
 @pytest.mark.long  # ~1s: starts a real browser
-async def test_a_session_with_a_tab_stays_in_its_browser_when_the_selected_one_changes(managed, site, monkeypatch):
-    """A tab given before any launch: the computer's selection no longer moves the session. Nor does an order for it,
-    until it has no tab or its tab was closed in the browser itself."""
+async def test_a_session_with_a_tab_moves_only_when_it_is_ordered_and_its_page_goes_along(managed, site, monkeypatch):
+    """The computer's selection does not move a session that has a tab. An order for it does: the page opens in the
+    new browser, the old tab stays open. Removed, it has no browser; a browser it cannot use changes nothing."""
     from flow_sdk.builtin.agentic_process import browser_choice as bc
     from flow_sdk.builtin.agentic_process.agentic_process import AgenticProcess
     from flow_sdk.builtin.browser_tab import BrowserTab
     from flow_sdk.builtin.project import Project
-    from flow_sdk.core import browser_tabs
+    from flow_sdk.core import browser_drivers, browser_tabs
     from flow_sdk.schema.data_spec.browser_driver_spec import BrowserSpec
 
     here, other = "canary:chrome_debug-default", "chrome:Profile 2"
+    opened = []
+    monkeypatch.setattr(browser_drivers, "open_browser", lambda *a: opened.append(a))
     machine = [BrowserSpec(app="canary", profile="chrome_debug-default", name="Chrome debug", driver="chrome_debug"),
                BrowserSpec(app="chrome", profile="Profile 2", name="Work", driver="extension")]
     selected = [here]
@@ -264,25 +266,50 @@ async def test_a_session_with_a_tab_stays_in_its_browser_when_the_selected_one_c
 
     async def now():
         saved = await AgenticProcess.get_by_id(process.id)
-        return await saved.session_browser(), saved.browser_tab
+        row = await BrowserTab.get_by_id(saved.browser_tab) if saved.browser_tab else None
+        return await saved.session_browser(), row and (row.browser, row.url), browser_tabs.tab_file(saved).read_text()
 
-    tab = await process.use_tab(new=f"{site}/tab")
+    page = f"{site}/tab"
+    tab = await process.use_tab(new=page)
     selected[0] = other
-    assert await now() == (here, tab.id)
-    for browser in ("", other):
-        assert "holds a tab in Chrome debug" in (await order(browser)).message
-    assert await now() == (here, tab.id)
+    assert await now() == (here, (here, page), tab.target)
 
-    await process.use_tab(None)
+    assert "`chrome:Gone` is not a browser on this computer" in (await order("chrome:Gone")).message
+    assert await now() == (here, (here, page), tab.target)
+
+    await order(other)  # the person's own browser: its window opens the page, no target is known
+    assert await now() == (other, (other, page), "") and opened == [(other, page)]
+    assert tab.target in {p["id"] for p in agent_browser._pages(managed)}
+
+    await order(here)  # back: its page is still open there, so no second one
+    assert await now() == (here, (here, page), tab.target)
+    assert _hosts(managed).count(browser_tabs.host_of(site)) == 1
+
     await order(other)
-    assert await now() == (other, None)
+    assert browser_tabs._close(managed, tab.target)
+    await order(here)  # closed meanwhile: opened again
+    browser, held, target = await now()
+    assert (browser, held) == (here, (here, page)) and target in {p["id"] for p in agent_browser._pages(managed)}
+
+    await order("")  # back to the selected one: the page goes there, and the session stays with it
+    selected[0] = here
+    assert (await now())[:2] == (other, (other, page))
+
+    await order(bc.NO_BROWSER)
+    assert await now() == ("", None, "")
+    process = await AgenticProcess.get_by_id(process.id)
+    with pytest.raises(ValueError, match="no browser"):
+        await process.use_tab(new=page)
+    with pytest.raises(ValueError, match="not in this session's browser"):
+        await process.use_tab(tab)
 
     await order(here)
     process = await AgenticProcess.get_by_id(process.id)
     by_hand = await process.use_tab(new=f"{site}/hand")
     assert browser_tabs._close(managed, by_hand.target)
-    await order(other)
-    assert await now() == (other, None)
+    opened.clear()
+    await order(other)  # closed in the browser itself: nothing to open again
+    assert await now() == (other, None, "") and not opened
     assert await BrowserTab.get_by_id(by_hand.id) is None
 
 

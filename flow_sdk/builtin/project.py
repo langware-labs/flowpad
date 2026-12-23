@@ -868,7 +868,7 @@ class Project(SetupSkippable, Entity):
         worker_type = process.worker_type if process is not None else await resolve_default_worker_type()
         data = (process.context_data or {}) if process is not None else {}
 
-        def _probe() -> tuple[Any, dict | None, list, str]:
+        def _probe() -> tuple[Any, ...]:
             scan = browser_choice.machine_scan()
             selected = browser_choice.selected_browser()
             control = browser_choice.browser_control()
@@ -894,9 +894,9 @@ class Project(SetupSkippable, Entity):
             rows.sort(key=lambda b: (b.id != selected, not b.pickable))
             # The pages a browser of Flowpad's own has open (its card's "Tabs"); a person's own profile has none listed.
             tabs = {b.id: t for b in rows if (t := browser_drivers.open_tabs(b.id)) is not None}
-            return launch, last_use, rows, selected, tabs, control
+            return launch, last_use, rows, selected, tabs, control, browser_choice.choices_for(worker_type, found)
 
-        launch, last_use, rows, selected, tabs, control = await asyncio.to_thread(_probe)
+        launch, last_use, rows, selected, tabs, control, choices = await asyncio.to_thread(_probe)
         return ApiSuccessResponse(
             data={
                 "selected": selected,
@@ -905,6 +905,8 @@ class Project(SetupSkippable, Entity):
                 "session": launch.model_dump(mode="json"),
                 # One per browser profile: what the menu lists and `flow browser list` prints.
                 "browsers": [b.model_dump(mode="json") for b in rows],
+                # Those the session can be moved to: within its worker's reach.
+                "choices": choices,
                 "tabs": tabs,
                 "last_use": last_use,
             }
@@ -921,7 +923,7 @@ class Project(SetupSkippable, Entity):
             return ApiFailResponse(message=f"no session {process_id!r}", status_code=404)
         try:
             chosen = await process.choose_browser(browser)
-        except ValueError as exc:
+        except (ValueError, RuntimeError) as exc:
             return ApiFailResponse(message=str(exc), status_code=400)
         return ApiSuccessResponse(data={"browser": chosen, "applies": "next launch"})
 

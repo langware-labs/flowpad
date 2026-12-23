@@ -178,6 +178,8 @@ function NoBrowser({ session }: { session: SessionBrowserLaunch }) {
       return <Trans>Browser control is off. Sessions get no browser and no browser instructions.</Trans>;
     case 'not_on_this_computer':
       return <Trans>{name} is not on this computer. Select another browser.</Trans>;
+    case 'removed':
+      return <Trans>The browser was removed from this session. Select one to give it back.</Trans>;
     default:
       return <Trans>No browser is selected. Set one up and the agent will use it.</Trans>;
   }
@@ -416,8 +418,8 @@ export function BrowserChip() {
     await attempt(t`Could not change the browser`, work);
     await refresh();
   };
-  // The person's choice: this computer's selected browser, and the open session's own with it (refused, with
-  // the reason, while that session holds a tab in another one).
+  // The person's choice: this computer's selected browser, and the open session's own with it (its tab's page
+  // opens there too).
   const pick = (browser: SessionBrowser) =>
     change(async () => {
       await project.setBrowser(browser);
