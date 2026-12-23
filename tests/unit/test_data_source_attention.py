@@ -21,6 +21,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 
 from flow_sdk.builtin.data_driver import DataDriver
 from flow_sdk.builtin.data_source import DataSource, SourceStatus
@@ -73,6 +75,30 @@ class TestRequestPoll:
         assert src.next_poll_at is None
         out = await src.request_poll_action()
         assert out.data["status"] == "due"
+
+    @pytest.mark.asyncio
+    @pytest.mark.timeout(30)  # do not increase timeout without approval
+    async def test_a_refresh_on_an_older_copy_takes_nothing_back_and_a_second_one_writes_nothing(self):
+        """Every view asks on its own copy, and a poll may end between that copy's read and the request's write."""
+        src = await _source()
+        src.schedule_next(NOW)
+        await src.save()
+        first, second = [await DataSource.get_by_id(str(src.id)) for _ in range(2)]
+        src.cursor, src.health = "read up to here", SourceHealth.OK.value
+        await src.save_runtime()
+
+        await first.request_poll_action()
+        stored = await DataSource.get_by_id(str(src.id))
+        assert (stored.next_poll_at, stored.cursor, stored.health) == (None, "read up to here", SourceHealth.OK.value)
+
+        written: list[str] = []
+        record = lambda conn, cursor, statement, *_: written.append(statement)  # noqa: E731
+        event.listen(Engine, "before_cursor_execute", record)
+        try:
+            assert (await second.request_poll_action()).data["status"] == "due"
+        finally:
+            event.remove(Engine, "before_cursor_execute", record)
+        assert not [s for s in written if s.startswith(("BEGIN", "UPDATE"))], "the source was due already"
 
     @pytest.mark.asyncio
     @pytest.mark.timeout(30)  # do not increase timeout without approval

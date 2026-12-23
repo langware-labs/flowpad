@@ -3057,6 +3057,19 @@ class Entity(DBEntity):
         async with record_sync_guard(self.get_type(), self.id):
             return await self._save_in_turn(owner, notify)
 
+    async def save_fields(self: EntityType, values: dict[str, object]) -> "EntityType | None":
+        """Write only these fields of the stored row and announce the row as it then is; None when it is gone.
+
+        In turn with whole saves of the row: one under way holds a copy from before, and would undo them.
+        """
+        from flow_sdk.fs_store.fs_record import record_sync_guard  # noqa: PLC0415
+
+        async with record_sync_guard(self.get_type(), self.id):
+            row, _ = await self._db.update_existing_data_fields(str(self.id), self.get_type(), values)
+            if row is not None:
+                await self._db.after_commit(row.notify_updated)
+            return row
+
     async def _save_in_turn(
         self: EntityType, owner: DBEntity | TypeId | types.NoneType, notify: bool
     ) -> EntityType:

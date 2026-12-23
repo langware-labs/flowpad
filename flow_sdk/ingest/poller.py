@@ -325,13 +325,12 @@ async def _run_poll(source: DataSource, now: datetime, *, trigger: str = "schedu
         # re-picked — and re-crashed — on every tick.
         #
         # Known, deferred: on the attention fast lane this is a second row
-        # write per round (`request_poll_action` already saved the same
-        # reschedule when it armed the lane). Not a correctness problem — the
-        # same value twice — but the fast lane needs a design pass before the
+        # write per round (`request_poll_action` made the source due, this
+        # pushes it out again). The fast lane needs a design pass before the
         # pre-schedule can be skipped for it without losing the crash guard.
         try:
             source.schedule_next(now)
-            await source.save_runtime()
+            await source.save_runtime("next_poll_at")
         except Exception:  # noqa: BLE001
             logger.debug("[ingest] could not pre-schedule %s", source.id, exc_info=True)
 

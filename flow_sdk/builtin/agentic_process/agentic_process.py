@@ -1160,18 +1160,18 @@ class AgenticProcess(Entity):
             nxt = ss.next_status(current, event, pty_mode=bool(self.pty_mode), **facts)
             if nxt == current:
                 return False
-            # One transaction: two transitions that interleave between the status and its
+            # One write: two transitions that interleave between the status and its
             # ``needs_you`` left a finished session out of the list (done, not needing anyone).
-            async with self._db.write_transaction():
-                _row, swapped = await self._db.compare_and_set_data_field(self.id, self.type, "status", current, nxt)
-                if swapped:
-                    await self._db.update_existing_data_fields(
-                        self.id,
-                        self.type,
-                        {"dismissed": False, "needs_you": self._needs_you(nxt, False), "turn_cut": self._turn_cut_after(nxt)},
-                    )
+            _row, swapped = await self._db.compare_and_set_data_field(
+                self.id,
+                self.type,
+                "status",
+                current,
+                nxt,
+                also={"dismissed": False, "needs_you": self._needs_you(nxt, False), "turn_cut": self._turn_cut_after(nxt)},
+            )
             if swapped:
-                self._project_status(nxt, False)  # after the commit: what it starts must not join this transaction
+                self._project_status(nxt, False)
                 if notify:
                     await self.notify_updated()
                 return True
@@ -6820,8 +6820,7 @@ class AgenticProcess(Entity):
             pending["offset"] = path.stat().st_size if path is not None else 0  # the answer lands after this
         except OSError:
             pending["offset"] = 0
-        self.context_data = {**(self.context_data or {}), PENDING_USER_INPUT_KEY: pending}
-        await self.save()
+        await self._note_in_context(PENDING_USER_INPUT_KEY, pending)
         # The hook is the moment it asks: the status says so now, not at the next transcript flush.
         await self.transition(self._asked_event())
 
@@ -6849,13 +6848,21 @@ class AgenticProcess(Entity):
             tasks = [t for t in tasks if t["id"] not in by_person]
         if tasks == self.background_tasks():
             return
-        context = dict(self.context_data or {})
-        context.pop(BACKGROUND_TASKS_KEY, None)
-        if tasks:
-            started_at = context.get(AgenticProcessContextKey.WORKER_STARTED_AT.value)
-            context[BACKGROUND_TASKS_KEY] = {"worker_started_at": started_at, "tasks": tasks}
-        self.context_data = context
-        await self.save()  # notifies: the worker status just changed with no transcript row
+        started_at = (self.context_data or {}).get(AgenticProcessContextKey.WORKER_STARTED_AT.value)
+        # Notifies: the worker status just changed with no transcript row.
+        await self._note_in_context(
+            BACKGROUND_TASKS_KEY, {"worker_started_at": started_at, "tasks": tasks} if tasks else None
+        )
+
+    async def _note_in_context(self, key: str, value: dict | None) -> None:
+        """Write the one ``context_data`` key a hook reported (None removes it) and announce the row as it is then.
+
+        Never a whole-row save: every other field on this copy may be older than the row, and the save
+        keeps the database writer through the record mirror and the search index.
+        """
+        context = {k: v for k, v in (self.context_data or {}).items() if k != key}
+        self.context_data = context if value is None else {**context, key: value}
+        await self.save_fields({f"context_data.{key}": value})
 
     def background_tasks(self) -> list[dict]:
         """The background work the CURRENT worker last reported as still running."""

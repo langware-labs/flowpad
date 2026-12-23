@@ -5,6 +5,7 @@ import logging
 import sqlite3
 import threading
 import time
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
@@ -225,14 +226,25 @@ def _release_parked(fut: asyncio.Future) -> None:
         fut.set_result(None)
 
 
-def _begin_immediate(conn) -> None:
+@contextmanager
+def waits_for_writer_lock():
+    """Around the statement that takes the writer lock: counted in ``writers_waiting`` until it has it or gives up."""
     global _writers_waiting
+    asked_at = time.monotonic()
     with _handoff_lock:
         _writers_waiting += 1
     try:
-        conn.exec_driver_sql("BEGIN IMMEDIATE")
+        yield
     finally:
         _writer_served()
+    wait_ms = (time.monotonic() - asked_at) * 1000
+    if wait_ms > 200:
+        toplog.log("agentic_process.load", "db writer lock waited ms=%.0f by=%s", wait_ms, _writer_label())
+
+
+def _begin_immediate(conn) -> None:
+    with waits_for_writer_lock():
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
 
 
 def _release_handle(handle: sqlite3.Connection) -> None:
@@ -502,15 +514,10 @@ def install_pragmas_and_immediate(engine: AsyncEngine) -> None:
         # run in DBAPI autocommit against a WAL snapshot, never touching the
         # writer lock. Everything else keeps the up-front BEGIN IMMEDIATE.
         if conn.get_execution_options().get(FLOW_WRITER_OPT, True):
-            t_begin = time.monotonic()
             _begin_immediate(conn)
             # Timed only while the tag is on: every write in the app passes here.
-            if not toplog.is_on("agentic_process.load"):
-                return
-            locked_at = conn.info["flow_writer_locked_at"] = time.monotonic()
-            wait_ms = (locked_at - t_begin) * 1000
-            if wait_ms > 200:
-                toplog.log("agentic_process.load", "db writer lock waited ms=%.0f by=%s", wait_ms, _writer_label())
+            if toplog.is_on("agentic_process.load"):
+                conn.info["flow_writer_locked_at"] = time.monotonic()
 
     def _on_release(conn):
         # A connection invalidated mid-transaction (a task cancelled inside a write)

@@ -376,8 +376,10 @@ class DBDriver(Generic[RecordType]):
         field_name: str,
         expected_value: object,
         value: object,
+        *,
+        also: dict[str, object] | None = None,
     ) -> tuple[Optional[RecordType], bool]:
-        """Atomically patch one JSON data field on an existing matching row."""
+        """Atomically patch one JSON data field, and ``also`` with it, on an existing matching row."""
         raise NotImplementedError("compare_and_set_data_field is not implemented")
 
     async def update_existing_data_field(
@@ -397,9 +399,10 @@ class DBDriver(Generic[RecordType]):
         yield
 
     async def update_existing_data_fields(
-        self, entity_id: str, entity_type: str, values: dict[str, object]
+        self, entity_id: str, entity_type: str, values: dict[str, object], *, expected: dict[str, object] | None = None
     ) -> tuple[DBBaseRecord | None, bool]:
-        """Atomically patch fields without creating a missing entity."""
+        """Atomically patch fields, or ``"<dict field>.<key>"``, without creating a missing entity; with
+        ``expected``, only while those fields hold these values."""
         raise NotImplementedError("update_existing_data_fields is not implemented")
 
     def defer_to_commit(self, callback: Callable[[], Awaitable[None]]) -> bool:

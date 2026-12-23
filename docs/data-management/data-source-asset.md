@@ -42,8 +42,8 @@ never a person's message channel. A source saved for Me is no part of any projec
 The file (`DataSourceSpec`) is what a person authors and nothing the engine writes: status,
 health, the cursor, the next poll, discovered identities and inbound access (`allowed_senders`, `open_to_all`,
 PRIVATE: who may drive the source is this machine's business) are row-only (`Persist.FALSE`), and the
-engine saves them with `save_runtime()`, which never touches the file — a re-read of the file leaves
-them as they are. The config is value-free —
+engine saves them with `save_runtime()`, which never touches the file and writes only what differs from
+the row (nothing, when nothing does) — a re-read of the file leaves them as they are. The config is value-free —
 a secret is a credential the driver declares. A folder that arrives by copy, clone or share
 indexes in `setup` ("Received — connect your own account, then press Verify."). One authored here
 is settled by its driver: `setup` when the driver has a check of its own (`verify()`), else `active`

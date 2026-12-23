@@ -131,8 +131,6 @@ _NOT_RUNNING = (SourceStatus.DISABLED.value, SourceStatus.SETUP.value)
 #: made meanwhile is theirs to undo -- every other runtime save keeps it.
 _PERSON_SETS_STATUS: ContextVar[bool] = ContextVar("data_source_person_sets_status", default=False)
 
-#: Set by ``save_runtime``: the one suppressed save whose runtime fields are the news.
-_RUNTIME_WRITE: "ContextVar[bool]" = ContextVar("_data_source_runtime_write", default=False)
 RECEIVED_SETUP_DETAIL = "Received — connect your own account, then press Verify."
 #: Why a source's own Set up cannot start: the setup tree is a project's.
 #: One whose driver only needs a sign-in has its own (``project_setup.start_source_setup``).
@@ -656,32 +654,33 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
             return await context.current_project()
         return None
 
-    async def save_runtime(self) -> None:
+    async def save_runtime(self, *only: str) -> None:
         """Persist what the engine learned while running — never the file.
 
         The poller holds a row for a whole poll, and a person may edit ``data_source.json`` meanwhile:
-        a full save of the stale row would put the old config back. So this re-reads the row, copies
-        only ``RUNTIME_FIELDS`` onto it and saves the database row alone.
+        a full save of the stale row would put the old config back. So this re-reads the row and writes
+        only the ``RUNTIME_FIELDS`` that differ from it, nothing when none does. ``only`` names the ones
+        the caller set: the others on its copy may be older than the row.
         """
         if not self.exist_in_db:
             await self.save()
             return
-        token, runtime = _SUPPRESS_STORE.set(True), _RUNTIME_WRITE.set(True)
-        try:
-            fresh = await type(self).get_by_id(str(self.id))
-            if fresh is None:
+        from flow_sdk.fs_store.fs_record import record_sync_guard  # noqa: PLC0415
+
+        async with record_sync_guard(self.type, self.id):  # behind a save under way: it may be a person's pause
+            stored = await type(self).get_by_id(str(self.id))
+            if stored is None:
                 return
+            changed = {name for name in only or RUNTIME_FIELDS if getattr(stored, name) != getattr(self, name)}
             # A person paused it while the engine held the row: the pause is theirs, never undone by a read ending.
-            paused = fresh.status == "disabled" and self.status != "disabled" and not _PERSON_SETS_STATUS.get()
-            moved = fresh.status != self.status and not paused
-            for name in RUNTIME_FIELDS:
-                if not (paused and name == "status"):
-                    setattr(fresh, name, getattr(self, name))
-            await fresh.save()
-        finally:
-            _RUNTIME_WRITE.reset(runtime)
-            _SUPPRESS_STORE.reset(token)
-        if moved and _on_status_moved:
+            if stored.status == "disabled" and not _PERSON_SETS_STATUS.get():
+                changed.discard("status")
+            if not changed:
+                return
+            row = await self.save_fields(
+                self.model_dump(mode="json", include=changed, context={"skip_api_serializer": True})
+            )
+        if row is not None and "status" in changed and _on_status_moved:
             # What was checked against the old status (a project's load verdict, ``core/setup/load``) forgets it.
             project = await self.setup_project()
             if project is not None:
@@ -958,7 +957,7 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
             )
         if self.next_poll_at is not None:
             self.next_poll_at = None
-            await self.save_runtime()
+            await self.save_runtime("next_poll_at")
         cadence = self.note_attention()
         return ApiSuccessResponse(
             data={
@@ -1180,8 +1179,8 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
 
             self.owner = await owner_of(self)
         if _SUPPRESS_STORE.get():
-            # A row written WITHOUT writing its file: the indexer reading a data_source.json, a share
-            # being received, or ``save_runtime``. A file holds no status, so whatever a first read
+            # A row written WITHOUT writing its file: the indexer reading a data_source.json, or a share
+            # being received. A file holds no status, so whatever a first read
             # carries (the indexer stamps ``active``) is not a decision — the owner it names is.
             if not self.exist_in_db:
                 if await self._authored_here(names_owner):
@@ -1200,7 +1199,7 @@ class DataSource(SourceSetupSteps, SourceMessaging, SourceRouting, SetupSkippabl
                     self.status = SourceStatus.SETUP.value
                     self.setup_detail = RECEIVED_SETUP_DETAIL
                     self.config = self._shared_config()
-            elif not _RUNTIME_WRITE.get():
+            else:
                 # A re-read file carries no runtime facts, only the indexer's defaults: keep the row's.
                 stored = await type(self).get_by_id(str(self.id))
                 for name in RUNTIME_FIELDS if stored is not None else ():

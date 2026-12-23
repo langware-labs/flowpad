@@ -33,6 +33,9 @@ per-method `commit()` instead of one transaction per request, and
   `_session_ctx(write=False)`, which draws from a reader session factory
   (`FLOW_WRITER_OPT=False` execution option) whose `begin` listener emits
   no `BEGIN` at all — a WAL snapshot read, not `BEGIN IMMEDIATE`.
+- **A patch of one row is one statement, not a transaction**:
+  `update_existing_data_fields` (and `compare_and_set_data_field`) runs a
+  single `UPDATE` in autocommit — see "One-statement writes" below.
 - **Driver methods share a single session via `_session_ctx()`**: a
   contextvar-backed helper in `SQLiteDBDriver` that yields a request
   session if one exists, an outer standalone session if nested in the
@@ -165,6 +168,18 @@ loop, leaving the WAL writer lock held by an orphan worker thread) no
 longer blocks it — the part that stayed unwired is the per-request
 transaction binding in the middleware, not the `begin`-listener itself
 (see next section).
+
+### One-statement writes
+
+A transaction holds the writer lock across every hop between the connection's
+thread and the event loop, so a late loop multiplies it: a whole-row `save()`
+that changed one key once kept every other writer out for 12 s. A fact that a
+hook or the engine notes on a row others write too goes through
+`Entity.save_fields` (`update_existing_data_fields` in the driver) instead:
+SQLite takes the lock, patches the named fields (or one key of a dict field,
+`"context_data.<key>"`) and lets go inside that one statement. It never
+upserts, and what the caller's copy holds in its other fields is not written.
+Inside a caller's transaction it joins it.
 
 ## Per-request transaction (scaffolded but disabled)
 
