@@ -128,10 +128,24 @@ describe('the Share dialog grants a hub role', () => {
   });
 
   it("2 share — alice invites bob from the agent page's Share dialog", async () => {
-    const { page, feUrl } = alicePage;
-    await page.goto(`${feUrl}/dock/assets/editor/agent/typeid/agent-${agentId}?viewMode=advanced`, {
-      waitUntil: 'domcontentloaded',
-    });
+    const { page } = alicePage;
+    // `openInstancePage` already booted the Vite SPA and waited for `window.navigation` in `beforeAll`.
+    // Navigate client-side through `openDock` instead of `page.goto()` so we don't tear down the
+    // mounted app and reload ~1,800 unbundled Vite dev modules inside the 30s test budget.
+    await page.evaluate((id) => {
+      const nav = (
+        window as unknown as {
+          navigation: {
+            openDock: (pointer: { viewType: string; pointer: string; options?: Record<string, string> }) => void;
+          };
+        }
+      ).navigation;
+      nav.openDock({
+        viewType: 'assets',
+        pointer: `editor/agent/typeid/agent-${id}`,
+        options: { viewMode: 'advanced' },
+      });
+    }, agentId);
     const menu = page.getByTestId('agent-more-menu');
     await menu.waitFor({ state: 'visible', timeout: adjusted(20_000) });
     await menu.click();
@@ -149,15 +163,18 @@ describe('the Share dialog grants a hub role', () => {
     await contact.press('Enter');
 
     await dialog.getByTestId('share-agent-submit').click();
-    // Granted, bob is listed in the dialog; a failure names the address instead.
+    // Granted, bob is listed in the dialog; a failure renders [role="alert"] naming the address.
+    // Race the two so an inline error surfaces immediately instead of burning the 25s wait into a 30s timeout.
     const listed = dialog.getByTestId('share-agent-members').getByTitle(bob.email);
-    await listed.waitFor({ state: 'visible', timeout: adjusted(25_000) }).catch(async () => {
-      const alert = await dialog
-        .getByRole('alert')
-        .textContent()
-        .catch(() => '');
-      throw new Error(`bob was not added: ${alert || '(no error shown)'}`);
-    });
+    const alert = dialog.getByRole('alert');
+    await listed
+      .or(alert)
+      .waitFor({ state: 'visible', timeout: adjusted(25_000) })
+      .catch(() => undefined);
+    if (!(await listed.isVisible())) {
+      const text = await alert.textContent().catch(() => '');
+      throw new Error(`bob was not added: ${text || '(no error shown)'}`);
+    }
   });
 
   it('3 allow — bob reads the same agent on the hub, as reader', async () => {
