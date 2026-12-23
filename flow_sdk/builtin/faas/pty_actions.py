@@ -93,8 +93,7 @@ class _PtyOutbox:
         asyncio.get_running_loop().create_task(pty_registry.on_ws_disconnect(self.connection_id, reason=why))
 _PTY_EVICT_COUNT = 10
 
-#: Active background cap-eviction teardown tasks (strongly referenced by
-#: ``create_detached_task``; tracked here so unit tests can drain them cleanly).
+#: Running cap-eviction teardowns, kept so unit tests can await them.
 _cap_evict_tasks: set[asyncio.Task] = set()
 
 
