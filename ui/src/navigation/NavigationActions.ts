@@ -276,8 +276,8 @@ export class NavigationActions {
    * The destination of an in-flight `openDock` / `commitPointer` navigation,
    * or `null` once the browser URL has moved or no navigation is pending.
    * Updated synchronously before `navigate()` runs, so readers reacting to
-   * urgent store updates (before React Router's `startTransition` commits
-   * `useNavigation().location`) still see that a leave is already underway.
+   * store updates (before React Router delivers `useNavigation().location`,
+   * a frame late: `skipSubFrameLoading`) still see that a leave is already underway.
    */
   get pendingDock(): DockPointer | null {
     NavigationActions.clearCommittedPendingNavigation();

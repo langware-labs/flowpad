@@ -1,7 +1,7 @@
 /**
- * After saving a new message rule, React Router v7 updates the URL before its
- * startTransition commits the swap from `creating=message` to `trigger=<id>`.
- * While the unsaved form is still mounted during that transition, Try and Save
+ * After saving a new message rule, React Router v7 updates the URL before React
+ * commits the swap from `creating=message` to `trigger=<id>`.
+ * While the unsaved form is still mounted, Try and Save
  * must stay locked so clicking Try cannot fire a duplicate create instead of
  * waiting for the saved rule's page to mount and call `decideOnRecent`.
  */
@@ -129,7 +129,7 @@ describe('MessageRulePage — Save→Try transition lock', () => {
       expect((screen.getByTestId('message-rule-try-run') as HTMLButtonElement).disabled).toBe(true);
     });
 
-    // Resolve create: openDock fires, but React Router's startTransition has not committed yet
+    // Resolve create: openDock fires, but the saved rule's route has not committed yet
     // so the isNew MessageRulePage remains mounted with triggerId === null.
     resolveCreate(savedRule);
     await waitFor(() => expect(nav.openDock).toHaveBeenCalledTimes(1));

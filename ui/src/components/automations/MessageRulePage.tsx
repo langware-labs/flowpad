@@ -95,8 +95,8 @@ export function MessageRulePage({ route }: { route: AutomationsRoute }) {
   const { automation } = useAutomation(triggerId, { poll: false });
   const triggerQuery = useAutomationTrigger(triggerId);
   const save = useSaveAutomation();
-  // Lock an isNew form from save start until the router transition unmounts it for the saved rule's route,
-  // so clicking Try or Save during React Router's startTransition gap cannot create a duplicate rule.
+  // Lock an isNew form from save start until the saved rule's route replaces it: the address changes first,
+  // and clicking Try or Save before the page does cannot create a duplicate rule.
   const createLockedRef = useRef(false);
   const createdIdRef = useRef<string | null>(null);
   const saveLocked = save.isPending || (isNew && save.isSuccess);

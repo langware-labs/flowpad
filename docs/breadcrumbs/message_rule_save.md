@@ -4,7 +4,7 @@ title: Message rule Save→Try transition lock
 tags:
 - breadcrumb.test.message_rule_save.rules
 description: Lock Try and Save on an isNew MessageRulePage from save start until the
-  saved rule route mounts so clicking Try during React Router's startTransition never
+  saved rule route mounts so clicking Try while that route is still loading never
   creates a duplicate trigger
 ---
 # Message rule Save→Try transition lock
@@ -27,7 +27,7 @@ When a user saves a brand-new message rule (`?creating=message`), the form creat
 
 - `ui/src/components/automations/AutomationsView.tsx:25` keys `<AutomationPage key={route.trigger ?? \`new-${route.creating}\`} route={route} />`, so navigating from `creating=message` to `trigger=<id>` unmounts the `isNew` `MessageRulePage` and mounts a fresh instance for `<id>`.
 - `ui/src/components/automations/MessageRulePage.tsx:187-216` (`doSave`) calls `save.mutateAsync({ triggerId, fields })` (backed by `useSaveAutomation` in `ui/src/hooks/automations/useAutomations.ts:226-242`) and then `navigation.openDock(DockPointer.forAutomations({ trigger: saved.id }))`.
-- React Router v7 calls `history.pushState` synchronously (updating `window.location` to `?trigger=<id>`) while deferring `setStateImpl(newState)` inside `React.startTransition(...)`. Under urgent updates (such as incoming WS sync events or CPU load), the `isNew` `MessageRulePage` (`triggerId === null`, `data-automation-id="new"`) stays mounted after the URL has already changed.
+- React Router v7 calls `history.pushState` synchronously (updating `window.location` to `?trigger=<id>`) and renders the new route in a later React commit. The app renders its router with `unstable_useTransitions={false}` (`ui/src/main.tsx`), so that commit is no longer a `React.startTransition` that urgent updates can overtake for hundreds of milliseconds, as it was when this was proven; the gap is short, not gone. Until it commits, the `isNew` `MessageRulePage` (`triggerId === null`, `data-automation-id="new"`) stays mounted after the URL has already changed.
 - `ui/src/components/automations/MessageRulePage.tsx:237-241` (`doTry`) runs `if (triggerId && !dirty) return void tries.refetch(); await doSave();`.
 
 ## Invariants
@@ -38,5 +38,5 @@ When a user saves a brand-new message rule (`?creating=message`), the form creat
 
 ## Failure modes
 
-- Leaving `message-rule-try-run` enabled while `save.isPending` or `isNew && save.isSuccess` lets a click (human or Playwright right after `toHaveURL(/\/dock\/automations\?trigger=/)`) hit the still-mounted `isNew` page during React Router's `startTransition` window.
+- Leaving `message-rule-try-run` enabled while `save.isPending` or `isNew && save.isSuccess` lets a click (human or Playwright right after `toHaveURL(/\/dock\/automations\?trigger=/)`) hit the still-mounted `isNew` page before the saved rule's route has committed.
 - `doTry()` sees `triggerId === null`, skips `tries.refetch()` (`0x GET /api/v1/graph/trigger/<id>/decide_on_recent`), and calls `doSave()` a second time (`2x POST /api/v1/graph/trigger/create`), producing a duplicate rule and leaving the Try list empty (`expect(rows.first()).toBeVisible()` times out in `ui/tests/manual_regression/automations/stream_inbox_automations.md.ts:215`).

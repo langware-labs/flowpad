@@ -240,8 +240,8 @@ export const UnifiedTabStrip: React.FC<UnifiedTabStripProps> = ({ scope = 'proje
   // Skip when a navigation away from `prev` is already in flight — e.g. `enterVibeWithDoc`
   // navigating to the hosted doc and immediately closing the old standalone tab before
   // `loadAgentApp` commits (or `handleClose` navigating before closing). Check both
-  // React Router's `pendingActiveKey` and `navigation.pendingDock` because React Router v7
-  // wraps `useNavigation()` updates in `startTransition`, so urgent `tabManager` updates
+  // React Router's `pendingActiveKey` and `navigation.pendingDock` because the router's
+  // `loading` state arrives a frame late (`skipSubFrameLoading`), so a `tabManager` update
   // can render while `routerNavigation.state` is still `idle`.
   const shownBefore = useRef<string | null>(null);
   useEffect(() => {

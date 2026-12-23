@@ -26,7 +26,7 @@ Clicking any navigation link inside the agent schedules modal (`agent-schedules-
 
 - `ui/src/components/agent-resources/AgentSchedulesSection.tsx` (`AgentSchedulesSection`): owns local modal state `const [adding, setAdding] = useState(false)` and renders `<Dialog open onOpenChange={setAdding}>` (`data-testid="agent-schedules-dialog"`) wrapping the lazily loaded `AgentScheduleSection`. Passes `onNavigate={() => setAdding(false)}` into `AgentScheduleSection`.
 - `ui/src/components/assets/editor/agent-profile/AgentScheduleSection.tsx` (`AgentScheduleSection`, `openRuns`, `openTrigger`): accepts optional `onNavigate?: () => void`. Both `openRuns` (`DockPointer.forProcessRuns({ trigger_id })`) and `openTrigger` (`DockPointer.forAutomations({ trigger })`) invoke `onNavigate?.()` alongside `navigation.openDock(...)`.
-- `ui/src/navigation/NavigatorSlot.tsx` (`NavigatorSlot`): mounts `AssetsNavigatorSwitch` (which hosts `AgentSchedulesSection`) for `ViewType.ASSETS` / `ViewType.PROJECT` and unmounts it for `ViewType.PROCESS_RUNS` only after React commits the lazy target view's `startTransition` render — NOT synchronously when `history.pushState` updates the URL.
+- `ui/src/navigation/NavigatorSlot.tsx` (`NavigatorSlot`): mounts `AssetsNavigatorSwitch` (which hosts `AgentSchedulesSection`) for `ViewType.ASSETS` / `ViewType.PROJECT` and unmounts it for `ViewType.PROCESS_RUNS` only after React commits the target view's render — NOT synchronously when `history.pushState` updates the URL.
 
 ## Invariants
 
