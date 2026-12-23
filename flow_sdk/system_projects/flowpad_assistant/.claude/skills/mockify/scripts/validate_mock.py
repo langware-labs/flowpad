@@ -43,7 +43,8 @@ SHOWN = "(id) => { const s = document.querySelector(`[data-screen=\"${CSS.escape
 SCREEN = """(id) => {
   const s = document.querySelector(`[data-screen="${CSS.escape(id)}"]`);
   if (!s) return null;
-  return { text: s.innerText.replace(/\\s+/g, ' ').trim(), els: s.getElementsByTagName('*').length,
+  return { text: s.innerText.replace(/\\s+/g, ' ').trim(),
+           picked: [...s.querySelectorAll('[aria-checked="true"], [aria-selected="true"], [aria-pressed="true"]')].map((e) => e.innerText.trim()).join('|'), els: s.getElementsByTagName('*').length,
            error: [...s.querySelectorAll('[data-mockify-error]')].map((e) => e.textContent),
            buttons: [...s.querySelectorAll('[data-button]')].map((e) => e.dataset.button),
            tbuttons: [...s.querySelectorAll('template')].flatMap((t) => [...t.content.querySelectorAll('[data-button]')].map((e) => e.dataset.button)) };
@@ -207,7 +208,7 @@ def main() -> None:
                 return str(e).splitlines()[0]
             return ""
 
-        seen: dict[str, str] = {}   # screen text → the first screen with it
+        seen: dict[tuple, str] = {}   # screen text and what is picked on it → the first screen with them
         for screen in screens:
             if screen["id"] not in only:
                 continue
@@ -218,9 +219,10 @@ def main() -> None:
             info = page.evaluate(SCREEN, sid)
             if info["els"] < 3 and not info["text"]:
                 bad.append("the screen is empty")
-            if info["text"] in seen:
-                bad.append(f'same screen as "{seen[info["text"]]}" — nothing on it changed')
-            seen.setdefault(info["text"], sid)
+            look = (info["text"], info["picked"])
+            if look in seen:
+                bad.append(f'same screen as "{seen[look]}" — nothing on it changed')
+            seen.setdefault(look, sid)
             bad += info["error"]
             named = {b["id"] for b in screen.get("buttons") or []}
             bad += [f'data-button="{b}" is on the screen but is not one of its buttons' for b in sorted(set(info["buttons"] + info["tbuttons"]) - named)]
