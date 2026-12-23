@@ -7,7 +7,7 @@ A choice is a browser's id (``<app>:<profile>``), nothing else. Most specific fi
 ``launch``    the launch context named it: a message channel read through a page names its own
 ``tab``       the session was given a tab there before anything else named one (``use_tab``)
 ``selected``  the ONE browser selected on this computer (the footer menu, ``flow browser use``)
-``none``      no browser: the session gets no browser tools, and is told why (``reason``)
+``none``      no browser: the session gets no browser tools, and is told why (``reason``; nothing for ``control_off``)
 ============  ================================================================================
 
 Browser control (:func:`browser_control`, the footer menu's switch) is this computer's on/off for
@@ -146,9 +146,9 @@ def selected_browser() -> str:
 
 def browser_control() -> bool:
     """Browser control is on for this computer (never set = on)."""
-    from flow_sdk.preferences import read_instance_prefs  # noqa: PLC0415
+    from flow_sdk.preferences import read_instance_pref  # noqa: PLC0415
 
-    return read_instance_prefs({PREF_CONTROL: None})[PREF_CONTROL] is not False
+    return read_instance_pref(PREF_CONTROL, True) is not False
 
 
 def set_browser_control(on: bool) -> bool:
@@ -277,13 +277,14 @@ def launch_for(
     data = context_data or {}
     session = data.get("browser")
     chosen = selected_browser() if selected is None else selected
+    on = browser_control() if control is None else control
     if browsers is None:
-        # With no browser asked for there is nothing to look up on this machine.
-        browsers = machine_view(unlisted=True) if browser_id_of(session) or chosen else ()
+        # With no browser asked for (or the selected one switched off) there is nothing to look up on this machine.
+        browsers = machine_view(unlisted=True) if browser_id_of(session) or (chosen and on) else ()
     return decide(
         session=session, session_source=str(data.get("browser_source") or ""), selected=chosen,
         worker=worker_key(worker_type), has_switch=has_switch(worker_type), browsers=browsers,
-        control=browser_control() if control is None else control,
+        control=on,
     )
 
 

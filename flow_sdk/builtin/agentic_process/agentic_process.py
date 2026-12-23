@@ -1288,19 +1288,19 @@ class AgenticProcess(Entity):
         )
         await self.notify_updated()
 
-    async def session_browser(self) -> str:
+    async def session_browser(self, *, ordered: bool = False) -> str:
         """The browser this session works in, by the one rule its launch follows (``browser_choice.decide``); "" when
-        it has none — a browser it cannot use is never replaced by another one."""
+        it has none — a browser it cannot use is never replaced by another one. ``ordered``: where an order for
+        THIS session goes (a tab to open or take) — the selected browser even while browser control is off."""
         from flow_sdk.builtin.agentic_process.browser_choice import resolve_for  # noqa: PLC0415
 
-        return (await resolve_for(self)).browser
+        return (await resolve_for(self, control=True if ordered else None)).browser
 
     async def use_tab(self, tab: "str | Any | None" = None, *, new: str | None = None) -> "Any | None":
         """Give this session ``tab`` (a ``BrowserTab`` or its id), a new tab (``new``: its URL, "" = blank), or
         none (``None``). Its browser tools move there on their next call; nothing comes to the front. The old
         tab stays open. Raises ``ValueError`` for a tab that is closed, held by another owner, or in another
         browser than the session's, and for a new tab when the session has no browser."""
-        from flow_sdk.builtin.agentic_process.browser_choice import resolve_for  # noqa: PLC0415
         from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
         from flow_sdk.core import browser_tabs  # noqa: PLC0415
 
@@ -1308,8 +1308,7 @@ class AgenticProcess(Entity):
         async with browser_tabs.one_at_a_time(me):  # the row and the tab file always name the same tab
             row = None
             if new is not None:
-                # A new tab is an order for THIS session: with browser control off it still opens, in the selected browser.
-                if not (browser := (await self.session_browser() or (await resolve_for(self, control=True)).browser)):
+                if not (browser := await self.session_browser(ordered=True)):
                     raise ValueError("this session has no browser")
                 row = await browser_tabs.create(browser, new, owner=me)
             elif tab is not None:
@@ -1389,7 +1388,7 @@ class AgenticProcess(Entity):
             if body.get("target"):  # an open tab, maybe held by nobody yet: its row first
                 from flow_sdk.core import browser_tabs  # noqa: PLC0415
 
-                row = await self.use_tab(await browser_tabs.row_for(await self.session_browser(), str(body["target"])))
+                row = await self.use_tab(await browser_tabs.row_for(await self.session_browser(ordered=True), str(body["target"])))
             elif "new" in body:
                 row = await self.use_tab(new=str(body.get("new") or ""))
             else:

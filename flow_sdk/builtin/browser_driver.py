@@ -43,12 +43,6 @@ class BrowserDriver(Entity):
 
     _api_visible: ClassVar[bool] = True
 
-    def system_instructions(self) -> str:
-        """What a session using this browser is told — the driver's ``about``."""
-        from flow_sdk.core import browser_drivers  # noqa: PLC0415
-
-        return browser_drivers.instructions_for(self.name or "")
-
     async def _describe(self) -> dict:
         """This machine's view of the driver: its config, the apps it could run that are installed
         here, its state for every worker, and the text a session gets. Starts nothing."""

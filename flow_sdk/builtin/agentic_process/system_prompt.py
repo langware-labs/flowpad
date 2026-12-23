@@ -186,8 +186,9 @@ _BROWSER_WHY = {
     "tab": "this session was given a tab there",
     "selected": "the browser selected on this computer",
 }
-#: Why a session has none (``BrowserLaunch.reason``), and the one thing to hand the user.
-_NO_BROWSER = {
+#: Why a session has none (``BrowserLaunch.reason``), and the one thing to hand the user. ``None``: say nothing.
+_NO_BROWSER: dict[str, tuple[str, str] | None] = {
+    "control_off": None,
     "nothing_selected": (
         "none is selected on this computer",
         "`! flow browser setup` opens the browser they used last so they can name it; naming it selects it.",
@@ -221,20 +222,20 @@ def browser_layer(launch: "BrowserLaunch") -> str:
     from flow_sdk.core import browser_drivers  # noqa: PLC0415
     from flow_sdk.utils.templates import fill  # noqa: PLC0415
 
-    if launch.reason == "control_off":
+    if not (parts := _browser_parts()):  # no shipped file: nothing to say
         return ""
-    parts = _browser_parts()
     if not launch.browser:
-        why, way = _NO_BROWSER.get(launch.reason, _NO_BROWSER["nothing_selected"])
+        if (told := _NO_BROWSER.get(launch.reason, _NO_BROWSER["nothing_selected"])) is None:
+            return ""
         values = {"asked": launch.asked, "name": launch.name or launch.asked, "worker": launch.worker}
-        return fill(parts.get("none", ""), {"why": fill(why, values), "way": fill(way, values)})
+        return fill(parts["none"], {"why": fill(told[0], values), "way": fill(told[1], values)})
     spec = browser_drivers.get(launch.kind)
-    return fill(parts.get("browser", ""), {
+    return fill(parts["browser"], {
         "name": launch.name or launch.browser, "id": launch.browser,
         "why": _BROWSER_WHY.get(launch.source, _BROWSER_WHY["selected"]),
-        "about": browser_drivers.instructions_for(launch.kind),
+        "about": spec.about.strip() if spec else "",
         "tools": " / ".join(f"{prefix}*" for prefix in (spec.tool_prefixes if spec else [])) or launch.kind,
-        "tab": parts.get("tab_managed" if spec is not None and spec.managed else "tab_own", ""),
+        "tab": parts["tab_managed" if spec is not None and spec.managed else "tab_own"],
     })
 
 

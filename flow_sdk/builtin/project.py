@@ -937,13 +937,16 @@ class Project(SetupSkippable, Entity):
         return ApiSuccessResponse(data={"browser": browser, "error": message.strip()})
 
     @action.post(action_name="browser-open")
-    async def browser_open_action(self, browser: str = "", setup: bool = False, url: str = "", front: bool = True, tab: str = "") -> "ApiResponse":
+    async def browser_open_action(
+        self, browser: str = "", setup: bool = False, url: str = "", front: bool = True, tab: str = "", process_id: str = "",
+    ) -> "ApiResponse":
         """`POST /project/<id>/browser-open {browser, setup, url}` — bring that browser's window up on this
         computer, on ``url`` when given (a channel's sign-in page); with ``setup``, on its setup page
         (names it and marks it with its id) — for Flowpad's own browser that page is returned as
         ``url`` for a Flowpad tab instead. A page already open on ``url``'s site is shown, not opened again.
         ``front=False`` starts Flowpad's own browser without taking focus. ``tab``: the ``BrowserTab`` target to show
-        (a channel's own tab), before any other page on the site. Refused on a machine nobody is looking at."""
+        (a channel's own tab), before any other page on the site. ``process_id``: that session's browser, on its own
+        tab when it holds one (``flow browser front``). Refused on a machine nobody is looking at."""
         from flow_sdk import browsers  # noqa: PLC0415
         from flow_sdk.core import browser_drivers  # noqa: PLC0415
         from flow_sdk.core.agent_browser import AgentBrowserError  # noqa: PLC0415
@@ -952,6 +955,15 @@ class Project(SetupSkippable, Entity):
 
         if runtime := get_assigned_runtime():
             return ApiFailResponse(message=f"this backend runs as {runtime}, not on your machine", status_code=403)
+        if process_id:
+            from flow_sdk.builtin.agentic_process import AgenticProcess  # noqa: PLC0415
+            from flow_sdk.builtin.browser_tab import BrowserTab  # noqa: PLC0415
+
+            session = await AgenticProcess.get_by_id(process_id)
+            if not (session and (browser := await session.session_browser())):
+                return ApiFailResponse(message="this session has no browser", status_code=400)
+            if held := (await BrowserTab.get_by_id(session.browser_tab) if session.browser_tab else None):
+                url, tab = held.url or "", held.target or ""
         in_flowpad = setup and browser_drivers.setup_in_flowpad(browser)
         if url and not url.startswith(("https://", "http://")):
             return ApiFailResponse(message=f"not a web page: {url!r}", status_code=400)

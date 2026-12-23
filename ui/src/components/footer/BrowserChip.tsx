@@ -23,11 +23,6 @@ const LIVE_MS = 15000;
 
 export type ChipState = 'idle' | 'live' | 'dropped';
 
-/** Browser control is off and nothing gave this session a browser by name: the chip shows the disabled icon. */
-export function chipDisabled(s: BrowserStatus): boolean {
-  return s.control === false && !s.session.browser;
-}
-
 export function chipState(s: BrowserStatus, now: number): ChipState {
   const use = s.last_use;
   if (!use || !s.session.kind || use.family !== s.session.kind) return 'idle';
@@ -403,7 +398,8 @@ export function BrowserChip() {
   if (!project || !status) return null;
 
   const state = chipState(status, Date.now());
-  const disabled = chipDisabled(status);
+  // Browser control is off and nothing gave this session a browser by name: the disabled icon.
+  const disabled = status.session.reason === 'control_off';
   const control = status.control !== false;
   const browsers = status.browsers ?? [];
   const { session, selected } = status;
@@ -457,7 +453,6 @@ export function BrowserChip() {
           type="button"
           data-testid="footer-browser-chip"
           data-state={state}
-          data-control={control ? 'on' : 'off'}
           data-browser={session.browser}
           aria-label={label}
           title={status.last_use?.url ? `${label} · ${status.last_use.url}` : label}

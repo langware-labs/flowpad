@@ -9,6 +9,8 @@ The list an agent reads here is the one a person sees: both come from the projec
     flow browser select <browser>           the user's order for this session (applies at its next launch)
     flow browser setup [<browser>]          open a browser so the user can set it up (name it)
     flow browser error <browser> <message>  report a failing browser; then stop and ask the user
+    flow browser control [on|off]           browser control on this computer: off, sessions get no browser
+    flow browser front                      bring this session's browser, on its tab, in front of the user
     flow browser verify                     the page that tells which browser a tab is really in
     flow browser window <change>            Flowpad's internal browser window: start | status | front | stop
 
@@ -144,17 +146,7 @@ def control_browser(
 
 @browser_app.command("front", help="Bring this session's browser in front of the user, on the session's tab when it has one. Use it to hand the user a page you opened (a sign-in).")
 def front_browser(process: ProcessOpt = None) -> None:
-    port, project_id, process_id = target = _target(process)
-    browser = (_status(process, target).get("session") or {}).get("browser") or ""
-    if not browser:
-        fail(EXIT_INVALID_ARG, "NO_BROWSER", "This session has no browser")
-    tab: dict = {}
-    if process_id:
-        row = get_graph_json(graph_url(port, f"agentic_process/{process_id}"), on_error=server_error) or {}
-        if row.get("browser_tab"):
-            tab = get_graph_json(graph_url(port, f"browser_tab/{row['browser_tab']}"), on_error=server_error) or {}
-    body = {"browser": browser, "url": tab.get("url") or "", "front": True, "tab": tab.get("target") or ""}
-    ok(post_graph_json(graph_url(port, f"project/{project_id}/browser-open"), body, on_error=_refused))
+    _do(process, "browser-open", {"front": True}, needs_session=True)
 
 
 @browser_app.command("setup", help="Open a browser on its setup page so the user can name it; naming the first one selects it. With no id: the browser used last that is not set up yet.")
