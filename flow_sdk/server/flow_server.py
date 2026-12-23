@@ -209,6 +209,9 @@ class FlowServer:
             from .loop_stall_watchdog import start as start_loop_stall_watchdog
 
             start_loop_stall_watchdog()  # a stall is a WARNING in the log; to toplog too while the `loop_stall` tag is on
+            from . import heap_freeze
+
+            heap_freeze.start()
             boot_progress.set_phase("db")
             await init_db()
 
@@ -257,6 +260,7 @@ class FlowServer:
             for hook in shutdown_hooks:
                 await hook()
 
+            heap_freeze.stop()
             await close_db()
 
         return lifespan

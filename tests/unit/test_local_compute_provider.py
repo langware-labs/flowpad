@@ -292,6 +292,18 @@ async def test_pty_close(local_provider):
     await local_provider.shutdown(node_id)
 
 
+@pytest.mark.asyncio
+async def test_a_closed_pty_gives_its_descriptor_back_without_the_garbage_collector(local_provider):
+    """A terminal that was open when the heap was frozen is never collected: its descriptor would stay open for good."""
+    node_id = await local_provider.create_node("test-pty-node", None)
+    info = await local_provider.get_or_create_pty_session(node_id, "test-session", lambda _data: None)
+
+    await local_provider.close_pty_session(node_id, "test-session")
+    await asyncio.to_thread(info["read_thread"].join, 5)
+
+    assert info["process"].closed
+
+
 def _fake_tool_venv(monkeypatch, tmp_path):
     import sys
 

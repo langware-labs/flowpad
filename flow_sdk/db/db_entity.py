@@ -126,6 +126,13 @@ class DBEntity(DBBaseRecord):
 
         return self
 
+    def __deepcopy__(self, memo: dict | None = None):
+        copied = super().__deepcopy__(memo)
+        for value in copied.__dict__.values():
+            if isinstance(value, (TrackedList, TrackedDict)):
+                value.belong_to(copied)
+        return copied
+
     def mark_expansion(self, expansion: str | ExpansionType):
         if self.expand is None:
             self.expand = EntityExpansion()

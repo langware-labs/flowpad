@@ -1,5 +1,6 @@
 """SQLAlchemy/SQLite database driver for FlowPad testing."""
 
+import asyncio
 import functools
 import json
 
@@ -8,6 +9,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 import re
+import time
 from collections import defaultdict
 from contextlib import asynccontextmanager, nullcontext
 from contextvars import ContextVar
@@ -111,6 +113,9 @@ _standalone_session_var: "ContextVar[Optional[AsyncSession]]" = ContextVar(
     "_sqlite_driver_standalone_session", default=None
 )
 _AFTER_COMMIT_KEY = "flow_after_commit"
+
+#: How long a list read builds entities before the event loop serves everybody else once.
+TURN_S = 0.01
 
 # One segment of a field path. A path is pasted into SQL text (``json_extract`` takes its path as a
 # literal for index matching), so every segment is checked against this before it gets there.
@@ -928,7 +933,7 @@ class SQLiteDBDriver(DBDriver):
                 # Filter to columns EntitySchema knows — stale DBs can have extra
                 # leftover columns (e.g. old ``content_hash``) that would crash kwargs.
                 schema = EntitySchema(**{k: v for k, v in row_dict.items() if k in entity_cols})
-                for entity in self._hydrate([schema], "FTS search"):
+                for entity in await self._hydrate([schema], "FTS search"):
                     entity._fts_snippet = snippet_val  # type: ignore[attr-defined]
                     entity._fts_title = fts_title  # type: ignore[attr-defined]
                     entity._fts_description = fts_description  # type: ignore[attr-defined]
@@ -1102,7 +1107,7 @@ class SQLiteDBDriver(DBDriver):
                 fts_title = row_dict.pop("_fts_title", None) or None
                 fts_description = row_dict.pop("_fts_description", None) or None
                 schema = EntitySchema(**{k: v for k, v in row_dict.items() if k in entity_cols})
-                for entity in self._hydrate([schema], "browse_by_type"):
+                for entity in await self._hydrate([schema], "browse_by_type"):
                     entity._fts_title = fts_title  # type: ignore[attr-defined]
                     entity._fts_description = fts_description  # type: ignore[attr-defined]
                     entities.append(entity)
@@ -2214,7 +2219,9 @@ class SQLiteDBDriver(DBDriver):
 
         async with self._session_ctx(write=False) as session:
             schemas = (await session.execute(query)).scalars().all()
-            entities = self._hydrate(schemas, "get_all")
+            # Not inside somebody's write transaction: every turn of the loop would lengthen the lock it holds.
+            in_turns = session.info.get("flow_reader", False)
+        entities = await self._hydrate(schemas, "get_all", in_turns=in_turns)
         # An unreadable row skipped by ``_hydrate`` still took its place in the SQL page, like a row the
         # hub hides from its reader: the offset counts it, and the caller is told how many rows were read.
         rows_read = len(schemas)
@@ -3181,7 +3188,7 @@ class SQLiteDBDriver(DBDriver):
         if all_entity_ids:
             async with self._session_ctx(write=False) as session:
                 result = await session.execute(select(EntitySchema).where(EntitySchema.id.in_(all_entity_ids)))
-                for entity in self._hydrate(result.scalars().all(), "connection_paths"):
+                for entity in await self._hydrate(result.scalars().all(), "connection_paths"):
                     entities_by_id[str(entity.id)] = entity
 
         # Build all paths from cached data
@@ -3339,7 +3346,9 @@ class SQLiteDBDriver(DBDriver):
             rows.append(row)
         return rows
 
-    def _hydrate(self, schemas: "Sequence[EntitySchema]", where: str) -> List[DBBaseRecord]:
+    async def _hydrate(
+        self, schemas: "Sequence[EntitySchema]", where: str, *, in_turns: bool = False
+    ) -> List[DBBaseRecord]:
         """The rows of a LIST that can be built, with ONE warning for those that cannot.
 
         A row whose stored body no longer validates (a payload whose ``spec_kind`` names a
@@ -3355,16 +3364,23 @@ class SQLiteDBDriver(DBDriver):
 
         LIST reads only: ``_schema_to_entity`` still raises for every single-row caller,
         where skipping would turn "this row is corrupt" into "no such row".
+
+        ``in_turns``: the event loop serves everybody else after every ``TURN_S`` of building. Thousands of rows
+        are seconds of work on a busy machine.
         """
         built: List[DBBaseRecord] = []
         skipped: list[str] = []
         first: Optional[Exception] = None
+        turn = time.monotonic()
         for schema in schemas:
             try:
                 built.append(self._schema_to_entity(schema))
             except Exception as exc:  # noqa: BLE001 — the row is data; failing to build it is its own
                 skipped.append(f"{schema.type} {schema.id}")
                 first = first or exc
+            if in_turns and time.monotonic() - turn > TURN_S:
+                await asyncio.sleep(0)
+                turn = time.monotonic()
         if skipped:
             logger.warning(
                 "[sqlite] %s: skipped %d unreadable row(s) (%s%s) — %s",
