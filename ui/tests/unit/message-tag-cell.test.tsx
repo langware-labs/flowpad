@@ -3,7 +3,8 @@
  * every form opens the same quick menu through the URL (`message_tags=<id>:picker`).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 const { openDock, dock } = vi.hoisted(() => {
   const dock = { options: {} as Record<string, string>, withOption: vi.fn((key: string, value: string) => ({ key, value })) };
@@ -80,7 +81,28 @@ describe('MessageTags compact cell', () => {
 });
 
 describe('MessageTags on a message bubble', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    openDock.mockClear();
+  });
+
+  it('opens an unregistered tag by its full name from the keyboard and the hover card', async () => {
+    const user = userEvent.setup();
+    const name = '--demo--.mail.inbox';
+    const message = { id: 'm1', tags: [name], removeTag: vi.fn() };
+    render(<MessageTags message={message as unknown as FlowMessage} />);
+    const chip = screen.getByRole('button', { name: 'inbox' });
+    chip.focus();
+    await user.tab();
+    await user.keyboard('{Enter}');
+    expect(openDock.mock.calls[0][0].toUrl()).toBe(`/dock/tag/browse/${name}`);
+    await user.hover(chip);
+    const card = await screen.findByTestId(`tag-card-${name}`);
+    await user.click(within(card).getByTitle('Open in Tag Browser'));
+    expect(openDock).toHaveBeenCalledTimes(2);
+    expect(openDock.mock.calls[1][0].toUrl()).toBe(`/dock/tag/browse/${name}`);
+    expect(message.removeTag).not.toHaveBeenCalled();
+  });
 
   it('shows ⚡ only when it asks for something: yellow on a failure, counted while automations wait', () => {
     const strip = (...statuses: string[]) => {

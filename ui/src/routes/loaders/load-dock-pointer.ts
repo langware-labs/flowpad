@@ -252,18 +252,17 @@ export async function loadGraphIdentityRoute(dock: DockPointer, surface: 'graph'
   }
 }
 
-/** `/dock/tag/graph[/<name>]` — shape check only (loaders stay near-empty). */
+/** The browser and graph both accept a name with no backing Tag row. */
 function loadTagRoute(dock: DockPointer): void {
   const parsed = DockPointer.parseTagPointer(dock.pointer);
-  const tagName = parsed?.tag;
-  if (!parsed || (tagName !== null && !isValidTag(tagName))) {
+  if (!parsed || (parsed.tag !== null && !isValidTag(parsed.tag))) {
     throw new DockLoadError(
       'malformed_tag_pointer',
       'hard',
       {
         action: 'render_error',
         title: t`Tag view not found`,
-        message: t`Expected /dock/tag/graph or /dock/tag/graph/<dot.tag.name>.`,
+        message: t`Use /dock/tag/browse or /dock/tag/graph, optionally followed by a dot-separated tag name.`,
       },
       'tag',
     );
@@ -367,8 +366,6 @@ export async function loadDockPointer(dock: DockPointer, context: DockLoaderCont
         await loadGraphIdentityRoute(dock, 'worldview');
         break;
       case ViewType.TAG:
-        // URL-first + near-empty: validate shape only. NO entity resolution —
-        // anonymous (ghost) tags are first-class in the tag graph.
         loadTagRoute(dock);
         break;
       case ViewType.SUBGRAPH:

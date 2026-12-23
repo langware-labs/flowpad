@@ -131,6 +131,11 @@ The same derivation renders as a graph: the `tag` subgraph projection
 files as ghost nodes. It is served through the generic entity-subgraph route
 (`/api/v1/subgraph/{projection}`) and viewed at `/dock/tag/graph[/<name>]`.
 
+**Tags** opens the browser at `/dock/tag/browse`. A tag card’s crosshair opens
+`/dock/tag/browse/<name>` with the full tag path selected. The solid line points
+to its parent. Dashed lines show other paths ending in the same name. Select
+one to switch paths, or open the graph to see the selection in Atlas.
+
 ## Incoming message classification and automations
 
 Messages use the same `Entity.tags` field and Tag definitions as every other

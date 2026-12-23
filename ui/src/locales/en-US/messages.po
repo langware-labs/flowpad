@@ -822,6 +822,11 @@ msgstr "{0} elements · {1} relations"
 msgid "{0} estimated · {1} unpriced"
 msgstr "{0} estimated · {1} unpriced"
 
+#. placeholder {0}: number(tag.events)
+#: src/components/tags/TagBrowserView.tsx
+msgid "{0} events observed"
+msgstr "{0} events observed"
+
 #. placeholder {0}: action.label
 #. placeholder {0}: builtinFailing[0].name
 #. placeholder {0}: button.label
@@ -3574,6 +3579,10 @@ msgstr "A team without a budget gets its own pool, drawn from this one."
 msgid "A thread quiet this long ends; the next message starts a new one. Empty — never."
 msgstr "A thread quiet this long ends; the next message starts a new one. Empty — never."
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "A to Z"
+msgstr "A to Z"
+
 #: src/components/credentials-view/SecretVaultPanel.tsx
 msgid "A variable points at a vault the project does not declare."
 msgstr "A variable points at a vault the project does not declare."
@@ -4751,6 +4760,7 @@ msgstr "all"
 #: src/components/scope-filter/ScopeFilterIconBar.tsx
 #: src/components/spotlight/EntityTypePopover.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
+#: src/components/tags/TagBrowserView.tsx
 #: src/hooks/useClaudeErrorRecords.ts
 #: src/pages/hub-home/HubHome.tsx
 #: src/pages/live-status/LiveStatus.tsx
@@ -4911,6 +4921,13 @@ msgstr "All sources"
 #: src/components/assets/filters/taskFilters.tsx
 msgid "All statuses"
 msgstr "All statuses"
+
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+msgid "All tags"
+msgstr "All tags"
 
 #: src/navigation/record-type-nav.ts
 msgid "All tasks"
@@ -6702,6 +6719,8 @@ msgstr "AWS region for Bedrock"
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/phone-shell/PhoneTopBar.tsx
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
 #: src/components/top-nav-bar/TopNavBar.tsx
 #: src/components/wiki-toolbar/WikiLinkInsertDialog.tsx
 #: src/journey/JourneyTray.tsx
@@ -7071,6 +7090,7 @@ msgstr "Brought in"
 
 #: src/components/open-project-component/open-project-component.tsx
 #: src/components/phone-shell/PhoneTopBar.tsx
+#: src/components/tags/TagBrowserView.tsx
 msgid "Browse"
 msgstr "Browse"
 
@@ -8685,6 +8705,7 @@ msgstr "Clear Index"
 
 #: src/components/asset-counters/AssetItems.tsx
 #: src/components/record-search-bar/RecordSearchBar.tsx
+#: src/components/tags/TagBrowserView.tsx
 msgid "Clear search"
 msgstr "Clear search"
 
@@ -11898,6 +11919,10 @@ msgstr "Couldn't launch."
 msgid "Couldn't load {0}… ({1}) — opened {fallbackPointer} instead."
 msgstr "Couldn't load {0}… ({1}) — opened {fallbackPointer} instead."
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "Couldn’t load tags. Try again"
+msgstr "Couldn’t load tags. Try again"
+
 #: src/components/terminal/interactive-terminal/side-windows/SkillsAgentsPanel.tsx
 msgid "Couldn’t load transcript"
 msgstr "Couldn’t load transcript"
@@ -11918,6 +11943,10 @@ msgstr "Couldn't open a sandbox."
 #: src/components/terminal/project-launch-bar.tsx
 msgid "Couldn't open a terminal"
 msgstr "Couldn't open a terminal"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Couldn’t open item. Refresh tags and try again."
+msgstr "Couldn’t open item. Refresh tags and try again."
 
 #: src/components/helpdesk/HelpdeskLoadDialog.tsx
 msgid "Couldn't open the help desk"
@@ -15668,8 +15697,8 @@ msgid "Expected /dock/subgraph/<projection>."
 msgstr "Expected /dock/subgraph/<projection>."
 
 #: src/routes/loaders/load-dock-pointer.ts
-msgid "Expected /dock/tag/graph or /dock/tag/graph/<dot.tag.name>."
-msgstr "Expected /dock/tag/graph or /dock/tag/graph/<dot.tag.name>."
+#~ msgid "Expected /dock/tag/graph or /dock/tag/graph/<dot.tag.name>."
+#~ msgstr "Expected /dock/tag/graph or /dock/tag/graph/<dot.tag.name>."
 
 #: src/components/app-host/AppHost.tsx
 msgid "Expected format: /dock/apps/<uname>/<routerPath>?<options>"
@@ -16410,6 +16439,7 @@ msgstr "File…"
 #: src/components/footer/MdSyncChip.tsx
 #: src/components/lens-viewer/LlmIndexersViewer.tsx
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
+#: src/components/tags/TagBrowserView.tsx
 #: src/components/terminal/interactive-terminal/side-windows/SideWindowTypes.ts
 #: src/components/top-nav-bar/TopNavBar.tsx
 #: src/types/ViewType.ts
@@ -16468,6 +16498,10 @@ msgstr "Filter by entity type"
 #: src/components/terminal/interactive-terminal/pty-events-viewer/PTYEventsViewer.tsx
 msgid "Filter by label, pattern, or matched line…"
 msgstr "Filter by label, pattern, or matched line…"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Filter by link type"
+msgstr "Filter by link type"
 
 #: src/components/terminal/HistoryModal.tsx
 msgid "Filter by name or last prompt…"
@@ -17046,6 +17080,10 @@ msgstr "Flowpad.ai Logo"
 msgid "Flowpad's assistant is fixing the app"
 msgstr "Flowpad's assistant is fixing the app"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "Flowpad’s default namespace needs no prefix."
+msgstr "Flowpad’s default namespace needs no prefix."
+
 #: src/components/inbound/InboundView.tsx
 msgid "Flowpad's number · linked sender"
 msgstr "Flowpad's number · linked sender"
@@ -17197,6 +17235,7 @@ msgstr "formats unknown"
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/diagnose/diagnosis-action-buttons.tsx
+#: src/components/tags/TagBrowserView.tsx
 #: src/components/terminal/interactive-terminal/useChainSession.tsx
 #: src/components/top-nav-bar/TopNavBar.tsx
 msgid "Forward"
@@ -19837,6 +19876,19 @@ msgstr "It's in your projects list, marked new."
 msgid "Italic"
 msgstr "Italic"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "item"
+msgstr "item"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "items"
+msgstr "items"
+
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+msgid "Items"
+msgstr "Items"
+
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Its address"
 msgstr "Its address"
@@ -21189,6 +21241,7 @@ msgid "Loading members…"
 msgstr "Loading members…"
 
 #: src/components/conversation/FlowMessageBubble.tsx
+#: src/components/tags/TagBrowserView.tsx
 msgid "Loading message…"
 msgstr "Loading message…"
 
@@ -21269,6 +21322,10 @@ msgstr "Loading survey..."
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Loading system profile..."
 msgstr "Loading system profile..."
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Loading tags…"
+msgstr "Loading tags…"
 
 #: src/components/conversation/ConversationRoute.tsx
 msgid "Loading task context…"
@@ -22271,6 +22328,7 @@ msgstr "Message to {hostName}…"
 #: src/components/data-sources/DataSourcePage.tsx
 #: src/components/entity-card/entity-card-rows.ts
 #: src/components/entity-card/entity-card-rows.ts
+#: src/components/tags/TagBrowserView.tsx
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Messages"
 msgstr "Messages"
@@ -22654,6 +22712,14 @@ msgstr "More…"
 msgid "Morning briefing"
 msgstr "Morning briefing"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "Most items"
+msgstr "Most items"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Most subtags"
+msgstr "Most subtags"
+
 #: src/components/webapp-display/AppInfoPopover.tsx
 msgid "Mount"
 msgstr "Mount"
@@ -22889,6 +22955,10 @@ msgstr "name@example.com"
 #: src/components/conversation/CredentialValueLock.tsx
 msgid "Names only, never values"
 msgstr "Names only, never values"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Namespace {label}"
+msgstr "Namespace {label}"
 
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Needed for"
@@ -23455,6 +23525,10 @@ msgstr "Next {stepName}"
 #: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 msgid "next {time}"
 msgstr "next {time}"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Next {title}"
+msgstr "Next {title}"
 
 #: src/components/milkdown-editor/MarkdownFindBar.tsx
 #: src/components/terminal/interactive-terminal/TerminalSearchBar.tsx
@@ -24170,6 +24244,10 @@ msgstr "No invites yet."
 msgid "No items"
 msgstr "No items"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "No items tagged yet."
+msgstr "No items tagged yet."
+
 #: src/components/llm-endpoints/ChainTree.tsx
 #: src/components/llm-endpoints/LlmEndpointsList.tsx
 msgid "no key"
@@ -24346,9 +24424,9 @@ msgstr "No matching conversations"
 msgid "No matching sessions"
 msgstr "No matching sessions"
 
-#: src/components/tags/MessageTags.tsx
-#~ msgid "No matching tags"
-#~ msgstr "No matching tags"
+#: src/components/tags/TagBrowserView.tsx
+msgid "No matching tags"
+msgstr "No matching tags"
 
 #: src/components/agent-resources/AgentResourcesBody.tsx
 msgid "No MCP servers found"
@@ -24913,6 +24991,10 @@ msgstr "No substantiated findings to apply for this asset."
 #: src/components/assets/editor/skill/skill-eval-analysis.ts
 msgid "No substantiated findings to apply for this skill."
 msgstr "No substantiated findings to apply for this skill."
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "No subtags. Select All to see linked items."
+msgstr "No subtags. Select All to see linked items."
 
 #: src/components/automations/blocks/TimeZonePicker.tsx
 msgid "No such time zone."
@@ -26562,6 +26644,7 @@ msgstr "Oops! Page not found"
 #: src/components/schema-tree/SchemaTreeView.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 #: src/components/tabs/SessionTabLine.tsx
+#: src/components/tags/TagBrowserView.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 #: src/components/top-nav-bar/RecordingReadyDialog.tsx
 #: src/components/wiki-tip/WikiLabel.tsx
@@ -26623,6 +26706,7 @@ msgid "open {name}"
 msgstr "open {name}"
 
 #: src/components/agents/LaunchingAgentRow.tsx
+#: src/components/tags/TagBrowserView.tsx
 #: src/pages/entry/entry-shell.tsx
 msgid "Open {name}"
 msgstr "Open {name}"
@@ -26630,6 +26714,10 @@ msgstr "Open {name}"
 #: src/pages/flow-page/vibe-doc-chip.tsx
 msgid "Open {name} beside this chat"
 msgstr "Open {name} beside this chat"
+
+#: src/components/tags/TagBrowserButton.tsx
+msgid "Open {name} in Tag Browser"
+msgstr "Open {name} in Tag Browser"
 
 #: src/components/agents/AgentIntroCard.tsx
 msgid "Open {title}"
@@ -27048,6 +27136,10 @@ msgstr "Open in Runs"
 msgid "Open in Skills tab"
 msgstr "Open in Skills tab"
 
+#: src/components/tags/TagBrowserButton.tsx
+msgid "Open in Tag Browser"
+msgstr "Open in Tag Browser"
+
 #: src/components/browseable-tree/adapters/fsFileOps.tsx
 #: src/components/diagnose/open-in-terminal-button.tsx
 #: src/components/diagnose/open-in-terminal-button.tsx
@@ -27249,6 +27341,11 @@ msgstr "Open System Settings"
 #: src/components/phone-shell/PhoneMenu.tsx
 msgid "Open tabs"
 msgstr "Open tabs"
+
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+msgid "Open tag graph"
+msgstr "Open tag graph"
 
 #: src/components/conversation/ConversationTasksPanel.tsx
 #: src/components/conversation/task-it.tsx
@@ -28017,6 +28114,7 @@ msgstr "overrides, environment, services"
 
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
 #: src/components/project-home/ProjectHome.tsx
+#: src/components/tags/TagBrowserView.tsx
 msgid "Overview"
 msgstr "Overview"
 
@@ -28155,6 +28253,10 @@ msgstr "parallel limit"
 msgid "parameter"
 msgstr "parameter"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "Parent"
+msgstr "Parent"
+
 #: src/components/assets/editor/task/TaskAssetEditor.tsx
 msgid "Parent comments"
 msgstr "Parent comments"
@@ -28174,6 +28276,10 @@ msgstr "Parent folder to clone into…"
 #: src/components/assets/editor/task/ParentTaskBlock.tsx
 msgid "Parent task"
 msgstr "Parent task"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Parents"
+msgstr "Parents"
 
 #: src/components/data-sources/source-parts.tsx
 #~ msgid "Parked"
@@ -29116,6 +29222,10 @@ msgstr "Previous"
 #: src/components/calendar-view/CalendarGrid.tsx
 msgid "Previous {stepName}"
 msgstr "Previous {stepName}"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Previous {title}"
+msgstr "Previous {title}"
 
 #: src/components/chats-navigator/useChatHistory.ts
 msgid "Previous 30 days"
@@ -30703,6 +30813,11 @@ msgstr "Refresh stats"
 #: src/components/capabilities-view/CapabilitiesView.tsx
 msgid "Refresh status"
 msgstr "Refresh status"
+
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+msgid "Refresh tags"
+msgstr "Refresh tags"
 
 #: src/navigation/NavigationActions.ts
 msgid "Refresh the session and try again."
@@ -33437,6 +33552,11 @@ msgstr "Search {0} contacts"
 msgid "Search {0} icons"
 msgstr "Search {0} icons"
 
+#. placeholder {0}: number(tags.length)
+#: src/components/tags/TagBrowserView.tsx
+msgid "Search {0} tags"
+msgstr "Search {0} tags"
+
 #: src/components/assets/editor/task/OwnerButton.tsx
 #: src/components/conversation/AddPeopleButton.tsx
 #: src/components/conversation/task-it.tsx
@@ -33619,6 +33739,10 @@ msgstr "Search settings"
 #: src/components/settings-view/ClaudeSettingsPanel.tsx
 msgid "Search settings..."
 msgstr "Search settings..."
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Search tags"
+msgstr "Search tags"
 
 #: src/components/organization/tabs/TeamsTab.tsx
 msgid "Search teams…"
@@ -33859,6 +33983,14 @@ msgstr "Select a run to see what it produced."
 #: src/components/collaboration/CollaborationPage.tsx
 msgid "Select a shared session, or execute a prompt to start one."
 msgstr "Select a shared session, or execute a prompt to start one."
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Select a tag or item to open it"
+msgstr "Select a tag or item to open it"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Select a tag to explore"
+msgstr "Select a tag to explore"
 
 #: src/components/assistance-viewer/AssistanceViewer.tsx
 msgid "Select a task"
@@ -36182,6 +36314,10 @@ msgstr "Sort by time: oldest first (click for newest first)"
 msgid "Sort prompts by time"
 msgstr "Sort prompts by time"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "Sort tags"
+msgstr "Sort tags"
+
 #: src/components/asset-manager/AssetManagerPopover.tsx
 msgid "Sort within each type"
 msgstr "Sort within each type"
@@ -37139,6 +37275,21 @@ msgstr "subprocess (isolated, full stdio record)"
 msgid "Subprocess runs the file walk in a separate process, so a large or slow tree can’t stall the server (database writes stay in the server either way). Thread runs it in-process — lower startup cost, better for small projects."
 msgstr "Subprocess runs the file walk in a separate process, so a large or slow tree can’t stall the server (database writes stay in the server either way). Thread runs it in-process — lower startup cost, better for small projects."
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "subtag"
+msgstr "subtag"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "subtags"
+msgstr "subtags"
+
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+msgid "Subtags"
+msgstr "Subtags"
+
 #: src/components/automations/automation-words.ts
 #: src/components/automations/RunsView.tsx
 msgid "Succeeded"
@@ -37269,6 +37420,11 @@ msgstr "Switch Project"
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Switch provider"
 msgstr "Switch provider"
+
+#. placeholder {0}: peer.name
+#: src/components/tags/TagBrowserView.tsx
+msgid "Switch to {0}"
+msgstr "Switch to {0}"
 
 #. placeholder {0}: workerLabel(workerType)
 #: src/pages/flow-page/VibeWorkerSwitchDialog.tsx
@@ -37414,6 +37570,15 @@ msgstr "tag"
 msgid "Tag"
 msgstr "Tag"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "Tag {name} is unavailable."
+msgstr "Tag {name} is unavailable."
+
+#: src/components/browseable-tree/adapters/tagRoot.tsx
+#: src/components/tags/TagBrowserView.tsx
+msgid "Tag browser"
+msgstr "Tag browser"
+
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Tag changes"
 #~ msgstr "Tag changes"
@@ -37432,9 +37597,12 @@ msgid "Tag graph"
 msgstr "Tag graph"
 
 #: src/components/graph-view/TagGraphView.tsx
-#: src/types/ViewType.ts
 msgid "Tag Graph"
 msgstr "Tag Graph"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Tag path"
+msgstr "Tag path"
 
 #: src/components/graph-view/TagGraphView.tsx
 msgid "Tag shape"
@@ -37456,11 +37624,25 @@ msgstr "Tag Tree"
 msgid "Tag view not found"
 msgstr "Tag view not found"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "tags"
+msgstr "tags"
+
+#: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/preferences-view/TraceLoggingSection.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/i18n/type-labels.ts
+#: src/types/ViewType.ts
 msgid "Tags"
 msgstr "Tags"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Tags are available on your desktop."
+msgstr "Tags are available on your desktop."
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Tags in this namespace start with --{ns}--."
+msgstr "Tags in this namespace start with --{ns}--."
 
 #: src/components/automations/MessageRulePage.tsx
 msgid "Tags on this message"
@@ -40508,6 +40690,10 @@ msgstr "tools used"
 msgid "Tools Used"
 msgstr "Tools Used"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "Top level"
+msgstr "Top level"
+
 #: src/components/assets/editor/usage-report/UsageReportAssetEditor.tsx
 msgid "Top skills"
 msgstr "Top skills"
@@ -41523,6 +41709,10 @@ msgstr "Use \"Send to Expert\" to create a task"
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Use {picked}"
 msgstr "Use {picked}"
+
+#: src/routes/loaders/load-dock-pointer.ts
+msgid "Use /dock/tag/browse or /dock/tag/graph, optionally followed by a dot-separated tag name."
+msgstr "Use /dock/tag/browse or /dock/tag/graph, optionally followed by a dot-separated tag name."
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Use a different provider"

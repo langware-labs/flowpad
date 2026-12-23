@@ -15,12 +15,12 @@ import { preloadEditorModule } from '@src/components/assets/editor/editor-module
 
 const swallow = () => undefined;
 
-const LAYOUT_VIEW_RE = /^\/(?:dock|dev|win)\/([^/]+)/;
+const LAYOUT_VIEW_RE = /^\/(?:dock|dev|win)\/([^/]+)(?:\/([^/]+))?/;
 
 export function preloadDockModules(requestUrl: URL): void {
   if (typeof window === 'undefined') return;
   const { pathname, searchParams } = requestUrl;
-  const topView = LAYOUT_VIEW_RE.exec(pathname)?.[1];
+  const [, topView, subview] = LAYOUT_VIEW_RE.exec(pathname) ?? [];
   const viewMode = searchParams.get('viewMode');
   const hasDisplay = pathname.includes('/display/');
   const isVibe = topView === 'vibe' || viewMode === 'vibe' || hasDisplay;
@@ -79,7 +79,11 @@ export function preloadDockModules(requestUrl: URL): void {
   }
 
   if (topView === 'tag') {
-    void import('@src/components/graph-view/TagGraphView').catch(swallow);
+    if (subview === 'browse') {
+      void import('@src/components/tags/TagBrowserView').catch(swallow);
+    } else {
+      void import('@src/components/graph-view/TagGraphView').catch(swallow);
+    }
     return;
   }
 

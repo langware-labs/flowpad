@@ -25,6 +25,7 @@ import { useDockNavigation } from '@src/navigation/useDockNavigation';
 import { errorMessage } from '@src/lib/error-message';
 import { cn } from '@src/lib/utils';
 import { tagChipStyle } from './tag-chip';
+import { TagBrowserButton } from './TagBrowserButton';
 import { TagInput } from './TagInput';
 import { TagOffIcon } from './TagOffIcon';
 import { messageTagContext, messageTagEditor, messageTagReturn } from './message-tag-navigation';
@@ -417,6 +418,7 @@ function AssignedTag({ message, name, onRemove }: { message: FlowMessage; name: 
   const context = messageTagContext(message);
   const assignment = message.message_processing?.assignments?.[name];
   const TriggerIcon = iconForEntity('trigger');
+  const browse = <TagBrowserButton name={name} navigation={navigation} />;
   return (
     <span className="inline-flex shrink-0 items-center gap-0.5" data-message-tag={name}>
       <HoverCard openDelay={300}>
@@ -430,9 +432,11 @@ function AssignedTag({ message, name, onRemove }: { message: FlowMessage; name: 
           </span>
         </HoverCardTrigger>
         <HoverCardContent className="w-auto max-w-80 p-3" data-testid={`tag-card-${name}`}>
-          <TagCard name={name} tag={tag} assignment={assignment} />
+          <TagCard name={name} tag={tag} assignment={assignment} browse={browse} />
         </HoverCardContent>
       </HoverCard>
+      {/* HoverCard excludes its content from tab order and ignores touch. */}
+      <span className="sr-only focus-within:not-sr-only pointer-coarse:not-sr-only">{browse}</span>
       {assignment?.source === 'automation' && assignment.trigger_id && (
         <button
           type="button"
@@ -464,10 +468,12 @@ function TagCard({
   name,
   tag,
   assignment,
+  browse,
 }: {
   name: string;
   tag: ReturnType<typeof useTagDefinitions>[number] | undefined;
   assignment?: MessageTagAssignment;
+  browse: ReactNode;
 }) {
   const { t } = useLingui();
   const { refetch } = useEntitiesQuery<Tag>(streamInboxTagsQuery);
@@ -476,6 +482,7 @@ function TagCard({
       dataManager.save(row.typeId, [], { ...row.toJSON(), color }),
     onSuccess: () => void refetch(),
   });
+  const TagIcon = iconForEntity('tag');
   const source = assignment?.source ?? 'manual';
   const appliedAt = assignment?.applied_at;
   const how =
@@ -485,6 +492,7 @@ function TagCard({
       <div className="flex items-center gap-1.5 break-all font-mono text-sm">
         <TagIcon className="size-3.5 shrink-0" style={{ color: tag?.color ?? undefined }} />
         {name}
+        {browse}
       </div>
       <div className="text-muted-foreground">
         {appliedAt ? (

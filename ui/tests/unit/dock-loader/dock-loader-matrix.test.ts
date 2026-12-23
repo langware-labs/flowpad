@@ -24,6 +24,8 @@ vi.mock('@sdk', async (orig) => ({ ...(await orig<typeof import('@sdk')>()), ini
 
 import { AgenticProcess, ComputeNode, Project, ServiceEndpoint, Shell, tabManager, WebApp } from '@sdk';
 import { ViewType } from '@src/types/ViewType';
+import { DockPointer } from '@src/navigation/DockPointer';
+import { getDockLoadError } from '@src/routes/loaders/dock-load-error-store';
 import { resetTabContentLifecycleForTests } from '@src/tabs/tab-content-lifecycle';
 import { resetAgentAutoLaunchForTests } from '@src/agents/agent-auto-launch-redirect';
 import {
@@ -251,6 +253,15 @@ describe.each(ROWS)('dock loader — $name', ({ url }) => {
     expect(warm).toEqual({ outcome: 'ok' });
     expect(show(blockingRequests(log.slice(before))), 'a warm visit waited on the backend').toEqual([]);
   });
+});
+
+it('rejects malformed tag names and clears the shared tab error on a valid implied tag', async () => {
+  recordRequests([fakeTabStore(), projectList]);
+  const tags = DockPointer.forTagBrowser();
+  await runDockLoader('/dock/tag/browse/wrong..name');
+  expect(getDockLoadError(tags)?.kind).toBe('malformed_tag_pointer');
+  await runDockLoader('/dock/tag/browse/ingest.gmail');
+  expect(getDockLoadError(tags)).toBeNull();
 });
 
 describe('dock loader — an Assets document URL is rebased onto its OWN project (rule 2)', () => {

@@ -198,6 +198,9 @@ const TokenPlanView = lazy(() =>
 const WorldView = lazyWebglView(() =>
   import('@src/components/graph-view/GraphView').then((m) => ({ default: m.WorldView })),
 );
+const TagBrowserView = lazy(() =>
+  import('@src/components/tags/TagBrowserView').then((m) => ({ default: m.TagBrowserView })),
+);
 const TagGraphView = lazyWebglView(() =>
   import('@src/components/graph-view/TagGraphView').then((m) => ({ default: m.TagGraphView })),
 );
@@ -651,7 +654,7 @@ function ContentPanelBody({
       case ViewType.TAG:
         return (
           <Suspense fallback={<ScreenLoading />}>
-            <TagGraphView />
+            {DockPointer.parseTagPointer(currentDock?.pointer)?.sub === 'browse' ? <TagBrowserView /> : <TagGraphView />}
           </Suspense>
         );
       case ViewType.SUBGRAPH:

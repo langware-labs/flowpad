@@ -822,6 +822,11 @@ msgstr "العناصر: {0} · العلاقات: {1}"
 msgid "{0} estimated · {1} unpriced"
 msgstr "{0} تقديرية · {1} بلا تسعير"
 
+#. placeholder {0}: number(tag.events)
+#: src/components/tags/TagBrowserView.tsx
+msgid "{0} events observed"
+msgstr ""
+
 #. placeholder {0}: action.label
 #. placeholder {0}: builtinFailing[0].name
 #. placeholder {0}: button.label
@@ -3574,6 +3579,10 @@ msgstr "يحصل الفريق بلا ميزانية على مجمّع خاص ب�
 msgid "A thread quiet this long ends; the next message starts a new one. Empty — never."
 msgstr "تنتهي سلسلة الرسائل بعد مدة الهدوء هذه، وتبدأ الرسالة التالية سلسلة جديدة. الحقل الفارغ يعني ألا تنتهي أبداً."
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "A to Z"
+msgstr ""
+
 #: src/components/credentials-view/SecretVaultPanel.tsx
 msgid "A variable points at a vault the project does not declare."
 msgstr "يشير متغيّر إلى خزنة لا يعلن عنها المشروع."
@@ -4751,6 +4760,7 @@ msgstr "الكل"
 #: src/components/scope-filter/ScopeFilterIconBar.tsx
 #: src/components/spotlight/EntityTypePopover.tsx
 #: src/components/stream-inbox-view/StreamInboxView.tsx
+#: src/components/tags/TagBrowserView.tsx
 #: src/hooks/useClaudeErrorRecords.ts
 #: src/pages/hub-home/HubHome.tsx
 #: src/pages/live-status/LiveStatus.tsx
@@ -4911,6 +4921,13 @@ msgstr "كل المصادر"
 #: src/components/assets/filters/taskFilters.tsx
 msgid "All statuses"
 msgstr "جميع الحالات"
+
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+msgid "All tags"
+msgstr ""
 
 #: src/navigation/record-type-nav.ts
 msgid "All tasks"
@@ -6702,6 +6719,8 @@ msgstr "منطقة AWS لخدمة Bedrock"
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/inbound/ConnectNumberDialog.tsx
 #: src/components/phone-shell/PhoneTopBar.tsx
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
 #: src/components/top-nav-bar/TopNavBar.tsx
 #: src/components/wiki-toolbar/WikiLinkInsertDialog.tsx
 #: src/journey/JourneyTray.tsx
@@ -7071,6 +7090,7 @@ msgstr "تم الجلب"
 
 #: src/components/open-project-component/open-project-component.tsx
 #: src/components/phone-shell/PhoneTopBar.tsx
+#: src/components/tags/TagBrowserView.tsx
 msgid "Browse"
 msgstr "تصفح"
 
@@ -8685,6 +8705,7 @@ msgstr "مسح الفهرس"
 
 #: src/components/asset-counters/AssetItems.tsx
 #: src/components/record-search-bar/RecordSearchBar.tsx
+#: src/components/tags/TagBrowserView.tsx
 msgid "Clear search"
 msgstr "مسح البحث"
 
@@ -11898,6 +11919,10 @@ msgstr "تعذّر التشغيل."
 msgid "Couldn't load {0}… ({1}) — opened {fallbackPointer} instead."
 msgstr "تعذر تحميل {0}… ({1}) — تم فتح {fallbackPointer} بدلاً منه."
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "Couldn’t load tags. Try again"
+msgstr ""
+
 #: src/components/terminal/interactive-terminal/side-windows/SkillsAgentsPanel.tsx
 msgid "Couldn’t load transcript"
 msgstr "تعذّر تحميل السجل"
@@ -11918,6 +11943,10 @@ msgstr "تعذّر فتح بيئة معزولة."
 #: src/components/terminal/project-launch-bar.tsx
 msgid "Couldn't open a terminal"
 msgstr "تعذّر فتح طرفية"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Couldn’t open item. Refresh tags and try again."
+msgstr ""
 
 #: src/components/helpdesk/HelpdeskLoadDialog.tsx
 msgid "Couldn't open the help desk"
@@ -15668,8 +15697,8 @@ msgid "Expected /dock/subgraph/<projection>."
 msgstr "الصيغة المتوقعة: /dock/subgraph/<projection>."
 
 #: src/routes/loaders/load-dock-pointer.ts
-msgid "Expected /dock/tag/graph or /dock/tag/graph/<dot.tag.name>."
-msgstr "الصيغة المتوقعة: /dock/tag/graph أو /dock/tag/graph/<dot.tag.name>."
+#~ msgid "Expected /dock/tag/graph or /dock/tag/graph/<dot.tag.name>."
+#~ msgstr "الصيغة المتوقعة: /dock/tag/graph أو /dock/tag/graph/<dot.tag.name>."
 
 #: src/components/app-host/AppHost.tsx
 msgid "Expected format: /dock/apps/<uname>/<routerPath>?<options>"
@@ -16410,6 +16439,7 @@ msgstr "ملف…"
 #: src/components/footer/MdSyncChip.tsx
 #: src/components/lens-viewer/LlmIndexersViewer.tsx
 #: src/components/lens-viewer/ProjectCleanupViewer.tsx
+#: src/components/tags/TagBrowserView.tsx
 #: src/components/terminal/interactive-terminal/side-windows/SideWindowTypes.ts
 #: src/components/top-nav-bar/TopNavBar.tsx
 #: src/types/ViewType.ts
@@ -16468,6 +16498,10 @@ msgstr "تصفية حسب نوع الكيان"
 #: src/components/terminal/interactive-terminal/pty-events-viewer/PTYEventsViewer.tsx
 msgid "Filter by label, pattern, or matched line…"
 msgstr "تصفية حسب التسمية أو النمط أو السطر المطابق…"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Filter by link type"
+msgstr ""
 
 #: src/components/terminal/HistoryModal.tsx
 msgid "Filter by name or last prompt…"
@@ -17046,6 +17080,10 @@ msgstr "شعار Flowpad.ai"
 msgid "Flowpad's assistant is fixing the app"
 msgstr "مساعد Flowpad يُصلح التطبيق"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "Flowpad’s default namespace needs no prefix."
+msgstr ""
+
 #: src/components/inbound/InboundView.tsx
 msgid "Flowpad's number · linked sender"
 msgstr "رقم Flowpad · مُرسِل مرتبط"
@@ -17197,6 +17235,7 @@ msgstr "الصيغ غير معروفة"
 #: src/components/conversation/MessageBubble.tsx
 #: src/components/conversation/ShareReplyCard.tsx
 #: src/components/diagnose/diagnosis-action-buttons.tsx
+#: src/components/tags/TagBrowserView.tsx
 #: src/components/terminal/interactive-terminal/useChainSession.tsx
 #: src/components/top-nav-bar/TopNavBar.tsx
 msgid "Forward"
@@ -19837,6 +19876,19 @@ msgstr "إنه في قائمة مشاريعك، ومُعلَّم كجديد."
 msgid "Italic"
 msgstr "مائل"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "item"
+msgstr ""
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "items"
+msgstr ""
+
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+msgid "Items"
+msgstr ""
+
 #: src/pages/hub-home/first-agent/FirstAgentCard.tsx
 msgid "Its address"
 msgstr "عنوانه"
@@ -21189,6 +21241,7 @@ msgid "Loading members…"
 msgstr "جاري تحميل الأعضاء…"
 
 #: src/components/conversation/FlowMessageBubble.tsx
+#: src/components/tags/TagBrowserView.tsx
 msgid "Loading message…"
 msgstr "جارٍ تحميل الرسالة…"
 
@@ -21269,6 +21322,10 @@ msgstr "جاري تحميل الاستبيان..."
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Loading system profile..."
 msgstr "جاري تحميل ملف تعريف النظام..."
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Loading tags…"
+msgstr ""
 
 #: src/components/conversation/ConversationRoute.tsx
 msgid "Loading task context…"
@@ -22271,6 +22328,7 @@ msgstr "رسالة إلى {hostName}…"
 #: src/components/data-sources/DataSourcePage.tsx
 #: src/components/entity-card/entity-card-rows.ts
 #: src/components/entity-card/entity-card-rows.ts
+#: src/components/tags/TagBrowserView.tsx
 #: src/pages/live-status/LiveStatus.tsx
 msgid "Messages"
 msgstr "الرسائل"
@@ -22654,6 +22712,14 @@ msgstr "المزيد…"
 msgid "Morning briefing"
 msgstr "موجز الصباح"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "Most items"
+msgstr ""
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Most subtags"
+msgstr ""
+
 #: src/components/webapp-display/AppInfoPopover.tsx
 msgid "Mount"
 msgstr "نقطة التركيب"
@@ -22889,6 +22955,10 @@ msgstr "name@example.com"
 #: src/components/conversation/CredentialValueLock.tsx
 msgid "Names only, never values"
 msgstr "الأسماء فقط، وليس القيم أبدًا"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Namespace {label}"
+msgstr ""
 
 #: src/components/credentials/CredentialDialog.tsx
 msgid "Needed for"
@@ -23454,6 +23524,10 @@ msgstr ""
 
 #: src/components/terminal/interactive-terminal/ProcessSourceChips.tsx
 msgid "next {time}"
+msgstr ""
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Next {title}"
 msgstr ""
 
 #: src/components/milkdown-editor/MarkdownFindBar.tsx
@@ -24170,6 +24244,10 @@ msgstr "لا توجد دعوات بعد."
 msgid "No items"
 msgstr "لا توجد عناصر"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "No items tagged yet."
+msgstr ""
+
 #: src/components/llm-endpoints/ChainTree.tsx
 #: src/components/llm-endpoints/LlmEndpointsList.tsx
 msgid "no key"
@@ -24346,9 +24424,9 @@ msgstr "لا توجد محادثات مطابقة"
 msgid "No matching sessions"
 msgstr "لا توجد جلسات مطابقة"
 
-#: src/components/tags/MessageTags.tsx
-#~ msgid "No matching tags"
-#~ msgstr ""
+#: src/components/tags/TagBrowserView.tsx
+msgid "No matching tags"
+msgstr ""
 
 #: src/components/agent-resources/AgentResourcesBody.tsx
 msgid "No MCP servers found"
@@ -24913,6 +24991,10 @@ msgstr "لا توجد نتائج موثّقة لتطبيقها على هذا ا�
 #: src/components/assets/editor/skill/skill-eval-analysis.ts
 msgid "No substantiated findings to apply for this skill."
 msgstr "لا توجد نتائج موثّقة لتطبيقها على هذه المهارة."
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "No subtags. Select All to see linked items."
+msgstr ""
 
 #: src/components/automations/blocks/TimeZonePicker.tsx
 msgid "No such time zone."
@@ -26562,6 +26644,7 @@ msgstr "عذرًا! الصفحة غير موجودة"
 #: src/components/schema-tree/SchemaTreeView.tsx
 #: src/components/simple-file-manager/SimpleFileManager.tsx
 #: src/components/tabs/SessionTabLine.tsx
+#: src/components/tags/TagBrowserView.tsx
 #: src/components/terminal/interactive-terminal/side-windows/GitPanel.tsx
 #: src/components/top-nav-bar/RecordingReadyDialog.tsx
 #: src/components/wiki-tip/WikiLabel.tsx
@@ -26623,6 +26706,7 @@ msgid "open {name}"
 msgstr "فتح {name}"
 
 #: src/components/agents/LaunchingAgentRow.tsx
+#: src/components/tags/TagBrowserView.tsx
 #: src/pages/entry/entry-shell.tsx
 msgid "Open {name}"
 msgstr "افتحوا {name}"
@@ -26630,6 +26714,10 @@ msgstr "افتحوا {name}"
 #: src/pages/flow-page/vibe-doc-chip.tsx
 msgid "Open {name} beside this chat"
 msgstr "فتح {name} بجانب هذه المحادثة"
+
+#: src/components/tags/TagBrowserButton.tsx
+msgid "Open {name} in Tag Browser"
+msgstr ""
 
 #: src/components/agents/AgentIntroCard.tsx
 msgid "Open {title}"
@@ -27048,6 +27136,10 @@ msgstr "فتح في التشغيلات"
 msgid "Open in Skills tab"
 msgstr "فتح في تبويب المهارات"
 
+#: src/components/tags/TagBrowserButton.tsx
+msgid "Open in Tag Browser"
+msgstr ""
+
 #: src/components/browseable-tree/adapters/fsFileOps.tsx
 #: src/components/diagnose/open-in-terminal-button.tsx
 #: src/components/diagnose/open-in-terminal-button.tsx
@@ -27249,6 +27341,11 @@ msgstr "فتح إعدادات النظام"
 #: src/components/phone-shell/PhoneMenu.tsx
 msgid "Open tabs"
 msgstr "علامات التبويب المفتوحة"
+
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+msgid "Open tag graph"
+msgstr ""
 
 #: src/components/conversation/ConversationTasksPanel.tsx
 #: src/components/conversation/task-it.tsx
@@ -28017,6 +28114,7 @@ msgstr "التجاوزات، البيئة، الخدمات"
 
 #: src/components/llm-endpoints/LlmEndpointDetail.tsx
 #: src/components/project-home/ProjectHome.tsx
+#: src/components/tags/TagBrowserView.tsx
 msgid "Overview"
 msgstr "نظرة عامة"
 
@@ -28155,6 +28253,10 @@ msgstr "حد التوازي"
 msgid "parameter"
 msgstr "معامل"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "Parent"
+msgstr ""
+
 #: src/components/assets/editor/task/TaskAssetEditor.tsx
 msgid "Parent comments"
 msgstr "التعليقات الأصلية"
@@ -28174,6 +28276,10 @@ msgstr "المجلد الأب للاستنساخ فيه…"
 #: src/components/assets/editor/task/ParentTaskBlock.tsx
 msgid "Parent task"
 msgstr "المهمة الأم"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Parents"
+msgstr ""
 
 #: src/components/data-sources/source-parts.tsx
 #~ msgid "Parked"
@@ -29115,6 +29221,10 @@ msgstr "السابق"
 #: src/components/calendar-view/CalendarGrid.tsx
 #: src/components/calendar-view/CalendarGrid.tsx
 msgid "Previous {stepName}"
+msgstr ""
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Previous {title}"
 msgstr ""
 
 #: src/components/chats-navigator/useChatHistory.ts
@@ -30703,6 +30813,11 @@ msgstr "تحديث الإحصائيات"
 #: src/components/capabilities-view/CapabilitiesView.tsx
 msgid "Refresh status"
 msgstr "تحديث الحالة"
+
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+msgid "Refresh tags"
+msgstr ""
 
 #: src/navigation/NavigationActions.ts
 msgid "Refresh the session and try again."
@@ -33437,6 +33552,11 @@ msgstr "البحث في جهات اتصال {0}"
 msgid "Search {0} icons"
 msgstr ""
 
+#. placeholder {0}: number(tags.length)
+#: src/components/tags/TagBrowserView.tsx
+msgid "Search {0} tags"
+msgstr ""
+
 #: src/components/assets/editor/task/OwnerButton.tsx
 #: src/components/conversation/AddPeopleButton.tsx
 #: src/components/conversation/task-it.tsx
@@ -33619,6 +33739,10 @@ msgstr "إعدادات البحث"
 #: src/components/settings-view/ClaudeSettingsPanel.tsx
 msgid "Search settings..."
 msgstr "البحث في الإعدادات..."
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Search tags"
+msgstr ""
 
 #: src/components/organization/tabs/TeamsTab.tsx
 msgid "Search teams…"
@@ -33859,6 +33983,14 @@ msgstr "اختاروا تشغيلًا لرؤية ما أنتجه."
 #: src/components/collaboration/CollaborationPage.tsx
 msgid "Select a shared session, or execute a prompt to start one."
 msgstr "يمكنكم اختيار جلسة مشتركة أو تنفيذ موجه لبدء واحدة."
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Select a tag or item to open it"
+msgstr ""
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Select a tag to explore"
+msgstr ""
 
 #: src/components/assistance-viewer/AssistanceViewer.tsx
 msgid "Select a task"
@@ -36182,6 +36314,10 @@ msgstr "ترتيب حسب الوقت: الأقدم أولاً (انقروا لل
 msgid "Sort prompts by time"
 msgstr "ترتيب الموجهات حسب الوقت"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "Sort tags"
+msgstr ""
+
 #: src/components/asset-manager/AssetManagerPopover.tsx
 msgid "Sort within each type"
 msgstr "الفرز ضمن كل نوع"
@@ -37139,6 +37275,21 @@ msgstr "عملية فرعية (معزولة، سجل stdio كامل)"
 msgid "Subprocess runs the file walk in a separate process, so a large or slow tree can’t stall the server (database writes stay in the server either way). Thread runs it in-process — lower startup cost, better for small projects."
 msgstr "«عملية فرعية» يشغّل مسح الملفات في عملية منفصلة، بحيث لا تستطيع شجرة كبيرة أو بطيئة تعطيل الخادم (تبقى عمليات الكتابة في قاعدة البيانات داخل الخادم في الحالتين). «خيط» يشغّله داخل العملية — تكلفة بدء أقل، وأفضل للمشاريع الصغيرة."
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "subtag"
+msgstr ""
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "subtags"
+msgstr ""
+
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+#: src/components/tags/TagBrowserView.tsx
+msgid "Subtags"
+msgstr ""
+
 #: src/components/automations/automation-words.ts
 #: src/components/automations/RunsView.tsx
 msgid "Succeeded"
@@ -37269,6 +37420,11 @@ msgstr "تبديل المشروع"
 #: src/components/organization/budgets/PayingProviderSetup.tsx
 msgid "Switch provider"
 msgstr "تبديل المزوّد"
+
+#. placeholder {0}: peer.name
+#: src/components/tags/TagBrowserView.tsx
+msgid "Switch to {0}"
+msgstr ""
 
 #. placeholder {0}: workerLabel(workerType)
 #: src/pages/flow-page/VibeWorkerSwitchDialog.tsx
@@ -37414,6 +37570,15 @@ msgstr "وسم"
 msgid "Tag"
 msgstr "وسم"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "Tag {name} is unavailable."
+msgstr ""
+
+#: src/components/browseable-tree/adapters/tagRoot.tsx
+#: src/components/tags/TagBrowserView.tsx
+msgid "Tag browser"
+msgstr ""
+
 #: src/components/tags/ClassifyTable.tsx
 #~ msgid "Tag changes"
 #~ msgstr ""
@@ -37432,9 +37597,12 @@ msgid "Tag graph"
 msgstr "رسم بياني للعلامات"
 
 #: src/components/graph-view/TagGraphView.tsx
-#: src/types/ViewType.ts
 msgid "Tag Graph"
 msgstr "رسم بياني للوسوم"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Tag path"
+msgstr ""
 
 #: src/components/graph-view/TagGraphView.tsx
 msgid "Tag shape"
@@ -37456,11 +37624,25 @@ msgstr "شجرة الوسوم"
 msgid "Tag view not found"
 msgstr "عرض الوسم غير موجود"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "tags"
+msgstr ""
+
+#: src/components/collapsed-sidebar/collapsed-sidebar.tsx
 #: src/components/preferences-view/TraceLoggingSection.tsx
 #: src/components/tags/MessageTags.tsx
 #: src/i18n/type-labels.ts
+#: src/types/ViewType.ts
 msgid "Tags"
 msgstr "وسوم"
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Tags are available on your desktop."
+msgstr ""
+
+#: src/components/tags/TagBrowserView.tsx
+msgid "Tags in this namespace start with --{ns}--."
+msgstr ""
 
 #: src/components/automations/MessageRulePage.tsx
 msgid "Tags on this message"
@@ -40508,6 +40690,10 @@ msgstr "الأدوات المستخدمة"
 msgid "Tools Used"
 msgstr "الأدوات المستخدمة"
 
+#: src/components/tags/TagBrowserView.tsx
+msgid "Top level"
+msgstr ""
+
 #: src/components/assets/editor/usage-report/UsageReportAssetEditor.tsx
 msgid "Top skills"
 msgstr "أفضل المهارات"
@@ -41522,6 +41708,10 @@ msgstr "يمكن استخدام \"Send to Expert\" لإنشاء مهمة"
 
 #: src/components/credentials/SecretVaultPicker.tsx
 msgid "Use {picked}"
+msgstr ""
+
+#: src/routes/loaders/load-dock-pointer.ts
+msgid "Use /dock/tag/browse or /dock/tag/graph, optionally followed by a dot-separated tag name."
 msgstr ""
 
 #: src/components/organization/budgets/PayingProviderSetup.tsx

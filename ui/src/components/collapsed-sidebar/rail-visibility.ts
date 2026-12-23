@@ -18,6 +18,7 @@ export type RailItemId =
   | 'stream_inbox'
   | 'calendar'
   | 'automations'
+  | 'tags'
   /** OAuth connections, API-key credentials and the FlowPad login — one screen. */
   | 'credentials';
 
@@ -53,4 +54,4 @@ export type HubRailItemId =
  * the user back in, and Connections is where the FIRST connection is made — a
  * gate on "one exists" would hide each in the one state where it matters most.
  */
-export const RAIL_ITEMS: readonly RailItemId[] = ['chats', 'stream_inbox', 'calendar', 'automations', 'credentials'];
+export const RAIL_ITEMS: readonly RailItemId[] = ['chats', 'stream_inbox', 'calendar', 'automations', 'tags', 'credentials'];
