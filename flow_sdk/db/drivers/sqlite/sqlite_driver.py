@@ -670,6 +670,13 @@ class SQLiteDBDriver(DBDriver):
                 "WHERE type = 'flow_message'"
             )
         )
+        await conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_entities_fm_conversation_id "
+                "ON entities(json_extract(data, '$.conversation_id')) "
+                "WHERE type = 'flow_message'"
+            )
+        )
 
         # "Who owns this path" — `Entity.get_by_asset_ref`, and now every
         # identity resolution that recovers a wiped carrier instead of minting a

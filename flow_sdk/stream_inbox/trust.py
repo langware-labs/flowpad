@@ -63,6 +63,7 @@ async def restamp(conversation_ids) -> None:
     came from contacts the user blocked."""
     from flow_sdk.builtin.conversation import Conversation  # noqa: PLC0415
     from flow_sdk.builtin.user import User  # noqa: PLC0415
+    from flow_sdk.core.entity.entity_model import suppress_store  # noqa: PLC0415
     from flow_sdk.core.entity.projected_fields import PROJECTION_SENTINEL  # noqa: PLC0415
 
     received: dict[str, list] = {str(i): [] for i in conversation_ids if i}
@@ -83,7 +84,54 @@ async def restamp(conversation_ids) -> None:
             continue
         conversation._set_projection("untrusted_count", stamp[0], PROJECTION_SENTINEL)
         conversation._set_projection("blocked", stamp[1], PROJECTION_SENTINEL)
-        await conversation.save(None, notify=True)
+        with suppress_store():
+            await conversation.save(None, notify=True)
+
+
+async def _has_prior_held_from_sender(conversation_id: str, message) -> bool:
+    """Whether ``conversation_id`` already holds an earlier held message from ``message``'s sender."""
+    sender_id = message.sender_id
+    if not sender_id:
+        return False
+    from flow_sdk.builtin.flow_message import FlowMessage  # noqa: PLC0415
+    from flow_sdk.db.drivers.query import ExpressionNode, QueryFilter, QueryOp  # noqa: PLC0415
+
+    key = _sender_key(message)
+    prior = await FlowMessage.get_all(
+        QueryFilter(
+            match=ExpressionNode(
+                op=QueryOp.AND,
+                operands=[
+                    ExpressionNode(op=QueryOp.EQ, operands=["conversation_id", str(conversation_id)]),
+                    ExpressionNode(op=QueryOp.EQ, operands=["sender_id", sender_id]),
+                    ExpressionNode(op=QueryOp.NE, operands=["id", str(message.id)]),
+                    ExpressionNode(op=QueryOp.EQ, operands=["message_processing.classification", BLOCKED]),
+                ],
+            ),
+            limit=1,
+        ),
+        hydrate=False,
+    )
+    return any(
+        not m.outbound and m.sender is not None and m.sender.names_someone and _sender_key(m) == key
+        for m in (prior or ())
+    )
+
+
+async def restamp_on_arrival(conversation, message) -> None:
+    """Update ``conversation``'s trust stamp after ``message`` arrived, without scanning the whole
+    thread when ``message`` cannot change ``(untrusted_count, blocked)``."""
+    sender = message.sender
+    if message.outbound or sender is None or not sender.names_someone:
+        return
+    if (
+        not conversation.blocked
+        and int(conversation.untrusted_count or 0) > 0
+        and held(message)
+        and await _has_prior_held_from_sender(conversation.id, message)
+    ):
+        return
+    await restamp([conversation.id])
 
 
 async def restamp_contacts(contacts: list) -> None:

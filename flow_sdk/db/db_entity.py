@@ -1036,8 +1036,9 @@ class DBEntity(DBBaseRecord):
             child_entity = child
 
         # Capture BEFORE grant_role, which dedups an existing edge and so can't
-        # tell us afterwards whether this attach actually added anything.
-        is_new_edge = not await self._has_child_edge(child_entity)
+        # tell us afterwards whether this attach actually added anything. Only
+        # needed when notifying; silent attaches never announce either way.
+        is_new_edge = notify and not await self._has_child_edge(child_entity)
 
         # Delegate to grant_role on child with is_child=True in role_params
         # This creates relationship FROM self TO child (parent grants role to child)

@@ -127,3 +127,34 @@ async def test_blocking_a_conversations_senders_takes_it_off_the_stream_inbox_un
     await contact.set_trusted(True)
     assert not (await User.get_by_identity(user_id=spammer)).blocked, "trusting lifts the block"
     assert not (await Conversation.get_by_id(elsewhere)).blocked
+
+
+@async_context
+async def test_repeat_held_messages_from_same_sender_skip_full_restamp(monkeypatch, woken, announced):
+    """Once an untrusted sender already has a held message in a non-blocked conversation, repeat
+    held arrivals from that sender cannot change (untrusted_count, blocked) and skip full restamp."""
+    conversation_id = str(mint_uuid())
+    sender_a, sender_b = str(mint_uuid()), str(mint_uuid())
+    restamp_calls = 0
+    orig_restamp = trust.restamp
+
+    async def count_restamp(conversation_ids):
+        nonlocal restamp_calls
+        restamp_calls += 1
+        return await orig_restamp(conversation_ids)
+
+    monkeypatch.setattr(trust, "restamp", count_restamp)
+
+    await arrive(conversation_id, sender_a)
+    assert restamp_calls == 1
+    assert (await Conversation.get_by_id(conversation_id)).untrusted_count == 1
+
+    await arrive(conversation_id, sender_a)
+    await arrive(conversation_id, sender_a)
+    assert restamp_calls == 1, "repeat held messages from same sender skip full-thread restamp"
+    assert (await Conversation.get_by_id(conversation_id)).untrusted_count == 1
+
+    await arrive(conversation_id, sender_b)
+    assert restamp_calls == 2, "a new untrusted sender still recounts"
+    assert (await Conversation.get_by_id(conversation_id)).untrusted_count == 2
+

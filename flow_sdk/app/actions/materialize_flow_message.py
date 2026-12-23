@@ -430,6 +430,7 @@ async def materialize_flow_message(
     # announces, a bulk catch-up pass does not.
     announce_child = False
     async with conversation_row_lock(conv.id):
+        conv = await Conversation.get_one({"id": conv.id}) or conv
         try:
             if fm.parent_type_id != str(conv.typeid):
                 fm.parent_type_id = str(conv.typeid)
@@ -448,8 +449,23 @@ async def materialize_flow_message(
         existing_ids = {p.id for p in message_pointers(rec)}
         if fm.id not in existing_ids:
             append_message_pointer(rec, fm.id, ts)
-            await rec.sync_to_db(notify=False)
-            await advance_projection(rec, fm, notify=False)
+            if not existing_ids or not conv.message_count:
+                # First pointer (or a freshly rebuilt row with no projected messages yet)
+                # initializes the on-disk record metadata & FTS row; subsequent appends
+                # only advance the DB projection below.
+                await rec.sync_to_db(notify=False)
+                conv = await Conversation.get_one({"id": conv.id}) or conv
+            conv = (
+                await advance_projection(
+                    rec,
+                    fm,
+                    notify=False,
+                    conv=conv,
+                    before_ids=existing_ids,
+                    owner_typeid=someone_typeid,
+                )
+                or conv
+            )
 
     if announce_child:
         try:
@@ -462,17 +478,15 @@ async def materialize_flow_message(
     if notify:
         try:
             # Entity-event channel: what makes React useEntity hooks re-render.
-            conv_fresh = await Conversation.get_one({"id": conv.id})
-            if conv_fresh:
-                await conv_fresh.notify_updated()
+            await conv.notify_updated()
         except Exception as e:  # noqa: BLE001
             logger.warning("[materialize_flow_message] notify failed: %s", e)
 
     if classify_message and fm.message_processing is not None:
-        from flow_sdk.stream_inbox.trust import held, restamp
+        from flow_sdk.stream_inbox.trust import held, restamp_on_arrival
 
         if held(fm) or conv.blocked:   # the conversation's count moves, or somebody not blocked wrote in it
-            await restamp([conversation_id])
+            await restamp_on_arrival(conv, fm)
         if not held(fm):   # a held message waits for the user: nothing to wake
             from flow_sdk.db import get_db_driver
             from flow_sdk.stream_inbox.message_tags import wake

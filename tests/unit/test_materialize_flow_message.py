@@ -259,6 +259,65 @@ async def test_messages_added_one_by_one_project_what_a_full_rebuild_does():
 
 @pytest.mark.asyncio
 @pytest.mark.timeout(30)  # do not increase timeout without approval
+async def test_repeat_arrivals_skip_disk_sync_and_store_rewrite():
+    """After the first pointer links the jsonl carrier, subsequent arrivals advance only the DB
+    projection without re-running FSRecord.sync_to_db or Conversation.store."""
+    import uuid
+
+    from flow_sdk.fs_store.fs_record import FSRecord
+
+    conv_id = str(uuid.uuid4())
+    await Conversation(id=conv_id, title="t", remote=True).save()
+    await materialize_flow_message(
+        {"id": str(uuid.uuid4()), "text": "m0", "sender_id": "u", "sent_at": "2026-12-03T10:00:00+00:00"},
+        conv_id,
+        someone_typeid=None,
+        notify=False,
+        remote=True,
+    )
+
+    sync_calls = 0
+    store_calls = 0
+    orig_sync = FSRecord.sync_to_db
+    orig_store = Conversation.store
+
+    async def count_sync(self, *args, **kwargs):
+        nonlocal sync_calls
+        sync_calls += 1
+        return await orig_sync(self, *args, **kwargs)
+
+    async def count_store(self, *args, **kwargs):
+        nonlocal store_calls
+        store_calls += 1
+        return await orig_store(self, *args, **kwargs)
+
+    with (
+        patch.object(FSRecord, "sync_to_db", new=count_sync),
+        patch.object(Conversation, "store", new=count_store),
+    ):
+        for i in range(1, 5):
+            await materialize_flow_message(
+                {
+                    "id": str(uuid.uuid4()),
+                    "text": f"m{i}",
+                    "sender_id": "u",
+                    "sent_at": f"2026-12-03T10:00:0{i}+00:00",
+                },
+                conv_id,
+                someone_typeid=None,
+                notify=False,
+                remote=True,
+            )
+
+    conv = await Conversation.get_one({"id": conv_id})
+    assert conv is not None and conv.message_count == 5
+    assert sync_calls == 0
+    assert store_calls == 0
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(30)  # do not increase timeout without approval
 async def test_concurrent_materialize_stays_on_fast_path_without_full_reprojection(monkeypatch):
     """Burst arrivals on one conversation serialize under conversation_row_lock so
     advance_projection stays on its O(1) fast path instead of triggering an N^2

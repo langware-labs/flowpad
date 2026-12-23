@@ -143,7 +143,7 @@ def from_jsonl(
     return rec
 
 
-async def project_pointers_to_entity(rec: FSRecord, notify: bool = True) -> None:
+async def project_pointers_to_entity(rec: FSRecord, notify: bool = True):
     """Mirror the conversation's messages into ``message_ids``/``message_count``/``attachment_count``
     and set ``conv.updated_date`` to the conversation's recency.
 
@@ -230,7 +230,7 @@ async def project_pointers_to_entity(rec: FSRecord, notify: bool = True) -> None
     projection_changed = any(getattr(conv, k) != v for k, v in projection.items())
     recency_changed = Conversation._as_datetime(conv.updated_date) != new_updated
     if not projection_changed and not recency_changed:
-        return
+        return conv
     if projection_changed:
         for field, value in projection.items():
             conv._set_projection(field, value, _PROJECTION_SENTINEL)
@@ -240,7 +240,13 @@ async def project_pointers_to_entity(rec: FSRecord, notify: bool = True) -> None
     conv.fetched_at = datetime.now(UTC)
     conv.updated_date = new_updated
     local_user_typeid = await _resolve_local_owner_typeid()
-    await conv.save(local_user_typeid, notify=notify)
+    from flow_sdk.core.entity.entity_model import suppress_store
+
+    # Projection-only save: message_ids/message_count/attachment_count/fetched_at/updated_date
+    # are DB-only fields (not in Conversation.metadata_payload(), FTS, or project_id).
+    with suppress_store():
+        await conv.save(local_user_typeid, notify=notify)
+    return conv
 
 
 def _utc(value: "datetime | None") -> "datetime | None":
@@ -250,7 +256,15 @@ def _utc(value: "datetime | None") -> "datetime | None":
     return value.replace(tzinfo=UTC) if value is not None and value.tzinfo is None else value
 
 
-async def advance_projection(rec, fm, *, notify: bool) -> None:
+async def advance_projection(
+    rec,
+    fm,
+    *,
+    notify: bool,
+    conv=None,
+    before_ids: set[str] | None = None,
+    owner_typeid=None,
+):
     """Project one message just appended to ``rec``, without reading the whole thread.
 
     ``project_pointers_to_entity`` reads every message to derive the projection; on each send
@@ -263,26 +277,28 @@ async def advance_projection(rec, fm, *, notify: bool) -> None:
 
     from flow_sdk._compat import UTC
     from flow_sdk.builtin.conversation import _PROJECTION_SENTINEL, Conversation
+    from flow_sdk.core.entity.entity_model import suppress_store
 
-    conv = await Conversation.get_one({"id": rec.id})
+    if conv is None:
+        conv = await Conversation.get_one({"id": rec.id})
     if not conv:
-        return
+        return None
     try:
         stored = json.loads(conv.message_ids) if conv.message_ids else []
         stored_ids = {TypeId(p["typeid"]).id for p in stored}
     except (TypeError, ValueError, KeyError):
         stored = None
-    before = {p.id for p in message_pointers(rec)} - {fm.id}
+    before = before_ids if before_ids is not None else ({p.id for p in message_pointers(rec)} - {fm.id})
     at = _utc(Conversation._as_datetime(fm.occurred_at))
-    newest = _utc(Conversation._as_datetime(conv.updated_date)) if stored else None
+    last_ts = stored[-1].get("ts") if stored else None
+    newest = _utc(Conversation._as_datetime(last_ts or conv.updated_date)) if stored else None
     converged = (
         stored is not None
         and conv.message_count == len(stored)
         and stored_ids == before
     )
     if not converged or at is None or (newest is not None and at < newest):
-        await project_pointers_to_entity(rec, notify=notify)
-        return
+        return await project_pointers_to_entity(rec, notify=notify)
     pointer = Pointer(TypeId(type=Pointer.DEFAULT_MESSAGE_TYPE, id=fm.id), fm.occurred_at.isoformat()).to_dict()
     conv._set_projection("message_ids", json.dumps([*stored, pointer]), _PROJECTION_SENTINEL)
     conv._set_projection("message_count", len(stored) + 1, _PROJECTION_SENTINEL)
@@ -293,7 +309,11 @@ async def advance_projection(rec, fm, *, notify: bool) -> None:
     )
     conv.fetched_at = datetime.now(UTC)
     conv.updated_date = at
-    await conv.save(await _resolve_local_owner_typeid(), notify=notify)
+    owner = owner_typeid if owner_typeid is not None else await _resolve_local_owner_typeid()
+    # Projection-only save: none of the mutated fields are written to disk metadata, FTS, or tabs.
+    with suppress_store():
+        await conv.save(owner, notify=notify)
+    return conv
 
 
 async def _resolve_local_owner_typeid():
