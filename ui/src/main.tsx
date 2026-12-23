@@ -15,6 +15,7 @@ import { AskForHelpHost } from '@src/components/help/AskForHelpHost';
 import '@src/tabs/agentic-process-tab-adapter';
 import { router } from './router';
 import { NavigationActions } from '@src/navigation/NavigationActions';
+import { skipSubFrameLoading } from '@src/navigation/skip-sub-frame-loading';
 import { sinceTabSwitch } from '@src/navigation/tab-switch-state';
 import { reportError, startSentryReaction } from '@src/telemetry/sentry';
 import { trackKeyboardInset } from './components/phone-shell/keyboard-inset';
@@ -97,42 +98,7 @@ async function init() {
   await initLocale();
   trackKeyboardInset();
 
-  // Defer sub-frame `navigation.state === 'loading'` updates so a fast warm
-  // loader (~2ms) commits directly to `idle` without scheduling a redundant
-  // full-tree React render for the outgoing route first.
-  const viewRouter = Object.create(router, {
-    subscribe: {
-      value(fn: Parameters<typeof router.subscribe>[0]) {
-        let lastLocationKey = router.state.location.key;
-        let pendingRaf: number | null = null;
-        const unsub = router.subscribe((state, opts) => {
-          if (pendingRaf !== null) {
-            cancelAnimationFrame(pendingRaf);
-            pendingRaf = null;
-          }
-          const isIntermediateLoading =
-            state.navigation.state === 'loading' &&
-            state.location.key === lastLocationKey &&
-            !opts?.flushSync &&
-            !opts?.viewTransitionOpts &&
-            !state.errors;
-          if (isIntermediateLoading) {
-            pendingRaf = requestAnimationFrame(() => {
-              pendingRaf = null;
-              fn(state, opts);
-            });
-            return;
-          }
-          lastLocationKey = state.location.key;
-          fn(state, opts);
-        });
-        return () => {
-          if (pendingRaf !== null) cancelAnimationFrame(pendingRaf);
-          unsub();
-        };
-      },
-    },
-  });
+  const viewRouter = skipSubFrameLoading(router);
 
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
@@ -140,6 +106,8 @@ async function init() {
         <LocaleProviders>
           <RouterProvider
             router={viewRouter}
+            // A navigation commits at once. As a React transition it kept the page being left on screen, and
+            // clickable, for up to half a second after the URL had moved.
             unstable_useTransitions={false}
             onError={(error) => {
               console.error('Error loading session:', error);
