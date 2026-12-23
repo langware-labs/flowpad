@@ -4,8 +4,9 @@
  * (`Hub-Reflect: only`, so a desktop never answers with its own rows) and kept out of the SDK's cache, which
  * holds this computer's rows under the same ids.
  */
+import '@src/i18n-init';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,7 +14,7 @@ import { Agent, dataManager, Deployment, setSupportedPagesForHubMode, TypeId, ty
 import apiClient from '@sdk/client';
 import { queryClient } from '@sdk/lazy';
 import { useEntity } from '@sdk/react/hooks';
-import { useHubHomeTiles } from '@src/components/home-tiles/HomeTiles';
+import { HomeTiles, useHubHomeTiles } from '@src/components/home-tiles/HomeTiles';
 
 const signedIn = vi.hoisted(() => ({ value: true }));
 vi.mock('@src/hooks/use-cloud-authed', () => ({ useCloudAuthed: () => signedIn.value }));
@@ -135,14 +136,15 @@ describe('useHubHomeTiles on a desktop', () => {
 
   it('says the lists did not load, and loads them on a retry', async () => {
     answers({ agent: new Error('hub unreachable'), deployment: [] });
-    const { result } = renderHook(() => useHubHomeTiles(), { wrapper });
-    await waitFor(() => expect(result.current.loadFailed).toBeDefined());
-    expect(result.current.agents).toEqual([]);
+    const Page = () => <HomeTiles home={useHubHomeTiles()} />;
+    render(<Page />, { wrapper });
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+    expect(screen.queryByTestId('project-agent-tile')).toBeNull();
 
     answers({ agent: [HUB_AGENT], deployment: [HUB_DEPLOYMENT] });
-    act(() => result.current.loadFailed?.retry());
-    await waitFor(() => expect(result.current.agents).toHaveLength(1));
-    expect(result.current.loadFailed).toBeUndefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByTestId('project-agent-tile')).toBeTruthy());
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('asks nothing while signed out', () => {
